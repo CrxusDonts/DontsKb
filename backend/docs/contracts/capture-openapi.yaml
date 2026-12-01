@@ -789,6 +789,7 @@ components:
             - 'null'
           minimum: 1
         hasReadableContent:
+          description: 快照包含适合站内阅读的连续正文或技术内容
           type: boolean
         errorCode:
           type:
@@ -876,6 +877,7 @@ components:
             - 'null'
           maxLength: 120000
         hasReadableContent:
+          description: 快照包含适合站内阅读的连续正文或技术内容
           type: boolean
         errorCode:
           type:
@@ -923,6 +925,10 @@ components:
           type:
             - string
             - 'null'
+        basis:
+          description: 成功生成本次摘要时可核实的材料来源
+          type: [string, 'null']
+          enum: [page_text, page_description, user_content, image, web_lookup, null]
         modelName:
           type:
             - string

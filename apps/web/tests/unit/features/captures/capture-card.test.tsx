@@ -59,6 +59,19 @@ it('renders link card with cached cover asset ratio, readable badge and AI summa
   expect(screen.getByRole('img', { name: '站点标题' })).toHaveAttribute('src', 'blob:mock/cover-1');
 });
 
+it('uses the source description for bookmarks instead of an older generated summary', () => {
+  const fixture = captureFixture();
+  const bookmark = captureFixture({
+    ...fixture,
+    snapshot: { ...fixture.snapshot!, description: '网页的原始简介', hasReadableContent: false },
+  });
+
+  render(<CaptureCardView capture={bookmark} onOpen={vi.fn()} />);
+  expect(screen.getByText('网页的原始简介')).toBeVisible();
+  expect(screen.queryByText('站内可读')).not.toBeInTheDocument();
+  expect(screen.queryByText(fixture.enrichment!.summary!)).not.toBeInTheDocument();
+});
+
 it('renders quote card with editorial blockquote and source hostname', () => {
   const card = captureFixture({
     id: 'quote-1',

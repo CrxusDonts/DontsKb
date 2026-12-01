@@ -1,5 +1,7 @@
 package com.donts.backend.agent.infrastructure.engine.model;
 
+import com.donts.backend.agent.application.execution.dto.IncompleteModelOutputException;
+import com.donts.backend.agent.application.execution.dto.IncompleteModelOutputException.Reason;
 import com.donts.backend.common.json.JsonUtils;
 import io.agentscope.core.message.ContentBlock;
 import io.agentscope.core.message.ToolUseBlock;
@@ -53,7 +55,14 @@ public final class StructuredModelOutput {
   public static ChatResponse geminiResponse(ChatResponse response) {
     String finish = response.getFinishReason();
     if (finish != null && !"STOP".equals(finish)) {
-      throw new IllegalStateException("Gemini response did not complete");
+      throw switch (finish) {
+        case "MAX_TOKENS" -> new IncompleteModelOutputException(Reason.MAX_TOKENS);
+        case "MALFORMED_FUNCTION_CALL" ->
+            new IncompleteModelOutputException(Reason.MALFORMED_FUNCTION_CALL);
+        case "UNEXPECTED_TOOL_CALL" ->
+            new IncompleteModelOutputException(Reason.UNEXPECTED_TOOL_CALL);
+        default -> new IllegalStateException("Gemini response did not complete");
+      };
     }
     java.util.Map<String, Object> metadata =
         response.getMetadata() == null

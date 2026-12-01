@@ -62,3 +62,54 @@ it('presents an explicit stop as a neutral stopped state instead of a blocker', 
   expect(screen.getByRole('status')).not.toHaveTextContent('受阻');
   expect(screen.getByRole('status')).toHaveTextContent('已停止');
 });
+
+const answerGap = {
+  deliveryId: 'answer',
+  kind: 'answer',
+  label: '回答用户问题',
+  required: true,
+  status: 'incomplete',
+  reason: 'model_output_incomplete',
+  nextAction: 'provide_final_answer',
+} as const;
+
+it.each(['running', 'stopping', 'waiting_confirmation'] as const)(
+  'ignores an earlier incomplete assessment while %s',
+  status => {
+    render(<TaskBanner {...props} status={status} blocker="model_output_incomplete" deliveries={[answerGap]} />);
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+  },
+);
+
+it('keeps real gaps while hiding duplicate reasons and internal actions', () => {
+  render(
+    <TaskBanner
+      {...props}
+      status="blocked"
+      blocker="model_output_incomplete"
+      deliveries={[
+        answerGap,
+        { ...answerGap, deliveryId: 'table', label: '汇总表格', reason: 'internal_failure', nextAction: 'custom_tool' },
+        { ...answerGap, deliveryId: 'proposal', label: '待审提案', status: 'pending_approval' },
+        { ...answerGap, deliveryId: 'optional', label: '可选产物', required: false },
+      ]}
+    />,
+  );
+  expect(screen.getAllByText('模型未能完整返回，本次处理已暂停。')).toHaveLength(1);
+  expect(screen.getByRole('list', { name: '未完成交付项' }).children).toHaveLength(2);
+  expect(screen.getByRole('status')).not.toHaveTextContent(
+    /下一步|provide_final_answer|internal_failure|custom_tool|待审提案|可选产物/,
+  );
+  expect(screen.getByRole('button', { name: '继续任务' })).toBeEnabled();
+});
+
+it.each(['cancelled', 'completed'] as const)('never offers resume for a final %s task with a gap', status => {
+  render(<TaskBanner {...props} status={status} deliveries={[answerGap]} />);
+  expect(screen.getByRole('status')).toHaveTextContent('回答用户问题');
+  expect(screen.queryByRole('button', { name: '继续任务' })).not.toBeInTheDocument();
+});
+
+it('offers reconciliation guidance instead of resume for an unverified delivery', () => {
+  render(<TaskBanner {...props} status="blocked" deliveries={[{ ...answerGap, status: 'unknown' }]} />);
+  expect(screen.queryByRole('button', { name: '继续任务' })).not.toBeInTheDocument();
+});

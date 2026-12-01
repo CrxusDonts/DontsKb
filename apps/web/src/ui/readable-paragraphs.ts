@@ -4,13 +4,17 @@ function length(node: MarkdownNode): number {
   return node.value?.length ?? node.children?.reduce((size, child) => size + length(child), 0) ?? 0;
 }
 
+const sentenceBreakLength = 120;
+
 /** Display-only sentence breaks. Inline markup and the original copy payload remain intact. */
-export function readableParagraphs() {
+export function readableParagraphs({ incremental = false } = {}) {
+  // A streamed sentence starts on its final line as soon as the previous group is complete.
+  const minimumLength = incremental ? sentenceBreakLength : 180;
   return (tree: MarkdownNode) => {
     function visit(parent: MarkdownNode) {
       if (!parent.children) return;
       parent.children = parent.children.flatMap(node => {
-        if (node.type !== 'paragraph' || length(node) <= 180) {
+        if (node.type !== 'paragraph' || length(node) <= minimumLength) {
           visit(node);
           return [node];
         }
@@ -28,7 +32,7 @@ export function readableParagraphs() {
           for (const part of parts) {
             children.push(part);
             size += length(part);
-            if (size >= 120 && part.type === 'text' && /[。！？.!?]\s*$/.test(part.value ?? '')) {
+            if (size >= sentenceBreakLength && part.type === 'text' && /[。！？.!?]\s*$/.test(part.value ?? '')) {
               paragraphs.push({ type: 'paragraph', children });
               children = [];
               size = 0;

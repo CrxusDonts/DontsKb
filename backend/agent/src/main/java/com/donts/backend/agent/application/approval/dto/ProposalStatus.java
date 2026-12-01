@@ -61,7 +61,12 @@ public enum ProposalStatus {
    * @return 仍未形成最终提案结果时返回 {@code true}
    */
   public boolean isUnresolved() {
-    return this == PENDING || this == EXECUTING || this == UNKNOWN;
+    return this == PENDING || isInFlightExternalAction();
+  }
+
+  /** 外部写入正在执行，或其执行结果尚未核实。 */
+  public boolean isInFlightExternalAction() {
+    return this == EXECUTING || this == UNKNOWN;
   }
 
   /**

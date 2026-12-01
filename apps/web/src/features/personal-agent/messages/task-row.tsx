@@ -66,7 +66,7 @@ export const TaskRow = memo(function TaskRow({
   canReplaceSelection?: boolean | undefined;
   isLatest?: boolean | undefined;
   busy: boolean;
-  cancel: (id: string) => Promise<void>;
+  cancel: (task: PersonalTask) => Promise<void>;
   action: (task: PersonalTask, kind: 'resume' | 'edit', instruction?: string) => Promise<ActionOutcome>;
   pendingEdit: (task: PersonalTask) => string | null;
   material: PersonalAgentApi['material'];
@@ -74,7 +74,7 @@ export const TaskRow = memo(function TaskRow({
   approvalScope: string;
   refreshAfterWrite: () => void;
   beforeConfirm?: ((id: string) => Promise<boolean>) | undefined;
-  onAdjust?: ((text: string) => void) | undefined;
+  onAdjust?: ((task: PersonalTask, text: string) => void) | undefined;
   onRestartCapture?: ((task: PersonalTask, providedText?: string) => Promise<void>) | undefined;
   onReadCaptureText?: ((captureId: string) => Promise<string>) | undefined;
 }) {
@@ -131,15 +131,12 @@ export const TaskRow = memo(function TaskRow({
   const handleOpenWorkspaceFiles = useCallback(() => onOpenWorkspaceFiles?.(task.id), [onOpenWorkspaceFiles, task.id]);
   const handleSave = useCallback((goal: string) => action(task, 'edit', goal), [action, task]);
   const handleCancel = useCallback(() => {
-    void cancel(task.id);
-  }, [cancel, task.id]);
+    void cancel(task);
+  }, [cancel, task]);
   const handleResume = useCallback(() => {
     void action(task, 'resume');
   }, [action, task]);
   const handleCloseMaterial = useCallback(() => setSelected(null), []);
-  const canResume = !(
-    task.workflow && ['revision_conflict', 'tavily_not_configured', 'proposal_rejected'].includes(blocker ?? '')
-  );
   const hasSandboxFiles = Boolean(onOpenWorkspaceFiles && task.sandbox && task.sandbox.status !== 'not_started');
   const executionActions = useMemo(
     () => (
@@ -198,7 +195,7 @@ export const TaskRow = memo(function TaskRow({
         save={handleSave}
         read={material}
         cancel={handleCancel}
-        resume={canResume ? handleResume : undefined}
+        resume={handleResume}
         recovery={
           captureRecovery && canRestartCapture ? (
             <>
@@ -277,7 +274,7 @@ export const TaskRow = memo(function TaskRow({
           refresh={refreshAfterWrite}
           beforeConfirm={beforeConfirm}
           workflow={task.workflow}
-          onAdjust={task.workflow ? undefined : onAdjust}
+          onAdjust={task.workflow || !onAdjust ? undefined : text => onAdjust(task, text)}
         />
       ))}
       {selected ? (

@@ -442,8 +442,7 @@ public class TaskDelivery {
               out -> {
                 assigned.add(out.id());
                 evidence.add(
-                    new DraftOutputEvidence(
-                        requirement.deliveryId(), outputRef(lease, out), "尚未正式发布"));
+                    new DraftOutputEvidence(requirement.deliveryId(), outputRef(lease, out)));
               });
     }
     for (WorkspaceOutputView out : outputs) {

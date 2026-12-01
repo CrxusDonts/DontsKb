@@ -22,6 +22,31 @@ export function captureHostname(capture: Pick<CaptureCard, 'sourceUrl' | 'source
   return parsed?.hostname || null;
 }
 
+export function captureLinkInput(capture: Pick<CaptureCard, 'sourceUrl' | 'rawText'>): string {
+  const raw = capture.rawText.trim();
+  const sourceUrl = parseUrl(capture.sourceUrl);
+  if (!sourceUrl) return raw;
+  return raw
+    .split('\n')
+    .filter(line => parseUrl(line.trim())?.href !== sourceUrl.href)
+    .join('\n')
+    .trim();
+}
+
+export function captureSnapshotDescription(capture: CaptureCard | CaptureDetail): string {
+  const description = capture.snapshot?.description?.trim();
+  return description &&
+    description !== capture.snapshot?.title?.trim() &&
+    description !== capture.title?.trim() &&
+    description !== capture.sourceUrl
+    ? description
+    : '';
+}
+
+export function readableCaptureMarkdown(detail: CaptureDetail): string {
+  return detail.snapshot?.hasReadableContent ? (detail.snapshot.readableMarkdown?.trim() ?? '') : '';
+}
+
 export function captureCardCopy(capture: CaptureCard | CaptureDetail): { title: string; summary: string } {
   const parsedSource = parseUrl(capture.sourceUrl);
   const displayUrl = parseUrl(capture.displayTitle);
@@ -40,7 +65,12 @@ export function captureCardCopy(capture: CaptureCard | CaptureDetail): { title: 
 
   const candidates =
     capture.kind === 'link'
-      ? [capture.enrichment?.summary?.trim(), capture.snapshot?.description?.trim(), raw, latestBody]
+      ? [
+          capture.snapshot?.hasReadableContent ? capture.enrichment?.summary?.trim() : null,
+          captureSnapshotDescription(capture),
+          captureLinkInput(capture),
+          latestBody,
+        ]
       : capture.kind === 'image'
         ? [raw, capture.enrichment?.imageCaption?.trim(), capture.enrichment?.summary?.trim(), latestBody]
         : [raw, capture.enrichment?.summary?.trim(), latestBody];
@@ -48,7 +78,8 @@ export function captureCardCopy(capture: CaptureCard | CaptureDetail): { title: 
   const summary =
     candidates.find(
       value => value && value !== title && value !== capture.sourceUrl && value !== capture.displayTitle,
-    ) || (sourcePath && sourcePath !== '/' ? sourcePath : captureKindLabels[capture.kind]);
+    ) ||
+    (sourcePath && sourcePath !== '/' ? sourcePath : capture.kind === 'link' ? '' : captureKindLabels[capture.kind]);
 
   return { title, summary };
 }

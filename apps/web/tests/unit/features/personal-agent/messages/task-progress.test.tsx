@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import { TaskProgress } from '../../../../../src/features/personal-agent/messages/task-progress';
 import type { PersonalTask } from '../../../../../src/features/personal-agent/runtime/task-stream';
@@ -236,8 +236,11 @@ it('keeps narration and separate tool attempts in order with real error summarie
     payload: { executionItem },
   }));
   render(<TaskProgress task={{ ...task, activityEvents } as unknown as PersonalTask} hasText={false} />);
+  const currentAction = getTrigger('生成文章候选');
+  expect(currentAction).toHaveAttribute('aria-expanded', 'false');
+  fireEvent.click(currentAction);
   expect(screen.getByText('先读取资料，再生成文章。')).toBeVisible();
-  expect(screen.getAllByText('生成文章候选')).toHaveLength(2);
+  expect(screen.getAllByText('生成文章候选')).toHaveLength(3);
   expect(screen.getByText('需修正')).toBeVisible();
   expect(screen.getByText('表格缺少列定义')).toBeVisible();
 });
@@ -279,6 +282,7 @@ it('restores chronological order when the newest-first page has equal timestamps
       }}
     />,
   );
+  fireEvent.click(getTrigger('思考中'));
   await screen.findByText('前置说明');
   const text = screen.getByRole('group', { name: '执行步骤' }).textContent!;
   expect(text.indexOf('前置说明')).toBeLessThan(text.indexOf('生成文章候选'));
@@ -342,7 +346,31 @@ it('keeps loaded history after earlier page fails and retries that page', async 
   fireEvent.click(screen.getByRole('button', { name: '重试' }));
   fireEvent.click(await screen.findByText('读取了 2 篇知识库文档'));
   expect(await screen.findByText('更早步骤')).toBeVisible();
+  const trace = screen.getByRole('group', { name: '执行步骤' }).textContent!;
+  expect(trace.indexOf('更早步骤')).toBeLessThan(trace.indexOf('已有步骤'));
   expect(screen.getByText('已有步骤')).toBeVisible();
+});
+
+it('keeps the older page under the reader when the open task completes', async () => {
+  const executionItems = vi.fn(async (_id: string, cursor?: string) =>
+    cursor
+      ? { items: [{ ...historyItem, id: 'older', name: 'execute', preview: '早先的命令' }] }
+      : { items: [historyItem], nextCursor: 'before' },
+  );
+  const api = {
+    executionItems,
+    executionItem: async () => {
+      throw Error('unopened detail');
+    },
+  };
+  const view = render(<TaskProgress task={task} hasText={false} api={api} />);
+  fireEvent.click(getTrigger('思考中'));
+  fireEvent.click(await screen.findByRole('button', { name: '加载更早的步骤' }));
+  expect(await screen.findByText(/早先的命令/)).toBeVisible();
+  view.rerender(<TaskProgress task={{ ...task, status: 'completed' }} hasText api={api} />);
+  await waitFor(() => expect(executionItems).toHaveBeenCalledTimes(3));
+  expect(screen.getByText(/早先的命令/)).toBeVisible();
+  expect(screen.queryByRole('button', { name: '加载更早的步骤' })).toBeNull();
 });
 
 it('does not append an earlier page after changing tasks', async () => {
@@ -410,6 +438,9 @@ it('does not apply a list response after an active steps panel is closed', async
     activityEvents: [{ eventId: 'live', kind: 'activity', payload: { executionItem: historyItem } }],
   } as unknown as PersonalTask;
   render(<TaskProgress task={live} hasText={false} api={api} />);
+  expect(pending).toHaveLength(0);
+  fireEvent.click(getTrigger('思考中'));
+  expect(pending).toHaveLength(1);
   fireEvent.click(getTrigger('思考中'));
   await new Promise(resolve => setTimeout(resolve, 0));
   for (const resolve of pending) resolve({ items: [{ ...historyItem, id: 'late', preview: '关闭后的列表' }] });
@@ -752,6 +783,7 @@ it('omits fallback MessageHistory when live executionItems already exist on an a
   } as unknown as PersonalTask;
 
   render(<TaskProgress task={liveTask} hasText={false} />);
+  fireEvent.click(getTrigger('思考中'));
   expect(screen.getAllByText('正在整理架构图。')).toHaveLength(1);
   expect(screen.queryByRole('region', { name: '消息历史' })).not.toBeInTheDocument();
 });
@@ -780,7 +812,7 @@ it('formats sub-minute durations without 0 分 and summarizes knowledge base doc
   expect(trigger.textContent).not.toContain('0 分');
 });
 
-it('groups consecutive homogeneous read steps cleanly, auto-collapses on completion, and reveals individual reads on click', () => {
+it('opens grouped reads on demand and preserves the open timeline through the reply and completion', () => {
   const makeStep = (index: number, status: 'completed' | 'running' = 'completed') => ({
     eventId: `ev-${index}`,
     sequence: index,
@@ -813,26 +845,32 @@ it('groups consecutive homogeneous read steps cleanly, auto-collapses on complet
 
   const view = render(<TaskProgress task={runningTask} hasText={false} />);
   const runningTrigger = getTrigger('读取材料');
+  expect(runningTrigger).toHaveAttribute('aria-expanded', 'false');
+  fireEvent.click(runningTrigger);
   expect(runningTrigger).toHaveAttribute('aria-expanded', 'true');
   // 3 consecutive completed reads are grouped; the running 4th step stays visible individually
   expect(screen.getByText('读取了 3 篇知识库文档')).toBeVisible();
   expect(screen.getByText('步骤 4')).toBeVisible();
 
-  // Auto-collapses once model begins replying so final answer gets visual focus
+  // An explicit choice survives subsequent activity.
   view.rerender(<TaskProgress task={{ ...runningTask, currentAction: 'model' } as PersonalTask} hasText />);
-  expect(getTrigger('正在回复')).toHaveAttribute('aria-expanded', 'false');
+  expect(getTrigger('正在回复')).toHaveAttribute('aria-expanded', 'true');
 
-  // Completed state renders compact single-line collapsed summary; clicking expands grouped trace
+  // The user can still collapse and reopen the completed trace.
   const completedEvents = [makeStep(1), makeStep(2), makeStep(3), makeStep(4, 'completed')];
   view.rerender(
     <TaskProgress
-      task={{ ...runningTask, status: 'completed', currentAction: 'model', activityEvents: completedEvents } as PersonalTask}
+      task={
+        { ...runningTask, status: 'completed', currentAction: 'model', activityEvents: completedEvents } as PersonalTask
+      }
       hasText
     />,
   );
   const group = screen.getByRole('group', { name: '执行步骤' });
-  expect(group).toHaveAttribute('data-completed-collapsed', 'true');
   const completedTrigger = getTrigger('已思考 4 秒 · 4 步');
+  expect(completedTrigger).toHaveAttribute('aria-expanded', 'true');
+  fireEvent.click(completedTrigger);
+  expect(group).toHaveAttribute('data-completed-collapsed', 'true');
   expect(completedTrigger).toHaveAttribute('aria-expanded', 'false');
 
   fireEvent.click(completedTrigger);
@@ -906,6 +944,7 @@ it('renders interim closedMessages as calm Markdown without max-h-80 scrollbox e
   } as unknown as PersonalTask;
 
   render(<TaskProgress task={toolOnlyTask} hasText={false} />);
+  fireEvent.click(getTrigger('读取材料'));
   const historyRegion = screen.getByRole('region', { name: '消息历史' });
   expect(historyRegion.querySelector('.max-h-80')).toBeNull();
   expect(screen.getByText('设计文档', { selector: 'strong' })).toBeVisible();

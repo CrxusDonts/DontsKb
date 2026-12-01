@@ -85,7 +85,6 @@ class AgentConversationNavigation extends ChangeNotifier {
     final request = ++_selection;
     _draft.remember(_controller.id, owner);
     _loadingId = id;
-    _submission.clearOptimisticMessage();
     for (final group in groupAgentConversations(
       _controller.conversations,
       DateTime.now(),
@@ -128,7 +127,6 @@ class AgentConversationNavigation extends ChangeNotifier {
     _dismissQuickMenu();
     _draft.remember(_controller.id, owner);
     _loadingId = null;
-    _submission.clearOptimisticMessage();
     _draft.restore(null, owner);
     _controller.clearSelection();
     unawaited(_model.loadHeroCatalog());

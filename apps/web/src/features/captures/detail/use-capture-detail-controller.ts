@@ -65,7 +65,6 @@ export function useCaptureDetailController({
   const pollCountRef = useRef(0);
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const titleFocusedRef = useRef(false);
-  const initializedLinkModeIdRef = useRef<string | null>(null);
   const syncedTitleIdRef = useRef<string | null>(null);
 
   const onPollsReset = useCallback(() => {
@@ -92,7 +91,8 @@ export function useCaptureDetailController({
     setCopiedMarkdown(false);
     setNarrowAgentTab(agentOpen ? 'agent' : 'detail');
     pollCountRef.current = 0;
-    initializedLinkModeIdRef.current = null;
+    setLinkViewMode('reader');
+    setEnrichmentExpanded(true);
     syncedTitleIdRef.current = null;
     titleFocusedRef.current = false;
     mutations.resetDraftState();
@@ -102,18 +102,14 @@ export function useCaptureDetailController({
     setNarrowAgentTab(agentOpen ? 'agent' : 'detail');
   }, [agentOpen]);
 
-  // 仅在切换至新卡片或服务端标题更新且非聚焦编辑时同步本地标题；仅首次加载该卡时初始化阅读模式
+  // 仅在切换至新卡片或服务端标题更新且非聚焦编辑时同步本地标题
   useEffect(() => {
     if (!detail) return;
-    if (initializedLinkModeIdRef.current !== detail.id) {
-      initializedLinkModeIdRef.current = detail.id;
-      setLinkViewMode(detail.snapshot?.hasReadableContent && detail.snapshot?.readableMarkdown ? 'reader' : 'raw');
-    }
     if (syncedTitleIdRef.current !== detail.id || !titleFocusedRef.current) {
       syncedTitleIdRef.current = detail.id;
       mutations.setTitleDraft(detail.title ?? '');
     }
-  }, [detail?.id, detail?.title, detail?.snapshot?.hasReadableContent, Boolean(detail?.snapshot?.readableMarkdown)]);
+  }, [detail?.id, detail?.title]);
 
   // 当快照或 AI 理解处于 pending 时，带取消信号与次数上限轻量轮询
   const detailPending = Boolean(

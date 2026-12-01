@@ -10,7 +10,13 @@ import com.donts.backend.agent.application.tavily.dto.TavilyOperation;
 import com.donts.backend.agent.application.tavily.dto.TavilyRequest;
 import com.donts.backend.agent.application.tavily.dto.TavilyResponse;
 import com.donts.backend.agent.application.tavily.port.TavilyGateway;
+import com.donts.backend.common.json.JsonUtils;
+import io.agentscope.core.message.ContentBlock;
+import io.agentscope.core.message.Msg;
+import io.agentscope.core.message.MsgRole;
+import io.agentscope.core.message.TextBlock;
 import io.agentscope.core.message.ToolResultBlock;
+import io.agentscope.core.message.ToolResultState;
 import io.agentscope.core.permission.PermissionBehavior;
 import io.agentscope.core.permission.PermissionContextState;
 import io.agentscope.core.permission.PermissionMode;
@@ -19,6 +25,7 @@ import io.agentscope.core.tool.ToolBase;
 import io.agentscope.core.tool.ToolCallParam;
 import io.agentscope.core.tool.Toolkit;
 import java.time.Duration;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -46,6 +53,12 @@ final class CaptureWebLookup {
    * 单次返回给模型的 Tavily 工具证据最大字符预算。
    */
   private static final int MAX_TOOL_RESULT_CHARS = 12_000;
+
+  /** Tavily 规范化证据的来源数组。 */
+  private static final String SOURCES = "sources";
+
+  /** 单项来源的网页正文或搜索节选。 */
+  private static final String SOURCE_CONTENT = "content";
 
   /**
    * 网页正文提取工具的目标链接数组参数名。
@@ -226,11 +239,7 @@ final class CaptureWebLookup {
                   () -> !Thread.currentThread().isInterrupted());
 
       // 3. 将返回证据裁剪到最大字符预算内，作为不可信文本数据回注模型。
-      String body =
-          response == null || response.text() == null || response.text().isBlank()
-              ? EMPTY_JSON_OBJECT
-              : CaptureEnrichmentParser.truncateChars(
-                  response.text().strip(), MAX_TOOL_RESULT_CHARS);
+      String body = boundedEvidence(response == null ? null : response.text());
       return ToolResultBlock.text(body).withIdAndName(callId, operation.getCode());
     } catch (TavilyCallException error) {
       return ToolResultBlock.error(ERROR_PREFIX_TAVILY + error.getReason())
@@ -248,6 +257,101 @@ final class CaptureWebLookup {
           failure.getClass().getSimpleName());
       return ToolResultBlock.error(ERROR_TAVILY_UNAVAILABLE)
           .withIdAndName(callId, operation.getCode());
+    }
+  }
+
+  static boolean containsSuppliedContent(List<Msg> input) {
+    return input != null
+        && input.stream()
+            .filter(message -> message.getRole() == MsgRole.TOOL)
+            .flatMap(message -> message.getContent().stream())
+            .anyMatch(CaptureWebLookup::hasLookupContent);
+  }
+
+  private static boolean hasLookupContent(ContentBlock block) {
+    if (!(block instanceof ToolResultBlock result)
+        || result.getState() == ToolResultState.ERROR
+        || !(TavilyOperation.EXTRACT.getCode().equals(result.getName())
+            || TavilyOperation.SEARCH.getCode().equals(result.getName()))) {
+      return false;
+    }
+    return result.getOutput().stream()
+        .anyMatch(
+            output ->
+                output instanceof TextBlock text
+                    && sources(text.getText()).stream()
+                        .anyMatch(CaptureWebLookup::hasSourceContent));
+  }
+
+  private static String boundedEvidence(String body) {
+    if (body == null || body.isBlank()) {
+      return EMPTY_JSON_OBJECT;
+    }
+    String stripped = body.strip();
+    if (stripped.length() <= MAX_TOOL_RESULT_CHARS) {
+      return stripped;
+    }
+    // 保持结构完整，优先保留有内容的来源，而非从任意 JSON 字符边界截断。
+    for (Object source : sources(stripped)) {
+      if (source instanceof Map<?, ?> original
+          && original.get(SOURCE_CONTENT) instanceof String content
+          && !content.isBlank()) {
+        String excerpt = fitSource(original, content);
+        if (excerpt != null) {
+          return excerpt;
+        }
+      }
+    }
+    return EMPTY_JSON_OBJECT;
+  }
+
+  private static String fitSource(Map<?, ?> original, String content) {
+    Map<String, String> excerpt = new LinkedHashMap<>();
+    excerpt.put("url", boundedField(original.get("url"), 2048));
+    excerpt.put("title", boundedField(original.get("title"), 200));
+    excerpt.put("contentScope", boundedField(original.get("contentScope"), 40));
+    Map<String, Object> envelope =
+        Map.of(SOURCES, List.of(excerpt), "limitations", List.of("来源超出本轮输入预算，仅提供一个来源的节选。"));
+    // 按实际 JSON 字符数限制，兼顾反斜线和引号等转义开销。
+    int lower = 1;
+    int upper = Math.min(content.length(), MAX_TOOL_RESULT_CHARS);
+    String best = null;
+    while (lower <= upper) {
+      int candidate = (lower + upper) / 2;
+      excerpt.put(SOURCE_CONTENT, CaptureEnrichmentParser.truncateChars(content, candidate));
+      String json = JsonUtils.toJson(envelope);
+      if (json.length() <= MAX_TOOL_RESULT_CHARS) {
+        best = json;
+        lower = candidate + 1;
+      } else {
+        upper = candidate - 1;
+      }
+    }
+    return best;
+  }
+
+  private static String boundedField(Object field, int limit) {
+    return field instanceof String value ? CaptureEnrichmentParser.truncateChars(value, limit) : "";
+  }
+
+  private static boolean hasSourceContent(Object source) {
+    return source instanceof Map<?, ?> map
+        && map.get(SOURCE_CONTENT) instanceof String content
+        && !content.isBlank();
+  }
+
+  private static List<?> sources(String json) {
+    if (json == null || json.isBlank()) {
+      return List.of();
+    }
+    try {
+      Object decoded = JsonUtils.fromJson(json, Object.class);
+      return decoded instanceof Map<?, ?> evidence
+              && evidence.get(SOURCES) instanceof List<?> sources
+          ? sources
+          : List.of();
+    } catch (RuntimeException invalidEvidence) {
+      return List.of();
     }
   }
 

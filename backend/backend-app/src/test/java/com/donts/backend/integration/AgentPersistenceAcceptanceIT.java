@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.donts.backend.agent.application.content.dto.CandidateCommand;
 import com.donts.backend.agent.application.content.dto.CandidateMode;
 import com.donts.backend.agent.application.conversation.dto.AgentEventView;
+import com.donts.backend.agent.application.conversation.dto.ConversationEventKind;
 import com.donts.backend.agent.application.conversation.dto.ConversationMessageAction;
 import com.donts.backend.agent.application.conversation.dto.ConversationMessageCommand;
 import com.donts.backend.agent.application.conversation.dto.ConversationMessageKind;
@@ -24,6 +25,7 @@ import com.donts.backend.agent.application.sandbox.port.WorkspaceOutputStore;
 import com.donts.backend.agent.application.task.dto.DelegatedAssignment;
 import com.donts.backend.agent.application.task.dto.DocumentWorkflowInput;
 import com.donts.backend.agent.application.task.dto.EnqueueTaskCommand;
+import com.donts.backend.agent.application.task.dto.QueueAction;
 import com.donts.backend.agent.application.task.dto.RunLease;
 import com.donts.backend.agent.application.task.dto.TaskAdmissionQuery;
 import com.donts.backend.agent.application.task.dto.TaskView;
@@ -41,15 +43,23 @@ import com.donts.backend.agent.domain.task.model.EditRequirement;
 import com.donts.backend.agent.domain.task.model.OutputRef;
 import com.donts.backend.agent.domain.task.model.RequestedOutput;
 import com.donts.backend.agent.infrastructure.engine.checkpoint.FencedAgentStateStore;
+import com.donts.backend.agent.infrastructure.engine.trace.ToolExecutionTrace;
+import com.donts.backend.agent.infrastructure.persistence.conversation.ConversationEvents;
 import com.donts.backend.capture.api.CaptureAgentApi;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
+import com.donts.backend.common.json.JsonUtils;
 import com.donts.backend.identity.api.ExecutionIdentity.SessionReference;
 import com.donts.backend.identity.api.IdentityApi;
+import io.agentscope.core.message.ToolUseBlock;
 import io.agentscope.core.state.AgentStateStore;
 import io.agentscope.core.state.State;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.time.Instant;
+import java.util.HexFormat;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
@@ -74,6 +84,7 @@ class AgentPersistenceAcceptanceIT {
   @Autowired DelegatedTaskStore delegation;
   @Autowired PersonalMemoryStore memories;
   @Autowired ConversationStore conversations;
+  @Autowired ConversationEvents events;
   @Autowired TaskFence fence;
   @Autowired TaskBudgetStore budgets;
   @Autowired TaskStreamStore streams;
@@ -1462,6 +1473,39 @@ class AgentPersistenceAcceptanceIT {
   }
 
   @Test
+  void largeWriteFileArgumentsFitBudgetTraceAndFrameworkCheckpointStorage() throws Exception {
+    String c = conversation();
+    var task = submit(c, UUID.randomUUID().toString(), "大工具参数存储");
+    var lease = tasks.claim().orElseThrow();
+    String content = "合成正文，用于验证大参数。\n".repeat(2_100);
+    var arguments = Map.<String, Object>of("path", "probe.txt", "content", content);
+    byte[] encoded = JsonUtils.toCanonicalJson(arguments).getBytes(StandardCharsets.UTF_8);
+    assertThat(encoded.length).isGreaterThan(65_536);
+    String hash = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(encoded));
+    var tool = ToolUseBlock.builder().id("large-call").name("write_file").input(arguments).build();
+
+    budgets.reserveTool(lease, tool.getName(), tool.getId(), hash, false, false);
+    var trace = new ToolExecutionTrace(history, lease, List.of(tool));
+    trace.finishDirect(tool.getId(), "{\"status\":\"completed\"}", null);
+    var page = history.executionItems(owner, task.id(), null);
+    assertThat(page.items())
+        .singleElement()
+        .satisfies(
+            item -> {
+              assertThat(item.status()).isEqualTo("completed");
+              assertThat(item.preview()).isEqualTo("probe.txt");
+              var persisted = history.executionItem(owner, task.id(), item.id());
+              assertThat(persisted.input()).hasSize(4_096);
+              assertThat(persisted.inputTruncated()).isTrue();
+            });
+
+    var state = new FencedAgentStateStore(framework, fence, lease);
+    state.save(owner, lease.runId(), "synthetic-large-arguments", new TextState(content));
+    assertThat(state.get(owner, lease.runId(), "synthetic-large-arguments", TextState.class))
+        .contains(new TextState(content));
+  }
+
+  @Test
   void conversationAttentionHasPreciseOwnerScopedTaskAndActionableProposalTargets() {
     String c = conversation();
     var first = submit(c, UUID.randomUUID().toString(), "待执行");
@@ -1838,14 +1882,54 @@ class AgentPersistenceAcceptanceIT {
     streams.delta(lease, "中断内容");
     new FencedAgentStateStore(framework, fence, lease)
         .save(owner, lease.runId(), "checkpoint", new TextState("框架断点"));
+    String unresolvedProposal = UUID.randomUUID().toString();
+    jdbc.update(
+        "INSERT INTO agent_proposals(id,owner_id,task_id,run_id,call_id,kind,target_id,base_revision,goal_revision,summary,digest,status,expires_at,body) VALUES(?,?,?,?,?,'document_create',?,0,1,'test','digest','unknown',now()+interval '1 hour','{}')",
+        unresolvedProposal,
+        owner,
+        original.id(),
+        lease.runId(),
+        "unverified",
+        UUID.randomUUID().toString());
     tasks.finish(lease, null, "execution_interrupted");
+    assertThat(tasks.findView(owner, original.id()).orElseThrow().canResume()).isFalse();
+    assertThat(conversations.events(owner, c, 0).getLast().payload().task().canResume()).isFalse();
     String operation = UUID.randomUUID().toString();
+    assertThatThrownBy(() -> tasks.resume(session, original.id(), operation, 1))
+        .isInstanceOf(BusinessException.class);
+
+    var transaction =
+        new org.springframework.transaction.support.TransactionTemplate(transactionManager);
+    transaction.executeWithoutResult(
+        ignored -> {
+          jdbc.update(
+              "UPDATE agent_proposals SET status='rejected' WHERE id=?", unresolvedProposal);
+          events.appendTask(owner, original.id(), ConversationEventKind.APPROVAL);
+        });
+    assertThat(tasks.findView(owner, original.id()).orElseThrow().canResume()).isTrue();
+    assertThat(conversations.events(owner, c, 0).getLast().payload().task().canResume()).isTrue();
+    assertThat(
+            jdbc.update(
+                "UPDATE agent_task_deliveries SET status='unknown' WHERE task_id=? AND goal_revision=1 AND kind='answer'",
+                original.id()))
+        .isEqualTo(1);
+    assertThat(tasks.findView(owner, original.id()).orElseThrow().canResume()).isFalse();
+    assertThatThrownBy(() -> tasks.resume(session, original.id(), operation, 1))
+        .isInstanceOf(BusinessException.class);
+    assertThat(
+            jdbc.update(
+                "UPDATE agent_task_deliveries SET status='pending' WHERE task_id=? AND goal_revision=1 AND kind='answer'",
+                original.id()))
+        .isEqualTo(1);
+
     SessionReference outsiderSession = new SessionReference("outsider", "x");
     String interruptedTaskId = original.id();
     assertThatThrownBy(() -> tasks.resume(outsiderSession, interruptedTaskId, operation, 1))
         .isInstanceOf(BusinessException.class);
     assertThat(tasks.resume(session, original.id(), operation, 1).status()).isEqualTo("queued");
-    assertThat(tasks.resume(session, original.id(), operation, 1).id()).isEqualTo(original.id());
+    TaskView replay = tasks.resume(session, original.id(), operation, 1);
+    assertThat(replay.id()).isEqualTo(original.id());
+    assertThat(replay.canResume()).isFalse();
     var resumed = tasks.claim().orElseThrow();
     assertThat(resumed.taskId()).isEqualTo(original.id());
     assertThat(tasks.loadRunInput(resumed).previousOutput()).contains("中断内容");
@@ -1960,6 +2044,225 @@ class AgentPersistenceAcceptanceIT {
     var foreign = tasks.claim().orElseThrow();
     finishAssessed(foreign, "[来源](dontskb-material:" + frozen.id() + ")");
     assertThat(conversations.snapshot(owner, c4).tasks().getFirst().status()).isEqualTo("blocked");
+  }
+
+  @Test
+  void appliesLatestQueuedTextOnceAndWithdrawCannotStopClaimedTask() {
+    String c = conversation();
+    var active = submit(c, UUID.randomUUID().toString(), "先执行此任务");
+    tasks.claim().orElseThrow();
+    var queued = submit(c, UUID.randomUUID().toString(), "初次输入");
+    assertThat(queued.canManageQueuedTask()).isTrue();
+    assertThat(queued.canApplyQueuedText()).isTrue();
+    var edited = tasks.editQueued(session, queued.id(), UUID.randomUUID().toString(), 1, "最新输入");
+    String operation = UUID.randomUUID().toString();
+    var stale = new QueueAction(operation, 1, "apply", active.id(), 1L);
+    assertThatThrownBy(() -> tasks.queueAction(session, queued.id(), stale))
+        .isInstanceOf(BusinessException.class);
+    assertThat(tasks.findView(owner, queued.id()).orElseThrow().status()).isEqualTo("queued");
+    var action = new QueueAction(operation, edited.goalRevision(), "apply", active.id(), 1L);
+    var applied = tasks.queueAction(session, queued.id(), action);
+    assertThat(applied.status()).isEqualTo("cancelled");
+    assertThat(applied.queueDisposition()).isEqualTo("applied");
+    assertThat(tasks.queueAction(session, queued.id(), action)).isEqualTo(applied);
+    var conflicting = new QueueAction(operation, edited.goalRevision(), "withdraw", null, null);
+    assertThatThrownBy(() -> tasks.queueAction(session, queued.id(), conflicting))
+        .isInstanceOf(BusinessException.class);
+    var snapshot = conversations.snapshot(owner, c);
+    assertThat(snapshot.tasks())
+        .filteredOn(t -> t.id().equals(active.id()))
+        .singleElement()
+        .satisfies(
+            t -> {
+              assertThat(t.goalRevision()).isEqualTo(2);
+              assertThat(t.goal()).contains("最新输入").doesNotContain("初次输入");
+            });
+    assertThat(snapshot.messages())
+        .filteredOn(m -> active.id().equals(m.linkedTaskId()))
+        .singleElement()
+        .satisfies(m -> assertThat(m.content()).isEqualTo("最新输入"));
+
+    var withdraw = new QueueAction(UUID.randomUUID().toString(), 2, "withdraw", null, null);
+    assertThatThrownBy(() -> tasks.queueAction(session, active.id(), withdraw))
+        .isInstanceOf(BusinessException.class);
+    assertThat(tasks.findView(owner, active.id()).orElseThrow().status()).isEqualTo("running");
+
+    var anotherQueued = submit(c, UUID.randomUUID().toString(), "撤回排队输入");
+    var remove = new QueueAction(UUID.randomUUID().toString(), 1, "withdraw", null, null);
+    assertThat(tasks.queueAction(session, anotherQueued.id(), remove).queueDisposition())
+        .isEqualTo("removed");
+    assertThat(tasks.queueAction(session, anotherQueued.id(), remove).queueDisposition())
+        .isEqualTo("removed");
+    assertThat(tasks.claim()).isEmpty();
+  }
+
+  @Test
+  void failedQueueApplyRollsBackSourceAndCanBeRetried() {
+    String c = conversation();
+    var running = submit(c, UUID.randomUUID().toString(), "原目标");
+    var activeLease = tasks.claim().orElseThrow();
+    var queued = submit(c, UUID.randomUUID().toString(), "排队的补充");
+    var revised =
+        tasks.steer(session, running.id(), UUID.randomUUID().toString(), 1, "先补充", List.of());
+    String operation = UUID.randomUUID().toString();
+
+    long before = conversations.currentSequence(owner, c);
+    var staleTarget = new QueueAction(operation, 1, "apply", running.id(), 1L);
+    assertThatThrownBy(() -> tasks.queueAction(session, queued.id(), staleTarget))
+        .isInstanceOf(BusinessException.class);
+    assertThat(conversations.currentSequence(owner, c)).isEqualTo(before);
+    assertThat(tasks.findView(owner, queued.id()).orElseThrow()).isEqualTo(queued);
+
+    var apply = new QueueAction(operation, 1, "apply", running.id(), revised.goalRevision());
+    var applied = tasks.queueAction(session, queued.id(), apply);
+    assertThat(conversations.events(owner, c, before))
+        .anySatisfy(
+            event -> {
+              assertThat(event.taskId()).isEqualTo(queued.id());
+              assertThat(event.payload().task()).isEqualTo(applied);
+            });
+
+    tasks.finish(activeLease, null, null);
+    var previouslyRun = tasks.findView(owner, running.id()).orElseThrow();
+    assertThat(previouslyRun.status()).isEqualTo("queued");
+    assertThat(previouslyRun.canManageQueuedTask()).isFalse();
+    assertThat(previouslyRun.canApplyQueuedText()).isFalse();
+    var remove =
+        new QueueAction(
+            UUID.randomUUID().toString(), previouslyRun.goalRevision(), "withdraw", null, null);
+    assertThatThrownBy(() -> tasks.queueAction(session, running.id(), remove))
+        .isInstanceOf(BusinessException.class);
+    assertThat(tasks.findView(owner, running.id()).orElseThrow().status()).isEqualTo("queued");
+  }
+
+  @Test
+  void queueApplyRejectsPinnedSkillsAndTargetsOutsideTheConversation() {
+    String c = conversation();
+    String other = conversation();
+    var otherTask = submit(other, UUID.randomUUID().toString(), "另一个会话的执行");
+    assertThat(tasks.claim().orElseThrow().taskId()).isEqualTo(otherTask.id());
+    var active = submit(c, UUID.randomUUID().toString(), "当前会话的执行");
+    var activeLease = tasks.claim().orElseThrow();
+    assertThat(activeLease.taskId()).isEqualTo(active.id());
+    var plain = submit(c, UUID.randomUUID().toString(), "普通排队内容");
+    var crossConversation =
+        new QueueAction(UUID.randomUUID().toString(), 1, "apply", otherTask.id(), 1L);
+    assertThatThrownBy(() -> tasks.queueAction(session, plain.id(), crossConversation))
+        .isInstanceOfSatisfying(
+            BusinessException.class,
+            error -> assertThat(error.getCode()).isEqualTo(ErrorCode.NOT_FOUND));
+    assertThat(tasks.findView(owner, plain.id()).orElseThrow()).isEqualTo(plain);
+
+    var pinned =
+        tasks.enqueue(
+            EnqueueTaskCommand.builder()
+                .session(session)
+                .conversationId(c)
+                .operationId(UUID.randomUUID().toString())
+                .goal("带技能的等待项")
+                .skillIds(List.of("builtin:technical-writing"))
+                .build());
+    assertThat(pinned.canManageQueuedTask()).isTrue();
+    assertThat(pinned.canApplyQueuedText()).isFalse();
+    var attempt = new QueueAction(UUID.randomUUID().toString(), 1, "apply", active.id(), 1L);
+    assertThatThrownBy(() -> tasks.queueAction(session, pinned.id(), attempt))
+        .isInstanceOfSatisfying(
+            BusinessException.class,
+            error -> assertThat(error.getCode()).isEqualTo(ErrorCode.OPERATION_CONFLICT));
+    assertThat(tasks.findView(owner, pinned.id()).orElseThrow()).isEqualTo(pinned);
+
+    String proposalId = UUID.randomUUID().toString();
+    jdbc.update(
+        """
+        INSERT INTO agent_proposals(id, owner_id, task_id, run_id, call_id, kind, target_id,
+            base_revision, goal_revision, summary, digest, status, expires_at, body)
+        VALUES (?, ?, ?, ?, ?, 'document_create', ?, 0, 1, '测试外部写入', 'digest', 'executing',
+            now() + interval '1 hour', '{}')
+        """,
+        proposalId,
+        owner,
+        active.id(),
+        activeLease.runId(),
+        proposalId,
+        UUID.randomUUID().toString());
+    assertThatThrownBy(() -> tasks.queueAction(session, plain.id(), attempt))
+        .isInstanceOfSatisfying(
+            BusinessException.class,
+            error -> assertThat(error.getCode()).isEqualTo(ErrorCode.OPERATION_CONFLICT));
+    assertThat(tasks.findView(owner, plain.id()).orElseThrow()).isEqualTo(plain);
+
+    tasks.cancel(owner, active.id());
+    assertThatThrownBy(() -> tasks.queueAction(session, plain.id(), attempt))
+        .isInstanceOfSatisfying(
+            BusinessException.class,
+            error -> assertThat(error.getCode()).isEqualTo(ErrorCode.OPERATION_CONFLICT));
+    assertThat(tasks.findView(owner, plain.id()).orElseThrow()).isEqualTo(plain);
+  }
+
+  @Test
+  void withdrawRacingWithClaimCannotStopNewlyRunningTask() throws Exception {
+    String c = conversation();
+    var queued = submit(c, UUID.randomUUID().toString(), "等待调度的消息");
+    var claimed = new CountDownLatch(1);
+    var release = new CountDownLatch(1);
+    var transaction =
+        new org.springframework.transaction.support.TransactionTemplate(transactionManager);
+    var worker =
+        CompletableFuture.runAsync(
+            () ->
+                transaction.executeWithoutResult(
+                    status -> {
+                      assertThat(tasks.claim().orElseThrow().taskId()).isEqualTo(queued.id());
+                      claimed.countDown();
+                      try {
+                        if (!release.await(10, TimeUnit.SECONDS)) {
+                          throw new IllegalStateException("Timed out waiting to commit claim");
+                        }
+                      } catch (InterruptedException interrupted) {
+                        Thread.currentThread().interrupt();
+                        throw new IllegalStateException(interrupted);
+                      }
+                    }));
+    var request =
+        new QueueAction(
+            UUID.randomUUID().toString(), queued.goalRevision(), "withdraw", null, null);
+    assertThat(claimed.await(10, TimeUnit.SECONDS)).isTrue();
+    var withdraw =
+        CompletableFuture.supplyAsync(() -> tasks.queueAction(session, queued.id(), request));
+    try {
+      assertThatThrownBy(() -> withdraw.get(200, TimeUnit.MILLISECONDS))
+          .isInstanceOf(java.util.concurrent.TimeoutException.class);
+    } finally {
+      release.countDown();
+    }
+    worker.get(10, TimeUnit.SECONDS);
+    assertThatThrownBy(() -> withdraw.get(10, TimeUnit.SECONDS))
+        .hasCauseInstanceOf(BusinessException.class);
+    var running = tasks.findView(owner, queued.id()).orElseThrow();
+    assertThat(running.status()).isEqualTo("running");
+    assertThat(running.queueDisposition()).isNull();
+  }
+
+  @Test
+  void readsTaskEventsRecordedBeforeQueueFieldsWereIntroduced() {
+    String c = conversation();
+    var queued = submit(c, UUID.randomUUID().toString(), "升级前写入");
+    jdbc.update(
+        """
+        UPDATE agent_events
+        SET payload = jsonb_set(payload, '{task}', (payload->'task') - 'canApplyQueuedText' - 'canManageQueuedTask')
+        WHERE conversation_id = ? AND task_id = ? AND payload->'task' IS NOT NULL
+        """,
+        c,
+        queued.id());
+    assertThat(conversations.events(owner, c, 0))
+        .filteredOn(event -> event.payload().task() != null)
+        .singleElement()
+        .satisfies(
+            event -> {
+              assertThat(event.payload().task().id()).isEqualTo(queued.id());
+              assertThat(event.payload().task().canManageQueuedTask()).isNull();
+            });
   }
 
   @Test

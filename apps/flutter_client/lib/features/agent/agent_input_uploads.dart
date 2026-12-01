@@ -3,12 +3,13 @@ import 'package:uuid/uuid.dart';
 
 enum AgentUploadStatus { ready, uploading, failed, complete }
 
-typedef AgentUpload = Future<Map<String, dynamic>> Function({
-  required String filename,
-  required String mimeType,
-  required Uint8List bytes,
-  required String operationId,
-});
+typedef AgentUpload =
+    Future<Map<String, dynamic>> Function({
+      required String filename,
+      required String mimeType,
+      required Uint8List bytes,
+      required String operationId,
+    });
 
 class AgentInputUpload {
   AgentInputUpload(this.id, this.filename, this.mimeType, this.bytes);
@@ -90,6 +91,11 @@ class AgentInputUploads extends ChangeNotifier {
       if (entry.status == AgentUploadStatus.complete) _entries.add(entry);
     }
     if (!_disposed) notifyListeners();
+  }
+
+  void consume(List<AgentInputUpload> sent) {
+    _entries.removeWhere(sent.contains);
+    notifyListeners();
   }
 
   void clear() {

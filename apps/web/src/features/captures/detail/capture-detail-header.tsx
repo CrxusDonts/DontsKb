@@ -102,7 +102,7 @@ export function CaptureDetailHeader({
             />
           </div>
         )}
-        {detail?.sourceUrl && (
+        {detail?.kind !== 'link' && detail?.sourceUrl && (
           <a
             href={detail.sourceUrl}
             target="_blank"
@@ -214,7 +214,7 @@ export function CaptureDetailHeader({
                 {!trashed && (
                   <DropdownMenuItem disabled={actionBusy} onSelect={onReEnrich}>
                     <Sparkles aria-hidden />
-                    <span>重新 AI 理解</span>
+                    <span>重新生成 AI 摘要</span>
                   </DropdownMenuItem>
                 )}
                 <DropdownMenuItem onSelect={onCopyMarkdown}>

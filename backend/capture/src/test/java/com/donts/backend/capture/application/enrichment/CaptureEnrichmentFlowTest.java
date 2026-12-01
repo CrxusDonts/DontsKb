@@ -187,7 +187,8 @@ class CaptureEnrichmentFlowTest {
                 "一张 120x80 的示意图",
                 List.of(
                     "架构", "Java", "java", "设计模式", "tag4", "tag5", "tag6", "tag7", "tag8", "tag9"),
-                "gemini-2.5-flash"));
+                "gemini-2.5-flash",
+                CaptureAiEnricher.SummaryBasis.PAGE_TEXT));
     when(enrichments.complete(eq(job), any())).thenReturn(true);
 
     assertThat(service.runOne()).isTrue();

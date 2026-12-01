@@ -11,7 +11,9 @@ import 'agent_context_picker.dart';
 import 'agent_controller.dart';
 import 'agent_conversation_draft.dart';
 import 'agent_conversation_navigation.dart';
+import 'agent_goal_operation.dart';
 import 'agent_input_files.dart';
+import 'agent_message_projection.dart';
 import 'agent_page_reference.dart';
 import 'agent_quick_menu.dart';
 import 'agent_workspace_article_flow.dart';
@@ -39,9 +41,8 @@ class AgentComposerInteraction {
       api,
       _draft.input,
       canTrigger: () =>
-          !_draft.steerMode &&
           (!_controller.hasUnresolvedSubmission ||
-              _controller.canQueueSubmission),
+          _controller.canQueueSubmission),
       skillCache: _skillCache,
     );
   }
@@ -81,14 +82,7 @@ class AgentComposerInteraction {
       _workspaceArticle.selectingDocument ||
       _submission.uploads.entries.isNotEmpty;
 
-  void observeSnapshot() {
-    _submission.observeSnapshot();
-    if (_draft.steerMode &&
-        !_hasActiveSendModeTask &&
-        _controller.pendingSteer == null) {
-      _draft.steerMode = false;
-    }
-  }
+  void observeSnapshot() => _submission.observeSnapshot();
 
   Future<Map<String, dynamic>?> chooseContext(
     BuildContext context,
@@ -122,36 +116,32 @@ class AgentComposerInteraction {
     _onChanged();
   }
 
-  Map<String, dynamic>? get _activeRunningTask {
-    final tasks = _controller.snapshot?.tasks;
-    if (tasks == null) return null;
-    for (final task in tasks.reversed) {
-      if (['running', 'queued'].contains(task['status'])) {
-        return task;
-      }
-    }
-    return null;
-  }
-
-  bool get _hasActiveSendModeTask {
-    final tasks = _controller.snapshot?.tasks;
-    if (tasks == null) return false;
-    return tasks.any(
-      (task) =>
-          task['workflow'] == null &&
-          const {'running', 'stopping'}.contains(task['status']),
-    );
+  Map<String, dynamic>? get _activeTask {
+    final tasks = _controller.snapshot?.tasks ?? const [];
+    return tasks.where((task) => task['status'] == 'running').firstOrNull ??
+        tasks.where((task) => task['status'] == 'stopping').firstOrNull ??
+        tasks
+            .where((task) => task['status'] == 'waiting_confirmation')
+            .firstOrNull ??
+        agentLaunchingTask(tasks);
   }
 
   Widget build({
-    required AgentComposerMode mode,
     required BuildContext context,
     required VoidCallback? onOrganizeCapture,
   }) {
     final ids = _contextIds();
-    final running = _activeRunningTask;
+    final activeTask = _activeTask;
     final article = articleDraft;
     final articleTarget = article?.target;
+    final adjustment = _draft.adjustmentTarget;
+    final canSubmitAdjustment =
+        adjustment != null && adjustment == _controller.steerableGoal;
+    final steerTarget = canSubmitAdjustment
+        ? adjustment
+        : activeTask?['status'] == 'running'
+        ? _controller.steerableGoal
+        : null;
     final canSend =
         _navigation.editingCurrentDraft &&
         !_submission.preparing &&
@@ -159,11 +149,9 @@ class AgentComposerInteraction {
         !_controller.recoveringSubmissions &&
         (!_controller.busy || _controller.canQueueSubmission) &&
         !_inputFiles.selecting &&
-        !_submission.uploads.hasUnfinished &&
-        (!_draft.steerMode || _canSendSteer);
+        !_submission.uploads.hasUnfinished;
 
     return AgentComposerCard(
-      mode: mode,
       inputController: _draft.input,
       focusNode: focus,
       quickMenu: _quick,
@@ -175,13 +163,21 @@ class AgentComposerInteraction {
       captureId: ids.captureId,
       attachedExcerpt: _draft.excerpt,
       workflow: _draft.workflow,
-      steerMode: _draft.steerMode,
-      showSendModeControl: _hasActiveSendModeTask,
-      steerableGoalAvailable:
-          _hasActiveSendModeTask && _controller.steerableGoal != null,
       hasPendingSteer: _controller.pendingSteer != null,
-      hasSteerAttachments: _hasSteerAttachments,
-      canChooseSendMode: canChooseSendMode,
+      hasSendableContentWithoutText:
+          articleTarget != null ||
+          (_controller.hasUnresolvedSubmission && !_controller.busy),
+      onSupplement:
+          canSend &&
+              !_controller.hasUnresolvedSubmission &&
+              steerTarget != null &&
+              !_hasSteerAttachments(allowImplicitContext: canSubmitAdjustment)
+          ? () => send(
+              supplementTarget: steerTarget,
+              proposalAdjustment: canSubmitAdjustment,
+            )
+          : null,
+      supplementLabel: canSubmitAdjustment ? '提交调整' : '补充到当前任务',
       canAttachContext: canAttachContext,
       canRemoveContext: _canRemoveContext,
       acceptsPageReference: _acceptsPageReference,
@@ -194,14 +190,13 @@ class AgentComposerInteraction {
       canSend: canSend,
       sendLabel: _sendLabel,
       onSend: send,
-      activeRunningTask: running != null,
-      onStopRunningTask: running == null
+      activeRunningTask: activeTask != null,
+      stopLabel: activeTask != null && agentCanWithdrawQueuedTask(activeTask)
+          ? '撤销排队'
+          : '停止当前任务',
+      onStopRunningTask: activeTask == null
           ? null
-          : () => _controller.cancelTask(running),
-      onSteerModeChanged: (steer) {
-        if (steer) _quick.dismiss();
-        _change(() => _draft.steerMode = steer);
-      },
+          : () => _controller.cancelTask(activeTask),
       targetRefLabel: _draft.target == null
           ? null
           : '修改《${_draft.target!.title}》${_draft.target!.versionLabel ?? ''}',
@@ -241,7 +236,7 @@ class AgentComposerInteraction {
       !_workspaceArticle.selectingDocument &&
       !_inputFiles.selecting;
 
-  bool get canAttachContext => !_draft.steerMode && _canRemoveContext;
+  bool get canAttachContext => _canRemoveContext;
 
   bool _acceptsPageReference(AgentPageReference page) =>
       canAttachContext &&
@@ -257,7 +252,10 @@ class AgentComposerInteraction {
     }
   }
 
-  bool get _hasSteerAttachments =>
+  bool _hasSteerAttachments({required bool allowImplicitContext}) =>
+      (!allowImplicitContext &&
+          (_contextIds().documentId != null ||
+              _contextIds().captureId != null)) ||
       _draft.documents.isNotEmpty ||
       _draft.captures.isNotEmpty ||
       _draft.skills.isNotEmpty ||
@@ -274,21 +272,12 @@ class AgentComposerInteraction {
       !_controller.hasUnresolvedSubmission &&
       !_inputFiles.selecting;
 
-  bool get _canSendSteer =>
-      _controller.pendingSteer != null ||
-      (_hasActiveSendModeTask &&
-          _controller.steerableGoal != null &&
-          !_hasSteerAttachments);
-
-  String get _sendLabel => _controller.canQueueSubmission
-      ? '排队发送'
-      : _controller.hasPendingTaskSubmission && !_controller.busy
+  String get _sendLabel =>
+      _controller.hasPendingTaskSubmission && !_controller.busy
       ? '核实并重试'
       : _controller.pendingSteer != null
       ? '核实并重试'
-      : _draft.steerMode
-      ? '发送引导'
-      : _hasActiveSendModeTask
+      : _activeTask != null
       ? '排队发送'
       : '发送';
 
@@ -312,9 +301,7 @@ class AgentComposerInteraction {
       }
       return KeyEventResult.ignored;
     }
-    if (_draft.workflow == null &&
-        !_draft.steerMode &&
-        _quick.trigger != null) {
+    if (_draft.workflow == null && _quick.trigger != null) {
       if (event.logicalKey == LogicalKeyboardKey.arrowDown) {
         _quick.move(1);
         return KeyEventResult.handled;
@@ -350,14 +337,22 @@ class AgentComposerInteraction {
     focus.requestFocus();
   }
 
-  Future<void> send() {
+  Future<void> send({
+    AgentGoalTarget? supplementTarget,
+    bool proposalAdjustment = false,
+  }) {
+    if (supplementTarget != null &&
+        (_hasSteerAttachments(allowImplicitContext: proposalAdjustment) ||
+            (!proposalAdjustment && _activeTask?['status'] != 'running'))) {
+      return Future.value();
+    }
     final ids = _contextIds();
     return _submission.send(
       blocked:
           _navigation.switching ||
           _workspaceArticle.selectingDocument ||
           _inputFiles.selecting,
-      canSendSteer: _canSendSteer,
+      supplementTarget: supplementTarget,
       documentId: ids.documentId,
       captureId: ids.captureId,
       beforeSend: _beforeSend(),
@@ -410,7 +405,6 @@ class AgentComposerInteraction {
       return;
     }
     _change(() {
-      _draft.steerMode = false;
       _draft.workflow = null;
       _draft.target = (
         ref: Map<String, dynamic>.from(ref),

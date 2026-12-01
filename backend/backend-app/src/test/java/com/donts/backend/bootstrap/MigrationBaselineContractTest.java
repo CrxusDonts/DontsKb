@@ -27,6 +27,8 @@ class MigrationBaselineContractTest {
             "V12__agent_episode_recall.sql",
             "V13__agent_mcp_remote_connections.sql",
             "V14__mcp_business_access.sql",
-            "V15__agent_delegated_tasks.sql");
+            "V15__agent_delegated_tasks.sql",
+            "V16__agent_task_queue_actions.sql",
+            "V17__capture_enrichment_basis.sql");
   }
 }

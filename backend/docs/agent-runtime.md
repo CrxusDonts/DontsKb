@@ -155,7 +155,11 @@ AgentScope Java 的 MCP 客户端通过有界传输访问服务器，解析地�
 
 新任务的 v2 工具目录按已授权能力包含候选或作品的显式放弃能力；历史任务继续使用原来冻结的目录。放弃保留原因和审计，不允许放弃待确认提案、执行中或结果未知的写入，也不能放弃状态未确定的上传。候选已停止或放弃时，任务保留未完成解释；就绪候选尚未请求确认时，执行器最多补一次反馈。任务快照的 `outcome` 单独保存目标达成标志和解释，未达成的解释不会作为成功 `answer` 或正式结果。
 
-运行中默认创建排队任务，不改变当前目标；排队目标可按baseRevision编辑或撤销。只有显式「引导当前任务」才记录新的目标revision。旧执行被停止，旧revision不能提交片段、材料、计划、框架状态或结果；新执行使用同一任务和既有材料。引导不扩大工具范围、不重置预算。
+队列按会话内创建时间、任务 ID 决定执行顺序。`running`、`stopping`、`waiting_confirmation` 阻止同会话领取下一项。快照的 `canManageQueuedTask` 标记首次执行前可以管理的普通任务，`canApplyQueuedText` 标记其中可作为纯文字补充的任务。
+
+`POST /tasks/{id}/queue-action` 使用源任务的 `goalRevision` 与幂等键 `operationId`。`withdraw` 仅移除仍在排队的源任务。`apply` 还核验同会话目标任务的 ID、修订及运行状态，在一个事务内消费等待项并将其最新正文追加到目标。来源已执行、版本变化或目标已结束都会拒绝操作。来源任务用 `queueDisposition` 记录 `removed` 或 `applied`，让快照、事件和重新进入会话后的展示一致。原任务继续使用原有 steer 流程更新目标修订，旧运行失去提交权限，既有预算和权限范围继续适用。
+
+任务快照及携带任务的会话事件都提供 `canResume`。快照与写入命令共用任务领域的恢复规则，写入时在任务锁内再次检查。核验使用当前目标修订的交付结果和在途提案。草稿文件的交付原因使用 `output_unpublished`，缺文件使用 `output_missing`，两端据此显示本地化说明。
 
 新任务及显式继续的新预算轮次默认最多128次模型派发、512次工具扣减、3600000毫秒主动时间和1048576输出token；原有轮次缺少策略快照时沿用旧额度。请求与工具在执行前持久预留；模型没有可信usage时输出预留保留，可信usage按output结算，不额外叠加reasoning token。任务详情保留累计用量，并提供当前轮冻结策略、扣减、实际尝试与未知输出用量。停止先为
 `stopping`，执行确认停止后 `cancelled`；断线或关闭页面只停止观察。
@@ -166,6 +170,8 @@ AgentScope Java 的 MCP 客户端通过有界传输访问服务器，解析地�
 ，保留材料、计划、片段和预留，不自动重发未知模型请求。用户显式「继续任务（新预算）」才创建新的预算轮次；操作UUID幂等，累计用量不清零。框架会话按task稳定存储，当前run调用通过fencing适配读取/更新同一JDBC断点，旧worker不能覆盖。同目标修订的编辑继续消费已确认回执，不重放正式业务写入；编辑目标被显式引导到新revision时，旧原生ASK断点只保留审计，新revision使用独立框架断点，产品材料、回执及累计预算保留。
 
 ## 数据、安全与协议
+
+Gemini 明确以 `MAX_TOKENS`、`MALFORMED_FUNCTION_CALL` 或 `UNEXPECTED_TOOL_CALL` 结束时，任务报告 `model_output_incomplete`。未正常结束的模型流不会被采纳为完整结果。执行收尾与模型流失败日志可用任务、运行及模型请求标识交叉核对。诊断只记录异常类别，以及 SDK 已明确提供的 HTTP 数字状态或固定终止原因。
 
 V21保存会话、任务、执行、事件、结果和非秘密模型绑定；V22增量加入研究材料、目标操作、阅读位置、授权预算轮次与完成检查，V23新增附件幂等准备记录，V24加入不可变提案、确认操作日志和待确认状态，V25–V28增加收集授权、个人记忆、连接及
 MCP 调用输入摘要。V29增加受控外部操作、提案状态和租约，V30增加独立核实预算及累计用量，V32增加原始提交类型和自动判断事件，V33把自动任务接入统一类型并收紧新任务类型，V34增加新建页面提案类型。`JdbcAgentStateStore`
@@ -181,11 +187,10 @@ scheduler隔离JDBC，Servlet不等待模型循环。30秒租约/fencing保护�
 | GET `/models`                                     | 非秘密绑定及配置可受理状态，不代表模型实测                              |
 | GET/POST `/conversations`                         | 最近50个本人会话、幂等创建                                              |
 | GET `/conversations/{id}/snapshot`                | 一致快照、任务、计划、材料元数据、结果和sequence                        |
-| POST `/conversations/{id}/tasks`                  | 可选 `kind=agent`、可选显式文章/卡片、幂等受理 |
+| POST `/conversations/{id}/messages`               | 发送新任务、补充当前目标、查询状态或显式授权继续执行 |
 | PATCH `/tasks/{id}`                               | 编辑排队目标；operationId、baseRevision、instruction                    |
-| POST `/tasks/{id}/steer`                          | 显式引导；同操作ID不能换输入                                            |
-| POST `/tasks/{id}/cancel`                         | 请求停止或撤销排队                                                      |
-| POST `/tasks/{id}/resume`                         | 明确继续并授权新预算；不复活已取消任务                                  |
+| POST `/tasks/{id}/queue-action`                   | 按源版本移除等待项，或将其文字补入指定版本的当前任务 |
+| POST `/tasks/{id}/cancel`                         | 请求停止当前任务。移除普通等待项使用 queue-action |
 | GET `/context-documents?q=…`                      | 本人活动文章候选                                                        |
 | GET `/tasks/{id}/materials/{materialId}?offset=…` | 归属隔离的冻结材料分页                                                  |
 | GET `/proposals/{id}`                             | 归属隔离的不可变完整候选与回执                                          |

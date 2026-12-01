@@ -11,6 +11,7 @@ import lombok.Builder;
  * @param status       理解状态（pending / ready / skipped / failed）
  * @param summary      结构化摘要
  * @param imageCaption 多模态图片说明
+ * @param basis        已记录的摘要材料来源，未知时为空
  * @param modelName    执行理解所使用的模型名称
  * @param errorCode    失败时的受控错误编码
  * @param attempts     累计尝试次数
@@ -25,6 +26,7 @@ public record CaptureEnrichment(
     String summary,
     String imageCaption,
     String modelName,
+    String basis,
     String errorCode,
     int attempts,
     Instant enrichedAt,

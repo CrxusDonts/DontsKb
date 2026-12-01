@@ -300,6 +300,8 @@ public interface CaptureMapper {
             FROM public.capture_enrichments ce
             WHERE ce.owner_id = c.owner_id
               AND ce.capture_id = c.id
+              AND ce.status = 'ready'
+              AND (c.kind != 'link' OR ce.basis IS NOT NULL)
               AND (
                 (ce.summary IS NOT NULL AND lower(COALESCE(ce.summary, '')) LIKE #{searchPattern} ESCAPE '\\')
                 OR (ce.image_caption IS NOT NULL AND lower(COALESCE(ce.image_caption, '')) LIKE #{searchPattern} ESCAPE '\\')

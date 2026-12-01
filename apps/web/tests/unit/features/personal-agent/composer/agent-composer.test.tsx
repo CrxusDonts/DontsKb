@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import {
   AgentComposer,
@@ -100,7 +100,7 @@ it('adds and removes pages and captures from the plus menu, disabling both at th
   expect(screen.queryByRole('button', { name: '移除卡片 搜索到的卡片' })).not.toBeInTheDocument();
 });
 
-it('remembers steering mode after acknowledgement but binds each new instruction to the latest active revision', async () => {
+it('discards a legacy draft mode while an explicit supplement binds to the latest task revision', async () => {
   const send = vi.fn().mockResolvedValue(true);
   const props = {
     ...defaults,
@@ -110,19 +110,19 @@ it('remembers steering mode after acknowledgement but binds each new instruction
     onStop: vi.fn(),
   };
   const view = render(<AgentComposer {...props} />);
-  fireEvent.click(within(screen.getByRole('group', { name: '发送方式' })).getByRole('button', { name: '插入引导' }));
   fireEvent.change(screen.getByRole('textbox'), { target: { value: '先处理第一章' } });
-  fireEvent.click(screen.getByRole('button', { name: '发送引导' }));
+  fireEvent.click(screen.getByRole('button', { name: '补充到当前任务' }));
   await waitFor(() => expect(screen.getByRole('textbox')).toHaveValue(''));
   view.unmount();
+  localStorage.setItem(key, JSON.stringify({ text: '再处理第二章', sendMode: 'steer' }));
   render(<AgentComposer {...props} activeTask={{ id: 'task', goalRevision: 3 }} />);
-  expect(
-    within(screen.getByRole('group', { name: '发送方式' })).getByRole('button', { name: '插入引导' }),
-  ).toHaveAttribute('aria-pressed', 'true');
-  fireEvent.change(screen.getByRole('textbox'), { target: { value: '再处理第二章' } });
   fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Enter' });
   await waitFor(() => expect(send).toHaveBeenCalledTimes(2));
-  expect(send.mock.calls[1]?.[2]?.steer).toEqual({ id: 'task', goalRevision: 3 });
+  expect(send.mock.calls[1]?.[2]?.steer).toBeUndefined();
+  fireEvent.change(screen.getByRole('textbox'), { target: { value: '很紧急，请现在处理' } });
+  fireEvent.click(screen.getByRole('button', { name: '补充到当前任务' }));
+  await waitFor(() => expect(send).toHaveBeenCalledTimes(3));
+  expect(send.mock.calls[2]?.[2]?.steer).toEqual({ id: 'task', goalRevision: 3 });
 });
 
 it('stops explicitly, ignores composing and Shift Enter, and links the model to settings', async () => {
@@ -219,7 +219,7 @@ it('retains a selection after a storage failure and retries only on an explicit 
   }
 });
 
-it('does not silently discard newly attached materials when switching to steering', async () => {
+it('queues drafts with materials and keeps attachment controls available', async () => {
   const send = vi.fn().mockResolvedValue(true);
   const contexts = [{ id: 'page', title: '当前页面' }];
   localStorage.setItem(key, JSON.stringify({ text: '参考这些材料', options: { contexts } }));
@@ -232,15 +232,9 @@ it('does not silently discard newly attached materials when switching to steerin
       onSearch={vi.fn()}
     />,
   );
-  fireEvent.click(within(screen.getByRole('group', { name: '发送方式' })).getByRole('button', { name: '插入引导' }));
-  expect(screen.getByRole('button', { name: '添加附件' })).toBeDisabled();
-  expect(screen.getByRole('button', { name: '发送引导' })).toBeDisabled();
-  expect(screen.getByRole('status')).toHaveTextContent('加入队列');
-  fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Enter' });
-  expect(send).not.toHaveBeenCalled();
-  expect(JSON.parse(localStorage.getItem(key)!).options.contexts).toEqual(contexts);
-  fireEvent.click(within(screen.getByRole('group', { name: '发送方式' })).getByRole('button', { name: '加入队列' }));
-  fireEvent.click(screen.getByRole('button', { name: '排队发送' }));
+  expect(screen.getByRole('button', { name: '添加附件' })).toBeEnabled();
+  expect(screen.queryByRole('button', { name: '补充到当前任务' })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: '排队为新任务' }));
   await waitFor(() => expect(send).toHaveBeenCalledOnce());
   expect(send.mock.calls[0]?.[2]).toMatchObject({ contexts });
 });
@@ -487,7 +481,14 @@ it('syncs scope from __new__ to createdId without remounting, preserving focus a
   localStorage.setItem(`dontskb:personal-agent-draft:v2:${unrelatedScope}`, JSON.stringify({ text: '另一个会话草稿' }));
 
   const { container, rerender } = render(
-    <AgentComposer scope={newScope} running={false} available busy={false} onSend={vi.fn()} assetApi={assetApi as never} />,
+    <AgentComposer
+      scope={newScope}
+      running={false}
+      available
+      busy={false}
+      onSend={vi.fn()}
+      assetApi={assetApi as never}
+    />,
   );
 
   const textbox = screen.getByRole('textbox', { name: '给 Agent 发送消息' });
@@ -511,45 +512,42 @@ it('syncs scope from __new__ to createdId without remounting, preserving focus a
   // In-flight upload completes and persists into the newly created scope.
   resolveUpload({ id: 'asset-new', filename: 'draft.txt', mimeType: 'text/plain', size: 3, sha256: 'b'.repeat(64) });
   await waitFor(() => expect(screen.getByRole('button', { name: '移除文件 draft.txt' })).toBeVisible());
-  expect(JSON.parse(localStorage.getItem(`dontskb:personal-agent-draft:v2:${createdScope}`)!).inputAssets).toHaveLength(1);
+  expect(JSON.parse(localStorage.getItem(`dontskb:personal-agent-draft:v2:${createdScope}`)!).inputAssets).toHaveLength(
+    1,
+  );
 
   // Trigger a transient upload error, then switch to an unrelated scope: transient error clears and new draft loads.
   fireEvent.change(fileInput, { target: { files: [new File([], 'empty.txt', { type: 'text/plain' })] } });
   expect(await screen.findByRole('alert')).toHaveTextContent('为空文件');
 
   rerender(
-    <AgentComposer scope={unrelatedScope} running={false} available busy={false} onSend={vi.fn()} assetApi={assetApi as never} />,
+    <AgentComposer
+      scope={unrelatedScope}
+      running={false}
+      available
+      busy={false}
+      onSend={vi.fn()}
+      assetApi={assetApi as never}
+    />,
   );
   expect(screen.getByRole('textbox', { name: '给 Agent 发送消息' })).toHaveValue('另一个会话草稿');
   expect(screen.queryByRole('alert')).not.toBeInTheDocument();
 });
 
-it('renders send-mode segmented control inline in the bottom toolbar instead of a top banner', () => {
-  const { container } = render(
+it('offers Stop as the only task action while the running composer is empty', () => {
+  render(
     <AgentComposer
-      scope="inline-send-mode"
+      scope="empty-running-composer"
       running
       activeTask={{ id: 'task-1', goalRevision: 1 }}
       available
       busy={false}
       onSend={vi.fn()}
-      modelName="测试模型"
+      onStop={vi.fn()}
     />,
   );
 
-  const modeBar = container.querySelector('[data-composer-send-mode-bar]');
-  expect(modeBar).not.toBeNull();
-  const textarea = screen.getByRole('textbox', { name: '给 Agent 发送消息' });
-  // Ensure the send-mode control sits after the textarea (in the bottom toolbar), never above it.
-  expect(Boolean(textarea.compareDocumentPosition(modeBar!) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true);
-  const modelLink = screen.getByRole('link', { name: '配置模型服务' });
-  expect(Boolean(modeBar!.compareDocumentPosition(modelLink) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true);
-
-  const queueBtn = within(modeBar as HTMLElement).getByRole('button', { name: '加入队列' });
-  const steerBtn = within(modeBar as HTMLElement).getByRole('button', { name: '插入引导' });
-  expect(queueBtn).toHaveAttribute('aria-pressed', 'true');
-  expect(steerBtn).toHaveAttribute('aria-pressed', 'false');
-  fireEvent.click(steerBtn);
-  expect(steerBtn).toHaveAttribute('aria-pressed', 'true');
-  expect(queueBtn).toHaveAttribute('aria-pressed', 'false');
+  expect(screen.getByRole('button', { name: '停止' })).toBeVisible();
+  expect(screen.queryByRole('button', { name: '排队为新任务' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: '补充到当前任务' })).not.toBeInTheDocument();
 });

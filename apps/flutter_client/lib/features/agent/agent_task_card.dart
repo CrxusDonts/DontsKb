@@ -7,14 +7,15 @@ import '../../data/api_client.dart';
 import '../../ui/core/ui_core.dart';
 import 'agent_controller.dart';
 import 'agent_delegated_tasks.dart';
+import 'agent_mcp_access_card.dart';
 import 'agent_protocol.dart';
 import 'agent_task_answer_footer.dart';
 import 'agent_task_deliveries.dart';
 import 'agent_task_execution.dart';
 import 'agent_task_proposal_summary.dart';
+import 'agent_timeline_read.dart';
 import 'agent_ui_kit.dart';
 import 'agent_user_input_card.dart';
-import 'agent_mcp_access_card.dart';
 
 String? agentWorkflowTaskProgress(Map<String, dynamic> task) {
   if (!['queued', 'running'].contains(task['status'])) return null;
@@ -337,7 +338,10 @@ class AgentTaskCard extends StatelessWidget {
             alignment: Alignment.centerLeft,
             child: ShadButton.ghost(
               size: ShadButtonSize.sm,
-              onPressed: onLoadHistory,
+              onPressed: () {
+                const AgentTimelineRead().dispatch(context);
+                onLoadHistory();
+              },
               leading: Icon(LucideIcons.history, size: 13, color: kb.fgMuted),
               child: const Text('加载更早消息'),
             ),

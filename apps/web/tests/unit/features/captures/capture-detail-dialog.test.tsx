@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { expect, it, vi } from 'vitest';
 import { queryKeys } from '../../../../src/app/query-keys';
 import { CaptureDetailDialog } from '../../../../src/features/captures/detail/capture-detail-dialog';
+import { buildCaptureExportMarkdown } from '../../../../src/features/captures/detail/capture-markdown-reader';
 import { CaptureInlineTitleField } from '../../../../src/features/captures/detail/capture-detail-sections';
 import { captureApiMock, captureDetailFixture, captureFixture } from './capture-fixture';
 
@@ -103,7 +104,7 @@ it('renders link readable markdown reader, inline auto-save title, tags, AI card
   await waitFor(() => expect(api.addTag).toHaveBeenCalledWith('cap-1', '系统设计'));
 
   // 重新 AI 理解
-  fireEvent.click(screen.getByRole('button', { name: '重新理解' }));
+  fireEvent.click(screen.getByRole('button', { name: '重新生成 AI 摘要' }));
   await waitFor(() => expect(api.reEnrich).toHaveBeenCalledWith('cap-1'));
   expect(await screen.findByText('更新后的 AI 摘要')).toBeVisible();
 
@@ -335,7 +336,12 @@ it('awaits onTrashed before closing, keeps raw link view across background snaps
     </QueryClientProvider>,
   );
 
-  expect((await screen.findAllByText('https://example.com/article')).length).toBeGreaterThanOrEqual(1);
+  expect(await screen.findByRole('link', { name: '打开原网页' })).toHaveAttribute(
+    'href',
+    'https://example.com/article',
+  );
+  expect(screen.getByRole('radio', { name: '书签' })).toHaveAttribute('aria-checked', 'true');
+  fireEvent.click(screen.getByRole('radio', { name: '原始输入 / 快照' }));
   expect(screen.getByRole('radio', { name: '原始输入 / 快照' })).toHaveAttribute('aria-checked', 'true');
 
   // 后台快照轮询就绪后，仍停留在用户所选的 raw 视图，不会被强行切回 reader
@@ -511,4 +517,64 @@ it('clears edited title without echoing old title as placeholder while preservin
   fireEvent.blur(compactInput);
   expect(compactInput).toHaveAttribute('placeholder', 'github.com');
   expect(compactInput.className).toContain('placeholder:text-kb-fg');
+});
+
+it('opens a directory as a bookmark and keeps the extracted snapshot and URL out of its default text', async () => {
+  const fixture = captureDetailFixture();
+  const detail = captureDetailFixture({
+    ...fixture,
+    snapshot: {
+      ...fixture.snapshot!,
+      description: '设计灵感目录',
+      hasReadableContent: false,
+      readableMarkdown: 'Shots\n\nApps\n\nApp Sites\n\nMotion',
+    },
+    enrichment: { ...fixture.enrichment!, status: 'skipped', summary: null, errorCode: 'insufficient_material' },
+  });
+  const api = captureApiMock({ get: vi.fn(async () => detail) });
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+
+  render(
+    <QueryClientProvider client={client}>
+      <CaptureDetailDialog api={api} captureId={detail.id} onClose={vi.fn()} />
+    </QueryClientProvider>,
+  );
+
+  expect(await screen.findByText('设计灵感目录')).toBeVisible();
+  expect(screen.getByRole('radio', { name: '书签' })).toHaveAttribute('aria-checked', 'true');
+  expect(screen.getByRole('link', { name: '打开原网页' })).toHaveAttribute('href', detail.sourceUrl);
+  expect(screen.queryByText(detail.sourceUrl!)).not.toBeInTheDocument();
+  expect(screen.queryByText('Motion')).not.toBeInTheDocument();
+  expect(screen.getByText('材料不足，暂无摘要')).toBeVisible();
+
+  fireEvent.click(screen.getByRole('radio', { name: '原始输入 / 快照' }));
+  expect(screen.getByText(/Shots.*Apps.*Motion/)).toBeVisible();
+  expect(screen.getAllByText(detail.sourceUrl!)).toHaveLength(1);
+
+  const exported = buildCaptureExportMarkdown(detail);
+  expect(exported).toContain('设计灵感目录');
+  expect(exported).not.toContain('Motion');
+  expect(exported.match(/https:\/\/example.com\/article/g)).toHaveLength(1);
+});
+
+it('shows a known AI summary basis for a generated bookmark summary', async () => {
+  const fixture = captureDetailFixture();
+  const enrichment = { ...fixture.enrichment!, basis: 'web_lookup' as const };
+  const detail = captureDetailFixture({
+    ...fixture,
+    snapshot: { ...fixture.snapshot!, hasReadableContent: false, readableMarkdown: null },
+    enrichment,
+  });
+  const api = captureApiMock({ get: vi.fn(async () => detail) });
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+
+  render(
+    <QueryClientProvider client={client}>
+      <CaptureDetailDialog api={api} captureId={detail.id} onClose={vi.fn()} />
+    </QueryClientProvider>,
+  );
+
+  expect(await screen.findByText('依据：联网资料')).toBeVisible();
+  expect(screen.getByRole('radio', { name: '书签' })).toHaveAttribute('aria-checked', 'true');
+  expect(screen.queryByText('已理解')).not.toBeInTheDocument();
 });

@@ -33,8 +33,12 @@ public record DeliveryItem(
     if (deliveryId == null || deliveryId.isBlank() || label == null || label.isBlank()) {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
     }
-    DeliveryKind.fromCode(kind);
-    DeliveryStatus.fromCode(status);
+    DeliveryKind deliveryKind = DeliveryKind.fromCode(kind);
+    DeliveryStatus deliveryStatus = DeliveryStatus.fromCode(status);
+    // 草稿产物始终未正式发布，也适用于反序列化历史核验结果。
+    if (deliveryKind == DeliveryKind.OUTPUT && deliveryStatus == DeliveryStatus.DRAFT) {
+      reason = "output_unpublished";
+    }
     deliveryId = deliveryId.strip();
     label = label.strip();
   }

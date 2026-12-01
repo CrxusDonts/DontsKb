@@ -283,6 +283,7 @@ export function UserInputCard({
               )}
               <button
                 type="button"
+                aria-expanded={showAll}
                 onClick={() => {
                   setValidationError(null);
                   setShowAll(value => !value);

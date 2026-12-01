@@ -138,8 +138,7 @@ export default function AgentPage({ c, task, proposal, captureId, docId }: Agent
   });
   const [externalStarter, setExternalStarter] = useState<ExternalStarterPayload | undefined>();
   const [scrollToTaskReq, setScrollToTaskReq] = useState<{ taskId: string; seq: number } | null>(null);
-  const articleActionAfterClose = useRef<ExternalStarterPayload | undefined>(undefined);
-  const focusComposerAfterCloseRef = useRef(false);
+  const workspaceStarterAfterClose = useRef<ExternalStarterPayload | undefined>(undefined);
   const workspaceActionScope = JSON.stringify([agent.origin, agent.owner, agent.conversationId ?? '__new__']);
   const [workspaceDetails, setWorkspaceDetails] = useState<
     Record<string, BackendComponents['schemas']['AgentTaskWorkspace']>
@@ -369,7 +368,7 @@ export default function AgentPage({ c, task, proposal, captureId, docId }: Agent
         },
       };
       if (!splitViewport) {
-        articleActionAfterClose.current = starter;
+        workspaceStarterAfterClose.current = starter;
         closeWorkspace();
       } else {
         setExternalStarter(starter);
@@ -381,7 +380,7 @@ export default function AgentPage({ c, task, proposal, captureId, docId }: Agent
   const handleModifyWorkspaceOutput = useCallback(
     (output: WorkspaceOutputItem, rework = false) => {
       const version = output.version;
-      setExternalStarter({
+      const starter: ExternalStarterPayload = {
         id: crypto.randomUUID(),
         scope: workspaceActionScope,
         text: '',
@@ -398,14 +397,17 @@ export default function AgentPage({ c, task, proposal, captureId, docId }: Agent
           versionLabel: `v${version}`,
         },
         rework,
-      });
+      };
       if (!splitViewport) {
-        focusComposerAfterCloseRef.current = true;
+        workspaceStarterAfterClose.current = starter;
         closeWorkspace();
       } else {
+        setExternalStarter(starter);
         notify({
           topic: 'agent-workspace-modify-output',
-          message: rework ? `已标记返工《${output.fileName}》v${version}` : `已选定修改《${output.fileName}》v${version}`,
+          message: rework
+            ? `已标记返工《${output.fileName}》v${version}`
+            : `已选定修改《${output.fileName}》v${version}`,
           tone: 'success',
         });
       }
@@ -659,22 +661,11 @@ export default function AgentPage({ c, task, proposal, captureId, docId }: Agent
                 aria-describedby={undefined}
                 className="w-[min(calc(100vw-24px),640px)] max-w-none gap-0 p-0 pb-[env(safe-area-inset-bottom)] [&>[data-slot=sheet-close]]:hidden"
                 onCloseAutoFocus={event => {
-                  const articleStarter = articleActionAfterClose.current;
-                  if (articleStarter) {
-                    articleActionAfterClose.current = undefined;
-                    if (articleStarter.scope === workspaceActionScope) {
-                      event.preventDefault();
-                      setExternalStarter(articleStarter);
-                    }
-                    return;
-                  }
-                  if (focusComposerAfterCloseRef.current) {
-                    focusComposerAfterCloseRef.current = false;
+                  const starter = workspaceStarterAfterClose.current;
+                  workspaceStarterAfterClose.current = undefined;
+                  if (starter?.scope === workspaceActionScope) {
                     event.preventDefault();
-                    const composer = document.querySelector<HTMLTextAreaElement>(
-                      'textarea[aria-label="给 Agent 发送消息"]',
-                    );
-                    composer?.focus({ preventScroll: true });
+                    setExternalStarter(starter);
                   }
                 }}
                 onEscapeKeyDown={event => {

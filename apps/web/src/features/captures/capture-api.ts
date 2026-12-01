@@ -278,7 +278,7 @@ export async function reEnrichCapture(client: Client, id: string): Promise<Captu
     params: { path: { id } },
   });
   if (result.response.status === 409) {
-    throw new CaptureOperationConflictError('AI 理解正在运行中，请稍候再试。');
+    throw new CaptureOperationConflictError('正在生成 AI 摘要，请稍候再试。');
   }
   return backendData(result);
 }

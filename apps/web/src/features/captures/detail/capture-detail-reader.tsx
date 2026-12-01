@@ -2,11 +2,18 @@ import { Button, IconButton } from '@dontskb/ui/kit/button';
 import { Segmented } from '@dontskb/ui/kit/segmented';
 import { Tooltip, TooltipProvider } from '@dontskb/ui/kit/tooltip';
 import { ExternalLink, LoaderCircle, RefreshCw } from 'lucide-react';
+import type { ReactNode } from 'react';
 import { useProtectedImage } from '../../assets/asset-content';
 import { ZoomableImage } from '../../media/image-viewer';
 import type { CaptureDetail } from '../capture-api';
 import { CaptureImage, clampedAspectRatio } from '../listing/capture-card';
-import { formatCaptureShortTime } from '../listing/capture-copy';
+import {
+  captureHostname,
+  captureLinkInput,
+  captureSnapshotDescription,
+  formatCaptureShortTime,
+  readableCaptureMarkdown,
+} from '../listing/capture-copy';
 import { CaptureMarkdownReader } from './capture-markdown-reader';
 
 function ProtectedDetailImage({ assetId, alt }: { assetId: string; alt: string }) {
@@ -32,6 +39,7 @@ function ProtectedDetailImage({ assetId, alt }: { assetId: string; alt: string }
 export function CaptureDetailReader({
   detail,
   copyTitle,
+  linkTitle,
   linkViewMode,
   onLinkViewModeChange,
   activeAssetIndex,
@@ -43,6 +51,7 @@ export function CaptureDetailReader({
 }: {
   detail: CaptureDetail;
   copyTitle: string;
+  linkTitle?: ReactNode;
   linkViewMode: 'reader' | 'raw';
   onLinkViewModeChange: (mode: 'reader' | 'raw') => void;
   activeAssetIndex: number;
@@ -54,7 +63,27 @@ export function CaptureDetailReader({
 }) {
   const assets = detail.assets ?? [];
   const activeAsset = assets[activeAssetIndex] ?? assets[0];
-  const hasReadable = Boolean(detail.snapshot?.hasReadableContent && detail.snapshot?.readableMarkdown);
+  const snapshot = detail.snapshot;
+  const readableMarkdown = readableCaptureMarkdown(detail);
+  const description = captureSnapshotDescription(detail);
+  const linkInput = captureLinkInput(detail);
+  const extractedMarkdown = snapshot?.readableMarkdown;
+  const rawInput = detail.rawText.trim();
+
+  const cover = snapshot?.coverAssetId && (
+    <div
+      className="max-h-56 overflow-hidden rounded-kb-control bg-kb-subtle"
+      style={{ aspectRatio: clampedAspectRatio(snapshot.coverWidth, snapshot.coverHeight, 16 / 9) }}
+    >
+      <CaptureImage
+        assetId={snapshot.coverAssetId}
+        width={snapshot.coverWidth}
+        height={snapshot.coverHeight}
+        alt=""
+        className="size-full object-cover"
+      />
+    </div>
+  );
 
   const wrapperClass = embedded
     ? `flex min-w-0 flex-col gap-3.5 ${className}`
@@ -123,6 +152,7 @@ export function CaptureDetailReader({
 
       {detail.kind === 'link' && (
         <div className="flex min-w-0 flex-col gap-3.5">
+          {linkTitle}
           <div className="flex flex-wrap items-center justify-between gap-2">
             <Segmented
               aria-label="链接内容视图"
@@ -130,7 +160,7 @@ export function CaptureDetailReader({
               value={linkViewMode}
               onValueChange={value => onLinkViewModeChange(value as 'reader' | 'raw')}
               options={[
-                { value: 'reader', label: '站内阅读' },
+                { value: 'reader', label: readableMarkdown ? '站内阅读' : '书签' },
                 { value: 'raw', label: '原始输入 / 快照' },
               ]}
             />
@@ -160,86 +190,93 @@ export function CaptureDetailReader({
           </div>
 
           {linkViewMode === 'reader' ? (
-            hasReadable && detail.snapshot?.readableMarkdown ? (
-              <div className={cardSurfaceClass}>
-                {(detail.snapshot.siteName || detail.snapshot.author || detail.snapshot.fetchedAt) && (
-                  <div className="mb-3.5 flex flex-wrap items-center gap-2 border-b border-kb-line pb-2.5 text-xs text-kb-fg-faint">
-                    {detail.snapshot.siteName && <span>{detail.snapshot.siteName}</span>}
-                    {detail.snapshot.author && <span>· {detail.snapshot.author}</span>}
-                    {detail.snapshot.fetchedAt && (
-                      <span className="font-kb-mono">· 抓取于 {formatCaptureShortTime(detail.snapshot.fetchedAt)}</span>
-                    )}
-                  </div>
-                )}
-                <CaptureMarkdownReader markdown={detail.snapshot.readableMarkdown} />
-              </div>
-            ) : (
-              <div className="flex flex-col gap-3 rounded-[14px] border-0 bg-kb-surface p-5 text-sm text-kb-fg-muted shadow-kb-card">
-                <p className="m-0">
-                  {detail.snapshot?.status === 'pending'
-                    ? '正在提取网页正文，稍等片刻即可在站内纯净阅读。'
-                    : detail.snapshot?.status === 'failed'
-                      ? `网页快照抓取失败${detail.snapshot.errorCode ? `（${detail.snapshot.errorCode}）` : ''}，可点击“重新抓取”重试，或打开原始网页查看。`
-                      : '该网页暂无站内提取正文，已保留原始链接与收集内容。'}
-                </p>
-                {detail.rawText.trim() && (
-                  <p className="m-0 whitespace-pre-wrap rounded-kb-control bg-kb-subtle/75 p-3.5 text-[13.5px] leading-6 text-kb-fg">
-                    {detail.rawText.trim()}
-                  </p>
-                )}
-              </div>
-            )
-          ) : (
-            <div className="flex flex-col gap-3 rounded-[14px] border-0 bg-kb-surface p-5 text-sm shadow-kb-card">
-              {detail.snapshot?.coverAssetId && (
-                <div
-                  className="overflow-hidden rounded-kb-control border-0 bg-kb-subtle"
-                  style={{
-                    aspectRatio: String(
-                      clampedAspectRatio(detail.snapshot.coverWidth, detail.snapshot.coverHeight, 16 / 9),
-                    ),
-                  }}
-                >
-                  <CaptureImage
-                    assetId={detail.snapshot.coverAssetId}
-                    width={detail.snapshot.coverWidth}
-                    height={detail.snapshot.coverHeight}
-                    alt={copyTitle || '网页封面'}
-                  />
+            <>
+              {readableMarkdown ? (
+                <div className={cardSurfaceClass}>
+                  {(detail.sourceUrl || snapshot?.siteName || snapshot?.author || snapshot?.fetchedAt) && (
+                    <div className="mb-3.5 flex flex-wrap items-center gap-x-2 gap-y-1 border-b border-kb-line pb-2.5 text-xs text-kb-fg-faint">
+                      {detail.sourceUrl && (
+                        <a
+                          href={detail.sourceUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          referrerPolicy="no-referrer"
+                          aria-label="打开原网页"
+                          className="inline-flex items-center gap-1 text-kb-primary hover:underline"
+                        >
+                          {snapshot?.siteName || captureHostname(detail) || '打开原网页'}
+                          <ExternalLink size={12} aria-hidden />
+                        </a>
+                      )}
+                      {!detail.sourceUrl && snapshot?.siteName && <span>{snapshot.siteName}</span>}
+                      {snapshot?.author && <span>{snapshot.author}</span>}
+                      {snapshot?.fetchedAt && <span>抓取于 {formatCaptureShortTime(snapshot.fetchedAt)}</span>}
+                    </div>
+                  )}
+                  <CaptureMarkdownReader markdown={readableMarkdown} title={copyTitle} />
+                </div>
+              ) : (
+                <div className="flex flex-col gap-3 overflow-hidden rounded-kb-card bg-kb-surface p-4 text-sm shadow-kb-card">
+                  {cover}
+                  {description && <p className="m-0 break-words leading-6 text-kb-fg">{description}</p>}
+                  {detail.sourceUrl && (
+                    <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+                      <span className="break-all text-xs text-kb-fg-muted">{captureHostname(detail)}</span>
+                      <a
+                        href={detail.sourceUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        referrerPolicy="no-referrer"
+                        className="inline-flex items-center gap-1.5 text-kb-primary underline-offset-2 hover:underline"
+                      >
+                        打开原网页
+                        <ExternalLink size={13} aria-hidden />
+                      </a>
+                    </div>
+                  )}
+                  {snapshot?.status === 'failed' && <p className="m-0 text-xs text-kb-fg-muted">抓取快照失败</p>}
                 </div>
               )}
-              <div className="grid gap-1.5 text-xs text-kb-fg-muted">
-                {detail.snapshot?.title && (
-                  <div>
-                    <span className="text-kb-fg-faint">网页标题：</span>
-                    <span className="text-kb-fg">{detail.snapshot.title}</span>
-                  </div>
-                )}
-                {detail.snapshot?.description && (
-                  <div>
-                    <span className="text-kb-fg-faint">网页描述：</span>
-                    <span>{detail.snapshot.description}</span>
-                  </div>
-                )}
-                {detail.sourceUrl && (
-                  <div className="break-all">
-                    <span className="text-kb-fg-faint">原始地址：</span>
-                    <a
-                      href={detail.sourceUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      referrerPolicy="no-referrer"
-                      className="text-kb-primary underline underline-offset-2"
-                    >
-                      {detail.sourceUrl}
-                    </a>
-                  </div>
-                )}
-              </div>
-              {detail.rawText.trim() && (
-                <div className="border-t border-kb-line pt-3">
+              {linkInput && (
+                <p className="m-0 whitespace-pre-wrap break-words text-sm leading-6 text-kb-fg">{linkInput}</p>
+              )}
+              {assets.map((asset, index) => (
+                <ProtectedDetailImage key={asset.assetId} assetId={asset.assetId} alt={`附图 ${index + 1}`} />
+              ))}
+            </>
+          ) : (
+            <div className="flex flex-col gap-4 rounded-kb-card bg-kb-surface p-4 text-sm shadow-kb-card">
+              {cover}
+              {snapshot?.title && snapshot.title !== copyTitle && (
+                <p className="m-0 text-kb-fg">网页标题：{snapshot.title}</p>
+              )}
+              {description && <p className="m-0 break-words text-kb-fg-muted">{description}</p>}
+              {snapshot?.status === 'failed' && (
+                <p className="m-0 text-kb-fg-muted">
+                  抓取快照失败{snapshot.errorCode ? `（${snapshot.errorCode}）` : ''}
+                </p>
+              )}
+              {detail.sourceUrl && (
+                <a
+                  href={detail.sourceUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  referrerPolicy="no-referrer"
+                  className="break-all text-kb-primary underline underline-offset-2"
+                >
+                  {detail.sourceUrl}
+                </a>
+              )}
+              {rawInput && rawInput !== detail.sourceUrl?.trim() && (
+                <div>
                   <div className="mb-1 text-xs text-kb-fg-faint">原始输入</div>
-                  <p className="m-0 whitespace-pre-wrap text-[13.5px] leading-6 text-kb-fg">{detail.rawText.trim()}</p>
+                  <p className="m-0 whitespace-pre-wrap break-words text-kb-fg">{detail.rawText}</p>
+                </div>
+              )}
+              {extractedMarkdown?.trim() && (
+                <div className="border-t border-kb-line pt-3">
+                  <div className="mb-1 text-xs text-kb-fg-faint">快照提取文本</div>
+                  <p className="m-0 whitespace-pre-wrap break-words text-kb-fg">{extractedMarkdown}</p>
                 </div>
               )}
             </div>

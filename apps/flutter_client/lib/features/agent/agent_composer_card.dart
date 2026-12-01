@@ -13,14 +13,11 @@ import 'agent_page_reference.dart';
 import 'agent_quick_menu.dart';
 import 'agent_workflow.dart';
 
-enum AgentComposerMode { hero, docked }
-
 /// Dual-mode Warm Editorial 20px-radius composer card (`hero` for centered
 /// empty state, `docked` for active conversation / panel).
 class AgentComposerCard extends StatefulWidget {
   const AgentComposerCard({
     super.key,
-    required this.mode,
     required this.inputController,
     required this.focusNode,
     required this.quickMenu,
@@ -32,12 +29,10 @@ class AgentComposerCard extends StatefulWidget {
     required this.captureId,
     required this.attachedExcerpt,
     required this.workflow,
-    required this.steerMode,
-    this.showSendModeControl = false,
-    required this.steerableGoalAvailable,
     required this.hasPendingSteer,
-    required this.hasSteerAttachments,
-    required this.canChooseSendMode,
+    required this.hasSendableContentWithoutText,
+    this.onSupplement,
+    this.supplementLabel = '补充到当前任务',
     required this.canAttachContext,
     required this.canRemoveContext,
     required this.acceptsPageReference,
@@ -52,7 +47,7 @@ class AgentComposerCard extends StatefulWidget {
     required this.onSend,
     required this.activeRunningTask,
     required this.onStopRunningTask,
-    required this.onSteerModeChanged,
+    required this.stopLabel,
     required this.onRemoveWorkflow,
     required this.onRemoveExcerpt,
     required this.onRemoveDocument,
@@ -72,7 +67,6 @@ class AgentComposerCard extends StatefulWidget {
     this.onRemoveArticleTarget,
   });
 
-  final AgentComposerMode mode;
   final TextEditingController inputController;
   final FocusNode focusNode;
   final AgentQuickMenu quickMenu;
@@ -84,12 +78,10 @@ class AgentComposerCard extends StatefulWidget {
   final String? captureId;
   final AgentExcerpt? attachedExcerpt;
   final AgentWorkflow? workflow;
-  final bool steerMode;
-  final bool showSendModeControl;
-  final bool steerableGoalAvailable;
   final bool hasPendingSteer;
-  final bool hasSteerAttachments;
-  final bool canChooseSendMode;
+  final bool hasSendableContentWithoutText;
+  final VoidCallback? onSupplement;
+  final String supplementLabel;
   final bool canAttachContext;
   final bool canRemoveContext;
   final bool Function(AgentPageReference) acceptsPageReference;
@@ -104,7 +96,7 @@ class AgentComposerCard extends StatefulWidget {
   final VoidCallback onSend;
   final bool activeRunningTask;
   final VoidCallback? onStopRunningTask;
-  final ValueChanged<bool> onSteerModeChanged;
+  final String stopLabel;
   final VoidCallback onRemoveWorkflow;
   final VoidCallback onRemoveExcerpt;
   final ValueChanged<String> onRemoveDocument;
@@ -161,12 +153,8 @@ class _AgentComposerCardState extends State<AgentComposerCard> {
   }
 
   bool get _hasChips =>
-      (widget.documentId != null &&
-          widget.workflow == null &&
-          !widget.steerMode) ||
-      (widget.captureId != null &&
-          widget.workflow == null &&
-          !widget.steerMode) ||
+      (widget.documentId != null && widget.workflow == null) ||
+      (widget.captureId != null && widget.workflow == null) ||
       widget.selectedDocuments.isNotEmpty ||
       widget.selectedCaptures.isNotEmpty ||
       widget.selectedSkills.isNotEmpty ||
@@ -178,7 +166,6 @@ class _AgentComposerCardState extends State<AgentComposerCard> {
 
   @override
   Widget build(BuildContext context) {
-    final isHero = widget.mode == AgentComposerMode.hero;
     return DragTarget<AgentPageReference>(
       onWillAcceptWithDetails: (details) =>
           widget.acceptsPageReference(details.data),
@@ -191,7 +178,6 @@ class _AgentComposerCardState extends State<AgentComposerCard> {
         return DropTarget(
           enable:
               widget.workflow == null &&
-              !widget.steerMode &&
               widget.canAttachContext &&
               !widget.selectingFiles,
           onDragEntered: (_) => setState(() => _draggingFiles = true),
@@ -204,9 +190,7 @@ class _AgentComposerCardState extends State<AgentComposerCard> {
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 740),
               child: Padding(
-                padding: isHero
-                    ? EdgeInsets.zero
-                    : const EdgeInsets.fromLTRB(16, 6, 16, 16),
+                padding: const EdgeInsets.fromLTRB(16, 6, 16, 16),
                 child: _buildCard(context, draggingPage: draggingPage),
               ),
             ),
@@ -218,27 +202,10 @@ class _AgentComposerCardState extends State<AgentComposerCard> {
 
   Widget _buildCard(BuildContext context, {required bool draggingPage}) {
     final kb = context.kb;
-    final isHero = widget.mode == AgentComposerMode.hero;
     final activeDrag = _draggingFiles || draggingPage;
     final surfaceColor = kb.surface;
     final composerRadius = BorderRadius.circular(kb.radiusComposer);
     final innerClipRadius = BorderRadius.circular(kb.radiusComposer - 1);
-    final showSendModeControl =
-        widget.workflow == null && widget.showSendModeControl;
-    final blockedByAttachments =
-        widget.steerMode &&
-        !widget.hasPendingSteer &&
-        widget.hasSteerAttachments;
-    final targetChanged =
-        widget.steerMode &&
-        !widget.hasPendingSteer &&
-        !widget.steerableGoalAvailable;
-    final steerWarningText = blockedByAttachments
-        ? '引导仅作用于当前任务，请移除新增材料或切换为「排队」'
-        : targetChanged
-        ? '当前任务已变化，请切换为「排队」后发送'
-        : null;
-
     return AnimatedContainer(
       duration: KbMotion.fastOf(context),
       curve: KbMotion.curve,
@@ -268,9 +235,7 @@ class _AgentComposerCardState extends State<AgentComposerCard> {
               mainAxisSize: MainAxisSize.min,
               children: <Widget>[
                 if (_hasChips) _buildChipTray(context),
-                if (widget.workflow == null &&
-                    !widget.steerMode &&
-                    widget.canAttachContext)
+                if (widget.workflow == null && widget.canAttachContext)
                   AgentComposerQuickResults(
                     quick: widget.quickMenu,
                     documentId: widget.documentId,
@@ -282,11 +247,9 @@ class _AgentComposerCardState extends State<AgentComposerCard> {
                   ),
                 TextField(
                   focusNode: widget.focusNode,
-                  readOnly:
-                      widget.hasPendingSteer ||
-                      (widget.busy && widget.steerMode),
+                  readOnly: widget.hasPendingSteer,
                   controller: widget.inputController,
-                  minLines: isHero ? 3 : 2,
+                  minLines: 2,
                   maxLines: 8,
                   style: kb.uiTextStyle(
                     fontSize: 14.5,
@@ -297,8 +260,6 @@ class _AgentComposerCardState extends State<AgentComposerCard> {
                     filled: false,
                     hintText: widget.workflow is ReplaceArticleDiagram
                         ? '描述你想怎样修改这张图…'
-                        : widget.steerMode
-                        ? '输入引导说明，调整当前任务方向…'
                         : widget.targetRefLabel != null
                         ? '描述你想如何修改这份内容…'
                         : '向 Agent 提问…（@ 引用页面或收集，/ 选择技能）',
@@ -314,34 +275,9 @@ class _AgentComposerCardState extends State<AgentComposerCard> {
                     ),
                   ),
                 ),
-                if (steerWarningText != null)
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(14, 0, 14, 4),
-                    child: Row(
-                      children: <Widget>[
-                        Icon(
-                          LucideIcons.triangleAlert,
-                          size: 12,
-                          color: kb.warning,
-                        ),
-                        const SizedBox(width: 5),
-                        Expanded(
-                          child: Text(
-                            steerWarningText,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: kb.uiTextStyle(
-                              fontSize: 11.5,
-                              color: kb.warning,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                _buildToolbar(
-                  context,
-                  showSendModeControl: showSendModeControl,
+                ListenableBuilder(
+                  listenable: widget.inputController,
+                  builder: (context, _) => _buildToolbar(context),
                 ),
               ],
             ),
@@ -386,41 +322,6 @@ class _AgentComposerCardState extends State<AgentComposerCard> {
     );
   }
 
-  Widget _buildSendModePill(BuildContext context) {
-    final kb = context.kb;
-    return Container(
-      key: const ValueKey('agent-send-mode-bar'),
-      height: 28,
-      padding: const EdgeInsets.all(2.5),
-      decoration: BoxDecoration(
-        color: kb.subtle,
-        borderRadius: BorderRadius.circular(999),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: <Widget>[
-          _ModeSegment(
-            label: '排队',
-            tooltip: '加入队列 · 发送后将在当前任务完成后执行',
-            selected: !widget.steerMode,
-            enabled: widget.canChooseSendMode,
-            onTap: () => widget.onSteerModeChanged(false),
-          ),
-          _ModeSegment(
-            label: '引导',
-            tooltip: widget.steerableGoalAvailable
-                ? '插入引导 · 发送后将调整当前任务方向'
-                : '当前任务暂不支持插入引导',
-            accent: true,
-            selected: widget.steerMode,
-            enabled: widget.canChooseSendMode && widget.steerableGoalAvailable,
-            onTap: () => widget.onSteerModeChanged(true),
-          ),
-        ],
-      ),
-    );
-  }
-
   Widget _buildChipTray(BuildContext context) {
     final kb = context.kb;
     final disableDelete =
@@ -434,13 +335,9 @@ class _AgentComposerCardState extends State<AgentComposerCard> {
         spacing: 6,
         runSpacing: 6,
         children: <Widget>[
-          if (widget.documentId != null &&
-              widget.workflow == null &&
-              !widget.steerMode)
+          if (widget.documentId != null && widget.workflow == null)
             _ComposerChip(icon: LucideIcons.fileText, label: '当前文章'),
-          if (widget.captureId != null &&
-              widget.workflow == null &&
-              !widget.steerMode)
+          if (widget.captureId != null && widget.workflow == null)
             _ComposerChip(icon: LucideIcons.inbox, label: '当前收集'),
           if (widget.targetRefLabel case final targetLabel?)
             _ComposerChip(
@@ -560,11 +457,16 @@ class _AgentComposerCardState extends State<AgentComposerCard> {
     );
   }
 
-  Widget _buildToolbar(
-    BuildContext context, {
-    required bool showSendModeControl,
-  }) {
+  Widget _buildToolbar(BuildContext context) {
     final kb = context.kb;
+    final value = widget.inputController.value;
+    final hasText = value.text.trim().isNotEmpty;
+    final hasDraft = hasText || widget.hasSendableContentWithoutText;
+    final composing = value.composing.isValid && !value.composing.isCollapsed;
+    final enabled =
+        widget.canSend &&
+        !composing &&
+        (hasDraft || !widget.hasUnresolvedSubmission);
     return Padding(
       padding: const EdgeInsets.fromLTRB(10, 2, 10, 10),
       child: Row(
@@ -588,11 +490,16 @@ class _AgentComposerCardState extends State<AgentComposerCard> {
               runSpacing: 6,
               children: <Widget>[
                 widget.modelControl,
-                if (showSendModeControl) _buildSendModePill(context),
-                if (widget.activeRunningTask &&
+                if (hasText && widget.onSupplement != null)
+                  TextButton(
+                    onPressed: composing ? null : widget.onSupplement,
+                    child: Text(widget.supplementLabel),
+                  ),
+                if (!hasDraft &&
+                    widget.activeRunningTask &&
                     widget.onStopRunningTask != null)
                   IconButton(
-                    tooltip: '停止当前任务',
+                    tooltip: widget.stopLabel,
                     style: IconButton.styleFrom(
                       fixedSize: const Size(32, 32),
                       minimumSize: const Size(32, 32),
@@ -604,101 +511,36 @@ class _AgentComposerCardState extends State<AgentComposerCard> {
                     onPressed: widget.onStopRunningTask,
                     icon: const Icon(LucideIcons.square, size: 13),
                   ),
-                IconButton.filled(
-                  tooltip: widget.sendLabel,
-                  style: IconButton.styleFrom(
-                    fixedSize: const Size(32, 32),
-                    minimumSize: const Size(32, 32),
-                    padding: EdgeInsets.zero,
-                    backgroundColor: kb.primary,
-                    foregroundColor: kb.onPrimary,
-                    disabledBackgroundColor: kb.subtle,
-                    disabledForegroundColor: kb.fgFaint,
-                    shape: const CircleBorder(),
+                if (hasDraft || !widget.activeRunningTask)
+                  IconButton.filled(
+                    tooltip: widget.sendLabel,
+                    style: IconButton.styleFrom(
+                      fixedSize: const Size(32, 32),
+                      minimumSize: const Size(32, 32),
+                      padding: EdgeInsets.zero,
+                      backgroundColor: kb.primary,
+                      foregroundColor: kb.onPrimary,
+                      disabledBackgroundColor: kb.subtle,
+                      disabledForegroundColor: kb.fgFaint,
+                      shape: const CircleBorder(),
+                    ),
+                    onPressed: enabled ? widget.onSend : null,
+                    icon: widget.preparingSend || (widget.busy && !enabled)
+                        ? SizedBox(
+                            width: 15,
+                            height: 15,
+                            child: KbMotion.shouldAnimateAmbient(context)
+                                ? const CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                  )
+                                : KbBreathingDot(color: kb.primary, size: 7),
+                          )
+                        : const Icon(LucideIcons.arrowUp, size: 16),
                   ),
-                  onPressed: widget.canSend ? widget.onSend : null,
-                  icon: widget.preparingSend || (widget.busy && !widget.canSend)
-                      ? SizedBox(
-                          width: 15,
-                          height: 15,
-                          child: KbMotion.shouldAnimateAmbient(context)
-                              ? const CircularProgressIndicator(strokeWidth: 2)
-                              : KbBreathingDot(color: kb.primary, size: 7),
-                        )
-                      : const Icon(LucideIcons.arrowUp, size: 16),
-                ),
               ],
             ),
           ),
         ],
-      ),
-    );
-  }
-}
-
-class _ModeSegment extends StatelessWidget {
-  const _ModeSegment({
-    required this.label,
-    required this.tooltip,
-    required this.selected,
-    required this.enabled,
-    required this.onTap,
-    this.accent = false,
-  });
-
-  final String label;
-  final String tooltip;
-  final bool selected;
-  final bool enabled;
-  final VoidCallback onTap;
-  final bool accent;
-
-  @override
-  Widget build(BuildContext context) {
-    final kb = context.kb;
-    final fg = !enabled
-        ? kb.fgFaint
-        : selected
-        ? (accent ? kb.accentFg : kb.fg)
-        : kb.fgMuted;
-
-    return Tooltip(
-      message: tooltip,
-      child: Semantics(
-        button: true,
-        selected: selected,
-        enabled: enabled,
-        label: label,
-        child: MouseRegion(
-          cursor: enabled ? SystemMouseCursors.click : SystemMouseCursors.basic,
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: enabled ? onTap : null,
-            child: AnimatedContainer(
-              duration: KbMotion.fastOf(context),
-              curve: KbMotion.curve,
-              height: 23,
-              padding: const EdgeInsets.symmetric(horizontal: 9),
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: selected
-                    ? (accent ? kb.accentSoft : kb.surface)
-                    : Colors.transparent,
-                borderRadius: BorderRadius.circular(999),
-                boxShadow: selected && !accent ? kb.shadowCard : null,
-              ),
-              child: Text(
-                label,
-                style: kb.uiTextStyle(
-                  fontSize: 11.5,
-                  height: 1.1,
-                  fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
-                  color: fg,
-                ),
-              ),
-            ),
-          ),
-        ),
       ),
     );
   }

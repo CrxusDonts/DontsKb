@@ -4,7 +4,6 @@ import 'package:flutter/widgets.dart';
 
 import '../../data/api_client.dart';
 import 'capture_detail_requests.dart';
-import 'capture_models.dart';
 import 'capture_repository.dart';
 
 /// Owns the selected card, title and entry edits, and detail polling.
@@ -53,7 +52,7 @@ class CaptureDetailEditor extends ChangeNotifier {
   bool _titleConflict = false, _titleSaved = false;
   Future<bool>? _titleWrite;
   bool _saving = false, _entrySaving = false, _disposed = false;
-  bool _linkReader = false;
+  bool _linkReader = true;
   String? _activeImageId;
 
   CaptureCard? get card => _card;
@@ -106,10 +105,6 @@ class CaptureDetailEditor extends ChangeNotifier {
   });
 
   void startPolling() => _requests.poll((before, fresh) {
-    if (!captureHasReadableSnapshot(before) &&
-        captureHasReadableSnapshot(fresh)) {
-      _linkReader = true;
-    }
     apply(fresh);
     _onUpdated(fresh);
   });
@@ -302,7 +297,7 @@ class CaptureDetailEditor extends ChangeNotifier {
         _change(() {
           _card = value;
           _resetTitle(_serverTitle(value));
-          _linkReader = captureHasReadableSnapshot(value);
+          _linkReader = true;
         });
         startPolling();
         _onOpened(value);

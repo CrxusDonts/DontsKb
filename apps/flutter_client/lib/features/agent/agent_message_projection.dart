@@ -1,3 +1,4 @@
+import 'agent_goal_operation.dart';
 import 'agent_protocol.dart';
 
 sealed class AgentStreamEntry {
@@ -57,39 +58,45 @@ class AgentStreamTaskFooter extends AgentStreamEntry {
   final Map<String, dynamic> task;
 }
 
-int agentMessageStreamDigest(AgentSnapshot snapshot) {
-  var hash = snapshot.sequence;
-  for (final message in snapshot.messages) {
-    hash = Object.hash(
-      hash,
-      message['id'],
-      message['role'],
-      message['kind'],
-      message['linkedTaskId'],
-      (message['content'] as String?)?.length,
-      agentList(message['references']).length,
+List<Map<String, dynamic>> _orderedQueuedTasks(
+  List<Map<String, dynamic>> tasks,
+) => tasks.where((task) => task['status'] == 'queued').toList()
+  ..sort((a, b) {
+    final aTime = DateTime.tryParse('${a['createdAt']}');
+    final bTime = DateTime.tryParse('${b['createdAt']}');
+    final timeOrder = (aTime?.microsecondsSinceEpoch ?? 0).compareTo(
+      bTime?.microsecondsSinceEpoch ?? 0,
     );
+    return timeOrder == 0 ? '${a['id']}'.compareTo('${b['id']}') : timeOrder;
+  });
+
+Map<String, dynamic>? agentLaunchingTask(List<Map<String, dynamic>> tasks) {
+  if (tasks.any(
+    (task) => const {
+      'running',
+      'stopping',
+      'waiting_confirmation',
+    }.contains(task['status']),
+  )) {
+    return null;
   }
-  for (final task in snapshot.tasks) {
-    hash = Object.hash(
-      hash,
-      task['id'],
-      task['status'],
-      task['goal'],
-      task['currentMessageId'],
-      (task['currentText'] as String?)?.length,
-      (task['answer'] as String?)?.length,
-      agentList(task['closedMessages']).length,
-      agentList(agentMap(task['messageHistory'])['items']).length,
-      agentList(task['proposals']).length,
-      agentList(task['deliveries']).length,
-      agentMap(task['sourceRef'])['title'],
-    );
-  }
-  return hash;
+  return _orderedQueuedTasks(tasks).firstOrNull;
+}
+
+List<Map<String, dynamic>> agentWaitingQueue(List<Map<String, dynamic>> tasks) {
+  final launching = agentLaunchingTask(tasks);
+  return _orderedQueuedTasks(tasks)
+      .where(
+        (task) =>
+            task['id'] != launching?['id'] && agentCanWithdrawQueuedTask(task),
+      )
+      .toList();
 }
 
 List<AgentStreamEntry> projectAgentMessageStream(AgentSnapshot snapshot) {
+  final queuedIds = agentWaitingQueue(snapshot.tasks)
+      .map((task) => task['id'])
+      .toSet();
   final linkedTriggerIds = <String>{
     for (final task in snapshot.tasks)
       if (task['triggerMessageId'] is String &&
@@ -115,6 +122,10 @@ List<AgentStreamEntry> projectAgentMessageStream(AgentSnapshot snapshot) {
 
   for (var i = 0; i < snapshot.tasks.length; i++) {
     final task = snapshot.tasks[i];
+    if (queuedIds.contains(task['id']) ||
+        const {'removed', 'applied'}.contains(task['queueDisposition'])) {
+      continue;
+    }
     timeline.add((
       timestampMicros: parseTimestamp(task['createdAt']),
       bucket: 0,

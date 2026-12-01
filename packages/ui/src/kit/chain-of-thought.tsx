@@ -186,7 +186,6 @@ export function ChainOfThoughtTrigger({
     >
       <Collapsible.Trigger
         data-slot="chain-of-thought-trigger"
-        data-cot-trigger=""
         className={cn(
           'group/cot-trigger inline-flex min-h-7 min-w-0 max-w-full cursor-pointer items-center gap-2 rounded-kb-menu-item border-0 bg-transparent px-1 py-0.5 text-left text-[13px] font-medium text-kb-fg-muted transition-colors duration-(--kb-dur-fast) hover:bg-kb-hover hover:text-kb-fg focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-kb-ring pointer-coarse:min-h-11',
           className,
@@ -416,7 +415,6 @@ export function ChainOfThoughtStep({
           {nodeIcon}
           <Collapsible.Trigger
             data-slot="chain-of-thought-step-trigger"
-            data-cot-trigger=""
             className="flex min-h-6 shrink-0 cursor-pointer items-center gap-2 rounded-sm border-0 bg-transparent p-0 text-left text-[13px] text-kb-fg after:absolute after:inset-0 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-kb-ring pointer-coarse:min-h-11"
           >
             <span className="shrink-0 text-kb-fg">{label}</span>
@@ -433,7 +431,6 @@ export function ChainOfThoughtStep({
       ) : (
         <Collapsible.Trigger
           data-slot="chain-of-thought-step-trigger"
-          data-cot-trigger=""
           className="flex min-h-6 w-full min-w-0 cursor-pointer items-center gap-2 rounded-kb-menu-item border-0 bg-transparent px-1 py-0.5 text-left text-[13px] transition-colors duration-(--kb-dur-fast) hover:bg-kb-hover hover:text-kb-fg focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-kb-ring pointer-coarse:min-h-11"
         >
           {nodeIcon}
@@ -528,7 +525,6 @@ export function ReasoningBlock({
     >
       <Collapsible.Trigger
         data-slot="reasoning-trigger"
-        data-cot-trigger=""
         className="flex min-h-6 w-full cursor-pointer items-center gap-1.5 rounded-sm border-0 bg-transparent p-0 text-left text-xs font-medium text-kb-fg-muted transition-colors duration-(--kb-dur-fast) hover:text-kb-fg focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-kb-ring pointer-coarse:min-h-11"
       >
         <Brain
@@ -549,6 +545,7 @@ export function ReasoningBlock({
           <button
             type="button"
             data-slot="reasoning-faded-preview"
+            aria-expanded={false}
             onClick={() => setFullExpanded(true)}
             className="mt-1 block max-h-[4.75em] w-full cursor-pointer overflow-hidden border-0 bg-transparent p-0 text-left text-xs leading-relaxed text-kb-fg-muted/90 whitespace-pre-wrap break-words [mask-image:linear-gradient(to_bottom,black_48%,transparent_100%)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kb-ring"
           >

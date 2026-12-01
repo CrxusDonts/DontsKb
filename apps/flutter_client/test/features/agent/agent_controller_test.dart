@@ -4,6 +4,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:dontskb_client/data/api_client.dart';
 import 'package:dontskb_client/features/agent/agent_controller.dart';
+import 'package:dontskb_client/features/agent/agent_message_projection.dart';
 import 'package:dontskb_client/features/agent/agent_protocol.dart';
 import 'package:dontskb_client/features/agent/agent_submission_store.dart';
 import 'package:dontskb_client/features/agent/agent_goal_operation.dart';
@@ -108,6 +109,101 @@ class FakeApi extends ApiClient {
     lastPath = path;
     lastBody = data;
     throw const ApiException(message: 'offline');
+  }
+}
+
+class FirstSendApi extends FakeApi {
+  final creates = <Map<String, dynamic>>[];
+  final messages = <Map<String, dynamic>>[];
+  bool loseCreate = true;
+  bool loseMessage = false;
+
+  @override
+  Future<Object?> post(
+    String path, {
+    Object? data,
+    Map<String, dynamic>? query,
+    CancelToken? cancelToken,
+  }) async {
+    final body = Map<String, dynamic>.from(data as Map);
+    if (path == '/api/v1/agent/conversations') {
+      creates.add(body);
+      if (loseCreate) throw const ApiException(message: 'create receipt lost');
+      return {'id': 'c'};
+    }
+    expect(path, '/api/v1/agent/conversations/c/messages');
+    messages.add(body);
+    if (loseMessage) throw const ApiException(message: 'message receipt lost');
+    return {
+      'userMessage': {
+        'id': 'message',
+        'role': 'user',
+        'content': body['content'],
+      },
+    };
+  }
+}
+
+class QueueActionApi extends FakeApi {
+  final requests = <Map<String, dynamic>>[];
+  bool loseReply = true;
+  bool reject = false;
+  bool hasRunningTask = true;
+  bool startSourceOnWithdraw = false;
+  static const running = {
+    'id': 'running',
+    'goalRevision': 1,
+    'status': 'running',
+  };
+  static const source = {
+    'id': 'source',
+    'goalRevision': 2,
+    'status': 'queued',
+    'canManageQueuedTask': true,
+    'canApplyQueuedText': true,
+  };
+  Map<String, dynamic>? receipt;
+
+  @override
+  Future<Object?> get(
+    String path, {
+    Map<String, dynamic>? query,
+    CancelToken? cancelToken,
+  }) async => path.endsWith('/snapshot')
+      ? {
+          'conversation': {'id': 'c'},
+          'sequence': receipt == null ? 0 : 1,
+          'tasks': [if (hasRunningTask) running, receipt ?? source],
+        }
+      : super.get(path, query: query, cancelToken: cancelToken);
+
+  @override
+  Future<Object?> post(
+    String path, {
+    Object? data,
+    Map<String, dynamic>? query,
+    CancelToken? cancelToken,
+  }) async {
+    expect(path, '/api/v1/agent/tasks/source/queue-action');
+    final body = Map<String, dynamic>.from(data as Map);
+    requests.add(body);
+    if (startSourceOnWithdraw) {
+      receipt = {...source, 'status': 'running', 'canManageQueuedTask': false};
+      throw const ApiException(
+        message: 'task already running',
+        statusCode: 409,
+      );
+    }
+    if (reject) {
+      throw const ApiException(message: 'revision conflict', statusCode: 409);
+    }
+    receipt ??= {
+      ...source,
+      'status': 'cancelled',
+      'queueDisposition': body['action'] == 'apply' ? 'applied' : 'removed',
+    };
+    if (loseReply) throw const ApiException(message: 'offline');
+    return receipt;
   }
 }
 
@@ -435,6 +531,269 @@ class FailingSubmissionStore extends MemorySubmissionStore {
 }
 
 void main() {
+  test(
+    'first send stores before network and restores both operation IDs',
+    () async {
+      final store = MemorySubmissionStore();
+      final api = FirstSendApi();
+      final first = AgentController(
+        api,
+        goalOwner: () => 'alice',
+        submissionStore: store,
+      );
+      await first.restoreFirstSubmission();
+      expect(
+        await first.submit(
+          '首条需要重试',
+          createConversation: true,
+          initialModelSelection: {'profileId': 'profile'},
+          inputAssetIds: ['attachment'],
+          onQueued: (id) {
+            expect(store.records.values.single['operationId'], id);
+            expect(api.creates, isEmpty);
+          },
+        ),
+        isFalse,
+      );
+      expect(first.hasUncreatedSubmission, isTrue);
+      expect(first.uncreatedMessage?['content'], '首条需要重试');
+      final stored = Map.of(store.records.values.single);
+      expect(api.creates.single, stored['_localCreate']);
+      expect(api.messages, isEmpty);
+      expect(
+        first.streamSnapshot!.messages.single['operationId'],
+        stored['operationId'],
+      );
+      await first.select('c');
+      expect(first.streamSnapshot!.messages, isEmpty);
+      first.dispose();
+
+      final other = AgentController(
+        api,
+        goalOwner: () => 'bob',
+        submissionStore: store,
+      );
+      await other.restoreFirstSubmission();
+      expect(other.hasUncreatedSubmission, isFalse);
+      other.dispose();
+
+      api.loseCreate = false;
+      api.loseMessage = true;
+      final recovered = AgentController(
+        api,
+        goalOwner: () => 'alice',
+        submissionStore: store,
+      );
+      await recovered.restoreFirstSubmission();
+      expect(recovered.id, isNull);
+      expect(recovered.uncreatedMessage?['content'], '首条需要重试');
+      expect(await recovered.retryPendingSubmission(), isFalse);
+      expect(api.creates, [api.creates.first, api.creates.first]);
+      expect(api.messages.single['operationId'], stored['operationId']);
+      expect(api.messages.single['executionInputs'], {
+        'inputAssetIds': ['attachment'],
+      });
+      expect(api.messages.single, isNot(contains('_localCreate')));
+      expect(recovered.hasUnresolvedSubmission, isTrue);
+      recovered.dispose();
+
+      api.loseMessage = false;
+      final retried = AgentController(
+        api,
+        goalOwner: () => 'alice',
+        submissionStore: store,
+      );
+      addTearDown(retried.dispose);
+      await retried.restoreFirstSubmission();
+      expect(await retried.retryPendingSubmission(), isTrue);
+      expect(api.creates.last, api.creates.first);
+      expect(api.messages.last, api.messages.first);
+      expect(store.records, isEmpty);
+    },
+  );
+
+  test('first send does not consume draft or create remotely if private storage fails', () async {
+    final api = FirstSendApi();
+    final controller = AgentController(
+      api,
+      goalOwner: () => 'alice',
+      submissionStore: FailingSubmissionStore(),
+    );
+    addTearDown(controller.dispose);
+    var consumed = false;
+    expect(
+      await controller.submit(
+        '保留草稿',
+        createConversation: true,
+        onQueued: (_) => consumed = true,
+      ),
+      isFalse,
+    );
+    expect(consumed, isFalse);
+    expect(api.creates, isEmpty);
+    expect(api.messages, isEmpty);
+    expect(controller.error, contains('无法保存'));
+  });
+
+  test(
+    'queue actions retry the frozen operation and hide acknowledged source',
+    () async {
+      final api = QueueActionApi();
+      final vm = AgentController(api);
+      addTearDown(vm.dispose);
+      await vm.select('c');
+      final source = agentGoalTarget(QueueActionApi.source)!;
+      final target = vm.runningQueueTarget;
+
+      await vm.changeQueuedTask(source, AgentQueueAction.apply, target: target);
+      expect(vm.pendingQueueAction(source.taskId), isNotNull);
+      expect(vm.error, contains('尚未确认'));
+      await vm.changeQueuedTask(source, AgentQueueAction.withdraw);
+      expect(api.requests, hasLength(1));
+
+      api.loseReply = false;
+      await vm.changeQueuedTask(source, AgentQueueAction.apply, target: target);
+      expect(api.requests, hasLength(2));
+      expect(api.requests.last, api.requests.first);
+      expect(api.requests.last, containsPair('goalRevision', 2));
+      expect(api.requests.last, containsPair('targetTaskId', 'running'));
+      expect(api.requests.last, containsPair('targetGoalRevision', 1));
+      expect(vm.pendingQueueAction(source.taskId), isNull);
+      expect(agentWaitingQueue(vm.snapshot!.tasks), isEmpty);
+      expect(
+        projectAgentMessageStream(vm.snapshot!).map((entry) => entry.id),
+        isNot(contains('goal:source')),
+      );
+    },
+  );
+
+  test(
+    'a queue action conflict clears the retry and preserves the source',
+    () async {
+      final api = QueueActionApi()..reject = true;
+      final vm = AgentController(api);
+      addTearDown(vm.dispose);
+      await vm.select('c');
+      final source = agentGoalTarget(QueueActionApi.source)!;
+      await vm.changeQueuedTask(source, AgentQueueAction.withdraw);
+      expect(api.requests.single, containsPair('action', 'withdraw'));
+      expect(api.requests.single, isNot(contains('targetTaskId')));
+      expect(vm.pendingQueueAction(source.taskId), isNull);
+      expect(vm.error, contains('未受理'));
+      expect(agentWaitingQueue(vm.snapshot!.tasks).single['id'], 'source');
+    },
+  );
+
+  test('first queued task retries versioned withdrawal through the cancel entry point', () async {
+    final api = QueueActionApi()..hasRunningTask = false;
+    final vm = AgentController(api);
+    addTearDown(vm.dispose);
+    await vm.select('c');
+
+    final launching = agentLaunchingTask(vm.snapshot!.tasks)!;
+    expect(agentWaitingQueue(vm.snapshot!.tasks), isEmpty);
+    await vm.cancelTask(launching);
+    expect(api.requests.single, containsPair('action', 'withdraw'));
+    expect(api.requests.single, containsPair('goalRevision', 2));
+    expect(vm.pendingQueueAction('source'), isNotNull);
+    expect(vm.error, contains('尚未确认'));
+
+    api.loseReply = false;
+    await vm.cancelTask(launching);
+    expect(api.requests, hasLength(2));
+    expect(api.requests.last, api.requests.first);
+    expect(vm.pendingQueueAction('source'), isNull);
+    expect(vm.snapshot!.tasks.single['queueDisposition'], 'removed');
+  });
+
+  test(
+    'withdrawing just as the first task starts never falls back to stop',
+    () async {
+      final api = QueueActionApi()
+        ..hasRunningTask = false
+        ..startSourceOnWithdraw = true;
+      final vm = AgentController(api);
+      addTearDown(vm.dispose);
+      await vm.select('c');
+
+      await vm.cancelTask(agentLaunchingTask(vm.snapshot!.tasks)!);
+      expect(api.requests, hasLength(1));
+      expect(api.requests.single, containsPair('action', 'withdraw'));
+      expect(vm.error, contains('任务是否已开始'));
+      expect(vm.snapshot!.tasks.single['status'], 'running');
+    },
+  );
+
+  test(
+    'explicitly stopping a running task still uses the cancel endpoint',
+    () async {
+      final api = FakeApi();
+      final vm = AgentController(api);
+      addTearDown(vm.dispose);
+      await vm.cancelTask(QueueActionApi.running);
+      expect(api.lastPath, '/api/v1/agent/tasks/running/cancel');
+    },
+  );
+
+  test('queue projection respects FIFO and preserves first launch and local outbox', () {
+    Map<String, dynamic> task(
+      String id,
+      String status, {
+      bool ordinary = true,
+    }) => {
+      'id': id,
+      'status': status,
+      'goal': id,
+      'createdAt': '2026-12-01T10:00:00Z',
+      'triggerMessageId': 'msg-$id',
+      'canManageQueuedTask': ordinary,
+    };
+    final removed = {
+      ...task('removed', 'cancelled'),
+      'queueDisposition': 'removed',
+    };
+    final applied = {
+      ...task('applied', 'cancelled'),
+      'queueDisposition': 'applied',
+    };
+    final queued = [
+      task('b', 'queued'),
+      task('a', 'queued'),
+      task('c', 'queued', ordinary: false),
+    ];
+    expect(agentLaunchingTask(queued)?['id'], 'a');
+    expect(agentWaitingQueue(queued).map((item) => item['id']), ['b']);
+
+    final tasks = [
+      task('active', 'waiting_confirmation'),
+      ...queued,
+      removed,
+      applied,
+    ];
+    expect(agentWaitingQueue(tasks).map((item) => item['id']), ['a', 'b']);
+    final snapshot = AgentSnapshot(
+      {'id': 'c'},
+      tasks,
+      7,
+      messages: [
+        for (final t in tasks)
+          {'id': t['triggerMessageId'], 'role': 'user', 'content': t['goal']},
+        {
+          'id': 'outbox',
+          'role': 'user',
+          'content': '本地待发',
+          '_localPending': true,
+        },
+      ],
+    );
+    expect(
+      projectAgentMessageStream(snapshot)
+          .whereType<AgentStreamGoal>()
+          .map((entry) => entry.text),
+      unorderedEquals(['active', 'c', '本地待发']),
+    );
+  });
+
   test('rejected old account response retains its saved intent after account switch', () async {
     final store = MemorySubmissionStore();
     final api = DelayedMessageApi();

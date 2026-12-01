@@ -191,7 +191,13 @@ class AgentProposalFlow {
               if (!current()) return;
               final latest = owner();
               if (latest == null || latest['workflow'] != null) return;
-              if (!_appendAdjustment()) return;
+              if (!_appendAdjustment(
+                latest['status'] == 'waiting_confirmation'
+                    ? agentGoalTarget(latest)
+                    : null,
+              )) {
+                return;
+              }
               (closeForAdjustment ?? close)();
               WidgetsBinding.instance.addPostFrameCallback((_) {
                 if (current()) _focusComposer();
@@ -201,7 +207,7 @@ class AgentProposalFlow {
     );
   }
 
-  bool _appendAdjustment() {
+  bool _appendAdjustment(AgentGoalTarget? target) {
     final value = _draft.input.value;
     if (!_canAdjust() ||
         (value.composing.isValid && !value.composing.isCollapsed)) {
@@ -215,6 +221,7 @@ class AgentProposalFlow {
       _onNotice('调整要求会超过 18,000 字符上限，请缩短草稿。原稿已保留。');
       return false;
     }
+    _draft.adjustmentTarget = target;
     _draft.input.value = TextEditingValue(
       text: text,
       selection: TextSelection.collapsed(offset: text.length),

@@ -58,6 +58,31 @@ describe('TaskRow and TaskMessage streaming memoization', () => {
     markdownSpy.mockClear();
   });
 
+  it('removes the delivery warning when a task retries with an approved proposal in its snapshot', () => {
+    const task = createTask({
+      status: 'blocked',
+      blocker: 'model_output_incomplete',
+      proposals: [{ id: 'applied-proposal', status: 'applied' }] as PersonalTask['proposals'],
+      deliveries: [
+        {
+          deliveryId: 'answer',
+          kind: 'answer',
+          label: '回答用户问题',
+          required: true,
+          status: 'incomplete',
+          reason: 'model_output_incomplete',
+          nextAction: 'provide_final_answer',
+        },
+      ],
+    });
+    const props = { busy: false, pending: null, save: vi.fn(), read: vi.fn(), isLatest: true };
+    const view = render(<TaskMessage {...props} task={task} />);
+    expect(screen.getByRole('list', { name: '未完成交付项' })).toBeInTheDocument();
+    view.rerender(<TaskMessage {...props} task={{ ...task, status: 'running' }} />);
+    expect(screen.queryByRole('list', { name: '未完成交付项' })).not.toBeInTheDocument();
+    expect(screen.queryByText(/provide_final_answer|模型未能完整返回/)).not.toBeInTheDocument();
+  });
+
   it('does not re-parse historical task Markdown when the latest task receives streaming deltas', () => {
     const historyTask = createTask({
       id: 'task-history',

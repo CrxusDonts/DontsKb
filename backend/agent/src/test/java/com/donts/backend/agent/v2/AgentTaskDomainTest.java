@@ -281,6 +281,18 @@ class AgentTaskDomainTest {
         () ->
             blocked.toBuilder().hasInFlightExternalAction(true).build().resume(2L, UPDATED_DIGEST));
 
+    AgentTask unknownDelivery = blocked.toBuilder().hasUnknownDelivery(true).build();
+    assertConflict(() -> unknownDelivery.resume(2L, UPDATED_DIGEST));
+    AgentTask unknownOutcome =
+        blocked.toBuilder().blocker(TaskBlockerCode.EXTERNAL_OUTCOME_UNKNOWN.getCode()).build();
+    assertConflict(() -> unknownOutcome.resume(2L, UPDATED_DIGEST));
+
+    for (String blocker :
+        List.of("revision_conflict", "tavily_not_configured", "proposal_rejected")) {
+      AgentTask workflow = blocked.toBuilder().workflowBacked(true).blocker(blocker).build();
+      assertConflict(() -> workflow.resume(2L, UPDATED_DIGEST));
+    }
+
     for (TaskStatus status :
         List.of(
             TaskStatus.QUEUED,
@@ -496,11 +508,12 @@ class AgentTaskDomainTest {
         new OutputRequirement(OUTPUT_DELIVERY_ID, 1L, "生成周报文件", OUTPUT_PATH, true);
     OutputRef outputRef = new OutputRef(TASK_ID, OUTPUT_ID, 1, OUTPUT_SHA, OUTPUT_PATH);
 
-    DraftOutputEvidence draftEvidence =
-        new DraftOutputEvidence(OUTPUT_DELIVERY_ID, outputRef, "尚未发布到产物栏");
+    DraftOutputEvidence draftEvidence = new DraftOutputEvidence(OUTPUT_DELIVERY_ID, outputRef);
     DeliveryItem draftItem = outputReq.evaluate(List.of(draftEvidence));
     assertThat(draftItem.statusEnum()).isEqualTo(DeliveryStatus.DRAFT);
     assertThat(draftItem.isDelivered()).isFalse();
+    assertThat(draftItem.reason()).isEqualTo("output_unpublished");
+    assertThat(draftItem.nextAction()).isEqualTo("publish_workspace_output");
 
     PublishedOutputEvidence wrongDelivery =
         new PublishedOutputEvidence("del-other", outputRef, OUTPUT_FILE);

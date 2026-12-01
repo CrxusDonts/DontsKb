@@ -1,5 +1,6 @@
 package com.donts.backend.agent.infrastructure.engine.model;
 
+import com.donts.backend.agent.application.execution.dto.IncompleteModelOutputException;
 import com.donts.backend.agent.application.model.TaskModelSelections;
 import com.donts.backend.agent.application.model.dto.ModelExecutionOptions;
 import com.donts.backend.agent.application.model.dto.ModelRequestBinding;
@@ -20,6 +21,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.CancellationException;
 import java.util.concurrent.TimeoutException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -111,6 +113,7 @@ public class SelectedTaskModel implements Model {
               }
               Flux<ChatResponse> execution =
                   Flux.defer(() -> dispatch(binding, projected, tools, options))
+                      .doOnError(error -> recordStreamFailure(binding, error))
                       .onErrorMap(this::classifyContextError);
               return delegated
                   ? execution
@@ -201,6 +204,39 @@ public class SelectedTaskModel implements Model {
             .flatMap(
                 ignored -> Mono.error(new TimeoutException("Model request deadline exceeded")));
     return response.timeout(Mono.delay(total), part -> Mono.delay(idle)).takeUntilOther(end);
+  }
+
+  private void recordStreamFailure(ModelRequestBinding binding, Throwable failure) {
+    String transport = binding.model() == null ? null : binding.model().apiStyle();
+    if (failure instanceof CancellationException
+        || (!"gemini".equals(transport) && !"responses".equals(transport))) {
+      return;
+    }
+    Integer httpStatus = null;
+    IncompleteModelOutputException.Reason termination = null;
+    Throwable cause = failure;
+    for (int depth = 0; cause != null && depth < 8; depth++, cause = cause.getCause()) {
+      if (cause instanceof IncompleteModelOutputException incomplete) {
+        termination = incomplete.getReason();
+      } else if (cause instanceof com.google.genai.errors.ApiException google) {
+        httpStatus = google.code();
+      } else if (cause instanceof com.openai.errors.OpenAIServiceException openai) {
+        httpStatus = openai.statusCode();
+      }
+      if (cause.getCause() == cause) {
+        break;
+      }
+    }
+    // SDK 异常正文可携带请求、响应或鉴权信息，只提取固定枚举和数字状态。
+    log.warn(
+        "Agent 模型流异常：taskId={}, runId={}, requestId={}, transport={}, cause={}, httpStatus={}, termination={}",
+        lease.taskId(),
+        lease.runId(),
+        binding.requestId(),
+        transport,
+        failure.getClass().getSimpleName(),
+        httpStatus,
+        termination);
   }
 
   private Throwable classifyContextError(Throwable error) {

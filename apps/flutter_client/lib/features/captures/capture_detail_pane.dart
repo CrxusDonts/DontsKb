@@ -179,6 +179,10 @@ class _CaptureDetailPaneState extends State<CaptureDetailPane> {
     final imageTitle = '${d['displayTitle'] ?? '收集图片'}';
     final hasReadable = captureHasReadableSnapshot(d);
     final source = captureHttpUri(d['sourceUrl']);
+    final isLink = d['kind'] == 'link';
+    final showOriginal = (isLink || hasReadable) && !widget.linkReader;
+    final isBookmark = isLink && !hasReadable;
+    final titleSection = _titleSection(context, d, trashed: trashed);
     final linkedDocs = captureLinkedDocuments(d);
     final entries = (d['entries'] as List? ?? []).whereType<Map>().toList();
 
@@ -194,21 +198,25 @@ class _CaptureDetailPaneState extends State<CaptureDetailPane> {
                 key: ValueKey('capture-detail-scroll-${d['id']}'),
                 padding: const EdgeInsets.fromLTRB(20, 20, 20, 28),
                 children: [
-                  _titleSection(context, d, trashed: trashed),
-                  const SizedBox(height: 16),
-                  if (hasReadable) ...[
+                  if (!isBookmark || showOriginal) ...[
+                    titleSection,
+                    const SizedBox(height: 16),
+                  ],
+                  if (isLink || hasReadable) ...[
                     Align(
                       alignment: Alignment.centerLeft,
                       child: CaptureSegmentedControl<bool>(
                         value: widget.linkReader,
                         semanticLabel: '阅读模式',
-                        options: const [
+                        options: [
                           (
                             value: true,
-                            label: '站内阅读',
-                            icon: LucideIcons.bookOpen,
+                            label: hasReadable ? '站内阅读' : '书签',
+                            icon: hasReadable
+                                ? LucideIcons.bookOpen
+                                : LucideIcons.bookmark,
                           ),
-                          (
+                          const (
                             value: false,
                             label: '原始输入 / 快照',
                             icon: LucideIcons.fileText,
@@ -219,7 +227,12 @@ class _CaptureDetailPaneState extends State<CaptureDetailPane> {
                     ),
                     const SizedBox(height: 14),
                   ],
-                  if (hasReadable && widget.linkReader && snapshot != null) ...[
+                  if (isBookmark && !showOriginal) ...[
+                    _bookmark(context, titleSection, d, source, snapshotCover),
+                    const SizedBox(height: 16),
+                  ] else if (hasReadable &&
+                      !showOriginal &&
+                      snapshot != null) ...[
                     _markdownReader(
                       context,
                       snapshot['readableMarkdown'] as String,
@@ -229,8 +242,26 @@ class _CaptureDetailPaneState extends State<CaptureDetailPane> {
                     _rawBody(context, d),
                     const SizedBox(height: 14),
                   ],
-                  if (source != null || d['sourceUrl'] != null) ...[
-                    _sourceBar(context, source, d['sourceUrl'] as String?),
+                  if (snapshot?['readableMarkdown'] case final String markdown
+                      when showOriginal &&
+                          !hasReadable &&
+                          markdown.trim().isNotEmpty) ...[
+                    _sectionHeader(context, '抓取文本', LucideIcons.fileText),
+                    const SizedBox(height: 8),
+                    _markdownReader(context, markdown),
+                    const SizedBox(height: 16),
+                  ],
+                  if ((!isBookmark || showOriginal) &&
+                      (source != null || d['sourceUrl'] != null)) ...[
+                    _sourceBar(
+                      context,
+                      source,
+                      d['sourceUrl'] as String?,
+                      showUrl:
+                          showOriginal &&
+                          (source == null ||
+                              captureHttpUri(d['rawText']) != source),
+                    ),
                     const SizedBox(height: 16),
                   ],
                   if (d['kind'] == 'image' && detailAssets.isNotEmpty) ...[
@@ -387,7 +418,11 @@ class _CaptureDetailPaneState extends State<CaptureDetailPane> {
     final display = captureDisplayTitle(card);
     final created = captureFormatTimestamp(card['createdAt']);
     final host = captureSourceHost(card);
-    final metaParts = [captureKindLabel(card['kind']), ?created, ?host];
+    final metaParts = [
+      captureKindLabel(card['kind']),
+      ?created,
+      if (host != null && host != display) host,
+    ];
 
     return Column(
       key: ValueKey('capture-detail-${card['id']}'),
@@ -679,7 +714,75 @@ class _CaptureDetailPaneState extends State<CaptureDetailPane> {
     );
   }
 
-  Widget _sourceBar(BuildContext context, Uri? source, String? rawSourceUrl) {
+  Widget _bookmark(
+    BuildContext context,
+    Widget title,
+    Map<String, dynamic> card,
+    Uri? source,
+    CaptureImageAsset? cover,
+  ) {
+    final kb = context.kb;
+    final description = captureBookmarkDescription(card);
+    return Container(
+      key: const ValueKey('capture-bookmark'),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: kb.surface,
+        borderRadius: kb.borderRadiusCard,
+        boxShadow: kb.shadowCard,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          title,
+          if (description != null) ...[
+            const SizedBox(height: 8),
+            SelectableText(
+              description,
+              style: kb.uiTextStyle(
+                fontSize: 14,
+                height: 1.6,
+                color: kb.fgMuted,
+              ),
+            ),
+          ],
+          if (cover != null) ...[
+            const SizedBox(height: 10),
+            CaptureAttachmentView(
+              asset: cover,
+              label: '${captureDisplayTitle(card)} · 网页封面',
+              loadAsset: widget.loadAsset,
+              onRetryAsset: widget.onRetryAsset,
+            ),
+          ],
+          if (source != null) ...[
+            const SizedBox(height: 10),
+            _openOriginalLink(source),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _openOriginalLink(Uri source) => CaptureEditorialButton(
+    label: '打开原链接',
+    icon: LucideIcons.externalLink,
+    compact: true,
+    onPressed: () => widget.onOpenLink(source),
+  );
+
+  Widget _sourceBar(
+    BuildContext context,
+    Uri? source,
+    String? rawSourceUrl, {
+    required bool showUrl,
+  }) {
+    if (!showUrl && source != null) {
+      return Align(
+        alignment: Alignment.centerLeft,
+        child: _openOriginalLink(source),
+      );
+    }
     final kb = context.kb;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
@@ -704,12 +807,7 @@ class _CaptureDetailPaneState extends State<CaptureDetailPane> {
           ),
           if (source != null) ...[
             const SizedBox(width: 8),
-            CaptureEditorialButton(
-              label: '打开原链接',
-              icon: LucideIcons.externalLink,
-              compact: true,
-              onPressed: () => widget.onOpenLink(source),
-            ),
+            _openOriginalLink(source),
           ],
         ],
       ),
@@ -731,6 +829,18 @@ class _CaptureDetailPaneState extends State<CaptureDetailPane> {
     final showEnrichment = enrichment != null || !trashed;
     final snapTitle = snapshot?['title'] as String?;
     final snapDesc = snapshot?['description'] as String?;
+    final summary = captureEnrichmentSummary(card);
+    final basisLabel = switch (enrichment?['basis']) {
+      'page_text' => '网页正文',
+      'page_description' => '网页简介',
+      'user_content' => '收集内容',
+      'image' => '图片',
+      'web_lookup' => '联网资料',
+      _ => null,
+    };
+    final insufficientMaterial =
+        enrichment?['status'] == 'skipped' &&
+        enrichment?['errorCode'] == 'insufficient_material';
 
     return Container(
       decoration: BoxDecoration(
@@ -847,9 +957,13 @@ class _CaptureDetailPaneState extends State<CaptureDetailPane> {
                       const SizedBox(width: 6),
                       Expanded(
                         child: Text(
-                          enrichment == null
+                          summary != null && basisLabel != null
+                              ? 'AI 摘要 · 依据$basisLabel'
+                              : enrichment == null
                               ? '暂无 AI 摘要'
-                              : 'AI 理解：${_captureBackendStatusLabel(enrichment['status'])}',
+                              : insufficientMaterial
+                              ? 'AI 摘要：可用材料不足'
+                              : 'AI 摘要：${_captureBackendStatusLabel(enrichment['status'])}',
                           style: kb.uiTextStyle(
                             fontSize: 12.5,
                             fontWeight: FontWeight.w600,
@@ -859,17 +973,17 @@ class _CaptureDetailPaneState extends State<CaptureDetailPane> {
                       ),
                       if (!trashed)
                         CaptureEditorialButton(
-                          label: '重新理解',
+                          label: '生成摘要',
                           icon: LucideIcons.sparkles,
                           compact: true,
                           onPressed: widget.busy ? null : widget.onReEnrich,
                         ),
                     ],
                   ),
-                  if (enrichment?['summary'] != null) ...[
+                  if (summary != null) ...[
                     const SizedBox(height: 8),
                     SelectableText(
-                      '${enrichment!['summary']}',
+                      summary,
                       style: kb.uiTextStyle(
                         fontSize: 13.5,
                         height: 1.65,
@@ -877,7 +991,8 @@ class _CaptureDetailPaneState extends State<CaptureDetailPane> {
                       ),
                     ),
                   ],
-                  if (enrichment?['imageCaption'] != null) ...[
+                  if (enrichment?['status'] == 'ready' &&
+                      enrichment?['imageCaption'] != null) ...[
                     const SizedBox(height: 6),
                     SelectableText(
                       '${enrichment!['imageCaption']}',

@@ -193,7 +193,7 @@ void main() {
       expect(find.byType(GptMarkdownTheme), findsOneWidget);
       expect(find.byType(GptMarkdown), findsWidgets);
       expect(find.text('网页快照：已就绪'), findsOneWidget);
-      expect(find.text('AI 理解：处理中'), findsOneWidget);
+      expect(find.text('AI 摘要：处理中'), findsOneWidget);
     },
   );
 }

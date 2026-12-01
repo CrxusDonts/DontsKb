@@ -11,7 +11,7 @@ class AgentExecutionHistory {
   AgentExecutionHistory(this.onChanged);
 
   final VoidCallback onChanged;
-  final _items = <String, Map<String, dynamic>>{};
+  var _items = <String, Map<String, dynamic>>{};
   CancelToken? _request;
 
   bool loaded = false;
@@ -54,12 +54,32 @@ class AgentExecutionHistory {
         ),
       );
       if (request.isCancelled) return;
-      for (final item in agentList(page['items'])) {
-        if (item['taskId'] == taskId) mergeExecutionItem(_items, item);
+      // The API returns newest first. Retain ordinal order even when multiple
+      // items have the same timestamp, including across page boundaries.
+      final pageItems = agentList(page['items']).reversed
+          .where((item) => item['taskId'] == taskId)
+          .toList();
+      final keepCursor =
+          cursor == null &&
+          page['nextCursor'] is String &&
+          pageItems.isNotEmpty &&
+          _items.containsKey(pageItems.first['id']);
+      if (cursor == null) {
+        for (final item in pageItems) {
+          mergeExecutionItem(_items, item);
+        }
+      } else {
+        final merged = <String, Map<String, dynamic>>{};
+        for (final item in [...pageItems, ..._items.values]) {
+          mergeExecutionItem(merged, item);
+        }
+        _items = merged;
       }
-      nextCursor = page['nextCursor'] is String
-          ? page['nextCursor'] as String
-          : null;
+      if (!keepCursor) {
+        nextCursor = page['nextCursor'] is String
+            ? page['nextCursor'] as String
+            : null;
+      }
       loaded = true;
     } on Exception {
       if (!request.isCancelled) {

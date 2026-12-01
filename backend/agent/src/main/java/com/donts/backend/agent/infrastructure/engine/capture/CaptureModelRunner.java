@@ -44,6 +44,7 @@ import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicBoolean;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import reactor.core.publisher.Flux;
@@ -289,11 +290,16 @@ final class CaptureModelRunner {
       if (attempt > 0 && remainingMillis(deadlineNanos) < MIN_ATTEMPT_BUDGET_MILLIS) {
         return new RunOutcome.Failed(ERROR_MODEL_TIMEOUT);
       }
+      if (!useImages && !hasText && useLookup == null) {
+        return new RunOutcome.InsufficientMaterial();
+      }
       AttemptPlan plan =
           new AttemptPlan(maxOutputTokens, reasoningEffort, useTemperature, useImages, useLookup);
       try {
-        String rawOutput = invokeOnce(request, readyModel, plan, deadlineNanos);
-        return new RunOutcome.Completed(rawOutput, useImages, readyModel.config().modelName());
+        AtomicBoolean receivedWebContent = new AtomicBoolean();
+        String rawOutput = invokeOnce(request, readyModel, plan, deadlineNanos, receivedWebContent);
+        return new RunOutcome.Completed(
+            rawOutput, useImages, receivedWebContent.get(), readyModel.config().modelName());
       } catch (RuntimeException failure) {
         // 停机或取消中断必须原样传播并恢复中断标志，绝不转为失败扣减重试次数。
         if (isInterrupted(failure)) {
@@ -310,7 +316,7 @@ final class CaptureModelRunner {
           continue;
         }
         if (useImages && isImageUnsupportedError(failure)) {
-          if (!hasText) {
+          if (!hasText && (useLookup == null || isBlank(request.sourceUrl()))) {
             log.warn("收集卡片仅有图片且默认模型不支持图片输入，captureId={}", request.captureId());
             return new RunOutcome.Failed(ERROR_VISION_UNSUPPORTED);
           }
@@ -380,7 +386,8 @@ final class CaptureModelRunner {
       EnrichmentRequest request,
       ModelResolution.Ready readyModel,
       AttemptPlan plan,
-      long deadlineNanos) {
+      long deadlineNanos,
+      AtomicBoolean receivedWebContent) {
     // 1. 按单次 45s 上限与剩余总截止时间计算本轮请求超时和阻塞上限。
     long remainingMs = remainingMillis(deadlineNanos);
     if (remainingMs < MIN_ATTEMPT_BUDGET_MILLIS) {
@@ -404,8 +411,7 @@ final class CaptureModelRunner {
     // 2. 启用联网时交由有界 ReActAgent 自主按需调用 Tavily，否则直接发起单轮无工具流式调用。
     try {
       return plan.webLookup() != null
-          ? invokeWithReAct(
-              request, model, plan.webLookup(), attemptTimeout, blockMs, plan.includeImages())
+          ? invokeWithReAct(request, model, plan, attemptTimeout, blockMs, receivedWebContent)
           : invokeWithoutTools(request, model, blockMs, plan.includeImages());
     } catch (IllegalStateException blockingTimeout) {
       if (blockingTimeout.getMessage() != null
@@ -428,24 +434,21 @@ final class CaptureModelRunner {
   private String invokeWithReAct(
       EnrichmentRequest request,
       Model model,
-      ActiveLookup activeLookup,
+      AttemptPlan plan,
       Duration attemptTimeout,
       long blockMs,
-      boolean includeImages) {
-    Toolkit toolkit = webLookup.buildToolkit(activeLookup);
+      AtomicBoolean receivedWebContent) {
+    Toolkit toolkit = webLookup.buildToolkit(plan.webLookup());
     PermissionContextState permissionContext = webLookup.allowAllTools(toolkit);
     ExecutionConfig modelConfig =
         ExecutionConfig.builder().maxAttempts(1).timeout(attemptTimeout).build();
     ExecutionConfig toolConfig =
         ExecutionConfig.builder().maxAttempts(1).timeout(webLookup.toolExecutionTimeout()).build();
-    Msg userMessage = buildUserMessage(request, includeImages);
+    Msg userMessage = buildUserMessage(request, plan.includeImages());
     RuntimeContext runtimeContext =
         RuntimeContext.builder().userId(request.ownerId()).sessionId(request.captureId()).build();
     // 多轮工具调用回放历史时剥离缺少加密元数据的推理块，避免上游 Responses 接口拒绝历史推理项。
-    Model guardedModel =
-        model instanceof io.agentscope.extensions.model.openaiofficial.OpenAIResponsesChatModel
-            ? wrapForMultiTurnHistory(model)
-            : model;
+    Model guardedModel = observeLookupInput(model, receivedWebContent);
     try (ReActAgent agent =
         ReActAgent.builder()
             .name(AGENT_NAME)
@@ -541,12 +544,16 @@ final class CaptureModelRunner {
     };
   }
 
-  private static Model wrapForMultiTurnHistory(Model delegate) {
+  private static Model observeLookupInput(Model delegate, AtomicBoolean receivedWebContent) {
+    boolean stripThinking =
+        delegate instanceof io.agentscope.extensions.model.openaiofficial.OpenAIResponsesChatModel;
     return new Model() {
       @Override
       public Flux<ChatResponse> stream(
           List<Msg> messages, List<ToolSchema> tools, GenerateOptions options) {
-        return delegate.stream(stripUnreplayableThinking(messages), tools, options);
+        List<Msg> input = stripThinking ? stripUnreplayableThinking(messages) : messages;
+        receivedWebContent.set(CaptureWebLookup.containsSuppliedContent(input));
+        return delegate.stream(input, tools, options);
       }
 
       @Override
@@ -876,16 +883,22 @@ final class CaptureModelRunner {
   /**
    * 单轮或含回退重试的模型执行结果。
    */
-  sealed interface RunOutcome permits RunOutcome.Completed, RunOutcome.Failed {
+  sealed interface RunOutcome
+      permits RunOutcome.Completed, RunOutcome.InsufficientMaterial, RunOutcome.Failed {
     /**
      * 模型调用成功返回的原始文本与实际生效的多模态标记。
      *
      * @param rawOutput 模型返回的原始文本输出
      * @param usedImages 最终成功尝试是否实际发送了图片样本
+     * @param receivedWebContent 最终模型请求是否实际收到工具返回的来源正文或搜索节选
      * @param modelName 实际调用的模型名称
      */
-    record Completed(String rawOutput, boolean usedImages, String modelName)
+    record Completed(
+        String rawOutput, boolean usedImages, boolean receivedWebContent, String modelName)
         implements RunOutcome {}
+
+    /** 降级后没有可用的文字、图片或检索材料。 */
+    record InsufficientMaterial() implements RunOutcome {}
 
     /**
      * 模型调用在所有允许回退尝试后仍失败时的受控错误码。

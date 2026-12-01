@@ -1,7 +1,9 @@
 package com.donts.backend.agent.application.capture;
 
+import com.donts.backend.capture.api.CaptureAiEnricher.EnrichmentOutcome;
 import com.donts.backend.capture.api.CaptureAiEnricher.EnrichmentRequest;
 import com.donts.backend.capture.api.CaptureAiEnricher.EnrichmentResult;
+import com.donts.backend.capture.api.CaptureAiEnricher.SummaryBasis;
 import com.donts.backend.common.json.JsonUtils;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -108,7 +110,7 @@ public final class CaptureEnrichmentParser {
       内容与摘要规范：
       1. 直接写出卡片或链接本身传达的核心主题、项目用途、结论或事实。
       2. 严禁写“该卡片仅包含……”“未附带正文/快照”“无法从现有素材确认”等描述素材缺失的元话术或凑数套话。
-      3. 如果未提供检索工具、或确实没有任何可检索与可读的实质内容（仅剩孤立域名/链接），将 "summary" 设为 null，只提取少量确定标签或返回空数组 []。
+      3. 标题、链接和站点名只用于定位。网页简介是站点提供的元数据，可以据其实事求是地总结，不能把它说成读过的网页正文。只有工具返回的 sources 中含有实质 content 时，才使用其中的正文或搜索节选。仅有定位信息时，将 "summary" 设为 null。
       4. 仅在本次输入明确附带图片时填写 "imageCaption"，不得虚构图片内容。
 
       标签规则：
@@ -126,32 +128,6 @@ public final class CaptureEnrichmentParser {
       2. 如果卡片已有充足正文或网页快照，请直接基于现有内容输出 JSON，不要多此一举调用外部工具。
       3. 只向工具传入公开链接或公开主题词，绝不上传用户的私有笔记或敏感信息；若工具失败，不要编造未见到的事实。
       """;
-
-  /**
-   * 判断收集卡片请求中是否包含可供文本理解的非空上下文。
-   *
-   * @param request 收集卡片理解请求
-   * @return 至少包含一项非空文本字段或追记时返回 true
-   */
-  public boolean hasTextContext(EnrichmentRequest request) {
-    if (request == null) {
-      return false;
-    }
-    if (!isBlank(request.title())
-        || !isBlank(request.rawText())
-        || !isBlank(request.sourceUrl())
-        || !isBlank(request.snapshotTitle())
-        || !isBlank(request.snapshotSiteName())
-        || !isBlank(request.snapshotMarkdown())) {
-      return true;
-    }
-    for (String entry : request.entries()) {
-      if (!isBlank(entry)) {
-        return true;
-      }
-    }
-    return false;
-  }
 
   /**
    * 返回本次调用使用的系统指令，按需附加 Tavily 联网检索引导规则。
@@ -181,6 +157,7 @@ public final class CaptureEnrichmentParser {
     appendLabeledLine(out, "来源链接", request.sourceUrl());
     appendLabeledLine(out, "网页标题", request.snapshotTitle());
     appendLabeledLine(out, "来源站点", request.snapshotSiteName());
+    appendLabeledLine(out, "网页简介（站点元数据）", request.snapshotDescription());
 
     // 2. 按有界字符预算追加原始文本、网页正文快照、追记时间线与高频已有标签词表。
     if (!isBlank(request.rawText())) {
@@ -217,10 +194,11 @@ public final class CaptureEnrichmentParser {
    * @param rawOutput 模型返回的原始文本（允许包含 Markdown 代码块或前后解释文字）
    * @param includeImages 本次调用是否实际发送了图片样本；为 false 时强制置空 imageCaption
    * @param modelName 实际调用的模型名称
+   * @param basis 由实际发送的可信材料确定的摘要依据
    * @return 解析校验后的理解结果（ready 或带固定受控错误码的 failed）
    */
   public EnrichmentResult parseAndValidate(
-      String rawOutput, boolean includeImages, String modelName) {
+      String rawOutput, boolean includeImages, String modelName, SummaryBasis basis) {
     // 1. 过滤空白响应，按“整段直解 -> 代码块提取 -> 平衡花括号扫描”顺序提取 JSON 对象。
     if (isBlank(rawOutput)) {
       return EnrichmentResult.failed(ERROR_EMPTY_MODEL_OUTPUT);
@@ -249,7 +227,14 @@ public final class CaptureEnrichmentParser {
     if (summary == null && imageCaption == null && tags.isEmpty()) {
       return EnrichmentResult.failed(ERROR_EMPTY_MODEL_OUTPUT);
     }
-    return EnrichmentResult.ready(summary, imageCaption, tags, modelName);
+    return EnrichmentResult.builder()
+        .outcome(EnrichmentOutcome.READY)
+        .summary(summary)
+        .imageCaption(imageCaption)
+        .tags(tags)
+        .modelName(modelName)
+        .basis(basis)
+        .build();
   }
 
   /**

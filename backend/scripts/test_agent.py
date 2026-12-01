@@ -427,6 +427,9 @@ class SyntheticModel(BaseHTTPRequestHandler):
 
     def do_POST(self):
         payload = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
+        if ':streamGenerateContent' in self.path and getattr(self.server, 'gemini_stream_test', False):
+            from scripts.acceptance.agent.gemini_stream import respond
+            return respond(self)
         assert self.path in ['/v1/responses', '/responses']
         if hasattr(self.server, 'model_settings_request'):
             self.server.model_settings_request(self.headers.get('Authorization'), payload)
@@ -536,6 +539,10 @@ class SyntheticModel(BaseHTTPRequestHandler):
                 self.response_event('response.output_text.delta', delta=chunk, item_id='msg_1', output_index=0, content_index=0)
                 if slow:
                     time.sleep(0.15)
+            if getattr(self.server, 'queue_gate', None) is not None:
+                from scripts.acceptance.agent.queue import RUNNING_GOAL
+                if question == RUNNING_GOAL:
+                    self.server.queue_gate.wait(120)
             if 'HISTORY_CONTROLLED' in question:
                 assert self.server.history_release.wait(60), 'History browser must release its controlled model response'
             self.response_terminal('incomplete' if 'TRUNCATED' in question else 'completed')
@@ -837,6 +844,13 @@ class AgentRuntime(ClientRuntime):
                 self.call('PUT', '/api/v1/agent/service-settings/e2b', token, {
                     'operationId': str(uuid.uuid4()), 'baseRevision': 3, 'enabled': True,
                     'apiKey': provider_fixture['TEST_E2B_API_KEY'], 'templateId': provider_fixture['TEST_E2B_TEMPLATE_ID'], 'clearCredential': False})
+            if self.scenario == 'gemini-stream':
+                from scripts.acceptance.agent.gemini_stream import exercise
+                model.gemini_stream_test = True
+                exercise(self, token, model, web_origin, web_port, browser)
+                checks.append('incomplete Gemini tool stream blocked without executing the tool')
+                (self.directory / 'report.json').write_text(json.dumps({'checks': checks, 'browser': browser, 'syntheticModel': True}, indent=2))
+                return
             if self.scenario == 'service-settings':
                 if browser:
                     self.rich_browser(web_origin, web_port)
@@ -906,6 +920,24 @@ class AgentRuntime(ClientRuntime):
                          'expectedRevision': model_profile['revision'], 'catalogRevision': catalog['revision']}
             self.call('PUT', '/api/v1/agent/model-profiles/default', token, {
                 'operationId': str(uuid.uuid4()), 'catalogRevision': catalog['revision'], 'selection': selection})
+            if self.scenario == 'queue':
+                from scripts.acceptance.agent.queue import exercise, new_chat, start_active
+                model.queue_gate = threading.Event()
+                try:
+                    exercise(self, token, other, checks, model.queue_gate)
+                    if browser:
+                        model.queue_gate.clear()
+                        conversation = new_chat(self, token)
+                        active = start_active(self, token, conversation)
+                        self.rich_browser(web_origin, web_port, conversation)
+                        model.queue_gate.set()
+                        completed = self.task(token, conversation, active['id'], 'completed')
+                        assert completed['goalRevision'] == active['goalRevision'] + 1
+                        checks.append('desktop and mobile Chromium queue, edit, withdraw, refresh and apply through real Java')
+                finally:
+                    model.queue_gate.set()
+                (self.directory / 'report.json').write_text(json.dumps({'checks': checks, 'syntheticModel': True}, indent=2))
+                return
             if self.scenario == 'delegation':
                 from scripts.acceptance.agent.delegation import exercise
                 conversation = exercise(self, token, other, checks, model)
@@ -1455,6 +1487,8 @@ class AgentRuntime(ClientRuntime):
             'service-settings': 'agent-service-settings-acceptance.mjs',
             'history': 'agent-history-acceptance.mjs',
             'delegation': 'agent-delegation-acceptance.mjs',
+            'queue': 'agent-queue-acceptance.mjs',
+            'gemini-stream': 'agent-gemini-stream-acceptance.mjs',
             'model-settings': 'agent-model-settings-acceptance.mjs',
             'artifacts': 'agent-artifact-acceptance.mjs',
         }.get(self.scenario, 'agent-rich-content-acceptance.mjs')
@@ -1468,7 +1502,7 @@ class AgentRuntime(ClientRuntime):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--client-root', type=Path, default=ROOT.parent)
-    parser.add_argument('--scenario', choices=['all', 'delegation', 'github-mcp', 'memory', 'history', 'agent', 'conversation', 'rich-content', 'artifacts', 'model-settings', 'service-settings', 'performance', 'experience'], default='all', help='Select an HTTP scenario, full functional matrix, or isolated performance workload')
+    parser.add_argument('--scenario', choices=['all', 'queue', 'gemini-stream', 'delegation', 'github-mcp', 'memory', 'history', 'agent', 'conversation', 'rich-content', 'artifacts', 'model-settings', 'service-settings', 'performance', 'experience'], default='all', help='Select an HTTP scenario, full functional matrix, or isolated performance workload')
     parser.add_argument('--api-style', choices=['responses'], default='responses')
     parser.add_argument('--reasoning-fixture', choices=['summary-only', 'encrypted'], default='summary-only',
                         help='Explicit synthetic reasoning replay mode; summary-only exercises safe outgoing reasoning projection')

@@ -64,7 +64,6 @@ class AgentComposerRequests extends ChangeNotifier {
       return;
     }
     final canFill = _fillPrompt(prompt);
-    draft.steerMode = false;
     draft.workflow = workflow;
     notifyListeners();
     focusComposer();
@@ -78,7 +77,6 @@ class AgentComposerRequests extends ChangeNotifier {
     }
     final prompt = excerpt.prompt?.trim() ?? '';
     final canFill = prompt.isNotEmpty && _fillPrompt(prompt);
-    if (canFill && excerpt.autoSend) draft.steerMode = false;
     draft.excerpt = excerpt.text.trim().isEmpty ? null : excerpt;
     notifyListeners();
     focusComposer();

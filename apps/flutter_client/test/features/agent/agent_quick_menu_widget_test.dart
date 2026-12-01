@@ -934,12 +934,12 @@ void main() {
       );
       await tester.pump();
       await tapLabel(tester, '测试会话');
-      await tapLabel(tester, '引导');
       final field = find.byWidgetPredicate(
         (widget) => widget is TextField && widget.focusNode != null,
       );
       await tester.enterText(field, '仅把当前任务改成提纲');
-      await tester.tap(find.byTooltip('发送引导'));
+      await tester.pump();
+      await tapLabel(tester, '补充到当前任务');
       await tester.pumpAndSettle();
       expect(api.taskBodies, isEmpty);
       final first = api.writes.single;
@@ -955,7 +955,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(api.writes.last.body, first.body);
       expect(tester.widget<TextField>(field).controller!.text, isEmpty);
-      expect(find.text('引导'), findsNothing);
+      expect(find.text('补充到当前任务'), findsNothing);
       await tester.pumpWidget(const SizedBox.shrink());
       await api.events.close();
     },
@@ -986,9 +986,9 @@ void main() {
       }
 
       await open('owner-a');
-      await tapLabel(tester, '引导');
       await tester.enterText(field, '仅本账号可核实');
-      await tester.tap(find.byTooltip('发送引导'));
+      await tester.pump();
+      await tapLabel(tester, '补充到当前任务');
       await tester.pumpAndSettle();
       final first = api.writes.single;
       expect(api.runningStatus, 'completed');
@@ -1028,21 +1028,15 @@ void main() {
       await tester.pumpAndSettle();
       await tapLabel(tester, '页面甲');
       await tester.enterText(field, '改用已有材料');
-      await tapLabel(tester, '引导');
-      final send = find.byTooltip('发送引导');
-      final sendButton = find.byWidgetPredicate(
-        (widget) => widget is IconButton && widget.tooltip == '发送引导',
-      );
-      expect(tester.widget<IconButton>(sendButton).onPressed, isNull);
+      await tester.pump();
+      expect(find.text('补充到当前任务'), findsNothing);
+      expect(find.byTooltip('排队发送'), findsOneWidget);
       expect(find.text('页面甲'), findsOneWidget);
       expect(api.writes, isEmpty);
-      await tapLabel(tester, '排队');
-      expect(find.text('页面甲'), findsOneWidget);
       await tester.tap(find.byTooltip('移除页面：页面甲'));
       await tester.pumpAndSettle();
-      await tapLabel(tester, '引导');
       await tester.enterText(field, 'x' * 18001);
-      await tester.tap(send);
+      await tapLabel(tester, '补充到当前任务');
       await tester.pumpAndSettle();
       expect(api.writes, isEmpty);
       await tester.pump(const Duration(seconds: 5));
@@ -1051,14 +1045,14 @@ void main() {
 
       api.reject = true;
       api.runningRevision = 4;
-      await tester.tap(send);
+      await tapLabel(tester, '补充到当前任务');
       await tester.pumpAndSettle();
       final first = api.writes.single;
       expect(tester.widget<TextField>(field).readOnly, isFalse);
       expect(tester.widget<TextField>(field).controller!.text, '改用已有材料');
       api.reject = false;
       await tester.enterText(field, '改为更简短的提纲');
-      await tester.tap(send);
+      await tapLabel(tester, '补充到当前任务');
       await tester.pumpAndSettle();
       expect(
         api.writes.last.body['operationId'],
@@ -1543,6 +1537,9 @@ void main() {
       await tapLabel(tester, '重新准备');
       final field = tester.widget<TextField>(input);
       expect(field.controller!.text, '保留本轮要求\n\n请调整：');
+      expect(find.text('提交调整').hitTestable(), findsOneWidget);
+      expect(find.text('补充到当前任务'), findsNothing);
+      expect(find.byTooltip('排队发送').hitTestable(), findsOneWidget);
       expect(
         field.controller!.selection.baseOffset,
         field.controller!.text.length,
@@ -1645,6 +1642,8 @@ void main() {
       await tapLabel(tester, '测试会话');
       api.addEvent(1, 'thinking_delta', {'text': '整理资料'});
       await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('agent-execution-toggle')));
+      await tester.pumpAndSettle();
       expect(find.text('正在思考…'), findsOneWidget);
       expect(find.text('整理资料'), findsOneWidget);
       await tapLabel(tester, '正在思考…');
@@ -1667,60 +1666,93 @@ void main() {
     },
   );
 
-  testWidgets('execution limits active steps and retains all completed steps', (
-    tester,
-  ) async {
-    final api = LiveExecutionApi()..history.complete({'items': []});
-    final items = [
-      for (var index = 1; index <= 6; index++)
-        api.item('step-$index', 1, 'work/step-$index.txt', 'completed'),
-    ];
-    Future<void> show(String status) => tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: SingleChildScrollView(
-            child: AgentTaskExecution(
-              api: api,
-              task: {
-                'id': 'output-task',
-                'status': status,
-                'liveExecutionItems': items,
-              },
-              historyVersion: 0,
-              onOpenFile: (_) {},
+  testWidgets(
+    'one disclosure shows the complete running timeline and stays open at completion',
+    (tester) async {
+      final api = LiveExecutionApi()..history.complete({'items': []});
+      final items = [
+        for (var index = 1; index <= 6; index++)
+          api.item('step-$index', 1, 'work/step-$index.txt', 'completed'),
+      ];
+      Future<void> show(String status) => tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: AgentTaskExecution(
+                api: api,
+                task: {
+                  'id': 'output-task',
+                  'status': status,
+                  'liveExecutionItems': items,
+                },
+                historyVersion: 0,
+                onOpenFile: (_) {},
+              ),
             ),
           ),
         ),
-      ),
-    );
+      );
 
-    await show('running');
-    await tester.pumpAndSettle();
-    expect(find.text('work/step-1.txt'), findsNothing);
-    expect(find.text('work/step-2.txt'), findsNothing);
-    expect(find.text('work/step-3.txt'), findsOneWidget);
-    expect(find.text('work/step-6.txt'), findsOneWidget);
-    await tester.ensureVisible(find.text('展开更早的 2 步'));
-    await tapLabel(tester, '展开更早的 2 步');
-    expect(find.text('work/step-1.txt'), findsOneWidget);
-    await tester.ensureVisible(find.text('收起更早的步骤'));
-    await tapLabel(tester, '收起更早的步骤');
-    expect(find.text('work/step-1.txt'), findsNothing);
+      await show('running');
+      await tester.pumpAndSettle();
+      final toggle = find.byKey(const ValueKey('agent-execution-toggle'));
+      expect(find.text('work/step-6.txt'), findsNothing);
+      expect(api.historyCursors, isEmpty);
+      await tester.tap(toggle);
+      await tester.pumpAndSettle();
+      for (var index = 1; index <= 6; index++) {
+        expect(find.text('work/step-$index.txt'), findsOneWidget);
+      }
+      expect(find.textContaining('展开更早'), findsNothing);
 
-    await show('completed');
-    await tester.pumpAndSettle();
-    expect(find.text('已思考'), findsOneWidget);
-    expect(find.text('6'), findsOneWidget);
-    await tester.ensureVisible(
-      find.byKey(const ValueKey('agent-execution-toggle')),
-    );
-    await tester.tap(find.byKey(const ValueKey('agent-execution-toggle')));
-    await tester.pumpAndSettle();
-    expect(find.text('work/step-1.txt'), findsOneWidget);
-    expect(find.text('work/step-6.txt'), findsOneWidget);
-    expect(find.text('展开更早的 2 步'), findsNothing);
-    await api.events.close();
-  });
+      await show('completed');
+      await tester.pumpAndSettle();
+      expect(find.text('已思考'), findsOneWidget);
+      expect(find.text('work/step-1.txt'), findsOneWidget);
+      await tester.tap(toggle);
+      await tester.pumpAndSettle();
+      expect(find.text('work/step-6.txt'), findsNothing);
+      await api.events.close();
+    },
+  );
+
+  testWidgets(
+    'opening running steps keeps the header at the reading position',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(1100, 740));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final api = LiveExecutionApi();
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(body: AgentScreen(api: api)),
+        ),
+      );
+      await tester.pump();
+      await tapLabel(tester, '测试会话');
+      api.addEvent(1, 'activity', {
+        'executionItem': api.item('latest', 1, 'work/current.txt', 'running'),
+      });
+      await tester.pumpAndSettle();
+      final toggle = find.byKey(const ValueKey('agent-execution-toggle'));
+      final before = tester.getTopLeft(toggle).dy;
+      await tester.tap(toggle);
+      api.history.complete({
+        'items': [
+          for (int i = 16; i >= 1; i--)
+            api.item('earlier-$i', 1, 'work/step-$i.txt', 'completed'),
+        ],
+      });
+      await tester.pumpAndSettle();
+      expect(tester.getTopLeft(toggle).dy, closeTo(before, 1));
+      expect(
+        find.byKey(const ValueKey('agent-jump-to-latest')),
+        findsOneWidget,
+      );
+      await tester.pumpWidget(const SizedBox.shrink());
+      await api.events.close();
+      await tester.pump(const Duration(seconds: 31));
+    },
+  );
 
   testWidgets('execution detail presents a command result and raw values', (
     tester,
@@ -1746,6 +1778,8 @@ void main() {
         ),
       ),
     );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('agent-execution-toggle')));
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('查看执行详情'));
     await tester.pump();
@@ -1884,6 +1918,8 @@ void main() {
       await tapLabel(tester, '测试会话');
       api.addEvent(1, 'activity', {'executionItem': item(1)});
       await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('agent-execution-toggle')));
+      await tester.pumpAndSettle();
       await tester.tap(find.byTooltip('查看执行详情'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 350));
@@ -1964,6 +2000,8 @@ void main() {
       });
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
+      await tester.tap(find.byKey(const ValueKey('agent-execution-toggle')));
+      await tester.pumpAndSettle();
       expect(find.text('work/current.txt'), findsOneWidget);
       expect(
         find.descendant(
@@ -1985,6 +2023,10 @@ void main() {
       expect(find.text('work/saved.txt'), findsOneWidget);
       await tapLabel(tester, '加载更早记录');
       expect(find.text('work/earlier.txt'), findsOneWidget);
+      expect(
+        tester.getTopLeft(find.text('work/earlier.txt')).dy,
+        lessThan(tester.getTopLeft(find.text('work/saved.txt')).dy),
+      );
 
       api.addEvent(2, 'activity', {
         'executionItem': api.item(
@@ -2018,6 +2060,19 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('agent-execution-toggle')));
       await tester.pumpAndSettle();
       expect(find.text('work/new.txt'), findsOneWidget);
+
+      api.addEvent(5, 'result', {
+        'task': {
+          'id': 'output-task',
+          'conversationId': 'c',
+          'goalRevision': 1,
+          'status': 'completed',
+        },
+      });
+      await tester.pumpAndSettle();
+      expect(find.text('已思考'), findsOneWidget);
+      expect(find.text('work/earlier.txt'), findsOneWidget);
+      expect(find.text('加载更早记录'), findsNothing);
 
       await tester.pumpWidget(const SizedBox.shrink());
       await api.events.close();

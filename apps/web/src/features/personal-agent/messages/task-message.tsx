@@ -418,7 +418,7 @@ export const TaskMessage = memo(function TaskMessage({
           skipHtml: true,
           remarkPlugins: [
             remarkGfm,
-            readableParagraphs,
+            [readableParagraphs, { incremental: true }],
             () => (tree: MarkdownNode) => {
               const definitions = new Map<string, string>();
               function visit(node: MarkdownNode, fn: (node: MarkdownNode) => void) {
@@ -606,7 +606,7 @@ export const TaskMessage = memo(function TaskMessage({
           blocker={task.blocker}
           busy={busy}
           cancel={cancel ?? NOOP}
-          resume={resume}
+          resume={task.canResume ? resume : undefined}
           workflow={task.workflow}
           recovery={recovery}
           onEdit={openEdit}
@@ -631,7 +631,7 @@ export const TaskMessage = memo(function TaskMessage({
           </div>
         )}
         {text ? (
-          <>
+          <div className="relative">
             <div
               aria-label="Agent 回答"
               data-streaming={active}
@@ -640,14 +640,14 @@ export const TaskMessage = memo(function TaskMessage({
               <MarkdownStreamingContext.Provider value={active}>
                 <CitationContext.Provider value={citationContextValue}>{content}</CitationContext.Provider>
               </MarkdownStreamingContext.Provider>
-              {active && (
-                <span
-                  aria-label="正在输出"
-                  className="ml-1 inline-block h-[15px] w-0.5 rounded-[1px] bg-kb-accent align-middle motion-safe:animate-pulse"
-                />
-              )}
             </div>
-          </>
+            {active && (
+              <span
+                aria-label="正在输出"
+                className="pointer-events-none absolute bottom-[0.42em] -start-1.5 h-[15px] w-0.5 rounded-[1px] bg-kb-accent motion-safe:animate-pulse"
+              />
+            )}
+          </div>
         ) : null}
         {deliverableOutputs.length > 0 && (
           <section aria-label="任务产物" className="my-3.5 grid max-w-[540px] gap-2">
@@ -869,10 +869,10 @@ export const TaskMessage = memo(function TaskMessage({
         <TaskBanner
           status={task.status}
           blocker={task.blocker}
-          deliveries={unfulfilledDeliveries}
+          deliveries={deliveries}
           busy={busy}
           cancel={cancel ?? NOOP}
-          resume={resume}
+          resume={task.canResume ? resume : undefined}
           workflow={task.workflow}
           recovery={recovery}
           onEdit={openEdit}

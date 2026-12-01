@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart';
 
 import 'agent_excerpt.dart';
+import 'agent_goal_operation.dart';
 import 'agent_protocol.dart';
 import 'agent_workflow.dart';
 import 'agent_workspace_data.dart';
@@ -26,7 +27,7 @@ typedef AgentDraftSnapshot = ({
   Map<String, String> skills,
   AgentExcerpt? excerpt,
   AgentWorkflow? workflow,
-  bool steerMode,
+  AgentGoalTarget? adjustmentTarget,
   AgentDraftTarget? target,
   AgentArticleDraft? article,
 });
@@ -42,7 +43,7 @@ class AgentConversationDraft {
   final skills = <String, String>{};
   AgentExcerpt? excerpt;
   AgentWorkflow? workflow;
-  bool steerMode = false;
+  AgentGoalTarget? adjustmentTarget;
   AgentDraftTarget? target;
   AgentArticleDraft? article;
 
@@ -67,7 +68,7 @@ class AgentConversationDraft {
     skills: Map.of(skills),
     excerpt: excerpt,
     workflow: workflow,
-    steerMode: steerMode,
+    adjustmentTarget: adjustmentTarget,
     target: target,
     article: articleFor(conversation, owner),
   );
@@ -96,7 +97,6 @@ class AgentConversationDraft {
     _conversation = conversation;
     _owner = owner;
     final saved = _saved[(owner: owner, conversation: conversation)];
-    steerMode = pendingSteer != null || saved?.steerMode == true;
     input.value = pendingSteer == null
         ? saved?.input.copyWith(composing: TextRange.empty) ??
               const TextEditingValue()
@@ -115,6 +115,7 @@ class AgentConversationDraft {
       ..addAll(saved?.skills ?? const {});
     excerpt = saved?.excerpt;
     workflow = saved?.workflow;
+    adjustmentTarget = saved?.adjustmentTarget;
     target = saved?.target;
     article = saved?.article;
   }
@@ -123,6 +124,7 @@ class AgentConversationDraft {
     if (input.text == sent.input.text) input.clear();
     if (identical(excerpt, sent.excerpt)) excerpt = null;
     if (identical(workflow, sent.workflow)) workflow = null;
+    if (adjustmentTarget == sent.adjustmentTarget) adjustmentTarget = null;
     if (identical(target, sent.target)) target = null;
     if (identical(article, sent.article)) article = null;
     _removeSent(documents, sent.documents);
@@ -133,6 +135,7 @@ class AgentConversationDraft {
   void restoreRejected(AgentDraftSnapshot sent) {
     final emptyInput = input.text.isEmpty;
     if (emptyInput) {
+      adjustmentTarget ??= sent.adjustmentTarget;
       input.value = sent.input.copyWith(composing: TextRange.empty);
     }
     _restoreMissing(documents, sent.documents);

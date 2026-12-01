@@ -58,6 +58,8 @@
 1. **浏览器扩展直传（`origin = 'extension'`）**：创建请求附带 `clientSnapshot` 且含非空 `readableMarkdown` 时，主文和元信息直接入库。若未带 `coverImageUrl`，快照立即标记为 `ready` 并在事务提交后直接唤醒 AI 理解；若带 `coverImageUrl`，快照置为 `pending`，交由后台按 SSRF 策略下载封面并上传至私有 S3（`AssetApi.upload`），完成后转为 `ready`。
 2. **服务端安全抓取（`origin = 'server'`）**：无扩展正文时创建 `pending` 任务，由后台抓取公开 HTML，[JsoupReadableExtractor](../../capture/src/main/java/com/donts/backend/capture/infrastructure/web/JsoupReadableExtractor.java) 以最大 DOM 深度 100、Readability 打分筛选正文容器并提取标题/描述/站点/作者/封面与主文 Markdown，随后下载封面图落盘私有 S3。封面下载失败仅降级为无封面，不影响主文与元信息进入 `ready`。
 
+服务端对两种来源和已有快照使用同一个正文质量判定 `CaptureSnapshot.hasReadableContent()`。判定读取有界的抽取 Markdown，检查独立段落、列表说明和代码，降低导航、目录链接、图片链接和计数对结果的影响。抓取完成时 `ready` 表示快照已可用。正文质量不足的快照可作书签，详情仍保留抽取 Markdown 供查看。
+
 网络传输由 [PublicWebTarget](../../capture/src/main/java/com/donts/backend/capture/domain/snapshot/model/PublicWebTarget.java)、[SafeWebFetcher](../../capture/src/main/java/com/donts/backend/capture/infrastructure/web/SafeWebFetcher.java) 与 [ApachePinnedTransport](../../capture/src/main/java/com/donts/backend/capture/infrastructure/web/ApachePinnedTransport.java) 执行：
 
 - 仅允许 HTTP(80) 与 HTTPS(443)，拒绝 userinfo、本地/保留域名后缀（`.localhost`/`.local`/`.internal`/`.invalid`）、非规范数字 IPv4、IPv6 zone 及私网/回环/链路本地/保留网段；创建阶段去除 `#fragment`。
@@ -83,9 +85,11 @@
   - **短事务与无事务外部 I/O**：认领、重试调度与结果写回均在独立短事务内完成并验证 `lease_owner`，网页 HTTP 抓取、私有封面 S3 上传、图片读取与 LLM 请求严格位于数据库事务之外，不占用数据库行锁或连接池。
   - **有限重试**：瞬时网络错误或理解异常最多尝试 3 次，退避等待 `attempts * 15` 秒，超限后进入 `failed`。
 
+生成摘要时，仅把通过正文判定的快照作为网页正文输入，站点简介单独提供。V17 在理解结果中保存成功尝试所用的材料依据 `basis`。联网依据要求本轮模型实际获得有效来源内容。缺少材料时返回 `skipped/insufficient_material`。列表、详情、Agent 上下文和搜索仅使用有来源记录的链接摘要。打开旧收藏仍可查看原始输入、快照和追记，也可手动重新生成摘要。
+
 ## 一步转正、搜索与 Agent 契约
 
-- **一步转正（[CaptureDocumentPromoter](../../capture/src/main/java/com/donts/backend/capture/application/CaptureDocumentPromoter.java)）**：在单一命令事务内加载卡片、快照与追记，批量校验私有附件与封面图元数据后，按顺序组装来源链接段落、封面图 `AssetImageNode`、原文（`quote` 类型转为 `BlockquoteNode`，其余为 `ParagraphNode`）、解析后的快照主文（清洗伪造的 `asset:<uuid>` 内部链接）、附件 `AssetImageNode`/`AttachmentNode` 及 `## 追记` 二级标题与逐条追记段落，封装为合法原生 `schemaVersion=4` `DocumentContent`，通过 `KnowledgeApi.createDocument` 幂等创建正式知识库页面。原始收集卡片保持不动。
+- **一步转正（[CaptureDocumentPromoter](../../capture/src/main/java/com/donts/backend/capture/application/CaptureDocumentPromoter.java)）**：在单一命令事务内加载卡片、快照与追记，批量校验私有附件与封面图元数据后，按顺序组装来源链接段落、封面图 `AssetImageNode`、原文（`quote` 类型转为 `BlockquoteNode`，其余为 `ParagraphNode`）、满足正文质量条件的快照主文（清洗伪造的 `asset:<uuid>` 内部链接）或书签简介、附件 `AssetImageNode`/`AttachmentNode` 及 `## 追记` 二级标题与逐条追记段落，封装为合法原生 `schemaVersion=4` `DocumentContent`，通过 `KnowledgeApi.createDocument` 幂等创建正式知识库页面。原始收集卡片保持不动。
 - **搜索投影**：列表 `q` 与全局搜索 [CaptureSearchAdapter](../../capture/src/main/java/com/donts/backend/capture/infrastructure/search/CaptureSearchAdapter.java) 均使用 `pg_trgm` 索引与转义字面 `LIKE ... ESCAPE '\'` 匹配，覆盖主卡 `raw_text` / `title` / `source_hostname`、`capture_tags`、`capture_entries`、`capture_snapshots`（标题/描述/主文 Markdown）与 `capture_enrichments`（摘要/图片说明）。全局搜索按标题/网页标题 3、追记/标签/AI 摘要/图片说明 2、原文/描述/正文/站点 1 计分，详情见[基础搜索](search.md)。
 - **Agent 公共边界**：[CaptureAgentFacade](../../capture/src/main/java/com/donts/backend/capture/application/CaptureAgentFacade.java) 实现 `CaptureAgentApi`，仅允许 Agent 校验与幂等创建纯文字卡片（`createNote`），或读取未回收卡片的只读富上下文快照（含 `summary`、`imageCaption`、`readableMarkdown`、`tags`、`entries` 及兼容 `note` 字段），详情见[Agent 运行](../agent-runtime.md)。
 

@@ -41,3 +41,34 @@ class AgentGoalOperation {
     'expectedGoalRevision': target.revision,
   };
 }
+
+enum AgentQueueAction { apply, withdraw }
+
+bool agentCanWithdrawQueuedTask(Map<String, dynamic> task) =>
+    task['status'] == 'queued' &&
+    task['canManageQueuedTask'] == true &&
+    task['queueDisposition'] == null;
+
+class AgentQueueOperation {
+  const AgentQueueOperation({
+    required this.source,
+    required this.target,
+    required this.action,
+    required this.operationId,
+  });
+
+  final AgentGoalTarget source;
+  final AgentGoalTarget? target;
+  final AgentQueueAction action;
+  final String operationId;
+
+  Map<String, Object> toRequest() => {
+    'operationId': operationId,
+    'goalRevision': source.revision,
+    'action': action.name,
+    if (target case final selected?) ...{
+      'targetTaskId': selected.taskId,
+      'targetGoalRevision': selected.revision,
+    },
+  };
+}

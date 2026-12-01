@@ -11,6 +11,7 @@ import com.donts.backend.agent.application.material.dto.MaterialContent;
 import com.donts.backend.agent.application.material.dto.MaterialPage;
 import com.donts.backend.agent.application.material.port.TaskMaterialStore;
 import com.donts.backend.agent.application.model.dto.ModelSelection;
+import com.donts.backend.agent.application.task.dto.QueueAction;
 import com.donts.backend.agent.application.task.dto.StreamMessagePage;
 import com.donts.backend.agent.application.task.dto.TaskView;
 import com.donts.backend.agent.application.task.port.TaskStore;
@@ -212,6 +213,11 @@ public class AgentService {
     String clientOperationId = operation(operationId);
     String normalizedGoal = TaskPolicy.goal(goal);
     return tasks.editQueued(session, task, clientOperationId, revision, normalizedGoal);
+  }
+
+  /** 对当前账号的首次排队任务执行撤回或补充。 */
+  public TaskView queueAction(String taskId, QueueAction action) {
+    return tasks.queueAction(identity.capture(), taskId, action);
   }
 
   /**

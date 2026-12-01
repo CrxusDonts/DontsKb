@@ -292,13 +292,15 @@ export function readPageMetadata(doc: Document = document): PageMetadata {
     return text;
   };
 
+  const escapeInlineBrackets = (text: string): string => text.replace(/[\\[\]\\]/g, '\\$&');
+
   const formatImage = (img: Element): string => {
     const w = (img.getAttribute('width') ?? '').trim();
     const h = (img.getAttribute('height') ?? '').trim();
     if (w === '0' || w === '1' || h === '0' || h === '1') return '';
     const src = safeHttpUrl(img.getAttribute('src') || img.getAttribute('data-src'));
     if (!src) return '';
-    const alt = (img.getAttribute('alt') ?? '').replace(/\s+/g, ' ').trim().replace(/\]/g, '\\]');
+    const alt = escapeInlineBrackets((img.getAttribute('alt') ?? '').replace(/\s+/g, ' ').trim());
     return `![${alt}](${src})`;
   };
 
@@ -311,7 +313,9 @@ export function readPageMetadata(doc: Document = document): PageMetadata {
   };
 
   const renderInlineNode = (node: Node): string => {
-    if (node.nodeType === 3) return (node.textContent ?? '').replace(/[ \t\r\n]+/g, ' ');
+    if (node.nodeType === 3) {
+      return escapeInlineBrackets((node.textContent ?? '').replace(/[ \t\r\n]+/g, ' '));
+    }
     if (node.nodeType !== 1) return '';
     const el = node as Element;
     if (isExcludedElement(el)) return '';
@@ -343,8 +347,7 @@ export function readPageMetadata(doc: Document = document): PageMetadata {
         const label = renderInline(el).trim();
         const href = safeHttpUrl(el.getAttribute('href'));
         if (!href || !label) return label;
-        const safeLabel = label.startsWith('![') ? label : label.replace(/\]/g, '\\]');
-        return `[${safeLabel}](${href})`;
+        return `[${label}](${href})`;
       }
       case 'img':
         return formatImage(el);

@@ -202,7 +202,7 @@ it('opens 440px split reading pane on wide viewports, separates AI summary from 
   expect(workbench).toHaveAttribute('data-split-open', 'true');
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
 
-  expect(await screen.findByLabelText('AI 摘要与派生理解')).toHaveTextContent('AI 提取的核心摘要');
+  expect(await screen.findByLabelText('AI 摘要')).toHaveTextContent('AI 提取的核心摘要');
   expect(screen.getByText('这是提取后的站内纯净正文内容。')).toBeVisible();
   expect(screen.getByRole('button', { name: '复制 Markdown' })).toBeVisible();
   expect(screen.getByRole('button', { name: '转为正式页面' })).toBeVisible();

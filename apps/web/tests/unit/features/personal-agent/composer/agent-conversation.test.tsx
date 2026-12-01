@@ -1,13 +1,46 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
+import {
+  readAgentDraft,
+  writeAgentDraft,
+} from '../../../../../src/features/personal-agent/composer/agent-draft-storage';
+import {
+  readPendingMessages,
+  writePendingMessage,
+} from '../../../../../src/features/personal-agent/runtime/pending-messages';
 import { AgentConversation } from '../../../../../src/features/personal-agent/conversation/agent-conversation';
 import type { usePersonalAgent } from '../../../../../src/features/personal-agent/runtime/use-personal-agent';
 
 vi.mock('../../../../../src/app/providers', () => ({ useBackendClient: () => ({}) }));
 vi.mock('../../../../../src/features/personal-agent/messages/task-row', () => ({
-  TaskRow: ({ task }: { task: { goal: string } }) => <div>{task.goal}</div>,
+  TaskRow: ({
+    task,
+    cancel,
+  }: {
+    task: { goal: string; status: string; canManageQueuedTask?: boolean };
+    cancel: (task: unknown) => Promise<void>;
+  }) => (
+    <div>
+      {task.goal}
+      {task.status === 'queued' && task.canManageQueuedTask && (
+        <button type="button" onClick={() => void cancel(task)}>
+          撤销
+        </button>
+      )}
+    </div>
+  ),
 }));
 beforeEach(() => localStorage.clear());
+
+type Create = ReturnType<typeof usePersonalAgent>['create'];
+
+function createReceipt(id: string, select?: (id: string) => void): Create {
+  return async (_selection, handoff) => {
+    if (!handoff(id)) return undefined;
+    select?.(id);
+    return id;
+  };
+}
 
 it('shows the effective account default on a new unbound conversation', () => {
   const agent = {
@@ -83,10 +116,10 @@ it('shows switching inside the model control while allowing a message to be queu
 
 it('keeps the selection source across page navigation and creates the conversation lazily on send', async () => {
   let finish!: (id: string) => void;
-  const create = vi.fn(
-    () =>
-      new Promise<string>(resolve => {
-        finish = resolve;
+  const create = vi.fn<Create>(
+    (_selection, handoff) =>
+      new Promise(resolve => {
+        finish = id => resolve(handoff(id) ? id : undefined);
       }),
   );
   const send = vi.fn().mockResolvedValue(true);
@@ -137,7 +170,7 @@ it('keeps the selection source across page navigation and creates the conversati
 
 it('renders composer-first UI with capture context chip and contextual prompts without a splash modal', async () => {
   const send = vi.fn().mockResolvedValue(true);
-  const create = vi.fn().mockResolvedValue('card-conversation');
+  const create = vi.fn(createReceipt('card-conversation'));
   const base = {
     owner: 'owner',
     origin: 'http://localhost:5174',
@@ -186,7 +219,7 @@ it('renders composer-first UI with capture context chip and contextual prompts w
 });
 
 it('renders a centered hero composer on full-page zero-state without a conversationId, fills suggestions locally, and creates then sends on submit', async () => {
-  const create = vi.fn().mockResolvedValue('created-hero-id');
+  const create = vi.fn(createReceipt('created-hero-id'));
   const send = vi.fn().mockResolvedValue(true);
   const agent = {
     owner: 'owner',
@@ -277,11 +310,7 @@ it('preserves frozen draft and operationId across conversation switch when first
     hasPendingCreate: () => false,
     send,
     busy: false,
-    create: vi.fn(async (..._args: unknown[]) => {
-      // Simulate real usePersonalAgent: selectConversation switches conversationId before create() resolves.
-      rerenderConversation('created-net-fail');
-      return 'created-net-fail';
-    }),
+    create: vi.fn(createReceipt('created-net-fail', id => rerenderConversation(id))),
   };
 
   const view = render(
@@ -352,10 +381,7 @@ it('keeps draft text and unlocks editing on the new conversation when first send
     hasPendingCreate: () => false,
     send,
     busy: false,
-    create: vi.fn(async () => {
-      rerenderConversation('created-rejected');
-      return 'created-rejected';
-    }),
+    create: vi.fn(createReceipt('created-rejected', id => rerenderConversation(id))),
   };
 
   const view = render(
@@ -450,11 +476,12 @@ it('keeps pendingCreate selection and replays the same operationId when create()
       ],
     },
   };
-  const create = vi.fn(async (..._args: unknown[]) => {
+  const create = vi.fn<Create>(async (_selection, handoff) => {
     if (!pendingCreate) {
       pendingCreate = { operationId: 'create-op-1', initialModelSelection: pendingSelection };
       return undefined;
     }
+    if (!handoff('recovered-conversation')) return undefined;
     pendingCreate = null;
     return 'recovered-conversation';
   });
@@ -545,7 +572,7 @@ it('tracks explicit selection replacement metadata separately from manual quote 
   expect(screen.getByRole('button', { name: '总结这个页面' })).toBeVisible();
 });
 
-it('uses generous bottom clearance and >140px threshold before showing the jump-to-latest pill', () => {
+it('keeps bottom clearance and shows jump-to-latest after leaving the bottom', () => {
   const agent = {
     owner: 'owner',
     origin: 'http://localhost:5174',
@@ -570,15 +597,17 @@ it('uses generous bottom clearance and >140px threshold before showing the jump-
     scrollHeight: { configurable: true, value: 1000 },
     clientHeight: { configurable: true, value: 300 },
   });
-  // 100px from bottom (<= 140px) stays quiet
-  log.scrollTop = 600;
+  // The tolerance covers fractional pixel rounding at the bottom.
+  log.scrollTop = 698;
   fireEvent.scroll(log);
   expect(screen.queryByRole('button', { name: '回到最新' })).not.toBeInTheDocument();
 
-  // 200px from bottom (> 140px) reveals the pill
-  log.scrollTop = 500;
+  log.scrollTop = 620;
   fireEvent.scroll(log);
   expect(screen.getByRole('button', { name: '回到最新' })).toBeVisible();
+  log.scrollTop = 700;
+  fireEvent.scroll(log);
+  expect(screen.queryByRole('button', { name: '回到最新' })).not.toBeInTheDocument();
 });
 
 it('shows one bubble through a slow send, message event and task event without merging equal operations', async () => {
@@ -826,10 +855,7 @@ it('keeps the composer DOM identity across __new__ -> createdId without remounti
     hasPendingCreate: () => false,
     send,
     busy: false,
-    create: vi.fn(async () => {
-      rerenderConv('created-zero-remount');
-      return 'created-zero-remount';
-    }),
+    create: vi.fn(createReceipt('created-zero-remount', id => rerenderConv(id))),
   };
   const view = render(
     <AgentConversation layout="panel" agent={base as unknown as ReturnType<typeof usePersonalAgent>} />,
@@ -864,7 +890,91 @@ it('keeps the composer DOM identity across __new__ -> createdId without remounti
   expect(screen.getByRole('textbox', { name: '给 Agent 发送消息' })).not.toBe(initialTextarea);
 });
 
-it('never shows Queue/Steer during waiting_confirmation while keeping Stop active, and shows it only for running/stopping', () => {
+it.each(['occupied draft', 'changed message', 'failed write'] as const)(
+  'keeps saved data during the first-send handoff with an %s',
+  async condition => {
+    const origin = 'https://fixture.test';
+    const owner = 'owner';
+    const id = 'created-handoff';
+    const sourceScope = JSON.stringify([origin, owner, '__new__']);
+    const targetScope = JSON.stringify([origin, owner, id]);
+    const send = vi.fn().mockResolvedValue(true);
+    let submitReceipt!: () => void;
+    const create = vi.fn<Create>(
+      (_selection, handoff) =>
+        new Promise(resolve => {
+          submitReceipt = () => {
+            try {
+              resolve(handoff(id) ? id : undefined);
+            } catch {
+              resolve(undefined);
+            }
+          };
+        }),
+    );
+    const agent = {
+      owner,
+      origin,
+      selectionReady: true,
+      conversationId: null,
+      snapshot: null,
+      catalog: {
+        data: {
+          revision: 1,
+          defaultSource: 'personal',
+          defaultProfileId: 'model',
+          items: [{ id: 'model', name: '默认模型', enabled: true, archived: false }],
+        },
+      },
+      conversationModel: { data: null },
+      create,
+      send,
+      busy: false,
+      pendingCreate: null,
+      hasPendingCreate: () => true,
+    };
+    render(<AgentConversation agent={agent as unknown as ReturnType<typeof usePersonalAgent>} />);
+    const input = screen.getByRole('textbox', { name: '给 Agent 发送消息' });
+    fireEvent.change(input, { target: { value: '原始消息' } });
+    fireEvent.click(screen.getByRole('button', { name: '发送' }));
+    await waitFor(() => expect(create).toHaveBeenCalledOnce());
+    fireEvent.change(input, { target: { value: '创建期间输入的后续草稿' } });
+
+    let restoreStorage: (() => void) | undefined;
+    if (condition === 'occupied draft') writeAgentDraft(targetScope, { text: '已有目标草稿' });
+    if (condition === 'changed message') {
+      const [pending] = readPendingMessages(sourceScope);
+      writePendingMessage(sourceScope, { ...pending!, content: '其他窗口修改过的原消息' });
+    }
+    if (condition === 'failed write') {
+      const spy = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+        throw new DOMException('Full', 'QuotaExceededError');
+      });
+      restoreStorage = () => spy.mockRestore();
+    }
+    try {
+      await act(async () => submitReceipt());
+      expect(readAgentDraft(sourceScope).text).toBe('创建期间输入的后续草稿');
+      if (condition === 'occupied draft') {
+        expect(readAgentDraft(targetScope).text).toBe('已有目标草稿');
+        expect(send).toHaveBeenCalledWith(expect.any(String), '原始消息', undefined, id);
+        expect(readPendingMessages(sourceScope)).toEqual([]);
+      } else {
+        expect(send).not.toHaveBeenCalled();
+        expect(readPendingMessages(targetScope)).toEqual([]);
+        expect(readAgentDraft(targetScope).text).toBe('');
+        await waitFor(() => expect(screen.getByRole('button', { name: '核实并重试' })).toBeEnabled());
+        expect(readPendingMessages(sourceScope)[0]?.content).toBe(
+          condition === 'changed message' ? '其他窗口修改过的原消息' : '原始消息',
+        );
+      }
+    } finally {
+      restoreStorage?.();
+    }
+  },
+);
+
+it('offers plain-text supplementation during a running task and keeps Stop available during approval', () => {
   const cancel = vi.fn();
   const base = {
     owner: 'owner',
@@ -890,7 +1000,8 @@ it('never shows Queue/Steer during waiting_confirmation while keeping Stop activ
     },
   };
   const view = render(<AgentConversation agent={base as unknown as ReturnType<typeof usePersonalAgent>} />);
-  expect(screen.queryByRole('group', { name: '发送方式' })).not.toBeInTheDocument();
+  fireEvent.change(screen.getByRole('textbox'), { target: { value: '补充内容' } });
+  expect(screen.queryByRole('button', { name: '补充到当前任务' })).not.toBeInTheDocument();
   const stopBtn = screen.getByRole('button', { name: '停止' });
   fireEvent.click(stopBtn);
   expect(cancel).toHaveBeenCalledWith('t-wait');
@@ -909,5 +1020,131 @@ it('never shows Queue/Steer during waiting_confirmation while keeping Stop activ
       }
     />,
   );
-  expect(screen.getByRole('group', { name: '发送方式' })).toBeVisible();
+  expect(screen.getByRole('button', { name: '补充到当前任务' })).toBeVisible();
+});
+
+it('projects only waiting new tasks into FIFO and suppresses removed or applied tasks with their trigger messages', () => {
+  const task = (id: string, goal: string, status: string, createdAt: string, more = {}) => ({
+    id,
+    goal,
+    status,
+    createdAt,
+    triggerMessageId: 'message-' + id,
+    ...more,
+  });
+  const running = task('active', '正在执行', 'running', '2026-12-01T00:00:00Z');
+  const next = task('b', '下一项', 'queued', '2026-12-01T00:00:01Z', {
+    canManageQueuedTask: true,
+    canApplyQueuedText: true,
+  });
+  const last = task('c', '带附件的后续项', 'queued', next.createdAt, { canManageQueuedTask: true });
+  const workflow = task('workflow', '工作流等待中', 'queued', next.createdAt, {
+    workflow: { type: 'organize_capture' },
+  });
+  const removed = task('removed', '被移除的请求', 'cancelled', next.createdAt, { queueDisposition: 'removed' });
+  const applied = task('applied', '已并入的请求', 'cancelled', next.createdAt, { queueDisposition: 'applied' });
+  const list = [running, last, next, removed, workflow, applied];
+  const messages = list.map(({ triggerMessageId: id, goal, createdAt }) => ({
+    id,
+    role: 'user',
+    content: goal,
+    createdAt,
+  }));
+  const view = ({ active, first }: { active: typeof running; first: typeof next }) => (
+    <AgentConversation
+      agent={
+        {
+          owner: 'owner',
+          origin: 'http://localhost:5174',
+          conversationId: 'c-queue',
+          catalog: { data: { items: [{ id: 'm', name: 'M', enabled: true, archived: false }] } },
+          conversationModel: { data: null },
+          busy: false,
+          pendingEdit: () => null,
+          pendingQueueAction: () => null,
+          snapshot: {
+            conversation: { id: 'c-queue' },
+            tasks: [active, last, first, removed, workflow, applied],
+            messages,
+          },
+        } as unknown as ReturnType<typeof usePersonalAgent>
+      }
+    />
+  );
+  const rendered = render(view({ active: running, first: next }));
+  const queue = within(screen.getByRole('region', { name: '待处理任务' }));
+  const timeline = within(screen.getByRole('log', { name: 'Agent 对话' }));
+  const entries = queue.getAllByRole('listitem');
+  expect(entries.map(entry => entry.getAttribute('aria-label'))).toEqual([next.goal, last.goal]);
+  expect(within(entries[0]!).getByRole('button', { name: '补充到当前任务' })).toBeVisible();
+  expect(within(entries[1]!).queryByRole('button', { name: '补充到当前任务' })).not.toBeInTheDocument();
+  expect(timeline.queryByText(next.goal)).not.toBeInTheDocument();
+  expect(timeline.getByText(workflow.goal)).toBeVisible();
+  expect(screen.queryByText(removed.goal)).not.toBeInTheDocument();
+  expect(screen.queryByText(applied.goal)).not.toBeInTheDocument();
+
+  rendered.rerender(view({ active: { ...running, status: 'completed' }, first: next }));
+  expect(timeline.getByText(next.goal)).toBeVisible();
+  expect(queue.getAllByRole('listitem').map(entry => entry.getAttribute('aria-label'))).toEqual([last.goal]);
+});
+
+it('binds a launching task withdrawal to its queued revision and stops only the running task', async () => {
+  const launch = {
+    id: 'launch',
+    goal: '首项启动中',
+    goalRevision: 7,
+    status: 'queued',
+    createdAt: '2026-12-01T00:00:00Z',
+    canManageQueuedTask: true,
+  };
+  const second = { ...launch, id: 'second', goal: '后续任务', createdAt: '2026-12-01T00:00:01Z' };
+  const cancel = vi.fn();
+  const taskQueueAction = vi
+    .fn()
+    .mockResolvedValueOnce('unknown')
+    .mockResolvedValueOnce('unknown')
+    .mockResolvedValueOnce('rejected');
+  const view = (first = launch) => (
+    <AgentConversation
+      agent={
+        {
+          owner: 'owner',
+          origin: 'https://fixture.test',
+          conversationId: 'queued',
+          busy: false,
+          cancel,
+          taskQueueAction,
+          pendingQueueAction: () => null,
+          pendingEdit: () => null,
+          snapshot: { conversation: { id: 'queued' }, tasks: [first, second], messages: [] },
+        } as unknown as ReturnType<typeof usePersonalAgent>
+      }
+    />
+  );
+  const rendered = render(view());
+  const timeline = within(screen.getByRole('log', { name: 'Agent 对话' }));
+  expect(timeline.getByText(launch.goal)).toBeVisible();
+  expect(timeline.queryByText(second.goal)).not.toBeInTheDocument();
+  fireEvent.click(timeline.getByRole('button', { name: '撤销' }));
+  await screen.findByText('撤销尚未确认，请重试核实。');
+  expect(taskQueueAction).toHaveBeenCalledWith(launch, 'withdraw');
+  expect(cancel).not.toHaveBeenCalled();
+
+  fireEvent.click(screen.getByRole('button', { name: '撤销排队' }));
+  await screen.findByText('撤销尚未确认，请重试核实。');
+  expect(taskQueueAction.mock.calls).toEqual([
+    [launch, 'withdraw'],
+    [launch, 'withdraw'],
+  ]);
+  expect(cancel).not.toHaveBeenCalled();
+
+  rendered.rerender(view({ ...launch, status: 'running', goalRevision: 8, canManageQueuedTask: false }));
+  fireEvent.click(screen.getByRole('button', { name: '重试撤销' }));
+  await screen.findByText('任务已变化，未能撤销排队。');
+  expect(taskQueueAction.mock.calls[2]).toEqual([launch, 'withdraw']);
+  expect(cancel).not.toHaveBeenCalled();
+
+  fireEvent.click(screen.getByRole('button', { name: '停止' }));
+  expect(cancel.mock.calls).toEqual([[launch.id]]);
+  expect(taskQueueAction).toHaveBeenCalledTimes(3);
 });

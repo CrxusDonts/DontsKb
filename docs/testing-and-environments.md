@@ -57,6 +57,10 @@ python3 backend/scripts/test_agent_sandbox.py --client-root "$PWD" \
 
 派生子 Agent 专项运行 `python3 backend/scripts/test_agent.py --scenario delegation`。它使用两个账号、专用数据库和可控模型响应，检查并行阅读、上下文隔离、父任务汇总及计费、取消和刷新后的 Web 任务详情。 macOS 原生专项运行 `python3 apps/flutter_client/scripts/test_java_workspace.py --agent-delegation --jar backend/backend-app/target/donts-backend.jar --flutter <Flutter可执行文件>`，从聊天界面发起分工，再重新进入原会话核对结果。
 
+Agent 排队交互运行 `python3 backend/scripts/test_agent.py --scenario queue`。它通过真实 HTTP 检查编辑后补充、重复提交、过期点击与资料保留，再用 Chromium 桌面和手机视口验证输入框、队列与时间线。浏览器证据保存在当次报告的 `screenshots/`。
+
+Gemini 工具调用的截断与恢复使用 `python3 backend/scripts/test_agent.py --scenario gemini-stream`。本机模型服务先返回部分工具参数及 `MAX_TOKENS`，再在用户明确继续后返回完整回答。验收检查 Web 提示、任务恢复和工具执行记录。
+
 ## 浏览器与原生边界
 
 现有纯 UI fixture 测试保留在 apps/web/tests/e2e；旧 JWT/Node 服务 fixture 与旧 Agent fixture 已退役。启动本地 Web 后，可运行 corepack pnpm test:e2e:fixtures，默认地址 http://localhost:5173；E2E_BASE_URL 可覆盖，E2E_BROWSER 选择 chromium/webkit/all。fixture 不替代真实 Java 验收。认证 trace/HAR 保持关闭；失败时的文本诊断快照同样可能包含输入字段值，凭据必须在生成诊断前清空，不能只依赖超时后才执行的清理逻辑。

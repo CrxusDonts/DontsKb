@@ -2,19 +2,19 @@
 
 Chromium Manifest V3 扩展；最低 Chrome 120。提供设备授权、当前页收藏、选区收集和持久队列。从干净检出执行包级命令时，先构建 SDK，再按需运行扩展命令：
 
-当前 worker、设备授权和收集队列已接入 Java API；构建后的真实 MV3 扩展已在隔离 Java 全栈完成浏览器授权与收集验收。本轮仅验证本地产物，未上传新的 Actions/Release 产物，也未切换生产。下列既有发布渠道可能仍提供旧协议版本，不能把本地源码状态当作已公开发行状态。
+扩展通过设备授权连接 DontsKb。点击保存时会收集当前网页或选区，离线时暂存在本机队列。0.1.1 修复了网页快照中含链接图片的 Markdown 格式。
 
-## 从 GitHub 安装（既有发布渠道）
+## 从 GitHub 安装
 
-无需在本机编译。在 GitHub 的 **Actions → Distribute browser extension** 中打开最新的 `main` 运行，从 **Artifacts** 下载 `dontskb-browser-extension-v<版本>-<提交>`；正式版本也会附在 `browser-extension-v<版本>` 对应的 GitHub Release 中。Actions 产物保留 30 天，Release 产物长期保留。Actions 下载项本身是一个容器压缩包，先解开它，再取得其中的版本化扩展 ZIP 和同名 `.sha256`。
+从 [0.1.1 正式版](https://github.com/CrxusDonts/DontsKb/releases/tag/browser-extension-v0.1.1) 下载扩展 ZIP 和同名 `.sha256`。也可在 GitHub 的 **Actions → Distribute browser extension** 中下载对应标签的构建产物。Actions 产物保留 30 天，下载后先解开外层压缩包，即可取得扩展 ZIP 和校验文件。
 
 可以在扩展 ZIP 所在目录核对下载内容：
 
 ```bash
 # macOS
-shasum -a 256 -c dontskb-browser-extension-v0.1.0.zip.sha256
+shasum -a 256 -c dontskb-browser-extension-v0.1.1.zip.sha256
 # Linux
-sha256sum -c dontskb-browser-extension-v0.1.0.zip.sha256
+sha256sum -c dontskb-browser-extension-v0.1.1.zip.sha256
 ```
 
 校验通过后再解压扩展 ZIP；其中的 `manifest.json` 位于根目录。

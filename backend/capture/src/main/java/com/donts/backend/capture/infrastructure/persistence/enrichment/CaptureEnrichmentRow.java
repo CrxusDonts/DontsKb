@@ -40,6 +40,9 @@ public class CaptureEnrichmentRow {
    */
   private String modelName;
 
+  /** 该次成功请求的摘要材料来源。 */
+  private String basis;
+
   /**
    * 失败时的受控错误编码。
    */

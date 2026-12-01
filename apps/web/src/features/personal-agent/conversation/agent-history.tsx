@@ -262,24 +262,28 @@ function AttentionHint({
 }) {
   const navigating = useRef(false);
   if (!targets.length) return null;
-  const queued = kind === 'task' && targets.every(target => target.status === 'queued');
+  const waiting = targets.filter(target => target.status === 'queued').length;
+  const queued = kind === 'task' && waiting === targets.length;
+  const mixed = kind === 'task' && waiting > 0 && !queued;
   const label =
     kind === 'approval'
       ? `${targets.length} 项待你确认`
-      : queued
-        ? `${targets.length} 项排队中`
-        : targets.length === 1
-          ? '有任务正在处理'
-          : `${targets.length} 项处理中`;
+      : mixed
+        ? `${targets.length - waiting} 项处理中，${waiting} 项排队中`
+        : queued
+          ? `${waiting} 项排队中`
+          : targets.length === 1
+            ? '有任务正在处理'
+            : `${targets.length} 项处理中`;
   const shortLabel =
     kind === 'approval'
       ? targets.length === 1
         ? '待确认'
         : `${targets.length} 待确认`
-      : queued
-        ? targets.length === 1
+      : waiting > 0
+        ? queued && waiting === 1
           ? '排队'
-          : `${targets.length} 排队`
+          : `${waiting} 排队`
         : targets.length === 1
           ? '处理中'
           : `${targets.length} 处理中`;

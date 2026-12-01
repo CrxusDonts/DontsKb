@@ -3,7 +3,12 @@ import Markdown, { defaultUrlTransform } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { readableParagraphs } from '../../../ui/readable-paragraphs';
 import type { CaptureDetail } from '../capture-api';
-import { captureCardCopy } from '../listing/capture-copy';
+import {
+  captureCardCopy,
+  captureLinkInput,
+  captureSnapshotDescription,
+  readableCaptureMarkdown,
+} from '../listing/capture-copy';
 
 function SafeLink({ href, children }: ComponentProps<'a'>) {
   return (
@@ -21,7 +26,10 @@ function SafeImage({ alt }: ComponentProps<'img'>) {
   );
 }
 
-export function CaptureMarkdownReader({ markdown }: { markdown: string }) {
+export function CaptureMarkdownReader({ markdown, title }: { markdown: string; title?: string }) {
+  const firstLine = markdown.split('\n', 1)[0] ?? '';
+  const heading = /^#\s+(.+?)\s*#*\s*$/.exec(firstLine)?.[1];
+  const body = heading && heading === title ? markdown.slice(firstLine.length).trimStart() : markdown;
   return (
     <div
       data-capture-markdown-reader
@@ -33,7 +41,7 @@ export function CaptureMarkdownReader({ markdown }: { markdown: string }) {
         urlTransform={defaultUrlTransform}
         components={{ a: SafeLink, img: SafeImage }}
       >
-        {markdown}
+        {body}
       </Markdown>
     </div>
   );
@@ -47,15 +55,18 @@ export function buildCaptureExportMarkdown(detail: CaptureDetail): string {
   if (detail.tags.length > 0) {
     lines.push('', `标签: ${detail.tags.map(t => `#${t.name}`).join(' ')}`);
   }
-  if (detail.enrichment?.summary) {
+  const readable = readableCaptureMarkdown(detail);
+  if (detail.kind === 'link' && !readable) {
+    const description = captureSnapshotDescription(detail);
+    if (description) lines.push('', description);
+  } else if (detail.enrichment?.summary) {
     lines.push('', `## 摘要`, '', detail.enrichment.summary);
   }
-  const readable = detail.snapshot?.readableMarkdown?.trim();
+  const input = detail.kind === 'link' ? captureLinkInput(detail) : detail.rawText.trim();
   if (readable) {
     lines.push('', '## 正文', '', readable);
-  } else if (detail.rawText.trim()) {
-    lines.push('', '## 内容', '', detail.rawText.trim());
   }
+  if (input) lines.push('', '## 内容', '', input);
   if (detail.entries.length > 0) {
     lines.push('', '## 追记');
     for (const entry of detail.entries) {

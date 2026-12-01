@@ -134,7 +134,7 @@ describe('AgentComposer with Agent Skills', () => {
     await act(async () => finish([]));
   });
 
-  it('blocks steering when skills are attached and removes skill chip cleanly', async () => {
+  it('only offers a direct supplement after the selected skill is removed', async () => {
     const skillsApi = {
       list: vi.fn(async () => sampleSkills),
     } as unknown as AgentSkillsApi;
@@ -157,10 +157,10 @@ describe('AgentComposer with Agent Skills', () => {
     });
     fireEvent.click(await screen.findByRole('option', { name: /weekly-report/ }));
 
-    fireEvent.click(screen.getByRole('button', { name: '插入引导' }));
-    expect(screen.getByText(/引导当前任务不能新增材料/)).toBeVisible();
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: '生成报告' } });
+    expect(screen.queryByRole('button', { name: '补充到当前任务' })).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: '移除技能 weekly-report' }));
-    expect(screen.queryByText(/引导当前任务不能新增材料/)).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '补充到当前任务' })).toBeVisible();
   });
 });

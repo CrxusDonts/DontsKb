@@ -221,6 +221,11 @@ export function createPersonalAgentApi(
         }),
       );
     },
+    async queueAction(id: string, body: BackendComponents['schemas']['AgentQueueAction']) {
+      return backendData(
+        await client.POST('/api/v1/agent/tasks/{id}/queue-action', { params: { path: { id } }, body }),
+      );
+    },
     async cancel(id: string) {
       return backendData(await client.POST('/api/v1/agent/tasks/{id}/cancel', { params: { path: { id } } }));
     },

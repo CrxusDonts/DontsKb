@@ -14,7 +14,7 @@ import {
   Sparkles,
   SpellCheck,
 } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useBackendClient } from '../../../app/providers';
 import { createAssetApi } from '../../assets/asset-api';
 import { createCaptureApi } from '../../captures/capture-api';
@@ -25,8 +25,7 @@ import { AgentComposer, type SendOptions } from '../composer/agent-composer';
 import {
   type AgentDraft,
   type ArticleAction,
-  agentDraftKey,
-  copyAgentDraftSnapshot,
+  handoffAgentDraft,
   readAgentDraft,
   resolveModelSettingsHref,
   type TargetRefMeta,
@@ -43,8 +42,11 @@ import type { usePersonalAgent } from '../runtime/use-personal-agent';
 import { AgentMessagesSkeleton } from './agent-route-loading';
 import type { AgentDocumentWorkflow, AgentSelection } from './agent-selection';
 import type { ConversationFocusTarget } from './conversation-location';
+import { PendingTaskQueue } from './pending-task-queue';
 import { useConversationTimeline } from './use-conversation-timeline';
 import { usePendingConversationMessages } from './use-pending-conversation-messages';
+
+const BOTTOM_FOLLOW_TOLERANCE_PX = 2;
 
 export interface ExternalStarterPayload {
   id: string;
@@ -135,28 +137,79 @@ function AgentConversationContent({
   const tasks = agent.snapshot?.tasks ?? [];
   const activeConversationKey = agent.conversationId ?? '__new__';
   const composerScope = JSON.stringify([agent.origin, agent.owner, activeConversationKey]);
-  const { visiblePending, pendingFor, changePending, operationScopes } = usePendingConversationMessages(
+  const { visiblePending, changePending, movePending, setPendingStatus } = usePendingConversationMessages(
     composerScope,
     agent.snapshot?.messages,
   );
+  const currentTask =
+    tasks.find(task => task.status === 'running' || task.status === 'stopping') ??
+    tasks.find(task => task.status === 'waiting_confirmation');
+  const activeComposerTask = currentTask?.status === 'running' && !currentTask.workflow ? currentTask : undefined;
+  const hasActiveRunningTask = Boolean(currentTask);
+  const [approvalAdjustment, setApprovalAdjustment] = useState<{ taskId: string; goalRevision: number }>();
+  const adjustingApproval =
+    currentTask?.status === 'waiting_confirmation' &&
+    !currentTask.workflow &&
+    currentTask.id === approvalAdjustment?.taskId &&
+    currentTask.goalRevision === approvalAdjustment.goalRevision;
+  const orderedQueuedTasks = useMemo(
+    () =>
+      tasks
+        .filter(task => task.status === 'queued' && !task.queueDisposition)
+        .sort(
+          (a, b) =>
+            a.createdAt.replace(/Z$/, '').localeCompare(b.createdAt.replace(/Z$/, '')) || a.id.localeCompare(b.id),
+        ),
+    [tasks],
+  );
+  const launchingTask = currentTask ? undefined : orderedQueuedTasks[0];
+  const stoppableTask = currentTask ?? launchingTask;
+  const [withdrawal, setWithdrawal] = useState<{
+    scope: string;
+    task: PersonalTask;
+    status: 'pending' | 'unknown' | 'rejected';
+  }>();
+  const withdrawalsInFlight = useRef(new Set<string>());
+  const activeWithdrawal = withdrawal?.scope === composerScope ? withdrawal : undefined;
+  const { cancel, taskQueueAction } = agent;
+  const cancelTask = useCallback(
+    async (task: PersonalTask) => {
+      if (task.status !== 'queued' || !task.canManageQueuedTask) {
+        await cancel(task.id);
+        return;
+      }
+      const key = JSON.stringify([composerScope, task.id]);
+      if (withdrawalsInFlight.current.has(key)) return;
+      withdrawalsInFlight.current.add(key);
+      const request = { scope: composerScope, task, status: 'pending' as const };
+      setWithdrawal(request);
+      try {
+        const outcome = await taskQueueAction(task, 'withdraw').catch(() => 'unknown' as const);
+        setWithdrawal(current =>
+          current === request ? (outcome === 'acknowledged' ? undefined : { ...request, status: outcome }) : current,
+        );
+      } finally {
+        withdrawalsInFlight.current.delete(key);
+      }
+    },
+    [cancel, composerScope, taskQueueAction],
+  );
+  const withdrawingTaskId = activeWithdrawal?.status === 'pending' ? activeWithdrawal.task.id : undefined;
+  const pendingTasks = useMemo(
+    () => orderedQueuedTasks.filter(task => task !== launchingTask && task.canManageQueuedTask && !task.workflow),
+    [orderedQueuedTasks, launchingTask],
+  );
+  const pendingTaskIds = useMemo(() => new Set(pendingTasks.map(task => task.id)), [pendingTasks]);
   const { timelineEntries, referencesByKey } = useConversationTimeline(
     tasks,
     agent.snapshot?.messages,
     agent.snapshot?.references,
     visiblePending,
+    pendingTaskIds,
   );
   const hasTimelineContent = timelineEntries.length > 0;
   const [openedMaterialRef, setOpenedMaterialRef] = useState<{ taskId: string; materialId: string } | null>(null);
   const available = agent.catalog?.data?.items.some(model => model.enabled && !model.archived) || false;
-  const currentTask =
-    tasks.find(task => task.status === 'running' || task.status === 'stopping') ??
-    tasks.find(task => task.status === 'waiting_confirmation');
-  const activeComposerTask =
-    currentTask && (currentTask.status === 'running' || currentTask.status === 'stopping') && !currentTask.workflow
-      ? currentTask
-      : undefined;
-  const hasActiveRunningTask = Boolean(currentTask);
-  const stoppableTask = currentTask ?? tasks.find(task => task.status === 'queued');
   const catalog = agent.catalog?.data;
   const choice = agent.conversationModel?.data;
   const selectedId = choice?.selection?.profileId ?? (choice === null ? catalog?.defaultProfileId : undefined);
@@ -214,13 +267,24 @@ function AgentConversationContent({
   const follow = useRef(true);
   const returning = useRef(false);
   const content = useRef<HTMLDivElement>(null);
+  const queue = useRef<HTMLDivElement>(null);
+  const findTaskRow = useCallback(
+    (id: string) =>
+      [
+        ...(content.current?.querySelectorAll<HTMLElement>('[data-row-key]') ?? []),
+        ...(queue.current?.querySelectorAll<HTMLElement>('[data-row-key]') ?? []),
+      ].find(node => node.dataset.rowKey === id),
+    [],
+  );
   const [away, setAway] = useState(false);
   const located = useRef<string | undefined>(undefined);
   const alignedTarget = useRef<HTMLElement | null>(null);
-  const cotAnchorRef = useRef<{ el: Element; top: number; until: number } | null>(null);
+  const readingAnchor = useRef<{ el: Element; top: number } | null>(null);
   const wantsLocation = !!focusTarget && focusTarget.conversationId === agent.conversationId;
   const snapshotReady = wantsLocation && agent.snapshot?.conversation.id === focusTarget.conversationId;
-  const targetTask = snapshotReady ? tasks.find(task => task.id === focusTarget.taskId) : undefined;
+  const targetTask = snapshotReady
+    ? tasks.find(task => task.id === focusTarget.taskId && !task.queueDisposition)
+    : undefined;
   const targetProposal = targetTask?.proposals.find(item => item.id === focusTarget?.proposalId);
   const locationNotice = !wantsLocation
     ? null
@@ -238,6 +302,7 @@ function AgentConversationContent({
               ? '这项审批已处理，已定位到原记录。'
               : null;
   useEffect(() => {
+    readingAnchor.current = null;
     follow.current = !wantsLocation;
     setAway(wantsLocation);
     returning.current = false;
@@ -269,15 +334,14 @@ function AgentConversationContent({
         )
           return;
         // Select only within this conversation and task; never activate a write action.
-        const row = Array.from(content.current?.querySelectorAll<HTMLElement>('[data-row-key]') ?? []).find(
-          node => node.dataset.rowKey === focusTarget.taskId,
-        );
+        const row = findTaskRow(focusTarget.taskId);
         const element = focusTarget.proposalId
           ? Array.from(row?.querySelectorAll<HTMLElement>('[data-proposal-id]') ?? []).find(
               node => node.dataset.proposalId === focusTarget.proposalId,
             )
           : row;
         if (!element || element.closest('[inert]') || element.dataset.locationReady === 'false') return;
+        readingAnchor.current = null;
         follow.current = false;
         returning.current = false;
         setAway(true);
@@ -303,10 +367,11 @@ function AgentConversationContent({
       cancelAnimationFrame(frame);
       observer.disconnect();
     };
-  }, [focusTarget, snapshotReady, agent.snapshot]);
+  }, [focusTarget, snapshotReady, agent.snapshot, findTaskRow]);
   const timelineCountRef = useRef(timelineEntries.length);
   timelineCountRef.current = timelineEntries.length;
-  useEffect(() => {
+  // Align the committed stream content before the browser paints the new geometry.
+  useLayoutEffect(() => {
     if (follow.current && !wantsLocation && scroll.current) {
       scroll.current.scrollTop = hasTimelineContent ? scroll.current.scrollHeight : 0;
     }
@@ -316,16 +381,16 @@ function AgentConversationContent({
     const observer = new ResizeObserver(() => {
       if (follow.current && timelineCountRef.current > 0 && scroll.current) {
         scroll.current.scrollTop = scroll.current.scrollHeight;
-      } else if (cotAnchorRef.current && scroll.current) {
-        const anchor = cotAnchorRef.current;
-        if (!anchor.el.isConnected || Date.now() > anchor.until) {
-          cotAnchorRef.current = null;
+      } else if (readingAnchor.current && scroll.current) {
+        const anchor = readingAnchor.current;
+        const viewport = scroll.current;
+        if (viewport.contains(anchor.el)) {
+          const top = anchor.el.getBoundingClientRect().top - viewport.getBoundingClientRect().top;
+          if (Math.abs(top - anchor.top) > 1) viewport.scrollTop += top - anchor.top;
         } else {
-          const delta = anchor.el.getBoundingClientRect().top - anchor.top;
-          if (Math.abs(delta) > 1) {
-            scroll.current.scrollTop += delta;
-          }
+          readingAnchor.current = null;
         }
+        setAway(viewport.scrollHeight - viewport.scrollTop - viewport.clientHeight > BOTTOM_FOLLOW_TOLERANCE_PX);
       }
       const target = alignedTarget.current;
       const viewport = scroll.current;
@@ -397,12 +462,11 @@ function AgentConversationContent({
   const handledScrollSeq = useRef<number>(0);
   useEffect(() => {
     if (!scrollToTaskRequest || handledScrollSeq.current === scrollToTaskRequest.seq) return;
-    const row = Array.from(content.current?.querySelectorAll<HTMLElement>('[data-row-key]') ?? []).find(
-      node => node.dataset.rowKey === scrollToTaskRequest.taskId,
-    );
+    const row = findTaskRow(scrollToTaskRequest.taskId);
     if (!row) return;
     handledScrollSeq.current = scrollToTaskRequest.seq;
     alignedTarget.current = null;
+    readingAnchor.current = null;
     follow.current = false;
     returning.current = false;
     setAway(true);
@@ -410,19 +474,10 @@ function AgentConversationContent({
       block: 'start',
       behavior: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
     });
-  }, [scrollToTaskRequest, tasks.length]);
+  }, [scrollToTaskRequest, tasks, findTaskRow]);
   const isEmptyState = !hasTimelineContent && (!agent.conversationId || !!agent.snapshot);
   const isHeroLayout = layout === 'page' && isEmptyState;
-  const restoreComposerFocus = useRef(false);
-  const lastComposerScope = useRef(composerScope);
-  if (lastComposerScope.current !== composerScope) {
-    const active = document.activeElement;
-    if (active instanceof HTMLTextAreaElement && active.getAttribute('aria-label') === '给 Agent 发送消息')
-      restoreComposerFocus.current = true;
-    lastComposerScope.current = composerScope;
-  }
   const [draftSyncSeq, setDraftSyncSeq] = useState(0);
-  const [draftSendingConversationId, setDraftSendingConversationId] = useState<string | null>(null);
   const baseComposerScope = JSON.stringify([agent.origin, agent.owner]);
   const composerSessionRef = useRef<{
     baseScope: string;
@@ -447,9 +502,7 @@ function AgentConversationContent({
     const isNewToCreated =
       composerSessionRef.current.conversationId === null &&
       currentConversationId !== null &&
-      (creating.current ||
-        composerSessionRef.current.createdId === currentConversationId ||
-        draftSendingConversationId === currentConversationId);
+      composerSessionRef.current.createdId === currentConversationId;
     if (isNewToCreated) {
       composerSessionRef.current.conversationId = currentConversationId;
       composerSessionRef.current.createdId = null;
@@ -487,60 +540,6 @@ function AgentConversationContent({
       ...(attachedCaptures ? { captures: attachedCaptures } : {}),
     });
   }
-  async function sendFromDraftConversation(
-    operationId: string,
-    goal: string,
-    options?: SendOptions,
-  ): Promise<boolean | 'rejected'> {
-    if (agent.conversationId) return agent.send(operationId, goal, options);
-    if (creating.current) return false;
-    creating.current = true;
-    let createdId: string | undefined;
-    try {
-      const effectiveSelection = agent.pendingCreate ? agent.pendingCreate.initialModelSelection : initialSelection;
-      createdId = await agent.create(effectiveSelection);
-    } finally {
-      creating.current = false;
-    }
-    if (!createdId) {
-      const stillPendingCreate = agent.hasPendingCreate ? agent.hasPendingCreate() : !!agent.pendingCreate;
-      return stillPendingCreate ? false : 'rejected';
-    }
-    if (composerSessionRef.current.conversationId === null) {
-      composerSessionRef.current.createdId = createdId;
-    }
-    const nextScope = JSON.stringify([agent.origin, agent.owner, createdId]);
-    try {
-      const existingDraft = localStorage.getItem(agentDraftKey(nextScope));
-      if (!existingDraft) copyAgentDraftSnapshot(composerScope, nextScope);
-    } catch {
-      /* The original draft remains available. */
-    }
-    try {
-      const source = pendingFor(composerScope).find(item => item.operationId === operationId);
-      if (source) {
-        changePending(nextScope, items =>
-          items.some(item => item.operationId === operationId) ? items : [...items, source],
-        );
-        changePending(composerScope, items => items.filter(item => item.operationId !== operationId));
-      }
-    } catch {
-      return false;
-    }
-    setDraftSendingConversationId(createdId);
-    setDraftSyncSeq(value => value + 1);
-    const nextOptions = options ? { ...options, expectedSelectionRevision: undefined } : undefined;
-    let outcome: boolean | 'rejected' = false;
-    try {
-      outcome = await agent.send(operationId, goal, nextOptions, createdId);
-    } catch {
-      outcome = false;
-    } finally {
-      setDraftSendingConversationId(prev => (prev === createdId ? null : prev));
-    }
-    setDraftSyncSeq(value => value + 1);
-    return outcome;
-  }
   const onOpenWorkspaceOutputRef = useRef(onOpenWorkspaceOutput);
   onOpenWorkspaceOutputRef.current = onOpenWorkspaceOutput;
   const onOpenWorkspaceFilesRef = useRef(onOpenWorkspaceFiles);
@@ -564,39 +563,40 @@ function AgentConversationContent({
   const handleOpenWorkspaceFile = useCallback((taskId: string, filePath: string) => {
     onOpenWorkspaceFileRef.current?.(taskId, filePath);
   }, []);
-  const handleOpenWorkRef = useCallback((ref: WorkRef) => {
-    switch (ref.refType) {
-      case 'output':
-        onOpenWorkspaceOutputRef.current?.(ref.sourceTaskId, ref.outputId);
-        return;
-      case 'material':
-        setOpenedMaterialRef({ taskId: ref.sourceTaskId, materialId: ref.materialId });
-        return;
-      case 'document':
-        window.location.assign(`/documents/${encodeURIComponent(ref.documentId)}`);
-        return;
-      case 'capture':
-        window.location.assign(`/captures/${encodeURIComponent(ref.captureId)}`);
-        return;
-      case 'proposal':
-        if (onOpenProposalReviewRef.current) {
-          onOpenProposalReviewRef.current(ref.proposalId);
-        } else {
-          const el = Array.from(content.current?.querySelectorAll<HTMLElement>('[data-proposal-id]') ?? []).find(
-            node => node.dataset.proposalId === ref.proposalId,
-          );
-          el?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  const handleOpenWorkRef = useCallback(
+    (ref: WorkRef) => {
+      switch (ref.refType) {
+        case 'output':
+          onOpenWorkspaceOutputRef.current?.(ref.sourceTaskId, ref.outputId);
+          return;
+        case 'material':
+          setOpenedMaterialRef({ taskId: ref.sourceTaskId, materialId: ref.materialId });
+          return;
+        case 'document':
+          window.location.assign(`/documents/${encodeURIComponent(ref.documentId)}`);
+          return;
+        case 'capture':
+          window.location.assign(`/captures/${encodeURIComponent(ref.captureId)}`);
+          return;
+        case 'proposal':
+          if (onOpenProposalReviewRef.current) {
+            onOpenProposalReviewRef.current(ref.proposalId);
+          } else {
+            const el = Array.from(content.current?.querySelectorAll<HTMLElement>('[data-proposal-id]') ?? []).find(
+              node => node.dataset.proposalId === ref.proposalId,
+            );
+            el?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+          }
+          return;
+        case 'task': {
+          const row = findTaskRow(ref.taskId);
+          row?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+          return;
         }
-        return;
-      case 'task': {
-        const row = Array.from(content.current?.querySelectorAll<HTMLElement>('[data-row-key]') ?? []).find(
-          node => node.dataset.rowKey === ref.taskId,
-        );
-        row?.scrollIntoView({ block: 'start', behavior: 'smooth' });
-        return;
       }
-    }
-  }, []);
+    },
+    [findTaskRow],
+  );
   const handleSelectTargetRef = useCallback((ref: WorkRef, meta: TargetRefMeta, rework = false) => {
     const currentConversationId = latestConversationIdRef.current ?? '__new__';
     setStarter({
@@ -674,9 +674,10 @@ function AgentConversationContent({
     },
     [loadCapture],
   );
-  const handleAdjust = useCallback((text: string) => {
+  const handleAdjust = useCallback((task: PersonalTask, text: string) => {
     const currentConversationId = latestConversationIdRef.current;
-    if (currentConversationId) {
+    if (currentConversationId === task.conversationId) {
+      setApprovalAdjustment({ taskId: task.id, goalRevision: task.goalRevision });
       setStarter({ id: crypto.randomUUID(), conversationId: currentConversationId, text, append: true });
     }
   }, []);
@@ -797,15 +798,8 @@ function AgentConversationContent({
       !(agent.pendingModel && agent.modelError) &&
       (!agent.conversationModel || agent.conversationModel.data !== undefined)
     : !!available;
-  function stageMessage(
-    operationId: string,
-    content: string,
-    options?: SendOptions,
-    draft?: AgentDraft,
-    hadFocus?: boolean,
-  ): boolean {
+  function stageMessage(operationId: string, content: string, options?: SendOptions, draft?: AgentDraft): boolean {
     if (!agent.owner) return false;
-    if (hadFocus) restoreComposerFocus.current = true;
     try {
       changePending(composerScope, entries =>
         entries.some(item => item.operationId === operationId)
@@ -820,60 +814,70 @@ function AgentConversationContent({
       return false;
     }
   }
-  async function sendStaged(operationId: string, content: string, options?: SendOptions) {
-    const sourceScope = composerScope;
+  async function sendStaged(operationId: string) {
+    if (!agent.conversationId && creating.current) return false;
+    let pendingScope = composerScope;
+    const request = setPendingStatus(composerScope, operationId, 'sending');
+    if (!request) return false;
+    const { content, options } = request;
+
+    let outcome: boolean | 'rejected' = false;
+    if (!agent.conversationId) creating.current = true;
     try {
-      changePending(sourceScope, entries =>
-        entries.map(item => (item.operationId === operationId ? { ...item, status: 'sending' } : item)),
-      );
-    } catch {
-      return false;
-    }
-    let outcome: boolean | 'rejected';
-    try {
-      outcome = agent.conversationId
-        ? await agent.send(operationId, content, options)
-        : await sendFromDraftConversation(operationId, content, options);
-    } catch {
-      outcome = false;
-    }
-    const destinations = operationScopes(agent.origin, agent.owner, operationId);
-    for (const scope of new Set([sourceScope, ...destinations])) {
-      try {
-        changePending(scope, entries =>
-          entries.map(item =>
-            item.operationId === operationId
-              ? { ...item, status: outcome === true ? 'accepted' : outcome === 'rejected' ? 'rejected' : 'unconfirmed' }
-              : item,
-          ),
-        );
-      } catch {
-        /* Keep the previously saved pending operation. */
+      if (agent.conversationId) {
+        outcome = await agent.send(operationId, content, options);
+      } else {
+        const sourceSession = composerSessionRef.current;
+        const effectiveSelection = agent.pendingCreate ? agent.pendingCreate.initialModelSelection : initialSelection;
+        const createdId = await agent.create(effectiveSelection, id => {
+          if (composerSessionRef.current !== sourceSession) return false;
+          const targetScope = JSON.stringify([agent.origin, agent.owner, id]);
+          if (!handoffAgentDraft(composerScope, targetScope, () => movePending(composerScope, targetScope, request))) {
+            return false;
+          }
+          pendingScope = targetScope;
+          sourceSession.createdId = id;
+          return true;
+        });
+        if (createdId) {
+          const nextOptions = options ? { ...options, expectedSelectionRevision: undefined } : undefined;
+          outcome = await agent.send(operationId, content, nextOptions, createdId);
+        } else if (!agent.hasPendingCreate()) {
+          outcome = 'rejected';
+        }
       }
+    } catch {
+      /* Keep the durable message available for retry. */
+    } finally {
+      if (!agent.conversationId) creating.current = false;
     }
+    setPendingStatus(
+      pendingScope,
+      operationId,
+      outcome === true ? 'accepted' : outcome === 'rejected' ? 'rejected' : 'unconfirmed',
+      request,
+    );
     return outcome;
   }
-  const renderComposer = (presentation: 'docked' | 'hero') => (
+  const renderComposer = () => (
     <AgentComposer
       key={composerSessionKey}
       scope={composerScope}
-      presentation={presentation}
       draftSyncSeq={draftSyncSeq}
-      externalSending={!!agent.conversationId && draftSendingConversationId === agent.conversationId}
       running={running}
       available={composerAvailable}
-      busy={agent.busy}
-      onStage={stageMessage}
-      concurrentSend={!!agent.conversationId}
-      restoreFocus={restoreComposerFocus.current}
-      onFocusRestored={() => {
-        restoreComposerFocus.current = false;
+      busy={agent.busy || (stoppableTask?.status === 'queued' && stoppableTask.id === withdrawingTaskId)}
+      onStage={(...args) => {
+        const staged = stageMessage(...args);
+        if (staged) setApprovalAdjustment(undefined);
+        return staged;
       }}
+      concurrentSend={!!agent.conversationId}
       onSend={sendStaged}
       skillsApi={agent.owner ? agent.skillsApi : undefined}
       skillsScope={initialScope}
       assetApi={assetApi}
-      activeTask={activeComposerTask}
+      activeTask={adjustingApproval ? currentTask : activeComposerTask}
       modelName={modelLabel}
       selectionRevision={
         agent.conversationId && agent.conversationModel?.data !== undefined
@@ -892,15 +896,11 @@ function AgentConversationContent({
         setSelectionOrigin({ documentId, countAtSubmit: tasks.length });
       }}
       onStarterConsumed={() => {
-        if (starter?.workflow?.type === 'organize_capture') creating.current = false;
         if (starter?.selection) onSelectionConsumed?.();
         setStarter(undefined);
       }}
-      onStop={
-        stoppableTask && ['running', 'stopping', 'queued', 'waiting_confirmation'].includes(stoppableTask.status)
-          ? () => void agent.cancel(stoppableTask.id)
-          : undefined
-      }
+      onStop={stoppableTask ? () => void cancelTask(stoppableTask) : undefined}
+      stopLabel={stoppableTask?.status === 'queued' && stoppableTask.canManageQueuedTask ? '撤销排队' : undefined}
       onSearch={agent.searchContext}
       onSearchCaptures={searchCaptures}
       onLoadTargetDocument={loadTargetDocument}
@@ -946,6 +946,21 @@ function AgentConversationContent({
           </Button>
         </div>
       )}
+      {activeWithdrawal && activeWithdrawal.status !== 'pending' && (
+        <div
+          role="status"
+          className="mx-3 mt-2 flex items-center gap-2 rounded-kb-control bg-kb-warning-tint px-3 py-2 text-xs text-kb-fg sm:mx-4"
+        >
+          <span className="mr-auto">
+            {activeWithdrawal.status === 'unknown' ? '撤销尚未确认，请重试核实。' : '任务已变化，未能撤销排队。'}
+          </span>
+          {activeWithdrawal.status === 'unknown' && (
+            <Button size="sm" variant="ghost" onClick={() => void cancelTask(activeWithdrawal.task)}>
+              重试撤销
+            </Button>
+          )}
+        </div>
+      )}
       {!available && !agent.catalog?.isPending && (
         <div
           role="status"
@@ -979,56 +994,54 @@ function AgentConversationContent({
           aria-label="Agent 对话"
           className={cn('min-h-0 flex-1 overflow-y-auto px-4', isHeroLayout ? 'py-4 sm:px-6' : 'pt-5 pb-16')}
           onClickCapture={event => {
-            const trigger =
-              event.target instanceof Element ? event.target.closest('summary, [data-cot-trigger]') : null;
-            if (trigger) {
-              alignedTarget.current = null;
-              const isExpanding =
-                trigger.getAttribute('aria-expanded') === 'false' ||
-                (trigger.tagName === 'SUMMARY' && !trigger.parentElement?.hasAttribute('open'));
-              cotAnchorRef.current = {
-                el: trigger,
-                top: trigger.getBoundingClientRect().top,
-                until: Date.now() + 400,
-              };
-              const viewport = scroll.current;
-              const nearBottom = viewport
-                ? viewport.scrollHeight - viewport.scrollTop - viewport.clientHeight <= 140
-                : false;
-              if (isExpanding || !nearBottom) {
-                follow.current = false;
-                returning.current = false;
-                setAway(true);
-              }
-            }
+            const viewport = event.currentTarget;
+            const control =
+              event.target instanceof Element
+                ? event.target.closest('summary, button[aria-expanded]:not([aria-haspopup]), [data-timeline-read]')
+                : null;
+            if (!control || !viewport.contains(control)) return;
+            const opening =
+              control.tagName === 'SUMMARY'
+                ? !control.parentElement?.hasAttribute('open')
+                : control.getAttribute('aria-expanded') === 'false' || control.hasAttribute('data-timeline-read');
+            if (!opening && follow.current) return;
+            alignedTarget.current = null;
+            returning.current = false;
+            follow.current = false;
+            readingAnchor.current = {
+              el: control,
+              top: control.getBoundingClientRect().top - viewport.getBoundingClientRect().top,
+            };
           }}
           onWheel={() => {
             alignedTarget.current = null;
-            cotAnchorRef.current = null;
+            readingAnchor.current = null;
             returning.current = false;
           }}
           onPointerDown={() => {
             alignedTarget.current = null;
+            readingAnchor.current = null;
           }}
           onTouchStart={() => {
             alignedTarget.current = null;
-            cotAnchorRef.current = null;
+            readingAnchor.current = null;
             returning.current = false;
           }}
           onKeyDown={e => {
-            if (['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End'].includes(e.key)) {
+            if (['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End', ' ', 'Tab'].includes(e.key)) {
               alignedTarget.current = null;
-              cotAnchorRef.current = null;
+              readingAnchor.current = null;
             }
             if (['ArrowUp', 'PageUp', 'Home'].includes(e.key)) returning.current = false;
           }}
           onScroll={e => {
             const el = e.currentTarget;
             const distanceFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
-            if (returning.current && distanceFromBottom >= 140) return;
+            if (returning.current && distanceFromBottom > BOTTOM_FOLLOW_TOLERANCE_PX) return;
             returning.current = false;
-            follow.current = !wantsLocation && distanceFromBottom <= 140;
-            setAway(!follow.current);
+            const atBottom = distanceFromBottom <= BOTTOM_FOLLOW_TOLERANCE_PX;
+            follow.current = !wantsLocation && !readingAnchor.current && atBottom;
+            setAway(wantsLocation || !atBottom);
           }}
         >
           <div
@@ -1060,7 +1073,7 @@ function AgentConversationContent({
                         <span role="status" className="sr-only">
                           {entry.pending.status === 'sending' ? '发送中…' : '已发送'}
                         </span>
-                        {hasActiveRunningTask ? (
+                        {hasActiveRunningTask && !entry.pending.options?.steer ? (
                           <span title="等待当前任务完成后继续" className="inline-flex items-center text-kb-fg-faint">
                             <Clock aria-hidden className="size-3.5" />
                             <span className="sr-only">排队等待发送</span>
@@ -1076,9 +1089,7 @@ function AgentConversationContent({
                           <button
                             type="button"
                             className="ml-2 underline"
-                            onClick={() =>
-                              void sendStaged(entry.pending.operationId, entry.pending.content, entry.pending.options)
-                            }
+                            onClick={() => void sendStaged(entry.pending.operationId)}
                           >
                             核实并重试
                           </button>
@@ -1147,8 +1158,8 @@ function AgentConversationContent({
                         : undefined
                     }
                     isLatest={entryIndex === timelineEntries.length - 1}
-                    busy={agent.busy}
-                    cancel={agent.cancel}
+                    busy={agent.busy || entry.task.id === withdrawingTaskId}
+                    cancel={cancelTask}
                     action={agent.taskAction}
                     material={agent.material}
                     pendingEdit={agent.pendingEdit}
@@ -1180,7 +1191,6 @@ function AgentConversationContent({
                       ? `已关联页面「${currentDocument.title}」，可直接提问、核对或改写`
                       : '检索知识库、整合收集卡片，或调用技能展开深度协作'}
                 </p>
-                {agent.owner && <div className="mt-5 w-full sm:mt-6">{renderComposer('hero')}</div>}
                 <div
                   aria-label="开始一个任务"
                   className="mt-3.5 flex w-full flex-wrap items-center justify-center gap-2 sm:mt-4"
@@ -1249,6 +1259,7 @@ function AgentConversationContent({
               className="pointer-events-auto h-8 rounded-full border-0 bg-kb-surface px-3.5 text-xs font-medium text-kb-fg shadow-kb-overlay hover:bg-kb-subtle"
               onClick={() => {
                 onClearFocus?.();
+                readingAnchor.current = null;
                 follow.current = true;
                 returning.current = true;
                 setAway(false);
@@ -1289,7 +1300,14 @@ function AgentConversationContent({
           </Button>
         </p>
       )}
-      {!isHeroLayout && agent.owner && renderComposer('docked')}
+      {agent.owner && (
+        <>
+          <div ref={queue} className="shrink-0">
+            <PendingTaskQueue key={composerScope} tasks={pendingTasks} activeTask={activeComposerTask} agent={agent} />
+          </div>
+          {renderComposer()}
+        </>
+      )}
       {openedMaterialRef && (
         <MaterialViewer
           key={`${openedMaterialRef.taskId}:${openedMaterialRef.materialId}`}

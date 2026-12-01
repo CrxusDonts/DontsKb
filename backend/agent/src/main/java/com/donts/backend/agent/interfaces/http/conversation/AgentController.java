@@ -10,6 +10,7 @@ import com.donts.backend.agent.application.conversation.dto.WorkRefSummary;
 import com.donts.backend.agent.application.material.dto.DocumentCandidate;
 import com.donts.backend.agent.application.material.dto.MaterialPage;
 import com.donts.backend.agent.application.task.AgentService;
+import com.donts.backend.agent.application.task.dto.QueueAction;
 import com.donts.backend.agent.application.task.dto.StreamMessagePage;
 import com.donts.backend.agent.application.task.dto.TaskView;
 import com.donts.backend.agent.interfaces.http.conversation.dto.CreateConversationRequest;
@@ -137,6 +138,14 @@ public class AgentController {
   @PostMapping("/tasks/{id}/cancel")
   public ApiResponse<TaskView> cancel(@PathVariable String id) {
     TaskView task = agent.cancel(id);
+    return ApiResponse.success(task);
+  }
+
+  /** 原子撤回排队任务或将其正文补充到当前执行。 */
+  @PostMapping("/tasks/{id}/queue-action")
+  public ApiResponse<TaskView> queueAction(
+      @PathVariable String id, @RequestBody QueueAction request) {
+    TaskView task = agent.queueAction(id, request);
     return ApiResponse.success(task);
   }
 

@@ -94,17 +94,13 @@ function isNewScopeTransition(fromScope: string, toScope: string): boolean {
 }
 export function AgentComposer({
   scope,
-  presentation = 'docked',
   draftSyncSeq,
-  externalSending = false,
   running,
   available,
   busy,
   onSend,
   onStage,
   concurrentSend = false,
-  restoreFocus = false,
-  onFocusRestored,
   activeTask,
   onSearch,
   onSearchCaptures,
@@ -116,6 +112,7 @@ export function AgentComposer({
   modelChoice,
   selectionRevision,
   onStop,
+  stopLabel = '停止',
   starter,
   onStarterConsumed,
   onSelectionTaskSubmitted,
@@ -125,9 +122,7 @@ export function AgentComposer({
   maxInputAssets = 5,
   maxFileBytes = 6 * 1024 * 1024,
 }: {
-  presentation?: 'docked' | 'hero' | undefined;
   draftSyncSeq?: number | undefined;
-  externalSending?: boolean | undefined;
   skillsApi?: AgentSkillsApi | undefined;
   skillsScope?: string | undefined;
   assetApi?: AssetApi | undefined;
@@ -143,11 +138,8 @@ export function AgentComposer({
     goal: string,
     options?: SendOptions,
     draft?: AgentDraft,
-    hadFocus?: boolean,
   ) => boolean;
   concurrentSend?: boolean;
-  restoreFocus?: boolean;
-  onFocusRestored?: () => void;
   activeTask?: { id: string; goalRevision: number } | undefined;
   onSearch?: SearchAttachments | undefined;
   onSearchCaptures?: SearchAttachments | undefined;
@@ -159,6 +151,7 @@ export function AgentComposer({
   selectionRevision?: number | undefined;
   modelChoice?: AgentModelChoice | undefined;
   onStop?: (() => void) | undefined;
+  stopLabel?: string | undefined;
   onSelectionTaskSubmitted?: ((operationId: string, documentId: string) => void) | undefined;
   starter?:
     | {
@@ -192,15 +185,6 @@ export function AgentComposer({
   const composing = useRef(false);
   const [isComposingState, setIsComposingState] = useState(false);
   const input = useRef<HTMLTextAreaElement>(null);
-  useEffect(() => {
-    if (!restoreFocus) return;
-    const frame = requestAnimationFrame(() => {
-      if (document.activeElement === document.body || document.activeElement === null)
-        input.current?.focus({ preventScroll: true });
-      onFocusRestored?.();
-    });
-    return () => cancelAnimationFrame(frame);
-  }, [restoreFocus, onFocusRestored]);
   const quickMenuId = useId();
   const [caret, setCaret] = useState(() => draft.text.length);
   const [dismissedTrigger, setDismissedTrigger] = useState<string | null>(null);
@@ -213,14 +197,12 @@ export function AgentComposer({
   const [picker, setPicker] = useState<'page' | 'capture' | null>(null);
   const [articleTargetSource, setArticleTargetSource] = useState<OutputContext>();
   const appliedInitialCaptures = useRef<string | null>(null);
-  const frozenInput = !!draft.operationId || (!onStage && (sending || externalSending));
+  const frozenInput = !!draft.operationId || (!onStage && sending);
   const contexts = draft.options?.contexts ?? [];
   const captures = draft.options?.captures ?? [];
   const inputAssets = draft.inputAssets ?? [];
   const selectedSkills = draft.selectedSkills ?? [];
   const full = contexts.length + captures.length >= 5;
-  const sendMode = draft.sendMode ?? (draft.options?.steer ? 'steer' : 'queue');
-  const steering = !!activeTask && sendMode === 'steer';
   const executionInputs = draft.options?.executionInputs;
   const workflow = draft.options?.workflow;
   const {
@@ -248,7 +230,7 @@ export function AgentComposer({
     contexts,
     full,
     frozenInput,
-    blocked: frozenInput || steering || !!workflow,
+    blocked: frozenInput || !!workflow,
     maxInputAssets,
     maxFileBytes,
   });
@@ -300,13 +282,20 @@ export function AgentComposer({
   const articlePrompt = articleDraftPrompt(documentDraft?.request.kind);
   const isRework = Boolean(draft.options?.rework);
   const hasPendingUploads = pendingUploads.length > 0;
-  const incompatibleAttachments =
-    !draft.operationId &&
-    steering &&
-    (contexts.length + captures.length + inputAssets.length + selectedSkills.length > 0 ||
-      !!executionInputs ||
-      !!targetRef ||
-      !!outputContext);
+  const canSupplement =
+    !!activeTask &&
+    !frozenInput &&
+    !isComposingState &&
+    !!draft.text.trim() &&
+    !workflow &&
+    !draft.selection &&
+    !hasPendingUploads &&
+    contexts.length + captures.length + inputAssets.length + selectedSkills.length === 0 &&
+    !executionInputs &&
+    !targetRef &&
+    !outputContext &&
+    !documentDraft &&
+    !isRework;
   function persist(nextOrUpdater: AgentDraft | ((prev: AgentDraft) => AgentDraft)): boolean {
     const next = typeof nextOrUpdater === 'function' ? nextOrUpdater(draftRef.current) : nextOrUpdater;
     draftRef.current = next;
@@ -333,7 +322,6 @@ export function AgentComposer({
       } = prev.options ?? {};
       return {
         ...prev,
-        sendMode: 'queue',
         options: { ...options, steer: undefined, outputContext: source, documentDraft: target },
       };
     });
@@ -411,7 +399,6 @@ export function AgentComposer({
         !persist(prev => ({
           ...prev,
           text: prev.text || starter.text,
-          sendMode: 'queue',
           options: { workflow: starter.workflow },
         }))
       )
@@ -440,7 +427,6 @@ export function AgentComposer({
               ? `${prev.text}\n\n${starter.text}`
               : prev.text || starter.text
             : prev.text,
-          sendMode: 'queue',
           options: {
             ...prev.options,
             steer: undefined,
@@ -479,7 +465,6 @@ export function AgentComposer({
             ...prev,
             text: prevCanFillPrompt && presetPrompt ? presetPrompt : prev.text,
             selection: hasSelectionText ? { id: starter.id, text: starter.text, documentId: source.id } : undefined,
-            ...(shouldAutoSend && steering ? { sendMode: 'queue' as const } : {}),
             options: {
               ...prev.options,
               contexts: prevAttached
@@ -492,7 +477,6 @@ export function AgentComposer({
                       ...(source.revision !== undefined ? { revision: source.revision } : {}),
                     },
                   ],
-              ...(shouldAutoSend && steering ? { steer: undefined } : {}),
             },
           };
         })
@@ -557,7 +541,7 @@ export function AgentComposer({
     }
     input.current.style.height = 'auto';
     input.current.style.height = `${Math.min(input.current.scrollHeight, 184)}px`;
-  }, [draft.text, presentation]);
+  }, [draft.text]);
   function add(kind: 'page' | 'capture', item: Attachment) {
     if (frozenInput || full) return;
     const field = kind === 'page' ? 'contexts' : 'captures';
@@ -570,7 +554,8 @@ export function AgentComposer({
     setPicker(null);
     input.current?.focus({ preventScroll: true });
   }
-  async function send() {
+  async function send(supplement = false, refocusInput = false) {
+    if (composing.current || (supplement && !canSupplement)) return;
     const currentDraft = draftRef.current;
     const text = currentDraft.text.trim()
       ? currentDraft.text
@@ -581,7 +566,6 @@ export function AgentComposer({
       !available ||
       !text ||
       articleTargetSource ||
-      incompatibleAttachments ||
       hasPendingUploads
     )
       return;
@@ -589,14 +573,14 @@ export function AgentComposer({
       ? currentDraft.options
       : {
           ...currentDraft.options,
-          steer: steering ? activeTask : undefined,
-          expectedSelectionRevision: steering ? undefined : selectionRevision,
+          action: running && !supplement ? 'new_task' : currentDraft.options?.action,
+          steer: supplement && activeTask ? { id: activeTask.id, goalRevision: activeTask.goalRevision } : undefined,
+          expectedSelectionRevision: supplement ? undefined : selectionRevision,
         };
     const frozen: AgentDraft = {
       ...currentDraft,
       text,
       options: options && Object.values(options).some(value => value !== undefined) ? options : undefined,
-      sendMode,
       operationId: currentDraft.operationId ?? crypto.randomUUID(),
     };
     if (!persist(frozen)) return;
@@ -614,12 +598,10 @@ export function AgentComposer({
       : frozen.text;
     try {
       if (onStage) {
-        if (!onStage(frozen.operationId!, goal, frozen.options, frozen, document.activeElement === input.current))
+        if (!onStage(frozen.operationId!, goal, frozen.options, frozen)) return;
+        if (!persist({ text: '', inputAssets: [], selectedSkills: [], options: { contexts: [], captures: [] } }))
           return;
-        if (
-          !persist({ text: '', sendMode, inputAssets: [], selectedSkills: [], options: { contexts: [], captures: [] } })
-        )
-          return;
+        if (refocusInput) input.current?.focus({ preventScroll: true });
         await onSend(frozen.operationId!, goal, frozen.options);
         return;
       }
@@ -638,7 +620,7 @@ export function AgentComposer({
         persist(prev => (prev.operationId === frozen.operationId ? { ...frozen, operationId: undefined } : prev));
       }
       if (outcome === true) {
-        persist({ text: '', sendMode, inputAssets: [], selectedSkills: [], options: { contexts: [], captures: [] } });
+        persist({ text: '', inputAssets: [], selectedSkills: [], options: { contexts: [], captures: [] } });
       }
     } catch {
       /* Unknown result keeps the exact operation and frozen input for replay. */
@@ -647,16 +629,15 @@ export function AgentComposer({
       setSending(sendingNow.current > 0);
     }
   }
-  const sendLabel = draft.operationId ? '核实并重试' : steering ? '发送引导' : running ? '排队发送' : '发送';
+  const sendLabel = draft.operationId ? '核实并重试' : running ? '排队为新任务' : '发送';
+  const hasSendTarget = !!draft.text.trim() || !!articlePrompt;
   const sendDisabled =
     (sending && !concurrentSend) ||
-    (externalSending && !concurrentSend) ||
     (busy && !concurrentSend) ||
     !available ||
-    (!draft.text.trim() && !articlePrompt) ||
+    !hasSendTarget ||
     storageError ||
     !!articleTargetSource ||
-    incompatibleAttachments ||
     hasPendingUploads;
   useEffect(() => {
     if (
@@ -667,7 +648,6 @@ export function AgentComposer({
       storageError ||
       !draft.text.trim() ||
       draft.operationId ||
-      incompatibleAttachments ||
       hasPendingUploads
     )
       return;
@@ -690,14 +670,13 @@ export function AgentComposer({
     draft.options,
     draft.selection?.id,
     selectionRevision,
-    incompatibleAttachments,
     hasPendingUploads,
   ]);
   const attachedPageIds = useMemo(() => new Set(contexts.map(item => item.id)), [contexts]);
   const attachedCaptureIds = useMemo(() => new Set(captures.map(item => item.id)), [captures]);
   const attachedSkillIds = useMemo(() => new Set(selectedSkills.map(item => item.id)), [selectedSkills]);
   const rawQuickTrigger =
-    frozenInput || steering || !!workflow || isComposingState
+    frozenInput || !!workflow || isComposingState
       ? null
       : detectQuickMenuTrigger(draft.text, caret, {
           mention: Boolean(onSearch || onSearchCaptures),
@@ -840,18 +819,17 @@ export function AgentComposer({
     pendingUploads.length > 0 ||
     selectedSkills.length > 0 ||
     !!draft.selection;
-  const isHero = presentation === 'hero';
   return (
     <TooltipProvider>
       <form
-        className={cn('@container shrink-0 font-kb-ui text-kb-fg', isHero ? 'w-full' : 'px-3 pb-3 pt-1 sm:px-4')}
+        className="@container shrink-0 px-3 pb-3 pt-1 font-kb-ui text-kb-fg sm:px-4"
         onDragEnter={handleDragEnter}
         onDragOver={handleDragOver}
         onDragLeave={handleDragLeave}
         onDrop={handleDrop}
         onSubmit={event => {
           event.preventDefault();
-          void send();
+          void send(false, !!(event.nativeEvent as SubmitEvent).submitter);
         }}
       >
         <input
@@ -865,12 +843,7 @@ export function AgentComposer({
             event.target.value = '';
           }}
         />
-        <div
-          className={cn(
-            'relative rounded-[22px] bg-kb-surface shadow-kb-composer transition-shadow duration-(--kb-dur-fast) focus-within:shadow-kb-overlay',
-            steering && 'ring-1 ring-kb-accent/35 focus-within:ring-kb-accent/55',
-          )}
-        >
+        <div className="relative rounded-[22px] bg-kb-surface shadow-kb-composer transition-shadow duration-(--kb-dur-fast) focus-within:shadow-kb-overlay">
           <ComposerDropOverlay visible={dragMode !== null} mode={dragMode ?? 'file'} />
           {quickTrigger && (
             <ComposerQuickMenu
@@ -911,7 +884,7 @@ export function AgentComposer({
                   variant="ghost"
                   size="sm"
                   className="h-6 max-w-full gap-1.5 rounded-full border-0 bg-kb-subtle/80 px-2.5 text-[11.5px] font-normal text-kb-fg-muted hover:bg-kb-subtle hover:text-kb-fg"
-                  disabled={frozenInput || full || steering}
+                  disabled={frozenInput || full}
                   onClick={() => add('page', currentDocument)}
                 >
                   <FileText aria-hidden className="size-3 shrink-0 text-kb-accent" />
@@ -924,7 +897,7 @@ export function AgentComposer({
                   variant="ghost"
                   size="sm"
                   className="h-6 max-w-full gap-1.5 rounded-full border-0 bg-kb-subtle/80 px-2.5 text-[11.5px] font-normal text-kb-fg-muted hover:bg-kb-subtle hover:text-kb-fg"
-                  disabled={frozenInput || full || steering}
+                  disabled={frozenInput || full}
                   onClick={() => add('capture', currentCapture)}
                 >
                   <Inbox aria-hidden className="size-3 shrink-0 text-kb-accent" />
@@ -1096,25 +1069,22 @@ export function AgentComposer({
             aria-label="给 Agent 发送消息"
             aria-expanded={quickTrigger ? true : undefined}
             aria-controls={quickTrigger ? quickMenuId : undefined}
-            rows={isHero ? 2 : 1}
+            rows={1}
             maxLength={18000}
             value={draft.text}
             readOnly={frozenInput}
             className={cn(
               'max-h-[184px] resize-none overflow-y-auto rounded-none border-0 bg-transparent leading-6 placeholder:text-kb-fg-faint focus-visible:bg-transparent focus-visible:ring-0 pointer-coarse:min-h-11',
-              isHero
-                ? cn('min-h-[68px] px-4 pb-1.5 text-[15px]', hasAttachedContext ? 'pt-2' : 'pt-3.5')
-                : cn('min-h-[42px] px-3.5 pb-1.5 text-sm', hasAttachedContext ? 'pt-2' : 'pt-3'),
+              'min-h-[42px] px-3.5 pb-1.5 text-sm',
+              hasAttachedContext ? 'pt-2' : 'pt-3',
             )}
             placeholder={
               articlePrompt ||
               (workflow?.type === 'replace_article_diagram'
                 ? '描述你想怎样修改这张图…'
-                : steering
-                  ? '补充当前任务的要求…'
-                  : running
-                    ? '当前任务结束后，再处理这个问题…'
-                    : '给 Agent 发送消息…（@ 引用页面，/ 选择技能）')
+                : running
+                  ? '输入新的任务…'
+                  : '输入消息…（@ 引用，/ 技能）')
             }
             onPaste={handlePaste}
             onChange={event => {
@@ -1140,7 +1110,12 @@ export function AgentComposer({
               setCaret(event.currentTarget.selectionStart ?? event.currentTarget.value.length);
             }}
             onKeyDown={event => {
-              if (quickTrigger && !isImeComposing(event) && !composing.current) {
+              if (isImeComposing(event) || composing.current) return;
+              if (event.key === 'Enter' && (event.metaKey || event.ctrlKey || event.altKey)) {
+                event.preventDefault();
+                return;
+              }
+              if (quickTrigger) {
                 if (event.key === 'ArrowDown') {
                   event.preventDefault();
                   quickMenu.moveActive(1);
@@ -1163,7 +1138,7 @@ export function AgentComposer({
                   return;
                 }
               }
-              if (event.key === 'Enter' && !event.shiftKey && !isImeComposing(event) && !composing.current) {
+              if (event.key === 'Enter' && !event.shiftKey) {
                 event.preventDefault();
                 void send();
               }
@@ -1172,14 +1147,14 @@ export function AgentComposer({
           <div className="flex min-w-0 flex-wrap items-center gap-1.5 px-3 pb-2.5 pt-1">
             <div className="flex min-w-0 items-center gap-1">
               <DropdownMenu>
-                <Tooltip content={steering ? '插入引导使用当前任务已有材料；添加附件请切换为加入队列' : '添加附件'}>
+                <Tooltip content="添加附件">
                   <DropdownMenuTrigger asChild>
                     <IconButton
                       label="添加附件"
                       icon={<Plus aria-hidden />}
                       size="sm"
                       className="size-7 rounded-full border-0 bg-kb-subtle/80 text-kb-fg-muted hover:bg-kb-subtle hover:text-kb-fg"
-                      disabled={frozenInput || steering}
+                      disabled={frozenInput}
                     />
                   </DropdownMenuTrigger>
                 </Tooltip>
@@ -1212,64 +1187,30 @@ export function AgentComposer({
               </DropdownMenu>
             </div>
             <div className="ml-auto flex min-w-0 max-w-full flex-wrap items-center justify-end gap-1.5">
-              {activeTask && !workflow && (
-                <div
-                  data-composer-send-mode-bar=""
-                  role="group"
-                  aria-label="发送方式"
-                  className={cn(
-                    'inline-flex h-7 shrink-0 items-center rounded-full border-0 p-[2px] transition-colors duration-(--kb-dur-fast)',
-                    steering ? 'bg-kb-accent-soft/65' : 'bg-kb-subtle',
-                  )}
+              {canSupplement && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  aria-label="补充到当前任务"
+                  disabled={sendDisabled}
+                  onClick={() => void send(true)}
                 >
-                  <Tooltip content="发送后将在当前任务完成后执行">
-                    <button
-                      type="button"
-                      aria-pressed={sendMode === 'queue'}
-                      disabled={frozenInput}
-                      onClick={() =>
-                        persist(prev => ({
-                          ...prev,
-                          sendMode: 'queue',
-                          options: { ...prev.options, steer: undefined },
-                        }))
-                      }
-                      className={cn(
-                        'inline-flex h-[22px] shrink-0 cursor-pointer items-center whitespace-nowrap rounded-full border-0 px-2.5 text-[11.5px] transition-all duration-(--kb-dur-fast) focus-visible:outline-none focus-visible:ring-[2px] focus-visible:ring-kb-ring disabled:pointer-events-none disabled:opacity-50 pointer-coarse:min-h-9',
-                        sendMode === 'queue'
-                          ? 'bg-kb-surface font-medium text-kb-fg shadow-kb-card'
-                          : 'bg-transparent text-kb-fg-muted hover:text-kb-fg',
-                      )}
-                    >
-                      加入队列
-                    </button>
-                  </Tooltip>
-                  <Tooltip content="发送后将调整当前任务方向">
-                    <button
-                      type="button"
-                      aria-pressed={sendMode === 'steer'}
-                      disabled={frozenInput}
-                      onClick={() =>
-                        persist(prev => ({
-                          ...prev,
-                          sendMode: 'steer',
-                          options: { ...prev.options, steer: undefined },
-                        }))
-                      }
-                      className={cn(
-                        'inline-flex h-[22px] shrink-0 cursor-pointer items-center whitespace-nowrap rounded-full border-0 px-2.5 text-[11.5px] transition-all duration-(--kb-dur-fast) focus-visible:outline-none focus-visible:ring-[2px] focus-visible:ring-kb-ring disabled:pointer-events-none disabled:opacity-50 pointer-coarse:min-h-9',
-                        sendMode === 'steer'
-                          ? 'bg-kb-surface font-medium text-kb-accent shadow-kb-card'
-                          : 'bg-transparent text-kb-fg-muted hover:text-kb-fg',
-                      )}
-                    >
-                      插入引导
-                    </button>
-                  </Tooltip>
-                </div>
+                  <span className="@min-[420px]:hidden" aria-hidden>
+                    补充当前
+                  </span>
+                  <span className="hidden @min-[420px]:inline" aria-hidden>
+                    补充到当前任务
+                  </span>
+                </Button>
               )}
               {modelChoice ? (
-                <AgentModelControl choice={modelChoice} disabled={frozenInput} align="end" />
+                <AgentModelControl
+                  choice={modelChoice}
+                  disabled={frozenInput}
+                  align="end"
+                  compact={running && hasSendTarget}
+                />
               ) : (
                 modelName && (
                   <Tooltip content="配置模型服务">
@@ -1277,7 +1218,10 @@ export function AgentComposer({
                       href={resolveModelSettingsHref()}
                       aria-label="配置模型服务"
                       title="配置模型服务"
-                      className="inline-flex h-7 max-w-36 items-center truncate rounded-full bg-kb-subtle/80 px-2.5 text-xs text-kb-fg-muted no-underline transition-colors hover:bg-kb-subtle hover:text-kb-fg"
+                      className={cn(
+                        'inline-flex h-7 max-w-36 items-center truncate rounded-full bg-kb-subtle/80 px-2.5 text-xs text-kb-fg-muted no-underline transition-colors hover:bg-kb-subtle hover:text-kb-fg',
+                        running && hasSendTarget && '@max-[420px]:max-w-20',
+                      )}
                     >
                       {modelName}
                     </a>
@@ -1286,9 +1230,9 @@ export function AgentComposer({
               )}
               <div className="flex shrink-0 items-center gap-1.5">
                 {running && onStop && (
-                  <Tooltip content="停止">
+                  <Tooltip key={stopLabel} content={stopLabel}>
                     <IconButton
-                      label="停止"
+                      label={stopLabel}
                       icon={<Square aria-hidden />}
                       size="sm"
                       className="size-7 rounded-full bg-kb-accent-soft text-kb-accent hover:bg-kb-accent-soft/80 [&_svg]:size-3"
@@ -1297,29 +1241,44 @@ export function AgentComposer({
                     />
                   </Tooltip>
                 )}
-                <Tooltip content={`${sendLabel} · Enter；Shift+Enter 换行`}>
-                  <IconButton
-                    type="submit"
-                    label={sendLabel}
-                    icon={<ArrowUp aria-hidden />}
-                    size="sm"
-                    variant={sendDisabled ? 'ghost' : 'primary'}
-                    className={cn(
-                      'size-7 rounded-full transition-colors duration-(--kb-dur-fast)',
-                      sendDisabled && 'bg-kb-subtle text-kb-fg-faint disabled:opacity-100',
-                    )}
-                    disabled={sendDisabled}
-                  />
-                </Tooltip>
+                {running ? (
+                  hasSendTarget && (
+                    <Button type="submit" variant="primary" size="sm" aria-label={sendLabel} disabled={sendDisabled}>
+                      <ArrowUp aria-hidden className="hidden @min-[420px]:inline" />
+                      {draft.operationId ? (
+                        sendLabel
+                      ) : (
+                        <>
+                          <span className="@min-[420px]:hidden" aria-hidden>
+                            加入队列
+                          </span>
+                          <span className="hidden @min-[420px]:inline" aria-hidden>
+                            {sendLabel}
+                          </span>
+                        </>
+                      )}
+                    </Button>
+                  )
+                ) : (
+                  <Tooltip content={`${sendLabel} · Enter；Shift+Enter 换行`}>
+                    <IconButton
+                      type="submit"
+                      label={sendLabel}
+                      icon={<ArrowUp aria-hidden />}
+                      size="sm"
+                      variant={sendDisabled ? 'ghost' : 'primary'}
+                      className={cn(
+                        'size-7 rounded-full transition-colors duration-(--kb-dur-fast)',
+                        sendDisabled && 'bg-kb-subtle text-kb-fg-faint disabled:opacity-100',
+                      )}
+                      disabled={sendDisabled}
+                    />
+                  </Tooltip>
+                )}
               </div>
             </div>
           </div>
         </div>
-        {incompatibleAttachments && (
-          <p role="status" className="mt-1.5 px-1 text-[11.5px] text-kb-warning">
-            引导当前任务不能新增材料，请切换为「加入队列」，或移除新增内容。
-          </p>
-        )}
         {attachmentError && (
           <p role="alert" className="mt-2 text-xs text-kb-danger">
             {attachmentError}

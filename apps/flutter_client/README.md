@@ -67,13 +67,17 @@ python3 scripts/test_java_workspace.py \
 
 可加 `--capture-inbox` 单独验收收集箱卡片、「随便看看」和展开收集。用例在列表核对最新追记、筛选后换一批，再从行内展开收集，验证自定义标题、原文和首条追记。
 
+可用 `flutter test -d macos integration_test/capture_link_modes_test.dart` 从 macOS 侧栏进入收集箱，用合成数据核对文章阅读、目录书签、失败链接和原始快照切换。
+
 可加 `--document-export` 单独验收文章菜单「导出此页」。用例在真实 macOS 客户端修改标题、勾选子页面并保存 ZIP。文件选择器使用测试替身指定隔离路径，脚本检查 ZIP 内的最新标题、页面层级、Markdown、Tiptap 正文和私有附件原始字节。
 
 可加 `--workspace-search` 单独验收全局搜索。用例从正文命中结果进入只读预览，核对上级路径和目标块，再打开完整文章。随后在搜索中用新关键词创建顶层页面，从隔离 Java 回读标题。
 
 可加 `--agent-input` 验收 Agent 确认、长期记忆与工作台产物。用例从 macOS 会话完成答复、跳过和取消，重开会话查看已提交的答复，并在设置中启用、添加和清空记忆。产物用例在隔离数据库中准备私有附件和执行记录，核对 Markdown、SVG、HTML、TSV 与 TypeScript 预览，并从执行记录打开私有源文件和 TypeScript 产物。用例还会通过任务消息定位 Markdown，将两种文章指令填进同一会话并手动发送给合成模型，再从工作台审阅收集卡片生成的提案、确认创建并回读文章。
 
-可加 `--agent-task-updates` 单独验收 Agent 任务更新。合成模型保持第一个任务运行，方便在会话里编辑第二个排队任务并发送引导。用例从隔离 Java 回读两个任务的原 ID、新目标和修订，并核对第一个任务按引导返回答案。
+可加 `--agent-task-updates` 单独验收 Agent 任务更新。合成模型保持第一个任务运行，方便在输入区上方编辑、移除和补充排队任务，并从输入框发送一次性补充。用例从隔离 Java 回读任务 ID、目标、修订和队列处理结果，并核对保留的独立任务启动后回到会话时间线。合成模型继续分块输出长 Markdown，验收贴底和手动阅读时的位置稳定性。
+
+可加 `--agent-first-send` 单独延迟首次发送的创建、快照和消息请求，核对输入框位置、焦点和下一条草稿。独立的 `flutter test -d macos integration_test/agent_progress_test.dart` 使用合成任务验证过程列表的顺序、折叠状态及恢复运行时的交付提示。
 
 可加 `--cross-client` 启动 Web 和 macOS，由两个客户端先后编辑同一篇文章。安装仓库依赖和 Chromium 后，从本目录执行下列命令。
 

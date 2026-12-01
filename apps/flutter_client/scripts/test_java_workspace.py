@@ -149,6 +149,9 @@ class WorkspaceModel(SyntheticModel):
                 return self.emit(text='研究产物已放入工作台。')
             if goal in {WORKSPACE_CREATE_GOAL, WORKSPACE_INSERT_GOAL}:
                 return self.workspace_article(goal, messages)
+            if goal == '首次发送的安全暂存验收':
+                self.sequence = 0
+                return self.emit(text='首条消息已完成。')
             if goal == TASK_UPDATE_FIXTURE_GOAL:
                 self.sequence = 0
                 self.send_response(200)
@@ -161,7 +164,20 @@ class WorkspaceModel(SyntheticModel):
                 return
             if goal.startswith(TASK_UPDATE_FIXTURE_GOAL + '\n\n用户引导：'):
                 self.sequence = 0
-                return self.emit(text='已按新引导继续。')
+                # Let the native client finish both supplements before the synthetic reply completes the task.
+                self.server.task_update_release.wait(60)
+                self.send_response(200)
+                self.send_header('Content-Type', 'text/event-stream')
+                self.end_headers()
+                for i in range(32):
+                    block = f'## 验收段落 {i + 1:02d}\n\n' + '流式输出正文应保持阅读位置稳定。' * 12 + '\n\n'
+                    self.response_event('response.output_text.delta', delta=block,
+                                        item_id='msg_1', output_index=0, content_index=0)
+                    time.sleep(0.18)
+                self.response_event('response.output_text.delta', delta='已按新引导继续。',
+                                    item_id='msg_1', output_index=0, content_index=0)
+                self.response_terminal()
+                return
             if goal.startswith('原生确认验收：'):
                 return self.ask_user(goal, messages)
         original = self.rfile
@@ -323,6 +339,8 @@ def main():
                       help='Run the macOS Agent confirmation, memory and workspace test.')
     mode.add_argument('--agent-workspace-output', action='store_true',
                       help='Run the macOS workspace output preview and article approval test.')
+    mode.add_argument('--agent-first-send', action='store_true',
+                      help='Verify first-send feedback through gated Java requests on macOS.')
     mode.add_argument('--agent-task-updates', action='store_true',
                       help='Edit a queued task and steer the running task from macOS.')
     mode.add_argument('--blog', action='store_true',
@@ -425,6 +443,8 @@ def main():
                 target = 'integration_test/agent_delegation_test.dart'
             elif args.agent_mcp:
                 target = 'integration_test/agent_mcp_native_test.dart'
+            elif args.agent_first_send:
+                target = 'integration_test/agent_first_send_test.dart'
             elif args.agent_task_updates:
                 target = 'integration_test/agent_task_updates_test.dart'
             elif args.capture_inbox:

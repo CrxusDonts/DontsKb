@@ -8,6 +8,7 @@ import 'package:dontskb_client/features/agent/agent_screen.dart';
 import 'package:dontskb_client/features/agent/agent_ui_kit.dart';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
@@ -28,12 +29,10 @@ void main() {
   const configPath = String.fromEnvironment('DONTS_TEST_CONFIG');
   FlutterSecureStorage.setMockInitialValues({});
 
-  testWidgets('edits a queued task and steers the running task on macOS', (
-    tester,
-  ) async {
+  testWidgets('macOS queue actions and one-shot supplement', (tester) async {
     late final SessionController session;
     late final Uri modelOrigin;
-    late final String conversationId, firstId, secondId;
+    late final String conversationId, firstId, secondId, removedId, remainingId;
     late final String conversationTitle;
     Future<List<Map<String, dynamic>>> readTasks() async => agentList(
       agentMap(
@@ -132,6 +131,7 @@ void main() {
       expect(second['status'], 'queued');
       expect(second['goalRevision'], 1);
       secondId = second['id'] as String;
+      removedId = (await enqueue('等待移除的任务'))['id'] as String;
       final list = agentList(await session.api.get('$_agent/conversations'));
       conversationTitle = list.single['title'] as String;
     });
@@ -143,15 +143,40 @@ void main() {
       matching: find.byWidgetPredicate((widget) {
         if (widget is! TextField) return false;
         final hint = widget.decoration?.hintText ?? '';
-        return hint.startsWith('向 Agent 提问') ||
-            hint.startsWith('输入引导说明') ||
-            hint.startsWith('补充当前任务');
+        return hint.startsWith('向 Agent 提问');
       }),
     );
 
     await _tap(tester, find.text('Agent').first);
     await _tap(tester, find.widgetWithText(InkWell, conversationTitle));
-    final edit = find.text('编辑');
+    await _wait(
+      tester,
+      () =>
+          composer.evaluate().length == 1 &&
+          find.byKey(ValueKey('agent-queue-$secondId')).evaluate().isNotEmpty,
+      '所选会话已载入原有队列与输入框',
+    );
+    const independentGoal = '保留独立执行的任务';
+    await tester.enterText(composer, independentGoal);
+    await _tap(tester, find.byTooltip('排队发送'));
+    await _wait(
+      tester,
+      () => find.text('待执行 · 3').evaluate().isNotEmpty,
+      '普通发送生成独立的排队任务',
+    );
+    await tester.runAsync(() async {
+      remainingId =
+          (await readTasks()).singleWhere(
+                (task) =>
+                    task['goal'] == independentGoal &&
+                    task['status'] == 'queued',
+              )['id']
+              as String;
+    });
+    expect(find.text(independentGoal), findsOneWidget);
+
+    final queue = find.byKey(ValueKey('agent-queue-$secondId'));
+    final edit = find.descendant(of: queue, matching: find.byTooltip('编辑目标'));
     await _tap(tester, edit);
     final queuedGoal = find.byKey(const ValueKey('agent-queued-goal'));
     await _wait(tester, () => queuedGoal.evaluate().isNotEmpty, '原目标已预填');
@@ -162,7 +187,7 @@ void main() {
     await tester.runAsync(() async {
       final tasks = await readTasks();
       final second = tasks.singleWhere((task) => task['id'] == secondId);
-      expect(tasks, hasLength(2));
+      expect(tasks, hasLength(4));
       expect(second['status'], 'queued');
       expect(second['goal'], _editedGoal);
       expect(second['goalRevision'], 2);
@@ -173,16 +198,27 @@ void main() {
     await _tap(tester, find.text('关闭'));
     await _wait(tester, () => queuedGoal.evaluate().isEmpty, '返回任务会话');
 
-    await _tap(tester, find.text('引导'));
-    await _wait(tester, () => composer.evaluate().length == 1, '引导输入框已打开');
+    final removed = find.byKey(ValueKey('agent-queue-$removedId'));
+    await _tap(
+      tester,
+      find.descendant(of: removed, matching: find.byTooltip('移出队列')),
+    );
+    await _wait(tester, () => removed.evaluate().isEmpty, '任务已移出队列');
+    expect(find.text('等待移除的任务'), findsNothing);
+
+    await _tap(
+      tester,
+      find.descendant(of: queue, matching: find.byTooltip('补充到当前任务')),
+    );
+    await _wait(tester, () => queue.evaluate().isEmpty, '排队任务已补充到当前任务');
+    expect(find.text(_editedGoal), findsNothing);
+
     await tester.enterText(composer, _instruction);
-    await _tap(tester, find.byTooltip('发送引导'));
+    await _tap(tester, find.text('补充到当前任务'));
     await _wait(
       tester,
-      () =>
-          find.textContaining('已按新引导继续。').evaluate().isNotEmpty ||
-          find.byTooltip('发送引导').evaluate().isEmpty,
-      '显式引导已提交',
+      () => tester.widget<TextField>(composer).controller!.text.isEmpty,
+      '补充草稿已提交',
     );
     await tester.runAsync(() async {
       final receiptDeadline = DateTime.now().add(const Duration(seconds: 15));
@@ -191,10 +227,10 @@ void main() {
         first = (await readTasks()).singleWhere(
           (task) => task['id'] == firstId,
         );
-        if (first['goalRevision'] == 2) break;
+        if (first['goalRevision'] == 3) break;
         await Future<void>.delayed(const Duration(milliseconds: 150));
       } while (DateTime.now().isBefore(receiptDeadline));
-      expect(first['goalRevision'], 2);
+      expect(first['goalRevision'], 3);
 
       final client = HttpClient();
       try {
@@ -207,33 +243,144 @@ void main() {
       } finally {
         client.close();
       }
+    });
 
+    await _measureStreaming(tester, firstId, composer);
+
+    await tester.runAsync(() async {
+      Map<String, dynamic> first;
       final completionDeadline = DateTime.now().add(
         const Duration(seconds: 15),
       );
       List<Map<String, dynamic>> tasks;
-      Map<String, dynamic> second;
+      Map<String, dynamic> remaining;
       do {
         tasks = await readTasks();
         first = tasks.singleWhere((task) => task['id'] == firstId);
-        second = tasks.singleWhere((task) => task['id'] == secondId);
-        if (first['status'] == 'completed' && second['status'] == 'completed') {
+        remaining = tasks.singleWhere((task) => task['id'] == remainingId);
+        if (first['status'] == 'completed' &&
+            remaining['status'] == 'completed') {
           break;
         }
         await Future<void>.delayed(const Duration(milliseconds: 150));
       } while (DateTime.now().isBefore(completionDeadline));
-      expect(tasks, hasLength(2));
+      expect(tasks, hasLength(4));
       expect(first['status'], 'completed');
-      expect(second['status'], 'completed');
-      expect(first['goal'], '$_firstGoal\n\n用户引导：$_instruction');
-      expect(first['goalRevision'], 2);
+      expect(remaining['status'], 'completed');
+      expect(first['goal'], contains(_editedGoal));
+      expect(first['goal'], endsWith('用户引导：$_instruction'));
+      expect(first['goalRevision'], 3);
       expect(first['answer'], contains('已按新引导继续。'));
+      final second = tasks.singleWhere((task) => task['id'] == secondId);
+      final withdrawn = tasks.singleWhere((task) => task['id'] == removedId);
+      expect(second['queueDisposition'], 'applied');
+      expect(withdrawn['queueDisposition'], 'removed');
       expect(second['goal'], _editedGoal);
-      expect(second['goalRevision'], 2);
     });
+    await _wait(
+      tester,
+      () =>
+          find.byKey(ValueKey('agent-queue-$remainingId')).evaluate().isEmpty &&
+          find.text(independentGoal).evaluate().isNotEmpty,
+      '独立等待任务移回时间线',
+    );
     await tester.pumpWidget(const SizedBox.shrink());
     session.dispose();
   });
+}
+
+Future<void> _measureStreaming(
+  WidgetTester tester,
+  String taskId,
+  Finder composer,
+) async {
+  final stream = find.byKey(const ValueKey('agent-message-stream'));
+  final footer = find.byKey(ValueKey('footer:$taskId'));
+  final live = find.byWidgetPredicate(
+    (widget) => widget is AgentMarkdownView && widget.isStreaming,
+  );
+  String text() => tester.widget<AgentMarkdownView>(live).data;
+  await _wait(
+    tester,
+    () =>
+        live.evaluate().length == 1 &&
+        text().contains('验收段落 07') &&
+        footer.evaluate().isNotEmpty,
+    '长回答正在持续分块输出',
+  );
+  final scroll = find
+      .descendant(of: stream, matching: find.byType(Scrollable))
+      .first;
+  final position = tester.state<ScrollableState>(scroll).position;
+  final composerTop = tester.getTopLeft(composer).dy;
+  final footerPositions = <double>[];
+  var previous = text().length;
+  var samples = 0;
+  await _wait(tester, () {
+    if (live.evaluate().length != 1 || footer.evaluate().isEmpty) return false;
+    expect(tester.getTopLeft(composer).dy, closeTo(composerTop, 1));
+    expect(position.extentAfter, lessThanOrEqualTo(1));
+    footerPositions.add(tester.getBottomRight(footer).dy);
+    expect(footerPositions.last, closeTo(footerPositions.first, 1));
+    final next = text().length;
+    if (next > previous) samples++;
+    previous = next;
+    return samples >= 4;
+  }, '贴底端连续记录 4 次流式增长');
+
+  Future<void> wheel(double dy) => tester.sendEventToBinding(
+    PointerScrollEvent(
+      position: tester.getCenter(stream),
+      scrollDelta: Offset(0, dy),
+      kind: PointerDeviceKind.mouse,
+    ),
+  );
+  await wheel(-24);
+  expect(position.extentAfter, closeTo(24, 1));
+  final lightlyScrolled = position.pixels;
+  final lightScrollPositions = <double>[];
+  var lightGrowth = 0;
+  previous = text().length;
+  await _wait(tester, () {
+    if (live.evaluate().length != 1) return false;
+    lightScrollPositions.add(position.pixels);
+    expect(position.pixels, closeTo(lightlyScrolled, 1));
+    final next = text().length;
+    if (next > previous) lightGrowth++;
+    previous = next;
+    return lightGrowth >= 2;
+  }, '离底 24 像素后继续输出，阅读位置保持不变');
+  await _tap(tester, find.byKey(const ValueKey('agent-jump-to-latest')));
+  await _wait(
+    tester,
+    () => position.extentAfter <= 1 && !position.isScrollingNotifier.value,
+    '轻滚后主动返回最新',
+  );
+
+  final beforeReading = position.pixels;
+  final readingDistance = position.viewportDimension * 0.55;
+  await wheel(-readingDistance);
+  expect(position.pixels, closeTo(beforeReading - readingDistance, 1));
+  final readingOffset = position.pixels;
+  final readingPositions = <double>[];
+  samples = 0;
+  var previousExtent = position.maxScrollExtent;
+  await _wait(tester, () {
+    expect(tester.getTopLeft(composer).dy, closeTo(composerTop, 1));
+    readingPositions.add(position.pixels);
+    expect(readingPositions.last, closeTo(readingOffset, 1));
+    final nextExtent = position.maxScrollExtent;
+    if (nextExtent > previousExtent + 1) samples++;
+    previousExtent = nextExtent;
+    return samples >= 3;
+  }, '手动阅读时连续记录 3 次布局增长');
+  await _tap(tester, find.byKey(const ValueKey('agent-jump-to-latest')));
+  await _wait(tester, () => position.extentAfter <= 1, '返回最新消息');
+  debugPrint(
+    '流式定点验证（逻辑像素） 输入框 y=$composerTop，'
+    '贴底尾项 y=$footerPositions，轻滚后 offset=$lightScrollPositions，'
+    '阅读 offset=$readingPositions',
+  );
 }
 
 Future<void> _tap(WidgetTester tester, Finder finder) async {

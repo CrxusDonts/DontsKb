@@ -15,6 +15,7 @@ export function useConversationTimeline(
   messages: ConversationMessage[] = EMPTY_MESSAGES,
   references: WorkRefSummary[] | undefined,
   visiblePending: PendingMessage[],
+  queuedTaskIds: ReadonlySet<string>,
 ) {
   const standaloneMessages = useMemo(() => {
     const triggerIds = new Set(tasks.map(task => task.triggerMessageId).filter(Boolean));
@@ -86,7 +87,9 @@ export function useConversationTimeline(
         order: index,
         pending,
       })),
-      ...tasks.map((task, index) => {
+      ...tasks.flatMap((task, index) => {
+        if (task.queueDisposition || queuedTaskIds.has(task.id)) return [];
+
         const parsed = Date.parse(task.createdAt);
         return {
           kind: 'task' as const,
@@ -112,6 +115,6 @@ export function useConversationTimeline(
     ];
     entries.sort((a, b) => a.time - b.time || a.rank - b.rank || a.order - b.order);
     return entries;
-  }, [tasks, standaloneMessages, visiblePending]);
+  }, [tasks, standaloneMessages, visiblePending, queuedTaskIds]);
   return { timelineEntries, referencesByKey };
 }

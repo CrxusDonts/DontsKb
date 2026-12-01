@@ -18,8 +18,41 @@ import 'package:dontskb_client/features/agent/agent_conversation_list.dart';
 import 'package:dontskb_client/features/agent/agent_hero_empty_state.dart';
 import 'package:dontskb_client/features/agent/agent_message_stream.dart';
 import 'package:dontskb_client/features/agent/agent_screen.dart';
+import 'package:dontskb_client/features/agent/agent_submission_store.dart';
 import 'package:dontskb_client/features/agent/agent_task_card.dart';
+import 'package:dontskb_client/features/agent/agent_waiting_queue.dart';
 import 'package:dontskb_client/ui/core/ui_core.dart';
+
+class _GatedSubmissionStore implements AgentSubmissionStore {
+  final writeGate = Completer<void>();
+  Map<String, dynamic>? record;
+
+  @override
+  Future<void> write(
+    String origin,
+    String owner,
+    String conversation,
+    Map<String, dynamic> body,
+  ) async {
+    await writeGate.future;
+    record = Map.of(body);
+  }
+
+  @override
+  Future<List<Map<String, dynamic>>> list(
+    String origin,
+    String owner,
+    String conversation,
+  ) async => const [];
+
+  @override
+  Future<void> remove(
+    String origin,
+    String owner,
+    String conversation,
+    String operationId,
+  ) async {}
+}
 
 class _HeroRedesignApi extends ApiClient {
   _HeroRedesignApi({
@@ -43,6 +76,7 @@ class _HeroRedesignApi extends ApiClient {
   Map<String, dynamic>? createBody;
   Completer<void>? messageGate;
   Completer<void>? createGate;
+  Completer<void>? snapshotGate;
   Completer<void>? modelGate;
   Completer<void>? modelPutGate;
   final List<Map<String, dynamic>> modelPuts = <Map<String, dynamic>>[];
@@ -119,6 +153,7 @@ class _HeroRedesignApi extends ApiClient {
       };
     }
     if (path.endsWith('/snapshot')) {
+      if (snapshotGate case final gate?) await gate.future;
       final id = path.split('/')[5];
       return {
         'conversation': {'id': id, 'title': '新会话'},
@@ -315,7 +350,8 @@ void main() {
     expect(tester.widget<TextField>(composer).controller!.text, isEmpty);
     expect(tester.widget<TextField>(composer).readOnly, isFalse);
     await tester.enterText(composer, '继续写草稿');
-    await tester.tap(find.byTooltip('排队发送'));
+    await tester.pump();
+    await tester.tap(find.byTooltip('发送'));
     await tester.pump();
     expect(find.text('继续写草稿'), findsOneWidget);
     expect(find.text('等待发送'), findsNothing);
@@ -1131,7 +1167,7 @@ void main() {
   );
 
   testWidgets(
-    'running/stopping task composer renders zero-height-jump inline 排队 | 引导 pill while waiting_confirmation hides it',
+    'running composer defaults to queueing and offers one-shot text supplement',
     (tester) async {
       await tester.binding.setSurfaceSize(const Size(1100, 800));
       addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -1189,25 +1225,25 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.byKey(const ValueKey('agent-send-mode-bar')), findsOneWidget);
-      expect(find.text('排队'), findsOneWidget);
-      expect(find.text('引导'), findsOneWidget);
-      expect(find.byTooltip('排队发送'), findsOneWidget);
-      final runningHeight = tester
-          .getSize(find.byType(AgentComposerCard))
-          .height;
-      expect(runningHeight, idleHeight);
-
-      await tester.tap(find.text('引导'));
-      await tester.pumpAndSettle();
-      expect(find.byTooltip('发送引导'), findsOneWidget);
+      expect(find.byKey(const ValueKey('agent-send-mode-bar')), findsNothing);
+      expect(find.byTooltip('停止当前任务'), findsOneWidget);
+      expect(find.byTooltip('排队发送'), findsNothing);
       expect(tester.getSize(find.byType(AgentComposerCard)).height, idleHeight);
 
-      await tester.tap(find.text('排队'));
-      await tester.pumpAndSettle();
+      final composer = find.descendant(
+        of: find.byType(AgentComposerCard),
+        matching: find.byType(TextField),
+      );
+      await tester.enterText(composer, '独立任务');
+      await tester.pump();
+      expect(find.text('补充到当前任务'), findsOneWidget);
       expect(find.byTooltip('排队发送'), findsOneWidget);
+      expect(find.byTooltip('停止当前任务'), findsNothing);
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
+      expect(api.submittedMessages.single['action'], 'auto');
+      expect(api.submittedMessages.single['content'], '独立任务');
 
-      // 2. Stopping task still shows pill with 排队 enabled and 引导 disabled.
       api.events.add(
         utf8.encode(
           'event: task\ndata: ${jsonEncode({
@@ -1224,13 +1260,11 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.byKey(const ValueKey('agent-send-mode-bar')), findsOneWidget);
-      await tester.tap(find.text('引导'));
-      await tester.pumpAndSettle();
-      expect(find.byTooltip('发送引导'), findsNothing);
+      await tester.enterText(composer, '停止中也可以排队');
+      await tester.pump();
+      expect(find.text('补充到当前任务'), findsNothing);
       expect(find.byTooltip('排队发送'), findsOneWidget);
 
-      // 3. waiting_confirmation NEVER shows 排队 / 引导.
       api.events.add(
         utf8.encode(
           'event: task\ndata: ${jsonEncode({
@@ -1248,9 +1282,33 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('agent-send-mode-bar')), findsNothing);
-      expect(find.text('排队'), findsNothing);
-      expect(find.text('引导'), findsNothing);
-      expect(find.byTooltip('发送'), findsOneWidget);
+      expect(find.text('补充到当前任务'), findsNothing);
+      expect(find.byTooltip('排队发送'), findsOneWidget);
+      expect(find.byTooltip('停止当前任务'), findsNothing);
+
+      await tester.enterText(composer, '');
+      await tester.pump();
+      expect(find.byTooltip('排队发送'), findsNothing);
+      expect(find.byTooltip('停止当前任务').hitTestable(), findsOneWidget);
+
+      api.events.add(
+        utf8.encode(
+          'event: task\ndata: ${jsonEncode({
+            'schemaVersion': 2,
+            'sequence': 5,
+            'eventId': 'ev-launch',
+            'kind': 'task',
+            'conversationId': 'c-idle',
+            'taskId': 't-run',
+            'payload': {
+              'task': {'id': 't-run', 'conversationId': 'c-idle', 'goal': '分析年度笔记', 'goalRevision': 2, 'status': 'queued', 'canManageQueuedTask': true},
+            },
+          })}\n\n',
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('撤销排队').hitTestable(), findsOneWidget);
+      expect(find.byTooltip('停止当前任务'), findsNothing);
       expect(tester.takeException(), isNull);
 
       await tester.pumpWidget(const SizedBox.shrink());
@@ -1260,19 +1318,31 @@ void main() {
   );
 
   testWidgets(
-    'hero first send shows optimistic AgentMessageStream immediately before snapshot resolves and narrow toolbar wraps without overflow',
+    'hero first send shows only the stored message through all network stages',
     (tester) async {
       await tester.binding.setSurfaceSize(const Size(360, 780));
       addTearDown(() => tester.binding.setSurfaceSize(null));
 
+      final outbox = _GatedSubmissionStore();
       final createGate = Completer<void>();
-      final api = _HeroRedesignApi()..createGate = createGate;
+      final snapshotGate = Completer<void>();
+      final messageGate = Completer<void>();
+      final api = _HeroRedesignApi()
+        ..createGate = createGate
+        ..snapshotGate = snapshotGate
+        ..messageGate = messageGate;
       await tester.pumpWidget(
         buildWorkspaceShadApp(
           themeMode: ThemeMode.light,
           appBuilder: (_) => MaterialApp(
             theme: workspaceTheme(Brightness.light),
-            home: Scaffold(body: AgentScreen(api: api)),
+            home: Scaffold(
+              body: AgentScreen(
+                api: api,
+                authenticatedScope: () => 'alice',
+                submissionStore: outbox,
+              ),
+            ),
           ),
         ),
       );
@@ -1283,28 +1353,77 @@ void main() {
             w is TextField &&
             (w.decoration?.hintText?.startsWith('向 Agent 提问') ?? false),
       );
-      await tester.enterText(composer, '首条乐观消息');
+      await tester.enterText(composer, '首条待发送消息');
+      await tester.pump();
+      final initialPosition = tester.getTopLeft(composer);
+      final initialFocus = tester.widget<TextField>(composer).focusNode;
       await tester.tap(find.byTooltip('发送'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 200));
 
-      // Stream renders immediately even while POST /conversations is pending (snapshot == null).
+      expect(outbox.record, isNull);
+      expect(api.createCount, 0);
+      expect(find.byType(AgentMessageStream), findsNothing);
+      expect(tester.widget<TextField>(composer).controller!.text, '首条待发送消息');
+
+      outbox.writeGate.complete();
+      await tester.pump();
+      final operation = outbox.record!['operationId'];
+      final stream = find.byType(AgentMessageStream);
+      final pending = tester
+          .widget<AgentMessageStream>(stream)
+          .snapshot
+          .messages
+          .single;
+      expect(pending['id'], 'pending:$operation');
+      expect(pending['createdAt'], outbox.record!['_localCreatedAt']);
       expect(find.byType(AgentMessageStream), findsOneWidget);
-      expect(find.text('首条乐观消息'), findsWidgets);
+      expect(find.text('首条待发送消息'), findsOneWidget);
+      expect(tester.widget<TextField>(composer).controller!.text, isEmpty);
+      expect(tester.getTopLeft(composer), initialPosition);
+      expect(tester.widget<TextField>(composer).focusNode, same(initialFocus));
+      expect(initialFocus?.hasFocus, isTrue);
+      expect(find.byTooltip('排队发送'), findsNothing);
       expect(tester.takeException(), isNull);
 
+      await tester.enterText(composer, '新草稿仍可输入');
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pump();
+      expect(api.createCount, 1);
+      expect(api.submittedMessages, isEmpty);
       createGate.complete();
+      await tester.pump();
+      expect(tester.getTopLeft(composer), initialPosition);
+      expect(tester.widget<TextField>(composer).controller!.text, '新草稿仍可输入');
+      expect(api.submittedMessages, isEmpty);
+      snapshotGate.complete();
+      await tester.pump();
+      expect(
+        tester
+            .widget<AgentMessageStream>(stream)
+            .snapshot
+            .messages
+            .single['id'],
+        'pending:$operation',
+      );
+      expect(api.submittedMessages.single['operationId'], operation);
+      expect(api.submittedMessages.single['content'], '首条待发送消息');
+      expect(find.byTooltip('排队发送'), findsNothing);
+      expect(find.byTooltip('停止当前任务'), findsNothing);
+      messageGate.complete();
       await tester.pumpAndSettle();
       expect(find.byType(AgentMessageStream), findsOneWidget);
-      expect(find.text('首条乐观消息'), findsOneWidget);
+      expect(find.text('首条待发送消息'), findsOneWidget);
+      expect(tester.widget<TextField>(composer).controller!.text, '新草稿仍可输入');
+      expect(tester.getTopLeft(composer), initialPosition);
       expect(tester.takeException(), isNull);
 
       await tester.pumpWidget(const SizedBox.shrink());
       await api.events.close();
       await tester.pump(const Duration(seconds: 31));
 
-      // Also verify narrow 340px companion panel with active running task (排队 | 引导 + model picker + stop + send) wraps without overflow.
-      await tester.binding.setSurfaceSize(const Size(340, 760));
+      // The narrow companion composer keeps the stop action visible.
+      await tester.binding.setSurfaceSize(const Size(390, 760));
       final companionApi = _HeroRedesignApi(
         conversations: [
           {
@@ -1320,6 +1439,15 @@ void main() {
             'goalRevision': 1,
             'status': 'running',
           },
+          for (var index = 0; index < 15; index++)
+            {
+              'id': 'queued-$index',
+              'goal': '等待执行的长任务 $index',
+              'goalRevision': 1,
+              'status': 'queued',
+              'canManageQueuedTask': true,
+              'canApplyQueuedText': true,
+            },
         ],
       );
       await tester.pumpWidget(
@@ -1329,7 +1457,7 @@ void main() {
             theme: workspaceTheme(Brightness.light),
             home: Scaffold(
               body: SizedBox(
-                width: 340,
+                width: 390,
                 child: AgentScreen(api: companionApi, onClose: () {}),
               ),
             ),
@@ -1343,9 +1471,28 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('窄侧栏运行会话'));
       await tester.pumpAndSettle();
-      expect(find.byKey(const ValueKey('agent-send-mode-bar')), findsOneWidget);
-      expect(find.byTooltip('排队发送').hitTestable(), findsOneWidget);
+      expect(find.byKey(const ValueKey('agent-send-mode-bar')), findsNothing);
+      expect(find.byTooltip('排队发送'), findsNothing);
       expect(find.byTooltip('停止当前任务').hitTestable(), findsOneWidget);
+      await tester.binding.setSurfaceSize(const Size(390, 340));
+      await tester.pumpAndSettle();
+      final waitingQueue = find.byType(AgentWaitingQueue);
+      final dockedComposer = find.byType(AgentComposerCard);
+      final queueBounds = tester.getRect(waitingQueue);
+      final composerBounds = tester.getRect(dockedComposer);
+      expect(queueBounds.height, lessThan(128));
+      expect(queueBounds.bottom, lessThanOrEqualTo(composerBounds.top));
+      expect(composerBounds.bottom, lessThanOrEqualTo(340));
+
+      final field = find.descendant(
+        of: dockedComposer,
+        matching: find.byType(TextField),
+      );
+      await tester.enterText(field, '键盘弹出后仍能发送新任务');
+      await tester.pump();
+      expect(find.byTooltip('排队发送').hitTestable(), findsOneWidget);
+      expect(find.text('补充到当前任务').hitTestable(), findsOneWidget);
+      expect(find.byTooltip('停止当前任务'), findsNothing);
       expect(tester.takeException(), isNull);
 
       await tester.pumpWidget(const SizedBox.shrink());
@@ -1624,6 +1771,7 @@ void main() {
             'goalRevision': 2,
             'status': 'blocked',
             'blocker': 'partial_delivery',
+            'canResume': true,
             'answer': '已整理好访谈文字摘要，表格因运行环境中断尚未导出。',
             'workspaceOutputs': [
               {
@@ -1733,7 +1881,7 @@ void main() {
       expect(find.textContaining('sandbox_lost'), findsNothing);
       expect(find.textContaining('已完成部分交付'), findsOneWidget);
       expect(find.textContaining('汇总表格导出（未完成）'), findsOneWidget);
-      expect(find.textContaining('点击「继续」补齐剩余步骤'), findsOneWidget);
+      expect(find.textContaining('下一步'), findsNothing);
 
       // Resume CTA sends unified POST /messages with action: resume.
       await tester.tap(find.text('继续'));
@@ -1742,6 +1890,74 @@ void main() {
       expect(api.submittedMessages.single['action'], 'resume');
       expect(api.submittedMessages.single['targetTaskId'], 't-part');
       expect(api.submittedMessages.single['expectedGoalRevision'], 2);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await api.events.close();
+      await tester.pump(const Duration(seconds: 31));
+    },
+  );
+
+  testWidgets(
+    'retry with an applied proposal does not render stale delivery warnings',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(1220, 860));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final api = _HeroRedesignApi(
+        conversations: [
+          {
+            'id': 'c-retry',
+            'title': '重试中的会话',
+            'updatedAt': DateTime.now().toIso8601String(),
+          },
+        ],
+        tasks: [
+          {
+            'id': 't-retry',
+            'goal': '继续完成访谈纪要',
+            'goalRevision': 2,
+            'status': 'running',
+            'blocker': 'model_output_incomplete',
+            'proposals': [
+              {
+                'id': 'p-applied',
+                'kind': 'document_create',
+                'status': 'applied',
+                'summary': '访谈纪要已确认',
+              },
+            ],
+            'deliveries': [
+              {
+                'deliveryId': 'd-answer',
+                'kind': 'answer',
+                'label': '回答用户问题',
+                'required': true,
+                'status': 'incomplete',
+                'reason': 'model_output_incomplete',
+                'nextAction': 'provide_final_answer',
+              },
+            ],
+          },
+        ],
+      );
+      await tester.pumpWidget(
+        buildWorkspaceShadApp(
+          themeMode: ThemeMode.light,
+          appBuilder: (_) => MaterialApp(
+            theme: workspaceTheme(Brightness.light),
+            home: Scaffold(body: AgentScreen(api: api)),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('重试中的会话'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('访谈纪要已确认'), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('agent-task-gap-banner-t-retry')),
+        findsNothing,
+      );
+      expect(find.textContaining('provide_final_answer'), findsNothing);
 
       await tester.pumpWidget(const SizedBox.shrink());
       await api.events.close();
@@ -1844,6 +2060,7 @@ void main() {
         (w) => w is TextField && (w.decoration?.hintText == '描述你想如何修改这份内容…'),
       );
       await tester.enterText(composerField, '精简第二段');
+      await tester.pump();
       await tester.tap(find.byTooltip('排队发送'));
       await tester.pumpAndSettle();
       expect(api.submittedMessages, hasLength(1));

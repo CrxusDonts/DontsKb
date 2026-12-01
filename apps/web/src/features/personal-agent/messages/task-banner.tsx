@@ -9,6 +9,7 @@ import type { DeliveryItem, PersonalTask } from '../runtime/task-stream';
 export const blockerReasons: Record<string, string> = {
   agent_sandbox_unavailable: '执行环境暂不可用，请检查执行服务配置。',
   sandbox_unavailable: '执行环境暂不可用，请稍后重试。',
+  sandbox_lost: '执行环境已失效，已保存成果仍可打开。',
   sandbox_owner_busy: '另一个任务正在使用执行环境，请等待或停止该任务。',
   sandbox_command_unknown: '上次代码执行结果未获确认，不能自动重发。请先核对已经保存的输出。',
   sandbox_creation_unknown: '沙箱创建结果未获确认，正在核实并回收原实例。',
@@ -56,8 +57,10 @@ const deliveryStatusLabels: Record<DeliveryItem['status'], string> = {
   unknown: '待核实',
 };
 
-function formatDeliveryReason(reason: string): string {
-  return blockerReasons[reason] ?? reason;
+function formatDeliveryReason(reason: string | null | undefined) {
+  if (reason === 'output_unpublished') return '文件尚未正式发布。';
+  if (reason === 'output_missing') return '尚未生成所需文件。';
+  return reason && Object.hasOwn(blockerReasons, reason) ? blockerReasons[reason] : undefined;
 }
 
 export function TaskBanner({
@@ -83,18 +86,20 @@ export function TaskBanner({
   recovery?: ReactNode;
   compact?: boolean | undefined;
 }) {
+  const queued = status === 'queued';
+  const blocked = status === 'blocked';
+  const cancelled = status === 'cancelled';
+  if (!queued && !blocked && !cancelled && status !== 'completed') return null;
   const unfulfilled = (deliveries ?? []).filter(
     item => item.required && item.status !== 'delivered' && item.status !== 'pending_approval',
   );
-  const queued = status === 'queued';
-  const blocked = status === 'blocked';
-  const hasDeliveryGap =
-    !queued &&
-    status !== 'running' &&
-    status !== 'stopping' &&
-    status !== 'waiting_confirmation' &&
-    unfulfilled.length > 0;
-  if (!queued && !blocked && status !== 'cancelled' && !hasDeliveryGap) return null;
+  const hasDeliveryGap = unfulfilled.length > 0;
+  if (!queued && !blocked && !cancelled && !hasDeliveryGap) return null;
+
+  const requiresVerification =
+    blocker === 'external_outcome_unknown' || (deliveries ?? []).some(item => item.status === 'unknown');
+  const reason = formatDeliveryReason(blocker);
+  const gapHeadline = requiresVerification ? blockerReasons.external_outcome_unknown : '还有以下交付项尚未完成。';
 
   const limit = blocked && (blocker === 'agent_budget_exhausted' || blocker === 'payload_too_large');
   const stopped = blocked && blocker === 'execution_stopped';
@@ -122,11 +127,10 @@ export function TaskBanner({
         : blocked
           ? workflow?.step === 'visual_review' && blocker === 'agent_model_unavailable'
             ? '选择支持图像的模型后，可以重新检查这张图。'
-            : (blocker && blockerReasons[blocker]) ||
-              (hasDeliveryGap ? '已完成部分成果，以下项目仍待继续处理。' : '处理已暂停，请稍后继续。')
-          : hasDeliveryGap
-            ? (blocker && blockerReasons[blocker]) || '已完成部分成果，以下项目仍待继续处理。'
-            : '已停止 · 已生成的内容保留';
+            : reason || (hasDeliveryGap ? gapHeadline : '处理已暂停，请稍后继续。')
+          : cancelled
+            ? '已停止 · 已生成的内容保留'
+            : gapHeadline;
 
   if (queued) {
     return (
@@ -174,7 +178,7 @@ export function TaskBanner({
       <div className="flex flex-wrap items-center gap-2">
         <Icon aria-hidden className="size-4 shrink-0" />
         <span className="min-w-0 flex-1">{headline}</span>
-        {(blocked || hasDeliveryGap) && resume && (
+        {blocked && !requiresVerification && resume && (
           <Button
             size="sm"
             variant="ghost"
@@ -190,16 +194,18 @@ export function TaskBanner({
 
       {unfulfilled.length > 0 && (
         <ul aria-label="未完成交付项" className="m-0 mt-2 list-none space-y-1 border-t border-current/15 pt-2 pl-6">
-          {unfulfilled.map(item => (
-            <li key={item.deliveryId} className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 leading-5">
-              <span className="font-medium text-kb-fg">{item.label}</span>
-              <span className="rounded bg-kb-surface/90 px-1.5 py-0.5 text-[10.5px] font-medium text-kb-fg-muted">
-                {deliveryStatusLabels[item.status] ?? item.status}
-              </span>
-              {item.reason && <span className="text-kb-fg-muted">{formatDeliveryReason(item.reason)}</span>}
-              {item.nextAction && <span className="text-kb-fg-faint">下一步：{item.nextAction}</span>}
-            </li>
-          ))}
+          {unfulfilled.map(item => {
+            const itemReason = formatDeliveryReason(item.reason);
+            return (
+              <li key={item.deliveryId} className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 leading-5">
+                <span className="font-medium text-kb-fg">{item.label}</span>
+                <span className="rounded bg-kb-surface/90 px-1.5 py-0.5 text-[10.5px] font-medium text-kb-fg-muted">
+                  {deliveryStatusLabels[item.status] ?? '待处理'}
+                </span>
+                {itemReason && itemReason !== headline && <span className="text-kb-fg-muted">{itemReason}</span>}
+              </li>
+            );
+          })}
         </ul>
       )}
     </div>
@@ -214,6 +220,7 @@ export function QueuedTaskEditor({
   close,
   inline = false,
   active = true,
+  returnFocus,
 }: {
   initialGoal: string;
   pending: string | null;
@@ -222,6 +229,7 @@ export function QueuedTaskEditor({
   close: () => void;
   inline?: boolean;
   active?: boolean;
+  returnFocus?: () => void;
 }) {
   const input = useRef<HTMLTextAreaElement>(null);
   useEffect(() => {
@@ -284,7 +292,14 @@ export function QueuedTaskEditor({
         if (!open) close();
       }}
     >
-      <DialogContent aria-describedby={undefined}>
+      <DialogContent
+        aria-describedby={undefined}
+        onCloseAutoFocus={event => {
+          if (!returnFocus) return;
+          event.preventDefault();
+          returnFocus();
+        }}
+      >
         <DialogTitle>编辑排队目标</DialogTitle>
         {content}
       </DialogContent>

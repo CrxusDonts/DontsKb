@@ -165,7 +165,7 @@ describe('AgentComposer local file upload', () => {
     );
   });
 
-  it('uploads pasted clipboard screenshots/files and respects steering and frozen guards', async () => {
+  it('uploads pasted files during running tasks and hides supplement for attachment drafts', async () => {
     const assetApi = makeAssetApi();
     const onSend = vi.fn(async () => true as const);
     const view = render(
@@ -191,7 +191,6 @@ describe('AgentComposer local file upload', () => {
     await screen.findByText('screenshot.png');
     expect(assetApi.upload).toHaveBeenCalledTimes(1);
 
-    // Switch to steering mode while a task is running: pasting files must be blocked
     view.rerender(
       <AgentComposer
         scope="paste-upload-scope"
@@ -203,14 +202,15 @@ describe('AgentComposer local file upload', () => {
         assetApi={assetApi}
       />,
     );
-    fireEvent.click(screen.getByRole('button', { name: '插入引导' }));
-    const blockedFile = new File(['extra'], 'blocked.png', { type: 'image/png' });
+    fireEvent.change(textbox, { target: { value: '阅读此文件' } });
+    expect(screen.queryByRole('button', { name: '补充到当前任务' })).not.toBeInTheDocument();
+    const nextFile = new File(['extra'], 'next.png', { type: 'image/png' });
     fireEvent.paste(textbox, {
       clipboardData: {
-        files: [blockedFile],
+        files: [nextFile],
         items: [],
       },
     });
-    expect(assetApi.upload).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(assetApi.upload).toHaveBeenCalledTimes(2));
   });
 });

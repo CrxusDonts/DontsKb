@@ -1,5 +1,6 @@
 package com.donts.backend.capture.api;
 
+import com.donts.backend.capture.domain.model.CaptureValidation;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
 import java.util.Arrays;
@@ -22,6 +23,22 @@ public interface CaptureAiEnricher {
    * @return 理解结果（ready / skipped / failed）
    */
   EnrichmentResult enrich(EnrichmentRequest request);
+
+  /** 最终成功请求中可核实的材料来源，由适配器根据实际输入记录。 */
+  @Getter
+  @RequiredArgsConstructor
+  enum SummaryBasis {
+    PAGE_TEXT("page_text"),
+    PAGE_DESCRIPTION("page_description"),
+    USER_CONTENT("user_content"),
+    IMAGE("image"),
+    WEB_LOOKUP("web_lookup");
+
+    private final String code;
+  }
+
+  /** 已配置的理解流程缺少可核实材料。 */
+  String INSUFFICIENT_MATERIAL = "insufficient_material";
 
   /**
    * AI 理解执行结果状态。
@@ -125,6 +142,7 @@ public interface CaptureAiEnricher {
    * @param title            用户设置的标题，未设置时为 null
    * @param snapshotTitle    网页快照标题，未提取时为 null
    * @param snapshotSiteName 网页快照站点名，未提取时为 null
+   * @param snapshotDescription 网页自行提供的简介，与抽取正文分开标记
    * @param snapshotMarkdown 网页主文 Markdown（已做长度裁剪），未提取时为 null
    * @param entries          卡片已有追记文本列表（按时间升序）
    * @param existingTagNames 当前账号高频已有标签名称（按使用频次降序，供 AI 优先复用一致命名）
@@ -140,6 +158,7 @@ public interface CaptureAiEnricher {
       String title,
       String snapshotTitle,
       String snapshotSiteName,
+      String snapshotDescription,
       String snapshotMarkdown,
       List<String> entries,
       List<String> existingTagNames,
@@ -148,6 +167,25 @@ public interface CaptureAiEnricher {
       entries = entries == null ? List.of() : List.copyOf(entries);
       existingTagNames = existingTagNames == null ? List.of() : List.copyOf(existingTagNames);
       images = images == null ? List.of() : List.copyOf(images);
+    }
+
+    /** 标题、来源地址和站点名提供定位信息，独立的正文、追记和网页简介才是文字材料。 */
+    public SummaryBasis textBasis() {
+      if (snapshotMarkdown != null && !snapshotMarkdown.isBlank()) {
+        return SummaryBasis.PAGE_TEXT;
+      }
+      if (hasContentBeyondUrl(rawText)
+          || entries.stream().anyMatch(EnrichmentRequest::hasContentBeyondUrl)) {
+        return SummaryBasis.USER_CONTENT;
+      }
+      if (hasContentBeyondUrl(snapshotDescription)) {
+        return SummaryBasis.PAGE_DESCRIPTION;
+      }
+      return null;
+    }
+
+    private static boolean hasContentBeyondUrl(String text) {
+      return text != null && !text.isBlank() && !CaptureValidation.safeSourceUrl(text.strip());
     }
   }
 
@@ -159,32 +197,46 @@ public interface CaptureAiEnricher {
    * @param imageCaption 图片理解或文字识别说明，未产出时为 null
    * @param tags         AI 建议标签列表，规范化与去重由收集模块负责（只写入 origin=ai）
    * @param modelName    实际调用的模型名称，未调用时为 null
-   * @param errorCode    失败时的固定受控错误码，非失败时为 null
+   * @param basis        该次结果可核实的材料来源
+   * @param errorCode    跳过或失败时的固定受控原因
    */
-  @Builder
+  @Builder(toBuilder = true)
   record EnrichmentResult(
       EnrichmentOutcome outcome,
       String summary,
       String imageCaption,
       List<String> tags,
       String modelName,
+      SummaryBasis basis,
       String errorCode) {
     public EnrichmentResult {
-      if (outcome == null) {
+      if (outcome == null || (outcome == EnrichmentOutcome.READY && basis == null)) {
         throw new BusinessException(ErrorCode.INVALID_INPUT);
       }
       tags = tags == null ? List.of() : List.copyOf(tags);
     }
 
     public static EnrichmentResult ready(
-        String summary, String imageCaption, List<String> tags, String modelName) {
+        String summary,
+        String imageCaption,
+        List<String> tags,
+        String modelName,
+        SummaryBasis basis) {
       return EnrichmentResult.builder()
           .outcome(EnrichmentOutcome.READY)
           .summary(summary)
           .imageCaption(imageCaption)
           .tags(tags)
           .modelName(modelName)
+          .basis(basis)
           .errorCode(null)
+          .build();
+    }
+
+    public static EnrichmentResult insufficientMaterial() {
+      return EnrichmentResult.builder()
+          .outcome(EnrichmentOutcome.SKIPPED)
+          .errorCode(INSUFFICIENT_MATERIAL)
           .build();
     }
 

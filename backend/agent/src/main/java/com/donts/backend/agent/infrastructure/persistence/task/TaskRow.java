@@ -125,6 +125,9 @@ public class TaskRow {
   /** 当前目标修订下逐项交付状态的 JSON 投影。 */
   private String deliveriesJson;
 
+  /** 当前目标修订是否存在结果待核实的交付项。 */
+  private boolean hasUnknownDelivery;
+
   /** 当前目标修订聚合出的安全派生投影。 */
   private String delegatedTasksJson;
 
@@ -182,6 +185,26 @@ public class TaskRow {
   /** 用户明确要求返工时的原任务标识。 */
   private String reworkOfTaskId;
 
+  /** 准入时确认只包含普通用户正文。 */
+  private boolean queueTextOnly;
+
+  /** 排队撤回或转交后的持久化标记。 */
+  private String queueDisposition;
+
+  public boolean canManageQueuedTask() {
+    return TaskStatus.QUEUED.getCode().equals(status)
+        && fence == 0
+        && workflowInput == null
+        && parentTaskId == null
+        && sourceRefJson == null
+        && reworkOfTaskId == null
+        && queueDisposition == null;
+  }
+
+  public boolean canApplyQueuedText() {
+    return canManageQueuedTask() && queueTextOnly;
+  }
+
   /**
    * 重建领域层任务聚合根，用于执行纯业务状态迁移与并发 CAS 校验。
    *
@@ -203,6 +226,7 @@ public class TaskRow {
         .budgetEpoch(budgetEpoch)
         .workflowBacked(workflowInput != null && !workflowInput.isBlank())
         .hasInFlightExternalAction(hasInFlightExternalAction)
+        .hasUnknownDelivery(hasUnknownDelivery)
         .hasPendingProposals(hasPendingProposals)
         .answer(answer)
         .blocker(blocker)
@@ -325,6 +349,9 @@ public class TaskRow {
         .parentTaskId(parentTaskId)
         .sourceRef(sourceRef())
         .reworkOfTaskId(reworkOfTaskId)
+        .queueDisposition(queueDisposition)
+        .canManageQueuedTask(canManageQueuedTask())
+        .canApplyQueuedText(canApplyQueuedText())
         .createdAt(createdAt)
         .updatedAt(updatedAt)
         .build();

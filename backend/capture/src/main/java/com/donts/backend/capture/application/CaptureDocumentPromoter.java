@@ -101,12 +101,12 @@ public class CaptureDocumentPromoter {
     // 2. 批量加载卡片自身附件与封面图附件的真实私有元数据。
     Map<String, AssetView> assetMetadata = loadAssetMetadata(ownerId, capture, snapshot);
 
-    // 3. 按顺序组装原生 Tiptap 节点：来源 -> 封面图 -> 原文 -> 正文快照 -> 附件图片 -> 追记。
+    // 3. 按顺序组装原生 Tiptap 节点：来源 -> 封面图 -> 原文 -> 正文快照或书签简介 -> 附件图片 -> 追记。
     List<EditorNode> blocks = new ArrayList<>();
     appendSourceSection(blocks, capture, snapshot);
     appendCoverImageSection(blocks, capture, snapshot, assetMetadata);
     appendRawTextSection(blocks, capture);
-    appendReadableSnapshotSection(blocks, snapshot);
+    appendSnapshotSection(blocks, capture, snapshot);
     appendAssetSection(blocks, capture, assetMetadata);
     appendEntriesSection(blocks, entries);
 
@@ -225,8 +225,17 @@ public class CaptureDocumentPromoter {
     }
   }
 
-  private void appendReadableSnapshotSection(List<EditorNode> blocks, CaptureSnapshot snapshot) {
-    if (snapshot == null || !snapshot.hasReadableContent()) {
+  private void appendSnapshotSection(
+      List<EditorNode> blocks, Capture capture, CaptureSnapshot snapshot) {
+    if (snapshot == null) {
+      return;
+    }
+    if (!snapshot.hasReadableContent()) {
+      if (capture.kind() == CaptureKind.LINK
+          && snapshot.description() != null
+          && !snapshot.description().isBlank()) {
+        blocks.add(literalParagraph(snapshot.description()));
+      }
       return;
     }
     String safeMarkdown =

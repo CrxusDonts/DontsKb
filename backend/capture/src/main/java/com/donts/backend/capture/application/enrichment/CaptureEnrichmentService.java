@@ -185,13 +185,13 @@ public class CaptureEnrichmentService implements CaptureEnrichmentWorkerPort {
     try {
       CaptureAiEnricher enricher = enricherProvider.getIfAvailable();
       if (enricher == null) {
-        markSkipped(job);
+        markSkipped(job, null);
         return true;
       }
 
       Optional<Capture> loaded = captures.findOwned(job.ownerId(), job.captureId());
       if (loaded.isEmpty() || loaded.get().trashedAt() != null) {
-        markSkipped(job);
+        markSkipped(job, null);
         return true;
       }
       Capture capture = loaded.get();
@@ -258,7 +258,7 @@ public class CaptureEnrichmentService implements CaptureEnrichmentWorkerPort {
 
   private void applyOutcome(EnrichmentJob job, EnrichmentResult result) {
     if (result == null || result.outcome() == EnrichmentOutcome.SKIPPED) {
-      markSkipped(job);
+      markSkipped(job, result == null ? null : result.errorCode());
       return;
     }
     if (result.outcome() == EnrichmentOutcome.FAILED) {
@@ -274,6 +274,7 @@ public class CaptureEnrichmentService implements CaptureEnrichmentWorkerPort {
             .summary(sanitizeOutput(result.summary(), MAX_TEXT_OUTPUT_CODE_POINTS))
             .imageCaption(sanitizeOutput(result.imageCaption(), MAX_TEXT_OUTPUT_CODE_POINTS))
             .modelName(sanitizeOutput(result.modelName(), 200))
+            .basis(result.basis().getCode())
             .errorCode(null)
             .attempts(job.attempts())
             .enrichedAt(now)
@@ -283,14 +284,14 @@ public class CaptureEnrichmentService implements CaptureEnrichmentWorkerPort {
     outcomeRecorder.recordReady(job, ready, normalizedAiTags, now);
   }
 
-  private void markSkipped(EnrichmentJob job) {
+  private void markSkipped(EnrichmentJob job, String reason) {
     Instant now = clock.instant().truncatedTo(ChronoUnit.MICROS);
     CaptureEnrichment skipped =
         CaptureEnrichment.builder()
             .captureId(job.captureId())
             .ownerId(job.ownerId())
             .status(EnrichmentStatus.SKIPPED)
-            .errorCode(null)
+            .errorCode(reason)
             .attempts(job.attempts())
             .enrichedAt(now)
             .updatedAt(now)
@@ -324,7 +325,7 @@ public class CaptureEnrichmentService implements CaptureEnrichmentWorkerPort {
       List<String> existingTagNames,
       List<ImageSample> imageSamples) {
     String boundedMarkdown = null;
-    if (snapshot != null && snapshot.readableMarkdown() != null) {
+    if (snapshot != null && snapshot.hasReadableContent()) {
       boundedMarkdown =
           snapshot.readableMarkdown().length() > MAX_ENRICHMENT_MARKDOWN_CHARS
               ? snapshot.readableMarkdown().substring(0, MAX_ENRICHMENT_MARKDOWN_CHARS)
@@ -340,6 +341,7 @@ public class CaptureEnrichmentService implements CaptureEnrichmentWorkerPort {
         .title(capture.title())
         .snapshotTitle(snapshot == null ? null : snapshot.title())
         .snapshotSiteName(snapshot == null ? null : snapshot.siteName())
+        .snapshotDescription(snapshot == null ? null : snapshot.description())
         .snapshotMarkdown(boundedMarkdown)
         .entries(entryTexts)
         .existingTagNames(existingTagNames)

@@ -1,19 +1,39 @@
 package com.donts.backend.agent.infrastructure.engine;
 
 import static org.assertj.core.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.*;
 
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
+import com.donts.backend.agent.application.execution.dto.IncompleteModelOutputException;
+import com.donts.backend.agent.application.model.TaskModelSelections;
 import com.donts.backend.agent.application.model.dto.ModelConfiguration;
+import com.donts.backend.agent.application.model.dto.ModelExecutionOptions;
+import com.donts.backend.agent.application.model.dto.ModelRequestBinding;
+import com.donts.backend.agent.application.model.dto.ModelView;
+import com.donts.backend.agent.application.task.dto.ExecutionBudgetRemaining;
+import com.donts.backend.agent.application.task.dto.RunLease;
 import com.donts.backend.agent.infrastructure.engine.model.AgentModelFactory;
+import com.donts.backend.agent.infrastructure.engine.model.SelectedTaskModel;
+import com.donts.backend.agent.infrastructure.execution.task.AgentModelGate;
+import com.donts.backend.common.json.JsonUtils;
 import com.donts.backend.common.net.OutboundProxyConfig;
 import com.sun.net.httpserver.HttpServer;
 import io.agentscope.core.message.*;
 import io.agentscope.core.model.*;
 import java.net.InetSocketAddress;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.*;
 import java.util.concurrent.atomic.*;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.slf4j.LoggerFactory;
 
 class GeminiModelTransportTest {
   @Test
@@ -192,6 +212,155 @@ class GeminiModelTransportTest {
     } finally {
       server.stop(0);
     }
+  }
+
+  @ParameterizedTest
+  @EnumSource(IncompleteModelOutputException.Reason.class)
+  void reportsKnownIncompleteToolStreamWithoutLeakingContent(
+      IncompleteModelOutputException.Reason reason) throws Exception {
+    String content = "private-argument\n" + "合成正文，用于验证大参数。\n".repeat(2_100);
+    var call =
+        Map.of("name", "write_file", "args", Map.of("path", "probe.txt", "content", content));
+    var candidate =
+        Map.of("content", Map.of("role", "model", "parts", List.of(Map.of("functionCall", call))));
+    String chunk = JsonUtils.toJson(Map.of("candidates", List.of(candidate)));
+    assertThat(chunk.getBytes(StandardCharsets.UTF_8).length).isGreaterThan(65_536);
+    var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+    server.createContext(
+        "/proxy",
+        exchange -> {
+          exchange.getRequestBody().readAllBytes();
+          exchange.getResponseHeaders().add("Content-Type", "text/event-stream");
+          exchange.sendResponseHeaders(200, 0);
+          try (var output = exchange.getResponseBody()) {
+            output.write(("data: " + chunk + "\n\n").getBytes(StandardCharsets.UTF_8));
+            output.flush();
+            output.write(
+                ("data: {\"candidates\":[{\"finishReason\":\"" + reason.name() + "\"}]}\n\n")
+                    .getBytes(StandardCharsets.UTF_8));
+          }
+        });
+    var logger = (Logger) LoggerFactory.getLogger(SelectedTaskModel.class);
+    var logs = new ListAppender<ILoggingEvent>();
+    logs.start();
+    logger.addAppender(logs);
+    server.start();
+    try {
+      var model = selectedGeminiModel(server);
+      var streamed = new ArrayList<ChatResponse>();
+      assertThatThrownBy(
+              () ->
+                  model.stream(List.of(user()), List.of(), null)
+                      .doOnNext(streamed::add)
+                      .blockLast(Duration.ofSeconds(10)))
+          .isInstanceOfSatisfying(
+              IncompleteModelOutputException.class,
+              failure -> assertThat(failure.getReason()).isEqualTo(reason));
+      assertThat(
+              streamed.stream()
+                  .flatMap(response -> response.getContent().stream())
+                  .filter(ToolUseBlock.class::isInstance)
+                  .map(ToolUseBlock.class::cast))
+          .singleElement()
+          .satisfies(tool -> assertThat(tool.getInput()).containsEntry("content", content));
+      assertThat(logs.list)
+          .singleElement()
+          .satisfies(
+              event -> {
+                assertThat(event.getFormattedMessage())
+                    .contains("task-id", "run-id", "request-id", "gemini", reason.name())
+                    .doesNotContain(
+                        "private-argument", "private-proxy-token", "private-provider-token");
+                assertThat(event.getThrowableProxy()).isNull();
+              });
+    } finally {
+      logger.detachAppender(logs);
+      logs.stop();
+      server.stop(0);
+    }
+  }
+
+  @Test
+  void logsNumericProviderFailureWithoutResponseBody() throws Exception {
+    var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+    server.createContext(
+        "/proxy",
+        exchange -> {
+          exchange.getRequestBody().readAllBytes();
+          exchange.getResponseHeaders().add("Content-Type", "application/json");
+          var response =
+              "{\"error\":{\"code\":429,\"message\":\"private-provider-response\"}}"
+                  .getBytes(StandardCharsets.UTF_8);
+          exchange.sendResponseHeaders(429, response.length);
+          try (var output = exchange.getResponseBody()) {
+            output.write(response);
+          }
+        });
+    var logger = (Logger) LoggerFactory.getLogger(SelectedTaskModel.class);
+    var sdkLogger = (Logger) LoggerFactory.getLogger("io.agentscope");
+    Level previousSdkLevel = sdkLogger.getLevel();
+    // 纯 agent 测试没有加载产品 application.yaml 中相同的 SDK 日志隔离。
+    sdkLogger.setLevel(Level.OFF);
+    var logs = new ListAppender<ILoggingEvent>();
+    logs.start();
+    logger.addAppender(logs);
+    server.start();
+    try {
+      var model = selectedGeminiModel(server);
+      assertThatThrownBy(
+              () ->
+                  model.stream(List.of(user()), List.of(), null).blockLast(Duration.ofSeconds(10)))
+          .isInstanceOf(RuntimeException.class);
+      assertThat(logs.list)
+          .singleElement()
+          .satisfies(
+              event -> {
+                assertThat(event.getFormattedMessage())
+                    .contains(
+                        "task-id", "run-id", "request-id", "transport=gemini", "httpStatus=429")
+                    .doesNotContain(
+                        "private-provider-response",
+                        "private-proxy-token",
+                        "private-provider-token");
+                assertThat(event.getThrowableProxy()).isNull();
+              });
+    } finally {
+      logger.detachAppender(logs);
+      logs.stop();
+      sdkLogger.setLevel(previousSdkLevel);
+      server.stop(0);
+    }
+  }
+
+  private static SelectedTaskModel selectedGeminiModel(HttpServer server) {
+    var proxy =
+        new OutboundProxyConfig(
+            "http://127.0.0.1:" + server.getAddress().getPort(), "private-proxy-token");
+    var raw =
+        AgentModelFactory.buildModel(
+            config(),
+            "private-provider-token",
+            512,
+            null,
+            null,
+            Duration.ofSeconds(8),
+            owner -> Optional.of(proxy));
+    var lease = RunLease.builder().taskId("task-id").runId("run-id").build();
+    var selections = mock(TaskModelSelections.class);
+    var factory = mock(AgentModelFactory.class);
+    var binding =
+        ModelRequestBinding.builder()
+            .requestId("request-id")
+            .model(new ModelView("profile", "test", "version", true, "gemini"))
+            .dispatchAllowed(true)
+            .options(new ModelExecutionOptions(null, 512, 30))
+            .remaining(new ExecutionBudgetRemaining(60_000, 512))
+            .build();
+    when(selections.beginRequest(eq(lease), anyString(), anyBoolean())).thenReturn(binding);
+    when(factory.createBound(binding)).thenReturn(raw);
+    var model = new SelectedTaskModel(selections, factory, lease);
+    model.setModelGate(new AgentModelGate());
+    return model;
   }
 
   @Test

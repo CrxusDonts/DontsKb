@@ -98,7 +98,6 @@ public record OutputRequirement(
           .required(required)
           .status(DeliveryStatus.DRAFT.getCode())
           .ref(draft.ref())
-          .reason(draft.reason())
           .nextAction(AgentToolNames.PUBLISH_WORKSPACE_OUTPUT)
           .build();
     }

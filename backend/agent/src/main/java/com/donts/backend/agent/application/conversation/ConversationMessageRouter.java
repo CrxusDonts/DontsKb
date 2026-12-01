@@ -1,6 +1,5 @@
 package com.donts.backend.agent.application.conversation;
 
-import com.donts.backend.agent.application.approval.dto.ProposalStatus;
 import com.donts.backend.agent.application.conversation.ConversationMessageRoute.Plan;
 import com.donts.backend.agent.application.conversation.dto.ConversationSnapshot;
 import com.donts.backend.agent.application.conversation.dto.WorkRefSummary;
@@ -47,7 +46,7 @@ public class ConversationMessageRouter {
   }
 
   private Plan resumePlan(TaskView target, long revision) {
-    if (hasInFlightExternalAction(target)) {
+    if (target.hasInFlightExternalAction()) {
       return new Plan.UnresolvedExternal(target);
     }
     if (TaskStatus.RUNNING.getCode().equals(target.status())
@@ -66,13 +65,5 @@ public class ConversationMessageRouter {
     String parentTaskId = verified.sourceTaskId();
     String reworkOfTaskId = req.rework() ? parentTaskId : null;
     return new Plan.NewTask(parentTaskId, verified, reworkOfTaskId);
-  }
-
-  private static boolean hasInFlightExternalAction(TaskView task) {
-    return task.proposals().stream()
-        .anyMatch(
-            p ->
-                ProposalStatus.EXECUTING.getCode().equals(p.status())
-                    || ProposalStatus.UNKNOWN.getCode().equals(p.status()));
   }
 }

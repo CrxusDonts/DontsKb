@@ -2102,6 +2102,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/agent/tasks/{id}/queue-action": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 移除等待项，或将其文字补充到指定的当前任务
+         * @description 仅对同一会话尚未开始的等待项生效。按 operationId 幂等核对。状态或版本冲突时保留原任务。
+         */
+        post: operations["actOnQueuedAgentTask"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/agent/tasks/{id}/cancel": {
         parameters: {
             query?: never;
@@ -3581,6 +3601,7 @@ export interface components {
             coverAssetId: string | null;
             coverWidth: number | null;
             coverHeight: number | null;
+            /** @description 快照包含适合站内阅读的连续正文或技术内容 */
             hasReadableContent: boolean;
             /** @enum {string|null} */
             errorCode: "blocked_target" | "network_error" | "too_large" | "non_html" | "http_4xx" | "http_5xx" | "parse_error" | "too_many_redirects" | "invalid_image" | null;
@@ -3601,6 +3622,7 @@ export interface components {
             coverWidth: number | null;
             coverHeight: number | null;
             readableMarkdown: string | null;
+            /** @description 快照包含适合站内阅读的连续正文或技术内容 */
             hasReadableContent: boolean;
             /** @enum {string|null} */
             errorCode: "blocked_target" | "network_error" | "too_large" | "non_html" | "http_4xx" | "http_5xx" | "parse_error" | "too_many_redirects" | "invalid_image" | null;
@@ -3612,6 +3634,11 @@ export interface components {
             status: "pending" | "ready" | "skipped" | "failed";
             summary: string | null;
             imageCaption: string | null;
+            /**
+             * @description 成功生成本次摘要时可核实的材料来源
+             * @enum {string|null}
+             */
+            basis?: "page_text" | "page_description" | "user_content" | "image" | "web_lookup" | null;
             modelName: string | null;
             errorCode: string | null;
             /** Format: date-time */
@@ -4878,7 +4905,9 @@ export interface components {
             /** @enum {string} */
             status: "pending" | "delivered" | "pending_approval" | "draft" | "incomplete" | "failed" | "unknown";
             ref?: components["schemas"]["AgentWorkRef"] | null;
+            /** @description 未交付的稳定原因编码，例如 output_unpublished、output_missing */
             reason?: string | null;
+            /** @description 建议处理交付项的内部动作标识，不代表允许继续原任务 */
             nextAction?: string | null;
             receiptOperationId?: string | null;
         };
@@ -4960,6 +4989,17 @@ export interface components {
             proposals: components["schemas"]["AgentProposal"][];
             /** @description 本轮目标修订的逐项交付核验清单，独立说明已交付项与仍待完成项 */
             deliveries: components["schemas"]["AgentDeliveryItem"][];
+            /** @description 当前快照允许原地继续任务，提交时仍会重新核验 */
+            canResume?: boolean;
+            /** @description 首次执行前可以编辑或移除的普通等待项 */
+            canManageQueuedTask?: boolean;
+            /** @description 可以将本等待项作为纯文字补充到同会话正在运行的普通任务 */
+            canApplyQueuedText?: boolean;
+            /**
+             * @description 等待项已经移除或合并入当前任务
+             * @enum {string|null}
+             */
+            queueDisposition?: "removed" | "applied" | null;
             /** @description 当前目标修订的子任务，按分派顺序列出；空数组表示尚无子任务 */
             delegatedTasks?: components["schemas"]["AgentDelegatedTask"][];
             sandbox?: components["schemas"]["AgentSandboxTask"];
@@ -5267,6 +5307,25 @@ export interface components {
             id: string;
             title: string;
             snippet: string;
+        };
+        AgentQueueAction: {
+            /** Format: uuid */
+            operationId: string;
+            /** Format: int64 */
+            goalRevision: number;
+            /** @constant */
+            action: "withdraw";
+        } | {
+            /** Format: uuid */
+            operationId: string;
+            /** Format: int64 */
+            goalRevision: number;
+            /** @constant */
+            action: "apply";
+            /** Format: uuid */
+            targetTaskId: string;
+            /** Format: int64 */
+            targetGoalRevision: number;
         };
         AgentEditQueuedTask: {
             /** Format: uuid */
@@ -10921,6 +10980,34 @@ export interface operations {
                         desc: string;
                         data: components["schemas"]["AgentExecutionItemDetail"];
                     };
+                };
+            };
+            default: components["responses"]["Failure"];
+        };
+    };
+    actOnQueuedAgentTask: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgentQueueAction"];
+            };
+        };
+        responses: {
+            /** @description 已处理的源任务 */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentTaskResponse"];
                 };
             };
             default: components["responses"]["Failure"];

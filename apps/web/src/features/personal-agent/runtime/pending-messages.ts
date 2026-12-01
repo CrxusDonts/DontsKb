@@ -53,6 +53,29 @@ export function writePendingMessage(scope: string, entry: PendingMessage): void 
 export function removePendingMessage(scope: string, operationId: string): void {
   localStorage.removeItem(key(scope, operationId));
 }
+export function replacePendingMessage(scope: string, before: PendingMessage, after: PendingMessage): boolean {
+  const storageKey = key(scope, before.operationId);
+  const current = localStorage.getItem(storageKey);
+  if (
+    current !== JSON.stringify(before) &&
+    !(before.status === 'unconfirmed' && current === JSON.stringify({ ...before, status: 'sending' }))
+  ) {
+    return false;
+  }
+  localStorage.setItem(storageKey, JSON.stringify(after));
+  return true;
+}
+export function movePendingMessage(fromScope: string, toScope: string, entry: PendingMessage): boolean {
+  const sourceKey = key(fromScope, entry.operationId);
+  const targetKey = key(toScope, entry.operationId);
+  const expected = JSON.stringify(entry);
+  const target = localStorage.getItem(targetKey);
+  if (localStorage.getItem(sourceKey) !== expected || (target !== null && target !== expected)) return false;
+  if (target === null) localStorage.setItem(targetKey, expected);
+  if (localStorage.getItem(targetKey) !== expected || localStorage.getItem(sourceKey) !== expected) return false;
+  localStorage.removeItem(sourceKey);
+  return true;
+}
 export function pendingStorageScope(name: string): string | null {
   if (!name.startsWith(prefix)) return null;
   try {

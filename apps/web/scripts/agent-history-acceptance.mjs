@@ -194,9 +194,12 @@ try {
   ).task;
   await page.goto(origin + '/agent?c=' + fixture.conversation);
   const history = await openHistory();
-  await history.getByRole('button', { name: '2 项处理中', exact: true }).click();
+  await history.getByRole('button', { name: '1 项处理中，1 项排队中', exact: true }).click();
   await page.getByRole('menuitem').filter({ hasText: '排队中的历史定位任务' }).click();
-  await expect(task(queued.id)).toBeFocused();
+  const queue = page.getByRole('region', { name: '待处理任务' });
+  const queuedRow = queue.getByRole('listitem', { name: '排队中的历史定位任务' });
+  await expect(queuedRow).toHaveAttribute('data-row-key', queued.id);
+  await expect(queuedRow).toBeFocused();
   const active = page.getByRole('textbox', { name: '给 Agent 发送消息' });
   await active.focus();
   await expect

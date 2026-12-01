@@ -27,7 +27,7 @@ export function InterimMarkdown({ text }: { text: string }) {
       Markdown({
         children: text,
         skipHtml: true,
-        remarkPlugins: [remarkGfm, readableParagraphs],
+        remarkPlugins: [remarkGfm, [readableParagraphs, { incremental: true }]],
         components: interimMarkdownComponents,
       }),
     [text],
@@ -105,6 +105,7 @@ export function MessageHistory({ task, api }: { task: PersonalTask; api?: Execut
           variant="ghost"
           className="h-6 px-2 text-xs text-kb-fg-muted hover:text-kb-fg"
           disabled={loading || page.snapshotSequence !== anchor.current}
+          data-timeline-read=""
           onClick={() => void more()}
         >
           {loading ? '正在加载消息…' : '加载更多消息'}

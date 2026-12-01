@@ -57,6 +57,8 @@ public interface CaptureSearchMapper {
           ON cs.capture_id = c.id AND cs.owner_id = c.owner_id
         LEFT JOIN public.capture_enrichments ce
           ON ce.capture_id = c.id AND ce.owner_id = c.owner_id
+          AND ce.status = 'ready'
+          AND (c.kind != 'link' OR ce.basis IS NOT NULL)
         WHERE c.owner_id = #{ownerId}
           AND c.trashed_at IS NULL
           <if test="updatedAfter != null">

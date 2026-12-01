@@ -83,6 +83,7 @@ public class MybatisCaptureEnrichments implements CaptureEnrichmentRepository {
     row.setSummary(enrichment.summary());
     row.setImageCaption(enrichment.imageCaption());
     row.setModelName(enrichment.modelName());
+    row.setBasis(enrichment.basis());
     row.setErrorCode(enrichment.errorCode());
     row.setAttempts(enrichment.attempts());
     row.setEnrichedAt(enrichment.enrichedAt());
@@ -98,6 +99,7 @@ public class MybatisCaptureEnrichments implements CaptureEnrichmentRepository {
     builder.summary(row.getSummary());
     builder.imageCaption(row.getImageCaption());
     builder.modelName(row.getModelName());
+    builder.basis(row.getBasis());
     builder.errorCode(row.getErrorCode());
     builder.attempts(row.getAttempts());
     builder.enrichedAt(row.getEnrichedAt());

@@ -72,14 +72,18 @@ public class AgentCaptureAiEnricher implements CaptureAiEnricher {
       return EnrichmentResult.skipped();
     }
     boolean hasImages = !request.images().isEmpty();
-    boolean hasText = parser.hasTextContext(request);
-    if (!hasImages && !hasText) {
-      return EnrichmentResult.skipped();
+    SummaryBasis textBasis = request.textBasis();
+    boolean hasText = textBasis != null;
+    ActiveLookup activeLookup = webLookup.resolve(request.ownerId()).orElse(null);
+    boolean canLookupSource = activeLookup != null && !isBlank(request.sourceUrl());
+    if (!hasImages && !hasText && !canLookupSource) {
+      return EnrichmentResult.insufficientMaterial();
     }
 
     // 2. 解析账号当前默认启用模型与凭据；未配置/停用/纯图禁用视觉时跳过，凭据异常返回受控错误码。
     ModelResolution resolution =
-        modelRunner.resolveModel(request.ownerId(), request.captureId(), hasImages, hasText);
+        modelRunner.resolveModel(
+            request.ownerId(), request.captureId(), hasImages, hasText || canLookupSource);
     ModelResolution.Ready readyModel;
     switch (resolution) {
       case ModelResolution.Skipped ignored -> {
@@ -91,18 +95,27 @@ public class AgentCaptureAiEnricher implements CaptureAiEnricher {
       case ModelResolution.Ready ready -> readyModel = ready;
     }
 
-    // 3. 按账号设置解析可选 Tavily 连接，仅在已启用时为本轮后台理解挂载只读联网检索能力。
-    ActiveLookup activeLookup = webLookup.resolve(request.ownerId()).orElse(null);
-
-    // 4. 在共享总截止时间内执行模型调用（含温度、工具与视觉回退），并对返回文本做结构化解析与校验。
+    // 在共享总截止时间内执行模型调用，最终结果只归因于成功尝试实际收到的材料。
     RunOutcome outcome =
         modelRunner.execute(request, readyModel, hasText, activeLookup, totalDeadline());
     return switch (outcome) {
-      case RunOutcome.Completed completed ->
-          parser.parseAndValidate(
-              completed.rawOutput(), completed.usedImages(), completed.modelName());
+      case RunOutcome.Completed completed -> parseGroundedOutput(completed, textBasis);
+      case RunOutcome.InsufficientMaterial ignored -> EnrichmentResult.insufficientMaterial();
       case RunOutcome.Failed failed -> EnrichmentResult.failed(failed.errorCode());
     };
+  }
+
+  private EnrichmentResult parseGroundedOutput(RunOutcome.Completed completed, SummaryBasis basis) {
+    if (completed.receivedWebContent()) {
+      basis = SummaryBasis.WEB_LOOKUP;
+    } else if (basis == null && completed.usedImages()) {
+      basis = SummaryBasis.IMAGE;
+    }
+    if (basis == null) {
+      return EnrichmentResult.insufficientMaterial();
+    }
+    return parser.parseAndValidate(
+        completed.rawOutput(), completed.usedImages(), completed.modelName(), basis);
   }
 
   Duration totalDeadline() {

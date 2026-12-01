@@ -51,7 +51,7 @@ class CaptureHttpTest {
           "clientSnapshot": {
             "siteName": "ExampleBlog",
             "author": "Bob",
-            "readableMarkdown": "# 正文\\n\\n内容段落。"
+            "readableMarkdown": "# 正文\\n\\n这是快照中的完整正文段落。"
           }
         }
         """

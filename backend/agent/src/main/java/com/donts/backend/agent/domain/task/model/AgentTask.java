@@ -96,6 +96,9 @@ public final class AgentTask {
    */
   private final boolean hasInFlightExternalAction;
 
+  /** 当前目标修订是否存在结果待核实的交付项。 */
+  private final boolean hasUnknownDelivery;
+
   /**
    * 当前目标修订是否存在尚未决断的待确认提案。
    */
@@ -243,7 +246,8 @@ public final class AgentTask {
   public TaskTransition resume(long expectedRevision, String newSessionDigest) {
     // 1. 仅 BLOCKED 且无在途/未知外部操作时允许恢复，防止误重放外部写入。
     requireExpectedRevision(expectedRevision);
-    if (hasInFlightExternalAction || status != TaskStatus.BLOCKED) {
+    if (!TaskPolicy.canResume(
+        status.getCode(), blocker, workflowBacked, hasInFlightExternalAction, hasUnknownDelivery)) {
       throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
     }
     // 2. 递增预算周期并切换回 QUEUED，清空旧回答和阻塞原因。

@@ -87,6 +87,28 @@ class JsoupReadableExtractorTest {
   }
 
   @Test
+  void preservesImageSyntaxAndEscapesLiteralBracketsInsideMixedLinkLabels() {
+    String html =
+        """
+        <article><p>Screenshot:
+        <a href="https://example.com/project">Open [project]
+        <strong><img src="https://example.com/shot.png" alt="view [dark]"></strong></a>
+        </p></article>
+        """;
+
+    ExtractedWebPage page =
+        extractor.extract(
+            html.getBytes(StandardCharsets.UTF_8),
+            "text/html; charset=utf-8",
+            URI.create("https://example.com/page"));
+
+    assertThat(page.readableMarkdown())
+        .contains(
+            "[Open \\[project\\] **![view \\[dark\\]](https://example.com/shot.png)**]"
+                + "(https://example.com/project)");
+  }
+
+  @Test
   void dropsPrivateCoverUrlAndBoundsMarkdownLength() {
     String largeParagraph = "这是一段很长的中文技术文章正文，用于测试网页主文裁剪上限。".repeat(3000);
     String html =

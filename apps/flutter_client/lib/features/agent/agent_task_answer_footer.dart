@@ -4,6 +4,7 @@ import 'package:shadcn_ui/shadcn_ui.dart';
 
 import '../../ui/core/ui_core.dart';
 import 'agent_protocol.dart';
+import 'agent_timeline_read.dart';
 
 /// Quiet answer footer with copy/action pills and collapsible `N 份参考来源`.
 class AgentTaskAnswerFooter extends StatefulWidget {
@@ -60,8 +61,12 @@ class _AgentTaskAnswerFooterState extends State<AgentTaskAnswerFooter> {
                     child: InkWell(
                       key: const ValueKey('agent-sources-toggle'),
                       borderRadius: kb.borderRadiusControl,
-                      onTap: () =>
-                          setState(() => _sourcesExpanded = !_sourcesExpanded),
+                      onTap: () {
+                        if (!_sourcesExpanded) {
+                          const AgentTimelineRead().dispatch(context);
+                        }
+                        setState(() => _sourcesExpanded = !_sourcesExpanded);
+                      },
                       child: AnimatedContainer(
                         duration: KbMotion.fastOf(context),
                         padding: const EdgeInsets.symmetric(

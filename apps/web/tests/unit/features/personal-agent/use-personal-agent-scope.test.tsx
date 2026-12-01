@@ -1,3 +1,4 @@
+import { BackendApiError } from '@dontskb/api-client';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 
@@ -6,6 +7,8 @@ const state = vi.hoisted(() => ({
   snapshot: vi.fn(),
   backend: {},
   postMessage: vi.fn(),
+  queueAction: vi.fn(),
+  create: vi.fn(),
   observe: vi.fn<(_id: string, _after: number) => AsyncGenerator<any, void, unknown>>(async function* () {
     await new Promise(() => {});
   }),
@@ -25,7 +28,9 @@ vi.mock('../../../../src/platform/runtime', () => ({ getPlatform: () => ({ apiOr
 vi.mock('../../../../src/features/personal-agent/personal-agent-api', () => ({
   createPersonalAgentApi: () => ({
     snapshot: state.snapshot,
+    create: state.create,
     postMessage: (...args: unknown[]) => state.postMessage(...args),
+    queueAction: state.queueAction,
     listReferences: vi.fn(),
     observe: (id: string, after: number) => state.observe(id, after),
   }),
@@ -47,12 +52,70 @@ import { TaskResyncRequired } from '../../../../src/features/personal-agent/runt
 beforeEach(() => {
   state.owner = 'first';
   state.snapshot.mockReset();
+  state.create.mockReset();
+  state.queueAction.mockReset();
   state.observe.mockReset();
   state.observe.mockImplementation(async function* () {
     await new Promise(() => {});
   });
   state.queryOptions.length = 0;
   localStorage.clear();
+});
+
+it('replays the original create after a late receipt arrives in a different conversation', async () => {
+  state.snapshot.mockImplementation(async id => ({ conversation: { id }, sequence: 1, tasks: [] }));
+  let resolveCreate!: (conversation: { id: string }) => void;
+  state.create
+    .mockImplementationOnce(
+      () =>
+        new Promise(resolve => {
+          resolveCreate = resolve;
+        }),
+    )
+    .mockResolvedValueOnce({ id: 'created' });
+  const select = vi.fn();
+  const handoff = vi.fn().mockReturnValue(true);
+  const view = renderHook(({ id }: { id: string | undefined }) => usePersonalAgent(id, select), {
+    initialProps: { id: undefined } as { id: string | undefined },
+  });
+  let pending!: Promise<unknown>;
+  act(() => {
+    pending = view.result.current.create(undefined, handoff);
+  });
+  view.rerender({ id: 'unrelated' });
+  await act(async () => {
+    resolveCreate({ id: 'created' });
+    await pending;
+  });
+  expect(handoff).not.toHaveBeenCalled();
+  expect(select).not.toHaveBeenCalled();
+  expect(view.result.current.hasPendingCreate()).toBe(true);
+
+  view.rerender({ id: undefined });
+  await act(async () => {
+    await view.result.current.create(undefined, handoff);
+  });
+  expect(state.create.mock.calls[1]).toEqual(state.create.mock.calls[0]);
+  expect(handoff).toHaveBeenCalledWith('created');
+  expect(select).toHaveBeenCalledWith('created');
+});
+
+it('keeps the create intent when the local handoff cannot be saved', async () => {
+  state.snapshot.mockImplementation(async id => ({ conversation: { id }, sequence: 1, tasks: [] }));
+  state.create.mockResolvedValue({ id: 'created' });
+  const select = vi.fn();
+  const handoff = vi.fn().mockReturnValueOnce(false).mockReturnValueOnce(true);
+  const view = renderHook(() => usePersonalAgent(undefined, select));
+  await act(async () => {
+    await view.result.current.create(undefined, handoff);
+  });
+  expect(select).not.toHaveBeenCalled();
+  expect(view.result.current.hasPendingCreate()).toBe(true);
+  await act(async () => {
+    await view.result.current.create(undefined, handoff);
+  });
+  expect(state.create.mock.calls[1]).toEqual(state.create.mock.calls[0]);
+  expect(select).toHaveBeenCalledWith('created');
 });
 
 it('omits the duplicate attached page when the selected target names an older revision', async () => {
@@ -477,7 +540,13 @@ it('merges an acknowledged user message without reconnecting or advancing the st
 it('rotates clean SSE streams from the updated sequence without refetching full snapshot', async () => {
   vi.useFakeTimers();
   try {
-    state.snapshot.mockResolvedValue({ conversation: { id: 'c' }, sequence: 1, messages: [], tasks: [], references: [] });
+    state.snapshot.mockResolvedValue({
+      conversation: { id: 'c' },
+      sequence: 1,
+      messages: [],
+      tasks: [],
+      references: [],
+    });
     const cursors: number[] = [];
     state.observe
       .mockImplementationOnce(async function* (_id: string, after: number) {
@@ -538,4 +607,43 @@ it('rotates clean SSE streams from the updated sequence without refetching full 
   } finally {
     vi.useRealTimers();
   }
+});
+
+it('replays the same queued action after a transport failure even if both observed revisions changed', async () => {
+  state.snapshot.mockResolvedValue({ conversation: { id: 'c' }, sequence: 1, messages: [], tasks: [], references: [] });
+  state.queueAction
+    .mockRejectedValueOnce(new Error('offline'))
+    .mockRejectedValueOnce(new BackendApiError(409, 'operation_conflict', '冲突'));
+  const source = { id: 'queued', goalRevision: 2 };
+  const target = { id: 'active', goalRevision: 3 };
+  const first = renderHook(() => usePersonalAgent('c'));
+  await waitFor(() => expect(first.result.current.snapshot).not.toBeNull());
+  await act(async () => {
+    expect(await first.result.current.taskQueueAction(source, 'apply', target)).toBe('unknown');
+  });
+  const intent = first.result.current.pendingQueueAction(source.id);
+  expect(intent).toEqual({
+    action: 'apply',
+    operationId: expect.any(String),
+    goalRevision: 2,
+    targetTaskId: 'active',
+    targetGoalRevision: 3,
+  });
+  first.unmount();
+  const second = renderHook(() => usePersonalAgent('c'));
+  await waitFor(() => expect(second.result.current.snapshot).not.toBeNull());
+  await act(async () => {
+    expect(await second.result.current.taskQueueAction({ ...source, goalRevision: 4 }, 'withdraw')).toBe('unknown');
+    expect(
+      await second.result.current.taskQueueAction({ ...source, goalRevision: 4 }, 'apply', {
+        ...target,
+        goalRevision: 5,
+      }),
+    ).toBe('rejected');
+  });
+  expect(state.queueAction.mock.calls).toEqual([
+    [source.id, intent],
+    [source.id, intent],
+  ]);
+  expect(second.result.current.pendingQueueAction(source.id)).toBeNull();
 });

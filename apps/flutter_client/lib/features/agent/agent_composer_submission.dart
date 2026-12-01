@@ -1,12 +1,10 @@
 import 'package:flutter/foundation.dart';
-import 'package:uuid/uuid.dart';
 
 import 'agent_controller.dart';
 import 'agent_conversation_draft.dart';
 import 'agent_excerpt.dart';
 import 'agent_goal_operation.dart';
 import 'agent_input_uploads.dart';
-import 'agent_protocol.dart';
 
 typedef _MessageScope = ({String conversation, Object? owner, String id});
 
@@ -31,9 +29,6 @@ class AgentComposerSubmission extends ChangeNotifier {
   bool get preparing => _preparing;
   Object? get _owner => controller.goalOwner?.call();
 
-  ({Object? owner, Map<String, dynamic> message})? _optimistic;
-  bool get hasOptimisticMessage =>
-      _optimistic != null && _optimistic!.owner == _owner;
   final _operationExcerpts = <_MessageScope, AgentExcerpt>{};
   final _taskExcerpts = <_MessageScope, AgentExcerpt>{};
 
@@ -55,8 +50,6 @@ class AgentComposerSubmission extends ChangeNotifier {
     }
   }
 
-  void clearOptimisticMessage() => _optimistic = null;
-
   // AgentController already notifies the screen when the snapshot changes.
   void observeSnapshot() {
     final current = controller.snapshot;
@@ -66,8 +59,8 @@ class AgentComposerSubmission extends ChangeNotifier {
         !controller.hasCurrentConversation) {
       return;
     }
-    if (current.messages.isNotEmpty || current.tasks.isNotEmpty) {
-      clearOptimisticMessage();
+    if (controller.uncreatedMessage != null && draft.matches(null, _owner)) {
+      draft.adopt(conversation, _owner);
     }
     if (_operationExcerpts.isEmpty) return;
     for (final task in current.tasks) {
@@ -94,25 +87,6 @@ class AgentComposerSubmission extends ChangeNotifier {
     }
   }
 
-  AgentSnapshot? get streamSnapshot {
-    final snapshot = controller.hasCurrentConversation
-        ? controller.snapshot
-        : null;
-    final optimistic = hasOptimisticMessage ? _optimistic?.message : null;
-    if (optimistic == null) return snapshot;
-    if (snapshot == null) {
-      return AgentSnapshot(
-        {'id': controller.id ?? '__pending__', 'title': '新会话'},
-        const [],
-        0,
-        messages: [optimistic],
-      );
-    }
-    return snapshot.tasks.isEmpty && snapshot.messages.isEmpty
-        ? snapshot.withPendingMessage(optimistic)
-        : snapshot;
-  }
-
   bool _isCurrent(String? conversation, Object? owner) =>
       !_disposed &&
       controller.id == conversation &&
@@ -128,7 +102,7 @@ class AgentComposerSubmission extends ChangeNotifier {
 
   Future<void> send({
     required bool blocked,
-    required bool canSendSteer,
+    AgentGoalTarget? supplementTarget,
     String? documentId,
     String? captureId,
     Future<bool> Function()? beforeSend,
@@ -150,12 +124,18 @@ class AgentComposerSubmission extends ChangeNotifier {
         (composing.isValid && !composing.isCollapsed)) {
       return;
     }
+    if (supplementTarget != null) {
+      if (!controller.hasUnresolvedSubmission) {
+        await _steer(originalConversation, owner, supplementTarget);
+      }
+      return;
+    }
     if (controller.hasPendingTaskSubmission && !controller.canQueueSubmission) {
       await controller.retryPendingSubmission();
       return;
     }
-    if (draft.steerMode || controller.pendingSteer != null) {
-      if (canSendSteer) await _steer(originalConversation, owner);
+    if (controller.pendingSteer case final pending?) {
+      await _steer(originalConversation, owner, pending.target);
       return;
     }
 
@@ -171,9 +151,12 @@ class AgentComposerSubmission extends ChangeNotifier {
 
     final excerpt = sent.excerpt;
     final workflow = sent.workflow;
-    final optimisticText = excerpt?.quoteWith(text) ?? text;
+    final messageText = excerpt?.quoteWith(text) ?? text;
+    final creating = originalConversation == null;
+    String? submittedConversation = originalConversation;
     var queued = false;
     _setPreparing(true);
+    if (creating) onReadyForInput();
     try {
       if (beforeSend != null && !await beforeSend()) return;
       if (!_isCurrent(originalConversation, owner)) return;
@@ -184,43 +167,28 @@ class AgentComposerSubmission extends ChangeNotifier {
         return;
       }
 
-      final snapshot = controller.snapshot;
-      if (snapshot == null ||
-          (snapshot.tasks.isEmpty && snapshot.messages.isEmpty)) {
-        _optimistic = (
-          owner: owner,
-          message: {
-            'id': 'optimistic:${const Uuid().v4()}',
-            'conversationId': originalConversation ?? '__pending__',
-            'role': 'user',
-            'kind': 'user_input',
-            'content': optimisticText,
-            'createdAt': DateTime.now().toUtc().toIso8601String(),
-            '_localPending': true,
-            '_localQueued': false,
-          },
-        );
-        notifyListeners();
-      }
-
-      if (originalConversation == null) {
-        final model = initialModelSelection?.call();
-        if (initialModelSelection != null && model == null) return;
-        await controller.create(initialModelSelection: model);
-      }
-      final conversation = controller.id;
-      if (conversation == null ||
-          (originalConversation != null &&
-              conversation != originalConversation) ||
-          !_isCurrent(conversation, owner)) {
-        return;
-      }
-      if (originalConversation == null) draft.adopt(conversation, owner);
+      final model = creating ? initialModelSelection?.call() : null;
+      if (creating && initialModelSelection != null && model == null) return;
 
       final source = article?.source;
       _MessageScope? operationScope;
       await controller.submit(
-        optimisticText,
+        messageText,
+        createConversation: creating,
+        initialModelSelection: model,
+        onConversationCreated: (conversation, operation) {
+          if (!_isCurrent(conversation, owner)) return;
+          submittedConversation = conversation;
+          if (draft.matches(null, owner)) draft.adopt(conversation, owner);
+          if (excerpt != null) {
+            operationScope = (
+              conversation: conversation,
+              owner: owner,
+              id: operation,
+            );
+            _operationExcerpts[operationScope!] = excerpt;
+          }
+        },
         documentId: workflow == null ? documentId : null,
         captureId: workflow == null ? captureId : null,
         workflow: workflow,
@@ -242,26 +210,28 @@ class AgentComposerSubmission extends ChangeNotifier {
         skillIds: sent.skills.keys.toList(),
         inputAssetIds: assetIds,
         onQueued: (operation) {
-          if (!_isCurrent(conversation, owner)) return;
+          if (!_isCurrent(originalConversation, owner)) return;
           queued = true;
-          if (excerpt != null) {
+          if (excerpt != null && originalConversation != null) {
             operationScope = (
-              conversation: conversation,
+              conversation: originalConversation,
               owner: owner,
               id: operation,
             );
             _operationExcerpts[operationScope!] = excerpt;
           }
-          clearOptimisticMessage();
           draft.consume(sent);
-          uploads.clear();
+          uploads.consume(sentUploads);
           _setPreparing(false);
           onReadyForInput();
         },
         onAcceptedTask: excerpt?.id == null
             ? null
             : (id) {
-                if (!_isCurrent(conversation, owner)) return;
+                final conversation = submittedConversation;
+                if (conversation == null || !_isCurrent(conversation, owner)) {
+                  return;
+                }
                 _operationExcerpts.remove(operationScope);
                 _rememberTaskExcerpt((
                   conversation: conversation,
@@ -270,7 +240,7 @@ class AgentComposerSubmission extends ChangeNotifier {
                 ), excerpt!);
               },
         onRejected: () {
-          if (!_isCurrent(conversation, owner)) return;
+          if (!_isCurrent(submittedConversation, owner)) return;
           _operationExcerpts.remove(operationScope);
           draft.restoreRejected(sent);
           uploads.restoreCompleted(sentUploads);
@@ -278,18 +248,19 @@ class AgentComposerSubmission extends ChangeNotifier {
       );
     } finally {
       if (!queued) {
-        clearOptimisticMessage();
         _setPreparing(false);
       }
     }
   }
 
-  Future<void> _steer(String? conversation, Object? owner) async {
-    final target = controller.pendingSteer?.target ?? controller.steerableGoal;
-    if (target == null) return;
+  Future<void> _steer(
+    String? conversation,
+    Object? owner,
+    AgentGoalTarget target,
+  ) async {
     final text = draft.input.text.trim();
     if (text.length > agentGoalLimit) {
-      onNotice('引导内容最多 18000 个字符。');
+      onNotice('补充内容最多 18000 个字符。');
       return;
     }
     final result = await controller.changeGoal(
@@ -300,8 +271,8 @@ class AgentComposerSubmission extends ChangeNotifier {
     if (result == AgentGoalOutcome.acknowledged &&
         _isCurrent(conversation, owner) &&
         draft.input.text.trim() == text) {
+      draft.adjustmentTarget = null;
       draft.input.clear();
-      if (controller.steerableGoal == null) draft.steerMode = false;
       notifyListeners();
     }
   }

@@ -1,5 +1,6 @@
 package com.donts.backend.agent.application.task.dto;
 
+import com.donts.backend.agent.application.approval.dto.ProposalStatus;
 import com.donts.backend.agent.application.approval.dto.ProposalSummary;
 import com.donts.backend.agent.application.conversation.dto.WorkRefSummary;
 import com.donts.backend.agent.application.material.dto.MaterialView;
@@ -7,6 +8,9 @@ import com.donts.backend.agent.application.sandbox.dto.SandboxTaskView;
 import com.donts.backend.agent.application.sandbox.dto.WorkspaceInputAssetView;
 import com.donts.backend.agent.application.sandbox.dto.WorkspaceOutputView;
 import com.donts.backend.agent.domain.task.model.DeliveryItem;
+import com.donts.backend.agent.domain.task.model.DeliveryStatus;
+import com.donts.backend.agent.domain.task.service.TaskPolicy;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import java.time.Instant;
 import java.util.List;
 import lombok.Builder;
@@ -48,6 +52,9 @@ import lombok.Builder;
  * @param sourceRef 正在修改的来源产物或文档引用摘要，驱动界面来源徽章
  * @param reworkOfTaskId 用户明确要求返工的原任务标识，非返工任务为 null
  * @param delegatedTasks 当前目标修订的派生工作，按发起顺序排列
+ * @param queueDisposition 排队操作后的源任务处置状态，普通任务为 null
+ * @param canManageQueuedTask 任务处于从未运行的首次排队阶段
+ * @param canApplyQueuedText 此排队任务可作为纯文本补充
  * @param createdAt 创建时刻，对外采用 ISO 8601 UTC 字符串
  * @param updatedAt 最近更新时刻，对外采用 ISO 8601 UTC 字符串
  */
@@ -87,6 +94,9 @@ public record TaskView(
     WorkRefSummary sourceRef,
     String reworkOfTaskId,
     List<DelegatedTaskView> delegatedTasks,
+    String queueDisposition,
+    Boolean canManageQueuedTask,
+    Boolean canApplyQueuedText,
     Instant createdAt,
     Instant updatedAt) {
   public TaskView {
@@ -96,5 +106,26 @@ public record TaskView(
     inputAssets = inputAssets == null ? List.of() : List.copyOf(inputAssets);
     delegatedTasks = delegatedTasks == null ? List.of() : List.copyOf(delegatedTasks);
     workspaceOutputs = workspaceOutputs == null ? List.of() : List.copyOf(workspaceOutputs);
+  }
+
+  /** 在当前快照下是否允许原地继续任务。 */
+  @JsonProperty(access = JsonProperty.Access.READ_ONLY)
+  public boolean canResume() {
+    return TaskPolicy.canResume(
+        status,
+        blocker,
+        workflow != null,
+        hasInFlightExternalAction(),
+        deliveries.stream().anyMatch(item -> item.statusEnum() == DeliveryStatus.UNKNOWN));
+  }
+
+  /** 提案的外部写入仍在执行或结果尚未核实。 */
+  public boolean hasInFlightExternalAction() {
+    return proposals.stream()
+        .anyMatch(
+            proposal ->
+                ProposalStatus.findByCode(proposal.status())
+                    .map(ProposalStatus::isInFlightExternalAction)
+                    .orElse(false));
   }
 }

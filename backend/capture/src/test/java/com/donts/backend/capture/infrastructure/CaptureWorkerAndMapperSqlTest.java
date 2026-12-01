@@ -101,6 +101,8 @@ class CaptureWorkerAndMapperSqlTest {
           .contains("cs.title IS NOT NULL")
           .contains("cs.description IS NOT NULL")
           .contains("cs.readable_markdown IS NOT NULL")
+          .contains("ce.status = 'ready'")
+          .contains("(c.kind != 'link' OR ce.basis IS NOT NULL)")
           .contains("ce.summary IS NOT NULL")
           .contains("ce.image_caption IS NOT NULL");
       if ("trashed".equals(view)) {
@@ -217,6 +219,8 @@ class CaptureWorkerAndMapperSqlTest {
         .contains("cs.title IS NOT NULL")
         .contains("cs.description IS NOT NULL")
         .contains("cs.readable_markdown IS NOT NULL")
+        .contains("ce.status = 'ready'")
+        .contains("(c.kind != 'link' OR ce.basis IS NOT NULL)")
         .contains("ce.summary IS NOT NULL")
         .contains("ce.image_caption IS NOT NULL")
         .contains("paged AS (")

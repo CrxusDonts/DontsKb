@@ -1,6 +1,7 @@
 package com.donts.backend.agent.application.task.port;
 
 import com.donts.backend.agent.application.task.dto.EnqueueTaskCommand;
+import com.donts.backend.agent.application.task.dto.QueueAction;
 import com.donts.backend.agent.application.task.dto.RunInput;
 import com.donts.backend.agent.application.task.dto.RunLease;
 import com.donts.backend.agent.application.task.dto.TaskAdmissionQuery;
@@ -107,6 +108,9 @@ public interface TaskStore {
       String operationId,
       long expectedRevision,
       String newGoal);
+
+  /** 对首次排队任务的指定修订执行幂等撤回或补充。 */
+  TaskView queueAction(SessionReference session, String taskId, QueueAction action);
 
   /**
    * 显式恢复受阻任务并开启新预算周期重新入队（按 operationId 幂等）。

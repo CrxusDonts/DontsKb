@@ -14,7 +14,6 @@ import '../../data/api_client.dart';
 import '../../data/asset_service.dart';
 import '../../ui/core/ui_core.dart';
 import 'agent_answer_actions.dart';
-import 'agent_composer_card.dart';
 import 'agent_composer_interaction.dart';
 import 'agent_composer_model.dart';
 import 'agent_composer_requests.dart';
@@ -29,6 +28,8 @@ import 'agent_hero_empty_state.dart';
 import 'agent_input_files.dart';
 import 'agent_input_uploads.dart';
 import 'agent_message_stream.dart';
+import 'agent_message_projection.dart';
+import 'agent_waiting_queue.dart';
 import 'agent_proposal_flow.dart';
 import 'agent_queued_goal_editor.dart';
 import 'agent_reference_navigation.dart';
@@ -94,6 +95,7 @@ class AgentScreen extends StatefulWidget {
 class _AgentScreenState extends State<AgentScreen> {
   late final AgentController vm;
   late final AgentInputUploads uploads;
+  final _queueScroll = ScrollController(keepScrollOffset: false);
   late final AgentComposerInteraction _composer;
   late final AgentConversationNavigation _navigation;
   late final AgentReferenceNavigation _references;
@@ -212,7 +214,10 @@ class _AgentScreenState extends State<AgentScreen> {
       ),
       canAdjust: () => _workspaceArticle.canUseOutput,
       onNotice: _showNotice,
-      focusComposer: _composer.focus.requestFocus,
+      focusComposer: () {
+        _composer.focus.requestFocus();
+        _refresh();
+      },
     );
     _references = AgentReferenceNavigation(
       api: () => widget.api,
@@ -221,7 +226,7 @@ class _AgentScreenState extends State<AgentScreen> {
       proposals: _proposalFlow,
       openWorkspace: _openTaskWorkspace,
       openDocument: () => widget.onOpenDocument,
-      scrollToTask: _streamController.scrollToTask,
+      scrollToTask: _scrollToTask,
     );
     _composerRequests = AgentComposerRequests(
       controller: vm,
@@ -237,6 +242,7 @@ class _AgentScreenState extends State<AgentScreen> {
     )..addListener(_refresh);
     vm.addListener(_changed);
     vm.loadList();
+    unawaited(vm.restoreFirstSubmission());
     unawaited(_model.loadHeroCatalog());
     _scheduleExcerpt();
     _scheduleWorkflow();
@@ -262,9 +268,9 @@ class _AgentScreenState extends State<AgentScreen> {
     });
   }
 
-  void _showNotice(String message) =>
-      ScaffoldMessenger.maybeOf(context)
-          ?.showSnackBar(SnackBar(content: Text(message)));
+  void _showNotice(String message) => ScaffoldMessenger.maybeOf(
+    context,
+  )?.showSnackBar(SnackBar(content: Text(message)));
 
   void _scheduleExcerpt() {
     final excerpt = widget.excerpt;
@@ -299,6 +305,7 @@ class _AgentScreenState extends State<AgentScreen> {
       ..removeListener(_refresh)
       ..dispose();
     _composer.dispose();
+    _queueScroll.dispose();
     _navigation
       ..removeListener(_refresh)
       ..dispose();
@@ -326,7 +333,7 @@ class _AgentScreenState extends State<AgentScreen> {
 
   bool get _isStandaloneHeroEmpty {
     if (widget.onClose != null) return false;
-    if (_submission.hasOptimisticMessage) return false;
+    if (vm.uncreatedMessage != null) return false;
     if (_navigation.switching && vm.snapshot == null) return false;
     final snapshot = vm.snapshot;
     return snapshot == null ||
@@ -372,7 +379,10 @@ class _AgentScreenState extends State<AgentScreen> {
         final workspaceConversation = scope.conversation;
         final workspaceAccount = scope.owner;
         final heroEmpty = _isStandaloneHeroEmpty;
-        final streamSnapshot = _submission.streamSnapshot;
+        final streamSnapshot = vm.streamSnapshot;
+        final queue = vm.hasCurrentConversation && !_navigation.switching
+            ? agentWaitingQueue(vm.snapshot!.tasks)
+            : const <Map<String, dynamic>>[];
         final showComposer = !_navigation.switching || streamSnapshot != null;
 
         final sidebarWidget = AgentConversationList(
@@ -462,9 +472,25 @@ class _AgentScreenState extends State<AgentScreen> {
                                     minHeight: (constraints.maxHeight - 42)
                                         .clamp(0.0, double.infinity),
                                   ),
-                                  child: const Align(
-                                    alignment: Alignment.bottomCenter,
-                                    child: AgentHeroEmptyState(),
+                                  child: Column(
+                                    mainAxisAlignment: MainAxisAlignment.center,
+                                    children: [
+                                      const AgentHeroEmptyState(),
+                                      const SizedBox(height: 14),
+                                      AgentHeroStarterPills(
+                                        onFillSuggestion: _composer.fillPrompt,
+                                        onOrganizeCapture:
+                                            widget.captureId == null
+                                            ? null
+                                            : () => _composerRequests
+                                                  .organizeCapture(
+                                                    context,
+                                                    widget.captureId!,
+                                                  ),
+                                        loadingCaptureSource: _composerRequests
+                                            .loadingCaptureSource,
+                                      ),
+                                    ],
                                   ),
                                 ),
                               );
@@ -500,43 +526,22 @@ class _AgentScreenState extends State<AgentScreen> {
                         ),
                 ),
               ),
-              if (showComposer)
-                _buildComposer(
-                  mode: heroEmpty
-                      ? AgentComposerMode.hero
-                      : AgentComposerMode.docked,
+              if (showComposer && queue.isNotEmpty)
+                AgentWaitingQueue(
+                  tasks: queue,
+                  scrollController: _queueScroll,
+                  maxHeight: (constraints.maxHeight * 0.18).clamp(32.0, 128.0),
+                  enabled: _composer.canChooseSendMode,
+                  runningTarget: vm.runningQueueTarget,
+                  pendingAction: vm.pendingQueueAction,
+                  onEdit: _editQueuedGoal,
+                  onAction: (source, action, target) =>
+                      vm.changeQueuedTask(source, action, target: target),
                 ),
-              if (heroEmpty)
-                Expanded(
-                  child: LayoutBuilder(
-                    builder: (context, constraints) {
-                      return SingleChildScrollView(
-                        padding: const EdgeInsets.fromLTRB(20, 14, 20, 20),
-                        child: ConstrainedBox(
-                          constraints: BoxConstraints(
-                            minHeight: (constraints.maxHeight - 34).clamp(
-                              0.0,
-                              double.infinity,
-                            ),
-                          ),
-                          child: Align(
-                            alignment: Alignment.topCenter,
-                            child: AgentHeroStarterPills(
-                              onFillSuggestion: _composer.fillPrompt,
-                              onOrganizeCapture: widget.captureId == null
-                                  ? null
-                                  : () => _composerRequests.organizeCapture(
-                                      context,
-                                      widget.captureId!,
-                                    ),
-                              loadingCaptureSource:
-                                  _composerRequests.loadingCaptureSource,
-                            ),
-                          ),
-                        ),
-                      );
-                    },
-                  ),
+              if (showComposer)
+                KeyedSubtree(
+                  key: const ValueKey('agent-stable-composer'),
+                  child: _buildComposer(),
                 ),
             ],
           ),
@@ -742,9 +747,8 @@ class _AgentScreenState extends State<AgentScreen> {
     );
   }
 
-  Widget _buildComposer({required AgentComposerMode mode}) => _composer.build(
+  Widget _buildComposer() => _composer.build(
     context: context,
-    mode: mode,
     onOrganizeCapture: widget.captureId == null
         ? null
         : () => _composerRequests.organizeCapture(context, widget.captureId!),
@@ -757,6 +761,17 @@ class _AgentScreenState extends State<AgentScreen> {
         if (mounted && !_workspacePane.isOpen) _composer.focus.requestFocus();
       });
     }
+  }
+
+  void _scrollToTask(String taskId) {
+    final queued = agentWaitingQueue(vm.snapshot?.tasks ?? const []);
+    final index = queued.indexWhere((task) => task['id'] == taskId);
+    if (index < 0 || !_queueScroll.hasClients) {
+      _streamController.scrollToTask(taskId);
+      return;
+    }
+    final max = _queueScroll.position.maxScrollExtent;
+    _queueScroll.jumpTo((index * AgentWaitingQueue.rowHeight).clamp(0.0, max));
   }
 
   Future<void> _locateAttention(

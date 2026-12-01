@@ -25,7 +25,7 @@ import {
 } from 'lucide-react';
 import { type KeyboardEvent, useRef, useState } from 'react';
 import { isImeComposing } from '../../../ui/ime';
-import type { CaptureDetail } from '../capture-api';
+import type { CaptureDetail, CaptureEnrichment } from '../capture-api';
 import { formatCaptureShortTime } from '../listing/capture-copy';
 import type { TitleSaveStatus } from './use-capture-detail-mutations';
 
@@ -36,6 +36,7 @@ export function CaptureInlineTitleField({
   titleDraft,
   titleStatus,
   compact = false,
+  prominent = compact,
   onTitleChange,
   onTitleBlur,
   onTitleFocusChange,
@@ -46,6 +47,7 @@ export function CaptureInlineTitleField({
   titleDraft: string;
   titleStatus: TitleSaveStatus;
   compact?: boolean;
+  prominent?: boolean;
   onTitleChange: (value: string) => void;
   onTitleBlur: () => void;
   onTitleFocusChange?: ((focused: boolean) => void) | undefined;
@@ -111,7 +113,7 @@ export function CaptureInlineTitleField({
           }
         }}
         className={
-          compact
+          prominent
             ? `h-auto border-transparent bg-transparent px-1 py-0.5 font-kb-serif text-[21px] leading-[1.35] font-semibold text-kb-fg ${compactPlaceholderClass} hover:border-kb-line focus-visible:border-kb-primary focus-visible:bg-kb-surface`
             : 'border-transparent bg-transparent px-1.5 text-[16px] font-medium hover:border-kb-line focus-visible:border-kb-primary focus-visible:bg-kb-surface'
         }
@@ -245,6 +247,14 @@ export function CaptureTagEditor({
   );
 }
 
+const enrichmentBasisLabels: Record<NonNullable<CaptureEnrichment['basis']>, string> = {
+  page_text: '网页正文',
+  page_description: '网页简介',
+  user_content: '收集内容',
+  image: '收集图片',
+  web_lookup: '联网资料',
+};
+
 export function CaptureAiSummaryCard({
   detail,
   trashed,
@@ -261,17 +271,36 @@ export function CaptureAiSummaryCard({
   onReEnrich: () => void;
 }) {
   const enrichmentStatus = detail.enrichment?.status;
+  const basis = detail.enrichment?.basis;
+  const insufficientMaterial =
+    enrichmentStatus === 'skipped' && detail.enrichment?.errorCode === 'insufficient_material';
+
+  if (insufficientMaterial) {
+    return (
+      <section
+        aria-label="AI 摘要"
+        className="flex items-center justify-between gap-2 rounded-[14px] bg-kb-surface p-4 shadow-kb-card"
+      >
+        <span className="inline-flex items-center gap-1.5 text-[12px] font-semibold text-kb-fg">
+          <Sparkles size={13} className="shrink-0 text-kb-accent" aria-hidden />
+          AI 摘要
+        </span>
+        <Badge tone="neutral">材料不足，暂无摘要</Badge>
+      </section>
+    );
+  }
 
   return (
-    <section aria-label="AI 摘要与派生理解" className="rounded-[14px] border-0 bg-kb-surface p-4 shadow-kb-card">
+    <section aria-label="AI 摘要" className="rounded-[14px] border-0 bg-kb-surface p-4 shadow-kb-card">
       <div className="flex items-center justify-between gap-2">
         <button
           type="button"
           onClick={onToggle}
+          aria-expanded={expanded}
           className="inline-flex cursor-pointer appearance-none items-center gap-1.5 border-0 bg-transparent p-0 text-[12px] font-semibold text-kb-fg"
         >
           <Sparkles size={13} className="shrink-0 text-kb-accent" aria-hidden />
-          <span>AI 摘要 · 派生理解</span>
+          <span>AI 摘要</span>
           <ChevronDown
             size={13}
             className={`text-kb-fg-muted transition-transform ${expanded ? 'rotate-180' : ''}`}
@@ -279,15 +308,15 @@ export function CaptureAiSummaryCard({
           />
         </button>
         <div className="flex items-center gap-1.5">
-          {enrichmentStatus === 'ready' && <Badge tone="success">已理解</Badge>}
-          {enrichmentStatus === 'pending' && <Badge tone="accent">理解中</Badge>}
+          {enrichmentStatus === 'ready' && <Badge tone="success">已生成</Badge>}
+          {enrichmentStatus === 'pending' && <Badge tone="accent">生成中</Badge>}
           {enrichmentStatus === 'failed' && <Badge tone="danger">失败</Badge>}
           {!trashed && (
             <TooltipProvider delayDuration={300}>
-              <Tooltip content="重新理解">
+              <Tooltip content="重新生成 AI 摘要">
                 <IconButton
                   size="sm"
-                  label="重新理解"
+                  label="重新生成 AI 摘要"
                   disabled={actionBusy}
                   onClick={onReEnrich}
                   icon={<RefreshCw size={12} aria-hidden />}
@@ -314,12 +343,14 @@ export function CaptureAiSummaryCard({
           )}
           {enrichmentStatus === 'failed' && (
             <p className="m-0 text-[12.5px] text-kb-danger">
-              AI 理解失败{detail.enrichment?.errorCode ? `（${detail.enrichment.errorCode}）` : ''}
+              AI 摘要生成失败{detail.enrichment?.errorCode ? `（${detail.enrichment.errorCode}）` : ''}
             </p>
           )}
-          {(!detail.enrichment ||
-            (enrichmentStatus === 'skipped' && !detail.enrichment.summary && !detail.enrichment.imageCaption)) && (
-            <p className="m-0 text-[12.5px] text-kb-fg-muted">暂无 AI 摘要，可随时点击右上“重新理解”生成。</p>
+          {(!detail.enrichment || enrichmentStatus === 'skipped') && (
+            <p className="m-0 text-[12.5px] text-kb-fg-muted">暂无 AI 摘要。</p>
+          )}
+          {enrichmentStatus === 'ready' && basis && (
+            <span className="text-[11px] text-kb-fg-faint">依据：{enrichmentBasisLabels[basis]}</span>
           )}
           {detail.enrichment?.modelName && (
             <span className="font-kb-mono text-[11px] text-kb-fg-faint">模型：{detail.enrichment.modelName}</span>

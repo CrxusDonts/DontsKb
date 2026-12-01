@@ -79,6 +79,20 @@ it('extracts public metadata, readable Markdown, author and cover without privat
   expect(document.querySelector('form input')).not.toBeNull();
 });
 
+it('preserves nested image Markdown and escapes literal brackets in a mixed link label', () => {
+  document.body.innerHTML = `
+    <article><p>Screenshot:
+      <a href="https://example.com/project">Open [project]
+        <strong><img src="https://example.com/shot.png" alt="view [dark]"></strong>
+      </a>
+    </p></article>
+  `;
+
+  expect(readPageMetadata(document).readableMarkdown).toContain(
+    '[Open \\[project\\] **![view \\[dark\\]](https://example.com/shot.png)**](https://example.com/project)',
+  );
+});
+
 it('falls back cleanly, validates coverImageUrl and clamps oversized metadata and readableMarkdown', () => {
   document.head.innerHTML = [
     '<title>Fallback</title>',

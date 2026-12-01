@@ -5,10 +5,15 @@ import com.donts.backend.agent.application.capability.port.CapabilityStore;
 import com.donts.backend.agent.application.capability.port.TaskCapabilityAdmission;
 import com.donts.backend.agent.application.conversation.dto.ConversationContextSnapshot;
 import com.donts.backend.agent.application.conversation.dto.ConversationEventKind;
+import com.donts.backend.agent.application.conversation.dto.ConversationMessageAction;
+import com.donts.backend.agent.application.conversation.dto.ConversationMessageCommand;
+import com.donts.backend.agent.application.conversation.dto.ConversationMessageKind;
+import com.donts.backend.agent.application.conversation.dto.ConversationMessageRole;
 import com.donts.backend.agent.application.conversation.dto.DocumentDraftRequest;
 import com.donts.backend.agent.application.conversation.dto.EventPayload;
 import com.donts.backend.agent.application.conversation.dto.FrozenConversationContext;
 import com.donts.backend.agent.application.conversation.dto.VisibleWorkRef;
+import com.donts.backend.agent.application.conversation.port.ConversationStore;
 import com.donts.backend.agent.application.conversation.port.ConversationWorkingSetStore;
 import com.donts.backend.agent.application.conversation.port.TaskContextFreezer;
 import com.donts.backend.agent.application.material.dto.MaterialCard;
@@ -26,6 +31,7 @@ import com.donts.backend.agent.application.task.dto.CapabilitySnapshot;
 import com.donts.backend.agent.application.task.dto.DocumentWorkflowSource;
 import com.donts.backend.agent.application.task.dto.EnqueueTaskCommand;
 import com.donts.backend.agent.application.task.dto.ExecutionPolicySnapshot;
+import com.donts.backend.agent.application.task.dto.QueueAction;
 import com.donts.backend.agent.application.task.dto.RunInput;
 import com.donts.backend.agent.application.task.dto.RunLease;
 import com.donts.backend.agent.application.task.dto.TaskAdmissionQuery;
@@ -62,6 +68,7 @@ import com.donts.backend.agent.infrastructure.persistence.approval.ApprovalMappe
 import com.donts.backend.agent.infrastructure.persistence.approval.ProposalRow;
 import com.donts.backend.agent.infrastructure.persistence.conversation.ConversationEvents;
 import com.donts.backend.agent.infrastructure.persistence.conversation.ConversationMapper;
+import com.donts.backend.agent.infrastructure.persistence.conversation.ConversationMessageRow;
 import com.donts.backend.agent.infrastructure.persistence.conversation.ConversationReferenceRow;
 import com.donts.backend.agent.infrastructure.persistence.material.TaskMaterialMapper;
 import com.donts.backend.agent.infrastructure.persistence.model.ModelBindingMapper;
@@ -73,7 +80,6 @@ import com.donts.backend.common.json.JsonUtils;
 import com.donts.backend.identity.api.ExecutionIdentity.SessionReference;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.EnumSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -104,15 +110,14 @@ public class MybatisTaskStore implements TaskStore {
   /** 任务引用标题最大截取长度。 */
   private static final int MAX_REF_TITLE_LENGTH = 160;
 
-  /** 阻止任务控制动作的在途或未知外部操作提案状态集合。 */
-  private static final EnumSet<ProposalStatus> IN_FLIGHT_PROPOSALS =
-      EnumSet.of(ProposalStatus.EXECUTING, ProposalStatus.UNKNOWN);
-
   /** 任务、运行与交付专属 Mapper。 */
   private final TaskMapper tasks;
 
   /** 会话行锁、消息绑定与引用索引 Mapper。 */
   private final ConversationMapper conversations;
+
+  /** 同事务追加补充动作关联的会话消息。 */
+  private final ConversationStore conversationStore;
 
   /** 流消息闭合与恢复文本读取 Mapper。 */
   private final TaskStreamMapper streams;
@@ -192,7 +197,8 @@ public class MybatisTaskStore implements TaskStore {
       ConversationWorkingSetStore workingSets,
       ObjectProvider<SessionModelAdmission> modelSelections,
       ObjectProvider<AssetMaintenanceApi> temporaryAssets,
-      ObjectProvider<AssetApi> ownedAssets) {
+      ObjectProvider<AssetApi> ownedAssets,
+      ConversationStore conversationStore) {
     this.tasks = tasks;
     this.conversations = conversations;
     this.streams = streams;
@@ -213,6 +219,7 @@ public class MybatisTaskStore implements TaskStore {
     this.modelSelections = modelSelections;
     this.temporaryAssets = temporaryAssets;
     this.ownedAssets = ownedAssets;
+    this.conversationStore = conversationStore;
   }
 
   /**
@@ -474,6 +481,88 @@ public class MybatisTaskStore implements TaskStore {
       String newGoal) {
     return executeControlAction(
         session, taskId, operationId, expectedRevision, TaskActionKind.EDIT, newGoal, List.of());
+  }
+
+  @Override
+  @Transactional
+  public TaskView queueAction(SessionReference session, String taskId, QueueAction action) {
+    String ownerId = session.ownerId();
+    TaskRow original = requireTask(ownerId, taskId);
+    String conversationId = original.getConversationId();
+    // 领取、审批和 steer 共用会话锁，锁内重读保证来源尚未运行。
+    lockConversation(ownerId, conversationId);
+    TaskRow source = requireTask(ownerId, taskId);
+    boolean apply = action.appliesToRunningTask();
+    String kind = apply ? "queue_apply" : "queue_withdraw";
+    ActionRow duplicate = tasks.action(taskId, action.operationId());
+    if (duplicate != null) {
+      if (!kind.equals(duplicate.kind())
+          || duplicate.baseRevision() != action.goalRevision()
+          || !Objects.equals(duplicate.targetTaskId(), action.targetTaskId())
+          || !Objects.equals(duplicate.targetGoalRevision(), action.targetGoalRevision())) {
+        throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
+      }
+      return resolveView(source);
+    }
+    if (!source.canManageQueuedTask()
+        || source.getGoalRevision() != action.goalRevision()
+        || (apply && !source.canApplyQueuedText())) {
+      throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
+    }
+    if (apply) {
+      TaskRow target = requireTask(ownerId, action.targetTaskId());
+      if (!conversationId.equals(target.getConversationId())) {
+        throw new BusinessException(ErrorCode.NOT_FOUND);
+      }
+      if (!TaskStatus.RUNNING.getCode().equals(target.getStatus())) {
+        throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
+      }
+    }
+
+    String disposition = apply ? "applied" : "removed";
+    if (tasks.markQueueDisposition(ownerId, taskId, action.goalRevision(), disposition) != 1) {
+      throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
+    }
+    AgentTask aggregate = toAggregate(source);
+    TaskView result = applyTransition(aggregate, aggregate.cancel());
+    if (apply) {
+      applyQueuedText(session, source, action);
+    }
+    tasks.insertQueueAction(
+        taskId,
+        action.operationId(),
+        kind,
+        action.goalRevision(),
+        action.targetTaskId(),
+        action.targetGoalRevision());
+    return result;
+  }
+
+  private void applyQueuedText(SessionReference session, TaskRow source, QueueAction action) {
+    // 来源的回执保证整个操作幂等。目标写入沿用正常 steer 的动作、消息和事件。
+    String steerOperation = UUID.randomUUID().toString();
+    executeControlAction(
+        session,
+        action.targetTaskId(),
+        steerOperation,
+        action.targetGoalRevision(),
+        TaskActionKind.STEER,
+        source.getGoal(),
+        List.of());
+    ConversationMessageCommand message =
+        ConversationMessageCommand.builder()
+            .conversationId(source.getConversationId())
+            .ownerId(session.ownerId())
+            .operationId(steerOperation)
+            .role(ConversationMessageRole.USER)
+            .kind(ConversationMessageKind.USER_INPUT)
+            .content(source.getGoal())
+            .action(ConversationMessageAction.STEER)
+            .targetTaskId(action.targetTaskId())
+            .targetGoalRevision(action.targetGoalRevision())
+            .linkedTaskId(action.targetTaskId())
+            .build();
+    conversationStore.appendMessage(message);
   }
 
   @Override
@@ -812,7 +901,7 @@ public class MybatisTaskStore implements TaskStore {
       }
       return resolveView(locked);
     }
-    // 2. 通过领域聚合根校验修订与状态合法性并产出迁移意图。
+    // 2. 用锁定后的任务事实重建领域聚合，并校验修订与状态迁移。
     AgentTask aggregate = toAggregate(locked);
     TaskTransition transition =
         switch (kind) {
@@ -862,7 +951,31 @@ public class MybatisTaskStore implements TaskStore {
       row.setSourceRefJson(JsonUtils.toJson(command.sourceRef()));
     }
     row.setReworkOfTaskId(command.reworkOfTaskId());
+    row.setQueueTextOnly(isQueueTextOnly(command));
     return row;
+  }
+
+  private boolean isQueueTextOnly(EnqueueTaskCommand command) {
+    if (command.workflow() != null
+        || command.parentTaskId() != null
+        || command.sourceRef() != null
+        || command.reworkOfTaskId() != null
+        || command.documentDraft() != null
+        || !command.contextMaterials().isEmpty()
+        || !command.executionInputs().inputAssetIds().isEmpty()
+        || !command.inputOutputs().isEmpty()
+        || !command.skillIds().isEmpty()
+        || !command.requestedOutputs().isEmpty()
+        || !command.initialDeliveries().isEmpty()) {
+      return false;
+    }
+    if (command.triggerMessageId() == null) {
+      return true;
+    }
+    ConversationMessageRow trigger =
+        conversations.findMessageById(
+            command.session().ownerId(), command.conversationId(), command.triggerMessageId());
+    return trigger != null && trigger.view().references().isEmpty();
   }
 
   private void freezeTaskDependencies(
@@ -1135,7 +1248,7 @@ public class MybatisTaskStore implements TaskStore {
         taskProposals.stream()
             .anyMatch(
                 proposal ->
-                    IN_FLIGHT_PROPOSALS.contains(ProposalStatus.fromCode(proposal.getStatus())));
+                    ProposalStatus.fromCode(proposal.getStatus()).isInFlightExternalAction());
     boolean pending = approvals.pending(row.getId(), row.getGoalRevision());
     return row.toAggregate(inFlight, pending);
   }

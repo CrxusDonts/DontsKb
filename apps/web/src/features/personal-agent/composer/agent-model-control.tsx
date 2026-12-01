@@ -1,3 +1,4 @@
+import { cn } from '@dontskb/ui/kit/cn';
 import { Button } from '@dontskb/ui/kit/button';
 import {
   DropdownMenu,
@@ -71,10 +72,12 @@ export function AgentModelControl({
   choice,
   disabled,
   align = 'end',
+  compact = false,
 }: {
   choice: AgentModelChoice;
   disabled: boolean;
   align?: 'start' | 'end';
+  compact?: boolean;
 }) {
   const labelId = useId();
   const errorId = useId();
@@ -104,7 +107,10 @@ export function AgentModelControl({
               {choice.pending && (
                 <LoaderCircle aria-hidden className="size-3.5 animate-spin motion-reduce:animate-none" />
               )}
-              <span id={labelId} className="max-w-[min(36vw,10.5rem)] truncate">
+              <span
+                id={labelId}
+                className={cn('max-w-[min(36vw,10.5rem)] truncate', compact && '@max-[420px]:max-w-14')}
+              >
                 {choice.label}
               </span>
             </>

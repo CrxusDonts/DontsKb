@@ -110,7 +110,6 @@ void main() {
     'create stages the versioned source locally without touching input',
     () async {
       draft.input.text = '保留要求';
-      draft.steerMode = true;
       expect(
         await flow.stage(
           (action: AgentWorkspaceArticleAction.create, source: source),
@@ -123,7 +122,6 @@ void main() {
       expect(draft.article?.source, source);
       expect(draft.article?.target?.toJson(), {'kind': 'create'});
       expect(draft.input.text, '保留要求');
-      expect(draft.steerMode, isFalse);
 
       flow.removeTarget(conversation, owner);
       expect(draft.article?.source, source);

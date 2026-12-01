@@ -8,16 +8,11 @@ import '../../ui/core/ui_core.dart';
 import 'agent_execution_details.dart';
 import 'agent_execution_history.dart';
 import 'agent_protocol.dart';
+import 'agent_timeline_read.dart';
 import 'agent_ui_kit.dart';
 
-/// Minimal Antigravity/Claude-inspired Thought & Action timeline:
-/// - Running: gentle terracotta breathing dot + single-line natural-language
-///   active action + optional bottom-faded streaming thinking preview.
-/// - Steps: whisper-thin 1px `kb.line` vertical hairline timeline with
-///   monochrome 13px icons, natural-language action labels, inline `kb.codeBg`
-///   command pill + `exit 0` badge, and clickable `"查看文件"` file links.
-/// - Completed: automatically collapses into a single quiet line
-///   (`已思考 · N 步 · Xs ⌄`), expandable on tap.
+/// A compact current-action summary. Opening it loads the chronological trace
+/// and keeps the user's choice through tool updates and completion.
 class AgentTaskExecution extends StatefulWidget {
   const AgentTaskExecution({
     super.key,
@@ -41,30 +36,14 @@ class _AgentTaskExecutionState extends State<AgentTaskExecution> {
     if (mounted) setState(() {});
   });
   final _details = AgentExecutionDetails();
-  bool? _manualExpansion;
+  bool _expanded = false;
   bool? _manualThinkingExpansion;
   bool _thinkingFullExpanded = false;
   bool _headerHovered = false;
-  bool _showEarlier = false;
 
   String get _taskId => widget.task['id'] as String;
   bool get _active => _isActive(widget.task);
-  bool get _moving {
-    final action = widget.task['currentAction'];
-    return _active &&
-        widget.task['status'] != 'stopping' &&
-        (!_hasAnswer(widget.task) ||
-            (action is String && action.isNotEmpty && action != 'model'));
-  }
-
-  bool get _shouldReadHistory =>
-      _details.isOpen || (_manualExpansion ?? _active);
-
-  @override
-  void initState() {
-    super.initState();
-    if (_shouldReadHistory) _load();
-  }
+  bool get _shouldReadHistory => _details.isOpen || _expanded;
 
   @override
   void didUpdateWidget(covariant AgentTaskExecution oldWidget) {
@@ -74,10 +53,6 @@ class _AgentTaskExecutionState extends State<AgentTaskExecution> {
       _thinkingFullExpanded = false;
     }
     final activeChanged = _isActive(oldWidget.task) != _active;
-    if (activeChanged && !_active) {
-      _showEarlier = false;
-      if (_manualExpansion == true) _manualExpansion = null;
-    }
     if (activeChanged ||
         oldWidget.historyVersion != widget.historyVersion ||
         _approvals(oldWidget.task) != _approvals(widget.task)) {
@@ -132,14 +107,6 @@ class _AgentTaskExecutionState extends State<AgentTaskExecution> {
               : a.start.compareTo(b.start),
         );
     final thinking = widget.task['thinkingSummary'] as String? ?? '';
-    const activeStepWindow = 4;
-    final earlierCount = _active && ordered.length > activeStepWindow
-        ? ordered.length - activeStepWindow
-        : 0;
-    final visible = _showEarlier ? ordered : ordered.skip(earlierCount);
-    final expanded =
-        _manualExpansion ??
-        (_moving && (ordered.isNotEmpty || thinking.isNotEmpty));
     final stepCount = widget.task['toolCalls'] is int
         ? widget.task['toolCalls'] as int
         : ordered.length;
@@ -147,17 +114,14 @@ class _AgentTaskExecutionState extends State<AgentTaskExecution> {
       for (final cmd in agentList(widget.task['sandboxCommands']))
         if (cmd['callId'] is String) cmd['callId'] as String: cmd,
     };
-    final headerText = _buildHeaderLabel(
-      ordered: ordered.map((row) => row.item).toList(),
-      thinking: thinking,
-    );
+    final headerText = _buildHeaderLabel(ordered.map((row) => row.item));
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: <Widget>[
         Semantics(
-          expanded: expanded,
+          expanded: _expanded,
           button: true,
           child: MouseRegion(
             cursor: SystemMouseCursors.click,
@@ -167,8 +131,9 @@ class _AgentTaskExecutionState extends State<AgentTaskExecution> {
               key: const ValueKey('agent-execution-toggle'),
               borderRadius: kb.borderRadiusControl,
               onTap: () {
-                setState(() => _manualExpansion = !expanded);
-                if (expanded) {
+                if (!_expanded) const AgentTimelineRead().dispatch(context);
+                setState(() => _expanded = !_expanded);
+                if (!_expanded) {
                   _history.cancel();
                 } else if (!_history.loaded && !_history.loading) {
                   _load();
@@ -241,7 +206,7 @@ class _AgentTaskExecutionState extends State<AgentTaskExecution> {
                     ],
                     const SizedBox(width: 5),
                     AnimatedRotation(
-                      turns: expanded ? 0.5 : 0,
+                      turns: _expanded ? 0.5 : 0,
                       duration: KbMotion.fastOf(context),
                       curve: KbMotion.curve,
                       child: Icon(
@@ -268,7 +233,7 @@ class _AgentTaskExecutionState extends State<AgentTaskExecution> {
           duration: KbMotion.expandOf(context),
           curve: KbMotion.curve,
           alignment: Alignment.topCenter,
-          child: expanded
+          child: _expanded
               ? Container(
                   margin: const EdgeInsets.only(left: 9, top: 4, bottom: 2),
                   padding: const EdgeInsets.only(left: 14, top: 2, bottom: 2),
@@ -297,32 +262,15 @@ class _AgentTaskExecutionState extends State<AgentTaskExecution> {
                             ),
                           ),
                         ),
-                      for (final row in visible)
-                        _executionItem(row.item, commandsByCallId),
-                      if (earlierCount > 0)
-                        Align(
-                          alignment: Alignment.centerLeft,
-                          child: Semantics(
-                            expanded: _showEarlier,
-                            child: ShadButton.ghost(
-                              size: ShadButtonSize.sm,
-                              onPressed: () =>
-                                  setState(() => _showEarlier = !_showEarlier),
-                              child: Text(
-                                _showEarlier
-                                    ? '收起更早的步骤'
-                                    : '展开更早的 $earlierCount 步',
-                              ),
-                            ),
-                          ),
-                        ),
                       if (_history.failed)
                         Align(
                           alignment: Alignment.centerLeft,
                           child: ShadButton.ghost(
                             size: ShadButtonSize.sm,
-                            onPressed: () =>
-                                _load(cursor: _history.failedCursor),
+                            onPressed: () {
+                              const AgentTimelineRead().dispatch(context);
+                              _load(cursor: _history.failedCursor);
+                            },
                             child: const Text('重试读取执行记录'),
                           ),
                         )
@@ -332,11 +280,16 @@ class _AgentTaskExecutionState extends State<AgentTaskExecution> {
                           child: ShadButton.ghost(
                             size: ShadButtonSize.sm,
                             onPressed: !_history.loading
-                                ? () => _load(cursor: cursor)
+                                ? () {
+                                    const AgentTimelineRead().dispatch(context);
+                                    _load(cursor: cursor);
+                                  }
                                 : null,
                             child: const Text('加载更早记录'),
                           ),
                         ),
+                      for (final row in ordered)
+                        _executionItem(row.item, commandsByCallId),
                     ],
                   ),
                 )
@@ -346,10 +299,7 @@ class _AgentTaskExecutionState extends State<AgentTaskExecution> {
     );
   }
 
-  String _buildHeaderLabel({
-    required List<Map<String, dynamic>> ordered,
-    required String thinking,
-  }) {
+  String _buildHeaderLabel(Iterable<Map<String, dynamic>> ordered) {
     if (_active) {
       if (widget.task['status'] == 'stopping') return '正在停止…';
       if (_isThinking(widget.task)) {
@@ -365,7 +315,7 @@ class _AgentTaskExecutionState extends State<AgentTaskExecution> {
           currentAction != 'model') {
         return _toolActivePhrase(currentAction);
       }
-      return '正在处理';
+      return _hasAnswer(widget.task) ? '正在回复' : '正在处理';
     }
 
     final duration = _formatDuration(widget.task['activeMillis']);
@@ -387,7 +337,10 @@ class _AgentTaskExecutionState extends State<AgentTaskExecution> {
             expanded: open,
             child: InkWell(
               borderRadius: kb.borderRadiusMenuItem,
-              onTap: () => setState(() => _manualThinkingExpansion = !open),
+              onTap: () {
+                if (!open) const AgentTimelineRead().dispatch(context);
+                setState(() => _manualThinkingExpansion = !open);
+              },
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
                 child: Row(
@@ -428,7 +381,10 @@ class _AgentTaskExecutionState extends State<AgentTaskExecution> {
               padding: const EdgeInsets.only(top: 2, left: 4),
               child: showFadedPreview
                   ? GestureDetector(
-                      onTap: () => setState(() => _thinkingFullExpanded = true),
+                      onTap: () {
+                        const AgentTimelineRead().dispatch(context);
+                        setState(() => _thinkingFullExpanded = true);
+                      },
                       child: MouseRegion(
                         cursor: SystemMouseCursors.click,
                         child: ConstrainedBox(

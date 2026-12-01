@@ -56,7 +56,7 @@ public interface CaptureEnrichmentMapper {
   @Select(
       """
       <script>
-      SELECT capture_id, owner_id, status, summary, image_caption, model_name,
+      SELECT capture_id, owner_id, status, summary, image_caption, model_name, basis,
              error_code, attempts, enriched_at, updated_at
       FROM public.capture_enrichments
       WHERE owner_id = #{ownerId}
@@ -71,7 +71,7 @@ public interface CaptureEnrichmentMapper {
 
   @Select(
       """
-      SELECT capture_id, owner_id, status, summary, image_caption, model_name,
+      SELECT capture_id, owner_id, status, summary, image_caption, model_name, basis,
              error_code, attempts, enriched_at, updated_at
       FROM public.capture_enrichments
       WHERE owner_id = #{ownerId} AND capture_id = #{captureId}
@@ -109,7 +109,7 @@ public interface CaptureEnrichmentMapper {
       FROM next_job
       WHERE e.capture_id = next_job.capture_id
       RETURNING
-        e.capture_id, e.owner_id, e.status, e.summary, e.image_caption, e.model_name,
+        e.capture_id, e.owner_id, e.status, e.summary, e.image_caption, e.model_name, e.basis,
         e.error_code, e.attempts, e.enriched_at, e.updated_at
       """)
   CaptureEnrichmentRow claim(
@@ -124,6 +124,7 @@ public interface CaptureEnrichmentMapper {
           summary = #{row.summary},
           image_caption = #{row.imageCaption},
           model_name = #{row.modelName},
+          basis = #{row.basis},
           error_code = #{row.errorCode},
           enriched_at = #{row.enrichedAt},
           updated_at = #{row.updatedAt},

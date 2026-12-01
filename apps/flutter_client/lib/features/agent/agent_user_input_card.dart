@@ -10,6 +10,7 @@ import 'agent_ask_decision.dart';
 import 'agent_ask_receipt.dart';
 import 'agent_controller.dart';
 import 'agent_protocol.dart';
+import 'agent_timeline_read.dart';
 import 'agent_ui_kit.dart';
 
 /// Interactive progressive ASK Clarification Card (Linear / Claude benchmark):
@@ -315,10 +316,17 @@ class _AgentUserInputCardState extends State<AgentUserInputCard> {
                                 InkWell(
                                   key: const ValueKey('agent-ask-toggle-all'),
                                   borderRadius: kb.borderRadiusMenuItem,
-                                  onTap: () => setState(() {
-                                    _showAll = !_showAll;
-                                    _validationError = null;
-                                  }),
+                                  onTap: () {
+                                    if (!_showAll) {
+                                      const AgentTimelineRead().dispatch(
+                                        context,
+                                      );
+                                    }
+                                    setState(() {
+                                      _showAll = !_showAll;
+                                      _validationError = null;
+                                    });
+                                  },
                                   child: Padding(
                                     padding: const EdgeInsets.symmetric(
                                       horizontal: 6,

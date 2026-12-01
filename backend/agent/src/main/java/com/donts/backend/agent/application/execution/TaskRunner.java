@@ -2,6 +2,7 @@ package com.donts.backend.agent.application.execution;
 
 import com.donts.backend.agent.application.content.dto.CandidatePendingException;
 import com.donts.backend.agent.application.execution.dto.EngineRunResult;
+import com.donts.backend.agent.application.execution.dto.IncompleteModelOutputException;
 import com.donts.backend.agent.application.execution.port.DocumentWorkflowRunner;
 import com.donts.backend.agent.application.execution.port.RunControl;
 import com.donts.backend.agent.application.sandbox.dto.SandboxFailure;
@@ -17,6 +18,7 @@ import com.donts.backend.agent.domain.task.model.TaskBlockerCode;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.identity.api.ExecutionIdentity;
 import com.donts.backend.identity.api.ExecutionIdentity.SessionReference;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletionException;
@@ -119,6 +121,16 @@ public class TaskRunner {
       safeRun(discardStream);
       Exception unwrapped = unwrap(error);
       String code = classifyFailureCode(lease, stopReason, unwrapped);
+      if (TaskBlockerCode.MODEL_EXECUTION_FAILED.getCode().equals(code)
+          || TaskBlockerCode.MODEL_OUTPUT_INCOMPLETE.getCode().equals(code)) {
+        // 第三方异常消息可能含请求地址或模型响应，仅记录可供关联的标识和异常类型。
+        log.warn(
+            "Agent 执行异常：taskId={}, runId={}, code={}, causes={}",
+            lease.taskId(),
+            lease.runId(),
+            code,
+            causeTypes(unwrapped));
+      }
       DeliveryAssessment fallbackAssessment = null;
       if (effectiveInput != null) {
         try {
@@ -188,6 +200,15 @@ public class TaskRunner {
     if (isInterruptedFailure(error)) {
       return TaskBlockerCode.EXECUTION_STOPPED.getCode();
     }
+    Throwable cause = error;
+    for (int depth = 0; cause != null && depth < 8; depth++, cause = cause.getCause()) {
+      if (cause instanceof IncompleteModelOutputException) {
+        return TaskBlockerCode.MODEL_OUTPUT_INCOMPLETE.getCode();
+      }
+      if (cause.getCause() == cause) {
+        break;
+      }
+    }
     return TaskBlockerCode.MODEL_EXECUTION_FAILED.getCode();
   }
 
@@ -228,6 +249,17 @@ public class TaskRunner {
       current = current.getCause();
     }
     return false;
+  }
+
+  private static List<String> causeTypes(Throwable error) {
+    List<String> types = new ArrayList<>();
+    for (Throwable cause = error; cause != null && types.size() < 8; cause = cause.getCause()) {
+      types.add(cause.getClass().getSimpleName());
+      if (cause.getCause() == cause) {
+        break;
+      }
+    }
+    return types;
   }
 
   private static String safeDiagnostic(Exception error) {

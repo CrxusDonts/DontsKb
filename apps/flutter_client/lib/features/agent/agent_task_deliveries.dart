@@ -19,17 +19,20 @@ class AgentTaskDeliveries {
 
   factory AgentTaskDeliveries.fromTask(Map<String, dynamic> task) {
     final status = task['status'];
-    final isBlockedOrCancelled = status == 'blocked' || status == 'cancelled';
+    final showGaps = const {
+      'blocked',
+      'cancelled',
+      'completed',
+    }.contains(status);
     final rawDeliveries = agentList(task['deliveries']);
     final deliverables =
-        agentList(task['workspaceOutputs'])
-            .where(isWorkspaceDeliverable)
-            .toList()
-          ..sort((a, b) {
-            final ca = classifyWorkspaceOutput(a, deliveries: rawDeliveries);
-            final cb = classifyWorkspaceOutput(b, deliveries: rawDeliveries);
-            return ca.index.compareTo(cb.index);
-          });
+        agentList(
+          task['workspaceOutputs'],
+        ).where(isWorkspaceDeliverable).toList()..sort((a, b) {
+          final ca = classifyWorkspaceOutput(a, deliveries: rawDeliveries);
+          final cb = classifyWorkspaceOutput(b, deliveries: rawDeliveries);
+          return ca.index.compareTo(cb.index);
+        });
     final deliverableIds = {
       for (final output in deliverables)
         if (output['id'] is String) output['id'] as String,
@@ -44,35 +47,35 @@ class AgentTaskDeliveries {
       }
       return true;
     }).toList();
-    final gapDeliveries = rawDeliveries
-        .where(
-          (item) =>
-              const {
-                'incomplete',
-                'failed',
-                'unknown',
-              }.contains(item['status']) ||
-              (isBlockedOrCancelled && item['status'] == 'pending'),
-        )
-        .toList();
+    final gapDeliveries = showGaps
+        ? rawDeliveries.where((item) {
+            return item['required'] == true &&
+                const {
+                  'pending',
+                  'draft',
+                  'incomplete',
+                  'failed',
+                  'unknown',
+                }.contains(item['status']);
+          }).toList()
+        : <Map<String, dynamic>>[];
     final blockerCode = agentTaskBlockerCode(task);
-    final gapBannerMessage = _buildGapBannerMessage(gapDeliveries, blockerCode);
-    final canResume =
-        isBlockedOrCancelled &&
-        blockerCode != 'external_outcome_unknown' &&
-        !rawDeliveries.any((item) => item['status'] == 'unknown') &&
-        !(task['workflow'] is Map &&
-            const [
-              'revision_conflict',
-              'tavily_not_configured',
-              'proposal_rejected',
-            ].contains(blockerCode));
+    final requiresVerification =
+        blockerCode == 'external_outcome_unknown' ||
+        rawDeliveries.any((item) => item['status'] == 'unknown');
+    final gapBannerMessage = showGaps
+        ? _buildGapBannerMessage(
+            gapDeliveries,
+            status == 'completed' ? null : blockerCode,
+            requiresVerification,
+          )
+        : null;
     return AgentTaskDeliveries._(
       rawDeliveries: rawDeliveries,
       outputs: deliverables,
       workRefs: extraOpenableDeliveries,
       gapMessage: gapBannerMessage,
-      canResume: canResume,
+      canResume: task['canResume'] == true,
       gapIsDanger:
           status == 'cancelled' ||
           gapDeliveries.any((delivery) => delivery['status'] == 'failed'),
@@ -91,22 +94,22 @@ class AgentTaskDeliveries {
   static String? _buildGapBannerMessage(
     List<Map<String, dynamic>> gapDeliveries,
     String? blockerCode,
+    bool requiresVerification,
   ) {
     if (gapDeliveries.isEmpty && blockerCode == null) return null;
-    if (gapDeliveries.isEmpty) return agentBlockerLabel(blockerCode);
-    final lines = <String>[
-      if (blockerCode != null) agentBlockerLabel(blockerCode),
+    final headline = blockerCode != null
+        ? agentBlockerLabel(blockerCode)
+        : requiresVerification
+        ? agentBlockerLabel('external_outcome_unknown')
+        : null;
+    final lines = [
+      ?headline,
       for (final item in gapDeliveries)
         () {
           final label = '${item['label'] ?? '交付项'}';
-          final statusMeta = agentDeliveryStatusMeta(item['status']);
-          final reason = item['reason'];
-          final reasonText = reason is String && reason.trim().isNotEmpty
-              ? '：${agentBlockerLabel(reason)}'
-              : '';
-          final next = agentNextActionLabel(item['nextAction']);
-          final nextText = next.isNotEmpty ? ' · 下一步：$next' : '';
-          return '• $label（${statusMeta.label}）$reasonText$nextText';
+          final status = agentDeliveryStatusMeta(item['status']).label;
+          final reason = agentKnownBlockerLabel(item['reason']);
+          return '• $label（$status）${reason != null && reason != headline ? '：$reason' : ''}';
         }(),
     ];
     return lines.join('\n');

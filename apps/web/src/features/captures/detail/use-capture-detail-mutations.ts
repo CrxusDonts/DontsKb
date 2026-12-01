@@ -333,7 +333,7 @@ export function useCaptureDetailMutations({
         applyUpdatedDetail(updated);
       });
     } catch (error) {
-      setActionError(error instanceof Error ? error.message : '重新 AI 理解失败，请重试。');
+      setActionError(error instanceof Error ? error.message : '重新生成 AI 摘要失败，请重试。');
     } finally {
       setActionBusy(false);
     }

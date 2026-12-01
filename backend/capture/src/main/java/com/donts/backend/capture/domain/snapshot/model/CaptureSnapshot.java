@@ -18,7 +18,7 @@ import lombok.Builder;
  * @param coverWidth       封面图像素宽度
  * @param coverHeight      封面图像素高度
  * @param coverImageUrl    待下载的远端封面图地址（完成后可清空）
- * @param readableMarkdown 干净网页主文 Markdown
+ * @param readableMarkdown 网页抽取的原始 Markdown
  * @param errorCode        失败时的受控错误编码
  * @param attempts         累计尝试次数
  * @param fetchedAt        抓取完成时刻
@@ -44,6 +44,6 @@ public record CaptureSnapshot(
     Instant fetchedAt,
     Instant updatedAt) {
   public boolean hasReadableContent() {
-    return readableMarkdown != null && !readableMarkdown.isBlank();
+    return ReadableSnapshotContent.hasBody(readableMarkdown);
   }
 }

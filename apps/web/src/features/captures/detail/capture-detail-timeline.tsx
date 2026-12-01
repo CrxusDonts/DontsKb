@@ -77,16 +77,18 @@ export function CaptureDetailTimeline({
       className={`flex flex-col bg-kb-surface md:min-h-0 md:overflow-hidden ${className}`}
     >
       <div className="flex flex-col gap-5 p-5 md:flex-1 md:overflow-y-auto">
-        <CaptureInlineTitleField
-          trashed={trashed}
-          copyTitle={copyTitle}
-          createdAt={detail.createdAt}
-          titleDraft={titleDraft}
-          titleStatus={titleStatus}
-          onTitleChange={onTitleChange}
-          onTitleBlur={onTitleBlur}
-          onTitleFocusChange={onTitleFocusChange}
-        />
+        {detail.kind !== 'link' && (
+          <CaptureInlineTitleField
+            trashed={trashed}
+            copyTitle={copyTitle}
+            createdAt={detail.createdAt}
+            titleDraft={titleDraft}
+            titleStatus={titleStatus}
+            onTitleChange={onTitleChange}
+            onTitleBlur={onTitleBlur}
+            onTitleFocusChange={onTitleFocusChange}
+          />
+        )}
 
         <CaptureTagEditor
           detail={detail}

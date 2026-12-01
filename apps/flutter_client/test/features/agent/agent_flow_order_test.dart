@@ -48,6 +48,138 @@ class _FlowTestApi extends ApiClient {
 }
 
 void main() {
+  testWidgets(
+    'stream growth anchors each rendered frame and preserves manual reading',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(720, 620));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final initialParagraphs = '长段落内容，供读者回滚阅读。\n\n' * 24;
+      final output = ValueNotifier('初始段落。\n\n$initialParagraphs');
+      addTearDown(output.dispose);
+      const composerKey = ValueKey('fixed-composer');
+      const footerKey = ValueKey('footer:active');
+      const goalKey = ValueKey('goal:active');
+      await tester.pumpWidget(
+        buildWorkspaceShadApp(
+          themeMode: ThemeMode.light,
+          appBuilder: (_) => MaterialApp(
+            theme: workspaceTheme(Brightness.light),
+            home: Scaffold(
+              body: Column(
+                children: [
+                  Expanded(
+                    child: ValueListenableBuilder<String>(
+                      valueListenable: output,
+                      builder: (context, text, child) => AgentMessageStream(
+                        snapshot: AgentSnapshot(
+                          {'id': 'c'},
+                          [
+                            {
+                              'id': 'active',
+                              'status': 'running',
+                              'goal': '前面的稳定锚点',
+                              'goalRevision': 1,
+                              'currentMessageId': 'answer',
+                              'currentText': text,
+                            },
+                          ],
+                          text.length,
+                        ),
+                        taskCardBuilder: (_, _) => const SizedBox.shrink(),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(key: composerKey, height: 110),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 1600));
+      await tester.pump(const Duration(milliseconds: 16));
+      await tester.pump(const Duration(milliseconds: 16));
+      final footer = find.byKey(footerKey);
+      final composer = find.byKey(composerKey);
+      final composerTop = tester.getTopLeft(composer).dy;
+      final footerBottom = tester.getBottomRight(footer).dy;
+      final positions = <double>[];
+      final growingParagraph = '不断增加的长段落会跨好几行。' * 9;
+      for (var index = 0; index < 8; index++) {
+        output.value += '\n## 段落 ${index + 1}\n\n$growingParagraph\n\n';
+        await tester.pump(const Duration(milliseconds: 50));
+        positions.add(tester.getBottomRight(footer).dy);
+        expect(tester.getTopLeft(composer).dy, composerTop);
+      }
+      expect(
+        positions,
+        everyElement(closeTo(footerBottom, 1)),
+        reason: '已绘制帧的尾项应保持相同位置，初始 $footerBottom，逐块取样 $positions',
+      );
+
+      final stream = find.byKey(const ValueKey('agent-message-stream'));
+      final scrollable = find
+          .descendant(of: stream, matching: find.byType(Scrollable))
+          .first;
+      final position = tester.state<ScrollableState>(scrollable).position;
+      final latest = find.byKey(const ValueKey('agent-jump-to-latest'));
+      Future<void> wheel(double dy) => tester.sendEventToBinding(
+        PointerScrollEvent(
+          position: tester.getCenter(stream),
+          scrollDelta: Offset(0, dy),
+          kind: PointerDeviceKind.mouse,
+        ),
+      );
+      await wheel(-24);
+      await tester.pump();
+      expect(position.extentAfter, closeTo(24, 1));
+      final lightlyScrolled = position.pixels;
+      output.value += '\n## 轻滚后输出\n\n$growingParagraph\n\n';
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(
+        position.pixels,
+        closeTo(lightlyScrolled, 1),
+        reason:
+            '向上滚 24px 后应保持阅读 offset=$lightlyScrolled，当前 offset=${position.pixels}',
+      );
+      await tester.pump();
+      expect(latest, findsOneWidget);
+      await tester.tap(latest);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.pump();
+      expect(position.extentAfter, lessThanOrEqualTo(1));
+
+      await wheel(-24);
+      await tester.pump();
+      expect(position.extentAfter, closeTo(24, 1));
+      await wheel(32);
+      await tester.pump();
+      expect(position.extentAfter, lessThanOrEqualTo(1));
+      output.value += '\n## 手动滚回底部\n\n$growingParagraph\n\n';
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(position.extentAfter, lessThanOrEqualTo(1));
+      expect(latest, findsNothing);
+
+      await tester.drag(stream, const Offset(0, 4000));
+      await tester.pump(const Duration(milliseconds: 500));
+      await tester.pump(const Duration(milliseconds: 500));
+      final goal = find.byKey(goalKey);
+      final goalTop = tester.getTopLeft(goal).dy;
+      final laterParagraph = '更多正文，不应把阅读位置拉回最新。' * 9;
+      for (var index = 0; index < 4; index++) {
+        output.value += '\n## 后续 ${index + 1}\n\n$laterParagraph\n\n';
+        await tester.pump(const Duration(milliseconds: 50));
+        expect(tester.getTopLeft(goal).dy, closeTo(goalTop, 1));
+        expect(tester.getTopLeft(composer).dy, composerTop);
+      }
+      expect(
+        find.byKey(const ValueKey('agent-jump-to-latest')),
+        findsOneWidget,
+      );
+    },
+  );
+
   setUp(() => KbMotion.disableContinuousAnimations = true);
   tearDown(() => KbMotion.disableContinuousAnimations = false);
 
@@ -368,17 +500,44 @@ void main() {
       expect(find.text('编辑'), findsOneWidget);
       expect(find.text('撤销'), findsOneWidget);
 
-      // 3. Cancelled without gap banner keeps 继续.
+      const stopped = {
+        'id': 't-c',
+        'goal': '已停止任务',
+        'goalRevision': 1,
+        'status': 'cancelled',
+      };
+      await tester.pumpWidget(buildCard(stopped));
+      await tester.pump();
+      expect(find.text('已停止'), findsOneWidget);
+      expect(find.text('继续'), findsNothing);
+
+      const unfinished = [
+        {
+          'deliveryId': 'answer',
+          'label': '回答用户问题',
+          'required': true,
+          'status': 'incomplete',
+          'reason': 'model_output_incomplete',
+        },
+      ];
+      await tester.pumpWidget(
+        buildCard({...stopped, 'deliveries': unfinished}),
+      );
+      await tester.pump();
+      expect(find.textContaining('回答用户问题（未完成）'), findsOneWidget);
+      expect(find.text('继续'), findsNothing);
+
       await tester.pumpWidget(
         buildCard({
-          'id': 't-c',
-          'goal': '已停止任务',
-          'goalRevision': 1,
-          'status': 'cancelled',
+          ...stopped,
+          'status': 'blocked',
+          'blocker': 'execution_stopped',
+          'canResume': true,
+          'deliveries': unfinished,
         }),
       );
       await tester.pump();
-      expect(find.text('已停止'), findsOneWidget);
+      expect(find.textContaining('回答用户问题（未完成）'), findsOneWidget);
       expect(find.text('继续'), findsOneWidget);
 
       await tester.pumpWidget(const SizedBox.shrink());

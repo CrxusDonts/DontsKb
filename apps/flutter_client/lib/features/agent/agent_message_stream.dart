@@ -12,6 +12,7 @@ import 'agent_message_projection.dart';
 import 'agent_protocol.dart';
 import 'agent_task_answer_footer.dart';
 import 'agent_task_card.dart';
+import 'agent_timeline_read.dart';
 import 'agent_ui_kit.dart';
 
 /// Controller allowing [AgentScreen] to scroll directly to a specific task
@@ -67,15 +68,14 @@ class _AgentMessageStreamState extends State<AgentMessageStream> {
   final ScrollController _scrollController = ScrollController();
   final Map<String, GlobalKey> _taskKeys = <String, GlobalKey>{};
   bool _pinnedToBottom = true;
+  bool _holdingReadingPosition = false;
   bool _showJumpToBottom = false;
   bool _jumpVisibilityScheduled = false;
-  int _lastContentDigest = 0;
 
   @override
   void initState() {
     super.initState();
     _attachController();
-    _lastContentDigest = agentMessageStreamDigest(widget.snapshot);
     WidgetsBinding.instance.addPostFrameCallback((_) => _jumpToBottomNow());
   }
 
@@ -89,20 +89,12 @@ class _AgentMessageStreamState extends State<AgentMessageStream> {
     final conversationChanged =
         oldWidget.snapshot.conversation['id'] !=
         widget.snapshot.conversation['id'];
-    final digest = agentMessageStreamDigest(widget.snapshot);
     if (conversationChanged) {
       _taskKeys.clear();
       _pinnedToBottom = true;
+      _holdingReadingPosition = false;
       _showJumpToBottom = false;
-      _lastContentDigest = digest;
       WidgetsBinding.instance.addPostFrameCallback((_) => _jumpToBottomNow());
-    } else if (digest != _lastContentDigest) {
-      _lastContentDigest = digest;
-      if (_pinnedToBottom) {
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (mounted && _pinnedToBottom) _jumpToBottomNow();
-        });
-      }
     }
   }
 
@@ -130,6 +122,7 @@ class _AgentMessageStreamState extends State<AgentMessageStream> {
     final targetContext = key?.currentContext;
     if (targetContext == null || !mounted) return;
     _pinnedToBottom = false;
+    _holdingReadingPosition = false;
     Scrollable.ensureVisible(
       targetContext,
       duration: KbMotion.panelOf(context),
@@ -151,16 +144,19 @@ class _AgentMessageStreamState extends State<AgentMessageStream> {
 
   void _scrollToBottomSmooth() {
     if (!mounted || !_scrollController.hasClients) return;
+    _holdingReadingPosition = false;
     _pinnedToBottom = true;
     final max = _scrollController.position.maxScrollExtent;
     final duration = KbMotion.panelOf(context);
     if (duration == Duration.zero) {
       _scrollController.jumpTo(max);
     } else {
-      _scrollController.animateTo(
-        max,
-        duration: duration,
-        curve: KbMotion.curve,
+      unawaited(
+        _scrollController
+            .animateTo(max, duration: duration, curve: KbMotion.curve)
+            .then((_) {
+              if (_pinnedToBottom) _jumpToBottomNow();
+            }),
       );
     }
     if (_showJumpToBottom) {
@@ -168,39 +164,66 @@ class _AgentMessageStreamState extends State<AgentMessageStream> {
     }
   }
 
-  bool _handleScrollNotification(ScrollNotification notification) {
-    if (notification.depth != 0) return false;
-    final metrics = notification.metrics;
-    final distanceFromBottom = metrics.maxScrollExtent - metrics.pixels;
-    final nearBottom = distanceFromBottom <= 48;
-
-    final userScrolledUp =
-        (notification is UserScrollNotification &&
-            notification.direction == ScrollDirection.forward) ||
-        (notification is ScrollUpdateNotification &&
-            (notification.dragDetails != null ||
-                (notification.scrollDelta ?? 0) < -1));
-    if (nearBottom) {
-      _pinnedToBottom = true;
-    } else if (userScrolledUp) {
+  bool _handleStreamNotification(Notification notification) {
+    if (notification is AgentTimelineRead) {
       _pinnedToBottom = false;
+      _holdingReadingPosition = true;
     }
-    if (!_jumpVisibilityScheduled &&
-        _showJumpFor(metrics) != _showJumpToBottom) {
-      _jumpVisibilityScheduled = true;
-      // Scroll corrections can arrive during layout. Read the final metrics after the frame.
-      WidgetsBinding.instance.endOfFrame.then((_) {
-        _jumpVisibilityScheduled = false;
-        if (!mounted || !_scrollController.hasClients) return;
-        final show = _showJumpFor(_scrollController.position);
-        if (_showJumpToBottom != show) setState(() => _showJumpToBottom = show);
-      });
+    if (notification is ScrollNotification) {
+      return _handleScrollNotification(notification);
+    }
+    if (notification is ScrollMetricsNotification && notification.depth == 0) {
+      _scheduleJumpVisibility(notification.metrics);
     }
     return false;
   }
 
-  static bool _showJumpFor(ScrollMetrics metrics) =>
-      metrics.extentAfter > 140 && metrics.maxScrollExtent > 140;
+  bool _handleScrollNotification(ScrollNotification notification) {
+    if (notification.depth != 0) return false;
+    final metrics = notification.metrics;
+    // Layout corrections and the tail of a bounce belong to the old scroll.
+    // Allow following again when the reader starts another scroll to the end.
+    if (notification is ScrollStartNotification) {
+      _holdingReadingPosition = false;
+    }
+    final movingUp =
+        (notification is UserScrollNotification &&
+            notification.direction == ScrollDirection.forward) ||
+        (notification is ScrollUpdateNotification &&
+            notification.dragDetails != null &&
+            (notification.scrollDelta ?? 0) < 0);
+    if (movingUp) {
+      _pinnedToBottom = false;
+    } else if (!_holdingReadingPosition &&
+        !metrics.outOfRange &&
+        _isAtBottom(metrics) &&
+        (notification is ScrollUpdateNotification ||
+            notification is ScrollEndNotification)) {
+      _pinnedToBottom = true;
+    }
+    _scheduleJumpVisibility(metrics);
+    return false;
+  }
+
+  void _scheduleJumpVisibility(ScrollMetrics metrics) {
+    if (_jumpVisibilityScheduled ||
+        _showJumpFor(metrics) == _showJumpToBottom) {
+      return;
+    }
+    _jumpVisibilityScheduled = true;
+    // Scroll corrections can arrive during layout. Read the final metrics after the frame.
+    WidgetsBinding.instance.endOfFrame.then((_) {
+      _jumpVisibilityScheduled = false;
+      if (!mounted || !_scrollController.hasClients) return;
+      final show = _showJumpFor(_scrollController.position);
+      if (_showJumpToBottom != show) setState(() => _showJumpToBottom = show);
+    });
+  }
+
+  static bool _isAtBottom(ScrollMetrics metrics) => metrics.extentAfter <= 1;
+
+  bool _showJumpFor(ScrollMetrics metrics) =>
+      !_pinnedToBottom && !_isAtBottom(metrics);
 
   @override
   Widget build(BuildContext context) {
@@ -225,11 +248,14 @@ class _AgentMessageStreamState extends State<AgentMessageStream> {
         return Stack(
           children: <Widget>[
             SelectionArea(
-              child: NotificationListener<ScrollNotification>(
-                onNotification: _handleScrollNotification,
+              child: NotificationListener<Notification>(
+                onNotification: _handleStreamNotification,
                 child: ListView.custom(
                   key: const ValueKey('agent-message-stream'),
                   controller: _scrollController,
+                  physics: _FollowLatestPhysics(
+                    shouldFollow: () => _pinnedToBottom,
+                  ),
                   padding: EdgeInsets.fromLTRB(
                     horizontalPadding,
                     16,
@@ -595,6 +621,40 @@ class _AgentMessageStreamState extends State<AgentMessageStream> {
         },
       ),
     };
+  }
+}
+
+class _FollowLatestPhysics extends ScrollPhysics {
+  const _FollowLatestPhysics({required this.shouldFollow, super.parent});
+
+  final bool Function() shouldFollow;
+
+  @override
+  _FollowLatestPhysics applyTo(ScrollPhysics? ancestor) => _FollowLatestPhysics(
+    shouldFollow: shouldFollow,
+    parent: buildParent(ancestor),
+  );
+
+  @override
+  double adjustPositionForNewDimensions({
+    required ScrollMetrics oldPosition,
+    required ScrollMetrics newPosition,
+    required bool isScrolling,
+    required double velocity,
+  }) {
+    // Apply growth of the live answer in viewport layout, before any frame
+    // gets painted at an outdated scroll offset.
+    if (shouldFollow() &&
+        !isScrolling &&
+        newPosition.maxScrollExtent.isFinite) {
+      return newPosition.maxScrollExtent;
+    }
+    return super.adjustPositionForNewDimensions(
+      oldPosition: oldPosition,
+      newPosition: newPosition,
+      isScrolling: isScrolling,
+      velocity: velocity,
+    );
   }
 }
 

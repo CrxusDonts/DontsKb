@@ -72,7 +72,9 @@ public class CaptureAgentFacade implements CaptureAgentApi {
     String summary = detail.enrichment() == null ? null : detail.enrichment().summary();
     String imageCaption = detail.enrichment() == null ? null : detail.enrichment().imageCaption();
     String readableMarkdown =
-        detail.snapshot() == null ? null : detail.snapshot().readableMarkdown();
+        detail.snapshot() != null && detail.snapshot().hasReadableContent()
+            ? detail.snapshot().readableMarkdown()
+            : null;
     return Snapshot.builder()
         .id(detail.id())
         .title(detail.displayTitle())

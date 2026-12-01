@@ -61,7 +61,6 @@ export interface AgentDraft {
   text: string;
   operationId?: string | undefined;
   options?: SendOptions | undefined;
-  sendMode?: 'queue' | 'steer';
   selection?: AgentDraftSelection | undefined;
   inputAssets?: ComposerInputAsset[] | undefined;
   selectedSkills?: SelectedSkill[] | undefined;
@@ -96,70 +95,26 @@ export function writeAgentDraft(scope: string, draft: AgentDraft): void {
   localStorage.setItem(agentDraftKey(scope), JSON.stringify(draft));
 }
 
-export function copyAgentDraftSnapshot(fromScope: string, toScope: string): string | null {
-  let raw: string | null = null;
-  try {
-    raw = localStorage.getItem(agentDraftKey(fromScope));
-  } catch {
-    return null;
-  }
-  if (raw) {
-    try {
-      localStorage.setItem(agentDraftKey(toScope), raw);
-    } catch {
-      /* Preserve draft storage safely. */
-    }
-  }
-  return raw;
-}
+/** Copy later edits before selection and keep the source when the destination already has a draft. */
+export function handoffAgentDraft(fromScope: string, toScope: string, moveMessage: () => boolean): boolean {
+  const sourceKey = agentDraftKey(fromScope);
+  const targetKey = agentDraftKey(toScope);
+  const source = localStorage.getItem(sourceKey);
+  if (source === null || localStorage.getItem(targetKey) !== null) return moveMessage();
 
-export function settleMigratedAgentDraft({
-  fromScope,
-  toScope,
-  migratedRaw,
-  outcome,
-  switched,
-}: {
-  fromScope: string;
-  toScope: string;
-  migratedRaw: string | null;
-  outcome: boolean | 'rejected';
-  switched: boolean;
-}): void {
-  const prevKey = agentDraftKey(fromScope);
-  const nextKey = agentDraftKey(toScope);
-  if (migratedRaw) {
+  localStorage.setItem(targetKey, source);
+  let moved = false;
+  try {
+    moved = moveMessage();
+    return moved;
+  } finally {
     try {
-      const currentNext = localStorage.getItem(nextKey);
-      if (currentNext === migratedRaw) {
-        const parsed = JSON.parse(migratedRaw) as AgentDraft;
-        if (outcome === true) {
-          localStorage.setItem(
-            nextKey,
-            JSON.stringify({
-              text: '',
-              sendMode: parsed.sendMode,
-              inputAssets: [],
-              selectedSkills: [],
-              options: { contexts: [], captures: [] },
-            }),
-          );
-        } else if (outcome === 'rejected') {
-          const { operationId: _removed, ...rest } = parsed;
-          localStorage.setItem(nextKey, JSON.stringify(rest));
-        }
-      }
-      if (outcome === true || switched) {
-        localStorage.removeItem(prevKey);
+      if (localStorage.getItem(targetKey) === source) {
+        if (!moved) localStorage.removeItem(targetKey);
+        else if (localStorage.getItem(sourceKey) === source) localStorage.removeItem(sourceKey);
       }
     } catch {
-      /* Draft cleanup is best-effort. */
-    }
-  } else if (outcome === true || switched) {
-    try {
-      localStorage.removeItem(prevKey);
-    } catch {
-      /* Draft cleanup is best-effort. */
+      /* At least one copy of the draft remains available. */
     }
   }
 }

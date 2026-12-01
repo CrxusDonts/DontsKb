@@ -393,6 +393,205 @@ test('phone context Agent opens complete searchable history and returns to the s
   await expect(trigger).toHaveText('历史会话 31');
 });
 
+for (const surface of ['完整页', '面板'] as const) {
+  test(`首次发送在${surface}立即反馈并保留后续输入`, async ({ page }) => {
+    const { task } = await fixture(page);
+    const now = new Date().toISOString();
+    const conversation = { id: newId, title: '首次消息', sequence: 0, createdAt: now, updatedAt: now };
+    const goal = '第一条消息立即显示';
+    const nextDraft = '独立的下一段输入';
+    function gate() {
+      let release!: () => void;
+      const pending = new Promise<void>(resolve => {
+        release = resolve;
+      });
+      return { pending, release };
+    }
+    const creating = gate();
+    const acknowledging = gate();
+    const reading = gate();
+    let createRequests = 0;
+    let snapshotRequests = 0;
+    const submitted: Array<{ operationId: string; content: string }> = [];
+    await page.route('**/api/v1/agent/conversations', async route => {
+      if (route.request().method() !== 'POST') return route.fallback();
+      createRequests++;
+      await creating.pending;
+      return route.fulfill({ json: { code: 'success', desc: '', data: conversation } });
+    });
+    await page.route(`**/api/v1/agent/conversations/${newId}/messages`, async route => {
+      if (route.request().method() !== 'POST') return route.fallback();
+      const input = route.request().postDataJSON();
+      submitted.push(input);
+      await acknowledging.pending;
+      if (surface === '面板' && submitted.length === 1) return route.abort();
+      return route.fulfill({
+        json: {
+          code: 'success',
+          desc: '',
+          data: {
+            resolution: 'task_created',
+            userMessage: {
+              id: 'first-submit-message',
+              operationId: input.operationId,
+              conversationId: newId,
+              role: 'user',
+              kind: 'user_input',
+              action: 'new_task',
+              content: input.content,
+              linkedTaskId: 'first-submit-task',
+              references: [],
+              createdAt: now,
+            },
+            assistantMessage: null,
+            task: {
+              ...task(newId),
+              id: 'first-submit-task',
+              goal: input.content,
+              status: 'queued',
+              triggerMessageId: 'first-submit-message',
+              canManageQueuedTask: true,
+            },
+            sequence: 1,
+          },
+        },
+      });
+    });
+    await page.route(`**/api/v1/agent/conversations/${newId}/snapshot`, async route => {
+      snapshotRequests++;
+      await reading.pending;
+      return route.fulfill({
+        json: {
+          code: 'success',
+          desc: '',
+          data: { conversation, sequence: 0, messages: [], references: [], tasks: [] },
+        },
+      });
+    });
+
+    await page.goto(surface === '完整页' ? '/agent' : '/');
+    if (surface === '面板') {
+      await expect(page.getByRole('heading', { name: /早上好|下午好|晚上好/ })).toBeVisible();
+      await page.keyboard.press('Meta+j');
+    }
+    const agent = page.getByRole('region', { name: `Agent ${surface}` });
+    const input = agent.getByRole('textbox', { name: '给 Agent 发送消息' });
+    const log = agent.getByRole('log', { name: 'Agent 对话' });
+    await expect(input).toBeVisible();
+    if (surface === '完整页') await expect(agent.getByRole('heading', { name: '今天想完成什么？' })).toBeVisible();
+    await input.fill(goal);
+    const composer = await input.elementHandle();
+    const position = (await input.boundingBox())!.y;
+    if (surface === '完整页') await agent.getByRole('button', { name: '发送', exact: true }).click();
+    else await input.press('Enter');
+
+    await expect(log.getByText(goal, { exact: true }).filter({ visible: true })).toHaveCount(1);
+    await expect(log.getByRole('status').getByText('发送中…')).toBeAttached();
+    await expect(input).toHaveValue('');
+    expect(createRequests).toBe(1);
+    expect(submitted).toHaveLength(0);
+    expect((await input.boundingBox())!.y).toBeCloseTo(position, 0);
+    expect(await input.evaluate((element, previous) => element === previous, composer!)).toBe(true);
+    await expect(input).toBeFocused();
+    await input.fill(nextDraft);
+    await input.press('ArrowLeft');
+    const getCaret = () => input.evaluate(el => (el as HTMLTextAreaElement).selectionStart);
+    const caret = await getCaret();
+    await input.press('Enter');
+    expect(createRequests).toBe(1);
+    await expect(input).toHaveValue(nextDraft);
+
+    creating.release();
+    await expect.poll(() => submitted.length).toBe(1);
+    await expect.poll(() => snapshotRequests).toBe(1);
+    expect(submitted[0]?.content).toBe(goal);
+    await expect(log.getByText(goal, { exact: true }).filter({ visible: true })).toHaveCount(1);
+    await expect(input).toHaveValue(nextDraft);
+
+    expect(await getCaret()).toBe(caret);
+    acknowledging.release();
+    if (surface === '面板') {
+      await expect(log.getByText('发送结果未确认')).toBeVisible();
+      await log.getByRole('button', { name: '核实并重试' }).click();
+      await expect.poll(() => submitted.length).toBe(2);
+      expect(submitted[1]).toEqual(submitted[0]);
+      await input.focus();
+    }
+    await expect(log.getByRole('status').getByText('已发送')).toBeAttached();
+    await expect(log.getByText(goal, { exact: true }).filter({ visible: true })).toHaveCount(1);
+    reading.release();
+    await expect(log.getByRole('article', { name: `任务：${goal}` })).toBeAttached();
+    await expect(log.getByText(goal, { exact: true }).filter({ visible: true })).toHaveCount(1);
+    await expect(input).toHaveValue(nextDraft);
+    await expect(input).toBeFocused();
+    expect(await input.evaluate(el => (el as HTMLTextAreaElement).selectionStart)).toBe(caret);
+    expect(await input.evaluate((element, previous) => element === previous, composer!)).toBe(true);
+    expect((await input.boundingBox())!.y).toBeCloseTo(position, 0);
+    expect(createRequests).toBe(1);
+    expect(submitted).toHaveLength(surface === '面板' ? 2 : 1);
+    if (surface === '面板') {
+      await agent.getByRole('button', { name: '新对话', exact: true }).click();
+      await expect(input).toHaveValue('');
+    }
+  });
+}
+
+test('首次发送等待创建结果时切换会话，再重试会沿用原操作', async ({ page }) => {
+  const { submissions } = await fixture(page);
+  const now = new Date().toISOString();
+  const conversation = { id: newId, title: '延迟创建的对话', sequence: 0, createdAt: now, updatedAt: now };
+  const createBodies: unknown[] = [];
+  let releaseCreate!: () => void;
+  const gate = new Promise<void>(resolve => {
+    releaseCreate = resolve;
+  });
+  await page.route('**/api/v1/agent/conversations', async route => {
+    if (route.request().method() !== 'POST') return route.fallback();
+    createBodies.push(route.request().postDataJSON());
+    await gate;
+    return route.fulfill({
+      json: {
+        code: 'success',
+        desc: '',
+        data: conversation,
+      },
+    });
+  });
+  await page.route(`**/api/v1/agent/conversations/${newId}/snapshot`, route =>
+    route.fulfill({
+      json: {
+        code: 'success',
+        desc: '',
+        data: { conversation, sequence: 0, messages: [], references: [], tasks: [] },
+      },
+    }),
+  );
+  await agentPage(page);
+  const input = page.getByRole('textbox', { name: '给 Agent 发送消息' });
+  const history = page.getByRole('navigation', { name: 'Agent 会话' });
+  await input.fill('已有会话的草稿');
+  await history.getByRole('button', { name: '新对话', exact: true }).click();
+  await input.fill('待重试的首条消息');
+  await input.press('Enter');
+  await expect.poll(() => createBodies.length).toBe(1);
+  await input.fill('新对话的后续草稿');
+  await history.getByRole('button', { name: '05-02 整理阅读笔记', exact: true }).click();
+  await expect(page).toHaveURL(new RegExp('c=' + firstId));
+  await expect(input).toHaveValue('已有会话的草稿');
+
+  releaseCreate();
+  await history.getByRole('button', { name: '新对话', exact: true }).click();
+  await expect(input).toHaveValue('新对话的后续草稿');
+  expect(submissions).toHaveLength(0);
+  await page.getByRole('button', { name: '核实并重试', exact: true }).click();
+  await expect.poll(() => submissions.length).toBe(1);
+  expect(createBodies).toHaveLength(2);
+  expect(createBodies[1]).toEqual(createBodies[0]);
+  expect(submissions[0]).toMatchObject({ content: '待重试的首条消息' });
+  await expect(page).toHaveURL(new RegExp('c=' + newId));
+  await expect(input).toHaveValue('新对话的后续草稿');
+});
+
 test('global panel opens on home and inbox, shares drafts when expanded, and excludes settings', async ({ page }) => {
   await fixture(page);
   await agentPage(page);
@@ -562,18 +761,19 @@ test('composer searches saved pages and inbox cards with Command, restores draft
   });
 });
 
-test('running composer queues, steers with a durable send mode, and stops; captures its three visual sizes', async ({
-  page,
-}) => {
+test('running composer queues, sends a one-off supplement, and stops', async ({ page }) => {
   const { submissions, steers, stops } = await fixture(page, true);
   await agentPage(page);
   const input = page.getByRole('textbox', { name: '给 Agent 发送消息' });
   await input.fill('先排队');
-  await page.getByRole('button', { name: '排队发送', exact: true }).click();
+  await input.press('Meta+Enter');
+  await expect(input).toHaveValue('先排队');
+  expect(submissions).toHaveLength(0);
+  await page.getByRole('button', { name: '排队为新任务', exact: true }).click();
   await expect.poll(() => submissions.length).toBe(1);
-  await page.getByRole('group', { name: '发送方式' }).getByRole('button', { name: '插入引导' }).click();
+  expect(submissions[0]).toMatchObject({ action: 'new_task', content: '先排队' });
   await input.fill('缩小范围');
-  await page.getByRole('button', { name: '发送引导' }).click();
+  await page.getByRole('button', { name: '补充到当前任务' }).click();
   await expect.poll(() => steers.length).toBe(1);
   expect(steers[0]).toMatchObject({
     action: 'steer',
@@ -581,14 +781,12 @@ test('running composer queues, steers with a durable send mode, and stops; captu
     expectedGoalRevision: 1,
     content: '缩小范围',
   });
-  // 请求发出不代表已收到回执；重载后应保留结果未知的草稿供恢复。
   await expect(input).toHaveValue('');
   await page.reload();
-  await expect(page.getByRole('group', { name: '发送方式' }).getByRole('button', { name: '插入引导' })).toHaveAttribute(
-    'aria-pressed',
-    'true',
-  );
+  await expect(page.getByRole('button', { name: '停止', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: '补充到当前任务' })).toHaveCount(0);
   await input.fill('请优先检查来源');
+  await expect(page.getByRole('button', { name: '排队为新任务', exact: true })).toBeVisible();
   for (const theme of ['light', 'dark']) {
     await page.evaluate(theme => {
       document.documentElement.dataset.theme = theme;
@@ -604,6 +802,63 @@ test('running composer queues, steers with a durable send mode, and stops; captu
   await page.screenshot({ animations: 'disabled', path: `${shots}/agent-composer-375-light.png` });
   await input.locator('xpath=ancestor::form').getByRole('button', { name: '停止', exact: true }).click();
   await expect.poll(stops).toBe(1);
+});
+
+test('opening answer sources holds the reading position until the user scrolls again', async ({ page }) => {
+  await fixture(page);
+  await page.route('**/api/v1/agent/conversations/*/snapshot', route =>
+    route.fulfill({
+      json: {
+        code: 'success',
+        desc: '',
+        data: {
+          conversation: { id: firstId, title: '资料', sequence: 0 },
+          messages: [],
+          references: [],
+          sequence: 0,
+          tasks: [
+            {
+              id: 'task-sources',
+              conversationId: firstId,
+              goal: '研究这些资料',
+              status: 'completed',
+              goalRevision: 1,
+              answer: Array.from({ length: 32 }, (_, i) => `阅读笔记第 ${i + 1} 段。`).join('\n\n'),
+              createdAt: new Date().toISOString(),
+              toolCalls: 0,
+              activeMillis: 0,
+              proposals: [],
+              deliveries: [],
+              materials: Array.from({ length: 25 }, (_, i) => ({
+                id: `source-${i}`,
+                title: `访谈记录 ${i}`,
+                documentId,
+                revision: 1,
+                sha256: 'fixture',
+                characters: 100,
+                readCharacters: 100,
+                byteSize: 100,
+              })),
+            },
+          ],
+        },
+      },
+    }),
+  );
+  await page.goto('/agent?c=' + firstId);
+  const log = page.getByRole('log', { name: 'Agent 对话' });
+  const trigger = log.getByRole('button', { name: /25 份参考来源/ });
+  await expect(trigger).toBeInViewport();
+  await expect.poll(() => log.evaluate(el => el.scrollHeight - el.scrollTop - el.clientHeight)).toBeLessThanOrEqual(2);
+  const top = () => trigger.evaluate(el => el.getBoundingClientRect().top);
+  const before = await top();
+  await trigger.click();
+  await expect(log.getByRole('button', { name: '来源 25：访谈记录 24' })).toBeAttached();
+  await expect.poll(top).toBeCloseTo(before, 0);
+  const latest = page.getByRole('button', { name: '回到最新' });
+  await expect(latest).toBeVisible();
+  await latest.click();
+  await expect.poll(() => log.evaluate(el => el.scrollHeight - el.scrollTop - el.clientHeight)).toBeLessThanOrEqual(2);
 });
 
 test('05-04 messages: sources, queued inline edit, follow-latest, and responsive screenshots', async ({ page }) => {
@@ -945,6 +1200,7 @@ test('05-05 proposal cards: comparison focus, draft adjustment, original approva
   await compare.click();
   await review.getByRole('button', { name: '让助手调整…' }).click();
   await expect(input).toHaveValue('已有草稿\n\n请调整：');
+  await expect(page.getByRole('button', { name: '补充到当前任务', exact: true })).toBeVisible();
   await expect(input).toBeFocused();
   expect(decisions).toHaveLength(0);
   const service = page.getByRole('region', { name: '服务操作提案' });
@@ -1058,7 +1314,7 @@ test('05-05 proposal cards: comparison focus, draft adjustment, original approva
   expect(decisions).toHaveLength(3);
 });
 
-test('05-05 task banners: queued edit, cancellation, new-budget resume and stopped state', async ({ page }) => {
+test('05-05 task banners: queued edit, guarded withdrawal, new-budget resume and stopped state', async ({ page }) => {
   await fixture(page);
   const now = new Date().toISOString();
   const base = {
@@ -1080,8 +1336,15 @@ test('05-05 task banners: queued edit, cancellation, new-budget resume and stopp
     updatedAt: now,
   };
   const tasks = [
-    { ...base, id: 'banner-queued', goal: '接下来整理核心观点', status: 'queued' },
-    { ...base, id: 'banner-blocked', goal: '继续研究锚定效应', status: 'blocked', blocker: 'execution_interrupted' },
+    { ...base, id: 'banner-queued', goal: '接下来整理核心观点', status: 'queued', canManageQueuedTask: true },
+    {
+      ...base,
+      id: 'banner-blocked',
+      goal: '继续研究锚定效应',
+      status: 'blocked',
+      blocker: 'execution_interrupted',
+      canResume: true,
+    },
     { ...base, id: 'banner-limit', goal: '进一步查阅全部材料', status: 'blocked', blocker: 'agent_budget_exhausted' },
     { ...base, id: 'banner-stopped', goal: '暂停这次研究', status: 'cancelled' },
   ];
@@ -1126,9 +1389,14 @@ test('05-05 task banners: queued edit, cancellation, new-budget resume and stopp
       }
     }
     const t = tasks.find(t => path.includes(t.id));
-    if (t && path.endsWith('/cancel')) {
-      actions.push('cancel');
-      return json({ ...t, status: 'cancelled' });
+    if (t && path.endsWith('/queue-action')) {
+      expect(route.request().postDataJSON()).toMatchObject({
+        action: 'withdraw',
+        goalRevision: 2,
+        operationId: expect.any(String),
+      });
+      actions.push('withdraw');
+      return json(Object.assign(t, { status: 'cancelled', queueDisposition: 'removed', canManageQueuedTask: false }));
     }
     if (t && route.request().method() === 'PATCH') {
       t.goal = route.request().postDataJSON().instruction;
@@ -1160,7 +1428,8 @@ test('05-05 task banners: queued edit, cancellation, new-budget resume and stopp
   await log.locator('[data-row-key="banner-blocked"]').getByRole('button', { name: '继续任务', exact: true }).click();
   await expect.poll(() => actions.filter(x => x === 'resume').length).toBe(1);
   await queued.getByRole('button', { name: '撤销', exact: true }).click();
-  await expect.poll(() => actions.filter(x => x === 'cancel').length).toBe(1);
+  await expect.poll(() => actions.filter(x => x === 'withdraw').length).toBe(1);
+  await expect(queued).toHaveCount(0);
   await page.setViewportSize({ width: 375, height: 812 });
   await page.evaluate(() => {
     document.documentElement.dataset.theme = 'light';
@@ -1170,6 +1439,76 @@ test('05-05 task banners: queued edit, cancellation, new-budget resume and stopp
   });
   await page.screenshot({ animations: 'disabled', path: `${shots}/agent-banners-375-light.png` });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});
+
+test('streamed prose preserves already displayed lines and finishes without collapsing a cursor row', async ({
+  page,
+}) => {
+  const { task } = await fixture(page, true);
+  const prefix = '甲'.repeat(119) + '。' + '乙'.repeat(12) + '锚' + '丙'.repeat(47);
+  const live = { ...task(firstId), answer: null, currentMessageId: 'prose', currentText: prefix };
+  await page.route('**/api/v1/agent/conversations/*/snapshot', route =>
+    route.fulfill({
+      json: {
+        code: 'success',
+        desc: '',
+        data: {
+          conversation: { id: firstId, title: '中文流式回答' },
+          messages: [],
+          tasks: [live],
+          references: [],
+          sequence: 0,
+        },
+      },
+    }),
+  );
+  let frame = '';
+  const publish = (sequence: number, kind: string, payload: Record<string, unknown>) => {
+    const event = {
+      schemaVersion: 2,
+      conversationId: firstId,
+      taskId: live.id,
+      eventId: 'prose-' + sequence,
+      sequence,
+      kind,
+      payload,
+    };
+    frame = 'event: ' + kind + '\ndata: ' + JSON.stringify(event) + '\n\n';
+  };
+  await page.route('**/api/v1/agent/conversations/*/events?*', route => {
+    const body = frame || ': heartbeat\n\n';
+    frame = '';
+    return route.fulfill({ contentType: 'text/event-stream', body });
+  });
+  await page.goto('/agent?c=' + firstId);
+  const answer = page.getByLabel('Agent 回答');
+  await expect(answer).toContainText('锚');
+  const anchor = () =>
+    answer.evaluate(el => {
+      const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+      while (walker.nextNode()) {
+        const index = walker.currentNode.textContent?.indexOf('锚') ?? -1;
+        if (index < 0) continue;
+        const range = document.createRange();
+        range.setStart(walker.currentNode, index);
+        range.setEnd(walker.currentNode, index + 1);
+        const char = range.getBoundingClientRect();
+        const box = el.getBoundingClientRect();
+        return { x: char.x - box.x, y: char.y - box.y };
+      }
+      throw new Error('missing reading anchor');
+    });
+  const before = await anchor();
+  publish(1, 'message_delta', { messageId: 'prose', text: '丁' });
+  await expect(answer).toContainText('丁');
+  expect.soft(await anchor(), 'appending one character must preserve earlier lines').toEqual(before);
+  const streamingHeight = (await answer.boundingBox())!.height;
+  publish(2, 'result', { task: { ...live, status: 'completed', answer: prefix + '丁' } });
+  await expect(answer).toHaveAttribute('data-streaming', 'false');
+  expect(
+    Math.abs((await answer.boundingBox())!.height - streamingHeight),
+    'identical final text must retain its height',
+  ).toBeLessThan(1);
 });
 
 test('05-06 SSE deltas render citations and a sequence gap resynchronizes the authoritative result', async ({
@@ -1268,6 +1607,134 @@ test('05-06 SSE deltas render citations and a sequence gap resynchronizes the au
   await expect(stepsTrigger).toHaveAttribute('aria-expanded', 'true');
   await stepsTrigger.press('Enter');
   await expect(stepsTrigger).toHaveAttribute('aria-expanded', 'false');
+});
+
+test('streaming keeps the composer fixed and preserves a detached reading position', async ({ page }) => {
+  const { task } = await fixture(page, true);
+  await page.setViewportSize({ width: 390, height: 720 });
+  const current = {
+    ...task(firstId),
+    answer: null,
+    currentMessageId: 'scroll-live',
+    currentText: Array.from({ length: 40 }, (_, index) => `原有内容 ${index}。`).join('\n\n'),
+  };
+  await page.route('**/api/v1/agent/conversations/*/snapshot', route =>
+    route.fulfill({
+      json: {
+        code: 'success',
+        desc: '',
+        data: { conversation: { id: firstId }, messages: [], references: [], sequence: 0, tasks: [current] },
+      },
+    }),
+  );
+  let frames: string[] = [];
+  await page.route('**/api/v1/agent/conversations/*/events?*', route => {
+    const next = frames;
+    frames = [];
+    return route.fulfill({ contentType: 'text/event-stream', body: next.join('') || ': heartbeat\n\n' });
+  });
+  let sequence = 0;
+  function append(ending: string) {
+    frames.push(
+      `event: message_delta\ndata: ${JSON.stringify({
+        schemaVersion: 2,
+        conversationId: firstId,
+        taskId: current.id,
+        eventId: 'scroll-' + ++sequence,
+        sequence,
+        kind: 'message_delta',
+        payload: {
+          messageId: 'scroll-live',
+          text: '\n\n' + Array.from({ length: 12 }, (_, index) => `${ending} ${index}。`).join('\n\n'),
+        },
+      })}\n\n`,
+    );
+  }
+  await page.goto('/agent?c=' + firstId);
+  const timeline = page.getByRole('log', { name: 'Agent 对话' });
+  const composer = page.getByRole('textbox', { name: '给 Agent 发送消息' });
+  const row = timeline.locator('article').first();
+  await expect(row).toContainText('原有内容 39。');
+  await expect.poll(() => timeline.evaluate(el => el.scrollHeight - el.scrollTop - el.clientHeight)).toBeLessThan(2);
+  type ScrollSample = {
+    phase: 'following' | 'scrolling' | 'detached' | 'returning' | 'resumed';
+    bottomGap: number;
+    scrollTop: number;
+    composerTop: number;
+    rowTop: number;
+    height: number;
+  };
+  type MeasuringWindow = Window & {
+    agentScrollMeasurement?: { phase: ScrollSample['phase']; frames: ScrollSample[]; stopped: boolean };
+  };
+  await timeline.evaluate(el => {
+    const samples: NonNullable<MeasuringWindow['agentScrollMeasurement']> = {
+      phase: 'following',
+      frames: [],
+      stopped: false,
+    };
+    const input = document.querySelector<HTMLTextAreaElement>('textarea[aria-label="给 Agent 发送消息"]')!;
+    const answerRow = el.querySelector('article')!;
+    function sample() {
+      if (samples.stopped) return;
+      samples.frames.push({
+        phase: samples.phase,
+        bottomGap: el.scrollHeight - el.scrollTop - el.clientHeight,
+        scrollTop: el.scrollTop,
+        composerTop: input.getBoundingClientRect().top,
+        rowTop: answerRow.getBoundingClientRect().top,
+        height: el.clientHeight,
+      });
+      window.requestAnimationFrame(sample);
+    }
+    (window as MeasuringWindow).agentScrollMeasurement = samples;
+    window.requestAnimationFrame(sample);
+  });
+  const setPhase = (phase: ScrollSample['phase']) =>
+    page.evaluate(value => {
+      (window as MeasuringWindow).agentScrollMeasurement!.phase = value;
+    }, phase);
+  const bottomGap = () => timeline.evaluate(el => el.scrollHeight - el.scrollTop - el.clientHeight);
+  const scrollTop = () => timeline.evaluate(el => el.scrollTop);
+  await expect(composer).toBeInViewport();
+  append('跟随生成');
+  await expect(row).toContainText('跟随生成 11。');
+  await expect.poll(bottomGap).toBeLessThan(2);
+
+  await setPhase('scrolling');
+  await timeline.hover();
+  await page.mouse.wheel(0, -80);
+  await expect.poll(bottomGap).toBeGreaterThan(60);
+  const readingTop = await scrollTop();
+  await setPhase('detached');
+  append('脱离后生成');
+  await expect(row).toContainText('脱离后生成 11。');
+  await expect.poll(scrollTop).toBeCloseTo(readingTop, 0);
+  const jump = page.getByRole('button', { name: '回到最新' });
+  await expect(jump).toBeVisible();
+
+  await setPhase('returning');
+  await jump.click();
+  await expect.poll(bottomGap).toBeLessThan(2);
+  await setPhase('resumed');
+  append('再次跟随生成');
+  await expect(row).toContainText('再次跟随生成 11。');
+  await expect.poll(bottomGap).toBeLessThan(2);
+  await expect(jump).toHaveCount(0);
+  const samples = await page.evaluate(() => {
+    const measurement = (window as MeasuringWindow).agentScrollMeasurement!;
+    measurement.stopped = true;
+    return measurement.frames;
+  });
+  const range = (values: number[]) => Math.max(...values) - Math.min(...values);
+  const following = samples.filter(frame => frame.phase === 'following' || frame.phase === 'resumed');
+  const detached = samples.filter(frame => frame.phase === 'detached');
+  expect(following.length).toBeGreaterThan(2);
+  expect(detached.length).toBeGreaterThan(2);
+  expect(Math.max(...following.map(frame => frame.bottomGap))).toBeLessThanOrEqual(2);
+  expect(range(detached.map(frame => frame.rowTop))).toBeLessThanOrEqual(1);
+  expect(range(samples.map(frame => frame.composerTop))).toBeLessThanOrEqual(1);
+  expect(range(samples.map(frame => frame.height))).toBeLessThanOrEqual(1);
 });
 
 test('05-06 simulated native keyboard keeps the composer above the reported overlap', async ({ page }) => {
@@ -1541,6 +2008,12 @@ test('execution timeline interleaves narration, preserves failed attempts, loads
     return route.fallback();
   });
   await page.goto('/agent?c=' + firstId);
+  const progress = page
+    .getByRole('group', { name: '执行步骤' })
+    .locator('[data-slot="chain-of-thought-trigger"]')
+    .first();
+  await expect(progress).toHaveAttribute('aria-expanded', 'false');
+  await progress.click();
   await expect(page.getByText(narration.preview)).toBeVisible();
   await expect(page.getByText('旧说明不会拼进正文。')).toHaveCount(0);
   const correction = page
@@ -1559,10 +2032,7 @@ test('execution timeline interleaves narration, preserves failed attempts, loads
   finished = true;
   release();
   await expect(page.getByLabel('Agent 回答')).toHaveText('MySQL 架构图已准备好。');
-  await expect(
-    page.getByRole('group', { name: '执行步骤' }).locator('[data-slot="chain-of-thought-trigger"]').first(),
-  ).toHaveAttribute('aria-expanded', 'false');
-  await page.getByRole('group', { name: '执行步骤' }).locator('[data-slot="chain-of-thought-trigger"]').first().click();
+  await expect(progress).toHaveAttribute('aria-expanded', 'true');
   await expect(page.getByText('需修正', { exact: true })).toBeVisible();
   await expect(page.getByText('已返回', { exact: true })).toHaveCount(0);
   await page.setViewportSize({ width: 375, height: 812 });
@@ -1603,6 +2073,7 @@ test('Agent V2 continuous work: standalone status reply without task card, parti
     goalRevision: 1,
     status: 'blocked',
     blocker: 'partial_delivery',
+    canResume: true,
     modelId: 'fixture',
     plan: '',
     answer: '已整理完成访谈纪要，但对比表在渲染阶段受阻。',
@@ -1647,10 +2118,10 @@ test('Agent V2 continuous work: standalone status reply without task card, parti
         kind: 'output',
         label: '对比表',
         required: true,
-        status: 'failed',
+        status: 'incomplete',
         ref: null,
-        reason: '沙箱渲染中断',
-        nextAction: '点击继续任务补齐对比表',
+        reason: 'output_missing',
+        nextAction: 'publish_workspace_output',
         receiptOperationId: null,
       },
     ],
@@ -1737,10 +2208,30 @@ test('Agent V2 continuous work: standalone status reply without task card, parti
   await expect(artifactCard).toContainText('v2');
   await expect(artifactCard).toContainText('已交付');
   const banner = log.locator('[data-slot="task-banner"]').first();
-  await expect(banner).toContainText('对比表');
-  await expect(banner).toContainText('沙箱渲染中断');
-  await expect(banner).toContainText('下一步：点击继续任务补齐对比表');
+  const tableGap = banner.getByRole('listitem').filter({ hasText: '对比表' });
+  await expect(tableGap).toContainText('未完成');
+  await expect(tableGap).toContainText('尚未生成所需文件。');
+  await expect(banner.getByRole('button', { name: '继续任务' })).toBeEnabled();
+  await expect(banner).not.toContainText(/下一步|output_missing|publish_workspace_output/);
   await expect(page.getByText(/工作台/)).toHaveCount(0);
+
+  // A second composer can coexist on the page. Closing the narrow workspace must focus this conversation.
+  await page.setViewportSize({ width: 540, height: 812 });
+  await page.evaluate(() => {
+    const otherComposer = document.createElement('textarea');
+    otherComposer.setAttribute('aria-label', '给 Agent 发送消息');
+    otherComposer.style.position = 'fixed';
+    otherComposer.style.opacity = '0';
+    document.body.prepend(otherComposer);
+  });
+  await badge.click();
+  const workspace = page.getByRole('dialog', { name: /产物/ });
+  await workspace.getByRole('button', { name: '修改这版' }).click();
+  await page.getByRole('menuitem', { name: '基于此版继续修改' }).click();
+  await expect(workspace).toBeHidden();
+  await expect(
+    page.getByRole('region', { name: 'Agent 完整页' }).getByRole('textbox', { name: '给 Agent 发送消息' }),
+  ).toBeFocused();
 });
 
 test('GitHub repository access and the subsequent issue approval appear in the same chat', async ({ page }) => {

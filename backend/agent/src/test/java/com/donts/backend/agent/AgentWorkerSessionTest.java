@@ -1,12 +1,17 @@
 package com.donts.backend.agent;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import com.donts.backend.agent.application.execution.LoopProgressGuard;
 import com.donts.backend.agent.application.execution.TaskDelivery;
 import com.donts.backend.agent.application.execution.TaskRunner;
 import com.donts.backend.agent.application.execution.dto.EngineRunResult;
+import com.donts.backend.agent.application.execution.dto.IncompleteModelOutputException;
 import com.donts.backend.agent.application.execution.port.DocumentWorkflowRunner;
 import com.donts.backend.agent.application.task.dto.RunInput;
 import com.donts.backend.agent.application.task.dto.RunLease;
@@ -24,6 +29,7 @@ import com.donts.backend.common.error.ErrorCode;
 import com.donts.backend.identity.api.ExecutionIdentity;
 import java.util.List;
 import org.junit.jupiter.api.Test;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
 
 class AgentWorkerSessionTest {
@@ -100,11 +106,57 @@ class AgentWorkerSessionTest {
     when(tasks.loadRunInput(lease)).thenReturn(runInput(lease));
     when(delivery.ensureRequirements(any())).thenReturn(List.of());
     when(engine.execute(any(), any(), any(), any()))
-        .thenThrow(new IllegalStateException("synthetic"));
+        .thenThrow(
+            new IllegalStateException(
+                "private model response",
+                new java.net.SocketTimeoutException("private provider URL")));
     when(identity.isActive(any())).thenReturn(true);
     var worker = worker(tasks, budgets, streams, delivery, engine, identity);
-    invokeExecute(worker, lease);
+    Logger logger = (Logger) LoggerFactory.getLogger(TaskRunner.class);
+    var logs = new ListAppender<ILoggingEvent>();
+    logs.start();
+    logger.addAppender(logs);
+    try {
+      invokeExecute(worker, lease);
+    } finally {
+      logger.detachAppender(logs);
+      logs.stop();
+    }
     verify(tasks).finish(eq(lease), any(), eq("model_execution_failed"));
+    assertThat(logs.list)
+        .singleElement()
+        .satisfies(
+            event -> {
+              assertThat(event.getFormattedMessage())
+                  .contains(
+                      "task-1",
+                      "run-1",
+                      "model_execution_failed",
+                      "IllegalStateException",
+                      "SocketTimeoutException")
+                  .doesNotContain("private model response", "private provider URL", "digest");
+              assertThat(event.getThrowableProxy()).isNull();
+            });
+  }
+
+  @Test
+  void incompleteModelOutputKeepsSpecificBlockerThroughFrameworkWrapping() throws Exception {
+    var tasks = mock(TaskStore.class);
+    var budgets = mock(TaskBudgetStore.class);
+    var streams = mock(TaskStreamStore.class);
+    var delivery = mock(TaskDelivery.class);
+    var engine = mock(AgentEngine.class);
+    var identity = mock(ExecutionIdentity.class);
+    var lease = lease();
+    when(tasks.loadRunInput(lease)).thenReturn(runInput(lease));
+    when(delivery.ensureRequirements(any())).thenReturn(List.of());
+    when(identity.isActive(any())).thenReturn(true);
+    var cause =
+        new IncompleteModelOutputException(IncompleteModelOutputException.Reason.MAX_TOKENS);
+    when(engine.execute(any(), any(), any(), any()))
+        .thenThrow(new IllegalStateException("framework", cause));
+    invokeExecute(worker(tasks, budgets, streams, delivery, engine, identity), lease);
+    verify(tasks).finish(eq(lease), any(), eq("model_output_incomplete"));
   }
 
   @Test

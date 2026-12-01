@@ -51,6 +51,7 @@ void main() {
       {
         'id': 'task',
         'goalRevision': goalRevision,
+        'status': 'waiting_confirmation',
         'proposals': [_documentProposal],
       },
     ],
@@ -173,11 +174,13 @@ void main() {
     controller.snapshot = snapshot(2);
     review.onAdjust!();
     expect(draft.input.text, '保留本轮要求');
+    expect(draft.adjustmentTarget, isNull);
     expect(actions, isEmpty);
 
     controller.snapshot = snapshot(1);
     review.onAdjust!();
     expect(draft.input.text, '保留本轮要求\n\n请调整：');
+    expect(draft.adjustmentTarget, (taskId: 'task', revision: 1));
     expect(draft.input.selection.baseOffset, draft.input.text.length);
     expect(actions, ['focus', 'close']);
     tester.binding.scheduleFrame();

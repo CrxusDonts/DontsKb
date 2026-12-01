@@ -87,7 +87,6 @@ class AgentWorkspaceArticleFlow extends ChangeNotifier {
       target = AgentDocumentDraft.insert(document.id, document.revision);
       title = document.title;
     }
-    _draft.steerMode = false;
     _draft.article = (
       source: request.source,
       target: target,

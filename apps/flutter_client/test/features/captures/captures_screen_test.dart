@@ -601,7 +601,7 @@ void main() {
       ..revision = 3;
     await mount(tester, api);
     expect(find.text('正在生成快照'), findsOneWidget);
-    expect(find.text('正在理解'), findsOneWidget);
+    expect(find.text('正在生成摘要'), findsOneWidget);
 
     api
       ..readerPending = false
@@ -616,7 +616,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 2500));
     await tester.pumpAndSettle();
     expect(find.text('正在生成快照'), findsNothing);
-    expect(find.text('正在理解'), findsNothing);
+    expect(find.text('正在生成摘要'), findsNothing);
     expect(find.text('站内可读'), findsOneWidget);
     expect(find.text('一段摘要'), findsOneWidget);
     expect(find.text('原追记'), findsOneWidget);
@@ -748,11 +748,11 @@ void main() {
         ..revision = 3;
       await tester.pump(const Duration(milliseconds: 2500));
       await tester.pumpAndSettle();
-      expect(find.text('AI 理解：处理中'), findsOneWidget);
+      expect(find.text('AI 摘要：处理中'), findsOneWidget);
       api.revision = 5;
       await tester.pump(const Duration(milliseconds: 2500));
       await tester.pumpAndSettle();
-      expect(find.text('AI 理解：已就绪'), findsOneWidget);
+      expect(find.text('AI 摘要：已就绪'), findsOneWidget);
       await tester.scrollUntilVisible(entry, 140, scrollable: detailScroll());
       expect(tester.widget<TextField>(entry).controller!.text, '正在写的追记');
       expect(api.detailReads, 3);
@@ -1219,6 +1219,7 @@ void main() {
     final api = FakeApi()
       ..created = true
       ..captureKind = 'link'
+      ..title = '我的文章'
       ..source = 'https://example.com/article'
       ..snapshotOverride = {
         'status': 'ready',
@@ -1228,9 +1229,9 @@ void main() {
         'description': '抓取的网页描述',
       };
     await mount(tester, api);
-    await tester.tap(find.text('hello').first);
+    await tester.tap(find.text('我的文章').first);
     await tester.pumpAndSettle();
-    expect(find.text('抓取的网页标题'), findsNothing);
+    expect(find.widgetWithText(SelectableText, '抓取的网页描述'), findsNothing);
     await tester.tap(find.text('原始输入 / 快照'));
     await tester.pumpAndSettle();
     await tester.scrollUntilVisible(
@@ -1252,37 +1253,56 @@ void main() {
     );
     await tester.tap(find.text('站内阅读'));
     await tester.pumpAndSettle();
-    expect(find.text('抓取的网页标题'), findsNothing);
+    expect(find.widgetWithText(SelectableText, '抓取的网页描述'), findsNothing);
   });
 
-  testWidgets('shows snapshot metadata when readable content is unavailable', (
+  testWidgets('directory defaults to a bookmark and preserves raw snapshot', (
     tester,
   ) async {
     final api = FakeApi()
       ..created = true
       ..captureKind = 'link'
-      ..source = 'https://example.com/article'
+      ..source = 'https://example.com/directory'
       ..snapshotOverride = {
-        'status': 'failed',
+        'status': 'ready',
         'hasReadableContent': false,
-        'title': '未提取正文的网页',
-        'description': '仍可查看的描述',
+        'readableMarkdown': 'Shots / Apps / Motion',
+        'title': '动效目录',
+        'description': '站点简介',
       };
+    await mount(tester, api);
+    await tester.tap(find.text('动效目录').first);
+    await tester.pumpAndSettle();
+    expect(find.text('书签'), findsOneWidget);
+    expect(find.text('站内阅读'), findsNothing);
+    expect(find.byType(GptMarkdown), findsNothing);
+    expect(find.widgetWithText(SelectableText, '站点简介'), findsOneWidget);
+    expect(find.text('打开原链接'), findsOneWidget);
+    await tester.tap(find.text('原始输入 / 快照'));
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<GptMarkdown>(find.byType(GptMarkdown)).data,
+      'Shots / Apps / Motion',
+    );
+    await tester.tap(find.byTooltip('关闭详情'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('动效目录').first);
+    await tester.pumpAndSettle();
+    expect(find.byType(GptMarkdown), findsNothing);
+  });
+
+  testWidgets('failed snapshot leaves an actionable bookmark', (tester) async {
+    final api = FakeApi()
+      ..created = true
+      ..captureKind = 'link'
+      ..source = 'https://example.com/article'
+      ..snapshotOverride = {'status': 'failed', 'hasReadableContent': false};
     await mount(tester, api);
     await tester.tap(find.text('hello').first);
     await tester.pumpAndSettle();
-    await tester.scrollUntilVisible(
-      find.widgetWithText(SelectableText, '未提取正文的网页'),
-      100,
-      scrollable: detailScroll(),
-    );
-    expect(find.widgetWithText(SelectableText, '未提取正文的网页'), findsOneWidget);
-    await tester.scrollUntilVisible(
-      find.widgetWithText(SelectableText, '仍可查看的描述'),
-      100,
-      scrollable: detailScroll(),
-    );
-    expect(find.widgetWithText(SelectableText, '仍可查看的描述'), findsOneWidget);
+    expect(find.text('书签'), findsOneWidget);
+    expect(find.text('打开原链接'), findsOneWidget);
+    expect(find.byType(GptMarkdown), findsNothing);
   });
 
   testWidgets('image card requests the authenticated asset service', (
@@ -1734,12 +1754,12 @@ void main() {
     await mount(tester, api);
     await tester.tap(find.text('hello').first);
     await tester.pumpAndSettle();
-    final trigger = find.text('重新理解');
+    final trigger = find.text('生成摘要');
     await tester.scrollUntilVisible(trigger, 100, scrollable: detailScroll());
     await tester.tap(trigger);
     await tester.pumpAndSettle();
     expect(api.mutations, ['/api/v1/captures/capture/re-enrich']);
-    expect(find.text('AI 理解：处理中'), findsOneWidget);
+    expect(find.text('AI 摘要：处理中'), findsOneWidget);
   });
   testWidgets('failed entry edit keeps the user text available for retry', (
     tester,

@@ -288,12 +288,7 @@ it.each([
   ['tavily_research_result', '查询研究结果'],
   ['open_reference', '打开引用对象'],
 ])('shows the readable action for %s', (currentAction, label) => {
-  render(
-    <TaskMessage
-      {...props}
-      task={{ ...task, status: 'running', currentAction, materials: [], answer: '' }}
-    />,
-  );
+  render(<TaskMessage {...props} task={{ ...task, status: 'running', currentAction, materials: [], answer: '' }} />);
   fireEvent.click(within(screen.getByRole('group', { name: '执行步骤' })).getByText(label, { exact: true }));
   expect(screen.getByText(label, { exact: true })).toBeVisible();
 });
@@ -306,12 +301,7 @@ it.each([
   ['inspect_document_candidate', '检查文章候选'],
   ['apply_document_candidate', '保存文章'],
 ])('shows the real candidate action %s as %s', (currentAction, label) => {
-  render(
-    <TaskMessage
-      {...props}
-      task={{ ...task, status: 'running', answer: '', materials: [], currentAction }}
-    />,
-  );
+  render(<TaskMessage {...props} task={{ ...task, status: 'running', answer: '', materials: [], currentAction }} />);
   fireEvent.click(within(screen.getByRole('group', { name: '执行步骤' })).getByText(label, { exact: true }));
   expect(screen.getByText(label, { exact: true })).toBeVisible();
 });
@@ -398,6 +388,7 @@ it('renders delivered outputs and draft badges BEFORE unfulfilled delivery gaps 
         materials: [],
         status: 'blocked',
         blocker: 'partial_delivery',
+        canResume: true,
         answer: '已完成访谈摘要并导出分析报告，图表仍需补齐。',
         workspaceOutputs: [
           {
@@ -426,7 +417,7 @@ it('renders delivered outputs and draft badges BEFORE unfulfilled delivery gaps 
             size: 512,
             sha256: 'b'.repeat(64),
             assetId: 'asset-draft',
-            sourceKind: 'explicit',
+            sourceKind: 'auto_scan',
             version: 1,
             parentOutputId: null,
             createdAt: now,
@@ -466,8 +457,8 @@ it('renders delivered outputs and draft badges BEFORE unfulfilled delivery gaps 
               sha256: 'b'.repeat(64),
               relativePath: 'outputs/chart_draft.html',
             },
-            reason: '图表脚本运行中断',
-            nextAction: '点击继续任务以重新渲染图表',
+            reason: 'output_unpublished',
+            nextAction: 'publish_workspace_output',
             receiptOperationId: null,
           },
         ],
@@ -491,8 +482,11 @@ it('renders delivered outputs and draft badges BEFORE unfulfilled delivery gaps 
   expect(draftCard).toHaveTextContent('草稿');
 
   expect(banner).toHaveTextContent('已完成部分交付成果，其余项目仍待继续处理。');
-  expect(banner).toHaveTextContent('图表脚本运行中断');
-  expect(banner).toHaveTextContent('下一步：点击继续任务以重新渲染图表');
+  const gaps = within(banner as HTMLElement).getByRole('list', { name: '未完成交付项' });
+  expect(gaps).toHaveTextContent('chart_draft.html');
+  expect(gaps).toHaveTextContent('文件尚未正式发布。');
+  expect(gaps).not.toHaveTextContent('summary.md');
+  expect(banner).not.toHaveTextContent(/下一步|publish_workspace_output/);
   expect(screen.queryByText('这次还没有完成目标。')).not.toBeInTheDocument();
 
   fireEvent.click(summaryCard);
@@ -1140,7 +1134,9 @@ it('soft-wraps markdown and unlabelled fenced blocks by default while copying ve
   const answer = screen.getByLabelText('Agent 回答');
   const wrapButtons = within(answer).getAllByRole('button', { name: '自动换行' });
   expect(wrapButtons).toHaveLength(2);
-  const markdownPre = within(answer).getByText(/# 角色与任务/).closest('pre')!;
+  const markdownPre = within(answer)
+    .getByText(/# 角色与任务/)
+    .closest('pre')!;
   const plainPre = within(answer).getByText('无语言标识的长文本提示词模板').closest('pre')!;
   expect(markdownPre.parentElement).toHaveAttribute('data-block-variant', 'prose');
   expect(markdownPre.parentElement).toHaveClass('bg-kb-surface');
@@ -1285,9 +1281,7 @@ it('renders GFM tables in Warm Editorial cards with Markdown copy, TSV copy, and
   expect(within(tableCard).getByText('2 行 × 3 列')).toBeVisible();
 
   fireEvent.click(within(tableCard).getByRole('button', { name: '复制表格' }));
-  await waitFor(() =>
-    expect(writeText).toHaveBeenCalledWith('指标\t数值\t参考\n吞吐\t120\t乙\n延迟\t15ms\t正常'),
-  );
+  await waitFor(() => expect(writeText).toHaveBeenCalledWith('指标\t数值\t参考\n吞吐\t120\t乙\n延迟\t15ms\t正常'));
 
   fireEvent.click(within(tableCard).getByRole('button', { name: '复制 Markdown' }));
   await waitFor(() =>

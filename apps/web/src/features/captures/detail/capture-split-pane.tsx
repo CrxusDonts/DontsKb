@@ -155,10 +155,10 @@ export function CaptureSplitPane({
     ? `${captureKindLabels[detail.kind]} · ${
         detail.kind === 'link'
           ? detail.snapshot?.hasReadableContent
-            ? '已抓取快照'
+            ? '站内可读'
             : detail.snapshot?.status === 'pending'
               ? '抓取快照中'
-              : '链接记录'
+              : '书签'
           : '原始记录'
       }`
     : '正在读取…';
@@ -181,7 +181,7 @@ export function CaptureSplitPane({
                   onClick={() => agentHandler?.(detail)}
                 >
                   <ArrowLeft size={13} aria-hidden />
-                  <span>返回精读</span>
+                  <span>返回收集详情</span>
                 </Button>
               ) : (
                 <>
@@ -262,7 +262,7 @@ export function CaptureSplitPane({
                     {!trashed && (
                       <DropdownMenuItem disabled={actionBusy} onSelect={() => void handleReEnrich()}>
                         <Sparkles aria-hidden />
-                        <span>重新 AI 理解</span>
+                        <span>重新生成 AI 摘要</span>
                       </DropdownMenuItem>
                     )}
                     <DropdownMenuItem onSelect={() => void handleCopyMarkdown()}>
@@ -352,7 +352,7 @@ export function CaptureSplitPane({
                     />
 
                     <div className="flex flex-wrap items-center gap-x-2 gap-y-1 px-1 text-[12px] text-kb-fg-muted">
-                      {detail.sourceUrl && (
+                      {detail.kind !== 'link' && detail.sourceUrl && (
                         <>
                           <a
                             href={detail.sourceUrl}
@@ -404,7 +404,18 @@ export function CaptureSplitPane({
                     </div>
                   </div>
 
-                  {/* AI 摘要 · 派生理解（暖底赤陶/苔绿微调容器） */}
+                  <CaptureDetailReader
+                    embedded
+                    detail={detail}
+                    copyTitle={copy?.title ?? ''}
+                    linkViewMode={linkViewMode}
+                    onLinkViewModeChange={setLinkViewMode}
+                    activeAssetIndex={activeAssetIndex}
+                    onActiveAssetIndexChange={setActiveAssetIndex}
+                    actionBusy={actionBusy}
+                    onRefreshSnapshot={() => void handleRefreshSnapshot()}
+                  />
+
                   <CaptureAiSummaryCard
                     detail={detail}
                     trashed={trashed}
@@ -413,24 +424,6 @@ export function CaptureSplitPane({
                     onToggle={() => setEnrichmentExpanded(v => !v)}
                     onReEnrich={() => void handleReEnrich()}
                   />
-
-                  {/* 原始快照正文 */}
-                  <div className="border-t border-kb-line/70 pt-4">
-                    <div className="mb-2.5 text-[11.5px] font-medium text-kb-fg-faint">
-                      {detail.kind === 'link' ? '原始快照正文' : '原始内容'}
-                    </div>
-                    <CaptureDetailReader
-                      embedded
-                      detail={detail}
-                      copyTitle={copy?.title ?? ''}
-                      linkViewMode={linkViewMode}
-                      onLinkViewModeChange={setLinkViewMode}
-                      activeAssetIndex={activeAssetIndex}
-                      onActiveAssetIndexChange={setActiveAssetIndex}
-                      actionBusy={actionBusy}
-                      onRefreshSnapshot={() => void handleRefreshSnapshot()}
-                    />
-                  </div>
 
                   {/* 标签 */}
                   <div className="border-t border-kb-line/70 pt-4">

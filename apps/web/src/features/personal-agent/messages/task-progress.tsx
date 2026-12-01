@@ -129,33 +129,32 @@ export function TaskProgress({
   onOpenWorkspaceFile?: ((filePath: string) => void) | undefined;
   onExpandedChange?: ((expanded: boolean) => void) | undefined;
 }) {
-  const [showAll, setShowAll] = useState(false);
   const active = task.status === 'running' || task.status === 'stopping';
   const live = (task.activityEvents ?? []).flatMap(event =>
     event.payload.executionItem ? [event.payload.executionItem] : [],
   );
-  const [expanded, setExpanded] = useState(active && live.length > 0);
+  const [expanded, setExpanded] = useState(false);
   const [expandedThinkingFull, setExpandedThinkingFull] = useState(false);
-  const [saved, setSaved] = useState<ExecutionItem[]>([]);
-  const [cursor, setCursor] = useState<string>();
+  const historyKey = JSON.stringify([scope, task.id, task.goalRevision]);
+  const [history, setHistory] = useState<{
+    key: string;
+    items: ExecutionItem[];
+    nextCursor?: string | undefined;
+  }>({ key: historyKey, items: [] });
+  const cursor = history.key === historyKey ? history.nextCursor : undefined;
   const [historyError, setHistoryError] = useState<'initial' | 'more' | null>(null);
   const historyRequest = useRef(0);
   const earlierAbort = useRef<AbortController | null>(null);
-  const [savedTask, setSavedTask] = useState(task.id);
-  const [resolvedTask, setResolvedTask] = useState<string | null>(null);
+  const [resolvedHistory, setResolvedHistory] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [reload, setReload] = useState(0);
   const approvalRevision = (task.proposals ?? []).map(proposal => `${proposal.id}:${proposal.status}`).join('|');
-  const autoOpened = useRef(false);
-  const manuallyOpened = useRef(false);
   const manuallyClosed = useRef(false);
   const moving =
     active && task.status !== 'stopping' && (!hasText || (task.currentAction && task.currentAction !== 'model'));
 
   useEffect(() => {
-    manuallyOpened.current = false;
     manuallyClosed.current = false;
-    autoOpened.current = false;
     setExpandedThinkingFull(false);
   }, [task.id]);
 
@@ -164,44 +163,33 @@ export function TaskProgress({
   }, [expanded, onExpandedChange]);
 
   useEffect(() => {
-    if (!active) {
-      setExpanded(false);
-      setShowAll(false);
-      autoOpened.current = false;
-      manuallyOpened.current = false;
-      return;
-    }
-    if (hasText && !moving && autoOpened.current && !manuallyOpened.current) {
-      setExpanded(false);
-      autoOpened.current = false;
-    }
-  }, [active, hasText, moving]);
-
-  useEffect(() => {
-    if ((!expanded && (!active || manuallyClosed.current)) || !api?.executionItems) return;
+    if (!expanded || !api?.executionItems) return;
     const abort = new AbortController();
     const request = ++historyRequest.current;
     earlierAbort.current?.abort();
-    if (savedTask !== task.id) {
-      setSaved([]);
-      setCursor(undefined);
-      setSavedTask(task.id);
-    }
     setLoading(true);
     setHistoryError(null);
     void api
       .executionItems(task.id, undefined, abort.signal)
       .then(page => {
         if (abort.signal.aborted || request !== historyRequest.current) return;
-        setSaved(page.items);
-        setCursor(page.nextCursor);
+        setHistory(previous => {
+          // A refresh may overlap pages the reader has already opened.
+          const boundary = page.items.at(-1);
+          const index =
+            previous.key === historyKey && page.nextCursor && boundary
+              ? previous.items.findIndex(item => item.id === boundary.id)
+              : -1;
+          if (index < 0) return { ...page, key: historyKey };
+          return { ...previous, items: [...page.items, ...previous.items.slice(index + 1)] };
+        });
       })
       .catch(() => {
         if (!abort.signal.aborted && request === historyRequest.current) setHistoryError('initial');
       })
       .finally(() => {
         if (!abort.signal.aborted && request === historyRequest.current) {
-          setResolvedTask(task.id);
+          setResolvedHistory(historyKey);
           setLoading(false);
         }
       });
@@ -210,23 +198,16 @@ export function TaskProgress({
       earlierAbort.current?.abort();
       historyRequest.current++;
     };
-  }, [task.id, expanded, active, api, reload, approvalRevision]);
+  }, [task.id, historyKey, expanded, active, api, reload, approvalRevision]);
 
   const merged = new Map<string, ExecutionItem>();
-  for (const item of [...[...(savedTask === task.id ? saved : [])].reverse(), ...live]) {
+  for (const item of [...[...(history.key === historyKey ? history.items : [])].reverse(), ...live]) {
     const previous = merged.get(item.id);
     if (!previous || item.revision >= previous.revision) merged.set(item.id, item);
   }
   const items = [...merged.values()].sort((a, b) => Date.parse(a.startedAt) - Date.parse(b.startedAt));
   const visibleItems = items.filter(item => item.status !== 'final_candidate' || !hasText);
   const hasItems = visibleItems.length > 0;
-
-  useEffect(() => {
-    if (active && moving && hasItems && !autoOpened.current && !manuallyClosed.current) {
-      setExpanded(true);
-      autoOpened.current = true;
-    }
-  }, [active, moving, hasItems]);
 
   async function earlier() {
     if (!api || !cursor || loading) return;
@@ -238,8 +219,11 @@ export function TaskProgress({
     try {
       const page = await api.executionItems(task.id, cursor, abort.signal);
       if (abort.signal.aborted || request !== historyRequest.current) return;
-      setSaved(old => [...page.items, ...old]);
-      setCursor(page.nextCursor);
+      setHistory(previous => ({
+        key: historyKey,
+        items: [...previous.items, ...page.items],
+        nextCursor: page.nextCursor,
+      }));
     } catch {
       if (!abort.signal.aborted && request === historyRequest.current) setHistoryError('more');
     } finally {
@@ -248,7 +232,6 @@ export function TaskProgress({
   }
 
   function handleOpenChange(next: boolean) {
-    manuallyOpened.current = next;
     manuallyClosed.current = !next;
     setExpanded(next);
     if (!next) {
@@ -282,6 +265,8 @@ export function TaskProgress({
   }
   if (toolAttempts > 0) summaryParts.push(`${toolAttempts} 步`);
   const collapsedTitle = summaryParts.length > 0 ? summaryParts.join(' · ') : '查看步骤';
+  const runningTool = visibleItems.filter(item => item.kind === 'tool' && item.status === 'running').at(-1);
+  const currentTool = task.currentAction && task.currentAction !== 'model' ? task.currentAction : runningTool?.name;
   const title =
     task.status === 'stopping'
       ? '正在停止'
@@ -294,8 +279,8 @@ export function TaskProgress({
               visual_review: '正在检查图表',
               prepare_review: '正在准备审阅',
             }[task.workflow.step]
-          : task.currentAction && task.currentAction !== 'model'
-            ? label(task.currentAction)
+          : currentTool
+            ? label(currentTool)
             : '思考中'
         : active
           ? '正在回复'
@@ -338,16 +323,8 @@ export function TaskProgress({
 
   const timelineNodes = useMemo(() => groupTimelineItems(visibleItems), [visibleItems]);
   const hasMessageItems = visibleItems.some(item => item.kind === 'message');
-  const showMessageHistoryFallback = !hasMessageItems && !loading && (!api?.executionItems || resolvedTask === task.id);
-  const activeStepWindow = 4;
-  const renderedNodes = active && !showAll ? timelineNodes.slice(-activeStepWindow) : timelineNodes;
-  const hiddenActiveSteps = Math.max(
-    0,
-    timelineNodes
-      .slice(0, Math.max(0, timelineNodes.length - activeStepWindow))
-      .reduce((sum, node) => sum + (node.kind === 'read_group' ? node.items.length : 1), 0),
-  );
-  const renderedGroups = showAll ? groups : groups.slice(-4);
+  const showMessageHistoryFallback =
+    !hasMessageItems && !loading && (!api?.executionItems || resolvedHistory === historyKey);
   const completedCollapsed = !active && !expanded;
 
   return (
@@ -390,6 +367,7 @@ export function TaskProgress({
           <button
             type="button"
             data-slot="thinking-preview"
+            aria-expanded={false}
             aria-label="展开完整思考过程"
             onClick={() => {
               setExpandedThinkingFull(true);
@@ -417,11 +395,41 @@ export function TaskProgress({
               <MessageHistory key={`${scope ?? ''}:${task.id}:${task.goalRevision}`} task={task} api={api} />
             )}
 
+            {cursor && !historyError && !loading && (
+              <div className="pl-6">
+                <Button data-timeline-read="" size="sm" variant="ghost" onClick={() => void earlier()}>
+                  加载更早的步骤
+                </Button>
+              </div>
+            )}
+
+            {historyError && (
+              <div role="alert" className="flex items-center gap-2 text-xs text-kb-fg-muted">
+                <span>{historyError === 'more' || hasItems ? '其余步骤未能加载。' : '暂时无法加载执行步骤。'}</span>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  data-timeline-read=""
+                  onClick={() => (historyError === 'more' ? void earlier() : setReload(value => value + 1))}
+                >
+                  重试
+                </Button>
+              </div>
+            )}
+
+            {loading && (
+              <div role="status" className="space-y-1.5 py-1">
+                <Skeleton className="h-3 w-48" />
+                <Skeleton className="h-3 w-36" />
+                <p className="m-0 text-[11px] text-kb-fg-faint">正在读取执行详情…</p>
+              </div>
+            )}
+
             {hasItems ? (
               <div className="min-w-0">
                 <ChainOfThoughtSteps>
-                  {renderedNodes.map((node, nodeIndex) => {
-                    const isLastNode = nodeIndex === renderedNodes.length - 1;
+                  {timelineNodes.map((node, nodeIndex) => {
+                    const isLastNode = nodeIndex === timelineNodes.length - 1;
                     if (node.kind === 'read_group') {
                       const { category, Icon } = resolveToolIcon(node.meta.iconTool);
                       const totalMillis = node.items.reduce((sum, entry) => sum + Math.max(0, entry.durationMillis), 0);
@@ -472,20 +480,11 @@ export function TaskProgress({
                     );
                   })}
                 </ChainOfThoughtSteps>
-                {active && hiddenActiveSteps > 0 && (
-                  <button
-                    type="button"
-                    className="mt-1 min-h-8 cursor-pointer border-0 bg-transparent pl-6 text-xs text-kb-fg-muted hover:text-kb-fg"
-                    onClick={() => setShowAll(!showAll)}
-                  >
-                    {showAll ? '收起更早的步骤' : `展开更早的 ${hiddenActiveSteps} 步`}
-                  </button>
-                )}
               </div>
             ) : groups.length > 0 ? (
               <div className="min-w-0">
                 <ChainOfThoughtSteps>
-                  {renderedGroups.map(step => {
+                  {groups.map(step => {
                     const { category, Icon } = resolveToolIcon(step.action);
                     return (
                       <ChainOfThoughtStep
@@ -507,50 +506,12 @@ export function TaskProgress({
                     );
                   })}
                 </ChainOfThoughtSteps>
-                {groups.length > 4 && (
-                  <button
-                    type="button"
-                    className="mt-1 min-h-8 cursor-pointer border-0 bg-transparent pl-6 text-left text-xs font-normal text-kb-fg-muted underline-offset-4 hover:text-kb-fg hover:underline pointer-coarse:min-h-11"
-                    onClick={() => setShowAll(!showAll)}
-                  >
-                    {showAll ? '收起更早的步骤' : '展开更早的步骤'}
-                  </button>
-                )}
               </div>
             ) : !task.workflow && !historyError && !loading ? (
               <p className="m-0 py-1 text-xs text-kb-fg-faint">
                 {toolAttempts > 0 || task.toolCalls > 0 ? '详细调用记录暂未同步。' : '尚无工具调用记录。'}
               </p>
             ) : null}
-
-            {cursor && !historyError && !loading && (
-              <div className="pl-6">
-                <Button size="sm" variant="ghost" onClick={() => void earlier()}>
-                  加载更早的步骤
-                </Button>
-              </div>
-            )}
-
-            {historyError && (
-              <div role="alert" className="flex items-center gap-2 text-xs text-kb-fg-muted">
-                <span>{historyError === 'more' || hasItems ? '其余步骤未能加载。' : '暂时无法加载执行步骤。'}</span>
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  onClick={() => (historyError === 'more' ? void earlier() : setReload(value => value + 1))}
-                >
-                  重试
-                </Button>
-              </div>
-            )}
-
-            {loading && (
-              <div role="status" className="space-y-1.5 py-1">
-                <Skeleton className="h-3 w-48" />
-                <Skeleton className="h-3 w-36" />
-                <p className="m-0 text-[11px] text-kb-fg-faint">正在读取执行详情…</p>
-              </div>
-            )}
 
             {task.plan && (
               <ChainOfThoughtSteps>

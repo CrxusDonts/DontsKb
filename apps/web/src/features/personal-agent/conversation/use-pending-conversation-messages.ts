@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import {
   clearFrozenRequest,
+  movePendingMessage,
   type PendingMessage,
   pendingStorageScope,
   readPendingMessages,
   removePendingMessage,
+  replacePendingMessage,
   writePendingMessage,
 } from '../runtime/pending-messages';
 import type { ConversationMessage } from '../runtime/task-stream';
@@ -65,19 +67,48 @@ export function usePendingConversationMessages(composerScope: string, messages?:
       /* An observed message remains hidden even if storage is unavailable. */
     }
   }, [composerScope, messages, pendingByScope]);
-  function operationScopes(origin: string, owner: string | undefined, operationId: string): string[] {
-    return Object.keys(pendingRef.current).filter(scope => {
-      try {
-        const [scopeOrigin, scopeOwner] = JSON.parse(scope) as [string, string];
-        return (
-          scopeOrigin === origin &&
-          scopeOwner === owner &&
-          pendingFor(scope).some(item => item.operationId === operationId)
-        );
-      } catch {
-        return false;
+  function setPendingStatus(
+    scope: string,
+    operationId: string,
+    status: PendingMessage['status'],
+    expected?: PendingMessage,
+  ): PendingMessage | null {
+    const items = pendingFor(scope);
+    const current = expected ?? items.find(item => item.operationId === operationId);
+    if (!current) return null;
+    const next = { ...current, status };
+    let saved: boolean;
+    try {
+      saved = replacePendingMessage(scope, current, next);
+    } catch {
+      if (status !== 'sending') {
+        // Stored "sending" records are also restored as unconfirmed after reopening.
+        pendingRef.current = {
+          ...pendingRef.current,
+          [scope]: items.map(item =>
+            JSON.stringify(item) === JSON.stringify(current) ? { ...item, status: 'unconfirmed' } : item,
+          ),
+        };
+        setPendingByScope(pendingRef.current);
       }
-    });
+      return null;
+    }
+    pendingRef.current = {
+      ...pendingRef.current,
+      [scope]: saved ? items.map(item => (item.operationId === operationId ? next : item)) : readPendingMessages(scope),
+    };
+    setPendingByScope(pendingRef.current);
+    return saved ? next : null;
   }
-  return { visiblePending, pendingFor, changePending, operationScopes };
+  function movePending(from: string, to: string, entry: PendingMessage): boolean {
+    if (!movePendingMessage(from, to, entry)) return false;
+    pendingRef.current = {
+      ...pendingRef.current,
+      [from]: pendingFor(from).filter(item => item.operationId !== entry.operationId),
+      [to]: [...pendingFor(to).filter(item => item.operationId !== entry.operationId), entry],
+    };
+    setPendingByScope(pendingRef.current);
+    return true;
+  }
+  return { visiblePending, changePending, movePending, setPendingStatus };
 }

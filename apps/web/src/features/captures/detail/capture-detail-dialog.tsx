@@ -8,7 +8,7 @@ import { InlineNotice } from '../../../ui/inline-notice';
 import { type CaptureApi, type CaptureCard, type CaptureDetail, useCaptureApi } from '../capture-api';
 import { CaptureDetailHeader } from './capture-detail-header';
 import { CaptureDetailReader } from './capture-detail-reader';
-import { CaptureDeleteConfirmDialog } from './capture-detail-sections';
+import { CaptureDeleteConfirmDialog, CaptureInlineTitleField } from './capture-detail-sections';
 import { CaptureDetailTimeline } from './capture-detail-timeline';
 import { useCaptureDetailController } from './use-capture-detail-controller';
 
@@ -225,6 +225,26 @@ export function CaptureDetailDialog({
               <CaptureDetailReader
                 detail={detail}
                 copyTitle={copy?.title ?? ''}
+                linkTitle={
+                  detail.kind === 'link' && (
+                    <CaptureInlineTitleField
+                      trashed={trashed}
+                      copyTitle={copy?.title ?? ''}
+                      createdAt={detail.createdAt}
+                      titleDraft={titleDraft}
+                      titleStatus={titleStatus}
+                      onTitleChange={value => {
+                        setTitleDraft(value);
+                        if (titleStatus !== 'idle') setTitleStatus('idle');
+                      }}
+                      onTitleBlur={() => void saveTitleIfDirty()}
+                      onTitleFocusChange={focused => {
+                        titleFocusedRef.current = focused;
+                      }}
+                      prominent
+                    />
+                  )
+                }
                 linkViewMode={linkViewMode}
                 onLinkViewModeChange={setLinkViewMode}
                 activeAssetIndex={activeAssetIndex}

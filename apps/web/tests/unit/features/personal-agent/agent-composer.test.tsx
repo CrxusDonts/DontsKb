@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { AgentComposer } from '../../../../src/features/personal-agent/composer/agent-composer';
 
@@ -25,9 +25,9 @@ it('queues by default and clears only an acknowledged draft', async () => {
   const send = vi.fn().mockResolvedValue(true);
   render(<AgentComposer scope="owner-conversation" running available busy={false} onSend={send} />);
   fireEvent.change(screen.getByRole('textbox'), { target: { value: '下一个问题' } });
-  fireEvent.click(screen.getByRole('button', { name: '排队发送' }));
+  fireEvent.click(screen.getByRole('button', { name: '排队为新任务' }));
   await waitFor(() => expect(screen.getByRole('textbox')).toHaveValue(''));
-  expect(send).toHaveBeenCalledWith(expect.any(String), '下一个问题');
+  expect(send).toHaveBeenCalledWith(expect.any(String), '下一个问题', { action: 'new_task' });
 });
 it('allows correcting an input after a definite server rejection while retaining unknown intents', async () => {
   const send = vi.fn().mockResolvedValue('rejected');
@@ -50,7 +50,7 @@ it('persists queued input and never turns queued text into steering implicitly',
   const mounted = render(<AgentComposer {...props} />);
   expect(screen.queryByRole('combobox', { name: '任务类型' })).not.toBeInTheDocument();
   fireEvent.change(screen.getByRole('textbox'), { target: { value: '比较资料中的结论' } });
-  fireEvent.click(screen.getByRole('button', { name: '排队发送' }));
+  fireEvent.click(screen.getByRole('button', { name: '排队为新任务' }));
   await waitFor(() => expect(send).toHaveBeenCalledTimes(1));
   expect(send.mock.calls[0]?.[2]?.steer).toBeUndefined();
   mounted.unmount();
@@ -70,14 +70,9 @@ it('freezes the explicit steering target revision across an unknown response', a
     onSend: send,
   };
   const mounted = render(<AgentComposer {...props} />);
-  const modeGroup = screen.getByRole('group', { name: '发送方式' });
-  expect(within(modeGroup).getByRole('button', { name: '加入队列' })).toHaveAttribute('aria-pressed', 'true');
-  expect(within(modeGroup).getByRole('button', { name: '插入引导' })).toHaveAttribute('aria-pressed', 'false');
-  fireEvent.click(within(modeGroup).getByRole('button', { name: '插入引导' }));
-  expect(within(modeGroup).getByRole('button', { name: '插入引导' })).toHaveAttribute('aria-pressed', 'true');
-  expect(within(modeGroup).getByRole('button', { name: '加入队列' })).toHaveAttribute('aria-pressed', 'false');
+  expect(screen.queryByRole('button', { name: '补充到当前任务' })).not.toBeInTheDocument();
   fireEvent.change(screen.getByRole('textbox'), { target: { value: '只分析风险' } });
-  fireEvent.click(screen.getByRole('button', { name: '发送引导' }));
+  fireEvent.click(screen.getByRole('button', { name: '补充到当前任务' }));
   await waitFor(() => expect(send).toHaveBeenCalledTimes(1));
   expect(send.mock.calls[0]?.[2]).toMatchObject({ steer: { id: 'active', goalRevision: 3 } });
   mounted.unmount();
@@ -127,7 +122,7 @@ it('attaches a saved capture identity explicitly and freezes capture identity fo
   });
 });
 
-it('keeps steering an explicit send-mode choice without a task type control', async () => {
+it('defaults to queueing again after a one-off supplement', async () => {
   const send = vi.fn().mockResolvedValue(true);
   render(
     <AgentComposer
@@ -141,11 +136,18 @@ it('keeps steering an explicit send-mode choice without a task type control', as
   );
   expect(screen.queryByRole('combobox', { name: '任务类型' })).not.toBeInTheDocument();
   expect(screen.queryByRole('button', { name: '引导当前任务' })).not.toBeInTheDocument();
-  fireEvent.click(within(screen.getByRole('group', { name: '发送方式' })).getByRole('button', { name: '插入引导' }));
   fireEvent.change(screen.getByRole('textbox'), { target: { value: '聚焦当前目标的风险' } });
-  fireEvent.click(screen.getByRole('button', { name: '发送引导' }));
+  fireEvent.click(screen.getByRole('button', { name: '补充到当前任务' }));
   await waitFor(() => expect(send).toHaveBeenCalledTimes(1));
   expect(send.mock.calls[0]?.[2]).toMatchObject({ steer: { id: 'active', goalRevision: 4 } });
+  await waitFor(() => expect(screen.getByRole('textbox')).toHaveValue(''));
+  const input = screen.getByRole('textbox');
+  fireEvent.change(input, { target: { value: '下一项' } });
+  fireEvent.keyDown(input, { key: 'Enter', metaKey: true });
+  expect(send).toHaveBeenCalledTimes(1);
+  fireEvent.keyDown(input, { key: 'Enter' });
+  await waitFor(() => expect(send).toHaveBeenCalledTimes(2));
+  expect(send.mock.calls[1]?.[2]?.steer).toBeUndefined();
 });
 
 it('prefills a chosen task without sending and preserves an existing local draft', async () => {
@@ -286,7 +288,7 @@ it('freezes the confirmed model selection revision with an unknown queued submis
     <AgentComposer scope="selection-freeze" running available busy={false} onSend={send} selectionRevision={4} />,
   );
   fireEvent.change(screen.getByRole('textbox'), { target: { value: '问题' } });
-  fireEvent.click(screen.getByRole('button', { name: '排队发送' }));
+  fireEvent.click(screen.getByRole('button', { name: '排队为新任务' }));
   await waitFor(() => expect(send).toHaveBeenCalledTimes(1));
   expect(send.mock.calls[0]![2].expectedSelectionRevision).toBe(4);
   view.rerender(

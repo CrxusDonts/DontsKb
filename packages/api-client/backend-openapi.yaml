@@ -5242,6 +5242,35 @@ paths:
                     $ref: '#/components/schemas/AgentExecutionItemDetail'
         default:
           $ref: '#/components/responses/Failure'
+  /api/v1/agent/tasks/{id}/queue-action:
+    post:
+      tags: [Agent]
+      operationId: actOnQueuedAgentTask
+      summary: 移除等待项，或将其文字补充到指定的当前任务
+      description: 仅对同一会话尚未开始的等待项生效。按 operationId 幂等核对。状态或版本冲突时保留原任务。
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: {type: string, format: uuid}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AgentQueueAction'
+      responses:
+        '200':
+          description: 已处理的源任务
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentTaskResponse'
+        default:
+          $ref: '#/components/responses/Failure'
   /api/v1/agent/tasks/{id}/cancel:
     post:
       tags:
@@ -9095,6 +9124,7 @@ components:
             - 'null'
           minimum: 1
         hasReadableContent:
+          description: 快照包含适合站内阅读的连续正文或技术内容
           type: boolean
         errorCode:
           type:
@@ -9182,6 +9212,7 @@ components:
             - 'null'
           maxLength: 120000
         hasReadableContent:
+          description: 快照包含适合站内阅读的连续正文或技术内容
           type: boolean
         errorCode:
           type:
@@ -9229,6 +9260,10 @@ components:
           type:
             - string
             - 'null'
+        basis:
+          description: 成功生成本次摘要时可核实的材料来源
+          type: [string, 'null']
+          enum: [page_text, page_description, user_content, image, web_lookup, null]
         modelName:
           type:
             - string
@@ -12359,8 +12394,10 @@ components:
             - type: 'null'
         reason:
           type: [string, 'null']
+          description: 未交付的稳定原因编码，例如 output_unpublished、output_missing
         nextAction:
           type: [string, 'null']
+          description: 建议处理交付项的内部动作标识，不代表允许继续原任务
         receiptOperationId:
           type: [string, 'null']
     AgentConversationMessage:
@@ -12548,6 +12585,19 @@ components:
           description: 本轮目标修订的逐项交付核验清单，独立说明已交付项与仍待完成项
           items:
             $ref: '#/components/schemas/AgentDeliveryItem'
+        canResume:
+          type: boolean
+          description: 当前快照允许原地继续任务，提交时仍会重新核验
+        canManageQueuedTask:
+          type: boolean
+          description: 首次执行前可以编辑或移除的普通等待项
+        canApplyQueuedText:
+          type: boolean
+          description: 可以将本等待项作为纯文字补充到同会话正在运行的普通任务
+        queueDisposition:
+          type: [string, 'null']
+          enum: [removed, applied, null]
+          description: 等待项已经移除或合并入当前任务
         delegatedTasks:
           type: array
           description: 当前目标修订的子任务，按分派顺序列出；空数组表示尚无子任务
@@ -13197,6 +13247,24 @@ components:
           type: string
         snippet:
           type: string
+    AgentQueueAction:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [operationId, goalRevision, action]
+          properties:
+            operationId: {type: string, format: uuid}
+            goalRevision: {type: integer, format: int64, minimum: 1}
+            action: {type: string, const: withdraw}
+        - type: object
+          additionalProperties: false
+          required: [operationId, goalRevision, action, targetTaskId, targetGoalRevision]
+          properties:
+            operationId: {type: string, format: uuid}
+            goalRevision: {type: integer, format: int64, minimum: 1}
+            action: {type: string, const: apply}
+            targetTaskId: {type: string, format: uuid}
+            targetGoalRevision: {type: integer, format: int64, minimum: 1}
     AgentEditQueuedTask:
       type: object
       additionalProperties: false

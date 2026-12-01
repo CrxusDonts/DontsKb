@@ -271,6 +271,41 @@ class CaptureCommandAndQueryFlowTest {
   }
 
   @Test
+  void promotesUnreliableLinkSnapshotAsABookmarkWithItsDescriptionAndSource() {
+    InMemoryCaptureHarness harness = new InMemoryCaptureHarness();
+    String sourceUrl = "https://example.com/gallery";
+    String markup = "# Gallery\n\n[Shots](https://example.com/shots)\n\n1,243";
+    String description = "A reference gallery for interface motion.";
+    var link =
+        harness.commands.create(
+            OWNER,
+            CaptureCreationInput.builder()
+                .clientOperationId("00000000-0000-4000-8000-000000000910")
+                .sourceUrl(sourceUrl)
+                .clientSnapshot(
+                    ClientSnapshotDraft.builder()
+                        .title("Gallery")
+                        .description(description)
+                        .readableMarkdown(markup)
+                        .build())
+                .build());
+
+    assertThat(link.capture().snapshot().hasReadableContent()).isFalse();
+    assertThat(link.capture().snapshot().readableMarkdown()).isEqualTo(markup);
+
+    var promoted =
+        harness.commands.promoteToDocument(
+            OWNER, link.id(), "00000000-0000-4000-8000-000000000911", null, null, null);
+
+    assertThat(promoted.title()).isEqualTo("Gallery");
+    assertThat(harness.knowledgeApi.lastCreatedContent.editor().children())
+        .hasSize(2)
+        .anySatisfy(node -> assertThat(node.toString()).contains(sourceUrl))
+        .anySatisfy(node -> assertThat(node.toString()).contains(description))
+        .noneSatisfy(node -> assertThat(node.toString()).contains("1,243"));
+  }
+
+  @Test
   void createReadsAndInspectsAssetsOutsideTransactionAndBeforeLockOwner() {
     com.donts.backend.capture.domain.repository.CaptureRepository captures =
         org.mockito.Mockito.mock(

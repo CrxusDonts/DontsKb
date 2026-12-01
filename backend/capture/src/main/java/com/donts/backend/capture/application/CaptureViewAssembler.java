@@ -1,5 +1,6 @@
 package com.donts.backend.capture.application;
 
+import com.donts.backend.capture.api.CaptureAiEnricher;
 import com.donts.backend.capture.application.dto.CaptureAssetView;
 import com.donts.backend.capture.application.dto.CaptureCardView;
 import com.donts.backend.capture.application.dto.CaptureDetailView;
@@ -9,9 +10,11 @@ import com.donts.backend.capture.application.dto.CaptureSnapshotDetailView;
 import com.donts.backend.capture.application.dto.CaptureSnapshotSummaryView;
 import com.donts.backend.capture.application.dto.CaptureTagView;
 import com.donts.backend.capture.domain.enrichment.model.CaptureEnrichment;
+import com.donts.backend.capture.domain.enrichment.model.EnrichmentStatus;
 import com.donts.backend.capture.domain.model.Capture;
 import com.donts.backend.capture.domain.model.CaptureAsset;
 import com.donts.backend.capture.domain.model.CaptureEntry;
+import com.donts.backend.capture.domain.model.CaptureKind;
 import com.donts.backend.capture.domain.model.CaptureTag;
 import com.donts.backend.capture.domain.snapshot.model.CaptureSnapshot;
 import java.util.List;
@@ -35,7 +38,7 @@ public class CaptureViewAssembler {
     List<CaptureTagView> tagViews =
         capture.tags().stream().map(CaptureViewAssembler::toTagView).toList();
     CaptureSnapshotSummaryView snapshotSummary = toSnapshotSummary(snapshot);
-    CaptureEnrichmentView enrichmentView = toEnrichmentView(enrichment);
+    CaptureEnrichmentView enrichmentView = toEnrichmentView(enrichment, capture.kind());
     String displayTitle = capture.displayTitle(snapshot == null ? null : snapshot.title());
     return CaptureCardView.builder()
         .id(capture.id())
@@ -73,7 +76,7 @@ public class CaptureViewAssembler {
     List<CaptureEntryView> entryViews =
         safeEntries.stream().map(CaptureViewAssembler::toEntryView).toList();
     CaptureSnapshotDetailView snapshotDetail = toSnapshotDetail(snapshot);
-    CaptureEnrichmentView enrichmentView = toEnrichmentView(enrichment);
+    CaptureEnrichmentView enrichmentView = toEnrichmentView(enrichment, capture.kind());
     String displayTitle = capture.displayTitle(snapshot == null ? null : snapshot.title());
     return CaptureDetailView.builder()
         .id(capture.id())
@@ -151,15 +154,30 @@ public class CaptureViewAssembler {
         .build();
   }
 
-  private static CaptureEnrichmentView toEnrichmentView(CaptureEnrichment enrichment) {
+  private static CaptureEnrichmentView toEnrichmentView(
+      CaptureEnrichment enrichment, CaptureKind kind) {
     if (enrichment == null) {
       return null;
+    }
+    if (enrichment.status() != EnrichmentStatus.READY) {
+      return CaptureEnrichmentView.builder()
+          .status(enrichment.status().getCode())
+          .errorCode(enrichment.errorCode())
+          .enrichedAt(enrichment.enrichedAt())
+          .build();
+    }
+    if (kind == CaptureKind.LINK && enrichment.basis() == null) {
+      return CaptureEnrichmentView.builder()
+          .status(EnrichmentStatus.SKIPPED.getCode())
+          .errorCode(CaptureAiEnricher.INSUFFICIENT_MATERIAL)
+          .build();
     }
     return CaptureEnrichmentView.builder()
         .status(enrichment.status().getCode())
         .summary(enrichment.summary())
         .imageCaption(enrichment.imageCaption())
         .modelName(enrichment.modelName())
+        .basis(enrichment.basis())
         .errorCode(enrichment.errorCode())
         .enrichedAt(enrichment.enrichedAt())
         .build();

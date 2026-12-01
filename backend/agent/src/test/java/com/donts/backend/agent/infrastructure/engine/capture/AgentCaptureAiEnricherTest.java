@@ -29,6 +29,7 @@ import com.donts.backend.capture.api.CaptureAiEnricher.EnrichmentOutcome;
 import com.donts.backend.capture.api.CaptureAiEnricher.EnrichmentRequest;
 import com.donts.backend.capture.api.CaptureAiEnricher.EnrichmentResult;
 import com.donts.backend.capture.api.CaptureAiEnricher.ImageSample;
+import com.donts.backend.capture.api.CaptureAiEnricher.SummaryBasis;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
 import com.donts.backend.common.json.JsonUtils;
@@ -50,6 +51,8 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicInteger;
 import javax.imageio.ImageIO;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.ObjectProvider;
 
@@ -265,6 +268,12 @@ class AgentCaptureAiEnricherTest {
       assertThat(requestBodies).hasSize(1);
       assertThat(unsupportedResult.outcome()).isEqualTo(EnrichmentOutcome.FAILED);
       assertThat(unsupportedResult.errorCode()).isEqualTo("vision_unsupported");
+
+      requestBodies.clear();
+      mode.set(0);
+      EnrichmentResult imageResult = enricher.enrich(imageOnly);
+      assertThat(imageResult.basis()).isEqualTo(SummaryBasis.IMAGE);
+      assertThat(requestBodies.getFirst()).contains("input_image");
 
       // 当模型配置显式声明 supportsVision=false 时：纯图片跳过，图文混排直接仅发文本。
       AgentCaptureAiEnricher noVisionEnricher = enricherFor(endpoint, false);
@@ -769,6 +778,7 @@ class AgentCaptureAiEnricherTest {
 
       EnrichmentResult result = enricher.enrich(bareLink);
       assertThat(result.outcome()).isEqualTo(EnrichmentOutcome.READY);
+      assertThat(result.basis()).isEqualTo(SummaryBasis.WEB_LOOKUP);
       assertThat(result.summary()).contains("diagram-design");
       assertThat(result.tags()).containsExactly("GitHub", "图表设计", "开源项目");
 
@@ -863,6 +873,7 @@ class AgentCaptureAiEnricherTest {
               .build();
       EnrichmentResult directResult = enricher.enrich(noteRequest);
       assertThat(directResult.outcome()).isEqualTo(EnrichmentOutcome.READY);
+      assertThat(directResult.basis()).isEqualTo(SummaryBasis.USER_CONTENT);
       assertThat(sentRequests).hasSize(1);
       verifyNoInteractions(tavilyGateway);
 
@@ -886,6 +897,132 @@ class AgentCaptureAiEnricherTest {
       String reqJson = JsonUtils.toJson(sentRequests.getFirst());
       assertThat(reqJson).doesNotContain("tavily_extract");
       assertThat(reqJson).contains("严禁写");
+      sentRequests.clear();
+      EnrichmentRequest metadataOnly =
+          EnrichmentRequest.builder()
+              .ownerId(OWNER)
+              .captureId("metadata-only")
+              .kind("link")
+              .sourceUrl("https://example.com/guide")
+              .rawText("https://example.com/guide#contents")
+              .snapshotDescription("https://example.com/")
+              .entries(List.of("https://example.com/related"))
+              .title("Guide")
+              .snapshotTitle("Guide")
+              .snapshotSiteName("Example")
+              .build();
+      assertThat(noTavilyEnricher.enrich(metadataOnly).outcome())
+          .isEqualTo(EnrichmentOutcome.SKIPPED);
+      assertThat(sentRequests).isEmpty();
+    } finally {
+      server.stop(0);
+    }
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"empty", "blank-content", "tool-error", "fallback", "large-content"})
+  void onlyAttributesWebEvidenceActuallySentToSuccessfulAttempt(String scenario) throws Exception {
+    List<String> requests = new CopyOnWriteArrayList<>();
+    HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+    server.createContext(
+        "/v1/responses",
+        exchange -> {
+          requests.add(
+              new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
+          if (requests.size() == 1) {
+            writeSseToolCallResponse(
+                exchange,
+                "call_lookup",
+                "tavily_extract",
+                "{\"urls\":[\"https://example.com/guide\"]}");
+            return;
+          }
+          if (requests.size() == 2 && scenario.equals("fallback")) {
+            byte[] error =
+                """
+            {"error":{"message":"Unsupported parameter: 'tools' is not supported with this model.",
+            "param":"tools","type":"invalid_request_error"}}
+            """
+                    .getBytes(StandardCharsets.UTF_8);
+            exchange.getResponseHeaders().set("Content-Type", "application/json");
+            exchange.sendResponseHeaders(400, error.length);
+            exchange.getResponseBody().write(error);
+            exchange.close();
+            return;
+          }
+          writeSseTextResponse(
+              exchange,
+              "{\"summary\":\"A generated summary\",\"tags\":[\"guide\"],\"basis\":\"web_lookup\"}");
+        });
+    server.start();
+    try {
+      String baseUrl = "http://127.0.0.1:" + server.getAddress().getPort() + "/v1";
+      ModelProfileStore store = mock(ModelProfileStore.class);
+      ModelCredentials credentials = mock(ModelCredentials.class);
+      when(store.head(OWNER)).thenReturn(new ModelCatalogHead("personal", PROFILE_ID));
+      when(store.find(OWNER, PROFILE_ID))
+          .thenReturn(Optional.of(profile(true, false, baseUrl, false)));
+      when(store.configuration(OWNER, VERSION_ID)).thenReturn(Optional.of(config(baseUrl, true)));
+      when(credentials.decrypt(OWNER, VERSION_ID, "cipher-text")).thenReturn(API_KEY);
+      ToolServiceConnections toolServices = mock(ToolServiceConnections.class);
+      when(toolServices.current(OWNER, ToolServiceProvider.TAVILY))
+          .thenReturn(
+              Optional.of(
+                  new ToolServiceConnection(
+                      OWNER, ToolServiceProvider.TAVILY, "tvly-ver-1", "tvly-key", null)));
+      TavilyGateway gateway = mock(TavilyGateway.class);
+      String content =
+          switch (scenario) {
+            case "blank-content" -> " ";
+            case "large-content" -> "A server-supplied paragraph. ".repeat(700);
+            default -> "A server-supplied paragraph.";
+          };
+      List<Map<String, String>> sources =
+          scenario.equals("empty")
+              ? List.of()
+              : List.of(
+                  Map.of("url", "https://example.com/guide", "title", "Guide", "content", content));
+      String evidence = JsonUtils.toJson(Map.of("sources", sources));
+      when(gateway.execute(eq(OWNER), eq("tvly-ver-1"), any(), any(), any()))
+          .thenAnswer(
+              _ -> {
+                if (scenario.equals("tool-error")) {
+                  throw new TavilyCallException("unavailable", false);
+                }
+                return new TavilyResponse(null, "ok", evidence);
+              });
+      AgentCaptureAiEnricher enricher =
+          new AgentCaptureAiEnricher(
+              store, credentials, providerOf(toolServices), providerOf(gateway));
+      EnrichmentRequest request =
+          EnrichmentRequest.builder()
+              .ownerId(OWNER)
+              .captureId("cap-lookup-evidence")
+              .kind("link")
+              .sourceUrl("https://example.com/guide")
+              .snapshotDescription(
+                  scenario.equals("fallback") ? "Site-supplied description." : null)
+              .build();
+
+      EnrichmentResult result = enricher.enrich(request);
+
+      assertThat(requests.get(1)).contains("function_call_output");
+      if (scenario.equals("fallback")) {
+        assertThat(requests).hasSize(3);
+        assertThat(requests.get(1)).contains("A server-supplied paragraph.");
+        assertThat(requests.get(2))
+            .contains("Site-supplied description.")
+            .doesNotContain("A server-supplied paragraph.");
+        assertThat(result.basis()).isEqualTo(SummaryBasis.PAGE_DESCRIPTION);
+      } else if (scenario.equals("large-content")) {
+        assertThat(requests).hasSize(2);
+        assertThat(requests.get(1)).contains("A server-supplied paragraph. ".repeat(300));
+        assertThat(result.basis()).isEqualTo(SummaryBasis.WEB_LOOKUP);
+      } else {
+        assertThat(result.outcome()).isEqualTo(EnrichmentOutcome.SKIPPED);
+        assertThat(result.basis()).isNull();
+        assertThat(result.summary()).isNull();
+      }
     } finally {
       server.stop(0);
     }
@@ -1046,6 +1183,7 @@ class AgentCaptureAiEnricherTest {
 
       EnrichmentResult result = enricher.enrich(request);
       assertThat(result.outcome()).isEqualTo(EnrichmentOutcome.READY);
+      assertThat(result.basis()).isEqualTo(SummaryBasis.WEB_LOOKUP);
       assertThat(result.summary()).contains("Pi Agent Loop");
       assertThat(result.tags()).containsExactly("AI-Agent", "可视化教程");
       assertThat(requestBodies).hasSize(2);

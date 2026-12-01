@@ -276,12 +276,12 @@ it('retries an unknown new conversation with its original atomic model selection
   };
   const view = renderHook(() => usePersonalAgent());
   await act(async () => {
-    await view.result.current.create(selection);
+    await view.result.current.create(selection, () => true);
   });
   const first = state.create.mock.calls[0]!;
   expect(view.result.current.pendingCreate?.initialModelSelection).toEqual(selection);
   await act(async () => {
-    await view.result.current.create();
+    await view.result.current.create(undefined, () => true);
   });
   expect(state.create.mock.calls[1]).toEqual(first);
 });
@@ -367,11 +367,11 @@ it.each([
   const fresh = { ...old, expectedModelVersion: 'new', expectedRevision: 2, catalogRevision: 2 };
   const view = renderHook(() => usePersonalAgent());
   await act(async () => {
-    await view.result.current.create(old);
+    await view.result.current.create(old, () => true);
   });
   expect(view.result.current.pendingCreate).toBeNull();
   await act(async () => {
-    await view.result.current.create(fresh);
+    await view.result.current.create(fresh, () => true);
   });
   expect(state.create).toHaveBeenCalledTimes(2);
   expect(state.create.mock.calls[1]![1]).toEqual(fresh);
@@ -405,7 +405,7 @@ it('keeps target-conversation error on null -> createdId transition and never le
   const view = renderHook(() => usePersonalAgent());
   let createdId: string | undefined;
   await act(async () => {
-    createdId = await view.result.current.create();
+    createdId = await view.result.current.create(undefined, () => true);
   });
   expect(createdId).toBe('created-1');
 

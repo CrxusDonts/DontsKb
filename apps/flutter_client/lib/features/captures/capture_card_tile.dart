@@ -78,10 +78,11 @@ class _CaptureCardTileState extends State<CaptureCardTile> {
     final tags = (item['tags'] as List? ?? []).whereType<Map>().toList();
     final linkedDocs = captureLinkedDocuments(item);
 
+    final summary = captureEnrichmentSummary(item);
     final excerpts = switch (kind) {
-      'link' => [enrichment?['summary'], snapshot?['description'], raw],
-      'image' => [raw, enrichment?['imageCaption'], enrichment?['summary']],
-      _ => [raw, enrichment?['summary']],
+      'link' => [captureBookmarkDescription(item), summary, raw],
+      'image' => [raw, enrichment?['imageCaption'], summary],
+      _ => [raw, summary],
     };
     final excerpt = excerpts
         .whereType<String>()
@@ -102,9 +103,9 @@ class _CaptureCardTileState extends State<CaptureCardTile> {
           (label: '站内可读', tone: KbStatusTone.success),
       ],
       if (enrichment?['status'] == 'pending')
-        (label: '正在理解', tone: KbStatusTone.primary),
+        (label: '正在生成摘要', tone: KbStatusTone.primary),
       if (enrichment?['status'] == 'failed')
-        (label: '理解失败', tone: KbStatusTone.danger),
+        (label: '摘要生成失败', tone: KbStatusTone.danger),
     ];
 
     final bg = widget.opened
@@ -162,7 +163,6 @@ class _CaptureCardTileState extends State<CaptureCardTile> {
                     context,
                     id: id,
                     kind: kind,
-                    site: site,
                     source: source,
                     pinned: pinned,
                     pending: pending,
@@ -308,7 +308,6 @@ class _CaptureCardTileState extends State<CaptureCardTile> {
     BuildContext context, {
     required String id,
     required String kind,
-    required String? site,
     required Uri? source,
     required bool pinned,
     required bool pending,
@@ -355,7 +354,7 @@ class _CaptureCardTileState extends State<CaptureCardTile> {
         const SizedBox(width: 6),
         Expanded(
           child: Text(
-            kind == 'link' && site != null ? '$kindLabel · $site' : kindLabel,
+            kindLabel,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: kb.uiTextStyle(
@@ -655,7 +654,7 @@ class _CaptureCardTileState extends State<CaptureCardTile> {
                         color: kb.fg,
                       ),
                     ),
-                    if (site != null) ...[
+                    if (site != null && site != title) ...[
                       const SizedBox(height: 2),
                       Text(
                         site,

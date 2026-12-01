@@ -766,7 +766,7 @@ public class JsoupReadableExtractor implements WebPageExtractor {
 
     private String renderInlineNode(Node node) {
       if (node instanceof TextNode textNode) {
-        return textNode.text();
+        return escapeInlineBrackets(textNode.text());
       }
       if (!(node instanceof Element element)) {
         return "";
@@ -795,7 +795,7 @@ public class JsoupReadableExtractor implements WebPageExtractor {
       if (href == null || label.isEmpty()) {
         return label;
       }
-      return "[" + label.replace("]", "\\]") + "](" + href + ")";
+      return "[" + label + "](" + href + ")";
     }
 
     private String formatImage(Element img) {
@@ -806,8 +806,12 @@ public class JsoupReadableExtractor implements WebPageExtractor {
       if (src == null) {
         return "";
       }
-      String alt = img.attr("alt").replaceAll("\\s+", " ").strip().replace("]", "\\]");
+      String alt = escapeInlineBrackets(img.attr("alt").replaceAll("\\s+", " ").strip());
       return "![" + alt + "](" + src + ")";
+    }
+
+    private static String escapeInlineBrackets(String text) {
+      return text.replace("\\", "\\\\").replace("[", "\\[").replace("]", "\\]");
     }
 
     private String renderDefaultInline(Element element) {

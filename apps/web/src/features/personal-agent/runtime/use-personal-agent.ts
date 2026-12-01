@@ -1,6 +1,6 @@
 import { BackendApiError, type BackendComponents } from '@dontskb/api-client';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useBackendClient } from '../../../app/providers';
 import { queryKeys, workspaceContentQueryRoots } from '../../../app/query-keys';
 import { getPlatform } from '../../../platform/runtime';
@@ -15,6 +15,18 @@ import { createAgentSkillsApi } from '../skills/agent-skills-api';
 import { type ActionOutcome, definitelyRejected } from './operation-outcome';
 import { applyTaskEvent, mergeMessageReceipt, retainActivity, type TaskSnapshot, type WorkRef } from './task-stream';
 import { clearFrozenRequest, readFrozenRequest, writeFrozenRequest } from './pending-messages';
+
+type QueueAction = BackendComponents['schemas']['AgentQueueAction'];
+type QueueTarget = { id: string; goalRevision: number };
+
+function queueActionStorageKey(origin: string, owner: string | undefined, taskId: string): string {
+  return JSON.stringify(['dontskb:agent-queue-action:v1', origin, owner, taskId]);
+}
+
+function readQueueAction(key: string): QueueAction | null {
+  const raw = localStorage.getItem(key);
+  return raw ? (JSON.parse(raw) as QueueAction) : null;
+}
 
 const activeTaskStatuses = new Set(['queued', 'running', 'stopping', 'waiting_confirmation']);
 
@@ -164,6 +176,12 @@ export function usePersonalAgent(
     const action = ++currentScope.current.action;
     return () => currentScope.current.generation === generation && currentScope.current.action === action;
   }, []);
+  useLayoutEffect(
+    () => () => {
+      currentScope.current.action++;
+    },
+    [],
+  );
   function selectConversation(id: string | null) {
     selection.current = id;
     if (owner) {
@@ -282,8 +300,12 @@ export function usePersonalAgent(
     }
   }
   const pendingCreate = readPendingCreate();
-  async function create(initialModelSelection?: BackendComponents['schemas']['AgentModelSelection']) {
+  async function create(
+    initialModelSelection: BackendComponents['schemas']['AgentModelSelection'] | undefined,
+    handoff: (id: string) => boolean,
+  ) {
     const isCurrentAction = beginAction();
+    const sourceConversationId = selection.current;
     setBusy(true);
     setError(null);
     const key = `${selectionKey}:create`;
@@ -309,9 +331,17 @@ export function usePersonalAgent(
       const conversation = intent.initialModelSelection
         ? await api.create(intent.operationId, intent.initialModelSelection)
         : await api.create(intent.operationId);
-      if (localStorage.getItem(key) === encoded) localStorage.removeItem(key);
       void cache.invalidateQueries({ queryKey: conversationsQueryKey });
-      if (!isCurrentAction()) return;
+      if (!isCurrentAction() || selection.current !== sourceConversationId) return;
+      if (localStorage.getItem(key) !== encoded || !handoff(conversation.id)) {
+        setError('未能保存新会话的消息，请重试。');
+        return;
+      }
+      try {
+        if (localStorage.getItem(key) === encoded) localStorage.removeItem(key);
+      } catch {
+        /* The handoff is already saved and can now be sent. */
+      }
       selectConversation(conversation.id);
       return conversation.id;
     } catch (failure) {
@@ -445,7 +475,9 @@ export function usePersonalAgent(
       if (!isOwned()) return definitelyRejected(error) ? 'rejected' : false;
       if (targetConversationId) scopedErrorOwner.current = id;
       if (definitelyRejected(error)) {
-        if (
+        if (options?.steer && error instanceof BackendApiError && error.code === 'operation_conflict') {
+          setError('当前任务已变化。补充内容已保留，可核对后重新发送。');
+        } else if (
           options?.documentDraft?.request.kind === 'insert' &&
           error instanceof BackendApiError &&
           error.code === 'document_revision_conflict'
@@ -660,6 +692,63 @@ export function usePersonalAgent(
     },
     [api, beginAction, origin, owner],
   );
+  const pendingQueueAction = useCallback(
+    (taskId: string): QueueAction | null => {
+      try {
+        return readQueueAction(queueActionStorageKey(origin, owner, taskId));
+      } catch {
+        return null;
+      }
+    },
+    [origin, owner],
+  );
+  const taskQueueAction = useCallback(
+    async (task: QueueTarget, kind: QueueAction['action'], target?: QueueTarget): Promise<ActionOutcome> => {
+      const key = queueActionStorageKey(origin, owner, task.id);
+      const scope = currentScope.current.key;
+      let body: QueueAction;
+      try {
+        const pending = readQueueAction(key);
+        if (pending && pending.action !== kind) return 'unknown';
+        if (pending) {
+          body = pending;
+        } else {
+          const operation = { operationId: crypto.randomUUID(), goalRevision: task.goalRevision };
+          if (kind === 'apply') {
+            if (!target) return 'rejected';
+            body = {
+              ...operation,
+              action: 'apply',
+              targetTaskId: target.id,
+              targetGoalRevision: target.goalRevision,
+            };
+          } else body = { ...operation, action: 'withdraw' };
+          localStorage.setItem(key, JSON.stringify(body));
+        }
+      } catch {
+        return 'unknown';
+      }
+
+      let outcome: ActionOutcome;
+      try {
+        await api.queueAction(task.id, body);
+        outcome = 'acknowledged';
+      } catch (error) {
+        outcome = definitelyRejected(error) ? 'rejected' : 'unknown';
+      }
+      if (outcome !== 'unknown') {
+        try {
+          if (readQueueAction(key)?.operationId === body.operationId) localStorage.removeItem(key);
+        } catch {
+          /* Replaying the original operation remains safe. */
+        }
+        if (currentScope.current.key === scope) setReconnect(value => value + 1);
+        void cache.invalidateQueries({ queryKey: conversationsQueryKey });
+      }
+      return outcome;
+    },
+    [api, origin, owner, cache, conversationsQueryKey],
+  );
   const pendingEdit = useCallback(
     (task: { id: string; goalRevision: number }): string | null => {
       try {
@@ -711,6 +800,8 @@ export function usePersonalAgent(
     cancel,
     taskAction,
     pendingEdit,
+    taskQueueAction,
+    pendingQueueAction,
     material: api.material,
     listReferences: api.listReferences,
     proposalApi: api,

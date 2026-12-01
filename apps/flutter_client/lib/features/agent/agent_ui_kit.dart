@@ -335,22 +335,27 @@ agentTaskStatusMeta(Object? status) {
 }
 
 /// Maps backend Agent blocker or delivery reason codes to readable Chinese copy.
-String agentBlockerLabel(Object? code) {
+String agentBlockerLabel(Object? code) =>
+    agentKnownBlockerLabel(code) ?? '任务已暂停';
+
+String? agentKnownBlockerLabel(Object? code) {
   return switch (code) {
-    'execution_interrupted' => '执行已中断，可点击继续恢复',
+    'execution_interrupted' => '执行已中断，当前结果已保留',
     'session_revoked' => '登录会话已撤销，请重新登录后继续',
     'execution_stopped' => '执行已停止',
     'approval_required' => '需要你的确认后才能继续',
     'edit_check_failed' => '文章修改校验未通过',
     'research_check_failed' => '调研引用校验未通过',
     'document_candidate_pending' => '文章草稿候选待审阅',
-    'model_output_incomplete' => '模型输出不完整，可点击继续补全',
-    'model_execution_failed' => '模型调用执行失败',
+    'model_output_incomplete' => '模型输出不完整，处理已暂停',
+    'model_execution_failed' => '模型未能完成回答',
     'agent_vision_required' => '此产物需要支持图片输入的模型，请切换模型后重新发送',
     'completion_check_failed' => '仍有必选交付项未完成',
     'no_progress_stopped' => '连续尝试未取得进展，已暂停等待调整',
     'proposal_expired' => '待确认提案已过期',
     'external_outcome_unknown' => '外部操作结果尚未核实，请先在提案卡片中核对后再决定是否继续',
+    'output_unpublished' => '文件尚未正式发布',
+    'output_missing' => '尚未生成所需文件',
     'partial_delivery' => '已完成部分交付，仍有待补齐项',
     'proposal_rejected' => '提案已取消或被拒绝',
     'capture_source_unavailable' => '无法自动读取该收集来源的正文',
@@ -364,22 +369,7 @@ String agentBlockerLabel(Object? code) {
     'sandbox_unavailable' ||
     'sandbox_failed' ||
     'sandbox_lost' => '运行环境不可用或已失效，已保存成果仍可打开',
-    final String raw when raw.trim().isNotEmpty => raw.trim(),
-    _ => '任务已暂停',
-  };
-}
-
-/// Maps backend `delivery.nextAction` codes to readable Chinese guidance.
-String agentNextActionLabel(Object? action) {
-  return switch (action) {
-    'resume' => '点击「继续」补齐剩余步骤',
-    'review_proposal' || 'confirm_proposal' => '审阅并确认提案',
-    'reconcile_proposal' || 'verify_external_action' => '在提案卡片中核实原操作结果',
-    'publish_workspace_output' => '将草稿发布为正式产物',
-    'apply_document_candidate' => '提交文章修改提案供确认',
-    'retry' => '调整说明后重试',
-    final String raw when raw.trim().isNotEmpty => raw.trim(),
-    _ => '',
+    _ => null,
   };
 }
 

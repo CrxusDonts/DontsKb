@@ -6,6 +6,7 @@ import com.donts.backend.capture.api.CaptureAiEnricher.EnrichmentOutcome;
 import com.donts.backend.capture.api.CaptureAiEnricher.EnrichmentRequest;
 import com.donts.backend.capture.api.CaptureAiEnricher.EnrichmentResult;
 import com.donts.backend.capture.api.CaptureAiEnricher.ImageSample;
+import com.donts.backend.capture.api.CaptureAiEnricher.SummaryBasis;
 import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -20,29 +21,14 @@ class CaptureEnrichmentParserTest {
   private final CaptureEnrichmentParser parser = new CaptureEnrichmentParser();
 
   @Test
-  void hasTextContextDetectsNonBlankFieldsAndEntries() {
-    assertThat(parser.hasTextContext(null)).isFalse();
+  void promptsDistinguishSiteDescriptionFromBody() {
+    EnrichmentRequest input =
+        EnrichmentRequest.builder().snapshotDescription("The site description").build();
 
-    EnrichmentRequest empty =
-        EnrichmentRequest.builder()
-            .ownerId("owner-1")
-            .captureId("cap-empty")
-            .kind("note")
-            .entries(List.of(" ", "\t"))
-            .build();
-    assertThat(parser.hasTextContext(empty)).isFalse();
-
-    EnrichmentRequest withTitle =
-        EnrichmentRequest.builder().ownerId("owner-1").title("架构笔记").build();
-    assertThat(parser.hasTextContext(withTitle)).isTrue();
-
-    EnrichmentRequest withSourceUrl =
-        EnrichmentRequest.builder().ownerId("owner-1").sourceUrl("https://example.com").build();
-    assertThat(parser.hasTextContext(withSourceUrl)).isTrue();
-
-    EnrichmentRequest withEntry =
-        EnrichmentRequest.builder().ownerId("owner-1").entries(List.of("   ", "补充一条有效追记")).build();
-    assertThat(parser.hasTextContext(withEntry)).isTrue();
+    assertThat(parser.buildUserPrompt(input, false))
+        .contains("网页简介（站点元数据）：The site description")
+        .doesNotContain("网页正文快照");
+    assertThat(parser.systemInstruction(false)).contains("网页简介是站点提供的元数据");
   }
 
   @Test
@@ -124,10 +110,12 @@ class CaptureEnrichmentParserTest {
   void parseAndValidateSupportsDirectFencedAndEmbeddedBalancedBraceJson() {
     EnrichmentResult direct =
         parser.parseAndValidate(
-            "{\"summary\":\"直接 JSON 摘要\",\"imageCaption\":\"图表说明\",\"tags\":[\"Java\"]}",
+            "{\"summary\":\"直接 JSON 摘要\",\"imageCaption\":\"图表说明\",\"tags\":[\"Java\"],\"basis\":\"web_lookup\"}",
             true,
-            "model-a");
+            "model-a",
+            SummaryBasis.USER_CONTENT);
     assertThat(direct.outcome()).isEqualTo(EnrichmentOutcome.READY);
+    assertThat(direct.basis()).isEqualTo(SummaryBasis.USER_CONTENT);
     assertThat(direct.summary()).isEqualTo("直接 JSON 摘要");
     assertThat(direct.imageCaption()).isEqualTo("图表说明");
     assertThat(direct.tags()).containsExactly("Java");
@@ -144,7 +132,8 @@ class CaptureEnrichmentParserTest {
         }
         ```
         """;
-    EnrichmentResult fenced = parser.parseAndValidate(fencedText, false, "model-b");
+    EnrichmentResult fenced =
+        parser.parseAndValidate(fencedText, false, "model-b", SummaryBasis.USER_CONTENT);
     assertThat(fenced.outcome()).isEqualTo(EnrichmentOutcome.READY);
     assertThat(fenced.summary()).isEqualTo("围栏内摘要");
     assertThat(fenced.imageCaption()).isNull();
@@ -154,7 +143,8 @@ class CaptureEnrichmentParserTest {
         "前置说明 {不是合法JSON}，真正的结构化结果："
             + "{\"summary\":\"包含 {花括号} 与 \\\"引号\\\" 的摘要\",\"imageCaption\":null,\"tags\":[\"解析\"]}"
             + " 尾部补充。";
-    EnrichmentResult embedded = parser.parseAndValidate(embeddedText, false, "model-c");
+    EnrichmentResult embedded =
+        parser.parseAndValidate(embeddedText, false, "model-c", SummaryBasis.USER_CONTENT);
     assertThat(embedded.outcome()).isEqualTo(EnrichmentOutcome.READY);
     assertThat(embedded.summary()).isEqualTo("包含 {花括号} 与 \"引号\" 的摘要");
     assertThat(embedded.tags()).containsExactly("解析");
@@ -172,7 +162,8 @@ class CaptureEnrichmentParserTest {
             + "x".repeat(51)
             + "\", 123, \"Java 25\", \"架构\", \"数据库\", \"可观测\", \"第六个应被截断\"]}";
 
-    EnrichmentResult result = parser.parseAndValidate(raw, true, "model-norm");
+    EnrichmentResult result =
+        parser.parseAndValidate(raw, true, "model-norm", SummaryBasis.USER_CONTENT);
     assertThat(result.outcome()).isEqualTo(EnrichmentOutcome.READY);
     assertThat(result.summary().codePointCount(0, result.summary().length())).isEqualTo(2000);
     assertThat(result.imageCaption()).isEqualTo("画面含文字 \uD83D\uDE00");
@@ -182,7 +173,8 @@ class CaptureEnrichmentParserTest {
         parser.parseAndValidate(
             "{\"summary\":\"null\",\"imageCaption\":\"NULL\",\"tags\":[\"#GitHub\"]}",
             true,
-            "model-tags");
+            "model-tags",
+            SummaryBasis.USER_CONTENT);
     assertThat(tagsOnly.outcome()).isEqualTo(EnrichmentOutcome.READY);
     assertThat(tagsOnly.summary()).isNull();
     assertThat(tagsOnly.imageCaption()).isNull();
@@ -191,32 +183,51 @@ class CaptureEnrichmentParserTest {
 
   @Test
   void parseAndValidateRejectsBlankMalformedWrongTypedOrAllEmptyOutputs() {
-    assertThat(parser.parseAndValidate(null, false, "m").errorCode())
+    assertThat(parser.parseAndValidate(null, false, "m", SummaryBasis.USER_CONTENT).errorCode())
         .isEqualTo("empty_model_output");
-    assertThat(parser.parseAndValidate("   ", false, "m").errorCode())
+    assertThat(parser.parseAndValidate("   ", false, "m", SummaryBasis.USER_CONTENT).errorCode())
         .isEqualTo("empty_model_output");
 
-    assertThat(parser.parseAndValidate("纯文本无 JSON", false, "m").errorCode())
+    assertThat(
+            parser.parseAndValidate("纯文本无 JSON", false, "m", SummaryBasis.USER_CONTENT).errorCode())
         .isEqualTo("invalid_model_output");
-    assertThat(parser.parseAndValidate("[\"not-an-object\"]", false, "m").errorCode())
+    assertThat(
+            parser
+                .parseAndValidate("[\"not-an-object\"]", false, "m", SummaryBasis.USER_CONTENT)
+                .errorCode())
         .isEqualTo("invalid_model_output");
-    assertThat(parser.parseAndValidate("{\"summary\": 42}", false, "m").errorCode())
+    assertThat(
+            parser
+                .parseAndValidate("{\"summary\": 42}", false, "m", SummaryBasis.USER_CONTENT)
+                .errorCode())
         .isEqualTo("invalid_model_output");
-    assertThat(parser.parseAndValidate("{\"imageCaption\": {}}", true, "m").errorCode())
+    assertThat(
+            parser
+                .parseAndValidate("{\"imageCaption\": {}}", true, "m", SummaryBasis.USER_CONTENT)
+                .errorCode())
         .isEqualTo("invalid_model_output");
-    assertThat(parser.parseAndValidate("{\"tags\": \"Java\"}", false, "m").errorCode())
+    assertThat(
+            parser
+                .parseAndValidate("{\"tags\": \"Java\"}", false, "m", SummaryBasis.USER_CONTENT)
+                .errorCode())
         .isEqualTo("invalid_model_output");
 
     assertThat(
             parser
                 .parseAndValidate(
-                    "{\"summary\":\"null\",\"imageCaption\":\"只有图片说明\",\"tags\":[]}", false, "m")
+                    "{\"summary\":\"null\",\"imageCaption\":\"只有图片说明\",\"tags\":[]}",
+                    false,
+                    "m",
+                    SummaryBasis.USER_CONTENT)
                 .errorCode())
         .isEqualTo("empty_model_output");
     assertThat(
             parser
                 .parseAndValidate(
-                    "{\"summary\":\"null\",\"imageCaption\":\"只有图片说明\",\"tags\":[]}", true, "m")
+                    "{\"summary\":\"null\",\"imageCaption\":\"只有图片说明\",\"tags\":[]}",
+                    true,
+                    "m",
+                    SummaryBasis.USER_CONTENT)
                 .outcome())
         .isEqualTo(EnrichmentOutcome.READY);
   }

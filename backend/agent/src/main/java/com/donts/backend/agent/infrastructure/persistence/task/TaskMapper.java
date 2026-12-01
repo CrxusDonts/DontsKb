@@ -36,7 +36,7 @@ public interface TaskMapper {
           + "t.in_flight_model_request::text AS in_flight_model_request,"
           + "t.workflow_input::text AS workflow_input,t.workflow_checkpoint::text AS workflow_checkpoint,"
           + "t.trigger_message_id,t.parent_task_id,t.source_ref_json::text AS source_ref_json,"
-          + "t.rework_of_task_id,t.created_at,t.updated_at,"
+          + "t.rework_of_task_id,t.queue_text_only,t.queue_disposition,t.created_at,t.updated_at,"
           + " ep.snapshot::text AS execution_policy_json,"
           + " (CASE WHEN ep.task_id IS NOT NULL THEN jsonb_build_object("
           + "'modelCharges',runs.epoch_model_requests,"
@@ -61,6 +61,7 @@ public interface TaskMapper {
           + " COALESCE((SELECT jsonb_agg(jsonb_build_object('id',m.id,'documentId',m.document_id,'captureId',m.capture_id,'externalSource',m.external_source,'title',m.title,'revision',m.revision,'sha256',m.sha256,'characters',m.characters,'readCharacters',m.read_characters,'byteSize',m.byte_size,'card',m.card_json) ORDER BY m.created_at,m.id) FROM agent_task_materials m WHERE m.task_id=t.id),'[]'::jsonb)::text AS materials_json,"
           + " COALESCE((SELECT jsonb_agg(jsonb_build_object('id',p.id,'taskId',p.task_id,'kind',p.kind,'targetId',p.target_id,'baseRevision',p.base_revision,'goalRevision',p.goal_revision,'summary',p.summary,'digest',p.digest,'status',p.status,'expiresAt',p.expires_at,'receipt',p.receipt,'deliveryId',p.delivery_id) ORDER BY p.created_at,p.id) FROM agent_proposals p WHERE p.task_id=t.id),'[]'::jsonb)::text AS proposals_json,"
           + " COALESCE((SELECT jsonb_agg(jsonb_build_object('deliveryId',d.id,'kind',d.kind,'label',d.label,'required',d.required,'status',d.status,'ref',d.work_ref_json,'reason',d.reason,'nextAction',d.next_action,'receiptOperationId',d.receipt_operation_id) ORDER BY d.ordinal,d.id) FROM agent_task_deliveries d WHERE d.task_id=t.id AND d.owner_id=t.owner_id AND d.goal_revision=t.goal_revision),'[]'::jsonb)::text AS deliveries_json,"
+          + " EXISTS(SELECT 1 FROM agent_task_deliveries d WHERE d.task_id=t.id AND d.owner_id=t.owner_id AND d.goal_revision=t.goal_revision AND d.status='unknown') AS has_unknown_delivery,"
           + " COALESCE((SELECT jsonb_agg(jsonb_build_object('id',d.id,'goal',d.goal,'status',d.status,'summary',d.summary) ORDER BY d.ordinal) FROM agent_delegated_tasks d WHERE d.parent_task_id=t.id AND d.owner_id=t.owner_id AND d.goal_revision=t.goal_revision),'[]'::jsonb)::text AS delegated_tasks_json,"
           + " (CASE WHEN sandbox.status IS NOT NULL THEN jsonb_build_object('status',COALESCE(sandbox.status,'not_started'),'outcome',sandbox.payload->>'outcome','deadline',sandbox.deadline,'executionStatus',COALESCE(sandbox.payload->>'executionStatus','not_run'),'resumable',false,'allowInternet',COALESCE(sandbox.allow_internet,false),'idleUntil',sandbox.idle_until) ELSE NULL END)::text AS sandbox_json,"
           + " (CASE WHEN sandbox.status IS NOT NULL THEN (SELECT c.temporary_object_id FROM agent_workspace_checkpoints c WHERE c.task_id=t.id AND c.owner_id=t.owner_id AND c.goal_revision=t.goal_revision AND c.state='saved' AND c.expires_at>now() ORDER BY c.created_at DESC,c.id DESC LIMIT 1) ELSE NULL END) AS sandbox_temporary_object_id,"
@@ -116,12 +117,12 @@ public interface TaskMapper {
       "INSERT INTO agent_tasks("
           + "id,conversation_id,owner_id,operation_id,session_digest,goal,original_goal,context_ids,"
           + "status,model_id,model_version,workflow_input,trigger_message_id,parent_task_id,"
-          + "source_ref_json,rework_of_task_id"
+          + "source_ref_json,rework_of_task_id,queue_text_only"
           + ") VALUES("
           + "#{id},#{conversationId},#{ownerId},#{operationId},#{sessionDigest},#{goal},#{goal},"
           + "CAST(#{contextIds} AS jsonb),'queued',#{modelId},#{modelVersion},"
           + "CAST(#{workflowInput} AS jsonb),#{triggerMessageId},#{parentTaskId},"
-          + "CAST(#{sourceRefJson} AS jsonb),#{reworkOfTaskId})")
+          + "CAST(#{sourceRefJson} AS jsonb),#{reworkOfTaskId},#{queueTextOnly})")
   void insertTask(TaskRow row);
 
   @Update(
@@ -229,8 +230,24 @@ public interface TaskMapper {
       "UPDATE agent_tasks SET status='queued',answer=NULL,blocker=NULL,current_action=NULL,updated_at=now() WHERE id=#{task} AND status='waiting_confirmation'")
   int requeue(String task);
 
+  @Update(
+      "UPDATE agent_tasks SET queue_disposition=#{disposition} WHERE id=#{task} AND owner_id=#{owner}"
+          + " AND goal_revision=#{revision} AND status='queued' AND fence=0 AND queue_disposition IS NULL")
+  int markQueueDisposition(String owner, String task, long revision, String disposition);
+
+  @Insert(
+      "INSERT INTO agent_task_actions(task_id,operation_id,kind,base_revision,target_task_id,target_goal_revision)"
+          + " VALUES(#{task},#{operationId},#{kind},#{goalRevision},#{targetTaskId},#{targetGoalRevision})")
+  void insertQueueAction(
+      String task,
+      String operationId,
+      String kind,
+      long goalRevision,
+      String targetTaskId,
+      Long targetGoalRevision);
+
   @Select(
-      "SELECT kind,base_revision,instruction FROM agent_task_actions WHERE task_id=#{task} AND operation_id=#{operation}")
+      "SELECT kind,base_revision,instruction,target_task_id,target_goal_revision FROM agent_task_actions WHERE task_id=#{task} AND operation_id=#{operation}")
   ActionRow action(String task, String operation);
 
   @Insert(
