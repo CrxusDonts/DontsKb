@@ -6,6 +6,8 @@ import 'package:dontskb_client/app/responsive_layout.dart';
 import 'package:dontskb_client/app/workspace_shell.dart';
 import 'package:dontskb_client/app/workspace_theme.dart';
 import 'package:dontskb_client/data/session.dart';
+import 'package:dontskb_client/features/settings/settings_screen.dart';
+import 'package:dontskb_client/features/documents/documents_screen.dart';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -88,6 +90,18 @@ void main() {
       );
 
       await tester.tap(find.byKey(const ValueKey('mobile-drawer-open-button')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 55));
+      final drawer = find.byKey(const ValueKey('mobile-sidebar-drawer'));
+      final enteringX = tester.getTopLeft(drawer).dx;
+      expect(enteringX, inExclusiveRange(-304.0, 0.0));
+      await tester.tapAt(const Offset(360, 200));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 55));
+      expect(tester.getTopLeft(drawer).dx, lessThan(enteringX));
+      await tester.pumpAndSettle();
+      expect(drawer, findsNothing);
+      await tester.tap(find.byKey(const ValueKey('mobile-drawer-open-button')));
       await tester.pumpAndSettle();
       expect(
         find.byKey(const ValueKey('mobile-sidebar-drawer')),
@@ -101,6 +115,49 @@ void main() {
       tester.view.viewInsets = const FakeViewPadding(bottom: 300);
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('mobile-bottom-nav')), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'mobile navigation mounts the latest route immediately and respects reduced motion',
+    (tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(
+        tester.platformDispatcher.clearAccessibilityFeaturesTestValue,
+      );
+      final session = _signedInSession();
+      addTearDown(session.dispose);
+      await tester.runAsync(session.restore);
+      await tester.pumpWidget(DontsKbApp(session: session));
+      await tester.pumpAndSettle();
+      final docs = find.byType(DocumentsScreen);
+      final settings = find.byType(SettingsScreen);
+      final origin = tester.getTopLeft(docs);
+      await tester.tap(find.byKey(const ValueKey('mobile-nav-settings')));
+      await tester.pump();
+      final first = tester.getTopLeft(settings);
+      await tester.pump(const Duration(milliseconds: 45));
+      expect(
+        tester.getTopLeft(settings).dy,
+        inExclusiveRange(origin.dy, first.dy),
+      );
+      await tester.tap(find.byKey(const ValueKey('mobile-nav-documents')));
+      await tester.pump();
+      expect(docs, findsOneWidget);
+      expect(settings, findsNothing);
+      tester.platformDispatcher.accessibilityFeaturesTestValue =
+          const FakeAccessibilityFeatures(disableAnimations: true);
+      await tester.pump();
+      expect(tester.getTopLeft(docs), origin);
+      await tester.tap(find.byKey(const ValueKey('mobile-nav-settings')));
+      await tester.pump();
+      expect(tester.getTopLeft(settings), origin);
+      expect(docs, findsNothing);
+      await tester.pumpAndSettle();
+      await tester.pumpWidget(const SizedBox.shrink());
     },
   );
 

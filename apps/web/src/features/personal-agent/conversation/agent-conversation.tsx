@@ -15,6 +15,7 @@ import {
   SpellCheck,
 } from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useContentArrival } from '../../../ui/use-content-arrival';
 import { useBackendClient } from '../../../app/providers';
 import { createAssetApi } from '../../assets/asset-api';
 import { createCaptureApi } from '../../captures/capture-api';
@@ -263,7 +264,7 @@ function AgentConversationContent({
     undefined,
   );
   const creating = useRef(false);
-  const scroll = useRef<HTMLDivElement>(null);
+  const scroll = useContentArrival(!agent.conversationId || agent.snapshot ? composerScope : null);
   const follow = useRef(true);
   const returning = useRef(false);
   const content = useRef<HTMLDivElement>(null);
@@ -992,7 +993,7 @@ function AgentConversationContent({
           ref={scroll}
           role="log"
           aria-label="Agent 对话"
-          className={cn('min-h-0 flex-1 overflow-y-auto px-4', isHeroLayout ? 'py-4 sm:px-6' : 'pt-5 pb-16')}
+          className={cn('relative min-h-0 flex-1 overflow-y-auto px-4', isHeroLayout ? 'py-4 sm:px-6' : 'pt-5 pb-16')}
           onClickCapture={event => {
             const viewport = event.currentTarget;
             const control =

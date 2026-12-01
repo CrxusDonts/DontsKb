@@ -321,10 +321,10 @@ export function VersionHistory({
         ) : null}
       </div>
       <div className="history-preview-column min-h-0 min-w-0 overflow-auto p-4">
-        {history.selectedId === undefined && reviewOpen ? (
-          <EmptyState icon={<History size={24} />}>选择一个版本，查看差异与历史正文。</EmptyState>
+        {history.list.isSuccess && history.items.length === 0 && reviewOpen ? (
+          <EmptyState icon={<History size={24} />}>暂无可预览的版本。</EmptyState>
         ) : null}
-        {history.selected.isPending && history.selectedId !== undefined ? (
+        {history.list.isPending || (history.items.length > 0 && history.selected.isPending) ? (
           <LoadingPlaceholder compact label="正在载入预览…" />
         ) : null}
         {history.selected.isError && history.selectedId !== undefined ? (

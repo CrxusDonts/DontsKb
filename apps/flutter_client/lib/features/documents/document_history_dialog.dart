@@ -34,7 +34,8 @@ class _DocumentHistoryDialogState extends State<DocumentHistoryDialog> {
   String? cursor;
   bool loading = false;
   String? error;
-  int? failedRevision;
+  int? selectedRevision;
+  bool versionReadFailed = false;
   Map<String, dynamic>? version;
   bool comparing = true;
   int generation = 0;
@@ -50,7 +51,6 @@ class _DocumentHistoryDialogState extends State<DocumentHistoryDialog> {
     setState(() {
       loading = true;
       error = null;
-      failedRevision = null;
     });
     try {
       final result = Map<String, dynamic>.from(
@@ -75,9 +75,9 @@ class _DocumentHistoryDialogState extends State<DocumentHistoryDialog> {
   Future<void> _select(int revision) async {
     final token = ++generation;
     setState(() {
+      selectedRevision = revision;
       version = null;
-      error = null;
-      failedRevision = null;
+      versionReadFailed = false;
     });
     try {
       final data = Map<String, dynamic>.from(
@@ -88,10 +88,7 @@ class _DocumentHistoryDialogState extends State<DocumentHistoryDialog> {
       if (mounted && token == generation) setState(() => version = data);
     } catch (_) {
       if (mounted && token == generation) {
-        setState(() {
-          error = '读取历史版本失败';
-          failedRevision = revision;
-        });
+        setState(() => versionReadFailed = true);
       }
     }
   }
@@ -321,7 +318,7 @@ class _DocumentHistoryDialogState extends State<DocumentHistoryDialog> {
                   _VersionRow(
                     title: '修订 ${item['revision']} · ${item['title'] ?? '无标题'}',
                     savedAt: '${item['savedAt'] ?? ''}',
-                    selected: target?['revision'] == item['revision'],
+                    selected: selectedRevision == item['revision'],
                     onTap: () => _select(item['revision'] as int),
                   ),
                 if (loading)
@@ -370,9 +367,7 @@ class _DocumentHistoryDialogState extends State<DocumentHistoryDialog> {
                     padding: const EdgeInsets.only(top: 6),
                     child: ShadButton.ghost(
                       size: ShadButtonSize.sm,
-                      onPressed: failedRevision == null
-                          ? _load
-                          : () => _select(failedRevision!),
+                      onPressed: _load,
                       child: Text('$error，点击重试'),
                     ),
                   ),
@@ -380,253 +375,270 @@ class _DocumentHistoryDialogState extends State<DocumentHistoryDialog> {
             ),
           ),
           Expanded(
-            child: target == null
-                ? const KbEmptyState(
-                    icon: LucideIcons.history,
-                    title: '选择一个历史版本',
-                    description: '在左侧点击任意历史修订，查看变更差异或完整内容。',
-                  )
-                : Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.fromLTRB(18, 12, 16, 12),
-                        decoration: BoxDecoration(
-                          border: Border(
-                            bottom: BorderSide(
-                              color: kb.line.withValues(alpha: 0.65),
-                            ),
-                          ),
-                        ),
-                        child: Row(
-                          children: [
-                            Expanded(
-                              child: Text(
-                                '修订 ${target['revision']} · ${target['title']}',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: kb.uiTextStyle(
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.w600,
-                                ),
+            child: KbViewTransition(
+              destination: (selectedRevision, comparing),
+              child: versionReadFailed
+                  ? KbEmptyState(
+                      title: '读取修订 $selectedRevision 失败',
+                      action: ShadButton.outline(
+                        onPressed: () => _select(selectedRevision!),
+                        child: const Text('重试'),
+                      ),
+                    )
+                  : target == null && selectedRevision != null
+                  ? SingleChildScrollView(
+                      child: KbDetailLoading(
+                        label: '正在读取修订 $selectedRevision…',
+                      ),
+                    )
+                  : target == null
+                  ? const KbEmptyState(
+                      icon: LucideIcons.history,
+                      title: '选择一个历史版本',
+                      description: '在左侧点击任意历史修订，查看变更差异或完整内容。',
+                    )
+                  : Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.fromLTRB(18, 12, 16, 12),
+                          decoration: BoxDecoration(
+                            border: Border(
+                              bottom: BorderSide(
+                                color: kb.line.withValues(alpha: 0.65),
                               ),
                             ),
-                            const SizedBox(width: 12),
-                            ShadButton.outline(
-                              size: ShadButtonSize.sm,
-                              onPressed: () =>
-                                  setState(() => comparing = !comparing),
-                              child: Text(comparing ? '查看全文' : '查看对比'),
-                            ),
-                          ],
-                        ),
-                      ),
-                      Expanded(
-                        child: !supported
-                            ? const KbEmptyState(
-                                icon: LucideIcons.triangleAlert,
-                                title: '此历史正文版本不受支持，原内容已保留。',
-                              )
-                            : comparing
-                            ? ListView(
-                                padding: const EdgeInsets.all(18),
-                                children: [
-                                  Text(
-                                    widget.snapshotComplete
-                                        ? '当前内容 → 所选版本。包含尚未保存的编辑；按顶层块比较，嵌套列表和表格作为整体展示。'
-                                        : '编辑器快照不可用；当前对比可能不含尚未提交的输入。',
-                                    style: kb.uiTextStyle(
-                                      fontSize: 12,
-                                      color: kb.fgMuted,
-                                    ),
+                          ),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  '修订 ${target['revision']} · ${target['title']}',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: kb.uiTextStyle(
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w600,
                                   ),
-                                  if (widget.currentTitle !=
-                                      target['title']) ...[
-                                    const SizedBox(height: 14),
+                                ),
+                              ),
+                              const SizedBox(width: 12),
+                              ShadButton.outline(
+                                size: ShadButtonSize.sm,
+                                onPressed: () =>
+                                    setState(() => comparing = !comparing),
+                                child: Text(comparing ? '查看全文' : '查看对比'),
+                              ),
+                            ],
+                          ),
+                        ),
+                        Expanded(
+                          child: !supported
+                              ? const KbEmptyState(
+                                  icon: LucideIcons.triangleAlert,
+                                  title: '此历史正文版本不受支持，原内容已保留。',
+                                )
+                              : comparing
+                              ? ListView(
+                                  padding: const EdgeInsets.all(18),
+                                  children: [
                                     Text(
-                                      '标题变更',
+                                      widget.snapshotComplete
+                                          ? '当前内容 → 所选版本。包含尚未保存的编辑；按顶层块比较，嵌套列表和表格作为整体展示。'
+                                          : '编辑器快照不可用；当前对比可能不含尚未提交的输入。',
+                                      style: kb.uiTextStyle(
+                                        fontSize: 12,
+                                        color: kb.fgMuted,
+                                      ),
+                                    ),
+                                    if (widget.currentTitle !=
+                                        target['title']) ...[
+                                      const SizedBox(height: 14),
+                                      Text(
+                                        '标题变更',
+                                        style: kb.uiTextStyle(
+                                          fontSize: 13,
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 6),
+                                      Container(
+                                        padding: const EdgeInsets.fromLTRB(
+                                          12,
+                                          8,
+                                          12,
+                                          8,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: kb.dangerTint,
+                                          borderRadius: kb.borderRadiusCard,
+                                          border: Border(
+                                            left: BorderSide(
+                                              color: kb.danger,
+                                              width: 3,
+                                            ),
+                                          ),
+                                        ),
+                                        child: SelectableText(
+                                          '当前：${widget.currentTitle.isEmpty ? '无标题' : widget.currentTitle}',
+                                          style: kb.uiTextStyle(fontSize: 13),
+                                        ),
+                                      ),
+                                      const SizedBox(height: 6),
+                                      Container(
+                                        padding: const EdgeInsets.fromLTRB(
+                                          12,
+                                          8,
+                                          12,
+                                          8,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: kb.successTint,
+                                          borderRadius: kb.borderRadiusCard,
+                                          border: Border(
+                                            left: BorderSide(
+                                              color: kb.success,
+                                              width: 3,
+                                            ),
+                                          ),
+                                        ),
+                                        child: SelectableText(
+                                          '恢复后：${target['title']}',
+                                          style: kb.uiTextStyle(fontSize: 13),
+                                        ),
+                                      ),
+                                    ],
+                                    if (changes.isEmpty &&
+                                        widget.currentTitle == target['title'])
+                                      Padding(
+                                        padding: const EdgeInsets.only(top: 16),
+                                        child: Text(
+                                          '标题和正文与当前内容一致。',
+                                          style: kb.uiTextStyle(
+                                            fontSize: 13,
+                                            color: kb.fgMuted,
+                                          ),
+                                        ),
+                                      ),
+                                    if (changes.isNotEmpty)
+                                      Padding(
+                                        padding: const EdgeInsets.only(top: 14),
+                                        child: Wrap(
+                                          spacing: 6,
+                                          runSpacing: 6,
+                                          children: [
+                                            KbStatusPill(
+                                              label:
+                                                  '${changes.where((e) => e.kind == '新增').length} 个新增',
+                                              tone: KbStatusTone.success,
+                                            ),
+                                            KbStatusPill(
+                                              label:
+                                                  '${changes.where((e) => e.kind == '移除').length} 个移除',
+                                              tone: KbStatusTone.danger,
+                                            ),
+                                            KbStatusPill(
+                                              label:
+                                                  '${changes.where((e) => e.kind == '修改').length} 个修改',
+                                              tone: KbStatusTone.warning,
+                                            ),
+                                            KbStatusPill(
+                                              label:
+                                                  '${changes.where((e) => e.moved).length} 个移动',
+                                              tone: KbStatusTone.primary,
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    for (
+                                      var index = 0;
+                                      index < changes.length;
+                                      index++
+                                    )
+                                      _changeView(
+                                        changes[index],
+                                        index,
+                                        target['revision'] as int,
+                                      ),
+                                    Padding(
+                                      padding: const EdgeInsets.symmetric(
+                                        vertical: 16,
+                                      ),
+                                      child: Divider(
+                                        height: 1,
+                                        thickness: 1,
+                                        color: kb.line,
+                                      ),
+                                    ),
+                                    Text(
+                                      '附件引用',
                                       style: kb.uiTextStyle(
                                         fontSize: 13,
                                         fontWeight: FontWeight.w600,
                                       ),
                                     ),
                                     const SizedBox(height: 6),
-                                    Container(
-                                      padding: const EdgeInsets.fromLTRB(
-                                        12,
-                                        8,
-                                        12,
-                                        8,
-                                      ),
-                                      decoration: BoxDecoration(
-                                        color: kb.dangerTint,
-                                        borderRadius: kb.borderRadiusCard,
-                                        border: Border(
-                                          left: BorderSide(
-                                            color: kb.danger,
-                                            width: 3,
-                                          ),
-                                        ),
-                                      ),
-                                      child: SelectableText(
-                                        '当前：${widget.currentTitle.isEmpty ? '无标题' : widget.currentTitle}',
-                                        style: kb.uiTextStyle(fontSize: 13),
-                                      ),
-                                    ),
-                                    const SizedBox(height: 6),
-                                    Container(
-                                      padding: const EdgeInsets.fromLTRB(
-                                        12,
-                                        8,
-                                        12,
-                                        8,
-                                      ),
-                                      decoration: BoxDecoration(
-                                        color: kb.successTint,
-                                        borderRadius: kb.borderRadiusCard,
-                                        border: Border(
-                                          left: BorderSide(
-                                            color: kb.success,
-                                            width: 3,
-                                          ),
-                                        ),
-                                      ),
-                                      child: SelectableText(
-                                        '恢复后：${target['title']}',
-                                        style: kb.uiTextStyle(fontSize: 13),
-                                      ),
-                                    ),
-                                  ],
-                                  if (changes.isEmpty &&
-                                      widget.currentTitle == target['title'])
-                                    Padding(
-                                      padding: const EdgeInsets.only(top: 16),
-                                      child: Text(
-                                        '标题和正文与当前内容一致。',
+                                    if (assets.added.isEmpty &&
+                                        assets.removed.isEmpty)
+                                      Text(
+                                        '没有变化。',
                                         style: kb.uiTextStyle(
                                           fontSize: 13,
                                           color: kb.fgMuted,
                                         ),
                                       ),
-                                    ),
-                                  if (changes.isNotEmpty)
-                                    Padding(
-                                      padding: const EdgeInsets.only(top: 14),
-                                      child: Wrap(
-                                        spacing: 6,
-                                        runSpacing: 6,
-                                        children: [
-                                          KbStatusPill(
-                                            label:
-                                                '${changes.where((e) => e.kind == '新增').length} 个新增',
-                                            tone: KbStatusTone.success,
-                                          ),
-                                          KbStatusPill(
-                                            label:
-                                                '${changes.where((e) => e.kind == '移除').length} 个移除',
-                                            tone: KbStatusTone.danger,
-                                          ),
-                                          KbStatusPill(
-                                            label:
-                                                '${changes.where((e) => e.kind == '修改').length} 个修改',
-                                            tone: KbStatusTone.warning,
-                                          ),
-                                          KbStatusPill(
-                                            label:
-                                                '${changes.where((e) => e.moved).length} 个移动',
-                                            tone: KbStatusTone.primary,
-                                          ),
-                                        ],
+                                    for (final asset in assets.added)
+                                      Text(
+                                        '新增引用：${asset.label}',
+                                        style: kb.uiTextStyle(
+                                          fontSize: 12.5,
+                                          color: kb.success,
+                                        ),
                                       ),
-                                    ),
-                                  for (
-                                    var index = 0;
-                                    index < changes.length;
-                                    index++
-                                  )
-                                    _changeView(
-                                      changes[index],
-                                      index,
-                                      target['revision'] as int,
-                                    ),
-                                  Padding(
-                                    padding: const EdgeInsets.symmetric(
-                                      vertical: 16,
-                                    ),
-                                    child: Divider(
-                                      height: 1,
-                                      thickness: 1,
-                                      color: kb.line,
-                                    ),
-                                  ),
-                                  Text(
-                                    '附件引用',
-                                    style: kb.uiTextStyle(
-                                      fontSize: 13,
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 6),
-                                  if (assets.added.isEmpty &&
-                                      assets.removed.isEmpty)
+                                    for (final asset in assets.removed)
+                                      Text(
+                                        '移除引用：${asset.label}',
+                                        style: kb.uiTextStyle(
+                                          fontSize: 12.5,
+                                          color: kb.danger,
+                                        ),
+                                      ),
+                                    const SizedBox(height: 4),
                                     Text(
-                                      '没有变化。',
+                                      '引用移除不会删除原始附件文件。',
                                       style: kb.uiTextStyle(
-                                        fontSize: 13,
-                                        color: kb.fgMuted,
+                                        fontSize: 12,
+                                        color: kb.fgFaint,
                                       ),
                                     ),
-                                  for (final asset in assets.added)
-                                    Text(
-                                      '新增引用：${asset.label}',
-                                      style: kb.uiTextStyle(
-                                        fontSize: 12.5,
-                                        color: kb.success,
+                                  ],
+                                )
+                              : Padding(
+                                  padding: const EdgeInsets.all(14),
+                                  child: Container(
+                                    clipBehavior: Clip.antiAlias,
+                                    decoration: BoxDecoration(
+                                      color: kb.paper,
+                                      borderRadius: kb.borderRadiusCard,
+                                      border: Border.all(color: kb.line),
+                                    ),
+                                    child: EditorView(
+                                      key: ValueKey(
+                                        'history-${widget.documentId}-${target['revision']}',
                                       ),
+                                      documentId:
+                                          '${widget.documentId}:history:${target['revision']}',
+                                      content: editor,
+                                      showTitle: false,
+                                      readOnly: true,
+                                      onChanged: (_) {},
                                     ),
-                                  for (final asset in assets.removed)
-                                    Text(
-                                      '移除引用：${asset.label}',
-                                      style: kb.uiTextStyle(
-                                        fontSize: 12.5,
-                                        color: kb.danger,
-                                      ),
-                                    ),
-                                  const SizedBox(height: 4),
-                                  Text(
-                                    '引用移除不会删除原始附件文件。',
-                                    style: kb.uiTextStyle(
-                                      fontSize: 12,
-                                      color: kb.fgFaint,
-                                    ),
-                                  ),
-                                ],
-                              )
-                            : Padding(
-                                padding: const EdgeInsets.all(14),
-                                child: Container(
-                                  clipBehavior: Clip.antiAlias,
-                                  decoration: BoxDecoration(
-                                    color: kb.paper,
-                                    borderRadius: kb.borderRadiusCard,
-                                    border: Border.all(color: kb.line),
-                                  ),
-                                  child: EditorView(
-                                    key: ValueKey(
-                                      'history-${widget.documentId}-${target['revision']}',
-                                    ),
-                                    documentId:
-                                        '${widget.documentId}:history:${target['revision']}',
-                                    content: editor,
-                                    showTitle: false,
-                                    readOnly: true,
-                                    onChanged: (_) {},
                                   ),
                                 ),
-                              ),
-                      ),
-                    ],
-                  ),
+                        ),
+                      ],
+                    ),
+            ),
           ),
         ],
       ),

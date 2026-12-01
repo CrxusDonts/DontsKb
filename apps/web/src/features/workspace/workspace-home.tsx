@@ -187,7 +187,27 @@ export function WorkspaceHome({
               <ArrowRight size={13} aria-hidden="true" />
             </a>
           </div>
-          {recentCaptures.length > 0 ? (
+          {recentCapturesQuery.isPending && (capturesEnabled || pending) ? (
+            <div
+              role="status"
+              aria-label="正在加载待整理收集"
+              aria-busy="true"
+              className="mt-3.5 grid gap-3 sm:grid-cols-3"
+            >
+              {[0, 1, 2].map(row => (
+                <div key={row} className="grid gap-3 rounded-kb-card bg-kb-surface p-4 shadow-kb-card">
+                  <Skeleton className="h-3 w-1/3 rounded-full bg-kb-subtle" />
+                  <Skeleton className="h-3.5 w-4/5 rounded-full" />
+                  <Skeleton className="h-3 w-3/5 rounded-full bg-kb-subtle" />
+                </div>
+              ))}
+            </div>
+          ) : recentCapturesQuery.isError && recentCapturesQuery.data === undefined ? (
+            <div role="alert" className="mt-3.5 rounded-kb-card bg-kb-surface p-4 shadow-kb-card">
+              <p className="mt-0 mb-3 text-[13px] text-kb-danger">待整理收集暂时无法加载。</p>
+              <Button onClick={() => void recentCapturesQuery.refetch()}>重试加载收集</Button>
+            </div>
+          ) : recentCaptures.length > 0 ? (
             <div className="mt-3.5 grid grid-cols-1 gap-3 sm:grid-cols-3">
               {recentCaptures.map(card => (
                 <a

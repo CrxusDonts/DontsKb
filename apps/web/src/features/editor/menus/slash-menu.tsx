@@ -72,7 +72,7 @@ const icons: Record<SlashItemId, ComponentType<{ 'aria-hidden': true; size: numb
 };
 
 export const commandMenuClass =
-  'absolute z-40 box-border w-80 max-w-[calc(100vw-1rem)] max-h-[min(24rem,60vh)] overflow-y-auto rounded-kb-card border-0 bg-kb-surface p-1.5 font-kb-ui text-kb-fg shadow-kb-overlay motion-safe:animate-[kb-overlay-in_var(--kb-dur-overlay)_var(--kb-ease-out)]';
+  'absolute z-40 box-border w-80 max-w-[calc(100vw-1rem)] max-h-[min(24rem,60vh)] overflow-y-auto rounded-kb-card border-0 bg-kb-surface p-1.5 font-kb-ui text-kb-fg shadow-kb-overlay transition-none data-[placement]:kb-content-enter';
 export const commandItemClass =
   'group grid w-full cursor-pointer grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2 rounded-kb-menu-item border-0 bg-transparent px-2 py-1.5 text-left text-kb-fg transition-colors duration-(--kb-dur-fast) hover:bg-kb-hover aria-selected:bg-kb-subtle aria-selected:text-kb-fg pointer-coarse:min-h-11';
 export const commandQueryClass =

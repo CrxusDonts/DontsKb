@@ -1,5 +1,5 @@
 import { Badge } from '@dontskb/ui/kit/badge';
-import { IconButton } from '@dontskb/ui/kit/button';
+import { Button, IconButton } from '@dontskb/ui/kit/button';
 import { cn } from '@dontskb/ui/kit/cn';
 import { Segmented } from '@dontskb/ui/kit/segmented';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@dontskb/ui/kit/select';
@@ -20,6 +20,7 @@ import {
   X,
 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
+import { InlineNotice } from '../../../ui/inline-notice';
 import { formatAssetSize } from '../../../ui/format-bytes';
 import type { PersonalAgentApi } from '../personal-agent-api';
 import { FilesTab, matchWorkspaceFile, TerminalTab } from './files-terminal-tab';
@@ -79,6 +80,7 @@ export interface WorkspacePaneProps {
   onOpenProposalReview?: ((proposalId: string) => void) | undefined;
   onClose: () => void;
   loadingWorkspace?: boolean | undefined;
+  retryWorkspace?: (() => void) | undefined;
   internetEnabled?: boolean | undefined;
   readMaterial?: PersonalAgentApi['material'] | undefined;
   onArticleAction?: ((mode: 'create' | 'insert', output: WorkspaceOutputItem) => void) | undefined;
@@ -99,6 +101,7 @@ export function WorkspacePane({
   onOpenProposalReview,
   onClose,
   loadingWorkspace,
+  retryWorkspace,
   internetEnabled,
   readMaterial,
   onArticleAction,
@@ -511,6 +514,19 @@ export function WorkspacePane({
             </div>
           )}
 
+          {effectiveTab !== 'outputs' && retryWorkspace && (
+            <InlineNotice
+              tone="error"
+              action={
+                <Button size="sm" variant="ghost" onClick={retryWorkspace}>
+                  重新读取工作区
+                </Button>
+              }
+            >
+              无法读取任务工作区。
+            </InlineNotice>
+          )}
+
           <TabsContent
             value="outputs"
             forceMount
@@ -535,33 +551,37 @@ export function WorkspacePane({
             value="files"
             className="flex min-h-0 min-w-0 w-full flex-1 flex-col overflow-hidden data-[state=inactive]:hidden"
           >
-            <FilesTab
-              taskId={current?.taskId ?? ''}
-              files={files}
-              materials={materials}
-              loading={loadingWorkspace}
-              selectedFilePath={selection?.kind === 'file' ? selection.path : undefined}
-              selectedMaterialId={selection?.kind === 'material' ? selection.id : undefined}
-              onSelectFile={path => onSelectItem({ kind: 'file', path })}
-              onSelectMaterial={id => onSelectItem({ kind: 'material', id })}
-              readMaterial={readMaterial}
-              viewMode={viewMode}
-              onViewModeChange={setViewMode}
-              onLoaded={(key, payload) => setLoadedFile({ key, payload })}
-            />
+            {(!retryWorkspace || fileItemCount > 0) && (
+              <FilesTab
+                taskId={current?.taskId ?? ''}
+                files={files}
+                materials={materials}
+                loading={loadingWorkspace}
+                selectedFilePath={selection?.kind === 'file' ? selection.path : undefined}
+                selectedMaterialId={selection?.kind === 'material' ? selection.id : undefined}
+                onSelectFile={path => onSelectItem({ kind: 'file', path })}
+                onSelectMaterial={id => onSelectItem({ kind: 'material', id })}
+                readMaterial={readMaterial}
+                viewMode={viewMode}
+                onViewModeChange={setViewMode}
+                onLoaded={(key, payload) => setLoadedFile({ key, payload })}
+              />
+            )}
           </TabsContent>
 
           <TabsContent
             value="terminal"
             className="flex min-h-0 min-w-0 w-full flex-1 flex-col overflow-hidden data-[state=inactive]:hidden"
           >
-            <TerminalTab
-              commands={commands}
-              loading={loadingWorkspace}
-              sandboxStatus={sandboxStatus}
-              sandboxLabel={sandboxLabel}
-              networkAllowed={networkAllowed}
-            />
+            {(!retryWorkspace || commandCount > 0) && (
+              <TerminalTab
+                commands={commands}
+                loading={loadingWorkspace}
+                sandboxStatus={sandboxStatus}
+                sandboxLabel={sandboxLabel}
+                networkAllowed={networkAllowed}
+              />
+            )}
           </TabsContent>
         </Tabs>
       </section>

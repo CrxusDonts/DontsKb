@@ -1,6 +1,6 @@
 import type { Editor } from '@tiptap/core';
 import { closeHistory } from '@tiptap/pm/history';
-import { revealDetailsAt } from '../../web/src/features/editor/reveal-details';
+import { revealFindResult } from '../../web/src/features/editor/reveal-find-result';
 import { isImeComposing } from '../../web/src/ui/ime';
 
 function control<T extends HTMLElement>(selector: string): T {
@@ -37,14 +37,8 @@ export function bindFindReplace(editor: () => Editor | undefined, editorComposin
     for (const button of actions) button.disabled = count === 0;
   }
 
-  function revealCurrent(current: Editor) {
-    const search = current.storage.findAndReplace;
-    const result = search.results[search.currentIndex ?? 0];
-    if (result) {
-      revealDetailsAt(current, result.from);
-      current.commands.setTextSelection({ from: result.from, to: result.to });
-      current.view.dom.querySelector('.find-and-replace-result-current')?.scrollIntoView({ block: 'center' });
-    }
+  function revealCurrent(current: Editor, emphasize = false) {
+    revealFindResult(current, panel, emphasize);
     refresh();
   }
 
@@ -67,7 +61,7 @@ export function bindFindReplace(editor: () => Editor | undefined, editorComposin
       panel.hidden = false;
       search();
     }
-    query.focus();
+    query.focus({ preventScroll: true });
     query.select();
     return document.activeElement === query;
   }
@@ -87,7 +81,7 @@ export function bindFindReplace(editor: () => Editor | undefined, editorComposin
     if (!current || current.storage.findAndReplace.results.length === 0) return;
     if (direction === 1) current.commands.goToNextResult();
     else current.commands.goToPreviousResult();
-    revealCurrent(current);
+    revealCurrent(current, true);
   }
 
   function replace(all: boolean) {
@@ -104,7 +98,7 @@ export function bindFindReplace(editor: () => Editor | undefined, editorComposin
     else chain.replace().run();
     current.view.dispatch(closeHistory(current.state.tr).setMeta('addToHistory', false));
     notice.textContent = `已替换 ${all ? count : 1} 处，可撤销`;
-    revealCurrent(current);
+    revealCurrent(current, true);
   }
 
   document.addEventListener('keydown', event => {

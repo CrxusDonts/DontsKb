@@ -4,6 +4,7 @@ import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { useCreatePage } from '../../features/documents/creation/use-create-page';
 import { useDocumentTree } from '../../features/workspace/tree/use-document-tree';
 import { WorkspaceContent } from '../../features/workspace/workspace-content';
+import { PendingDialog } from '../../ui/pending-dialog';
 import { WorkspaceHome } from '../../features/workspace/workspace-home';
 import { prefetchDocument, preloadDocumentRoute } from '../route-preload';
 
@@ -22,6 +23,10 @@ export function WorkspaceRoute() {
   const tree = useDocumentTree(api);
   const { q } = workspaceRoute.useSearch();
   const navigate = useNavigate();
+  const closeImport = () => {
+    setImportOpen(false);
+    requestAnimationFrame(() => importTrigger.current?.focus());
+  };
 
   // 在首页空闲时静默预热文档路由与编辑器 chunk，避免首次点击侧栏文章时触发整屏加载。
   useEffect(() => {
@@ -84,13 +89,10 @@ export function WorkspaceRoute() {
         }
       />
       {importOpen && (
-        <Suspense fallback={null}>
+        <Suspense fallback={<PendingDialog title="正在打开导入窗口" onClose={closeImport} />}>
           <ImportDialog
             open
-            onClose={() => {
-              setImportOpen(false);
-              requestAnimationFrame(() => importTrigger.current?.focus());
-            }}
+            onClose={closeImport}
             onImported={documents => {
               setImportOpen(false);
               const first = documents[0];

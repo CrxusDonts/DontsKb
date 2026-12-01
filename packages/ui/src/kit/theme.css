@@ -147,6 +147,162 @@
   }
 }
 
+/* Keep one visual selection on the rail while Radix moves focus and selection immediately. */
+[data-slot="selection-indicator"] {
+  position: absolute;
+  z-index: -1;
+  top: 0;
+  left: 0;
+  pointer-events: none;
+  border-radius: var(--kb-radius-menu-item);
+  background: var(--kb-surface);
+  box-shadow: var(--kb-shadow-card);
+}
+[data-variant="underline"] > [data-slot="selection-indicator"] {
+  border-radius: 0;
+  background: var(--kb-primary);
+  box-shadow: none;
+}
+@media (forced-colors: none) {
+  :is([data-slot="tabs-list"], [data-slot="segmented"]):has(> [data-slot="selection-indicator"]:not([hidden]))
+    > :is([data-state="active"], [data-state="on"]) {
+    background-color: transparent;
+    border-color: transparent;
+  }
+  :is([data-slot="tabs-list"], [data-slot="segmented"]):has(> [data-slot="selection-indicator"]:not([hidden]))
+    > :is([data-state="active"], [data-state="on"]):not(:focus-visible) {
+    box-shadow: none;
+  }
+}
+
+@keyframes kb-sheet-in {
+  from {
+    transform: translate(var(--kb-sheet-x), var(--kb-sheet-y));
+  }
+}
+@keyframes kb-sheet-out {
+  to {
+    transform: translate(var(--kb-sheet-x), var(--kb-sheet-y));
+  }
+}
+@keyframes kb-dialog-out {
+  to {
+    opacity: 0;
+    transform: translateY(4px) scale(0.985);
+  }
+}
+@keyframes kb-overlay-out {
+  to {
+    opacity: 0;
+    transform: translateY(2px) scale(0.985);
+  }
+}
+@keyframes kb-scrim-out {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes kb-disclosure-in {
+  from {
+    overflow: clip;
+    height: 0;
+    opacity: 0;
+  }
+  to {
+    overflow: clip;
+    height: var(--radix-collapsible-content-height);
+    opacity: 1;
+  }
+}
+@keyframes kb-disclosure-out {
+  from {
+    overflow: clip;
+    height: var(--radix-collapsible-content-height);
+    opacity: 1;
+  }
+  to {
+    overflow: clip;
+    height: 0;
+    opacity: 0;
+  }
+}
+/* Closing surfaces release interaction while Radix finishes their exit animation. */
+:is(
+  [data-slot="sheet-content"],
+  [data-slot="dialog-content"],
+  [data-slot="popover-content"],
+  [data-slot="select-content"],
+  [data-slot="dropdown-menu-content"],
+  [data-slot="context-menu-content"]
+)[data-state="closed"] {
+  pointer-events: none;
+  interactivity: inert;
+}
+@media (prefers-reduced-motion: no-preference) {
+  [data-slot="selection-indicator"] {
+    transition-property: transform, width, height;
+    transition-duration: var(--kb-dur-overlay);
+    transition-timing-function: var(--kb-ease-out);
+  }
+  [data-slot="tabs-content"][data-state="active"] {
+    animation: kb-content-enter var(--kb-dur-overlay) var(--kb-ease-out);
+  }
+  [data-slot="sheet-content"] {
+    --kb-sheet-x: 0%;
+    --kb-sheet-y: 0%;
+  }
+  [data-slot="sheet-content"][data-side="left"] {
+    --kb-sheet-x: -100%;
+  }
+  [data-slot="sheet-content"][data-side="right"] {
+    --kb-sheet-x: 100%;
+  }
+  [data-slot="sheet-content"][data-side="bottom"] {
+    --kb-sheet-y: 100%;
+  }
+  [data-slot="sheet-content"][data-state="open"] {
+    animation: kb-sheet-in var(--kb-dur-panel) var(--kb-ease-out);
+  }
+  [data-slot="sheet-content"][data-state="closed"] {
+    animation: kb-sheet-out var(--kb-dur-overlay) ease-in both;
+  }
+  [data-slot="dialog-content"]:not([data-motion="custom"])[data-state="closed"] {
+    animation: kb-dialog-out var(--kb-dur-fast) ease-in both;
+  }
+  :is([data-slot="dialog-overlay"], [data-slot="sheet-overlay"])[data-state="closed"] {
+    animation: kb-scrim-out var(--kb-dur-fast) ease-in both;
+  }
+  :is(
+    [data-slot="dropdown-menu-content"],
+    [data-slot="context-menu-content"],
+    [data-slot="popover-content"],
+    [data-slot="select-content"],
+    [data-slot="tooltip-content"]
+  )[data-state="closed"] {
+    animation: kb-overlay-out var(--kb-dur-fast) ease-in both;
+  }
+  /* Native details keep their keyboard and find-in-page behavior. */
+  @supports (interpolate-size: allow-keywords) and selector(details::details-content) {
+    .kb-disclosure::details-content {
+      interpolate-size: allow-keywords;
+      block-size: 0;
+      overflow: clip;
+      transition:
+        block-size var(--kb-dur-overlay) var(--kb-ease-out),
+        content-visibility var(--kb-dur-overlay) allow-discrete;
+    }
+    .kb-disclosure[open]::details-content {
+      block-size: auto;
+    }
+  }
+  [data-slot="disclosure-body"][data-state="open"] {
+    animation: kb-disclosure-in var(--kb-dur-panel) var(--kb-ease-out);
+  }
+  [data-slot="disclosure-body"][data-state="closed"] {
+    animation: kb-disclosure-out var(--kb-dur-overlay) ease-in;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   :is(
     [data-slot="dropdown-menu-content"],
@@ -154,11 +310,16 @@
     [data-slot="popover-content"],
     [data-slot="tooltip-content"],
     [data-slot="dialog-overlay"],
+    [data-slot="sheet-overlay"],
     [data-slot="dialog-content"],
     [data-slot="sheet-content"],
     [data-slot="select-content"]
-  )[data-state] {
+  )[data-state],
+  [data-slot="selection-indicator"],
+  [data-slot="disclosure-body"],
+  [data-slot="tabs-content"] {
     animation: none;
+    transition: none;
   }
 }
 

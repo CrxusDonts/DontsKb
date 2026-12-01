@@ -63,7 +63,7 @@ function Parameters({ text }: { text: string }) {
               </th>
               <td className="min-w-0 px-3 py-2 text-kb-fg">
                 {content.length > 160 ? (
-                  <details className="group/parameter">
+                  <details className="kb-disclosure group/parameter">
                     <summary className="list-none cursor-pointer break-words pointer-coarse:min-h-11 [&::-webkit-details-marker]:hidden">
                       <span className="line-clamp-2 group-open/parameter:hidden">{content.slice(0, 120)}…</span>
                       <span className="group-open/parameter:hidden">展开</span>
@@ -215,7 +215,7 @@ export function ProposalCard({
               ) : null;
             })}
             {proposal.receipt.externalResult.structuredContent != null && (
-              <details>
+              <details className="kb-disclosure">
                 <summary>结构化结果</summary>
                 <pre className="max-h-48 overflow-auto whitespace-pre-wrap break-words">
                   {JSON.stringify(proposal.receipt.externalResult.structuredContent, null, 2)}
@@ -258,7 +258,7 @@ export function ProposalCard({
                 tabIndex={-1}
                 className="outline-none focus-visible:ring-2 focus-visible:ring-kb-primary"
               >
-                <details open className="group/params overflow-hidden rounded-kb-control bg-kb-subtle/60">
+                <details open className="kb-disclosure group/params overflow-hidden rounded-kb-control bg-kb-subtle/60">
                   <summary className="cursor-pointer select-none px-3 py-1.5 text-xs font-medium text-kb-fg-muted hover:text-kb-fg group-open/params:border-b group-open/params:border-kb-line/60">
                     调用参数
                   </summary>
@@ -466,7 +466,7 @@ export function ProposalCard({
                   );
                 })}
               </div>
-              <details className="text-xs text-kb-fg-muted">
+              <details className="kb-disclosure text-xs text-kb-fg-muted">
                 <summary className="cursor-pointer py-2">完整正文与格式属性</summary>
                 <div className="grid gap-4 md:grid-cols-2">
                   <pre className="overflow-x-auto">{JSON.stringify(detail.beforeContent, null, 2)}</pre>

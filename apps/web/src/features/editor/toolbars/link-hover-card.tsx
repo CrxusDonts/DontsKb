@@ -98,6 +98,8 @@ export function LinkHoverCard({ editor, isComposing }: LinkHoverCardProps) {
   const [copyFailed, setCopyFailed] = useState(false);
   const cardRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const editButtonRef = useRef<HTMLButtonElement>(null);
+  const returnToEditButton = useRef(false);
   const inputComposing = useRef(false);
   const activeLinkRef = useRef<ActiveLinkState | null>(null);
   const copyTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -235,9 +237,13 @@ export function LinkHoverCard({ editor, isComposing }: LinkHoverCardProps) {
   }, [activeLink, editor, isComposing, close]);
 
   useLayoutEffect(() => {
-    if (!editing) return;
-    inputRef.current?.focus();
-    inputRef.current?.select();
+    if (editing) {
+      inputRef.current?.focus({ preventScroll: true });
+      inputRef.current?.select();
+    } else if (returnToEditButton.current) {
+      returnToEditButton.current = false;
+      editButtonRef.current?.focus({ preventScroll: true });
+    }
   }, [editing]);
 
   if (activeLink === null || !editor.isEditable) return null;
@@ -303,12 +309,12 @@ export function LinkHoverCard({ editor, isComposing }: LinkHoverCardProps) {
       ref={cardRef}
       role="dialog"
       aria-label="链接操作"
-      className="link-hover-card fixed z-[85] box-border w-[min(360px,calc(100vw-16px))] rounded-kb-card border-0 bg-kb-surface p-2.5 font-kb-ui text-[12.5px] text-kb-fg shadow-kb-overlay motion-safe:animate-[kb-overlay-in_var(--kb-dur-overlay)_var(--kb-ease-out)]"
+      className="link-hover-card fixed z-[85] box-border w-[min(360px,calc(100vw-16px))] rounded-kb-card border-0 bg-kb-surface p-2.5 font-kb-ui text-[12.5px] text-kb-fg shadow-kb-overlay kb-content-enter transition-none"
       style={{ left, top }}
     >
       {editing ? (
         <form
-          className="grid gap-2"
+          className="kb-content-enter grid gap-2"
           onSubmit={event => {
             event.preventDefault();
             handleSaveEdit();
@@ -353,6 +359,7 @@ export function LinkHoverCard({ editor, isComposing }: LinkHoverCardProps) {
               variant="ghost"
               className="h-7 rounded-[7px] px-2 text-[12px]"
               onClick={() => {
+                returnToEditButton.current = true;
                 setEditing(false);
                 setError(null);
                 setDraftUrl(activeLink.href);
@@ -403,6 +410,7 @@ export function LinkHoverCard({ editor, isComposing }: LinkHoverCardProps) {
               {copied ? '已复制' : '复制链接'}
             </Button>
             <Button
+              ref={editButtonRef}
               type="button"
               size="sm"
               variant="ghost"

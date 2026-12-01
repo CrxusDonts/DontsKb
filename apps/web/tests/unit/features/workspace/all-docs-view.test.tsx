@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { deferred } from '../../../support/deferred';
 import { queryKeys, workspaceContentQueryRoots } from '../../../../src/app/query-keys';
 import type { DocumentTagsApi } from '../../../../src/features/documents/tags/use-document-tags';
 import { type AllDocsDataApi, AllDocsView } from '../../../../src/features/workspace/all-docs-view';
@@ -196,4 +197,13 @@ describe('AllDocsView', () => {
     );
     expect(await screen.findByRole('alert')).toHaveTextContent('暂时无法加载文档列表。');
   });
+});
+
+it('waits for the document summaries when the tree yielded no documents', async () => {
+  const list = deferred<Awaited<ReturnType<AllDocsDataApi['listDocuments']>>>();
+  renderView({ items: [], allDocsApi: { ...allDocsApi, listDocuments: () => list.promise } });
+  expect(screen.getByRole('status', { name: '正在加载文档' })).toBeVisible();
+  expect(screen.queryByText('工作区还没有文档。')).not.toBeInTheDocument();
+  list.resolve([{ id: 'late', title: '稍后返回的页面' }]);
+  expect(await screen.findByRole('button', { name: /^稍后返回的页面/ })).toBeVisible();
 });

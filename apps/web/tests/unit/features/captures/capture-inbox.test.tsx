@@ -11,6 +11,7 @@ it('supports cursor pagination and immediate local creation insertion in all vie
   const list = vi
     .fn()
     .mockResolvedValueOnce({ items: [first], nextCursor: 'cursor-2' })
+    .mockRejectedValueOnce(new Error('连接中断'))
     .mockResolvedValueOnce({ items: [second], nextCursor: null });
 
   const api = captureApiMock({ list });
@@ -24,8 +25,11 @@ it('supports cursor pagination and immediate local creation insertion in all vie
 
   expect(await screen.findByText('第一张卡片')).toBeVisible();
   fireEvent.click(screen.getByRole('button', { name: '加载更多' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent('连接中断');
+  expect(screen.getByText('第一张卡片')).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: '重试加载更多' }));
   expect(await screen.findByText('第二张卡片')).toBeVisible();
-  expect(list).toHaveBeenNthCalledWith(2, { view: 'all', cursor: 'cursor-2', limit: 24 }, expect.any(AbortSignal));
+  expect(list).toHaveBeenLastCalledWith({ view: 'all', cursor: 'cursor-2', limit: 24 }, expect.any(AbortSignal));
 
   act(() => {
     notifyCaptureCreated(

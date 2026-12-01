@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:dio/dio.dart';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
@@ -23,6 +25,7 @@ class HistoryApi extends ApiClient {
   HistoryApi({this.schemaVersion = 4})
     : super(origin: Uri.parse('https://example.test'));
   final int schemaVersion;
+  Completer<void>? versionRead;
   @override
   Future<Object?> get(
     String path, {
@@ -38,6 +41,7 @@ class HistoryApi extends ApiClient {
       };
     }
     if (path.endsWith('/versions/1')) {
+      await versionRead?.future;
       return {
         'revision': 1,
         'title': '旧标题',
@@ -81,10 +85,11 @@ void main() {
         () => TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
             .setMockMethodCallHandler(SystemChannels.platform_views, null),
       );
+      final api = HistoryApi()..versionRead = Completer<void>();
       await tester.pumpWidget(
         _wrap(
           DocumentHistoryDialog(
-            api: HistoryApi(),
+            api: api,
             documentId: 'doc',
             currentTitle: '新标题',
             currentContent: {
@@ -97,6 +102,10 @@ void main() {
       );
       await tester.pumpAndSettle();
       await tester.tap(find.text('修订 1 · 旧标题'));
+      await tester.pump();
+      expect(find.text('正在读取修订 1…'), findsOneWidget);
+      expect(find.text('选择一个历史版本'), findsNothing);
+      api.versionRead!.complete();
       await tester.pumpAndSettle();
       expect(find.text('标题变更'), findsOneWidget);
       expect(find.textContaining('当前第 1 块'), findsOneWidget);

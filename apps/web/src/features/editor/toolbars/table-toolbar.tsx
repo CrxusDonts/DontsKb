@@ -44,12 +44,15 @@ export function TableToolbar({ editor, isComposing }: { editor: Editor; isCompos
         placement: 'bottom-end',
         middleware: [offset(8), flip({ padding: 8 }), shift({ padding: 8 })],
       }).then(({ x, y }) => {
-        if (active) Object.assign(panel.style, { left: `${x}px`, top: `${y}px` });
+        if (!active) return;
+        Object.assign(panel.style, { left: `${x}px`, top: `${y}px` });
+        panel.toggleAttribute('data-positioned', true);
       });
     });
     return () => {
       active = false;
       cleanup();
+      panel.removeAttribute('data-positioned');
     };
   }, [moreOpen]);
   const actions = [
@@ -108,7 +111,7 @@ export function TableToolbar({ editor, isComposing }: { editor: Editor; isCompos
     <BubbleMenu
       editor={editor}
       pluginKey="tableControls"
-      className="table-toolbar flex max-w-[calc(100vw-24px)] items-center gap-0.5 rounded-kb-card border-0 bg-kb-surface p-1 font-kb-ui text-kb-fg shadow-kb-overlay motion-safe:animate-[kb-overlay-in_var(--kb-dur-overlay)_var(--kb-ease-out)]"
+      className="table-toolbar flex max-w-[calc(100vw-24px)] items-center gap-0.5 rounded-kb-card border-0 bg-kb-surface p-1 font-kb-ui text-kb-fg shadow-kb-overlay kb-content-enter transition-none"
       updateDelay={0}
       aria-label="表格操作"
       role="group"
@@ -145,7 +148,7 @@ export function TableToolbar({ editor, isComposing }: { editor: Editor; isCompos
         </summary>
         <div
           ref={morePanel}
-          className="table-more-actions fixed grid max-h-[min(18rem,45vh)] w-44 gap-0.5 overflow-auto rounded-kb-card border-0 bg-kb-surface p-1.5 font-kb-ui shadow-kb-overlay motion-safe:animate-[kb-overlay-in_var(--kb-dur-overlay)_var(--kb-ease-out)]"
+          className="table-more-actions invisible fixed grid max-h-[min(18rem,45vh)] w-44 gap-0.5 overflow-auto rounded-kb-card border-0 bg-kb-surface p-1.5 font-kb-ui shadow-kb-overlay transition-none data-[positioned]:visible data-[positioned]:kb-content-enter"
         >
           {actions.slice(2, 8).map(button)}
           <div role="separator" className="my-1 h-px bg-kb-line/55" />

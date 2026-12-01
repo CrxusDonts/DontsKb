@@ -284,3 +284,19 @@ test('copy page link keeps success and permission failure feedback visible', asy
   await menu.getByRole('menuitem', { name: '复制页面链接' }).click();
   await expect(menu.getByRole('alert')).toHaveText('无法复制链接，请检查浏览器剪贴板权限');
 });
+
+test('shows the latest page choice while a save holds the document open', async ({ page }) => {
+  await page.goto('/tests/e2e/fixtures/page-creation.html?sidebar&hold-save');
+  const title = page.getByRole('textbox', { name: '页面标题' });
+  await expect(title).toHaveValue('开始使用 DontsKb');
+  await expect(title).toBeEditable();
+  await title.fill('正在保存的编辑');
+  await page.getByRole('button', { name: '工程笔记', exact: true }).click();
+  await expect(page.getByText('正在打开「工程笔记」…', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: '阅读与摘录', exact: true }).click();
+  await expect(page.getByText('正在打开「阅读与摘录」…', { exact: true })).toBeVisible();
+  await expect(title).toHaveValue('正在保存的编辑');
+  await page.evaluate(() => window.dispatchEvent(new Event('fixture:release-save')));
+  await expect(title).toHaveValue('阅读与摘录');
+  await expect(page.getByText('正在打开「阅读与摘录」…', { exact: true })).toHaveCount(0);
+});

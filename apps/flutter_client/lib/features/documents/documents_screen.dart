@@ -121,12 +121,18 @@ class DocumentsScreenState extends State<DocumentsScreen> {
     context: context,
     currentApi: () => widget.api,
     currentDocumentId: () => widget.documentId,
+    currentAccount: _currentAccount,
     onError: _showError,
   );
 
   Future<void> _attachments() async {
     final id = widget.documentId;
     if (id != null) await _documentAttachments.show(id);
+  }
+
+  Object? _currentAccount() {
+    final scope = widget.authenticatedScope;
+    return scope == null ? _noScopeProvider : scope();
   }
 
   bool get _editingLocked => _editor.editingLocked;
@@ -170,10 +176,7 @@ class DocumentsScreenState extends State<DocumentsScreen> {
     _editor = DocumentEditorSession(
       context: () => context,
       source: () => (api: widget.api, documentId: widget.documentId),
-      authenticatedScope: () {
-        final scope = widget.authenticatedScope;
-        return scope == null ? _noScopeProvider : scope();
-      },
+      authenticatedScope: _currentAccount,
       attachmentUploading: () => _documentAttachments.uploading,
       pageOperationPending: () =>
           _documentAttachments.uploading || _creating || _transfers.importing,
@@ -331,110 +334,118 @@ class DocumentsScreenState extends State<DocumentsScreen> {
   }
 
   Future<void> _backlinks() async {
-    try {
-      final links = await widget.api.get(
-        '/api/v1/documents/${widget.documentId}/backlinks',
-      ) as List;
-      if (!mounted) return;
-      await showKbDialog<void>(
-        context: context,
-        builder: (context) {
-          final kb = context.kb;
-          return DocumentDialogFrame(
-            title: '反向链接',
-            subtitle: links.isEmpty ? null : '共 ${links.length} 篇页面引用了此页',
-            width: 480,
-            height: 380,
-            body: links.isEmpty
-                ? const KbEmptyState(
-                    icon: LucideIcons.arrowLeftRight,
-                    title: '暂无反向链接',
-                    description: '其他页面引用此文档后，会显示在这里。',
-                  )
-                : ListView.separated(
-                    padding: const EdgeInsets.all(12),
-                    itemCount: links.length,
-                    separatorBuilder: (_, _) => const SizedBox(height: 6),
-                    itemBuilder: (context, index) {
-                      final item = links[index] as Map;
-                      return Material(
-                        color: kb.surface,
-                        borderRadius: kb.borderRadiusCard,
-                        child: Container(
-                          decoration: BoxDecoration(
-                            borderRadius: kb.borderRadiusCard,
-                            boxShadow: kb.shadowCard,
-                          ),
-                          child: InkWell(
-                            borderRadius: kb.borderRadiusCard,
-                            hoverColor: kb.hover,
-                            splashFactory: NoSplash.splashFactory,
-                            onTap: () {
-                              Navigator.pop(context);
-                              _navigate(item['sourceDocumentId'] as String);
-                            },
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 12,
-                                vertical: 10,
-                              ),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Row(
-                                    children: [
-                                      Icon(
-                                        LucideIcons.fileText,
-                                        size: 14,
-                                        color: kb.fgMuted,
-                                      ),
-                                      const SizedBox(width: 7),
-                                      Expanded(
-                                        child: Text(
-                                          '${item['sourceTitle'] ?? '无标题'}',
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: kb.uiTextStyle(
-                                            fontSize: 13,
-                                            fontWeight: FontWeight.w500,
-                                          ),
+    final api = widget.api;
+    final id = widget.documentId;
+    final account = widget.authenticatedScope?.call();
+    if (id == null || !_isWorkspaceScope(api, account)) return;
+    await showDocumentListDialog<void>(
+      context: context,
+      title: '反向链接',
+      listLabel: '反向链接',
+      load: () async {
+        if (!_isWorkspaceScope(api, account) || widget.documentId != id) {
+          throw StateError('当前页面已变化。');
+        }
+        final links = await api.get('/api/v1/documents/$id/backlinks') as List;
+        if (!_isWorkspaceScope(api, account) || widget.documentId != id) {
+          throw StateError('当前页面已变化。');
+        }
+        return links;
+      },
+      builder: (context, links) {
+        final kb = context.kb;
+        return DocumentDialogFrame(
+          title: '反向链接',
+          subtitle: links.isEmpty ? null : '共 ${links.length} 篇页面引用了此页',
+          width: 480,
+          height: 380,
+          body: links.isEmpty
+              ? const KbEmptyState(
+                  icon: LucideIcons.arrowLeftRight,
+                  title: '暂无反向链接',
+                  description: '其他页面引用此文档后，会显示在这里。',
+                )
+              : ListView.separated(
+                  padding: const EdgeInsets.all(12),
+                  itemCount: links.length,
+                  separatorBuilder: (_, _) => const SizedBox(height: 6),
+                  itemBuilder: (context, index) {
+                    final item = links[index] as Map;
+                    return Material(
+                      color: kb.surface,
+                      borderRadius: kb.borderRadiusCard,
+                      child: Container(
+                        decoration: BoxDecoration(
+                          borderRadius: kb.borderRadiusCard,
+                          boxShadow: kb.shadowCard,
+                        ),
+                        child: InkWell(
+                          borderRadius: kb.borderRadiusCard,
+                          hoverColor: kb.hover,
+                          splashFactory: NoSplash.splashFactory,
+                          onTap: () {
+                            Navigator.pop(context);
+                            _navigate(item['sourceDocumentId'] as String);
+                          },
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 10,
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
+                                  children: [
+                                    Icon(
+                                      LucideIcons.fileText,
+                                      size: 14,
+                                      color: kb.fgMuted,
+                                    ),
+                                    const SizedBox(width: 7),
+                                    Expanded(
+                                      child: Text(
+                                        '${item['sourceTitle'] ?? '无标题'}',
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: kb.uiTextStyle(
+                                          fontSize: 13,
+                                          fontWeight: FontWeight.w500,
                                         ),
-                                      ),
-                                    ],
-                                  ),
-                                  if ('${item['sourceExcerpt'] ?? ''}'
-                                      .isNotEmpty) ...[
-                                    const SizedBox(height: 4),
-                                    Text(
-                                      '${item['sourceExcerpt']}',
-                                      maxLines: 2,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: kb.uiTextStyle(
-                                        fontSize: 12,
-                                        color: kb.fgMuted,
                                       ),
                                     ),
                                   ],
+                                ),
+                                if ('${item['sourceExcerpt'] ?? ''}'
+                                    .isNotEmpty) ...[
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    '${item['sourceExcerpt']}',
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: kb.uiTextStyle(
+                                      fontSize: 12,
+                                      color: kb.fgMuted,
+                                    ),
+                                  ),
                                 ],
-                              ),
+                              ],
                             ),
                           ),
                         ),
-                      );
-                    },
-                  ),
-            actions: [
-              ShadButton.outline(
-                onPressed: () => Navigator.pop(context),
-                child: const Text('关闭'),
-              ),
-            ],
-          );
-        },
-      );
-    } catch (e) {
-      if (mounted) setState(() => error = '加载反向链接失败：$e');
-    }
+                      ),
+                    );
+                  },
+                ),
+          actions: [
+            ShadButton.outline(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('关闭'),
+            ),
+          ],
+        );
+      },
+    );
   }
 
   Future<void> _showError(String message, Object e) async {
@@ -568,7 +579,7 @@ class DocumentsScreenState extends State<DocumentsScreen> {
 
   Future<void> _move(String id) => _tree.chooseParent(
     id,
-    (tree) => showDocumentTreeMoveDialog(context, tree, id),
+    (load) => showDocumentTreeMoveDialog(context, load, id),
   );
 
   Future<void> _copyPageLink(
@@ -1368,63 +1379,35 @@ class DocumentsScreenState extends State<DocumentsScreen> {
       ),
     );
 
-    final mainContent = compact && _outlineOpen && !_focusMode && s != null
-        ? Stack(
-            key: const ValueKey('document-main'),
-            fit: StackFit.expand,
-            children: [
-              bodyColumn,
-              Positioned.fill(
-                child: GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTap: () => setState(() => _outlineOpen = false),
-                  child: ColoredBox(color: kb.scrim),
-                ),
+    final outlineOpen = _outlineOpen && !_focusMode && s != null;
+    final mainContent = WorkspaceContextPanelHost(
+      key: const ValueKey('document-main'),
+      open: outlineOpen,
+      panelScope: widget.documentId,
+      narrowBreakpoint: kCompactViewportBreakpoint,
+      wideWidth: 280,
+      narrowWidth: (MediaQuery.sizeOf(context).width * 0.82).clamp(
+        240.0,
+        296.0,
+      ),
+      content: KbViewTransition(
+        destination: (widget.documentId, widget.showAllDocuments),
+        child: bodyColumn,
+      ),
+      onDismiss: () => setState(() => _outlineOpen = false),
+      panel: !outlineOpen
+          ? null
+          : DocumentOutlinePanel(
+              content: Map<String, dynamic>.from(
+                s.current.content['editor'] as Map,
               ),
-              Positioned(
-                top: 0,
-                bottom: 0,
-                right: 0,
-                width: (MediaQuery.sizeOf(context).width * 0.82).clamp(
-                  240.0,
-                  296.0,
-                ),
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: kb.panel,
-                    boxShadow: kb.shadowOverlay,
-                  ),
-                  child: DocumentOutlinePanel(
-                    content: Map<String, dynamic>.from(
-                      s.current.content['editor'] as Map,
-                    ),
-                    onOpen: (id) {
-                      setState(() => _outlineOpen = false);
-                      unawaited(editorController.focusBlock(id));
-                    },
-                    onClose: () => setState(() => _outlineOpen = false),
-                  ),
-                ),
-              ),
-            ],
-          )
-        : Row(
-            key: const ValueKey('document-main'),
-            children: [
-              Expanded(child: bodyColumn),
-              if (_outlineOpen && !_focusMode && s != null)
-                SizedBox(
-                  width: 280,
-                  child: DocumentOutlinePanel(
-                    content: Map<String, dynamic>.from(
-                      s.current.content['editor'] as Map,
-                    ),
-                    onOpen: (id) => editorController.focusBlock(id),
-                    onClose: () => setState(() => _outlineOpen = false),
-                  ),
-                ),
-            ],
-          );
+              onOpen: (id) {
+                if (compact) setState(() => _outlineOpen = false);
+                unawaited(editorController.focusBlock(id));
+              },
+              onClose: () => setState(() => _outlineOpen = false),
+            ),
+    );
 
     return EnsureDocumentShadTheme(
       child: CallbackShortcuts(

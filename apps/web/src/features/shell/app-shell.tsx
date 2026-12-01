@@ -12,6 +12,8 @@ import {
   useRef,
   useState,
 } from 'react';
+import { InlineSidePanel } from '../../ui/inline-side-panel';
+import { useContentArrival } from '../../ui/use-content-arrival';
 import { isImeComposing } from '../../ui/ime';
 import {
   clampRightPanelWidth,
@@ -28,6 +30,7 @@ export interface AppShellProps {
   sidebar: ReactNode;
   topBar?: ReactNode;
   children: ReactNode;
+  contentIdentity?: string | null;
   rightPanel?: ReactNode;
   rightPanelOpen?: boolean;
   rightPanelLabel?: string;
@@ -74,13 +77,11 @@ function useShellBreakpoints() {
 
 const widthTransition =
   'transition-[width,margin] duration-(--kb-dur-panel) ease-(--kb-ease-out) motion-reduce:transition-none';
-const sheetTransition =
-  'data-[state=open]:animate-[kb-shell-panel-in_var(--kb-dur-panel)_var(--kb-ease-out)] data-[state=closed]:animate-[kb-shell-panel-out_var(--kb-dur-panel)_var(--kb-ease-out)] motion-reduce:animate-none';
-
 export function AppShell({
   sidebar,
   topBar,
   children,
+  contentIdentity = null,
   rightPanel,
   rightPanelOpen,
   rightPanelLabel = '右侧面板',
@@ -94,6 +95,7 @@ export function AppShell({
   overlays,
 }: AppShellProps) {
   const { desktop, wide, readingWide } = useShellBreakpoints();
+  const main = useContentArrival<HTMLElement>(contentIdentity);
   const readingPanel = rightPanelSize === 'reading';
   const inlinePanel = readingPanel ? readingWide : wide;
   const reducedMotion = usePrefersReducedMotion();
@@ -229,8 +231,6 @@ export function AppShell({
             [data-shell-layout-transition] { transition-duration: 0s !important; }
           }
         }
-        @keyframes kb-shell-panel-in { from { transform: translateX(var(--kb-shell-offset)); } to { transform: translateX(0); } }
-        @keyframes kb-shell-panel-out { from { transform: translateX(0); } to { transform: translateX(var(--kb-shell-offset)); } }
       `}</style>
       <div
         data-focus-mode={focusMode ? 'true' : undefined}
@@ -244,14 +244,14 @@ export function AppShell({
           <div
             data-shell-layout-transition
             className={cn(
-              'bg-kb-sidebar shrink-0 overflow-hidden',
+              'flex shrink-0 justify-end overflow-hidden bg-kb-sidebar',
               widthTransition,
               sidebarCollapsed ? 'w-0' : 'w-[244px]',
             )}
             inert={sidebarCollapsed || navigationDisabled}
             aria-hidden={sidebarCollapsed || undefined}
           >
-            <div className="flex h-full w-[244px] min-h-0 flex-col">{sidebar}</div>
+            <div className="flex h-full w-[244px] min-h-0 shrink-0 flex-col">{sidebar}</div>
           </div>
         )}
         <div
@@ -267,28 +267,19 @@ export function AppShell({
             </div>
           )}
           <main
-            className="kb-content-enter relative flex min-h-0 min-w-0 flex-1 flex-col overflow-auto"
+            ref={main}
+            className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-auto"
             onScroll={onMainScroll ? event => onMainScroll(event.currentTarget.scrollTop) : undefined}
           >
             {children}
           </main>
         </div>
         {inlinePanel && (
-          <aside
-            data-shell-layout-transition
-            data-resizing={resizingPanel ? 'true' : undefined}
-            role="complementary"
-            aria-label={rightPanelLabel}
-            aria-hidden={!panelOpen || undefined}
-            inert={!panelOpen}
-            className={cn(
-              'bg-kb-panel relative shrink-0 overflow-hidden',
-              !resizingPanel && widthTransition,
-              panelOpen
-                ? cn('border-l border-kb-line/65', readingPanel && 'w-[clamp(420px,40vw,640px)]')
-                : 'w-0 border-l-0',
-            )}
-            style={panelOpen && !readingPanel ? { width: `${rightPanelWidth}px` } : undefined}
+          <InlineSidePanel
+            open={panelOpen}
+            width={readingPanel ? 'clamp(420px, 40vw, 640px)' : rightPanelWidth}
+            resizing={resizingPanel}
+            label={rightPanelLabel}
           >
             {panelOpen && !readingPanel && (
               <div
@@ -327,8 +318,8 @@ export function AppShell({
                 />
               </div>
             )}
-            <div className="flex h-full w-full min-w-0 min-h-0 flex-col">{panelOpen && rightPanel}</div>
-          </aside>
+            <div className="flex h-full w-full min-w-0 min-h-0 flex-col">{rightPanel}</div>
+          </InlineSidePanel>
         )}
         {!desktop && mobileNav != null && !focusMode && (
           <div
@@ -348,7 +339,7 @@ export function AppShell({
               side="left"
               onKeyDownCapture={event => dismissSheet(event, () => dispatch({ type: 'setDrawer', open: false }))}
               aria-describedby={undefined}
-              className={cn('bg-kb-sidebar gap-0 p-0 [--kb-shell-offset:-100%]', sheetTransition)}
+              className="bg-kb-sidebar gap-0 p-0"
               onOpenAutoFocus={event => {
                 rememberFocus(drawerTrigger);
                 event.preventDefault();
@@ -385,9 +376,8 @@ export function AppShell({
               onKeyDownCapture={event => dismissSheet(event, () => onCloseRightPanel?.())}
               aria-describedby={undefined}
               className={cn(
-                'bg-kb-panel gap-0 p-0 [--kb-shell-offset:100%] [&:has(.context-panel)>[data-slot=sheet-close]]:hidden [&:has([aria-label=卡片详情])>[data-slot=sheet-close]]:hidden [&:has([data-agent-panel])>[data-slot=sheet-close]]:hidden',
+                'bg-kb-panel gap-0 p-0 [&:has(.context-panel)>[data-slot=sheet-close]]:hidden [&:has([aria-label=卡片详情])>[data-slot=sheet-close]]:hidden [&:has([data-agent-panel])>[data-slot=sheet-close]]:hidden',
                 readingPanel ? 'w-[min(calc(100vw-32px),640px)]' : 'w-[min(92vw,340px)]',
-                sheetTransition,
               )}
               onOpenAutoFocus={() => rememberFocus(panelTrigger)}
               onEscapeKeyDown={guardSheetEscape}

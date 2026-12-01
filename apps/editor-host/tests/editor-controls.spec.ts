@@ -51,6 +51,30 @@ test('search navigates matches and replace-all has a single undo', async ({ page
   await expect(body).toHaveText('Alpha alpha Alpha');
 });
 
+for (const reducedMotion of ['reduce', 'no-preference'] as const) {
+  test(`search keeps the controls and the active line visible in long documents with ${reducedMotion} motion`, async ({ page }) => {
+    await page.emulateMedia({ reducedMotion });
+    await page.setViewportSize({ width: 375, height: 700 });
+    await openDocument(page, { texts: ['起点', ...Array.from({ length: 36 }, (_, i) => `第 ${i} 段`), '落点 A', '落点 B'] });
+    const body = page.locator('.tiptap');
+    const query = page.getByRole('textbox', { name: '查找', exact: true });
+    await body.focus();
+    await body.press('ControlOrMeta+f');
+    await query.fill('落点');
+    const hit = body.locator('.find-and-replace-result-current');
+    expect(await hit.evaluate(el => el.getAnimations().some(a => a.id === 'kb-find-arrival'))).toBe(false);
+    await query.press('Enter');
+    expect(await hit.evaluate(el => el.getAnimations().some(a => a.id === 'kb-find-arrival'))).toBe(reducedMotion === 'no-preference');
+    await expect(query).toBeFocused();
+    await expect(query).toBeInViewport();
+    await expect(hit).toBeInViewport();
+    const panel = (await page.getByRole('region', { name: '查找与替换' }).boundingBox())!;
+    expect((await hit.boundingBox())!.y).toBeGreaterThan(panel.y + panel.height);
+    await query.press('Escape');
+    await expect(body).toBeFocused();
+  });
+}
+
 test('the host cannot open a writable search panel in a read-only session', async ({ page }) => {
   await openDocument(page, { readOnly: true });
   expect(await page.evaluate(() => window.dontskbReceive({ type: 'openFindReplace', session: 'test' }))).toBe(false);
@@ -58,11 +82,9 @@ test('the host cannot open a writable search panel in a read-only session', asyn
 });
 
 test('opening search from the host focuses the query and uses the editor selection', async ({ page }) => {
-  await openDocument(page);
+  await openDocument(page, { texts: ['Alpha', 'Beta'] });
   const body = page.locator('.tiptap');
-  await body.focus();
-  await page.keyboard.press('ArrowLeft');
-  for (const _ of 'Alpha') await page.keyboard.press('Shift+ArrowRight');
+  await body.locator('p').first().dblclick({ position: { x: 12, y: 12 } });
   await expect.poll(() => page.evaluate(() => getSelection()?.toString())).toBe('Alpha');
 
   const open = (session: string) => page.evaluate(session => window.dontskbReceive({ type: 'openFindReplace', session }), session);
@@ -97,6 +119,39 @@ test('outline can reveal a block while preserving selection and document content
   });
   expect(after).toEqual(before);
 });
+
+for (const reducedMotion of ['no-preference', 'reduce'] as const) {
+  test(`block menu movement keeps the caret and indicates the destination with ${reducedMotion} motion`, async ({
+    page,
+  }) => {
+    await page.emulateMedia({ reducedMotion });
+    await openDocument(page, { texts: ['First', 'Middle', 'Last'] });
+    const body = page.locator('.tiptap');
+    const moved = body.locator('[data-blockid="paragraph-1"]');
+    const caret = () =>
+      page.evaluate(() => {
+        const selection = getSelection();
+        return [
+          selection?.anchorNode?.parentElement?.closest('[data-blockid]')?.getAttribute('data-blockid'),
+          selection?.anchorOffset,
+        ];
+      });
+    await moved.click();
+    await page.keyboard.press('End');
+    const before = await caret();
+    expect(before).toEqual(['paragraph-1', 6]);
+    await page.locator('#block-menu-toggle').click();
+    await page.getByRole('button', { name: '下移块', exact: true }).click();
+    await expect(body.locator(':scope > p')).toHaveText(['First', 'Last', 'Middle']);
+    await expect(moved).toHaveClass(/block-move-target/);
+    await expect(moved).toHaveCSS('outline-style', 'solid');
+    await expect(moved).toHaveCSS('animation-name', reducedMotion === 'reduce' ? 'none' : 'block-move-arrival');
+    expect(await caret()).toEqual(before);
+    await page.keyboard.press('ControlOrMeta+z');
+    await expect(body.locator(':scope > p')).toHaveText(['First', 'Middle', 'Last']);
+    await expect(body.locator('.block-move-target')).toHaveCount(0);
+  });
+}
 
 test('title handoff moves focus to the first editable position in the current session', async ({ page }) => {
   await openDocument(page, { texts: ['第一段', '第二段'] });

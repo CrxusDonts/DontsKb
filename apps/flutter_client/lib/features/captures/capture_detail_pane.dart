@@ -18,7 +18,7 @@ import 'capture_widgets.dart';
 
 /// Reading-first Warm Editorial detail pane for a single capture card.
 ///
-/// Features a fixed 46px header, calm reading view by default with a smooth
+/// Features a calm reading view by default with a smooth
 /// 180ms edit toggle for the title, `GptMarkdown` web reader inside
 /// `SelectionArea`, structured snapshot & AI enrichment card, timeline-style
 /// follow-up entries, and a fixed bottom action bar highlighting「用 Agent 整理」.
@@ -29,9 +29,6 @@ class CaptureDetailPane extends StatefulWidget {
     required this.busy,
     required this.entrySaving,
     required this.linkReader,
-    required this.showBackButton,
-    required this.hasPrevious,
-    required this.hasNext,
     required this.activeImageId,
     required this.titleController,
     required this.titleFocus,
@@ -47,10 +44,6 @@ class CaptureDetailPane extends StatefulWidget {
     required this.loadAsset,
     required this.onRetryAsset,
     required this.onSelectImage,
-    required this.onClose,
-    required this.onPrevious,
-    required this.onNext,
-    required this.onCopyMarkdown,
     required this.onToggleLinkReader,
     required this.onTitleChanged,
     required this.onCommitTitle,
@@ -76,9 +69,6 @@ class CaptureDetailPane extends StatefulWidget {
   final bool busy;
   final bool entrySaving;
   final bool linkReader;
-  final bool showBackButton;
-  final bool hasPrevious;
-  final bool hasNext;
   final String? activeImageId;
   final TextEditingController titleController;
   final FocusNode titleFocus;
@@ -94,10 +84,6 @@ class CaptureDetailPane extends StatefulWidget {
   final CaptureImageLoader loadAsset;
   final ValueChanged<String> onRetryAsset;
   final ValueChanged<String> onSelectImage;
-  final VoidCallback onClose;
-  final VoidCallback? onPrevious;
-  final VoidCallback? onNext;
-  final VoidCallback onCopyMarkdown;
   final ValueChanged<bool> onToggleLinkReader;
   final VoidCallback onTitleChanged;
   final VoidCallback onCommitTitle;
@@ -192,7 +178,6 @@ class _CaptureDetailPaneState extends State<CaptureDetailPane> {
         color: kb.paper,
         child: Column(
           children: [
-            _header(context, d, trashed: trashed, pinned: pinned),
             Expanded(
               child: ListView(
                 key: ValueKey('capture-detail-scroll-${d['id']}'),
@@ -315,93 +300,6 @@ class _CaptureDetailPaneState extends State<CaptureDetailPane> {
               trashed: trashed,
               pinned: pinned,
               archived: archived,
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _header(
-    BuildContext context,
-    Map<String, dynamic> card, {
-    required bool trashed,
-    required bool pinned,
-  }) {
-    final kb = context.kb;
-    final status = captureCardStateBadge(card);
-    final sidebarCollapsed = WorkspaceSidebarChromeScope.isCollapsedOf(context);
-    return WindowDragArea(
-      child: Container(
-        height: kMacTitlebarHeight,
-        padding: const EdgeInsets.symmetric(horizontal: 12),
-        decoration: BoxDecoration(
-          color: kb.paper,
-          border: Border(
-            bottom: BorderSide(color: kb.line.withValues(alpha: 0.7)),
-          ),
-        ),
-        child: Row(
-          children: [
-            if (widget.showBackButton && sidebarCollapsed) ...[
-              const MacTrafficLightSpacer(),
-              const SizedBox(width: 36),
-            ],
-            if (widget.showBackButton) ...[
-              ShadButton.ghost(
-                size: ShadButtonSize.sm,
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                onPressed: widget.onClose,
-                leading: Icon(
-                  LucideIcons.arrowLeft,
-                  size: 14,
-                  color: kb.fgMuted,
-                ),
-                child: const Text('返回收集箱'),
-              ),
-              const SizedBox(width: 6),
-            ],
-            Icon(captureKindIcon(card['kind']), size: 14, color: kb.fgMuted),
-            const SizedBox(width: 6),
-            KbStatusPill(label: status.label, tone: status.tone),
-            if (pinned && !trashed) ...[
-              const SizedBox(width: 6),
-              Icon(LucideIcons.pin, size: 13, color: kb.primary),
-            ],
-            const Spacer(),
-            IconButton(
-              onPressed: widget.hasPrevious && !widget.busy
-                  ? widget.onPrevious
-                  : null,
-              icon: const Icon(LucideIcons.chevronLeft, size: 16),
-              tooltip: '上一张卡片 (K)',
-              visualDensity: VisualDensity.compact,
-              constraints: const BoxConstraints(minWidth: 30, minHeight: 30),
-              padding: EdgeInsets.zero,
-            ),
-            IconButton(
-              onPressed: widget.hasNext && !widget.busy ? widget.onNext : null,
-              icon: const Icon(LucideIcons.chevronRight, size: 16),
-              tooltip: '下一张卡片 (J)',
-              visualDensity: VisualDensity.compact,
-              constraints: const BoxConstraints(minWidth: 30, minHeight: 30),
-              padding: EdgeInsets.zero,
-            ),
-            IconButton(
-              onPressed: widget.onCopyMarkdown,
-              icon: const Icon(LucideIcons.copy, size: 15),
-              tooltip: '复制 Markdown',
-              visualDensity: VisualDensity.compact,
-              constraints: const BoxConstraints(minWidth: 30, minHeight: 30),
-              padding: EdgeInsets.zero,
-            ),
-            IconButton(
-              onPressed: widget.onClose,
-              icon: const Icon(LucideIcons.x, size: 16),
-              tooltip: '关闭详情',
-              visualDensity: VisualDensity.compact,
-              constraints: const BoxConstraints(minWidth: 30, minHeight: 30),
-              padding: EdgeInsets.zero,
             ),
           ],
         ),
@@ -1547,3 +1445,103 @@ String _captureBackendStatusLabel(Object? raw) => switch (raw) {
   'unavailable' => '不可用',
   _ => '未知',
 };
+
+class CaptureDetailHeader extends StatelessWidget {
+  const CaptureDetailHeader({
+    super.key,
+    required this.card,
+    required this.showBackButton,
+    required this.onClose,
+    required this.onPrevious,
+    required this.onNext,
+    required this.onCopyMarkdown,
+  });
+
+  final Map<String, dynamic> card;
+  final bool showBackButton;
+  final VoidCallback onClose;
+  final VoidCallback? onPrevious, onNext, onCopyMarkdown;
+
+  @override
+  Widget build(BuildContext context) {
+    final kb = context.kb;
+    final trashed = card['trashedAt'] != null;
+    final pinned = card['pinned'] == true;
+    final status = captureCardStateBadge(card);
+    final sidebarCollapsed = WorkspaceSidebarChromeScope.isCollapsedOf(context);
+    return WindowDragArea(
+      child: Container(
+        height: kMacTitlebarHeight,
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+        decoration: BoxDecoration(
+          color: kb.paper,
+          border: Border(
+            bottom: BorderSide(color: kb.line.withValues(alpha: 0.7)),
+          ),
+        ),
+        child: Row(
+          children: [
+            if (showBackButton && sidebarCollapsed) ...[
+              const MacTrafficLightSpacer(),
+              const SizedBox(width: 36),
+            ],
+            if (showBackButton) ...[
+              ShadButton.ghost(
+                size: ShadButtonSize.sm,
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                onPressed: onClose,
+                leading: Icon(
+                  LucideIcons.arrowLeft,
+                  size: 14,
+                  color: kb.fgMuted,
+                ),
+                child: const Text('返回收集箱'),
+              ),
+              const SizedBox(width: 6),
+            ],
+            Icon(captureKindIcon(card['kind']), size: 14, color: kb.fgMuted),
+            const SizedBox(width: 6),
+            KbStatusPill(label: status.label, tone: status.tone),
+            if (pinned && !trashed) ...[
+              const SizedBox(width: 6),
+              Icon(LucideIcons.pin, size: 13, color: kb.primary),
+            ],
+            const Spacer(),
+            IconButton(
+              onPressed: onPrevious,
+              icon: const Icon(LucideIcons.chevronLeft, size: 16),
+              tooltip: '上一张卡片 (K)',
+              visualDensity: VisualDensity.compact,
+              constraints: const BoxConstraints(minWidth: 30, minHeight: 30),
+              padding: EdgeInsets.zero,
+            ),
+            IconButton(
+              onPressed: onNext,
+              icon: const Icon(LucideIcons.chevronRight, size: 16),
+              tooltip: '下一张卡片 (J)',
+              visualDensity: VisualDensity.compact,
+              constraints: const BoxConstraints(minWidth: 30, minHeight: 30),
+              padding: EdgeInsets.zero,
+            ),
+            IconButton(
+              onPressed: onCopyMarkdown,
+              icon: const Icon(LucideIcons.copy, size: 15),
+              tooltip: '复制 Markdown',
+              visualDensity: VisualDensity.compact,
+              constraints: const BoxConstraints(minWidth: 30, minHeight: 30),
+              padding: EdgeInsets.zero,
+            ),
+            IconButton(
+              onPressed: onClose,
+              icon: const Icon(LucideIcons.x, size: 16),
+              tooltip: '关闭详情',
+              visualDensity: VisualDensity.compact,
+              constraints: const BoxConstraints(minWidth: 30, minHeight: 30),
+              padding: EdgeInsets.zero,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

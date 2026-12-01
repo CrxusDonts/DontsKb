@@ -134,7 +134,13 @@ it('switches between masonry and list views, shows random refresh button, and tr
 
   vi.useFakeTimers();
   const searchBox = screen.getByRole('textbox', { name: '搜索收藏' });
+  fireEvent.compositionStart(searchBox);
+  fireEvent.change(searchBox, { target: { value: 'pu' } });
+  expect(screen.getByRole('button', { name: '打开收集：瀑布流思考' })).toBeVisible();
   fireEvent.change(searchBox, { target: { value: '瀑布' } });
+  fireEvent.compositionEnd(searchBox);
+  expect(screen.queryByRole('button', { name: '打开收集：瀑布流思考' })).not.toBeInTheDocument();
+  expect(screen.getByRole('status', { name: '正在加载收集内容' })).toBeVisible();
   // 防抖期间外部 filters 切换为 pinned，防抖触发时应保留最新的 view: 'pinned'
   view.rerender(
     <QueryClientProvider client={client}>

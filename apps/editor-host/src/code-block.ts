@@ -204,10 +204,21 @@ function makeCodeView(initial: ProseMirrorNode, editor: Editor, getPos: () => nu
   });
   viewToggle.addEventListener('click', () => {
     if (editor.view.composing) return;
+    dom.dataset.viewInteracted = 'true';
     if (previewMode) { showSource(); } else { selectNode(); previewMode = true; refresh(); renderPreview(); }
   });
   wrapToggle.addEventListener('click', () => { wrap = !wrap; refresh(); });
-  collapse.addEventListener('click', () => { if (editor.view.composing) return; if (!collapsed) selectNode(); collapsed = !collapsed; refresh(); if (!collapsed && editor.isEditable) { const position = getPos(); if (typeof position === 'number') editor.chain().focus().setTextSelection(position + 1).run(); } });
+  collapse.addEventListener('click', () => {
+    if (editor.view.composing) return;
+    dom.dataset.viewInteracted = 'true';
+    if (!collapsed) selectNode();
+    collapsed = !collapsed;
+    refresh();
+    if (!collapsed && editor.isEditable) {
+      const position = getPos();
+      if (typeof position === 'number') editor.chain().focus().setTextSelection(position + 1).run();
+    }
+  });
   copy.addEventListener('click', () => { void copyEditorText(node.textContent).then(() => { if (!destroyed) notice.textContent = '已复制'; }).catch(() => { if (!destroyed) notice.textContent = '复制失败，请手动选择代码。'; }); });
   const reveal = () => {
     const position = getPos(); if (!editor.isEditable || typeof position !== 'number' || !editor.view.hasFocus()) return;

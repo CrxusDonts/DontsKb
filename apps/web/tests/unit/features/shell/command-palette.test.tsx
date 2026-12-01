@@ -116,7 +116,7 @@ afterEach(() => {
 });
 
 describe('CommandPalette', () => {
-  it('keeps stale results visible but blocks mouse and keyboard navigation while updating', async () => {
+  it('removes the old list and preview as soon as the query changes', async () => {
     vi.useFakeTimers();
     const pending = deferred<DocumentSearchPage>();
     const onOpenDocument = vi.fn();
@@ -132,9 +132,9 @@ describe('CommandPalette', () => {
     await advance(0);
     const input = screen.getByRole('combobox', { name: '搜索页面、卡片或命令' });
     fireEvent.change(input, { target: { value: 'beta' } });
-    const option = screen.getByRole('option');
-    expect(option).toHaveAttribute('aria-disabled', 'true');
-    fireEvent.click(option);
+    expect(screen.queryByRole('option')).not.toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent('正在搜索');
+    expect(screen.getByLabelText('结果预览')).not.toHaveTextContent('Architecture notes');
     fireEvent.keyDown(input, { key: 'ArrowDown' });
     fireEvent.keyDown(input, { key: 'Enter' });
     expect(onOpenDocument).not.toHaveBeenCalled();

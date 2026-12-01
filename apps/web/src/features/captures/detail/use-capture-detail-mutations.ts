@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useLayoutEffect, useRef, useState } from 'react';
 import { queryKeys } from '../../../app/query-keys';
 import { type CaptureApi, type CaptureDetail } from '../capture-api';
 import { invalidateCaptureCounts, removeCaptureFromLists, updateCaptureCaches } from '../capture-cache';
@@ -46,6 +46,14 @@ export function useCaptureDetailMutations({
   titleDraftRef.current = titleDraft;
   const titleStatusRef = useRef(titleStatus);
   titleStatusRef.current = titleStatus;
+
+  const departureVersion = useRef(0);
+  useLayoutEffect(
+    () => () => {
+      departureVersion.current += 1;
+    },
+    [captureId],
+  );
 
   const queuesRef = useRef(new Map<string, Promise<unknown>>());
   const pendingCountRef = useRef(new Map<string, number>());
@@ -109,17 +117,17 @@ export function useCaptureDetailMutations({
     if (!captureId) return true;
     const current = latestDetailFor(captureId);
     if (!current || current.trashedAt !== null) return true;
-    if (titleDraftRef.current.trim() === (current.title ?? '').trim()) return true;
+    const trimmed = titleDraftRef.current.trim();
+    if (trimmed === (current.title ?? '').trim()) return true;
 
     setTitleStatus('saving');
     setActionError(null);
     let savedOk = true;
     await enqueue(captureId, async latest => {
       if (latest.trashedAt !== null) return;
-      const trimmed = titleDraftRef.current.trim();
       const latestTitle = (latest.title ?? '').trim();
       if (trimmed === latestTitle) {
-        setTitleStatus('idle');
+        if (detailRef.current?.id === latest.id) setTitleStatus('idle');
         return;
       }
       try {
@@ -127,39 +135,40 @@ export function useCaptureDetailMutations({
           ...(trimmed ? { title: trimmed } : { clearTitle: true }),
           baseRevision: latest.revision,
         });
-        applyUpdatedDetail(updated);
-        if (detailRef.current?.id === updated.id) {
+        updateCaptureCaches(client, updated);
+        if (detailRef.current?.id === updated.id && titleDraftRef.current.trim() === trimmed) {
+          setActionError(null);
           setTitleDraft(updated.title ?? '');
           setTitleStatus('saved');
         }
       } catch (error) {
         savedOk = false;
-        setTitleStatus('error');
-        setActionError(error instanceof Error ? error.message : '标题保存失败，请重试。');
+        if (detailRef.current?.id === latest.id) {
+          setTitleStatus('error');
+          setActionError(error instanceof Error ? error.message : '标题保存失败，请重试。');
+        }
       }
     });
     return savedOk;
   }
 
-  function requestClose() {
+  function afterTitleSave(leave: () => void) {
+    const version = ++departureVersion.current;
     if (!isTitleDirty() || titleStatusRef.current === 'error') {
-      onClose();
+      leave();
       return;
     }
     void saveTitleIfDirty().then(ok => {
-      if (ok) onClose();
+      if (ok && departureVersion.current === version) leave();
     });
   }
 
+  function requestClose() {
+    afterTitleSave(onClose);
+  }
+
   function requestSelectId(nextId: string) {
-    if (!onSelectId) return;
-    if (!isTitleDirty() || titleStatusRef.current === 'error') {
-      onSelectId(nextId);
-      return;
-    }
-    void saveTitleIfDirty().then(ok => {
-      if (ok) onSelectId(nextId);
-    });
+    if (onSelectId) afterTitleSave(() => onSelectId(nextId));
   }
 
   async function togglePin() {

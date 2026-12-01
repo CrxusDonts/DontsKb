@@ -262,7 +262,12 @@ void main() {
         closeTo(kWorkspaceSidebarDefaultWidth, 1.0),
       );
 
+      final content = find.byKey(const ValueKey('test-content'));
+      final contentElement = tester.element(content);
       await tester.pumpWidget(buildFrame(hidden: true));
+      await tester.pump(const Duration(milliseconds: 60));
+      expect(tester.getTopLeft(content).dx, inExclusiveRange(0.0, 248.0));
+      expect(tester.element(content), same(contentElement));
       await tester.pumpAndSettle();
 
       expect(find.byKey(const ValueKey('test-sidebar')), findsNothing);
@@ -353,6 +358,57 @@ void main() {
       await tester.sendKeyEvent(LogicalKeyboardKey.escape);
       await tester.pumpAndSettle();
       expect(open, isFalse);
+    },
+  );
+
+  testWidgets(
+    'docked context panel resizes the live canvas and releases it immediately on reduced motion',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(1000, 700));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      const canvasKey = ValueKey('live-canvas');
+      var taps = 0;
+      Widget frame({required bool open, bool reduced = false}) => MaterialApp(
+        home: Builder(
+          builder: (context) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(disableAnimations: reduced),
+            child: Scaffold(
+              body: WorkspaceContextPanelHost(
+                open: open,
+                content: const SizedBox.expand(key: canvasKey),
+                panel: open
+                    ? TextButton(
+                        onPressed: () => taps++,
+                        child: const Text('面板动作'),
+                      )
+                    : null,
+                onDismiss: () {},
+              ),
+            ),
+          ),
+        ),
+      );
+
+      final canvas = find.byKey(canvasKey);
+      await tester.pumpWidget(frame(open: false));
+      final original = tester.element(canvas);
+      final width = tester.getSize(canvas).width;
+      await tester.pumpWidget(frame(open: true));
+      await tester.pump(const Duration(milliseconds: 45));
+      final middle = tester.getSize(canvas).width;
+      await tester.pumpAndSettle();
+      final openWidth = tester.getSize(canvas).width;
+      expect(middle, inExclusiveRange(openWidth, width));
+      final action = tester.getCenter(find.text('面板动作'));
+      await tester.pumpWidget(frame(open: false));
+      await tester.tapAt(action);
+      expect(taps, 0);
+      await tester.pumpWidget(frame(open: false, reduced: true));
+      expect(find.text('面板动作'), findsNothing);
+      expect(tester.getSize(canvas).width, width);
+      await tester.pumpWidget(frame(open: true, reduced: true));
+      expect(tester.getSize(canvas).width, openWidth);
+      expect(tester.element(canvas), same(original));
     },
   );
 

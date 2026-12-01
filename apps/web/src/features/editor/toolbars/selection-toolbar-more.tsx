@@ -11,6 +11,7 @@ import { type Editor, useEditorState } from '@tiptap/react';
 import { AlignCenter, AlignLeft, AlignRight, Ellipsis, Eraser } from 'lucide-react';
 import { useState } from 'react';
 import { isImeComposing } from '../../../ui/ime';
+import { restoreEditorFocusOnClose } from './restore-editor-focus';
 
 export function SelectionToolbarMore({
   editor,
@@ -63,10 +64,7 @@ export function SelectionToolbarMore({
         aria-label="更多格式"
         className="w-44 max-w-[calc(100vw-1rem)]"
         collisionPadding={8}
-        onCloseAutoFocus={event => {
-          event.preventDefault();
-          if (!editor.isDestroyed && !isComposing()) editor.view.focus();
-        }}
+        onCloseAutoFocus={event => restoreEditorFocusOnClose(event, editor, isComposing)}
         onKeyDownCapture={event => {
           if (isImeComposing(event) || isComposing()) event.stopPropagation();
         }}

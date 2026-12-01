@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:collection';
 
+import 'package:flutter/foundation.dart' show mapEquals;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
@@ -40,8 +41,11 @@ class CaptureInboxController extends ChangeNotifier {
   List<dynamic> _items = const [];
   final Set<String> _selectedIds = <String>{};
   String _view = 'all', _kind = '';
-  Map<String, dynamic>? _nextPageQuery;
+  Map<String, dynamic>? _nextPageQuery, _firstPageQuery;
+  (Object, Object)? _listScope;
   bool _loading = false;
+  String? _listError;
+  String? get listError => _listError;
   bool _disposed = false;
   int _generation = 0;
   Timer? _listPoll;
@@ -178,8 +182,19 @@ class CaptureInboxController extends ChangeNotifier {
           };
     _update(() {
       _loading = true;
+      _listError = null;
       _reportError(null);
-      if (!more) _nextPageQuery = null;
+      if (!more) {
+        if (_listScope != (api, scope) ||
+            !mapEquals(_firstPageQuery, query) ||
+            view == 'random') {
+          _items = const [];
+          _selectedIds.clear();
+        }
+        _listScope = (api, scope);
+        _firstPageQuery = query;
+        _nextPageQuery = null;
+      }
     });
     try {
       final page = await _repository.list(query);
@@ -200,7 +215,13 @@ class CaptureInboxController extends ChangeNotifier {
             : {...query, 'cursor': cursor};
       });
     } catch (e) {
-      if (current()) _reportError('加载失败：$e');
+      if (current()) {
+        if (items.isEmpty) {
+          _listError = '$e';
+        } else {
+          _reportError('加载失败：$e');
+        }
+      }
     } finally {
       if (!_disposed && token == _generation) {
         _update(() => _loading = false);

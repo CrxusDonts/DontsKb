@@ -1,3 +1,4 @@
+import { DisclosureBody } from '@dontskb/ui/kit/disclosure-body';
 import { Button } from '@dontskb/ui/kit/button';
 import { ArrowUpRight as ArrowSquareOutIcon, ChevronDown as CaretDownIcon } from 'lucide-react';
 import { useId, useState } from 'react';
@@ -8,7 +9,20 @@ type OpenDocument = ((documentId: string, blockId?: string) => void | Promise<vo
 function ReferenceCard({ page, onOpenDocument }: { page: ReferencePage; onOpenDocument: OpenDocument }) {
   const [expanded, setExpanded] = useState(false);
   const id = useId();
-  const locations = expanded ? page.locations : page.locations.slice(0, 1);
+  const locationRow = (location: ReferencePage['locations'][number], index: number) => (
+    <div key={`${location.blockId}:${location.targetBlockId ?? ''}`} className="border-l-2 border-kb-line pl-3">
+      <p className="m-0 line-clamp-2 break-words text-xs leading-6 text-kb-fg-muted">{location.excerpt}</p>
+      <Button
+        variant="ghost"
+        type="button"
+        aria-label={`定位引用 ${index + 1}`}
+        onClick={() => onOpenDocument?.(location.documentId, location.blockId)}
+        className="min-h-8 px-0 text-xs text-kb-accent"
+      >
+        定位原文
+      </Button>
+    </div>
+  );
   return (
     <li className="min-w-0 rounded-[9px] border-b border-kb-line/50 py-2 last:border-b-0 hover:bg-kb-subtle/60">
       <Button
@@ -34,24 +48,22 @@ function ReferenceCard({ page, onOpenDocument }: { page: ReferencePage; onOpenDo
           onClick={() => setExpanded(value => !value)}
         >
           <span>{page.locations.length} 处引用</span>
-          <CaretDownIcon aria-hidden="true" size={12} className={expanded ? 'rotate-180' : ''} />
+          <CaretDownIcon
+            aria-hidden="true"
+            size={12}
+            className={`transition-transform duration-(--kb-dur-overlay) motion-reduce:transition-none ${expanded ? 'rotate-180' : ''}`}
+          />
         </Button>
       )}
-      <div id={id} className="grid gap-2 px-2">
-        {locations.map((location, index) => (
-          <div key={`${location.blockId}:${location.targetBlockId ?? ''}`} className="border-l-2 border-kb-line pl-3">
-            <p className="m-0 line-clamp-2 break-words text-xs leading-6 text-kb-fg-muted">{location.excerpt}</p>
-            <Button
-              variant="ghost"
-              type="button"
-              aria-label={`定位引用 ${index + 1}`}
-              onClick={() => onOpenDocument?.(location.documentId, location.blockId)}
-              className="min-h-8 px-0 text-xs text-kb-accent"
-            >
-              定位原文
-            </Button>
-          </div>
-        ))}
+      <div className="px-2">
+        {page.locations[0] && locationRow(page.locations[0], 0)}
+        {page.locations.length > 1 && (
+          <DisclosureBody open={expanded} id={id}>
+            <div className="grid gap-2 pt-2">
+              {page.locations.slice(1).map((location, index) => locationRow(location, index + 1))}
+            </div>
+          </DisclosureBody>
+        )}
       </div>
     </li>
   );

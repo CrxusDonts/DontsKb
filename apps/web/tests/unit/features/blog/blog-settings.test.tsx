@@ -393,7 +393,7 @@ it('filters article drafts by search and status while retaining source and publi
     `${location.origin}/blog/alice/published`,
   );
   fireEvent.change(screen.getByLabelText('搜索博客文章'), { target: { value: '新的' } });
-  expect(screen.getByText('新的发布草稿')).toBeVisible();
+  expect(await screen.findByText('新的发布草稿')).toBeVisible();
   await waitFor(() => expect(screen.queryByText('已发布文章')).not.toBeInTheDocument());
   fireEvent.change(screen.getByLabelText('搜索博客文章'), { target: { value: '' } });
   fireEvent.click(screen.getByRole('combobox', { name: '文章状态' }));
@@ -667,4 +667,25 @@ it('displays studio hero stats and live site profile preview without extra API c
   expect(within(preview).getByText('我的花园笔记')).toBeVisible();
   expect(within(preview).getByText('每周更新思考与工程实践')).toBeVisible();
   expect(api.GET).toHaveBeenCalledTimes(readsBeforeEdit);
+});
+
+it('replaces old search results during a slow read and retries the failed filter in place', async () => {
+  render(<BlogSettings initialTab="posts" />);
+  await screen.findByRole('heading', { name: '已发布文章' });
+  await screen.findByDisplayValue('我的博客');
+  let fail!: (reason: Error) => void;
+  api.GET.mockImplementationOnce(
+    () =>
+      new Promise((_resolve, reject) => {
+        fail = reject;
+      }),
+  );
+  fireEvent.change(screen.getByLabelText('搜索博客文章'), { target: { value: '新文章' } });
+  expect(screen.getByText('正在读取博客文章…')).toBeInTheDocument();
+  expect(screen.queryByRole('heading', { name: '已发布文章' })).not.toBeInTheDocument();
+  await act(async () => fail(new Error('暂时离线')));
+  expect(screen.getByRole('alert')).toHaveTextContent('暂时离线');
+  api.GET.mockResolvedValueOnce(success({ items: [], total: 0, nextCursor: null }));
+  fireEvent.click(screen.getByRole('button', { name: '重试读取文章' }));
+  expect(await screen.findByText('没有符合筛选条件的文章。')).toBeVisible();
 });

@@ -103,7 +103,7 @@ function SessionRoot() {
     </SessionBoundary>
   );
   return tool ? (
-    <Suspense fallback={null}>
+    <Suspense fallback={<ToolRoutePending />}>
       <LazyToolBridge session={sessionAuth}>{content}</LazyToolBridge>
     </Suspense>
   ) : (

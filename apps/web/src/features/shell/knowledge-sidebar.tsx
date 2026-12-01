@@ -1,3 +1,4 @@
+import { DisclosureBody } from '@dontskb/ui/kit/disclosure-body';
 import { cn } from '@dontskb/ui/kit/cn';
 import { QueryClientContext, useQuery } from '@tanstack/react-query';
 import { ChevronRight, Hash } from 'lucide-react';
@@ -83,7 +84,7 @@ function SidebarTagsSection({
           <span className="ml-auto text-[11px] font-normal tabular-nums text-kb-fg-faint">{items.length}</span>
         )}
       </button>
-      {expanded && (
+      <DisclosureBody open={expanded}>
         <ul className="m-0 grid list-none gap-0.5 p-0">
           {tagsQuery.isPending ? (
             <li className="px-5 py-1 text-[12px] text-kb-fg-faint">加载标签…</li>
@@ -114,7 +115,7 @@ function SidebarTagsSection({
             })
           )}
         </ul>
-      )}
+      </DisclosureBody>
     </section>
   );
 }

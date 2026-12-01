@@ -133,7 +133,7 @@ export function SettingsRow({
         </div>
         {control && <div className="max-w-full shrink-0">{control}</div>}
       </div>
-      {children && <div className="mt-3 min-w-0">{children}</div>}
+      {children && <div className="mt-3 min-w-0 has-[>[hidden]:only-child]:hidden">{children}</div>}
     </div>
   );
 }

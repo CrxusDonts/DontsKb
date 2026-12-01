@@ -279,7 +279,7 @@ export function AllDocsView({
 
   const isLoading = normalizedActiveTag
     ? workspaceTagsQuery.isPending || (Boolean(matchedTag?.id) && tagDocsQuery.isPending)
-    : treePending && recentDocsQuery.isPending;
+    : filteredDocs.length === 0 && (treePending || recentDocsQuery.isPending);
 
   const activeError = normalizedActiveTag
     ? (workspaceTagsQuery.error ?? tagDocsQuery.error)

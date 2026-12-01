@@ -192,6 +192,37 @@ class _DocumentMenuItemState extends State<DocumentMenuItem> {
   }
 }
 
+Future<R?> showDocumentListDialog<R>({
+  required BuildContext context,
+  required String title,
+  required String listLabel,
+  required Future<List<dynamic>> Function() load,
+  required Widget Function(BuildContext, List<dynamic>) builder,
+  double width = 480,
+  double height = 380,
+  String closeLabel = '关闭',
+}) => showKbDialog<R>(
+  context: context,
+  builder: (_) => KbAsyncView<List<dynamic>>(
+    load: load,
+    loadingLabel: '正在加载$listLabel…',
+    errorLabel: '加载$listLabel失败',
+    pendingFrame: (context, body) => DocumentDialogFrame(
+      title: title,
+      width: width,
+      height: height,
+      body: body,
+      actions: [
+        ShadButton.outline(
+          onPressed: () => Navigator.pop(context),
+          child: Text(closeLabel),
+        ),
+      ],
+    ),
+    builder: builder,
+  ),
+);
+
 /// Solid Warm Editorial modal dialog frame (`kb.surface`, `12px` radius,
 /// `1px kb.line`, `kb.shadowOverlay`).
 class DocumentDialogFrame extends StatelessWidget {

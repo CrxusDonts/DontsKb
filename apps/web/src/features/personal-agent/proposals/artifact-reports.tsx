@@ -184,7 +184,7 @@ export function ArtifactReports({
             />
           )}
           {!compact && (
-            <details className="text-xs text-kb-fg-muted">
+            <details className="kb-disclosure text-xs text-kb-fg-muted">
               <summary className="cursor-pointer">校验记录</summary>
               <p className="break-all">
                 版本 {report.artifactVersion} · {report.rendererVersion}

@@ -33,6 +33,9 @@ for (const width of [1600, 390]) {
     await summary.getByRole('button', { name: '1 个引用', exact: true }).click();
     await expect.poll(() => details.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
     await details.getByRole('button', { name: '工具协议', exact: true }).click();
+    if (width === 1600) {
+      await expect(details.getByRole('tabpanel', { name: '引用' })).toHaveText('正在加载引用…');
+    }
     await expect(page.getByRole('textbox', { name: '页面标题', exact: true })).toHaveValue('工具协议');
     await summary.getByRole('button', { name: '1 个反向链接' }).click();
     await expect(details.getByRole('button', { name: '知识架构', exact: true })).toHaveCount(1);

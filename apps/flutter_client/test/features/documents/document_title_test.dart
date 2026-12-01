@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:dio/dio.dart';
@@ -117,6 +118,7 @@ class _FakePlatformEditorState extends State<_FakePlatformEditor> {
 class DocumentTitleApi extends ApiClient {
   DocumentTitleApi() : super(origin: Uri.parse('https://example.test'));
 
+  final reads = <String, Completer<Object?>>{};
   final writes = <Map<String, dynamic>>[];
   final docs = <String, Map<String, dynamic>>{
     'page': {
@@ -144,6 +146,7 @@ class DocumentTitleApi extends ApiClient {
     Map<String, dynamic>? query,
     CancelToken? cancelToken,
   }) async {
+    if (reads[path] case final pending?) return pending.future;
     if (path.startsWith('/api/v1/documents/')) {
       final id = path.substring('/api/v1/documents/'.length);
       return docs[id] ?? (throw StateError(path));
@@ -232,6 +235,45 @@ void main() {
     EditorView.testPlatformViewBuilder = null;
     KbMotion.disableContinuousAnimations = false;
   });
+
+  for (final (action, resource) in [
+    ('文档附件', 'attachments'),
+    ('反向链接', 'backlinks'),
+  ]) {
+    testWidgets(
+      '$action opens while loading and stays closed after dismissal',
+      (tester) async {
+        await tester.binding.setSurfaceSize(const Size(1280, 820));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+        final api = DocumentTitleApi();
+        final pending = api.reads['/api/v1/documents/page/$resource'] =
+            Completer();
+        await tester.pumpWidget(
+          _wrap(
+            DocumentsScreen(
+              api: api,
+              documentId: 'page',
+              onOpenDocument: (_) {},
+              onOpenAgent: (_) {},
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.byTooltip('更多操作'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text(action));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 250));
+        expect(find.text('正在加载$action…'), findsOneWidget);
+        await tester.tap(find.text('关闭'));
+        await tester.pumpAndSettle();
+        pending.completeError(const ApiException(message: '旧请求失败'));
+        await tester.pumpAndSettle();
+        expect(find.textContaining('旧请求失败'), findsNothing);
+        expect(find.text(action), findsNothing);
+      },
+    );
+  }
 
   testWidgets(
     'integrated editor title syncs breadcrumb, composing, atomic snapshot, setTitle and focusTitle',

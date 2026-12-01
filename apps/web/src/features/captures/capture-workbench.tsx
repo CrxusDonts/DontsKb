@@ -15,6 +15,7 @@ import { Search, Shuffle, X } from 'lucide-react';
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { queryKeys } from '../../app/query-keys';
 import { isImeComposing } from '../../ui/ime';
+import { InlineSidePanel } from '../../ui/inline-side-panel';
 import { InlineNotice } from '../../ui/inline-notice';
 import { ContextAgentSidebar } from '../personal-agent/agent-panel';
 import {
@@ -117,12 +118,14 @@ export function CaptureWorkbench({
   const promotedNavigationRef = useRef(false);
 
   const [searchInput, setSearchInput] = useState(filters.q ?? '');
+  const [committedSearch, setCommittedSearch] = useState(filters.q ?? '');
   const composingSearch = useRef(false);
   const searchTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => () => clearTimeout(searchTimer.current), []);
 
   useEffect(() => {
     setSearchInput(filters.q ?? '');
+    setCommittedSearch(filters.q ?? '');
   }, [filters.q]);
 
   const previousInitialId = useRef(initialId);
@@ -172,9 +175,10 @@ export function CaptureWorkbench({
   function handleSearchChange(value: string) {
     setSearchInput(value);
     if (composingSearch.current) return;
+    const trimmed = value.trim();
+    setCommittedSearch(trimmed);
     clearTimeout(searchTimer.current);
     searchTimer.current = setTimeout(() => {
-      const trimmed = value.trim();
       const nextFilters: CaptureFilters = { ...filtersRef.current };
       if (trimmed) nextFilters.q = trimmed;
       else delete nextFilters.q;
@@ -185,6 +189,7 @@ export function CaptureWorkbench({
   function clearSearch() {
     clearTimeout(searchTimer.current);
     setSearchInput('');
+    setCommittedSearch('');
     const nextFilters: CaptureFilters = { ...filtersRef.current };
     delete nextFilters.q;
     applyFilters(nextFilters);
@@ -584,6 +589,7 @@ export function CaptureWorkbench({
             layout={layout}
             activeId={activeId ?? undefined}
             randomNonce={randomNonce}
+            waitingForSearch={committedSearch !== (filters.q ?? '')}
             actions={cardActions}
             onOpen={card => selectDetail(card.id)}
             onFiltersChange={applyFilters}
@@ -594,21 +600,25 @@ export function CaptureWorkbench({
       </div>
 
       {/* 桌面端 440px 动态分栏精读与整理面板 */}
-      {useInlineSplitPane && activeId && (
-        <CaptureSplitPane
-          api={api}
-          captureId={activeId}
-          items={items}
-          existingTags={existingTags}
-          agentOpen={Boolean(agentCapture)}
-          agentPanel={agentPanel}
-          onClose={closeDetail}
-          onSelectId={selectDetail}
-          onExpandDialog={() => setDialogExpanded(true)}
-          onToggleAgent={handleToggleAgent}
-          onPromotedDocument={handlePromoted}
-          onTrashed={detail => handleTrash(detail, { rethrow: true })}
-        />
+      {wideSplit && !compactFilters && (
+        <InlineSidePanel open={useInlineSplitPane} width={440} className="bg-kb-paper">
+          {activeId && (
+            <CaptureSplitPane
+              api={api}
+              captureId={activeId}
+              items={items}
+              existingTags={existingTags}
+              agentOpen={Boolean(agentCapture)}
+              agentPanel={agentPanel}
+              onClose={closeDetail}
+              onSelectId={selectDetail}
+              onExpandDialog={() => setDialogExpanded(true)}
+              onToggleAgent={handleToggleAgent}
+              onPromotedDocument={handlePromoted}
+              onTrashed={detail => handleTrash(detail, { rethrow: true })}
+            />
+          )}
+        </InlineSidePanel>
       )}
 
       {/* 5 秒撤销提示条 */}

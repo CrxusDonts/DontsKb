@@ -1,5 +1,6 @@
 import { ToggleGroup } from 'radix-ui';
 import { cn } from './cn';
+import { SelectionIndicator } from './selection-indicator';
 
 export type SegmentedProps<T extends string> = {
   value: T;
@@ -26,8 +27,9 @@ export function Segmented<T extends string>({
         const option = options.find(option => option.value === next);
         if (option) onValueChange(option.value);
       }}
-      className="inline-flex w-fit items-center rounded-kb-control border border-kb-line/60 bg-kb-sidebar p-[3px]"
+      className="relative isolate inline-flex w-fit items-center rounded-kb-control border border-kb-line/60 bg-kb-sidebar p-[3px]"
     >
+      <SelectionIndicator />
       {options.map(option => (
         <ToggleGroup.Item
           key={option.value}

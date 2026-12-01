@@ -68,86 +68,94 @@ class AgentProposalFlow {
       return;
     }
 
-    try {
-      final detail = await _controller.proposal(id);
-      if (!context.mounted || !current()) return;
-      final candidate = agentMap(detail['proposal']);
-      if (candidate['id'] != id) throw StateError('提案已变更');
-
-      if (candidate['kind'] == 'user_input' ||
-          candidate['kind'] == 'mcp_access') {
-        await showKbDialog<void>(
-          context: context,
-          builder: (context) => ensureAgentShadTheme(
-            context,
-            child: Dialog(
-              semanticsRole: SemanticsRole.alertDialog,
-              child: SizedBox(
-                width: 648,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Flexible(
-                      child: SingleChildScrollView(
-                        padding: const EdgeInsets.fromLTRB(24, 20, 24, 24),
-                        child: candidate['kind'] == 'mcp_access'
-                            ? AgentMcpAccessCard(
-                                controller: _controller,
-                                proposal: candidate,
-                                initialDetail: detail,
-                              )
-                            : AgentUserInputCard(
-                                controller: _controller,
-                                proposal: candidate,
-                                initialDetail: detail,
-                              ),
-                      ),
-                    ),
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
-                      child: Align(
-                        alignment: Alignment.centerRight,
-                        child: ShadButton.ghost(
-                          onPressed: () => Navigator.pop(context),
-                          child: const Text('关闭'),
+    await showKbDialog<void>(
+      context: context,
+      builder: (context) => ensureAgentShadTheme(
+        context,
+        child: KbAsyncView<Map<String, dynamic>>(
+          load: () async {
+            if (!current()) throw StateError('当前会话已变化。');
+            final detail = await _controller.proposal(id);
+            if (!current() || agentMap(detail['proposal'])['id'] != id) {
+              throw StateError('提案已变更。');
+            }
+            return detail;
+          },
+          loadingLabel: '正在加载提案…',
+          errorLabel: '无法加载提案',
+          pendingFrame: (context, body) => ShadDialog(
+            constraints: const BoxConstraints(maxWidth: 640, maxHeight: 500),
+            title: const Text('提案'),
+            actions: [
+              ShadButton.ghost(
+                onPressed: () => Navigator.pop(context),
+                child: const Text('关闭'),
+              ),
+            ],
+            child: body,
+          ),
+          builder: (context, detail) {
+            final candidate = agentMap(detail['proposal']);
+            if (candidate['kind'] == 'user_input' ||
+                candidate['kind'] == 'mcp_access') {
+              return Dialog(
+                semanticsRole: SemanticsRole.alertDialog,
+                child: SizedBox(
+                  width: 648,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Flexible(
+                        child: SingleChildScrollView(
+                          padding: const EdgeInsets.fromLTRB(24, 20, 24, 24),
+                          child: candidate['kind'] == 'mcp_access'
+                              ? AgentMcpAccessCard(
+                                  controller: _controller,
+                                  proposal: candidate,
+                                  initialDetail: detail,
+                                )
+                              : AgentUserInputCard(
+                                  controller: _controller,
+                                  proposal: candidate,
+                                  initialDetail: detail,
+                                ),
                         ),
                       ),
-                    ),
-                  ],
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
+                        child: Align(
+                          alignment: Alignment.centerRight,
+                          child: ShadButton.ghost(
+                            onPressed: () => Navigator.pop(context),
+                            child: const Text('关闭'),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            }
+            final viewport = MediaQuery.sizeOf(context);
+            return Dialog(
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxWidth: (viewport.width - 48).clamp(360.0, 680.0),
+                  maxHeight: (viewport.height * 0.86).clamp(400.0, 680.0),
+                ),
+                child: buildReview(
+                  candidate,
+                  () => Navigator.pop(context),
+                  conversationId: conversationId,
+                  account: account,
+                  initial: detail,
                 ),
               ),
-            ),
-          ),
-        );
-        return;
-      }
-
-      await showKbDialog<void>(
-        context: context,
-        builder: (context) {
-          final viewport = MediaQuery.sizeOf(context);
-          return Dialog(
-            child: ConstrainedBox(
-              constraints: BoxConstraints(
-                maxWidth: (viewport.width - 48).clamp(360.0, 680.0),
-                maxHeight: (viewport.height * 0.86).clamp(400.0, 680.0),
-              ),
-              child: buildReview(
-                candidate,
-                () => Navigator.pop(context),
-                conversationId: conversationId,
-                account: account,
-                initial: detail,
-              ),
-            ),
-          );
-        },
-      );
-    } catch (error) {
-      if (context.mounted && current()) {
-        showKbToast(context, '无法加载提案：$error', tone: KbStatusTone.danger);
-      }
-    }
+            );
+          },
+        ),
+      ),
+    );
   }
 
   AgentProposalReview buildReview(

@@ -6,6 +6,8 @@ import '../../app/workspace_theme.dart';
 import '../../ui/core/ui_core.dart';
 import 'blog_api.dart';
 
+enum _TagRead { catalog, posts }
+
 class BlogTagManager extends StatefulWidget {
   const BlogTagManager({
     super.key,
@@ -33,7 +35,9 @@ class _BlogTagManagerState extends State<BlogTagManager>
   final _mergeSelectController = ShadSelectController<String>();
   List<dynamic> tags = [];
   List<dynamic> posts = [];
-  int page = 1, total = 0, postPage = 1, postTotal = 0;
+  int page = 1, total = 0, postPage = 1;
+  int? postTotal;
+  _TagRead? reading;
   bool busy = false, needsRefresh = false;
   String? error, selectedSlug, selectedName, action, mergeSlug;
   bool noticeSuccess = false;
@@ -55,6 +59,8 @@ class _BlogTagManagerState extends State<BlogTagManager>
       posts = [];
       tags = [];
       page = 1;
+      busy = false;
+      postTotal = null;
       needsRefresh = false;
       mergeSlug = null;
       _mergeSelectController.value = {};
@@ -71,8 +77,10 @@ class _BlogTagManagerState extends State<BlogTagManager>
   }
 
   Future<void> _loadCatalog() async {
+    if (busy && reading != _TagRead.catalog) return;
     final token = ++generation;
     setState(() {
+      reading = _TagRead.catalog;
       busy = true;
       error = null;
       noticeSuccess = false;
@@ -97,19 +105,26 @@ class _BlogTagManagerState extends State<BlogTagManager>
     } catch (e) {
       if (mounted && token == generation) {
         setState(() {
+          tags = [];
+          total = 0;
           error = '读取标签失败：$e';
           noticeSuccess = false;
         });
       }
     } finally {
       if (mounted && token == generation) {
-        setState(() => busy = false);
+        setState(() {
+          busy = false;
+          reading = null;
+        });
       }
     }
   }
 
   Future<void> _open(Map raw, String kind) async {
-    if (busy || widget.blocked || needsRefresh) return;
+    if ((busy && reading != _TagRead.posts) || widget.blocked || needsRefresh) {
+      return;
+    }
     setState(() {
       selectedSlug = raw['slug'] as String;
       selectedName = raw['name'] as String;
@@ -125,7 +140,11 @@ class _BlogTagManagerState extends State<BlogTagManager>
 
   Future<void> _loadPosts() async {
     if (selectedSlug == null) return;
+    final token = ++generation;
     setState(() {
+      posts = [];
+      postTotal = null;
+      reading = _TagRead.posts;
       busy = true;
       error = null;
       noticeSuccess = false;
@@ -137,22 +156,25 @@ class _BlogTagManagerState extends State<BlogTagManager>
         page: postPage,
         pageSize: 100,
       );
-      if (mounted) {
+      if (mounted && generation == token) {
         setState(() {
           posts = result['items'] as List;
           postTotal = result['total'] as int;
         });
       }
     } catch (e) {
-      if (mounted) {
+      if (mounted && generation == token) {
         setState(() {
           error = '读取关联文章失败：$e';
           noticeSuccess = false;
         });
       }
     } finally {
-      if (mounted) {
-        setState(() => busy = false);
+      if (mounted && generation == token) {
+        setState(() {
+          busy = false;
+          reading = null;
+        });
       }
     }
   }
@@ -395,6 +417,10 @@ class _BlogTagManagerState extends State<BlogTagManager>
     super.build(context);
     final kb = context.kb;
     final interactive = !busy && !widget.blocked && !needsRefresh;
+    final canSelectTag =
+        (!busy || reading == _TagRead.posts) &&
+        !widget.blocked &&
+        !needsRefresh;
     final mergeCandidates = tags
         .whereType<Map>()
         .where((tag) => tag['slug'] != selectedSlug)
@@ -448,6 +474,7 @@ class _BlogTagManagerState extends State<BlogTagManager>
                         ),
                         placeholder: const Text('搜索标签'),
                         onSubmitted: (_) {
+                          if (busy && reading != _TagRead.catalog) return;
                           page = 1;
                           _loadCatalog();
                         },
@@ -490,7 +517,7 @@ class _BlogTagManagerState extends State<BlogTagManager>
                           )
                         : null,
                   ),
-                if (busy && tags.isEmpty)
+                if (reading == _TagRead.catalog)
                   KbSkeleton(
                     enabled: true,
                     child: SettingsGroup(
@@ -505,7 +532,7 @@ class _BlogTagManagerState extends State<BlogTagManager>
                       ],
                     ),
                   )
-                else if (tags.isEmpty)
+                else if (tags.isEmpty && error == null)
                   Container(
                     margin: const EdgeInsets.only(bottom: 14),
                     decoration: BoxDecoration(
@@ -519,7 +546,7 @@ class _BlogTagManagerState extends State<BlogTagManager>
                       description: '在文章发布资料中添加标签后，会显示在这里。',
                     ),
                   )
-                else
+                else if (tags.isNotEmpty)
                   SettingsGroup(
                     title: '标签目录',
                     children: <Widget>[
@@ -535,7 +562,7 @@ class _BlogTagManagerState extends State<BlogTagManager>
                           ),
                           title: '#${raw['name']}',
                           description: '${raw['slug']} · ${raw['count']} 篇',
-                          onTap: interactive
+                          onTap: canSelectTag
                               ? () => _open(raw, 'inspect')
                               : null,
                           trailing: Wrap(
@@ -548,8 +575,8 @@ class _BlogTagManagerState extends State<BlogTagManager>
                                   padding: const EdgeInsets.symmetric(
                                     horizontal: 8,
                                   ),
-                                  enabled: interactive,
-                                  onPressed: interactive
+                                  enabled: canSelectTag,
+                                  onPressed: canSelectTag
                                       ? () => _open(raw, 'inspect')
                                       : null,
                                   child: const Text('关联文章'),
@@ -562,8 +589,8 @@ class _BlogTagManagerState extends State<BlogTagManager>
                                   padding: const EdgeInsets.symmetric(
                                     horizontal: 8,
                                   ),
-                                  enabled: interactive,
-                                  onPressed: interactive
+                                  enabled: canSelectTag,
+                                  onPressed: canSelectTag
                                       ? () => _open(raw, 'rename')
                                       : null,
                                   child: const Text('重命名'),
@@ -576,8 +603,8 @@ class _BlogTagManagerState extends State<BlogTagManager>
                                   padding: const EdgeInsets.symmetric(
                                     horizontal: 8,
                                   ),
-                                  enabled: interactive,
-                                  onPressed: interactive
+                                  enabled: canSelectTag,
+                                  onPressed: canSelectTag
                                       ? () => _open(raw, 'merge')
                                       : null,
                                   child: const Text('合并'),
@@ -590,10 +617,10 @@ class _BlogTagManagerState extends State<BlogTagManager>
                                   padding: const EdgeInsets.symmetric(
                                     horizontal: 8,
                                   ),
-                                  enabled: interactive,
+                                  enabled: canSelectTag,
                                   foregroundColor: kb.danger,
                                   hoverForegroundColor: kb.danger,
-                                  onPressed: interactive
+                                  onPressed: canSelectTag
                                       ? () => _open(raw, 'remove')
                                       : null,
                                   child: const Text('移除'),
@@ -606,10 +633,11 @@ class _BlogTagManagerState extends State<BlogTagManager>
                   ),
                 Row(
                   children: <Widget>[
-                    Text(
-                      '共 $total 个标签',
-                      style: kb.uiTextStyle(fontSize: 12, color: kb.fgMuted),
-                    ),
+                    if (reading != _TagRead.catalog)
+                      Text(
+                        '共 $total 个标签',
+                        style: kb.uiTextStyle(fontSize: 12, color: kb.fgMuted),
+                      ),
                     const Spacer(),
                     ShadButton.outline(
                       size: ShadButtonSize.sm,
@@ -652,10 +680,14 @@ class _BlogTagManagerState extends State<BlogTagManager>
                         height: 24,
                         width: 24,
                         padding: EdgeInsets.zero,
-                        enabled: !busy,
-                        onPressed: busy
+                        enabled: !busy || reading == _TagRead.posts,
+                        onPressed: busy && reading != _TagRead.posts
                             ? null
                             : () => setState(() {
+                                generation++;
+                                busy = false;
+                                reading = null;
+                                error = null;
                                 selectedSlug = null;
                                 action = null;
                                 posts = [];
@@ -738,7 +770,9 @@ class _BlogTagManagerState extends State<BlogTagManager>
                             ),
                           ),
                         ),
-                      if (posts.isEmpty && !busy)
+                      if (reading == _TagRead.posts)
+                        const KbDetailLoading(label: '正在加载关联文章…')
+                      else if (posts.isEmpty && postTotal != null && !busy)
                         const Padding(
                           padding: EdgeInsets.all(14),
                           child: Text('当前批次没有关联文章。'),
@@ -764,13 +798,14 @@ class _BlogTagManagerState extends State<BlogTagManager>
                         ),
                         child: Row(
                           children: <Widget>[
-                            Text(
-                              '共 $postTotal 篇',
-                              style: kb.uiTextStyle(
-                                fontSize: 12,
-                                color: kb.fgMuted,
+                            if (postTotal != null)
+                              Text(
+                                '共 $postTotal 篇',
+                                style: kb.uiTextStyle(
+                                  fontSize: 12,
+                                  color: kb.fgMuted,
+                                ),
                               ),
-                            ),
                             const Spacer(),
                             ShadButton.outline(
                               size: ShadButtonSize.sm,
@@ -797,8 +832,10 @@ class _BlogTagManagerState extends State<BlogTagManager>
                             ),
                             ShadButton.outline(
                               size: ShadButtonSize.sm,
-                              enabled: !busy && postPage * 100 < postTotal,
-                              onPressed: busy || postPage * 100 >= postTotal
+                              enabled:
+                                  !busy && postPage * 100 < (postTotal ?? 0),
+                              onPressed:
+                                  busy || postPage * 100 >= (postTotal ?? 0)
                                   ? null
                                   : () {
                                       postPage++;

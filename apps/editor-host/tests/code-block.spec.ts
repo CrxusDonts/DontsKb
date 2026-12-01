@@ -174,7 +174,8 @@ test('dontskb-tabs switches panels inside native editor without blocking pointer
 test('mermaid-render.html rasterizes Chinese multiline flowchart to PNG without external requests', async ({ page }) => {
   const remote: string[] = [];
   const baseUrl = 'https://appassets.androidplatform.net/assets/flutter_assets/assets/editor/';
-  await page.route('**/*', async route => {
+  // The image decoder reads a local blob URL. Only intercept network requests.
+  await page.route(/^https?:\/\//, async route => {
     const url = route.request().url();
     if (url === `${baseUrl}mermaid-render.html`) {
       const body = await readFile(new URL('../../flutter_client/assets/editor/mermaid-render.html', import.meta.url));

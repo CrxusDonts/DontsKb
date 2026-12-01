@@ -161,6 +161,15 @@
   height: auto;
 }
 
+@media (prefers-reduced-motion: no-preference) {
+  .native-code[data-view-interacted] > :is(pre, .native-mermaid-preview):not([hidden]) {
+    transition: opacity var(--kb-dur-overlay) var(--kb-ease-out);
+    @starting-style {
+      opacity: 0.55;
+    }
+  }
+}
+
 /* Warm Editorial syntax highlighting */
 .native-code .hljs-comment,
 .native-code .hljs-quote,
