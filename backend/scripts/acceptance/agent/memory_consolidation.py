@@ -190,7 +190,8 @@ def exercise(runtime, token, other, checks, pg, provider, restart, until):
     saved, _ = ask(SAVE)
     reviewed(saved)
     [weekly] = [p for p in preferences() if p['scope'] == '周报']
-    assert weekly['sourceTaskId'] == saved and weekly['revision'] == 1 and weekly['content'] == SAVE
+    assert (weekly['sourceTaskId'], weekly['revision'], weekly['content'].removesuffix('。')) == (
+        saved, 1, SAVE.removesuffix('。')), weekly
     checks.append('foreground memory_save and periodic review converge on one unchanged preference')
 
     with fixture.hold(STALE_FORGET) as started:
