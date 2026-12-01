@@ -2,7 +2,9 @@ package com.donts.backend.agent.domain.memory.service;
 
 import java.text.Normalizer;
 import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.Deque;
+import java.util.List;
 import java.util.Locale;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -128,11 +130,31 @@ public final class PreferenceEvidencePolicy {
   }
 
   public static boolean contains(String message, String quote) {
-    if (message == null || quote == null || quote.isBlank() || message.length() > 65_536) {
-      return false;
+    return quote != null
+        && !quote.isBlank()
+        && directSentences(message).contains(normalizedSentence(quote));
+  }
+
+  /** 仅将可能表达偏好、修订或撤回的直接用户原句交给后台模型。 */
+  public static List<String> reviewable(String message) {
+    return directSentences(message).stream()
+        .filter(sentence -> PersonalMemoryPolicy.accepts(sentence))
+        .filter(
+            sentence ->
+                observation(sentence, null) != Observation.INELIGIBLE
+                    || correction(sentence)
+                    || forget(sentence)
+                    || scopedDirective(sentence))
+        .distinct()
+        .toList();
+  }
+
+  private static List<String> directSentences(String message) {
+    if (message == null || message.length() > 65_536) {
+      return List.of();
     }
     message = EXTERNAL_FORMAT.matcher(message).find() ? withoutExternalBlocks(message) : message;
-    String expected = normalizedSentence(quote);
+    List<String> sentences = new ArrayList<>();
     Deque<Character> quotes = new ArrayDeque<>();
     int start = 0;
     boolean attributed = false;
@@ -147,14 +169,18 @@ public final class PreferenceEvidencePolicy {
         String candidate = message.substring(start, sentenceEnd).strip();
         String plain = outsideQuotes(candidate).strip();
         boolean thirdParty = THIRD_PARTY.matcher(plain).find();
-        if (!attributed && !thirdParty && !plain.isEmpty() && expected.equals(candidate)) {
-          return true;
+        if (!attributed && !thirdParty && !plain.isEmpty()) {
+          sentences.add(candidate);
         }
         attributed |= thirdParty || introducesContext(candidate, plain);
         start = i + 1;
       }
     }
-    return false;
+    if (sentences.stream().anyMatch(s -> NEGATED_AUTHORIZATION.matcher(outsideQuotes(s)).find())) {
+      // 写入授权适用于整条用户消息，抽取句子不能丢失同条消息中的拒绝。
+      sentences.removeIf(sentence -> !forget(sentence));
+    }
+    return sentences;
   }
 
   private static String withoutExternalBlocks(String message) {
@@ -223,7 +249,7 @@ public final class PreferenceEvidencePolicy {
     return plain.toString();
   }
 
-  private static String normalizedSentence(String quote) {
+  public static String normalizedSentence(String quote) {
     return quote.strip().replaceFirst("[。！!；;.]$", "").stripTrailing();
   }
 
@@ -238,6 +264,12 @@ public final class PreferenceEvidencePolicy {
     return GENERAL.matcher(plain).find() || reusableDirective(plain, scope)
         ? Observation.REPEATED
         : Observation.INELIGIBLE;
+  }
+
+  private static boolean scopedDirective(String sentence) {
+    String plain = outsideQuotes(sentence).strip();
+    Matcher scope = SCOPED.matcher(plain);
+    return scope.lookingAt() && direct(sentence) && reusableDirective(plain, scope.group());
   }
 
   private static boolean reusableDirective(String quote, String scope) {

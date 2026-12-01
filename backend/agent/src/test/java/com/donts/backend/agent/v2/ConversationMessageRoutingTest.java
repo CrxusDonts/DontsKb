@@ -38,6 +38,7 @@ import com.donts.backend.agent.application.execution.dto.ExecutionItemPage;
 import com.donts.backend.agent.application.execution.dto.ExecutionItemStatus;
 import com.donts.backend.agent.application.execution.port.ExecutionHistoryStore;
 import com.donts.backend.agent.application.material.KnowledgeMaterials;
+import com.donts.backend.agent.application.memory.port.MemoryReviewSubmissions;
 import com.donts.backend.agent.application.sandbox.SandboxAdmissions;
 import com.donts.backend.agent.application.sandbox.WorkspaceOutputs;
 import com.donts.backend.agent.application.sandbox.dto.WorkspaceOutputView;
@@ -183,7 +184,8 @@ class ConversationMessageRoutingTest {
             sandboxes,
             workspaceOutputs,
             immediateTransactions(),
-            router);
+            router,
+            mock(MemoryReviewSubmissions.class));
   }
 
   @Test

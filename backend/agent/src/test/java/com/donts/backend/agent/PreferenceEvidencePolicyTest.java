@@ -7,6 +7,19 @@ import org.junit.jupiter.api.Test;
 
 class PreferenceEvidencePolicyTest {
   @Test
+  void reviewOnlySharesReusableFirstPersonSentencesAndHonorsTheWholeMessage() {
+    String preference = "以后我的周报先说风险";
+    String request = "导出表格。" + preference + "。这次只列两行。以后我的密码是 sample-value。";
+    assertThat(PreferenceEvidencePolicy.reviewable(request)).containsExactly(preference);
+    assertThat(PreferenceEvidencePolicy.reviewable("帮我写一份周报。")).isEmpty();
+    assertThat(PreferenceEvidencePolicy.reviewable("周报先列风险。")).containsExactly("周报先列风险");
+    assertThat(PreferenceEvidencePolicy.reviewable("> " + preference)).isEmpty();
+    assertThat(PreferenceEvidencePolicy.reviewable(preference + "。不要保存这条对话。")).isEmpty();
+    assertThat(PreferenceEvidencePolicy.contains("不要保存这段内容。" + preference, preference)).isFalse();
+    assertThat(PreferenceEvidencePolicy.reviewable("不要再记住我的周报偏好。")).containsExactly("不要再记住我的周报偏好");
+  }
+
+  @Test
   void onlyCompleteUnquotedTopLevelSentencesQualifyAsEvidence() {
     String genuine = "以后我的周报直接列风险";
     assertThat(PreferenceEvidencePolicy.contains("请先导出。 " + genuine + "。", genuine)).isTrue();

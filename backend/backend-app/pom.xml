@@ -199,6 +199,7 @@
               <includes>
                 <include>**/AgentPersistenceAcceptanceIT.java</include>
                 <include>**/AgentEpisodeMemoryAcceptanceIT.java</include>
+                <include>**/AgentMemoryReviewQueueAcceptanceIT.java</include>
                 <include>**/AgentReferenceAcceptanceIT.java</include>
                 <include>**/AgentExecutionPolicyAcceptanceIT.java</include>
                 <include>**/AgentModelSwitchingAcceptanceIT.java</include>

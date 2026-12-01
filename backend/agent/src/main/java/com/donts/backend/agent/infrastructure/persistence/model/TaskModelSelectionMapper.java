@@ -14,6 +14,23 @@ public interface TaskModelSelectionMapper {
   String current(String owner, String conversation);
 
   @Select(
+      """
+      SELECT s.selection::text
+      FROM agent_conversation_model_selections s
+      JOIN agent_memory_review_sources src ON src.owner_id=s.owner_id AND src.conversation_id=s.conversation_id
+      WHERE s.owner_id=#{owner} AND s.conversation_id=#{conversation}
+        AND src.task_id=#{task} AND src.message_id=#{message}
+        AND EXISTS (
+          SELECT 1 FROM agent_model_reservations r
+          JOIN agent_model_request_bindings b ON b.request_id=r.operation_id AND b.task_id=r.task_id AND b.owner_id=r.owner_id
+          WHERE r.task_id=src.task_id AND r.owner_id=src.owner_id AND b.created_at>=src.created_at
+            AND b.binding#>>'{model,id}'=s.selection->>'profileId'
+            AND b.binding#>>'{model,version}'=s.selection->>'expectedModelVersion'
+        )
+      """)
+  String usedSelection(String owner, String conversation, String task, String message);
+
+  @Select(
       "SELECT receipt::text FROM agent_conversation_model_operations WHERE owner_id=#{owner} AND conversation_id=#{conversation} AND operation_id=#{operation}")
   String operation(String owner, String conversation, String operation);
 

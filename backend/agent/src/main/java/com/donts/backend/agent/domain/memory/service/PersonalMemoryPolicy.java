@@ -16,13 +16,17 @@ public final class PersonalMemoryPolicy {
 
   public static String content(String value) {
     // 先按 Unicode 码点限制规模并拒绝非法字符和凭据，再规范化用户确认的记忆正文。
-    if (value == null
-        || value.isBlank()
-        || value.codePointCount(0, value.length()) > 1024
-        || value.codePoints().anyMatch(c -> c == 0 || (c >= 0xD800 && c <= 0xDFFF))
-        || SECRET.matcher(value).find()) {
+    if (!accepts(value)) {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
     }
     return value.strip();
+  }
+
+  public static boolean accepts(String value) {
+    return value != null
+        && !value.isBlank()
+        && value.codePointCount(0, value.length()) <= 1024
+        && value.codePoints().noneMatch(c -> c == 0 || (c >= 0xD800 && c <= 0xDFFF))
+        && !SECRET.matcher(value).find();
   }
 }

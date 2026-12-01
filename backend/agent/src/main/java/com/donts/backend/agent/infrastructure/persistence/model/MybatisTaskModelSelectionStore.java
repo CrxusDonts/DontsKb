@@ -32,6 +32,15 @@ public class MybatisTaskModelSelectionStore implements TaskModelSelectionStore {
     }
   }
 
+  @Override
+  public Optional<ModelSelection> usedSelection(
+      String owner, String conversation, String task, String message) {
+    String json = mapper.usedSelection(owner, conversation, task, message);
+    return json == null
+        ? Optional.empty()
+        : Optional.of(JsonUtils.fromJson(json, ModelSelection.class));
+  }
+
   public Optional<ModelSelectionReceipt> operation(
       String owner, String conversation, String operation) {
     String json = mapper.operation(owner, conversation, operation);

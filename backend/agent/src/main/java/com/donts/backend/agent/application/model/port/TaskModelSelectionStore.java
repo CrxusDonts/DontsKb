@@ -9,6 +9,10 @@ public interface TaskModelSelectionStore {
 
   Optional<ConversationModelSelection> current(String owner, String conversation);
 
+  /** 仅返回来源消息之后、本任务实际请求所绑定且仍由当前会话选择的模型。 */
+  Optional<ModelSelection> usedSelection(
+      String owner, String conversation, String task, String message);
+
   Optional<ModelSelectionReceipt> operation(String owner, String conversation, String operation);
 
   void save(String owner, String conversation, ConversationModelSelection selection);
