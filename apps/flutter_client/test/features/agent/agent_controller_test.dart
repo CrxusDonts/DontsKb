@@ -614,6 +614,35 @@ class RenameApi extends FakeApi {
 }
 
 void main() {
+  test('interrupted prose stays a process note until an authoritative answer arrives', () {
+    final task = <String, dynamic>{
+      'id': 'task',
+      'status': 'blocked',
+      'currentMessageId': 'partial',
+      'currentText': '未完成的一句',
+      'closedMessages': [
+        {'id': 'intro', 'text': '前言'},
+      ],
+    };
+    List<AgentStreamAssistant> prose() =>
+        projectAgentMessageStream(AgentSnapshot({'id': 'c'}, [task], 1))
+            .whereType<AgentStreamAssistant>()
+            .toList();
+    expect(prose().map((entry) => entry.text), ['前言', '未完成的一句']);
+    expect(prose().every((entry) => entry.isProcessNote), isTrue);
+    task['status'] = 'completed';
+    task['answer'] = '核实后的答复';
+    expect(
+      prose().where((entry) => !entry.isProcessNote).single.text,
+      '核实后的答复',
+    );
+    task['currentText'] = task['answer'];
+    expect(
+      prose().where((entry) => entry.text == task['answer']).single.id,
+      'msg:partial',
+    );
+  });
+
   test('an in-flight rename updates only its original conversation', () async {
     final api = RenameApi();
     final controller = AgentController(api);

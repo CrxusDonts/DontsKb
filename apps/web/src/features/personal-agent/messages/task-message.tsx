@@ -399,13 +399,18 @@ export const TaskMessage = memo(function TaskMessage({
   const active = task.status === 'running' || task.status === 'stopping';
   const hasSegmentedMessages = task.messageHistory !== undefined || task.closedMessages !== undefined;
   const text =
-    task.answer ??
-    (task.currentMessageId ? (task.currentText ?? '') : hasSegmentedMessages ? '' : (task.currentText ?? ''));
+    task.answer ?? (active && (task.currentMessageId || !hasSegmentedMessages) ? (task.currentText ?? '') : '');
   const interimMessages = useMemo(() => {
     if (text) return [];
     const merged = mergeMessages(task.messageHistory?.items ?? [], task.closedMessages ?? []);
+    const hasUnclosedText = task.currentMessageId
+      ? !merged.some(item => item.id === task.currentMessageId)
+      : merged.length === 0;
+    if (!active && task.currentText && hasUnclosedText) {
+      merged.push({ id: task.currentMessageId ?? task.id, text: task.currentText });
+    }
     return merged.filter(item => item.text.trim().length > 0);
-  }, [text, task.messageHistory?.items, task.closedMessages]);
+  }, [text, active, task.id, task.currentText, task.currentMessageId, task.messageHistory?.items, task.closedMessages]);
   const { content, numbers, ordered } = useMemo(() => {
     const nextNumbers = new Map<string, number>();
     const materialIds = new Set(task.materials.map(m => m.id));

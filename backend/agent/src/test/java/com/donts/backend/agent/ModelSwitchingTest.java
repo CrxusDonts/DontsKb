@@ -51,8 +51,8 @@ class ModelSwitchingTest {
     when(selections.beginRequest(eq(lease), anyString(), eq(false))).thenReturn(a, b);
     var modelA = mock(Model.class);
     var modelB = mock(Model.class);
-    when(factory.createBound(a)).thenReturn(modelA);
-    when(factory.createBound(b)).thenReturn(modelB);
+    when(factory.createBound(eq(a), any())).thenReturn(modelA);
+    when(factory.createBound(eq(b), any())).thenReturn(modelB);
     when(modelA.stream(anyList(), anyList(), any())).thenReturn(Flux.empty());
     when(modelB.stream(anyList(), anyList(), any())).thenReturn(Flux.empty());
     var wrapper =
@@ -85,7 +85,7 @@ class ModelSwitchingTest {
             .build();
     when(selections.beginRequest(eq(lease), anyString(), eq(false))).thenReturn(binding);
     var target = mock(Model.class);
-    when(factory.createBound(binding)).thenReturn(target);
+    when(factory.createBound(eq(binding), any())).thenReturn(target);
     when(target.stream(anyList(), anyList(), any())).thenReturn(Flux.empty());
     var wrapper =
         new com.donts.backend.agent.infrastructure.engine.model.SelectedTaskModel(
@@ -130,7 +130,7 @@ class ModelSwitchingTest {
     when(selections.allowsPrivateContext(eq(lease), eq(binding), anyString(), any()))
         .thenReturn(true);
     var target = mock(Model.class);
-    when(factory.createBound(binding)).thenReturn(target);
+    when(factory.createBound(eq(binding), any())).thenReturn(target);
     when(target.stream(anyList(), anyList(), any())).thenReturn(Flux.empty());
     var wrapper =
         new com.donts.backend.agent.infrastructure.engine.model.SelectedTaskModel(
@@ -176,7 +176,7 @@ class ModelSwitchingTest {
             new com.donts.backend.common.error.BusinessException(
                 com.donts.backend.common.error.ErrorCode.AGENT_MODEL_UNAVAILABLE));
     var target = mock(Model.class);
-    when(factory.createBound(binding)).thenReturn(target);
+    when(factory.createBound(eq(binding), any())).thenReturn(target);
     when(target.stream(anyList(), anyList(), any())).thenReturn(Flux.empty());
     var model =
         new com.donts.backend.agent.infrastructure.engine.model.SelectedTaskModel(
@@ -199,7 +199,7 @@ class ModelSwitchingTest {
                     .collectList()
                     .block())
         .isInstanceOf(com.donts.backend.common.error.BusinessException.class);
-    verify(factory, never()).createBound(any());
+    verify(factory, never()).createBound(any(), any());
   }
 
   @Test
@@ -218,7 +218,7 @@ class ModelSwitchingTest {
             new com.donts.backend.common.error.BusinessException(
                 com.donts.backend.common.error.ErrorCode.AGENT_MODEL_UNAVAILABLE));
     var target = mock(Model.class);
-    when(factory.createBound(binding)).thenReturn(target);
+    when(factory.createBound(eq(binding), any())).thenReturn(target);
     when(target.stream(anyList(), anyList(), any())).thenReturn(Flux.empty());
     var model =
         new com.donts.backend.agent.infrastructure.engine.model.SelectedTaskModel(
@@ -250,7 +250,7 @@ class ModelSwitchingTest {
             .build();
     when(selections.beginRequest(eq(lease), anyString(), eq(false))).thenReturn(a, a);
     var target = mock(Model.class);
-    when(factory.createBound(a)).thenReturn(target);
+    when(factory.createBound(eq(a), any())).thenReturn(target);
     var thinking =
         io.agentscope.core.message.ThinkingBlock.builder().thinking("summary-only").build();
     when(target.stream(anyList(), anyList(), any()))
@@ -310,7 +310,7 @@ class ModelSwitchingTest {
             .build();
     when(selections.beginRequest(eq(lease), anyString(), eq(false))).thenReturn(binding);
     var target = mock(Model.class);
-    when(factory.createBound(binding)).thenReturn(target);
+    when(factory.createBound(eq(binding), any())).thenReturn(target);
     when(target.stream(anyList(), anyList(), any()))
         .thenReturn(
             Flux.just(
@@ -378,7 +378,7 @@ class ModelSwitchingTest {
             .build();
     when(selections.beginRequest(eq(lease), anyString(), eq(false))).thenReturn(binding);
     var target = mock(Model.class);
-    when(factory.createBound(binding)).thenReturn(target);
+    when(factory.createBound(eq(binding), any())).thenReturn(target);
     when(target.stream(anyList(), anyList(), any())).thenReturn(Flux.empty());
     var model =
         new com.donts.backend.agent.infrastructure.engine.model.SelectedTaskModel(
@@ -440,7 +440,7 @@ class ModelSwitchingTest {
     when(selections.beginRequest(eq(lease), anyString(), eq(false))).thenReturn(binding);
     var provider = mock(Model.class);
     when(provider.getContextWindowSize()).thenReturn(100);
-    when(factory.createBound(binding)).thenReturn(provider);
+    when(factory.createBound(eq(binding), any())).thenReturn(provider);
     var model =
         new com.donts.backend.agent.infrastructure.engine.model.SelectedTaskModel(
             selections, factory, lease);
@@ -475,7 +475,7 @@ class ModelSwitchingTest {
     var provider = mock(Model.class);
     when(provider.getContextWindowSize()).thenReturn(100);
     when(provider.stream(any(), any(), any())).thenReturn(Flux.empty());
-    when(factory.createBound(binding)).thenReturn(provider);
+    when(factory.createBound(eq(binding), any())).thenReturn(provider);
     var model =
         new com.donts.backend.agent.infrastructure.engine.model.SelectedTaskModel(
             selections, factory, lease);
@@ -513,10 +513,11 @@ class ModelSwitchingTest {
         mock(io.agentscope.extensions.model.openaiofficial.OpenAIResponsesChatModel.class);
     var trusted = mock(Model.class);
     var usage = ChatUsage.builder().inputTokens(31).outputTokens(17).cachedTokens(5).build();
-    var response = ChatResponse.builder().content(List.of()).usage(usage).build();
+    var response =
+        ChatResponse.builder().content(List.of()).usage(usage).finishReason("completed").build();
     when(official.stream(anyList(), anyList(), any())).thenReturn(Flux.just(response));
     when(trusted.stream(anyList(), anyList(), any())).thenReturn(Flux.just(response));
-    when(factory.createBound(binding)).thenReturn(official, trusted);
+    when(factory.createBound(eq(binding), any())).thenReturn(official, trusted);
     var wrapper =
         new com.donts.backend.agent.infrastructure.engine.model.SelectedTaskModel(
             selections, factory, lease);

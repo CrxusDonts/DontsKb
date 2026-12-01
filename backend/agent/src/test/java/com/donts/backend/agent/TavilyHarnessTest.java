@@ -130,7 +130,7 @@ class TavilyHarnessTest {
           }
         };
     AgentModelFactory factory = mock(AgentModelFactory.class);
-    when(factory.createBound(any())).thenReturn(model);
+    when(factory.createBound(any(), any())).thenReturn(model);
     PersonalMemoryStore memory = mock(PersonalMemoryStore.class);
     KnowledgeTools knowledge = mock(KnowledgeTools.class);
     Toolkit core = CurrentEngineFixtures.core(lease, true);

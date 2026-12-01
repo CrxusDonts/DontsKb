@@ -143,7 +143,7 @@ class SandboxEngineAdmissionTest {
             "read_execution_result"));
     var modelCalls = new java.util.concurrent.atomic.AtomicInteger();
     var models = mock(AgentModelFactory.class);
-    when(models.createBound(any()))
+    when(models.createBound(any(), any()))
         .thenReturn(
             fixture.model(
                 (messages, tools) -> {
@@ -246,7 +246,7 @@ class SandboxEngineAdmissionTest {
             mock(SandboxRunArchives.class));
     var modelCalls = new java.util.concurrent.atomic.AtomicInteger();
     var models = mock(AgentModelFactory.class);
-    when(models.createBound(any()))
+    when(models.createBound(any(), any()))
         .thenReturn(
             fixture.model(
                 (messages, tools) -> {

@@ -11674,6 +11674,7 @@ components:
       properties:
         reasoningEffort: {type: [string, 'null']}
         maxOutputTokens: {type: integer, minimum: 1}
+        outputCapSource: {type: string, enum: [explicit, model_default, legacy]}
         requestTimeoutSeconds: {type: integer, minimum: 30, maximum: 600}
     AgentModelProvider:
       type: object
@@ -12289,6 +12290,7 @@ components:
           properties:
             reasoningEffort: {type: [string, 'null']}
             maxOutputTokens: {type: integer}
+            outputCapSource: {type: string, enum: [explicit, model_default, legacy]}
             requestTimeoutSeconds: {type: integer}
     AgentExecutionUsage:
       type: object
@@ -12564,7 +12566,7 @@ components:
           $ref: '#/components/schemas/AgentStreamMessagePage'
         blocker:
           type: string
-          description: 任务暂停原因。model_output_limit 表示提供方明确报告达到单次生成上限，model_output_incomplete 表示其他不完整输出。
+          description: 任务暂停原因。model_output_limit 表示提供方明确报告达到单次生成上限，model_stream_interrupted 表示模型连接提前结束，external_outcome_unknown 表示写入结果待核对，model_output_incomplete 表示其他不完整输出。
         modelRequests:
           type: integer
         activeMillis:

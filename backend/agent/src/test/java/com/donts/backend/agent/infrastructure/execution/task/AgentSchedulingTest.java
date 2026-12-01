@@ -207,7 +207,7 @@ class AgentSchedulingTest {
             .build();
     when(selections.beginRequest(eq(lease), anyString(), eq(false))).thenReturn(binding);
     io.agentscope.core.model.Model target = mock(io.agentscope.core.model.Model.class);
-    when(factory.createBound(binding)).thenReturn(target);
+    when(factory.createBound(eq(binding), any())).thenReturn(target);
     when(target.stream(anyList(), anyList(), any()))
         .thenReturn(reactor.core.publisher.Flux.never());
     com.donts.backend.agent.infrastructure.engine.model.SelectedTaskModel model =

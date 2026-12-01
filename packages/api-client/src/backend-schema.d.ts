@@ -4509,6 +4509,8 @@ export interface components {
         AgentModelProfileOptions: {
             reasoningEffort?: string | null;
             maxOutputTokens: number;
+            /** @enum {string} */
+            outputCapSource?: "explicit" | "model_default" | "legacy";
             requestTimeoutSeconds: number;
         };
         AgentModelProvider: {
@@ -4827,6 +4829,8 @@ export interface components {
             initialOptions: {
                 reasoningEffort?: string | null;
                 maxOutputTokens: number;
+                /** @enum {string} */
+                outputCapSource?: "explicit" | "model_default" | "legacy";
                 requestTimeoutSeconds: number;
             };
         };
@@ -4980,7 +4984,7 @@ export interface components {
             /** @description 当前打开消息的稳定标识；消息间及关闭后可为空 */
             currentMessageId?: string;
             messageHistory?: components["schemas"]["AgentStreamMessagePage"];
-            /** @description 任务暂停原因。model_output_limit 表示提供方明确报告达到单次生成上限，model_output_incomplete 表示其他不完整输出。 */
+            /** @description 任务暂停原因。model_output_limit 表示提供方明确报告达到单次生成上限，model_stream_interrupted 表示模型连接提前结束，external_outcome_unknown 表示写入结果待核对，model_output_incomplete 表示其他不完整输出。 */
             blocker?: string;
             modelRequests: number;
             /** Format: int64 */

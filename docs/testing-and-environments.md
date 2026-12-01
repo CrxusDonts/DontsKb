@@ -63,7 +63,7 @@ Agent 排队交互运行 `python3 backend/scripts/test_agent.py --scenario queue
 
 会话改名的跨端验收运行 `python3 apps/flutter_client/scripts/test_java_workspace.py --agent-rename --jar backend/backend-app/target/donts-backend.jar --flutter <Flutter可执行文件>`。使用当前源码构建的 JAR，脚本启动独立的 Java 服务与数据库，并配置本机合成模型。Chromium 从空白对话发送首条消息并改名，macOS 从历史打开同一会话再次改名，最后回到 Chromium 刷新核对。
 
-Gemini 工具输出截断的验收运行 `python3 backend/scripts/test_agent.py --scenario gemini-stream`。隔离 Java 连接本机模拟 Gemini 流，经过实际检索后在工具参数生成中返回 `MAX_TOKENS`。验收核对同一预算轮次内的一次恢复、检索结果复用，以及截断调用没有派发。Chromium 从 Agent 对话验证自动完成、旧任务暂停时发送独立新问题、点击继续和刷新后的两条回答。连续两次截断的场景另核对任务会暂停并可手动继续。
+单次输出截断验收运行 `python3 backend/scripts/test_agent.py --scenario gemini-stream`。本机模拟 Gemini，Java、隔离数据库和 Chromium 走实际入口，覆盖同一响应的多工具截断、无终态断流、检查点复用、仅一次自动改策、先问新问题再继续。额度对照仅改变出站 `maxOutputTokens`。写法对照固定同一模型、出站额度、目标和 AgentScope 工具目录，改变写法指令。合成端点返回确定的工具参数，在本机重放整写、局部编辑和短脚本，用 13 份输入生成三个文件。Chromium 离线校验各写法的文件内容。记录调用次数、总参数字节与单次最大参数字节。真实模型是否会自主选对写法、E2B 发布和实际费用需要另外验收。另用 Flutter 运行 `flutter test -d macos integration_test/agent_progress_test.dart`，在原生界面核对两类暂停、确认、继续和新问题，HTTP 为合成数据。
 
 ## 浏览器与原生边界
 

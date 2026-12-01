@@ -327,6 +327,7 @@ it('two mounted editors retain a later operation when the first response arrives
   }
   fireEvent.click(within(forms[0]!).getByRole('button', { name: '保存配置' }));
   await waitFor(() => expect(create).toHaveBeenCalledTimes(1));
+  expect(create).toHaveBeenCalledWith(expect.objectContaining({ maxOutputTokens: null }));
   fireEvent.click(within(forms[1]!).getByRole('button', { name: '保存配置' }));
   expect(create).toHaveBeenCalledTimes(1);
   const firstKey = Object.keys(localStorage).find(key => key.startsWith('dontskb:model-profile-save:v1:editors:'))!;

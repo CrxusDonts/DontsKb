@@ -131,7 +131,8 @@ class _AgentModelEditorState extends State<AgentModelEditor> {
   Map<String, Object?>? _draft() {
     final name = _text('name');
     final model = _text('modelName');
-    final output = int.tryParse(_text('maxOutputTokens'));
+    final outputText = _text('maxOutputTokens');
+    final output = int.tryParse(outputText);
     final timeout = int.tryParse(_text('requestTimeoutSeconds'));
     final effort = _text('reasoningEffort');
     final supported = _text('supportedEfforts')
@@ -150,9 +151,8 @@ class _AgentModelEditorState extends State<AgentModelEditor> {
       problem = '请填写模型标识，例如 gemini-flash-latest。';
     } else if (effort.isNotEmpty && !supported.contains(effort)) {
       problem = '推理强度须列在已支持的推理强度中。';
-    } else if (output == null ||
-        output < 1 ||
-        output > 2147483647 ||
+    } else if ((outputText.isNotEmpty &&
+            (output == null || output < 1 || output > 2147483647)) ||
         timeout == null ||
         timeout < 30 ||
         timeout > 600) {
@@ -348,7 +348,7 @@ class _AgentModelEditorState extends State<AgentModelEditor> {
                                       }
                                     },
                             ),
-                            _field('maxOutputTokens', '最大输出 token'),
+                            _field('maxOutputTokens', '最大输出 token', hint: '自动'),
                             _field('requestTimeoutSeconds', '请求超时（秒）'),
                           ],
                         ),

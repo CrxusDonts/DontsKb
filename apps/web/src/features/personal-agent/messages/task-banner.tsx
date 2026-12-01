@@ -28,6 +28,7 @@ export const blockerReasons: Record<string, string> = {
   session_revoked: '登录已失效，请重新登录后继续。',
   execution_interrupted: '上次处理意外中断。',
   model_output_incomplete: '模型未能完整返回，本次处理已暂停。',
+  model_stream_interrupted: '模型连接在回复完成前中断。已完成的工作已保留。',
   model_output_limit: '模型已达到单次输出上限。你可以继续任务，也可以直接发送新问题。',
   document_candidate_pending: '文章或作品尚未完成，当前结果已保留。',
   model_execution_failed: '模型未能完成回答。',

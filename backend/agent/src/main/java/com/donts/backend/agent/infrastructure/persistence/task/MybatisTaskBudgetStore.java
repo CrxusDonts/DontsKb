@@ -85,6 +85,25 @@ public class MybatisTaskBudgetStore implements TaskBudgetStore {
 
   @Override
   @Transactional
+  public boolean canReserveOutputTokens(RunLease lease, int maxOutput) {
+    fence.assertActive(lease);
+    return maxOutput > 0 && hasOutputBudget(currentPolicy(lease), maxOutput);
+  }
+
+  private ExecutionPolicySnapshot currentPolicy(RunLease lease) {
+    TaskRow task = requireTask(lease.ownerId(), lease.taskId());
+    return executionPolicies
+        .find(lease.ownerId(), lease.taskId(), task.getBudgetEpoch())
+        .orElseThrow(() -> new BusinessException(ErrorCode.INVALID_INPUT));
+  }
+
+  private boolean hasOutputBudget(ExecutionPolicySnapshot policy, int maxOutput) {
+    return budgets.outputUsed(policy.taskId(), policy.budgetEpoch()) + maxOutput
+        <= policy.limits().outputTokens();
+  }
+
+  @Override
+  @Transactional
   public void reserveModel(RunLease lease, String operationId, int maxOutput) {
     reserveModel(lease, operationId, maxOutput, true);
   }
@@ -115,13 +134,9 @@ public class MybatisTaskBudgetStore implements TaskBudgetStore {
       return;
     }
     // 3. 从权威持久化策略核对当前预算周期的输出 token 上限与请求次数限额。
-    TaskRow task = requireTask(lease.ownerId(), lease.taskId());
-    ExecutionPolicySnapshot policy =
-        executionPolicies
-            .find(lease.ownerId(), lease.taskId(), task.getBudgetEpoch())
-            .orElseThrow(() -> new BusinessException(ErrorCode.INVALID_INPUT));
+    ExecutionPolicySnapshot policy = currentPolicy(lease);
     int epoch = policy.budgetEpoch();
-    if (budgets.outputUsed(lease.taskId(), epoch) + maxOutput > policy.limits().outputTokens()) {
+    if (!hasOutputBudget(policy, maxOutput)) {
       throw new BusinessException(ErrorCode.AGENT_BUDGET_EXHAUSTED);
     }
     if (budgets.reserveModelRun(lease.runId()) != 1) {

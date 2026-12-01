@@ -90,7 +90,7 @@ class AgentWorkerReactorCancellationTest {
           }
         };
     var factory = mock(AgentModelFactory.class);
-    when(factory.createBound(any())).thenReturn(scripted);
+    when(factory.createBound(any(), any())).thenReturn(scripted);
     var identity = mock(ExecutionIdentity.class);
     when(identity.isActive(any())).thenReturn(true);
     try (BoundedAgentIo io = new BoundedAgentIo();

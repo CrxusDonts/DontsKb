@@ -9,10 +9,9 @@ import { type KeyboardEvent, useCallback, useEffect, useRef, useState } from 're
 import { queryKeys } from '../../app/query-keys';
 import { isImeComposing } from '../../ui/ime';
 import { SettingsListSkeleton } from '../../ui/settings-list-skeleton';
+import { readAllModelCatalog } from './model-catalog-snapshot';
 import { clearModelIntent, listModelIntents, writeModelIntent } from './model-intent-storage';
 import { ModelProfileEditor } from './model-profile-editor';
-import { ModelProviderEditor, readProviderIntents, type ProviderIntent } from './model-provider-editor';
-import { readAllModelCatalog } from './model-catalog-snapshot';
 import { type ProfileSaveIntent, readProfileIntents } from './model-profile-intent';
 import type {
   AgentModelProvider,
@@ -24,6 +23,7 @@ import type {
   ModelProfilesApi,
   ModelSelection,
 } from './model-profiles-api';
+import { ModelProviderEditor, type ProviderIntent, readProviderIntents } from './model-provider-editor';
 import { SettingsGroup, SettingsRow } from './settings-layout';
 
 type Intent =
@@ -389,7 +389,10 @@ export function ModelProfilesPanel({ api, scope = 'test' }: { api: ModelProfiles
                                     reasoningSummary: provider.apiStyle === 'gemini' ? false : profile.reasoningSummary,
                                     reasoningEffort:
                                       provider.apiStyle === 'gemini' ? null : (profile.options.reasoningEffort ?? null),
-                                    maxOutputTokens: profile.options.maxOutputTokens,
+                                    maxOutputTokens:
+                                      profile.options.outputCapSource === 'model_default'
+                                        ? null
+                                        : profile.options.maxOutputTokens,
                                     requestTimeoutSeconds: profile.options.requestTimeoutSeconds,
                                     supportedEfforts: provider.apiStyle === 'gemini' ? [] : profile.supportedEfforts,
                                     supportsVision: profile.supportsVision ?? null,

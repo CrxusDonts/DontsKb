@@ -17,6 +17,9 @@ public final class StructuredModelOutput {
   /** 只由本地工厂派发路径设置，不来自用户输入。 */
   public static final String MODEL_API_STYLE = "dontskb.model.api_style";
 
+  /** AgentScope 2.0.5 ResponsesHelper 投影的提供方 incomplete_details.reason。 */
+  private static final String RESPONSES_INCOMPLETE_REASON = "openai.response.incomplete_reason";
+
   /** 该步骤唯一可接受的结果名称。 */
   private final String name;
 
@@ -65,7 +68,16 @@ public final class StructuredModelOutput {
             new IncompleteModelOutputException(Reason.MALFORMED_FUNCTION_CALL);
         case "UNEXPECTED_TOOL_CALL" ->
             new IncompleteModelOutputException(Reason.UNEXPECTED_TOOL_CALL);
-        default -> new IllegalStateException("Gemini response did not complete");
+        case "SAFETY",
+            "RECITATION",
+            "BLOCKLIST",
+            "PROHIBITED_CONTENT",
+            "SPII",
+            "IMAGE_SAFETY",
+            "IMAGE_PROHIBITED_CONTENT",
+            "IMAGE_RECITATION" ->
+            new IncompleteModelOutputException(Reason.CONTENT_FILTERED);
+        default -> new IncompleteModelOutputException(Reason.PROVIDER_INCOMPLETE);
       };
     }
     java.util.Map<String, Object> metadata =
@@ -75,6 +87,24 @@ public final class StructuredModelOutput {
     metadata.put(MODEL_API_STYLE, "gemini");
     return new ChatResponse(
         response.getId(), response.getContent(), response.getUsage(), metadata, finish);
+  }
+
+  static void validateResponsesFinish(ChatResponse response, boolean toolOutput) {
+    String finish = response.getFinishReason();
+    if (finish == null || "completed".equals(finish)) {
+      return;
+    }
+    Object details =
+        response.getMetadata() == null
+            ? null
+            : response.getMetadata().get(RESPONSES_INCOMPLETE_REASON);
+    if ("incomplete".equals(finish) && "max_output_tokens".equals(details)) {
+      throw new IncompleteModelOutputException(Reason.MAX_TOKENS, toolOutput);
+    }
+    if ("incomplete".equals(finish) && "content_filter".equals(details)) {
+      throw new IncompleteModelOutputException(Reason.CONTENT_FILTERED);
+    }
+    throw new IncompleteModelOutputException(Reason.PROVIDER_INCOMPLETE);
   }
 
   public void accept(ChatResponse response) {

@@ -6,6 +6,7 @@ import 'package:dio/dio.dart';
 import 'package:dontskb_client/app/dontskb_app.dart';
 import 'package:dontskb_client/data/session.dart';
 import 'package:dontskb_client/features/agent/agent_screen.dart';
+import 'package:dontskb_client/features/agent/agent_ui_kit.dart';
 import 'package:dontskb_client/features/agent/agent_user_input_card.dart';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
@@ -145,16 +146,24 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
-  testWidgets(
-    'macOS Agent answers a new question before resuming output limit',
-    (tester) async {
+  for (final (reason, message) in [
+    ('model_output_limit', '模型已达到单次输出上限。你可以继续任务，也可以直接发送新问题。'),
+    ('model_stream_interrupted', '模型连接在回复完成前中断。已完成的工作已保留。'),
+  ]) {
+    testWidgets('macOS Agent answers a new question before resuming $reason', (
+      tester,
+    ) async {
       final api = _ProgressApi();
       await _openAgent(tester, api);
-      api.reachOutputLimit();
+      api.pauseForModel(reason);
       await _renderUpdates(tester);
-      final limit = find.textContaining('模型已达到单次输出上限。你可以继续任务，也可以直接发送新问题。');
+      final limit = find.textContaining(message);
       expect(limit, findsOneWidget);
-      expect(find.text('model_output_limit'), findsNothing);
+      expect(find.text(reason), findsNothing);
+      final partial = find.byWidgetPredicate(
+        (widget) => widget is AgentMarkdownView && widget.data == '中断前返回的半句',
+      );
+      expect(tester.widget<AgentMarkdownView>(partial).muted, isTrue);
 
       const goal = '给我一个独立的新问题答案';
       final composer = find.byWidgetPredicate(
@@ -207,8 +216,8 @@ void main() {
       );
       expect(followupAnswer.hitTestable(), findsOneWidget);
       await tester.pumpWidget(const SizedBox.shrink());
-    },
-  );
+    });
+  }
 }
 
 Future<void> _openAgent(WidgetTester tester, _ProgressApi api) async {
@@ -285,10 +294,13 @@ class _ProgressApi implements HttpClientAdapter {
     });
   }
 
-  void reachOutputLimit() {
+  void pauseForModel(String reason) {
     _update('task', {
       'status': 'blocked',
-      'blocker': 'model_output_limit',
+      'blocker': reason,
+      'closedMessages': [
+        {'id': 'partial', 'text': '中断前返回的半句'},
+      ],
       'canResume': true,
       'currentAction': null,
     });

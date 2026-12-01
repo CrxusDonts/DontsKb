@@ -121,7 +121,7 @@ public class ModelProfiles {
     String profileId = UUID.randomUUID().toString();
     String versionId = UUID.randomUUID().toString();
     long revision = store.nextConfigurationRevision(owner);
-    ModelExecutionOptions options = options(command);
+    ModelExecutionOptions options = options(command, null);
     ModelConfiguration configuration =
         ModelConfiguration.builder()
             .id(versionId)
@@ -266,7 +266,7 @@ public class ModelProfiles {
             .enabled(configuration.enabled())
             .archived(false)
             .reasoningSummary(configuration.reasoningSummary())
-            .options(options(command))
+            .options(options(command, previous.options()))
             .supportedEfforts(command.supportedEfforts())
             .supportsVision(command.supportsVision())
             .build();
@@ -452,11 +452,24 @@ public class ModelProfiles {
     }
   }
 
-  private ModelExecutionOptions options(ModelProfileCommand command) {
-    int output = command.maxOutputTokens() == null ? 16_384 : command.maxOutputTokens();
-    int timeout = command.requestTimeoutSeconds() == null ? 180 : command.requestTimeoutSeconds();
+  private ModelExecutionOptions options(
+      ModelProfileCommand command, ModelExecutionOptions previous) {
+    ModelExecutionOptions defaults = ModelExecutionOptions.defaults();
+    Integer requested = command.maxOutputTokens();
+    int output = requested == null ? defaults.maxOutputTokens() : requested;
+    String source = requested == null ? defaults.outputCapSource() : "explicit";
+    if (previous != null
+        && "legacy".equals(previous.outputCapSource())
+        && requested != null
+        && requested == previous.maxOutputTokens()) {
+      source = "legacy";
+    }
+    int timeout =
+        command.requestTimeoutSeconds() == null
+            ? defaults.requestTimeoutSeconds()
+            : command.requestTimeoutSeconds();
     try {
-      return new ModelExecutionOptions(command.reasoningEffort(), output, timeout);
+      return new ModelExecutionOptions(command.reasoningEffort(), output, timeout, source);
     } catch (IllegalArgumentException invalid) {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
     }

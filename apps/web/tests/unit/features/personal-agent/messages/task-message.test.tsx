@@ -360,6 +360,26 @@ it('breaks long Chinese paragraphs at sentence boundaries while preserving inlin
   await waitFor(() => expect(writeText).toHaveBeenCalledWith(answer));
 });
 
+it('keeps interrupted text in the process history until the task supplies an answer', () => {
+  const interrupted = { ...task };
+  delete interrupted.answer;
+  render(
+    <TaskMessage
+      {...props}
+      task={{
+        ...interrupted,
+        status: 'blocked',
+        blocker: 'model_stream_interrupted',
+        currentMessageId: 'partial',
+        currentText: '未完成的一句',
+      }}
+    />,
+  );
+  expect(screen.getByText('未完成的一句')).toBeVisible();
+  expect(screen.queryByLabelText('Agent 回答')).toBeNull();
+  expect(screen.queryByRole('button', { name: '复制回答' })).toBeNull();
+});
+
 it('keeps current response separate from earlier execution commentary', () => {
   const value = {
     ...task,

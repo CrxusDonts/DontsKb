@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.Mockito.*;
 
+import com.donts.backend.agent.application.approval.dto.ProposalStatus;
+import com.donts.backend.agent.application.approval.dto.ProposalSummary;
 import com.donts.backend.agent.application.approval.port.ApprovalStore;
 import com.donts.backend.agent.application.content.artifact.port.DocumentArtifactStore;
 import com.donts.backend.agent.application.content.port.DocumentCandidateStore;
@@ -17,12 +19,15 @@ import com.donts.backend.agent.application.task.dto.RunInput;
 import com.donts.backend.agent.application.task.dto.RunLease;
 import com.donts.backend.agent.application.task.port.TaskFence;
 import com.donts.backend.agent.application.task.port.TaskStore;
+import com.donts.backend.agent.application.tavily.dto.TavilyResearchJob;
+import com.donts.backend.agent.application.tavily.dto.TavilyResearchState;
 import com.donts.backend.agent.application.tavily.port.TavilyResearchStore;
 import com.donts.backend.agent.domain.task.model.*;
 import com.donts.backend.agent.domain.task.model.RequestedOutput;
 import com.donts.backend.agent.domain.task.service.RequestedOutputs;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.function.Supplier;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -34,15 +39,17 @@ class FileDeliveryTest {
       RunLease.builder().ownerId("owner").taskId("task").goalRevision(1L).build();
   private final TaskStore tasks = mock(TaskStore.class);
   private final WorkspaceOutputStore outputs = mock(WorkspaceOutputStore.class);
+  private final ApprovalStore approvals = mock(ApprovalStore.class);
+  private final TavilyResearchStore research = mock(TavilyResearchStore.class);
   private final TaskFence fence = mock(TaskFence.class);
   private final TaskDelivery delivery =
       new TaskDelivery(
           tasks,
-          mock(ApprovalStore.class),
+          approvals,
           outputs,
           mock(DocumentCandidateStore.class),
           mock(DocumentArtifactStore.class),
-          mock(TavilyResearchStore.class),
+          research,
           mock(TaskMaterialStore.class),
           fence);
   private final EngineRunResult.Completed answer = new EngineRunResult.Completed("已处理。", List.of());
@@ -51,6 +58,42 @@ class FileDeliveryTest {
   void setUp() {
     when(fence.fenced(eq(lease), any()))
         .thenAnswer(call -> call.getArgument(1, Supplier.class).get());
+  }
+
+  @Test
+  void interruptedModelPreservesPendingApprovalAndUnknownOperationTakesPriority() {
+    var run = run("请调研后回答。");
+    var unrelated =
+        ProposalSummary.builder()
+            .id("ask")
+            .goalRevision(1L)
+            .kind(
+                com.donts.backend.agent.application.approval.dto.ProposalKind.USER_INPUT.getCode())
+            .status(ProposalStatus.PENDING.getCode())
+            .build();
+    when(approvals.listForTask("owner", "task")).thenReturn(List.of(unrelated));
+    var interrupted =
+        new EngineRunResult.Failed(TaskBlockerCode.MODEL_STREAM_INTERRUPTED.getCode(), null, null);
+
+    assertThat(delivery.assessProgress(run).verdict()).isEqualTo(DeliveryVerdict.AWAITING_DECISION);
+    assertThat(delivery.assess(run, interrupted).verdict())
+        .isEqualTo(DeliveryVerdict.AWAITING_DECISION);
+
+    when(research.find(lease))
+        .thenReturn(
+            Optional.of(
+                TavilyResearchJob.builder()
+                    .id("submitted-once")
+                    .state(TavilyResearchState.UNKNOWN)
+                    .build()));
+    assertThat(delivery.assessProgress(run).blockerCode())
+        .isEqualTo(TaskBlockerCode.EXTERNAL_OUTCOME_UNKNOWN.getCode());
+    assertThat(delivery.assess(run, interrupted).blockerCode())
+        .isEqualTo(TaskBlockerCode.EXTERNAL_OUTCOME_UNKNOWN.getCode());
+
+    var revoked = new EngineRunResult.Failed(TaskBlockerCode.SESSION_REVOKED.getCode(), null, null);
+    assertThat(delivery.assess(run, revoked).blockerCode())
+        .isEqualTo(TaskBlockerCode.SESSION_REVOKED.getCode());
   }
 
   @Test

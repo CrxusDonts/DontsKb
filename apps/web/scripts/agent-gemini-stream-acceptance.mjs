@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { chromium, expect as playwrightExpect } from '@playwright/test';
 
 const { DONTS_TEST_ORIGIN: origin, DONTS_TEST_CONVERSATION: conversation, DONTS_TEST_EVIDENCE: evidence } = process.env;
@@ -68,9 +69,41 @@ try {
   await page.reload();
   await expect(paused).toHaveAttribute('data-state', 'completed');
   await expect(followup).toHaveAttribute('data-state', 'completed');
-  assert.deepEqual(errors, []);
   checks.push('web resumed the old task independently and reload retained both replies');
   await page.screenshot({ path: join(evidence, 'gemini-both-answers.png') });
+  const disconnected = await send('记录模型断流后的恢复结果。');
+  const disconnectedBanner = disconnected.locator('[data-slot="task-banner"]');
+  await expect(disconnected).toHaveAttribute('data-state', 'blocked');
+  await expect(disconnectedBanner.getByText('模型连接在回复完成前中断。已完成的工作已保留。', { exact: true })).toBeVisible();
+  const next = await send('用一句话解释什么是摘要。');
+  await expect(next.getByLabel('Agent 回答')).toHaveText('摘要是对要点的简短归纳。');
+  await expect(disconnected).toHaveAttribute('data-state', 'blocked');
+  await disconnectedBanner.getByRole('button', { name: '继续任务' }).click();
+  await expect(disconnected).toHaveAttribute('data-state', 'completed');
+  await expect(disconnected.getByLabel('Agent 回答')).toHaveText('已从断流中恢复。');
+  const offline = await browser.newContext({ offline: true });
+  try {
+    const chart = await offline.newPage();
+    for (const folder of ['direct', 'skeleton', 'scripted']) {
+      for (const [topic, perSource] of [['审核', 2], ['通过', 1], ['待复查', 1]]) {
+        await chart.goto(pathToFileURL(join(evidence, folder, topic + '.html')).href);
+        await expect(chart.getByRole('heading', { name: topic })).toBeVisible();
+        const graph = chart.getByRole('img', { name: topic });
+        await expect(graph).toBeVisible();
+        await expect(chart.getByText(`合计 ${91 * perSource} 项`)).toBeVisible();
+        const counts = Array.from({ length: 13 }, (_, i) =>
+          `S${String(i + 1).padStart(2, '0')}: ${(i + 1) * perSource}`);
+        assert.deepEqual(await graph.locator('rect').evaluateAll(
+          bars => bars.map(bar => bar.getAttribute('aria-label'))
+        ), counts);
+      }
+    }
+    checks.push('Chromium offline opened three independent HTML charts from 13 sources in all three local strategies');
+  } finally {
+    await offline.close();
+  }
+  assert.deepEqual(errors, []);
+  checks.push('unterminated model stream displayed its own blocker; the next task and manual resume both completed');
   await writeFile(join(evidence, 'gemini-browser-report.json'), JSON.stringify({ checks }, null, 2));
   console.log('Gemini stream browser acceptance passed: ' + checks.join('; '));
 } finally {

@@ -57,11 +57,23 @@ public class AgentModelFactory {
 
   /** 根据已提交的不可变请求绑定创建本次模型。 */
   public Model createBound(ModelRequestBinding binding) {
-    return create(binding.ownerId(), binding.model().version(), binding.options());
+    return createBound(binding, null);
+  }
+
+  public Model createBound(ModelRequestBinding binding, ModelRequestObservation observation) {
+    return create(binding.ownerId(), binding.model().version(), binding.options(), observation);
   }
 
   /** 按会话或任务已确认的模型版本及输出限额构造无状态模型。 */
   public Model create(String ownerId, String version, ModelExecutionOptions selected) {
+    return create(ownerId, version, selected, null);
+  }
+
+  private Model create(
+      String ownerId,
+      String version,
+      ModelExecutionOptions selected,
+      ModelRequestObservation observation) {
     if (selected == null) {
       throw new BusinessException(ErrorCode.AGENT_MODEL_UNAVAILABLE);
     }
@@ -72,6 +84,10 @@ public class AgentModelFactory {
     if (!config.enabled()) {
       throw new BusinessException(ErrorCode.AGENT_MODEL_UNAVAILABLE);
     }
+    if (observation != null) {
+      observation.configure(
+          config.apiStyle(), config.baseUrl(), config.modelName(), config.useProxy());
+    }
     return buildModel(
         config,
         modelSettings.key(config),
@@ -79,7 +95,8 @@ public class AgentModelFactory {
         selected.reasoningEffort(),
         null,
         Duration.ofSeconds(selected.requestTimeoutSeconds()),
-        proxyResolver);
+        proxyResolver,
+        observation);
   }
 
   public static Model buildModel(
@@ -90,6 +107,26 @@ public class AgentModelFactory {
       Double temperature,
       Duration timeout,
       OutboundProxyResolver proxyResolver) {
+    return buildModel(
+        config,
+        apiKey,
+        maxOutputTokens,
+        reasoningEffort,
+        temperature,
+        timeout,
+        proxyResolver,
+        null);
+  }
+
+  private static Model buildModel(
+      ModelConfiguration config,
+      String apiKey,
+      int maxOutputTokens,
+      String reasoningEffort,
+      Double temperature,
+      Duration timeout,
+      OutboundProxyResolver proxyResolver,
+      ModelRequestObservation observation) {
     if ("responses".equals(config.apiStyle())) {
       if (config.useProxy()) {
         throw new BusinessException(ErrorCode.AGENT_MODEL_UNAVAILABLE);
@@ -110,7 +147,8 @@ public class AgentModelFactory {
     if (config.reasoningSummary() || reasoningEffort != null) {
       throw new BusinessException(ErrorCode.AGENT_MODEL_UNAVAILABLE);
     }
-    return buildGeminiModel(config, apiKey, maxOutputTokens, temperature, timeout, proxyResolver);
+    return buildGeminiModel(
+        config, apiKey, maxOutputTokens, temperature, timeout, proxyResolver, observation);
   }
 
   private static Model buildGeminiModel(
@@ -119,7 +157,8 @@ public class AgentModelFactory {
       int maxOutputTokens,
       Double temperature,
       Duration timeout,
-      OutboundProxyResolver proxyResolver) {
+      OutboundProxyResolver proxyResolver,
+      ModelRequestObservation observation) {
     OutboundProxyConfig proxy =
         config.useProxy()
             ? proxyResolver
@@ -133,6 +172,9 @@ public class AgentModelFactory {
             .connectTimeout(timeout)
             .readTimeout(timeout)
             .writeTimeout(timeout);
+    if (observation != null) {
+      http.addInterceptor(observation::observeGeminiRequest);
+    }
     if (proxy != null) {
       http.addInterceptor(
           chain -> {
@@ -162,7 +204,7 @@ public class AgentModelFactory {
     }
     GenerateOptions configuredOptions = options.build();
     return GeminiChatModel.builder()
-        .formatter(new GeminiVisualFormatter())
+        .formatter(new GeminiVisualFormatter(observation))
         .apiKey(apiKey)
         .baseUrl(config.baseUrl())
         .modelName(config.modelName())

@@ -15,6 +15,9 @@ public interface TaskBudgetStore {
    */
   ExecutionBudgetRemaining remaining(RunLease lease);
 
+  /** 在租约围栏内检查当前预算能否预留完整的输出额度。 */
+  boolean canReserveOutputTokens(RunLease lease, int maxOutput);
+
   /**
    * 按幂等操作标识预留一次模型请求及最大输出 token 预算，并闭合先前的流式消息。
    *
