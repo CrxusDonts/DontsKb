@@ -9,6 +9,7 @@ import 'agent_controller.dart';
 import 'agent_delegated_tasks.dart';
 import 'agent_mcp_access_card.dart';
 import 'agent_protocol.dart';
+import 'agent_schedule_receipt.dart';
 import 'agent_task_answer_footer.dart';
 import 'agent_task_deliveries.dart';
 import 'agent_task_execution.dart';
@@ -369,6 +370,9 @@ class AgentTaskCard extends StatelessWidget {
             onOpenFile: onOpenWorkspaceFile,
           ),
         ),
+      if (controller.schedules case final schedules?)
+        for (final record in schedules.forTask(task['id']))
+          AgentScheduleReceipt(key: ValueKey(record.id), record: record, store: schedules),
       if (delegatedTasks.isNotEmpty) AgentDelegatedTasks(tasks: delegatedTasks),
       for (final proposal in proposals)
         if (proposal['kind'] == 'mcp_access')

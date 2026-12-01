@@ -174,7 +174,7 @@ record ConversationMessageRequest(
     if (!actionAllowed
         || !raw.contextRefs().isEmpty()
         || raw.targetRef() != null
-        || !executionInputs.equals(ExecutionInputs.empty())
+        || !executionInputs.inputAssetIds().isEmpty()
         || !skillIds.isEmpty()) {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
     }

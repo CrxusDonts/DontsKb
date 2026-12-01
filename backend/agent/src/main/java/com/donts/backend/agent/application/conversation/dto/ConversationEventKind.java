@@ -16,6 +16,9 @@ public enum ConversationEventKind {
    */
   MESSAGE("message", "会话消息事件"),
 
+  /** 本会话的定时计划已变更，观察者重新读取计划列表。 */
+  SCHEDULE_CHANGED("schedule_changed", "计划变更事件"),
+
   /**
    * 任务逐项交付状态更新事件。
    */

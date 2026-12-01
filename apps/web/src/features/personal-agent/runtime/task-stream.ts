@@ -39,6 +39,7 @@ export function workRefKey(ref: WorkRef): string {
 
 const VALID_EVENT_KINDS = new Set([
   'message',
+  'schedule_changed',
   'delivery',
   'task',
   'message_delta',
@@ -77,7 +78,12 @@ function eventValue(value: unknown, conversationId: string): TaskEvent {
   if ('taskId' in value && value.taskId !== null && value.taskId !== undefined && typeof value.taskId !== 'string')
     throw new TaskResyncRequired();
   const event = value as TaskEvent;
-  if (event.kind !== 'message' && (typeof event.taskId !== 'string' || !event.taskId)) throw new TaskResyncRequired();
+  if (
+    event.kind !== 'message' &&
+    event.kind !== 'schedule_changed' &&
+    (typeof event.taskId !== 'string' || !event.taskId)
+  )
+    throw new TaskResyncRequired();
   if (event.kind === 'message') {
     const message = event.payload.message;
     if (
@@ -202,6 +208,13 @@ export function applyTaskEvent(snapshot: TaskSnapshot, event: TaskEvent): TaskSn
   if (event.sequence !== snapshot.sequence + 1) throw new TaskResyncRequired();
   requireMessageIdentity(event);
 
+  if (event.kind === 'schedule_changed') {
+    return {
+      ...snapshot,
+      conversation: { ...snapshot.conversation, sequence: event.sequence },
+      sequence: event.sequence,
+    };
+  }
   let messages = snapshot.messages ?? [];
   let tasks = snapshot.tasks;
   const references = upsertReference(snapshot.references ?? [], event.payload.reference);

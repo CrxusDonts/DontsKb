@@ -56,7 +56,8 @@ public class CapabilityAdmission implements TaskCapabilityAdmission {
       String template,
       List<String> requestedSkillIds,
       List<OutputRef> inputOutputs,
-      DocumentDraftRequest documentDraft) {
+      DocumentDraftRequest documentDraft,
+      boolean scheduled) {
     // 1. 冻结当前会话已授权的 MCP 范围、E2B/Tavily 连接与可用技能版本，不包含任何凭据。
     List<FrozenMcpScope> scopes = store.frozenScopes(session.ownerId(), taskId, session.digest());
     Optional<ToolServiceConnection> e2b =
@@ -70,6 +71,9 @@ public class CapabilityAdmission implements TaskCapabilityAdmission {
     // 2. 基于统一工具目录裁剪本次允许的工具集合，并锁定须审批的正式写入工具子集。
     Set<String> names =
         admittedTools(search.isPresent(), sandboxEnabled, artifactKinds, frozenSkills);
+    if (scheduled) {
+      names.remove(AgentToolNames.MANAGE_SCHEDULE);
+    }
     Set<String> asks = AgentToolNames.approvalsFor(names);
 
     // 3. 写入 V2 不可变能力快照，确保恢复与引导期间不隐式扩权。

@@ -20,6 +20,7 @@ public final class PromptFixtures {
     names.removeAll(AgentToolNames.MEMORY_NAMES);
     names.remove(AgentToolNames.REQUEST_MCP_ACCESS);
     names.remove(AgentToolNames.DELEGATE_TASKS);
+    names.remove(AgentToolNames.MANAGE_SCHEDULE);
     if (kinds.isEmpty()) {
       names.removeAll(
           Set.of(

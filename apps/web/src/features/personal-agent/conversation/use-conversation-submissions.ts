@@ -162,12 +162,23 @@ export function useConversationSubmissions(
   function stageMessage(operationId: string, content: string, options?: SendOptions, draft?: AgentDraft): boolean {
     if (!agent.owner) return false;
     try {
+      const createsTask =
+        !options?.steer && (!options?.action || options.action === 'auto' || options.action === 'new_task');
+      const timeZone = createsTask ? Intl.DateTimeFormat().resolvedOptions().timeZone : undefined;
+      const submitted = timeZone ? { ...options, executionInputs: { ...options?.executionInputs, timeZone } } : options;
       changePending(composerScope, entries =>
         entries.some(item => item.operationId === operationId)
           ? entries
           : [
               ...entries,
-              { operationId, content, options, draft, status: 'sending', createdAt: new Date().toISOString() },
+              {
+                operationId,
+                content,
+                options: submitted,
+                draft,
+                status: 'sending',
+                createdAt: new Date().toISOString(),
+              },
             ],
       );
       return true;

@@ -49,6 +49,13 @@ class MainFlutterWindow: NSWindow, NSWindowDelegate {
     LegacyAgentSubmissions.register(messenger: registrar.messenger)
     CodePreview().register(messenger: registrar.messenger)
     mermaidRenderer.register(messenger: registrar.messenger)
+    FlutterMethodChannel(name: "dontskb/device_time", binaryMessenger: registrar.messenger)
+      .setMethodCallHandler { call, result in
+        switch call.method {
+        case "timeZone": result(TimeZone.current.identifier)
+        default: result(FlutterMethodNotImplemented)
+        }
+      }
     FlutterMethodChannel(name: "dontskb/pasteboard", binaryMessenger: registrar.messenger)
       .setMethodCallHandler { [weak self] call, result in
         switch call.method {

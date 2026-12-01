@@ -16,7 +16,6 @@ import com.donts.backend.agent.application.material.port.TaskMaterialStore;
 import com.donts.backend.agent.application.memory.port.PersonalMemoryStore;
 import com.donts.backend.agent.application.model.TaskModelSelections;
 import com.donts.backend.agent.application.model.dto.ModelExecutionOptions;
-import com.donts.backend.agent.application.sandbox.dto.ExecutionInputs;
 import com.donts.backend.agent.application.skill.AgentSkills;
 import com.donts.backend.agent.application.skill.dto.FrozenSkill;
 import com.donts.backend.agent.application.task.dto.CapabilitySnapshot;
@@ -702,7 +701,7 @@ public class AgentScopeEngine implements AgentEngine {
     }
     if (session != null
         && session.getInputs() != null
-        && !session.getInputs().equals(ExecutionInputs.empty())) {
+        && !session.getInputs().inputAssetIds().isEmpty()) {
       Msg executionInputs =
           Msg.builder()
               .role(MsgRole.USER)

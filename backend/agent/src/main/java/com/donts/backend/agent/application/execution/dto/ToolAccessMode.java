@@ -24,6 +24,9 @@ public enum ToolAccessMode {
   /** 准备、修订或放弃本任务的草稿。 */
   DRAFT_MUTATION("draft_mutation", "候选写入"),
 
+  /** 在原会话中保存、改期或停止用户指定的计划。 */
+  SCHEDULE_MUTATION("schedule_mutation", "定时任务变更"),
+
   /** 仅记录或更改经本轮用户原话验证的个人偏好。 */
   MEMORY_MUTATION("memory_mutation", "个人偏好写入"),
 

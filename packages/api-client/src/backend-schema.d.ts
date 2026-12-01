@@ -2034,6 +2034,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/agent/conversations/{id}/schedules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 列出本人会话的定时任务及下次触发时间 */
+        get: operations["listAgentSchedules"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agent/conversations/{id}/schedules/{scheduleId}/changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 修改本人会话中的定时任务 */
+        post: operations["changeAgentSchedule"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/agent/conversations/{id}/snapshot": {
         parameters: {
             query?: never;
@@ -4431,6 +4465,56 @@ export interface components {
             desc: "成功";
             data: components["schemas"]["ContentEditResult"];
         };
+        AgentSchedule: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            createdByTaskId: string;
+            instruction: string;
+            /** @enum {string} */
+            type: "once" | "cron";
+            /** Format: date-time */
+            runAt: string | null;
+            cron: string | null;
+            /** @description IANA 时区名 */
+            timeZone: string;
+            /** Format: date-time */
+            nextRunAt: string | null;
+            /** @enum {string} */
+            status: "active" | "paused" | "completed" | "cancelled";
+            /** @enum {string|null} */
+            pauseReason?: "user" | "session_expired" | "conversation_full" | null;
+            /** Format: int64 */
+            version: number;
+        };
+        /** @description 编辑时提交完整指令、类型、时区及对应的单次时刻或五段 cron。 */
+        AgentScheduleChange: {
+            /** @enum {string} */
+            action: "edit" | "pause" | "resume" | "cancel";
+            /** Format: int64 */
+            expectedVersion: number;
+            instruction?: string;
+            /** @enum {string} */
+            type?: "once" | "cron";
+            /** Format: date-time */
+            runAt?: string | null;
+            cron?: string | null;
+            timeZone?: string;
+        };
+        AgentScheduleResponse: {
+            /** @constant */
+            code: "success";
+            /** @constant */
+            desc: "成功";
+            data: components["schemas"]["AgentSchedule"];
+        };
+        AgentScheduleListResponse: {
+            /** @constant */
+            code: "success";
+            /** @constant */
+            desc: "成功";
+            data: components["schemas"]["AgentSchedule"][];
+        };
         /** @description 会话元数据与具体事项入口；会话本身不具有任务完成状态。 */
         AgentConversation: {
             id: string;
@@ -4701,6 +4785,8 @@ export interface components {
             available: boolean;
         };
         AgentExecutionInputs: {
+            /** @description 发起本次请求时的 IANA 设备时区，用于解释自然语言日期。 */
+            timeZone?: string;
             inputAssetIds?: string[];
         };
         AgentSandboxCapabilities: {
@@ -5159,14 +5245,14 @@ export interface components {
             schemaVersion: 2;
             eventId: string;
             conversationId: string;
-            /** @description 关联任务标识；独立会话消息事件（如状态查询答复或澄清）为空 */
+            /** @description 关联任务标识；独立会话消息和计划变更事件允许为空 */
             taskId?: string | null;
             /** Format: int64 */
             sequence: number;
             /** Format: date-time */
             occurredAt: string;
             /** @enum {string} */
-            kind: "message" | "delivery" | "task" | "message_delta" | "message_closed" | "result" | "error" | "activity" | "approval" | "thinking_delta" | "sandbox_state" | "workspace_checkpointed" | "workspace_output" | "sandbox_command";
+            kind: "message" | "delivery" | "task" | "message_delta" | "message_closed" | "schedule_changed" | "result" | "error" | "activity" | "approval" | "thinking_delta" | "sandbox_state" | "workspace_checkpointed" | "workspace_output" | "sandbox_command";
             payload: components["schemas"]["AgentEventPayload"];
         };
         AgentCreateConversation: {
@@ -10974,6 +11060,59 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AgentConversationResponse"];
+                };
+            };
+            default: components["responses"]["Failure"];
+        };
+    };
+    listAgentSchedules: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 列出本人会话的定时任务及下次触发时间 */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentScheduleListResponse"];
+                };
+            };
+            default: components["responses"]["Failure"];
+        };
+    };
+    changeAgentSchedule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                scheduleId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgentScheduleChange"];
+            };
+        };
+        responses: {
+            /** @description 修改本人会话中的定时任务 */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentScheduleResponse"];
                 };
             };
             default: components["responses"]["Failure"];

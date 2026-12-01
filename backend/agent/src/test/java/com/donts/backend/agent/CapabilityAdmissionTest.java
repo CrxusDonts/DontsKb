@@ -38,7 +38,8 @@ class CapabilityAdmissionTest {
         null,
         List.of(),
         List.of(),
-        null);
+        null,
+        false);
     verify(connections)
         .freeze(
             "owner",
@@ -78,7 +79,8 @@ class CapabilityAdmissionTest {
         "template",
         List.of(),
         List.of(),
-        null);
+        null,
+        false);
     ArgumentCaptor<CapabilitySnapshot> captured = ArgumentCaptor.forClass(CapabilitySnapshot.class);
     verify(store).insert(eq("owner"), captured.capture());
     assertThat(captured.getValue().toolNames())

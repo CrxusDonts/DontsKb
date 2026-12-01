@@ -26,6 +26,7 @@ dependencies:
   shadcn_ui: ^0.61.2
   shared_preferences: ^2.5.0
   skeletonizer: ^3.0.0
+  timezone: ^0.11.2
   unorm_dart: 0.3.3
   url_launcher: ^6.3.0
   uuid: ^4.5.0

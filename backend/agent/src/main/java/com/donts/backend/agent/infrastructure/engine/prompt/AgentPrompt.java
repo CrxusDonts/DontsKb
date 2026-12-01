@@ -23,6 +23,8 @@ public enum AgentPrompt {
   DOCUMENT_ARTIFACT_VISUAL("capabilities/document-artifact-visual.md", "graphic_kinds"),
   /** capabilities/capture.md。 */
   CAPTURE_CAPABILITY("capabilities/capture.md"),
+  /** 会话定时任务与日期解释。 */
+  SCHEDULE("capabilities/schedule.md", "device_zone"),
   /** capabilities/delegation.md。 */
   DELEGATION("capabilities/delegation.md"),
   /** capabilities/delegated-task.md。 */

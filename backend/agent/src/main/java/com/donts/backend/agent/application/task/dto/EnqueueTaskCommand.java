@@ -30,6 +30,7 @@ import lombok.Builder;
  * @param parentTaskId 续改已有任务时的父任务标识，可为空
  * @param sourceRef 续改已完成产物或文档时的来源引用摘要，可为空
  * @param reworkOfTaskId 用户明确要求质量返工时的原任务标识，可为空
+ * @param scheduled 由服务端已授权计划触发；冻结独立的权限快照
  * @param initialDeliveries 准入时确定的初始逐项交付要求，为空时自动生成默认答复交付要求
  */
 @Builder(toBuilder = true)
@@ -50,7 +51,8 @@ public record EnqueueTaskCommand(
     String parentTaskId,
     WorkRefSummary sourceRef,
     String reworkOfTaskId,
-    List<DeliveryRequirement> initialDeliveries) {
+    List<DeliveryRequirement> initialDeliveries,
+    boolean scheduled) {
   public EnqueueTaskCommand {
     requestedOutputs = requestedOutputs == null ? List.of() : List.copyOf(requestedOutputs);
     contextMaterials = contextMaterials == null ? List.of() : List.copyOf(contextMaterials);

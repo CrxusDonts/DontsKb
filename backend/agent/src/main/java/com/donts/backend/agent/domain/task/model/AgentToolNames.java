@@ -88,6 +88,9 @@ public final class AgentToolNames {
   /** 一层并行子任务工具。 */
   public static final String DELEGATE_TASKS = "delegate_tasks";
 
+  /** 创建或管理原会话的定时任务。 */
+  public static final String MANAGE_SCHEDULE = "manage_schedule";
+
   /** 查询文章原生能力工具。 */
   public static final String GET_DOCUMENT_CAPABILITIES = "get_document_capabilities";
 
@@ -209,7 +212,12 @@ public final class AgentToolNames {
           union(CORE_NAMES, REFINEMENT_NAMES),
           union(
               MEMORY_NAMES,
-              Set.of(ASK_USER, REQUEST_MCP_ACCESS, DELEGATE_TASKS, SEARCH_REFERENCES)));
+              Set.of(
+                  ASK_USER,
+                  REQUEST_MCP_ACCESS,
+                  DELEGATE_TASKS,
+                  SEARCH_REFERENCES,
+                  MANAGE_SCHEDULE)));
 
   private AgentToolNames() {}
 

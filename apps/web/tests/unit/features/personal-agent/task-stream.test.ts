@@ -624,3 +624,17 @@ it('retains the current delegated tasks across partial events and replaces them 
   });
   expect(revised.tasks[0]?.delegatedTasks).toBeUndefined();
 });
+
+it('advances the conversation sequence for a schedule change without creating a task or message', async () => {
+  const notice = { ...event, taskId: null, kind: 'schedule_changed', payload: {} };
+  const received = [];
+  for await (const item of parseTaskEvents(
+    frames('event: schedule_changed\ndata: ' + JSON.stringify(notice) + '\n\n'),
+    'c',
+  )) {
+    received.push(item);
+  }
+  expect(received).toEqual([notice]);
+  const updated = applyTaskEvent(snapshot, received[0]!);
+  expect(updated).toEqual({ ...snapshot, sequence: 3, conversation: { ...snapshot.conversation, sequence: 3 } });
+});

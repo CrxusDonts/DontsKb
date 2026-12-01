@@ -207,6 +207,7 @@
                 <include>**/AgentAsyncNativeModelAcceptanceIT.java</include>
                 <include>**/AgentExecutionResultsAcceptanceIT.java</include>
                 <include>**/AgentQueueSignalIT.java</include>
+                <include>**/AgentScheduleAcceptanceIT.java</include>
                 <include>**/AgentMcpAcceptanceIT.java</include>
                 <include>**/AgentMcpBusinessAccessAcceptanceIT.java</include>
                 <include>**/AgentExternalActionAcceptanceIT.java</include>

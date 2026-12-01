@@ -97,8 +97,9 @@ public interface TaskMapper {
       """)
   void cancelRunningDelegations(String owner, String task);
 
-  @Select("SELECT count(*) FROM agent_tasks WHERE conversation_id=#{conversation}")
-  int taskCount(String conversation);
+  @Select(
+      "SELECT count(*) FROM agent_tasks WHERE owner_id=#{ownerId} AND conversation_id=#{conversation}")
+  int taskCount(String ownerId, String conversation);
 
   @Select(TASK_SELECT + "WHERE t.id=#{id} AND t.owner_id=#{owner}")
   TaskRow task(String owner, String id);

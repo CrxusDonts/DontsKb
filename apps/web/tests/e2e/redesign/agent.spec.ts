@@ -66,6 +66,7 @@ test.beforeEach(async ({ page, baseURL }) => {
     if (path === '/api/v1/captures') return json({ items: [], nextCursor: null });
     if (path === '/api/v1/captures/tags') return json({ items: [] });
     if (path === '/api/v1/captures/stats') return json({ total: 0, pinned: 0, archived: 0, trashed: 0 });
+    if (/\/conversations\/[^/]+\/schedules$/.test(path)) return json([]);
     if (path === '/api/v1/agent/memory-settings') return json({ enabled: false, revision: 1 });
     if (
       path === '/api/v1/agent/memories' ||
@@ -2569,4 +2570,338 @@ test('GitHub repository access and the subsequent issue approval appear in the s
   expect(decisions).toEqual(['grant']);
   await action.getByRole('button', { name: '确认执行' }).click();
   await expect.poll(() => decisions).toEqual(['grant', 'write']);
+});
+
+test('conversation schedule receipts follow the creating task and support versioned changes', async ({ page }) => {
+  const { task, conversations } = await fixture(page);
+  const path = `**/api/v1/agent/conversations/${firstId}/schedules`;
+  let schedule: BackendComponents['schemas']['AgentSchedule'] = {
+    id: 'weekly',
+    createdByTaskId: 'task-' + firstId,
+    instruction: '仓库版本周报',
+    type: 'cron',
+    cron: '0 18 * * 5',
+    runAt: null,
+    timeZone: 'Asia/Shanghai',
+    nextRunAt: '2026-12-04T10:00:00Z',
+    status: 'active',
+    version: 1,
+  };
+  const changes: unknown[] = [];
+  await page.route(`**/api/v1/agent/conversations/${firstId}/snapshot`, route =>
+    route.fulfill({
+      json: {
+        code: 'success',
+        desc: '',
+        data: {
+          sequence: 0,
+          messages: [],
+          references: [],
+          conversation: conversations[0],
+          tasks: [
+            {
+              ...task(firstId),
+              goal: '每周五下午六点整理这个仓库本周的版本更新，发在这里。',
+              answer: '我会在这条对话里发周报，汇总新版本、主要改动和发布链接。',
+            },
+            { ...task(firstId), id: 'other', goal: '另一条独立消息' },
+          ],
+        },
+      },
+    }),
+  );
+  await page.route(path, route => route.fulfill({ json: { code: 'success', desc: '', data: [schedule] } }));
+  await page.route(path + '/weekly/changes', route => {
+    const input = route.request().postDataJSON();
+    expect(route.request().method()).toBe('POST');
+    expect(input.expectedVersion).toBe(schedule.version);
+    changes.push(input);
+    schedule = {
+      ...schedule,
+      ...(input.action === 'edit'
+        ? {
+            instruction: input.instruction,
+            type: input.type,
+            runAt: input.runAt,
+            cron: input.cron,
+            timeZone: input.timeZone,
+          }
+        : { status: input.action === 'pause' ? 'paused' : input.action === 'resume' ? 'active' : 'cancelled' }),
+      version: schedule.version + 1,
+    };
+    return route.fulfill({ json: { code: 'success', desc: '', data: schedule } });
+  });
+  await agentPage(page);
+  const receipt = page
+    .getByRole('article', { name: '任务：每周五下午六点整理这个仓库本周的版本更新，发在这里。' })
+    .getByRole('region', { name: '定时任务' });
+  await expect(receipt).toContainText('仓库版本周报');
+  await expect(receipt).toContainText('每周五 18:00');
+  await expect(receipt).toContainText('上海时间');
+  await expect(receipt).toContainText('下次执行');
+  if (process.env.SCHEDULE_WEB_SCREENSHOT && test.info().project.name === 'chromium') {
+    await page
+      .getByRole('article', { name: '任务：每周五下午六点整理这个仓库本周的版本更新，发在这里。' })
+      .screenshot({ path: process.env.SCHEDULE_WEB_SCREENSHOT });
+  }
+  await page.setViewportSize({ width: 375, height: 812 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await expect(
+    page.getByRole('article', { name: '任务：另一条独立消息' }).getByRole('region', { name: '定时任务' }),
+  ).toHaveCount(0);
+  const edit = receipt.getByRole('button', { name: '编辑' });
+  const dialog = page.getByRole('dialog', { name: '编辑定时任务' });
+  await edit.click();
+  await dialog.getByLabel('任务指令').fill('新版周报');
+  await dialog.getByLabel('Cron 表达式').fill('30 19 * * 5');
+  await dialog.getByRole('button', { name: '保存', exact: true }).click();
+  await expect(receipt).toContainText('新版周报');
+  await expect(receipt).toContainText('每周五 19:30');
+  await edit.click();
+  await dialog.getByLabel('执行方式').selectOption('once');
+  await dialog.getByLabel('执行时间').fill('2099-12-05T09:30');
+  await dialog.getByLabel('时区').fill('Asia/Tokyo');
+  await dialog.getByRole('button', { name: '保存', exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  expect(changes.at(-1)).toEqual({
+    action: 'edit',
+    expectedVersion: 2,
+    type: 'once',
+    timeZone: 'Asia/Tokyo',
+    runAt: '2099-12-05T00:30:00.000Z',
+    cron: null,
+    instruction: '新版周报',
+  });
+  await edit.click();
+  await dialog.getByRole('button', { name: '暂停计划' }).click();
+  await expect(receipt).toContainText('已暂停');
+  await edit.click();
+  await dialog.getByRole('button', { name: '恢复计划' }).click();
+  await expect(receipt).toContainText('已安排');
+  await edit.click();
+  await dialog.getByRole('button', { name: '取消计划', exact: true }).click();
+  await dialog.getByRole('button', { name: '确认取消计划' }).click();
+  await expect(receipt).toContainText('已取消');
+  await expect(edit).toHaveCount(0);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.getByRole('navigation', { name: 'Agent 会话' }).getByRole('button', { name: '05-02 最近对话' }).click();
+  await expect(page.getByRole('heading', { name: '05-02 最近对话' })).toBeVisible();
+  await expect(page.getByRole('region', { name: '定时任务' })).toHaveCount(0);
+});
+
+test('conversation schedule reloads a conflicting edit before another save', async ({ page }) => {
+  await fixture(page);
+  const path = `**/api/v1/agent/conversations/${firstId}/schedules`;
+  const schedule = {
+    id: 'weekly',
+    createdByTaskId: 'task-' + firstId,
+    instruction: '旧指令',
+    type: 'cron',
+    cron: '0 10 * * *',
+    runAt: null,
+    timeZone: 'UTC',
+    status: 'active',
+    nextRunAt: '2099-12-04T10:00:00Z',
+    version: 1,
+  };
+  let attempts = 0;
+  await page.route(path, route => route.fulfill({ json: { code: 'success', desc: '', data: [schedule] } }));
+  await page.route(path + '/weekly/changes', route => {
+    const input = route.request().postDataJSON();
+    expect(input.expectedVersion).toBe(schedule.version);
+    attempts++;
+    if (attempts === 1) {
+      schedule.instruction = '另一个设备已修改';
+      schedule.version++;
+      return route.fulfill({ status: 409, json: { code: 'conflict', desc: '计划已更新。', data: null } });
+    }
+    schedule.instruction = input.instruction;
+    schedule.version++;
+    return route.fulfill({ json: { code: 'success', desc: '', data: schedule } });
+  });
+  await agentPage(page);
+  const receipt = page.getByRole('region', { name: '定时任务' });
+  await receipt.getByRole('button', { name: '编辑' }).click();
+  const dialog = page.getByRole('dialog', { name: '编辑定时任务' });
+  await dialog.getByLabel('任务指令').fill('草稿指令');
+  await dialog.getByRole('button', { name: '保存', exact: true }).click();
+  await expect(dialog.getByLabel('任务指令')).toHaveValue('草稿指令');
+  await expect(dialog.getByRole('button', { name: '保存', exact: true })).toBeDisabled();
+  await dialog.getByRole('button', { name: '载入最新版本' }).click();
+  await expect(dialog.getByLabel('任务指令')).toHaveValue('另一个设备已修改');
+  await dialog.getByLabel('任务指令').fill('确认后的指令');
+  await dialog.getByRole('button', { name: '保存', exact: true }).click();
+  await expect(receipt).toContainText('确认后的指令');
+  expect(attempts).toBe(2);
+});
+
+test('conversation schedule changes arrive from the tool and another device while an edit is open', async ({
+  page,
+}) => {
+  await fixture(page, true);
+  const path = `**/api/v1/agent/conversations/${firstId}`;
+  const schedule = {
+    id: 'created',
+    createdByTaskId: 'task-' + firstId,
+    instruction: '跟进测试版本',
+    type: 'cron',
+    cron: '0 8 * * *',
+    runAt: null,
+    timeZone: 'Asia/Shanghai',
+    status: 'active',
+    nextRunAt: '2099-12-04T00:00:00Z',
+    version: 1,
+  };
+  let created = false;
+  let initialRead!: () => void;
+  let toolFinished!: () => void;
+  let otherDeviceSaved!: () => void;
+  const firstRead = new Promise<void>(resolve => {
+    initialRead = resolve;
+  });
+  const firstChange = new Promise<void>(resolve => {
+    toolFinished = resolve;
+  });
+  const secondChange = new Promise<void>(resolve => {
+    otherDeviceSaved = resolve;
+  });
+  await page.route(path + '/schedules', async route => {
+    await route.fulfill({ json: { code: 'success', desc: '', data: created ? [schedule] : [] } });
+    initialRead();
+  });
+  await page.route(path + '/events*', async route => {
+    const cursor = Number(new URL(route.request().url()).searchParams.get('after'));
+    if (cursor >= 2) return route.fulfill({ contentType: 'text/event-stream', body: ': heartbeat\n\n' });
+    await (cursor === 0 ? firstChange : secondChange);
+    const event = {
+      schemaVersion: 2,
+      conversationId: firstId,
+      eventId: 'schedule-' + cursor,
+      taskId: null,
+      sequence: cursor + 1,
+      occurredAt: new Date().toISOString(),
+      kind: 'schedule_changed',
+      payload: {},
+    };
+    return route.fulfill({
+      contentType: 'text/event-stream',
+      body: 'event: schedule_changed\ndata: ' + JSON.stringify(event) + '\n\n',
+    });
+  });
+  await agentPage(page);
+  await firstRead;
+  const receipt = page.getByRole('region', { name: '定时任务' });
+  await expect(receipt).toHaveCount(0);
+  created = true;
+  toolFinished();
+  await expect(receipt).toContainText('跟进测试版本');
+  await receipt.getByRole('button', { name: '编辑' }).click();
+  const dialog = page.getByRole('dialog', { name: '编辑定时任务' });
+  await dialog.getByLabel('任务指令').fill('尚未保存的内容');
+  schedule.instruction = '另一台设备已编辑';
+  schedule.version++;
+  otherDeviceSaved();
+  await expect(dialog.getByRole('button', { name: '载入最新版本' })).toBeVisible();
+  await expect(dialog.getByLabel('任务指令')).toHaveValue('尚未保存的内容');
+  await expect(dialog.getByRole('button', { name: '保存', exact: true })).toBeDisabled();
+  await dialog.getByRole('button', { name: '载入最新版本' }).click();
+  await expect(dialog.getByLabel('任务指令')).toHaveValue('另一台设备已编辑');
+});
+
+test('conversation schedule preserves a reopened draft when a previous save returns late', async ({ page }) => {
+  await fixture(page);
+  const path = `**/api/v1/agent/conversations/${firstId}/schedules`;
+  const schedule = {
+    id: 'weekly',
+    createdByTaskId: 'task-' + firstId,
+    instruction: '旧指令',
+    type: 'cron',
+    cron: '0 10 * * *',
+    runAt: null,
+    timeZone: 'UTC',
+    status: 'active',
+    nextRunAt: '2099-12-04T10:00:00Z',
+    version: 1,
+  };
+  let release!: () => void;
+  const ready = new Promise<void>(resolve => {
+    release = resolve;
+  });
+  await page.route(path, route => route.fulfill({ json: { code: 'success', desc: '', data: [schedule] } }));
+  await page.route(path + '/weekly/changes', async route => {
+    const input = route.request().postDataJSON();
+    await ready;
+    schedule.instruction = input.instruction;
+    schedule.version++;
+    return route.fulfill({ json: { code: 'success', desc: '', data: schedule } });
+  });
+  await agentPage(page);
+  const receipt = page.getByRole('region', { name: '定时任务' });
+  const edit = receipt.getByRole('button', { name: '编辑' });
+  const dialog = page.getByRole('dialog', { name: '编辑定时任务' });
+  await edit.click();
+  await dialog.getByLabel('任务指令').fill('第一次保存');
+  await dialog.getByRole('button', { name: '保存', exact: true }).click();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await edit.click();
+  await dialog.getByLabel('任务指令').fill('重新打开后输入的草稿');
+  release();
+  await expect(dialog.getByRole('button', { name: '载入最新版本' })).toBeVisible();
+  await expect(dialog.getByLabel('任务指令')).toHaveValue('重新打开后输入的草稿');
+  await expect(dialog.getByRole('button', { name: '保存', exact: true })).toBeDisabled();
+  await page.keyboard.press('Escape');
+  await expect(receipt).toContainText('第一次保存');
+});
+
+test('conversation schedule explains a system pause and offers recovery for the correct reason', async ({ page }) => {
+  await fixture(page);
+  const path = `**/api/v1/agent/conversations/${firstId}/schedules`;
+  const base = {
+    createdByTaskId: 'task-' + firstId,
+    type: 'cron',
+    cron: '0 10 * * *',
+    runAt: null,
+    timeZone: 'UTC',
+    status: 'paused',
+    nextRunAt: null,
+    version: 2,
+  };
+  await page.route(path, route =>
+    route.fulfill({
+      json: {
+        code: 'success',
+        desc: '',
+        data: [
+          { ...base, id: 'full', instruction: '会话周报', pauseReason: 'conversation_full' },
+          { ...base, id: 'expired', instruction: '阅读摘要', pauseReason: 'session_expired' },
+          {
+            ...base,
+            id: 'fired',
+            instruction: '检查发布记录',
+            type: 'once',
+            cron: null,
+            status: 'completed',
+            runAt: '2026-12-04T10:00:00Z',
+          },
+        ],
+      },
+    }),
+  );
+  await agentPage(page);
+  const receipts = page.getByRole('region', { name: '定时任务' });
+  const full = receipts.filter({ hasText: '会话周报' });
+  const expired = receipts.filter({ hasText: '阅读摘要' });
+  const fired = receipts.filter({ hasText: '检查发布记录' });
+  await expect(fired).toContainText('已触发');
+  await expect(fired.getByRole('button', { name: '编辑' })).toHaveCount(0);
+  await expect(full).toContainText('会话已满');
+  await expect(expired).toContainText('登录已失效');
+  const dialog = page.getByRole('dialog', { name: '编辑定时任务' });
+  await full.getByRole('button', { name: '编辑' }).click();
+  await expect(dialog.getByRole('button', { name: '恢复计划' })).toHaveCount(0);
+  await expect(dialog.getByRole('button', { name: '取消计划' })).toBeEnabled();
+  await page.keyboard.press('Escape');
+  await expired.getByRole('button', { name: '编辑' }).click();
+  await expect(dialog.getByRole('button', { name: '恢复计划' })).toBeEnabled();
 });

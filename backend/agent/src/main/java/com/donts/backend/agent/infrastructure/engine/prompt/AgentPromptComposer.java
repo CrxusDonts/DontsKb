@@ -57,6 +57,10 @@ public final class AgentPromptComposer {
     if (names.contains(AgentTool.MEMORY_SAVE.getCode())) {
       sections.add(AgentPrompt.LAYERED_MEMORY.text());
     }
+    if (names.contains(AgentTool.MANAGE_SCHEDULE.getCode())) {
+      String zone = snapshot.executionInputs().timeZone();
+      sections.add(AgentPrompt.SCHEDULE.render(Map.of("device_zone", zone == null ? "未知" : zone)));
+    }
     if (names.contains(AgentTool.DELEGATE_TASKS.getCode())) {
       sections.add(AgentPrompt.DELEGATION.text());
     }

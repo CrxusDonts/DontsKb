@@ -331,7 +331,7 @@ public class ConversationMessageService {
           frozen.source(),
           null,
           List.of(),
-          ExecutionInputs.empty(),
+          req.executionInputs(),
           List.of());
     }
     List<WorkRefSummary> toIndex = new ArrayList<>();
@@ -373,7 +373,8 @@ public class ConversationMessageService {
               .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND))
               .assetId());
     }
-    ExecutionInputs executionInputs = new ExecutionInputs(List.copyOf(inputAssetIds));
+    ExecutionInputs executionInputs =
+        new ExecutionInputs(List.copyOf(inputAssetIds), req.executionInputs().timeZone());
     sandboxes.validate(ownerId, executionInputs);
     if (freezeSources.size() > MAX_FROZEN_MATERIALS) {
       throw new BusinessException(ErrorCode.INVALID_INPUT);

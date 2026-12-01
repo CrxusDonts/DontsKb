@@ -957,7 +957,14 @@ it.each(['occupied draft', 'changed message', 'failed write'] as const)(
       expect(readAgentDraft(sourceScope).text).toBe('创建期间输入的后续草稿');
       if (condition === 'occupied draft') {
         expect(readAgentDraft(targetScope).text).toBe('已有目标草稿');
-        expect(send).toHaveBeenCalledWith(expect.any(String), '原始消息', undefined, id);
+        expect(send).toHaveBeenCalledWith(
+          expect.any(String),
+          '原始消息',
+          expect.objectContaining({
+            executionInputs: { timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone },
+          }),
+          id,
+        );
         expect(readPendingMessages(sourceScope)).toEqual([]);
       } else {
         expect(send).not.toHaveBeenCalled();
@@ -1147,4 +1154,44 @@ it('binds a launching task withdrawal to its queued revision and stops only the 
   fireEvent.click(screen.getByRole('button', { name: '停止' }));
   expect(cancel.mock.calls).toEqual([[launch.id]]);
   expect(taskQueueAction).toHaveBeenCalledTimes(3);
+});
+
+it('freezes the device time zone with the original pending submission across retries', async () => {
+  const resolved = Intl.DateTimeFormat().resolvedOptions();
+  const zone = vi
+    .spyOn(Intl.DateTimeFormat.prototype, 'resolvedOptions')
+    .mockReturnValue({ ...resolved, timeZone: 'Asia/Shanghai' });
+  try {
+    const send = vi.fn().mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+    const agent = {
+      owner: 'owner',
+      origin: 'http://localhost:5174',
+      conversationId: 'chat',
+      snapshot: { tasks: [] },
+      catalog: {
+        data: {
+          revision: 1,
+          defaultSource: 'personal',
+          defaultProfileId: 'm',
+          items: [{ id: 'm', name: '默认模型', enabled: true, archived: false }],
+        },
+      },
+      conversationModel: { data: null },
+      send,
+      busy: false,
+    };
+    render(<AgentConversation agent={agent as unknown as ReturnType<typeof usePersonalAgent>} />);
+    fireEvent.change(screen.getByRole('textbox', { name: '给 Agent 发送消息' }), {
+      target: { value: '明天早上提醒我' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: '发送' }));
+    await screen.findByRole('button', { name: '核实并重试' });
+    zone.mockReturnValue({ ...resolved, timeZone: 'America/New_York' });
+    fireEvent.click(screen.getByRole('button', { name: '核实并重试' }));
+    await waitFor(() => expect(send).toHaveBeenCalledTimes(2));
+    expect(send.mock.calls[0]?.[2]).toMatchObject({ executionInputs: { timeZone: 'Asia/Shanghai' } });
+    expect(send.mock.calls[1]).toEqual(send.mock.calls[0]);
+  } finally {
+    zone.mockRestore();
+  }
 });

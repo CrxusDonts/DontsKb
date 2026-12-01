@@ -10,6 +10,8 @@ import type { PersonalAgentApi } from '../personal-agent-api';
 import { ProposalViewer } from '../proposals/proposal-controller';
 import type { ActionOutcome } from '../runtime/operation-outcome';
 import type { PersonalTask, WorkRef } from '../runtime/task-stream';
+import { ScheduleReceipt } from '../schedules/schedule-receipt';
+import type { Schedule, ScheduleChange } from '../schedules/use-conversation-schedules';
 import { DelegatedTaskList } from './delegated-task-list';
 import { MaterialViewer } from './material-viewer';
 import { TaskMessage } from './task-message';
@@ -29,6 +31,8 @@ const NOOP = () => {};
 
 export const TaskRow = memo(function TaskRow({
   task,
+  schedules,
+  changeSchedule,
   busy,
   cancel,
   action,
@@ -53,6 +57,8 @@ export const TaskRow = memo(function TaskRow({
   isLatest = false,
 }: {
   task: PersonalTask;
+  schedules?: Schedule[] | undefined;
+  changeSchedule?: ((id: string, body: ScheduleChange) => Promise<void>) | undefined;
   onOpenWorkspaceOutput?: ((taskId: string, outputId: string) => void) | undefined;
   onOpenWorkspaceFiles?: ((taskId: string) => void) | undefined;
   onOpenWorkspaceFile?: ((taskId: string, filePath: string) => void) | undefined;
@@ -262,6 +268,8 @@ export const TaskRow = memo(function TaskRow({
         }
         executionActions={executionActions}
       />
+      {changeSchedule &&
+        schedules?.map(schedule => <ScheduleReceipt key={schedule.id} schedule={schedule} change={changeSchedule} />)}
       <DelegatedTaskList tasks={task.delegatedTasks} />
       {task.proposals?.map(item => (
         <ProposalViewer

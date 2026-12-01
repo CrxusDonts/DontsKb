@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 
+import '../../platform/device_time.dart';
 import 'agent_controller.dart';
 import 'agent_conversation_draft.dart';
 import 'agent_excerpt.dart';
@@ -167,6 +168,8 @@ class AgentComposerSubmission extends ChangeNotifier {
         return;
       }
 
+      final timeZone = await readDeviceTimeZone();
+      if (!_isCurrent(originalConversation, owner)) return;
       final model = creating ? initialModelSelection?.call() : null;
       if (creating && initialModelSelection != null && model == null) return;
 
@@ -209,6 +212,7 @@ class AgentComposerSubmission extends ChangeNotifier {
         captureIds: sent.captures.keys.toList(),
         skillIds: sent.skills.keys.toList(),
         inputAssetIds: assetIds,
+        timeZone: timeZone,
         onQueued: (operation) {
           if (!_isCurrent(originalConversation, owner)) return;
           queued = true;

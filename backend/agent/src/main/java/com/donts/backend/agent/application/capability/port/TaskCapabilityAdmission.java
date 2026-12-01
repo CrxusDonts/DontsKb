@@ -18,7 +18,7 @@ public interface TaskCapabilityAdmission {
    */
   default void freeze(
       SessionReference session, String taskId, ExecutionInputs inputs, String template) {
-    freeze(session, taskId, inputs, template, List.of(), List.of(), null);
+    freeze(session, taskId, inputs, template, List.of(), List.of(), null, false);
   }
 
   /**
@@ -31,6 +31,7 @@ public interface TaskCapabilityAdmission {
    * @param requestedSkillIds 用户显式置顶的技能标识列表
    * @param inputOutputs 用户选中的精确产物版本
    * @param documentDraft 用户明确指定的文章草稿交付
+   * @param scheduled 是否由定时计划触发
    */
   void freeze(
       SessionReference session,
@@ -39,7 +40,8 @@ public interface TaskCapabilityAdmission {
       String template,
       List<String> requestedSkillIds,
       List<OutputRef> inputOutputs,
-      DocumentDraftRequest documentDraft);
+      DocumentDraftRequest documentDraft,
+      boolean scheduled);
 
   /**
    * 返回任务准入时显式指定的技能标识（按字典序排序），用于幂等操作核对。

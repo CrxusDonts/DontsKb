@@ -79,6 +79,8 @@ python3 scripts/test_java_workspace.py \
 
 可加 `--agent-first-send` 单独延迟首次发送的创建、快照和消息请求，核对输入框位置、焦点和下一条草稿。在本目录运行 `flutter test -d macos integration_test/agent_progress_test.dart`，可从原生 Agent 入口验证合成的 27 步任务，包括过程摘要、早期记录分页及重试、翻页时保持阅读位置、窄窗口下查看命令详情，以及待确认和失败后的继续操作。
 
+macOS 和 Android 可在 Agent 对话中用自然语言安排单次或重复任务。创建任务的消息下会显示执行周期、时区和下次执行时间。回执的「编辑」可以改指令、日期或周期，「更多操作」可以暂停、恢复或取消。新发送的任务会携带设备时区，重试发件箱中的待发送消息会沿用原时区。用 `flutter test -d macos integration_test/agent_schedule_native_test.dart` 可在原生客户端验证设备时区和回执编辑。将设备参数改为 Android 模拟器 ID 即可运行相同用例。
+
 可加 `--agent-rename` 验收 Web 和 macOS 先后为同一个隔离会话改名。macOS 从对话标题旁打开重命名，检查取消、空白和长度限制、保存失败重试、列表搜索同步、离开后重新打开，以及首次发送后为新对话改名。
 
 可加 `--cross-client` 启动 Web 和 macOS，由两个客户端先后编辑同一篇文章。安装仓库依赖和 Chromium 后，从本目录执行下列命令。

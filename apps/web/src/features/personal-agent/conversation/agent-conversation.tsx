@@ -684,6 +684,14 @@ function AgentConversationContent({
           </Button>
         </div>
       )}
+      {agent.scheduleQuery?.isError && (
+        <div role="status" className="mx-3 mt-2 flex items-center gap-2 px-3 py-1 text-xs text-kb-fg-muted">
+          未能读取本对话的定时任务。
+          <Button size="sm" variant="ghost" onClick={() => void agent.scheduleQuery.refetch()}>
+            重试
+          </Button>
+        </div>
+      )}
       {activeWithdrawal && activeWithdrawal.status !== 'pending' && (
         <div
           role="status"
@@ -806,7 +814,9 @@ function AgentConversationContent({
                   />
                 ) : (
                   <TaskRow
-                    key={entry.task.id}
+                    key={JSON.stringify([composerScope, entry.task.id])}
+                    schedules={agent.schedulesByTask?.get(entry.task.id)}
+                    changeSchedule={agent.changeSchedule}
                     task={entry.task}
                     onOpenWorkspaceOutput={onOpenWorkspaceOutput ? handleOpenWorkspaceOutput : undefined}
                     onOpenWorkspaceFiles={onOpenWorkspaceFiles ? handleOpenWorkspaceFiles : undefined}

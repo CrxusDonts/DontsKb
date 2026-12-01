@@ -56,6 +56,12 @@ McpGateway保留原公开签名，目录和部署契约由CatalogProbes处理，
 
 `kind_resolved` 已退役；当前事件只接受正式消息 ID 与 sequence 协议。
 
+## 原会话定时执行
+
+主 Agent 使用 `manage_schedule` 创建、列出和变更计划。每项计划保存原会话、创建任务、执行指令、IANA 时区、单次时刻或五段 cron。用户请求中的设备时区随提交冻结，指定时区优先。客户端在原会话读取 `GET /api/v1/agent/conversations/{id}/schedules`，通过 `POST /api/v1/agent/conversations/{id}/schedules/{scheduleId}/changes` 携带读取到的版本提交变更。服务端同事务追加 `schedule_changed` 会话事件，在线客户端收到后重新读取计划。
+
+开启 Agent worker 的服务实例通过 PostgreSQL 锁领取到期计划，在同一事务内写入触发消息、普通任务、唯一发生记录和计划的下一状态。某期投递成功后，即使实例重启也只形成一项任务。计划与创建时的设备登录绑定，显式恢复时绑定到当前有效登录。到期任务按当时的消息队列、模型、预算及审批规则执行，临时收集授权与 MCP 快照不会从创建任务带入，自动任务也不能再创建计划。具体停机补投、暂停和会话容量行为见[用户运行说明](../../docs/agent-runtime.md#会话定时任务)。
+
 ## 派生子 Agent
 
 主任务通过 `delegate_tasks` 传入有序的 `assignments`，每项包含 `goal` 和可选的 `context`。AgentScope 2.0.5 的 `SubAgentTool` 通过 `SubAgentProvider` 为每项分工创建独立的 `ReActAgent` 和内存状态。父 Agent 等待这一批结果，按输入顺序收到每项的目标、状态与摘要，再决定如何完成原任务。兄弟任务互不共享消息历史，每个子 Agent 最多迭代五轮，最长运行 90 秒，父任务先到期或停止时一并中止。

@@ -7,6 +7,7 @@ import 'package:uuid/uuid.dart';
 
 import '../../data/api_client.dart';
 import 'agent_goal_operation.dart';
+import 'agent_conversation_schedules.dart';
 import 'agent_feedback.dart';
 import 'agent_task_requests.dart';
 import 'agent_message_projection.dart';
@@ -97,6 +98,7 @@ class AgentController extends ChangeNotifier {
   List<Map<String, dynamic>> conversations = [];
   AgentSnapshot? snapshot;
   int executionHistoryVersion = 0;
+  AgentConversationSchedules? schedules;
   final feedback = AgentFeedback();
   late final taskRequests = AgentTaskRequests(
     api: api,
@@ -424,6 +426,8 @@ class AgentController extends ChangeNotifier {
     _generation++;
     _observation?.cancel();
     snapshot = null;
+    schedules?.close();
+    schedules = null;
     _selectedGoalScope = null;
     recoveringSubmissions = false;
     _modelSelection.resetConversation();
@@ -444,6 +448,17 @@ class AgentController extends ChangeNotifier {
       }
       _selectedGoalScope = goalScope;
       snapshot = fresh;
+      if (hasCurrentConversation) {
+        final scope = _conversationScope(conversationId);
+        schedules = AgentConversationSchedules(
+          api: api,
+          conversationId: conversationId,
+          feedback: feedback,
+          isCurrent: () => scope.isCurrent() && hasCurrentConversation,
+          onChanged: _notify,
+        );
+        unawaited(schedules!.reload());
+      }
       recoveringSubmissions = submissionStore != null;
       _notify();
       await _restoreSubmissions(conversationId, generation);
@@ -578,7 +593,10 @@ class AgentController extends ChangeNotifier {
         !_disposed &&
         generation == _generation &&
         _goalScope(conversationId) == scope;
+    var reconnecting = false;
     while (current()) {
+      if (reconnecting) unawaited(schedules?.reload());
+      reconnecting = true;
       final token = CancelToken();
       _observation = token;
       try {
@@ -592,7 +610,12 @@ class AgentController extends ChangeNotifier {
           conversationId,
         ).timeout(const Duration(seconds: 30))) {
           if (!current()) return;
-          snapshot = snapshot!.apply(event);
+          final previous = snapshot!;
+          snapshot = previous.apply(event);
+          if (snapshot != previous &&
+              AgentConversationSchedules.shouldReload(event)) {
+            unawaited(schedules?.reload());
+          }
           _confirmObservedSubmission();
           if ([
             'task',
@@ -650,6 +673,7 @@ class AgentController extends ChangeNotifier {
     bool rework = false,
     List<String> skillIds = const [],
     List<String> inputAssetIds = const [],
+    String? timeZone,
     AgentWorkflow? workflow,
     ValueChanged<String>? onAcceptedTask,
     ValueChanged<String>? onQueued,
@@ -769,7 +793,11 @@ class AgentController extends ChangeNotifier {
         if (rework) 'rework': true,
       },
       if (skills.isNotEmpty) 'skillIds': skills,
-      if (assets.isNotEmpty) 'executionInputs': {'inputAssetIds': assets},
+      if (assets.isNotEmpty || timeZone != null)
+        'executionInputs': {
+          if (assets.isNotEmpty) 'inputAssetIds': assets,
+          'timeZone': ?timeZone,
+        },
     };
     final owner = goalOwner?.call();
     final previous = _pendingSubmission;
@@ -1472,6 +1500,7 @@ class AgentController extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    schedules?.close();
     _generation++;
     _observation?.cancel();
     _listRefreshTimer?.cancel();

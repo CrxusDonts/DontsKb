@@ -5131,6 +5131,60 @@ paths:
                 $ref: '#/components/schemas/AgentConversationResponse'
         default:
           $ref: '#/components/responses/Failure'
+  /api/v1/agent/conversations/{id}/schedules:
+    get:
+      tags: [Agent]
+      operationId: listAgentSchedules
+      summary: 列出本人会话的定时任务及下次触发时间
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: {type: string, format: uuid}
+      responses:
+        '200':
+          description: 列出本人会话的定时任务及下次触发时间
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentScheduleListResponse'
+        default:
+          $ref: '#/components/responses/Failure'
+  /api/v1/agent/conversations/{id}/schedules/{scheduleId}/changes:
+    post:
+      tags: [Agent]
+      operationId: changeAgentSchedule
+      summary: 修改本人会话中的定时任务
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: {type: string, format: uuid}
+        - in: path
+          name: scheduleId
+          required: true
+          schema: {type: string, format: uuid}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AgentScheduleChange'
+      responses:
+        '200':
+          description: 修改本人会话中的定时任务
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentScheduleResponse'
+        default:
+          $ref: '#/components/responses/Failure'
   /api/v1/agent/conversations/{id}/snapshot:
     get:
       tags:
@@ -11616,6 +11670,55 @@ components:
           const: 成功
         data:
           "$ref": "#/components/schemas/ContentEditResult"
+    AgentSchedule:
+      type: object
+      additionalProperties: false
+      required: [id, createdByTaskId, instruction, type, runAt, cron, timeZone, nextRunAt, status, version]
+      properties:
+        id: {type: string, format: uuid}
+        createdByTaskId: {type: string, format: uuid}
+        instruction: {type: string, minLength: 1, maxLength: 18000}
+        type: {type: string, enum: [once, cron]}
+        runAt: {type: [string, 'null'], format: date-time}
+        cron: {type: [string, 'null']}
+        timeZone: {type: string, description: IANA 时区名}
+        nextRunAt: {type: [string, 'null'], format: date-time}
+        status: {type: string, enum: [active, paused, completed, cancelled]}
+        pauseReason: {type: [string, 'null'], enum: [user, session_expired, conversation_full, null]}
+        version: {type: integer, format: int64, minimum: 1}
+    AgentScheduleChange:
+      description: 编辑时提交完整指令、类型、时区及对应的单次时刻或五段 cron。
+      type: object
+      additionalProperties: false
+      required: [action, expectedVersion]
+      properties:
+        action: {type: string, enum: [edit, pause, resume, cancel]}
+        expectedVersion: {type: integer, format: int64, minimum: 1}
+        instruction: {type: string, minLength: 1, maxLength: 18000}
+        type: {type: string, enum: [once, cron]}
+        runAt: {type: [string, 'null'], format: date-time}
+        cron: {type: [string, 'null']}
+        timeZone: {type: string}
+    AgentScheduleResponse:
+      type: object
+      additionalProperties: false
+      required: [code, desc, data]
+      properties:
+        code: {type: string, const: success}
+        desc: {type: string, const: 成功}
+        data:
+          $ref: '#/components/schemas/AgentSchedule'
+    AgentScheduleListResponse:
+      type: object
+      additionalProperties: false
+      required: [code, desc, data]
+      properties:
+        code: {type: string, const: success}
+        desc: {type: string, const: 成功}
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/AgentSchedule'
     AgentConversation:
       type: object
       additionalProperties: false
@@ -11973,6 +12076,9 @@ components:
       type: object
       additionalProperties: false
       properties:
+        timeZone:
+          type: string
+          description: 发起本次请求时的 IANA 设备时区，用于解释自然语言日期。
         inputAssetIds:
           type: array
           maxItems: 5
@@ -12954,7 +13060,7 @@ components:
           type: string
         taskId:
           type: [string, 'null']
-          description: 关联任务标识；独立会话消息事件（如状态查询答复或澄清）为空
+          description: 关联任务标识；独立会话消息和计划变更事件允许为空
         sequence:
           type: integer
           format: int64
@@ -12969,6 +13075,7 @@ components:
             - task
             - message_delta
             - message_closed
+            - schedule_changed
             - result
             - error
             - activity

@@ -12,7 +12,7 @@ const state = vi.hoisted(() => ({
   observe: vi.fn<(_id: string, _after: number) => AsyncGenerator<any, void, unknown>>(async function* () {
     await new Promise(() => {});
   }),
-  queryClient: { invalidateQueries: vi.fn() },
+  queryClient: { invalidateQueries: vi.fn(), cancelQueries: vi.fn() },
   queryOptions: [] as Array<{
     queryKey: unknown[];
     staleTime?: number;

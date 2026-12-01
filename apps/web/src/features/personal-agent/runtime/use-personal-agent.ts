@@ -10,6 +10,7 @@ import { clearModelIntent, listModelIntents, writeModelIntent } from '../../sett
 import { createModelProfilesApi } from '../../settings/model-profiles-api';
 import { readAllModelCatalog } from '../../settings/model-catalog-snapshot';
 import type { SendOptions } from '../composer/agent-composer';
+import { useConversationSchedules } from '../schedules/use-conversation-schedules';
 import { createPersonalAgentApi } from '../personal-agent-api';
 import { createAgentSkillsApi } from '../skills/agent-skills-api';
 import { type ActionOutcome, definitelyRejected } from './operation-outcome';
@@ -108,6 +109,13 @@ export function usePersonalAgent(
   });
   const selectedSnapshot =
     snapshotScope === selectionKey && snapshot?.conversation.id === conversationId ? snapshot : null;
+  const { scheduleQuery, schedulesByTask, changeSchedule, refreshSchedules } = useConversationSchedules(
+    api,
+    origin,
+    owner,
+    conversationId,
+    !!selectedSnapshot,
+  );
   const listedConversation = list.data?.find(item => item.id === conversationId);
   const snapshotConversation = selectedSnapshot?.conversation;
   // Live task events advance the stream's sequence without refreshing its conversation title.
@@ -291,6 +299,7 @@ export function usePersonalAgent(
           if (observed === null) {
             const fresh = await api.snapshot(conversationId, signal);
             if (signal.aborted || generation.current !== current) return;
+            if (receivedSnapshot || reconnect > 0) void refreshSchedules();
             receivedSnapshot = true;
             observed = fresh;
             setSnapshotScope(selectionKey);
@@ -306,6 +315,7 @@ export function usePersonalAgent(
           for await (const event of api.observe(conversationId, observed.sequence, signal)) {
             if (signal.aborted || generation.current !== current) return;
             observed = applyTaskEvent(observed, event);
+            if (event.kind === 'schedule_changed') void refreshSchedules();
             const next = observed;
             setSnapshot(previous =>
               previous && previous.conversation.id === conversationId && previous.sequence > next.sequence
@@ -328,7 +338,7 @@ export function usePersonalAgent(
       controller.abort();
       generation.current++;
     };
-  }, [api, owner, conversationId, reconnect, scopeGeneration]);
+  }, [api, owner, conversationId, reconnect, scopeGeneration, refreshSchedules]);
   function readPendingCreate(): {
     operationId: string;
     initialModelSelection?: BackendComponents['schemas']['AgentModelSelection'];
@@ -865,6 +875,9 @@ export function usePersonalAgent(
     list,
     catalog,
     conversationModel,
+    scheduleQuery,
+    schedulesByTask,
+    changeSchedule,
     chooseModel,
     modelBusy: stateGeneration === scopeGeneration && modelBusy,
     modelError: stateGeneration === scopeGeneration ? modelError : null,

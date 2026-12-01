@@ -30,6 +30,7 @@ class MigrationBaselineContractTest {
             "V15__agent_delegated_tasks.sql",
             "V16__agent_task_queue_actions.sql",
             "V17__capture_enrichment_basis.sql",
-            "V18__agent_conversation_manual_title.sql");
+            "V18__agent_conversation_manual_title.sql",
+            "V19__agent_conversation_schedules.sql");
   }
 }

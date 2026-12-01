@@ -264,6 +264,11 @@ public class MybatisTaskStore implements TaskStore {
   }
 
   @Override
+  public boolean atConversationLimit(String ownerId, String conversationId) {
+    return tasks.taskCount(ownerId, conversationId) >= MAX_TASKS_PER_CONVERSATION;
+  }
+
+  @Override
   @Transactional
   public TaskView enqueue(EnqueueTaskCommand command) {
     // 1. 锁定会话并优先核对幂等重放；已准入请求直接返回，不受当前模型可用性波动影响。
@@ -303,7 +308,7 @@ public class MybatisTaskStore implements TaskStore {
     if (!model.available()) {
       throw new BusinessException(ErrorCode.AGENT_MODEL_UNAVAILABLE);
     }
-    if (tasks.taskCount(command.conversationId()) >= MAX_TASKS_PER_CONVERSATION) {
+    if (atConversationLimit(session.ownerId(), command.conversationId())) {
       throw new BusinessException(ErrorCode.PAYLOAD_TOO_LARGE);
     }
     // 3. 写入任务主表并冻结策略、工具服务、沙箱、MCP 连接、能力快照、初始材料与初始交付要求。
@@ -992,7 +997,9 @@ public class MybatisTaskStore implements TaskStore {
     toolServices.freeze(session.ownerId(), taskId, ToolServiceProvider.TAVILY);
     String template = sandboxAdmissions.template(session.ownerId(), taskId, options);
     sandboxes.admit(session.ownerId(), taskId, options, template);
-    connections.freeze(session.ownerId(), taskId, session.digest());
+    if (!command.scheduled()) {
+      connections.freeze(session.ownerId(), taskId, session.digest());
+    }
     capabilityAdmission.freeze(
         session,
         taskId,
@@ -1000,7 +1007,8 @@ public class MybatisTaskStore implements TaskStore {
         template,
         command.skillIds(),
         command.inputOutputs(),
-        command.documentDraft());
+        command.documentDraft(),
+        command.scheduled());
   }
 
   private void persistInitialMaterials(

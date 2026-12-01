@@ -100,7 +100,32 @@ class UnifiedAgentIT extends BackendTestSupport {
             }
           }
           var stream = new StringBuilder();
-          if (capture && toolResults == 0) {
+          boolean schedule =
+              serialized.contains("安排离线验收")
+                  && payload
+                      .path("tools")
+                      .valueStream()
+                      .anyMatch(tool -> "manage_schedule".equals(tool.path("name").asString()));
+          if (schedule && toolResults == 0) {
+            appendFunctionCall(
+                stream,
+                "fc-schedule",
+                "schedule-call",
+                "manage_schedule",
+                JSON.writeValueAsString(
+                    Map.of(
+                        "action",
+                        "create",
+                        "type",
+                        "once",
+                        "instruction",
+                        "检查离线验收结果",
+                        "runAt",
+                        java.time.Instant.now().plusSeconds(4).toString(),
+                        "timeZone",
+                        "Asia/Shanghai")));
+            stream.append(completedResponse(List.of()));
+          } else if (capture && toolResults == 0) {
             appendFunctionCall(
                 stream,
                 "fc-capture",
@@ -619,6 +644,73 @@ class UnifiedAgentIT extends BackendTestSupport {
       assertThat(results.getInt(1)).isEqualTo(1);
     }
     assertThat(requests).hasSize(2);
+  }
+
+  @Test
+  void scheduledConversationRunsAfterSubmissionWithoutAnOpenClient() throws Exception {
+    String token = login("alice");
+    String base = "/api/v1/agent/conversations";
+    String id =
+        responseData(
+                request("POST", base, token, Map.of("operationId", UUID.randomUUID().toString())))
+            .get("id")
+            .asString();
+    String path = base + "/" + id;
+    var accepted =
+        responseData(
+            request(
+                "POST",
+                path + "/messages",
+                token,
+                Map.of(
+                    "operationId",
+                    UUID.randomUUID().toString(),
+                    "content",
+                    "安排离线验收，稍后检查结果",
+                    "executionInputs",
+                    Map.of("timeZone", "Asia/Shanghai"))));
+    String creator = accepted.get("task").get("id").asString();
+
+    // 提交后客户端完全离线。仅从专用测试库观察真实 worker 和调度轮询的最终结果。
+    await()
+        .atMost(Duration.ofSeconds(45))
+        .untilAsserted(
+            () -> {
+              try (var connection = database();
+                  var query =
+                      connection.prepareStatement(
+                          """
+              SELECT t.status FROM agent_schedule_occurrences o
+              JOIN agent_schedules s ON s.id=o.schedule_id
+              JOIN agent_tasks t ON t.id=o.task_id AND t.conversation_id=s.conversation_id
+              WHERE s.created_by_task_id=?
+              """)) {
+                query.setString(1, creator);
+                try (var rows = query.executeQuery()) {
+                  assertThat(rows.next()).isTrue();
+                  assertThat(rows.getString(1)).isEqualTo("completed");
+                  assertThat(rows.next()).isFalse();
+                }
+              }
+            });
+    var schedule = responseData(request("GET", path + "/schedules", token, null)).get(0);
+    assertThat(schedule.path("createdByTaskId").asString()).isEqualTo(creator);
+    assertThat(schedule.path("status").asString()).isEqualTo("completed");
+    var tasks = responseData(request("GET", path + "/snapshot", token, null)).path("tasks");
+    assertThat(tasks.valueStream().toList())
+        .hasSize(2)
+        .anySatisfy(
+            task -> {
+              assertThat(task.path("goal").asString()).isEqualTo("检查离线验收结果");
+              assertThat(task.path("answer").asString()).isEqualTo("直接完成的回答");
+            });
+    assertThat(requests)
+        .anySatisfy(
+            payload -> {
+              assertThat(payload.path("tools").toString()).contains("manage_schedule");
+              assertThat(payload.path("input").toString() + payload.path("instructions").toString())
+                  .contains("发起本次任务的设备时区为 Asia/Shanghai");
+            });
   }
 
   @Test

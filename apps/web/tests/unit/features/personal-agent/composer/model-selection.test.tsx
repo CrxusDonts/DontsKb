@@ -13,6 +13,8 @@ const state = vi.hoisted(() => ({
   snapshot: vi.fn(),
   readModel: vi.fn(),
   getQueryData: vi.fn(),
+  cancelQueries: vi.fn(),
+  invalidateQueries: vi.fn(),
   modelQuery: null as null | ((context: { signal: AbortSignal }) => Promise<unknown>),
   setQueryData: vi.fn(),
 }));
@@ -69,11 +71,7 @@ vi.mock('@tanstack/react-query', () => ({
                 },
           })
         : {},
-  useQueryClient: () => ({
-    invalidateQueries: vi.fn(),
-    setQueryData: state.setQueryData,
-    getQueryData: state.getQueryData,
-  }),
+  useQueryClient: () => state,
 }));
 
 import { usePersonalAgent } from '../../../../../src/features/personal-agent/runtime/use-personal-agent';

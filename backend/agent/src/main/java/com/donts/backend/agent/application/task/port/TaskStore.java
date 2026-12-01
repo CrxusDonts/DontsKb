@@ -36,6 +36,9 @@ public interface TaskStore {
    */
   TaskView enqueue(EnqueueTaskCommand command);
 
+  /** 在所属会话行锁内检查普通任务准入的累计数量上限。 */
+  boolean atConversationLimit(String ownerId, String conversationId);
+
   /**
    * 按可信账号与任务标识查询单个任务公开投影。
    *

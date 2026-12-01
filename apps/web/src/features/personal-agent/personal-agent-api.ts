@@ -92,6 +92,22 @@ export function createPersonalAgentApi(
         }),
       );
     },
+    async listSchedules(id: string, signal?: AbortSignal) {
+      return backendData(
+        await client.GET('/api/v1/agent/conversations/{id}/schedules', {
+          params: { path: { id } },
+          signal: signal ?? null,
+        }),
+      );
+    },
+    async changeSchedule(id: string, scheduleId: string, body: BackendComponents['schemas']['AgentScheduleChange']) {
+      return backendData(
+        await client.POST('/api/v1/agent/conversations/{id}/schedules/{scheduleId}/changes', {
+          params: { path: { id, scheduleId } },
+          body,
+        }),
+      );
+    },
     async snapshot(id: string, signal?: AbortSignal) {
       return backendData(
         await client.GET('/api/v1/agent/conversations/{id}/snapshot', {

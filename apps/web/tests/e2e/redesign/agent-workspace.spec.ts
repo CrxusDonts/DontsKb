@@ -174,6 +174,7 @@ async function setupWorkspaceFixture(
     const path = new URL(req.url()).pathname;
     const json = (data: unknown) => route.fulfill({ json: { code: 'success', desc: '', data } });
 
+    if (/\/conversations\/[^/]+\/schedules$/.test(path)) return json([]);
     if (path === '/api/v1/auth/me') return json({ id: ownerId, username: 'fixture' });
     if (path === '/api/v1/settings/preferences')
       return json({ theme: 'light', documentFont: 'sans', documentWidth: 'standard' });

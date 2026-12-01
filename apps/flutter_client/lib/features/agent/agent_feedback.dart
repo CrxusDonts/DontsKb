@@ -4,6 +4,7 @@ enum AgentFeedbackSource {
   list,
   selection,
   stream,
+  schedules,
   modelCatalog,
   modelSelection,
   proposal,

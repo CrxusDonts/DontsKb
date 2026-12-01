@@ -93,6 +93,7 @@ class AgentEvent {
       'workspace_checkpointed',
       'workspace_output',
       'sandbox_command',
+      'schedule_changed',
     };
     final kind = v['kind'];
     final taskId = v['taskId'];
@@ -100,7 +101,7 @@ class AgentEvent {
     if (v['schemaVersion'] != 2 ||
         v['conversationId'] != conversationId ||
         (taskId != null && taskId is! String) ||
-        (!isMessage && (taskId is! String || taskId.isEmpty)) ||
+        (!isMessage && kind != 'schedule_changed' && (taskId is! String || taskId.isEmpty)) ||
         v['eventId'] is! String ||
         v['sequence'] is! int ||
         (v['sequence'] as int) < 1 ||
@@ -314,6 +315,12 @@ class AgentSnapshot {
     if (event.conversationId != conversation['id']) throw ResyncRequired();
     if (event.sequence <= sequence) return this;
     if (event.sequence != sequence + 1) throw ResyncRequired();
+    if (event.kind == 'schedule_changed') {
+      return AgentSnapshot(
+        {...conversation, 'sequence': event.sequence}, tasks, event.sequence,
+        messages: messages, visibleRefs: visibleRefs,
+      );
+    }
     final next = tasks.map((t) => Map<String, dynamic>.from(t)).toList();
     final nextMessages = messages
         .map((m) => Map<String, dynamic>.from(m))

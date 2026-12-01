@@ -1358,6 +1358,14 @@ void main() {
       await tester.binding.setSurfaceSize(const Size(360, 780));
       addTearDown(() => tester.binding.setSurfaceSize(null));
 
+      const zoneChannel = MethodChannel('dontskb/device_time');
+      final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      var deviceZone = 'Asia/Shanghai';
+      messenger.setMockMethodCallHandler(zoneChannel, (call) async {
+        expect(call.method, 'timeZone');
+        return deviceZone;
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(zoneChannel, null));
       final outbox = _GatedSubmissionStore();
       final createGate = Completer<void>();
       final snapshotGate = Completer<void>();
@@ -1403,6 +1411,8 @@ void main() {
 
       outbox.writeGate.complete();
       await tester.pump();
+      expect(outbox.record!['executionInputs'], {'timeZone': 'Asia/Shanghai'});
+      deviceZone = 'America/New_York';
       final operation = outbox.record!['operationId'];
       final stream = find.byType(AgentMessageStream);
       final pending = tester
@@ -1441,6 +1451,7 @@ void main() {
             .single['id'],
         'pending:$operation',
       );
+      expect(api.submittedMessages.single['executionInputs'], {'timeZone': 'Asia/Shanghai'});
       expect(api.submittedMessages.single['operationId'], operation);
       expect(api.submittedMessages.single['content'], '首条待发送消息');
       expect(find.byTooltip('排队发送'), findsNothing);

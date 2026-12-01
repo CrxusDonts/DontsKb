@@ -78,6 +78,12 @@ class MainActivity : FlutterActivity() {
         registry.registerViewFactory("dontskb/svg-preview", SvgPreviewHost(messenger))
         registry.registerViewFactory("dontskb/blog-preview", BlogPreviewHost(messenger))
 
+        MethodChannel(messenger, "dontskb/device_time").setMethodCallHandler { call, result ->
+            when (call.method) {
+                "timeZone" -> result.success(java.util.TimeZone.getDefault().id)
+                else -> result.notImplemented()
+            }
+        }
         val shareBridge = MethodChannel(messenger, "dontskb/android_share")
         shareBridge.setMethodCallHandler { call, result ->
             try {
