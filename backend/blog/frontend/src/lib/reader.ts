@@ -1,5 +1,5 @@
 import { type CopyCode, codeBlockLanguage, enhanceCodeBlock, transferMediaPresentation } from './code-block';
-import { closeMediaViewer, makeZoomable, refreshMediaViewer } from './media-viewer';
+import { closeMediaViewer, makeWorkZoomable, makeZoomable, refreshMediaViewer } from './media-viewer';
 import { type ReaderTheme, readerTheme, renderDiagram } from './mermaid';
 import { enhanceMotion } from './motion';
 import { isDontskbRichBlockLanguage } from '@dontskb/editor/rich-blocks';
@@ -149,6 +149,9 @@ export async function enhanceContent(root: ParentNode = document, copyCode?: Cop
   for (const image of root.querySelectorAll<HTMLImageElement>('.prose figure img')) {
     makeZoomable(image);
     tasks.push(waitForImage(image));
+  }
+  for (const work of root.querySelectorAll<HTMLIFrameElement>('.prose figure > iframe[srcdoc][sandbox="allow-scripts"]')) {
+    makeWorkZoomable(work);
   }
   enhanceMotion(root);
   await Promise.all(tasks);

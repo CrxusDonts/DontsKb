@@ -25,16 +25,57 @@ export function makeZoomable(image: HTMLImageElement, label = '放大图片') {
   button.setAttribute('aria-label', image.alt ? `${label}：${image.alt}` : label);
   image.before(button);
   button.append(image);
+  connectMediaViewer(button, image);
+}
+
+export function makeWorkZoomable(frame: HTMLIFrameElement) {
+  const figure = frame.parentElement!;
+  if (figure.classList.contains('zoomable-html-work')) return;
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'html-work-zoom';
+  button.textContent = '放大';
+  button.setAttribute('aria-label', frame.title ? `放大图表：${frame.title}` : '放大图表');
+  button.setAttribute('aria-haspopup', 'dialog');
+  figure.classList.add('zoomable-html-work');
+  frame.before(button);
+  connectMediaViewer(button, frame);
+}
+
+function connectDrag(stage: HTMLElement, canvas: HTMLElement) {
+  let pointer: { id: number; x: number; y: number; left: number; top: number } | undefined;
+  stage.addEventListener('pointerdown', event => {
+    if (event.pointerType !== 'mouse' || event.button !== 0 || !canvas.contains(event.target as Node)) return;
+    if (stage.scrollWidth <= stage.clientWidth && stage.scrollHeight <= stage.clientHeight) return;
+    event.preventDefault();
+    stage.focus({ preventScroll: true });
+    pointer = { id: event.pointerId, x: event.clientX, y: event.clientY, left: stage.scrollLeft, top: stage.scrollTop };
+    stage.setPointerCapture(pointer.id);
+    stage.dataset.dragging = 'true';
+  });
+  stage.addEventListener('pointermove', event => {
+    if (pointer?.id !== event.pointerId) return;
+    stage.scrollTo(pointer.left + pointer.x - event.clientX, pointer.top + pointer.y - event.clientY);
+  });
+  stage.addEventListener('lostpointercapture', () => {
+    pointer = undefined;
+    delete stage.dataset.dragging;
+  });
+}
+
+function connectMediaViewer(button: HTMLButtonElement, source: HTMLImageElement | HTMLIFrameElement) {
   button.addEventListener('click', () => {
     closeMediaViewer();
-    const origin = image.getBoundingClientRect();
+    const origin = source.getBoundingClientRect();
+    const embedded = source instanceof HTMLIFrameElement;
+    const title = embedded ? source.title : source.alt;
     const preference = window.matchMedia('(prefers-reduced-motion: reduce)');
     const dialog = document.createElement('dialog');
     dialog.className = 'media-dialog';
     dialog.dataset.mediaState = 'opening';
     const heading = document.createElement('h2');
     heading.id = 'media-dialog-title';
-    heading.textContent = image.alt || '图片';
+    heading.textContent = title || (embedded ? '图表' : '图片');
     dialog.setAttribute('aria-labelledby', heading.id);
     const toolbar = document.createElement('div');
     toolbar.className = 'media-toolbar';
@@ -46,10 +87,25 @@ export function makeZoomable(image: HTMLImageElement, label = '放大图片') {
     stage.setAttribute('aria-label', '大图阅读区域，可滚动查看');
     const canvas = document.createElement('div');
     canvas.className = 'media-canvas';
-    const large = document.createElement('img');
-    large.alt = image.alt;
-    canvas.append(large);
+    const large = embedded ? document.createElement('iframe') : document.createElement('img');
+    const image = large instanceof HTMLImageElement ? large : undefined;
+    const work = large instanceof HTMLIFrameElement ? large : undefined;
+    const content = work ? document.createElement('div') : large;
+    if (embedded && work) {
+      content.className = 'media-html-work';
+      work.title = title || '图表';
+      work.tabIndex = -1;
+      work.setAttribute('sandbox', 'allow-scripts');
+      work.referrerPolicy = 'no-referrer';
+      work.srcdoc = source.srcdoc;
+      content.append(work);
+    } else if (image) {
+      image.alt = title;
+      image.draggable = false;
+    }
+    canvas.append(content);
     stage.append(canvas);
+    connectDrag(stage, canvas);
     let zoom = 1;
     let disposed = false;
     let closing = false;
@@ -70,14 +126,29 @@ export function makeZoomable(image: HTMLImageElement, label = '放大图片') {
       dialog.dataset.mediaState = 'open';
     };
     const fit = () => {
-      const naturalWidth = large.naturalWidth || image.naturalWidth || 1;
-      const naturalHeight = large.naturalHeight || image.naturalHeight || 1;
+      // 滚动条在放大后出现时，HTML 子文档的布局尺寸仍按阅读区域的外框计算。
+      const availableWidth = (work ? stage.offsetWidth : stage.clientWidth) - 32;
+      const availableHeight = (work ? stage.offsetHeight : stage.clientHeight) - 32;
+      const naturalWidth = embedded
+        ? Math.max(origin.width, availableWidth, 1)
+        : image?.naturalWidth || source.naturalWidth || 1;
+      const naturalHeight = embedded
+        ? Math.max(origin.height, availableHeight, 1)
+        : image?.naturalHeight || source.naturalHeight || 1;
       const scale = Math.max(
         0,
-        Math.min((stage.clientWidth - 32) / naturalWidth, (stage.clientHeight - 32) / naturalHeight, 1),
+        Math.min(availableWidth / naturalWidth, availableHeight / naturalHeight, 1),
       );
-      large.style.width = `${Math.max(1, naturalWidth * scale * zoom)}px`;
-      large.style.height = 'auto';
+      const factor = scale * zoom;
+      content.style.width = `${Math.max(1, naturalWidth * factor)}px`;
+      if (work) {
+        content.style.height = `${Math.max(1, naturalHeight * factor)}px`;
+        work.style.width = `${naturalWidth}px`;
+        work.style.height = `${naturalHeight}px`;
+        work.style.transform = `scale(${factor})`;
+      } else {
+        large.style.height = 'auto';
+      }
     };
     const runMotion = (element: HTMLElement, frames: Keyframe[], complete: () => void) => {
       if (preference.matches || typeof element.animate !== 'function') {
@@ -95,19 +166,19 @@ export function makeZoomable(image: HTMLImageElement, label = '放大图片') {
         },
       );
     };
-    const makeFlight = (rect: DOMRect) => {
+    const makeFlight = (rect: DOMRect, image: HTMLImageElement) => {
       flight = document.createElement('div');
       flight.className = 'media-flight';
       flight.setAttribute('aria-hidden', 'true');
       // 对话框没有 transform，fixed 坐标仍相对于视口。
       flight.style.cssText = `position:fixed;left:${rect.left}px;top:${rect.top}px;width:${rect.width}px;height:${rect.height}px;transform-origin:center;`;
-      flight.style.backgroundImage = `url(${JSON.stringify(large.currentSrc || large.src)})`;
+      flight.style.backgroundImage = `url(${JSON.stringify(image.currentSrc || image.src)})`;
       dialog.append(flight);
       large.style.opacity = '0';
       return flight;
     };
     const openImage = () => {
-      if (disposed || closing || opened || !large.naturalWidth) return;
+      if (disposed || closing || opened || !image?.naturalWidth) return;
       opened = true;
       fit();
       const target = large.getBoundingClientRect();
@@ -116,7 +187,7 @@ export function makeZoomable(image: HTMLImageElement, label = '放大图片') {
         return;
       }
       runMotion(
-        makeFlight(target),
+        makeFlight(target, image),
         [
           { transform: transformBetween(origin, target), opacity: 0.4 },
           { transform: 'none', opacity: 1 },
@@ -129,7 +200,7 @@ export function makeZoomable(image: HTMLImageElement, label = '放大图片') {
       finishOpening();
       fit();
     };
-    const zoomImage = (value: number, resetScroll = false) => {
+    const zoomMedia = (value: number, resetScroll = false) => {
       if (disposed || closing) return;
       const previous = (flight ?? large).getBoundingClientRect();
       opened = true;
@@ -138,7 +209,7 @@ export function makeZoomable(image: HTMLImageElement, label = '放大图片') {
       fit();
       if (resetScroll) stage.scrollTo(0, 0);
       const target = large.getBoundingClientRect();
-      if (!large.naturalWidth || previous.width <= 0 || previous.height <= 0 || target.width <= 0 || target.height <= 0)
+      if (!image?.naturalWidth || previous.width <= 0 || previous.height <= 0 || target.width <= 0 || target.height <= 0)
         return;
       runMotion(large, [{ transform: transformBetween(previous, target) }, { transform: 'none' }], cancelMotion);
     };
@@ -150,26 +221,26 @@ export function makeZoomable(image: HTMLImageElement, label = '放大图片') {
       controls.append(control);
       return control;
     };
-    action('缩小', () => zoomImage(Math.max(0.5, zoom / 1.5)));
-    action('放大', () => zoomImage(Math.min(8, zoom * 1.5)));
-    action('适应窗口', () => zoomImage(1, true));
+    action('缩小', () => zoomMedia(Math.max(0.5, zoom / 1.5)));
+    action('放大', () => zoomMedia(Math.min(8, zoom * 1.5)));
+    action('适应窗口', () => zoomMedia(1, true));
     const requestClose = () => {
       if (disposed || closing) return;
       const previous = (flight ?? large).getBoundingClientRect();
       cancelMotion();
       closing = true;
       dialog.dataset.mediaState = 'closing';
-      const target = image.getBoundingClientRect();
+      const target = source.getBoundingClientRect();
       if (
-        image.isConnected &&
-        large.naturalWidth &&
+        source.isConnected &&
+        image?.naturalWidth &&
         previous.width > 0 &&
         previous.height > 0 &&
         target.width > 0 &&
         target.height > 0
       ) {
         runMotion(
-          makeFlight(previous),
+          makeFlight(previous, image),
           [
             { transform: 'none', opacity: 1 },
             { transform: transformBetween(target, previous), opacity: 0.4 },
@@ -188,21 +259,23 @@ export function makeZoomable(image: HTMLImageElement, label = '放大图片') {
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
     viewer = dialog;
-    activeImage = image;
-    updateImage = () => {
-      if (disposed || closing) return;
-      opened = true;
-      finishOpening();
-      large.src = image.src;
-      if (large.complete) fit();
-    };
     const load = () => {
       if (disposed || closing) return;
       if (!opened) openImage();
       else if (dialog.dataset.mediaState !== 'opening') resizeImage();
     };
-    large.addEventListener('load', load);
-    large.src = image.src;
+    if (!embedded && image) {
+      activeImage = source;
+      updateImage = () => {
+        if (disposed || closing) return;
+        opened = true;
+        finishOpening();
+        image.src = source.src;
+        if (image.complete) fit();
+      };
+      image.addEventListener('load', load);
+      image.src = source.src;
+    }
     dialog.showModal();
     fit();
     close.focus();
@@ -235,7 +308,7 @@ export function makeZoomable(image: HTMLImageElement, label = '放大图片') {
       disposed = true;
       cancelMotion();
       resize.disconnect();
-      large.removeEventListener('load', load);
+      image?.removeEventListener('load', load);
       preference.removeEventListener('change', reduce);
       window.removeEventListener('pagehide', depart);
       if (dialog.open) dialog.close();
@@ -251,7 +324,7 @@ export function makeZoomable(image: HTMLImageElement, label = '放大图片') {
     }
     disposeViewer = dispose;
     dialog.addEventListener('close', dispose, { once: true });
-    if (large.complete) openImage();
-    if (preference.matches) finishOpening();
+    if (image?.complete) openImage();
+    if (embedded || preference.matches) finishOpening();
   });
 }

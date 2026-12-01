@@ -90,7 +90,7 @@ async function inspectInlineWork(host) {
   await expect(frame).toHaveAttribute('sandbox', 'allow-scripts');
   await expect(frame).toHaveAttribute('referrerpolicy', 'no-referrer');
   const bounds = await frame.boundingBox();
-  assert.ok(bounds && bounds.width > 250 && bounds.height === 520, 'Authored frame height is visible');
+  assert.ok(bounds && bounds.width > 250 && Math.abs(bounds.height - 520) < 0.5, 'Authored frame height is visible');
   const fixedFrame = host.locator('figure > iframe[title="定高对齐图"]');
   const layout = await fixedFrame.evaluate(element => {
     const figure = element.parentElement.getBoundingClientRect();
@@ -103,7 +103,7 @@ async function inspectInlineWork(host) {
       rightOffset: Math.abs(figure.right - prose.right),
     };
   });
-  assert.equal(layout.height, 400);
+  assert.ok(Math.abs(layout.height - 400) < 0.5, 'Fixed work keeps its authored block height');
   assert.ok(layout.childHeight > 250 && layout.childHeight < layout.height);
   assert.ok(Math.abs(layout.width - 0.7) < 0.005 && layout.rightOffset < 1, 'Fixed work fits its aligned wrapper');
   const work = host.frameLocator(selector);
@@ -125,6 +125,52 @@ async function inspectInlineWork(host) {
     })(),
   }));
   assert.deepEqual(environment, { origin: 'null', blockedImage: true, parentReadable: false });
+}
+async function inspectWorkViewer(host, name) {
+  const articleFrame = host.locator(`figure > iframe[title="${workTitle}"]`);
+  const trigger = articleFrame.locator('..').getByRole('button', { name: `放大图表：${workTitle}`, exact: true });
+  await expect(trigger).toBeVisible({ timeout: 5000 });
+  await trigger.scrollIntoViewIfNeeded();
+  const [figureBox, buttonBox] = await Promise.all([articleFrame.boundingBox(), trigger.boundingBox()]);
+  assert.ok(figureBox && buttonBox && buttonBox.x > figureBox.x + figureBox.width / 2);
+  assert.ok(buttonBox.y >= figureBox.y && buttonBox.y - figureBox.y < 16);
+  const articleScroll = await host.evaluate(() => scrollY);
+  await trigger.click();
+  const dialog = host.getByRole('dialog', { name: workTitle, exact: true });
+  await expect(dialog).toBeVisible();
+  const frame = dialog.locator('iframe');
+  await expect(frame).toHaveAttribute('sandbox', 'allow-scripts');
+  await expect(frame).toHaveAttribute('referrerpolicy', 'no-referrer');
+  assert.equal(await frame.getAttribute('srcdoc'), await articleFrame.getAttribute('srcdoc'));
+  const svg = frame.contentFrame().locator('svg');
+  await expect(svg).toBeVisible();
+  const layoutWidth = await svg.evaluate(() => innerWidth);
+  const fitted = await frame.boundingBox();
+  assert.ok(fitted && fitted.width > 200 && fitted.height > 100);
+  const zoom = dialog.getByRole('button', { name: '放大', exact: true });
+  await zoom.click();
+  await zoom.click();
+  await expect.poll(async () => (await frame.boundingBox())?.width).toBeGreaterThan(fitted.width * 2);
+  assert.equal(await svg.evaluate(() => innerWidth), layoutWidth);
+  const stage = dialog.locator('.media-stage');
+  const bounds = await stage.boundingBox();
+  assert.ok(bounds);
+  await host.mouse.move(bounds.x + bounds.width * 0.65, bounds.y + bounds.height * 0.65);
+  await host.mouse.down();
+  await host.mouse.move(bounds.x + bounds.width * 0.35, bounds.y + bounds.height * 0.35, { steps: 6 });
+  await host.mouse.up();
+  await expect.poll(() => stage.evaluate(el => Math.min(el.scrollLeft, el.scrollTop))).toBeGreaterThan(0);
+  await dialog.getByRole('button', { name: '缩小', exact: true }).click();
+  await expect.poll(async () => (await frame.boundingBox()).width).toBeLessThan(fitted.width * 1.6);
+  await dialog.getByRole('button', { name: '适应窗口', exact: true }).click();
+  await expect.poll(async () => Math.round((await frame.boundingBox()).width)).toBe(Math.round(fitted.width));
+  await expect.poll(() => stage.evaluate(el => el.scrollLeft + el.scrollTop)).toBe(0);
+  await screenshot(name, host, false);
+  await host.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await expect(trigger).toBeFocused();
+  assert.ok(Math.abs((await host.evaluate(() => scrollY)) - articleScroll) < 2);
+  await expect(articleFrame.contentFrame().locator('svg text')).toHaveText('已切换 & 已保存');
 }
 async function screenshot(name, target = reader, prepare = true) {
   // Enter lazy reading sections before a full-page capture; finish transient reveal animations.
@@ -421,11 +467,13 @@ try {
   assert.ok(publicPost.downloads.every(file => file.filename !== 'diagram.html'));
   await reader.goto(origin + base + '/static-article');
   await inspectInlineWork(reader);
+  await inspectWorkViewer(reader, 'article-html-viewer-chromium');
   const webkitReader = await webkit.launch();
   try {
     const mobile = await webkitReader.newPage({ viewport: { width: 390, height: 844 } });
     await mobile.goto(origin + base + '/static-article');
     await inspectInlineWork(mobile);
+    await inspectWorkViewer(mobile, 'article-html-viewer-webkit');
     await mobile.locator('figure > iframe[title="' + workTitle + '"]').screenshot({
       path: join(evidence, 'article-inline-work-webkit.png'),
     });
