@@ -10,6 +10,19 @@
 
 从本仓 [Releases](https://github.com/CrxusDonts/DontsKb/releases) 下载 `vX.Y.Z` 的安装脚本或二进制。安装脚本通过 GitHub CLI 查找版本号最高的正式 CLI Release。设定 `DONTKSB_VERSION=vX.Y.Z` 可安装指定版本。
 
+## 检查与安装更新
+
+```bash
+dontskb update --check
+dontskb update
+```
+
+`--check` 返回当前版本、最新 CLI 稳定版和对应发布页。有新版本时，`dontskb update` 下载本机平台的归档，校验 SHA-256、程序版本和随包 Skills，再切换当前安装。成功回执包含 `previousVersion` 和 `currentVersion`。版本相同或本地版本更高时跳过下载。公开发布可直接查询和下载；私有发布仓库或匿名请求受限时，CLI 尝试使用已登录的 GitHub CLI。
+
+通过 `install.sh` 安装的 CLI 在交互终端后台每天最多检查一次。发现新版后，下次成功运行命令时会在 stderr 显示一次版本和升级命令。管道、CI、`--format json` 和 `--version` 跳过自动检查。设置 `DONTKSB_NO_UPDATE_CHECK=1` 可关闭自动提醒，手动检查仍然可用。
+
+**旧版没有 update 命令时**，从目标 CLI 版本的发布页下载 `install.sh`，执行 `sh install.sh`。使用过自定义安装位置的用户应沿用原来的 `DONTKSB_INSTALL_DIR`。直接解压的便携版可用 `update --check` 获取对应发布页，替换原解压目录；源码构建可从当前分支更新并重新构建。
+
 ## 本地构建与配置
 
 使用仓库固定的 Node >=22.22 与 `corepack pnpm`：
@@ -33,6 +46,28 @@ dontskb config list
 Java 协议配置与会话保存于独立 `java-v1` 目录。默认配置根为 `$XDG_CONFIG_HOME/dontskb`，未设置时为 `~/.config/dontskb`；`--config-dir <dir>` 可隔离全部配置，`--profile <name>` 选择账号配置。设备确认码十分钟有效，长设备凭据不进入授权 URL。会话使用有限期 opaque Bearer，不执行自动刷新；过期后重新授权。私有资源字节通过同一认证服务器读取，不把应用凭据交给对象存储。
 
 全局支持 `--server <origin>`、`--timeout <秒>`、`--format json`、`--version`、`--help`。结果统一输出一个 JSON envelope；进度与错误走 stderr。配置和会话文件采用原子写入与私有权限，凭据不进入结果或 prepared 文件。
+
+## 在外部 Agent 中启用 Skills
+
+随包的 Skills 指导外部 Agent 根据用户意图调用 CLI。安装后，选自己使用的 Agent 运行一次，例如：
+
+```bash
+dontskb skills install --agent codex
+```
+
+Claude Code 使用 `--agent claude`，Pi 使用 `--agent pi`。Codex 和 Pi 共用 `~/.agents/skills`，Claude Code 使用其配置目录下的 `skills`。只希望当前项目使用时，可指定 `dontskb skills install --dir .agents/skills` 或 `--dir .claude/skills`。打开新会话即可发现。目录约定见 [Codex Skills](https://developers.openai.com/codex/skills)、[Pi Skills](https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/skills.md) 和 [Claude Code Skills](https://code.claude.com/docs/en/skills)。
+
+| 用户想做的事 | Agent 使用的 Skill |
+| --- | --- |
+| “把这个链接和我的备注收一下” | `dontskb-capture` 保存原始输入，按回执区分收藏与抓取状态。 |
+| “上次我关于同步协议的结论是什么？” | `dontskb-research` 在笔记和收藏中检索，读到原文后给出依据。 |
+| “把这些收藏打上标签，把选中的那条转成文章” | `dontskb-inbox` 核对已有卡片，按指定范围整理或转正。 |
+| “改一下文章第三段，其他内容保留” | `dontskb-documents` 定位原生块，预览局部修改并提交。也支持新建与版本恢复。 |
+| “导出这个页面和它的子页面” | `dontskb-transfer` 按范围导出；导入时先预览，再按摘要确认。 |
+
+`dontskb skills list` 返回各 Skill 的名称、用途和路径。`dontskb skills show dontskb-documents` 可查看完整说明。查看和启用都可离线进行，实际读写知识库时使用已授权的 CLI 账号。
+
+启用命令创建目录符号链接。通过安装脚本升级 CLI 后，已启用的同名 Skills 随新版本切换。重复启用会补齐新 Skill；遇到用户自己的同名文件或目录时返回冲突（退出码 6），保留其内容。直接使用解压包或源码构建时，链接指向该解压目录或工作树，请保留该目录。
 
 ## 阅读与检索
 
@@ -161,6 +196,8 @@ dontskb exchange confirm --file workspace.zip --digest <digest> --operation-id <
 dontskb exchange operation <operationId>
 dontskb exchange export --document-id <id> [--include-descendants] --out workspace.zip
 ```
+
+卡片转正或直接从 Markdown 新建时，转换过程会生成块 ID。响应丢失后应先检查目标页面，重复转换可能返回操作冲突。需要可原样重放的文章创建时，先用 `docs preview-markdown` 将 `data.content` 保存成私有 JSON，再用同一文件、参数和操作号执行 `docs create --file`。
 
 版本按正整数 revision 定位。整篇 save 是显式原生正文替换，适合已持有完整快照的调用方；局部变更优先使用 edits。创建、收藏及导入确认有各自的 operation ID 语义，不能把 edits 的 prepared 协议套用到这些命令。
 

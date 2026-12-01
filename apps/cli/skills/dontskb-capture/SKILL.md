@@ -27,7 +27,7 @@ printf '%s' "$CAPTURE_TEXT" | dontskb captures create --text-file - --entry "$CA
 环境变量值里的 `$()`、反引号、引号和换行都是数据，不能展开执行。不要先用 shell 赋值拼入这些值。单一链接也可沿用上述输入（或传 `--url`）；服务端自动识别分类。
 
 5. 退出码 0 且 stdout 的 JSON envelope 为 `ok: true` 才报告保存成功。读取 `data.id`、`data.revision` 与 `data.capture`（含 `kind`、`snapshot.status`、`enrichment.status` 等真实字段）；可用已配置服务地址与 `/captures/{id}` 构造入口，不能编造服务端回执字段。stderr 的错误 JSON 不是保存成功回执。
-6. `unknown_outcome` / 退出码 7 表示结果未知：保持相同 operation ID、原始输入字节、标题、追记、标签和资产列表重试，不换 ID、不重新改写正文或重复上传。相同请求返回首次创建回执；其他错误按 CLI 的 `nextAction` 处理，冲突不得强行覆盖。缺少可信回执时报告未确认，不能声称保存失败或成功。
+6. `outcome_unknown` / 退出码 7 表示结果未知：保持相同 operation ID、原始输入字节、标题、追记、标签和资产列表重试，不换 ID、不重新改写正文或重复上传。相同请求返回首次创建回执；其他错误按 CLI 的 `nextAction` 处理，冲突不得强行覆盖。缺少可信回执时报告未确认，不能声称保存失败或成功。
 
 ## 回执说明
 
@@ -41,5 +41,4 @@ printf '%s' "$CAPTURE_TEXT" | dontskb captures create --text-file - --entry "$CA
 
 ## 后续整理与正式页面
 
-- 后续追加追记使用 `dontskb captures entry add <id> --body-file -`（或 `--body`），置顶/归档/标签使用 `captures patch <id> --pinned true --archived false` 与 `captures tag add|remove <id> <tag>`。
-- 用户明确要求沉淀为正式知识库页面时，先展示拟转正的卡片内容、标题和目标位置并征得用户确认，再运行 `dontskb captures promote <id> [--title ...] [--parent-id ...]`（`--operation-id` 保持幂等）；修改已有页面使用 `changes prepare` → `changes preview` → 用户确认 → `changes commit`。普通收藏不能自动升级为创建或修改正式页面；修改计划结构先查 `dontskb schema edits`，其他命令先查 `dontskb --help`，不臆造转换接口。
+已有卡片的追记、归档及转为正式页面（`captures promote`）见 `dontskb skills show dontskb-inbox`。编辑已有文章时，用 `dontskb schema edits` 查看局部修改的契约，完整流程见 `dontskb skills show dontskb-documents`。

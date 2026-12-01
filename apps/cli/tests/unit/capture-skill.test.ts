@@ -46,7 +46,7 @@ describe('portable capture Skill contract', () => {
       '正式页面',
       'captures promote',
       '确认',
-      'unknown_outcome',
+      'outcome_unknown',
     ])
       expect(source, `missing contract: ${term}`).toContain(term);
     expect(source).toContain(example);

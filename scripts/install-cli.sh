@@ -12,17 +12,38 @@ require_command() {
   fi
 }
 
-require_command gh
-require_command tar
+local_assets=''
+case "${1:-}" in
+  --local-release)
+    if [ "$#" -ne 2 ] || [ ! -d "$2" ] || [ -z "$requested_version" ]; then
+      printf 'Expected a local release directory and a pinned version.\n' >&2
+      exit 1
+    fi
+    local_assets=$2
+    ;;
+  ''|--latest-tag) require_command gh ;;
+  *) printf 'Unknown installer option.\n' >&2; exit 1 ;;
+esac
 
+# Sort all stable CLI tags across pages; the repository also publishes client releases.
+latest_tag() {
+  tags=$(gh api --paginate "repos/$repository/releases?per_page=100" \
+    --jq '.[] | select((.draft or .prerelease) | not) | .tag_name') || return 1
+  printf '%s\n' "$tags" |
+    sed -nE 's/^(v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*))$/\2 \3 \4 \1/p' |
+    LC_ALL=C sort -k1,1n -k2,2n -k3,3n | tail -n 1 | cut -d ' ' -f 4
+}
+
+if [ "${1:-}" = '--latest-tag' ]; then
+  latest_tag
+  exit
+fi
+
+require_command tar
 if [ -n "$requested_version" ]; then
   tag=$requested_version
 else
-  tags=$(gh api --paginate "repos/$repository/releases?per_page=100" \
-    --jq '.[] | select((.draft or .prerelease) | not) | .tag_name')
-  tag=$(printf '%s\n' "$tags" |
-    sed -nE 's/^(v([0-9]+)\.([0-9]+)\.([0-9]+))$/\2 \3 \4 \1/p' |
-    LC_ALL=C sort -k1,1n -k2,2n -k3,3n -k4,4r | tail -n 1 | cut -d ' ' -f 4)
+  tag=$(latest_tag)
   if [ -z "$tag" ]; then
     printf 'No stable DontsKb CLI release found.\n' >&2
     exit 1
@@ -57,16 +78,22 @@ esac
 
 archive="dontskb-${os}-${arch}.tar.gz"
 download_dir=$(mktemp -d "${TMPDIR:-/tmp}/dontskb-install.XXXXXX")
-staged_path=''
-staged_skill_path=''
+stage=''
+candidate=''
 cleanup() {
   rm -rf "$download_dir"
-  if [ -n "$staged_path" ]; then rm -f "$staged_path"; fi
-  if [ -n "$staged_skill_path" ]; then rm -f "$staged_skill_path"; fi
+  if [ -n "$candidate" ]; then rm -rf "$candidate"; fi
+  if [ -n "$stage" ]; then rm -rf "$stage"; fi
 }
-trap cleanup EXIT HUP INT TERM
+trap cleanup EXIT
+trap 'exit 1' HUP INT TERM
 
-gh release download "$tag" --repo "$repository" -p "$archive" -p SHA256SUMS -D "$download_dir"
+if [ -n "$local_assets" ]; then
+  archive_dir=$local_assets
+else
+  archive_dir=$download_dir
+  gh release download "$tag" --repo "$repository" -p "$archive" -p SHA256SUMS -D "$archive_dir"
+fi
 
 expected=''
 while read -r checksum filename; do
@@ -74,16 +101,16 @@ while read -r checksum filename; do
     expected=$checksum
     break
   fi
-done < "$download_dir/SHA256SUMS"
+done < "$archive_dir/SHA256SUMS"
 if [ -z "$expected" ]; then
   printf 'No checksum found for %s.\n' "$archive" >&2
   exit 1
 fi
 
 if command -v sha256sum >/dev/null 2>&1; then
-  set -- $(sha256sum "$download_dir/$archive")
+  set -- $(sha256sum "$archive_dir/$archive")
 elif command -v shasum >/dev/null 2>&1; then
-  set -- $(shasum -a 256 "$download_dir/$archive")
+  set -- $(shasum -a 256 "$archive_dir/$archive")
 else
   printf 'Required checksum command not found: sha256sum or shasum\n' >&2
   exit 1
@@ -96,7 +123,7 @@ fi
 
 extract_dir="$download_dir/extracted"
 mkdir -p "$extract_dir"
-tar -xzf "$download_dir/$archive" -C "$extract_dir"
+tar -xzf "$archive_dir/$archive" -C "$extract_dir"
 if [ ! -f "$extract_dir/dontskb" ]; then
   printf 'Release archive does not contain the dontskb executable.\n' >&2
   exit 1
@@ -117,40 +144,59 @@ case "$installed_help" in
     ;;
 esac
 
-# 先准备好所有随包文件，再替换已安装的程序。创建 Skill 目录或复制、改权限失败时，保留旧版本。
-mkdir -p "$install_dir"
-staged_path="$install_dir/.dontskb.new.$$"
-cp "$extract_dir/dontskb" "$staged_path"
-chmod 755 "$staged_path"
-bundled_skill="$extract_dir/skills/dontskb-capture/SKILL.md"
-if [ -f "$bundled_skill" ]; then
-  skill_dir="$install_dir/dontskb-skills/dontskb-capture"
-  mkdir -p "$skill_dir"
-  if [ -d "$skill_dir/SKILL.md" ]; then
-    printf 'Skill install target is a directory; existing CLI is unchanged.\n' >&2
-    exit 1
-  fi
-  staged_skill_path="$skill_dir/.SKILL.md.new.$$"
-  cp "$bundled_skill" "$staged_skill_path"
-  chmod 644 "$staged_skill_path"
+# Each release owns both the executable and its Skills. Agent links follow current.
+store="$install_dir/.dontskb-cli"
+mkdir -p "$store/releases"
+if [ -d "$install_dir/dontskb" ] || { [ -e "$store/current" ] && [ ! -L "$store/current" ]; }; then
+  printf 'Installation path is occupied: %s\n' "$install_dir" >&2
+  exit 1
 fi
-mv "$staged_path" "$install_dir/dontskb"
-staged_path=''
 
-# 资源留在 CLI 安装目录，不查找或修改 AI 运行环境。程序和资源不能同时原子替换，
-# 因此最后一步失败时要如实报告安装未完成。
-if [ -n "$staged_skill_path" ]; then
-  if ! mv "$staged_skill_path" "$skill_dir/SKILL.md"; then
-    printf 'Partial installation: CLI %s is installed at %s/dontskb, but the bundled Skill could not be published. Retry the installer after fixing %s; AI runtime Skills are unchanged.\n' "$version" "$install_dir" "$skill_dir" >&2
+# GNU and BSD mv have different flags for replacing a link to a directory.
+replace_link() {
+  if mv --version >/dev/null 2>&1; then
+    mv -fT "$1" "$2"
+  else
+    mv -fh "$1" "$2"
+  fi
+}
+
+stage=$(mktemp -d "$store/.stage.XXXXXX")
+if [ ! -f "$store/current/.archive-sha256" ] || [ "$(cat "$store/current/.archive-sha256")" != "$actual" ]; then
+  candidate=$(mktemp -d "$store/releases/$version.XXXXXX")
+  chmod 755 "$candidate"
+  cp "$extract_dir/dontskb" "$candidate/dontskb"
+  if [ -d "$extract_dir/skills" ]; then cp -R "$extract_dir/skills" "$candidate/skills"; fi
+  case "$installed_help" in
+    *skills*) "$candidate/dontskb" skills list >/dev/null ;;
+  esac
+  printf '%s\n' "$actual" > "$candidate/.archive-sha256"
+  printf '%s\n' "$repository" > "$candidate/.release-repo"
+  ln -s "releases/${candidate##*/}" "$stage/current"
+  published=$candidate
+  candidate=''
+  if ! replace_link "$stage/current" "$store/current"; then
+    rm -rf "$published"
     exit 1
   fi
-  staged_skill_path=''
-  printf 'Capture Skill: %s/SKILL.md\n' "$skill_dir"
-  printf 'To enable it, manually copy the dontskb-capture directory into your chosen AI runtime skill directory.\n'
+fi
+if [ "$(readlink "$install_dir/dontskb" || true)" != '.dontskb-cli/current/dontskb' ]; then
+  ln -s '.dontskb-cli/current/dontskb' "$stage/dontskb"
+  replace_link "$stage/dontskb" "$install_dir/dontskb"
+fi
+
+if [ -d "$store/current/skills" ]; then
+  printf 'Bundled Skills: %s/current/skills\n' "$store"
+  case "$installed_help" in
+    *skills*) printf 'Enable for Codex: dontskb skills install --agent codex (other agents: claude, pi).\n' ;;
+  esac
 else
-  printf 'This release does not bundle a capture Skill; existing manually installed Skills are unchanged.\n'
+  printf 'This release does not bundle Skills.\n'
 fi
 
+case "$installed_help" in
+  *'dontskb update '*) printf '检查新版：dontskb update --check。升级：dontskb update。\n' ;;
+esac
 printf 'Installed DontsKb CLI %s to %s/dontskb\n' "$version" "$install_dir"
 case ":${PATH:-}:" in
   *":$install_dir:"*) ;;

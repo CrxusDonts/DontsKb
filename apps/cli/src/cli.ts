@@ -12,8 +12,10 @@ import { ensureOutputDir, readJsonFile, writeAtomic, writeJsonAtomic } from './f
 import { readTextInput } from './input.js';
 import { isValidProfileName } from './paths.js';
 import { LockBusy, SESSION_LOCK_OPTIONS, withFileLock } from './session-store.js';
+import { bundledSkills, installSkills } from './skills.js';
+import { updateCli } from './update.js';
 
-export const CLI_VERSION = '0.5.0';
+export const CLI_VERSION = '0.6.0';
 
 interface Config {
   protocol: 'java-opaque-v1';
@@ -45,10 +47,15 @@ function fileStore(file: string): SessionStore {
     withExclusiveLock: action => withFileLock(file, SESSION_LOCK_OPTIONS, action),
   };
 }
+interface CommandRecovery {
+  operationId: string;
+  nextAction: string;
+  replayable: boolean;
+}
+
 export async function main(argv: string[], deps: Dependencies = {}): Promise<number> {
   let uploadRecovery: { assetId: string; nextAction: string } | undefined;
-  let unknownNextAction: string | undefined;
-  let recoveryOperationId: string | undefined;
+  let recovery: CommandRecovery | undefined;
   const stdout =
     deps.stdout ??
     (text => {
@@ -67,6 +74,38 @@ export async function main(argv: string[], deps: Dependencies = {}): Promise<num
     }
     const { key, args, values, text, required, optionalText, optionalTrimmed, integer, nullable, ids } = parsed;
     const id = args[0]!;
+    const result = (data: unknown) => {
+      stdout(`${JSON.stringify({ schemaVersion: 1, protocol: 'java-opaque-v1', ok: true, data }, null, 2)}\n`);
+      return 0;
+    };
+    if (key === 'update') {
+      const interactive = process.stdout.isTTY && process.stderr.isTTY && !process.env.CI && !text('format');
+      const checkOnly = values.check === true;
+      if (interactive) stderr(checkOnly ? '正在检查 CLI 稳定版…\n' : '正在检查版本，有新版时将下载并校验安装包…\n');
+      const update = await updateCli(CLI_VERSION, checkOnly, deps.fetch);
+      if (interactive) {
+        const message =
+          update.status === 'updated'
+            ? `已升级到 DontsKb CLI ${update.currentVersion}。`
+            : update.status === 'available' && 'nextAction' in update
+              ? `发现新版 ${update.latestVersion}。${update.nextAction}`
+              : update.status === 'ahead'
+                ? `当前版本 ${update.currentVersion} 高于已发布的稳定版。`
+                : `已是最新稳定版 ${update.currentVersion}。`;
+        stderr(message + '\n');
+      }
+      return result(update);
+    }
+    if (key === 'skills.install') return result(await installSkills(optionalTrimmed('agent'), optionalTrimmed('dir')));
+    if (key === 'skills.list' || key === 'skills.show') {
+      const skills = await bundledSkills();
+      if (key === 'skills.list')
+        return result(skills.map(({ name, description, path }) => ({ name, description, path })));
+      const skill = skills.find(item => item.name === id);
+      if (!skill)
+        throw new CliError('not_found', '未知 Skill。', { nextAction: '用 dontskb skills list 查看随包目录。' });
+      return result({ name: skill.name, content: skill.content });
+    }
     const defaultPaths = profilePaths(text('config-dir'), 'default');
     const saved = await readJsonFile<Config>(defaultPaths.config);
     const config: Config =
@@ -75,10 +114,6 @@ export async function main(argv: string[], deps: Dependencies = {}): Promise<num
         : { protocol: 'java-opaque-v1', currentProfile: 'default', profiles: {} };
     const profile = text('profile') ?? config.currentProfile;
     const paths = profilePaths(text('config-dir'), profile);
-    const result = (data: unknown) => {
-      stdout(`${JSON.stringify({ schemaVersion: 1, protocol: 'java-opaque-v1', ok: true, data }, null, 2)}\n`);
-      return 0;
-    };
     if (key === 'schema.edits') return result(editSchema());
     if (key === 'config.use') {
       if (!isValidProfileName(id)) throw new Error('无效profile名称。');
@@ -217,9 +252,12 @@ export async function main(argv: string[], deps: Dependencies = {}): Promise<num
             throw new Error('预览已变化；请重新读取并 prepare，不能自动重基。');
           return result(preview);
         }
-        recoveryOperationId = prepared.plan.operationId;
-        unknownNextAction =
-          '保留原prepared文件，使用changes commit --file <同一原文件>重试；不要修改计划或更换operationId。';
+        recovery = {
+          operationId: prepared.plan.operationId,
+          replayable: true,
+          nextAction:
+            '保留原 prepared 文件，使用 changes commit --file <同一原文件> 重试，不要修改计划或更换 operationId。',
+        };
         const cancellation = new AbortController();
         const cancel = () => cancellation.abort();
         process.once('SIGINT', cancel);
@@ -249,8 +287,14 @@ export async function main(argv: string[], deps: Dependencies = {}): Promise<num
                 )
               ).content;
         const operationId = optionalText('operation-id') ?? crypto.randomUUID();
-        recoveryOperationId = operationId;
-        unknownNextAction = `保留原输入内容，使用同一 --operation-id ${operationId} 重试 docs create；不要更换 operationId。`;
+        const frozenContent = text('file') !== undefined;
+        recovery = {
+          operationId,
+          replayable: frozenContent,
+          nextAction: frozenContent
+            ? `保留同一份原生正文和参数，使用 --operation-id ${operationId} 重试 docs create。`
+            : '按标题和目标父级查找并读取新文章，核对内容。重新转换 Markdown 会分配新的块 ID，结果未明时请保留原操作号。',
+        };
         return result(
           await client.documents.create({
             title: text('title') ?? '',
@@ -384,8 +428,11 @@ export async function main(argv: string[], deps: Dependencies = {}): Promise<num
         if (!(rawText && rawText.trim()) && !sourceUrl && assetIds.length === 0)
           throw new Error('请至少提供 --text-file、--url 或 --asset-id。');
         const operationId = optionalText('operation-id') ?? crypto.randomUUID();
-        recoveryOperationId = operationId;
-        unknownNextAction = `保留原输入内容与附件ID，使用同一 --operation-id ${operationId} 重试 captures create；不要更换 operationId。`;
+        recovery = {
+          operationId,
+          replayable: true,
+          nextAction: `保留原输入内容与附件 ID，使用同一 --operation-id ${operationId} 重试 captures create。`,
+        };
         return result(
           await client.captures.create({
             clientOperationId: operationId,
@@ -438,8 +485,11 @@ export async function main(argv: string[], deps: Dependencies = {}): Promise<num
         } else {
           const digest = required('digest');
           const operationId = required('operation-id');
-          recoveryOperationId = operationId;
-          unknownNextAction = `保留原导入文件，使用同一 --digest ${digest} 与 --operation-id ${operationId} 重试 exchange confirm，或用 exchange operation ${operationId} 查询导入状态。`;
+          recovery = {
+            operationId,
+            replayable: true,
+            nextAction: `用 exchange operation ${operationId} 查询状态。重试 exchange confirm 时保留原文件、--digest ${digest} 和 --operation-id ${operationId}。`,
+          };
           data = await client.exchange.confirm(files, digest, operationId);
         }
         if (out !== undefined) {
@@ -525,8 +575,11 @@ export async function main(argv: string[], deps: Dependencies = {}): Promise<num
         const position = text('position') !== undefined ? integer('position', undefined, 0) : undefined;
         if (position !== undefined && position > 10000) throw new Error('--position最多10000。');
         const operationId = optionalText('operation-id') ?? crypto.randomUUID();
-        recoveryOperationId = operationId;
-        unknownNextAction = `使用同一 --operation-id ${operationId} 与相同参数重试 captures promote ${id}，或用 captures get ${id} 查询结果。`;
+        recovery = {
+          operationId,
+          replayable: false,
+          nextAction: `用 docs tree 或 search 定位目标文章，再用 docs read 对照卡片 ${id} 的来源和内容。不能唯一核实时请报告结果未知，保留此操作号。`,
+        };
         const body: ApiSchemas['CapturePromoteRequest'] = {
           clientOperationId: operationId,
           ...(text('title') !== undefined ? { title: required('title') } : {}),
@@ -635,7 +688,7 @@ export async function main(argv: string[], deps: Dependencies = {}): Promise<num
         throw new Error('该命令暂未迁移。');
     }
   } catch (error) {
-    const failure = resolveCliFailure(error, uploadRecovery, unknownNextAction, recoveryOperationId);
+    const failure = resolveCliFailure(error, uploadRecovery, recovery);
     stderr(`${JSON.stringify({ schemaVersion: 1, protocol: 'java-opaque-v1', ok: false, error: failure.payload })}\n`);
     return failure.exitCode;
   }
@@ -644,8 +697,7 @@ export async function main(argv: string[], deps: Dependencies = {}): Promise<num
 export function resolveCliFailure(
   error: unknown,
   uploadRecovery?: { assetId: string; nextAction: string },
-  unknownNextAction?: string,
-  operationId?: string,
+  recovery?: CommandRecovery,
 ): { exitCode: number; payload: Record<string, unknown> } {
   if (error instanceof CliError) {
     return {
@@ -670,7 +722,7 @@ export function resolveCliFailure(
     const status = error.status;
     const nextAction =
       uploadRecovery?.nextAction ??
-      unknownNextAction ??
+      recovery?.nextAction ??
       error.recovery?.nextAction ??
       '请求已发送，结果未知。先查询目标的当前状态，核实原操作是否生效。';
     const exitCode = unknown
@@ -695,9 +747,9 @@ export function resolveCliFailure(
         ...(unknown
           ? {
               outcome: 'unknown',
-              retryable: (error.recovery?.retryable ?? false) && !!(uploadRecovery || operationId),
+              retryable: (error.recovery?.retryable ?? false) && !!(uploadRecovery || recovery?.replayable),
               nextAction,
-              ...(operationId ? { operationId } : {}),
+              ...(recovery ? { operationId: recovery.operationId } : {}),
             }
           : {}),
         ...(error.kind === 'revision_conflict' ? { nextAction: '读取目标的当前修订，核对变更后重新准备操作。' } : {}),
@@ -705,7 +757,7 @@ export function resolveCliFailure(
           ? { nextAction: '核对原操作号对应的输入。重试原操作时保持输入完全一致。' }
           : {}),
         ...(uploadRecovery ?? {}),
-        message: error.message,
+        message: unknown ? '提交结果未知。' : error.message,
       },
     };
   }
