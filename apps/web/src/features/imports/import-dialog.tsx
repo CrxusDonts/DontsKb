@@ -4,7 +4,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useBackendClient } from '../../app/providers';
 import { invalidateDocumentMutationQueries } from '../../app/query-keys';
-import { isImeComposing } from '../../ui/ime';
+import { isImeComposing } from '@dontskb/editor/browser/ime';
 import { detachNotificationRetry, dismissNotification, notify } from '../../ui/notifications';
 import {
   createWorkspaceImportApi,

@@ -1,5 +1,5 @@
 import { type ReactNode, useMemo } from 'react';
-import { codeLowlight, syntaxLanguageForFile, syntaxLanguageLabel } from '../../../../ui/syntax-languages';
+import { codeLowlight, syntaxLanguageForFile, syntaxLanguageLabel } from '@dontskb/editor/browser/syntax-languages';
 import '../../../editor/editor-content.css';
 import { truncatePreviewText } from './file-loader';
 

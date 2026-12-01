@@ -60,7 +60,7 @@ export async function readRelativeImports(sourceRoot) {
         const asset = resolve(dirname(file), specifier);
         const target = resolved ?? (existsSync(asset) ? asset : undefined);
         if (!target) throw new Error(`${relative(root, file)}: cannot resolve ${specifier}`);
-        if (target && !relative(root, target).startsWith('..')) {
+        if (target) {
           imports.push({
             from: relative(root, file).replaceAll('\\', '/'),
             target: relative(root, target).replaceAll('\\', '/'),

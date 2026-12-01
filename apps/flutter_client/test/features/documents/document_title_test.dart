@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:dio/dio.dart';
@@ -11,6 +12,7 @@ import 'package:dontskb_client/app/workspace_theme.dart';
 import 'package:dontskb_client/data/api_client.dart';
 import 'package:dontskb_client/features/documents/document_session.dart';
 import 'package:dontskb_client/features/documents/document_title_formatter.dart';
+import 'package:dontskb_client/features/documents/document_ui_helpers.dart';
 import 'package:dontskb_client/features/documents/documents_screen.dart';
 import 'package:dontskb_client/platform/editor_messages.g.dart';
 import 'package:dontskb_client/platform/editor_view.dart';
@@ -118,6 +120,8 @@ class DocumentTitleApi extends ApiClient {
   DocumentTitleApi() : super(origin: Uri.parse('https://example.test'));
 
   final writes = <Map<String, dynamic>>[];
+  final favoriteWrites = <Map<String, dynamic>>[];
+  final favoriteReceipt = Completer<Object?>();
   final docs = <String, Map<String, dynamic>>{
     'page': {
       'id': 'page',
@@ -171,6 +175,10 @@ class DocumentTitleApi extends ApiClient {
     CancelToken? cancelToken,
   }) async {
     final body = Map<String, dynamic>.from(data as Map);
+    if (path.endsWith('/favorite')) {
+      favoriteWrites.add(body);
+      return favoriteReceipt.future;
+    }
     writes.add(body);
     final id = path.substring('/api/v1/documents/'.length);
     final current = docs[id]!;
@@ -232,6 +240,83 @@ void main() {
     EditorView.testPlatformViewBuilder = null;
     KbMotion.disableContinuousAnimations = false;
   });
+
+  testWidgets(
+    'favorite clicks are serialized and late receipts stay on their document',
+    (tester) async {
+      final api = DocumentTitleApi();
+      api.docs['other'] = {
+        ...api.docs['page']!,
+        'id': 'other',
+        'title': '其他文档',
+      };
+      await tester.binding.setSurfaceSize(const Size(1280, 820));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      Future<void> open(String id) async {
+        await tester.pumpWidget(
+          _wrap(
+            DocumentsScreen(
+              api: api,
+              documentId: id,
+              onOpenDocument: (_) {},
+              onOpenAgent: (_) {},
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+      }
+
+      final favorite = find.byWidgetPredicate(
+        (w) => w is DocumentIconButton && w.tooltip == '收藏',
+      );
+      await open('page');
+      await tester.tap(favorite);
+      await tester.tap(favorite);
+      expect(api.favoriteWrites, [
+        {'favorite': true},
+      ]);
+      await open('other');
+      api.favoriteReceipt.complete({'documentId': 'page', 'favorite': true});
+      await tester.pumpAndSettle();
+      expect(tester.widget<DocumentIconButton>(favorite).active, isFalse);
+    },
+  );
+
+  testWidgets(
+    'focus mode keeps an in-flight favorite request and applies the server value',
+    (tester) async {
+      final api = DocumentTitleApi();
+      await tester.binding.setSurfaceSize(const Size(1280, 820));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await tester.pumpWidget(
+        _wrap(
+          DocumentsScreen(
+            api: api,
+            documentId: 'page',
+            onOpenDocument: (_) {},
+            onOpenAgent: (_) {},
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final favorite = find.byWidgetPredicate(
+        (w) => w is DocumentIconButton && w.tooltip == '收藏',
+      );
+      await tester.tap(favorite);
+      final page = tester.state<DocumentsScreenState>(
+        find.byType(DocumentsScreen),
+      );
+      page.toggleFocusMode();
+      await tester.pumpAndSettle();
+      page.toggleFocusMode();
+      await tester.pumpAndSettle();
+      expect(tester.widget<DocumentIconButton>(favorite).onPressed, isNull);
+      api.favoriteReceipt.complete({'documentId': 'page', 'favorite': false});
+      await tester.pumpAndSettle();
+      expect(tester.widget<DocumentIconButton>(favorite).onPressed, isNotNull);
+      expect(tester.widget<DocumentIconButton>(favorite).active, isFalse);
+    },
+  );
 
   testWidgets(
     'integrated editor title syncs breadcrumb, composing, atomic snapshot, setTitle and focusTitle',

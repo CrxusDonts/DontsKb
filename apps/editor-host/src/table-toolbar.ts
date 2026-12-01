@@ -2,7 +2,7 @@ import type { Editor } from '@tiptap/core';
 import BubbleMenu from '@tiptap/extension-bubble-menu';
 import { closeHistory } from '@tiptap/pm/history';
 import { CellSelection } from '@tiptap/pm/tables';
-import { isImeComposing } from '../../web/src/ui/ime';
+import { isImeComposing } from '@dontskb/editor/browser/ime';
 
 const actions = [
   ['addRowAfter', '下方插入行', '＋ 行'],

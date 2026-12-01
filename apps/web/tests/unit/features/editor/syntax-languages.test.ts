@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { codeLowlight, syntaxLanguageLabel, syntaxLanguages } from '../../../../src/ui/syntax-languages';
+import { codeLowlight, syntaxLanguageLabel, syntaxLanguages } from '@dontskb/editor/browser/syntax-languages';
 
 const samples = [
   ['kotlin', 'fun main() { val name = "hello" }'],

@@ -14,7 +14,7 @@ import { useRouter } from '@tanstack/react-router';
 import { Search, Shuffle, X } from 'lucide-react';
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { queryKeys } from '../../app/query-keys';
-import { isImeComposing } from '../../ui/ime';
+import { isImeComposing } from '@dontskb/editor/browser/ime';
 import { InlineNotice } from '../../ui/inline-notice';
 import { ContextAgentSidebar } from '../personal-agent/agent-panel';
 import {

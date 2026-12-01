@@ -6,13 +6,13 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@dontskb/ui/kit/tabs';
 import { Textarea } from '@dontskb/ui/kit/textarea';
 import { Code, FileCode, Upload, X } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
-import { isImeComposing } from '../../ui/ime';
+import { isImeComposing } from '@dontskb/editor/browser/ime';
 import { PagePicker } from '../../ui/page-picker';
 
 import { authSession } from '../auth/auth-client';
 import { getDraftAccount } from '../auth/draft-account';
 import { rememberHtmlDialogTrigger, restoreFocus, takeTrigger } from './html-dialog-focus';
-import { suggestHtmlTitle } from './html-input';
+import { suggestHtmlTitle } from '@dontskb/editor/browser/html-input';
 import { HtmlPreview } from './html-preview';
 import { type HtmlDraftSessionOptions, useHtmlDraftSession } from './use-html-draft-session';
 

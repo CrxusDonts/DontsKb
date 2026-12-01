@@ -4,7 +4,7 @@ import { Tooltip, TooltipProvider } from '@dontskb/ui/kit/tooltip';
 import { useNavigate } from '@tanstack/react-router';
 import { ChevronDown, Maximize2, Plus, X } from 'lucide-react';
 import { lazy, type ReactNode, Suspense } from 'react';
-import { isImeComposing } from '../../ui/ime';
+import { isImeComposing } from '@dontskb/editor/browser/ime';
 import type { AgentConversationProps } from './conversation/agent-conversation';
 import { AgentHistoryDialog } from './conversation/agent-history-dialog';
 import { AgentRenameDialog } from './conversation/agent-rename-dialog';

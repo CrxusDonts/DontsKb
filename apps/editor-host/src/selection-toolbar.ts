@@ -2,8 +2,8 @@ import { type BlockConversion, EDITOR_COLORS, normalizeSafeLink } from '@dontskb
 import { type Editor, isTextSelection } from '@tiptap/core';
 import BubbleMenu from '@tiptap/extension-bubble-menu';
 import type { SelectionBookmark, Transaction } from '@tiptap/pm/state';
-import { EDITOR_AI_INTENTS } from '../../web/src/features/editor/selection/editor-ai-intents';
-import { isImeComposing } from '../../web/src/ui/ime';
+import { EDITOR_AI_INTENTS } from '@dontskb/editor/browser/editor-ai-intents';
+import { isImeComposing } from '@dontskb/editor/browser/ime';
 
 type EditorAction = (editor: Editor) => void;
 const textTypes: readonly [string, BlockConversion, number?][] = [
@@ -36,8 +36,14 @@ export function bindSelectionToolbar(
 
   function currentEditor(): Editor | undefined {
     const current = editor();
-    return current?.isEditable && !current.isDestroyed && !current.view.composing &&
-      !isComposing() && !linkComposing && !agentComposing ? current : undefined;
+    return current?.isEditable &&
+      !current.isDestroyed &&
+      !current.view.composing &&
+      !isComposing() &&
+      !linkComposing &&
+      !agentComposing
+      ? current
+      : undefined;
   }
 
   function button(label: string, text: string, run: EditorAction, pressed?: (editor: Editor) => boolean) {
@@ -196,8 +202,11 @@ export function bindSelectionToolbar(
     const text = prompt.value.trim();
     if (!current || !agentRange || !agentEnabled() || !text || text.length > prompt.maxLength) return;
     const selected = agentRange.bookmark.resolve(current.state.doc);
-    if (!isTextSelection(selected) || selected.empty ||
-        current.state.doc.textBetween(selected.from, selected.to, '\n') !== agentRange.text) {
+    if (
+      !isTextSelection(selected) ||
+      selected.empty ||
+      current.state.doc.textBetween(selected.from, selected.to, '\n') !== agentRange.text
+    ) {
       status.textContent = '选区已变化，请重新选择后再试。';
       placeAgentPanel();
       return;

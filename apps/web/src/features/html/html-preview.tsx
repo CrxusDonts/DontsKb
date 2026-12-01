@@ -2,7 +2,7 @@ import { Button } from '@dontskb/ui/kit/button';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { getPlatform } from '../../platform/runtime';
 import { useAssetContent } from '../assets/asset-content';
-import { buildHtmlRuntime } from './html-runtime';
+import { buildHtmlRuntime } from '@dontskb/editor/browser/html-runtime';
 
 export interface HtmlPreviewProps {
   source: string;

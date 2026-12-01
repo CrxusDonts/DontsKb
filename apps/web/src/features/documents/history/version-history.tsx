@@ -7,7 +7,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { History, Plus } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { EmptyState } from '../../../ui/empty-state';
-import { isImeComposing } from '../../../ui/ime';
+import { isImeComposing } from '@dontskb/editor/browser/ime';
 import { LoadingPlaceholder } from '../../../ui/loading-placeholder';
 import { detachNotificationRetry, type NotificationInput, notify } from '../../../ui/notifications';
 import { DocumentEditor } from '../../editor/document-editor';

@@ -4,7 +4,7 @@ import { cn } from '@dontskb/ui/kit/cn';
 import { Skeleton } from '@dontskb/ui/kit/skeleton';
 import { ArrowLeft, ArrowRight, Check, MessageCircleQuestionMark, PenLine, Plus } from 'lucide-react';
 import { type KeyboardEvent, useEffect, useRef, useState } from 'react';
-import { isImeComposing } from '../../../ui/ime';
+import { isImeComposing } from '@dontskb/editor/browser/ime';
 
 type Detail = BackendComponents['schemas']['AgentProposalDetail'];
 type Proposal = Detail['proposal'];

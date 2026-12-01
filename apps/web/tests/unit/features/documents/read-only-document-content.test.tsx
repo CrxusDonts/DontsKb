@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ReadOnlyDocumentContent } from '../../../../src/features/documents/read-only-document-content';
 
 const renderDiagram = vi.hoisted(() => vi.fn());
-vi.mock('../../../../src/features/editor/node-views/mermaid-renderer', () => ({ renderMermaid: renderDiagram }));
+vi.mock('@dontskb/editor/browser/mermaid-renderer', () => ({ renderMermaid: renderDiagram }));
 
 beforeEach(() => {
   renderDiagram
@@ -91,4 +91,31 @@ describe('ReadOnlyDocumentContent rich code blocks', () => {
     expect(normalPre.tagName).toBe('PRE');
     expect(normalPre).toHaveTextContent('const x = 1;');
   });
+});
+
+it('follows relative and same-origin block links in the current preview', async () => {
+  const documentId = '4f9bdb07-007b-4986-b6bb-04f3c5f7e98c';
+  const path = '/documents/' + documentId;
+  const links = [
+    { text: '相对链接', href: path + '?block=one' },
+    { text: '绝对链接', href: location.origin + path + '#block-two' },
+    { text: '外部链接', href: 'https://other.example.test' + path },
+  ];
+  const content: EditorDocument = {
+    type: 'doc',
+    content: links.map(({ text, href }, index) => ({
+      type: 'paragraph',
+      attrs: { blockId: 'page-link-' + index },
+      content: [{ type: 'text', text, marks: [{ type: 'link', attrs: { href } }] }],
+    })),
+  };
+  const navigate = vi.fn();
+  render(<ReadOnlyDocumentContent content={content} onNavigateInternal={navigate} />);
+  await userEvent.click(screen.getByRole('link', { name: '相对链接' }));
+  await userEvent.click(screen.getByRole('link', { name: '绝对链接' }));
+  expect(navigate.mock.calls).toEqual([
+    [documentId, 'one'],
+    [documentId, 'two'],
+  ]);
+  expect(screen.getByRole('link', { name: '外部链接' })).toHaveAttribute('target', '_blank');
 });

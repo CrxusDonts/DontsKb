@@ -7,19 +7,21 @@ import { type KeyboardEvent, useEffect, useMemo, useRef, useState } from 'react'
 import { useBackendClient } from '../../app/providers';
 import { EmptyState } from '../../ui/empty-state';
 import { Field } from '../../ui/field';
-import { isImeComposing } from '../../ui/ime';
+import { isImeComposing } from '@dontskb/editor/browser/ime';
 import { InlineNotice } from '../../ui/inline-notice';
 import { type BlogPostRecord, createBlogApi } from './blog-api';
 
 export function BlogSettingsPosts({
-  posts,
+  receipts,
+  enabled,
   siteKey,
   origin,
   busy,
   unknown,
   onWithdraw,
 }: {
-  posts: BlogPostRecord[];
+  enabled: boolean;
+  receipts: ReadonlyMap<string, BlogPostRecord>;
   siteKey: string;
   origin: string | null;
   busy: boolean;
@@ -38,11 +40,12 @@ export function BlogSettingsPosts({
   const client = useBackendClient();
   const api = useMemo(() => createBlogApi(client), [client]);
   const [cursors, setCursors] = useState<(string | undefined)[]>([undefined]);
-  const [page, setPage] = useState({ items: posts, total: posts.length, nextCursor: null as string | null });
+  const [page, setPage] = useState<Awaited<ReturnType<typeof api.posts>>>({ items: [], total: 0, nextCursor: null });
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const cursor = cursors.at(-1);
   useEffect(() => {
+    if (!enabled) return;
     let current = true;
     setLoading(true);
     setError('');
@@ -66,10 +69,9 @@ export function BlogSettingsPosts({
     return () => {
       current = false;
     };
-  }, [api, cursor, query, status, posts]);
-  const updates = new Map(posts.map(post => [post.id, post]));
+  }, [api, cursor, query, status, receipts, enabled]);
   const visible = page.items.map(post => {
-    const updated = updates.get(post.id);
+    const updated = receipts.get(post.id);
     return updated && updated.revision > post.revision ? updated : post;
   });
   return (

@@ -29,8 +29,8 @@ import {
 } from 'lucide-react';
 import { type ComponentType, Fragment } from 'react';
 
-import type { EditorAiIntent } from '../selection/editor-ai-intents';
-import { type SlashItem, type SlashItemId, slashItemCategoryLabels } from './slash-items';
+import type { EditorAiIntent } from '@dontskb/editor/browser/editor-ai-intents';
+import { type SlashItem, type SlashItemId, slashItemCategoryLabels } from '@dontskb/editor';
 import { useCommandMenuPosition } from './use-command-menu-position';
 
 interface SlashMenuProps {

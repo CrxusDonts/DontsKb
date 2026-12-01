@@ -6,7 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useBackendClient } from '../../app/providers';
 import { queryKeys } from '../../app/query-keys';
 import { getPlatform } from '../../platform/runtime';
-import { isImeComposing } from '../../ui/ime';
+import { isImeComposing } from '@dontskb/editor/browser/ime';
 import { SettingsListSkeleton } from '../../ui/settings-list-skeleton';
 import { useAccountId } from '../auth/account-scope';
 import { authenticatedFetch } from '../auth/auth-client';

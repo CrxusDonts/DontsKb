@@ -1,6 +1,6 @@
 import { Segmented } from '@dontskb/ui/kit/segmented';
 import { useId, useMemo, useState } from 'react';
-import type { ChartBlockData, ChartBlockMultiData, ChartBlockSingleData } from './schema';
+import type { ChartBlockData, ChartBlockMultiData, ChartBlockSingleData } from '@dontskb/editor/rich-blocks';
 
 const CHART_PALETTE = ['#c4573a', '#3b6ea5', '#2c6e49', '#b35c0e', '#7945a0', '#66635c'] as const;
 

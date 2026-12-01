@@ -1,0 +1,163 @@
+import 'package:uuid/uuid.dart';
+
+import '../../data/api_client.dart';
+import 'agent_feedback.dart';
+import 'agent_goal_operation.dart';
+import 'agent_protocol.dart';
+
+enum _Action {
+  cancel('停止任务'),
+  resume('继续任务'),
+  history('加载历史');
+
+  const _Action(this.label);
+  final String label;
+}
+
+typedef _TaskRequestKey = ({String task, _Action action, Object? version});
+
+class _TaskAttempt {
+  final operationId = const Uuid().v4();
+  bool running = false;
+  AgentNotice? failure;
+}
+
+/// Owns the HTTP requests, in-flight operations and retries shown on each task.
+class AgentTaskRequests {
+  AgentTaskRequests({
+    required this.api,
+    required this.readSnapshot,
+    required this.updateSnapshot,
+    required this.requestScope,
+    required this.onChanged,
+  });
+  final ApiClient api;
+  final AgentSnapshot? Function() readSnapshot;
+  final void Function(AgentSnapshot) updateSnapshot;
+  final bool Function() Function() requestScope;
+  final void Function() onChanged;
+  final _attempts = <_TaskRequestKey, _TaskAttempt>{};
+
+  Iterable<AgentNotice> failuresFor(String task) => _attempts.entries
+      .where((entry) => entry.key.task == task)
+      .map((entry) => entry.value.failure)
+      .nonNulls;
+
+  Iterable<AgentNotice> get failures =>
+      _attempts.values.map((attempt) => attempt.failure).nonNulls;
+
+  Future<void> cancel(String taskId) =>
+      _run((task: taskId, action: _Action.cancel, version: null), (_, _) async {
+        await api.post(
+          '/api/v1/agent/tasks/${Uri.encodeComponent(taskId)}/cancel',
+        );
+      });
+
+  Future<void> resume(AgentGoalTarget target) async {
+    final conversation = readSnapshot()?.conversation['id'];
+    if (conversation is! String) return;
+    await _run(
+      (task: target.taskId, action: _Action.resume, version: target.revision),
+      (operation, current) async {
+        final accepted = agentMap(
+          await api.post(
+            '/api/v1/agent/conversations/${Uri.encodeComponent(conversation)}/messages',
+            data: {
+              'operationId': operation,
+              'action': 'resume',
+              'targetTaskId': target.taskId,
+              'expectedGoalRevision': target.revision,
+            },
+          ),
+        );
+        if (current()) {
+          updateSnapshot(readSnapshot()!.withAcceptedMessages(accepted));
+        }
+      },
+    );
+  }
+
+  Future<void> loadHistory(Map<String, dynamic> task) async {
+    final original = readSnapshot();
+    final history = agentMap(task['messageHistory']);
+    final cursor = history['nextCursor'];
+    final taskId = task['id'];
+    if (original == null || cursor is! String || taskId is! String) return;
+    await _run((task: taskId, action: _Action.history, version: cursor), (
+      _,
+      isCurrent,
+    ) async {
+      final page = agentMap(
+        await api.get(
+          '/api/v1/agent/tasks/${Uri.encodeComponent(taskId)}/messages',
+          query: {'cursor': cursor},
+        ),
+      );
+      if (!isCurrent()) return;
+      final current = readSnapshot()!;
+      final tasks = current.tasks.map((item) {
+        if (item['id'] != task['id']) return item;
+        final h = agentMap(item['messageHistory']);
+        if (h['nextCursor'] != cursor) return item;
+        final merged = <String, Map<String, dynamic>>{};
+        for (final m in [
+          ...agentList(page['items']),
+          ...agentList(h['items']),
+        ]) {
+          if (m['id'] is String) merged[m['id'] as String] = m;
+        }
+        return {
+          ...item,
+          'messageHistory': {
+            ...h,
+            'items': merged.values.toList(),
+            'nextCursor': page['nextCursor'],
+          },
+        };
+      }).toList();
+      updateSnapshot(
+        AgentSnapshot(
+          current.conversation,
+          tasks,
+          current.sequence,
+          messages: current.messages,
+          visibleRefs: current.visibleRefs,
+        ),
+      );
+    });
+  }
+
+  Future<void> _run(
+    _TaskRequestKey key,
+    Future<void> Function(String operation, bool Function() isCurrent) send,
+  ) async {
+    final current = requestScope();
+    final attempt = _attempts.putIfAbsent(key, _TaskAttempt.new);
+    if (attempt.running || !current()) return;
+    attempt.running = true;
+    attempt.failure = null;
+    onChanged();
+    try {
+      await send(attempt.operationId, current);
+      if (current()) _attempts.remove(key);
+    } catch (error) {
+      if (current()) {
+        attempt.failure = (
+          message: '${key.action.label}失败：$error',
+          retry: () async {
+            if (current() && identical(_attempts[key], attempt)) {
+              await _run(key, send);
+            }
+          },
+        );
+      }
+    } finally {
+      if (current()) {
+        attempt.running = false;
+        onChanged();
+      }
+    }
+  }
+
+  void clear() => _attempts.clear();
+}

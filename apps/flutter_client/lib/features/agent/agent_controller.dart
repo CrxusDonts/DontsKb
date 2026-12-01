@@ -7,6 +7,8 @@ import 'package:uuid/uuid.dart';
 
 import '../../data/api_client.dart';
 import 'agent_goal_operation.dart';
+import 'agent_feedback.dart';
+import 'agent_task_requests.dart';
 import 'agent_message_projection.dart';
 import 'agent_protocol.dart';
 import 'agent_proposal_decisions.dart';
@@ -95,14 +97,24 @@ class AgentController extends ChangeNotifier {
   List<Map<String, dynamic>> conversations = [];
   AgentSnapshot? snapshot;
   int executionHistoryVersion = 0;
-  String? error;
+  final feedback = AgentFeedback();
+  late final taskRequests = AgentTaskRequests(
+    api: api,
+    readSnapshot: () => snapshot,
+    updateSnapshot: (next) => snapshot = next,
+    requestScope: () => _conversationScope(id).isCurrent,
+    onChanged: _notify,
+  );
+  String? get error =>
+      taskRequests.failures.lastOrNull?.message ??
+      feedback.notices.lastOrNull?.message;
   bool busy = false;
   bool recoveringSubmissions = false;
   late final _modelSelection = AgentConversationModelSelection(
     api: api,
     accountScoped: goalOwner != null,
     onChanged: _notify,
-    setError: (message) => error = message,
+    feedback: feedback,
   );
 
   bool get modelBusy => _modelSelection.busy;
@@ -121,10 +133,7 @@ class AgentController extends ChangeNotifier {
   int _generation = 0;
   CancelToken? _observation;
   Timer? _listRefreshTimer;
-  late final _decisions = AgentProposalDecisions(api, (message) {
-    error = message;
-    _notify();
-  });
+  late final _decisions = AgentProposalDecisions(api);
   _PendingAgentSubmission? _pendingSubmission;
   _FirstAgentSubmission? _firstSubmission;
   _FirstAgentSubmission? get _currentFirstSubmission {
@@ -202,10 +211,10 @@ class AgentController extends ChangeNotifier {
       final fresh = agentList(await api.get('/api/v1/agent/conversations'));
       if (!current()) return;
       conversations = fresh.map(_retainNewerTitle).toList();
-      error = null;
+      feedback.set(AgentFeedbackSource.list, null);
     } catch (e) {
       if (!current()) return;
-      error = '$e';
+      feedback.set(AgentFeedbackSource.list, '$e', retry: loadList);
     }
     _notify();
   }
@@ -277,17 +286,18 @@ class AgentController extends ChangeNotifier {
       agentMap(await api.post('/api/v1/agent/conversations', data: body));
 
   Future<void> create({Map<String, Object?>? initialModelSelection}) async {
-    final owner = goalOwner?.call();
+    final current = _conversationScope(id).isCurrent;
     try {
       final data = await _createConversation({
         'operationId': _uuid.v4(),
         'initialModelSelection': ?initialModelSelection,
       });
-      if (_disposed || goalOwner?.call() != owner) return;
+      if (!current()) return;
       if (data['id'] is String) await select(data['id'] as String);
       unawaited(loadList());
     } catch (e) {
-      error = '$e';
+      if (!current()) return;
+      feedback.set(AgentFeedbackSource.selection, '$e');
       _notify();
     }
   }
@@ -306,7 +316,11 @@ class AgentController extends ChangeNotifier {
         owner,
         _firstSubmissionScope,
       );
-      if (!current() || records.isEmpty) return;
+      if (!current()) return;
+      if (records.isEmpty) {
+        feedback.set(AgentFeedbackSource.submission, null);
+        return;
+      }
       final body = Map<String, dynamic>.from(records.first)
         ..remove('_localCreatedAt');
       final createBody = agentMap(body.remove('_localCreate'));
@@ -319,9 +333,15 @@ class AgentController extends ChangeNotifier {
         createBody: createBody,
         createdAt: records.first['_localCreatedAt'] as String?,
       );
-      error = '有未确认的首条消息，请核实并重试。';
+      feedback.set(AgentFeedbackSource.submission, '有未确认的首条消息，请核实并重试。');
     } catch (_) {
-      if (current()) error = '无法读取首条待发送消息，请重新打开后重试。';
+      if (current()) {
+        feedback.set(
+          AgentFeedbackSource.submission,
+          '无法读取首条待发送消息。',
+          retry: restoreFirstSubmission,
+        );
+      }
     } finally {
       if (current()) {
         recoveringSubmissions = false;
@@ -334,7 +354,7 @@ class AgentController extends ChangeNotifier {
     bool current() => !_disposed && identical(_currentFirstSubmission, first);
     var handedOff = false;
     busy = true;
-    error = null;
+    feedback.set(AgentFeedbackSource.submission, null);
     _notify();
     try {
       final reply = await _createConversation(first.createBody);
@@ -351,7 +371,7 @@ class AgentController extends ChangeNotifier {
       if (id != conversation ||
           !hasCurrentConversation ||
           recoveringSubmissions) {
-        error = '首条消息已保存在本地，请核实并重试。';
+        feedback.set(AgentFeedbackSource.submission, '首条消息已保存在本地，请核实并重试。');
         return false;
       }
       final pending = _PendingAgentSubmission(
@@ -388,7 +408,9 @@ class AgentController extends ChangeNotifier {
       handedOff = true;
       return await _sendPending(pending);
     } catch (_) {
-      if (current()) error = '首条消息已保存在本地，请核实并重试。';
+      if (current()) {
+        feedback.set(AgentFeedbackSource.submission, '首条消息已保存在本地，请核实并重试。');
+      }
       return false;
     } finally {
       if (!handedOff) {
@@ -405,7 +427,8 @@ class AgentController extends ChangeNotifier {
     _selectedGoalScope = null;
     recoveringSubmissions = false;
     _modelSelection.resetConversation();
-    error = null;
+    feedback.leaveConversation();
+    taskRequests.clear();
     _notify();
   }
 
@@ -428,8 +451,13 @@ class AgentController extends ChangeNotifier {
       unawaited(loadModels());
       unawaited(_observe(conversationId, generation));
     } catch (e) {
-      if (generation == _generation) {
-        error = '$e';
+      if (generation == _generation &&
+          _goalScope(conversationId) == goalScope) {
+        feedback.set(
+          AgentFeedbackSource.selection,
+          '$e',
+          retry: () => select(conversationId),
+        );
         _notify();
       }
     }
@@ -453,7 +481,7 @@ class AgentController extends ChangeNotifier {
     final owner = goalOwner?.call();
     if (owner is! String || owner.isEmpty) {
       if (generation == _generation) {
-        error = '账号不可用，无法恢复待发送消息。';
+        feedback.set(AgentFeedbackSource.submission, '账号不可用，无法恢复待发送消息。');
         _notify();
       }
       return;
@@ -499,7 +527,7 @@ class AgentController extends ChangeNotifier {
         );
         if (_pendingSubmission == null) {
           _pendingSubmission = pending;
-          error = '有未确认的消息，请核实并重试。';
+          feedback.set(AgentFeedbackSource.submission, '有未确认的消息，请核实并重试。');
         } else {
           _queuedSubmissions.add(() async {
             if (!_isCurrentSubmission(pending)) return;
@@ -511,7 +539,11 @@ class AgentController extends ChangeNotifier {
       _notify();
     } catch (_) {
       if (!_disposed && generation == _generation) {
-        error = '无法读取待发送消息，请重新打开会话后重试。';
+        feedback.set(
+          AgentFeedbackSource.submission,
+          '无法读取待发送消息。',
+          retry: () => select(conversation),
+        );
         _notify();
       }
     }
@@ -530,6 +562,7 @@ class AgentController extends ChangeNotifier {
     );
     if (!confirmed) return;
     _confirmedSubmissionOperation = pending.operation;
+    feedback.set(AgentFeedbackSource.submission, null);
     unawaited(
       _removeStored(pending.storedIn, pending.owner, pending.operation),
     );
@@ -574,29 +607,29 @@ class AgentController extends ChangeNotifier {
               if (!_disposed) loadList();
             });
           }
-          if (!recoveringSubmissions) error = null;
+          feedback.set(AgentFeedbackSource.stream, null);
           _notify();
         }
-        if (_disposed || generation != _generation) return;
+        if (!current()) return;
         await Future<void>.delayed(const Duration(milliseconds: 250));
       } catch (e) {
-        if (_disposed || generation != _generation) return;
+        if (!current()) return;
         if (e is ResyncRequired || (e is ApiException && e.statusCode == 409)) {
           try {
             final fresh = await _readSnapshot(conversationId);
-            if (generation != _generation) return;
+            if (!current()) return;
             snapshot = fresh.retainingActivityFrom(snapshot!);
             _confirmObservedSubmission();
             executionHistoryVersion++;
-            error = null;
+            feedback.set(AgentFeedbackSource.stream, null);
             _notify();
           } catch (e) {
-            if (generation != _generation) return;
-            error = '同步失败：$e';
+            if (!current()) return;
+            feedback.set(AgentFeedbackSource.stream, '同步失败：$e');
             _notify();
           }
         } else {
-          error = '连接中断，正在重试';
+          feedback.set(AgentFeedbackSource.stream, '连接中断，正在重试');
           _notify();
         }
         await Future<void>.delayed(const Duration(seconds: 2));
@@ -638,7 +671,10 @@ class AgentController extends ChangeNotifier {
     if (queueing && !canQueueSubmission) return false;
     if (pendingSteer != null) return false;
     if (trimmed.length > 18000) {
-      error = '发送内容最多 18000 个字符（含选区）。请缩短问题或移除选区。';
+      feedback.set(
+        AgentFeedbackSource.submission,
+        '发送内容最多 18000 个字符（含选区）。请缩短问题或移除选区。',
+      );
       _notify();
       return false;
     }
@@ -679,7 +715,10 @@ class AgentController extends ChangeNotifier {
             documentDraft != null ||
             skills.isNotEmpty ||
             assets.isNotEmpty)) {
-      error = '专用流程仅使用选定的卡片或图表。请先移除其他上下文、技能和附件。';
+      feedback.set(
+        AgentFeedbackSource.submission,
+        '专用流程仅使用选定的卡片或图表。请先移除其他上下文、技能和附件。',
+      );
       _notify();
       return false;
     }
@@ -689,7 +728,7 @@ class AgentController extends ChangeNotifier {
         refs.length > 10 ||
         skills.length > 5 ||
         assets.length > 5) {
-      error = '最多添加 5 个页面或收集，以及 5 个技能。';
+      feedback.set(AgentFeedbackSource.submission, '最多添加 5 个页面或收集，以及 5 个技能。');
       _notify();
       return false;
     }
@@ -711,7 +750,7 @@ class AgentController extends ChangeNotifier {
           _isCurrentSubmission(unresolved)) {
         return retryPendingSubmission();
       }
-      error = '上次发送结果未知，请返回原会话并使用原内容重试。';
+      feedback.set(AgentFeedbackSource.submission, '上次发送结果未知，请返回原会话并使用原内容重试。');
       _notify();
       return false;
     }
@@ -753,7 +792,7 @@ class AgentController extends ChangeNotifier {
     final generation = _generation;
     if (submissionStore != null) {
       if (owner is! String || owner.isEmpty) {
-        error = '当前账号不可用，消息仍保留在输入框。';
+        feedback.set(AgentFeedbackSource.submission, '当前账号不可用，消息仍保留在输入框。');
         _notify();
         return false;
       }
@@ -765,7 +804,7 @@ class AgentController extends ChangeNotifier {
           '_localDefaultModelParent': ?modelParent,
         });
       } catch (_) {
-        error = '无法保存待发送消息，内容仍保留在输入框。';
+        feedback.set(AgentFeedbackSource.submission, '无法保存待发送消息，内容仍保留在输入框。');
         _notify();
         return false;
       }
@@ -934,7 +973,7 @@ class AgentController extends ChangeNotifier {
           };
         }
         snapshot = snapshot!.withAcceptedMessages(accepted);
-        error = null;
+        feedback.set(AgentFeedbackSource.submission, null);
       }
       final acceptedTask = agentMap(accepted['task']);
       final taskId = acceptedTask['id'];
@@ -970,16 +1009,22 @@ class AgentController extends ChangeNotifier {
           pending.onRejected?.call();
           snapshot = snapshot?.markMessageFailed('${body['operationId']}');
           if (e.code == 'document_revision_conflict') {
-            error = '目标文章已更新。请重新选择目标文章后再发送。';
+            feedback.set(
+              AgentFeedbackSource.submission,
+              '目标文章已更新。请重新选择目标文章后再发送。',
+            );
           } else if (e.code == 'revision_conflict') {
-            error = '会话模型选择已变化。请确认模型后重新发送。';
+            feedback.set(
+              AgentFeedbackSource.submission,
+              '会话模型选择已变化。请确认模型后重新发送。',
+            );
             unawaited(loadModels());
           } else {
-            error = '发送未被受理：$e';
+            feedback.set(AgentFeedbackSource.submission, '发送未被受理：$e');
           }
         }
       } else if (current()) {
-        error = '发送结果尚未确认，请重试原消息：$e';
+        feedback.set(AgentFeedbackSource.submission, '发送结果尚未确认，请重试原消息：$e');
       }
       return false;
     } finally {
@@ -1109,7 +1154,7 @@ class AgentController extends ChangeNotifier {
               (task['canApplyQueuedText'] != true ||
                   target == null ||
                   target != runningQueueTarget))) {
-        error = '任务状态或目标版本已变化，队列操作未提交。';
+        feedback.set(AgentFeedbackSource.queue, '任务状态或目标版本已变化，队列操作未提交。');
         _notify();
         return;
       }
@@ -1125,7 +1170,7 @@ class AgentController extends ChangeNotifier {
     final operations = _queueOperations[scope] ??= {};
     operations[source.taskId] = operation;
     busy = true;
-    error = null;
+    feedback.set(AgentFeedbackSource.queue, null);
     _notify();
     try {
       try {
@@ -1161,10 +1206,17 @@ class AgentController extends ChangeNotifier {
             failure.code != 'invalid_response' &&
             const {400, 404, 409, 413, 422}.contains(failure.statusCode);
         if (!rejected) {
-          if (current()) error = '队列操作尚未确认，请在该任务上重试。';
+          if (current()) {
+            feedback.set(AgentFeedbackSource.queue, '队列操作尚未确认，请在该任务上重试。');
+          }
           return;
         }
-        if (current()) error = '服务端未受理队列操作，请检查任务是否已开始或目标版本是否变化。';
+        if (current()) {
+          feedback.set(
+            AgentFeedbackSource.queue,
+            '服务端未受理队列操作，请检查任务是否已开始或目标版本是否变化。',
+          );
+        }
       }
       operations.remove(source.taskId);
       if (operations.isEmpty) _queueOperations.remove(scope);
@@ -1230,7 +1282,7 @@ class AgentController extends ChangeNotifier {
               (task) => canEditGoal(task) && agentGoalTarget(task) == target,
             );
       if (!allowed) {
-        error = '任务状态或目标版本已变化，输入已保留。';
+        feedback.set(AgentFeedbackSource.goal, '任务状态或目标版本已变化，输入已保留。');
         _notify();
         return AgentGoalOutcome.rejected;
       }
@@ -1247,7 +1299,7 @@ class AgentController extends ChangeNotifier {
       (_goalOperations[scope] ??= []).add(operation);
     }
     busy = true;
-    error = null;
+    feedback.set(AgentFeedbackSource.goal, null);
     _notify();
     try {
       if (!current()) return AgentGoalOutcome.unknown;
@@ -1290,7 +1342,7 @@ class AgentController extends ChangeNotifier {
       }
       if (!current()) return AgentGoalOutcome.unknown;
       if (result == AgentGoalOutcome.unknown) {
-        error = '任务操作尚未确认。输入已保留，重试将沿用同一操作标识。';
+        feedback.set(AgentFeedbackSource.goal, '任务操作尚未确认。输入已保留，重试将沿用同一操作标识。');
         return result;
       }
       final remaining = _goalOperations[scope];
@@ -1299,7 +1351,7 @@ class AgentController extends ChangeNotifier {
       await _refreshGoalTasks(conversation, current);
       if (!current()) return AgentGoalOutcome.unknown;
       if (result == AgentGoalOutcome.rejected) {
-        error = '服务端未受理操作。请检查任务状态和目标版本，输入已保留。';
+        feedback.set(AgentFeedbackSource.goal, '服务端未受理操作。请检查任务状态和目标版本，输入已保留。');
       }
       return result;
     } finally {
@@ -1308,7 +1360,7 @@ class AgentController extends ChangeNotifier {
     }
   }
 
-  ({Object? owner, bool Function() isCurrent}) _modelScope(
+  ({Object? owner, bool Function() isCurrent}) _conversationScope(
     String? conversationId,
   ) {
     final generation = _generation;
@@ -1325,14 +1377,17 @@ class AgentController extends ChangeNotifier {
 
   Future<void> loadModels() {
     final conversationId = id;
-    return _modelSelection.load(conversationId, _modelScope(conversationId));
+    return _modelSelection.load(
+      conversationId,
+      _conversationScope(conversationId),
+    );
   }
 
   Future<void> chooseModel(String profileId, {bool retry = false}) {
     final conversationId = id;
     return _modelSelection.choose(
       conversationId,
-      _modelScope(conversationId),
+      _conversationScope(conversationId),
       profileId,
       retry: retry,
     );
@@ -1346,10 +1401,23 @@ class AgentController extends ChangeNotifier {
       _decisions.hasPending(proposalId);
 
   Future<Map<String, dynamic>> retryDecision(Map<String, dynamic> proposal) =>
-      _decisions.retry(proposal);
+      _verifyDecision(proposal, _decisions.retry);
 
   Future<Map<String, dynamic>> checkDecision(Map<String, dynamic> proposal) =>
-      _decisions.check(proposal);
+      _verifyDecision(proposal, _decisions.check);
+
+  Future<Map<String, dynamic>> _verifyDecision(
+    Map<String, dynamic> proposal,
+    Future<Map<String, dynamic>> Function(Map<String, dynamic>) verify,
+  ) async {
+    final current = _conversationScope(id).isCurrent;
+    final result = await verify(proposal);
+    if (current() && !_decisions.hasPending(proposal['id'] as String)) {
+      feedback.set(AgentFeedbackSource.proposal, null);
+      _notify();
+    }
+    return result;
+  }
 
   Future<void> cancelTask(Map<String, dynamic> task) async {
     final taskId = task['id'];
@@ -1357,48 +1425,19 @@ class AgentController extends ChangeNotifier {
     if (agentCanWithdrawQueuedTask(task)) {
       final source = agentGoalTarget(task);
       if (source == null) {
-        error = '缺少任务目标版本，请刷新后再撤销。';
+        feedback.set(AgentFeedbackSource.queue, '缺少任务目标版本，请刷新后再撤销。');
         _notify();
         return;
       }
       await changeQueuedTask(source, AgentQueueAction.withdraw);
       return;
     }
-    try {
-      await api.post(
-        '/api/v1/agent/tasks/${Uri.encodeComponent(taskId)}/cancel',
-      );
-    } catch (e) {
-      error = '$e';
-      _notify();
-    }
+    await taskRequests.cancel(taskId);
   }
 
   Future<void> resumeTask(Map<String, dynamic> task) async {
-    final conversationId = id;
     final target = agentGoalTarget(task);
-    if (conversationId == null || target == null) return;
-    try {
-      final accepted = agentMap(
-        await api.post(
-          '/api/v1/agent/conversations/${Uri.encodeComponent(conversationId)}/messages',
-          data: {
-            'operationId': _uuid.v4(),
-            'action': 'resume',
-            'targetTaskId': target.taskId,
-            'expectedGoalRevision': target.revision,
-          },
-        ),
-      );
-      if (!_disposed && id == conversationId && snapshot != null) {
-        snapshot = snapshot!.withAcceptedMessages(accepted);
-        error = null;
-        _notify();
-      }
-    } catch (e) {
-      error = '$e';
-      _notify();
-    }
+    if (target != null) await taskRequests.resume(target);
   }
 
   Future<Map<String, dynamic>> proposal(String id) => _decisions.read(id);
@@ -1410,62 +1449,25 @@ class AgentController extends ChangeNotifier {
     bool skipped = false,
     String? connectionId,
     String? resource,
-  }) => _decisions.decide(
-    proposal,
-    action,
-    answers: answers,
-    skipped: skipped,
-    connectionId: connectionId,
-    resource: resource,
-  );
-
-  Future<void> loadHistory(Map<String, dynamic> task) async {
-    final original = snapshot;
-    final history = agentMap(task['messageHistory']);
-    final cursor = history['nextCursor'];
-    if (original == null || cursor is! String) return;
-    try {
-      final page = agentMap(
-        await api.get(
-          '/api/v1/agent/tasks/${task['id']}/messages',
-          query: {'cursor': cursor},
-        ),
-      );
-      if (snapshot?.conversation['id'] != original.conversation['id']) return;
-      final current = snapshot!;
-      final tasks = current.tasks.map((item) {
-        if (item['id'] != task['id']) return item;
-        final h = agentMap(item['messageHistory']);
-        if (h['nextCursor'] != cursor) return item;
-        final merged = <String, Map<String, dynamic>>{};
-        for (final m in [
-          ...agentList(page['items']),
-          ...agentList(h['items']),
-        ]) {
-          if (m['id'] is String) merged[m['id'] as String] = m;
-        }
-        return {
-          ...item,
-          'messageHistory': {
-            ...h,
-            'items': merged.values.toList(),
-            'nextCursor': page['nextCursor'],
-          },
-        };
-      }).toList();
-      snapshot = AgentSnapshot(
-        current.conversation,
-        tasks,
-        current.sequence,
-        messages: current.messages,
-        visibleRefs: current.visibleRefs,
-      );
-      _notify();
-    } catch (e) {
-      error = '加载历史失败：$e';
-      _notify();
-    }
+  }) {
+    final current = _conversationScope(id).isCurrent;
+    return _decisions.decide(
+      proposal,
+      action,
+      answers: answers,
+      skipped: skipped,
+      connectionId: connectionId,
+      resource: resource,
+      onDecision: (message) {
+        if (!current()) return;
+        feedback.set(AgentFeedbackSource.proposal, message);
+        _notify();
+      },
+    );
   }
+
+  Future<void> loadHistory(Map<String, dynamic> task) =>
+      taskRequests.loadHistory(task);
 
   @override
   void dispose() {

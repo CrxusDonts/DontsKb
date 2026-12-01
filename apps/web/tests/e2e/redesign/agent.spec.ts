@@ -322,7 +322,12 @@ test('full page screenshots at desktop, dark, and mobile sizes', async ({ page }
   await expect
     .poll(
       async () =>
-        (await page.getByRole('heading', { name: '05-02 整理阅读笔记', exact: true }).locator('..').boundingBox())?.y,
+        (
+          await page
+            .locator('header')
+            .filter({ has: page.getByRole('heading', { name: '05-02 整理阅读笔记', exact: true }) })
+            .boundingBox()
+        )?.y,
     )
     .toBe(0);
   await page.evaluate(() => {
@@ -1763,7 +1768,8 @@ test('05-06 SSE deltas render citations and a sequence gap resynchronizes the au
   await expect(page.getByLabel('正在输出')).toHaveCount(0);
   const stepsTrigger = page.getByRole('log').locator('[data-slot="chain-of-thought-trigger"]').first();
   await expect(stepsTrigger).toHaveAttribute('aria-expanded', 'false');
-  await expect(stepsTrigger).toContainText('检索了 1 篇知识库');
+  await expect(stepsTrigger).toContainText('处理完成');
+  await expect(page.getByLabel('Agent 回答')).toContainText('重同步后的完整回答');
   await stepsTrigger.press('Enter');
   await expect(stepsTrigger).toHaveAttribute('aria-expanded', 'true');
   await stepsTrigger.press('Enter');

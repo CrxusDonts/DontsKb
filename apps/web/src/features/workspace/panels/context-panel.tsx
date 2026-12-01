@@ -4,7 +4,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@dontskb/ui/kit/tabs';
 import { History, Info, PanelRight, Sparkles, X } from 'lucide-react';
 import { type ReactNode, type RefObject, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { EmptyState } from '../../../ui/empty-state';
-import { isImeComposing } from '../../../ui/ime';
+import { isImeComposing } from '@dontskb/editor/browser/ime';
 import { BacklinksPanel } from '../../documents/references/backlinks-panel';
 import type { ReferenceTargets } from '../../documents/references/document-references';
 import { ReferencesPanel } from '../../documents/references/references-panel';

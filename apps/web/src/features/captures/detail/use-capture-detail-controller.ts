@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { queryKeys } from '../../../app/query-keys';
-import { isImeComposing } from '../../../ui/ime';
+import { isImeComposing } from '@dontskb/editor/browser/ime';
 import { type CaptureApi, type CaptureCard, type CaptureDetail } from '../capture-api';
 import { updateCaptureCaches } from '../capture-cache';
 import { captureCardCopy, captureHostname } from '../listing/capture-copy';

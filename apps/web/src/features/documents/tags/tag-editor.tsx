@@ -3,7 +3,7 @@ import { Button } from '@dontskb/ui/kit/button';
 import { Input } from '@dontskb/ui/kit/input';
 import { X as XIcon } from 'lucide-react';
 import { type KeyboardEvent, useEffect, useId, useMemo, useState } from 'react';
-import { isImeComposing } from '../../../ui/ime';
+import { isImeComposing } from '@dontskb/editor/browser/ime';
 import { LoadingPlaceholder } from '../../../ui/loading-placeholder';
 import { type DocumentTag, type DocumentTagsApi, useDocumentTags } from './use-document-tags';
 

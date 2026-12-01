@@ -1,4 +1,4 @@
-import type { Editor } from '@tiptap/react';
+import type { Editor } from '@tiptap/core';
 /** Expand ancestors before selection/scroll, retaining the input that initiated navigation. */
 export function revealDetails(element: Element): void {
   const ancestors: HTMLElement[] = [];

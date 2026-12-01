@@ -13,9 +13,9 @@ import {
   type SlashSession,
   slashQuery,
   slashTextInRange,
-} from './editor-menu-commands';
+} from '@dontskb/editor';
 import { filterInternalLinkItems, type InternalLinkItem } from './internal-link-items';
-import { filterSlashItems, type SlashItem } from './slash-items';
+import { filterSlashItems, type SlashItem } from '@dontskb/editor';
 
 export function useEditorMenuSession({
   editorRef,
@@ -34,7 +34,7 @@ export function useEditorMenuSession({
   internalLinkItems: readonly InternalLinkItem[];
   hasAskAgent: boolean;
   askAgentRef: RefObject<unknown>;
-  requestAsset: (kind: AssetUploadKind) => void;
+  requestAsset: (kind: AssetUploadKind, session: SlashSession) => void;
   openHtml: (options?: { slash?: SlashSession; trigger?: HTMLElement }) => Promise<void>;
   requestAiFromSlash: () => void;
 }) {
@@ -139,7 +139,7 @@ export function useEditorMenuSession({
           return false;
         }
 
-        const items = filterSlashItems(query).filter(item => askAgentRef.current !== null || item.id !== 'ask-ai');
+        const items = filterSlashItems(query, askAgentRef.current !== null);
         if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
           event.preventDefault();
           if (items.length > 0) {
@@ -341,7 +341,7 @@ export function useEditorMenuSession({
   const activeEditor = editorRef.current;
   const currentSlashQuery = activeEditor && slashSession !== null ? slashQuery(activeEditor, slashSession) : null;
   const filteredItems = useMemo(
-    () => filterSlashItems(currentSlashQuery ?? '').filter(item => hasAskAgent || item.id !== 'ask-ai'),
+    () => filterSlashItems(currentSlashQuery ?? '', hasAskAgent),
     [currentSlashQuery, hasAskAgent],
   );
   const safeSelectedIndex = filteredItems.length === 0 ? 0 : Math.min(selectedIndex, filteredItems.length - 1);

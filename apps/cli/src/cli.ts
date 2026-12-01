@@ -13,7 +13,7 @@ import { readTextInput } from './input.js';
 import { isValidProfileName } from './paths.js';
 import { LockBusy, SESSION_LOCK_OPTIONS, withFileLock } from './session-store.js';
 
-export const CLI_VERSION = '0.4.0-java';
+export const CLI_VERSION = '0.4.1-java';
 
 interface Config {
   protocol: 'java-opaque-v1';
@@ -682,6 +682,7 @@ export function resolveCliFailure(
     const nextAction =
       uploadRecovery?.nextAction ??
       unknownNextAction ??
+      error.recovery?.nextAction ??
       '请求已发送，结果未知；请使用相同参数与 operationId 重试或先查询当前状态。';
     const exitCode = unknown
       ? 7
@@ -700,7 +701,7 @@ export function resolveCliFailure(
       exitCode,
       payload: {
         code: unknown ? 'outcome_unknown' : (error.code ?? error.kind),
-        ...(unknown ? { outcome: 'unknown', retryable: true, nextAction } : {}),
+        ...(unknown ? { outcome: 'unknown', retryable: error.recovery?.retryable ?? false, nextAction } : {}),
         ...(uploadRecovery ?? {}),
         message: error.message,
       },

@@ -4,7 +4,7 @@ import { Input } from '@dontskb/ui/kit/input';
 import { Tooltip } from '@dontskb/ui/kit/tooltip';
 import { Pencil } from 'lucide-react';
 import { useId, useRef, useState } from 'react';
-import { isImeComposing } from '../../../ui/ime';
+import { isImeComposing } from '@dontskb/editor/browser/ime';
 
 export function AgentRenameDialog({ title, onSave }: { title: string; onSave: (title: string) => Promise<void> }) {
   const [open, setOpen] = useState(false);

@@ -24,7 +24,7 @@ import {
   X,
 } from 'lucide-react';
 import { useContext, useEffect, useId, useMemo, useRef, useState } from 'react';
-import { isImeComposing } from '../../../ui/ime';
+import { isImeComposing } from '@dontskb/editor/browser/ime';
 import type { AssetApi } from '../../assets/asset-api';
 import type { AgentDocumentWorkflow } from '../conversation/agent-selection';
 import { type AgentSkillsApi, agentSkillsQueryKey } from '../skills/agent-skills-api';
@@ -133,12 +133,7 @@ export function AgentComposer({
   available: boolean;
   busy: boolean;
   onSend: (operationId: string, goal: string, options?: SendOptions) => Promise<boolean | 'rejected'>;
-  onStage?: (
-    operationId: string,
-    goal: string,
-    options?: SendOptions,
-    draft?: AgentDraft,
-  ) => boolean;
+  onStage?: (operationId: string, goal: string, options?: SendOptions, draft?: AgentDraft) => boolean;
   concurrentSend?: boolean;
   activeTask?: { id: string; goalRevision: number } | undefined;
   onSearch?: SearchAttachments | undefined;

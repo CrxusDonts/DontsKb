@@ -78,10 +78,15 @@ HTML 原有 `height` 仍表示自动布局中的预览高度（280–960，默�
 
 ## 受控可视化块与 GitHub 提示块导入
 
+Web 编辑器与 Flutter 内嵌编辑器共用斜杠菜单及插入事务。在空段落选择可视化模板会保留原块 ID。在已有文字旁选择时，会保留原段落并另插模板，撤销一次可恢复命令。图片与附件选择器记录发起命令的位置及原文，取消选择或目标已失效时保留正文。
+
+Web、内嵌编辑器和公开博客使用 `@dontskb/editor/rich-blocks` 解析可视化数据。Flutter Agent 保留原生渲染，并以[共享样例](../packages/editor/tests/fixtures/rich-blocks-v1.json)核对有效、无效输入。
+
+
 在不升级 Tiptap 正文 schema 版本或数据库表结构的前提下，复用 `codeBlock`（`language` 为 `dontskb-chart` / `dontskb-metrics` / `dontskb-timeline` / `dontskb-tabs`）承载 v1 严格 JSON 可视化负载：
 - `dontskb-chart`：`type` 为 `bar` / `horizontal-bar` / `line` / `pie`，可选 `title` / `subtitle` / `unit`，支持单系列 `data`（1–24 项）或多系列 `categories` + `series`（1–6 组，仅 `bar`/`line`）。
 - `dontskb-metrics`：可选 `title` / `subtitle` / `columns`（2/3/4）及 `items`（1–12 项，含 `label`、`value`、可选 `delta` / `trend` / `note`）。
 - `dontskb-timeline`：可选 `title` / `subtitle` 及 `items`（1–20 项，含 `title`、可选 `time` / `summary` / `tag` / `status`）。
 - `dontskb-tabs`：可选 `title` 及 `tabs`（1–8 项，含 `label`、可选 `summary` / `items` / `body`）。
 
-Web 编辑器/只读正文、个人助手对话及公开博客（`backend/blog/frontend/src/lib/rich-blocks.ts`）均采用受控纯 React/DOM/SVG 渲染，不执行任意 HTML 或脚本；JSON 无效时保留可读源码与格式提示。Markdown 导入（Java `NativeMarkdownImport` 与 `@dontskb/editor`）同时识别块引用首段的 GitHub Alert 语法 `> [!NOTE]`、`> [!TIP]`、`> [!WARNING]`（以及 `[!IMPORTANT]` → `tip`、`[!CAUTION]` → `warning`）并转换为原生 `callout` 节点，普通引用保持不变；公开博客样式同步兼容 `aside[data-kind]`。
+Web 编辑器/只读正文、个人助手对话及公开博客（共用 DOM 渲染器 `packages/editor/src/browser/rich-block-renderer.ts`）均采用受控纯 React/DOM/SVG 渲染，不执行任意 HTML 或脚本；JSON 无效时保留可读源码与格式提示。Markdown 导入（Java `NativeMarkdownImport` 与 `@dontskb/editor`）同时识别块引用首段的 GitHub Alert 语法 `> [!NOTE]`、`> [!TIP]`、`> [!WARNING]`（以及 `[!IMPORTANT]` → `tip`、`[!CAUTION]` → `warning`）并转换为原生 `callout` 节点，普通引用保持不变；公开博客样式同步兼容 `aside[data-kind]`。

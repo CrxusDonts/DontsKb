@@ -22,6 +22,7 @@ import '../settings/workspace_export_dialog.dart';
 import 'all_documents_view.dart';
 import 'document_attachments.dart';
 import 'document_editor_session.dart';
+import 'document_favorite.dart';
 import 'document_history_dialog.dart';
 import 'document_outline_panel.dart';
 import 'document_reference.dart';
@@ -101,7 +102,11 @@ class DocumentsScreenState extends State<DocumentsScreen> {
   DocumentSession? get session => _editor.session;
   EditorController get editorController => _editor.editorController;
   final _moreMenuController = ShadPopoverController();
-  bool favorite = false;
+  late final _favorite = DocumentFavorite(
+    currentAccount: _currentAccount,
+    onWriteUnconfirmed: () =>
+        showKbToast(context, '更新收藏未确认，请重新读取收藏状态。', tone: KbStatusTone.warning),
+  );
   bool _focusMode = false;
   bool _outlineOpen = false;
   late final DocumentTreeController _tree;
@@ -127,6 +132,11 @@ class DocumentsScreenState extends State<DocumentsScreen> {
   Future<void> _attachments() async {
     final id = widget.documentId;
     if (id != null) await _documentAttachments.show(id);
+  }
+
+  Object? _currentAccount() {
+    final scope = widget.authenticatedScope;
+    return scope == null ? _noScopeProvider : scope();
   }
 
   bool get _editingLocked => _editor.editingLocked;
@@ -170,10 +180,7 @@ class DocumentsScreenState extends State<DocumentsScreen> {
     _editor = DocumentEditorSession(
       context: () => context,
       source: () => (api: widget.api, documentId: widget.documentId),
-      authenticatedScope: () {
-        final scope = widget.authenticatedScope;
-        return scope == null ? _noScopeProvider : scope();
-      },
+      authenticatedScope: _currentAccount,
       attachmentUploading: () => _documentAttachments.uploading,
       pageOperationPending: () =>
           _documentAttachments.uploading || _creating || _transfers.importing,
@@ -193,6 +200,7 @@ class DocumentsScreenState extends State<DocumentsScreen> {
   void didUpdateWidget(covariant DocumentsScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
     _tree.updateSource(widget.api, widget.authenticatedScope);
+    unawaited(_favorite.select(widget.api, widget.documentId));
     if (oldWidget.documentId != widget.documentId ||
         oldWidget.api != widget.api) {
       _focusMode = false;
@@ -210,6 +218,7 @@ class DocumentsScreenState extends State<DocumentsScreen> {
   void _treeChanged() => setState(() {});
 
   Future<void> _open() {
+    unawaited(_favorite.select(widget.api, widget.documentId));
     _tree.selectDocument(widget.documentId);
     if (widget.documentId == null) _focusCreatedDocument = null;
     return _editor.open();
@@ -219,7 +228,6 @@ class DocumentsScreenState extends State<DocumentsScreen> {
     if (_focusCreatedDocument != null && _focusCreatedDocument != next.id) {
       _focusCreatedDocument = null;
     }
-    unawaited(_loadFavorite());
     unawaited(_recordVisit(next.id));
   }
 
@@ -228,33 +236,6 @@ class DocumentsScreenState extends State<DocumentsScreen> {
       await widget.api.post('/api/v1/documents/$id/visit');
     } on Exception {
       // Recent activity is independent of the document edit.
-    }
-  }
-
-  Future<void> _loadFavorite() async {
-    final id = widget.documentId;
-    try {
-      final nav = Map<String, dynamic>.from(
-        await widget.api.get('/api/v1/navigation') as Map,
-      );
-      final favorites = nav['favorites'] as List;
-      if (mounted && widget.documentId == id) {
-        setState(() => favorite = favorites.any((item) => item['id'] == id));
-      }
-    } catch (_) {
-      /* navigation remains usable without favorite state */
-    }
-  }
-
-  Future<void> _toggleFavorite() async {
-    try {
-      await widget.api.put(
-        '/api/v1/documents/${widget.documentId}/favorite',
-        data: {'favorite': !favorite},
-      );
-      if (mounted) setState(() => favorite = !favorite);
-    } catch (e) {
-      if (mounted) setState(() => error = '更新收藏失败：$e');
     }
   }
 
@@ -1115,14 +1096,19 @@ class DocumentsScreenState extends State<DocumentsScreen> {
                   onPressed: () => setState(() => _outlineOpen = !_outlineOpen),
                 ),
                 if (buttonGap > 0) SizedBox(width: buttonGap),
-                DocumentIconButton(
-                  tooltip: '收藏',
-                  icon: LucideIcons.star,
-                  active: favorite,
-                  activeColor: kb.warning,
-                  size: buttonSize,
-                  iconSize: iconSize,
-                  onPressed: _toggleFavorite,
+                ListenableBuilder(
+                  listenable: _favorite,
+                  builder: (context, _) => DocumentIconButton(
+                    tooltip: _favorite.value == null && !_favorite.busy
+                        ? '重新读取收藏状态'
+                        : '收藏',
+                    icon: LucideIcons.star,
+                    active: _favorite.value == true,
+                    activeColor: kb.warning,
+                    size: buttonSize,
+                    iconSize: iconSize,
+                    onPressed: _favorite.busy ? null : _favorite.activate,
+                  ),
                 ),
                 if (buttonGap > 0) SizedBox(width: buttonGap),
                 DocumentIconButton(
@@ -1200,6 +1186,7 @@ class DocumentsScreenState extends State<DocumentsScreen> {
 
   @override
   void dispose() {
+    _favorite.dispose();
     _editor.dispose();
     _moreMenuController.dispose();
     _tree.dispose();

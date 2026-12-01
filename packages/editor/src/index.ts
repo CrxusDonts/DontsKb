@@ -88,3 +88,7 @@ export {
 } from './tiptap/internal-link';
 export { validateTableAttributes, validateTableGeometry } from './tiptap/table';
 export { EDITOR_COLORS, isEditorColor, validateColorMark } from './tiptap/text-color';
+export * from './tiptap/editor-menu-commands';
+export * from './tiptap/slash-items';
+export * from './tiptap/insertion-target';
+export { documentLinkTarget } from './document-link';

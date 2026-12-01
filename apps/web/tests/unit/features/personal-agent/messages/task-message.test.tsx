@@ -5,7 +5,7 @@ import { TaskMessage } from '../../../../../src/features/personal-agent/messages
 import type { PersonalTask } from '../../../../../src/features/personal-agent/runtime/task-stream';
 
 const renderDiagram = vi.hoisted(() => vi.fn());
-vi.mock('../../../../../src/features/editor/node-views/mermaid-renderer', () => ({
+vi.mock('@dontskb/editor/browser/mermaid-renderer', () => ({
   renderMermaid: renderDiagram,
 }));
 

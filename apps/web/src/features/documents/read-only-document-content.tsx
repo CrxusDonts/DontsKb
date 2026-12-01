@@ -1,9 +1,16 @@
-import { type EditorBlock, type EditorDocument, extractPlainText, isEditorColor } from '@dontskb/editor';
+import {
+  type EditorBlock,
+  type EditorDocument,
+  documentLinkTarget,
+  extractPlainText,
+  isEditorColor,
+} from '@dontskb/editor';
 import { Button } from '@dontskb/ui/kit/button';
 import { Segmented } from '@dontskb/ui/kit/segmented';
 import { Check, Copy, FileText, Paperclip } from 'lucide-react';
 import { type CSSProperties, type ReactNode, useEffect, useRef, useState } from 'react';
-import { normalizeSyntaxLanguage, syntaxLanguageLabel } from '../../ui/syntax-languages';
+import { getPlatform } from '../../platform/runtime';
+import { normalizeSyntaxLanguage, syntaxLanguageLabel } from '@dontskb/editor/browser/syntax-languages';
 import { MermaidPreview } from '../editor/node-views/mermaid-preview';
 import { isDontskbRichBlockLanguage, RichBlockView, richBlockKindLabel } from '../rich-blocks';
 
@@ -16,7 +23,11 @@ function isSafeExternalHref(href: string): boolean {
   }
 }
 
-function renderInlineMarks(node: EditorBlock, key: string): ReactNode {
+function renderInlineMarks(
+  node: EditorBlock,
+  key: string,
+  onNavigateInternal: (id: string, block?: string) => void,
+): ReactNode {
   let content: ReactNode = node.text ?? '';
   for (const mark of node.marks ?? []) {
     switch (mark.type) {
@@ -63,11 +74,18 @@ function renderInlineMarks(node: EditorBlock, key: string): ReactNode {
       }
       case 'link': {
         const href = typeof mark.attrs?.href === 'string' ? mark.attrs.href : '';
+        const target = documentLinkTarget(href, getPlatform().apiOrigin);
         if (href && isSafeExternalHref(href)) {
           content = (
             <a
               href={href}
-              target="_blank"
+              target={target ? undefined : '_blank'}
+              onClick={event => {
+                if (target && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) {
+                  event.preventDefault();
+                  onNavigateInternal(target.documentId, target.block);
+                }
+              }}
               rel="noreferrer noopener"
               className="text-kb-accent underline decoration-kb-accent/40 underline-offset-2 hover:text-kb-accent-fg hover:decoration-kb-accent"
             >
@@ -238,7 +256,7 @@ function renderBlock(
 
   switch (node.type) {
     case 'text':
-      return renderInlineMarks(node, key);
+      return renderInlineMarks(node, key, onNavigateInternal);
     case 'hardBreak':
       return <br key={key} />;
     case 'internalLink': {

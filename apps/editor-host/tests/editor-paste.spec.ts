@@ -398,28 +398,61 @@ test('file drops have independent placeholders and late replies cannot duplicate
   await page.addInitScript(() => {
     const messages: string[] = [];
     Object.defineProperty(window, '__pasteMessages', { value: messages });
-    Object.defineProperty(window, 'webkit', { configurable: true, value: { messageHandlers: { editor: { postMessage: (value: string) => messages.push(value) } } } });
+    Object.defineProperty(window, 'webkit', {
+      configurable: true,
+      value: { messageHandlers: { editor: { postMessage: (value: string) => messages.push(value) } } },
+    });
   });
   await page.goto(entry);
-  await page.evaluate(() => window.dontskbReceive({ type: 'open', session: 'one', content: { type: 'doc', content: [{ type: 'paragraph', attrs: { blockId: 'target' }, content: [{type: 'text', text: '正文'}] }] } }));
+  await page.evaluate(() =>
+    window.dontskbReceive({
+      type: 'open',
+      session: 'one',
+      content: {
+        type: 'doc',
+        content: [{ type: 'paragraph', attrs: { blockId: 'target' }, content: [{ type: 'text', text: '正文' }] }],
+      },
+    }),
+  );
   const box = (await page.locator('.tiptap p').boundingBox())!;
-  await page.evaluate(({x,y}) => {
-    for (const name of ['a.txt', 'b.txt']) {
-      const data = new DataTransfer();
-      data.items.add(new File(['hello'], name, { type: 'text/plain' }));
-      document.querySelector('.tiptap')!.dispatchEvent(new DragEvent('drop', { dataTransfer: data, clientX: x, clientY: y, bubbles: true, cancelable: true }));
-    }
-  }, {x: box.x + 5, y: box.y + 5});
-  const messages = () => page.evaluate(() => (window as unknown as {__pasteMessages: string[]}).__pasteMessages.map(x => JSON.parse(x)));
+  await page.evaluate(
+    ({ x, y }) => {
+      for (const name of ['a.txt', 'b.txt']) {
+        const data = new DataTransfer();
+        data.items.add(new File(['hello'], name, { type: 'text/plain' }));
+        document
+          .querySelector('.tiptap')!
+          .dispatchEvent(
+            new DragEvent('drop', { dataTransfer: data, clientX: x, clientY: y, bubbles: true, cancelable: true }),
+          );
+      }
+    },
+    { x: box.x + 5, y: box.y + 5 },
+  );
+  const messages = () =>
+    page.evaluate(() => (window as unknown as { __pasteMessages: string[] }).__pasteMessages.map(x => JSON.parse(x)));
   await expect.poll(async () => (await messages()).filter(m => m.type === 'assetTransferData').length).toBe(2);
   const starts = (await messages()).filter(m => m.type === 'assetTransferStart');
   expect(starts.map(m => m.kind)).toEqual(['auto', 'auto']);
   await expect(page.locator('.asset-upload-placeholder')).toHaveCount(2);
-  await page.locator('.asset-upload-placeholder').first().getByRole('button', {name: '移除上传'}).click();
+  await page.locator('.asset-upload-placeholder').first().getByRole('button', { name: '移除上传' }).click();
   const cancelled = (await messages()).find(m => m.type === 'assetTransferCancel').requestId;
   const active = starts.find(m => m.requestId !== cancelled).requestId;
   for (const id of [cancelled, active, active]) {
-    await page.evaluate(requestId => window.dontskbReceive({ type: 'insertTransferredAsset', session: 'one', requestId, assetId: 'c3b88ce3-47eb-407a-a878-d12306553e16', filename: 'b.txt', mimeType: 'text/plain', size: 5, image: false }), id);
+    await page.evaluate(
+      requestId =>
+        window.dontskbReceive({
+          type: 'insertTransferredAsset',
+          session: 'one',
+          requestId,
+          assetId: 'c3b88ce3-47eb-407a-a878-d12306553e16',
+          filename: 'b.txt',
+          mimeType: 'text/plain',
+          size: 5,
+          image: false,
+        }),
+      id,
+    );
   }
   await expect(page.locator('.tiptap [data-asset-id]')).toHaveCount(1);
   await expect(page.locator('.asset-upload-placeholder')).toHaveCount(0);
@@ -429,40 +462,92 @@ test('slash image picker preserves the command on cancel and consumes it on acce
   await page.addInitScript(() => {
     const messages: string[] = [];
     Object.defineProperty(window, '__pasteMessages', { value: messages });
-    Object.defineProperty(window, 'webkit', { configurable: true, value: { messageHandlers: { editor: { postMessage: (value: string) => messages.push(value) } } } });
+    Object.defineProperty(window, 'webkit', {
+      configurable: true,
+      value: { messageHandlers: { editor: { postMessage: (value: string) => messages.push(value) } } },
+    });
   });
   await page.goto(entry);
-  await page.evaluate(() => window.dontskbReceive({ type: 'open', session: 'one', content: { type: 'doc', content: [{ type: 'paragraph', attrs: { blockId: 'target' } }] } }));
+  await page.evaluate(() =>
+    window.dontskbReceive({
+      type: 'open',
+      session: 'one',
+      content: { type: 'doc', content: [{ type: 'paragraph', attrs: { blockId: 'target' } }] },
+    }),
+  );
   const editor = page.locator('.tiptap');
-  const messages = () => page.evaluate(() => (window as unknown as {__pasteMessages: string[]}).__pasteMessages.map(x => JSON.parse(x)));
+  const messages = () =>
+    page.evaluate(() => (window as unknown as { __pasteMessages: string[] }).__pasteMessages.map(x => JSON.parse(x)));
   await editor.click();
   await page.keyboard.type('/image');
   await page.getByRole('option', { name: /图片/ }).click();
   await expect(editor).toContainText('/image');
   let starts = (await messages()).filter(m => m.type === 'assetTransferStart');
   expect(starts[0]).toMatchObject({ kind: 'image', source: 'picker' });
-  await page.evaluate(id => window.dontskbReceive({ type: 'cancelAssetTransfer', session: 'one', requestId: id }), starts[0].requestId);
+  await page.evaluate(
+    id => window.dontskbReceive({ type: 'cancelAssetTransfer', session: 'one', requestId: id }),
+    starts[0].requestId,
+  );
   await expect(editor).toContainText('/image');
   await page.keyboard.press('End');
   await page.keyboard.press('Backspace');
   await page.keyboard.type('e');
   await page.getByRole('option', { name: /图片/ }).click();
   starts = (await messages()).filter(m => m.type === 'assetTransferStart');
-  await page.evaluate(id => window.dontskbReceive({ type: 'assetTransferUploading', session: 'one', requestId: id }), starts[1].requestId);
+  await page.evaluate(
+    id => window.dontskbReceive({ type: 'assetTransferUploading', session: 'one', requestId: id }),
+    starts[1].requestId,
+  );
   await expect(editor).not.toContainText('/image');
+
+  await editor.click();
+  await page.keyboard.type('/image');
+  await page.getByRole('option', { name: /图片/ }).click();
+  const late = (await messages()).filter(m => m.type === 'assetTransferStart').at(-1).requestId;
+  await editor.evaluate(body => {
+    const text = body.querySelector('p')!.firstChild!;
+    const at = text.textContent!.indexOf('/image') + 2;
+    (body as HTMLElement).focus();
+    document.getSelection()!.setBaseAndExtent(text, at, text, at);
+  });
+  await page.keyboard.insertText('X');
+  await page.evaluate(
+    id => window.dontskbReceive({ type: 'assetTransferUploading', session: 'one', requestId: id }),
+    late,
+  );
+  await expect(editor).toContainText('/iXmage');
+  await expect
+    .poll(async () => (await messages()).some(m => m.type === 'assetTransferCancel' && m.requestId === late))
+    .toBe(true);
 });
 
 test('toolbar opens distinct image and attachment pickers', async ({ page }) => {
   await page.addInitScript(() => {
     const messages: string[] = [];
     Object.defineProperty(window, '__pasteMessages', { value: messages });
-    Object.defineProperty(window, 'webkit', { configurable: true, value: { messageHandlers: { editor: { postMessage: (value: string) => messages.push(value) } } } });
+    Object.defineProperty(window, 'webkit', {
+      configurable: true,
+      value: { messageHandlers: { editor: { postMessage: (value: string) => messages.push(value) } } },
+    });
   });
   await page.goto(entry);
-  await page.evaluate(() => window.dontskbReceive({ type: 'open', session: 'one', content: { type: 'doc', content: [{ type: 'paragraph', attrs: { blockId: 'target' } }] } }));
+  await page.evaluate(() =>
+    window.dontskbReceive({
+      type: 'open',
+      session: 'one',
+      content: { type: 'doc', content: [{ type: 'paragraph', attrs: { blockId: 'target' } }] },
+    }),
+  );
   await page.locator('.tiptap').click();
   await page.getByRole('button', { name: '图片', exact: true }).click();
   await page.getByRole('button', { name: '附件', exact: true }).click();
-  const starts = await page.evaluate(() => (window as unknown as {__pasteMessages: string[]}).__pasteMessages.map(x => JSON.parse(x)).filter(m => m.type === 'assetTransferStart'));
-  expect(starts.map(m => [m.kind, m.source])).toEqual([['image', 'picker'], ['attachment', 'picker']]);
+  const starts = await page.evaluate(() =>
+    (window as unknown as { __pasteMessages: string[] }).__pasteMessages
+      .map(x => JSON.parse(x))
+      .filter(m => m.type === 'assetTransferStart'),
+  );
+  expect(starts.map(m => [m.kind, m.source])).toEqual([
+    ['image', 'picker'],
+    ['attachment', 'picker'],
+  ]);
 });

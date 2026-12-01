@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -613,7 +614,119 @@ class RenameApi extends FakeApi {
   }
 }
 
+class DelayedSnapshotApi extends FakeApi {
+  bool first = true;
+  @override
+  Future<Object?> get(
+    String path, {
+    Map<String, dynamic>? query,
+    CancelToken? cancelToken,
+  }) async {
+    if (path.endsWith('/snapshot') && first) {
+      first = false;
+      throw const ApiException(message: 'snapshot unavailable');
+    }
+    return super.get(path, query: query, cancelToken: cancelToken);
+  }
+}
+
+class TaskRetryApi extends RenameApi {
+  final resumes = <Map<String, dynamic>>[];
+  final gate = Completer<Object?>();
+  @override
+  Future<Object?> post(
+    String path, {
+    Object? data,
+    Map<String, dynamic>? query,
+    CancelToken? cancelToken,
+  }) async {
+    resumes.add(Map<String, dynamic>.from(data as Map));
+    return resumes.length == 1
+        ? gate.future
+        : {
+            'userMessage': {
+              'id': 'ack',
+              'role': 'user',
+              'operationId': resumes.last['operationId'],
+            },
+          };
+  }
+}
+
 void main() {
+  test(
+    'a failed conversation load retries its own snapshot without a selected ID',
+    () async {
+      final vm = AgentController(DelayedSnapshotApi());
+      addTearDown(vm.dispose);
+      await vm.select('c');
+      expect(vm.id, isNull);
+      await vm.loadList();
+      final issue = vm.feedback.notices.single;
+      expect(issue.message, contains('snapshot unavailable'));
+      await issue.retry!();
+      expect(vm.id, 'c');
+      expect(vm.feedback.notices, isEmpty);
+    },
+  );
+
+  test('task failure survives SSE and a list refresh; retry uses the original resume', () async {
+    final api = TaskRetryApi();
+    final vm = AgentController(api);
+    addTearDown(() {
+      vm.dispose();
+      return api.events.close();
+    });
+    await vm.select('c1');
+    final task = {'id': 't', 'goalRevision': 1};
+    final first = vm.resumeTask(task);
+    await vm.resumeTask(task);
+    expect(api.resumes, hasLength(1));
+    api.gate.completeError(const ApiException(message: 'lost receipt'));
+    await first;
+    await vm.loadList();
+    api.events.add(
+      utf8.encode(
+        'data: ${jsonEncode({
+          'schemaVersion': 2,
+          'eventId': 'e2',
+          'sequence': 2,
+          'kind': 'message',
+          'conversationId': 'c1',
+          'payload': {
+            'message': {'id': 'm', 'role': 'assistant', 'content': '已更新'},
+          },
+        })}\n\n',
+      ),
+    );
+    await Future<void>.delayed(Duration.zero);
+    expect(vm.snapshot!.sequence, 2);
+    final issue = vm.taskRequests.failuresFor('t').single;
+    expect(issue.message, contains('lost receipt'));
+    expect(vm.feedback.notices, isEmpty);
+    await issue.retry!();
+    expect(api.resumes, hasLength(2));
+    expect(api.resumes.last, api.resumes.first);
+    expect(vm.snapshot!.messages.last['id'], 'ack');
+    expect(vm.taskRequests.failuresFor('t'), isEmpty);
+  });
+
+  test('a late task failure after switching conversations stays out of the new page', () async {
+    final api = TaskRetryApi();
+    final vm = AgentController(api);
+    addTearDown(() {
+      vm.dispose();
+      return api.events.close();
+    });
+    await vm.select('c1');
+    final first = vm.resumeTask({'id': 't', 'goalRevision': 1});
+    await vm.select('c2');
+    api.gate.completeError(const ApiException(message: 'old conversation'));
+    await first;
+    expect(vm.id, 'c2');
+    expect(vm.error, isNull);
+  });
+
   test('interrupted prose stays a process note until an authoritative answer arrives', () {
     final task = <String, dynamic>{
       'id': 'task',

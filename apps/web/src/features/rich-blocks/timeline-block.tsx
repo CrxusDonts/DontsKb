@@ -1,5 +1,5 @@
 import { useId } from 'react';
-import type { TimelineBlockData, TimelineStatus } from './schema';
+import type { TimelineBlockData, TimelineStatus } from '@dontskb/editor/rich-blocks';
 
 function statusDotClass(status: TimelineStatus | undefined): string {
   switch (status) {

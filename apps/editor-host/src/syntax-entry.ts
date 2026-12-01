@@ -4,7 +4,7 @@ import {
   syntaxLanguageForFile,
   syntaxLanguageLabel,
   syntaxLanguages,
-} from '../../web/src/ui/syntax-languages';
+} from '@dontskb/editor/browser/syntax-languages';
 
 type SyntaxNode = ReturnType<typeof codeLowlight.highlight>['children'][number];
 type SourceSpan = [end: number, scopes: string];
@@ -43,5 +43,10 @@ function highlightPreview(source: string | null, fileName: string, languageHint?
 }
 
 Object.assign(globalThis, {
-  dontskbCodeSyntax: { highlighter: codeLowlight, normalize: normalizeSyntaxLanguage, languages: syntaxLanguages, highlightPreview },
+  dontskbCodeSyntax: {
+    highlighter: codeLowlight,
+    normalize: normalizeSyntaxLanguage,
+    languages: syntaxLanguages,
+    highlightPreview,
+  },
 });

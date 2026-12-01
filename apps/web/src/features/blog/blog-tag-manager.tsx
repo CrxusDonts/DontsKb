@@ -9,21 +9,21 @@ import { type KeyboardEvent, useEffect, useMemo, useRef, useState } from 'react'
 import { useBackendClient } from '../../app/providers';
 import { EmptyState } from '../../ui/empty-state';
 import { Field } from '../../ui/field';
-import { isImeComposing } from '../../ui/ime';
+import { isImeComposing } from '@dontskb/editor/browser/ime';
 import { InlineNotice } from '../../ui/inline-notice';
 import { BlogApiError, type BlogPostRecord, type BlogTagPage, createBlogApi } from './blog-api';
 
 type TagAction = { slug: string; kind: 'rename' | 'merge' | 'remove' | 'inspect' };
 const actionTitles = { rename: '重命名标签', merge: '合并标签', remove: '移除标签', inspect: '关联文章' };
 export function BlogTagManager({
-  posts,
   onPostsChange,
   blocked = false,
+  enabled = true,
   onBusyChange,
 }: {
-  posts: BlogPostRecord[];
   onPostsChange: (posts: BlogPostRecord[]) => void;
   blocked?: boolean;
+  enabled?: boolean;
   onBusyChange?: (busy: boolean) => void;
 }) {
   const client = useBackendClient();
@@ -92,6 +92,7 @@ export function BlogTagManager({
     if (directoryCursor && !catalog.items.length) setCursors(current => current.slice(0, -1));
   }, [directoryCursor, catalog]);
   useEffect(() => {
+    if (!enabled) return;
     let current = true;
     void api
       .tags({ ...(query.trim() ? { q: query.trim() } : {}), ...(directoryCursor ? { cursor: directoryCursor } : {}) })
@@ -104,7 +105,7 @@ export function BlogTagManager({
     return () => {
       current = false;
     };
-  }, [api, query, directoryCursor]);
+  }, [api, query, directoryCursor, enabled]);
   const readBatch = async (slug: string, cursor?: string) => {
     const page = await api.posts({ tag: slug, limit: 100, ...(cursor ? { cursor } : {}) });
     setAssociation(page);
@@ -181,9 +182,7 @@ export function BlogTagManager({
           action.kind === 'remove' ? null : replacement && { name: replacement.name, slug: replacement.slug },
         posts: selected.posts.map(post => ({ id: post.id, baseRevision: post.revision })),
       });
-      const updated = new Map(posts.map(post => [post.id, post]));
-      for (const post of changed) updated.set(post.id, post);
-      onPostsChange([...updated.values()]);
+      onPostsChange(changed);
       setNeedsRefresh(false);
       setCatalog(
         await api.tags({

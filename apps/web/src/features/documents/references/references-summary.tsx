@@ -6,7 +6,7 @@ import { Hash, Plus, X } from 'lucide-react';
 import { useContext, useMemo, useState } from 'react';
 import { useBackendClient } from '../../../app/providers';
 import { getPlatform } from '../../../platform/runtime';
-import { isImeComposing } from '../../../ui/ime';
+import { isImeComposing } from '@dontskb/editor/browser/ime';
 import { useWorkspaceLiveContent } from '../../workspace/workspace-live-content';
 import { countDocumentCharacters } from '../document-contract';
 import { TagEditor } from '../tags/tag-editor';

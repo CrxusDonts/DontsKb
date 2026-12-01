@@ -9,6 +9,29 @@ typedef CaptureRequest = Future<Object?> Function(
 });
 typedef CaptureTagSummary = ({String name, int count});
 
+final _captureId = RegExp(
+  r'^[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$',
+);
+
+Map<String, dynamic> captureCreationReceipt(Object? receipt) {
+  if (receipt
+      case {
+        'id': final String id,
+        'revision': final int revision,
+        'capture': {
+          'id': final String cardId,
+          'revision': final int cardRevision,
+        },
+      }
+      when _captureId.hasMatch(id) &&
+          id == cardId &&
+          revision > 0 &&
+          revision == cardRevision) {
+    return Map<String, dynamic>.from(receipt as Map);
+  }
+  throw const FormatException('收集创建回执无效。');
+}
+
 class CaptureRepository {
   CaptureRepository({required this.request, String Function()? operationId})
     : _operationId = operationId ?? _uuid;
@@ -61,8 +84,9 @@ class CaptureRepository {
       '/api/v1/captures',
       data: {...body, 'clientOperationId': operation},
     );
+    final receipt = captureCreationReceipt(result);
     _createOperations.remove(key);
-    return Map<String, dynamic>.from(result as Map);
+    return receipt;
   }
 
   Future<Map<String, dynamic>> promote(String id) async {

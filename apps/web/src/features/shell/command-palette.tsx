@@ -10,7 +10,7 @@ import { Check, Eye, FileText, Inbox, ListFilter, Plus, Terminal } from 'lucide-
 import { useContext, useMemo, useRef, useState } from 'react';
 import { useBackendClient } from '../../app/providers';
 import { queryKeys } from '../../app/query-keys';
-import { isImeComposing } from '../../ui/ime';
+import { isImeComposing } from '@dontskb/editor/browser/ime';
 import { PagePicker } from '../../ui/page-picker';
 import {
   countDocumentCharacters,

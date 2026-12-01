@@ -408,6 +408,23 @@ it('reports exit code 7 and endpoint-accurate nextAction for capture create and 
   expect(createPayload.nextAction).toContain(opId);
   expect(createPayload.nextAction).not.toContain('changes commit');
 
+  const entryErr = options();
+  const entryFetch = vi.fn(async () => {
+    throw new TypeError('connection dropped');
+  });
+  expect(
+    await main(['--config-dir', dir, 'captures', 'entry', 'add', 'cap-1', '--body', 'note'], {
+      ...entryErr,
+      fetch: entryFetch,
+    }),
+  ).toBe(7);
+  expect(JSON.parse(entryErr.errors.join('')).error).toMatchObject({
+    outcome: 'unknown',
+    retryable: false,
+    nextAction: expect.stringContaining('核对追记'),
+  });
+  expect(entryFetch).toHaveBeenCalledTimes(1);
+
   const promoteErr = options();
   expect(
     await main(['--config-dir', dir, 'captures', 'promote', 'cap-1', '--operation-id', opId], {

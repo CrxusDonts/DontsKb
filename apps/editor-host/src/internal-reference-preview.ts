@@ -1,4 +1,4 @@
-import { isImeComposing } from '../../web/src/ui/ime';
+import { isImeComposing } from '@dontskb/editor/browser/ime';
 
 type Target = { documentId: string; blockId: string | null };
 
@@ -124,37 +124,58 @@ export function bindInternalReferencePreview(
     ignored = undefined;
     showTimer = setTimeout(() => show(anchor), 300);
   });
-  root.addEventListener('mouseout', event => { if (link(event.target)) leave(event); });
+  root.addEventListener('mouseout', event => {
+    if (link(event.target)) leave(event);
+  });
   root.addEventListener('focusin', event => {
     const anchor = link(event.target);
     if (anchor) show(anchor);
     else ignored = undefined;
   });
-  root.addEventListener('focusout', event => { if (link(event.target)) leave(event); });
+  root.addEventListener('focusout', event => {
+    if (link(event.target)) leave(event);
+  });
   card.addEventListener('mouseenter', () => clearTimeout(hideTimer));
   card.addEventListener('mouseleave', leave);
   card.addEventListener('focusin', () => clearTimeout(hideTimer));
   card.addEventListener('focusout', leave);
-  document.addEventListener('pointerdown', event => { if (!staysInside(event.target)) close(); }, true);
-  document.addEventListener('keydown', event => {
-    if (!active || event.key !== 'Escape' || isImeComposing(event)) return;
-    event.preventDefault();
-    event.stopPropagation();
-    close(true);
-  }, true);
+  document.addEventListener(
+    'pointerdown',
+    event => {
+      if (!staysInside(event.target)) close();
+    },
+    true,
+  );
+  document.addEventListener(
+    'keydown',
+    event => {
+      if (!active || event.key !== 'Escape' || isImeComposing(event)) return;
+      event.preventDefault();
+      event.stopPropagation();
+      close(true);
+    },
+    true,
+  );
   window.addEventListener('resize', () => close());
-  window.addEventListener('scroll', event => {
-    if (!(event.target instanceof Node && card.contains(event.target))) close();
-  }, true);
+  window.addEventListener(
+    'scroll',
+    event => {
+      if (!(event.target instanceof Node && card.contains(event.target))) close();
+    },
+    true,
+  );
 
   return {
     close,
     refresh() {
       if (!active) return;
       const target = targetOf(active.anchor);
-      if (!root.contains(active.anchor) ||
-          target?.documentId !== active.target.documentId ||
-          target?.blockId !== active.target.blockId) close();
+      if (
+        !root.contains(active.anchor) ||
+        target?.documentId !== active.target.documentId ||
+        target?.blockId !== active.target.blockId
+      )
+        close();
     },
     open(anchor: HTMLAnchorElement, peek = false) {
       navigate(peek && enabled() ? 'peekInternalLink' : 'openInternalLink', anchor);

@@ -1,3 +1,10 @@
+import {
+  captureInsertionTarget,
+  type EditorInsertionTarget,
+  isCurrentInsertionTarget,
+  mapInsertionTarget,
+} from '@dontskb/editor';
+import { hasSemanticHtmlStructure, looksLikeMarkdown } from '@dontskb/editor/browser/clipboard-html';
 import { buildImageReplacement, createBlockId, fromMarkdown, validateColumns } from '@dontskb/editor';
 import { type Editor, Extension } from '@tiptap/core';
 import { closeHistory } from '@tiptap/pm/history';
@@ -9,18 +16,14 @@ import {
   payloadForSlice,
   plainTextForSlice,
   readInternalSlice,
-} from '../../web/src/features/editor/clipboard/clipboard-codec';
-import {
-  markedClipboardHtml,
-  markerPayload,
-  structuredHtml,
-} from '../../web/src/features/editor/clipboard/clipboard-html';
+} from '@dontskb/editor/browser/clipboard-codec';
+import { markedClipboardHtml, markerPayload, structuredHtml } from '@dontskb/editor/browser/clipboard-html';
 
 type Replacement = { blockId: string; assetId: string };
 type PendingTarget = {
   position: number;
   kind: 'image' | 'attachment' | 'auto';
-  slash?: { from: number; to: number; text: string };
+  slashTarget?: EditorInsertionTarget;
   replacement?: Replacement;
 };
 type Pending = PendingTarget & { failed: boolean; message?: string };
@@ -33,9 +36,9 @@ type Meta = {
 const key = new PluginKey<Map<number, Pending>>('nativeImagePaste');
 
 function matchesImage(node: Node | null, target: Replacement) {
-  return node?.type.name === 'assetImage' &&
-    node.attrs.blockId === target.blockId &&
-    node.attrs.assetId === target.assetId;
+  return (
+    node?.type.name === 'assetImage' && node.attrs.blockId === target.blockId && node.attrs.assetId === target.assetId
+  );
 }
 
 function replacementPosition(doc: Node, position: number, target: Replacement): number | undefined {
@@ -72,29 +75,6 @@ function imageAnchor(view: EditorView): number {
   }
   const resolved = view.state.doc.resolve(start);
   return resolved.depth === 0 ? resolved.pos : resolved.before(1);
-}
-
-function looksLikeMarkdown(plain: string): boolean {
-  const trimmed = plain.trim();
-  return (
-    /^#{1,6}\s+\S/m.test(trimmed) ||
-    /^```[^\n]*\n[\s\S]*?^```\s*$/m.test(trimmed) ||
-    /^[ \t]*[-*+]\s+(?:\[[ xX]\]\s+)?\S/m.test(trimmed) ||
-    /^[ \t]*\d+\.\s+\S/m.test(trimmed) ||
-    /^>\s+\S/m.test(trimmed) ||
-    /^(?:---+|\*\*\*+|___+)\s*$/m.test(trimmed) ||
-    /(?:^|[^\w\\])(\*\*|__)(?=\S)([^\n]*?\S)\1(?![\w])/m.test(trimmed) ||
-    /\[[^\]\n]+\]\(https?:\/\/[^\s)]+\)/.test(trimmed)
-  );
-}
-function hasSemanticHtml(html: string): boolean {
-  const template = document.createElement('template');
-  template.innerHTML = html;
-  return (
-    template.content.querySelector(
-      'h1,h2,h3,h4,h5,h6,ul,ol,table,blockquote,details,aside,a[href],strong,b,em,i,u,s,del,strike,mark,hr,img,[data-text-color],[data-callout-kind],[data-type="taskList"],code[class*="language-"]',
-    ) !== null
-  );
 }
 
 export class ImagePasteBridge {
@@ -141,8 +121,12 @@ export class ImagePasteBridge {
                     continue;
                   }
                   if (!mapped.deleted) {
-                    const slash = value.slash && { ...value.slash, from: transaction.mapping.map(value.slash.from, 1), to: transaction.mapping.map(value.slash.to, -1) };
-                    next.set(id, { ...value, position: mapped.pos, slash });
+                    let slashTarget = value.slashTarget;
+                    if (slashTarget && transaction.docChanged) {
+                      slashTarget = { ...slashTarget, slash: { ...slashTarget.slash! } };
+                      mapInsertionTarget(slashTarget, transaction);
+                    }
+                    next.set(id, { ...value, position: mapped.pos, slashTarget });
                   }
                 }
                 const meta = transaction.getMeta(key) as Meta | undefined;
@@ -150,7 +134,10 @@ export class ImagePasteBridge {
                 if (meta?.remove !== undefined) next.delete(meta.remove);
                 if (meta?.uploading !== undefined) {
                   const entry = next.get(meta.uploading);
-                  if (entry) next.set(meta.uploading, { ...entry, failed: false });
+                  if (entry) {
+                    const { slashTarget: _consumed, ...accepted } = entry;
+                    next.set(meta.uploading, { ...accepted, failed: false });
+                  }
                 }
                 if (meta?.failed !== undefined) {
                   const entry = next.get(meta.failed.id);
@@ -191,7 +178,11 @@ export class ImagePasteBridge {
                         const element = document.createElement('section');
                         element.className = 'asset-upload-placeholder';
                         element.setAttribute('role', 'status');
-                        element.textContent = pending.failed ? `${pending.message || '上传失败'} ` : pending.replacement ? '正在替换图片… ' : '上传中… ';
+                        element.textContent = pending.failed
+                          ? `${pending.message || '上传失败'} `
+                          : pending.replacement
+                            ? '正在替换图片… '
+                            : '上传中… ';
                         if (pending.failed) {
                           const retry = document.createElement('button');
                           retry.type = 'button';
@@ -267,7 +258,7 @@ export class ImagePasteBridge {
                   if (!html && !looksLikeMarkdown(plain)) return false;
                   try {
                     const preferMarkdown =
-                      Boolean(plain) && (!html || (!hasSemanticHtml(html) && looksLikeMarkdown(plain)));
+                      Boolean(plain) && (!html || (!hasSemanticHtmlStructure(html) && looksLikeMarkdown(plain)));
                     const content = preferMarkdown
                       ? fromMarkdown(plain).content
                       : structuredHtml(html, view.state.schema);
@@ -305,8 +296,8 @@ export class ImagePasteBridge {
   startPicker(editor: Editor, kind: 'image' | 'attachment', slash?: { from: number; to: number }): void {
     const id = ++this.nextId;
     const position = imageAnchor(editor.view);
-    const pendingSlash = slash && { ...slash, text: editor.state.doc.textBetween(slash.from, slash.to) };
-    editor.view.dispatch(editor.state.tr.setMeta(key, { add: { id, position, kind, slash: pendingSlash } } satisfies Meta));
+    const slashTarget = slash && captureInsertionTarget(editor, slash);
+    editor.view.dispatch(editor.state.tr.setMeta(key, { add: { id, position, kind, slashTarget } } satisfies Meta));
     this.emit('assetTransferStart', { requestId: id, kind, source: 'picker' });
   }
   isReplacing(editor: Editor, blockId: string): boolean {
@@ -325,11 +316,19 @@ export class ImagePasteBridge {
     if (node?.type.name !== 'assetImage' || this.isReplacing(editor, node.attrs.blockId)) return;
     const replacement = { blockId: node.attrs.blockId, assetId: node.attrs.assetId };
     const id = ++this.nextId;
-    editor.view.dispatch(editor.state.tr.setMeta(key, { add: { id, position, kind: 'image', replacement } } satisfies Meta));
+    editor.view.dispatch(
+      editor.state.tr.setMeta(key, { add: { id, position, kind: 'image', replacement } } satisfies Meta),
+    );
     this.emit('assetTransferStart', { requestId: id, kind: 'image', source: 'picker' });
   }
 
-  private startFile(editor: Editor, file: File, kind: 'image' | 'auto', source: 'paste' | 'drop', position: number): void {
+  private startFile(
+    editor: Editor,
+    file: File,
+    kind: 'image' | 'auto',
+    source: 'paste' | 'drop',
+    position: number,
+  ): void {
     const id = ++this.nextId;
     editor.view.dispatch(editor.state.tr.setMeta(key, { add: { id, position, kind } } satisfies Meta));
     this.emit('assetTransferStart', { requestId: id, kind, source, filename: file.name });
@@ -342,8 +341,16 @@ export class ImagePasteBridge {
     reader.onload = () => {
       if (editor.isDestroyed || this.getSession() !== session || !key.getState(editor.state)?.has(id)) return;
       const bytes = typeof reader.result === 'string' ? reader.result.split(',')[1] : undefined;
-      if (!bytes) { this.emit('assetTransferReadFailed', { requestId: id }); return; }
-      this.emit('assetTransferData', { requestId: id, bytes, filename: file.name || '粘贴图片.png', mimeType: file.type || 'application/octet-stream' });
+      if (!bytes) {
+        this.emit('assetTransferReadFailed', { requestId: id });
+        return;
+      }
+      this.emit('assetTransferData', {
+        requestId: id,
+        bytes,
+        filename: file.name || '粘贴图片.png',
+        mimeType: file.type || 'application/octet-stream',
+      });
     };
     reader.onerror = () => {
       if (!editor.isDestroyed && this.getSession() === session && key.getState(editor.state)?.has(id))
@@ -365,7 +372,7 @@ export class ImagePasteBridge {
     const payload = JSON.stringify(payloadForSlice(serialized.slice, this.scope.workspaceId, this.scope.origin));
     event.clipboardData.clearData();
     event.clipboardData.setData('text/html', markedClipboardHtml(serialized.dom, payload));
-    event.clipboardData.setData('text/plain', plainTextForSlice(serialized.slice, serialized.text));
+    event.clipboardData.setData('text/plain', plainTextForSlice(serialized.slice, serialized.text, this.scope.origin));
     try {
       event.clipboardData.setData(INTERNAL_CLIPBOARD_MIME, payload);
     } catch {
@@ -380,14 +387,18 @@ export class ImagePasteBridge {
       editor.view.dispatch(editor.state.tr.setMeta(key, { remove: id } satisfies Meta));
   }
   uploading(editor: Editor, id: number): void {
-    if (key.getState(editor.state)?.has(id))
-      {
-        const pending = key.getState(editor.state)?.get(id);
-        const tr = editor.state.tr;
-        if (pending?.slash && editor.state.doc.textBetween(pending.slash.from, pending.slash.to) === pending.slash.text)
-          tr.delete(pending.slash.from, pending.slash.to);
-        editor.view.dispatch(tr.setMeta(key, { uploading: id } satisfies Meta));
+    const pending = key.getState(editor.state)?.get(id);
+    if (!pending) return;
+    const tr = editor.state.tr;
+    if (pending.slashTarget) {
+      if (this.isComposing() || editor.view.composing || !isCurrentInsertionTarget(editor, pending.slashTarget)) {
+        this.cancel(editor, id);
+        return;
       }
+      const { from, to } = pending.slashTarget.slash!;
+      tr.delete(from, to);
+    }
+    editor.view.dispatch(tr.setMeta(key, { uploading: id } satisfies Meta));
   }
   failed(editor: Editor, id: number, message?: string): void {
     if (key.getState(editor.state)?.has(id))

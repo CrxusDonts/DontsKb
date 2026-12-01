@@ -1,4 +1,3 @@
-import { useNavigate } from '@tanstack/react-router';
 import { useLayoutEffect, useRef } from 'react';
 import { getPlatform } from '../../platform/runtime';
 import { useAccountId } from '../auth/account-scope';
@@ -6,7 +5,6 @@ import { WorkspaceAgentTrigger, WorkspaceAppFrame } from '../workspace/workspace
 import { BlogSettings } from './blog-settings';
 
 export function BlogPage({ initialTab }: { initialTab?: 'site' | 'posts' | 'tags' | undefined }) {
-  const navigate = useNavigate();
   const owner = useAccountId();
   const viewKey = owner ? `${getPlatform().apiOrigin}:${owner}` : null;
   const scrollKey = viewKey ? `dontskb:blog-scroll:v1:${viewKey}` : null;
@@ -36,11 +34,7 @@ export function BlogPage({ initialTab }: { initialTab?: 'site' | 'posts' | 'tags
     };
   }, [scrollKey]);
   return (
-    <WorkspaceAppFrame
-      active="blog"
-      settingsHref="/settings?returnTo=%2Fpublishing"
-      onNavigate={href => void navigate({ href })}
-    >
+    <WorkspaceAppFrame active="blog" settingsHref="/settings?returnTo=%2Fpublishing">
       <section aria-label="博客管理" className="flex min-h-0 min-w-0 flex-1 flex-col bg-kb-paper font-kb-ui text-kb-fg">
         <header className="hidden h-[46px] shrink-0 items-center justify-between border-0 border-b border-solid border-kb-line/70 bg-kb-paper px-5 md:flex">
           <div className="flex min-w-0 items-baseline gap-2.5">

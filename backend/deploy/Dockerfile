@@ -8,9 +8,12 @@ ENV PNPM_CONFIG_NETWORK_CONCURRENCY=8
 RUN corepack enable
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY backend/blog/frontend/package.json backend/blog/frontend/package.json
+COPY packages/editor/package.json packages/editor/package.json
 COPY packages/api-client/package.json packages/api-client/package.json
 RUN --mount=type=cache,id=dontskb-pnpm,target=/pnpm/store corepack pnpm install --frozen-lockfile --store-dir=/pnpm/store
 COPY backend/blog/frontend backend/blog/frontend
+COPY packages/editor/src/rich-blocks.ts packages/editor/src/rich-blocks.ts
+COPY packages/editor/src/browser/rich-block-renderer.ts packages/editor/src/browser/rich-block-renderer.ts
 COPY packages/api-client packages/api-client
 RUN corepack pnpm --filter @dontskb/blog build \
     && test -s backend/blog/frontend/dist-assets/.vite/manifest.json

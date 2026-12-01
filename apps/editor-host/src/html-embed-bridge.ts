@@ -4,16 +4,16 @@ import { closeHistory } from '@tiptap/pm/history';
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model';
 import { Plugin, type Transaction } from '@tiptap/pm/state';
 import {
-  captureHtmlInsertionTarget,
-  type HtmlInsertionTarget,
+  captureInsertionTarget,
+  type EditorInsertionTarget,
   insertHtmlAtTarget,
-  mapHtmlInsertionTarget,
-} from '../../web/src/features/editor/insertion/html-insertion-target';
-import { MAX_HTML_SIZE_BYTES } from '../../web/src/features/html/html-input';
+  mapInsertionTarget,
+} from '@dontskb/editor';
+import { MAX_HTML_SIZE_BYTES } from '@dontskb/editor/browser/html-input';
 
 type Emit = (type: string, fields?: Record<string, unknown>) => void;
 type Pending =
-  | { mode: 'insert'; requestId: number; target: HtmlInsertionTarget }
+  | { mode: 'insert'; requestId: number; target: EditorInsertionTarget }
   | { mode: 'edit'; requestId: number; node: ProseMirrorNode; position: () => number | undefined };
 
 export class HtmlEmbedBridge {
@@ -32,7 +32,7 @@ export class HtmlEmbedBridge {
   }
 
   map(transaction: Transaction) {
-    if (this.pending?.mode === 'insert') mapHtmlInsertionTarget(this.pending.target, transaction);
+    if (this.pending?.mode === 'insert') mapInsertionTarget(this.pending.target, transaction);
   }
 
   cancel(requestId: unknown) {
@@ -47,7 +47,7 @@ export class HtmlEmbedBridge {
         this.emit('htmlError', { message: '请选择不超过 5 MiB 的非空 HTML 文件。' });
         return;
       }
-      const target = captureHtmlInsertionTarget(editor, choices.slash, choices.position);
+      const target = captureInsertionTarget(editor, choices.slash, choices.position);
       const requestId = ++this.nextId;
       this.pending = { mode: 'insert', requestId, target };
       if (!file) {
@@ -94,14 +94,7 @@ export class HtmlEmbedBridge {
     }
     try {
       if (pending.mode === 'insert') {
-        const { slash } = pending.target;
-        if (slash && editor.state.doc.textBetween(slash.from, slash.to, '', '') !== slash.text) {
-          throw new Error('The insertion command changed.');
-        }
-        const target = slash
-          ? { ...pending.target, slash: { ...slash, text: `/${slash.text.slice(1)}` } }
-          : pending.target;
-        insertHtmlAtTarget(editor, target, attributes);
+        insertHtmlAtTarget(editor, pending.target, attributes);
       } else {
         const pos = pending.position();
         const current = typeof pos === 'number' ? editor.state.doc.nodeAt(pos) : null;

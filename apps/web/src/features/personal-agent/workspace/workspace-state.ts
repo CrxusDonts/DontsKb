@@ -1,4 +1,5 @@
 import type { BackendComponents } from '@dontskb/api-client';
+import { mergeWorkspaceOutputs } from '../runtime/workspace-outputs';
 import type { PersonalTask } from '../runtime/task-stream';
 import type {
   WorkspaceCommandEntry,
@@ -35,11 +36,11 @@ export function isPrimaryDeliverableOutput(item: {
   return item.role !== 'source';
 }
 
-export function buildWorkspaceTaskData(task: PersonalTask, detail?: TaskWorkspaceApiData | null): WorkspaceTaskData {
+export function buildWorkspaceTaskData(task: PersonalTask, workspace?: TaskWorkspaceApiData | null): WorkspaceTaskData {
+  const detail = workspace?.taskId === task.id && workspace.goalRevision === task.goalRevision ? workspace : undefined;
   const materials = task.materials ?? [];
   const proposals = task.proposals ?? [];
   const deliveries = task.deliveries ?? [];
-  const outputMap = new Map<string, WorkspaceOutputItem>();
   const deliveryStatusByOutput = new Map<string, BackendComponents['schemas']['AgentDeliveryItem']['status']>();
   for (const item of deliveries) {
     if (item.ref?.refType === 'output') {
@@ -48,35 +49,33 @@ export function buildWorkspaceTaskData(task: PersonalTask, detail?: TaskWorkspac
     }
   }
 
-  const ingestOutput = (raw: BackendComponents['schemas']['AgentWorkspaceOutput']) => {
-    const deliveryStatus =
-      deliveryStatusByOutput.get(raw.id) ?? deliveryStatusByOutput.get(`path:${raw.relativePath}`);
-    outputMap.set(raw.relativePath, {
-      id: raw.id,
-      taskId: task.id,
-      relativePath: raw.relativePath,
-      workspacePath: raw.workspacePath,
-      fileName: raw.fileName || fileNameFromPath(raw.relativePath),
-      role: raw.role,
-      contentType: raw.contentType,
-      size: raw.size,
-      sha256: raw.sha256,
-      assetId: raw.assetId,
-      sourceKind: raw.sourceKind,
-      version: raw.version,
-      parentOutputId: raw.parentOutputId,
-      deliveryStatus,
-      createdAt: raw.createdAt,
-      updatedAt: raw.updatedAt,
-    });
-  };
-
-  for (const item of task.workspaceOutputs ?? []) ingestOutput(item);
-  for (const item of detail?.outputs ?? []) ingestOutput(item);
+  const allOutputs = mergeWorkspaceOutputs(task.workspaceOutputs ?? [], detail?.outputs ?? []).map(
+    (raw): WorkspaceOutputItem => {
+      const deliveryStatus =
+        deliveryStatusByOutput.get(raw.id) ?? deliveryStatusByOutput.get(`path:${raw.relativePath}`);
+      return {
+        id: raw.id,
+        taskId: task.id,
+        relativePath: raw.relativePath,
+        workspacePath: raw.workspacePath,
+        fileName: raw.fileName || fileNameFromPath(raw.relativePath),
+        role: raw.role,
+        contentType: raw.contentType,
+        size: raw.size,
+        sha256: raw.sha256,
+        assetId: raw.assetId,
+        sourceKind: raw.sourceKind,
+        version: raw.version,
+        parentOutputId: raw.parentOutputId,
+        deliveryStatus,
+        createdAt: raw.createdAt,
+        updatedAt: raw.updatedAt,
+      };
+    },
+  );
 
   // All scanned/published workspace items stay in the file tree (for "文件与终端");
   // primary deliverables appear in the "产物" tab with formal delivered outputs first and drafts clearly separated.
-  const allOutputs = [...outputMap.values()];
   const outputs = allOutputs.filter(isPrimaryDeliverableOutput).sort((a, b) => {
     const rank = (item: WorkspaceOutputItem) => {
       if (item.deliveryStatus === 'draft') return 3;

@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import { parseDocumentUrl } from './document-link';
 
 import { getContentTypeDefinition, projectNodeText } from './content-definitions';
 import type { EditorBlock, EditorDocument } from './content-schema';
@@ -20,27 +20,6 @@ export interface DocumentLinkOptions {
   appOrigin?: string | undefined;
 }
 
-function parseDocumentHref(
-  href: unknown,
-  appOrigin?: string,
-): Pick<InternalDocumentLink, 'targetDocumentId' | 'targetBlockId'> | null {
-  if (typeof href !== 'string') return null;
-  const relative = /^\/documents\//.test(href);
-  if (!relative && !appOrigin) return null;
-  try {
-    const origin = new URL(appOrigin ?? 'https://relative.invalid').origin;
-    const url = new URL(href, origin);
-    if (url.origin !== origin || url.username || url.password || !['http:', 'https:'].includes(url.protocol))
-      return null;
-    const match = /^\/documents\/([^/]+)\/?$/.exec(url.pathname);
-    const id = match?.[1];
-    if (!z.uuid().safeParse(id).success) return null;
-    return { targetDocumentId: id!.toLowerCase(), targetBlockId: url.searchParams.get('block') || null };
-  } catch {
-    return null;
-  }
-}
-
 export function extractInternalDocumentLinks(
   document: EditorDocument,
   { appOrigin }: DocumentLinkOptions = {},
@@ -59,7 +38,15 @@ export function extractInternalDocumentLinks(
           ? [parseInternalLinkAttributes(node.attrs)]
           : (node.marks ?? [])
               .filter(mark => mark.type === 'link')
-              .map(mark => parseDocumentHref(mark.attrs?.href, appOrigin));
+              .map(mark => {
+                const parsed = parseDocumentUrl(mark.attrs?.href, appOrigin);
+                return (
+                  parsed && {
+                    targetDocumentId: parsed.documentId,
+                    targetBlockId: parsed.url.searchParams.get('block') || null,
+                  }
+                );
+              });
       for (const target of targets) {
         if (!target) continue;
         const { targetDocumentId: rawTargetDocumentId, targetBlockId } = target;

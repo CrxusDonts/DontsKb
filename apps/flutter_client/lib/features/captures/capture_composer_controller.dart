@@ -368,7 +368,7 @@ class CaptureComposerController extends ChangeNotifier {
       onCreated: (id) async {
         if (fromQuick && text.text == initialQuick) _clearDraft();
         await _refreshInbox();
-        if (!_disposed && _currentScope() == scope && id != null) {
+        if (!_disposed && _currentScope() == scope) {
           await _openCapture(id);
         }
       },
@@ -408,7 +408,7 @@ class _CaptureCreateForm extends StatefulWidget {
   )
   uploadFiles;
   final bool Function() scopeCurrent;
-  final Future<void> Function(String?) onCreated;
+  final Future<void> Function(String) onCreated;
 
   @override
   State<_CaptureCreateForm> createState() => _CaptureCreateFormState();
@@ -527,7 +527,7 @@ class _CaptureCreateFormState extends State<_CaptureCreateForm> {
     try {
       final assetIds = await widget.uploadFiles(_files, current);
       if (assetIds == null) return;
-      final result = await widget.repository.create(
+      final receipt = await widget.repository.create(
         rawText: raw,
         sourceUrl: source,
         title: title.trim(),
@@ -537,8 +537,7 @@ class _CaptureCreateFormState extends State<_CaptureCreateForm> {
       );
       if (!mounted || !current()) return;
       Navigator.pop(context);
-      final id = result['id'];
-      await onCreated(id is String ? id : null);
+      await onCreated(receipt['id'] as String);
     } catch (e) {
       if (current()) {
         setState(() {

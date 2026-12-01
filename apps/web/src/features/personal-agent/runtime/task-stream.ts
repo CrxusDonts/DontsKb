@@ -1,5 +1,7 @@
 import type { BackendComponents } from '@dontskb/api-client';
 
+import { mergeWorkspaceOutputs } from './workspace-outputs';
+
 export type ConversationMessage = BackendComponents['schemas']['AgentConversationMessage'];
 export type DeliveryItem = BackendComponents['schemas']['AgentDeliveryItem'];
 export type WorkRef = BackendComponents['schemas']['AgentWorkRef'];
@@ -183,8 +185,8 @@ function mergeTaskUpdate(
     ...(current?.messageHistory && !update.messageHistory ? { messageHistory: current.messageHistory } : {}),
     ...(current?.closedMessages ? { closedMessages: current.closedMessages } : {}),
     ...(current?.sandboxCommands ? { sandboxCommands: current.sandboxCommands } : {}),
-    ...(current?.workspaceOutputs && update.workspaceOutputs === undefined
-      ? { workspaceOutputs: current.workspaceOutputs }
+    ...(current?.workspaceOutputs && current.goalRevision === update.goalRevision
+      ? { workspaceOutputs: mergeWorkspaceOutputs(current.workspaceOutputs, update.workspaceOutputs ?? []) }
       : {}),
     ...(current?.inputAssets && update.inputAssets === undefined ? { inputAssets: current.inputAssets } : {}),
     ...(current?.currentMessageId && !update.currentMessageId
@@ -256,14 +258,8 @@ export function applyTaskEvent(snapshot: TaskSnapshot, event: TaskEvent): TaskSn
     const output = event.payload.sandbox.output;
     tasks = tasks.map(task => {
       if (task.id !== current.id) return task;
-      const existing = task.workspaceOutputs ?? [];
-      const index = existing.findIndex(item => item.relativePath === output.relativePath || item.id === output.id);
-      const workspaceOutputs =
-        index >= 0 ? existing.map((item, idx) => (idx === index ? output : item)) : [...existing, output];
-      return {
-        ...task,
-        ...(update ? { ...update, workspaceOutputs } : { workspaceOutputs }),
-      };
+      const next = update ? mergeTaskUpdate(task, update, event) : task;
+      return { ...next, workspaceOutputs: mergeWorkspaceOutputs(next.workspaceOutputs ?? [], [output]) };
     });
   } else if (event.kind === 'sandbox_command' && current && event.payload.sandbox?.command) {
     const command = event.payload.sandbox.command;
@@ -275,7 +271,8 @@ export function applyTaskEvent(snapshot: TaskSnapshot, event: TaskEvent): TaskSn
         index >= 0 ? existing.map((item, idx) => (idx === index ? command : item)) : [...existing, command];
       return {
         ...task,
-        ...(update ? { ...update, sandboxCommands } : { sandboxCommands }),
+        ...(update ? mergeTaskUpdate(task, update, event) : {}),
+        sandboxCommands,
       };
     });
   } else if (update !== undefined) {
@@ -366,16 +363,22 @@ export function retainActivity(fresh: TaskSnapshot, previous: TaskSnapshot | nul
       old.sandboxCommands && (!task.sandboxCommands || old.sandboxCommands.length > task.sandboxCommands.length)
         ? old.sandboxCommands
         : task.sandboxCommands;
+    const workspaceOutputs =
+      old.goalRevision === task.goalRevision && old.workspaceOutputs?.length
+        ? mergeWorkspaceOutputs(task.workspaceOutputs ?? [], old.workspaceOutputs)
+        : task.workspaceOutputs;
     const activityEvents = mergeActivityEvents(old.activityEvents, task.activityEvents);
     const merged: PersonalTask =
       closedMessages === task.closedMessages &&
       sandboxCommands === task.sandboxCommands &&
+      workspaceOutputs === task.workspaceOutputs &&
       activityEvents === task.activityEvents
         ? task
         : {
             ...task,
             ...(closedMessages !== undefined ? { closedMessages } : {}),
             ...(sandboxCommands !== undefined ? { sandboxCommands } : {}),
+            ...(workspaceOutputs !== undefined ? { workspaceOutputs } : {}),
             ...(activityEvents !== undefined ? { activityEvents } : {}),
           };
     if (shallowEqualTask(merged, old)) {
@@ -386,6 +389,18 @@ export function retainActivity(fresh: TaskSnapshot, previous: TaskSnapshot | nul
     return merged;
   });
   return changed ? { ...fresh, tasks } : fresh;
+}
+
+/** Accept newer detail bytes without advancing the conversation stream or reviving an earlier goal. */
+export function applyWorkspaceDetailOutputs(
+  snapshot: TaskSnapshot,
+  detail: BackendComponents['schemas']['AgentTaskWorkspace'],
+): TaskSnapshot {
+  const task = snapshot.tasks.find(item => item.id === detail.taskId);
+  if (!task || task.goalRevision !== detail.goalRevision || !detail.outputs.length) return snapshot;
+  const workspaceOutputs = mergeWorkspaceOutputs(task.workspaceOutputs ?? [], detail.outputs);
+  if (workspaceOutputs === task.workspaceOutputs) return snapshot;
+  return { ...snapshot, tasks: snapshot.tasks.map(item => (item === task ? { ...task, workspaceOutputs } : item)) };
 }
 
 /** Overlay acknowledged writes without advancing the event cursor or replacing newer stream state. */

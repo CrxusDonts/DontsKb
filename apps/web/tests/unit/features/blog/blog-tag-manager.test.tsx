@@ -63,7 +63,7 @@ it('groups by stable slug, counts distinct articles and exposes inconsistent dis
   expect(tags.find(value => value.tag.slug === 'ai')?.posts.map(value => value.id)).toEqual(['one', 'two']);
 });
 it('searches tags and shows associated article sources', async () => {
-  render(<BlogTagManager posts={posts} onPostsChange={vi.fn()} />);
+  render(<BlogTagManager onPostsChange={vi.fn()} />);
   fireEvent.change(screen.getByLabelText('搜索标签'), { target: { value: '人工智能' } });
   expect(await screen.findByRole('button', { name: '重命名 AI' })).toBeInTheDocument();
   expect(screen.queryByRole('button', { name: '重命名 写作' })).not.toBeInTheDocument();
@@ -81,7 +81,7 @@ it('reviews the exact rename scope and updates drafts without publishing or chan
     },
   }));
   client.POST.mockResolvedValue(success(changed));
-  render(<BlogTagManager posts={posts} onPostsChange={onPostsChange} />);
+  render(<BlogTagManager onPostsChange={onPostsChange} />);
   fireEvent.click(await screen.findByRole('button', { name: '重命名 AI' }));
   fireEvent.change(screen.getByLabelText('标签名称'), { target: { value: '智能工具' } });
   expect(client.POST).not.toHaveBeenCalled();
@@ -100,13 +100,13 @@ it('reviews the exact rename scope and updates drafts without publishing or chan
       },
     }),
   );
-  expect(onPostsChange).toHaveBeenCalledWith([...changed, posts[2]]);
+  expect(onPostsChange).toHaveBeenCalledWith(changed);
   await screen.findByText(/已更新 2 篇文章的发布草稿/);
   expect(client.POST.mock.calls).toHaveLength(1);
 });
 it('merges into an existing canonical tag and previews removal without publishing', async () => {
   client.POST.mockResolvedValue(success(posts.slice(0, 2)));
-  render(<BlogTagManager posts={posts} onPostsChange={vi.fn()} />);
+  render(<BlogTagManager onPostsChange={vi.fn()} />);
   fireEvent.click(await screen.findByRole('button', { name: '合并 AI' }));
   await screen.findByRole('link', { name: '文章one' });
   await waitFor(() => expect(screen.getByRole('combobox', { name: '合并到' })).toBeEnabled());
@@ -126,7 +126,7 @@ it('a conflict retains inputs, reports failure and offers a fresh read instead o
     error: { code: 'revision_conflict', desc: '文章资料已变化', data: null },
     response: new Response('', { status: 409 }),
   });
-  render(<BlogTagManager posts={posts} onPostsChange={vi.fn()} />);
+  render(<BlogTagManager onPostsChange={vi.fn()} />);
   fireEvent.click(await screen.findByRole('button', { name: '重命名 AI' }));
   fireEvent.change(screen.getByLabelText('标签名称'), { target: { value: '保留输入' } });
   await screen.findByRole('link', { name: '文章one' });
@@ -152,7 +152,7 @@ it('a conflict retains inputs, reports failure and offers a fresh read instead o
 });
 it('removal requires review and sends null replacement only for affected articles', async () => {
   client.POST.mockResolvedValue(success(posts.slice(0, 2)));
-  render(<BlogTagManager posts={posts} onPostsChange={vi.fn()} />);
+  render(<BlogTagManager onPostsChange={vi.fn()} />);
   fireEvent.click(await screen.findByRole('button', { name: '移除 AI' }));
   expect(client.POST).not.toHaveBeenCalled();
   await screen.findByRole('link', { name: '文章one' });
@@ -165,13 +165,13 @@ it('removal requires review and sends null replacement only for affected article
   );
 });
 it('blocks editing while another publication result is unknown', async () => {
-  render(<BlogTagManager posts={posts} onPostsChange={vi.fn()} blocked />);
+  render(<BlogTagManager onPostsChange={vi.fn()} blocked />);
   expect(await screen.findByRole('button', { name: '重命名 AI' })).toBeDisabled();
 });
 
 it('an uncertain response requires a successful refresh even when the first reload fails', async () => {
   client.POST.mockRejectedValue(new Error('连接中断'));
-  render(<BlogTagManager posts={posts} onPostsChange={vi.fn()} />);
+  render(<BlogTagManager onPostsChange={vi.fn()} />);
   fireEvent.click(await screen.findByRole('button', { name: '移除 AI' }));
   await screen.findByRole('link', { name: '文章one' });
   fireEvent.click(screen.getByRole('button', { name: '确认修改草稿' }));
@@ -188,7 +188,7 @@ it('an uncertain response requires a successful refresh even when the first relo
 
 it('focuses rename after loading, ignores composing Escape, then restores the editing trigger', async () => {
   const user = userEvent.setup();
-  render(<BlogTagManager posts={posts} onPostsChange={vi.fn()} />);
+  render(<BlogTagManager onPostsChange={vi.fn()} />);
   const trigger = await screen.findByRole('button', { name: '重命名 AI' });
   await user.click(trigger);
   const dialog = screen.getByRole('dialog', { name: '重命名标签 · AI' });

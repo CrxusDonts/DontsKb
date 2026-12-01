@@ -6,6 +6,7 @@ import { DocumentPage } from '../../features/documents/document-page';
 import type { DocumentDepartureGuard } from '../../features/documents/editing/document-departure';
 import { useDocumentHistoryDepartureGuard } from '../../features/documents/editing/use-document-history-departure';
 import { registerDesktopNavigationGuard } from '../../platform/desktop-lifecycle';
+import { documentNavigationTarget } from '../document-navigation';
 
 const documentRoute = getRouteApi('/_knowledge/documents/$documentId');
 
@@ -54,15 +55,7 @@ export function DocumentRoute() {
           resetScroll: false,
         });
       }}
-      onOpenDocument={(nextDocumentId, blockId) => {
-        return navigate({
-          to: '/documents/$documentId',
-          params: { documentId: nextDocumentId },
-          search: blockId === undefined ? {} : { block: blockId },
-          state: blockId === undefined ? {} : { blockNavigationToken: crypto.randomUUID() },
-          resetScroll: blockId === undefined,
-        });
-      }}
+      onOpenDocument={(id, blockId) => navigate(documentNavigationTarget(id, blockId))}
       onCreatePage={parentId => void createPage(parentId)}
       createPageBusy={creating}
       createPageError={error}

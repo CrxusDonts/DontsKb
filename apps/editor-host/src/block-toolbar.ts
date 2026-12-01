@@ -1,7 +1,7 @@
 import { isNodeRangeSelection } from '@dontskb/editor';
 import { type Editor, isNodeSelection } from '@tiptap/core';
-import { EDITOR_AI_INTENTS } from '../../web/src/features/editor/selection/editor-ai-intents';
-import { isImeComposing } from '../../web/src/ui/ime';
+import { EDITOR_AI_INTENTS } from '@dontskb/editor/browser/editor-ai-intents';
+import { isImeComposing } from '@dontskb/editor/browser/ime';
 
 const actions = [
   ['在上方插入块', commands => commands.insertSiblingBlock('before')],
@@ -25,8 +25,11 @@ const actions = [
 
 function blockExcerpt(editor: Editor) {
   const { selection, doc } = editor.state;
-  const selectedNode = isNodeSelection(selection) ? selection.node :
-    isNodeRangeSelection(selection) ? doc.nodeAt(selection.from) : null;
+  const selectedNode = isNodeSelection(selection)
+    ? selection.node
+    : isNodeRangeSelection(selection)
+      ? doc.nodeAt(selection.from)
+      : null;
   if (selectedNode?.attrs.blockId !== undefined) {
     const from = selection.from;
     const to = from + selectedNode.nodeSize;

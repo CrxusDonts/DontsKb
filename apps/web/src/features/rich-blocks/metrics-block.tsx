@@ -1,6 +1,6 @@
 import { Minus, TrendingDown, TrendingUp } from 'lucide-react';
 import { useId } from 'react';
-import type { MetricsBlockData, MetricTrend } from './schema';
+import type { MetricsBlockData, MetricTrend } from '@dontskb/editor/rich-blocks';
 
 const GRID_COLUMNS: Record<2 | 3 | 4, string> = {
   2: 'grid-cols-1 sm:grid-cols-2',

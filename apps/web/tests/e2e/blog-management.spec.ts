@@ -68,7 +68,17 @@ for (const width of [1280, 360]) {
       },
       width === 360 ? 'dark' : 'light',
     );
-    if (width === 360) await expect(nameInput).toHaveCSS('color', 'rgb(234, 228, 220)');
+    if (width === 360) {
+      const foreground = await page.evaluate(() => {
+        const sample = document.createElement('span');
+        sample.style.color = 'var(--kb-fg)';
+        document.body.append(sample);
+        const color = getComputedStyle(sample).color;
+        sample.remove();
+        return color;
+      });
+      await expect(nameInput).toHaveCSS('color', foreground);
+    }
     await page.screenshot({
       path: process.env.DONTS_TEST_EVIDENCE
         ? join(process.env.DONTS_TEST_EVIDENCE, `task17-blog-${width}.png`)

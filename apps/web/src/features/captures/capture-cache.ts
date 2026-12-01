@@ -88,13 +88,16 @@ export function restoreCapturePositions(client: QueryClient, positions: CaptureP
 }
 
 export function updateCaptureCaches(client: QueryClient, capture: CaptureCard | CaptureDetail) {
+  const detailKey = queryKeys.captures.detail(capture.id);
+  const previous = client.getQueryData<CaptureDetail>(detailKey);
+  if (previous && capture.revision < previous.revision) return;
   invalidateCaptureCounts(client);
   void client.invalidateQueries({ queryKey: queryKeys.captures.recentRoot });
   const card: CaptureCard = 'entries' in capture ? toCaptureCard(capture) : capture;
   if ('entries' in capture) {
-    client.setQueryData(queryKeys.captures.detail(capture.id), capture);
+    client.setQueryData(detailKey, capture);
   } else {
-    client.setQueryData<CaptureDetail | undefined>(queryKeys.captures.detail(capture.id), old =>
+    client.setQueryData<CaptureDetail | undefined>(detailKey, old =>
       old
         ? {
             ...old,
@@ -118,8 +121,14 @@ export function updateCaptureCaches(client: QueryClient, capture: CaptureCard | 
     );
   }
 
+  const detailChanged = !previous || previous !== client.getQueryData(detailKey);
   for (const [key, existing] of client.getQueriesData<unknown>({ queryKey: queryKeys.captures.listRoot })) {
     const filter = key[2] as CachedListFilter | undefined;
+    // The server searches entries, snapshot text and enrichment, which are absent from list cards.
+    if (filter?.q?.trim()) {
+      if (detailChanged) void client.invalidateQueries({ queryKey: key, exact: true });
+      continue;
+    }
     const stays = matchesListFilter(card, filter);
     const kindMatch = !filter?.kind || filter.kind === card.kind;
     const normalizedTag = filter?.tag?.trim().toLocaleLowerCase();

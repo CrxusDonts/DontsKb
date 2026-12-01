@@ -3,7 +3,7 @@ import { Dialog, DialogContent } from '@dontskb/ui/kit/dialog';
 import { Tooltip, TooltipProvider } from '@dontskb/ui/kit/tooltip';
 import { Maximize2, RotateCcw, X, ZoomIn, ZoomOut } from 'lucide-react';
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
-import { isImeComposing } from '../../ui/ime';
+import { isImeComposing } from '@dontskb/editor/browser/ime';
 
 type ImageProps = {
   src: string;

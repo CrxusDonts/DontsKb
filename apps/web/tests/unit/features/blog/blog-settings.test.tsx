@@ -388,7 +388,7 @@ it('filters article drafts by search and status while retaining source and publi
   render(<BlogSettings />);
   await screen.findByDisplayValue('我的博客');
   fireEvent.mouseDown(screen.getByRole('tab', { name: '文章管理' }), { button: 0, ctrlKey: false });
-  expect(screen.getByRole('link', { name: '打开公开页面' })).toHaveAttribute(
+  expect(await screen.findByRole('link', { name: '打开公开页面' })).toHaveAttribute(
     'href',
     `${location.origin}/blog/alice/published`,
   );
@@ -472,7 +472,7 @@ it('locks management tabs during tag refresh and restores them after the read fi
   expect(screen.getByRole('tab', { name: '文章管理' })).toBeEnabled();
   expect(screen.getByRole('tab', { name: '站点资料' })).toBeEnabled();
   fireEvent.mouseDown(screen.getByRole('tab', { name: '文章管理' }), { button: 0, ctrlKey: false });
-  expect(screen.getByRole('button', { name: '撤回' })).toBeVisible();
+  expect(await screen.findByRole('button', { name: '撤回' })).toBeVisible();
 });
 
 it('keeps second-page tag receipts after a slow page read so withdrawal uses the new revision', async () => {
@@ -667,4 +667,24 @@ it('displays studio hero stats and live site profile preview without extra API c
   expect(within(preview).getByText('我的花园笔记')).toBeVisible();
   expect(within(preview).getByText('每周更新思考与工程实践')).toBeVisible();
   expect(api.GET).toHaveBeenCalledTimes(readsBeforeEdit);
+});
+
+it('shows server totals regardless of the current article page and keeps site editing available when article reads fail', async () => {
+  api.GET.mockImplementation(async (path: string, options?: { params: { query: { status?: string } } }) => {
+    if (path.endsWith('/site')) return success(site);
+    if (path.endsWith('/tags')) return success({ items: [], total: 7, page: 1, pageSize: 1 });
+    const status = options?.params.query.status;
+    if (!status) throw new Error('无法读取文章列表');
+    return success({ items: [], total: status === 'published' ? 21 : 34, page: 1, pageSize: 1 });
+  });
+  render(<BlogSettings initialTab="posts" />);
+  expect(await screen.findByText('无法读取文章列表')).toBeVisible();
+  fireEvent.mouseDown(screen.getByRole('tab', { name: '站点资料' }), { button: 0, ctrlKey: false });
+  expect(await screen.findByDisplayValue('我的博客')).toBeVisible();
+  const stats = screen.getByLabelText('站点数据概览');
+  await waitFor(() => expect(stats).toHaveTextContent('已发布21'));
+  expect(stats).toHaveTextContent('草稿34');
+  expect(stats).toHaveTextContent('标签7');
+  fireEvent.change(screen.getByLabelText('站点名称'), { target: { value: '仍能编辑' } });
+  expect(screen.getByRole('button', { name: '保存草稿' })).toBeEnabled();
 });

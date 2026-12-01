@@ -1,6 +1,7 @@
 import type { QueryClient } from '@tanstack/react-query';
 import type { useRouter } from '@tanstack/react-router';
-import { type RefObject, useCallback, useEffect, useLayoutEffect, useRef } from 'react';
+import { type RefObject, useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
+import { documentNavigationTarget } from '../../app/document-navigation';
 import { queryKeys } from '../../app/query-keys';
 import { getPlatform } from '../../platform/runtime';
 import type { DocumentApi } from '../documents/use-document';
@@ -28,7 +29,7 @@ export function useWorkspaceNavigation({
   readingWidth,
   readingFont,
   beforeWorkspaceNavigation,
-  onOpenDocument,
+  onOpenDocument: providedOpenDocument,
   dispatch,
   closePanel,
   router,
@@ -149,6 +150,19 @@ export function useWorkspaceNavigation({
   const openShortcuts = () => void navigate(utilityHref('shortcuts'));
   const openTrash = () => void navigate(utilityHref('trash'));
 
+  // The active document supplies its editing-session departure guard. Other areas share the router default.
+  const onOpenDocument = useMemo(
+    () =>
+      providedOpenDocument ??
+      (router
+        ? async (id: string, blockId?: string) => {
+            if (!beforeWorkspaceNavigation || (await beforeWorkspaceNavigation())) {
+              await router.navigate(documentNavigationTarget(id, blockId));
+            }
+          }
+        : undefined),
+    [providedOpenDocument, router, beforeWorkspaceNavigation],
+  );
   const openFromPanel =
     onOpenDocument === undefined
       ? undefined
@@ -159,7 +173,7 @@ export function useWorkspaceNavigation({
         };
 
   const createPageWithTitle =
-    queryClient && (onOpenDocument || router)
+    queryClient && onOpenDocument
       ? async (title: string) => {
           const trimmed = title.trim();
           if (!trimmed) return;
@@ -172,9 +186,7 @@ export function useWorkspaceNavigation({
           });
           queryClient.setQueryData(queryKeys.documents.detail(created.id), created);
           void queryClient.invalidateQueries({ queryKey: documentTreeQueryKey });
-          if (onOpenDocument) await onOpenDocument(created.id);
-          else if (router)
-            await router.navigate({ to: '/documents/$documentId', params: { documentId: created.id }, search: {} });
+          await onOpenDocument(created.id);
         }
       : undefined;
 
@@ -184,6 +196,7 @@ export function useWorkspaceNavigation({
     openSettings,
     openShortcuts,
     openTrash,
+    openDocument: onOpenDocument,
     openFromPanel,
     createPageWithTitle,
   };

@@ -1,6 +1,6 @@
 import { ChartBlock } from './chart-block';
 import { MetricsBlock } from './metrics-block';
-import { parseRichBlock, richBlockFormatHint, richBlockKindLabel } from './schema';
+import { parseRichBlock, richBlockFormatHint, richBlockKindLabel } from '@dontskb/editor/rich-blocks';
 import { TabsBlock } from './tabs-block';
 import { TimelineBlock } from './timeline-block';
 

@@ -443,6 +443,7 @@ class _EditorViewState extends State<EditorView> {
         'readOnly': widget.readOnly,
         'agentEnabled': widget.onAskAgent != null,
         'blockLinksEnabled': widget.onCopyBlockLink != null,
+        'documentLinksEnabled': widget.onInternalLink != null,
         'referencePreviewEnabled':
             !widget.readOnly &&
             widget.referencePreviewApi != null &&

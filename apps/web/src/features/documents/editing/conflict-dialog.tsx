@@ -1,7 +1,7 @@
 import { Button } from '@dontskb/ui/kit/button';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@dontskb/ui/kit/dialog';
 import type { ReactNode } from 'react';
-import { isImeComposing } from '../../../ui/ime';
+import { isImeComposing } from '@dontskb/editor/browser/ime';
 
 interface ConflictDialogProps {
   busy?: boolean;

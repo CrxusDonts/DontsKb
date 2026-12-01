@@ -1,4 +1,4 @@
-import { renderMermaid } from '../../web/src/features/editor/node-views/mermaid-renderer';
+import { renderMermaid } from '@dontskb/editor/browser/mermaid-renderer';
 
 export interface MermaidPngResult {
   pngBase64: string;
@@ -22,12 +22,7 @@ function parseSvgSize(svg: string): { width: number; height: number } {
       ?.trim()
       .split(/[\s,]+/)
       .map(Number);
-    if (
-      viewBox?.length === 4 &&
-      viewBox.every(Number.isFinite) &&
-      viewBox[2]! > 0 &&
-      viewBox[3]! > 0
-    ) {
+    if (viewBox?.length === 4 && viewBox.every(Number.isFinite) && viewBox[2]! > 0 && viewBox[3]! > 0) {
       return { width: Math.ceil(viewBox[2]!), height: Math.ceil(viewBox[3]!) };
     }
   }

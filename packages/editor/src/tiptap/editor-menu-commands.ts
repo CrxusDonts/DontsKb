@@ -1,8 +1,7 @@
-import type { VirtualElement } from '@floating-ui/dom';
+import type { Editor } from '@tiptap/core';
+import { closeHistory } from '@tiptap/pm/history';
+import { createBlockId } from './block-id';
 import { NodeSelection } from '@tiptap/pm/state';
-import type { Editor } from '@tiptap/react';
-import type { AssetUploadKind } from '../../assets/asset-upload-controller';
-import type { InternalLinkItem } from './internal-link-items';
 import type { SlashItemId } from './slash-items';
 
 export interface SlashSession {
@@ -184,6 +183,43 @@ const RICH_BLOCK_TEMPLATES: Record<
   },
 };
 
+function insertRichTemplate(editor: Editor, id: keyof typeof RICH_BLOCK_TEMPLATES, session: SlashSession): boolean {
+  const template = RICH_BLOCK_TEMPLATES[id];
+  const code = editor.schema.nodes.codeBlock;
+  if (!code) return false;
+  const tr = closeHistory(editor.state.tr).delete(session.from, session.to);
+  const $cursor = tr.doc.resolve(session.from);
+  const block = $cursor.parent;
+  const depth = $cursor.depth;
+  const parent = $cursor.node(depth - 1);
+  const index = $cursor.index(depth - 1);
+  const replaceBlock = block.content.size === 0 && parent.canReplaceWith(index, index + 1, code);
+  let position = $cursor.before(depth);
+  const node = code.create(
+    { language: template.language, blockId: replaceBlock ? block.attrs.blockId : createBlockId() },
+    editor.schema.text(template.source),
+  );
+  if (replaceBlock) {
+    tr.replaceWith(position, position + block.nodeSize, node);
+  } else {
+    // Preserve the surrounding prose and its block reference, including inside lists and tables.
+    let container = depth - 1;
+    while (
+      container >= 0 &&
+      !$cursor.node(container).canReplaceWith($cursor.indexAfter(container), $cursor.indexAfter(container), code)
+    ) {
+      container -= 1;
+    }
+    if (container < 0) return false;
+    position = $cursor.after(container + 1);
+    tr.insert(position, node);
+  }
+  tr.setSelection(NodeSelection.create(tr.doc, position));
+  editor.view.dispatch(tr.scrollIntoView());
+  editor.view.focus();
+  return true;
+}
+
 function currentTextBlockId(editor: Editor): string | undefined {
   const { $from } = editor.state.selection;
   for (let depth = $from.depth; depth > 0; depth -= 1) {
@@ -199,7 +235,7 @@ export function runSlashCommand(
   editor: Editor,
   itemId: SlashItemId,
   session: SlashSession,
-  requestAsset: (kind: AssetUploadKind) => void,
+  requestAsset: (kind: 'image' | 'attachment', session: SlashSession) => void,
   requestHtml?: (session: SlashSession) => void,
   requestAi?: () => void,
 ): boolean {
@@ -207,10 +243,21 @@ export function runSlashCommand(
     return false;
   }
 
+  if (itemId === 'image' || itemId === 'attachment') {
+    requestAsset(itemId, session);
+    return true;
+  }
   if (itemId === 'html') {
     if (!requestHtml) return false;
     requestHtml(session);
     return true;
+  }
+  switch (itemId) {
+    case 'rich-chart':
+    case 'rich-metrics':
+    case 'rich-timeline':
+    case 'rich-tabs':
+      return insertRichTemplate(editor, itemId, session);
   }
   const blockId = currentTextBlockId(editor);
   const chain = editor.chain().focus().deleteRange({ from: session.from, to: session.to });
@@ -250,41 +297,18 @@ export function runSlashCommand(
       return chain.wrapIn('callout', { kind: 'note' }).run();
     case 'mermaid':
       return chain.setCodeBlock({ language: 'mermaid', ...idAttributes }).run();
-    case 'rich-chart':
-    case 'rich-metrics':
-    case 'rich-timeline':
-    case 'rich-tabs': {
-      const template = RICH_BLOCK_TEMPLATES[itemId];
-      return chain
-        .setCodeBlock({ language: template.language, ...idAttributes })
-        .insertContent(template.source)
-        .command(({ tr, dispatch }) => {
-          const { $from } = tr.selection;
-          for (let depth = $from.depth; depth > 0; depth -= 1) {
-            if ($from.node(depth).type.name === 'codeBlock') {
-              if (dispatch) {
-                tr.setSelection(NodeSelection.create(tr.doc, $from.before(depth)));
-              }
-              return true;
-            }
-          }
-          return false;
-        })
-        .run();
-    }
     case 'code-block':
       return chain.setNode('codeBlock', idAttributes).run();
-    case 'image':
-    case 'attachment':
-      if (!chain.run()) return false;
-      requestAsset(itemId);
-      return true;
     case 'divider':
       return chain.setHorizontalRule().run();
   }
 }
 
-export function insertInternalLink(editor: Editor, item: InternalLinkItem, session: InternalLinkSession): boolean {
+export function insertInternalLink(
+  editor: Editor,
+  item: { documentId: string; label: string },
+  session: InternalLinkSession,
+): boolean {
   if (!editor.isEditable || internalLinkQuery(editor, session) === null) {
     return false;
   }
@@ -298,18 +322,4 @@ export function insertInternalLink(editor: Editor, item: InternalLinkItem, sessi
       label: item.label,
     })
     .run();
-}
-
-export function menuAnchor(editor: Editor, session: SlashSession | InternalLinkSession): VirtualElement {
-  return {
-    contextElement: editor.view.dom,
-    getBoundingClientRect() {
-      try {
-        const caret = editor.view.coordsAtPos(session.from);
-        return new DOMRect(caret.left, caret.top, 0, caret.bottom - caret.top);
-      } catch {
-        return editor.view.dom.getBoundingClientRect();
-      }
-    },
-  };
 }

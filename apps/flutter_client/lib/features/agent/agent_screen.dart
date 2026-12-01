@@ -269,9 +269,9 @@ class _AgentScreenState extends State<AgentScreen> {
     });
   }
 
-  void _showNotice(String message) => ScaffoldMessenger.maybeOf(
-    context,
-  )?.showSnackBar(SnackBar(content: Text(message)));
+  void _showNotice(String message) =>
+      ScaffoldMessenger.maybeOf(context)
+          ?.showSnackBar(SnackBar(content: Text(message)));
 
   void _scheduleExcerpt() {
     final excerpt = widget.excerpt;
@@ -450,16 +450,17 @@ class _AgentScreenState extends State<AgentScreen> {
               ),
               if (!heroEmpty || widget.onClose != null)
                 Divider(height: 1, thickness: 1, color: kb.line),
-              if (vm.error != null)
+              for (final notice in vm.feedback.notices)
                 AgentStatusBanner(
-                  message: vm.error!,
+                  message: notice.message,
                   tone: KbStatusTone.danger,
-                  action: ShadButton.ghost(
-                    size: ShadButtonSize.sm,
-                    onPressed: () =>
-                        vm.id == null ? vm.loadList() : vm.select(vm.id!),
-                    child: const Text('重试'),
-                  ),
+                  action: notice.retry == null
+                      ? null
+                      : ShadButton.ghost(
+                          size: ShadButtonSize.sm,
+                          onPressed: notice.retry,
+                          child: const Text('重试'),
+                        ),
                 ),
               Expanded(
                 child: AnimatedSwitcher(

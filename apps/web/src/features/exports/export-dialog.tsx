@@ -8,7 +8,7 @@ import { type CSSProperties, useEffect, useMemo, useRef, useState } from 'react'
 import { useBackendClient } from '../../app/providers';
 import { getPlatform } from '../../platform/runtime';
 import { EmptyState } from '../../ui/empty-state';
-import { isImeComposing } from '../../ui/ime';
+import { isImeComposing } from '@dontskb/editor/browser/ime';
 import { LoadingPlaceholder } from '../../ui/loading-placeholder';
 import { detachNotificationRetry, dismissNotification, notify } from '../../ui/notifications';
 import type { DocumentApi } from '../documents/use-document';

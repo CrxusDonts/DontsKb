@@ -268,13 +268,14 @@ function fuzzyIncludes(haystack: string, needle: string): boolean {
   return false;
 }
 
-export function filterSlashItems(query: string): SlashItem[] {
+export function filterSlashItems(query: string, agentEnabled = true): SlashItem[] {
+  const available = agentEnabled ? slashItems : slashItems.filter(item => item.id !== 'ask-ai');
   const normalizedQuery = normalize(query.trim());
   if (normalizedQuery.length === 0) {
-    return [...slashItems];
+    return [...available];
   }
 
-  const matches = slashItems.filter(item => {
+  const matches = available.filter(item => {
     const searchValues = [item.id, item.label, ...item.keywords];
     const queryWords = query
       .trim()

@@ -7,7 +7,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { Pencil, Plus, Sparkles, Trash2 } from 'lucide-react';
 import { type KeyboardEvent, useCallback, useEffect, useRef, useState } from 'react';
 import { queryKeys } from '../../app/query-keys';
-import { isImeComposing } from '../../ui/ime';
+import { isImeComposing } from '@dontskb/editor/browser/ime';
 import { SettingsListSkeleton } from '../../ui/settings-list-skeleton';
 import { readAllModelCatalog } from './model-catalog-snapshot';
 import { clearModelIntent, listModelIntents, writeModelIntent } from './model-intent-storage';

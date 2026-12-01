@@ -1,6 +1,6 @@
 import { Textarea } from '@dontskb/ui/kit/textarea';
 import { useEffect, useLayoutEffect, useRef } from 'react';
-import { isImeComposing } from '../../ui/ime';
+import { isImeComposing } from '@dontskb/editor/browser/ime';
 
 export function DocumentTitleInput({
   title,

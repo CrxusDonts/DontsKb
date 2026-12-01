@@ -40,7 +40,7 @@ export function SettingsPage({
   }, [section]);
   const category = settingsCategories.find(category => category.label === section)!;
   return (
-    <WorkspaceAppFrame active="settings" onNavigate={href => void navigate({ href })}>
+    <WorkspaceAppFrame active="settings">
       <section aria-label="设置" className="flex min-h-0 min-w-0 flex-1 flex-col bg-kb-paper font-kb-ui text-kb-fg">
         <header className="box-border flex h-[46px] shrink-0 items-center justify-between border-0 border-b border-solid border-kb-line/70 bg-kb-paper px-5 max-[840px]:px-4">
           <div className="flex min-w-0 items-center gap-2">

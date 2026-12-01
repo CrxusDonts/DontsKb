@@ -72,6 +72,8 @@ void main() {
   testWidgets(
     'displays pending Android share, persists checkpoint, uploads asset, creates capture, and completes share',
     (tester) async {
+      const id = 'a0000000-0000-4000-8000-000000000003';
+      var uploadCount = 0;
       final postedCaptures = <Map<String, dynamic>>[];
       final dio = Dio();
       dio.interceptors.add(
@@ -91,6 +93,7 @@ void main() {
               return;
             }
             if (request.uri.path == '/api/v1/assets/uploads') {
+              uploadCount++;
               final body = request.data as Map<String, dynamic>;
               handler.resolve(
                 Response(
@@ -123,7 +126,13 @@ void main() {
                   statusCode: 200,
                   data: {
                     'code': 'success',
-                    'data': {'id': 'cap-1'},
+                    'data': postedCaptures.length == 1
+                        ? {}
+                        : {
+                            'id': id,
+                            'revision': 1,
+                            'capture': {'id': id, 'revision': 1},
+                          },
                   },
                 ),
               );
@@ -189,6 +198,12 @@ void main() {
       await tester.tap(find.text('保存到收集箱'));
       await tester.pumpAndSettle();
 
+      expect(bridge.completedIds, isEmpty);
+      expect(savedCallbackCount, 0);
+      expect(find.text('收集分享内容'), findsOneWidget);
+      await tester.tap(find.text('保存到收集箱'));
+      await tester.pumpAndSettle();
+
       expect(bridge.updates.length, greaterThanOrEqualTo(3));
       expect(bridge.updates.last.body, {
         'clientOperationId': 'share-uuid-1',
@@ -196,8 +211,10 @@ void main() {
         'title': '分享标题',
         'assetIds': ['asset-1'],
       });
-      expect(postedCaptures, hasLength(1));
-      expect(postedCaptures.single['clientOperationId'], 'share-uuid-1');
+      expect(uploadCount, 1);
+      expect(postedCaptures, hasLength(2));
+      expect(postedCaptures.first, postedCaptures.last);
+      expect(postedCaptures.last['clientOperationId'], 'share-uuid-1');
       expect(bridge.completedIds, ['share-uuid-1']);
       expect(savedCallbackCount, 1);
       expect(find.text('收集分享内容'), findsNothing);

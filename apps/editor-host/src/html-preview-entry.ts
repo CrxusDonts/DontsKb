@@ -1,4 +1,4 @@
-import { buildHtmlRuntime } from '../../web/src/features/html/html-runtime';
+import { buildHtmlRuntime } from '@dontskb/editor/browser/html-runtime';
 
 type HtmlPreviewResult = {
   status: 'ready' | 'blocked' | 'error' | 'timeout';
@@ -7,9 +7,19 @@ type HtmlPreviewResult = {
 
 let opened = false;
 Object.assign(window, {
-  dontskbHtmlPreviewOpen(source: string, externalResources: boolean, excludedOrigins: string[]): Promise<HtmlPreviewResult> {
+  dontskbHtmlPreviewOpen(
+    source: string,
+    externalResources: boolean,
+    excludedOrigins: string[],
+  ): Promise<HtmlPreviewResult> {
     const failure: HtmlPreviewResult = { status: 'error', externalOriginCount: 0 };
-    if (opened || typeof source !== 'string' || typeof externalResources !== 'boolean' || !Array.isArray(excludedOrigins)) return Promise.resolve(failure);
+    if (
+      opened ||
+      typeof source !== 'string' ||
+      typeof externalResources !== 'boolean' ||
+      !Array.isArray(excludedOrigins)
+    )
+      return Promise.resolve(failure);
     opened = true;
     return new Promise(resolve => {
       try {
@@ -26,8 +36,14 @@ Object.assign(window, {
           resolve({ status, externalOriginCount: runtime.externalOrigins.length });
         };
         const receive = (event: MessageEvent) => {
-          if (event.source !== frame.contentWindow || event.data?.type !== 'dontskb-html-status' || event.data?.instanceId !== instanceId) return;
-          if (event.data.status === 'ready' || event.data.status === 'blocked' || event.data.status === 'error') finish(event.data.status);
+          if (
+            event.source !== frame.contentWindow ||
+            event.data?.type !== 'dontskb-html-status' ||
+            event.data?.instanceId !== instanceId
+          )
+            return;
+          if (event.data.status === 'ready' || event.data.status === 'blocked' || event.data.status === 'error')
+            finish(event.data.status);
         };
         const timer = setTimeout(() => finish('timeout'), 12000);
         window.addEventListener('message', receive);

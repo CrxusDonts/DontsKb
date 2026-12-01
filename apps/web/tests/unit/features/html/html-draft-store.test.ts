@@ -2,7 +2,7 @@ import 'fake-indexeddb/auto';
 import Dexie from 'dexie';
 import { afterEach, expect, it } from 'vitest';
 import { HtmlDraftStore, type HtmlDraft } from '../../../../src/features/html/html-draft-store';
-import { decodeHtmlInput } from '../../../../src/features/html/html-input';
+import { decodeHtmlInput } from '@dontskb/editor/browser/html-input';
 
 const names: string[] = [];
 afterEach(async () => {

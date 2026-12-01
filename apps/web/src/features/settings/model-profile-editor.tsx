@@ -8,7 +8,7 @@ import { useBlocker } from '@tanstack/react-router';
 import { ArrowLeft, ChevronRight } from 'lucide-react';
 import { type KeyboardEvent, useEffect, useId, useRef, useState } from 'react';
 import { confirmAction } from '../../ui/confirm-action';
-import { isImeComposing } from '../../ui/ime';
+import { isImeComposing } from '@dontskb/editor/browser/ime';
 import { clearModelIntent, writeModelIntent } from './model-intent-storage';
 import { type ProfileSaveIntent, profileIntentKey, readProfileIntents } from './model-profile-intent';
 import type { AgentModelProvider, ModelProfile, ModelProfileMutation, ModelProfilesApi } from './model-profiles-api';

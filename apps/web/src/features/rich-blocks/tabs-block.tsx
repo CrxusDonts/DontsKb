@@ -1,6 +1,6 @@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@dontskb/ui/kit/tabs';
 import { useId } from 'react';
-import type { TabsBlockData } from './schema';
+import type { TabsBlockData } from '@dontskb/editor/rich-blocks';
 
 export function TabsBlock({ data }: { data: TabsBlockData }) {
   const titleId = useId();

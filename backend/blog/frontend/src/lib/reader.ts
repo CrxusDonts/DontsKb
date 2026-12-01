@@ -2,7 +2,8 @@ import { type CopyCode, codeBlockLanguage, enhanceCodeBlock, transferMediaPresen
 import { closeMediaViewer, makeZoomable, refreshMediaViewer } from './media-viewer';
 import { type ReaderTheme, readerTheme, renderDiagram } from './mermaid';
 import { enhanceMotion } from './motion';
-import { isDontskbRichBlockLanguage, renderRichBlockElement } from './rich-blocks';
+import { isDontskbRichBlockLanguage } from '@dontskb/editor/rich-blocks';
+import { renderRichBlockElement } from '@dontskb/editor/browser/rich-block-renderer';
 
 type Diagram = {
   figure: HTMLElement;

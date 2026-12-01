@@ -148,3 +148,30 @@ it('handles home-desk recent caches and non-paginated list keys safely without t
   expect(removed).toHaveLength(1);
   expect(client.getQueryData<{ pages: CapturePage[] }>(allKey)?.pages[0]?.items).toEqual([]);
 });
+
+it('lets the server re-evaluate full-text membership after a tag is removed or a note starts matching', () => {
+  const client = new QueryClient();
+  const card = captureFixture({ id: 'cap', tags: [{ name: 'design', origin: 'user' }] });
+  const search = queryKeys.captures.list({ q: 'design' });
+  const entrySearch = queryKeys.captures.list({ q: 'architecture' });
+  const unfiltered = queryKeys.captures.list({});
+  for (const key of [search, entrySearch, unfiltered]) {
+    client.setQueryData(key, {
+      pages: [{ items: key === entrySearch ? [] : [card], nextCursor: null }],
+      pageParams: [undefined],
+    });
+  }
+  const detail = captureDetailFixture({
+    id: 'cap',
+    revision: 2,
+    tags: [],
+    entries: [
+      { id: 'entry-1', body: 'architecture', createdAt: '2026-11-20T00:00:00Z', updatedAt: '2026-11-20T00:00:00Z' },
+    ],
+  });
+  updateCaptureCaches(client, detail);
+  expect(client.getQueryState(search)?.isInvalidated).toBe(true);
+  expect(client.getQueryState(entrySearch)?.isInvalidated).toBe(true);
+  expect(client.getQueryState(unfiltered)?.isInvalidated).toBe(false);
+  expect(client.getQueryData<{ pages: CapturePage[] }>(unfiltered)?.pages[0]?.items[0]?.tags).toEqual([]);
+});

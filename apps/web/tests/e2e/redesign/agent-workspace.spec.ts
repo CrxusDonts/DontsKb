@@ -197,6 +197,22 @@ async function setupWorkspaceFixture(
       });
     }
     if (path === '/api/v1/agent/context-documents') return json([{ id: docId, title: 'Q3 复盘', snippet: '季度复盘' }]);
+    if (path === '/api/v1/search')
+      return json({
+        items: [
+          {
+            type: 'document',
+            documentId: docId,
+            title: 'Q3 复盘',
+            sourceBlockId: 'quarterly-report',
+            snippet: '季度复盘',
+            score: 8,
+            matchedBy: 'body',
+            updatedAt: now,
+          },
+        ],
+        nextCursor: null,
+      });
     if (path === '/api/v1/navigation') return json({ favorites: [], recent: [] });
     if (path === '/api/v1/captures') return json({ items: [], nextCursor: null });
     if (path === '/api/v1/captures/tags') return json({ items: [] });
@@ -293,7 +309,12 @@ async function setupWorkspaceFixture(
         goalRevision: 1,
         sandbox: taskPayload.sandbox,
         inputAssets,
-        outputs,
+        // The detail read was started before the conversation stream observed v2.
+        outputs: outputs.map(output =>
+          output.id === htmlOutputId
+            ? { ...output, version: 1, assetId: 'historical-html-asset', sha256: '1'.repeat(64) }
+            : output,
+        ),
         files: outputs.map(o => ({
           relativePath: o.relativePath,
           workspacePath: o.workspacePath,
@@ -514,7 +535,7 @@ test('split workspace pane: HTML sandbox isolation, CSV table, terminal logs, pr
   await expect.poll(() => submissions.length).toBe(1);
   expect(submissions[0]).toMatchObject({
     content: '继续对比 Q4 数据',
-    action: 'auto',
+    action: 'new_task',
     executionInputs: { inputAssetIds: [uploadedAssetId] },
   });
 
@@ -673,3 +694,17 @@ test('insertion chooses a current article revision and keeps the original input 
   });
   expect(submissions[1]?.operationId).not.toBe(submissions[0]?.operationId);
 });
+
+for (const route of ['/agent', '/captures'] as const) {
+  test(`opens a search hit at the matching document block from ${route}`, async ({ page, baseURL }) => {
+    await setupWorkspaceFixture(page, baseURL!);
+    await page.goto(route);
+    await page.getByRole('button', { name: '搜索或执行命令' }).click();
+    const search = page.getByRole('combobox', { name: '搜索页面、卡片或命令' });
+    await search.fill('季度');
+    await page.getByRole('option', { name: /Q3 复盘/ }).click();
+    await expect(page).toHaveURL(new RegExp(`/documents/${docId}\\?block=quarterly-report$`));
+    await expect(page.locator('[data-blockid="quarterly-report"]').first()).toBeVisible();
+    expect(await page.evaluate(() => history.state.blockNavigationToken)).toBeTruthy();
+  });
+}

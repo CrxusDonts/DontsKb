@@ -18,10 +18,9 @@ class _PendingDecision {
 
 /// Holds the original operation and payload until the server confirms a result.
 class AgentProposalDecisions {
-  AgentProposalDecisions(this.api, this.onDecision);
+  AgentProposalDecisions(this.api);
 
   final ApiClient api;
-  final ValueChanged<String?> onDecision;
   final _uuid = const Uuid();
   final _pending = <_DecisionKey, _PendingDecision>{};
 
@@ -67,6 +66,7 @@ class AgentProposalDecisions {
   Future<bool> decide(
     Map<String, dynamic> proposal,
     String action, {
+    required ValueChanged<String?> onDecision,
     List<Map<String, dynamic>>? answers,
     bool skipped = false,
     String? connectionId,

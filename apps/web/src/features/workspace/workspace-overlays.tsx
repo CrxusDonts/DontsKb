@@ -114,7 +114,7 @@ export function WorkspaceOverlays({
             api={htmlDocumentApi}
             onClose={onCloseHtml}
             onCreated={id => {
-              void router.navigate({ to: '/documents/$documentId', params: { documentId: id }, search: {} });
+              void onOpenDocument?.(id);
             }}
           />
         </Suspense>
@@ -162,10 +162,7 @@ export function WorkspaceOverlays({
             tagsApi={tagsApi}
             onClose={onClosePeek}
             onPeekDocument={onPeekDocument}
-            onOpenFullPage={async (id, blockId) => {
-              if (onOpenDocument) await onOpenDocument(id, blockId);
-              else await onNavigate(`/documents/${id}${blockId ? `?block=${encodeURIComponent(blockId)}` : ''}`);
-            }}
+            onOpenFullPage={(id, blockId) => onOpenDocument?.(id, blockId)}
           />
         </Suspense>
       )}

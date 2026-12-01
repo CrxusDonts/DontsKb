@@ -3,7 +3,7 @@ import { type Editor, getMarkRange } from '@tiptap/core';
 import { closeHistory } from '@tiptap/pm/history';
 import type { Mark } from '@tiptap/pm/model';
 import type { Transaction } from '@tiptap/pm/state';
-import { isImeComposing } from '../../web/src/ui/ime';
+import { isImeComposing } from '@dontskb/editor/browser/ime';
 import { copyEditorText } from './copy-text';
 
 type ActiveLink = { anchor: HTMLAnchorElement; from: number; to: number; mark: Mark; href: string };
@@ -22,6 +22,7 @@ function findLink(editor: Editor, anchor: HTMLAnchorElement): ActiveLink | undef
 }
 
 export function externalEditorLink(href: string): string | null {
+  if (href.trim().startsWith('/')) return null;
   const normalized = normalizeSafeLink(href);
   if (!normalized) return null;
   const url = new URL(normalized);
@@ -32,6 +33,7 @@ export function bindLinkCard(
   currentEditor: () => Editor | undefined,
   isComposing: () => boolean,
   openLink: (href: string) => void,
+  isDocumentLink: (href: string) => boolean,
 ) {
   let active: ActiveLink | undefined;
   let inputComposing = false;
@@ -102,7 +104,8 @@ export function bindLinkCard(
   function commit(remove: boolean) {
     const editor = available();
     if (!editor || !active) return;
-    const href = remove ? null : externalEditorLink(address.value);
+    const value = address.value.trim();
+    const href = remove ? null : isDocumentLink(value) ? value : externalEditorLink(value);
     if (!remove && !href) {
       status.textContent = '请输入有效的 HTTP、HTTPS 或邮件链接';
       address.setAttribute('aria-invalid', 'true');
@@ -133,7 +136,7 @@ export function bindLinkCard(
   }
 
   const open = button('打开', () => {
-    const href = active && externalEditorLink(active.href);
+    const href = active?.href;
     if (href && available()) {
       close(true);
       openLink(href);
@@ -242,7 +245,7 @@ export function bindLinkCard(
       if (!active) return;
       card.hidden = false;
       url.textContent = active.href;
-      open.hidden = !externalEditorLink(active.href);
+      open.hidden = !isDocumentLink(active.href) && !externalEditorLink(active.href);
       setEditing(false);
       if (event.detail === 0) (open.hidden ? copy : open).focus({ preventScroll: true });
     },

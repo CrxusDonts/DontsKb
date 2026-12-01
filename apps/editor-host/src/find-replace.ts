@@ -1,7 +1,7 @@
 import type { Editor } from '@tiptap/core';
 import { closeHistory } from '@tiptap/pm/history';
-import { revealDetailsAt } from '../../web/src/features/editor/reveal-details';
-import { isImeComposing } from '../../web/src/ui/ime';
+import { revealDetailsAt } from '@dontskb/editor/browser/reveal-details';
+import { isImeComposing } from '@dontskb/editor/browser/ime';
 
 function control<T extends HTMLElement>(selector: string): T {
   const element = document.querySelector<T>(selector);

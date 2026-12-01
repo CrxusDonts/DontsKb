@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { isImeComposing } from '../../ui/ime';
+import { isImeComposing } from '@dontskb/editor/browser/ime';
 
 export interface ShellShortcutHandlers {
   onCommandPalette?: () => void;

@@ -5,6 +5,7 @@ import { AllDocsView } from '../../features/workspace/all-docs-view';
 import { useDocumentTree } from '../../features/workspace/tree/use-document-tree';
 import { WorkspaceContent } from '../../features/workspace/workspace-content';
 import { prefetchDocument } from '../route-preload';
+import { documentNavigationTarget } from '../document-navigation';
 
 const allDocsRoute = getRouteApi('/_knowledge/all-docs');
 
@@ -34,15 +35,6 @@ export function AllDocsRoute() {
           resetScroll: false,
         });
       }}
-      onOpenDocument={(documentId, blockId) =>
-        navigate({
-          to: '/documents/$documentId',
-          params: { documentId },
-          search: blockId === undefined ? {} : { block: blockId },
-          state: blockId === undefined ? {} : { blockNavigationToken: crypto.randomUUID() },
-          resetScroll: blockId === undefined,
-        })
-      }
       onCreatePage={parentId => void createPage(parentId)}
       createPageBusy={creating}
       createPageError={error}
@@ -67,7 +59,7 @@ export function AllDocsRoute() {
           creating={creating}
           onCreate={() => void createPage(null)}
           onPrefetchDocument={documentId => prefetchDocument(queryClient, api, documentId)}
-          onOpenDocument={documentId => navigate({ to: '/documents/$documentId', params: { documentId }, search: {} })}
+          onOpenDocument={documentId => navigate(documentNavigationTarget(documentId))}
         />
       }
     />

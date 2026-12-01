@@ -13,7 +13,14 @@ import type { SendOptions } from '../composer/agent-composer';
 import { createPersonalAgentApi } from '../personal-agent-api';
 import { createAgentSkillsApi } from '../skills/agent-skills-api';
 import { type ActionOutcome, definitelyRejected } from './operation-outcome';
-import { applyTaskEvent, mergeMessageReceipt, retainActivity, type TaskSnapshot, type WorkRef } from './task-stream';
+import {
+  applyTaskEvent,
+  applyWorkspaceDetailOutputs,
+  mergeMessageReceipt,
+  retainActivity,
+  type TaskSnapshot,
+  type WorkRef,
+} from './task-stream';
 import { clearFrozenRequest, readFrozenRequest, writeFrozenRequest } from './pending-messages';
 
 type QueueAction = BackendComponents['schemas']['AgentQueueAction'];
@@ -195,6 +202,20 @@ export function usePersonalAgent(
     currentScope.current = { key: scopeKey, generation: currentScope.current.generation + 1, action: 0 };
   }
   const scopeGeneration = currentScope.current.generation;
+  const readWorkspace = useCallback(
+    async (id: string, signal?: AbortSignal) => {
+      const detail = await api.workspace(id, signal);
+      if (detail.taskId === id && !signal?.aborted && currentScope.current.generation === scopeGeneration) {
+        setSnapshot(previous =>
+          previous && previous.conversation.id === conversationId
+            ? applyWorkspaceDetailOutputs(previous, detail)
+            : previous,
+        );
+      }
+      return detail;
+    },
+    [api, conversationId, scopeGeneration],
+  );
   const [stateGeneration, setStateGeneration] = useState(scopeGeneration);
   const beginAction = useCallback(() => {
     const generation = currentScope.current.generation;
@@ -851,7 +872,7 @@ export function usePersonalAgent(
     switchingModel: modelFlight.current?.generation === scopeGeneration ? modelFlight.current.input : undefined,
     retryModel: () => chooseModel('__retry'),
     skillsApi,
-    workspaceApi: api.workspace,
+    workspaceApi: readWorkspace,
     conversationId,
     conversation,
     renameConversation,

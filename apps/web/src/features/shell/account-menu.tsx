@@ -8,7 +8,7 @@ import {
 } from '@dontskb/ui/kit/dropdown-menu';
 import { ChevronsUpDown, Keyboard, LogOut, Settings, Trash2 } from 'lucide-react';
 import { useRef } from 'react';
-import { isImeComposing } from '../../ui/ime';
+import { isImeComposing } from '@dontskb/editor/browser/ime';
 import { useLogout } from '../auth/session-boundary';
 
 export function AccountMenu({

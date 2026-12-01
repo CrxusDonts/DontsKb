@@ -67,3 +67,11 @@ test('current Web sources consume only declared feature entrypoints', async () =
   const imports = await readRelativeImports(new URL('../../apps/web/src/', import.meta.url));
   assert.deepEqual(findFeatureBoundaryViolations(imports, publicEntrypoints), []);
 });
+
+test('editor host uses workspace packages for code shared with other applications', async () => {
+  const imports = await readRelativeImports(new URL('../../apps/editor-host/src/', import.meta.url));
+  assert.deepEqual(
+    imports.filter(entry => entry.target.startsWith('../')),
+    [],
+  );
+});

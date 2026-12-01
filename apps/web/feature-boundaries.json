@@ -24,7 +24,6 @@
     "features/documents/peek-document-context.ts",
     "features/documents/peek-document-dialog.tsx",
     "features/documents/references/backlinks-panel.tsx",
-    "features/documents/references/document-link-target.ts",
     "features/documents/references/document-references.ts",
     "features/documents/references/references-panel.tsx",
     "features/documents/references/references-summary.tsx",

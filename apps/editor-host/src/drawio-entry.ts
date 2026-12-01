@@ -3,7 +3,7 @@ import {
   diagramMessage,
   diagramPng,
   validateDiagramXml,
-} from '../../web/src/features/diagrams/diagram-protocol';
+} from '@dontskb/editor/browser/diagram-protocol';
 
 const emptyDiagram = '<mxGraphModel><root><mxCell id="0"/><mxCell id="1" parent="0"/></root></mxGraphModel>';
 const origin = new URL(DIAGRAM_EMBED_URL).origin;

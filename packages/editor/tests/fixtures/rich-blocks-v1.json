@@ -1,0 +1,80 @@
+[
+  {
+    "name": "bar",
+    "language": "dontskb-chart",
+    "source": "{\"type\":\"bar\",\"data\":[{\"label\":\" Q1 \",\"value\":0.5}]}",
+    "valid": true
+  },
+  {
+    "name": "line-series",
+    "language": " DONTSKB-CHART ",
+    "source": "{\"type\":\"line\",\"categories\":[\"Q1\",\"Q2\"],\"series\":[{\"name\":\"Total\",\"values\":[1,2]}]}",
+    "valid": true
+  },
+  {
+    "name": "zero-pie",
+    "language": "dontskb-chart",
+    "source": "{\"type\":\"pie\",\"data\":[{\"label\":\"none\",\"value\":0}]}",
+    "valid": false
+  },
+  {
+    "name": "mixed-null-series",
+    "language": "dontskb-chart",
+    "source": "{\"type\":\"bar\",\"series\":null,\"data\":[{\"label\":\"some\",\"value\":1}]}",
+    "valid": false
+  },
+  {
+    "name": "series-length",
+    "language": "dontskb-chart",
+    "source": "{\"type\":\"line\",\"categories\":[\"Q1\"],\"series\":[{\"name\":\"A\",\"values\":[1,2]}]}",
+    "valid": false
+  },
+  {
+    "name": "metrics",
+    "language": "dontskb-metrics",
+    "source": "{\"columns\":3.0,\"items\":[{\"label\":\" Δ \",\"value\":0,\"trend\":\"neutral\"}]}",
+    "valid": true
+  },
+  {
+    "name": "null-trend",
+    "language": "dontskb-metrics",
+    "source": "{\"items\":[{\"label\":\"count\",\"value\":2,\"trend\":null}]}",
+    "valid": false
+  },
+  {
+    "name": "timeline",
+    "language": "dontskb-timeline",
+    "source": "{\"items\":[{\"title\":\" Ship \",\"status\":\"done\"}]}",
+    "valid": true
+  },
+  {
+    "name": "null-title",
+    "language": "dontskb-timeline",
+    "source": "{\"title\":null,\"items\":[{\"title\":\"ship\"}]}",
+    "valid": false
+  },
+  {
+    "name": "tabs",
+    "language": "dontskb-tabs",
+    "source": "{\"tabs\":[{\"label\":\" Details \",\"items\":[\"one\"],\"body\":\"Read\"}]}",
+    "valid": true
+  },
+  {
+    "name": "nested-null",
+    "language": "dontskb-tabs",
+    "source": "{\"tabs\":[{\"label\":\"Details\",\"items\":null}]}",
+    "valid": false
+  },
+  {
+    "name": "invalid-language",
+    "language": "made-up",
+    "source": "{}",
+    "valid": false
+  },
+  {
+    "name": "malformed JSON",
+    "language": "dontskb-chart",
+    "source": "{",
+    "valid": false
+  }
+]

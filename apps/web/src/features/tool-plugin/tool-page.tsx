@@ -14,7 +14,7 @@ import { createPage } from '../documents/creation/use-create-page';
 import { DocumentPage } from '../documents/document-page';
 import type { DocumentDepartureGuard } from '../documents/editing/document-departure';
 import type { DocumentVersionApi } from '../documents/history/use-document-versions';
-import { documentLinkTarget } from '../documents/references/document-link-target';
+import { documentLinkTarget } from '@dontskb/editor';
 import { type DocumentApi, useDocumentApi } from '../documents/use-document';
 import { useDocumentSearch } from '../search/use-document-search';
 import { DocumentTitleInput } from '../workspace/document-title-input';

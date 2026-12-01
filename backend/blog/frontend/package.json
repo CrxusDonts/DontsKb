@@ -10,6 +10,7 @@
     "test": "vitest run tests"
   },
   "dependencies": {
+    "@dontskb/editor": "workspace:*",
     "highlight.js": "11.11.2",
     "mermaid": "11.17.2"
   },

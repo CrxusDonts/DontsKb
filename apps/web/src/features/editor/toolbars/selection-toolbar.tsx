@@ -12,7 +12,7 @@ import { type Editor, isTextSelection, useEditorState } from '@tiptap/react';
 import { BubbleMenu, type BubbleMenuProps } from '@tiptap/react/menus';
 import { Bold, ChevronDown, Code, Italic, Link, Quote, Sparkles, Strikethrough, Underline } from 'lucide-react';
 import { useContext, useEffect, useRef, useState } from 'react';
-import { isImeComposing } from '../../../ui/ime';
+import { isImeComposing } from '@dontskb/editor/browser/ime';
 import { AskAgentContext } from '../selection/ask-agent-context';
 import { InlineAiPopover } from './inline-ai-popover';
 import { LinkPopover } from './link-popover';

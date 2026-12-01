@@ -1,6 +1,11 @@
 import {
   BlockTarget,
   type BlockTargetStorage,
+  captureInsertionTarget,
+  type EditorInsertionTarget,
+  mapInsertionTarget,
+  isCurrentInsertionTarget,
+  type SlashSession,
   createEditorExtensions,
   type EditorDocument,
   parseEditorDocument,
@@ -10,12 +15,12 @@ import { type Editor, EditorContent, useEditor } from '@tiptap/react';
 import { useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useBackendClient } from '../../app/providers';
 import { getPlatform } from '../../platform/runtime';
-import { isImeComposing } from '../../ui/ime';
+import { isImeComposing } from '@dontskb/editor/browser/ime';
 import { type AssetApi, createAssetApi } from '../assets/asset-api';
 import { createAssetNodeViewExtensions, ImageReplacementServicesProvider } from '../assets/asset-node-view';
 import { AssetUploadController, type AssetUploadKind } from '../assets/asset-upload-controller';
 import { createDiagramNodeViewExtension, DiagramServicesProvider } from '../diagrams/diagram-node-view';
-import { documentLinkTarget } from '../documents/references/document-link-target';
+import { documentLinkTarget } from '@dontskb/editor';
 import { HtmlDialog } from '../html/html-dialog';
 import { createHtmlNodeViewExtension } from '../html/html-node-view';
 import { HtmlServicesProvider } from '../html/html-services';
@@ -24,7 +29,7 @@ import { EditorEditabilityProvider } from './editability-context';
 import { FindReplacePanel } from './find-replace-panel';
 import { createAssetUploadExtension, startAssetUpload } from './insertion/asset-upload-extension';
 import { useHtmlInsertionSession } from './insertion/use-html-insertion-session';
-import { menuAnchor } from './menus/editor-menu-commands';
+import { menuAnchor } from './menus/menu-anchor';
 import type { InternalLinkItem } from './menus/internal-link-items';
 import { InternalLinkMenu } from './menus/internal-link-menu';
 import { SlashMenu } from './menus/slash-menu';
@@ -33,10 +38,10 @@ import { createCalloutNodeViewExtension } from './node-views/callout-node-view';
 import { createCodeBlockNodeViewExtension } from './node-views/code-block-node-view';
 import { createColumnsNodeViewExtension } from './node-views/columns-node-view';
 import { PagePreview } from './page-preview';
-import { revealDetails } from './reveal-details';
+import { revealDetails } from '@dontskb/editor/browser/reveal-details';
 import { AskAgentContext } from './selection/ask-agent-context';
 import { BlockControls } from './selection/block-controls';
-import { EDITOR_AI_INTENTS, type EditorAiIntent } from './selection/editor-ai-intents';
+import { EDITOR_AI_INTENTS, type EditorAiIntent } from '@dontskb/editor/browser/editor-ai-intents';
 import { EditorToolbarHost } from './toolbars/format-toolbar';
 import { LinkHoverCard } from './toolbars/link-hover-card';
 import { SelectionToolbar } from './toolbars/selection-toolbar';
@@ -196,8 +201,18 @@ export function DocumentEditor({
       ...(intent ? { prompt: intent.prompt, autoSend: Boolean(blockText) } : {}),
     });
   }, []);
-  const requestAsset = useCallback((kind: AssetUploadKind) => {
-    (kind === 'image' ? imagePickerRef.current : attachmentPickerRef.current)?.click();
+  const pendingPicker = useRef<{ kind: AssetUploadKind; owner: string; target: EditorInsertionTarget } | null>(null);
+  const requestAsset = useCallback((kind: AssetUploadKind, slash: SlashSession) => {
+    const current = editorRef.current;
+    if (!current?.isEditable) return;
+    const input = kind === 'image' ? imagePickerRef.current : attachmentPickerRef.current;
+    if (!input) return;
+    const target = captureInsertionTarget(current, slash);
+    pendingPicker.current = { kind, owner: ownerRef.current.owner, target };
+    input.oncancel = () => {
+      target.valid = false;
+    };
+    input.click();
   }, []);
 
   const uploadFile = (file: File, kind: AssetUploadKind, position?: number) => {
@@ -206,6 +221,28 @@ export function DocumentEditor({
     startAssetUpload(currentEditor, uploadController, file, kind, position);
     currentEditor.commands.focus();
   };
+
+  function acceptFile(file: File | undefined, kind: AssetUploadKind) {
+    const pending = pendingPicker.current;
+    pendingPicker.current = null;
+    if (!file) return;
+    if (!pending) {
+      uploadFile(file, kind);
+      return;
+    }
+    const current = editorRef.current;
+    if (
+      pending.kind !== kind ||
+      pending.owner !== ownerRef.current.owner ||
+      !current ||
+      composingRef.current ||
+      current.view.composing ||
+      !isCurrentInsertionTarget(current, pending.target)
+    )
+      return;
+    const slash = pending.target.slash!;
+    if (current.commands.deleteRange(slash)) uploadFile(file, kind, slash.from);
+  }
 
   const hasAskAgent = askAgent !== null;
   const {
@@ -338,6 +375,9 @@ export function DocumentEditor({
     onTransaction: ({ editor: updatedEditor, transaction, appendedTransactions }) => {
       const transactions = [transaction, ...appendedTransactions];
       mapHtmlTargets(transactions);
+      if (pendingPicker.current) {
+        for (const change of transactions) mapInsertionTarget(pendingPicker.current.target, change);
+      }
       const documentChanged = transactions.some(currentTransaction => currentTransaction.docChanged);
       menuHandlersRef.current.syncOnTransaction(updatedEditor, transactions, documentChanged);
     },
@@ -393,6 +433,7 @@ export function DocumentEditor({
       editor.view.dispatch(editor.state.tr.setSelection(editor.state.selection));
     }
     if (!editable) {
+      if (pendingPicker.current) pendingPicker.current.target.valid = false;
       resetMenuSessions();
     }
     if (retainedRange) {
@@ -536,6 +577,7 @@ export function DocumentEditor({
         {editable ? (
           <>
             <input
+              key={`image-${owner}`}
               ref={imagePickerRef}
               className="asset-file-input sr-only pointer-events-none"
               data-asset-kind="image"
@@ -546,10 +588,11 @@ export function DocumentEditor({
               onChange={event => {
                 const file = event.currentTarget.files?.[0];
                 event.currentTarget.value = '';
-                if (file !== undefined) uploadFile(file, 'image');
+                acceptFile(file, 'image');
               }}
             />
             <input
+              key={`attachment-${owner}`}
               ref={attachmentPickerRef}
               className="asset-file-input sr-only pointer-events-none"
               data-asset-kind="attachment"
@@ -560,7 +603,7 @@ export function DocumentEditor({
               onChange={event => {
                 const file = event.currentTarget.files?.[0];
                 event.currentTarget.value = '';
-                if (file !== undefined) uploadFile(file, 'attachment');
+                acceptFile(file, 'attachment');
               }}
             />
           </>
@@ -591,7 +634,14 @@ export function DocumentEditor({
           />
         ) : null}
         <PagePreview editor={editor} {...(onOpenInternalLink ? { onOpenDocument: onOpenInternalLink } : {})} />
-        {editable ? <LinkHoverCard editor={editor} isComposing={isComposing} /> : null}
+        {editable ? (
+          <LinkHoverCard
+            editor={editor}
+            isComposing={isComposing}
+            appOrigin={getPlatform().apiOrigin}
+            onOpenDocument={onOpenInternalLink}
+          />
+        ) : null}
         {editable ? <TableToolbar editor={editor} isComposing={isComposing} /> : null}
         {editable || documentId ? (
           <SelectionToolbar editor={editor} documentId={documentId} isComposing={isComposing} />

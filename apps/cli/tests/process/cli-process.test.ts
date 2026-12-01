@@ -90,7 +90,7 @@ it('ships CLI help/version and leaves old config unclaimed', async () => {
     version: 1,
     profiles: { default: { baseUrl: 'https://legacy.example' } },
   });
-  expect((await run(['--version'])).stdout.trim()).toBe('0.4.0-java');
+  expect((await run(['--version'])).stdout.trim()).toBe('0.4.1-java');
   const help = await run(['--help']);
   expect(help.stdout).toContain('DontsKb CLI (独立 java-v1 配置与凭据)');
   expect(help.stdout).toContain('原生v4');

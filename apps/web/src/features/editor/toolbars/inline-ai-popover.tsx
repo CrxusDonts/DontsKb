@@ -15,9 +15,13 @@ import {
   Workflow,
 } from 'lucide-react';
 import { type ReactNode, useContext, useLayoutEffect, useRef, useState } from 'react';
-import { isImeComposing } from '../../../ui/ime';
+import { isImeComposing } from '@dontskb/editor/browser/ime';
 import { type AskAgentAction, AskAgentContext } from '../selection/ask-agent-context';
-import { EDITOR_AI_INTENTS, type EditorAiIntent, type EditorAiIntentId } from '../selection/editor-ai-intents';
+import {
+  EDITOR_AI_INTENTS,
+  type EditorAiIntent,
+  type EditorAiIntentId,
+} from '@dontskb/editor/browser/editor-ai-intents';
 
 export type InlineAiIntent = EditorAiIntent;
 export const INLINE_AI_INTENTS: readonly InlineAiIntent[] = EDITOR_AI_INTENTS;

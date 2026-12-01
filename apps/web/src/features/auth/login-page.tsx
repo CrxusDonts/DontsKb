@@ -1,4 +1,4 @@
-import { isImeComposing } from '../../ui/ime';
+import { isImeComposing } from '@dontskb/editor/browser/ime';
 import { BookOpenText as BookOpenTextIcon, Eye as EyeIcon, EyeOff as EyeSlashIcon } from 'lucide-react';
 import { type SubmitEvent, useEffect, useRef, useState } from 'react';
 

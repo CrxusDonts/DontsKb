@@ -6,6 +6,7 @@ import { useDocumentTree } from '../../features/workspace/tree/use-document-tree
 import { WorkspaceContent } from '../../features/workspace/workspace-content';
 import { WorkspaceHome } from '../../features/workspace/workspace-home';
 import { prefetchDocument, preloadDocumentRoute } from '../route-preload';
+import { documentNavigationTarget } from '../document-navigation';
 
 const ImportDialog = lazy(() =>
   import('../../features/imports/import-dialog').then(m => ({ default: m.ImportDialog })),
@@ -52,15 +53,6 @@ export function WorkspaceRoute() {
             resetScroll: false,
           });
         }}
-        onOpenDocument={(documentId, blockId) =>
-          navigate({
-            to: '/documents/$documentId',
-            params: { documentId },
-            search: blockId === undefined ? {} : { block: blockId },
-            state: blockId === undefined ? {} : { blockNavigationToken: crypto.randomUUID() },
-            resetScroll: blockId === undefined,
-          })
-        }
         onCreatePage={parentId => void createPage(parentId)}
         createPageBusy={creating}
         createPageError={error}
@@ -76,9 +68,7 @@ export function WorkspaceRoute() {
             onImport={() => setImportOpen(true)}
             importTrigger={importTrigger}
             onPrefetchDocument={documentId => prefetchDocument(queryClient, api, documentId)}
-            onOpenDocument={documentId =>
-              navigate({ to: '/documents/$documentId', params: { documentId }, search: {} })
-            }
+            onOpenDocument={documentId => navigate(documentNavigationTarget(documentId))}
             onOpenCaptures={() => void navigate({ to: '/captures' })}
           />
         }
@@ -94,7 +84,7 @@ export function WorkspaceRoute() {
             onImported={documents => {
               setImportOpen(false);
               const first = documents[0];
-              if (first) void navigate({ to: '/documents/$documentId', params: { documentId: first.id }, search: {} });
+              if (first) void navigate(documentNavigationTarget(first.id));
             }}
           />
         </Suspense>

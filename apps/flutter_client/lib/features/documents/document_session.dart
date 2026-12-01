@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:uuid/uuid.dart';
@@ -7,24 +6,46 @@ import 'package:uuid/uuid.dart';
 import '../../data/api_client.dart';
 import '../../platform/editor_view.dart';
 
-Map<String, dynamic> _copy(Map<String, dynamic> value) =>
-    Map<String, dynamic>.from(jsonDecode(jsonEncode(value)) as Map);
+Map<String, dynamic> _freezeMap(Map<dynamic, dynamic> value) =>
+    Map.unmodifiable({
+      for (final e in value.entries) e.key as String: _freeze(e.value),
+    });
+
+Object? _freeze(Object? value) => switch (value) {
+  Map() => _freezeMap(value),
+  List() => List<dynamic>.unmodifiable(value.map(_freeze)),
+  _ => value,
+};
 
 bool _equal(Object? a, Object? b) {
+  if (identical(a, b)) return true;
   if (a is Map && b is Map) {
     return a.length == b.length &&
         a.keys.every((k) => b.containsKey(k) && _equal(a[k], b[k]));
   }
   if (a is List && b is List) {
-    return a.length == b.length &&
-        List.generate(a.length, (i) => i).every((i) => _equal(a[i], b[i]));
+    if (a.length != b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      if (!_equal(a[i], b[i])) return false;
+    }
+    return true;
   }
   return a == b;
 }
 
 class DocumentSnapshot {
   DocumentSnapshot({required this.title, required Map<String, dynamic> content})
-    : content = _copy(content);
+    : content = _freezeMap(content);
+
+  DocumentSnapshot._(this.title, this.content);
+
+  DocumentSnapshot updated({String? title, Map<String, dynamic>? editor}) =>
+      DocumentSnapshot._(
+        title ?? this.title,
+        editor == null
+            ? content
+            : Map.unmodifiable({...content, 'editor': _freezeMap(editor)}),
+      );
   final String title;
   final Map<String, dynamic> content;
   bool same(DocumentSnapshot other) =>
@@ -90,21 +111,11 @@ class DocumentSession extends ChangeNotifier {
         _saving != null) {
       return;
     }
-    final content = _copy(confirmed.content);
-    content['editor'] = _copy(editor);
-    _openedBaseline = DocumentSnapshot(
-      title: title ?? confirmed.title,
-      content: content,
-    );
+    _openedBaseline = confirmed.updated(title: title, editor: editor);
   }
 
   void change({String? title, Map<String, dynamic>? editor}) {
-    final content = _copy(current.content);
-    if (editor != null) content['editor'] = _copy(editor);
-    final next = DocumentSnapshot(
-      title: title ?? current.title,
-      content: content,
-    );
+    final next = current.updated(title: title, editor: editor);
     if ((next.same(current) || _isConfirmed(next)) && !dirty) return;
     current = next;
     if (status != SaveStatus.conflict &&
@@ -179,11 +190,9 @@ class DocumentSession extends ChangeNotifier {
         _notify();
         return;
       }
-      final content = _copy(current.content);
-      content['editor'] = _copy(snapshot.content);
-      current = DocumentSnapshot(
-        title: snapshot.title ?? current.title,
-        content: content,
+      current = current.updated(
+        title: snapshot.title,
+        editor: snapshot.content,
       );
     } else if (requestSnapshot != null) {
       Map<String, dynamic>? editor;
@@ -197,9 +206,7 @@ class DocumentSession extends ChangeNotifier {
         _notify();
         return;
       }
-      final content = _copy(current.content);
-      content['editor'] = _copy(editor);
-      current = DocumentSnapshot(title: current.title, content: content);
+      current = current.updated(editor: editor);
     }
     if (_uncertain == null && _isConfirmed(current)) {
       if (status != SaveStatus.conflict && status != SaveStatus.unknown) {

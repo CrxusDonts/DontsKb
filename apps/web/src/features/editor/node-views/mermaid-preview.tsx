@@ -1,7 +1,7 @@
 import { Skeleton } from '@dontskb/ui/kit/skeleton';
 import { useEffect, useState } from 'react';
 import { ZoomableImage } from '../../media/image-viewer';
-import { renderMermaid } from './mermaid-renderer';
+import { renderMermaid } from '@dontskb/editor/browser/mermaid-renderer';
 
 type Preview = { source: string; url: string } | { source: string; error: true };
 

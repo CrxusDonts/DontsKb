@@ -4,9 +4,9 @@ import {
   DONTSKB_RICH_BLOCK_LANGUAGES,
   isDontskbRichBlockLanguage,
   parseRichBlock,
-  renderRichBlockElement,
   richBlockKindLabel,
-} from '../src/lib/rich-blocks';
+} from '@dontskb/editor/rich-blocks';
+import { renderRichBlockElement } from '@dontskb/editor/browser/rich-block-renderer';
 
 class FakeClassList {
   private set = new Set<string>();
@@ -259,10 +259,7 @@ describe('dontskb rich blocks schema & parser', () => {
     );
     expect(multi.ok).toBe(true);
 
-    const badPie = parseRichBlock(
-      'dontskb-chart',
-      JSON.stringify({ type: 'pie', data: [{ label: 'X', value: -1 }] }),
-    );
+    const badPie = parseRichBlock('dontskb-chart', JSON.stringify({ type: 'pie', data: [{ label: 'X', value: -1 }] }));
     expect(badPie.ok).toBe(false);
 
     const badMulti = parseRichBlock(
@@ -299,10 +296,7 @@ describe('dontskb rich blocks schema & parser', () => {
     ).toBe(true);
 
     expect(
-      parseRichBlock(
-        'dontskb-metrics',
-        JSON.stringify({ columns: 5, items: [{ label: 'A', value: 1 }] }),
-      ).ok,
+      parseRichBlock('dontskb-metrics', JSON.stringify({ columns: 5, items: [{ label: 'A', value: 1 }] })).ok,
     ).toBe(false);
 
     expect(
@@ -346,7 +340,9 @@ describe('dontskb rich blocks safe DOM/SVG rendering and reader integration', ()
 
     const svgs = root.findAll(n => n.tagName === 'svg' && n.namespaceURI === 'http://www.w3.org/2000/svg');
     expect(svgs).toHaveLength(1);
-    expect(root.findAll(n => n.tagName.toLowerCase() === 'script' || n.tagName.toLowerCase() === 'img')).toHaveLength(0);
+    expect(root.findAll(n => n.tagName.toLowerCase() === 'script' || n.tagName.toLowerCase() === 'img')).toHaveLength(
+      0,
+    );
 
     const titleEl = root.findAll(n => n.classList.contains('rich-block-title'))[0]!;
     expect(titleEl.textContent).toBe('<img src=x onerror=alert(1)>');
@@ -446,7 +442,9 @@ describe('dontskb rich blocks safe DOM/SVG rendering and reader integration', ()
     );
     expect(figures[0]!.findAll(n => n.classList.contains('code-block'))).toHaveLength(1);
 
-    const invalidDetails = figures[1]!.findAll(n => n.tagName === 'details' && n.classList.contains('diagram-source'))[0]!;
+    const invalidDetails = figures[1]!.findAll(
+      n => n.tagName === 'details' && n.classList.contains('diagram-source'),
+    )[0]!;
     expect(invalidDetails.open).toBe(true);
     expect(figures[1]!.findAll(n => n.getAttribute('role') === 'alert')).toHaveLength(1);
   });

@@ -10,7 +10,7 @@ import { Tooltip } from '@dontskb/ui/kit/tooltip';
 import { type Editor, useEditorState } from '@tiptap/react';
 import { AlignCenter, AlignLeft, AlignRight, Ellipsis, Eraser } from 'lucide-react';
 import { useState } from 'react';
-import { isImeComposing } from '../../../ui/ime';
+import { isImeComposing } from '@dontskb/editor/browser/ime';
 
 export function SelectionToolbarMore({
   editor,

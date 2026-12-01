@@ -4,7 +4,7 @@ import { ShieldCheck } from 'lucide-react';
 import { type ReactNode, useId, useMemo, useState } from 'react';
 import { getPlatform } from '../../../../platform/runtime';
 import { HtmlPreview } from '../../../html/html-preview';
-import { buildHtmlRuntime } from '../../../html/html-runtime';
+import { buildHtmlRuntime } from '@dontskb/editor/browser/html-runtime';
 import type { ArtifactViewMode } from '../workspace-types';
 import { CodeTextPreview } from './code-text-preview';
 

@@ -3,20 +3,20 @@ import { type RefObject, useCallback, useEffect, useRef, useState } from 'react'
 import { authSession } from '../../auth/auth-client';
 import { rememberHtmlDialogTrigger } from '../../html/html-dialog';
 import type { HtmlDraft } from '../../html/html-draft-store';
-import { decodeHtmlInput } from '../../html/html-input';
-import type { SlashSession } from '../menus/editor-menu-commands';
+import { decodeHtmlInput } from '@dontskb/editor/browser/html-input';
+import type { SlashSession } from '@dontskb/editor';
 import {
-  captureHtmlInsertionTarget,
-  type HtmlInsertionTarget,
+  captureInsertionTarget,
+  type EditorInsertionTarget,
   insertHtmlAtTarget,
-  mapHtmlInsertionTarget,
-} from './html-insertion-target';
+  mapInsertionTarget,
+} from '@dontskb/editor';
 
 type HtmlInsertAttrs = Parameters<typeof insertHtmlAtTarget>[2];
 
 export interface HtmlInsertionSession {
   owner: string;
-  target: HtmlInsertionTarget;
+  target: EditorInsertionTarget;
   initial?: HtmlDraft;
   sessionCurrent: () => boolean;
 }
@@ -77,7 +77,7 @@ export function useHtmlInsertionSession({
       let pending: HtmlInsertionSession | undefined;
       let displayed = false;
       try {
-        const target = captureHtmlInsertionTarget(currentEditor, options.slash, options.position);
+        const target = captureInsertionTarget(currentEditor, options.slash, options.position);
         pending = { owner: currentOwner, target, sessionCurrent };
         htmlSessionRef.current = pending;
         rememberHtmlDialogTrigger(options.trigger ?? currentEditor.view.dom);
@@ -135,7 +135,7 @@ export function useHtmlInsertionSession({
   const mapHtmlTargets = useCallback((transactions: readonly Editor['state']['tr'][]) => {
     if (!htmlSessionRef.current) return;
     for (const current of transactions) {
-      mapHtmlInsertionTarget(htmlSessionRef.current.target, current);
+      mapInsertionTarget(htmlSessionRef.current.target, current);
     }
   }, []);
 

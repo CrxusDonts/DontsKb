@@ -1,10 +1,10 @@
-import { parseHtmlEmbedAttributes, type HtmlEmbedAttributes } from '@dontskb/editor';
+import { parseHtmlEmbedAttributes, type HtmlEmbedAttributes } from './html-embed';
 import { closeHistory } from '@tiptap/pm/history';
 import { Selection, type SelectionBookmark, type Transaction } from '@tiptap/pm/state';
-import type { Editor } from '@tiptap/react';
-import { type SlashSession, slashTextInRange } from '../menus/editor-menu-commands';
+import type { Editor } from '@tiptap/core';
+import { type SlashSession, slashTextInRange } from './editor-menu-commands';
 
-export interface HtmlInsertionTarget {
+export interface EditorInsertionTarget {
   bookmark: SelectionBookmark;
   anchorBlockId: string;
   valid: boolean;
@@ -18,11 +18,7 @@ function anchorId(selection: Selection): string | null {
   const id = selection.$from.nodeAfter?.attrs.blockId;
   return typeof id === 'string' && id ? id : null;
 }
-export function captureHtmlInsertionTarget(
-  editor: Editor,
-  slash?: SlashSession,
-  position?: number,
-): HtmlInsertionTarget {
+export function captureInsertionTarget(editor: Editor, slash?: SlashSession, position?: number): EditorInsertionTarget {
   const selection =
     position === undefined ? editor.state.selection : Selection.near(editor.state.doc.resolve(position));
   const id = anchorId(selection);
@@ -34,7 +30,7 @@ export function captureHtmlInsertionTarget(
     ...(slash ? { slash: { ...slash, text: editor.state.doc.textBetween(slash.from, slash.to, '', '') } } : {}),
   };
 }
-export function mapHtmlInsertionTarget(target: HtmlInsertionTarget, transaction: Transaction): void {
+export function mapInsertionTarget(target: EditorInsertionTarget, transaction: Transaction): void {
   if (!target.valid) return;
   try {
     const selection = target.bookmark.resolve(transaction.before);
@@ -52,17 +48,24 @@ export function mapHtmlInsertionTarget(target: HtmlInsertionTarget, transaction:
     target.valid = false;
   }
 }
-export function insertHtmlAtTarget(editor: Editor, target: HtmlInsertionTarget, input: HtmlEmbedAttributes): void {
-  if (!target.valid || !editor.isEditable || editor.isDestroyed)
+export function isCurrentInsertionTarget(editor: Editor, target: EditorInsertionTarget): boolean {
+  if (!target.valid || editor.isDestroyed || !editor.isEditable) return false;
+  if (anchorId(target.bookmark.resolve(editor.state.doc)) !== target.anchorBlockId) return false;
+  const slash = target.slash;
+  return (
+    !slash ||
+    (slashTextInRange(editor, slash) !== null &&
+      editor.state.doc.textBetween(slash.from, slash.to, '', '') === slash.text)
+  );
+}
+
+export function insertHtmlAtTarget(editor: Editor, target: EditorInsertionTarget, input: HtmlEmbedAttributes): void {
+  if (!isCurrentInsertionTarget(editor, target))
     throw new Error('插入位置已失效，请关闭后重新选择位置；HTML 草稿已保留。');
   const selection = target.bookmark.resolve(editor.state.doc);
-  if (anchorId(selection) !== target.anchorBlockId)
-    throw new Error('插入位置已失效，请关闭后重新选择位置；HTML 草稿已保留。');
   const tr = closeHistory(editor.state.tr);
   if (target.slash) {
     const slash = target.slash;
-    if (`/${slashTextInRange(editor, slash) ?? ''}` !== slash.text)
-      throw new Error('插入位置已失效，原命令已改变；HTML 草稿已保留。');
     tr.delete(slash.from, slash.to);
     tr.setSelection(target.bookmark.map(tr.mapping).resolve(tr.doc));
   } else tr.setSelection(selection);

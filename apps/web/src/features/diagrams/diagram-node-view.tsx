@@ -8,13 +8,18 @@ import { Pencil, Workflow, X } from 'lucide-react';
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { useBackendClient } from '../../app/providers';
 import { confirmAction } from '../../ui/confirm-action';
-import { isImeComposing } from '../../ui/ime';
+import { isImeComposing } from '@dontskb/editor/browser/ime';
 import { type AssetApi, type AssetMetadata, createAssetApi } from '../assets/asset-api';
 import { useAssetContent, useProtectedImage } from '../assets/asset-content';
 import { ImagePresentationFrame } from '../assets/image-controls';
 import { useEditorEditable } from '../editor/editability-context';
 import { ZoomableImage } from '../media/image-viewer';
-import { DIAGRAM_EMBED_URL, diagramMessage, diagramPng, validateDiagramXml } from './diagram-protocol';
+import {
+  DIAGRAM_EMBED_URL,
+  diagramMessage,
+  diagramPng,
+  validateDiagramXml,
+} from '@dontskb/editor/browser/diagram-protocol';
 import '../editor/editor-content.css';
 
 export const DiagramServicesContext = createContext<{

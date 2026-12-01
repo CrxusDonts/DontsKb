@@ -2,7 +2,7 @@ import { CommandDialog, CommandEmpty, CommandInput, CommandItem, CommandList } f
 import { Skeleton } from '@dontskb/ui/kit/skeleton';
 import { FileText, Inbox } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import { isImeComposing } from '../../../ui/ime';
+import { isImeComposing } from '@dontskb/editor/browser/ime';
 
 export interface Attachment {
   id: string;

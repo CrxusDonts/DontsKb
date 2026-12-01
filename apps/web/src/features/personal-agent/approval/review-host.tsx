@@ -1,6 +1,6 @@
 import { Sheet, SheetContent, SheetTitle } from '@dontskb/ui/kit/sheet';
 import { createContext, type ReactNode, useContext, useEffect, useRef, useState } from 'react';
-import { isImeComposing } from '../../../ui/ime';
+import { isImeComposing } from '@dontskb/editor/browser/ime';
 
 export interface ExternalReviewHost {
   target: HTMLElement | null;

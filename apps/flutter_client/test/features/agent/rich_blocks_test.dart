@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 
 // Shares Flutter Material primitives with workspace test harnesses.
 // ignore: deprecated_member_use
@@ -31,6 +32,23 @@ Widget _wrapWithTheme(
 
 void main() {
   group('parseRichBlock schema parity', () {
+    test('matches the shared editor Rich Block v1 cases', () {
+      final fixture = File(
+        '../../packages/editor/tests/fixtures/rich-blocks-v1.json',
+      );
+      final cases = jsonDecode(fixture.readAsStringSync()) as List;
+      for (final item in cases.cast<Map<String, dynamic>>()) {
+        final language = item['language'] as String;
+        final parsed = parseRichBlock(language, item['source'] as String);
+        expect(
+          parsed is! RichBlockParseFailure,
+          item['valid'],
+          reason: item['name'] as String,
+        );
+        expect(parsed.language, language.trim().toLowerCase());
+      }
+    });
+
     test('parses single-series and multi-series charts strictly', () {
       final single = parseRichBlock(
         'dontskb-chart',

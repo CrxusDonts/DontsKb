@@ -15,7 +15,7 @@ import { Code, Download, Ellipsis, Maximize2, Pause, Pencil, Play, X } from 'luc
 import { useEffect, useRef, useState } from 'react';
 import { getPlatform } from '../../platform/runtime';
 import { formatAssetSize } from '../../ui/format-bytes';
-import { isImeComposing } from '../../ui/ime';
+import { isImeComposing } from '@dontskb/editor/browser/ime';
 import type { AssetApi } from '../assets/asset-api';
 import { useAssetContent } from '../assets/asset-content';
 import { ImagePresentationFrame } from '../assets/image-controls';
@@ -23,7 +23,7 @@ import { authSession } from '../auth/auth-client';
 import { useEditorEditable } from '../editor/editability-context';
 import { HtmlDialog, rememberHtmlDialogTrigger } from './html-dialog';
 import type { HtmlDraft } from './html-draft-store';
-import { decodeHtmlInput } from './html-input';
+import { decodeHtmlInput } from '@dontskb/editor/browser/html-input';
 import { HtmlPreview } from './html-preview';
 import { useHtmlPreviewPolicy } from './html-preview-policy';
 import { useHtmlServices } from './html-services';

@@ -15,7 +15,7 @@ import {
   useRef,
   useState,
 } from 'react';
-import { isImeComposing } from '../../../ui/ime';
+import { isImeComposing } from '@dontskb/editor/browser/ime';
 import type { AssetApi } from '../../assets/asset-api';
 import { authSession } from '../../auth/auth-client';
 import type { AuthSession } from '../../auth/auth-session';

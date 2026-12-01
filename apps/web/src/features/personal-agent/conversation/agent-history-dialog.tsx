@@ -2,7 +2,7 @@ import { IconButton } from '@dontskb/ui/kit/button';
 import { Dialog, DialogClose, DialogContent, DialogTitle, DialogTrigger } from '@dontskb/ui/kit/dialog';
 import { X } from 'lucide-react';
 import { type ComponentProps, type ReactElement, useRef, useState } from 'react';
-import { isImeComposing } from '../../../ui/ime';
+import { isImeComposing } from '@dontskb/editor/browser/ime';
 import { AgentHistory } from './agent-history';
 
 export function AgentHistoryDialog({

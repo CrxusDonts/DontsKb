@@ -23,11 +23,11 @@ import {
 } from 'react';
 import { createPortal } from 'react-dom';
 import { getPlatform } from '../../../platform/runtime';
-import { isImeComposing } from '../../../ui/ime';
+import { isImeComposing } from '@dontskb/editor/browser/ime';
 import { blockMenuIndex } from '../menus/block-menu-keyboard';
 import { AskAgentContext } from './ask-agent-context';
 import { useBlockDrag } from './block-drag';
-import { EDITOR_AI_INTENTS, type EditorAiIntentId, getEditorAiIntent } from './editor-ai-intents';
+import { EDITOR_AI_INTENTS, type EditorAiIntentId, getEditorAiIntent } from '@dontskb/editor/browser/editor-ai-intents';
 
 type ProseMirrorNode = Editor['state']['doc'];
 

@@ -5,7 +5,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Tooltip, TooltipProvider } from '@dontskb/ui/kit/tooltip';
 import { Search, X } from 'lucide-react';
 import { type KeyboardEvent, useEffect, useRef, useState } from 'react';
-import { isImeComposing } from '../../ui/ime';
+import { isImeComposing } from '@dontskb/editor/browser/ime';
 import { type SettingsSection, type SettingsSlug, settingsCategories } from './settings-categories';
 
 export type { SettingsSection } from './settings-categories';

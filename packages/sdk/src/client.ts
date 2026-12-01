@@ -5,11 +5,12 @@ import {
   type BackendOperations,
   backendData,
   createBackendClient,
-  parseBackendEnvelope,
   uploadBackendAsset,
 } from '@dontskb/api-client';
 import { normalizeBaseUrl } from './base-url.js';
 import { SdkError } from './errors.js';
+
+import { DispatchedRequestError, installWriteOutcomes } from './write-outcomes.js';
 
 export { SdkError } from './errors.js';
 export type UploadFile = { filename: string; mimeType: string; bytes: Uint8Array | Blob };
@@ -71,16 +72,6 @@ export interface ClientTransport {
 }
 function signalOption(settings?: RequestSettings) {
   return settings?.signal ? { signal: settings.signal } : {};
-}
-function committingRetryHint(method: string, path: string): string | undefined {
-  if (method !== 'POST') return undefined;
-  if (/^\/api\/v1\/assets\/uploads\/[^/]+\/complete$/.test(path)) return '请使用已保存附件ID恢复上传。';
-  if (/^\/api\/v1\/documents\/[^/]+\/edits\/commit$/.test(path)) return '请用同一计划和摘要重试。';
-  if (path === '/api/v1/captures') return '请使用同一 operationId 和原始内容重试。';
-  if (/^\/api\/v1\/captures\/[^/]+\/promote-document$/.test(path)) return '请使用同一 operationId 和转正参数重试。';
-  if (path === '/api/v1/documents') return '请使用同一 operationId 和文档内容重试。';
-  if (path === '/api/v1/exchange/imports/confirm') return '请使用同一 operationId、摘要和文件重试。';
-  return undefined;
 }
 function memoryStore(): SessionStore {
   let record: SessionRecord | null = null;
@@ -149,7 +140,6 @@ function createTimeoutSignal(signals: AbortSignal[], timeoutMs: number, pin?: ()
 /** 只使用 Java 会话和接口；不读取旧 JWT、refresh、workspace 会话，也不回退到 Nest 接口。 */
 export function createClient(options: ClientOptions) {
   const baseUrl = normalizeBaseUrl(options.baseUrl);
-  const basePath = new URL(baseUrl).pathname.replace(/\/+$/, '');
   const timeoutMs = options.timeoutMs ?? 30_000;
   if (!Number.isSafeInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 2_147_483_647)
     throw new SdkError('invalid_input', 'timeoutMs无效。');
@@ -192,10 +182,6 @@ export function createClient(options: ClientOptions) {
     );
     const headers = new Headers(request.headers);
     if (token) headers.set('Authorization', `Bearer ${token}`);
-    const rawPath = new URL(request.url).pathname;
-    const path = basePath && rawPath.startsWith(basePath) ? rawPath.slice(basePath.length) : rawPath;
-    const retryHint = committingRetryHint(request.method, path);
-    const committing = retryHint !== undefined;
     let response: Response;
     try {
       if (signal.aborted) throw new SdkError('abort', '请求尚未发送，已取消。');
@@ -209,31 +195,14 @@ export function createClient(options: ClientOptions) {
       pinnedRequest = outgoing;
       try {
         response = await fetcher(outgoing);
-      } catch (error) {
-        if (committing)
-          throw new SdkError('unknown_outcome', `提交请求已发送，结果未知；${retryHint}`, {
-            code: 'outcome_unknown',
-          });
-        if (signal.aborted) throw new SdkError(timeout.aborted ? 'timeout' : 'abort', '请求已取消或超时。');
-        return sdkError(error);
+      } catch {
+        if (signal.aborted)
+          throw new DispatchedRequestError(timeout.aborted ? 'timeout' : 'abort', '请求已取消或超时。');
+        throw new DispatchedRequestError('transport', '服务器请求失败。');
       }
     } finally {
       pinnedRequest = undefined;
       dispose();
-    }
-    if (committing && response.status >= 500)
-      throw new SdkError('unknown_outcome', `提交请求已发送，结果未知；${retryHint}`, {
-        status: response.status,
-        code: 'outcome_unknown',
-      });
-    if (committing && response.ok) {
-      try {
-        parseBackendEnvelope(await response.clone().json(), response.status);
-      } catch {
-        throw new SdkError('unknown_outcome', `提交响应无效，结果未知；${retryHint}`, {
-          code: 'outcome_unknown',
-        });
-      }
     }
     if (authenticated && response.status === 401)
       await persistence.withExclusiveLock(async () => {
@@ -266,6 +235,7 @@ export function createClient(options: ClientOptions) {
     return response;
   }
   const api: Api = createBackendClient(baseUrl, (input, init) => transfer(input, init, true));
+  installWriteOutcomes(api);
   const anonymous: Api = createBackendClient(baseUrl, (input, init) => transfer(input, init, false));
   async function call<T>(operation: (client: Api) => Promise<Result<T>>): Promise<Data<T>> {
     try {
@@ -452,27 +422,18 @@ export function createClient(options: ClientOptions) {
               body: structuredClone(plan),
             }),
           ),
-        commit: async (
+        commit: (
           id: string,
           body: BackendComponents['schemas']['ContentEditCommitRequest'],
           settings: { signal?: AbortSignal } = {},
-        ) => {
-          try {
-            return await call(client =>
-              client.POST('/api/v1/documents/{id}/edits/commit', {
-                params: { path: { id } },
-                body: structuredClone(body),
-                ...settings,
-              }),
-            );
-          } catch (error) {
-            if (error instanceof SdkError && error.code === 'invalid_response' && (error.status ?? 200) < 400)
-              throw new SdkError('unknown_outcome', '提交响应无效，结果未知；请使用相同计划和摘要重试。', {
-                code: 'outcome_unknown',
-              });
-            throw error;
-          }
-        },
+        ) =>
+          call(client =>
+            client.POST('/api/v1/documents/{id}/edits/commit', {
+              params: { path: { id } },
+              body: structuredClone(body),
+              ...settings,
+            }),
+          ),
       },
       documents: {
         list: () => call(client => client.GET('/api/v1/documents')),

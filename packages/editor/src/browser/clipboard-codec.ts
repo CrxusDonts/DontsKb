@@ -13,9 +13,8 @@ import {
   validateContentAttributes,
   validateTableAttributes,
   validateTableGeometry,
-} from '@dontskb/editor';
+} from '../index';
 import { Fragment, type Node as ProseMirrorNode, type Schema, Slice } from '@tiptap/pm/model';
-import { getPlatform } from '../../../platform/runtime';
 
 const blockIdNodeTypes = new Set<string>(BLOCK_ID_NODE_TYPES);
 const internalClipboardFormat = 'dontskb-prosemirror-slice';
@@ -241,13 +240,13 @@ export function readInternalSlice(
   return null;
 }
 
-function nodePlainText(node: ProseMirrorNode): string {
+function nodePlainText(node: ProseMirrorNode, origin: string): string {
   if (node.isText) return node.text ?? '';
   if (node.type.name === 'hardBreak') return '\n';
   if (node.type.name === 'internalLink') {
     const link = parseInternalLinkAttributes(node.attrs);
     const block = link.targetBlockId === null ? '' : `?block=${encodeURIComponent(link.targetBlockId)}`;
-    return `${link.label} (${new URL(`/documents/${link.targetDocumentId}${block}`, getPlatform().apiOrigin).href})`;
+    return `${link.label} (${new URL(`/documents/${link.targetDocumentId}${block}`, origin).href})`;
   }
   if (node.type.name === 'assetImage') {
     const asset = parseAssetBlockAttributes(node.attrs);
@@ -256,14 +255,14 @@ function nodePlainText(node: ProseMirrorNode): string {
   if (node.type.name === 'diagram') return parseDiagramAttributes(node.attrs).title;
   if (node.type.name === 'attachment') return parseAssetBlockAttributes(node.attrs).filename;
   const children: string[] = [];
-  node.forEach(child => children.push(nodePlainText(child)));
+  node.forEach(child => children.push(nodePlainText(child, origin)));
   return children.join(node.type.name === 'tableRow' ? '\t' : node.inlineContent ? '' : '\n');
 }
 
-export function plainTextForSlice(slice: Slice, fallback: string): string {
+export function plainTextForSlice(slice: Slice, fallback: string, origin: string): string {
   try {
     const blocks: string[] = [];
-    slice.content.forEach(node => blocks.push(nodePlainText(node)));
+    slice.content.forEach(node => blocks.push(nodePlainText(node, origin)));
     return blocks.join('\n\n');
   } catch {
     return fallback;

@@ -3,34 +3,21 @@ import { Fragment, Slice } from '@tiptap/pm/model';
 import { Plugin, PluginKey } from '@tiptap/pm/state';
 import { Extension } from '@tiptap/react';
 import { getPlatform } from '../../../platform/runtime';
-import { INTERNAL_CLIPBOARD_MIME, payloadForSlice, plainTextForSlice, readInternalSlice } from './clipboard-codec';
-import { markedClipboardHtml, markerPayload, structuredHtml } from './clipboard-html';
+import {
+  INTERNAL_CLIPBOARD_MIME,
+  payloadForSlice,
+  plainTextForSlice,
+  readInternalSlice,
+} from '@dontskb/editor/browser/clipboard-codec';
+import {
+  hasSemanticHtmlStructure,
+  looksLikeMarkdown,
+  markedClipboardHtml,
+  markerPayload,
+  structuredHtml,
+} from '@dontskb/editor/browser/clipboard-html';
 
-export { INTERNAL_CLIPBOARD_MIME } from './clipboard-codec';
-
-const SEMANTIC_HTML_SELECTOR =
-  'h1, h2, h3, h4, h5, h6, ul, ol, table, blockquote, details, aside, a[href], strong, b, em, i, u, s, del, strike, mark, hr, img, [data-text-color], [data-callout-kind], [data-type="taskList"], code[class*="language-"]';
-
-export function hasSemanticHtmlStructure(html: string): boolean {
-  const template = document.createElement('template');
-  template.innerHTML = html;
-  return template.content.querySelector(SEMANTIC_HTML_SELECTOR) !== null;
-}
-
-export function looksLikeMarkdown(plain: string): boolean {
-  const trimmed = plain.trim();
-  if (!trimmed) return false;
-  return (
-    /^#{1,6}\s+\S/m.test(trimmed) ||
-    /^```[^\n]*\n[\s\S]*?^```\s*$/m.test(trimmed) ||
-    /^[ \t]*[-*+]\s+(?:\[[ xX]\]\s+)?\S/m.test(trimmed) ||
-    /^[ \t]*\d+\.\s+\S/m.test(trimmed) ||
-    /^>\s+\S/m.test(trimmed) ||
-    /^(?:---+|\*\*\*+|___+)\s*$/m.test(trimmed) ||
-    /(?:^|[^\w\\])(\*\*|__)(?=\S)([^\n]*?\S)\1(?![\w])/m.test(trimmed) ||
-    /\[[^\]\n]+\]\(https?:\/\/[^\s)]+\)/.test(trimmed)
-  );
-}
+export { INTERNAL_CLIPBOARD_MIME } from '@dontskb/editor/browser/clipboard-codec';
 
 interface ClipboardExtensionOptions {
   workspaceId: string | undefined;
@@ -73,7 +60,10 @@ export const ClipboardExtension = Extension.create<ClipboardExtensionOptions>({
               const payload = JSON.stringify(payloadForSlice(serialized.slice, workspaceId, getPlatform().apiOrigin));
               event.clipboardData.clearData();
               event.clipboardData.setData('text/html', markedClipboardHtml(serialized.dom, payload));
-              event.clipboardData.setData('text/plain', plainTextForSlice(serialized.slice, serialized.text));
+              event.clipboardData.setData(
+                'text/plain',
+                plainTextForSlice(serialized.slice, serialized.text, getPlatform().apiOrigin),
+              );
               try {
                 event.clipboardData.setData(INTERNAL_CLIPBOARD_MIME, payload);
               } catch {
@@ -96,7 +86,10 @@ export const ClipboardExtension = Extension.create<ClipboardExtensionOptions>({
               const payload = JSON.stringify(payloadForSlice(serialized.slice, workspaceId, getPlatform().apiOrigin));
               event.clipboardData.clearData();
               event.clipboardData.setData('text/html', markedClipboardHtml(serialized.dom, payload));
-              event.clipboardData.setData('text/plain', plainTextForSlice(serialized.slice, serialized.text));
+              event.clipboardData.setData(
+                'text/plain',
+                plainTextForSlice(serialized.slice, serialized.text, getPlatform().apiOrigin),
+              );
               try {
                 event.clipboardData.setData(INTERNAL_CLIPBOARD_MIME, payload);
               } catch {

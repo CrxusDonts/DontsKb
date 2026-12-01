@@ -8,7 +8,7 @@ import {
 } from '@dontskb/ui/kit/dropdown-menu';
 import { NodeViewContent, type NodeViewProps, NodeViewWrapper, ReactNodeViewRenderer } from '@tiptap/react';
 import { ChevronDown, Info, Lightbulb, TriangleAlert } from 'lucide-react';
-import { isImeComposing } from '../../../ui/ime';
+import { isImeComposing } from '@dontskb/editor/browser/ime';
 import { useEditorEditable } from '../editability-context';
 
 const calloutLabels: Record<CalloutKind, string> = {

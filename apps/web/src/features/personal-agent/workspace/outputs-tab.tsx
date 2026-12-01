@@ -23,7 +23,7 @@ export function OutputsTab({
   reviewPortalRef: (node: HTMLDivElement | null) => void;
   viewMode: ArtifactViewMode;
   onViewModeChange: (mode: ArtifactViewMode) => void;
-  onLoaded?: ((outputId: string, payload: PreviewLoadedPayload | null) => void) | undefined;
+  onLoaded?: ((assetId: string, payload: PreviewLoadedPayload | null) => void) | undefined;
   onOpenProposalReview?: ((proposalId: string) => void) | undefined;
   onOpenFilesTab?: (() => void) | undefined;
   workspaceFileCount?: number | undefined;
@@ -57,7 +57,7 @@ export function OutputsTab({
                 supportsPreviewSourceToggle(selectedOutput.fileName, selectedOutput.contentType) ? viewMode : undefined
               }
               onViewModeChange={onViewModeChange}
-              onLoaded={payload => onLoaded?.(selectedOutput.id, payload)}
+              onLoaded={payload => onLoaded?.(selectedOutput.assetId, payload)}
             />
           </div>
         ) : firstProposal ? (

@@ -13,7 +13,7 @@ import { Switch } from '@dontskb/ui/kit/switch';
 import { QueryClientContext } from '@tanstack/react-query';
 import { Plus, Upload } from 'lucide-react';
 import { useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { isImeComposing } from '../../../ui/ime';
+import { isImeComposing } from '@dontskb/editor/browser/ime';
 import { SettingsListSkeleton } from '../../../ui/settings-list-skeleton';
 import { SettingsGroup, SettingsRow } from '../../settings/settings-layout';
 import { type AgentSkillSummary, type AgentSkillsApi, agentSkillsQueryKey } from './agent-skills-api';

@@ -16,7 +16,7 @@ import {
   Workflow as GraphIcon,
 } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { isImeComposing } from '../../../ui/ime';
+import { isImeComposing } from '@dontskb/editor/browser/ime';
 import { ImagePresentationFrame } from '../../assets/image-controls';
 import { isDontskbRichBlockLanguage, RichBlockView, richBlockKindLabel } from '../../rich-blocks';
 import { useEditorEditable } from '../editability-context';
@@ -28,7 +28,7 @@ import {
   normalizeSyntaxLanguage,
   syntaxLanguageLabel,
   syntaxLanguages,
-} from '../../../ui/syntax-languages';
+} from '@dontskb/editor/browser/syntax-languages';
 
 type CopyStatus = 'copied' | 'failed' | null;
 const plainTextOption = '__plain__';

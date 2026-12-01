@@ -1,8 +1,10 @@
 import { IconButton } from '@dontskb/ui/kit/button';
 import { cn } from '@dontskb/ui/kit/cn';
 import { Tooltip, TooltipProvider } from '@dontskb/ui/kit/tooltip';
+import { useRouter } from '@tanstack/react-router';
 import { Sparkles } from 'lucide-react';
 import { createContext, lazy, type ReactNode, Suspense, useContext, useState } from 'react';
+import { documentNavigationTarget } from '../../app/document-navigation';
 import { useThemePreference } from '../../app/theme';
 import { useAccountId } from '../auth/account-scope';
 import { AppShell } from '../shell/app-shell';
@@ -52,6 +54,7 @@ export function WorkspaceAppFrame({
   navigationDisabled?: boolean;
 }) {
   const [layout, dispatch] = useShellLayout();
+  const router = useRouter({ warn: false });
   const workspaceId = useAccountId();
   const [theme, changeTheme] = useThemePreference();
   const [searchMounted, setSearchMounted] = useState(false);
@@ -71,6 +74,7 @@ export function WorkspaceAppFrame({
   const navigate = (href: string) => {
     if (navigationDisabled) return;
     if (onNavigate) onNavigate(href);
+    else if (router) void router.navigate({ href });
     else window.location.assign(href);
     dispatch({ type: 'setDrawer', open: false });
   };
@@ -103,9 +107,15 @@ export function WorkspaceAppFrame({
           setSearchOpen(open);
           if (!open) setSearchQuery('');
         }}
-        onOpenDocument={(id, blockId) =>
-          navigate('/documents/' + id + (blockId ? '?block=' + encodeURIComponent(blockId) : ''))
-        }
+        onOpenDocument={(id, blockId) => {
+          if (navigationDisabled) return;
+          if (!onNavigate && router) {
+            void router.navigate(documentNavigationTarget(id, blockId));
+            dispatch({ type: 'setDrawer', open: false });
+          } else {
+            navigate('/documents/' + encodeURIComponent(id) + (blockId ? '?block=' + encodeURIComponent(blockId) : ''));
+          }
+        }}
         onOpenCapture={id => navigate('/captures/' + id)}
       />
     </Suspense>

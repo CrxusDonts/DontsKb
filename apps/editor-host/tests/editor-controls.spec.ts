@@ -5,6 +5,7 @@ const firstBlock = '7c41b335-ff82-488b-b3cc-58aae63ba225';
 
 async function openDocument(page: Page, { readOnly = false, texts = ['Alpha alpha Alpha'] } = {}) {
   await page.goto(editorEntry);
+  await page.waitForFunction(() => typeof window.dontskbReceive === 'function');
   await page.evaluate(
     ({ readOnly, texts, firstBlock }) => {
       window.dontskbReceive({
@@ -16,7 +17,7 @@ async function openDocument(page: Page, { readOnly = false, texts = ['Alpha alph
           content: texts.map((text, index) => ({
             type: 'paragraph',
             attrs: { blockId: index === 0 ? firstBlock : `paragraph-${index}` },
-            content: [{ type: 'text', text }],
+            ...(text ? { content: [{ type: 'text', text }] } : {}),
           })),
         },
       });
@@ -65,7 +66,8 @@ test('opening search from the host focuses the query and uses the editor selecti
   for (const _ of 'Alpha') await page.keyboard.press('Shift+ArrowRight');
   await expect.poll(() => page.evaluate(() => getSelection()?.toString())).toBe('Alpha');
 
-  const open = (session: string) => page.evaluate(session => window.dontskbReceive({ type: 'openFindReplace', session }), session);
+  const open = (session: string) =>
+    page.evaluate(session => window.dontskbReceive({ type: 'openFindReplace', session }), session);
   const query = page.getByRole('textbox', { name: '查找', exact: true });
   expect(await open('previous')).not.toBe(true);
   await expect(query).toBeHidden();
@@ -107,7 +109,8 @@ test('title handoff moves focus to the first editable position in the current se
     document.body.prepend(field);
     field.focus();
   });
-  const request = (session: string) => page.evaluate(session => window.dontskbReceive({ type: 'focusBody', session }), session);
+  const request = (session: string) =>
+    page.evaluate(session => window.dontskbReceive({ type: 'focusBody', session }), session);
   expect(await request('previous')).not.toBe(true);
   await expect(title).toBeFocused();
   expect(await request('test')).toBe(true);
@@ -175,4 +178,27 @@ declare global {
       blockId?: string;
     }): void;
   }
+}
+
+for (const [query, label, language] of [
+  ['chart', '数据图表', 'dontskb-chart'],
+  ['metrics', '指标卡', 'dontskb-metrics'],
+  ['timeline', '时间线', 'dontskb-timeline'],
+  ['tabs', '分栏视图', 'dontskb-tabs'],
+]) {
+  test(`native slash command creates ${language} with its original block identity`, async ({ page }) => {
+    await openDocument(page, { texts: [''] });
+    const body = page.locator('.tiptap');
+    await body.click();
+    await page.keyboard.type('/' + query);
+    const option = page.getByRole('option', { name: new RegExp(label!) });
+    await expect(option).toBeVisible();
+    if (query === 'metrics') await page.keyboard.press('Enter');
+    else await option.click();
+    const block = body.locator(`[data-language="${language}"][data-blockid="${firstBlock}"]`);
+    await expect(block).toHaveCount(1);
+    expect(JSON.parse((await block.locator('code').textContent()) ?? '')).toEqual(expect.any(Object));
+    await body.press('ControlOrMeta+z');
+    await expect(body.locator('p').first()).toHaveAttribute('data-blockid', firstBlock);
+  });
 }

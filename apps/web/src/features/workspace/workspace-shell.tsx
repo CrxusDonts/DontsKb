@@ -24,7 +24,7 @@ import {
 } from 'react';
 import { useBackendClient } from '../../app/providers';
 import { useThemePreference } from '../../app/theme';
-import { isImeComposing } from '../../ui/ime';
+import { isImeComposing } from '@dontskb/editor/browser/ime';
 import { useAccountId } from '../auth/account-scope';
 import type { SaveStatus } from '../documents/editing/save-controller';
 import { PeekDocumentContext, type PeekDocumentController } from '../documents/peek-document-context';
@@ -152,7 +152,7 @@ export function WorkspaceShell({
   api,
   workspaceId,
   currentDocumentId,
-  onOpenDocument,
+  onOpenDocument: providedOpenDocument,
   onMoveDocument,
   backlinks,
   referenceTargets,
@@ -252,22 +252,30 @@ export function WorkspaceShell({
       setSearchOpen(true);
     }
   }, [searchQuery]);
-  const { navigate, utilityHref, openSettings, openShortcuts, openTrash, openFromPanel, createPageWithTitle } =
-    useWorkspaceNavigation({
-      shellRef,
-      currentDocumentId,
-      documentLoading,
-      documentPreparing,
-      readingWidth,
-      readingFont,
-      beforeWorkspaceNavigation,
-      onOpenDocument,
-      dispatch,
-      closePanel,
-      router,
-      queryClient,
-      api: htmlDocumentApi,
-    });
+  const {
+    navigate,
+    openDocument: onOpenDocument,
+    utilityHref,
+    openSettings,
+    openShortcuts,
+    openTrash,
+    openFromPanel,
+    createPageWithTitle,
+  } = useWorkspaceNavigation({
+    shellRef,
+    currentDocumentId,
+    documentLoading,
+    documentPreparing,
+    readingWidth,
+    readingFont,
+    beforeWorkspaceNavigation,
+    onOpenDocument: providedOpenDocument,
+    dispatch,
+    closePanel,
+    router,
+    queryClient,
+    api: htmlDocumentApi,
+  });
   useWorkspaceShellKeyboard({
     shellRef,
     documentLayout,

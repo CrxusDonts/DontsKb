@@ -8,7 +8,7 @@ import { useNavigate } from '@tanstack/react-router';
 import { Clock, Cpu, FilePenLine, FolderOpen, History, Info, Layers, Wrench } from 'lucide-react';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useBackendClient } from '../../app/providers';
-import { isImeComposing } from '../../ui/ime';
+import { isImeComposing } from '@dontskb/editor/browser/ime';
 import { notify } from '../../ui/notifications';
 import { createCaptureApi } from '../captures/capture-api';
 import { createDocumentApi } from '../documents/use-document';
@@ -21,13 +21,13 @@ import { AgentRenameDialog } from './conversation/agent-rename-dialog';
 import { AgentRouteLoading } from './conversation/agent-route-loading';
 import { type ConversationAttention, conversationAttention } from './conversation/conversation-attention';
 import type { AgentSearch } from './conversation/conversation-location';
+import { normalizeWorkspacePath } from './messages/execution-semantics';
 import { usePersonalAgent } from './runtime/use-personal-agent';
 import { useWorkspacePaneResize } from './workspace/use-workspace-pane-resize';
 import { WorkspacePane } from './workspace/workspace-pane';
 import {
   buildWorkspaceTaskData,
   computeAutoOpenSignature,
-  isPrimaryDeliverableOutput,
   resolveCanvasToggleSummary,
   taskHasWorkspaceContent,
 } from './workspace/workspace-state';
@@ -203,7 +203,7 @@ export default function AgentPage({ c, task, proposal, captureId, docId }: Agent
     ((currentRawTask.sandbox !== undefined && currentRawTask.sandbox.status !== 'not_started') ||
       (currentRawTask.workspaceOutputs?.length ?? 0) > 0 ||
       (currentRawTask.inputAssets?.length ?? 0) > 0);
-  const workspaceRefreshKey = `${currentRawTask?.id ?? ''}:${currentRawTask?.status ?? ''}:${currentRawTask?.workspaceOutputs?.length ?? 0}:${currentRawTask?.sandboxCommands?.length ?? 0}:${activeTab}`;
+  const workspaceRefreshKey = `${currentRawTask?.id ?? ''}:${currentRawTask?.goalRevision ?? ''}:${currentRawTask?.status ?? ''}:${currentRawTask?.workspaceOutputs?.length ?? 0}:${currentRawTask?.sandboxCommands?.length ?? 0}:${activeTab}`;
 
   useEffect(() => {
     if (!shouldFetchWorkspace || !currentRawTask || !agent.workspaceApi) return;
@@ -278,22 +278,9 @@ export default function AgentPage({ c, task, proposal, captureId, docId }: Agent
 
   const openWorkspaceFile = useCallback(
     (taskId: string, filePath: string) => {
-      const normalized = filePath
-        .trim()
-        .replace(/^\/home\/user\/workspace\/+/i, '')
-        .replace(/^\/workspace\/+/i, '')
-        .replace(/^\.\//, '')
-        .replace(/^\/+/, '');
-      const ownerTask = tasks.find(item => item.id === taskId);
-      const deliverableMatch = (ownerTask?.workspaceOutputs ?? []).find(output => {
-        if (
-          !isPrimaryDeliverableOutput({
-            role: output.role,
-            sourceKind: output.sourceKind,
-          })
-        ) {
-          return false;
-        }
+      const normalized = normalizeWorkspacePath(filePath);
+      const ownerTask = workspaceTasks.find(item => item.taskId === taskId);
+      const deliverableMatch = ownerTask?.outputs.find(output => {
         return (
           output.relativePath === normalized ||
           output.fileName === normalized ||
@@ -315,7 +302,7 @@ export default function AgentPage({ c, task, proposal, captureId, docId }: Agent
       }
       setWorkspaceOpen(true);
     },
-    [tasks, activeReviewProposalId],
+    [workspaceTasks, activeReviewProposalId],
   );
 
   const handleOpenProposalFromWorkspace = useCallback((proposalId: string) => {
@@ -488,7 +475,8 @@ export default function AgentPage({ c, task, proposal, captureId, docId }: Agent
     retry: () => void agent.list.refetch(),
   };
 
-  const isEmptyConversation = tasks.length === 0 && messages.length === 0 && (!agent.conversationId || !!agent.snapshot);
+  const isEmptyConversation =
+    tasks.length === 0 && messages.length === 0 && (!agent.conversationId || !!agent.snapshot);
   const conversation = agent.conversation;
 
   return (
@@ -528,48 +516,49 @@ export default function AgentPage({ c, task, proposal, captureId, docId }: Agent
                 />
               )}
             </div>
-            {topbarToggleSummary && (() => {
-              const ToggleIcon =
-                topbarToggleSummary.kind === 'review'
-                  ? FilePenLine
-                  : topbarToggleSummary.kind === 'files'
-                    ? FolderOpen
-                    : Layers;
-              const actionLabel = workspaceOpen
-                ? `收起${topbarToggleSummary.paneTitle}`
-                : `打开${topbarToggleSummary.paneTitle}`;
-              return (
-                <Tooltip content={actionLabel}>
-                  <button
-                    type="button"
-                    aria-label={actionLabel}
-                    aria-expanded={workspaceOpen}
-                    onClick={() => {
-                      if (workspaceOpen) {
-                        closeWorkspace();
-                      } else if (topbarToggleSummary.kind === 'review' && topbarToggleSummary.defaultProposalId) {
-                        handleOpenProposalFromWorkspace(topbarToggleSummary.defaultProposalId);
-                      } else {
-                        setActiveTab(topbarToggleSummary.defaultTab);
-                        setWorkspaceOpen(true);
-                      }
-                    }}
-                    className={cn(
-                      'inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-full border-0 px-2.5 text-xs transition-all duration-(--kb-dur-fast) focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-kb-ring pointer-coarse:min-h-11',
-                      workspaceOpen
-                        ? 'bg-kb-subtle font-medium text-kb-fg shadow-kb-card'
-                        : 'bg-kb-surface text-kb-fg-muted shadow-kb-card hover:bg-kb-subtle/70 hover:text-kb-fg',
-                    )}
-                  >
-                    <ToggleIcon aria-hidden className={cn('size-3.5 shrink-0', workspaceOpen && 'text-kb-accent')} />
-                    <span className="tabular-nums">
-                      {topbarToggleSummary.label}
-                      {topbarToggleSummary.count > 0 ? ` · ${topbarToggleSummary.count}` : ''}
-                    </span>
-                  </button>
-                </Tooltip>
-              );
-            })()}
+            {topbarToggleSummary &&
+              (() => {
+                const ToggleIcon =
+                  topbarToggleSummary.kind === 'review'
+                    ? FilePenLine
+                    : topbarToggleSummary.kind === 'files'
+                      ? FolderOpen
+                      : Layers;
+                const actionLabel = workspaceOpen
+                  ? `收起${topbarToggleSummary.paneTitle}`
+                  : `打开${topbarToggleSummary.paneTitle}`;
+                return (
+                  <Tooltip content={actionLabel}>
+                    <button
+                      type="button"
+                      aria-label={actionLabel}
+                      aria-expanded={workspaceOpen}
+                      onClick={() => {
+                        if (workspaceOpen) {
+                          closeWorkspace();
+                        } else if (topbarToggleSummary.kind === 'review' && topbarToggleSummary.defaultProposalId) {
+                          handleOpenProposalFromWorkspace(topbarToggleSummary.defaultProposalId);
+                        } else {
+                          setActiveTab(topbarToggleSummary.defaultTab);
+                          setWorkspaceOpen(true);
+                        }
+                      }}
+                      className={cn(
+                        'inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-full border-0 px-2.5 text-xs transition-all duration-(--kb-dur-fast) focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-kb-ring pointer-coarse:min-h-11',
+                        workspaceOpen
+                          ? 'bg-kb-subtle font-medium text-kb-fg shadow-kb-card'
+                          : 'bg-kb-surface text-kb-fg-muted shadow-kb-card hover:bg-kb-subtle/70 hover:text-kb-fg',
+                      )}
+                    >
+                      <ToggleIcon aria-hidden className={cn('size-3.5 shrink-0', workspaceOpen && 'text-kb-accent')} />
+                      <span className="tabular-nums">
+                        {topbarToggleSummary.label}
+                        {topbarToggleSummary.count > 0 ? ` · ${topbarToggleSummary.count}` : ''}
+                      </span>
+                    </button>
+                  </Tooltip>
+                );
+              })()}
             <Popover>
               <Tooltip content="会话用量">
                 <PopoverTrigger asChild>

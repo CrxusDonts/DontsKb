@@ -5,7 +5,7 @@ import { closeHistory } from '@tiptap/pm/history';
 import { NodeViewContent, type NodeViewProps, NodeViewWrapper, ReactNodeViewRenderer } from '@tiptap/react';
 import { Columns2, Rows2 } from 'lucide-react';
 import { useRef, useState } from 'react';
-import { isImeComposing } from '../../../ui/ime';
+import { isImeComposing } from '@dontskb/editor/browser/ime';
 import { useEditorEditable } from '../editability-context';
 import '../editor-content.css';
 

@@ -27,7 +27,8 @@ String richBlockKindLabel(String? lang) => switch (_normalizeLanguage(lang)) {
 
 /// Returns the v1 JSON schema hint for [lang].
 String richBlockFormatHint(String? lang) => switch (_normalizeLanguage(lang)) {
-  'dontskb-chart' => '需要 JSON 对象：包含 type ("bar" | "horizontal-bar" | "line" | "pie")，以及 data（1-24 项）或 categories + series（1-6 组）。',
+  'dontskb-chart' =>
+    '需要 JSON 对象：包含 type ("bar" | "horizontal-bar" | "line" | "pie")，以及 data（1-24 项）或 categories + series（1-6 组）。',
   'dontskb-metrics' => '需要 JSON 对象：包含 items 数组（1-12 项），每项至少包含 label 与 value。',
   'dontskb-timeline' => '需要 JSON 对象：包含 items 数组（1-20 项），每项至少包含 title。',
   'dontskb-tabs' => '需要 JSON 对象：包含 tabs 数组（1-8 项），每项至少包含 label。',
@@ -178,8 +179,12 @@ final class RichBlockParseFailure extends ParsedRichBlock {
   final String error;
 }
 
-({bool valid, String? value}) _optionalNonEmptyString(Object? raw) {
-  if (raw == null) return (valid: true, value: null);
+({bool valid, String? value}) _optionalNonEmptyString(
+  Map<dynamic, dynamic> object,
+  String key,
+) {
+  if (!object.containsKey(key)) return (valid: true, value: null);
+  final raw = object[key];
   if (raw is! String) return (valid: false, value: null);
   final trimmed = raw.trim();
   return (valid: true, value: trimmed.isEmpty ? null : trimmed);
@@ -221,23 +226,22 @@ ParsedRichBlock _parseChartBlock(Map<String, dynamic> raw) {
     );
   }
 
-  final title = _optionalNonEmptyString(raw['title']);
+  final title = _optionalNonEmptyString(raw, 'title');
   if (!title.valid) {
     return const RichBlockParseFailure(language, 'chart.title 必须是字符串');
   }
-  final subtitle = _optionalNonEmptyString(raw['subtitle']);
+  final subtitle = _optionalNonEmptyString(raw, 'subtitle');
   if (!subtitle.valid) {
     return const RichBlockParseFailure(language, 'chart.subtitle 必须是字符串');
   }
-  final unit = _optionalNonEmptyString(raw['unit']);
+  final unit = _optionalNonEmptyString(raw, 'unit');
   if (!unit.valid) {
     return const RichBlockParseFailure(language, 'chart.unit 必须是字符串');
   }
 
-  final hasSingle = raw.containsKey('data') && raw['data'] != null;
+  final hasSingle = raw.containsKey('data');
   final hasMulti =
-      (raw.containsKey('categories') && raw['categories'] != null) ||
-      (raw.containsKey('series') && raw['series'] != null);
+      (raw.containsKey('categories')) || (raw.containsKey('series'));
 
   if (hasSingle && hasMulti) {
     return const RichBlockParseFailure(
@@ -277,7 +281,7 @@ ParsedRichBlock _parseChartBlock(Map<String, dynamic> raw) {
       if (chartType == RichChartType.pie && value < 0) {
         return const RichBlockParseFailure(language, '饼图数据项的 value 不能为负数');
       }
-      final note = _optionalNonEmptyString(entry['note']);
+      final note = _optionalNonEmptyString(entry, 'note');
       if (!note.valid) {
         return const RichBlockParseFailure(language, 'chart.data.note 必须是字符串');
       }
@@ -384,25 +388,25 @@ ParsedRichBlock _parseChartBlock(Map<String, dynamic> raw) {
 
 ParsedRichBlock _parseMetricsBlock(Map<String, dynamic> raw) {
   const language = 'dontskb-metrics';
-  final title = _optionalNonEmptyString(raw['title']);
+  final title = _optionalNonEmptyString(raw, 'title');
   if (!title.valid) {
     return const RichBlockParseFailure(language, 'metrics.title 必须是字符串');
   }
-  final subtitle = _optionalNonEmptyString(raw['subtitle']);
+  final subtitle = _optionalNonEmptyString(raw, 'subtitle');
   if (!subtitle.valid) {
     return const RichBlockParseFailure(language, 'metrics.subtitle 必须是字符串');
   }
 
   int? columns;
-  if (raw.containsKey('columns') && raw['columns'] != null) {
+  if (raw.containsKey('columns')) {
     final c = raw['columns'];
-    if (c is! int || (c != 2 && c != 3 && c != 4)) {
+    if (c is! num || (c != 2 && c != 3 && c != 4)) {
       return const RichBlockParseFailure(
         language,
         'metrics.columns 仅支持 2、3 或 4',
       );
     }
-    columns = c;
+    columns = c.toInt();
   }
 
   final rawItems = raw['items'];
@@ -439,7 +443,7 @@ ParsedRichBlock _parseMetricsBlock(Map<String, dynamic> raw) {
         'metrics.items 每项都需要有效 value（字符串或有限数字）',
       );
     }
-    final delta = _optionalNonEmptyString(entry['delta']);
+    final delta = _optionalNonEmptyString(entry, 'delta');
     if (!delta.valid) {
       return const RichBlockParseFailure(
         language,
@@ -447,7 +451,7 @@ ParsedRichBlock _parseMetricsBlock(Map<String, dynamic> raw) {
       );
     }
     RichMetricTrend? trend;
-    if (entry.containsKey('trend') && entry['trend'] != null) {
+    if (entry.containsKey('trend')) {
       trend = switch (entry['trend']) {
         'up' => RichMetricTrend.up,
         'down' => RichMetricTrend.down,
@@ -461,7 +465,7 @@ ParsedRichBlock _parseMetricsBlock(Map<String, dynamic> raw) {
         );
       }
     }
-    final note = _optionalNonEmptyString(entry['note']);
+    final note = _optionalNonEmptyString(entry, 'note');
     if (!note.valid) {
       return const RichBlockParseFailure(language, 'metrics.items.note 必须是字符串');
     }
@@ -488,11 +492,11 @@ ParsedRichBlock _parseMetricsBlock(Map<String, dynamic> raw) {
 
 ParsedRichBlock _parseTimelineBlock(Map<String, dynamic> raw) {
   const language = 'dontskb-timeline';
-  final title = _optionalNonEmptyString(raw['title']);
+  final title = _optionalNonEmptyString(raw, 'title');
   if (!title.valid) {
     return const RichBlockParseFailure(language, 'timeline.title 必须是字符串');
   }
-  final subtitle = _optionalNonEmptyString(raw['subtitle']);
+  final subtitle = _optionalNonEmptyString(raw, 'subtitle');
   if (!subtitle.valid) {
     return const RichBlockParseFailure(language, 'timeline.subtitle 必须是字符串');
   }
@@ -517,26 +521,26 @@ ParsedRichBlock _parseTimelineBlock(Map<String, dynamic> raw) {
         'timeline.items 每项都需要非空 title',
       );
     }
-    final time = _optionalNonEmptyString(entry['time']);
+    final time = _optionalNonEmptyString(entry, 'time');
     if (!time.valid) {
       return const RichBlockParseFailure(
         language,
         'timeline.items.time 必须是字符串',
       );
     }
-    final summary = _optionalNonEmptyString(entry['summary']);
+    final summary = _optionalNonEmptyString(entry, 'summary');
     if (!summary.valid) {
       return const RichBlockParseFailure(
         language,
         'timeline.items.summary 必须是字符串',
       );
     }
-    final tag = _optionalNonEmptyString(entry['tag']);
+    final tag = _optionalNonEmptyString(entry, 'tag');
     if (!tag.valid) {
       return const RichBlockParseFailure(language, 'timeline.items.tag 必须是字符串');
     }
     RichTimelineStatus? status;
-    if (entry.containsKey('status') && entry['status'] != null) {
+    if (entry.containsKey('status')) {
       status = switch (entry['status']) {
         'done' => RichTimelineStatus.done,
         'active' => RichTimelineStatus.active,
@@ -572,7 +576,7 @@ ParsedRichBlock _parseTimelineBlock(Map<String, dynamic> raw) {
 
 ParsedRichBlock _parseTabsBlock(Map<String, dynamic> raw) {
   const language = 'dontskb-tabs';
-  final title = _optionalNonEmptyString(raw['title']);
+  final title = _optionalNonEmptyString(raw, 'title');
   if (!title.valid) {
     return const RichBlockParseFailure(language, 'tabs.title 必须是字符串');
   }
@@ -594,16 +598,16 @@ ParsedRichBlock _parseTabsBlock(Map<String, dynamic> raw) {
     if (label == null) {
       return const RichBlockParseFailure(language, 'tabs.tabs 每项都需要非空 label');
     }
-    final summary = _optionalNonEmptyString(entry['summary']);
+    final summary = _optionalNonEmptyString(entry, 'summary');
     if (!summary.valid) {
       return const RichBlockParseFailure(language, 'tabs.tabs.summary 必须是字符串');
     }
-    final body = _optionalNonEmptyString(entry['body']);
+    final body = _optionalNonEmptyString(entry, 'body');
     if (!body.valid) {
       return const RichBlockParseFailure(language, 'tabs.tabs.body 必须是字符串');
     }
     List<String>? items;
-    if (entry.containsKey('items') && entry['items'] != null) {
+    if (entry.containsKey('items')) {
       final rawItems = entry['items'];
       if (rawItems is! List) {
         return const RichBlockParseFailure(

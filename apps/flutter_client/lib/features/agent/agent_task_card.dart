@@ -213,6 +213,17 @@ class AgentTaskCard extends StatelessWidget {
         (completedAnswerActions != null || materials.isNotEmpty);
 
     final children = <Widget>[
+      if (task['id'] case final String taskId)
+        for (final issue in controller.taskRequests.failuresFor(taskId))
+          AgentStatusBanner(
+            message: issue.message,
+            tone: KbStatusTone.danger,
+            action: ShadButton.ghost(
+              size: ShadButtonSize.sm,
+              onPressed: issue.retry,
+              child: const Text('重试'),
+            ),
+          ),
       if (showInlineControlBar)
         Padding(
           padding: const EdgeInsets.only(top: 2, bottom: 4),

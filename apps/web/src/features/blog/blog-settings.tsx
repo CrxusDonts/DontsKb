@@ -23,6 +23,7 @@ import { createAssetApi } from '../assets/asset-api';
 import { BlogApiError, type BlogPostRecord, type BlogPreview, type BlogSiteDraft, createBlogApi } from './blog-api';
 import { BlogSettingsPosts } from './blog-settings-posts';
 import { BlogAvatar, BlogSiteFields } from './blog-site-fields';
+import { BlogSiteOverview } from './blog-site-overview';
 import { BlogSitePreviewCard } from './blog-site-preview-card';
 import { BlogTagManager } from './blog-tag-manager';
 import { PreviewFrame } from './preview-frame';
@@ -85,8 +86,17 @@ export function BlogSettings({ initialTab, viewKey }: { initialTab?: ManagementT
   const [draft, setDraft] = useState<BlogSiteDraft>(emptyDraft);
   const [revision, setRevision] = useState(0);
   const [origin, setOrigin] = useState<string | null>(null);
-  const [posts, setPosts] = useState<BlogPostRecord[]>([]);
-  const [postsTotal, setPostsTotal] = useState(0);
+  // Only mutation receipts are shared. Each listing owns its server page and total.
+  const [postChanges, setPostChanges] = useState({ revision: 0, receipts: new Map<string, BlogPostRecord>() });
+  const recordPostChanges = (changed: BlogPostRecord[]) => {
+    setPostChanges(previous => {
+      const receipts = new Map(previous.receipts);
+      for (const post of changed) {
+        if ((receipts.get(post.id)?.revision ?? -1) <= post.revision) receipts.set(post.id, post);
+      }
+      return { revision: previous.revision + 1, receipts };
+    });
+  };
   const [about, setAbout] = useState('');
   const [loading, setLoading] = useState(true);
   const [loaded, setLoaded] = useState(false);
@@ -157,10 +167,8 @@ export function BlogSettings({ initialTab, viewKey }: { initialTab?: ManagementT
   const load = async () => {
     setLoading(true);
     try {
-      const [config, records] = await Promise.all([api.site(), api.posts()]);
+      const config = await api.site();
       setOrigin(config.origin);
-      setPosts(records.items);
-      setPostsTotal(records.total);
       const value = config.site?.draft ?? emptyDraft;
       setDraft(value);
       setRevision(config.site?.revision ?? 0);
@@ -286,16 +294,7 @@ export function BlogSettings({ initialTab, viewKey }: { initialTab?: ManagementT
       });
       withdrawal.current = null;
       setUnknown(false);
-      setPosts(current => {
-        const updated = {
-          ...post,
-          revision: receipt.revision,
-          status: receipt.status,
-        };
-        return current.some(value => value.id === receipt.ownerId)
-          ? current.map(value => (value.id === receipt.ownerId ? updated : value))
-          : [...current, updated];
-      });
+      recordPostChanges([{ ...request.post, revision: receipt.revision, status: receipt.status }]);
       setNoticeTone('success');
       setNotice('文章已撤回。');
     }, '正在撤回文章…');
@@ -315,9 +314,6 @@ export function BlogSettings({ initialTab, viewKey }: { initialTab?: ManagementT
     }, '正在重新读取…');
 
   const publicBlogUrl = loaded && origin && draft.siteKey.trim() ? `${origin}/blog/${draft.siteKey.trim()}` : null;
-  const publishedCount = posts.filter(item => item.status === 'published').length;
-  const draftCount = posts.filter(item => item.status === 'unpublished').length;
-  const uniqueTagCount = new Set(posts.flatMap(item => item.metadata.tags.map(tag => tag.slug))).size;
   const statusLabel = loading
     ? '正在读取'
     : !loaded
@@ -455,26 +451,7 @@ export function BlogSettings({ initialTab, viewKey }: { initialTab?: ManagementT
                 />
                 <span>{statusLabel}</span>
               </div>
-              <dl
-                aria-label="站点数据概览"
-                className="m-0 flex flex-wrap items-center gap-4 text-[12px] text-kb-fg-muted"
-              >
-                <div className="flex items-baseline gap-1.5">
-                  <dt className="text-kb-fg-faint">已发布</dt>
-                  <dd className="m-0 font-semibold text-kb-fg tabular-nums">{loaded ? publishedCount : '—'}</dd>
-                </div>
-                <div className="flex items-baseline gap-1.5">
-                  <dt className="text-kb-fg-faint">草稿</dt>
-                  <dd className="m-0 font-semibold text-kb-fg tabular-nums">{loaded ? draftCount : '—'}</dd>
-                </div>
-                <div
-                  className="flex items-baseline gap-1.5"
-                  title={postsTotal > posts.length ? '基于当前页文章统计' : undefined}
-                >
-                  <dt className="text-kb-fg-faint">标签</dt>
-                  <dd className="m-0 font-semibold text-kb-fg tabular-nums">{loaded ? uniqueTagCount : '—'}</dd>
-                </div>
-              </dl>
+              <BlogSiteOverview read={api.overview} revision={postChanges.revision} />
             </div>
           </header>
 
@@ -655,8 +632,9 @@ export function BlogSettings({ initialTab, viewKey }: { initialTab?: ManagementT
 
             <TabsContent value="posts" forceMount hidden={tab !== 'posts'} aria-label="文章管理">
               <BlogSettingsPosts
+                enabled={tab === 'posts'}
                 siteKey={draft.siteKey}
-                posts={posts}
+                receipts={postChanges.receipts}
                 origin={origin}
                 busy={busy || tagBusy}
                 unknown={unknown}
@@ -666,8 +644,8 @@ export function BlogSettings({ initialTab, viewKey }: { initialTab?: ManagementT
 
             <TabsContent value="tags" forceMount hidden={tab !== 'tags'} aria-label="标签管理">
               <BlogTagManager
-                posts={posts}
-                onPostsChange={setPosts}
+                enabled={tab === 'tags'}
+                onPostsChange={recordPostChanges}
                 blocked={busy || unknown}
                 onBusyChange={setTagBusy}
               />

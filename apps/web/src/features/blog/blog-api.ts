@@ -125,6 +125,29 @@ export function createBlogApi(api: ReturnType<typeof createBackendClient>, optio
         origin: await publicOrigin(),
       };
     },
+    async overview(signal: AbortSignal) {
+      const countPosts = async (status: 'published' | 'unpublished') => {
+        const page = await read(
+          api.GET('/api/v1/publishing/posts', {
+            params: { query: { status, page: 1, pageSize: 1 } },
+            signal,
+          }),
+        );
+        return page.total;
+      };
+      const countTags = read(
+        api.GET('/api/v1/publishing/tags', {
+          params: { query: { page: 1, pageSize: 1 } },
+          signal,
+        }),
+      ).then(page => page.total);
+      const [published, drafts, tags] = await Promise.all([
+        countPosts('published'),
+        countPosts('unpublished'),
+        countTags,
+      ]);
+      return { published, drafts, tags };
+    },
     async posts(
       query: { q?: string; status?: BlogPostRecord['status']; tag?: string; cursor?: string; limit?: number } = {},
     ) {

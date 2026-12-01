@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../data/api_client.dart';
+import 'agent_feedback.dart';
 import 'agent_model_profiles.dart';
 import 'agent_protocol.dart';
 
@@ -12,13 +13,13 @@ class AgentConversationModelSelection {
     required this.api,
     required this.accountScoped,
     required this.onChanged,
-    required this.setError,
+    required this.feedback,
   });
 
   final ApiClient api;
   final bool accountScoped;
   final VoidCallback onChanged;
-  final ValueChanged<String?> setError;
+  final AgentFeedback feedback;
   final _uuid = const Uuid();
   bool busy = false;
   Completer<void>? _modelFlight;
@@ -58,10 +59,17 @@ class AgentConversationModelSelection {
       final freshRevision = fresh?['revision'] as int? ?? 0;
       if (freshRevision >= currentRevision) conversationModel = fresh;
       loaded = true;
+      feedback.set(AgentFeedbackSource.modelCatalog, null);
       onChanged();
     } catch (e) {
       if (scope.isCurrent()) {
-        setError('加载模型失败：$e');
+        feedback.set(
+          AgentFeedbackSource.modelCatalog,
+          '加载模型失败：$e',
+          retry: () async {
+            if (scope.isCurrent()) await load(conversationId, scope);
+          },
+        );
         onChanged();
       }
     }
@@ -84,7 +92,7 @@ class AgentConversationModelSelection {
     }
     if (_pendingModel != null &&
         (!retry || _pendingModelConversation != conversationId)) {
-      setError('上次模型切换结果未知，请先重试原操作。');
+      feedback.set(AgentFeedbackSource.modelSelection, '上次模型切换结果未知，请先重试原操作。');
       onChanged();
       return;
     }
@@ -129,7 +137,7 @@ class AgentConversationModelSelection {
       if (scope.isCurrent()) {
         conversationModel = agentMap(result);
         _lastModelSuccess = true;
-        setError(null);
+        feedback.set(AgentFeedbackSource.modelSelection, null);
       }
     } catch (e) {
       if (scope.isCurrent()) {
@@ -141,10 +149,13 @@ class AgentConversationModelSelection {
             e.code != 'operation_conflict') {
           _pendingModel = null;
           _pendingModelConversation = null;
-          setError('模型切换未成功，请重新选择：$e');
+          feedback.set(AgentFeedbackSource.modelSelection, '模型切换未成功，请重新选择：$e');
           unawaited(load(conversationId, scope));
         } else {
-          setError('模型切换结果未知，请重试原操作：$e');
+          feedback.set(
+            AgentFeedbackSource.modelSelection,
+            '模型切换结果未知，请重试原操作：$e',
+          );
         }
       }
     } finally {

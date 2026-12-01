@@ -2,6 +2,8 @@ import type { BackendComponents } from '@dontskb/api-client';
 import { describe, expect, it } from 'vitest';
 import {
   applyTaskEvent,
+  applyWorkspaceDetailOutputs,
+  retainActivity,
   type PersonalTask,
   type TaskEvent,
   type TaskSnapshot,
@@ -96,6 +98,47 @@ describe('workspace-state and SSE workspace events', () => {
     const afterOutput = applyTaskEvent(snapshot, outputEvent);
     expect(afterOutput.sequence).toBe(2);
     expect(afterOutput.tasks[0]?.workspaceOutputs).toEqual([output]);
+
+    const previousVersion = { ...output, version: 1, assetId: 'old-asset', sha256: 'b'.repeat(64) };
+    const oldDetail = {
+      taskId: baseTask.id,
+      goalRevision: 1,
+      outputs: [previousVersion],
+      inputAssets: [],
+      files: [],
+      commands: [],
+      sandbox: null,
+    };
+    const latest = afterOutput.tasks[0]!;
+    expect(buildWorkspaceTaskData(latest, oldDetail).outputs[0]).toMatchObject(output);
+    expect(
+      buildWorkspaceTaskData({ ...latest, workspaceOutputs: [previousVersion] }, { ...oldDetail, outputs: [output] })
+        .outputs[0],
+    ).toMatchObject(output);
+    expect(buildWorkspaceTaskData({ ...latest, goalRevision: 2, workspaceOutputs: [] }, oldDetail).outputs).toEqual([]);
+    const resynced = retainActivity(
+      { ...snapshot, tasks: [{ ...latest, workspaceOutputs: [previousVersion] }] },
+      afterOutput,
+    );
+    expect(resynced.tasks[0]?.workspaceOutputs).toEqual([output]);
+    const newerDetail = { ...oldDetail, outputs: [{ ...output, version: 3, assetId: 'detail-v3' }] };
+    const afterDetail = applyWorkspaceDetailOutputs(afterOutput, newerDetail);
+    expect(afterDetail.tasks[0]?.workspaceOutputs).toEqual(newerDetail.outputs);
+    expect(afterDetail.sequence).toBe(afterOutput.sequence);
+    expect(applyWorkspaceDetailOutputs(afterDetail, oldDetail)).toBe(afterDetail);
+    expect(applyWorkspaceDetailOutputs(afterOutput, { ...newerDetail, goalRevision: 2 })).toBe(afterOutput);
+    const explicit = { ...output, sourceKind: 'explicit' as const };
+    const scanned = { ...output, sourceKind: 'auto_scan' as const };
+    expect(
+      buildWorkspaceTaskData({ ...latest, workspaceOutputs: [scanned] }, { ...oldDetail, outputs: [explicit] })
+        .outputs[0]?.sourceKind,
+    ).toBe('explicit');
+    const stale = applyTaskEvent(afterOutput, {
+      ...outputEvent,
+      sequence: 3,
+      payload: { sandbox: { ...outputEvent.payload.sandbox!, output: previousVersion } },
+    });
+    expect(stale.tasks[0]?.workspaceOutputs).toEqual([output]);
 
     const command: BackendComponents['schemas']['AgentSandboxCommand'] = {
       callId: 'call-1',

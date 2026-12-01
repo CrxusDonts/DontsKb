@@ -4,8 +4,8 @@ import { Input } from '@dontskb/ui/kit/input';
 import { closeHistory } from '@tiptap/pm/history';
 import { type Editor, useEditorState } from '@tiptap/react';
 import { useEffect, useRef, useState } from 'react';
-import { isImeComposing } from '../../ui/ime';
-import { revealDetailsAt } from './reveal-details';
+import { isImeComposing } from '@dontskb/editor/browser/ime';
+import { revealDetailsAt } from '@dontskb/editor/browser/reveal-details';
 export function FindReplacePanel({
   editor,
   onClose,

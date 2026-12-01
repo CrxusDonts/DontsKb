@@ -3,7 +3,7 @@ import { Dialog, DialogContent, DialogTitle } from '@dontskb/ui/kit/dialog';
 import { Segmented } from '@dontskb/ui/kit/segmented';
 import { Skeleton } from '@dontskb/ui/kit/skeleton';
 import type { ReactNode } from 'react';
-import { isImeComposing } from '../../../ui/ime';
+import { isImeComposing } from '@dontskb/editor/browser/ime';
 import { InlineNotice } from '../../../ui/inline-notice';
 import { type CaptureApi, type CaptureCard, type CaptureDetail, useCaptureApi } from '../capture-api';
 import { CaptureDetailHeader } from './capture-detail-header';

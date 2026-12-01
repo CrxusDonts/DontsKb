@@ -3,7 +3,11 @@ import {
   type BlockTargetStorage,
   ContentValidationError,
   CURRENT_CONTENT_SCHEMA_VERSION,
-  createBlockId,
+  documentLinkTarget,
+  filterSlashItems,
+  insertInternalLink,
+  runSlashCommand,
+  type SlashItem,
   createEditorExtensions,
   type EditorDocument,
   parseEditorDocument,
@@ -12,10 +16,9 @@ import {
 import { Editor } from '@tiptap/core';
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model';
 import { Selection } from '@tiptap/pm/state';
-import { filterSlashItems, type SlashItem } from '../../web/src/features/editor/menus/slash-items';
-import { revealDetails } from '../../web/src/features/editor/reveal-details';
-import { EDITOR_AI_INTENTS, type EditorAiIntent } from '../../web/src/features/editor/selection/editor-ai-intents';
-import { isImeComposing } from '../../web/src/ui/ime';
+import { revealDetails } from '@dontskb/editor/browser/reveal-details';
+import { EDITOR_AI_INTENTS, type EditorAiIntent } from '@dontskb/editor/browser/editor-ai-intents';
+import { isImeComposing } from '@dontskb/editor/browser/ime';
 import { AgentAnswerBridge, type AgentInsertMode } from './agent-answer';
 import { createNativeAssets } from './asset-node-view';
 import { createAssetPreview } from './asset-preview';
@@ -39,6 +42,7 @@ interface Message {
   readOnly?: boolean;
   agentEnabled?: boolean;
   blockLinksEnabled?: boolean;
+  documentLinksEnabled?: boolean;
   referencePreviewEnabled?: boolean;
   highlight?: boolean;
   excerptId?: number;
@@ -90,6 +94,8 @@ let isComposing = false;
 let readOnly = false;
 let agentEnabled = false;
 let blockLinksEnabled = false;
+let documentLinksEnabled = false;
+let appOrigin: string | undefined;
 let referencePreviewEnabled = false;
 let blockHighlight: ReturnType<typeof setTimeout> | undefined;
 let pendingUpdate: ReturnType<typeof setTimeout> | undefined;
@@ -135,7 +141,8 @@ const selectionToolbar = bindSelectionToolbar(
 const linkCard = bindLinkCard(
   () => editor,
   () => isComposing,
-  href => emit('openLink', { href }),
+  openDocumentOrExternalLink,
+  href => documentLinksEnabled && !!documentLinkTarget(href, appOrigin),
 );
 const referencePreview = bindInternalReferencePreview(
   element,
@@ -145,6 +152,16 @@ const referencePreview = bindInternalReferencePreview(
 
 function emit(type: string, fields: Record<string, unknown> = {}): void {
   window.webkit?.messageHandlers.editor?.postMessage(JSON.stringify({ version: 1, type, session, ...fields }));
+}
+
+function openDocumentOrExternalLink(value: string): void {
+  const local = documentLinksEnabled && documentLinkTarget(value, appOrigin);
+  if (local) {
+    emit('openInternalLink', { documentId: local.documentId, blockId: local.block ?? null });
+    return;
+  }
+  const href = externalEditorLink(value);
+  if (href) emit('openLink', { href });
 }
 
 function askAgent(text: string, from: number, to: number, prompt?: string, allowEmpty = false): void {
@@ -419,8 +436,7 @@ element.addEventListener('click', event => {
   }
   if (openDirectly) {
     linkCard.close();
-    const href = externalEditorLink(link.getAttribute('href') ?? '');
-    if (href) emit('openLink', { href });
+    openDocumentOrExternalLink(link.getAttribute('href') ?? '');
   } else {
     linkCard.show(link, event);
   }
@@ -466,7 +482,7 @@ function menuAtCursor(): MenuState | undefined {
 }
 
 function currentSlashItems(state: MenuState): SlashItem[] {
-  return filterSlashItems(state.query).filter(item => agentEnabled || item.id !== 'ask-ai');
+  return filterSlashItems(state.query, agentEnabled);
 }
 
 function updateMenu(): void {
@@ -569,85 +585,27 @@ function chooseMenu(index: number, intent?: EditorAiIntent): void {
   if (state.kind === 'link') {
     const item = linkResults[index];
     if (!item) return;
-    const target = editor.chain().focus().deleteRange({ from: state.from, to: state.to });
     closeMenu();
-    target.insertInternalLink({ targetDocumentId: item.documentId, targetBlockId: null, label: item.label }).run();
+    insertInternalLink(editor, item, state);
     return;
   }
   const item = currentSlashItems(state)[index];
   if (!item) return;
-  const blockId = editor.state.selection.$from.parent.attrs.blockId;
-  const attrs = typeof blockId === 'string' ? { blockId } : {};
-  const chain = editor.chain().focus().deleteRange({ from: state.from, to: state.to });
+  const currentEditor = editor;
   closeMenu();
-  switch (item.id) {
-    case 'ask-ai': {
-      if (!agentEnabled || !chain.run()) return;
-      const { $from } = editor.state.selection;
-      const blockText = $from.parent.textContent.trim();
-      askAgent(blockText, $from.start(), $from.end(), intent?.prompt, true);
-      break;
-    }
-    case 'html':
-      htmlBridge.open(editor, { slash: { from: state.from, to: state.to } });
-      break;
-    case 'paragraph':
-      chain.setNode('paragraph', attrs).run();
-      break;
-    case 'heading-1':
-    case 'heading-2':
-    case 'heading-3':
-      chain.setNode('heading', { ...attrs, level: Number(item.id.at(-1)) }).run();
-      break;
-    case 'bullet-list':
-      chain.toggleBulletList().run();
-      break;
-    case 'ordered-list':
-      chain.toggleOrderedList().run();
-      break;
-    case 'task-list':
-      chain.toggleTaskList().run();
-      break;
-    case 'quote':
-      chain.toggleBlockquote().run();
-      break;
-    case 'callout':
-      chain.wrapIn('callout', { kind: 'note' }).run();
-      break;
-    case 'columns-2':
-      chain.setColumns(2).run();
-      break;
-    case 'columns-3':
-      chain.setColumns(3).run();
-      break;
-    case 'details':
-      chain.setDetails().run();
-      break;
-    case 'table':
-      chain.insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run();
-      break;
-    case 'divider':
-      chain.setHorizontalRule().run();
-      break;
-    case 'code-block':
-      chain.setNode('codeBlock', attrs).run();
-      break;
-    case 'mermaid':
-      chain.setCodeBlock({ ...attrs, language: 'mermaid' }).run();
-      break;
-    case 'diagram':
-      chain
-        .insertContent({
-          type: 'diagram',
-          attrs: { blockId: createBlockId(), title: '图表', sourceAssetId: null, previewAssetId: null },
-        })
-        .run();
-      break;
-    case 'image':
-    case 'attachment':
-      imagePaste.startPicker(editor, item.id, { from: state.from, to: state.to });
-      break;
-  }
+  runSlashCommand(
+    currentEditor,
+    item.id,
+    state,
+    (kind, slash) => imagePaste.startPicker(currentEditor, kind, slash),
+    slash => htmlBridge.open(currentEditor, { slash }),
+    agentEnabled
+      ? () => {
+          const { $from } = currentEditor.state.selection;
+          askAgent($from.parent.textContent.trim(), $from.start(), $from.end(), intent?.prompt, true);
+        }
+      : undefined,
+  );
 }
 
 element.addEventListener(
@@ -802,6 +760,8 @@ window.dontskbReceive = message => {
       lastEmittedTitle = initialTitle;
       titleInput.hidden = !showTitle;
       agentEnabled = message.agentEnabled === true && !readOnly;
+      documentLinksEnabled = message.documentLinksEnabled === true;
+      appOrigin = message.origin;
       blockLinksEnabled = message.blockLinksEnabled === true && !readOnly;
       referencePreviewEnabled = message.referencePreviewEnabled === true && !readOnly;
       editor = new Editor({
@@ -919,6 +879,7 @@ window.dontskbReceive = message => {
     return;
   }
   if (message.type === 'clipboardScope') {
+    appOrigin = message.origin;
     imagePaste.setScope(message.workspaceId, message.origin);
     return;
   }

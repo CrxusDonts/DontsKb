@@ -6,7 +6,7 @@ import { ExternalLink, Hash, X } from 'lucide-react';
 import { useEffect, useMemo, useRef } from 'react';
 import { useBackendClient } from '../../app/providers';
 import { queryKeys } from '../../app/query-keys';
-import { isImeComposing } from '../../ui/ime';
+import { isImeComposing } from '@dontskb/editor/browser/ime';
 import { LoadingPlaceholder } from '../../ui/loading-placeholder';
 import { useDocumentDisplayTitle } from '../navigation/document-display-title';
 import { countDocumentCharacters, formatDocumentAncestorPath, formatShortDateTime } from './document-contract';

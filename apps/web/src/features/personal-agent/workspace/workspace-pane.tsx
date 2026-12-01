@@ -105,8 +105,8 @@ export function WorkspacePane({
   onModifyOutput,
 }: WorkspacePaneProps) {
   const [viewMode, setViewMode] = useState<ArtifactViewMode>('preview');
-  const [loadedOutput, setLoadedOutput] = useState<{ id: string; payload: PreviewLoadedPayload | null }>({
-    id: '',
+  const [loadedOutput, setLoadedOutput] = useState<{ assetId: string; payload: PreviewLoadedPayload | null }>({
+    assetId: '',
     payload: null,
   });
   const [loadedFile, setLoadedFile] = useState<{ key: string; payload: PreviewLoadedPayload | null }>({
@@ -385,7 +385,7 @@ export function WorkspacePane({
                 {!showingReview && effectiveTab === 'outputs' && selectedOutput && (
                   <OutputActionBar
                     output={selectedOutput}
-                    loaded={loadedOutput.id === selectedOutput.id ? loadedOutput.payload : null}
+                    loaded={loadedOutput.assetId === selectedOutput.assetId ? loadedOutput.payload : null}
                     onArticleAction={onArticleAction}
                     onModifyOutput={onModifyOutput}
                   />
@@ -523,7 +523,7 @@ export function WorkspacePane({
               reviewPortalRef={reviewPortalRef}
               viewMode={viewMode}
               onViewModeChange={setViewMode}
-              onLoaded={(id, payload) => setLoadedOutput({ id, payload })}
+              onLoaded={(assetId, payload) => setLoadedOutput({ assetId, payload })}
               onOpenProposalReview={onOpenProposalReview}
               onOpenFilesTab={() => onTabChange('files')}
               workspaceFileCount={workspaceFileCount}

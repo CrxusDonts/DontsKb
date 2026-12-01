@@ -26,7 +26,7 @@ import { hotkeysCoreFeature, type ItemInstance, syncDataLoaderFeature } from '@h
 import { useTree } from '@headless-tree/react';
 import { ChevronRight, Ellipsis, Folder, FolderOpen, GripVertical } from 'lucide-react';
 import { type CSSProperties, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { isImeComposing } from '../../../ui/ime';
+import { isImeComposing } from '@dontskb/editor/browser/ime';
 import { collectDocumentAncestors, formatDocumentAncestorPath } from '../../documents/document-contract';
 import { isUnnamedDocument } from '../../navigation/document-display-title';
 import { PageNameButton } from '../navigation/page-name-button';

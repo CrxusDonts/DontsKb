@@ -55,6 +55,33 @@ class FakeApi extends ApiClient {
 }
 
 void main() {
+  test('title edits reuse immutable document content and undo stays clean', () {
+    final initial = doc(1, 'a');
+    final s = DocumentSession(FakeApi(), 'id', initial);
+    addTearDown(s.dispose);
+    final original = s.current.content;
+    s.change(title: 'b');
+    expect(s.current.content, same(original));
+    s.change(title: 'a');
+    expect(s.dirty, isFalse);
+    final incoming = {
+      'type': 'doc',
+      'content': <dynamic>[
+        {'type': 'paragraph'},
+      ],
+    };
+    s.change(editor: incoming);
+    (incoming['content'] as List).clear();
+    final nodes = s.current.content['editor']['content'] as List;
+    expect(nodes, hasLength(1));
+    expect(() => nodes.clear(), throwsUnsupportedError);
+    expect(() => nodes.first['type'] = 'other', throwsUnsupportedError);
+    expect(
+      () => s.current.content['schemaVersion'] = 5,
+      throwsUnsupportedError,
+    );
+  });
+
   test('edits during save use the returned revision', () async {
     final api = FakeApi();
     final first = Completer<Object?>();

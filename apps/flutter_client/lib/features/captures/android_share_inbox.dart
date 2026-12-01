@@ -10,6 +10,7 @@ import '../../data/asset_service.dart';
 import '../../data/session.dart';
 import '../../platform/android_share_bridge.dart';
 import '../../ui/core/ui_core.dart';
+import 'capture_repository.dart';
 
 /// Watches durable Android system shares (`ShareQueue`) and presents a calm
 /// confirmation sheet before uploading attachments or creating captures.
@@ -196,6 +197,9 @@ class _AndroidShareDialogState extends State<_AndroidShareDialog> {
   bool _busy = false;
   String? _error;
 
+  late var _checkpoint =
+      widget.share.submission ?? const AndroidShareCheckpoint();
+
   Future<void> _save() async {
     if (_busy) return;
     setState(() {
@@ -218,8 +222,6 @@ class _AndroidShareDialogState extends State<_AndroidShareDialog> {
         throw const ApiException(message: '分享内容超过收集箱长度限制，原文已保留。');
       }
 
-      var checkpoint =
-          widget.share.submission ?? const AndroidShareCheckpoint();
       Future<void> persist(AndroidShareCheckpoint next) async {
         ensureCurrent();
         await widget.bridge.updateShare(
@@ -229,12 +231,12 @@ class _AndroidShareDialogState extends State<_AndroidShareDialog> {
           submission: next,
         );
         ensureCurrent();
-        checkpoint = next;
+        _checkpoint = next;
       }
 
-      await persist(checkpoint);
-      if (checkpoint.body == null) {
-        final nextAssets = Map<String, String>.from(checkpoint.assets);
+      await persist(_checkpoint);
+      if (_checkpoint.body == null) {
+        final nextAssets = Map<String, String>.from(_checkpoint.assets);
         for (final item in widget.share.files) {
           ensureCurrent();
           if (nextAssets.containsKey(item.id)) continue;
@@ -272,7 +274,9 @@ class _AndroidShareDialogState extends State<_AndroidShareDialog> {
 
       ensureCurrent();
       try {
-        await widget.api.post('/api/v1/captures', data: checkpoint.body);
+        captureCreationReceipt(
+          await widget.api.post('/api/v1/captures', data: _checkpoint.body),
+        );
       } on ApiException catch (failure) {
         if (failure.statusCode == 400 ||
             failure.statusCode == 404 ||

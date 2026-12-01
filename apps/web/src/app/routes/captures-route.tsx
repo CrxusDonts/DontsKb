@@ -46,7 +46,6 @@ function CapturesShell({
         onCreatePage={parentId => void createPage(parentId)}
         createPageBusy={creating}
         createPageError={error}
-        onOpenDocument={documentId => navigate({ to: '/documents/$documentId', params: { documentId } })}
         editor={
           <CaptureWorkbench
             api={captureApi}

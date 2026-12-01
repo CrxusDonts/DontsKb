@@ -1,4 +1,4 @@
-import { isImeComposing } from '../../../ui/ime';
+import { isImeComposing } from '@dontskb/editor/browser/ime';
 import { Button } from '@dontskb/ui/kit/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@dontskb/ui/kit/dropdown-menu';
 import { Ellipsis } from 'lucide-react';

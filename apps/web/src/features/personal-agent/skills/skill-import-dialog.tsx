@@ -14,7 +14,7 @@ import { Input } from '@dontskb/ui/kit/input';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@dontskb/ui/kit/tabs';
 import { CheckCircle2, FileUp, FolderGit2, LoaderCircle, Package, Search, Upload } from 'lucide-react';
 import { type DragEvent, useEffect, useId, useMemo, useRef, useState } from 'react';
-import { isImeComposing } from '../../../ui/ime';
+import { isImeComposing } from '@dontskb/editor/browser/ime';
 import type {
   AgentSkillDetail,
   AgentSkillsApi,

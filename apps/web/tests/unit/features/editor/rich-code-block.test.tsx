@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { NodeSelection } from '@tiptap/pm/state';
 import { Editor, EditorContent } from '@tiptap/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { runSlashCommand } from '../../../../src/features/editor/menus/editor-menu-commands';
+import { runSlashCommand } from '@dontskb/editor';
 import { createCodeBlockNodeViewExtension } from '../../../../src/features/editor/node-views/code-block-node-view';
 
 let editor: Editor | undefined;

@@ -1,3 +1,5 @@
+import { documentLinkTarget } from './document-link';
+
 const explicitScheme = /^[a-z][a-z\d+.-]*:/i;
 const bareHostWithPort = /^[a-z\d.-]+:\d+(?:[/?#]|$)/i;
 
@@ -6,6 +8,8 @@ export function normalizeSafeLink(value: string): string | null {
   if (trimmed.length === 0 || /[\u0000-\u0020\u007f]/.test(trimmed)) {
     return null;
   }
+
+  if (trimmed.startsWith('/')) return documentLinkTarget(trimmed) ? trimmed : null;
 
   const candidate = explicitScheme.test(trimmed) && !bareHostWithPort.test(trimmed) ? trimmed : `https://${trimmed}`;
 

@@ -380,6 +380,12 @@ it('classifies transport, 5xx, post-send timeout/abort and malformed 2xx on comm
         sdk.captures.create({ clientOperationId: opId, rawText: 'hello' }, { signal }),
     },
     {
+      name: 'captures.addEntry',
+      hint: '核对追记',
+      call: (sdk: ReturnType<typeof createClient>, signal?: AbortSignal) =>
+        sdk.captures.addEntry('cap-1', 'note', { signal }),
+    },
+    {
       name: 'captures.promoteToDocument',
       hint: '转正参数',
       call: (sdk: ReturnType<typeof createClient>, signal?: AbortSignal) =>
@@ -411,6 +417,10 @@ it('classifies transport, 5xx, post-send timeout/abort and malformed 2xx on comm
         kind: 'unknown_outcome',
         code: 'outcome_unknown',
         message: expect.stringContaining(scenario.hint),
+        recovery: {
+          retryable: scenario.name !== 'captures.addEntry',
+          nextAction: expect.stringContaining(scenario.hint),
+        },
       });
       expect(fetcher).toHaveBeenCalledTimes(1);
     }

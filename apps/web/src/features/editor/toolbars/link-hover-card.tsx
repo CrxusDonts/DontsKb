@@ -1,4 +1,4 @@
-import { normalizeSafeLink } from '@dontskb/editor';
+import { documentLinkTarget, normalizeSafeLink } from '@dontskb/editor';
 import { Button } from '@dontskb/ui/kit/button';
 import { Input } from '@dontskb/ui/kit/input';
 import type { Mark } from '@tiptap/pm/model';
@@ -6,11 +6,13 @@ import type { Editor } from '@tiptap/react';
 import { Check, Copy, ExternalLink, Link2, Pencil, Unlink } from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { isImeComposing } from '../../../ui/ime';
+import { isImeComposing } from '@dontskb/editor/browser/ime';
 
 interface LinkHoverCardProps {
   editor: Editor;
   isComposing: () => boolean;
+  appOrigin?: string | undefined;
+  onOpenDocument?: ((id: string, block?: string) => void) | undefined;
 }
 
 interface ActiveLinkState {
@@ -89,7 +91,7 @@ function resolveLinkRange(
   return { from: blockStart + fromOffset, to: blockStart + toOffset, href };
 }
 
-export function LinkHoverCard({ editor, isComposing }: LinkHoverCardProps) {
+export function LinkHoverCard({ editor, isComposing, appOrigin, onOpenDocument }: LinkHoverCardProps) {
   const [activeLink, setActiveLink] = useState<ActiveLinkState | null>(null);
   const [editing, setEditing] = useState(false);
   const [draftUrl, setDraftUrl] = useState('');
@@ -243,6 +245,7 @@ export function LinkHoverCard({ editor, isComposing }: LinkHoverCardProps) {
   if (activeLink === null || !editor.isEditable) return null;
 
   const safeHref = normalizeSafeLink(activeLink.href);
+  const target = onOpenDocument && documentLinkTarget(activeLink.href, appOrigin);
   const rect = activeLink.anchor.getBoundingClientRect();
   const cardWidth = Math.min(360, window.innerWidth - 16);
   const left = Math.max(8, Math.min(rect.left, window.innerWidth - cardWidth - 8));
@@ -380,7 +383,13 @@ export function LinkHoverCard({ editor, isComposing }: LinkHoverCardProps) {
                 target="_blank"
                 rel="noopener noreferrer"
                 className="inline-flex h-7 items-center gap-1 rounded-[7px] px-2 text-[12px] font-medium text-kb-accent no-underline transition-colors hover:bg-kb-accent-soft"
-                onClick={() => close()}
+                onClick={event => {
+                  if (target && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
+                    event.preventDefault();
+                    onOpenDocument?.(target.documentId, target.block);
+                  }
+                  close();
+                }}
               >
                 <ExternalLink aria-hidden className="size-3.5" />
                 打开

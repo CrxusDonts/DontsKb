@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isImeComposing } from '../../../src/ui/ime';
+import { isImeComposing } from '@dontskb/editor/browser/ime';
 
 describe('isImeComposing', () => {
   for (const key of ['Enter', 'Escape']) {

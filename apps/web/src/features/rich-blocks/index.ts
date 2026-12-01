@@ -21,4 +21,4 @@ export {
   type TimelineBlockData,
   type TimelineItem,
   type TimelineStatus,
-} from './schema';
+} from '@dontskb/editor/rich-blocks';

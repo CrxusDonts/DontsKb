@@ -1,5 +1,5 @@
 import { type RefObject, useEffect } from 'react';
-import { isImeComposing } from '../../ui/ime';
+import { isImeComposing } from '@dontskb/editor/browser/ime';
 import { useWorkspaceShortcuts } from '../shell/shared-shell';
 import type { ShellLayoutAction } from '../shell/shell-layout-state';
 

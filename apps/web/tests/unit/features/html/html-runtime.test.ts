@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest';
-import { buildHtmlRuntime } from '../../../../src/features/html/html-runtime';
+import { buildHtmlRuntime } from '@dontskb/editor/browser/html-runtime';
 
 const options = {
   externalResources: true,

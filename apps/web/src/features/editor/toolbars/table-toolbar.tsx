@@ -14,7 +14,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import { isImeComposing } from '../../../ui/ime';
+import { isImeComposing } from '@dontskb/editor/browser/ime';
 
 export function TableToolbar({ editor, isComposing }: { editor: Editor; isComposing: () => boolean }) {
   const [moreOpen, setMoreOpen] = useState(false);

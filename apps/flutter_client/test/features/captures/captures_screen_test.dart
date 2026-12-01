@@ -20,6 +20,8 @@ import 'package:dontskb_client/features/captures/captures_screen.dart';
 import 'package:dontskb_client/ui/core/kb_tokens.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+const _captureId = 'a0000000-0000-4000-8000-000000000002';
+
 class FakeApi extends ApiClient {
   FakeApi() : super(origin: Uri.parse('https://example.com'));
   bool created = false;
@@ -57,6 +59,7 @@ class FakeApi extends ApiClient {
   };
   final List<Map<String, dynamic>> createBodies = [];
   bool failCreate = false;
+  bool malformedReceipt = false;
   bool failPatch = false;
   final List<Map<String, dynamic>> patches = [];
   final List<String> mutations = [];
@@ -113,7 +116,7 @@ class FakeApi extends ApiClient {
   }
 
   Map<String, dynamic> get card => {
-    'id': 'capture',
+    'id': _captureId,
     'title': title,
     'displayTitle': title ?? 'hello',
     'rawText': 'hello',
@@ -221,7 +224,8 @@ class FakeApi extends ApiClient {
       throw Exception('unknown');
     }
     created = true;
-    return {'id': 'capture'};
+    if (malformedReceipt) return {};
+    return {'id': _captureId, 'revision': revision, 'capture': card};
   }
 
   @override
@@ -284,7 +288,7 @@ class CaptureLayoutPreferences extends Fake implements SharedPreferencesAsync {
 void main() {
   Finder detailScroll() => find
       .descendant(
-        of: find.byKey(const ValueKey('capture-detail-scroll-capture')),
+        of: find.byKey(const ValueKey('capture-detail-scroll-$_captureId')),
         matching: find.byType(Scrollable),
       )
       .first;
@@ -323,7 +327,9 @@ void main() {
     await mount(tester, api, layoutPreferences: preferences);
     expect(find.text('瀑布流'), findsOneWidget);
     expect(find.text('更早'), findsNothing);
-    final first = find.byKey(const ValueKey('capture-card-actions-capture'));
+    final first = find.byKey(
+      const ValueKey('capture-card-actions-$_captureId'),
+    );
     final second = find.byKey(const ValueKey('capture-card-actions-other'));
     expect(
       tester.getCenter(second).dx,
@@ -620,7 +626,10 @@ void main() {
     expect(find.text('站内可读'), findsOneWidget);
     expect(find.text('一段摘要'), findsOneWidget);
     expect(find.text('原追记'), findsOneWidget);
-    expect(find.byKey(const ValueKey('capture-detail-capture')), findsNothing);
+    expect(
+      find.byKey(const ValueKey('capture-detail-$_captureId')),
+      findsNothing,
+    );
     expect(api.detailReads, 2);
     await tester.pump(const Duration(seconds: 5));
     expect(api.detailReads, 2);
@@ -781,7 +790,10 @@ void main() {
     delayed.complete(api.card);
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('capture-detail-other')), findsOneWidget);
-    expect(find.byKey(const ValueKey('capture-detail-capture')), findsNothing);
+    expect(
+      find.byKey(const ValueKey('capture-detail-$_captureId')),
+      findsNothing,
+    );
   });
 
   testWidgets('copies the same complete Markdown as Web from the detail', (
@@ -873,7 +885,10 @@ void main() {
       expect(find.textContaining('结果未确认'), findsOneWidget);
       await tester.tap(find.text('确认永久删除'));
       await tester.pumpAndSettle();
-      expect(api.mutations, List.filled(2, 'DELETE /api/v1/captures/capture'));
+      expect(
+        api.mutations,
+        List.filled(2, 'DELETE /api/v1/captures/$_captureId'),
+      );
       expect(find.text('hello'), findsNothing);
       expect(find.byType(AlertDialog), findsNothing);
     },
@@ -981,7 +996,10 @@ void main() {
     await tester.tap(find.text('#灵感'));
     await tester.pumpAndSettle();
     expect(api.lastQuery?['tag'], '灵感');
-    expect(find.byKey(const ValueKey('capture-detail-capture')), findsNothing);
+    expect(
+      find.byKey(const ValueKey('capture-detail-$_captureId')),
+      findsNothing,
+    );
   });
   testWidgets('quick attachment retry retains draft and operation', (
     tester,
@@ -1136,8 +1154,8 @@ void main() {
     await tester.tap(find.text('撤销'));
     await tester.pumpAndSettle();
     expect(api.mutations, [
-      '/api/v1/captures/capture/trash',
-      '/api/v1/captures/capture/restore',
+      '/api/v1/captures/$_captureId/trash',
+      '/api/v1/captures/$_captureId/restore',
     ]);
   });
   testWidgets('dropped file is read and staged in quick capture', (
@@ -1462,6 +1480,50 @@ void main() {
     expect(api.createBodies.first['rawText'], '记录 #Flutter #中文');
     expect(api.createBodies.first['tags'], ['手动', '中文']);
   });
+  for (final inDialog in [false, true]) {
+    testWidgets(
+      'unconfirmed capture keeps the ${inDialog ? 'full' : 'inline'} draft until retry',
+      (tester) async {
+        final api = FakeApi()..malformedReceipt = true;
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: CapturesScreen(
+                api: api,
+                onOpenDocument: (_) {},
+                onOpenAgent: (_) {},
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        if (inDialog) {
+          await tester.tap(find.text('收集'));
+          await tester.pumpAndSettle();
+        }
+        final input = find.widgetWithText(
+          TextField,
+          inDialog ? '文字' : '粘贴链接、留下摘录，或写下一个念头…',
+        );
+        final save = inDialog
+            ? find.descendant(
+                of: find.byType(AlertDialog),
+                matching: find.text('保存'),
+              )
+            : find.text('保存');
+        await tester.enterText(input, '保留这条');
+        await tester.tap(save);
+        await tester.pumpAndSettle();
+        expect(tester.widget<TextField>(input).controller!.text, '保留这条');
+        expect(find.textContaining('保存结果未确认'), findsOneWidget);
+        api.malformedReceipt = false;
+        await tester.tap(save);
+        await tester.pumpAndSettle();
+        expect(api.createBodies, hasLength(2));
+        expect(api.createBodies.first, api.createBodies.last);
+      },
+    );
+  }
   testWidgets('full capture form sends extracted and manually added tags', (
     tester,
   ) async {
@@ -1744,7 +1806,7 @@ void main() {
     await tester.scrollUntilVisible(trigger, 100, scrollable: detailScroll());
     await tester.tap(trigger);
     await tester.pumpAndSettle();
-    expect(api.mutations, ['/api/v1/captures/capture/refresh-snapshot']);
+    expect(api.mutations, ['/api/v1/captures/$_captureId/refresh-snapshot']);
   });
 
   testWidgets('starts AI understanding from a card without enrichment', (
@@ -1758,7 +1820,7 @@ void main() {
     await tester.scrollUntilVisible(trigger, 100, scrollable: detailScroll());
     await tester.tap(trigger);
     await tester.pumpAndSettle();
-    expect(api.mutations, ['/api/v1/captures/capture/re-enrich']);
+    expect(api.mutations, ['/api/v1/captures/$_captureId/re-enrich']);
     expect(find.text('AI 摘要：处理中'), findsOneWidget);
   });
   testWidgets('failed entry edit keeps the user text available for retry', (
@@ -1861,7 +1923,7 @@ void main() {
     expect(api.mutations, isEmpty);
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await tester.pumpAndSettle();
-    expect(api.mutations, ['/api/v1/captures/capture/entries']);
+    expect(api.mutations, ['/api/v1/captures/$_captureId/entries']);
   });
 
   testWidgets('multi-select reveals floating batch bar and opens Agent', (
@@ -1892,7 +1954,9 @@ void main() {
     await mouse.moveTo(tester.getCenter(find.text('hello').first));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.byKey(const ValueKey('capture-card-select-capture')));
+    await tester.tap(
+      find.byKey(const ValueKey('capture-card-select-$_captureId')),
+    );
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('capture-batch-bar')), findsOneWidget);
     expect(find.text('已选 1 张'), findsOneWidget);
@@ -1908,7 +1972,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(openedAgentId, 'capture');
+    expect(openedAgentId, _captureId);
     expect(find.byKey(const ValueKey('capture-batch-bar')), findsNothing);
   });
 
@@ -1939,7 +2003,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('用 Agent 整理'));
       await tester.pumpAndSettle();
-      expect(agentCaptureId, 'capture');
+      expect(agentCaptureId, _captureId);
     },
   );
 
