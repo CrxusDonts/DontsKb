@@ -130,10 +130,14 @@ async function inspectWorkViewer(host, name) {
   const articleFrame = host.locator(`figure > iframe[title="${workTitle}"]`);
   const trigger = articleFrame.locator('..').getByRole('button', { name: `放大图表：${workTitle}`, exact: true });
   await expect(trigger).toBeVisible({ timeout: 5000 });
+  await expect(trigger).toHaveText('');
+  await expect(trigger).toHaveAttribute('title', '放大图表');
+  await expect(trigger.locator('svg[aria-hidden="true"]')).toBeVisible();
   await trigger.scrollIntoViewIfNeeded();
   const [figureBox, buttonBox] = await Promise.all([articleFrame.boundingBox(), trigger.boundingBox()]);
   assert.ok(figureBox && buttonBox && buttonBox.x > figureBox.x + figureBox.width / 2);
   assert.ok(buttonBox.y >= figureBox.y && buttonBox.y - figureBox.y < 16);
+  assert.ok(buttonBox.width >= 44 && buttonBox.height >= 44);
   const articleScroll = await host.evaluate(() => scrollY);
   await trigger.click();
   const dialog = host.getByRole('dialog', { name: workTitle, exact: true });
@@ -190,6 +194,25 @@ async function inspectWorkViewer(host, name) {
   await expect(trigger).toBeFocused();
   assert.ok(Math.abs((await host.evaluate(() => scrollY)) - articleScroll) < 2);
   await expect(articleFrame.contentFrame().locator('svg text')).toHaveText('已切换 & 已保存');
+}
+async function inspectMermaidSource(host, appearance) {
+  const details = host.locator('.mermaid-figure .diagram-source').first();
+  const summary = details.locator('summary');
+  const code = details.locator('pre');
+  await expect(summary).toHaveText('查看源码');
+  await expect(summary.locator('svg[aria-hidden="true"]')).toBeVisible();
+  await expect(code).not.toBeVisible();
+  await summary.focus();
+  await summary.press('Space');
+  await expect(details).toHaveAttribute('data-expanded', 'true');
+  await expect(code).toBeVisible();
+  await expect(details.getByRole('button', { name: '复制代码', exact: true })).toBeVisible();
+  await expect(summary).toBeFocused();
+  assert.ok(await host.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  await details.locator('..').screenshot({ path: join(evidence, `mermaid-source-open-${appearance}.png`) });
+  await summary.press('Enter');
+  await expect(details).toHaveAttribute('data-expanded', 'false');
+  await expect(code).not.toBeVisible();
 }
 async function inspectTouchZoom(url) {
   const mobile = await browser.newContext({
@@ -620,6 +643,7 @@ try {
     }
     await reader.locator('.post-row').first().click();
     await expect(reader.locator('.mermaid-figure img')).toBeVisible();
+    await inspectMermaidSource(reader, `light-${width}`);
     await expect(reader.locator('code.hljs')).toBeVisible();
     await reader.getByRole('button', { name: '复制代码', exact: true }).first().click();
     await expect(reader.getByText('代码已复制。', { exact: true })).toBeVisible();
@@ -654,6 +678,7 @@ try {
     await reader.getByRole('button', { name: '切换主题', exact: true }).click();
     await expect(reader.locator('html')).toHaveAttribute('data-theme', 'dark');
     await expect(reader.locator('.mermaid-figure img')).toBeVisible();
+    await inspectMermaidSource(reader, `dark-${width}`);
     await screenshot(`article-dark-${width}`);
     await reader.getByRole('button', { name: '切换主题', exact: true }).click();
   }

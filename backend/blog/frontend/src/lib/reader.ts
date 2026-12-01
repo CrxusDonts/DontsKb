@@ -1,4 +1,5 @@
 import { type CopyCode, codeBlockLanguage, enhanceCodeBlock, transferMediaPresentation } from './code-block';
+import { createFigureIcon } from './figure-icon';
 import { closeMediaViewer, makeWorkZoomable, makeZoomable, refreshMediaViewer } from './media-viewer';
 import { type ReaderTheme, readerTheme, renderDiagram } from './mermaid';
 import { enhanceMotion } from './motion';
@@ -107,7 +108,7 @@ export async function enhanceContent(root: ParentNode = document, copyCode?: Cop
       const details = document.createElement('details');
       details.className = 'diagram-source';
       const summary = document.createElement('summary');
-      summary.textContent = '查看源码';
+      summary.append(createFigureIcon('m9 6-6 6 6 6m6-12 6 6-6 6'), '查看源码');
       details.append(summary, pre);
       figure.append(image, status, details);
       makeZoomable(image, '放大图表');

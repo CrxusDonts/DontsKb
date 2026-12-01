@@ -1,3 +1,4 @@
+import { createFigureIcon } from './figure-icon';
 import { connectMediaGestures } from './media-gestures';
 
 let viewer: HTMLDialogElement | undefined;
@@ -36,7 +37,8 @@ export function makeWorkZoomable(frame: HTMLIFrameElement) {
   const button = document.createElement('button');
   button.type = 'button';
   button.className = 'html-work-zoom';
-  button.textContent = '放大';
+  button.title = '放大图表';
+  button.append(createFigureIcon('M9 4H4v5m11-5h5v5M4 15v5h5m11-5v5h-5'));
   button.setAttribute('aria-label', frame.title ? `放大图表：${frame.title}` : '放大图表');
   button.setAttribute('aria-haspopup', 'dialog');
   figure.classList.add('zoomable-html-work');
