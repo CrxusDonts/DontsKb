@@ -59,7 +59,7 @@ class AgentPromptComposerTest {
   void sandboxWithoutSkillsDoesNotInviteSkillDiscovery() {
     String prompt = AgentPromptComposer.compose(snapshot(Set.of(), true, false, false));
     assertThat(prompt)
-        .contains("## 执行环境", "publish_workspace_output")
+        .containsSubsequence("## 执行环境", "write_file", "edit_file", "验证", "publish_workspace_output")
         .doesNotContain("## 可用技能（Agent Skills）", "load_skill_through_path");
   }
 
@@ -68,7 +68,7 @@ class AgentPromptComposerTest {
     String prompt = AgentPromptComposer.compose(snapshot(Set.of(), false, true, false));
     assertThat(prompt)
         .contains("## 可用技能（Agent Skills）", "load_skill_through_path")
-        .doesNotContain("## 执行环境");
+        .doesNotContain("## 执行环境", "write_file", "edit_file");
   }
 
   @Test

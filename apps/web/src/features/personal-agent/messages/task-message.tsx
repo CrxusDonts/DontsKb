@@ -376,7 +376,6 @@ export const TaskMessage = memo(function TaskMessage({
 }) {
   const [selected, setSelected] = useState<string | null>(null);
   const [sourcesOpen, setSourcesOpen] = useState(false);
-  const [progressExpanded, setProgressExpanded] = useState(false);
   const sourcesPanelId = useId();
   const [editing, setEditing] = useState(false);
   const editTrigger = useRef<HTMLButtonElement>(null);
@@ -403,10 +402,10 @@ export const TaskMessage = memo(function TaskMessage({
     task.answer ??
     (task.currentMessageId ? (task.currentText ?? '') : hasSegmentedMessages ? '' : (task.currentText ?? ''));
   const interimMessages = useMemo(() => {
-    if (text || progressExpanded) return [];
+    if (text) return [];
     const merged = mergeMessages(task.messageHistory?.items ?? [], task.closedMessages ?? []);
     return merged.filter(item => item.text.trim().length > 0);
-  }, [text, progressExpanded, task.messageHistory?.items, task.closedMessages]);
+  }, [text, task.messageHistory?.items, task.closedMessages]);
   const { content, numbers, ordered } = useMemo(() => {
     const nextNumbers = new Map<string, number>();
     const materialIds = new Set(task.materials.map(m => m.id));
@@ -620,7 +619,6 @@ export const TaskMessage = memo(function TaskMessage({
         scope={approvalScope}
         sources={task.workflow ? sources : undefined}
         onOpenWorkspaceFile={onOpenWorkspaceFile}
-        onExpandedChange={setProgressExpanded}
       />
       <div className="group min-w-0">
         {interimMessages.length > 0 && (

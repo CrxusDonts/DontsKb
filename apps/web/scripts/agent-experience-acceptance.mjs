@@ -3,7 +3,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { chromium, expect as playwrightExpect } from '@playwright/test';
 import { assertDiagramRendered } from './agent-diagram-evidence.mjs';
-import { assertToolDetailLoaded } from './agent-execution-evidence.mjs';
+import { assertToolDetailLoaded, openExecutionRecord } from './agent-execution-evidence.mjs';
 
 // Real-provider runner only. No API interception, trace, HAR or credentials in evidence.
 const expect = playwrightExpect.configure({ timeout: 30000 });
@@ -44,8 +44,6 @@ try {
   await page.goto(origin + '/agent?c=' + conversation);
   const row = page.getByRole('log').locator(`[data-row-key="${task}"]`);
   await expect(row).toHaveAttribute('data-state', 'waiting_confirmation');
-  const steps = row.getByRole('group', { name: '执行步骤', exact: true });
-  await steps.locator('summary').first().click();
   await row.getByRole('button', { name: '执行详情', exact: true }).click();
   const taskDetails = page.getByRole('dialog', { name: '任务详情', exact: true });
   const outputUsage = taskDetails.getByRole('group', { name: '输出用量', exact: true });
@@ -54,14 +52,11 @@ try {
   await expect(outputUsage).not.toContainText('已核对输出');
   await page.screenshot({ path: join(screenshots, `mysql-${run}-usage.png`), animations: 'disabled' });
   await taskDetails.getByRole('button', { name: '关闭任务详情', exact: true }).click();
-  await expect(steps).not.toContainText('详细调用记录暂未同步');
-  // Expand a real per-call item, so the capture includes its input/output or diagnostic.
-  const call = steps.locator('details details').first();
-  await expect(call).toHaveCount(1);
-  await call.locator('summary').first().click();
+  const { inspector, detail: call } = await openExecutionRecord(page, row);
   await assertToolDetailLoaded(call);
   await call.scrollIntoViewIfNeeded();
   await page.screenshot({ path: join(screenshots, `mysql-${run}-tools.png`), animations: 'disabled' });
+  await inspector.getByRole('button', { name: '关闭', exact: true }).click();
   await row.getByRole('button', { name: '查看并确认', exact: true }).click();
   const review = page.getByRole('region', { name: '审阅文章', exact: true });
   const content = review.getByRole('region', { name: '候选正文预览', exact: true });

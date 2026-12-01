@@ -398,6 +398,60 @@ class AgentModelHttpAcceptanceIT {
     tasks.cancel(owner, String.valueOf(acceptedTaskView.get("id")));
   }
 
+  @Test
+  void conversationTitleIsTrimmedUnicodeAndVisibleOnlyToTheOwner() throws Exception {
+    var owner =
+        identity
+            .initialize(
+                "rename-" + UUID.randomUUID().toString().substring(0, 12),
+                "isolated-http-password-2026")
+            .id();
+    var other =
+        identity
+            .initialize(
+                "rename-" + UUID.randomUUID().toString().substring(0, 12),
+                "isolated-http-password-2026")
+            .id();
+    var login = cn.dev33.satoken.stp.StpUtil.getStpLogic();
+    String token = login.createLoginSession(owner);
+    String otherToken = login.createLoginSession(other);
+    String conversation =
+        conversations.createConversation(owner, UUID.randomUUID().toString()).id();
+    String path = "/api/v1/agent/conversations/" + conversation;
+    for (String malformed :
+        List.of(
+            "{}",
+            "{\"title\":null}",
+            "{\"title\":\"  \"}",
+            JsonUtils.toJson(Map.of("title", "\u00a0\u202f\u3000\ufeff")),
+            JsonUtils.toJson(Map.of("title", "名".repeat(81))))) {
+      var refused = request("PUT", path + "/title", token, malformed);
+      assertThat(refused.statusCode()).isEqualTo(400);
+      assertThat(JsonUtils.fromJson(refused.body(), Map.class).get("code"))
+          .isEqualTo("invalid_input");
+    }
+
+    String title = "📝".repeat(80);
+    String body = JsonUtils.toJson(Map.of("title", "\u00a0\u3000" + title + "\ufeff\u202f"));
+    assertThat(request("PUT", path + "/title", otherToken, body).statusCode()).isEqualTo(404);
+    var renamed = request("PUT", path + "/title", token, body);
+    assertThat(renamed.statusCode()).isEqualTo(200);
+    Map<?, ?> envelope = JsonUtils.fromJson(renamed.body(), Map.class);
+    assertThat(envelope.get("code")).isEqualTo("success");
+    assertThat(((Map<?, ?>) envelope.get("data")).get("title")).isEqualTo(title);
+
+    var snapshot = request("GET", path + "/snapshot", token, null);
+    assertThat(snapshot.statusCode()).isEqualTo(200);
+    Map<?, ?> data = (Map<?, ?>) JsonUtils.fromJson(snapshot.body(), Map.class).get("data");
+    assertThat(((Map<?, ?>) data.get("conversation")).get("title")).isEqualTo(title);
+    var list = request("GET", "/api/v1/agent/conversations", token, null);
+    assertThat(list.statusCode()).isEqualTo(200);
+    List<?> entries = (List<?>) JsonUtils.fromJson(list.body(), Map.class).get("data");
+    assertThat(entries)
+        .singleElement()
+        .satisfies(row -> assertThat(((Map<?, ?>) row).get("title")).isEqualTo(title));
+  }
+
   private HttpResponse<String> request(String method, String path, String token, String body)
       throws Exception {
     var builder = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + path));

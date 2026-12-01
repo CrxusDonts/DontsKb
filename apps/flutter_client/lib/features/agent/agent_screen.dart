@@ -22,6 +22,7 @@ import 'agent_controller.dart';
 import 'agent_conversation_draft.dart';
 import 'agent_conversation_navigation.dart';
 import 'agent_conversation_list.dart';
+import 'agent_conversation_title.dart';
 import 'agent_conversation_header.dart';
 import 'agent_excerpt.dart';
 import 'agent_hero_empty_state.dart';
@@ -340,6 +341,22 @@ class _AgentScreenState extends State<AgentScreen> {
         (snapshot.tasks.isEmpty && snapshot.messages.isEmpty);
   }
 
+  Future<void> _renameConversation(BuildContext context) async {
+    final id = vm.id;
+    final owner = widget.authenticatedScope?.call();
+    if (id == null || !_navigation.matchesScope(id, owner)) return;
+    await showAgentConversationTitleDialog(
+      context,
+      title: '${vm.snapshot?.conversation['title'] ?? ''}',
+      save: (title) async {
+        if (!_navigation.matchesScope(id, owner)) {
+          throw StateError('会话已切换');
+        }
+        await vm.renameConversation(id, title);
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return ensureAgentShadTheme(
@@ -419,6 +436,10 @@ class _AgentScreenState extends State<AgentScreen> {
                     ? _closeWorkspace
                     : _workspacePane.reopen,
                 onSelectConversation: _navigation.select,
+                onRenameConversation:
+                    vm.hasCurrentConversation && !_navigation.switching
+                    ? () => _renameConversation(context)
+                    : null,
                 onCreateConversation: _navigation.startNew,
                 onSettings: _openSettings,
                 onExpand:

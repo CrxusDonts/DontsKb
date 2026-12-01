@@ -46,6 +46,9 @@ public interface ConversationStore {
    */
   List<ConversationView> conversations(String ownerId);
 
+  /** 按所有者更新会话标题，并保护手动标题免受首条消息的自动命名覆盖。 */
+  ConversationView renameConversation(String ownerId, String conversationId, String title);
+
   /**
    * 在同一 REPEATABLE READ 事务内读取完整一致的会话快照（会话、消息、任务、工作引用及事件序号）。
    *

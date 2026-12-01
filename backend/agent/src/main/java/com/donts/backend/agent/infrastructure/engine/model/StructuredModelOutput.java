@@ -53,10 +53,14 @@ public final class StructuredModelOutput {
   private boolean terminalGemini;
 
   public static ChatResponse geminiResponse(ChatResponse response) {
+    return geminiResponse(response, false);
+  }
+
+  static ChatResponse geminiResponse(ChatResponse response, boolean toolOutput) {
     String finish = response.getFinishReason();
     if (finish != null && !"STOP".equals(finish)) {
       throw switch (finish) {
-        case "MAX_TOKENS" -> new IncompleteModelOutputException(Reason.MAX_TOKENS);
+        case "MAX_TOKENS" -> new IncompleteModelOutputException(Reason.MAX_TOKENS, toolOutput);
         case "MALFORMED_FUNCTION_CALL" ->
             new IncompleteModelOutputException(Reason.MALFORMED_FUNCTION_CALL);
         case "UNEXPECTED_TOOL_CALL" ->

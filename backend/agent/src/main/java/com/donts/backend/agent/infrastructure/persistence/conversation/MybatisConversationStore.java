@@ -129,6 +129,15 @@ public class MybatisConversationStore implements ConversationStore {
   }
 
   @Override
+  @Transactional
+  public ConversationView renameConversation(String ownerId, String conversationId, String title) {
+    if (conversations.renameConversation(ownerId, conversationId, title) == 0) {
+      throw new BusinessException(ErrorCode.NOT_FOUND);
+    }
+    return requireConversation(ownerId, conversationId);
+  }
+
+  @Override
   @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
   public ConversationSnapshot snapshot(String ownerId, String conversationId) {
     ConversationView conversation = requireConversation(ownerId, conversationId);

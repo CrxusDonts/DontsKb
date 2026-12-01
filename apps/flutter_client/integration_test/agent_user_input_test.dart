@@ -173,26 +173,16 @@ void main() {
               matching: find.byKey(const ValueKey('agent-execution-toggle')),
             ),
           );
-          final waiting = find.descendant(
-            of: trace,
-            matching: find.text('待确认'),
-          );
+          await _tap(tester, find.text('查看完整记录'));
+          final waiting = find.text('待确认');
           await _wait(tester, () => waiting.evaluate().isNotEmpty, '执行轨迹显示待确认');
-          await _tap(
-            tester,
-            find.descendant(of: trace, matching: find.text('思考过程')),
-          );
+          await _tap(tester, find.text('思考过程'));
           await _wait(
             tester,
-            () => find
-                .descendant(
-                  of: trace,
-                  matching: find.text('合成内部思考，不应混入回答或工具参数。'),
-                )
-                .evaluate()
-                .isNotEmpty,
+            () => find.text('合成内部思考，不应混入回答或工具参数。').evaluate().isNotEmpty,
             '在执行轨迹查看服务端思考摘要',
           );
+          await _tap(tester, find.byTooltip('关闭执行记录'));
         }
         await _tap(tester, find.text(action));
 
@@ -215,15 +205,14 @@ void main() {
           );
         }
         if (scenario == '取消') {
-          final rejected = find.descendant(
-            of: trace,
-            matching: find.text('已拒绝'),
-          );
+          await _tap(tester, find.text('查看完整记录'));
+          final rejected = find.text('已拒绝');
           await _wait(
             tester,
             () => rejected.evaluate().isNotEmpty,
             '执行轨迹跟随取消更新为已拒绝',
           );
+          await _tap(tester, find.byTooltip('关闭执行记录'));
         }
         await tester.runAsync(() async {
           final task = await _readTask(session, id, goal);
@@ -618,6 +607,7 @@ Future<void> _exerciseWorkspaceOutput(
   expect(find.text(table), findsOneWidget);
   await _tap(tester, find.byTooltip('关闭预览'));
   await _tap(tester, find.byKey(const ValueKey('agent-execution-toggle')));
+  await _tap(tester, find.text('查看完整记录'));
   final sourcePath = find.text('workspace/$sourceName');
   final sourceExecution = find.ancestor(
     of: sourcePath,
@@ -646,6 +636,7 @@ Future<void> _exerciseWorkspaceOutput(
     '从执行轨迹打开私有源文件',
   );
   await _tap(tester, find.byTooltip('关闭预览'));
+  await _tap(tester, find.text('查看完整记录'));
   await _tap(tester, find.text('outputs/$codeName'));
   final coloredCode = find.byWidgetPredicate(
     (widget) =>

@@ -1997,6 +1997,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/agent/conversations/{id}/title": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** 修改本人会话的标题 */
+        put: operations["renameAgentConversation"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/agent/conversations/{id}/snapshot": {
         parameters: {
             query?: never;
@@ -4963,6 +4980,7 @@ export interface components {
             /** @description 当前打开消息的稳定标识；消息间及关闭后可为空 */
             currentMessageId?: string;
             messageHistory?: components["schemas"]["AgentStreamMessagePage"];
+            /** @description 任务暂停原因。model_output_limit 表示提供方明确报告达到单次生成上限，model_output_incomplete 表示其他不完整输出。 */
             blocker?: string;
             modelRequests: number;
             /** Format: int64 */
@@ -5120,6 +5138,10 @@ export interface components {
             operationId: string;
             /** @description 可选用户确认的初始选择，与会话创建及操作回执原子提交 */
             initialModelSelection?: components["schemas"]["AgentModelSelection"];
+        };
+        AgentRenameConversation: {
+            /** @description 去除首尾空白后须为 1 到 80 个 Unicode 字符，手动标题优先于自动标题 */
+            title: string;
         };
         AgentDocumentWorkflowInput: {
             /** @enum {string} */
@@ -10806,6 +10828,34 @@ export interface operations {
         responses: {
             /** @description 幂等创建会话 */
             201: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentConversationResponse"];
+                };
+            };
+            default: components["responses"]["Failure"];
+        };
+    };
+    renameAgentConversation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgentRenameConversation"];
+            };
+        };
+        responses: {
+            /** @description 更新后的会话 */
+            200: {
                 headers: {
                     "Cache-Control": components["headers"]["NoStore"];
                     [name: string]: unknown;

@@ -4,6 +4,7 @@ import com.donts.backend.agent.application.approval.dto.ProposalSummary;
 import com.donts.backend.agent.application.content.DocumentCandidates;
 import com.donts.backend.agent.application.conversation.dto.DocumentDraftRequest;
 import com.donts.backend.agent.application.execution.dto.EngineRunResult;
+import com.donts.backend.agent.application.execution.dto.IncompleteModelOutputException;
 import com.donts.backend.agent.application.execution.dto.ToolFailureCategory;
 import com.donts.backend.agent.application.execution.dto.ToolOutcome;
 import com.donts.backend.agent.application.execution.port.ExecutionHistoryStore;
@@ -69,12 +70,17 @@ import io.agentscope.core.event.RequireUserConfirmEvent;
 import io.agentscope.core.event.TextBlockDeltaEvent;
 import io.agentscope.core.event.ThinkingBlockDeltaEvent;
 import io.agentscope.core.event.ToolCallStartEvent;
+import io.agentscope.core.event.ToolResultEndEvent;
 import io.agentscope.core.message.Msg;
 import io.agentscope.core.message.MsgRole;
+import io.agentscope.core.message.ToolResultBlock;
+import io.agentscope.core.message.ToolResultState;
 import io.agentscope.core.message.ToolUseBlock;
 import io.agentscope.core.skill.repository.AgentSkillRepository;
+import io.agentscope.core.state.AgentState;
 import io.agentscope.core.state.AgentStateStore;
 import io.agentscope.core.tool.Toolkit;
+import io.agentscope.core.util.MessageUtils;
 import io.agentscope.harness.agent.HarnessAgent;
 import io.agentscope.harness.agent.sandbox.SandboxContext;
 import java.time.Duration;
@@ -283,6 +289,8 @@ public class AgentScopeEngine implements AgentEngine {
     AtomicReference<ToolOutcome.OutcomeUnknown<?>> bridgedUnknown = new AtomicReference<>();
     AtomicBoolean external = new AtomicBoolean();
     FencedAgentStateStore guarded = executionState(lease, session);
+    TruncationRecovery recovery =
+        new TruncationRecovery(guarded, lease, runInput.workflow() != null);
 
     // 2. 仅装配能力快照授权的工具与权限，并把应用层 ToolDispatcher 通过桥接器注册进 Toolkit。
     try (HarnessAgent harness =
@@ -306,9 +314,11 @@ public class AgentScopeEngine implements AgentEngine {
       // 3. 推进执行与断点恢复循环；如应用层交付检查返回 NEEDS_WORK 则回注精准缺口指令补做一次。
       boolean deliveryRetried = false;
       for (int attempt = 0; attempt < 3; attempt++) {
-        int phases = 0;
+        int phases = 1;
+        boolean replan;
         do {
-          if (++phases > 3) {
+          replan = false;
+          if (phases > 3) {
             throw new IllegalStateException("Native external resolution did not settle");
           }
           answerRef.set(null);
@@ -339,34 +349,43 @@ public class AgentScopeEngine implements AgentEngine {
                       dropped == null ? "unknown" : dropped.getClass().getSimpleName());
                 }
               };
-          harness
-              .streamEvents(nextInput, ctx)
-              .subscribeOn(agentBlockingScheduler)
-              .publishOn(agentBlockingScheduler, 1)
-              .takeUntilOther(cancellation)
-              .doOnNext(
-                  guardedEvents(
-                      session,
-                      event ->
-                          consume(
-                              event, runInput, control, stream, answerRef, pausedRef, external)))
-              .contextWrite(Context.of("reactor.onErrorDropped.local", droppedErrorHandler))
-              .blockLast(phaseDeadline(lease));
-        } while (external.get());
+          try {
+            harness
+                .streamEvents(nextInput, ctx)
+                .subscribeOn(agentBlockingScheduler)
+                .publishOn(agentBlockingScheduler, 1)
+                .takeUntilOther(cancellation)
+                .doOnNext(
+                    guardedEvents(
+                        session,
+                        event -> {
+                          recovery.observe(event);
+                          consume(event, runInput, control, stream, answerRef, pausedRef, external);
+                        }))
+                .contextWrite(Context.of("reactor.onErrorDropped.local", droppedErrorHandler))
+                .blockLast(phaseDeadline(lease));
+            phases++;
+          } catch (RuntimeException failure) {
+            if (!recovery.canReplan(failure, control)
+                || hasInterruptedToolFlow(pausedRef, bridgedPending, bridgedUnknown, external)) {
+              throw failure;
+            }
+            // AgentScope 已保存安全上下文。另开一次框架调用，丢弃截断回合的累积器。
+            recovery.disable();
+            replan = true;
+            stream.boundary();
+            recovery.closePartialAnswer(streams);
+            settlementFeedback.request(AgentPrompt.TRUNCATED_TOOL_RECOVERY.text());
+            messages = new ArrayList<>();
+            log.info("Agent 工具输出截断后重新规划：taskId={}, runId={}", lease.taskId(), lease.runId());
+          }
+        } while (external.get() || replan);
 
         // 4. 按优先级收敛结果：未知外部操作 > 挂起审批/澄清 > 阶段性交付检查 > 正常返回候选答复。
-        ToolOutcome.OutcomeUnknown<?> unknown = bridgedUnknown.get();
-        if (unknown != null) {
-          return new EngineRunResult.OutcomeUnknown(
-              null, unknown.operationId(), unknown.targetRef(), unknown.diagnostic());
-        }
-        ToolOutcome.AwaitingDecision<?> bridgedAwait = bridgedPending.get();
-        if (bridgedAwait != null) {
-          return new EngineRunResult.PausedForDecision(
-              bridgedAwait.proposalId(), bridgedAwait.proposalKind(), bridgedAwait.summary());
-        }
-        if (pausedRef.get() != null) {
-          return pausedRef.get();
+        EngineRunResult stopped =
+            stoppedForToolOutcome(pausedRef.get(), bridgedPending.get(), bridgedUnknown.get());
+        if (stopped != null) {
+          return stopped;
         }
         if (answerRef.get() != null && deliveryCheck != null) {
           DeliveryAssessment progress = deliveryCheck.get();
@@ -377,6 +396,7 @@ public class AgentScopeEngine implements AgentEngine {
               && progress.verdict() == DeliveryVerdict.NEEDS_WORK
               && !deliveryRetried) {
             deliveryRetried = true;
+            recovery.disable();
             streams.retryAnswer(lease);
             settlementFeedback.request(progress.retryInstruction());
             messages = new ArrayList<>();
@@ -386,6 +406,112 @@ public class AgentScopeEngine implements AgentEngine {
         return new EngineRunResult.Completed(answerRef.get(), List.of());
       }
       throw new IllegalStateException("Execution delivery loop did not settle");
+    }
+  }
+
+  private static EngineRunResult stoppedForToolOutcome(
+      EngineRunResult.PausedForDecision paused,
+      ToolOutcome.AwaitingDecision<?> pending,
+      ToolOutcome.OutcomeUnknown<?> unknown) {
+    if (unknown != null) {
+      return new EngineRunResult.OutcomeUnknown(
+          null, unknown.operationId(), unknown.targetRef(), unknown.diagnostic());
+    }
+    if (pending != null) {
+      return new EngineRunResult.PausedForDecision(
+          pending.proposalId(), pending.proposalKind(), pending.summary());
+    }
+    return paused;
+  }
+
+  private static boolean hasInterruptedToolFlow(
+      AtomicReference<EngineRunResult.PausedForDecision> paused,
+      AtomicReference<ToolOutcome.AwaitingDecision<?>> bridgedPending,
+      AtomicReference<ToolOutcome.OutcomeUnknown<?>> bridgedUnknown,
+      AtomicBoolean external) {
+    return paused.get() != null
+        || bridgedPending.get() != null
+        || bridgedUnknown.get() != null
+        || external.get();
+  }
+
+  private final class TruncationRecovery {
+    /** 当前目标修订对应的框架检查点。 */
+    private final FencedAgentStateStore guarded;
+
+    /** 用于检查点和流写入的当前租约。 */
+    private final RunLease lease;
+
+    /** 当前运行最近一次成功的工具调用 ID。 */
+    private final AtomicReference<String> completedTool = new AtomicReference<>();
+
+    /** 截断回合是否推送过需要关闭的答复流。 */
+    private final AtomicBoolean streamingAnswer = new AtomicBoolean();
+
+    /** 已使用一次恢复，或当前执行不启用自动恢复。 */
+    private boolean disabled;
+
+    private TruncationRecovery(FencedAgentStateStore guarded, RunLease lease, boolean disabled) {
+      this.guarded = guarded;
+      this.lease = lease;
+      this.disabled = disabled;
+    }
+
+    private void observe(AgentEvent event) {
+      if (event instanceof ToolResultEndEvent tool && tool.getState() == ToolResultState.SUCCESS) {
+        completedTool.set(tool.getToolCallId());
+      } else if (event instanceof ModelCallStartEvent) {
+        streamingAnswer.set(false);
+      } else if (event instanceof TextBlockDeltaEvent) {
+        streamingAnswer.set(true);
+      }
+    }
+
+    private void disable() {
+      disabled = true;
+    }
+
+    private void closePartialAnswer(TaskStreamStore streams) {
+      if (streamingAnswer.get()) {
+        streams.retryAnswer(lease);
+      }
+    }
+
+    private boolean canReplan(Throwable failure, RunControl control) {
+      String completedToolId = completedTool.get();
+      return !disabled
+          && completedToolId != null
+          && wasTruncatedToolOutput(failure)
+          && control.keepRunning()
+          && safeReplanCheckpoint(completedToolId);
+    }
+
+    private boolean wasTruncatedToolOutput(Throwable failure) {
+      for (int depth = 0; failure != null && depth < 8; depth++, failure = failure.getCause()) {
+        if (failure instanceof IncompleteModelOutputException incomplete) {
+          return incomplete.getReason() == IncompleteModelOutputException.Reason.MAX_TOKENS
+              && incomplete.isToolOutput();
+        }
+      }
+      return false;
+    }
+
+    private boolean safeReplanCheckpoint(String completedToolId) {
+      return fence.fenced(
+          lease,
+          () ->
+              guarded
+                  .get(lease.ownerId(), lease.runId(), "agent_state", AgentState.class)
+                  .map(AgentState::getContext)
+                  .filter(
+                      context -> MessageUtils.extractPendingToolCalls(context, "DontsKb").isEmpty())
+                  .stream()
+                  .flatMap(List::stream)
+                  .flatMap(msg -> msg.getContentBlocks(ToolResultBlock.class).stream())
+                  .anyMatch(
+                      result ->
+                          completedToolId.equals(result.getId())
+                              && result.getState() == ToolResultState.SUCCESS));
     }
   }
 

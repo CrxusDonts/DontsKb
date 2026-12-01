@@ -199,7 +199,7 @@ it('hides legacy raw JSON previews in the summary row and shows semantic detail 
   expect(screen.getByText(/"message": "missing"/)).toBeVisible();
 });
 
-it('renders execute steps with dark charcoal command pill, moss-green exit 0 badge, and a mini terminal detail view without raw JSON wall', async () => {
+it('keeps successful commands quiet until opened and highlights nonzero exit status', async () => {
   const item: ExecutionItem = {
     id: 'exec-1',
     taskId: 't',
@@ -224,14 +224,9 @@ it('renders execute steps with dark charcoal command pill, moss-green exit 0 bad
     }),
   };
   const { rerender } = render(<ExecutionItemView item={item} label="运行代码" api={api} />);
-  const commandPill = document.querySelector('[data-slot="command-pill"]') as HTMLElement;
-  expect(commandPill).toBeInTheDocument();
-  expect(commandPill).toHaveTextContent('$ python3 draw_arch.py');
-  expect(commandPill).toHaveClass('bg-kb-code-bg', 'text-kb-code-fg');
-  const exitBadge = document.querySelector('[data-slot="command-exit-badge"]') as HTMLElement;
-  expect(exitBadge).toBeInTheDocument();
-  expect(exitBadge).toHaveTextContent('exit 0');
-  expect(exitBadge).toHaveClass('bg-kb-success-tint', 'text-kb-success');
+  expect(screen.getByText('python3 draw_arch.py')).toHaveClass('text-kb-fg-muted');
+  expect(screen.queryByText('exit 0')).toBeNull();
+  expect(document.querySelector('[data-slot="command-pill"]')).toBeNull();
   expect(screen.getByText('1.4s')).toBeVisible();
 
   fireEvent.click(screen.getByText('运行代码'));

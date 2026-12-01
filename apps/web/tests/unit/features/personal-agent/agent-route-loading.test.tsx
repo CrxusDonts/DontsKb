@@ -27,6 +27,7 @@ vi.mock('../../../../src/features/personal-agent/runtime/use-personal-agent', ()
     origin: 'http://localhost',
     approvalScope: 'owner-origin',
     conversationId: 'selected',
+    conversation: { id: 'selected', title: '架构图任务' },
     snapshot: { conversation: { id: 'selected', title: '架构图任务' }, tasks: [] },
     busy: false,
     connected: false,

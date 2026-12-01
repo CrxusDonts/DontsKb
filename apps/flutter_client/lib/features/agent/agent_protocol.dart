@@ -194,6 +194,17 @@ class AgentSnapshot {
     );
   }
 
+  AgentSnapshot withConversation(Map<String, dynamic> summary) =>
+      identical(summary, conversation)
+      ? this
+      : AgentSnapshot(
+          summary,
+          tasks,
+          sequence,
+          messages: messages,
+          visibleRefs: visibleRefs,
+        );
+
   static const _liveActivityKeys = [
     'liveExecutionItems',
     'thinkingSummary',

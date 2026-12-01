@@ -816,6 +816,107 @@ class UnifiedHarnessTest {
         .contains("model");
   }
 
+  @org.junit.jupiter.params.ParameterizedTest
+  @org.junit.jupiter.params.provider.CsvSource({
+    "true,true,true",
+    "true,false,true",
+    "false,false,true",
+    "true,false,false"
+  })
+  void replansOneTruncatedToolCallOnlyAfterCompletedWork(
+      boolean priorWork, boolean secondAttemptCompletes, boolean toolOutput) {
+    when(search.search(anyString(), any())).thenReturn(List.of());
+    var factory = mock(AgentModelFactory.class);
+    var gemini = mock(io.agentscope.extensions.model.gemini.GeminiChatModel.class);
+    when(factory.createBound(any())).thenReturn(gemini);
+    var requests = new ArrayList<List<Msg>>();
+    var truncated =
+        ToolUseBlock.builder()
+            .id("truncated")
+            .name("search_knowledge")
+            .input(Map.of("q", "never-dispatch"))
+            .content("{\"q\":\"never-dispatch\"}")
+            .build();
+    var searchCall =
+        ToolUseBlock.builder()
+            .id("completed")
+            .name("search_knowledge")
+            .input(Map.of("q", "topic"))
+            .content("{\"q\":\"topic\"}")
+            .build();
+    when(gemini.stream(anyList(), anyList(), any()))
+        .thenAnswer(
+            invocation -> {
+              List<Msg> messages = invocation.getArgument(0);
+              requests.add(messages);
+              if (priorWork && requests.size() == 1) {
+                return Flux.just(new ChatResponse(null, List.of(searchCall), null, null, "STOP"));
+              }
+              if (secondAttemptCompletes && requests.size() == 3) {
+                return Flux.just(
+                    new ChatResponse(
+                        null,
+                        List.of(TextBlock.builder().text("完成回答").build()),
+                        null,
+                        null,
+                        "STOP"));
+              }
+              return Flux.just(
+                  new ChatResponse(
+                      null, toolOutput ? List.of(truncated) : List.of(), null, null, null),
+                  new ChatResponse(null, List.of(), null, null, "MAX_TOKENS"));
+            });
+    var engine =
+        engine(
+            factory,
+            mock(com.donts.backend.agent.infrastructure.engine.sandbox.SandboxExecution.class),
+            mock(PersonalMemoryStore.class),
+            currentCandidateTools(),
+            currentArtifactTools());
+    Supplier<EngineRunResult> execute =
+        () ->
+            engine.execute(
+                runInput(currentSnapshot()),
+                textOnlySink(ignored -> {}),
+                () -> true,
+                CurrentEngineFixtures.completeDelivery());
+
+    if (secondAttemptCompletes) {
+      assertThat(execute.get())
+          .isInstanceOfSatisfying(
+              EngineRunResult.Completed.class,
+              completed -> assertThat(completed.candidateAnswer()).isEqualTo("完成回答"));
+    } else {
+      assertThatThrownBy(execute::get)
+          .isInstanceOf(
+              com.donts.backend.agent.application.execution.dto.IncompleteModelOutputException
+                  .class);
+    }
+    assertThat(requests).hasSize(priorWork ? (toolOutput ? 3 : 2) : 1);
+    verify(search, times(priorWork ? 1 : 0)).search(eq("owner"), any());
+    var bindings =
+        org.mockito.ArgumentCaptor.forClass(
+            com.donts.backend.agent.application.model.dto.ModelRequestBinding.class);
+    verify(factory, times(requests.size())).createBound(bindings.capture());
+    assertThat(bindings.getAllValues())
+        .extracting(com.donts.backend.agent.application.model.dto.ModelRequestBinding::requestId)
+        .doesNotHaveDuplicates();
+    if (priorWork && toolOutput) {
+      List<Msg> recovery = requests.getLast();
+      assertThat(recovery)
+          .extracting(Msg::getTextContent)
+          .anySatisfy(text -> assertThat(text).contains("上一轮工具调用因输出长度限制被截断，尚未执行"));
+      assertThat(recovery.stream().flatMap(msg -> msg.getContent().stream()))
+          .filteredOn(ToolResultBlock.class::isInstance)
+          .singleElement()
+          .satisfies(block -> assertThat(((ToolResultBlock) block).getId()).isEqualTo("completed"));
+      assertThat(recovery.stream().flatMap(msg -> msg.getContent().stream()))
+          .filteredOn(ToolUseBlock.class::isInstance)
+          .singleElement()
+          .satisfies(block -> assertThat(((ToolUseBlock) block).getId()).isEqualTo("completed"));
+    }
+  }
+
   @Test
   void nativeToolPreparationIsVisibleBeforeTheActingBudgetIsReserved() {
     when(search.search(anyString(), any())).thenReturn(List.of());

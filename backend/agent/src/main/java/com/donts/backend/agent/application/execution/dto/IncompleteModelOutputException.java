@@ -18,8 +18,16 @@ public final class IncompleteModelOutputException extends IllegalStateException 
   /** 安全的终止原因，值只能来自固定枚举。 */
   private final Reason reason;
 
+  /** 提供方流在结束前确实携带了未完成的工具调用。 */
+  private final boolean toolOutput;
+
   public IncompleteModelOutputException(Reason reason) {
+    this(reason, false);
+  }
+
+  public IncompleteModelOutputException(Reason reason, boolean toolOutput) {
     super("Model output did not complete");
     this.reason = reason;
+    this.toolOutput = toolOutput;
   }
 }

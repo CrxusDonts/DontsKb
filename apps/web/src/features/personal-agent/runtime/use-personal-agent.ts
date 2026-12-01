@@ -18,6 +18,7 @@ import { clearFrozenRequest, readFrozenRequest, writeFrozenRequest } from './pen
 
 type QueueAction = BackendComponents['schemas']['AgentQueueAction'];
 type QueueTarget = { id: string; goalRevision: number };
+type AgentConversation = BackendComponents['schemas']['AgentConversation'];
 
 function queueActionStorageKey(origin: string, owner: string | undefined, taskId: string): string {
   return JSON.stringify(['dontskb:agent-queue-action:v1', origin, owner, taskId]);
@@ -98,6 +99,28 @@ export function usePersonalAgent(
       hasActiveSnapshotTask || query.state.data?.some(item => item.attention.length > 0) ? 15000 : false,
     refetchIntervalInBackground: false,
   });
+  const selectedSnapshot =
+    snapshotScope === selectionKey && snapshot?.conversation.id === conversationId ? snapshot : null;
+  const listedConversation = list.data?.find(item => item.id === conversationId);
+  const snapshotConversation = selectedSnapshot?.conversation;
+  // Live task events advance the stream's sequence without refreshing its conversation title.
+  const conversation =
+    snapshotConversation &&
+    (!listedConversation || Date.parse(snapshotConversation.updatedAt) > Date.parse(listedConversation.updatedAt))
+      ? snapshotConversation
+      : listedConversation;
+
+  async function renameConversation(id: string, title: string) {
+    const saved = await api.renameConversation(id, title);
+    await cache.cancelQueries({ queryKey: conversationsQueryKey });
+    cache.setQueryData<AgentConversation[]>(conversationsQueryKey, previous => {
+      const current = previous?.find(item => item.id === id);
+      if (current && Date.parse(current.updatedAt) > Date.parse(saved.updatedAt)) return previous;
+      return current ? previous?.map(item => (item.id === id ? saved : item)) : [saved, ...(previous ?? [])];
+    });
+    void cache.invalidateQueries({ queryKey: conversationsQueryKey });
+  }
+
   const catalog = useQuery({
     queryKey: queryKeys.personalAgent.modelCatalog(origin, owner),
     queryFn: ({ signal }) => readAllModelCatalog(profileApi, signal),
@@ -127,6 +150,8 @@ export function usePersonalAgent(
     input: SelectionMutation;
     done: Promise<boolean>;
   } | null>(null);
+  // Only an accepted write pinned to an unbound conversation can authorize a queued 0 → 1 update.
+  const defaultBinding = useRef<{ scope: string; generation: number } | null>(null);
   const writes = useRef(new Map<string, Promise<unknown>>());
   function inOrder<T>(key: string, action: () => Promise<T>): Promise<T> {
     const previous = writes.current.get(key);
@@ -429,7 +454,20 @@ export function usePersonalAgent(
       if (dependency && !options?.steer && body.expectedSelectionRevision === undefined) {
         body.expectedSelectionRevision = dependency.input.baseSelectionRevision + 1;
       }
-      const accepted = await inOrder(JSON.stringify([selectionKey, id]), async () => {
+      const writeScope = JSON.stringify([selectionKey, id]);
+      const targetModelKey = queryKeys.personalAgent.conversationModel(origin, owner, id);
+      const ownsModelScope = () =>
+        selection.current === id &&
+        (currentScope.current.generation === scopeGeneration ||
+          (!!targetConversationId && currentScope.current.key === writeScope));
+      const readAdmittedModel = async () => {
+        const fresh = await api.conversationModel(id);
+        if (!fresh || !ownsModelScope()) return null;
+        return cache.setQueryData<typeof fresh | null>(targetModelKey, known =>
+          !known || known.revision < fresh.revision ? fresh : known,
+        );
+      };
+      const accepted = await inOrder(writeScope, async () => {
         if (dependency && !(await dependency.done)) {
           throw new BackendApiError(409, 'revision_conflict', '所选模型尚未确认。');
         }
@@ -447,9 +485,41 @@ export function usePersonalAgent(
             throw new BackendApiError(409, 'operation_conflict', '该操作的输入已变化。');
           }
         }
+        if (
+          !saved &&
+          !dependency &&
+          !pendingModel &&
+          body.expectedSelectionRevision === 0 &&
+          defaultBinding.current?.scope === writeScope &&
+          defaultBinding.current.generation === scopeGeneration
+        ) {
+          const known = cache.getQueryData<BackendComponents['schemas']['AgentConversationModel'] | null>(
+            targetModelKey,
+          );
+          // Successful admission at revision 0 atomically binds revision 1.
+          // If an explicit switch has since advanced it, the server CAS still rejects revision 1.
+          if (!known || known.revision === 1) body.expectedSelectionRevision = 1;
+        }
         const frozen = saved ?? body;
         if (!saved) writeFrozenRequest(requestScope, operationId, frozen);
-        return api.postMessage(id, frozen);
+        const receipt = await api.postMessage(id, frozen);
+        if (
+          receipt?.resolution === 'task_created' &&
+          (frozen.expectedSelectionRevision === 0 ||
+            (targetConversationId && frozen.expectedSelectionRevision === undefined)) &&
+          ownsModelScope()
+        ) {
+          if (frozen.expectedSelectionRevision === 0) {
+            defaultBinding.current = { scope: writeScope, generation: scopeGeneration };
+          }
+          try {
+            await readAdmittedModel();
+          } catch {
+            // Admission already succeeded. A model read failure must not turn it into an uncertain write.
+            if (ownsModelScope()) void cache.invalidateQueries({ queryKey: targetModelKey });
+          }
+        }
+        return receipt;
       });
       try {
         clearFrozenRequest(requestScope, operationId);
@@ -783,9 +853,11 @@ export function usePersonalAgent(
     skillsApi,
     workspaceApi: api.workspace,
     conversationId,
+    conversation,
+    renameConversation,
     selectionReady: restoredSelectionKey === selectionKey,
     select: selectConversation,
-    snapshot: snapshotScope === selectionKey && snapshot?.conversation.id === conversationId ? snapshot : null,
+    snapshot: selectedSnapshot,
     connected: stateGeneration === scopeGeneration && connected,
     error:
       stateGeneration === scopeGeneration || (!!conversationId && scopedErrorOwner.current === conversationId)

@@ -52,6 +52,9 @@ public enum TaskBlockerCode {
    */
   MODEL_OUTPUT_INCOMPLETE("model_output_incomplete", "模型输出不完整"),
 
+  /** 提供方明确报告达到了单次模型请求的输出上限。 */
+  MODEL_OUTPUT_LIMIT("model_output_limit", "模型已达到单次输出上限"),
+
   /**
    * 模型调用过程中发生未恢复的执行异常。
    */

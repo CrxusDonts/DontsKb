@@ -23,6 +23,7 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicBoolean;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import reactor.core.publisher.Flux;
@@ -190,13 +191,21 @@ public class SelectedTaskModel implements Model {
     }
     GenerateOptions perRequest = builder.build();
     effective = GenerateOptions.mergeOptions(perRequest, effective);
+    Flux<ChatResponse> provider = model.stream(safeHistory, tools, effective);
+    if (model instanceof io.agentscope.extensions.model.gemini.GeminiChatModel) {
+      AtomicBoolean toolOutput = new AtomicBoolean();
+      provider =
+          provider.map(
+              part -> {
+                if (part.getContent() != null
+                    && part.getContent().stream().anyMatch(ToolUseBlock.class::isInstance)) {
+                  toolOutput.set(true);
+                }
+                return StructuredModelOutput.geminiResponse(part, toolOutput.get());
+              });
+    }
     Flux<ChatResponse> response =
-        model.stream(safeHistory, tools, effective)
-            .map(
-                part ->
-                    model instanceof io.agentscope.extensions.model.gemini.GeminiChatModel
-                        ? StructuredModelOutput.geminiResponse(part)
-                        : part)
+        provider
             .map(part -> tagReasoningSource(binding, part))
             .doOnNext(part -> observe(binding, part, responseIds, reasoningItems, model));
     Mono<Object> end =

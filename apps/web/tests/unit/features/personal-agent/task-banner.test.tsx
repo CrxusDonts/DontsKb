@@ -25,6 +25,7 @@ it('states the processing limit truthfully without inventing an exhausted catego
 });
 it.each([
   ['model_output_incomplete', '模型未能完整返回，本次处理已暂停。'],
+  ['model_output_limit', '模型已达到单次输出上限。你可以继续任务，也可以直接发送新问题。'],
   ['document_candidate_pending', '文章或作品尚未完成，当前结果已保留。'],
   ['budget_exhausted_before_dispatch', '本次处理已达到执行上限，这项操作尚未执行。'],
   ['payload_too_large', '生成内容已达到本次长度上限，当前结果已保留。'],

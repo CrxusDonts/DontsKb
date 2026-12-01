@@ -429,7 +429,7 @@ class SyntheticModel(BaseHTTPRequestHandler):
         payload = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
         if ':streamGenerateContent' in self.path and getattr(self.server, 'gemini_stream_test', False):
             from scripts.acceptance.agent.gemini_stream import respond
-            return respond(self)
+            return respond(self, payload)
         assert self.path in ['/v1/responses', '/responses']
         if hasattr(self.server, 'model_settings_request'):
             self.server.model_settings_request(self.headers.get('Authorization'), payload)
@@ -847,8 +847,7 @@ class AgentRuntime(ClientRuntime):
             if self.scenario == 'gemini-stream':
                 from scripts.acceptance.agent.gemini_stream import exercise
                 model.gemini_stream_test = True
-                exercise(self, token, model, web_origin, web_port, browser)
-                checks.append('incomplete Gemini tool stream blocked without executing the tool')
+                checks.extend(exercise(self, token, model, web_origin, web_port, browser))
                 (self.directory / 'report.json').write_text(json.dumps({'checks': checks, 'browser': browser, 'syntheticModel': True}, indent=2))
                 return
             if self.scenario == 'service-settings':

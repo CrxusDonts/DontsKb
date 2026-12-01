@@ -118,6 +118,38 @@ public class AgentService {
     return conversations.conversations(ownerId);
   }
 
+  /** 手动设置会话标题。标题长度按去除首尾空白后的 Unicode 码点计算。 */
+  public ConversationView renameConversation(String id, String title) {
+    String ownerId = identity.capture().ownerId();
+    String normalized = title == null ? "" : stripTitle(title);
+    if (normalized.isEmpty()
+        || normalized.codePointCount(0, normalized.length()) > 80
+        || normalized.codePoints().anyMatch(c -> c == 0 || (c >= 0xD800 && c <= 0xDFFF))) {
+      throw new BusinessException(ErrorCode.INVALID_INPUT);
+    }
+    return conversations.renameConversation(ownerId, id, normalized);
+  }
+
+  private static String stripTitle(String title) {
+    int start = 0;
+    int end = title.length();
+    while (start < end && titleWhitespace(title.charAt(start))) {
+      start++;
+    }
+    while (end > start && titleWhitespace(title.charAt(end - 1))) {
+      end--;
+    }
+    return title.substring(start, end);
+  }
+
+  /** Unicode 空白字符和客户端同样裁剪的 BOM 都位于基本多文种平面。 */
+  private static boolean titleWhitespace(char value) {
+    return Character.isSpaceChar(value)
+        || (value >= '\t' && value <= '\r')
+        || value == 0x85
+        || value == 0xFEFF;
+  }
+
   /**
    * 读取当前账号指定会话的完整一致同步快照。
    *

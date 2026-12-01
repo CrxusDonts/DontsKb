@@ -25,6 +25,7 @@ class AgentConversationHeader extends StatefulWidget {
     required this.onSelectConversation,
     required this.onCreateConversation,
     required this.onSettings,
+    this.onRenameConversation,
     this.onOpenHistory,
     this.onExpand,
     this.onClose,
@@ -42,7 +43,7 @@ class AgentConversationHeader extends StatefulWidget {
       onCreateConversation,
       onSettings;
   final ValueChanged<String> onSelectConversation;
-  final VoidCallback? onExpand, onClose, onOpenHistory;
+  final VoidCallback? onExpand, onClose, onOpenHistory, onRenameConversation;
 
   @override
   State<AgentConversationHeader> createState() =>
@@ -122,6 +123,17 @@ class _AgentConversationHeaderState extends State<AgentConversationHeader> {
     }
     return null;
   }
+
+  Widget _renameButton({double width = 28}) => SizedBox(
+    width: width,
+    child: WorkspaceIconButton(
+      tooltip: '重命名对话',
+      icon: LucideIcons.pencil,
+      size: 28,
+      iconSize: 14,
+      onPressed: widget.onRenameConversation,
+    ),
+  );
 
   Widget _buildCompanionHeader(BuildContext context) {
     final kb = context.kb;
@@ -272,6 +284,7 @@ class _AgentConversationHeaderState extends State<AgentConversationHeader> {
                         ),
                 ),
               ),
+              if (widget.onRenameConversation != null) _renameButton(),
               const SizedBox(width: 6),
               if (openHistory != null)
                 WorkspaceIconButton(
@@ -352,20 +365,29 @@ class _AgentConversationHeaderState extends State<AgentConversationHeader> {
           ],
           Expanded(
             child: WindowDragArea(
-              child: Align(
-                alignment: Alignment.centerLeft,
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 4),
-                  child: Text(
-                    '${widget.snapshot?.conversation['title'] ?? 'Agent'}',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: kb.uiTextStyle(
-                      fontSize: 13.5,
-                      fontWeight: FontWeight.w600,
-                      color: widget.heroEmpty ? kb.fgMuted : kb.fg,
+              child: LayoutBuilder(
+                builder: (context, constraints) => Row(
+                  children: [
+                    Flexible(
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 4),
+                        child: Text(
+                          '${widget.snapshot?.conversation['title'] ?? 'Agent'}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: kb.uiTextStyle(
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w600,
+                            color: widget.heroEmpty ? kb.fgMuted : kb.fg,
+                          ),
+                        ),
+                      ),
                     ),
-                  ),
+                    if (widget.onRenameConversation != null)
+                      _renameButton(
+                        width: constraints.maxWidth.clamp(0, 28).toDouble(),
+                      ),
+                  ],
                 ),
               ),
             ),

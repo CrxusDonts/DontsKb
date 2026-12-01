@@ -240,7 +240,7 @@ async function fixture(page: Page, running = false, olderConversations = 0) {
     }
     return route.fallback();
   });
-  return { submissions, steers, stops: () => stops, creates: () => creates, task };
+  return { submissions, steers, stops: () => stops, creates: () => creates, task, conversations };
 }
 
 async function captureScenes(page: Page, scene: string, ready?: () => Promise<void>) {
@@ -368,6 +368,167 @@ test('phone Agent history can browse old conversations and keeps new chat local 
   await input.press('Enter');
   await expect.poll(creates).toBe(1);
   await expect.poll(() => submissions[0]?.content).toBe('窄屏草稿');
+});
+
+test('renames a selected conversation, retains failed input and persists the title on reload', async ({ page }) => {
+  const { conversations } = await fixture(page);
+  const selected = conversations.find(item => item.id === firstId)!;
+  const attempts: unknown[] = [];
+  await page.route(`**/api/v1/agent/conversations/${firstId}/title`, async route => {
+    expect(route.request().method()).toBe('PUT');
+    const input = route.request().postDataJSON();
+    attempts.push(input);
+    if (attempts.length === 1) return route.abort();
+    selected.title = input.title;
+    selected.updatedAt = new Date().toISOString();
+    return route.fulfill({ json: { code: 'success', desc: '', data: selected } });
+  });
+  await agentPage(page, secondId);
+  const history = page.getByRole('navigation', { name: 'Agent 会话' });
+  await history.getByRole('searchbox', { name: '搜索会话' }).fill('阅读笔记');
+  await history.getByRole('button', { name: '05-02 整理阅读笔记' }).click();
+  const rename = page.getByRole('button', { name: '重命名对话' });
+  const dialog = page.getByRole('dialog', { name: '重命名对话' });
+  const input = dialog.getByRole('textbox', { name: '对话标题' });
+  const save = dialog.getByRole('button', { name: '保存' });
+  await rename.click();
+  await expect(input).toHaveValue('05-02 整理阅读笔记');
+  await input.fill('临时标题');
+  await dialog.getByRole('button', { name: '取消' }).click();
+  await expect(rename).toBeFocused();
+  expect(attempts).toEqual([]);
+
+  await rename.click();
+  await expect(input).toHaveValue('05-02 整理阅读笔记');
+  await input.fill('　 ');
+  await expect(save).toBeDisabled();
+  await input.fill('🐈'.repeat(81));
+  await expect(save).toBeDisabled();
+  const updated = '阅读笔记' + '🐈'.repeat(76);
+  await input.fill(`  ${updated}  `);
+  expect(
+    await input.evaluate(element =>
+      element.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Enter', isComposing: true, bubbles: true, cancelable: true }),
+      ),
+    ),
+  ).toBe(false);
+  expect(attempts).toEqual([]);
+  await save.click();
+  await expect(dialog.getByRole('alert')).toContainText('未能保存');
+  await expect(input).toHaveValue(`  ${updated}  `);
+  await save.click();
+  await expect(dialog).toHaveCount(0);
+  expect(attempts).toEqual([{ title: updated }, { title: updated }]);
+  await expect(page.getByRole('heading', { name: updated, exact: true })).toBeVisible();
+  await expect(history.getByRole('button', { name: updated, exact: true })).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole('heading', { name: updated, exact: true })).toBeVisible();
+});
+
+test('enables rename after the first send from a narrow Agent panel', async ({ page }) => {
+  const { conversations, submissions } = await fixture(page);
+  await page.route(`**/api/v1/agent/conversations/${newId}/title`, async route => {
+    const created = conversations.find(item => item.id === newId)!;
+    created.title = route.request().postDataJSON().title;
+    created.updatedAt = new Date().toISOString();
+    return route.fulfill({ json: { code: 'success', desc: '', data: created } });
+  });
+  await page.setViewportSize({ width: 390, height: 720 });
+  await page.goto('/');
+  await expect(page.getByRole('heading', { name: /早上好|下午好|晚上好/ })).toBeVisible();
+  await page.keyboard.press('Meta+j');
+  const panel = page.getByRole('region', { name: 'Agent 面板' });
+  const rename = panel.getByRole('button', { name: '重命名对话' });
+  await expect(rename).toHaveCount(0);
+  const composer = panel.getByRole('textbox', { name: '给 Agent 发送消息' });
+  await composer.fill('刚创建的会话');
+  await composer.press('Enter');
+  await expect.poll(() => submissions.length).toBe(1);
+  await rename.click();
+  const dialog = page.getByRole('dialog', { name: '重命名对话' });
+  const renamedTitle = '新的会话名称' + '很长的标题'.repeat(10);
+  await dialog.getByRole('textbox', { name: '对话标题' }).fill(renamedTitle);
+  await dialog.getByRole('button', { name: '保存' }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(panel.getByRole('button', { name: `${renamedTitle}，会话历史` })).toBeVisible();
+  const expand = panel.getByRole('button', { name: '展开为完整页' });
+  await expect(expand).toBeInViewport();
+  await expect(panel.evaluate(element => element.scrollWidth === element.clientWidth)).resolves.toBe(true);
+  await expand.click();
+  await expect(page.getByRole('heading', { name: renamedTitle, exact: true })).toBeVisible();
+});
+
+test('keeps an in-flight rename scoped to its original conversation after history navigation', async ({ page }) => {
+  const { conversations } = await fixture(page);
+  const selected = conversations.find(item => item.id === firstId)!;
+  let allowResponse!: () => void;
+  const responseGate = new Promise<void>(resolve => {
+    allowResponse = resolve;
+  });
+  await page.route(`**/api/v1/agent/conversations/${firstId}/title`, async route => {
+    await responseGate;
+    selected.title = route.request().postDataJSON().title;
+    selected.updatedAt = new Date().toISOString();
+    return route.fulfill({ json: { code: 'success', desc: '', data: selected } });
+  });
+  try {
+    await agentPage(page, secondId);
+    const history = page.getByRole('navigation', { name: 'Agent 会话' });
+    await history.getByRole('button', { name: '05-02 整理阅读笔记' }).click();
+    await page.getByRole('button', { name: '重命名对话' }).click();
+    const dialog = page.getByRole('dialog', { name: '重命名对话' });
+    await dialog.getByRole('textbox', { name: '对话标题' }).fill('改名后的阅读笔记');
+    await dialog.getByRole('button', { name: '保存' }).click();
+    await expect(dialog.getByRole('button', { name: '正在保存…' })).toBeDisabled();
+    await page.goBack();
+    await expect(dialog).toHaveCount(0);
+    await expect(page.getByRole('heading', { name: '05-02 最近对话' })).toBeVisible();
+    allowResponse();
+    await expect(history.getByRole('button', { name: '改名后的阅读笔记' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: '05-02 最近对话' })).toBeVisible();
+  } finally {
+    allowResponse();
+  }
+});
+
+test('a conversation-list request started before a rename cannot restore the old title', async ({ page }) => {
+  const { conversations } = await fixture(page);
+  const selected = conversations.find(item => item.id === firstId)!;
+  const staleList = conversations.map(item => ({ ...item }));
+  let allowStaleList!: () => void;
+  const listGate = new Promise<void>(resolve => {
+    allowStaleList = resolve;
+  });
+  let reads = 0;
+  await page.route('**/api/v1/agent/conversations', async route => {
+    if (route.request().method() !== 'GET') return route.fallback();
+    const stale = ++reads === 1;
+    if (stale) await listGate;
+    await route.fulfill({ json: { code: 'success', desc: '', data: stale ? staleList : conversations } });
+  });
+  await page.route(`**/api/v1/agent/conversations/${firstId}/title`, async route => {
+    selected.title = route.request().postDataJSON().title;
+    selected.updatedAt = new Date().toISOString();
+    return route.fulfill({ json: { code: 'success', desc: '', data: selected } });
+  });
+  try {
+    await agentPage(page);
+    await expect.poll(() => reads).toBe(1);
+    await page.getByRole('button', { name: '重命名对话' }).click();
+    const dialog = page.getByRole('dialog', { name: '重命名对话' });
+    await dialog.getByRole('textbox', { name: '对话标题' }).fill('重命名期间刷新');
+    await dialog.getByRole('button', { name: '保存' }).click();
+    await expect.poll(() => reads).toBeGreaterThan(1);
+    allowStaleList();
+    await expect(dialog).toHaveCount(0);
+    await expect(page.getByRole('heading', { name: '重命名期间刷新' })).toBeVisible();
+    await expect(
+      page.getByRole('navigation', { name: 'Agent 会话' }).getByRole('button', { name: '重命名期间刷新' }),
+    ).toBeVisible();
+  } finally {
+    allowStaleList();
+  }
 });
 
 test('phone context Agent opens complete searchable history and returns to the same panel', async ({ page }) => {
@@ -1873,18 +2034,20 @@ test('09-04 thinking, unified tools and page creation remain a proposal until it
   await expect.poll(() => treeReads).toBeGreaterThan(0);
   await page.goto('/agent?c=' + firstId);
   await page.getByRole('group', { name: '执行步骤' }).locator('[data-slot="chain-of-thought-trigger"]').first().click();
+  await page.getByRole('button', { name: '查看完整记录' }).click();
   const thinking = page.locator('[data-slot="reasoning-trigger"]').first();
   const thoughts = page.locator('[data-slot="reasoning-block"]').first();
   await expect(thinking).toHaveAttribute('aria-expanded', 'false');
   await thinking.click();
   await expect(thinking).toHaveAttribute('aria-expanded', 'true');
   await expect(thoughts).toContainText('先整理阅读目标，再准备新页面。');
-  await expect(page.getByRole('group', { name: '执行步骤' })).toContainText('生成文章候选');
+  await expect(page.getByRole('dialog', { name: '完整执行记录' })).toContainText('生成文章候选');
   await expect(page.getByText(/已判断为/)).toHaveCount(0);
   release();
+  await expect(thinking).toHaveAttribute('aria-expanded', 'true');
+  await page.keyboard.press('Escape');
   const card = page.getByRole('region', { name: '新建页面提案' });
   await expect(card.getByRole('heading', { name: '新建《阅读计划》' })).toBeVisible();
-  await expect(thinking).toHaveAttribute('aria-expanded', 'true');
   await expect(card.getByText(/基于第/)).toHaveCount(0);
   await expect(card.getByRole('link', { name: '阅读计划' })).toHaveCount(0);
   expect(confirms).toBe(0);
@@ -1899,9 +2062,10 @@ test('09-04 thinking, unified tools and page creation remain a proposal until it
   expect(confirms).toBe(1);
 });
 
-test('execution timeline interleaves narration, preserves failed attempts, loads details and finishes with a distinct answer', async ({
+test('27-step execution summary, anchored pagination, raw logs and a distinct answer in the real Agent route', async ({
   page,
 }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
   await fixture(page, true);
   const taskId = 'task-' + firstId;
   const base = { taskId, durationMillis: 120, startedAt: '2026-11-14T00:00:00Z', revision: 2 };
@@ -1937,6 +2101,18 @@ test('execution timeline interleaves narration, preserves failed attempts, loads
     outputPreview: '',
     revision: 1,
   };
+  const routineItems = Array.from({ length: 25 }, (_, index) => ({
+    ...base,
+    id: `routine-${index}`,
+    callId: `routine-call-${index}`,
+    kind: 'tool',
+    name: ['load_skill_through_path', 'open_reference', 'execute', 'tavily_search', 'write_file'][index % 5],
+    status: 'completed',
+    preview: `合成步骤参数 ${index + 1}`,
+    outputPreview: '',
+    startedAt: new Date(Date.parse(base.startedAt) - (25 - index) * 1000).toISOString(),
+  }));
+  let earlierAttempts = 0;
   let finished = false;
   let detailAttempts = 0;
   let release!: () => void;
@@ -1946,12 +2122,12 @@ test('execution timeline interleaves narration, preserves failed attempts, loads
   const current = () => ({
     id: taskId,
     conversationId: firstId,
-    goal: '生成 MySQL 架构图',
+    goal: ['生成 MySQL 架构图', ...Array.from({ length: 35 }, (_, index) => `合成要求 ${index + 1}`)].join('\n'),
     goalRevision: 1,
     modelId: 'fixture',
     modelRequests: 2,
-    toolCalls: 2,
-    activeMillis: 3200,
+    toolCalls: 27,
+    activeMillis: 515000,
     authorization: 1,
     materials: [],
     proposals: [],
@@ -1978,7 +2154,25 @@ test('execution timeline interleaves narration, preserves failed attempts, loads
         references: [],
         sequence: finished ? 2 : 0,
       });
-    if (path.endsWith('/execution-items')) return json({ items: [corrected, failed, narration] });
+    if (path.endsWith('/execution-items')) {
+      if (new URL(route.request().url()).searchParams.has('cursor')) {
+        if (++earlierAttempts === 1)
+          return route.fulfill({ status: 503, json: { code: 'service_unavailable', desc: '', data: null } });
+        return json({ items: routineItems.slice(0, 12).reverse() });
+      }
+      return json({
+        items: [corrected, failed, narration, ...routineItems.slice(12).reverse()],
+        nextCursor: 'earlier',
+      });
+    }
+    if (path.endsWith('/execution-items/routine-12'))
+      return json({
+        item: routineItems[12],
+        input: '{"command":"synthetic command"}',
+        output: '{"exitCode":0,"stdout":"synthetic output"}',
+        inputTruncated: false,
+        outputTruncated: false,
+      });
     if (path.includes('/execution-items/')) {
       if (++detailAttempts === 1)
         return route.fulfill({
@@ -2012,9 +2206,45 @@ test('execution timeline interleaves narration, preserves failed attempts, loads
     .getByRole('group', { name: '执行步骤' })
     .locator('[data-slot="chain-of-thought-trigger"]')
     .first();
+  const log = page.locator('[role="log"][aria-label="Agent 对话"]');
+  const header = log.locator('[data-slot="chain-of-thought-trigger"]').first();
   await expect(progress).toHaveAttribute('aria-expanded', 'false');
+  await progress.scrollIntoViewIfNeeded();
+  const anchorY = (await header.boundingBox())!.y;
   await progress.click();
-  await expect(page.getByText(narration.preview)).toBeVisible();
+  await expect(page.getByRole('list', { name: '操作摘要' })).toContainText('阅读资料');
+  await expect(page.getByText('仅统计已加载的步骤')).toBeVisible();
+  await expect(page.getByText('合成步骤参数 13')).toHaveCount(0);
+  await expect(page.getByRole('textbox', { name: '给 Agent 发送消息' })).toBeInViewport();
+  await expect.poll(async () => Math.abs((await header.boundingBox())!.y - anchorY)).toBeLessThanOrEqual(2);
+  const openRecord = page.getByRole('button', { name: '查看完整记录' });
+  await openRecord.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: `${shots}/agent-progress-summary.png` });
+  await openRecord.click();
+  const record = page.getByRole('dialog', { name: '完整执行记录' });
+  const timeline = record.getByRole('region', { name: '执行时间线' });
+  const firstRecent = record.locator('[data-execution-record="routine-12"]');
+  await expect(firstRecent).toBeInViewport();
+  await record.evaluate(el => Promise.all(el.getAnimations().map(animation => animation.finished)));
+  const firstRecentY = (await firstRecent.boundingBox())!.y;
+  const outerScroll = await log.evaluate(el => el.scrollTop);
+  await page.screenshot({ path: `${shots}/agent-progress-pagination.png` });
+  await record.getByRole('button', { name: '查看更早步骤' }).click();
+  await expect(record.getByRole('alert')).toHaveText('其余步骤未能加载。');
+  await expect(firstRecent).toBeInViewport();
+  await record.getByRole('button', { name: '重试' }).click();
+  await expect(record.locator('[data-execution-record="routine-0"]')).toBeAttached();
+  await expect(record.getByRole('button', { name: '查看更早步骤' })).toHaveCount(0);
+  await expect.poll(async () => Math.abs((await firstRecent.boundingBox())!.y - firstRecentY)).toBeLessThanOrEqual(2);
+  await expect.poll(() => log.evaluate(el => el.scrollTop)).toBe(outerScroll);
+  await expect(record.locator('[data-execution-record]')).toHaveCount(28);
+  expect(await timeline.evaluate(el => el.scrollHeight > el.clientHeight)).toBe(true);
+  await expect(firstRecent.locator('[data-slot="command-pill"]')).toHaveCount(0);
+  await firstRecent.locator('[data-slot="chain-of-thought-step-trigger"]').click();
+  await expect(firstRecent.getByText('synthetic output')).toBeVisible();
+  await firstRecent.getByRole('button', { name: '原始参数与返回' }).click();
+  await expect(firstRecent.locator('pre').last()).toContainText('exitCode');
+  await expect(record.getByText(narration.preview)).toBeVisible();
   await expect(page.getByText('旧说明不会拼进正文。')).toHaveCount(0);
   const correction = page
     .locator('[data-slot="chain-of-thought-step"]')
@@ -2027,16 +2257,24 @@ test('execution timeline interleaves narration, preserves failed attempts, loads
   await correction.getByRole('button', { name: '原始参数与返回', exact: true }).click();
   await expect(correction.getByRole('heading', { name: '输入', exact: true })).toBeVisible();
   await expect(correction.locator('pre').last()).toContainText('table.columns');
-  await expect.poll(() => page.getByRole('log', { name: 'Agent 对话' }).evaluate(el => el.scrollTop)).toBe(0);
+  await expect.poll(() => log.evaluate(el => el.scrollTop)).toBe(outerScroll);
   await page.screenshot({ path: `${shots}/agent-timeline-running.png` });
   finished = true;
   release();
   await expect(page.getByLabel('Agent 回答')).toHaveText('MySQL 架构图已准备好。');
-  await expect(progress).toHaveAttribute('aria-expanded', 'true');
+  await expect(header).toContainText('处理完成 · 8 分 35 秒');
+  await expect(header).toHaveAttribute('aria-expanded', 'true');
   await expect(page.getByText('需修正', { exact: true })).toBeVisible();
   await expect(page.getByText('已返回', { exact: true })).toHaveCount(0);
   await page.setViewportSize({ width: 375, height: 812 });
+  await expect(record).toHaveCSS('width', '375px');
+  expect(await timeline.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
   await page.screenshot({ path: `${shots}/agent-timeline-mobile.png` });
+  await page.keyboard.press('Escape');
+  await expect(openRecord).toBeFocused();
+  await expect(page.getByRole('textbox', { name: '给 Agent 发送消息' })).toBeInViewport();
+  await header.click();
+  await expect(header).toHaveAttribute('aria-expanded', 'false');
 });
 
 test('Agent V2 continuous work: standalone status reply without task card, partial delivery results before gap banner, and versioned sourceRef badge', async ({

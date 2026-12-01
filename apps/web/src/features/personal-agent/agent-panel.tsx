@@ -7,6 +7,7 @@ import { lazy, type ReactNode, Suspense } from 'react';
 import { isImeComposing } from '../../ui/ime';
 import type { AgentConversationProps } from './conversation/agent-conversation';
 import { AgentHistoryDialog } from './conversation/agent-history-dialog';
+import { AgentRenameDialog } from './conversation/agent-rename-dialog';
 import { AgentRouteLoading } from './conversation/agent-route-loading';
 import { usePersonalAgent } from './runtime/use-personal-agent';
 
@@ -33,7 +34,8 @@ export function AgentPanel({
           .join(',')}`
       : undefined;
   const agent = usePersonalAgent(undefined, undefined, captureSelectionContext);
-  const title = agent.snapshot?.conversation.title ?? 'Agent';
+  const conversation = agent.conversation;
+  const title = conversation?.title ?? 'Agent';
   const navigate = useNavigate();
   const fullPageSearch: { c?: string; captureId?: string; docId?: string } = agent.conversationId
     ? { c: agent.conversationId }
@@ -50,28 +52,37 @@ export function AgentPanel({
         className="flex h-full min-h-0 w-full flex-1 flex-col overflow-hidden bg-kb-panel text-kb-fg"
       >
         <header className="flex h-[44px] shrink-0 items-center gap-0.5 border-b border-kb-line/70 bg-kb-panel px-2.5">
-          <AgentHistoryDialog
-            trigger={
-              <Button
-                aria-label={`${title}，会话历史`}
-                variant="ghost"
-                className="h-7 min-w-0 flex-1 justify-start gap-1 rounded-kb-menu-item px-2 text-[13px] font-medium text-kb-fg hover:bg-kb-hover pointer-coarse:min-h-11"
-              >
-                <span className="truncate">{title}</span>
-                <ChevronDown className="size-3.5 shrink-0 text-kb-fg-muted" aria-hidden />
-              </Button>
-            }
-            history={{
-              conversations: agent.list.data ?? [],
-              selectedId: agent.conversationId,
-              onSelect: agent.select,
-              onCreate: () => agent.select(null),
-              busy: agent.busy,
-              loading: agent.list.isPending,
-              error: agent.list.isError,
-              retry: () => void agent.list.refetch(),
-            }}
-          />
+          <div className="flex min-w-0 flex-1 items-center">
+            <AgentHistoryDialog
+              trigger={
+                <Button
+                  aria-label={`${title}，会话历史`}
+                  variant="ghost"
+                  className="h-7 min-w-0 shrink justify-start gap-1 rounded-kb-menu-item px-2 text-[13px] font-medium text-kb-fg hover:bg-kb-hover pointer-coarse:min-h-11"
+                >
+                  <span className="truncate">{title}</span>
+                  <ChevronDown className="size-3.5 shrink-0 text-kb-fg-muted" aria-hidden />
+                </Button>
+              }
+              history={{
+                conversations: agent.list.data ?? [],
+                selectedId: agent.conversationId,
+                onSelect: agent.select,
+                onCreate: () => agent.select(null),
+                busy: agent.busy,
+                loading: agent.list.isPending,
+                error: agent.list.isError,
+                retry: () => void agent.list.refetch(),
+              }}
+            />
+            {conversation && (
+              <AgentRenameDialog
+                key={JSON.stringify([agent.approvalScope, conversation.id])}
+                title={title}
+                onSave={newTitle => agent.renameConversation(conversation.id, newTitle)}
+              />
+            )}
+          </div>
           {headerAccessory}
           <Tooltip content="新对话">
             <IconButton

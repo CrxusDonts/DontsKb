@@ -29,6 +29,8 @@ import com.donts.backend.common.error.ErrorCode;
 import com.donts.backend.identity.api.ExecutionIdentity;
 import java.util.List;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
 
@@ -139,8 +141,14 @@ class AgentWorkerSessionTest {
             });
   }
 
-  @Test
-  void incompleteModelOutputKeepsSpecificBlockerThroughFrameworkWrapping() throws Exception {
+  @ParameterizedTest
+  @CsvSource({
+    "MAX_TOKENS, model_output_limit",
+    "MALFORMED_FUNCTION_CALL, model_output_incomplete",
+    "UNEXPECTED_TOOL_CALL, model_output_incomplete"
+  })
+  void incompleteModelOutputKeepsSpecificBlockerThroughFrameworkWrapping(
+      IncompleteModelOutputException.Reason reason, String blocker) throws Exception {
     var tasks = mock(TaskStore.class);
     var budgets = mock(TaskBudgetStore.class);
     var streams = mock(TaskStreamStore.class);
@@ -151,12 +159,11 @@ class AgentWorkerSessionTest {
     when(tasks.loadRunInput(lease)).thenReturn(runInput(lease));
     when(delivery.ensureRequirements(any())).thenReturn(List.of());
     when(identity.isActive(any())).thenReturn(true);
-    var cause =
-        new IncompleteModelOutputException(IncompleteModelOutputException.Reason.MAX_TOKENS);
+    var cause = new IncompleteModelOutputException(reason);
     when(engine.execute(any(), any(), any(), any()))
         .thenThrow(new IllegalStateException("framework", cause));
     invokeExecute(worker(tasks, budgets, streams, delivery, engine, identity), lease);
-    verify(tasks).finish(eq(lease), any(), eq("model_output_incomplete"));
+    verify(tasks).finish(eq(lease), any(), eq(blocker));
   }
 
   @Test

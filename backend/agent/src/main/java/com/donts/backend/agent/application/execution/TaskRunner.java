@@ -122,7 +122,8 @@ public class TaskRunner {
       Exception unwrapped = unwrap(error);
       String code = classifyFailureCode(lease, stopReason, unwrapped);
       if (TaskBlockerCode.MODEL_EXECUTION_FAILED.getCode().equals(code)
-          || TaskBlockerCode.MODEL_OUTPUT_INCOMPLETE.getCode().equals(code)) {
+          || TaskBlockerCode.MODEL_OUTPUT_INCOMPLETE.getCode().equals(code)
+          || TaskBlockerCode.MODEL_OUTPUT_LIMIT.getCode().equals(code)) {
         // 第三方异常消息可能含请求地址或模型响应，仅记录可供关联的标识和异常类型。
         log.warn(
             "Agent 执行异常：taskId={}, runId={}, code={}, causes={}",
@@ -202,8 +203,10 @@ public class TaskRunner {
     }
     Throwable cause = error;
     for (int depth = 0; cause != null && depth < 8; depth++, cause = cause.getCause()) {
-      if (cause instanceof IncompleteModelOutputException) {
-        return TaskBlockerCode.MODEL_OUTPUT_INCOMPLETE.getCode();
+      if (cause instanceof IncompleteModelOutputException incomplete) {
+        return incomplete.getReason() == IncompleteModelOutputException.Reason.MAX_TOKENS
+            ? TaskBlockerCode.MODEL_OUTPUT_LIMIT.getCode()
+            : TaskBlockerCode.MODEL_OUTPUT_INCOMPLETE.getCode();
       }
       if (cause.getCause() == cause) {
         break;

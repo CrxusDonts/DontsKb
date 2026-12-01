@@ -59,7 +59,11 @@ python3 backend/scripts/test_agent_sandbox.py --client-root "$PWD" \
 
 Agent 排队交互运行 `python3 backend/scripts/test_agent.py --scenario queue`。它通过真实 HTTP 检查编辑后补充、重复提交、过期点击与资料保留，再用 Chromium 桌面和手机视口验证输入框、队列与时间线。浏览器证据保存在当次报告的 `screenshots/`。
 
-Gemini 工具调用的截断与恢复使用 `python3 backend/scripts/test_agent.py --scenario gemini-stream`。本机模型服务先返回部分工具参数及 `MAX_TOKENS`，再在用户明确继续后返回完整回答。验收检查 Web 提示、任务恢复和工具执行记录。
+执行过程面板有 27 步分页回归。启动本地 Web 后，在仓库根目录运行 `E2E_LAYOUT_FIXTURE=true corepack pnpm --filter @dontskb/web exec playwright test tests/e2e/redesign/agent.spec.ts -g '27-step'`。它从 Agent 会话进入完整记录，检查分页失败后重试、阅读位置、命令详情和主回答。原生入口和测试命令见 [Flutter 客户端说明](../apps/flutter_client/README.md)。两端这些用例使用合成任务。
+
+会话改名的跨端验收运行 `python3 apps/flutter_client/scripts/test_java_workspace.py --agent-rename --jar backend/backend-app/target/donts-backend.jar --flutter <Flutter可执行文件>`。使用当前源码构建的 JAR，脚本启动独立的 Java 服务与数据库，并配置本机合成模型。Chromium 从空白对话发送首条消息并改名，macOS 从历史打开同一会话再次改名，最后回到 Chromium 刷新核对。
+
+Gemini 工具输出截断的验收运行 `python3 backend/scripts/test_agent.py --scenario gemini-stream`。隔离 Java 连接本机模拟 Gemini 流，经过实际检索后在工具参数生成中返回 `MAX_TOKENS`。验收核对同一预算轮次内的一次恢复、检索结果复用，以及截断调用没有派发。Chromium 从 Agent 对话验证自动完成、旧任务暂停时发送独立新问题、点击继续和刷新后的两条回答。连续两次截断的场景另核对任务会暂停并可手动继续。
 
 ## 浏览器与原生边界
 

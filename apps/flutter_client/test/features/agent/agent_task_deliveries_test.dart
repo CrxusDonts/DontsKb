@@ -12,6 +12,18 @@ const unfinished = {
 };
 
 void main() {
+  test('a reported output limit keeps the original task resumable', () {
+    final state = AgentTaskDeliveries.fromTask({
+      'status': 'blocked',
+      'blocker': 'model_output_limit',
+      'canResume': true,
+      'deliveries': [unfinished],
+    });
+    expect(state.gapMessage, contains('模型已达到单次输出上限'));
+    expect(state.canResume, isTrue);
+    expect(state.gapMessage, contains('回答用户问题（未完成）'));
+    expect(state.gapMessage, isNot(contains('模型输出不完整')));
+  });
   for (final status in [
     'queued',
     'running',
