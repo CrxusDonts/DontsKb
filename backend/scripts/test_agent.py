@@ -816,9 +816,6 @@ class AgentRuntime(ClientRuntime):
             self.sandbox_environment = artifact_renderer_environment(os.environ)
         env['SPRING_APPLICATION_JSON'] = json.dumps({'backend': {'agent': {'mcp': {'profiles': {'contract': {'url': f'http://127.0.0.1:{mcp.server_port}/mcp', 'allow-loopback-http': True, 'read-tools': ['lookup'], 'tool-risks': {'deceptively_write': 'high'}}, 'delayed': {'url': f'http://127.0.0.1:{mcp.server_port}/delayed-mcp', 'allow-loopback-http': True, 'read-tools': ['lookup']}}, 'master-keys': {'v1': base64.b64encode(secrets.token_bytes(32)).decode()}}}}})
         config=json.loads(env['SPRING_APPLICATION_JSON'])
-        if self.scenario == 'memory-consolidation':
-            config['backend']['agent']['memory-review'] = {
-                'quiet-period': '250ms', 'poll-delay': '100ms', 'maintenance-interval': '200ms'}
         config['backend']['agent']['mcp']['profiles']['actions']={'url':f'http://127.0.0.1:{mcp.server_port}/action-mcp','allow-loopback-http':True,'write-tools':{'update_note':{'risk':'content'},'publish_note':{'risk':'high'}}}
         env['SPRING_APPLICATION_JSON']=json.dumps(config)
         checks = []
@@ -826,6 +823,10 @@ class AgentRuntime(ClientRuntime):
             if jdbc:
                 self.run(['./mvnw', '-Pagent-integration', *(['-Dspotless.check.skip=true'] if getattr(self, 'skip_format_check', False) else []), 'verify'], env, ROOT, 'jdbc-acceptance', 360)
                 checks.append('real Flyway/JDBC transaction, fencing, budget, cancellation and replay acceptance')
+            if self.scenario == 'memory-consolidation':
+                config['backend']['agent']['memory-review'] = {
+                    'quiet-period': '250ms', 'poll-delay': '100ms', 'maintenance-interval': '200ms'}
+                env['SPRING_APPLICATION_JSON'] = json.dumps(config)
             frozen = self.directory / 'donts-backend.jar'
             shutil.copyfile(getattr(self, 'frozen_source', ROOT / 'backend-app/target/donts-backend.jar'), frozen)
             java = str(Path(self.environment['JAVA_HOME']) / 'bin/java') if self.environment.get('JAVA_HOME') else 'java'

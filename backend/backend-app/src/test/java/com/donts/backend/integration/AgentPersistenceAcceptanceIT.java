@@ -523,6 +523,7 @@ class AgentPersistenceAcceptanceIT {
             .kind(ConversationMessageKind.USER_INPUT)
             .action(ConversationMessageAction.NEW_TASK)
             .content(userText)
+            .requestFingerprint("a".repeat(64))
             .build();
     var message = conversations.appendMessage(command);
     var enqueue =
