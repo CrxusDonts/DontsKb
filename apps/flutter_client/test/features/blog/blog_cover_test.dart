@@ -125,7 +125,7 @@ void main() {
         types['extensions'],
         containsAll(['png', 'jpg', 'jpeg', 'webp', 'gif', 'avif']),
       );
-      return cancel ? <String>[] : [file.path];
+      return cancel ? null : [file.path];
     });
     addTearDown(
       () =>
