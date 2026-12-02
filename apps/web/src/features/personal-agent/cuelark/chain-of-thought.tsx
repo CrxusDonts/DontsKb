@@ -45,7 +45,7 @@ function ChainOfThought({ className, title, active, actions, children, ...props 
 
 type StepProps = Omit<React.ComponentProps<'li'>, 'title'> & {
   status?: Status;
-  label: React.ReactNode;
+  label?: React.ReactNode;
   icon?: React.ReactNode;
 };
 
@@ -105,7 +105,6 @@ function ChainOfThoughtStep({ status = 'complete', label, icon, className, child
       if (check)
         gsap.fromTo(check, { strokeDashoffset: 14 }, { strokeDashoffset: 0, duration: 0.35, ease: 'cue', delay: 0.08 });
     }
-    if (status === 'complete' && first && check) gsap.set(check, { strokeDashoffset: 0 });
   }, [status]);
 
   // Detail (search results, files) can arrive after the step: stagger it in the first time it appears.
@@ -165,7 +164,7 @@ function ChainOfThoughtStep({ status = 'complete', label, icon, className, child
               strokeLinejoin="round"
               aria-hidden="true"
             >
-              <path data-part="check" d="M3.5 8.5l3 3 6-7" strokeDasharray={14} strokeDashoffset={14} />
+              <path data-part="check" d="M3.5 8.5l3 3 6-7" strokeDasharray={14} strokeDashoffset={0} />
             </svg>
           ) : status === 'active' ? (
             <span className="size-1.5 rounded-full bg-signal" />
@@ -175,18 +174,22 @@ function ChainOfThoughtStep({ status = 'complete', label, icon, className, child
         </span>
       </span>
       <div className="grid min-w-0 gap-2">
-        <span className={cn('text-sm transition-colors duration-300', status === 'pending' && 'text-muted-foreground')}>
-          {status === 'active' ? <TextShimmer>{label}</TextShimmer> : label}
-          <span className="sr-only">
-            {status === 'complete'
-              ? '（完成）'
-              : status === 'active'
-                ? '（进行中）'
-                : status === 'pending'
-                  ? '（等待）'
-                  : ''}
+        {label != null && (
+          <span
+            className={cn('text-sm transition-colors duration-300', status === 'pending' && 'text-muted-foreground')}
+          >
+            {status === 'active' ? <TextShimmer>{label}</TextShimmer> : label}
+            <span className="sr-only">
+              {status === 'complete'
+                ? '（完成）'
+                : status === 'active'
+                  ? '（进行中）'
+                  : status === 'pending'
+                    ? '（等待）'
+                    : ''}
+            </span>
           </span>
-        </span>
+        )}
         {children && (
           <div data-part="detail" className="text-sm text-muted-foreground">
             {children}

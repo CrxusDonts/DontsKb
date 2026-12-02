@@ -135,7 +135,7 @@ try {
     report.beforeModelRequests = before.modelRequests;
     if (caseName === 'link') {
       report.stage = 'execution_details';
-      const { inspector, detail: extract } = await openExecutionRecord(page, row, '提取网页');
+      const { inspector, detail: extract } = await openExecutionRecord(page, row, 'tavily_extract');
       await assertToolDetailLoaded(extract);
       await expect(extract.locator('pre').first()).toContainText('https://usemagpie.ai/zh/');
       await page.screenshot({ path: join(screenshots, `${name}-extract.png`), animations: 'disabled' });

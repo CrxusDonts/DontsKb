@@ -8,12 +8,13 @@ The source is the public [cuelark/ui repository at bfd8c632](https://github.com/
 | `src/lib/` | `motion.ts`, `utils.ts` |
 | `src/styles/cuelark.css` | Agent-specific color, type, control size, focus, motion and surface tokens in `theme.css` |
 
-Imports resolve inside this directory. The palette is scoped to `.cuelark-agent`, including portal roots. Search and model selection follow catalog groups and configuration IDs. PromptInput takes the product composer and its existing request lifecycle. Sources supports the stored reference identity and its real open action. The conversation scroll control has its own row so it keeps clear of approval actions. On narrow screens the artifact header keeps the return control and filename visible and puts secondary actions in a menu. Article sources use a document icon and the recorded revision. Timeline and confirmation read the persisted task and approval states. Markdown, the document reader, artifact sandbox, and attachment access use the existing DontsKb contracts. The demo's sample messages and simulated states are excluded.
+Imports resolve inside this directory. The palette is scoped to `.cuelark-agent`, including portal roots. Search and model selection follow catalog groups and configuration IDs. PromptInput takes the product composer and its existing request lifecycle. Sources supports the stored reference identity and its real open action. The conversation scroll control has its own row so it keeps clear of approval actions. On narrow screens the artifact header keeps the return control and filename visible and puts secondary actions in a menu. Article sources use a document icon and the recorded revision. The conversation renders a compact Tool row for each recorded call. Its detail reads the scoped execution-item endpoint. Chain of Thought displays observable steps, and Reasoning displays the public summary provided by the model. Confirmation reads the persisted approval state. Markdown, the document reader, artifact sandbox, and attachment access use the existing DontsKb contracts. The demo's sample messages and simulated states are excluded.
 
 ### Distribution notices
 
 | Package | Version | License |
 | --- | --- | --- |
+| Geist Mono Latin variable | Fontsource 5.3.0 | [SIL Open Font License 1.1](../../../../public/licenses/Geist-Mono-OFL.txt) |
 | Cuelark UI | bfd8c632 | MIT, copyright 2026 Cuelark |
 | gsap, @gsap/react | 3.15.0, 2.1.2 | [GSAP Standard License](https://gsap.com/standard-license/) |
 | class-variance-authority | 0.7.1 | Apache-2.0 |
@@ -21,5 +22,7 @@ Imports resolve inside this directory. The palette is scoped to `.cuelark-agent`
 | React, React DOM | 19.2.8 | MIT |
 | lucide-react | 1.70.0 | ISC, with the bundled icon notices |
 | tailwind-merge, Tailwind CSS | 3.6.0, 4.3.3 | MIT |
+
+The tool card uses the Latin, upright weight axis from the same `@fontsource-variable/geist-mono` package as the upstream site. Web serves the WOFF2 locally. Flutter bundles its decompressed TrueType face and registers the OFL notice.
 
 The [original MIT notice](../../../../public/licenses/Cuelark-MIT.txt) ships at `/licenses/Cuelark-MIT.txt`. Vite writes notices for the bundled packages to `/licenses/dependencies.md` in the build. Flutter carries the Cuelark notice in its native license registry. Check the lockfile and distributed notices when updating any dependency.

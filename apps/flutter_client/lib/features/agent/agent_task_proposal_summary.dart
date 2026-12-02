@@ -6,6 +6,7 @@ import 'package:shadcn_ui/shadcn_ui.dart';
 
 import '../../ui/core/ui_core.dart';
 import 'agent_protocol.dart';
+import 'agent_task_deliveries.dart';
 import 'agent_ui_kit.dart';
 
 String? agentServiceActionTitle(Map<String, dynamic>? detail) {
@@ -50,11 +51,15 @@ class AgentTaskProposalSummary extends StatefulWidget {
     super.key,
     required this.proposal,
     required this.onTap,
+    this.articleTitle,
+    this.onOpenArticle,
     required this.loadDetail,
   });
 
   final Map<String, dynamic> proposal;
   final VoidCallback onTap;
+  final String? articleTitle;
+  final VoidCallback? onOpenArticle;
   final Future<Map<String, dynamic>> Function(String) loadDetail;
 
   @override
@@ -69,8 +74,10 @@ class _AgentTaskProposalSummaryState extends State<AgentTaskProposalSummary> {
   void _loadAction() {
     final proposal = widget.proposal;
     _detail =
-        proposal['kind'] == 'mcp_action' &&
-            proposal['status'] == 'pending' &&
+        ((proposal['kind'] == 'mcp_action' &&
+                    proposal['status'] == 'pending') ||
+                (appliedArticleRef(proposal) != null &&
+                    widget.articleTitle == null)) &&
             proposal['id'] is String
         ? widget.loadDetail(proposal['id'] as String)
         : null;
@@ -87,7 +94,8 @@ class _AgentTaskProposalSummaryState extends State<AgentTaskProposalSummary> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.proposal['id'] != widget.proposal['id'] ||
         oldWidget.proposal['digest'] != widget.proposal['digest'] ||
-        oldWidget.proposal['status'] != widget.proposal['status']) {
+        oldWidget.proposal['status'] != widget.proposal['status'] ||
+        oldWidget.articleTitle != widget.articleTitle) {
       _loadAction();
     }
   }
@@ -96,7 +104,13 @@ class _AgentTaskProposalSummaryState extends State<AgentTaskProposalSummary> {
   Widget build(BuildContext context) {
     final kb = context.kb;
     final proposal = widget.proposal;
-    final meta = agentProposalStatusMeta(proposal['status']);
+    final ref = appliedArticleRef(proposal);
+    final meta =
+        const {'document_create', 'document_edit'}.contains(proposal['kind']) &&
+            proposal['status'] == 'applied' &&
+            ref == null
+        ? (label: '回执待核对', tone: KbStatusTone.warning)
+        : agentProposalStatusMeta(proposal['status']);
     final kind = proposal['kind'];
     final isDocument = kind == 'document_create' || kind == 'document_edit';
     final icon = switch (kind) {
@@ -114,6 +128,90 @@ class _AgentTaskProposalSummaryState extends State<AgentTaskProposalSummary> {
       'mcp_action' => '外部服务操作',
       _ => '操作提案',
     };
+    if (ref != null) {
+      return Material(
+        color: kb.surface,
+        shape: RoundedRectangleBorder(
+          borderRadius: kb.borderRadiusCard,
+          side: BorderSide(color: kb.line),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: Row(
+          children: [
+            Expanded(
+              child: InkWell(
+                onTap: widget.onOpenArticle ?? widget.onTap,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 12,
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(LucideIcons.fileText, size: 20, color: kb.accent),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            FutureBuilder<Map<String, dynamic>>(
+                              future: _detail,
+                              builder: (context, snapshot) {
+                                final confirmed = agentMap(
+                                  snapshot.data?['proposal'],
+                                );
+                                final verified =
+                                    confirmed['id'] == proposal['id'] &&
+                                    confirmed['digest'] == proposal['digest'] &&
+                                    agentWorkRefKey(
+                                          appliedArticleRef(confirmed) ?? {},
+                                        ) ==
+                                        agentWorkRefKey(ref);
+                                final title = verified
+                                    ? (snapshot.data?['afterTitle'])
+                                    : null;
+                                return Text(
+                                  widget.articleTitle ??
+                                      (title is String &&
+                                              title.trim().isNotEmpty
+                                          ? title
+                                          : summary),
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: kb.uiTextStyle(
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                );
+                              },
+                            ),
+                            Text(
+                              '${kind == 'document_create' ? '已创建文章' : '已更新文章'} · v${ref['revision']}',
+                              style: kb.uiTextStyle(
+                                fontSize: 12,
+                                color: kb.fgMuted,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            PopupMenuButton<String>(
+              tooltip: '文章操作',
+              icon: const Icon(LucideIcons.ellipsis, size: 16),
+              onSelected: (_) => widget.onTap(),
+              itemBuilder: (_) => [
+                const PopupMenuItem(value: 'review', child: Text('查看本次变更')),
+              ],
+            ),
+          ],
+        ),
+      );
+    }
     final preview = proposal['preview'] is String
         ? (proposal['preview'] as String).trim()
         : null;

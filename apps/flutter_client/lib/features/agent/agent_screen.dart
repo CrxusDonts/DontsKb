@@ -1033,6 +1033,7 @@ class _AgentScreenState extends State<AgentScreen> {
   Future<void> _openTaskWorkspace(
     String taskId, {
     String? outputId,
+    AgentOutputVersion? outputVersion,
     String? filePath,
     String? proposalId,
   }) async {
@@ -1042,6 +1043,7 @@ class _AgentScreenState extends State<AgentScreen> {
     final initial = _workspacePane.selectTask(
       taskId,
       outputId: outputId,
+      outputVersion: outputVersion,
       filePath: filePath,
       proposalId: proposalId,
     );
@@ -1136,8 +1138,11 @@ class _AgentScreenState extends State<AgentScreen> {
       ),
       onOpenWorkspace: () => _openTaskWorkspace(taskId),
       onOpenWorkspaceFile: (path) => _openTaskWorkspace(taskId, filePath: path),
-      onOpenWorkspaceOutput: (outputId) =>
-          _openTaskWorkspace(taskId, outputId: outputId),
+      onOpenWorkspaceOutput: (output) => _openTaskWorkspace(
+        taskId,
+        outputId: output['id'] as String,
+        outputVersion: workspaceOutputVersion(output),
+      ),
       onLoadHistory: () => vm.loadHistory(task),
       onEditQueuedGoal: () => _editQueuedGoal(task),
       onCancelTask: () => vm.cancelTask(task),
@@ -1152,6 +1157,7 @@ class _AgentScreenState extends State<AgentScreen> {
         exactSource: true,
       ),
       onOpenWorkRef: _openWorkRef,
+      onOpenDocument: widget.onOpenDocument,
       onModifyOutput: _workspaceArticle.canUseOutput
           ? (output) => _composer.selectOutputAsTarget(task, output)
           : null,

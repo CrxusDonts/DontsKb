@@ -1,3 +1,4 @@
+import type { WorkspaceOutputSelection } from '../workspace/workspace-types';
 import type { BackendComponents } from '@dontskb/api-client';
 import { cn } from '@dontskb/ui/kit/cn';
 import { Clock, FileText, Inbox, ListChecks, LoaderCircle, PenLine, Search, Sparkles, SpellCheck } from 'lucide-react';
@@ -49,11 +50,11 @@ export interface AgentConversationProps {
   recentConversations?: ReactNode;
   embeddedReview?: boolean;
   externalReviewHost?: ExternalReviewHost | undefined;
-  onOpenWorkspaceOutput?: ((taskId: string, outputId: string) => void) | undefined;
+  onOpenWorkspaceOutput?: ((selection: WorkspaceOutputSelection) => void) | undefined;
   onOpenWorkspaceFiles?: ((taskId: string) => void) | undefined;
   onOpenWorkspaceFile?: ((taskId: string, filePath: string) => void) | undefined;
   onOpenProposalReview?: ((proposalId: string) => void) | undefined;
-  activeWorkspaceOutputId?: string | null | undefined;
+  activeWorkspaceOutput?: WorkspaceOutputSelection | null | undefined;
   scrollToTaskRequest?: { taskId: string; seq: number } | null | undefined;
   externalStarter?: ExternalStarterPayload | undefined;
   onExternalStarterConsumed?: (() => void) | undefined;
@@ -114,7 +115,7 @@ function AgentConversationContent({
   onOpenWorkspaceFiles,
   onOpenWorkspaceFile,
   onOpenProposalReview,
-  activeWorkspaceOutputId,
+  activeWorkspaceOutput,
   scrollToTaskRequest,
   externalStarter,
   onExternalStarterConsumed,
@@ -363,8 +364,8 @@ function AgentConversationContent({
   onCreatePageFromAnswerRef.current = onCreatePageFromAnswer;
   const beforeConfirmRef = useRef(beforeConfirm);
   beforeConfirmRef.current = beforeConfirm;
-  const handleOpenWorkspaceOutput = useCallback((taskId: string, outputId: string) => {
-    onOpenWorkspaceOutputRef.current?.(taskId, outputId);
+  const handleOpenWorkspaceOutput = useCallback((selection: WorkspaceOutputSelection) => {
+    onOpenWorkspaceOutputRef.current?.(selection);
   }, []);
   const handleOpenWorkspaceFiles = useCallback((taskId: string) => {
     onOpenWorkspaceFilesRef.current?.(taskId);
@@ -376,7 +377,13 @@ function AgentConversationContent({
     (ref: WorkRef) => {
       switch (ref.refType) {
         case 'output':
-          onOpenWorkspaceOutputRef.current?.(ref.sourceTaskId, ref.outputId);
+          onOpenWorkspaceOutputRef.current?.({
+            kind: 'output',
+            taskId: ref.sourceTaskId,
+            id: ref.outputId,
+            version: ref.version,
+            sha256: ref.sha256,
+          });
           return;
         case 'material':
           setOpenedMaterialRef({ taskId: ref.sourceTaskId, materialId: ref.materialId });
@@ -852,11 +859,8 @@ function AgentConversationContent({
                           selectionOrigin.documentId === currentDocument.id &&
                           (!selectionOrigin.taskId || selectionOrigin.taskId === entry.task.id)),
                     )}
-                    activeWorkspaceOutputId={
-                      activeWorkspaceOutputId &&
-                      entry.task.workspaceOutputs?.some(item => item.id === activeWorkspaceOutputId)
-                        ? activeWorkspaceOutputId
-                        : undefined
+                    activeWorkspaceOutput={
+                      activeWorkspaceOutput?.taskId === entry.task.id ? activeWorkspaceOutput : undefined
                     }
                     isLatest={entryIndex === timelineEntries.length - 1}
                     busy={agent.busy || entry.task.id === withdrawingTaskId}

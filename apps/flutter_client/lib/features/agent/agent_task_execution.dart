@@ -7,12 +7,14 @@ import '../../data/api_client.dart';
 import '../../ui/core/ui_core.dart';
 import 'agent_execution_details.dart';
 import 'agent_execution_history.dart';
-import 'agent_execution_log.dart';
+
+import 'package:flutter/rendering.dart' show RenderAbstractViewport;
+
 import 'agent_protocol.dart';
 import 'agent_timeline_read.dart';
 import 'agent_ui_kit.dart';
 
-/// An inline summary with an independently scrollable execution log.
+/// One disclosure for the chronological execution rail inside a conversation.
 class AgentTaskExecution extends StatefulWidget {
   const AgentTaskExecution({
     super.key,
@@ -37,23 +39,33 @@ class _AgentTaskExecutionState extends State<AgentTaskExecution> {
   late final _history = AgentExecutionHistory(() {
     if (mounted) setState(() {});
   });
-  final _details = AgentExecutionDetails();
-  ValueNotifier<WidgetBuilder?>? _log;
-  bool _expanded = false;
+  final _pageAnchor = GlobalKey();
+  bool? _manualExpansion;
+  bool get _expanded =>
+      _manualExpansion ??
+      (_active ||
+          const {
+            'waiting_confirmation',
+            'blocked',
+          }.contains(widget.task['status']));
+  String? _anchorId;
   bool _paging = false;
   bool _refreshAfterPaging = false;
   bool? _manualThinkingExpansion;
   bool _thinkingFullExpanded = false;
-  bool _headerHovered = false;
 
   String get _taskId => widget.task['id'] as String;
   bool get _active => _isActive(widget.task);
-  bool get _shouldReadHistory => _log != null || _expanded;
+  @override
+  void initState() {
+    super.initState();
+    if (_expanded) _load();
+  }
 
   @override
   void didUpdateWidget(covariant AgentTaskExecution oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (_isThinking(widget.task) && !_isThinking(oldWidget.task)) {
+    if (_isThinking(widget.task) != _isThinking(oldWidget.task)) {
       _manualThinkingExpansion = null;
       _thinkingFullExpanded = false;
     }
@@ -62,7 +74,7 @@ class _AgentTaskExecutionState extends State<AgentTaskExecution> {
         oldWidget.historyVersion != widget.historyVersion ||
         _approvals(oldWidget.task) != _approvals(widget.task)) {
       _history.invalidate();
-      if (_shouldReadHistory) {
+      if (_expanded) {
         if (_paging) {
           _refreshAfterPaging = true;
         } else {
@@ -77,13 +89,6 @@ class _AgentTaskExecutionState extends State<AgentTaskExecution> {
   @override
   void dispose() {
     _history.cancel();
-    _details.dispose();
-    final log = _log;
-    if (log != null) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (identical(_log, log)) log.value = null;
-      });
-    }
     super.dispose();
   }
 
@@ -95,105 +100,38 @@ class _AgentTaskExecutionState extends State<AgentTaskExecution> {
     _paging = false;
     if (_refreshAfterPaging) {
       _refreshAfterPaging = false;
-      if (_shouldReadHistory && !_history.failed) _load();
+      if (_expanded && !_history.failed) _load();
     }
   }
 
-  Future<void> _showLog(BuildContext context) async {
-    if (_log != null) return;
-    final log = ValueNotifier<WidgetBuilder?>(_logBody);
-    _log = log;
-    if (!_history.loaded && !_history.loading && !_history.failed) _load();
-    try {
-      await showKbDialog<void>(
-        context: context,
-        builder: (context) => ensureAgentShadTheme(
-          context,
-          child: Builder(
-            builder: (context) {
-              final kb = context.kb;
-              final availableHeight = MediaQuery.sizeOf(context).height;
-              return Dialog(
-                backgroundColor: kb.surface,
-                alignment: MediaQuery.sizeOf(context).width < 720
-                    ? Alignment.bottomCenter
-                    : Alignment.centerRight,
-                insetPadding: const EdgeInsets.all(16),
-                shape: RoundedRectangleBorder(
-                  borderRadius: kb.borderRadiusDialog,
-                ),
-                clipBehavior: Clip.antiAlias,
-                child: SizedBox(
-                  width: MediaQuery.sizeOf(context).width < 720
-                      ? double.infinity
-                      : 392,
-                  height: availableHeight * 0.88,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(20, 8, 8, 4),
-                        child: Row(
-                          children: [
-                            Expanded(
-                              child: Text(
-                                '完整执行记录',
-                                style: kb.uiTextStyle(
-                                  fontSize: 16,
-                                  fontWeight: FontWeight.w600,
-                                  color: kb.fg,
-                                ),
-                              ),
-                            ),
-                            IconButton(
-                              tooltip: '关闭执行记录',
-                              icon: const Icon(LucideIcons.x, size: 18),
-                              onPressed: () => Navigator.pop(context),
-                            ),
-                          ],
-                        ),
-                      ),
-                      Expanded(
-                        child: ValueListenableBuilder(
-                          valueListenable: log,
-                          builder: (context, builder, _) =>
-                              builder?.call(context) ??
-                              const Center(child: Text('此任务的执行记录已关闭。')),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              );
-            },
-          ),
+  double? _anchorOffset() {
+    final row = _pageAnchor.currentContext?.findRenderObject();
+    if (row == null || !row.attached) return null;
+    return RenderAbstractViewport.maybeOf(row)
+        ?.getOffsetToReveal(row, 0)
+        .offset;
+  }
+
+  Future<void> _readEarlier() async {
+    const AgentTimelineRead().dispatch(context);
+    final before = _anchorOffset();
+    final scroll = Scrollable.maybeOf(context)?.position;
+    await _load(
+      cursor: _history.failed ? _history.failedCursor : _history.nextCursor,
+    );
+    if (!mounted || before == null || scroll == null) return;
+    await WidgetsBinding.instance.endOfFrame;
+    if (!mounted || !_expanded || !scroll.hasPixels) return;
+    final after = _anchorOffset();
+    if (after != null && after != before) {
+      scroll.jumpTo(
+        (scroll.pixels + after - before).clamp(
+          scroll.minScrollExtent,
+          scroll.maxScrollExtent,
         ),
       );
-    } finally {
-      _log = null;
-      log.dispose();
     }
-  }
-
-  Widget _logBody(BuildContext context) {
-    final rows = _orderedItems();
-    final thinking = widget.task['thinkingSummary'] as String? ?? '';
-    return AgentExecutionLog(
-      items: rows,
-      plan: switch (widget.task['plan']) {
-        final String text when text.trim().isNotEmpty => _RunPlan(plan: text),
-        _ => null,
-      },
-      loaded: _history.loaded,
-      loading: _history.loading,
-      failed: _history.failed,
-      hasEarlier: _history.nextCursor != null,
-      onRead: () => _load(
-        cursor: _history.failed ? _history.failedCursor : _history.nextCursor,
-      ),
-      buildItem: (item) => _executionItem(context, item),
-      thinking: thinking.isEmpty ? null : _thinkingSummary(context, thinking),
-    );
+    setState(() => _anchorId = null);
   }
 
   @override
@@ -217,9 +155,8 @@ class _AgentTaskExecutionState extends State<AgentTaskExecution> {
               index: index,
               item: item,
               start:
-                  DateTime.tryParse(
-                    '${item['startedAt'] ?? ''}',
-                  )?.microsecondsSinceEpoch ??
+                  DateTime.tryParse('${item['startedAt'] ?? ''}')
+                      ?.microsecondsSinceEpoch ??
                   0,
             ),
         ]..sort(
@@ -233,146 +170,109 @@ class _AgentTaskExecutionState extends State<AgentTaskExecution> {
   Widget _buildBody(BuildContext context) {
     final kb = context.kb;
     final rows = _orderedItems();
-    _details.update({
-      for (final row in rows) '${row['id']}': row,
-    }, widget.historyVersion);
-    if (_log case final log?) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted && identical(_log, log)) {
-          log.value = (context) => _logBody(context);
-        }
-      });
-    }
-    final headerText = _buildHeaderLabel(rows);
-
+    final thinking = widget.task['thinkingSummary'] as String? ?? '';
+    _anchorId ??= rows.firstOrNull?['id'] as String?;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
-      mainAxisSize: MainAxisSize.min,
-      children: <Widget>[
+      children: [
+        if (thinking.trim().isNotEmpty) _thinkingSummary(context, thinking),
         Semantics(
-          expanded: _expanded,
           button: true,
-          child: MouseRegion(
-            cursor: SystemMouseCursors.click,
-            onEnter: (_) => setState(() => _headerHovered = true),
-            onExit: (_) => setState(() => _headerHovered = false),
-            child: InkWell(
-              key: const ValueKey('agent-execution-toggle'),
-              borderRadius: kb.borderRadiusControl,
-              onTap: () {
-                if (!_expanded) const AgentTimelineRead().dispatch(context);
-                setState(() => _expanded = !_expanded);
-                if (!_expanded) {
-                  if (!_shouldReadHistory) _history.cancel();
-                } else if (!_history.loaded && !_history.loading) {
-                  _load();
-                }
-              },
-              child: AnimatedContainer(
-                duration: KbMotion.fastOf(context),
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 7,
-                ),
-                decoration: BoxDecoration(
-                  color: _headerHovered ? kb.hover : kb.subtle,
-                  borderRadius: kb.borderRadiusControl,
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: <Widget>[
-                    if (_active) ...<Widget>[
-                      KbBreathingDot(
-                        color: kb.accent,
-                        size: 6.5,
-                        breathing: widget.task['status'] != 'stopping',
-                      ),
-                      const SizedBox(width: 8),
-                    ] else ...<Widget>[
-                      Icon(
-                        widget.task['status'] == 'completed'
-                            ? LucideIcons.circleCheck
-                            : LucideIcons.activity,
-                        size: 13,
-                        color: _headerHovered ? kb.fgMuted : kb.fgFaint,
-                      ),
-                      const SizedBox(width: 6),
-                    ],
-                    Flexible(
-                      child: Text(
-                        headerText,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: kb.uiTextStyle(
-                          fontSize: 12.5,
-                          fontWeight: _active
-                              ? FontWeight.w500
-                              : FontWeight.w400,
-                          color: _active
-                              ? kb.fg
-                              : (_headerHovered ? kb.fg : kb.fgMuted),
-                        ),
+          expanded: _expanded,
+          child: InkWell(
+            key: const ValueKey('agent-execution-toggle'),
+            borderRadius: kb.borderRadiusControl,
+            onTap: () {
+              const AgentTimelineRead().dispatch(context);
+              setState(() => _manualExpansion = !_expanded);
+              if (!_expanded) {
+                _history.cancel();
+              } else if (!_history.loaded && !_history.loading) {
+                _load();
+              }
+            },
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
+              child: Row(
+                children: [
+                  Icon(LucideIcons.listTree, size: 15, color: kb.fgMuted),
+                  const SizedBox(width: 8),
+                  Flexible(
+                    child: Text(
+                      '执行过程',
+                      style: kb.uiTextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
                       ),
                     ),
-                    const Spacer(),
-                    const SizedBox(width: 5),
-                    AnimatedRotation(
-                      turns: _expanded ? 0.5 : 0,
-                      duration: KbMotion.fastOf(context),
-                      curve: KbMotion.curve,
-                      child: Icon(
-                        LucideIcons.chevronDown,
-                        size: 13,
-                        color: _headerHovered ? kb.fgMuted : kb.fgFaint,
-                      ),
+                  ),
+                  const SizedBox(width: 8),
+                  Flexible(
+                    flex: 2,
+                    child: Text(
+                      _buildHeaderLabel(rows),
+                      overflow: TextOverflow.ellipsis,
+                      style: kb.uiTextStyle(fontSize: 12, color: kb.fgMuted),
                     ),
-                    if (_history.loading && !_active) ...<Widget>[
-                      const SizedBox(width: 6),
-                      KbBreathingDot(
-                        color: kb.accent,
-                        size: 5.5,
-                        breathing: true,
-                      ),
-                    ],
-                  ],
-                ),
+                  ),
+                  const SizedBox(width: 4),
+                  Icon(
+                    _expanded ? LucideIcons.chevronUp : LucideIcons.chevronDown,
+                    size: 14,
+                    color: kb.fgMuted,
+                  ),
+                ],
               ),
             ),
           ),
         ),
-        AnimatedSize(
-          duration: KbMotion.expandOf(context),
-          curve: KbMotion.curve,
-          alignment: Alignment.topCenter,
-          child: _expanded
-              ? Container(
-                  margin: const EdgeInsets.only(top: 2, bottom: 2),
-                  padding: const EdgeInsets.fromLTRB(10, 6, 10, 4),
-                  decoration: BoxDecoration(
-                    color: kb.subtle,
-                    borderRadius: kb.borderRadiusControl,
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: <Widget>[
-                      Align(
-                        alignment: Alignment.centerRight,
-                        child: ShadButton.ghost(
-                          size: ShadButtonSize.sm,
-                          onPressed: () => _showLog(context),
-                          trailing: const Icon(
-                            LucideIcons.chevronRight,
-                            size: 13,
-                          ),
-                          child: const Text('查看完整记录'),
-                        ),
-                      ),
-                      _summary(context, rows),
-                    ],
-                  ),
-                )
-              : const SizedBox.shrink(),
-        ),
+        if (_expanded) ...[
+          if (widget.task['plan'] case final String plan
+              when plan.trim().isNotEmpty)
+            _RunPlan(plan: plan),
+          if (_history.loading)
+            Text(
+              '正在读取…',
+              style: kb.uiTextStyle(fontSize: 12, color: kb.fgMuted),
+            )
+          else if (_history.failed || _history.nextCursor != null)
+            Align(
+              alignment: Alignment.centerLeft,
+              child: ShadButton.ghost(
+                size: ShadButtonSize.sm,
+                onPressed: _readEarlier,
+                leading: Icon(
+                  _history.failed ? LucideIcons.rotateCw : LucideIcons.arrowUp,
+                  size: 13,
+                ),
+                child: Text(_history.failed ? '重试读取步骤' : '查看更早步骤'),
+              ),
+            ),
+          if (rows.isEmpty && _history.loaded)
+            Text(
+              '暂无执行步骤',
+              style: kb.uiTextStyle(fontSize: 12, color: kb.fgMuted),
+            ),
+          for (final item in rows)
+            Column(
+              key: ValueKey('agent-execution-item-${item['id']}'),
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                SizedBox(
+                  height: 0,
+                  key: item['id'] == _anchorId ? _pageAnchor : null,
+                ),
+                AgentExecutionStep(
+                  api: widget.api,
+                  item: item,
+                  taskId: _taskId,
+                  historyVersion: widget.historyVersion,
+                  onOpenFile: widget.onOpenFile,
+                ),
+                const SizedBox(height: 8),
+              ],
+            ),
+        ],
       ],
     );
   }
@@ -396,9 +296,9 @@ class _AgentTaskExecutionState extends State<AgentTaskExecution> {
       return _hasAnswer(widget.task) ? '正在回复' : '正在处理';
     }
 
-    final pending = agentList(
-      widget.task['proposals'],
-    ).where((p) => p['status'] == 'pending').firstOrNull;
+    final pending = agentList(widget.task['proposals'])
+        .where((p) => p['status'] == 'pending')
+        .firstOrNull;
     if (pending != null) {
       return '${pending['kind'] == 'user_input' ? '等待回答' : '等待确认'} · ${pending['summary'] ?? '待处理提案'}';
     }
@@ -445,94 +345,6 @@ class _AgentTaskExecutionState extends State<AgentTaskExecution> {
     'rejected',
   }.contains(item['status']);
 
-  Widget _summary(BuildContext context, List<Map<String, dynamic>> rows) {
-    final kb = context.kb;
-    final groups = <({Map<String, dynamic> item, int count})>[];
-    for (final item in rows) {
-      final previous = groups.lastOrNull;
-      if (item['status'] == 'completed' &&
-          previous?.item['status'] == 'completed' &&
-          previous?.item['name'] == item['name']) {
-        groups.removeLast();
-        groups.add((item: item, count: previous!.count + 1));
-      } else {
-        groups.add((item: item, count: 1));
-      }
-    }
-    final recent = [
-      ...groups.reversed.where((group) => _needsAttention(group.item)),
-      ...groups.reversed.where((group) => !_needsAttention(group.item)),
-    ].take(3);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        if (_history.loading && rows.isEmpty)
-          const AgentLoadingPlaceholder(lines: 1),
-        if (_history.failed)
-          Text(
-            '执行记录读取失败',
-            style: kb.uiTextStyle(fontSize: 12, color: kb.fgMuted),
-          ),
-        if (rows.isNotEmpty)
-          Text(
-            '已载入 ${rows.length} 步',
-            style: kb.uiTextStyle(fontSize: 11, color: kb.fgMuted),
-          ),
-        for (final (:item, :count) in recent)
-          Material(
-            type: MaterialType.transparency,
-            child: ListTile(
-              key: ValueKey('agent-recent-step-${item['id']}'),
-              dense: true,
-              contentPadding: const EdgeInsets.symmetric(horizontal: 4),
-              leading: Icon(
-                _toolIcon(
-                  '${item['name']}',
-                  hasPath: agentExecutionFilePath(item) != null,
-                ),
-                size: 16,
-                color: kb.fgMuted,
-              ),
-              title: Text(
-                '${agentExecutionToolLabel('${item['name']}')}${count > 1 ? ' × $count' : ''}',
-                style: kb.uiTextStyle(
-                  fontSize: 13,
-                  fontWeight: _needsAttention(item)
-                      ? FontWeight.w600
-                      : FontWeight.w400,
-                ),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-              subtitle: Text(
-                agentExecutionStatusLabel(item['status']),
-                style: kb.uiTextStyle(fontSize: 11, color: kb.fgMuted),
-              ),
-              trailing: switch (count == 1 ? item['durationMillis'] : null) {
-                final int ms when ms >= 0 => Text(
-                  agentStepDuration(ms),
-                  style: kb.monoTextStyle(fontSize: 11, color: kb.fgMuted),
-                ),
-                _ => null,
-              },
-              onTap: () => _details.show(
-                context,
-                api: widget.api,
-                taskId: _taskId,
-                item: item,
-                historyVersion: widget.historyVersion,
-                onOpenFile: widget.onOpenFile,
-              ),
-            ),
-          ),
-      ],
-    );
-  }
-
-  void _updateThinking() {
-    if (mounted) setState(() {});
-  }
-
   Widget _thinkingSummary(BuildContext context, String summary) {
     final kb = context.kb;
     final streaming = _isThinking(widget.task);
@@ -550,7 +362,7 @@ class _AgentTaskExecutionState extends State<AgentTaskExecution> {
               borderRadius: kb.borderRadiusMenuItem,
               onTap: () {
                 _manualThinkingExpansion = !open;
-                _updateThinking();
+                setState(() {});
               },
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
@@ -563,12 +375,14 @@ class _AgentTaskExecutionState extends State<AgentTaskExecution> {
                       color: streaming ? kb.accent : kb.fgFaint,
                     ),
                     const SizedBox(width: 6),
-                    Text(
-                      streaming ? '正在思考…' : '思考过程',
-                      style: kb.uiTextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w500,
-                        color: kb.fgMuted,
+                    Flexible(
+                      child: Text(
+                        streaming ? '正在思考…' : '模型思考摘要',
+                        style: kb.uiTextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w500,
+                          color: kb.fgMuted,
+                        ),
                       ),
                     ),
                     const SizedBox(width: 4),
@@ -594,7 +408,7 @@ class _AgentTaskExecutionState extends State<AgentTaskExecution> {
                   ? GestureDetector(
                       onTap: () {
                         _thinkingFullExpanded = true;
-                        _updateThinking();
+                        setState(() {});
                       },
                       child: MouseRegion(
                         cursor: SystemMouseCursors.click,
@@ -650,201 +464,6 @@ class _AgentTaskExecutionState extends State<AgentTaskExecution> {
       ),
     );
   }
-
-  Widget _executionItem(BuildContext context, Map<String, dynamic> item) {
-    final kb = context.kb;
-    final toolName = '${item['name'] ?? ''}';
-    final path = agentExecutionFilePath(item);
-    final rawStatus = item['status'];
-    final isTerminal = toolName == 'execute';
-    final time = DateTime.tryParse('${item['startedAt'] ?? ''}')?.toLocal();
-    final timeLabel = time == null
-        ? null
-        : [
-            time.hour,
-            time.minute,
-            time.second,
-          ].map((value) => '$value'.padLeft(2, '0')).join(':');
-    void openFile(String file) {
-      final route = ModalRoute.of(context);
-      if (route?.isCurrent ?? false) route?.navigator?.pop();
-      if (mounted) widget.onOpenFile(file);
-    }
-
-    final statusInfo = switch (rawStatus) {
-      'running' => (label: '执行中', tone: KbStatusTone.primary, breathing: true),
-      'waiting_confirmation' => (
-        label: '待确认',
-        tone: KbStatusTone.warning,
-        breathing: false,
-      ),
-      'failed' => (label: '失败', tone: KbStatusTone.danger, breathing: false),
-      'needs_correction' => (
-        label: '需修正',
-        tone: KbStatusTone.warning,
-        breathing: false,
-      ),
-      'rejected' => (
-        label: '已拒绝',
-        tone: KbStatusTone.neutral,
-        breathing: false,
-      ),
-      'interrupted' => (
-        label: '已中断',
-        tone: KbStatusTone.warning,
-        breathing: false,
-      ),
-      'unknown' => (
-        label: '结果待核实',
-        tone: KbStatusTone.warning,
-        breathing: false,
-      ),
-      _ => null,
-    };
-
-    return Padding(
-      key: ValueKey('agent-execution-item-${item['id']}'),
-      padding: const EdgeInsets.symmetric(vertical: 3.5),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          Padding(
-            padding: const EdgeInsets.only(top: 3),
-            child: Icon(
-              _toolIcon(toolName, hasPath: path != null),
-              size: 13,
-              color: rawStatus == 'running' ? kb.accent : kb.fgMuted,
-            ),
-          ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                Wrap(
-                  spacing: 6,
-                  runSpacing: 4,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: <Widget>[
-                    Text(
-                      agentExecutionToolLabel(toolName),
-                      style: kb.uiTextStyle(
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.w500,
-                        color: kb.fg,
-                      ),
-                    ),
-                    if (item['durationMillis'] case final int ms when ms >= 0)
-                      Text(
-                        agentStepDuration(ms),
-                        style: kb.monoTextStyle(
-                          fontSize: 11,
-                          color: kb.fgMuted,
-                        ),
-                      ),
-                    if (timeLabel != null)
-                      Text(
-                        timeLabel,
-                        style: kb.monoTextStyle(
-                          fontSize: 10.5,
-                          color: kb.fgMuted,
-                        ),
-                      ),
-                    if (statusInfo != null)
-                      KbStatusPill(
-                        label: statusInfo.label,
-                        tone: statusInfo.tone,
-                        showDot: statusInfo.breathing,
-                        breathing: statusInfo.breathing,
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 6,
-                          vertical: 1.5,
-                        ),
-                      ),
-                  ],
-                ),
-                if (path != null)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 2),
-                    child: Wrap(
-                      spacing: 6,
-                      runSpacing: 2,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      children: <Widget>[
-                        InkWell(
-                          borderRadius: kb.borderRadiusMenuItem,
-                          onTap: () => openFile(path),
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 3,
-                              vertical: 1.5,
-                            ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: <Widget>[
-                                Flexible(
-                                  child: Text(
-                                    path,
-                                    maxLines: 2,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: kb.monoTextStyle(
-                                      fontSize: 11.5,
-                                      color: kb.fgMuted,
-                                    ),
-                                  ),
-                                ),
-                                const SizedBox(width: 6),
-                                Text(
-                                  '查看文件',
-                                  style: kb.uiTextStyle(
-                                    fontSize: 11.5,
-                                    fontWeight: FontWeight.w500,
-                                    color: kb.accent,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  )
-                else if (!isTerminal &&
-                    '${item['preview'] ?? ''}'.trim().isNotEmpty)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 2),
-                    child: Text(
-                      '${item['preview'] ?? ''}'.trim(),
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: kb.uiTextStyle(
-                        fontSize: 12,
-                        height: 1.4,
-                        color: kb.fgMuted,
-                      ),
-                    ),
-                  ),
-              ],
-            ),
-          ),
-          IconButton(
-            tooltip: '查看执行详情',
-            constraints: const BoxConstraints(minWidth: 26, minHeight: 26),
-            padding: EdgeInsets.zero,
-            icon: Icon(LucideIcons.chevronRight, size: 14, color: kb.fgFaint),
-            onPressed: () => _details.show(
-              context,
-              api: widget.api,
-              taskId: _taskId,
-              item: item,
-              historyVersion: widget.historyVersion,
-              onOpenFile: openFile,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
 }
 
 bool _isActive(Map<String, dynamic> task) =>
@@ -864,9 +483,10 @@ bool _isThinking(Map<String, dynamic> task) {
       task['lastLiveActivityKind'] == 'thinking_delta';
 }
 
-String _approvals(Map<String, dynamic> task) => agentList(
-  task['proposals'],
-).map((item) => '${item['id']}:${item['status']}').join('|');
+String _approvals(Map<String, dynamic> task) =>
+    agentList(task['proposals'])
+        .map((item) => '${item['id']}:${item['status']}')
+        .join('|');
 
 String? _formatDuration(Object? rawMillis) {
   if (rawMillis is! num || rawMillis < 1000) return null;
@@ -875,92 +495,11 @@ String? _formatDuration(Object? rawMillis) {
   return '${seconds ~/ 60} 分 ${seconds % 60} 秒';
 }
 
-IconData _toolIcon(String toolName, {required bool hasPath}) {
-  final name = toolName.startsWith('preparing:')
-      ? toolName.substring('preparing:'.length)
-      : toolName;
-  if (name == 'tavily_search' ||
-      name == 'search_knowledge' ||
-      name == 'search_references' ||
-      name == 'grep_files' ||
-      name == 'glob_files') {
-    return LucideIcons.search;
-  }
-  if (name == 'tavily_extract' ||
-      name == 'tavily_crawl' ||
-      name.startsWith('tavily_research')) {
-    return LucideIcons.globe;
-  }
-  if (name == 'open_reference') return LucideIcons.bookOpen;
-  if (name.startsWith('read_document') ||
-      name == 'get_document_capabilities' ||
-      name == 'read_capture' ||
-      name == 'read_block_source' ||
-      name == 'read_execution_result' ||
-      name == 'create_capture_note') {
-    return LucideIcons.fileText;
-  }
-  if (name == 'write_file' ||
-      name == 'edit_file' ||
-      name == 'read_file' ||
-      name == 'publish_workspace_output' ||
-      name == 'list_files' ||
-      name == 'sync_materials_to_sandbox' ||
-      hasPath) {
-    return LucideIcons.fileCode;
-  }
-  if (name == 'execute') return LucideIcons.terminal;
-  if (name == 'inspect_sandbox_image' ||
-      name == 'inspect_document_artifact' ||
-      name == 'inspect_document_candidate') {
-    return LucideIcons.eye;
-  }
-  if (name == 'prepare_document_artifact' ||
-      name == 'revise_document_artifact' ||
-      name == 'discard_document_artifact') {
-    return LucideIcons.image;
-  }
-  if (name == 'prepare_document_create' ||
-      name == 'prepare_document_edit' ||
-      name == 'revise_document_candidate' ||
-      name == 'discard_document_candidate' ||
-      name == 'apply_document_candidate' ||
-      name == 'plan_enter' ||
-      name == 'plan_write') {
-    return LucideIcons.filePenLine;
-  }
-  if (name == 'list_connection_tools' ||
-      name == 'query_connection' ||
-      name == 'list_connection_actions' ||
-      name == 'prepare_connection_action' ||
-      name.startsWith('mcp_')) {
-    return LucideIcons.plug;
-  }
-  if (name == 'ask_user') return LucideIcons.circleHelp;
-  return LucideIcons.sparkles;
-}
-
 String _toolActivePhrase(String raw) {
   final label = agentExecutionToolLabel(raw);
   if (label.startsWith('正在')) return label;
   return '正在$label';
 }
-
-String agentStepDuration(int millis) =>
-    millis < 1000 ? '$millis ms' : '${(millis / 1000).toStringAsFixed(1)} s';
-
-String agentExecutionStatusLabel(Object? status) => switch (status) {
-  'running' => '执行中',
-  'completed' => '已完成',
-  'final_candidate' => '候选回答',
-  'waiting_confirmation' => '等待确认',
-  'failed' => '失败',
-  'interrupted' => '已中断',
-  'rejected' => '已拒绝',
-  'needs_correction' => '需修正',
-  'unknown' => '结果待核实',
-  _ => status is String ? status : '状态未提供',
-};
 
 class _RunPlan extends StatelessWidget {
   const _RunPlan({required this.plan});

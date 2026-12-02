@@ -1,19 +1,8 @@
+import type { WorkspaceOutputSelection } from '../workspace/workspace-types';
 import type { BackendComponents } from '@dontskb/api-client';
 import { Button } from '@dontskb/ui/kit/button';
 import { cn } from '@dontskb/ui/kit/cn';
-import {
-  Bot,
-  ChevronRight,
-  FileCode2,
-  FilePenLine,
-  FileSpreadsheet,
-  FileText,
-  Globe,
-  Image as ImageIcon,
-  Inbox,
-  Layers,
-  Paperclip,
-} from 'lucide-react';
+import { Bot, FileText, Inbox, Layers, Paperclip } from 'lucide-react';
 import {
   type ComponentProps,
   createContext,
@@ -37,7 +26,6 @@ import type { PersonalAgentApi } from '../personal-agent-api';
 import type { ActionOutcome } from '../runtime/operation-outcome';
 import type { ConversationMessage, PersonalTask, WorkRef } from '../runtime/task-stream';
 import { ScheduleRunEvent } from '../schedules/schedule-run-event';
-import { detectPreviewKind, type PreviewKind } from '../workspace/previewers/file-loader';
 import { isPrimaryDeliverableOutput } from '../workspace/workspace-state';
 import { ConversationForkMenu } from './conversation-fork-menu';
 import type { ExecutionApi } from './execution-item';
@@ -45,6 +33,8 @@ import { MarkdownCodeBlock, MarkdownStreamingContext } from './markdown-code-blo
 import { MarkdownBlockquote, MarkdownTable } from './markdown-rich-elements';
 import { MaterialViewer } from './material-viewer';
 import { ClosedMessage, InterimMarkdown, mergeMessages } from './message-history';
+import { articleReceipt, hasArticleReceipt, isArticleProposal } from '../proposals/document-receipt';
+import { TaskFiles } from './task-files';
 import { SentReferences } from './sent-references';
 import { AnswerReflowActions, CopyButton } from './task-answer-actions';
 import { QueuedTaskEditor, TaskBanner } from './task-banner';
@@ -53,35 +43,6 @@ import { TaskProgress } from './task-progress';
 type Material = PersonalTask['materials'][number];
 const prefix = 'dontskb-material:';
 const GENERIC_SOURCE_TITLES = new Set(['网络搜索', '网页正文', '同站资料', '研究报告', '网页正文提取']);
-
-function describeArtifactType(fileName: string, kind: PreviewKind): string {
-  const clean = fileName.split('/').pop() ?? fileName;
-  const dot = clean.lastIndexOf('.');
-  const ext = dot > 0 ? clean.slice(dot + 1).toLowerCase() : '';
-  if (kind === 'svg') return 'SVG 矢量图';
-  if (kind === 'html') return 'HTML 交互页';
-  if (kind === 'markdown') return 'Markdown 文档';
-  if (kind === 'csv') return ext === 'tsv' ? 'TSV 表格' : 'CSV 表格';
-  if (kind === 'image') {
-    if (ext === 'png') return 'PNG 图片';
-    if (ext === 'jpg' || ext === 'jpeg') return 'JPG 图片';
-    if (ext === 'webp') return 'WebP 图片';
-    if (ext === 'gif') return 'GIF 动图';
-    return '图片产物';
-  }
-  if (kind === 'code') {
-    if (ext === 'py') return 'Python 脚本';
-    if (ext === 'ts' || ext === 'tsx') return 'TypeScript 代码';
-    if (ext === 'js' || ext === 'jsx') return 'JavaScript 代码';
-    if (ext === 'json') return 'JSON 数据';
-    if (ext === 'yaml' || ext === 'yml') return 'YAML 配置';
-    if (ext === 'sql') return 'SQL 脚本';
-    if (ext === 'mmd' || ext === 'mermaid') return 'Mermaid 图表';
-    if (ext === 'txt' || ext === 'log') return '文本文件';
-    return '代码文件';
-  }
-  return ext ? `${ext.toUpperCase()} 文件` : '附件文件';
-}
 
 function stripVendorPrefix(title: string): string {
   return title
@@ -196,12 +157,13 @@ export const TaskMessage = memo(function TaskMessage({
   executionActions,
   executionApi,
   approvalScope,
+  articleProposals,
   recovery,
   onOpenWorkspaceOutput,
   onOpenWorkspaceFile,
   onOpenWorkRef,
   onModifyOutput,
-  activeWorkspaceOutputId,
+  activeWorkspaceOutput,
   onInsertToDocument,
   onCreatePageFromAnswer,
   canReplaceSelection = false,
@@ -211,14 +173,15 @@ export const TaskMessage = memo(function TaskMessage({
   createdSchedules?: number | undefined;
   triggerMessage?: ConversationMessage | undefined;
   approvalScope?: string | undefined;
+  articleProposals?: ReactNode;
   recovery?: ReactNode;
-  onOpenWorkspaceOutput?: ((outputId: string) => void) | undefined;
+  onOpenWorkspaceOutput?: ((selection: WorkspaceOutputSelection) => void) | undefined;
   onOpenWorkspaceFile?: ((filePath: string) => void) | undefined;
   onOpenWorkRef?: ((ref: WorkRef) => void) | undefined;
   onModifyOutput?:
     | ((output: BackendComponents['schemas']['AgentWorkspaceOutput'], rework?: boolean) => void)
     | undefined;
-  activeWorkspaceOutputId?: string | null | undefined;
+  activeWorkspaceOutput?: WorkspaceOutputSelection | null | undefined;
   onInsertToDocument?: ((markdown: string, mode: AgentInsertMode) => void | Promise<void>) | undefined;
   onCreatePageFromAnswer?: ((markdown: string) => void | Promise<void>) | undefined;
   canReplaceSelection?: boolean | undefined;
@@ -329,46 +292,32 @@ export const TaskMessage = memo(function TaskMessage({
     [numbers, usedMaterials, openSource],
   );
   const deliverableOutputs = useMemo(
-    () =>
-      (task.workspaceOutputs ?? []).filter(output =>
-        isPrimaryDeliverableOutput({
-          role: output.role,
-          sourceKind: output.sourceKind,
-        }),
-      ),
+    () => (task.workspaceOutputs ?? []).filter(isPrimaryDeliverableOutput),
     [task.workspaceOutputs],
   );
   const deliveries = task.deliveries ?? [];
   const settledOrBlocked = !active && task.status !== 'queued' && task.status !== 'waiting_confirmation';
-  const unfulfilledDeliveries = useMemo(
-    () =>
-      settledOrBlocked
-        ? deliveries.filter(item => item.required && item.status !== 'delivered' && item.status !== 'pending_approval')
-        : [],
-    [deliveries, settledOrBlocked],
-  );
-  const outputDeliveryStatusById = useMemo(() => {
-    const map = new Map<string, (typeof deliveries)[number]['status']>();
-    for (const item of deliveries) {
-      if (item.ref?.refType === 'output') {
-        map.set(item.ref.outputId, item.status);
-        if (item.ref.relativePath) map.set(`path:${item.ref.relativePath}`, item.status);
-      }
-    }
-    return map;
-  }, [deliveries]);
   const openableNonOutputDeliveries = useMemo(
     () =>
       deliveries.filter(
         item =>
           (item.status === 'delivered' || item.status === 'draft') &&
           item.ref != null &&
+          (!articleProposals || !hasArticleReceipt(item, task.proposals ?? [])) &&
           (item.ref.refType === 'document' || item.ref.refType === 'capture'),
       ),
-    [deliveries],
+    [deliveries, articleProposals, task.proposals],
   );
-  const hasMixedOrPartialDeliveries =
-    unfulfilledDeliveries.length > 0 || deliveries.some(item => item.status === 'draft');
+  const hasPrimaryObject =
+    openableNonOutputDeliveries.length > 0 ||
+    !!task.proposals?.some(
+      proposal =>
+        isArticleProposal(proposal) &&
+        (proposal.status === 'pending' ||
+          proposal.status === 'executing' ||
+          proposal.status === 'unknown' ||
+          !!articleReceipt(proposal)),
+    );
   const sourceRef =
     task.sourceRef?.ref.refType === 'output' &&
     !triggerMessage?.sentReferences?.some(item => item.ref.refType === 'output' && item.purpose === 'edit_target')
@@ -516,97 +465,9 @@ export const TaskMessage = memo(function TaskMessage({
                 )}
               </div>
             ) : null}
-            {deliverableOutputs.length > 0 && (
-              <section aria-label="任务产物" className="my-3.5 grid max-w-[540px] gap-2">
-                {deliverableOutputs.map(output => {
-                  const kind = detectPreviewKind(output.fileName, output.contentType);
-                  const kindLabel = describeArtifactType(output.fileName, kind);
-                  const deliveryStatus =
-                    outputDeliveryStatusById.get(output.id) ??
-                    outputDeliveryStatusById.get(`path:${output.relativePath}`);
-                  const isDraft = deliveryStatus === 'draft';
-                  const showDeliveredPill = hasMixedOrPartialDeliveries && deliveryStatus === 'delivered';
-                  const versionLabel =
-                    typeof output.version === 'number' && output.version >= 1 ? `v${output.version}` : null;
-                  const Icon =
-                    kind === 'html'
-                      ? Globe
-                      : kind === 'image' || kind === 'svg'
-                        ? ImageIcon
-                        : kind === 'csv'
-                          ? FileSpreadsheet
-                          : kind === 'markdown'
-                            ? FileText
-                            : FileCode2;
-                  const isActive = activeWorkspaceOutputId === output.id;
-                  const cardBody = (
-                    <>
-                      <span
-                        aria-hidden
-                        className="grid size-8 shrink-0 place-items-center rounded-lg bg-muted text-muted-foreground"
-                      >
-                        <Icon className="size-4" />
-                      </span>
-                      <span className="grid min-w-0 flex-1 gap-1 text-left">
-                        <span className="flex flex-wrap items-center gap-2 text-sm font-medium">
-                          <span className="min-w-0 truncate">{output.fileName}</span>
-                          {versionLabel && (
-                            <span className="font-mono text-xs text-muted-foreground">{versionLabel}</span>
-                          )}
-                          {isDraft && <span className="text-xs text-warning">草稿</span>}
-                          {showDeliveredPill && <span className="text-xs text-success">已交付</span>}
-                        </span>
-                        <span className="text-xs text-muted-foreground">
-                          {[kindLabel, formatAssetSize(output.size), isActive && '正在右侧预览']
-                            .filter(Boolean)
-                            .join(' · ')}
-                        </span>
-                      </span>
-                      {onOpenWorkspaceOutput && <ChevronRight aria-hidden className="size-4 text-muted-foreground" />}
-                    </>
-                  );
-                  const cardStyle =
-                    'flex min-w-0 flex-1 items-center gap-3 rounded-xl border border-border bg-card px-3 py-2.5 text-card-foreground';
-                  const cardNode = onOpenWorkspaceOutput ? (
-                    <button
-                      type="button"
-                      data-slot="artifact-entry-card"
-                      aria-pressed={isActive}
-                      onClick={() => onOpenWorkspaceOutput(output.id)}
-                      className={cn(
-                        cardStyle,
-                        'hover:bg-muted/50 aria-pressed:border-ring focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50',
-                      )}
-                    >
-                      {cardBody}
-                    </button>
-                  ) : (
-                    <div data-slot="artifact-entry-card" className={cardStyle}>
-                      {cardBody}
-                    </div>
-                  );
-                  return (
-                    <div key={output.id} className="group/artifact-row flex items-center gap-1.5">
-                      {cardNode}
-                      {onModifyOutput && settledOrBlocked && (
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          aria-label={`修改 ${output.fileName}`}
-                          onClick={() => onModifyOutput(output, false)}
-                          className="h-8 shrink-0 rounded-kb-menu-item border border-transparent px-2 text-xs text-kb-fg-muted opacity-0 transition-opacity hover:border-kb-line hover:bg-kb-surface hover:text-kb-fg group-hover/artifact-row:opacity-100 group-focus-within/artifact-row:opacity-100 pointer-coarse:opacity-100"
-                        >
-                          <FilePenLine aria-hidden className="size-3.5" />
-                          修改这版
-                        </Button>
-                      )}
-                    </div>
-                  );
-                })}
-              </section>
-            )}
+            {articleProposals}
             {openableNonOutputDeliveries.length > 0 && (
-              <section aria-label="已交付对象" className="my-2.5 flex max-w-[540px] flex-wrap gap-1.5">
+              <section aria-label="已交付对象" className="my-2.5 flex max-w-[580px] flex-wrap gap-1.5">
                 {openableNonOutputDeliveries.map(item => {
                   const ref = item.ref!;
                   const isDraft = item.status === 'draft';
@@ -654,6 +515,16 @@ export const TaskMessage = memo(function TaskMessage({
                 })}
               </section>
             )}
+            <TaskFiles
+              key={task.id}
+              taskId={task.id}
+              outputs={deliverableOutputs}
+              deliveries={deliveries}
+              hasPrimaryObject={hasPrimaryObject}
+              activeOutput={activeWorkspaceOutput}
+              openOutput={onOpenWorkspaceOutput}
+              modifyOutput={settledOrBlocked ? onModifyOutput : undefined}
+            />
             {(text || ordered.length > 0) && (
               <div className="mt-1.5">
                 <MessageActions

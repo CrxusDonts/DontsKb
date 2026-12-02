@@ -12,6 +12,10 @@ void main() {
   LicenseRegistry.addLicense(() async* {
     final notice = await rootBundle.loadString('licenses/Cuelark-MIT.txt');
     yield LicenseEntryWithLineBreaks(const ['Cuelark UI'], notice);
+    final fontNotice = await rootBundle.loadString(
+      'licenses/Geist-Mono-OFL.txt',
+    );
+    yield LicenseEntryWithLineBreaks(const ['Geist Mono'], fontNotice);
   });
   const endpoint = String.fromEnvironment(
     'DONTSKB_API_ORIGIN',

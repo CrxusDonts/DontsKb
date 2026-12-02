@@ -17,6 +17,7 @@ import 'agent_transcript.dart';
 import 'agent_page_reference.dart';
 import 'agent_quick_menu.dart';
 import 'agent_workspace_article_flow.dart';
+import 'agent_workspace_data.dart';
 
 /// Composer availability, keyboard handling and draft attachment actions.
 class AgentComposerInteraction {
@@ -430,9 +431,8 @@ class AgentComposerInteraction {
         outputId.isEmpty) {
       return;
     }
-    final version = output['version'] is int && (output['version'] as int) >= 1
-        ? output['version'] as int
-        : 1;
+    final version = workspaceOutputVersion(output)?.version;
+    if (version == null) return;
     final fileName = '${output['fileName'] ?? output['relativePath'] ?? '产物'}';
     final ref = <String, dynamic>{
       'refType': 'output',

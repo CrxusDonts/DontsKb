@@ -1,4 +1,5 @@
 import {
+  Database,
   Eye,
   FileCode2,
   FilePenLine,
@@ -11,6 +12,7 @@ import {
   Search,
   Sparkles,
   Terminal,
+  Wrench,
 } from 'lucide-react';
 
 export type ToolIconCategory =
@@ -24,7 +26,9 @@ export type ToolIconCategory =
   | 'file-pen'
   | 'plug'
   | 'question'
-  | 'sparkles';
+  | 'sparkles'
+  | 'database'
+  | 'wrench';
 
 export interface ToolIconMeta {
   category: ToolIconCategory;
@@ -32,6 +36,8 @@ export interface ToolIconMeta {
 }
 
 const TOOL_ICON_MAP: Record<ToolIconCategory, LucideIcon> = {
+  database: Database,
+  wrench: Wrench,
   search: Search,
   globe: Globe,
   'file-text': FileText,
@@ -64,7 +70,7 @@ const SEARCH_WEB_TOOLS = new Set([
 
 export function resolveToolIcon(toolName: string): ToolIconMeta {
   const normalized = toolName.startsWith('preparing:') ? toolName.slice('preparing:'.length) : toolName;
-  let category: ToolIconCategory = 'sparkles';
+  let category: ToolIconCategory = 'wrench';
 
   if (
     normalized === 'tavily_search' ||
@@ -75,6 +81,7 @@ export function resolveToolIcon(toolName: string): ToolIconMeta {
   ) {
     category = 'search';
   } else if (
+    normalized === 'web_search' ||
     normalized === 'tavily_extract' ||
     normalized === 'tavily_crawl' ||
     normalized.startsWith('tavily_research')
@@ -99,6 +106,10 @@ export function resolveToolIcon(toolName: string): ToolIconMeta {
     normalized === 'sync_materials_to_sandbox'
   ) {
     category = 'file-code';
+  } else if (normalized === 'sql.query' || normalized === 'query_database') {
+    category = 'database';
+  } else if (normalized === 'load_skill_through_path') {
+    category = 'sparkles';
   } else if (normalized === 'execute') {
     category = 'terminal';
   } else if (
@@ -331,10 +342,6 @@ export interface SearchDetailView {
 
 export interface GenericDetailView {
   kind: 'generic';
-  inputFields: { key: string; value: string }[];
-  inputText?: string;
-  outputSummary?: string;
-  outputText?: string;
   diagnostics: DiagnosticEntry[];
 }
 
@@ -525,44 +532,5 @@ export function parseExecutionDetail(
     };
   }
 
-  // Generic human-readable fallback
-  const inputFields: { key: string; value: string }[] = [];
-  if (inputObj) {
-    for (const [key, val] of Object.entries(inputObj)) {
-      if (val === null || val === undefined) continue;
-      if (typeof val === 'string') {
-        const trimmed = val.trim();
-        if (!trimmed) continue;
-        const formatted =
-          key === 'path' || key === 'sandboxPath' || key === 'workspacePath'
-            ? normalizeWorkspacePath(trimmed)
-            : trimmed;
-        inputFields.push({ key, value: formatted.length > 160 ? `${formatted.slice(0, 160)}…` : formatted });
-      } else if (typeof val === 'number' || typeof val === 'boolean') {
-        inputFields.push({ key, value: String(val) });
-      }
-      if (inputFields.length >= 6) break;
-    }
-  }
-  const inputText =
-    !inputObj && inputRaw.trim() && !inputRaw.trim().startsWith('{') && !inputRaw.trim().startsWith('[')
-      ? inputRaw.trim()
-      : undefined;
-
-  const outputSummary = outputObj
-    ? firstString(outputObj, ['summary', 'message', 'title', 'content', 'text', 'error', 'sandboxPath', 'path'])
-    : undefined;
-  const outputText =
-    !outputObj && outputRaw.trim() && !outputRaw.trim().startsWith('{') && !outputRaw.trim().startsWith('[')
-      ? outputRaw.trim()
-      : undefined;
-
-  return {
-    kind: 'generic',
-    inputFields,
-    ...(inputText ? { inputText } : {}),
-    ...(outputSummary ? { outputSummary } : {}),
-    ...(outputText ? { outputText } : {}),
-    diagnostics,
-  };
+  return { kind: 'generic', diagnostics };
 }

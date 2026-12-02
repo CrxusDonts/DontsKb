@@ -1,3 +1,4 @@
+import type { WorkspaceOutputSelection } from './workspace-types';
 import { Button } from '../cuelark/button';
 import { FilePenLine, FolderOpen, Layers } from 'lucide-react';
 import { useContentArrival } from '../../../ui/use-content-arrival';
@@ -7,6 +8,7 @@ import type { ArtifactViewMode, WorkspaceOutputItem, WorkspaceProposalItem } fro
 
 export function OutputsTab({
   selectedOutput,
+  missingSelection,
   docProposals,
   showingReview,
   reviewPortalRef,
@@ -19,6 +21,7 @@ export function OutputsTab({
   sourceFileCount = 0,
 }: {
   selectedOutput: WorkspaceOutputItem | null;
+  missingSelection?: WorkspaceOutputSelection | undefined;
   docProposals: WorkspaceProposalItem[];
   showingReview: boolean;
   reviewPortalRef: (node: HTMLDivElement | null) => void;
@@ -66,6 +69,11 @@ export function OutputsTab({
               onViewModeChange={onViewModeChange}
               onLoaded={payload => onLoaded?.(selectedOutput.assetId, payload)}
             />
+          </div>
+        ) : missingSelection ? (
+          <div role="status" className="m-auto p-6 text-center text-sm text-muted-foreground">
+            <p className="m-0 font-medium text-foreground">此文件版本当前不可用</p>
+            <p className="mt-1">当前任务文件中没有选中的 v{missingSelection.version}。</p>
           </div>
         ) : firstProposal ? (
           <div className="flex flex-1 flex-col items-center justify-center gap-2.5 bg-kb-paper p-6 text-center">

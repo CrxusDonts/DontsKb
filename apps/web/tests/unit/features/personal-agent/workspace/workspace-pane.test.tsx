@@ -88,6 +88,36 @@ const sampleTask: WorkspaceTaskData = {
   ],
 };
 
+it.each(['removed', 'replaced'] as const)('keeps a %s exact file selection from showing a different asset', change => {
+  const output = sampleTask.outputs[0]!;
+  const other = { ...output, id: 'other', fileName: 'other.html' };
+  const outputs =
+    change === 'removed' ? [other] : [{ ...output, version: output.version + 1, assetId: 'new-bytes' }, other];
+  render(
+    <WorkspacePane
+      tasks={[{ ...sampleTask, outputs }]}
+      selectedTaskId={sampleTask.taskId}
+      selection={{
+        kind: 'output',
+        id: output.id,
+        version: output.version,
+        sha256: output.sha256,
+        taskId: sampleTask.taskId,
+      }}
+      activeTab="outputs"
+      onSelectTask={vi.fn()}
+      onLocateTask={vi.fn()}
+      onTabChange={vi.fn()}
+      onSelectItem={vi.fn()}
+      activeReviewProposalId={null}
+      reviewPortalRef={vi.fn()}
+      onClose={vi.fn()}
+    />,
+  );
+  expect(screen.getByText('此文件版本当前不可用')).toBeVisible();
+  expect(screen.queryByTestId('mock-preview-router')).toBeNull();
+});
+
 describe('WorkspacePane v2 canvas and external ReviewHost', () => {
   it('renders 2-level header with Preview/Source toggle, folds inputs into Files, splits Terminal tab, and retires 工作台', () => {
     const onArticleAction = vi.fn();
@@ -101,7 +131,7 @@ describe('WorkspacePane v2 canvas and external ReviewHost', () => {
           onSelectTask={() => {}}
           activeTab={tab}
           onTabChange={setTab}
-          selection={{ kind: 'output', id: 'out-html' }}
+          selection={{ kind: 'output', id: 'out-html', taskId: sampleTask.taskId, version: 2 }}
           onSelectItem={() => {}}
           activeReviewProposalId={null}
           reviewPortalRef={() => {}}
@@ -162,7 +192,7 @@ describe('WorkspacePane v2 canvas and external ReviewHost', () => {
         onSelectTask={() => {}}
         activeTab="outputs"
         onTabChange={() => {}}
-        selection={{ kind: 'output', id: 'out-html' }}
+        selection={{ kind: 'output', id: 'out-html', taskId: sampleTask.taskId, version: 2 }}
         onSelectItem={() => {}}
         activeReviewProposalId={null}
         reviewPortalRef={() => {}}
@@ -204,7 +234,7 @@ describe('WorkspacePane v2 canvas and external ReviewHost', () => {
         onLocateTask={onLocateTask}
         activeTab="outputs"
         onTabChange={() => {}}
-        selection={{ kind: 'output', id: 'out-html' }}
+        selection={{ kind: 'output', id: 'out-html', taskId: sampleTask.taskId, version: 2 }}
         onSelectItem={() => {}}
         activeReviewProposalId={null}
         reviewPortalRef={() => {}}
@@ -500,7 +530,7 @@ describe('WorkspacePane v2 canvas and external ReviewHost', () => {
         onSelectTask={() => {}}
         activeTab="outputs"
         onTabChange={() => {}}
-        selection={{ kind: 'output', id: 'out-draft' }}
+        selection={{ kind: 'output', id: 'out-draft', taskId: sampleTask.taskId, version: 2 }}
         onSelectItem={() => {}}
         activeReviewProposalId={null}
         reviewPortalRef={() => {}}

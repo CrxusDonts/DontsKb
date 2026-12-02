@@ -6,11 +6,39 @@ import '../../ui/core/ui_core.dart';
 import 'agent_protocol.dart';
 import 'agent_ui_kit.dart';
 import 'agent_workspace_data.dart';
+import 'agent_timeline_read.dart';
+
+Map<String, dynamic>? appliedArticleRef(Map<String, dynamic> proposal) {
+  final receipt = agentMap(proposal['receipt']);
+  if (proposal['status'] != 'applied' ||
+      !const {'document_edit', 'document_create'}.contains(proposal['kind']) ||
+      receipt['action'] != proposal['kind'] ||
+      receipt['operationId'] is! String ||
+      (receipt['operationId'] as String).isEmpty ||
+      (proposal['kind'] == 'document_edit' &&
+          proposal['targetId'] != receipt['targetId'])) {
+    return null;
+  }
+  if (receipt case {'targetId': final String id, 'revision': final int revision}
+      when id.isNotEmpty && revision > 0) {
+    return {'refType': 'document', 'documentId': id, 'revision': revision};
+  }
+  return null;
+}
+
+typedef AgentTaskFile = ({
+  Map<String, dynamic>? output,
+  Map<String, dynamic>? ref,
+  String name,
+  int? version,
+  String? status,
+  bool requiredDelivered,
+});
 
 class AgentTaskDeliveries {
   const AgentTaskDeliveries._({
-    required this.rawDeliveries,
-    required this.outputs,
+    required this.files,
+    required this.primaryFile,
     required this.workRefs,
     required this.gapMessage,
     required this.canResume,
@@ -25,29 +53,103 @@ class AgentTaskDeliveries {
       'completed',
     }.contains(status);
     final rawDeliveries = agentList(task['deliveries']);
-    final deliverables =
-        agentList(task['workspaceOutputs'])
-            .where(isWorkspaceDeliverable)
-            .toList()
-          ..sort((a, b) {
-            final ca = classifyWorkspaceOutput(a, deliveries: rawDeliveries);
-            final cb = classifyWorkspaceOutput(b, deliveries: rawDeliveries);
-            return ca.index.compareTo(cb.index);
-          });
-    final deliverableIds = {
-      for (final output in deliverables)
-        if (output['id'] is String) output['id'] as String,
-    };
-    final extraOpenableDeliveries = rawDeliveries.where((item) {
-      if (!const {'delivered', 'draft'}.contains(item['status'])) return false;
-      final ref = agentMap(item['ref']);
-      if (ref.isEmpty) return false;
-      if (ref['refType'] == 'output' &&
-          deliverableIds.contains(ref['outputId'])) {
-        return false;
+    final proposals = agentList(task['proposals']);
+    final applied = [
+      for (final proposal in proposals)
+        if (appliedArticleRef(proposal) case final ref?)
+          (
+            kind: proposal['kind'],
+            operation: agentMap(proposal['receipt'])['operationId'],
+            ref: agentWorkRefKey(ref),
+            deliveryId: proposal['deliveryId'],
+          ),
+    ];
+    final files = <AgentTaskFile>[];
+    final workRefs = <Map<String, dynamic>>[];
+    final consumed = <Map<String, dynamic>>{};
+    final referencedFiles = <(String, String?), AgentTaskFile>{};
+    for (final output in agentList(
+      task['workspaceOutputs'],
+    ).where(isWorkspaceDeliverable)) {
+      final version = output['version'] as int?;
+      final matches = rawDeliveries.where(
+        (d) => workspaceOutputMatchesDelivery(output, task['id'], d),
+      );
+      consumed.addAll(matches);
+      files.add((
+        output: output,
+        ref: null,
+        name: '${output['fileName'] ?? output['relativePath'] ?? '产物文件'}',
+        version: version,
+        status: matches.any((d) => d['status'] == 'delivered')
+            ? 'delivered'
+            : matches.any((d) => d['status'] == 'draft')
+            ? 'draft'
+            : null,
+        requiredDelivered: matches.any(
+          (d) => d['required'] == true && d['status'] == 'delivered',
+        ),
+      ));
+    }
+    for (final delivery in rawDeliveries) {
+      if (consumed.contains(delivery) ||
+          !const {'draft', 'delivered'}.contains(delivery['status'])) {
+        continue;
       }
-      return true;
-    }).toList();
+      final ref = agentMap(delivery['ref']);
+      if (ref.isEmpty) continue;
+      if (ref['refType'] == 'output' && delivery['kind'] == 'output') {
+        final key = agentWorkRefKey(ref);
+        if (key == null) continue;
+        final versionKey = (key, ref['sha256'] as String?);
+        final previous = referencedFiles[versionKey];
+        if (previous?.requiredDelivered == true ||
+            (previous?.status == 'delivered' &&
+                delivery['status'] != 'delivered')) {
+          continue;
+        }
+        final path = ref['relativePath'] as String?;
+        referencedFiles[versionKey] = (
+          output: null,
+          ref: ref,
+          name: path != null && path.isNotEmpty
+              ? path.split('/').last
+              : '${delivery['label'] ?? '产物文件'}',
+          version: ref['version'] as int?,
+          status: delivery['status'] as String?,
+          requiredDelivered:
+              delivery['required'] == true && delivery['status'] == 'delivered',
+        );
+      } else if (delivery['status'] != 'delivered' ||
+          !applied.any(
+            (p) =>
+                p.kind == delivery['kind'] &&
+                p.operation == delivery['receiptOperationId'] &&
+                p.ref == agentWorkRefKey(ref) &&
+                (p.deliveryId == null ||
+                    delivery['deliveryId'] == null ||
+                    p.deliveryId == delivery['deliveryId']),
+          )) {
+        workRefs.add(delivery);
+      }
+    }
+    files.addAll(referencedFiles.values);
+    final hasPrimaryDelivery =
+        applied.isNotEmpty ||
+        proposals.any(
+          (p) =>
+              const {'document_create', 'document_edit'}.contains(p['kind']) &&
+              const {'pending', 'executing', 'unknown'}.contains(p['status']),
+        ) ||
+        workRefs.isNotEmpty;
+    final primary = hasPrimaryDelivery
+        ? null
+        : files.length == 1
+        ? files.single
+        : files
+              .where((f) => f.requiredDelivered && f.output != null)
+              .singleOrNull;
+    if (primary != null) files.remove(primary);
     final gapDeliveries = showGaps
         ? rawDeliveries.where((item) {
             return item['required'] == true &&
@@ -72,9 +174,9 @@ class AgentTaskDeliveries {
           )
         : null;
     return AgentTaskDeliveries._(
-      rawDeliveries: rawDeliveries,
-      outputs: deliverables,
-      workRefs: extraOpenableDeliveries,
+      files: files,
+      primaryFile: primary,
+      workRefs: workRefs,
       gapMessage: gapBannerMessage,
       canResume: task['canResume'] == true,
       gapIsDanger:
@@ -84,14 +186,15 @@ class AgentTaskDeliveries {
     );
   }
 
-  final List<Map<String, dynamic>> rawDeliveries;
-  final List<Map<String, dynamic>> outputs;
+  final List<AgentTaskFile> files;
+  final AgentTaskFile? primaryFile;
   final List<Map<String, dynamic>> workRefs;
   final String? gapMessage;
   final bool canResume;
   final bool gapIsDanger;
 
-  bool get hasOpenable => outputs.isNotEmpty || workRefs.isNotEmpty;
+  bool get hasOpenable =>
+      files.isNotEmpty || primaryFile != null || workRefs.isNotEmpty;
 
   static String? _buildGapBannerMessage(
     List<Map<String, dynamic>> gapDeliveries,
@@ -122,7 +225,7 @@ class AgentTaskDeliveries {
   }
 }
 
-class AgentTaskDeliveryEntries extends StatelessWidget {
+class AgentTaskDeliveryEntries extends StatefulWidget {
   const AgentTaskDeliveryEntries({
     super.key,
     required this.deliveries,
@@ -130,88 +233,188 @@ class AgentTaskDeliveryEntries extends StatelessWidget {
     required this.onOpenWorkRef,
     required this.onModifyOutput,
   });
-
   final AgentTaskDeliveries deliveries;
-  final ValueChanged<String> onOpenWorkspaceOutput;
-  final ValueChanged<Map<String, dynamic>>? onOpenWorkRef;
-  final ValueChanged<Map<String, dynamic>>? onModifyOutput;
-
+  final ValueChanged<Map<String, dynamic>> onOpenWorkspaceOutput;
+  final ValueChanged<Map<String, dynamic>>? onOpenWorkRef, onModifyOutput;
   @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      if (deliveries.outputs.isNotEmpty)
-        Padding(
-          padding: const EdgeInsets.only(top: 10),
-          child: LayoutBuilder(
-            builder: (context, constraints) {
-              final twoCol =
-                  constraints.maxWidth >= 560 && deliveries.outputs.length > 1;
-              final cardWidth = twoCol
-                  ? (constraints.maxWidth - 10) / 2
-                  : constraints.maxWidth.clamp(0.0, 440.0);
-              return Wrap(
-                spacing: 10,
-                runSpacing: 8,
-                children: <Widget>[
-                  for (final output in deliveries.outputs)
-                    Builder(
-                      builder: (context) {
-                        final matchedDelivery = findMatchingOutputDelivery(
-                          output,
-                          deliveries.rawDeliveries,
-                        );
-                        final category = classifyWorkspaceOutput(
-                          output,
-                          deliveries: deliveries.rawDeliveries,
-                        );
-                        final statusBadge = matchedDelivery != null
-                            ? agentDeliveryStatusMeta(matchedDelivery['status'])
-                            : category == WorkspaceOutputCategory.draft
-                            ? agentDeliveryStatusMeta('draft')
-                            : null;
-                        return SizedBox(
-                          width: cardWidth,
-                          child: _ArtifactEntryCard(
-                            output: output,
-                            deliveryStatus: statusBadge,
-                            onTap: output['id'] is String
-                                ? () => onOpenWorkspaceOutput(
-                                    output['id'] as String,
-                                  )
-                                : null,
-                            onModify:
-                                onModifyOutput != null && output['id'] is String
-                                ? () => onModifyOutput!(output)
-                                : null,
-                          ),
-                        );
-                      },
-                    ),
-                ],
-              );
-            },
-          ),
-        ),
-      if (deliveries.workRefs.isNotEmpty)
-        Padding(
-          padding: const EdgeInsets.only(top: 8),
-          child: Wrap(
-            spacing: 8,
-            runSpacing: 6,
-            children: <Widget>[
-              for (final item in deliveries.workRefs)
-                _DeliveryRefEntryCard(
-                  delivery: item,
-                  onTap: onOpenWorkRef == null
-                      ? null
-                      : () => onOpenWorkRef!(agentMap(item['ref'])),
+  State<AgentTaskDeliveryEntries> createState() =>
+      _AgentTaskDeliveryEntriesState();
+}
+
+class _AgentTaskDeliveryEntriesState extends State<AgentTaskDeliveryEntries> {
+  bool _expanded = false;
+  @override
+  Widget build(BuildContext context) {
+    final kb = context.kb;
+    final group = widget.deliveries;
+    final formats = <String, int>{};
+    for (final file in group.files) {
+      final extension =
+          RegExp(r'\.([a-zA-Z0-9]{1,10})$')
+              .firstMatch(file.name)
+              ?.group(1)
+              ?.toUpperCase() ??
+          '文件';
+      formats.update(extension, (n) => n + 1, ifAbsent: () => 1);
+    }
+    final formatSummary = formats.length > 2
+        ? '${formats.length} 种格式'
+        : formats.entries.map((e) => '${e.value} ${e.key}').join(' · ');
+    Widget fileRow(AgentTaskFile file) {
+      final output = file.output;
+      final id = output?['id'];
+      final type = _artifactTypeMeta(
+        fileName: file.name,
+        contentType: output?['contentType'] as String?,
+      );
+      final ref = file.ref;
+      return Row(
+        children: [
+          Expanded(
+            child: InkWell(
+              key: id is String
+                  ? ValueKey('agent-artifact-card-$id')
+                  : ValueKey((agentWorkRefKey(ref ?? {}), ref?['sha256'])),
+              onTap: id is String
+                  ? () => widget.onOpenWorkspaceOutput(output!)
+                  : ref != null && widget.onOpenWorkRef != null
+                  ? () => widget.onOpenWorkRef!(ref)
+                  : null,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 10,
                 ),
-            ],
+                child: Row(
+                  children: [
+                    Icon(type.icon, color: kb.fgMuted, size: 16),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        file.name,
+                        style: kb.uiTextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w500,
+                        ),
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                    if (file.status == 'draft')
+                      Padding(
+                        padding: const EdgeInsets.only(right: 6),
+                        child: Text(
+                          '草稿',
+                          style: kb.uiTextStyle(
+                            fontSize: 11,
+                            color: kb.fgMuted,
+                          ),
+                        ),
+                      ),
+                    if (file.version case final int version when version > 0)
+                      Text(
+                        'v$version',
+                        style: kb.monoTextStyle(
+                          fontSize: 11,
+                          color: kb.fgMuted,
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
           ),
-        ),
-    ],
-  );
+          if (id is String &&
+              file.version != null &&
+              file.version! > 0 &&
+              widget.onModifyOutput != null)
+            PopupMenuButton<String>(
+              key: ValueKey('agent-artifact-modify-$id'),
+              tooltip: '文件操作',
+              iconSize: 16,
+              icon: const Icon(LucideIcons.ellipsis),
+              onSelected: (_) => widget.onModifyOutput!(output!),
+              itemBuilder: (_) => [
+                const PopupMenuItem(value: 'modify', child: Text('基于此版本继续修改')),
+              ],
+            ),
+        ],
+      );
+    }
+
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (final item in group.workRefs)
+            Align(
+              alignment: Alignment.centerLeft,
+              child: _DeliveryRefEntryCard(
+                delivery: item,
+                onTap: widget.onOpenWorkRef == null
+                    ? null
+                    : () => widget.onOpenWorkRef!(agentMap(item['ref'])),
+              ),
+            ),
+          if (group.primaryFile case final primary?) fileRow(primary),
+          if (group.files.isNotEmpty) ...[
+            Semantics(
+              button: true,
+              expanded: _expanded,
+              child: InkWell(
+                onTap: () {
+                  const AgentTimelineRead().dispatch(context);
+                  setState(() => _expanded = !_expanded);
+                },
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 10,
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(LucideIcons.folder, size: 16, color: kb.fgMuted),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          '任务文件（${group.files.length}）',
+                          style: kb.uiTextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                      ),
+                      Flexible(
+                        child: Text(
+                          formatSummary,
+                          style: kb.uiTextStyle(
+                            fontSize: 12,
+                            color: kb.fgMuted,
+                          ),
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      Icon(
+                        _expanded
+                            ? LucideIcons.chevronUp
+                            : LucideIcons.chevronDown,
+                        size: 15,
+                        color: kb.fgMuted,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            if (_expanded)
+              for (final file in group.files) fileRow(file),
+          ],
+        ],
+      ),
+    );
+  }
 }
 
 class AgentTaskDeliveryGap extends StatelessWidget {
@@ -239,186 +442,6 @@ class AgentTaskDeliveryGap extends StatelessWidget {
               child: const Text('继续'),
             )
           : null,
-    );
-  }
-}
-
-/// Claude Artifacts-style clickable entry card for generated outputs.
-class _ArtifactEntryCard extends StatefulWidget {
-  const _ArtifactEntryCard({
-    required this.output,
-    this.deliveryStatus,
-    this.onTap,
-    this.onModify,
-  });
-
-  final Map<String, dynamic> output;
-  final ({String label, KbStatusTone tone})? deliveryStatus;
-  final VoidCallback? onTap;
-  final VoidCallback? onModify;
-
-  @override
-  State<_ArtifactEntryCard> createState() => _ArtifactEntryCardState();
-}
-
-class _ArtifactEntryCardState extends State<_ArtifactEntryCard> {
-  bool _hovered = false;
-
-  @override
-  Widget build(BuildContext context) {
-    final kb = context.kb;
-    final output = widget.output;
-    final id = output['id'];
-    final fileName = '${output['fileName'] ?? '产物文件'}';
-    final version = output['version'];
-    final versionLabel = version is int && version >= 1 ? 'v$version' : null;
-    final meta = _artifactTypeMeta(
-      fileName: fileName,
-      contentType: output['contentType'] as String?,
-    );
-    final sizeText = _formatByteSize(output['size']);
-    final subtitle = sizeText == null
-        ? meta.typeLabel
-        : '${meta.typeLabel} · $sizeText';
-    final interactive = widget.onTap != null;
-
-    final card = AnimatedContainer(
-      key: id is String ? ValueKey('agent-artifact-card-$id') : null,
-      duration: KbMotion.fastOf(context),
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-      decoration: BoxDecoration(
-        color: kb.surface,
-        borderRadius: kb.borderRadiusCard,
-        boxShadow: _hovered && interactive ? kb.shadowSurface : kb.shadowCard,
-      ),
-      child: Row(
-        children: <Widget>[
-          Container(
-            width: 40,
-            height: 40,
-            decoration: BoxDecoration(
-              color: kb.subtle,
-              borderRadius: kb.borderRadiusControl,
-            ),
-            alignment: Alignment.center,
-            child: Icon(meta.icon, size: 18, color: kb.fg),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: <Widget>[
-                Row(
-                  children: <Widget>[
-                    Flexible(
-                      child: Text(
-                        fileName,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: kb.uiTextStyle(
-                          fontSize: 13.5,
-                          fontWeight: FontWeight.w600,
-                          height: 1.3,
-                          color: kb.fg,
-                        ),
-                      ),
-                    ),
-                    if (versionLabel != null) ...<Widget>[
-                      const SizedBox(width: 6),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 6,
-                          vertical: 2,
-                        ),
-                        decoration: BoxDecoration(
-                          color: kb.subtle,
-                          borderRadius: BorderRadius.circular(6),
-                        ),
-                        child: Text(
-                          versionLabel,
-                          style: kb.monoTextStyle(
-                            fontSize: 10.5,
-                            height: 1.2,
-                            color: kb.fgMuted,
-                          ),
-                        ),
-                      ),
-                    ],
-                    if (widget.deliveryStatus case final status?) ...<Widget>[
-                      const SizedBox(width: 6),
-                      KbStatusPill(
-                        label: status.label,
-                        tone: status.tone,
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 6,
-                          vertical: 1.5,
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  subtitle,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: kb.uiTextStyle(
-                    fontSize: 12,
-                    height: 1.3,
-                    color: kb.fgMuted,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          if (widget.onModify case final modify?) ...<Widget>[
-            const SizedBox(width: 4),
-            Tooltip(
-              message: '基于此版本继续修改',
-              child: InkResponse(
-                key: id is String
-                    ? ValueKey('agent-artifact-modify-$id')
-                    : null,
-                onTap: modify,
-                radius: 16,
-                child: Padding(
-                  padding: const EdgeInsets.all(6),
-                  child: Icon(
-                    LucideIcons.gitBranch,
-                    size: 14,
-                    color: kb.fgMuted,
-                  ),
-                ),
-              ),
-            ),
-          ],
-          if (interactive) ...<Widget>[
-            const SizedBox(width: 4),
-            Icon(
-              LucideIcons.chevronRight,
-              size: 16,
-              color: _hovered ? kb.primary : kb.fgFaint,
-            ),
-          ],
-        ],
-      ),
-    );
-
-    if (!interactive) return card;
-    return MouseRegion(
-      cursor: SystemMouseCursors.click,
-      onEnter: (_) => setState(() => _hovered = true),
-      onExit: (_) => setState(() => _hovered = false),
-      child: Material(
-        color: Colors.transparent,
-        borderRadius: kb.borderRadiusCard,
-        child: InkWell(
-          borderRadius: kb.borderRadiusCard,
-          onTap: widget.onTap,
-          child: card,
-        ),
-      ),
     );
   }
 }
@@ -575,15 +598,4 @@ class _DeliveryRefEntryCardState extends State<_DeliveryRefEntryCard> {
     return (icon: LucideIcons.fileText, typeLabel: 'PDF 文档');
   }
   return (icon: LucideIcons.fileOutput, typeLabel: '产物文件');
-}
-
-String? _formatByteSize(Object? raw) {
-  if (raw is! int || raw < 0) return null;
-  if (raw < 1024) return '$raw B';
-  if (raw < 1024 * 1024) {
-    final kb = raw / 1024;
-    return kb >= 10 ? '${kb.round()} KB' : '${kb.toStringAsFixed(1)} KB';
-  }
-  final mb = raw / (1024 * 1024);
-  return '${mb.toStringAsFixed(1)} MB';
 }

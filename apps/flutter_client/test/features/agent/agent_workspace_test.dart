@@ -13,6 +13,7 @@ import 'package:dontskb_client/features/agent/agent_protocol.dart';
 import 'package:dontskb_client/features/agent/agent_workspace.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:dontskb_client/features/agent/agent_workspace_data.dart';
+import 'package:dontskb_client/features/agent/agent_workspace_selection.dart' show agentWorkspaceView;
 
 class WorkspaceApi extends ApiClient {
   WorkspaceApi() : super(origin: Uri.parse('http://localhost'));
@@ -697,6 +698,43 @@ void main() {
     expect(view.commands.single['stdout'], 'ok');
     expect(view.materials.single['id'], 'm');
   });
+  test('pinned output uses only the exact revision and available digest', () {
+    const old = {
+      'id': 'o',
+      'version': 1,
+      'relativePath': 'outputs/report.csv',
+      'assetId': 'old',
+      'sha256': 'oldHash',
+    };
+    final latest = {
+      ...old,
+      'version': 2,
+      'assetId': 'new',
+      'sha256': 'newHash',
+    };
+    final data = AgentWorkspaceData.fromJson(
+      {'id': 'task', 'goalRevision': 1, 'workspaceOutputs': [old]},
+      {'taskId': 'task', 'goalRevision': 1, 'outputs': [latest]},
+    );
+    Map<String, dynamic>? resolve(int version, String sha) => agentWorkspaceView(
+      data,
+      (
+        taskId: 'task',
+        tab: AgentWorkspaceTab.outputs,
+        outputId: 'o',
+        outputVersion: (version: version, sha256: sha),
+        filePath: null,
+        proposalId: null,
+      ),
+      canReviewProposal: true,
+    ).active.item;
+    expect(data.outputs.single['assetId'], 'new');
+    expect(resolve(1, 'oldHash')?['assetId'], 'old');
+    expect(resolve(2, 'newHash')?['assetId'], 'new');
+    expect(resolve(1, 'newHash'), isNull);
+    expect(resolve(3, 'another'), isNull);
+  });
+
   test('workspace refuses another task or changed goal revision', () {
     expect(
       () => AgentWorkspaceData.fromJson(
@@ -814,6 +852,7 @@ void main() {
         taskId: 't',
         tab: AgentWorkspaceTab.outputs,
         outputId: null,
+        outputVersion: null,
         filePath: null,
         proposalId: 'p1',
       );
@@ -866,6 +905,7 @@ void main() {
         taskId: 't',
         tab: AgentWorkspaceTab.outputs,
         outputId: 'o',
+        outputVersion: null,
         filePath: null,
         proposalId: 'p1',
       );

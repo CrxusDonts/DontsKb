@@ -1,3 +1,8 @@
+import {
+  matchesWorkspaceOutput,
+  selectWorkspaceOutput,
+  type WorkspaceOutputSelection,
+} from './workspace/workspace-types';
 import type { BackendComponents } from '@dontskb/api-client';
 import { isImeComposing } from '@dontskb/editor/browser/ime';
 import { cn } from '@dontskb/ui/kit/cn';
@@ -42,7 +47,6 @@ import { useWorkspacePaneResize } from './workspace/use-workspace-pane-resize';
 import { WorkspacePane } from './workspace/workspace-pane';
 import {
   buildWorkspaceTaskData,
-  computeAutoOpenSignature,
   resolveCanvasToggleSummary,
   taskHasWorkspaceContent,
 } from './workspace/workspace-state';
@@ -151,7 +155,13 @@ function ConversationPage({ c, view, task, proposal, captureId, docId }: AgentSe
   >({});
   const [workspaceRead, setWorkspaceRead] = useState<{ key: string; failed: boolean } | null>(null);
   const [workspaceAttempt, setWorkspaceAttempt] = useState(0);
-  const dismissedSignature = useRef<string | null>(null);
+  const workspaceBeforeReview = useRef<{
+    scope: string;
+    open: boolean;
+    taskId: string | null;
+    tab: WorkspaceTab;
+    selection: WorkspaceSelection | null;
+  } | null>(null);
   const lastConversationRef = useRef<string | null>(agent.conversationId);
 
   // Reset per-conversation workspace UI state when switching conversations
@@ -163,7 +173,7 @@ function ConversationPage({ c, view, task, proposal, captureId, docId }: AgentSe
     setSelection(null);
     setActiveTab('outputs');
     setActiveReviewProposalId(null);
-    dismissedSignature.current = null;
+    workspaceBeforeReview.current = null;
   }, [agent.conversationId]);
 
   const workspaceTasks = useMemo(
@@ -171,20 +181,23 @@ function ConversationPage({ c, view, task, proposal, captureId, docId }: AgentSe
     [tasks, workspaceDetails],
   );
 
-  const tasksWithContent = useMemo(() => workspaceTasks.filter(taskHasWorkspaceContent), [workspaceTasks]);
+  const tasksWithContent = useMemo(
+    () =>
+      workspaceTasks.filter(
+        item => taskHasWorkspaceContent(item) || (selection?.kind === 'output' && selection.taskId === item.taskId),
+      ),
+    [workspaceTasks, selection],
+  );
   const visibleWorkspaceTasks = tasksWithContent.length > 0 ? tasksWithContent : workspaceTasks;
 
   const currentWorkspaceTask = useMemo(() => {
     if (selectedTaskId) {
       const matched = visibleWorkspaceTasks.find(item => item.taskId === selectedTaskId);
-      if (matched) return matched;
+      if (matched || selection?.kind === 'output') return matched ?? null;
     }
     return visibleWorkspaceTasks.at(-1) ?? null;
-  }, [visibleWorkspaceTasks, selectedTaskId]);
+  }, [visibleWorkspaceTasks, selectedTaskId, selection?.kind]);
 
-  // Smooth auto-open when workspace outputs / input assets appear on desktop,
-  // while respecting manual collapse until new outputs arrive.
-  const autoOpenSignature = useMemo(() => computeAutoOpenSignature(workspaceTasks), [workspaceTasks]);
   const prevSplitRef = useRef(splitViewport);
   useEffect(() => {
     if (prevSplitRef.current && !splitViewport && !activeReviewProposalId) {
@@ -193,13 +206,6 @@ function ConversationPage({ c, view, task, proposal, captureId, docId }: AgentSe
     }
     prevSplitRef.current = splitViewport;
   }, [splitViewport, activeReviewProposalId]);
-  useEffect(() => {
-    if (!autoOpenSignature || !splitViewport) return;
-    if (dismissedSignature.current === autoOpenSignature) return;
-    setWorkspaceOpen(true);
-    dismissedSignature.current = autoOpenSignature;
-  }, [autoOpenSignature, splitViewport]);
-
   // Lazy-fetch full task workspace details (files + terminal commands) only when open and task uses sandbox.
   const currentRawTask = tasks.find(item => item.id === currentWorkspaceTask?.taskId);
   const shouldFetchWorkspace =
@@ -245,28 +251,30 @@ function ConversationPage({ c, view, task, proposal, captureId, docId }: AgentSe
           defaultTab: 'files' as const,
         }
       : null);
-  const activeWorkspaceOutputId = useMemo(() => {
+  const activeWorkspaceOutput = useMemo(() => {
     if (!workspaceOpen || activeTab !== 'outputs' || activeReviewProposalId || !currentWorkspaceTask) return null;
-    if (selection?.kind === 'output') {
-      const matched = currentWorkspaceTask.outputs.find(item => item.id === selection.id);
-      if (matched) return matched.id;
-    }
-    return currentWorkspaceTask.outputs[0]?.id ?? null;
+    const selected =
+      selection?.kind === 'output'
+        ? currentWorkspaceTask.outputs.find(item =>
+            matchesWorkspaceOutput(selection, currentWorkspaceTask.taskId, item),
+          )
+        : currentWorkspaceTask.outputs[0];
+    return selected ? selectWorkspaceOutput(currentWorkspaceTask.taskId, selected) : null;
   }, [workspaceOpen, activeTab, activeReviewProposalId, currentWorkspaceTask, selection]);
 
   const closeWorkspace = useCallback(() => {
     setWorkspaceOpen(false);
-    dismissedSignature.current = autoOpenSignature;
+    workspaceBeforeReview.current = null;
     if (activeReviewProposalId) {
       setActiveReviewProposalId(null);
       setExternalReviewReq(prev => ({ id: null, seq: prev.seq + 1 }));
     }
-  }, [autoOpenSignature, activeReviewProposalId]);
+  }, [activeReviewProposalId]);
 
-  const openWorkspaceOutput = useCallback((taskId: string, outputId: string) => {
-    setSelectedTaskId(taskId);
+  const openWorkspaceOutput = useCallback((output: WorkspaceOutputSelection) => {
+    setSelectedTaskId(output.taskId);
     setActiveTab('outputs');
-    setSelection({ kind: 'output', id: outputId });
+    setSelection(output);
     setActiveReviewProposalId(null);
     setExternalReviewReq(prev => ({ id: null, seq: prev.seq + 1 }));
     setWorkspaceOpen(true);
@@ -297,7 +305,7 @@ function ConversationPage({ c, view, task, proposal, captureId, docId }: AgentSe
       }
       if (deliverableMatch) {
         setActiveTab('outputs');
-        setSelection({ kind: 'output', id: deliverableMatch.id });
+        setSelection(selectWorkspaceOutput(taskId, deliverableMatch));
       } else {
         setActiveTab('files');
         setSelection({ kind: 'file', path: normalized || filePath });
@@ -307,33 +315,53 @@ function ConversationPage({ c, view, task, proposal, captureId, docId }: AgentSe
     [workspaceTasks, activeReviewProposalId],
   );
 
-  const handleOpenProposalFromWorkspace = useCallback((proposalId: string) => {
-    setActiveTab('outputs');
-    setSelection({ kind: 'proposal', id: proposalId });
-    setActiveReviewProposalId(proposalId);
-    setExternalReviewReq(prev => ({ id: proposalId, seq: prev.seq + 1 }));
-    setWorkspaceOpen(true);
-  }, []);
+  const openReview = useCallback(
+    (proposalId: string) => {
+      if (!activeReviewProposalId) {
+        workspaceBeforeReview.current = {
+          scope: workspaceActionScope,
+          open: workspaceOpen,
+          taskId: selectedTaskId,
+          tab: activeTab,
+          selection,
+        };
+      }
+      const ownerTask = tasks.find(item => item.proposals?.some(p => p.id === proposalId));
+      if (ownerTask) setSelectedTaskId(ownerTask.id);
+      setActiveTab('outputs');
+      setSelection({ kind: 'proposal', id: proposalId });
+      setActiveReviewProposalId(proposalId);
+      setWorkspaceOpen(true);
+    },
+    [activeReviewProposalId, workspaceActionScope, workspaceOpen, selectedTaskId, activeTab, selection, tasks],
+  );
+
+  const handleOpenProposalFromWorkspace = useCallback(
+    (proposalId: string) => {
+      openReview(proposalId);
+      setExternalReviewReq(prev => ({ id: proposalId, seq: prev.seq + 1 }));
+    },
+    [openReview],
+  );
 
   const externalReviewHost: ExternalReviewHost = useMemo(
     () => ({
       target: reviewPortalTarget,
       requestOpenId: externalReviewReq.id,
       requestOpenSeq: externalReviewReq.seq,
-      onOpen: (proposalId: string) => {
-        const ownerTask = tasks.find(item => item.proposals?.some(p => p.id === proposalId));
-        if (ownerTask) setSelectedTaskId(ownerTask.id);
-        setActiveTab('outputs');
-        setSelection({ kind: 'proposal', id: proposalId });
-        setActiveReviewProposalId(proposalId);
-        setWorkspaceOpen(true);
-      },
+      onOpen: openReview,
       onClose: () => {
+        const previous = workspaceBeforeReview.current;
+        workspaceBeforeReview.current = null;
         setActiveReviewProposalId(null);
-        if (!autoOpenSignature) setWorkspaceOpen(false);
+        if (previous?.scope !== workspaceActionScope) return;
+        setWorkspaceOpen(previous.open);
+        setSelectedTaskId(previous.taskId);
+        setActiveTab(previous.tab);
+        setSelection(previous.selection);
       },
     }),
-    [reviewPortalTarget, externalReviewReq, tasks, autoOpenSignature],
+    [reviewPortalTarget, externalReviewReq, openReview, workspaceActionScope],
   );
 
   const handleArticleAction = useCallback(
@@ -417,7 +445,7 @@ function ConversationPage({ c, view, task, proposal, captureId, docId }: AgentSe
     <WorkspacePane
       compact={!splitViewport}
       tasks={visibleWorkspaceTasks}
-      selectedTaskId={currentWorkspaceTask?.taskId ?? null}
+      selectedTaskId={currentWorkspaceTask?.taskId ?? (selection?.kind === 'output' ? selection.taskId : null)}
       onSelectTask={taskId => {
         setSelectedTaskId(taskId);
         setSelection(null);
@@ -689,7 +717,7 @@ function ConversationPage({ c, view, task, proposal, captureId, docId }: AgentSe
                     onOpenWorkspaceFiles={openWorkspaceFiles}
                     onOpenWorkspaceFile={openWorkspaceFile}
                     onOpenProposalReview={handleOpenProposalFromWorkspace}
-                    activeWorkspaceOutputId={activeWorkspaceOutputId}
+                    activeWorkspaceOutput={activeWorkspaceOutput}
                     scrollToTaskRequest={scrollToTaskReq}
                     externalStarter={externalStarter}
                     onExternalStarterConsumed={() => setExternalStarter(undefined)}

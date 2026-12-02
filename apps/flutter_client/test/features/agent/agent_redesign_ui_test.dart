@@ -1,3 +1,5 @@
+import '../../support/agent_chart_delivery.dart';
+
 import 'dart:async';
 import 'dart:convert';
 
@@ -73,6 +75,7 @@ class _HeroRedesignApi extends ApiClient {
   final List<Map<String, dynamic>>? modelProfiles;
   final StreamController<List<int>> events =
       StreamController<List<int>>.broadcast();
+  String? lastAssetPath;
   int createCount = 0;
   Map<String, dynamic>? createBody;
   Completer<void>? messageGate;
@@ -173,6 +176,7 @@ class _HeroRedesignApi extends ApiClient {
     int maxBytes, {
     CancelToken? cancelToken,
   }) async {
+    lastAssetPath = path;
     return Uint8List.fromList(utf8.encode('# 示例产物正文'));
   }
 
@@ -257,6 +261,71 @@ class _HeroRedesignApi extends ApiClient {
 }
 
 void main() {
+  testWidgets(
+    'conversation prioritizes an applied article and groups ten versioned files',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(390, 844);
+      addTearDown(tester.view.reset);
+      final opened = <String>[];
+      final api = _HeroRedesignApi(
+        conversations: [
+          {'id': 'c', 'title': '合成交付'},
+        ],
+        references: [
+          {'ref': deliveryArticleRef, 'title': '理解索引结构'},
+        ],
+        tasks: [chartDeliveryTask('t', includeOther: true)],
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: workspaceTheme(Brightness.dark),
+          home: Scaffold(
+            body: AgentScreen(api: api, onOpenDocument: opened.add),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      if (find.text('合成交付').evaluate().isEmpty) {
+        await tester.tap(find.byTooltip('会话历史'));
+        await tester.pumpAndSettle();
+      }
+      await tester.tap(find.text('合成交付'));
+      await tester.pumpAndSettle();
+      expect(find.text('理解索引结构'), findsOneWidget);
+      expect(find.text('本次写入'), findsNothing);
+      expect(find.text('独立操作'), findsOneWidget);
+      final files = find.text('任务文件（10）');
+      expect(files, findsOneWidget);
+      expect(find.text('5 PNG · 5 HTML'), findsOneWidget);
+      expect(find.text('fig1.png'), findsNothing);
+      await tester.ensureVisible(find.text('理解索引结构'));
+      await tester.tap(find.text('理解索引结构'));
+      expect(opened, ['doc']);
+      await tester.ensureVisible(files);
+      await tester.tap(files);
+      await tester.pumpAndSettle();
+      for (final ext in ['png', 'html']) {
+        for (var i = 1; i <= 5; i++) {
+          expect(find.text('fig$i.$ext'), findsOneWidget);
+        }
+      }
+      expect(find.text('草稿'), findsNothing);
+      await Scrollable.ensureVisible(
+        tester.element(find.text('fig5.html')),
+        alignment: .5,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('fig5.html').hitTestable());
+      await tester.pumpAndSettle();
+      expect(find.text('fig5.html').hitTestable(), findsWidgets);
+      expect(find.text('v1').hitTestable(), findsWidgets);
+      expect(api.lastAssetPath, '/api/v1/assets/html-5/content');
+      await tester.pumpWidget(const SizedBox.shrink());
+      await api.events.close();
+    },
+  );
+
   for (final platform in [TargetPlatform.macOS, TargetPlatform.android]) {
     testWidgets('home opens a single restorable input on ${platform.name}', (
       tester,
@@ -1157,6 +1226,9 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('agent-canvas-toggle')), findsOneWidget);
       expect(find.text('产物 · 2'), findsOneWidget);
+      expect(find.byKey(const ValueKey('agent-workspace-pane')), findsNothing);
+      await tester.tap(find.byKey(const ValueKey('agent-canvas-toggle')));
+      await tester.pumpAndSettle();
       expect(
         find.byKey(const ValueKey('agent-workspace-pane')),
         findsOneWidget,
@@ -1964,8 +2036,10 @@ void main() {
       );
       // Version & delivery status pills shown cleanly; raw blocker code never shown.
       expect(find.text('v2'), findsWidgets);
-      expect(find.text('已交付'), findsOneWidget);
-      expect(find.text('草稿'), findsWidgets);
+      expect(find.text('任务文件（1）'), findsOneWidget);
+      await tester.tap(find.text('任务文件（1）'));
+      await tester.pumpAndSettle();
+      expect(find.text('草稿'), findsOneWidget);
       expect(find.textContaining('partial_delivery'), findsNothing);
       expect(find.textContaining('sandbox_lost'), findsNothing);
       expect(find.textContaining('已完成部分交付'), findsOneWidget);
@@ -2142,6 +2216,8 @@ void main() {
       await tester.ensureVisible(modifyBtn);
       await tester.tap(modifyBtn);
       await tester.pumpAndSettle();
+      await tester.tap(find.text('基于此版本继续修改'));
+      await tester.pumpAndSettle();
       expect(find.text('修改《interview.md》v2'), findsOneWidget);
 
       // Enter modification instruction and submit -> sends targetRef to /messages.
@@ -2254,15 +2330,9 @@ void main() {
       // 2. Collapsed execution status and duration.
       expect(find.text('已生成回答 · 2 秒'), findsOneWidget);
 
-      // 3. Borderless pure-white deliverable card.
-      final artifactCard = tester.widget<AnimatedContainer>(
-        find.byKey(const ValueKey('agent-artifact-card-o-s2')),
-      );
-      final artifactDeco = artifactCard.decoration! as BoxDecoration;
-      expect(artifactDeco.color, kb.surface);
-      expect(artifactDeco.border, isNull);
-      expect(artifactDeco.borderRadius, kb.borderRadiusCard);
-      expect(artifactDeco.boxShadow, isNotEmpty);
+      final output = find.byKey(const ValueKey('agent-artifact-card-o-s2'));
+      expect(tester.widget<InkWell>(output).onTap, isNotNull);
+      expect(find.text('任务文件（1）'), findsNothing);
 
       // The prompt input keeps a visible outline at rest.
       final composerCard = tester.widget<AnimatedContainer>(

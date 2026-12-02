@@ -6,7 +6,18 @@ import 'package:dio/dio.dart';
 import '../../data/api_client.dart';
 import 'agent_protocol.dart';
 
-enum WorkspaceOutputCategory { delivered, draft, scratch }
+enum WorkspaceOutputCategory { delivered, draft, file, scratch }
+
+typedef AgentOutputVersion = ({int version, String? sha256});
+
+AgentOutputVersion? workspaceOutputVersion(Map<String, dynamic> item) =>
+    switch (item['version']) {
+      final int version when version > 0 => (
+        version: version,
+        sha256: item['sha256'] as String?,
+      ),
+      _ => null,
+    };
 
 typedef AgentWorkspaceArticleSource = ({
   String taskId,
@@ -49,50 +60,41 @@ AgentWorkspaceArticleSource? workspaceArticleSource(
   return null;
 }
 
-WorkspaceOutputCategory classifyWorkspaceOutput(
-  Map<String, dynamic> item, {
-  List<Map<String, dynamic>> deliveries = const [],
-}) {
-  if (item['role'] == 'source' && item['sourceKind'] != 'explicit') {
-    return WorkspaceOutputCategory.scratch;
-  }
-  final matched = findMatchingOutputDelivery(item, deliveries);
-  if (matched != null) {
-    if (matched['status'] == 'draft') return WorkspaceOutputCategory.draft;
-    if (matched['status'] == 'delivered') {
-      return WorkspaceOutputCategory.delivered;
-    }
-  }
-  if (item['sourceKind'] == 'explicit') {
-    return WorkspaceOutputCategory.delivered;
-  }
-  if (item['role'] == 'output') {
-    return WorkspaceOutputCategory.draft;
-  }
-  return WorkspaceOutputCategory.scratch;
+bool workspaceOutputMatchesDelivery(
+  Map<String, dynamic> output,
+  Object? taskId,
+  Map<String, dynamic> delivery,
+) {
+  final ref = agentMap(delivery['ref']);
+  return delivery['kind'] == 'output' &&
+      ref['refType'] == 'output' &&
+      taskId is String &&
+      taskId.isNotEmpty &&
+      ref['sourceTaskId'] == taskId &&
+      output['id'] is String &&
+      ref['outputId'] == output['id'] &&
+      output['version'] is int &&
+      ref['version'] == output['version'] &&
+      (ref['sha256'] == null || ref['sha256'] == output['sha256']);
 }
 
-Map<String, dynamic>? findMatchingOutputDelivery(
-  Map<String, dynamic> output,
-  List<Map<String, dynamic>> deliveries,
-) {
-  final outputId = output['id'];
-  final relativePath = output['relativePath'];
-  for (final delivery in deliveries) {
-    final ref = agentMap(delivery['ref']);
-    if (ref['refType'] != 'output') continue;
-    if (outputId is String &&
-        outputId.isNotEmpty &&
-        ref['outputId'] == outputId) {
-      return delivery;
-    }
-    if (relativePath is String &&
-        relativePath.isNotEmpty &&
-        ref['relativePath'] == relativePath) {
-      return delivery;
-    }
+WorkspaceOutputCategory classifyWorkspaceOutput(
+  Map<String, dynamic> item, {
+  required Object? taskId,
+  List<Map<String, dynamic>> deliveries = const [],
+}) {
+  final matches = deliveries.where(
+    (d) => workspaceOutputMatchesDelivery(item, taskId, d),
+  );
+  if (matches.any((d) => d['status'] == 'delivered')) {
+    return WorkspaceOutputCategory.delivered;
   }
-  return null;
+  if (matches.any((d) => d['status'] == 'draft')) {
+    return WorkspaceOutputCategory.draft;
+  }
+  return item['role'] == 'output' || item['sourceKind'] == 'explicit'
+      ? WorkspaceOutputCategory.file
+      : WorkspaceOutputCategory.scratch;
 }
 
 class AgentWorkspaceData {
@@ -119,7 +121,11 @@ class AgentWorkspaceData {
   List<Map<String, dynamic>> get deliveredOutputs => outputs
       .where(
         (item) =>
-            classifyWorkspaceOutput(item, deliveries: deliveries) ==
+            classifyWorkspaceOutput(
+              item,
+              taskId: task['id'],
+              deliveries: deliveries,
+            ) ==
             WorkspaceOutputCategory.delivered,
       )
       .toList();
@@ -127,7 +133,11 @@ class AgentWorkspaceData {
   List<Map<String, dynamic>> get draftOutputs => outputs
       .where(
         (item) =>
-            classifyWorkspaceOutput(item, deliveries: deliveries) ==
+            classifyWorkspaceOutput(
+              item,
+              taskId: task['id'],
+              deliveries: deliveries,
+            ) ==
             WorkspaceOutputCategory.draft,
       )
       .toList();
@@ -136,7 +146,11 @@ class AgentWorkspaceData {
       .where(
         (item) =>
             item['role'] != 'input' &&
-            classifyWorkspaceOutput(item, deliveries: deliveries) ==
+            classifyWorkspaceOutput(
+                  item,
+                  taskId: task['id'],
+                  deliveries: deliveries,
+                ) ==
                 WorkspaceOutputCategory.scratch,
       )
       .toList();
@@ -156,7 +170,16 @@ class AgentWorkspaceData {
       ...agentList(task['workspaceOutputs']),
     ]) {
       final path = item['relativePath'];
-      if (path is String) outputMap[path] = item;
+      if (path is! String) continue;
+      final previous = outputMap[path];
+      if (previous != null &&
+          previous['id'] == item['id'] &&
+          previous['version'] is int &&
+          item['version'] is int &&
+          (previous['version'] as int) > (item['version'] as int)) {
+        continue;
+      }
+      outputMap[path] = item;
     }
     final inputMap = <String, Map<String, dynamic>>{};
     for (final item in [
@@ -196,8 +219,16 @@ class AgentWorkspaceData {
     final paths = files.keys.toList()..sort();
     final deliverables = outputMap.values.where(isWorkspaceDeliverable).toList()
       ..sort((a, b) {
-        final ca = classifyWorkspaceOutput(a, deliveries: deliveries);
-        final cb = classifyWorkspaceOutput(b, deliveries: deliveries);
+        final ca = classifyWorkspaceOutput(
+          a,
+          taskId: task['id'],
+          deliveries: deliveries,
+        );
+        final cb = classifyWorkspaceOutput(
+          b,
+          taskId: task['id'],
+          deliveries: deliveries,
+        );
         return ca.index.compareTo(cb.index);
       });
     return AgentWorkspaceData(

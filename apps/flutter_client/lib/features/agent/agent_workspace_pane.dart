@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:convert';
 
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -39,13 +38,11 @@ class AgentWorkspacePane extends ChangeNotifier {
     AgentWorkspaceSelection? selection,
     bool open,
     bool fullScreen,
-    String? seen,
   })?
   _parked;
   int _scopeVersion = 0;
   List<Map<String, dynamic>> _tasks = const [];
   AgentWorkspaceSelection? _selection;
-  String? _signature, _seenSignature;
   bool _open = false;
   bool _docked = false;
   bool _fullScreen = false;
@@ -73,7 +70,6 @@ class AgentWorkspacePane extends ChangeNotifier {
           selection: currentSelection,
           open: _open,
           fullScreen: _fullScreen,
-          seen: _seenSignature,
         );
       }
       final parked = _parked;
@@ -86,12 +82,10 @@ class AgentWorkspacePane extends ChangeNotifier {
       _open = restore && parked.open;
       _fullScreen = restore && parked.fullScreen;
       _selection = restore ? parked.selection : null;
-      _seenSignature = restore ? parked.seen : null;
       if (conversation != null) _parked = null;
       _clearResize();
     }
     _tasks = tasks;
-    _signature = _attachmentSignature(tasks);
   }
 
   ({
@@ -122,23 +116,10 @@ class AgentWorkspacePane extends ChangeNotifier {
 
   void _syncLayout(bool docked, {required bool collapsing}) {
     _docked = docked;
-    final signature = _signature;
+    if (!collapsing) return;
     final version = _scopeVersion;
-    if (!collapsing &&
-        (!docked || signature == null || signature == _seenSignature)) {
-      return;
-    }
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (_disposed || version != _scopeVersion) return;
-      if (collapsing && !_docked) {
-        if (_open) close();
-      } else if (_docked &&
-          signature != null &&
-          signature == _signature &&
-          signature != _seenSignature) {
-        _seenSignature = signature;
-        if (!_open) reopen();
-      }
+      if (!_disposed && version == _scopeVersion && !_docked && _open) close();
     });
   }
 
@@ -234,11 +215,11 @@ class AgentWorkspacePane extends ChangeNotifier {
         taskId: selection.taskId,
         tab: selection.tab,
         outputId: selection.outputId,
+        outputVersion: selection.outputVersion,
         filePath: selection.filePath,
         proposalId: null,
       );
     }
-    _seenSignature = _signature;
     _clearResize();
     notifyListeners();
   }
@@ -246,6 +227,7 @@ class AgentWorkspacePane extends ChangeNotifier {
   AgentWorkspaceSelection? selectTask(
     String taskId, {
     String? outputId,
+    AgentOutputVersion? outputVersion,
     String? filePath,
     String? proposalId,
   }) {
@@ -270,6 +252,18 @@ class AgentWorkspacePane extends ChangeNotifier {
       taskId: taskId,
       tab: activeTab,
       outputId: preferredOutput ?? (sameTask ? previous?.outputId : null),
+      outputVersion: outputId != null
+          ? outputVersion
+          : preferredOutput != null
+          ? workspaceOutputVersion(
+              agentList(task['workspaceOutputs'])
+                      .where((o) => o['id'] == preferredOutput)
+                      .firstOrNull ??
+                  {},
+            )
+          : sameTask
+          ? previous?.outputVersion
+          : null,
       filePath: filePath ?? (sameTask ? previous?.filePath : null),
       proposalId: proposalId,
     );
@@ -326,6 +320,7 @@ class AgentWorkspacePane extends ChangeNotifier {
       taskId: id,
       tab: defaultTab,
       outputId: null,
+      outputVersion: null,
       filePath: null,
       proposalId: defaultProposalId,
     );
@@ -342,25 +337,6 @@ class AgentWorkspacePane extends ChangeNotifier {
               item['kind'] == 'document_edit',
         ) ||
         (sandbox.isNotEmpty && sandbox['status'] != 'not_started');
-  }
-
-  String? _attachmentSignature(List<Map<String, dynamic>> tasks) {
-    final attachments = <List<Object?>>[];
-    for (final task in tasks) {
-      final outputs = agentList(task['workspaceOutputs'])
-          .where(isWorkspaceDeliverable);
-      final inputs = agentList(task['inputAssets']);
-      if (outputs.isEmpty && inputs.isEmpty) continue;
-      attachments.add([
-        task['id'],
-        [
-          for (final item in outputs)
-            [item['id'], item['sha256'], item['assetId']],
-        ],
-        [for (final item in inputs) item['assetId']],
-      ]);
-    }
-    return attachments.isEmpty ? null : jsonEncode(attachments);
   }
 
   @override

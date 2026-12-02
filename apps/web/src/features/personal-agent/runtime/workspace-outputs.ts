@@ -2,6 +2,25 @@ import type { BackendComponents } from '@dontskb/api-client';
 
 type Output = BackendComponents['schemas']['AgentWorkspaceOutput'];
 
+type Delivery = BackendComponents['schemas']['AgentDeliveryItem'];
+
+export function outputDelivery(taskId: string, output: Output, deliveries: Delivery[]) {
+  const matches = deliveries.filter(
+    ({ kind, ref }) =>
+      kind === 'output' &&
+      ref?.refType === 'output' &&
+      ref.sourceTaskId === taskId &&
+      ref.outputId === output.id &&
+      ref.version === output.version &&
+      (!ref.sha256 || ref.sha256 === output.sha256),
+  );
+  return (
+    matches.find(item => item.required && item.status === 'delivered') ??
+    matches.find(item => item.status === 'delivered') ??
+    matches[0]
+  );
+}
+
 /** A workspace path is versioned within a single task and goal revision. */
 export function mergeWorkspaceOutputs(previous: Output[], incoming: Output[]): Output[] {
   if (!previous.length) return incoming;

@@ -91,15 +91,12 @@ try {
   await review.getByRole('button', { name: '创建文章', exact: true }).click();
   await expect(row).toHaveAttribute('data-state', 'completed', { timeout: 180000 });
   if (await review.isVisible()) await review.getByRole('button', { name: '返回对话', exact: true }).click();
-  await expect(row.getByRole('link', { name: '打开文章', exact: true })).toBeVisible();
+  const articleReceipt = row.locator('[data-proposal-id] a[href^="/documents/"]');
+  await expect(articleReceipt).toBeVisible();
   await page.reload();
   await expect(page.getByRole('log').locator(`[data-row-key="${task}"]`)).toHaveAttribute('data-state', 'completed');
   await page.screenshot({ path: join(screenshots, `mysql-${run}-completed-reload.png`), animations: 'disabled' });
-  await page
-    .getByRole('log')
-    .locator(`[data-row-key="${task}"]`)
-    .getByRole('link', { name: '打开文章', exact: true })
-    .click();
+  await articleReceipt.click();
   const editor = page.locator('[contenteditable="true"]').first();
   await expect(editor).toBeVisible();
   await assertDiagramRendered(editor);

@@ -17,6 +17,8 @@ import 'agent_workspace_inspection.dart';
 import 'agent_workspace_selection.dart';
 import 'agent_workspace_header.dart';
 
+export 'agent_workspace_data.dart'
+    show AgentOutputVersion, workspaceOutputVersion;
 export 'agent_workspace_selection.dart'
     show AgentWorkspaceSelection, AgentWorkspaceTab;
 
@@ -89,6 +91,7 @@ class _AgentWorkspaceState extends State<AgentWorkspace> {
       taskId: widget.initialTaskId,
       tab: AgentWorkspaceTab.outputs,
       outputId: null,
+      outputVersion: null,
       filePath: null,
       proposalId: null,
     );
@@ -132,6 +135,7 @@ class _AgentWorkspaceState extends State<AgentWorkspace> {
       taskId: id,
       tab: AgentWorkspaceTab.outputs,
       outputId: null,
+      outputVersion: null,
       filePath: null,
       proposalId: null,
     );
@@ -153,6 +157,7 @@ class _AgentWorkspaceState extends State<AgentWorkspace> {
       taskId: currentSelection.taskId,
       tab: next,
       outputId: currentSelection.outputId,
+      outputVersion: currentSelection.outputVersion,
       filePath: currentSelection.filePath,
       proposalId: next == AgentWorkspaceTab.outputs
           ? currentSelection.proposalId
@@ -400,6 +405,7 @@ class _AgentWorkspaceState extends State<AgentWorkspace> {
               taskId: _selection.taskId,
               tab: AgentWorkspaceTab.outputs,
               outputId: _selection.outputId,
+              outputVersion: _selection.outputVersion,
               filePath: _selection.filePath,
               proposalId: null,
             ));
@@ -409,6 +415,15 @@ class _AgentWorkspaceState extends State<AgentWorkspace> {
     }
     if (selected != null) {
       return AgentWorkspaceAssetPreview(asset: _asset, item: selected);
+    }
+    if (_selection.outputId != null && review == null) {
+      return Center(
+        child: Text(
+          _selection.outputVersion == null
+              ? '此文件不可用。'
+              : '此文件的 v${_selection.outputVersion!.version} 版本不可用。',
+        ),
+      );
     }
     if (docProposals.isNotEmpty) {
       return ListView(
@@ -447,6 +462,14 @@ class _AgentWorkspaceState extends State<AgentWorkspace> {
       taskId: selection.taskId,
       tab: AgentWorkspaceTab.outputs,
       outputId: outputId ?? selection.outputId,
+      outputVersion: outputId == null
+          ? selection.outputVersion
+          : workspaceOutputVersion(
+              current?.outputs
+                      .where((item) => item['id'] == outputId)
+                      .firstOrNull ??
+                  {},
+            ),
       filePath: selection.filePath,
       proposalId: proposalId,
     ));
@@ -465,6 +488,7 @@ class _AgentWorkspaceState extends State<AgentWorkspace> {
       taskId: taskId,
       tab: AgentWorkspaceTab.files,
       outputId: _selection.outputId,
+      outputVersion: _selection.outputVersion,
       filePath: path,
       proposalId: null,
     ));

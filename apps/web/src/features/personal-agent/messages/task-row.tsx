@@ -1,3 +1,4 @@
+import type { WorkspaceOutputSelection } from '../workspace/workspace-types';
 import type { BackendComponents } from '@dontskb/api-client';
 import { Button, IconButton } from '@dontskb/ui/kit/button';
 import { Dialog, DialogContent, DialogTitle } from '@dontskb/ui/kit/dialog';
@@ -14,6 +15,7 @@ import { ScheduleReceipt } from '../schedules/schedule-receipt';
 import type { Schedule, ScheduleChange } from '../schedules/use-conversation-schedules';
 import { DelegatedTaskList } from './delegated-task-list';
 import { MaterialViewer } from './material-viewer';
+import { isArticleProposal } from '../proposals/document-receipt';
 import { TaskMessage } from './task-message';
 
 const sandboxStatusLabels: Record<string, string> = {
@@ -51,7 +53,7 @@ export const TaskRow = memo(function TaskRow({
   onOpenWorkspaceFile,
   onOpenWorkRef,
   onModifyOutput,
-  activeWorkspaceOutputId,
+  activeWorkspaceOutput,
   onInsertToDocument,
   onCreatePageFromAnswer,
   canReplaceSelection,
@@ -61,14 +63,14 @@ export const TaskRow = memo(function TaskRow({
   triggerMessage?: ConversationMessage | undefined;
   schedules?: Schedule[] | undefined;
   changeSchedule?: ((id: string, body: ScheduleChange) => Promise<void>) | undefined;
-  onOpenWorkspaceOutput?: ((taskId: string, outputId: string) => void) | undefined;
+  onOpenWorkspaceOutput?: ((selection: WorkspaceOutputSelection) => void) | undefined;
   onOpenWorkspaceFiles?: ((taskId: string) => void) | undefined;
   onOpenWorkspaceFile?: ((taskId: string, filePath: string) => void) | undefined;
   onOpenWorkRef?: ((ref: WorkRef) => void) | undefined;
   onModifyOutput?:
     | ((taskId: string, output: BackendComponents['schemas']['AgentWorkspaceOutput'], rework?: boolean) => void)
     | undefined;
-  activeWorkspaceOutputId?: string | null | undefined;
+  activeWorkspaceOutput?: WorkspaceOutputSelection | null | undefined;
   onInsertToDocument?: ((markdown: string, mode: AgentInsertMode) => void | Promise<void>) | undefined;
   onCreatePageFromAnswer?: ((markdown: string) => void | Promise<void>) | undefined;
   canReplaceSelection?: boolean | undefined;
@@ -123,10 +125,6 @@ export const TaskRow = memo(function TaskRow({
         .catch(() => {});
     }
   }
-  const handleOpenWorkspaceOutput = useCallback(
-    (outputId: string) => onOpenWorkspaceOutput?.(task.id, outputId),
-    [onOpenWorkspaceOutput, task.id],
-  );
   const handleOpenWorkspaceFile = useCallback(
     (filePath: string) => onOpenWorkspaceFile?.(task.id, filePath),
     [onOpenWorkspaceFile, task.id],
@@ -173,6 +171,23 @@ export const TaskRow = memo(function TaskRow({
     ),
     [hasSandboxFiles, handleOpenWorkspaceFiles],
   );
+  function renderProposal(item: NonNullable<PersonalTask['proposals']>[number]) {
+    return (
+      <ProposalViewer
+        key={item.id}
+        proposal={item}
+        presentation="inline"
+        api={proposalApi}
+        scope={approvalScope}
+        close={NOOP}
+        refresh={refreshAfterWrite}
+        beforeConfirm={beforeConfirm}
+        workflow={task.workflow}
+        onAdjust={task.workflow || !onAdjust ? undefined : text => onAdjust(task, text)}
+      />
+    );
+  }
+
   return (
     <article
       ref={row}
@@ -186,16 +201,17 @@ export const TaskRow = memo(function TaskRow({
       data-state={task.status}
     >
       <TaskMessage
+        articleProposals={task.proposals?.filter(isArticleProposal).map(renderProposal)}
         task={task}
         createdSchedules={schedules?.length}
         triggerMessage={triggerMessage}
         executionApi={proposalApi}
         approvalScope={approvalScope}
-        onOpenWorkspaceOutput={onOpenWorkspaceOutput ? handleOpenWorkspaceOutput : undefined}
+        onOpenWorkspaceOutput={onOpenWorkspaceOutput}
         onOpenWorkspaceFile={onOpenWorkspaceFile ? handleOpenWorkspaceFile : undefined}
         onOpenWorkRef={onOpenWorkRef}
         onModifyOutput={onModifyOutput ? handleModifyOutput : undefined}
-        activeWorkspaceOutputId={activeWorkspaceOutputId}
+        activeWorkspaceOutput={activeWorkspaceOutput}
         onInsertToDocument={onInsertToDocument}
         onCreatePageFromAnswer={onCreatePageFromAnswer}
         canReplaceSelection={canReplaceSelection}
@@ -284,20 +300,7 @@ export const TaskRow = memo(function TaskRow({
           </ScheduleReceipt>
         ))}
       <DelegatedTaskList tasks={task.delegatedTasks} />
-      {task.proposals?.map(item => (
-        <ProposalViewer
-          key={item.id}
-          proposal={item}
-          presentation="inline"
-          api={proposalApi}
-          scope={approvalScope}
-          close={NOOP}
-          refresh={refreshAfterWrite}
-          beforeConfirm={beforeConfirm}
-          workflow={task.workflow}
-          onAdjust={task.workflow || !onAdjust ? undefined : text => onAdjust(task, text)}
-        />
-      ))}
+      {task.proposals?.filter(item => !isArticleProposal(item)).map(renderProposal)}
       {selected ? (
         <MaterialViewer
           key={selected}

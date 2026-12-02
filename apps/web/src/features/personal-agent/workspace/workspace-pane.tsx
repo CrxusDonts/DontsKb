@@ -1,3 +1,4 @@
+import { matchesWorkspaceOutput, selectWorkspaceOutput } from './workspace-types';
 import { cn } from '@dontskb/ui/kit/cn';
 import {
   ChevronDown,
@@ -122,7 +123,8 @@ export function WorkspacePane({
   });
 
   const current =
-    (selectedTaskId ? tasks.find(task => task.taskId === selectedTaskId) : undefined) ?? tasks.at(-1) ?? null;
+    (selectedTaskId ? tasks.find(task => task.taskId === selectedTaskId) : undefined) ??
+    (selection?.kind === 'output' ? null : (tasks.at(-1) ?? null));
 
   const outputs = current?.outputs ?? [];
   const docProposals = useMemo(
@@ -147,7 +149,7 @@ export function WorkspacePane({
 
   const visibleTabs = useMemo(() => {
     const list: { value: WorkspaceTab; label: string }[] = [];
-    const hasOutputsSection = outputCount > 0 || showingReview;
+    const hasOutputsSection = outputCount > 0 || showingReview || selection?.kind === 'output';
     const hasFilesSection = fileItemCount > 0 || activeTab === 'files';
     const hasTerminalSection =
       commandCount > 0 ||
@@ -170,6 +172,7 @@ export function WorkspacePane({
     return list;
   }, [
     outputCount,
+    selection?.kind,
     showingReview,
     fileItemCount,
     commandCount,
@@ -185,10 +188,12 @@ export function WorkspacePane({
 
   const selectedOutput =
     selection?.kind === 'output'
-      ? (outputs.find(item => item.id === selection.id) ?? outputs[0] ?? null)
+      ? (outputs.find(item => matchesWorkspaceOutput(selection, item.taskId, item)) ?? null)
       : !showingReview
         ? (outputs[0] ?? null)
         : null;
+
+  const missingOutput = selection?.kind === 'output' && !selectedOutput ? selection : undefined;
 
   const activeProposal = activeReviewProposalId
     ? (docProposals.find(item => item.id === activeReviewProposalId) ?? null)
@@ -247,7 +252,9 @@ export function WorkspacePane({
   const headerTitle = showingReview
     ? activeProposal?.summary || '变更审阅'
     : effectiveTab === 'outputs'
-      ? selectedOutput?.title || selectedOutput?.fileName || (docProposals.length > 0 ? '变更审阅' : '产物预览')
+      ? selectedOutput?.title ||
+        selectedOutput?.fileName ||
+        (!missingOutput && docProposals.length > 0 ? '变更审阅' : '产物预览')
       : effectiveTab === 'files'
         ? selectedMaterial?.title || selectedFile?.fileName || '文件'
         : '终端输出';
@@ -267,7 +274,7 @@ export function WorkspacePane({
         ? formatAssetSize(selectedFile.size)
         : null;
 
-  const showOutputSwitcher = effectiveTab === 'outputs' && outputCount > 1;
+  const showOutputSwitcher = effectiveTab === 'outputs' && (outputCount > 1 || (!!missingOutput && outputs.length > 0));
   const showTabsRow = visibleTabs.length > 1;
   const showTaskSwitcher = tasks.length >= 2 && !!current?.taskId;
   const showContextStrip = showOutputSwitcher || showTaskSwitcher;
@@ -440,7 +447,7 @@ export function WorkspacePane({
                         key={output.id}
                         onSelect={() => {
                           onTabChange('outputs');
-                          onSelectItem({ kind: 'output', id: output.id });
+                          onSelectItem(selectWorkspaceOutput(output.taskId, output));
                         }}
                       >
                         <File aria-hidden />
@@ -506,7 +513,7 @@ export function WorkspacePane({
                         type="button"
                         role="tab"
                         aria-selected={active}
-                        onClick={() => onSelectItem({ kind: 'output', id: output.id })}
+                        onClick={() => onSelectItem(selectWorkspaceOutput(output.taskId, output))}
                         className={cn(
                           'inline-flex h-6 shrink-0 cursor-pointer items-center gap-1.5 rounded-kb-menu-item border-0 px-2 text-[11.5px] transition-colors pointer-coarse:min-h-10',
                           active
@@ -592,6 +599,7 @@ export function WorkspacePane({
           >
             <OutputsTab
               selectedOutput={selectedOutput}
+              missingSelection={missingOutput}
               docProposals={docProposals}
               showingReview={showingReview}
               reviewPortalRef={reviewPortalRef}

@@ -1,4 +1,16 @@
 /* Cuelark MIT. See /licenses/Cuelark-MIT.txt. Theme tokens are scoped to Agent views and their portals. */
+@font-face {
+  font-family: "Geist Mono Variable";
+  src: url("./fonts/geist-mono-latin.woff2") format("woff2");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+.cuelark-agent [data-slot="tool"] {
+  --font-mono: "Geist Mono Variable", var(--kb-font-mono);
+}
+
 .cuelark-agent {
   --cl-highlight: oklch(1 0 0 / 0.16);
   --cl-shade: rgb(0 0 0 / 0.07);

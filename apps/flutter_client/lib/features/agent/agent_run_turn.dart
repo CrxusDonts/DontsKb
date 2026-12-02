@@ -113,6 +113,7 @@ class AgentRunView extends StatelessWidget {
     this.answer,
     this.onScheduleRuns,
     this.onOpenWorkRef,
+    this.onOpenDocument,
     this.onModifyOutput,
   });
 
@@ -128,7 +129,7 @@ class AgentRunView extends StatelessWidget {
   final Widget? completedAnswerActions;
   final VoidCallback onOpenWorkspace;
   final ValueChanged<String> onOpenWorkspaceFile;
-  final ValueChanged<String> onOpenWorkspaceOutput;
+  final ValueChanged<Map<String, dynamic>> onOpenWorkspaceOutput;
   final VoidCallback onLoadHistory;
   final VoidCallback onEditQueuedGoal;
   final VoidCallback onCancelTask;
@@ -137,6 +138,7 @@ class AgentRunView extends StatelessWidget {
   final ValueChanged<Map<String, dynamic>> onShowMaterial;
   final ValueChanged<String>? onScheduleRuns;
   final ValueChanged<Map<String, dynamic>>? onOpenWorkRef;
+  final ValueChanged<String>? onOpenDocument;
   final ValueChanged<Map<String, dynamic>>? onModifyOutput;
 
   bool get _hasTrace =>
@@ -185,6 +187,16 @@ class AgentRunView extends StatelessWidget {
         isWaitingWithoutCards ||
         canEditQueuedGoal;
     final showFooter = completedAnswerActions != null || usedSources.isNotEmpty;
+
+    String? articleTitle(Map<String, dynamic> proposal) {
+      final ref = appliedArticleRef(proposal);
+      if (ref == null) return null;
+      final key = agentWorkRefKey(ref);
+      final title = controller.snapshot?.visibleRefs
+          .where((r) => agentWorkRefKey(agentMap(r['ref'])) == key)
+          .firstOrNull?['title'];
+      return title is String && title.trim().isNotEmpty ? title : null;
+    }
 
     final children = <Widget>[
       if (task['id'] case final String taskId)
@@ -373,11 +385,18 @@ class AgentRunView extends StatelessWidget {
               key: ValueKey(proposal['id']),
               loadDetail: controller.proposal,
               proposal: proposal,
+              articleTitle: articleTitle(proposal),
+              onOpenArticle: switch (appliedArticleRef(proposal)) {
+                {'documentId': final String id} when onOpenDocument != null =>
+                    () => onOpenDocument!(id),
+                _ => null,
+              },
               onTap: () => onShowProposal(proposal),
             ),
           ),
       if (deliveries.hasOpenable)
         AgentTaskDeliveryEntries(
+          key: ValueKey((task['id'], task['goalRevision'])),
           deliveries: deliveries,
           onOpenWorkspaceOutput: onOpenWorkspaceOutput,
           onOpenWorkRef: onOpenWorkRef,

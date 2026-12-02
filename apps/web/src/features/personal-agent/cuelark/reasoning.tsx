@@ -67,7 +67,7 @@ function Reasoning({
         <ChevronDownIcon className="size-4 text-muted-foreground transition-transform duration-200 ease-cue group-data-[state=open]/reasoning:rotate-180" />
       </CollapsibleTrigger>
       <CollapsibleContent>
-        <div className="max-h-48 whitespace-pre-wrap overflow-y-auto border-s-2 border-dashed border-border ps-4 text-sm leading-relaxed text-muted-foreground [mask-image:linear-gradient(transparent,black_12px,black_calc(100%-12px),transparent)] [&>*+*]:mt-2">
+        <div className="max-h-48 whitespace-pre-wrap overflow-y-auto border-s-2 border-dashed border-border ps-4 text-sm leading-relaxed text-muted-foreground [&>*+*]:mt-2">
           {children}
         </div>
       </CollapsibleContent>

@@ -120,12 +120,12 @@ it('does not display sources without materials and copies Markdown verbatim', as
   fireEvent.click(screen.getByRole('button', { name: '复制回答' }));
   await waitFor(() => expect(writeText).toHaveBeenCalledWith('**原文**'));
 });
-it('keeps processing details collapsed until explicitly opened', () => {
+it('opens active processing details and lets the reader collapse them', () => {
   const view = render(<TaskMessage {...props} task={{ ...task, status: 'running', currentAction: 'read_document' }} />);
   const trigger = screen.getByText('读取材料').closest('[data-slot="chain-of-thought-trigger"]')!;
-  expect(trigger).toHaveAttribute('aria-expanded', 'false');
-  fireEvent.click(trigger);
   expect(trigger).toHaveAttribute('aria-expanded', 'true');
+  fireEvent.click(trigger);
+  expect(trigger).toHaveAttribute('aria-expanded', 'false');
   view.rerender(<TaskMessage {...props} />);
   expect(
     screen.getByText('已回复 · 1 分 3 秒', {
@@ -244,7 +244,7 @@ it.each(['真实回答', '```js\nconst a = 1\n```'])(
   },
 );
 
-it('keeps thinking available inside collapsed processing details', () => {
+it('keeps completed reasoning available inline during the reply', () => {
   const activityEvents = ['先读材料。', '再准备提案。'].map((text, index) => ({
     schemaVersion: 2 as const,
     eventId: `think-${index}`,
@@ -257,9 +257,7 @@ it('keeps thinking available inside collapsed processing details', () => {
   }));
   const view = render(<TaskMessage {...props} task={{ ...task, status: 'running', activityEvents }} />);
   const outerTrigger = screen.getByText('正在回复', { selector: '[data-slot="chain-of-thought-trigger"] span' });
-  expect(outerTrigger.closest('[data-slot="chain-of-thought-trigger"]')).toHaveAttribute('aria-expanded', 'false');
-  fireEvent.click(outerTrigger);
-  fireEvent.click(screen.getByRole('button', { name: '查看完整记录' }));
+  expect(outerTrigger.closest('[data-slot="chain-of-thought-trigger"]')).toHaveAttribute('aria-expanded', 'true');
   const thinkingTrigger = screen.getByText('思考过程').closest('[data-slot="reasoning-trigger"]')!;
   expect(thinkingTrigger).toHaveAttribute('aria-expanded', 'false');
   fireEvent.click(thinkingTrigger);
@@ -312,7 +310,7 @@ it.each([
   expect(screen.getByText(label, { exact: true })).toBeVisible();
 });
 
-it('streams thinking deltas in the independent record', () => {
+it('streams public thinking deltas in the conversation', () => {
   const active: PersonalTask = {
     ...task,
     status: 'running',
@@ -335,9 +333,7 @@ it('streams thinking deltas in the independent record', () => {
     payload: { text: '第一段正在到达。' },
   };
   view.rerender(<TaskMessage {...props} task={{ ...active, activityEvents: [first] }} />);
-  expect(screen.queryByText('正在思考…')).toBeNull();
-  fireEvent.click(screen.getByText('思考中'));
-  fireEvent.click(screen.getByRole('button', { name: '查看完整记录' }));
+  expect(screen.queryByRole('dialog')).toBeNull();
   expect(screen.getByText('正在思考…')).toHaveAttribute('data-slot', 'text-shimmer');
   expect(screen.getByText('第一段正在到达。')).toBeVisible();
   expect(screen.queryByText('等待模型响应…')).not.toBeInTheDocument();
@@ -398,6 +394,159 @@ it('keeps current response separate from earlier execution commentary', () => {
   expect(screen.getByLabelText('Agent 回答')).toHaveTextContent('现在的正文。');
   expect(screen.getByLabelText('Agent 回答')).not.toHaveTextContent('旧执行说明');
 });
+it('keeps the confirmed article primary and opens the exact file from a collapsed ten-file list', () => {
+  const openFile = vi.fn();
+  const outputs = Array.from({ length: 10 }, (_, i) => {
+    const fileName = `fig${Math.floor(i / 2) + 1}.${i % 2 ? 'html' : 'png'}`;
+    return {
+      id: `o-${i}`,
+      fileName,
+      relativePath: 'outputs/' + fileName,
+      workspacePath: '/workspace/outputs/' + fileName,
+      role: 'output' as const,
+      sourceKind: 'explicit' as const,
+      contentType: i % 2 ? 'text/html' : 'image/png',
+      version: 1,
+      size: 128,
+      sha256: String(i).repeat(64),
+      assetId: 'a-' + i,
+      createdAt: '',
+      updatedAt: '',
+    };
+  });
+  const documentDelivery = {
+    kind: 'document_edit' as const,
+    required: true,
+    status: 'delivered' as const,
+    label: '同一操作的交付',
+    deliveryId: 'edit',
+    receiptOperationId: 'receipt',
+    ref: { refType: 'document' as const, documentId: 'article', revision: 5 },
+  };
+  const proposal = {
+    kind: 'document_edit' as const,
+    targetId: 'article',
+    goalRevision: 1,
+    baseRevision: 4,
+    taskId: task.id,
+    id: 'proposal',
+    summary: '合成文章',
+    digest: '',
+    expiresAt: '',
+    status: 'applied' as const,
+    deliveryId: 'edit',
+    receipt: {
+      action: 'document_edit' as const,
+      operationId: 'receipt',
+      targetId: 'article',
+      revision: 5,
+      resultHash: 'hash',
+      changedBlockIds: [],
+    },
+  };
+  render(
+    <TaskMessage
+      {...props}
+      task={{
+        ...task,
+        workspaceOutputs: outputs,
+        proposals: [proposal],
+        deliveries: [
+          documentDelivery,
+          { ...documentDelivery, deliveryId: 'other', receiptOperationId: 'different-receipt', label: '另一次交付' },
+        ],
+      }}
+      articleProposals={<a href="/documents/article">合成文章</a>}
+      onOpenWorkspaceOutput={openFile}
+    />,
+  );
+  expect(screen.queryByText('同一操作的交付')).toBeNull();
+  expect(screen.getByText('另一次交付')).toBeVisible();
+  const files = screen.getByRole('button', { name: '任务文件（10）' });
+  expect(files).toHaveAttribute('aria-expanded', 'false');
+  expect(
+    screen.getByRole('link', { name: '合成文章' }).compareDocumentPosition(files) & Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy();
+  expect(screen.queryByRole('button', { name: /fig4.html/ })).toBeNull();
+  fireEvent.click(files);
+  fireEvent.click(screen.getByRole('button', { name: /fig4.html/ }));
+  expect(openFile).toHaveBeenCalledWith({
+    kind: 'output',
+    taskId: task.id,
+    id: 'o-7',
+    version: 1,
+    sha256: '7'.repeat(64),
+  });
+  expect(files.parentElement).not.toHaveTextContent('附件');
+});
+
+it('keeps a delivered older output version openable without awarding its receipt to the head of the same path', () => {
+  const openFile = vi.fn();
+  const now = '2026-12-01T02:00:00Z';
+  const output = {
+    id: 'chart',
+    fileName: 'chart.html',
+    relativePath: 'outputs/chart.html',
+    workspacePath: '/workspace/outputs/chart.html',
+    role: 'output' as const,
+    sourceKind: 'explicit' as const,
+    contentType: 'text/html',
+    version: 3,
+    size: 5,
+    sha256: '3'.repeat(64),
+    assetId: 'new-bytes',
+    createdAt: now,
+    updatedAt: now,
+  };
+  render(
+    <TaskMessage
+      {...props}
+      task={{
+        ...task,
+        workspaceOutputs: [output],
+        deliveries: [
+          {
+            kind: 'output',
+            status: 'delivered',
+            required: true,
+            label: '图表',
+            deliveryId: 'd',
+            ref: {
+              refType: 'output',
+              sourceTaskId: task.id,
+              outputId: output.id,
+              version: 2,
+              relativePath: output.relativePath,
+              sha256: '2'.repeat(64),
+            },
+          },
+        ],
+      }}
+      onOpenWorkspaceOutput={openFile}
+    />,
+  );
+  const primary = screen.getByRole('button', { name: /chart.html.*v2/ });
+  fireEvent.click(primary);
+  expect(openFile).toHaveBeenLastCalledWith({
+    kind: 'output',
+    taskId: task.id,
+    id: 'chart',
+    version: 2,
+    sha256: '2'.repeat(64),
+  });
+  fireEvent.click(screen.getByRole('button', { name: '任务文件（1）' }));
+  const head = screen.getByRole('button', { name: /chart.html.*v3/ });
+  expect(head).not.toHaveTextContent('已交付');
+  fireEvent.click(head);
+  expect(openFile).toHaveBeenLastCalledWith({
+    kind: 'output',
+    taskId: task.id,
+    id: 'chart',
+    version: 3,
+    sha256: '3'.repeat(64),
+  });
+});
+
 it('renders delivered outputs and draft badges BEFORE unfulfilled delivery gaps and replaces blunt failure copy', () => {
   const resume = vi.fn();
   const onOpenWorkspaceOutput = vi.fn();
@@ -502,8 +651,11 @@ it('renders delivered outputs and draft badges BEFORE unfulfilled delivery gaps 
   expect(summaryCard).toHaveTextContent('v2');
   expect(summaryCard).toHaveTextContent('已交付');
 
+  const secondary = within(artifactsSection).getByRole('button', { name: '任务文件（1）' });
+  expect(secondary).toHaveAttribute('aria-expanded', 'false');
+  fireEvent.click(secondary);
   const draftCard = within(artifactsSection).getByRole('button', { name: /chart_draft\.html/ });
-  expect(draftCard).toHaveTextContent('v1');
+  expect(draftCard).not.toHaveTextContent('v1');
   expect(draftCard).toHaveTextContent('草稿');
 
   expect(banner).toHaveTextContent('已完成部分交付成果，其余项目仍待继续处理。');
@@ -515,7 +667,13 @@ it('renders delivered outputs and draft badges BEFORE unfulfilled delivery gaps 
   expect(screen.queryByText('这次还没有完成目标。')).not.toBeInTheDocument();
 
   fireEvent.click(summaryCard);
-  expect(onOpenWorkspaceOutput).toHaveBeenCalledWith('out-summary');
+  expect(onOpenWorkspaceOutput).toHaveBeenCalledWith({
+    kind: 'output',
+    taskId: task.id,
+    id: 'out-summary',
+    version: 2,
+    sha256: 'a'.repeat(64),
+  });
   fireEvent.click(within(banner as HTMLElement).getByRole('button', { name: '继续任务' }));
   expect(resume).toHaveBeenCalledOnce();
 });
@@ -887,7 +1045,7 @@ it('renders a user turn, fenced code actions, the current output preview and ans
           React.ComponentProps<typeof TaskMessage>['triggerMessage']
         >
       }
-      activeWorkspaceOutputId="out-svg"
+      activeWorkspaceOutput={{ kind: 'output', taskId: task.id, id: 'out-svg', version: 1 }}
       onOpenWorkspaceOutput={vi.fn()}
       task={{
         ...task,
@@ -940,7 +1098,7 @@ it('renders a user turn, fenced code actions, the current output preview and ans
   expect(card).toHaveAttribute('data-slot', 'artifact-entry-card');
   expect(card).toHaveAttribute('aria-pressed', 'true');
   expect(card).toHaveTextContent('SVG 矢量图');
-  expect(card).toHaveTextContent('正在右侧预览');
+  expect(card).toHaveTextContent('预览中');
 
   const copyBar = screen.getByRole('button', { name: '复制回答' }).parentElement!;
   expect(copyBar).toHaveAttribute('data-slot', 'message-actions');
@@ -1009,12 +1167,19 @@ it('shows only primary deliverables in chat output chips and hides auto-scanned 
   );
 
   const outputSection = screen.getByRole('region', { name: '任务产物' });
+  fireEvent.click(within(outputSection).getByRole('button', { name: '任务文件（2）' }));
   expect(within(outputSection).getByRole('button', { name: /piagent_architecture\.png/ })).toBeVisible();
   expect(within(outputSection).getByRole('button', { name: /script_export\.py/ })).toBeVisible();
   expect(within(outputSection).queryByText(/draw_arch\.py/)).not.toBeInTheDocument();
 
   fireEvent.click(within(outputSection).getByRole('button', { name: /piagent_architecture\.png/ }));
-  expect(onOpenWorkspaceOutput).toHaveBeenCalledWith('out-png');
+  expect(onOpenWorkspaceOutput).toHaveBeenCalledWith({
+    kind: 'output',
+    taskId: task.id,
+    id: 'out-png',
+    version: 1,
+    sha256: 'a'.repeat(64),
+  });
 });
 
 it('renders one-click document reflow buttons on completed answers with status feedback', () => {
@@ -1469,6 +1634,10 @@ it('targets the displayed goal revision and closed stream ID, excluding unclosed
     [{ kind: 'task_message', id: 'closed' }],
   ]);
   view.rerender(renderMessages({ ...blocked, status: 'running' }));
-  expect(screen.getByLabelText('Agent 回答')).toHaveTextContent('还没闭合的文本');
-  expect(screen.getAllByRole('button', { name: '消息操作' })).toHaveLength(1);
+  const answer = screen.getByLabelText('Agent 回答');
+  expect(answer).toHaveTextContent('还没闭合的文本');
+  expect(within(answer).queryByRole('button', { name: '消息操作' })).toBeNull();
+  const history = screen.getByRole('region', { name: '消息历史' });
+  expect(within(history).getByText('已闭合的说明')).toBeVisible();
+  expect(within(history).getByRole('button', { name: '消息操作' })).toBeVisible();
 });

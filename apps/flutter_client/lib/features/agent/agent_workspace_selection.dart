@@ -1,3 +1,4 @@
+import 'agent_protocol.dart';
 import 'agent_workspace_data.dart';
 
 enum AgentWorkspaceTab { outputs, files, terminal }
@@ -6,6 +7,7 @@ typedef AgentWorkspaceSelection = ({
   String taskId,
   AgentWorkspaceTab tab,
   String? outputId,
+  AgentOutputVersion? outputVersion,
   String? filePath,
   String? proposalId,
 });
@@ -49,8 +51,19 @@ AgentWorkspaceView agentWorkspaceView(
     );
   }
   final proposals = _docProposals(view);
-  final tabs = _visibleTabs(view, proposals, activeTab);
-  final resolved = _resolveTab(view, tabs, activeTab, proposals);
+  final pinnedOutput =
+      selection.outputId != null &&
+      activeTab == AgentWorkspaceTab.outputs &&
+      selection.proposalId == null;
+  final tabs = _visibleTabs(
+    view,
+    proposals,
+    activeTab,
+    pinnedOutput: pinnedOutput,
+  );
+  final resolved = pinnedOutput
+      ? activeTab
+      : _resolveTab(view, tabs, activeTab, proposals);
   return (
     docProposals: proposals,
     visibleTabs: tabs,
@@ -76,8 +89,9 @@ List<Map<String, dynamic>> _docProposals(AgentWorkspaceData view) => view
 List<({AgentWorkspaceTab tab, String label, int count})> _visibleTabs(
   AgentWorkspaceData view,
   List<Map<String, dynamic>> docProposals,
-  AgentWorkspaceTab activeTab,
-) {
+  AgentWorkspaceTab activeTab, {
+  required bool pinnedOutput,
+}) {
   final outputCount = view.outputs.length + docProposals.length;
   final outputPaths = {
     for (final output in view.outputs) workspaceFilePath(output),
@@ -95,6 +109,7 @@ List<({AgentWorkspaceTab tab, String label, int count})> _visibleTabs(
   final hasTerminal =
       view.commands.isNotEmpty || activeTab == AgentWorkspaceTab.terminal;
   final hasOutputs =
+      pinnedOutput ||
       outputCount > 0 ||
       (activeTab == AgentWorkspaceTab.outputs && !hasFiles && !hasTerminal);
 
@@ -168,7 +183,7 @@ _AgentWorkspaceObject _resolveActiveObject(
       docProposals
           .where((item) => item['id'] == selection.proposalId)
           .firstOrNull ??
-      (view.outputs.isEmpty && canReviewProposal
+      (selection.outputId == null && view.outputs.isEmpty && canReviewProposal
           ? docProposals.firstOrNull
           : null);
   if (review != null && canReviewProposal) {
@@ -180,11 +195,22 @@ _AgentWorkspaceObject _resolveActiveObject(
       filePath: null,
     );
   }
-  final selected =
-      view.outputs
-          .where((item) => item['id'] == selection.outputId)
-          .firstOrNull ??
-      view.outputs.firstOrNull;
+  final version = selection.outputVersion;
+  final selected = selection.outputId == null
+      ? view.outputs.firstOrNull
+      : [
+              ...view.outputs,
+              if (version != null) ...agentList(view.task['workspaceOutputs']),
+            ]
+            .where(
+              (item) =>
+                  item['id'] == selection.outputId &&
+                  (version == null ||
+                      (version.version == item['version'] &&
+                          (version.sha256 == null ||
+                              version.sha256 == item['sha256']))),
+            )
+            .firstOrNull;
   return (
     item: selected,
     proposal: null,

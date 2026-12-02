@@ -344,7 +344,9 @@ try {
   await expect(processTrigger).toContainText('已回复');
   await processTrigger.click();
   await expect(processTrigger).toHaveAttribute('aria-expanded', 'true');
-  await expect(execution.getByRole('button', { name: '查看完整记录' })).toBeVisible();
+  await expect(
+    execution.getByRole('list', { name: '执行时间线' }).locator('[data-slot="tool-trigger"]').first(),
+  ).toBeVisible();
   const sourceList = research.getByRole('button', { name: /本回答引用了 3 份来源/ });
   if ((await sourceList.getAttribute('aria-expanded')) !== 'true') await sourceList.click();
   await research
@@ -447,7 +449,7 @@ try {
   if (!wasOpen) await completedTrigger.click();
   await expect(completedTrigger).toHaveAttribute('aria-expanded', 'true');
   await expect(completedTrigger).not.toContainText('步');
-  await expect(completedSteps.getByRole('list', { name: '操作摘要' })).toBeVisible();
+  await expect(completedSteps.getByRole('list', { name: '执行时间线' })).toBeVisible();
   await page.screenshot({ path: join(screenshots, 'execution-attempts-mobile.png') });
   if (!wasOpen) await completedTrigger.click();
   await completedEdit.getByRole('button', { name: '执行详情', exact: true }).click();
@@ -458,7 +460,7 @@ try {
     'history approval hint locates pending proposal, full comparison, offline unknown approval persisted and original operation retried to receipt',
   );
   checks.push(
-    'the work summary stays separate from current-round attempts and the deduplicated ASK charge in task details',
+    'the execution timeline stays separate from current-round attempts and the deduplicated ASK charge in task details',
   );
 
   await send('将审批原文改为审批新文。EDIT_DOCUMENT:' + conflictDocument);

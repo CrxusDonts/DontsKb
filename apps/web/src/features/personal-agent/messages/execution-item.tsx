@@ -1,7 +1,7 @@
 import type { BackendComponents } from '@dontskb/api-client';
 import { Button } from '@dontskb/ui/kit/button';
 import { Skeleton } from '@dontskb/ui/kit/skeleton';
-import { ArrowUpRight, ChevronRight, Code, FileCode2, Globe, LoaderCircle, Search } from 'lucide-react';
+import { ArrowUpRight, FileCode2, Globe, LoaderCircle, Search } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Terminal } from '../cuelark/terminal';
 import { Tool } from '../cuelark/tool';
@@ -34,6 +34,10 @@ export const executionStatusLabels: Record<ExecutionItem['status'], string> = {
   unknown: '结果待核实',
   final_candidate: '',
 };
+
+export function isExecutionFailure(status: ExecutionItem['status']) {
+  return status === 'failed' || status === 'needs_correction' || status === 'rejected';
+}
 
 function DiagnosticsBlock({ entries }: { entries: DiagnosticEntry[] }) {
   if (!entries.length) return null;
@@ -237,44 +241,7 @@ function SemanticDetailBody({
     );
   }
 
-  // Generic human-readable view
-  const hasContent =
-    parsed.inputFields.length > 0 ||
-    Boolean(parsed.inputText) ||
-    Boolean(parsed.outputSummary) ||
-    Boolean(parsed.outputText) ||
-    parsed.diagnostics.length > 0;
-
-  return (
-    <div data-detail-view="generic" className="space-y-2 text-xs">
-      {parsed.inputFields.length > 0 && (
-        <dl className="m-0 grid gap-1 rounded-kb-control bg-kb-subtle/60 px-2.5 py-2">
-          {parsed.inputFields.map(field => (
-            <div key={field.key} className="flex items-baseline gap-2 leading-5">
-              <dt className="shrink-0 font-mono text-[11px] text-kb-fg-faint">{field.key}</dt>
-              <dd className="m-0 min-w-0 break-words text-kb-fg">{field.value}</dd>
-            </div>
-          ))}
-        </dl>
-      )}
-      {parsed.inputText && (
-        <pre className="m-0 max-h-44 overflow-auto whitespace-pre-wrap break-words rounded-kb-control bg-kb-subtle/60 px-2.5 py-2 font-mono text-[11.5px] leading-5 text-kb-fg">
-          {parsed.inputText}
-        </pre>
-      )}
-      {(parsed.outputSummary || parsed.outputText) && (
-        <pre className="m-0 max-h-52 overflow-auto whitespace-pre-wrap break-words rounded-kb-control bg-kb-subtle/60 px-2.5 py-2 font-kb-ui text-xs leading-5 text-kb-fg-muted">
-          {parsed.outputSummary || parsed.outputText}
-        </pre>
-      )}
-      <DiagnosticsBlock entries={parsed.diagnostics} />
-      {!hasContent && (
-        <p className="m-0 text-kb-fg-faint">
-          {item.status === 'running' ? '尚未返回结果…' : '暂无摘要文本，可展开下方原始参数与返回查看。'}
-        </p>
-      )}
-    </div>
-  );
+  return <DiagnosticsBlock entries={parsed.diagnostics} />;
 }
 
 export function ExecutionItemView({
@@ -282,6 +249,7 @@ export function ExecutionItemView({
   api,
   label,
   visible = true,
+  showHistoryMetadata = false,
   sandboxExitCode,
   onOpenWorkspaceFile,
 }: {
@@ -289,11 +257,17 @@ export function ExecutionItemView({
   api?: ExecutionApi | undefined;
   label: string;
   visible?: boolean;
+  showHistoryMetadata?: boolean;
   sandboxExitCode?: number | null | undefined;
   onOpenWorkspaceFile?: ((filePath: string) => void) | undefined;
 }) {
-  const [open, setOpen] = useState(false);
-  const [showRaw, setShowRaw] = useState(false);
+  const failed = item.kind === 'tool' && isExecutionFailure(item.status);
+  const failureRevision = failed ? item.revision : 0;
+  const [choice, setChoice] = useState<{ failureRevision: number; open: boolean }>();
+  const open = choice?.failureRevision === failureRevision ? choice.open : failed;
+  function setOpen(value: boolean) {
+    setChoice({ failureRevision, open: value });
+  }
   const [loaded, setLoaded] = useState<{
     taskId: string;
     id: string;
@@ -306,10 +280,6 @@ export function ExecutionItemView({
       : undefined;
   const [error, setError] = useState(false);
   const [retry, setRetry] = useState(0);
-
-  useEffect(() => {
-    setShowRaw(false);
-  }, [item.taskId, item.id, item.revision]);
 
   useEffect(() => {
     if (!open || !visible || !api?.executionItem) return;
@@ -345,179 +315,102 @@ export function ExecutionItemView({
     );
   }
 
-  const failed = ['failed', 'needs_correction', 'rejected'].includes(item.status);
   const isRunning = item.status === 'running';
   const { category: iconCategory, Icon: SemanticIcon } = resolveToolIcon(item.name);
-  const stepIcon = isRunning ? (
-    <LoaderCircle aria-hidden data-tool-icon={iconCategory} className="motion-safe:animate-spin" />
-  ) : (
-    <SemanticIcon aria-hidden data-tool-icon={iconCategory} />
-  );
-
-  const preview = cleanPreview(item.preview);
-  const filePreview = extractWorkspaceFilePreview(item.name, item.preview);
-  const failurePreview = failed && !open ? cleanPreview(item.outputPreview) : '';
-
-  const filePillButton =
-    filePreview && onOpenWorkspaceFile ? (
-      <button
-        type="button"
-        data-workspace-file-pill={filePreview.filePath}
-        title={`查看文件 ${filePreview.filePath}`}
-        aria-label={`查看文件 ${filePreview.filePath}`}
-        onClick={event => {
-          event.stopPropagation();
-          onOpenWorkspaceFile(filePreview.filePath);
-        }}
-        className="inline-flex max-w-[260px] cursor-pointer items-center gap-1 rounded-kb-menu-item border-0 bg-kb-subtle px-1.5 py-0.5 font-mono text-[11.5px] leading-4 text-kb-fg transition-colors duration-(--kb-dur-fast) hover:bg-kb-hover hover:text-kb-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kb-ring pointer-coarse:min-h-8"
-      >
-        <span className="min-w-0 truncate">{filePreview.filePath}</span>
-        <ArrowUpRight aria-hidden className="size-3! shrink-0 text-kb-fg-faint" />
-      </button>
-    ) : undefined;
-
-  const isExecute = item.name === 'execute';
-  const inlineExitCode = isExecute ? (sandboxExitCode ?? extractInlineExitCode(item.outputPreview)) : null;
-
-  const descriptionNode = filePreview ? (
-    onOpenWorkspaceFile ? (
-      filePreview.extraText
-    ) : (
-      <span className="inline-flex min-w-0 max-w-full items-center gap-1.5">
-        <code
-          data-workspace-file-pill={filePreview.filePath}
-          className="inline-flex max-w-[260px] truncate rounded-kb-menu-item bg-kb-subtle px-1.5 py-0.5 font-mono text-[11.5px] leading-4 text-kb-fg-muted"
-        >
-          {filePreview.filePath}
-        </code>
-        {filePreview.extraText ? <span className="min-w-0 truncate">{filePreview.extraText}</span> : null}
-      </span>
-    )
-  ) : isExecute && preview && !failed ? (
-    <code className="min-w-0 truncate text-xs text-kb-fg-muted">{preview}</code>
-  ) : isExecute && preview ? (
-    <span className="inline-flex min-w-0 max-w-full items-center gap-1.5">
-      <code
-        data-slot="command-pill"
-        className="inline-flex max-w-[280px] truncate rounded-kb-menu-item bg-kb-code-bg px-2 py-0.5 font-mono text-[11px] leading-4 text-kb-code-fg"
-      >
-        $ {preview.replace(/^\$\s*/, '')}
-      </code>
-      {inlineExitCode !== null && (
-        <span
-          data-slot="command-exit-badge"
-          className={`inline-flex shrink-0 items-center rounded-kb-menu-item px-1.5 py-0.5 font-mono text-[10.5px] font-medium leading-4 tabular-nums ${
-            inlineExitCode === 0 ? 'bg-kb-success-tint text-kb-success' : 'bg-kb-danger-tint text-kb-danger'
-          }`}
-        >
-          exit {inlineExitCode}
-        </span>
-      )}
-    </span>
-  ) : (
-    preview || undefined
-  );
-
-  const startedAt = item.startedAt ? new Date(item.startedAt) : null;
+  const preview = !detail?.input && cleanPreview(item.preview);
+  const resultPreview = !detail?.output && cleanPreview(item.outputPreview);
+  const file = extractWorkspaceFilePreview(item.name, item.preview);
+  const exitCode = item.name === 'execute' ? (sandboxExitCode ?? extractInlineExitCode(item.outputPreview)) : null;
+  const startedAt = new Date(item.startedAt);
   const parsed = detail ? parseExecutionDetail(item.name, detail.input, detail.output, item.preview) : null;
+  const detailLabel =
+    parsed?.kind === 'terminal'
+      ? '终端输出'
+      : parsed?.kind === 'file'
+        ? '文件详情'
+        : parsed?.kind === 'search'
+          ? '搜索结果'
+          : '诊断详情';
+  const statusLabel = executionStatusLabels[item.status] || '已返回';
+  const description = label === item.name ? statusLabel : label + ' · ' + statusLabel;
+  const specificStatus = !['running', 'completed', 'failed'].includes(item.status);
+  const fileAction = !!file && !!onOpenWorkspaceFile;
 
   return (
     <Tool
-      name={label}
-      icon={stepIcon}
+      name={item.name}
+      description={description}
+      icon={<SemanticIcon aria-hidden data-tool-icon={iconCategory} />}
       open={open}
       onOpenChange={setOpen}
-      triggerLabel={label}
       status={failed ? 'error' : isRunning ? 'running' : item.status === 'completed' ? 'success' : 'pending'}
-      statusLabel={executionStatusLabels[item.status]}
       duration={item.durationMillis > 0 ? item.durationMillis / 1000 : undefined}
-      relatedAction={filePillButton}
-      summary={
-        (descriptionNode || failurePreview) && (
-          <>
-            {descriptionNode}
-            {failurePreview && <span className="text-destructive">{failurePreview}</span>}
-          </>
-        )
-      }
+      input={detail?.input ? formatRawJson(detail.input) : undefined}
+      output={detail?.output ? formatRawJson(detail.output) : undefined}
     >
-      <div className="min-w-0 space-y-2 text-xs">
-        {startedAt && Number.isFinite(startedAt.getTime()) && (
-          <time dateTime={item.startedAt} className="text-muted-foreground">
-            开始于 {startedAt.toLocaleString('zh-CN', { hour12: false })}
-          </time>
-        )}
-        {error ? (
-          <div role="alert" className="flex items-center gap-2 text-xs text-kb-fg-muted">
-            <span>详情暂时无法加载。</span>
-            <Button size="sm" variant="ghost" onClick={() => setRetry(value => value + 1)}>
-              重试
-            </Button>
-          </div>
-        ) : !detail || !parsed ? (
-          <div role="status" className="space-y-1.5 py-0.5 text-xs text-kb-fg-faint">
-            {api?.executionItem ? (
-              <>
-                <Skeleton className="h-3 w-44" />
-                <p className="m-0 flex items-center gap-1.5 text-[11px] text-kb-fg-faint">
-                  <LoaderCircle aria-hidden className="size-3! animate-spin motion-reduce:animate-none" />
-                  正在读取详情…
-                </p>
-              </>
-            ) : (
-              '详情暂不可用'
-            )}
-          </div>
-        ) : (
-          <>
+      {(preview || resultPreview) && (
+        <div className="grid gap-1 text-xs text-muted-foreground [overflow-wrap:anywhere]">
+          {preview && <p>调用摘要 · {preview}</p>}
+          {resultPreview && <p className={failed ? 'text-destructive' : undefined}>返回摘要 · {resultPreview}</p>}
+        </div>
+      )}
+      {error ? (
+        <div role="alert" className="flex items-center gap-2 text-xs text-muted-foreground">
+          详情暂时无法加载。
+          <Button size="sm" variant="ghost" onClick={() => setRetry(value => value + 1)}>
+            重试
+          </Button>
+        </div>
+      ) : !detail ? (
+        <div role="status" className="space-y-1.5 text-xs text-muted-foreground">
+          {api?.executionItem ? (
+            <>
+              <Skeleton className="h-3 w-44" />
+              <p className="flex items-center gap-1.5">
+                <LoaderCircle aria-hidden className="size-3 animate-spin motion-reduce:animate-none" />
+                正在读取详情…
+              </p>
+            </>
+          ) : (
+            '详情暂不可用'
+          )}
+        </div>
+      ) : !detail.input && !detail.output ? (
+        <p className="text-xs text-muted-foreground">{isRunning ? '尚未返回结果…' : '未记录参数或文本返回。'}</p>
+      ) : null}
+      {detail?.inputTruncated && <p className="text-xs text-muted-foreground">输入较长，显示部分内容。</p>}
+      {detail?.outputTruncated && <p className="text-xs text-muted-foreground">返回较长，显示部分内容。</p>}
+      {parsed && (parsed.kind !== 'generic' || parsed.diagnostics.length > 0) && (
+        <details className="group/detail text-xs text-muted-foreground">
+          <summary className="w-fit cursor-pointer rounded-sm focus-visible:ring-2 focus-visible:ring-ring">
+            {detailLabel}
+          </summary>
+          <div className="pt-2">
             <SemanticDetailBody parsed={parsed} item={item} failed={failed} onOpenWorkspaceFile={onOpenWorkspaceFile} />
-            {detail.inputTruncated && <p className="m-0 text-kb-fg-faint">输入较长，显示部分内容。</p>}
-            {detail.outputTruncated && <p className="m-0 text-kb-fg-faint">返回较长，显示部分内容。</p>}
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 pt-0.5">
-              <button
-                type="button"
-                aria-expanded={showRaw}
-                onClick={() => setShowRaw(value => !value)}
-                className="inline-flex cursor-pointer items-center gap-1 rounded border-0 bg-transparent px-1 py-0.5 text-[11px] text-kb-fg-faint transition-colors hover:bg-kb-subtle hover:text-kb-fg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kb-ring pointer-coarse:min-h-9"
-              >
-                <Code aria-hidden className="size-3!" />
-                <span>原始参数与返回</span>
-                <ChevronRight
-                  aria-hidden
-                  className={`size-3! transition-transform duration-150 motion-reduce:transition-none ${
-                    showRaw ? 'rotate-90' : ''
-                  }`}
-                />
-              </button>
-              {item.retryOf && <span className="text-[11px] text-kb-fg-faint">再次执行 · 前次调用 {item.retryOf}</span>}
-            </div>
-            {showRaw && (
-              <div
-                data-slot="execution-raw-detail"
-                className="space-y-2 rounded-kb-control border border-kb-line bg-kb-surface p-2.5"
-              >
-                <div className="flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-kb-fg-faint">
-                  <code className="break-all font-mono">{item.name}</code>
-                  {item.durationMillis > 0 && <span>{item.durationMillis} 毫秒</span>}
-                  {item.errorCode && <code className="break-all font-mono text-kb-warning">{item.errorCode}</code>}
-                </div>
-                <div>
-                  <h4 className="m-0 mb-1 text-[11px] font-medium text-kb-fg">输入</h4>
-                  <pre className="m-0 max-h-56 overflow-auto whitespace-pre-wrap break-words rounded-kb-control border border-kb-line/70 bg-kb-sidebar px-2.5 py-2 font-mono text-[11.5px] leading-5 text-kb-fg-muted">
-                    {formatRawJson(detail.input) || '无参数'}
-                  </pre>
-                </div>
-                <div>
-                  <h4 className="m-0 mb-1 text-[11px] font-medium text-kb-fg">{failed ? '返回与诊断' : '返回'}</h4>
-                  <pre className="m-0 max-h-72 overflow-auto whitespace-pre-wrap break-words rounded-kb-control border border-kb-line/70 bg-kb-sidebar px-2.5 py-2 font-mono text-[11.5px] leading-5 text-kb-fg-muted">
-                    {formatRawJson(detail.output) || (item.status === 'running' ? '尚未返回' : '没有文本返回')}
-                  </pre>
-                </div>
-              </div>
-            )}
-          </>
-        )}
-      </div>
+          </div>
+        </details>
+      )}
+      {(showHistoryMetadata || specificStatus || item.errorCode || exitCode != null || item.retryOf || fileAction) && (
+        <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-xs text-muted-foreground">
+          {(specificStatus || showHistoryMetadata) && <span>{description}</span>}
+          {showHistoryMetadata && Number.isFinite(startedAt.getTime()) && (
+            <time dateTime={item.startedAt}>{startedAt.toLocaleString('zh-CN', { hour12: false })}</time>
+          )}
+          {item.errorCode && <code className="break-all">{item.errorCode}</code>}
+          {exitCode != null && <code data-slot="command-exit-badge">exit {exitCode}</code>}
+          {item.retryOf && <span>再次执行 · 前次调用 {item.retryOf}</span>}
+          {file && onOpenWorkspaceFile && (
+            <Button
+              size="sm"
+              variant="ghost"
+              className="h-auto max-w-full break-all"
+              onClick={() => onOpenWorkspaceFile(file.filePath)}
+            >
+              查看文件 {file.filePath}
+            </Button>
+          )}
+        </div>
+      )}
     </Tool>
   );
 }

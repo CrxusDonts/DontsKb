@@ -93,7 +93,7 @@ it('hides the right-pane toggle completely for pure Q&A tasks and never shows �
   expect(screen.queryByRole('region', { name: /产物预览|变更审阅|文件与终端/ })).not.toBeInTheDocument();
 });
 
-it('shows semantic 产物 · N pill when deliverables exist and toggles the right split canvas cleanly', () => {
+it('keeps the conversation visible until a file preview is requested, including after new outputs arrive', () => {
   state.snapshot.tasks = [
     {
       id: 'task-1',
@@ -109,6 +109,7 @@ it('shows semantic 产物 · N pill when deliverables exist and toggles the righ
           role: 'output',
           contentType: 'text/html',
           size: 512,
+          version: 1,
           sha256: 'a'.repeat(64),
           assetId: 'asset-1',
           sourceKind: 'explicit',
@@ -116,9 +117,9 @@ it('shows semantic 产物 · N pill when deliverables exist and toggles the righ
       ],
     },
   ];
-  render(<AgentPage c="url-id" />);
-
-  // Auto-opens on desktop when deliverables exist
+  const view = render(<AgentPage c="url-id" />);
+  expect(screen.queryByRole('region', { name: '产物预览' })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: '打开产物预览' }));
   const expandedToggle = screen.getByRole('button', { name: '收起产物预览' });
   expect(expandedToggle).toHaveAttribute('aria-expanded', 'true');
   expect(expandedToggle).toHaveTextContent('产物 · 1');
@@ -131,7 +132,18 @@ it('shows semantic 产物 · N pill when deliverables exist and toggles the righ
   expect(collapsedToggle).toHaveAttribute('aria-expanded', 'false');
   expect(collapsedToggle).toHaveTextContent('产物 · 1');
 
-  // Reopen via topbar pill
+  state.snapshot.tasks = state.snapshot.tasks.map(task => ({
+    ...task,
+    workspaceOutputs: [
+      ...task.workspaceOutputs,
+      { ...task.workspaceOutputs[0], id: 'out-2', assetId: 'asset-2', relativePath: 'outputs/chart-2.html' },
+    ],
+  }));
+  view.rerender(<AgentPage c="url-id" />);
+  expect(collapsedToggle).toHaveTextContent('产物 · 2');
+  expect(collapsedToggle).toHaveAttribute('aria-expanded', 'false');
+  expect(screen.queryByRole('region', { name: '产物预览' })).not.toBeInTheDocument();
+
   fireEvent.click(collapsedToggle);
   expect(screen.getByRole('region', { name: '产物预览' })).toBeVisible();
 });

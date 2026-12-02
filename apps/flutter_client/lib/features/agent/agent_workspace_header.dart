@@ -112,7 +112,11 @@ class _AgentWorkspaceHeaderState extends State<AgentWorkspaceHeader> {
         : null;
     final onModify = widget.onModifyOutput;
     final canModify =
-        onModify != null && view != null && activeItem?['id'] is String;
+        onModify != null &&
+        view != null &&
+        activeItem != null &&
+        activeItem['id'] is String &&
+        workspaceOutputVersion(activeItem) != null;
     final copyTarget =
         outputPath ?? (activeItem == null ? '' : workspaceFilePath(activeItem));
     final showMultiOutputPills =
@@ -185,7 +189,7 @@ class _AgentWorkspaceHeaderState extends State<AgentWorkspaceHeader> {
             select: _savingSkill ? null : () => _saveSkill(activeItem),
           ),
         if (hasOutputPath && canModify)
-          (label: '基于此版本继续修改', select: () => onModify(view.task, activeItem!)),
+          (label: '基于此版本继续修改', select: () => onModify(view.task, activeItem)),
         if (hasOutputPath || hasAsset)
           (
             label: widget.asset.text != null ? '复制文本内容' : '复制工作区路径',
@@ -410,6 +414,7 @@ class _AgentWorkspaceHeaderState extends State<AgentWorkspaceHeader> {
                         badge:
                             classifyWorkspaceOutput(
                                   item,
+                                  taskId: view.task['id'],
                                   deliveries: view.deliveries,
                                 ) ==
                                 WorkspaceOutputCategory.draft
@@ -493,7 +498,7 @@ class _AgentWorkspaceHeaderState extends State<AgentWorkspaceHeader> {
                   AgentWorkspaceOutputMenu(
                     hasText: widget.asset.text != null,
                     onModify: canModify
-                        ? () => onModify(view.task, activeItem!)
+                        ? () => onModify(view.task, activeItem)
                         : null,
                     onCopy: () => unawaited(widget.asset.copy(outputPath)),
                     onRefresh: widget.onRefresh,

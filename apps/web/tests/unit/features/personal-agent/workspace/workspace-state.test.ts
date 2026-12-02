@@ -10,7 +10,6 @@ import {
 } from '../../../../../src/features/personal-agent/runtime/task-stream';
 import {
   buildWorkspaceTaskData,
-  computeAutoOpenSignature,
   countWorkspaceItems,
   resolveCanvasToggleSummary,
   taskHasWorkspaceContent,
@@ -181,14 +180,12 @@ describe('workspace-state and SSE workspace events', () => {
     expect(countWorkspaceItems(model)).toBe(1);
     expect(model.outputs[0]?.fileName).toBe('report.html');
     expect(model.commands[0]?.command).toBe('python analyze.py');
-    expect(computeAutoOpenSignature([model])).toContain('out-1');
   });
 
-  it('keeps idle plain-answer tasks quiet with no auto-open signature', () => {
+  it('keeps idle plain-answer tasks out of the workspace', () => {
     const model = buildWorkspaceTaskData(makeTask());
     expect(taskHasWorkspaceContent(model)).toBe(false);
     expect(countWorkspaceItems(model)).toBe(0);
-    expect(computeAutoOpenSignature([model])).toBeNull();
   });
 
   it('keeps deliverables in outputs while routing auto-scanned scratch scripts to files only', () => {

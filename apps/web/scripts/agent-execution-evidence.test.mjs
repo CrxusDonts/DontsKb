@@ -14,7 +14,7 @@ test('an expanded loading item is not evidence of visible input and output', asy
       element.querySelector('p').remove();
       element.insertAdjacentHTML(
         'beforeend',
-        '<h4>输入</h4><pre>{"family":"all"}</pre><h4>返回</h4><pre>{"supported":true}</pre>',
+        '<h4>参数</h4><pre>{"family":"all"}</pre><h4>结果</h4><pre>{"supported":true}</pre>',
       );
     });
     await assertToolDetailLoaded(detail);

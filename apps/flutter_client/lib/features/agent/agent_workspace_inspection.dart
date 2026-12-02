@@ -104,6 +104,7 @@ class AgentWorkspaceFiles extends StatelessWidget {
           );
 
     final deliveredEntries = <MapEntry<String, Map<String, dynamic>>>[];
+    final fileEntries = <MapEntry<String, Map<String, dynamic>>>[];
     final draftEntries = <MapEntry<String, Map<String, dynamic>>>[];
     final inputEntries = <MapEntry<String, Map<String, dynamic>>>[];
     final scratchEntries = <MapEntry<String, Map<String, dynamic>>>[];
@@ -113,12 +114,15 @@ class AgentWorkspaceFiles extends StatelessWidget {
       } else {
         switch (classifyWorkspaceOutput(
           entry.value,
+          taskId: view.task['id'],
           deliveries: view.deliveries,
         )) {
           case WorkspaceOutputCategory.delivered:
             deliveredEntries.add(entry);
           case WorkspaceOutputCategory.draft:
             draftEntries.add(entry);
+          case WorkspaceOutputCategory.file:
+            fileEntries.add(entry);
           case WorkspaceOutputCategory.scratch:
             scratchEntries.add(entry);
         }
@@ -169,6 +173,18 @@ class AgentWorkspaceFiles extends StatelessWidget {
                           if (draftEntries.isNotEmpty) ...<Widget>[
                             sectionHeading('草稿'),
                             for (final entry in draftEntries)
+                              _FileTreeRow(
+                                icon: iconForItem(entry.value),
+                                label:
+                                    '${entry.value['fileName'] ?? entry.key}',
+                                badge: '草稿',
+                                selected: entry.key == selectedPath,
+                                onTap: () => onSelectFile(entry.key),
+                              ),
+                          ],
+                          if (fileEntries.isNotEmpty) ...<Widget>[
+                            sectionHeading('工作区文件'),
+                            for (final entry in fileEntries)
                               _FileTreeRow(
                                 icon: iconForItem(entry.value),
                                 label:

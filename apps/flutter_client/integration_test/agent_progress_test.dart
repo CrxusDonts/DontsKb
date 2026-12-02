@@ -1,5 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
+import 'dart:ui' as ui;
 import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
@@ -10,105 +12,186 @@ import 'package:dontskb_client/features/agent/agent_ui_kit.dart';
 import 'package:dontskb_client/features/agent/agent_user_input_card.dart';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 
+import '../test/support/agent_chart_delivery.dart';
 import 'support/memory_session_store.dart';
 
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 
-  testWidgets('Native Agent conversation keeps a resumed task compact', (
-    tester,
-  ) async {
-    final api = _ProgressApi();
-    await _openAgent(tester, api);
-    final toggle = find.byKey(const ValueKey('agent-execution-toggle'));
-    await _renderUpdates(tester);
-    expect(toggle, findsOneWidget);
-    expect(api.historyReads, 0);
-    expect(find.textContaining('模型输出不完整'), findsNothing);
-    expect(find.textContaining('provide_final_answer'), findsNothing);
+  testWidgets(
+    'Native Agent presents the delivered article before its ten task files',
+    (tester) async {
+      final api = _ProgressApi(chartDelivery: true);
+      final frame = GlobalKey();
+      tester.platformDispatcher.platformBrightnessTestValue =
+          ui.Brightness.dark;
+      addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
+      await _openAgent(tester, api, frame: frame);
+      final article = find.text('理解索引结构');
+      final files = find.text('任务文件（10）');
+      expect(article, findsOneWidget);
+      expect(find.text('本次写入'), findsNothing);
+      expect(find.text('fig1.png'), findsNothing);
+      expect(find.text('5 PNG · 5 HTML'), findsOneWidget);
+      await tester.ensureVisible(files);
+      await _renderUpdates(tester);
+      Future<void> capture(String state) async {
+        if (!const bool.fromEnvironment('DONTS_ARTIFACT_CAPTURE')) return;
+        const dir = String.fromEnvironment('DONTS_CAPTURE_DIR');
+        final path =
+            '${dir.isEmpty ? Directory.systemTemp.path : dir}/${Platform.operatingSystem}-delivery-$state.png';
+        await tester.runAsync(() async {
+          final boundary =
+              frame.currentContext!.findRenderObject()!
+                  as RenderRepaintBoundary;
+          final image = await boundary.toImage(pixelRatio: 2);
+          try {
+            final data = await image.toByteData(format: ui.ImageByteFormat.png);
+            await File(path).writeAsBytes(data!.buffer.asUint8List());
+          } finally {
+            image.dispose();
+          }
+        });
+      }
 
-    final headerY = tester.getTopLeft(toggle).dy;
-    await tester.tap(toggle);
-    await _renderUpdates(tester);
-    expect(tester.getTopLeft(toggle).dy, closeTo(headerY, 1));
-    expect(api.historyReads, 1);
-    expect(find.text('已载入 16 步'), findsOneWidget);
-    expect(find.text('assets/example-26.html'), findsNothing);
-    expect(find.text(r'$ python fixture.py'), findsNothing);
-    await tester.tap(find.text('查看完整记录'));
-    await _renderUpdates(tester);
-    final first = find.text('assets/example-12.html');
-    final firstY = tester.getTopLeft(first).dy;
-    await tester.tap(find.text('查看更早步骤'));
-    await _renderUpdates(tester);
-    expect(find.text('正在读取…'), findsOneWidget);
-    api.failEarlier.complete();
-    await _renderUpdates(tester);
-    expect(tester.getTopLeft(first).dy, closeTo(firstY, 1));
-    await tester.tap(find.text('重试'));
-    await _renderUpdates(tester);
-    expect(tester.getTopLeft(first).dy, closeTo(firstY, 1));
-    expect(find.text('查看更早步骤'), findsNothing);
-    double previous = double.negativeInfinity;
-    for (var i = 1; i <= 27; i++) {
-      final row = find.byKey(ValueKey('agent-execution-item-step-$i'));
-      expect(row, findsOneWidget);
-      final y = tester.getTopLeft(row).dy;
-      expect(y, greaterThan(previous));
-      previous = y;
-    }
-    final logScroll = find.byKey(const ValueKey('agent-execution-log-scroll'));
-    await tester.drag(logScroll, const Offset(0, 450));
-    await _renderUpdates(tester);
-    expect(tester.getTopLeft(first).dy, greaterThan(firstY + 10));
-    await tester.tap(find.byTooltip('关闭执行记录'));
-    await _renderUpdates(tester);
-    expect(tester.getTopLeft(toggle).dy, closeTo(headerY, 1));
-    api.finish();
-    await _renderUpdates(tester);
-    expect(find.text('已生成回答 · 8 分 35 秒'), findsOneWidget);
-    expect(find.text('已载入 27 步'), findsOneWidget);
-    await tester.tap(toggle.hitTestable());
-    await _renderUpdates(tester);
-    expect(find.text('查看完整记录'), findsNothing);
-    await tester.tap(toggle.hitTestable());
-    await _renderUpdates(tester);
-    expect(find.text('查看完整记录'), findsOneWidget);
-    await tester.binding.setSurfaceSize(const Size(820, 560));
-    addTearDown(() => tester.binding.setSurfaceSize(null));
-    await tester.ensureVisible(find.text('查看完整记录'));
-    await tester.tap(find.text('查看完整记录'));
-    await _renderUpdates(tester);
-    expect(find.text('完整执行记录').hitTestable(), findsOneWidget);
-    final cmdRow = find.byKey(const ValueKey('agent-execution-item-step-27'));
-    await tester.ensureVisible(cmdRow);
-    await _renderUpdates(tester);
-    await tester.tap(
-      find.descendant(of: cmdRow, matching: find.byTooltip('查看执行详情')),
-    );
-    await _renderUpdates(tester);
-    expect(find.text('python fixture.py'), findsOneWidget);
-    expect(find.text('退出码 0'), findsOneWidget);
-    expect(find.text('合成图表输出'), findsOneWidget);
-    await tester.tap(find.text('关闭'));
-    await _renderUpdates(tester);
-    await tester.tap(find.byTooltip('关闭执行记录'));
-    await _renderUpdates(tester);
-    final list = find.byKey(const ValueKey('agent-message-stream'));
-    await tester.drag(list, const Offset(0, -5000));
-    await tester.pumpAndSettle();
-    final sources = find.byKey(const ValueKey('agent-sources-toggle'));
-    final sourceY = tester.getTopLeft(sources).dy;
-    await tester.tap(sources);
-    await _renderUpdates(tester);
-    expect(find.text('第 1 份访谈笔记及其参考文献和访谈纪要'), findsOneWidget);
-    expect(tester.getTopLeft(sources).dy, closeTo(sourceY, 1));
-    expect(find.byKey(const ValueKey('agent-jump-to-latest')), findsOneWidget);
-    await tester.pumpWidget(const SizedBox.shrink());
-  });
+      await capture('collapsed');
+      await tester.tap(files.hitTestable());
+      await _renderUpdates(tester);
+      expect(find.text('fig1.png'), findsOneWidget);
+      expect(find.text('fig5.html'), findsOneWidget);
+      expect(find.text('草稿'), findsNothing);
+      await Scrollable.ensureVisible(tester.element(files), alignment: .15);
+      await _renderUpdates(tester);
+      await capture('expanded');
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
+  testWidgets(
+    'Native Agent renders three compact tools and the expanded failure',
+    (tester) async {
+      final api = _ProgressApi(showcase: true);
+      final frame = GlobalKey();
+      tester.platformDispatcher.platformBrightnessTestValue =
+          ui.Brightness.dark;
+      addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
+      await _openAgent(tester, api, frame: frame);
+      final first = find.byKey(const ValueKey('agent-tool-trigger-step-1'));
+      final second = find.byKey(const ValueKey('agent-tool-trigger-step-2'));
+      final third = find.byKey(const ValueKey('agent-tool-trigger-step-3'));
+      await Scrollable.ensureVisible(tester.element(first), alignment: .12);
+      await _renderUpdates(tester);
+      expect(tester.getSize(first).height, 44);
+      expect(tester.getTopLeft(second).dy - tester.getTopLeft(first).dy, 54);
+      expect(tester.getTopLeft(third).dy - tester.getTopLeft(second).dy, 54);
+      expect(find.text('1.2s'), findsOneWidget);
+      expect(find.text('4.8s'), findsOneWidget);
+      expect(find.text('参数'), findsOneWidget);
+      expect(find.text('错误'), findsOneWidget);
+      expect(find.text(_ProgressApi.buildError), findsOneWidget);
+      if (const bool.fromEnvironment('DONTS_EXECUTION_CAPTURE')) {
+        final dir = const String.fromEnvironment('DONTS_CAPTURE_DIR');
+        final prefix =
+            '${dir.isEmpty ? Directory.systemTemp.path : dir}/${Platform.operatingSystem}-inline-tools';
+        await tester.runAsync(() async {
+          final boundary =
+              frame.currentContext!.findRenderObject()!
+                  as RenderRepaintBoundary;
+          final rect = tester.getRect(
+            find.byKey(const ValueKey('agent-execution-item-step-3')),
+          );
+          final firstRect = tester.getRect(first);
+          final image = await boundary.toImage(pixelRatio: 2);
+          try {
+            final bytes = await image.toByteData(
+              format: ui.ImageByteFormat.png,
+            );
+            await File('$prefix.png').writeAsBytes(bytes!.buffer.asUint8List());
+            await File('$prefix.json').writeAsString(
+              jsonEncode({
+                'scale': 2,
+                'left': firstRect.left - 1,
+                'top': firstRect.top - 1,
+                'width': firstRect.width + 2,
+                'height': rect.bottom - 8 - firstRect.top + 1,
+              }),
+            );
+          } finally {
+            image.dispose();
+          }
+        });
+      }
+      await tester.tap(third);
+      await _renderUpdates(tester);
+      expect(find.text(_ProgressApi.buildError), findsNothing);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
+
+  testWidgets(
+    'Native Agent shows ordered inline steps, paged history and tool details',
+    (tester) async {
+      final api = _ProgressApi();
+      await _openAgent(tester, api);
+      final toggle = find.byKey(const ValueKey('agent-execution-toggle'));
+      final earlier = find.text('查看更早步骤');
+      Future<void> press(Finder target) async {
+        await tester.ensureVisible(target);
+        await _renderUpdates(tester);
+        await tester.tap(target.hitTestable());
+        await _renderUpdates(tester);
+      }
+
+      expect(api.historyReads, 1);
+      expect(find.textContaining('provide_final_answer'), findsNothing);
+      expect(
+        find.byKey(const ValueKey('agent-tool-trigger-step-26')),
+        findsOneWidget,
+      );
+      expect(find.text(r'$ python fixture.py'), findsNothing);
+      await press(earlier);
+      expect(find.text('正在读取…'), findsOneWidget);
+      api.failEarlier.complete();
+      await _renderUpdates(tester);
+      final first = find.byKey(const ValueKey('agent-tool-trigger-step-12'));
+      final retry = find.text('重试读取步骤');
+      await tester.ensureVisible(retry);
+      await _renderUpdates(tester);
+      final firstY = tester.getTopLeft(first).dy;
+      await tester.tap(retry);
+      await _renderUpdates(tester);
+      expect(tester.getTopLeft(first).dy, closeTo(firstY, 1));
+      expect(earlier, findsNothing);
+      double previous = double.negativeInfinity;
+      for (var i = 1; i <= 27; i++) {
+        final row = find.byKey(ValueKey('agent-execution-item-step-$i'));
+        final y = tester.getTopLeft(row).dy;
+        expect(y, greaterThan(previous));
+        previous = y;
+      }
+      await press(toggle);
+      expect(find.text('execute'), findsNothing);
+      await press(toggle);
+      api.finish();
+      await _renderUpdates(tester);
+      expect(find.text('已生成回答 · 8 分 35 秒'), findsOneWidget);
+      final command = find.text('execute');
+      await press(command);
+      await press(find.text('结构化详情'));
+      expect(find.text('python fixture.py'), findsOneWidget);
+      expect(find.text('退出码 0'), findsOneWidget);
+      expect(find.text('合成图表输出'), findsOneWidget);
+      expect(find.byType(Dialog), findsNothing);
+      await press(command);
+      final sources = find.byKey(const ValueKey('agent-sources-toggle'));
+      await press(sources);
+      expect(find.text('第 1 份访谈笔记及其参考文献和访谈纪要'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
 
   testWidgets('Native Agent keeps confirmation and recovery in the chat', (
     tester,
@@ -220,7 +303,11 @@ void main() {
   }
 }
 
-Future<void> _openAgent(WidgetTester tester, _ProgressApi api) async {
+Future<void> _openAgent(
+  WidgetTester tester,
+  _ProgressApi api, {
+  GlobalKey? frame,
+}) async {
   final session = SessionController(
     origin: Uri.parse('http://localhost'),
     store: MemorySessionStore(),
@@ -231,12 +318,24 @@ Future<void> _openAgent(WidgetTester tester, _ProgressApi api) async {
   await session.restore();
   await session.signIn('synthetic', 'synthetic');
   expect(session.account, isNotNull, reason: session.error);
-  await tester.pumpWidget(DontsKbApp(session: session));
+  await tester.pumpWidget(
+    RepaintBoundary(
+      key: frame,
+      child: DontsKbApp(session: session),
+    ),
+  );
   await _renderUpdates(tester);
-  await tester.tap(find.text('Agent').first);
+  await tester.tap(
+    find.byKey(ValueKey(Platform.isAndroid ? 'mobile-nav-agent' : 'nav-agent')),
+  );
   await _renderUpdates(tester);
   expect(find.byType(AgentScreen), findsOneWidget);
-  await tester.tap(find.widgetWithText(ListTile, '图表讨论'));
+  final conversation = find.widgetWithText(ListTile, '图表讨论');
+  if (conversation.evaluate().isEmpty) {
+    await tester.tap(find.byTooltip('会话历史'));
+    await _renderUpdates(tester);
+  }
+  await tester.tap(conversation);
   await _renderUpdates(tester);
 }
 
@@ -248,7 +347,37 @@ Future<void> _renderUpdates(WidgetTester tester) async {
 }
 
 class _ProgressApi implements HttpClientAdapter {
-  final events = StreamController<Uint8List>.broadcast();
+  _ProgressApi({this.showcase = false, this.chartDelivery = false}) {
+    if (chartDelivery) {
+      task
+        ..clear()
+        ..addAll(chartDeliveryTask('charts'))
+        ..['conversationId'] = 'conversation';
+    }
+    if (showcase) {
+      task.addAll({
+        'toolCalls': 3,
+        'goal': '检查构建并发布预览',
+        'currentAction': 'sql.query',
+      });
+    }
+  }
+  final bool showcase, chartDelivery;
+  static const buildError =
+      'Error: build failed: Type error in src/routes/index.tsx:42';
+
+  Timer? _heartbeat;
+  late final StreamController<Uint8List> events =
+      StreamController<Uint8List>.broadcast(
+        onListen: () {
+          _heartbeat = Timer.periodic(const Duration(seconds: 5), (_) {
+            events.add(
+              Uint8List.fromList(utf8.encode('event: heartbeat\ndata: {}\n\n')),
+            );
+          });
+        },
+        onCancel: () => _heartbeat?.cancel(),
+      );
   final failEarlier = Completer<void>();
   int historyReads = 0;
   int earlierReads = 0;
@@ -427,10 +556,38 @@ class _ProgressApi implements HttpClientAdapter {
       return _json({
         'conversation': conversation,
         'tasks': [task, ?_followup],
+        if (chartDelivery)
+          'references': [
+            {'ref': deliveryArticleRef, 'title': '理解索引结构'},
+          ],
         'sequence': _sequence,
       });
     }
+    if (showcase) {
+      final calls = [
+        {..._item(1), 'name': 'web_search', 'durationMillis': 1200},
+        {..._item(2), 'name': 'sql.query', 'status': 'running'},
+        {
+          ..._item(3),
+          'name': 'deploy',
+          'status': 'failed',
+          'durationMillis': 4800,
+          'outputPreview': buildError,
+        },
+      ];
+      if (path.endsWith('/execution-items')) {
+        return _json({'items': calls.reversed.toList()});
+      }
+      if (path.endsWith('/execution-items/step-3')) {
+        return _json({
+          'item': calls.last,
+          'input': '{"env":"production"}',
+          'output': buildError,
+        });
+      }
+    }
     if (path.endsWith('/execution-items')) {
+      if (chartDelivery) return _json({'items': []});
       historyReads++;
       final earlier = options.queryParameters['cursor'] == 'earlier-page';
       if (earlier && ++earlierReads == 1) {

@@ -1,5 +1,5 @@
 import type { BackendComponents } from '@dontskb/api-client';
-import { mergeWorkspaceOutputs } from '../runtime/workspace-outputs';
+import { mergeWorkspaceOutputs, outputDelivery } from '../runtime/workspace-outputs';
 import type { PersonalTask } from '../runtime/task-stream';
 import type {
   WorkspaceCommandEntry,
@@ -41,18 +41,9 @@ export function buildWorkspaceTaskData(task: PersonalTask, workspace?: TaskWorks
   const materials = task.materials ?? [];
   const proposals = task.proposals ?? [];
   const deliveries = task.deliveries ?? [];
-  const deliveryStatusByOutput = new Map<string, BackendComponents['schemas']['AgentDeliveryItem']['status']>();
-  for (const item of deliveries) {
-    if (item.ref?.refType === 'output') {
-      deliveryStatusByOutput.set(item.ref.outputId, item.status);
-      if (item.ref.relativePath) deliveryStatusByOutput.set(`path:${item.ref.relativePath}`, item.status);
-    }
-  }
-
   const allOutputs = mergeWorkspaceOutputs(task.workspaceOutputs ?? [], detail?.outputs ?? []).map(
     (raw): WorkspaceOutputItem => {
-      const deliveryStatus =
-        deliveryStatusByOutput.get(raw.id) ?? deliveryStatusByOutput.get(`path:${raw.relativePath}`);
+      const deliveryStatus = outputDelivery(task.id, raw, deliveries)?.status;
       return {
         id: raw.id,
         taskId: task.id,
@@ -301,16 +292,4 @@ export function resolveCanvasToggleSummary(
     count: filesCount > 0 ? filesCount : commandsCount,
     defaultTab: filesCount > 0 ? 'files' : commandsCount > 0 ? 'terminal' : 'files',
   };
-}
-
-export function computeAutoOpenSignature(tasks: WorkspaceTaskData[]): string | null {
-  const parts: string[] = [];
-  for (const task of tasks) {
-    if (task.outputs.length > 0 || task.inputAssets.length > 0) {
-      parts.push(
-        `${task.taskId}:o=${task.outputs.map(o => `${o.id}:${o.sha256}`).join(',')}:i=${task.inputAssets.map(i => i.assetId).join(',')}`,
-      );
-    }
-  }
-  return parts.length > 0 ? parts.join('|') : null;
 }

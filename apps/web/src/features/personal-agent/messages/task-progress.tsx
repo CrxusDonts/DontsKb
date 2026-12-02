@@ -1,8 +1,7 @@
 import { Button } from '@dontskb/ui/kit/button';
 import { cn } from '@dontskb/ui/kit/cn';
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from '@dontskb/ui/kit/sheet';
-import { Skeleton } from '@dontskb/ui/kit/skeleton';
-import { ArrowRight, ArrowUp } from 'lucide-react';
+import { ArrowRight, ArrowUp, MessageSquare } from 'lucide-react';
 import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ChainOfThought, ChainOfThoughtStep } from '../cuelark/chain-of-thought';
 import { Plan } from '../cuelark/plan';
@@ -66,37 +65,6 @@ function label(action: string) {
   return tools[action] ?? '工具操作';
 }
 
-const activityGroups = {
-  reading: { label: '阅读资料', tool: 'read_document' },
-  searching: { label: '查询资料', tool: 'tavily_search' },
-  commands: { label: '运行命令', tool: 'execute' },
-  schedules: { label: '管理定时计划', tool: 'manage_schedule' },
-  editing: { label: '修改内容', tool: 'prepare_document_edit' },
-  other: { label: '其他操作', tool: 'delegate_tasks' },
-} as const;
-
-type ActivityGroup = keyof typeof activityGroups;
-const activityGroupOrder = Object.keys(activityGroups) as ActivityGroup[];
-
-function activityGroup(tool: string): ActivityGroup {
-  if (
-    /^(tavily_|search_knowledge$|search_references$|glob_files$|grep_files$|list_files$|query_connection$)/.test(tool)
-  )
-    return 'searching';
-  if (tool === 'manage_schedule') return 'schedules';
-  if (tool === 'execute') return 'commands';
-  if (
-    /^(write_file$|edit_file$|publish_workspace_output$|(?:prepare|apply|revise)_document_|create_capture_note$)/.test(
-      tool,
-    )
-  ) {
-    return 'editing';
-  }
-  if (/^(read_|inspect_|open_reference$|load_skill_through_path$|get_document_capabilities$)/.test(tool))
-    return 'reading';
-  return 'other';
-}
-
 export function TaskProgress({
   task,
   hasText,
@@ -118,22 +86,27 @@ export function TaskProgress({
   const live = (task.activityEvents ?? []).flatMap(event =>
     event.payload.executionItem ? [event.payload.executionItem] : [],
   );
-  const [expanded, setExpanded] = useState(false);
+  const taskKey = JSON.stringify([scope, task.id]);
+  const historyKey = JSON.stringify([scope, task.id, task.goalRevision]);
+  const [expansion, setExpansion] = useState<{ key: string; open: boolean }>();
+  const expanded =
+    expansion?.key === taskKey
+      ? expansion.open
+      : active || task.status === 'waiting_confirmation' || task.status === 'blocked';
+  const inlineTrace = useRef<HTMLDivElement>(null);
+  const [inlineHeight, setInlineHeight] = useState(0);
   const [recordOpen, setRecordOpen] = useState(false);
   const recordScroll = useRef<HTMLDivElement>(null);
   const recordTail = useRef<HTMLDivElement>(null);
   const recordTrigger = useRef<HTMLButtonElement>(null);
   const paginationButton = useRef<HTMLButtonElement>(null);
-  const [recordSummary, setRecordSummary] = useState<{ groups: Map<ActivityGroup, number>; partial: boolean } | null>(
-    null,
-  );
   const historyAnchor = useRef<{ element: Element; top: number; restoreFocus: boolean } | null>(null);
-  const historyKey = JSON.stringify([scope, task.id, task.goalRevision]);
   const [history, setHistory] = useState<{
     key: string;
     items: ExecutionItem[];
+    latestCount: number;
     nextCursor?: string | undefined;
-  }>({ key: historyKey, items: [] });
+  }>({ key: historyKey, items: [], latestCount: 0 });
   const cursor = history.key === historyKey ? history.nextCursor : undefined;
   const [historyError, setHistoryError] = useState<'initial' | 'more' | null>(null);
   const historyRequest = useRef(0);
@@ -176,8 +149,12 @@ export function TaskProgress({
             previous.key === historyKey && page.nextCursor && boundary
               ? previous.items.findIndex(item => item.id === boundary.id)
               : -1;
-          if (index < 0) return { ...page, key: historyKey };
-          return { ...previous, items: [...page.items, ...previous.items.slice(index + 1)] };
+          if (index < 0) return { ...page, key: historyKey, latestCount: page.items.length };
+          return {
+            ...previous,
+            latestCount: page.items.length,
+            items: [...page.items, ...previous.items.slice(index + 1)],
+          };
         });
       })
       .catch(() => {
@@ -198,7 +175,9 @@ export function TaskProgress({
   }, [task.id, historyKey, expanded, active, api, reload, approvalRevision]);
 
   const merged = new Map<string, ExecutionItem>();
-  for (const item of [...[...(history.key === historyKey ? history.items : [])].reverse(), ...live]) {
+  const historyItems = history.key === historyKey ? history.items : [];
+  const pageItems = recordOpen ? historyItems : historyItems.slice(0, history.latestCount);
+  for (const item of [...[...pageItems].reverse(), ...live]) {
     const previous = merged.get(item.id);
     if (!previous || item.revision >= previous.revision) merged.set(item.id, item);
   }
@@ -232,6 +211,7 @@ export function TaskProgress({
       }
       setHistory(previous => ({
         key: historyKey,
+        latestCount: previous.latestCount,
         items: [...previous.items, ...page.items],
         nextCursor: page.nextCursor,
       }));
@@ -271,10 +251,9 @@ export function TaskProgress({
   }, [history]);
 
   function handleOpenChange(next: boolean) {
-    setExpanded(next);
+    setExpansion({ key: taskKey, open: next });
     if (!next) {
       setRecordOpen(false);
-      setRecordSummary(null);
       earlierAbort.current?.abort();
       earlierAbort.current = null;
       refreshAfterEarlier.current = false;
@@ -349,14 +328,6 @@ export function TaskProgress({
           ? '正在回复'
           : settledTitle();
 
-  const groups = new Map<ActivityGroup, number>();
-  for (const item of items) {
-    if (item.kind !== 'tool' || item.status !== 'completed' || item.name.startsWith('preparing:')) continue;
-    const group = activityGroup(item.name);
-    groups.set(group, (groups.get(group) ?? 0) + 1);
-  }
-  // Older snapshots may contain only action announcements. They are useful in
-  // the record, but lack call IDs and cannot supply reliable summary counts.
   const legacyActions = new Map<string, string>();
   for (const event of task.activityEvents ?? []) {
     const action = event.kind === 'activity' ? event.payload.task?.currentAction : undefined;
@@ -373,7 +344,7 @@ export function TaskProgress({
     active &&
     !hasText &&
     (!task.currentAction || task.currentAction === 'model') &&
-    (!hasItems || lastEvent?.kind === 'thinking_delta');
+    lastEvent?.kind === 'thinking_delta';
 
   const sandboxExitByCallId = useMemo(() => {
     const map = new Map<string, number>();
@@ -398,13 +369,12 @@ export function TaskProgress({
     !!task.messageHistory?.nextCursor ||
     !!task.closedMessages?.length;
 
-  const summaryGroups = recordSummary?.groups ?? groups;
-  const summaryPartial = recordSummary?.partial ?? Boolean(cursor);
-
   function handleRecordChange(next: boolean) {
     setRecordOpen(next);
-    // Browsing additional pages must not change the layout behind the record.
-    setRecordSummary(next ? { groups, partial: Boolean(cursor) } : null);
+    if (next) {
+      setExpansion({ key: taskKey, open: true });
+      setInlineHeight(inlineTrace.current?.getBoundingClientRect().height ?? 0);
+    }
     if (!next && earlierAbort.current) {
       earlierAbort.current.abort();
       earlierAbort.current = null;
@@ -415,6 +385,78 @@ export function TaskProgress({
       }
     }
   }
+
+  const timeline = (
+    <div key={historyKey} className="grid min-w-0 gap-3">
+      {thinking && <Reasoning streaming={isThinkingStreaming}>{thinking}</Reasoning>}
+      {showMessageHistoryFallback && (recordOpen || hasText) && (
+        <MessageHistory key={historyKey} task={task} api={api} />
+      )}
+      {hasItems ? (
+        <ol aria-label="执行时间线" className="m-0 flex min-w-0 list-none flex-col gap-2 p-0">
+          {visibleItems.map(item => {
+            const content = (
+              <ExecutionItemView
+                item={item}
+                api={api}
+                label={tools[item.name] ?? item.name}
+                visible={expanded}
+                showHistoryMetadata={recordOpen}
+                sandboxExitCode={item.callId ? sandboxExitByCallId.get(item.callId) : undefined}
+                onOpenWorkspaceFile={
+                  onOpenWorkspaceFile &&
+                  (path => {
+                    if (recordOpen) handleRecordChange(false);
+                    onOpenWorkspaceFile(path);
+                  })
+                }
+              />
+            );
+            return item.kind === 'tool' ? (
+              <li key={item.id} data-execution-record={item.id} data-execution-kind="tool">
+                {content}
+              </li>
+            ) : (
+              <ChainOfThoughtStep
+                key={item.id}
+                status="recorded"
+                icon={<MessageSquare aria-hidden />}
+                data-execution-record={item.id}
+                data-execution-kind="message"
+              >
+                {content}
+              </ChainOfThoughtStep>
+            );
+          })}
+        </ol>
+      ) : legacyActions.size > 0 ? (
+        <ol aria-label="已记录的活动" className="m-0 list-none p-0">
+          {[...legacyActions].map(([id, action]) => {
+            const { category, Icon } = resolveToolIcon(action);
+            return (
+              <ChainOfThoughtStep
+                key={id}
+                status="recorded"
+                icon={<Icon aria-hidden data-tool-icon={category} />}
+                label={label(action)}
+              />
+            );
+          })}
+        </ol>
+      ) : !loading &&
+        !historyError &&
+        !task.workflow &&
+        !thinking &&
+        !task.plan &&
+        !task.closedMessages?.length &&
+        !task.messageHistory?.items.length ? (
+        <p className="m-0 text-xs text-kb-fg-muted">
+          {task.toolCalls > 0 ? '详细调用记录暂未同步。' : '尚无工具调用记录。'}
+        </p>
+      ) : null}
+      {task.plan && <Plan text={task.plan} />}
+    </div>
+  );
 
   return (
     <div
@@ -433,37 +475,8 @@ export function TaskProgress({
         actions={executionActions}
         active={Boolean(moving)}
       >
-        <div className="rounded-kb-control border border-kb-line bg-kb-surface px-3 py-2.5">
-          {latestIssue && (
-            <p className="mb-2 flex flex-wrap items-baseline gap-x-2 text-xs text-foreground">
-              <span className="font-medium">步骤记录</span>
-              <span className="text-warning">
-                {label(latestIssue.name)} · {executionStatusLabels[latestIssue.status]}
-              </span>
-            </p>
-          )}
-          {summaryGroups.size > 0 && <p className="mb-1.5 text-xs font-medium text-foreground">已返回的工具调用</p>}
-          {summaryGroups.size > 0 && (
-            <ul aria-label="操作摘要" className="m-0 list-none space-y-1.5 p-0">
-              {activityGroupOrder.map(key => {
-                const count = summaryGroups.get(key);
-                if (!count) return null;
-                const group = activityGroups[key];
-                const { Icon } = resolveToolIcon(group.tool);
-                return (
-                  <li key={key} className="flex items-center gap-2">
-                    <Icon aria-hidden className="size-3.5 shrink-0 text-kb-fg-faint" />
-                    <span className="flex-1">{group.label}</span>
-                    <span className="tabular-nums text-kb-fg-faint">{count} 次</span>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-          {summaryPartial && summaryGroups.size > 0 && (
-            <p className="mt-2 mb-0 text-xs text-kb-fg-muted">仅统计已加载的步骤</p>
-          )}
-          {loading && !recordOpen && summaryGroups.size === 0 && (
+        <div className="min-w-0">
+          {!recordOpen && loading && !hasItems && (
             <p role="status" className="m-0 text-xs text-kb-fg-muted">
               正在读取执行详情…
             </p>
@@ -476,11 +489,15 @@ export function TaskProgress({
               </Button>
             </div>
           )}
-          {!loading && !historyError && !mayHaveRecords && (
-            <p className="m-0 text-xs text-kb-fg-muted">
-              {task.toolCalls > 0 ? '详细调用记录暂未同步。' : '尚无工具调用记录。'}
-            </p>
-          )}
+          <div
+            ref={inlineTrace}
+            onFocusCapture={() => {
+              if (!recordOpen && expansion?.key !== taskKey) setExpansion({ key: taskKey, open: true });
+            }}
+            style={recordOpen ? { height: inlineHeight } : undefined}
+          >
+            {!recordOpen && timeline}
+          </div>
           {mayHaveRecords && (
             <Sheet open={recordOpen} onOpenChange={handleRecordChange}>
               <SheetTrigger asChild>
@@ -489,7 +506,7 @@ export function TaskProgress({
                   data-timeline-read=""
                   size="sm"
                   variant="ghost"
-                  className={cn('h-8 px-1 text-kb-fg hover:text-kb-accent', summaryGroups.size > 0 && 'mt-2')}
+                  className="mt-2 h-8 px-1 text-xs text-kb-fg-muted hover:text-kb-accent"
                 >
                   查看完整记录
                   <ArrowRight aria-hidden className="size-3.5" />
@@ -569,53 +586,7 @@ export function TaskProgress({
                       </Button>
                     </div>
                   )}
-                  {thinking && <Reasoning streaming={isThinkingStreaming}>{thinking}</Reasoning>}
-                  {showMessageHistoryFallback && <MessageHistory key={historyKey} task={task} api={api} />}
-                  {loading && !hasItems && (
-                    <div aria-hidden className="space-y-1.5 py-1">
-                      <Skeleton className="h-3 w-48" />
-                      <Skeleton className="h-3 w-36" />
-                    </div>
-                  )}
-                  {hasItems ? (
-                    <ol className="m-0 grid list-none gap-2 p-0">
-                      {visibleItems.map(item => (
-                        <li key={item.id} data-execution-record={item.id} data-execution-kind={item.kind}>
-                          <ExecutionItemView
-                            item={item}
-                            api={api}
-                            label={label(item.name)}
-                            visible={recordOpen}
-                            sandboxExitCode={item.callId ? sandboxExitByCallId.get(item.callId) : undefined}
-                            onOpenWorkspaceFile={
-                              onOpenWorkspaceFile &&
-                              (path => {
-                                handleRecordChange(false);
-                                onOpenWorkspaceFile(path);
-                              })
-                            }
-                          />
-                        </li>
-                      ))}
-                    </ol>
-                  ) : legacyActions.size > 0 ? (
-                    <ol className="m-0 grid list-none gap-2 p-0">
-                      {[...legacyActions].map(([id, action]) => {
-                        const { category, Icon } = resolveToolIcon(action);
-                        return (
-                          <ChainOfThoughtStep
-                            key={id}
-                            status="recorded"
-                            icon={<Icon aria-hidden data-tool-icon={category} />}
-                            label={label(action)}
-                          />
-                        );
-                      })}
-                    </ol>
-                  ) : !loading && !historyError && !task.workflow ? (
-                    <p className="m-0 text-xs text-kb-fg-muted">尚无工具调用记录。</p>
-                  ) : null}
-                  {task.plan && <Plan text={task.plan} />}
+                  {timeline}
                   <div ref={recordTail} aria-hidden hidden className="mt-0!" />
                 </div>
               </SheetContent>

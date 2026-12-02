@@ -20,15 +20,51 @@ const _searchTools = {
   'tavily_research_result',
 };
 
+// Cuelark Tool colors are scoped to execution cards, matching the Web registry theme.
+({
+  Color card,
+  Color fg,
+  Color muted,
+  Color mutedText,
+  Color border,
+  Color signal,
+  Color error,
+  Color background,
+})
+agentToolColors(BuildContext context) =>
+    Theme.of(context).brightness == Brightness.dark
+    ? (
+        card: const Color(0xff0f1011),
+        fg: const Color(0xfff7f8f8),
+        muted: const Color(0xff1c1c1f),
+        mutedText: const Color(0xff8a8f98),
+        border: const Color(0xff23252a),
+        signal: const Color(0xff7170ff),
+        error: const Color(0xfffc676b),
+        background: const Color(0xff08090a),
+      )
+    : (
+        card: Colors.white,
+        fg: const Color(0xff202124),
+        muted: const Color(0xfff1f0f2),
+        mutedText: const Color(0xff60646c),
+        border: const Color(0xffe9e8ea),
+        signal: const Color(0xff5e6ad2),
+        error: const Color(0xffdc2626),
+        background: const Color(0xfff9f8f9),
+      );
+
 class AgentExecutionDetailView extends StatelessWidget {
   const AgentExecutionDetailView({
     super.key,
     required this.tool,
+    this.failed = false,
     required this.detail,
     required this.workspacePath,
     required this.onOpenFile,
   });
 
+  final bool failed;
   final String tool;
   final Map<String, dynamic> detail;
   final String? workspacePath;
@@ -57,64 +93,87 @@ class AgentExecutionDetailView extends StatelessWidget {
         outputValue,
         outputRaw,
       ),
-      _ => _generic(input, output, inputRaw, outputRaw),
+      _ => <Widget>[],
     };
     final diagnostics = _diagnostics(output['diagnostics'] ?? output['issues']);
-    final raw = <Widget>[
-      _DetailSection(
-        detail['inputTruncated'] == true ? '输入（已截断）' : '输入',
-        _formatRaw(inputRaw),
-        code: true,
-      ),
-      _DetailSection(
-        detail['outputTruncated'] == true ? '返回（已截断）' : '返回',
-        _formatRaw(outputRaw),
-        code: true,
-      ),
-    ];
-
-    return SingleChildScrollView(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        mainAxisSize: MainAxisSize.min,
-        children: <Widget>[
-          ...sections,
-          if (diagnostics.isNotEmpty) _DetailSection('诊断', diagnostics),
-          if (sections.isEmpty && diagnostics.isEmpty)
-            ...raw
-          else ...<Widget>[
-            if (detail['inputTruncated'] == true ||
-                detail['outputTruncated'] == true)
-              Padding(
-                padding: const EdgeInsets.only(top: 6, bottom: 2),
-                child: Text(
-                  '部分执行内容已截断',
-                  style: kb.uiTextStyle(fontSize: 12, color: kb.warning),
+    final colors = agentToolColors(context);
+    Widget field(String label, String value, {bool error = false}) => Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          label,
+          style: kb.uiTextStyle(
+            fontSize: 11.5,
+            fontWeight: FontWeight.w600,
+            color: error ? colors.error : colors.mutedText,
+          ),
+        ),
+        const SizedBox(height: 6),
+        Container(
+          padding: const EdgeInsets.all(12),
+          constraints: const BoxConstraints(maxHeight: 192),
+          decoration: BoxDecoration(
+            color: colors.background,
+            borderRadius: BorderRadius.circular(8),
+            border: Border.all(
+              color: error ? colors.error.withValues(alpha: .3) : colors.border,
+            ),
+          ),
+          child: SingleChildScrollView(
+            primary: false,
+            child: SelectableText(
+              _formatRaw(value),
+              style: kb
+                  .monoTextStyle(
+                    fontSize: 12,
+                    height: 1.55,
+                    color: error ? colors.error : colors.fg,
+                  )
+                  .copyWith(fontFamily: 'CuelarkGeistMono'),
+            ),
+          ),
+        ),
+      ],
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (inputRaw.isNotEmpty)
+          field(detail['inputTruncated'] == true ? '参数（已截断）' : '参数', inputRaw),
+        if (inputRaw.isNotEmpty && outputRaw.isNotEmpty)
+          const SizedBox(height: 12),
+        if (outputRaw.isNotEmpty)
+          field(
+            '${failed ? '错误' : '结果'}${detail['outputTruncated'] == true ? '（已截断）' : ''}',
+            outputRaw,
+            error: failed,
+          ),
+        if (inputRaw.isEmpty && outputRaw.isEmpty)
+          Text(
+            '此步骤暂无参数或返回。',
+            style: kb.uiTextStyle(fontSize: 12, color: colors.mutedText),
+          ),
+        if (sections.isNotEmpty || diagnostics.isNotEmpty)
+          ShadAccordion<String>(
+            children: [
+              ShadAccordionItem<String>(
+                value: 'details',
+                title: Text(
+                  '结构化详情',
+                  style: kb.uiTextStyle(fontSize: 12, color: colors.mutedText),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    ...sections,
+                    if (diagnostics.isNotEmpty)
+                      _DetailSection('诊断', diagnostics),
+                  ],
                 ),
               ),
-            const SizedBox(height: 6),
-            ShadAccordion<String>(
-              children: <Widget>[
-                ShadAccordionItem<String>(
-                  value: 'raw',
-                  title: Text(
-                    '原始参数与返回',
-                    style: kb.uiTextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w500,
-                      color: kb.fgMuted,
-                    ),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: raw,
-                  ),
-                ),
-              ],
-            ),
-          ],
-        ],
-      ),
+            ],
+          ),
+      ],
     );
   }
 
@@ -316,47 +375,6 @@ class AgentExecutionDetailView extends StatelessWidget {
       snippet: snippet?.replaceAll(RegExp(r'\s+'), ' '),
     );
   }
-
-  List<Widget> _generic(
-    Map<String, dynamic> input,
-    Map<String, dynamic> output,
-    String inputRaw,
-    String outputRaw,
-  ) {
-    if (input.isEmpty && output.isEmpty) return [];
-    final fields = input.entries
-        .where((entry) {
-          final value = entry.value;
-          return value is num ||
-              value is bool ||
-              (value is String && value.trim().isNotEmpty);
-        })
-        .take(6);
-    final summary =
-        _field(output, const [
-          'summary',
-          'message',
-          'title',
-          'content',
-          'text',
-          'error',
-          'sandboxPath',
-          'path',
-        ]) ??
-        _plain(outputRaw);
-    return [
-      if (fields.isNotEmpty)
-        _DetailSection(
-          '参数',
-          fields
-              .map((entry) => '${entry.key} · ${_short('${entry.value}', 160)}')
-              .join('\n'),
-        )
-      else if (_plain(inputRaw) case final text?)
-        _DetailSection('参数', text),
-      if (summary != null) _DetailSection('结果摘要', summary),
-    ];
-  }
 }
 
 class _DetailSection extends StatelessWidget {
@@ -440,7 +458,7 @@ class _SearchEntry extends StatelessWidget {
     }
     if (!context.mounted) return;
     ScaffoldMessenger.of(context)
-        .showSnackBar(const SnackBar(content: Text('无法打开链接，请在原始返回中复制地址。')));
+        .showSnackBar(const SnackBar(content: Text('无法打开链接，请在结果中复制地址。')));
   }
 
   @override

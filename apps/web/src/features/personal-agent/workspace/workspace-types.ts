@@ -93,8 +93,36 @@ export interface WorkspaceTaskData {
   commands: WorkspaceCommandEntry[];
 }
 
+export type WorkspaceOutputSelection = {
+  kind: 'output';
+  taskId: string;
+  id: string;
+  version: number;
+  sha256?: string | null | undefined;
+};
+
+export function selectWorkspaceOutput(
+  taskId: string,
+  output: Pick<WorkspaceOutputItem, 'id' | 'version' | 'sha256'>,
+): WorkspaceOutputSelection {
+  return { kind: 'output', taskId, id: output.id, version: output.version, sha256: output.sha256 };
+}
+
+export function matchesWorkspaceOutput(
+  selection: WorkspaceOutputSelection,
+  taskId: string,
+  output: Pick<WorkspaceOutputItem, 'id' | 'version' | 'sha256'>,
+) {
+  return (
+    selection.taskId === taskId &&
+    selection.id === output.id &&
+    selection.version === output.version &&
+    (!selection.sha256 || selection.sha256 === output.sha256)
+  );
+}
+
 export type WorkspaceSelection =
-  | { kind: 'output'; id: string }
+  | WorkspaceOutputSelection
   | { kind: 'proposal'; id: string }
   | { kind: 'file'; path: string }
   | { kind: 'material'; id: string };

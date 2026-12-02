@@ -10,129 +10,306 @@ import 'agent_execution_history.dart';
 import 'agent_protocol.dart';
 import 'agent_ui_kit.dart';
 import 'agent_workspace_data.dart';
+import 'agent_timeline_read.dart';
 
-typedef _DetailSelection = ({
-  String id,
-  String name,
-  int revision,
-  int historyVersion,
-});
+bool _failedCall(Map<String, dynamic> item) =>
+    item['kind'] == 'tool' &&
+    const {'failed', 'needs_correction', 'rejected'}.contains(item['status']);
 
-/// Keeps the open detail aligned with the task's latest observed item revision.
-class AgentExecutionDetails {
-  ValueNotifier<_DetailSelection?>? _openDetail;
-  bool _disposed = false;
+class AgentExecutionStep extends StatefulWidget {
+  const AgentExecutionStep({
+    super.key,
+    required this.api,
+    required this.item,
+    required this.taskId,
+    required this.historyVersion,
+    required this.onOpenFile,
+  });
+  final ApiClient api;
+  final Map<String, dynamic> item;
+  final String taskId;
+  final int historyVersion;
+  final ValueChanged<String> onOpenFile;
+  @override
+  State<AgentExecutionStep> createState() => _AgentExecutionStepState();
+}
 
-  bool get isOpen => _openDetail != null;
+class _AgentExecutionStepState extends State<AgentExecutionStep> {
+  late bool _open = _failedCall(widget.item);
+  @override
+  void didUpdateWidget(AgentExecutionStep oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!_failedCall(oldWidget.item) && _failedCall(widget.item)) _open = true;
+  }
 
-  Future<void> show(
-    BuildContext context, {
-    required ApiClient api,
-    required String taskId,
-    required Map<String, dynamic> item,
-    required int historyVersion,
-    required ValueChanged<String> onOpenFile,
-  }) async {
-    if (_openDetail != null) return;
-    final selection = ValueNotifier<_DetailSelection?>(
-      _describeDetail(item, historyVersion),
+  @override
+  Widget build(BuildContext context) {
+    final kb = context.kb;
+    final item = widget.item;
+    final tool = item['kind'] == 'tool';
+    final name = '${item['name'] ?? ''}';
+    final status = item['status'];
+    final path = tool ? agentExecutionFilePath(item) : null;
+    final preview = item['preview'] as String? ?? '';
+    final result = item['outputPreview'] as String? ?? '';
+    final error = item['errorCode'] as String?;
+    final colors = agentToolColors(context);
+    void toggle() {
+      const AgentTimelineRead().dispatch(context);
+      setState(() => _open = !_open);
+    }
+
+    final detail = _ExecutionDetail(
+      key: ValueKey((item['id'], item['revision'], widget.historyVersion)),
+      api: widget.api,
+      taskId: widget.taskId,
+      item: item,
+      onOpenFile: widget.onOpenFile,
     );
-    _openDetail = selection;
-    final path = agentExecutionItemsPath(taskId);
-    try {
-      await showKbDialog<void>(
-        context: context,
-        builder: (context) => ensureAgentShadTheme(
-          context,
-          child: ValueListenableBuilder(
-            valueListenable: selection,
-            builder: (context, current, _) => AlertDialog(
-              title: Text(
-                current == null
-                    ? '执行详情'
-                    : agentExecutionToolLabel(current.name),
-              ),
-              content: SizedBox(
-                width: 600,
-                child: current == null
-                    ? const Text('当前任务已关闭。')
-                    : _ExecutionDetail(
-                        key: ValueKey(current),
-                        api: api,
-                        path: path,
-                        taskId: taskId,
-                        selection: current,
-                        onOpenFile: (file) {
-                          Navigator.pop(context);
-                          onOpenFile(file);
-                        },
-                      ),
-              ),
-              actions: <Widget>[
-                ShadButton.ghost(
-                  size: ShadButtonSize.sm,
-                  onPressed: () => Navigator.pop(context),
-                  child: const Text('关闭'),
+    if (!tool) {
+      return DecoratedBox(
+        decoration: BoxDecoration(
+          border: Border(left: BorderSide(color: colors.border)),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.only(left: 12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (_open)
+                detail
+              else
+                Text(
+                  preview,
+                  style: kb.uiTextStyle(fontSize: 13, color: kb.fgMuted),
                 ),
-              ],
-            ),
+              if (preview.length >= 500)
+                TextButton(
+                  onPressed: toggle,
+                  child: Text(_open ? '收起说明' : '展开说明'),
+                ),
+            ],
           ),
         ),
       );
-    } finally {
-      _openDetail = null;
-      selection.dispose();
     }
-  }
-
-  _DetailSelection _describeDetail(
-    Map<String, dynamic> item,
-    int historyVersion,
-  ) => (
-    id: item['id'] as String,
-    name: '${item['name']}',
-    revision: item['revision'] is int ? item['revision'] as int : 0,
-    historyVersion: historyVersion,
-  );
-
-  void update(Map<String, Map<String, dynamic>> items, int historyVersion) {
-    final selection = _openDetail;
-    final current = selection?.value;
-    if (selection == null || current == null) return;
-    final item = items[current.id];
-    if (item == null) return;
-    final next = _describeDetail(item, historyVersion);
-    if (next == current || next.revision < current.revision) return;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!_disposed && identical(_openDetail, selection)) {
-        selection.value = next;
-      }
-    });
-  }
-
-  void dispose() {
-    _disposed = true;
-    final detail = _openDetail;
-    if (detail != null) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (identical(_openDetail, detail)) detail.value = null;
-      });
-    }
+    final failed = _failedCall(item);
+    return Material(
+      color: colors.card,
+      clipBehavior: Clip.antiAlias,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(12),
+        side: BorderSide(
+          color: failed ? colors.error.withValues(alpha: .4) : colors.border,
+        ),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(1),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Semantics(
+              button: true,
+              expanded: _open,
+              label: [
+                agentExecutionToolLabel(name),
+                agentExecutionStatusLabel(status),
+                ?path,
+              ].join(' · '),
+              child: InkWell(
+                key: ValueKey('agent-tool-trigger-${item['id']}'),
+                onTap: toggle,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 10,
+                  ),
+                  child: Row(
+                    children: [
+                      Container(
+                        width: 24,
+                        height: 24,
+                        decoration: BoxDecoration(
+                          color: colors.muted,
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                        child: Icon(
+                          _categoryIcon(name),
+                          size: 14,
+                          color: colors.mutedText,
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: kb
+                              .monoTextStyle(fontSize: 13, color: colors.fg)
+                              .copyWith(fontFamily: 'CuelarkGeistMono'),
+                        ),
+                      ),
+                      if (item['durationMillis'] case final int ms
+                          when ms >= 0 && status != 'running') ...[
+                        const SizedBox(width: 8),
+                        Text(
+                          agentStepDuration(ms),
+                          style: kb
+                              .monoTextStyle(
+                                fontSize: 12,
+                                color: colors.mutedText,
+                              )
+                              .copyWith(fontFamily: 'CuelarkGeistMono'),
+                        ),
+                      ],
+                      const SizedBox(width: 8),
+                      Tooltip(
+                        message: agentExecutionStatusLabel(status),
+                        child: SizedBox.square(
+                          dimension: 16,
+                          child: failed
+                              ? Icon(
+                                  LucideIcons.triangleAlert,
+                                  size: 16,
+                                  color: colors.error,
+                                )
+                              : status == 'completed'
+                              ? DecoratedBox(
+                                  decoration: BoxDecoration(
+                                    shape: BoxShape.circle,
+                                    color: colors.signal,
+                                  ),
+                                  child: const Icon(
+                                    LucideIcons.check,
+                                    size: 11,
+                                    color: Colors.white,
+                                  ),
+                                )
+                              : status == 'running'
+                              ? _runningMark(context, colors.fg)
+                              : Icon(
+                                  LucideIcons.circleDashed,
+                                  size: 16,
+                                  color: colors.mutedText,
+                                ),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      AnimatedRotation(
+                        turns: _open ? .5 : 0,
+                        duration: KbMotion.fastOf(context),
+                        child: Icon(
+                          LucideIcons.chevronDown,
+                          size: 16,
+                          color: colors.mutedText,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            if (_open)
+              Container(
+                decoration: BoxDecoration(
+                  color: Color.alphaBlend(
+                    colors.muted.withValues(alpha: .3),
+                    colors.card,
+                  ),
+                  border: Border(top: BorderSide(color: colors.border)),
+                ),
+                padding: const EdgeInsets.all(12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (path != null)
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: TextButton(
+                          onPressed: () => widget.onOpenFile(path),
+                          child: Text(
+                            path,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                      ),
+                    _ExecutionDetail(
+                      key: detail.key,
+                      api: widget.api,
+                      taskId: widget.taskId,
+                      item: item,
+                      onOpenFile: widget.onOpenFile,
+                      fallbackError: failed
+                          ? [if (result.isNotEmpty) result, ?error].join(' · ')
+                          : null,
+                    ),
+                  ],
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
   }
 }
+
+Widget _runningMark(BuildContext context, Color foreground) {
+  final mark = Icon(LucideIcons.scan, size: 16, color: foreground);
+  if (!KbMotion.shouldAnimateAmbient(context)) return mark;
+  return mark
+      .animate(onPlay: (controller) => controller.repeat())
+      .scaleXY(
+        begin: 1,
+        end: .8,
+        duration: const Duration(milliseconds: 300),
+        curve: Curves.easeInOut,
+      )
+      .rotate(
+        begin: 0,
+        end: .25,
+        delay: const Duration(milliseconds: 100),
+        duration: const Duration(milliseconds: 450),
+        curve: Curves.easeInOut,
+      )
+      .scaleXY(
+        begin: 1,
+        end: 1.25,
+        delay: const Duration(milliseconds: 300),
+        duration: const Duration(milliseconds: 350),
+        curve: Curves.easeInOut,
+      );
+}
+
+IconData _categoryIcon(String name) => switch (name) {
+  'execute' => LucideIcons.terminal,
+  'read_file' ||
+  'write_file' ||
+  'edit_file' ||
+  'publish_workspace_output' => LucideIcons.fileCode,
+  'query_connection' || 'sql.query' => LucideIcons.database,
+  'web_search' || 'tavily_search' => LucideIcons.globe,
+  'search_knowledge' ||
+  'search_references' ||
+  'grep_files' ||
+  'glob_files' => LucideIcons.search,
+  _ => LucideIcons.wrench,
+};
 
 class _ExecutionDetail extends StatefulWidget {
   const _ExecutionDetail({
     super.key,
     required this.api,
-    required this.path,
     required this.taskId,
-    required this.selection,
+    required this.item,
     required this.onOpenFile,
+    this.fallbackError,
   });
+  final String? fallbackError;
   final ApiClient api;
-  final String path, taskId;
-  final _DetailSelection selection;
+  final String taskId;
+  final Map<String, dynamic> item;
   final ValueChanged<String> onOpenFile;
 
   @override
@@ -159,25 +336,26 @@ class _ExecutionDetailState extends State<_ExecutionDetail> {
     _request?.cancel();
     final request = CancelToken();
     _request = request;
-    final selection = widget.selection;
+    final id = widget.item['id'] as String;
+    final expectedRevision = widget.item['revision'] as int? ?? 0;
     try {
       final detail = agentMap(
         await widget.api.get(
-          '${widget.path}/${Uri.encodeComponent(selection.id)}',
+          '${agentExecutionItemsPath(widget.taskId)}/${Uri.encodeComponent(id)}',
           cancelToken: request,
         ),
       );
       if (!mounted || request.isCancelled) return null;
       final owner = agentMap(detail['item']);
       final revision = owner['revision'];
-      if (owner['id'] == selection.id &&
+      if (owner['id'] == id &&
           owner['taskId'] == widget.taskId &&
           revision is int &&
-          revision >= selection.revision) {
+          revision >= expectedRevision) {
         return detail;
       }
     } on Exception {
-      // Unavailable details can be requested again without leaving the dialog.
+      // Unavailable details can be requested again within the same step.
     }
     return null;
   }
@@ -188,7 +366,12 @@ class _ExecutionDetailState extends State<_ExecutionDetail> {
     future: _detail,
     builder: (context, snapshot) {
       if (snapshot.connectionState != ConnectionState.done) {
-        return const AgentLoadingPlaceholder(lines: 4);
+        return widget.fallbackError?.isNotEmpty == true
+            ? Text(
+                widget.fallbackError!,
+                style: TextStyle(color: agentToolColors(context).error),
+              )
+            : const AgentLoadingPlaceholder(lines: 1);
       }
       final detail = snapshot.data;
       if (detail == null) {
@@ -196,6 +379,11 @@ class _ExecutionDetailState extends State<_ExecutionDetail> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            if (widget.fallbackError?.isNotEmpty == true)
+              Text(
+                widget.fallbackError!,
+                style: TextStyle(color: agentToolColors(context).error),
+              ),
             const Text('无法读取当前执行详情。'),
             const SizedBox(height: 8),
             ShadButton.outline(
@@ -211,8 +399,12 @@ class _ExecutionDetailState extends State<_ExecutionDetail> {
           ],
         );
       }
+      if (widget.item['kind'] == 'message') {
+        return SelectableText(detail['output'] as String? ?? '');
+      }
       return AgentExecutionDetailView(
-        tool: widget.selection.name,
+        tool: '${widget.item['name']}',
+        failed: _failedCall(widget.item),
         detail: detail,
         workspacePath: agentExecutionFilePath(agentMap(detail['item'])),
         onOpenFile: widget.onOpenFile,
@@ -286,3 +478,19 @@ String? agentExecutionFilePath(Map<String, dynamic> item) {
     separator < 0 ? preview : preview.substring(separator + 3),
   );
 }
+
+String agentStepDuration(int millis) =>
+    millis < 100 ? '${millis}ms' : '${(millis / 1000).toStringAsFixed(1)}s';
+
+String agentExecutionStatusLabel(Object? status) => switch (status) {
+  'running' => '执行中',
+  'completed' => '已完成',
+  'final_candidate' => '候选回答',
+  'waiting_confirmation' => '等待确认',
+  'failed' => '失败',
+  'interrupted' => '已中断',
+  'rejected' => '已拒绝',
+  'needs_correction' => '需修正',
+  'unknown' => '结果待核实',
+  _ => status is String ? status : '状态未提供',
+};

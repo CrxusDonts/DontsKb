@@ -1255,16 +1255,15 @@ test('05-04 empty suggestions only fill drafts on the full page and current-docu
   await page.screenshot({ animations: 'disabled', path: `${shots}/agent-empty-panel-1280-light.png` });
 });
 
-test('05-04 running steps stay collapsed and only the composer stops execution', async ({ page }) => {
+test('05-04 running steps start open and only the composer stops execution', async ({ page }) => {
   const { stops } = await fixture(page, true);
   await agentPage(page);
   await expect(page.getByRole('log').locator('[data-slot="chain-of-thought-trigger"]').first()).toHaveAttribute(
     'aria-expanded',
-    'false',
+    'true',
   );
   const steps = page.getByRole('group', { name: '执行步骤' }).first();
   await expect(steps.getByRole('button', { name: '停止', exact: true })).toHaveCount(0);
-  await steps.locator('[data-slot="chain-of-thought-trigger"]').first().click();
   await expect(steps.getByRole('button', { name: '执行详情', exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: '停止', exact: true })).toHaveCount(1);
 
@@ -2015,7 +2014,9 @@ test('05-06 simulated native keyboard keeps the composer above the reported over
 test('09-04 thinking, unified tools and page creation remain a proposal until its receipt arrives', async ({
   page,
 }) => {
-  const { task } = await fixture(page, true);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  const { task, conversations } = await fixture(page, true);
+  conversations[0]!.title = '阅读计划';
   const createdId = '09040000-0000-4000-8000-000000000003';
   let proposal: BackendComponents['schemas']['AgentProposal'] = {
     id: 'create-proposal',
@@ -2042,10 +2043,32 @@ test('09-04 thinking, unified tools and page creation remain a proposal until it
   });
   let current = {
     ...task(firstId),
+    goal: '根据阅读笔记整理一份每周阅读计划。',
     answer: '',
 
     currentAction: 'prepare_document_create',
     proposals: [proposal],
+  };
+  const itemBase = { taskId: current.id, kind: 'tool', durationMillis: 240, revision: 2 };
+  const outline = {
+    ...itemBase,
+    id: 'outline',
+    callId: 'call-read',
+    name: 'read_document_blocks',
+    status: 'completed',
+    preview: '阅读计划 · 文章大纲',
+    outputPreview: '已读取 3 个章节',
+    startedAt: '2026-11-14T09:10:00Z',
+  };
+  const invalidTable = {
+    ...itemBase,
+    id: 'invalid-table',
+    callId: 'call-table',
+    name: 'prepare_document_create',
+    status: 'needs_correction',
+    preview: '阅读计划 · 每周阅读进度',
+    outputPreview: '缺少表格列定义',
+    startedAt: '2026-11-14T09:10:02Z',
   };
   let sequence = 0;
   let stream = 0;
@@ -2071,9 +2094,29 @@ test('09-04 thinking, unified tools and page creation remain a proposal until it
   await page.route('**/api/v1/agent/**', async route => {
     const path = new URL(route.request().url()).pathname;
     const json = (data: unknown) => route.fulfill({ json: { code: 'success', desc: '', data } });
+    if (path.endsWith('/execution-items')) return json({ items: [invalidTable, outline] });
+    if (path.endsWith('/execution-items/outline'))
+      return json({
+        item: outline,
+        input: JSON.stringify({ documentId, view: 'outline' }),
+        output: JSON.stringify({ title: '阅读计划', headings: ['问题', '依据', '行动'] }),
+        inputTruncated: false,
+        outputTruncated: false,
+      });
+    if (path.endsWith('/execution-items/invalid-table'))
+      return json({
+        item: invalidTable,
+        input: JSON.stringify({ title: '阅读计划', format: 'native' }),
+        output: JSON.stringify({
+          status: 'needs_correction',
+          diagnostics: [{ path: 'table.columns', message: '缺少表格列定义' }],
+        }),
+        inputTruncated: false,
+        outputTruncated: false,
+      });
     if (path.endsWith('/snapshot'))
       return json({
-        conversation: { id: firstId, title: '统一助手', sequence },
+        conversation: { id: firstId, title: '阅读计划', sequence },
         messages: [],
         tasks: [{ ...current, proposals: sequence >= 3 ? [proposal] : [] }],
         references: [],
@@ -2130,19 +2173,55 @@ test('09-04 thinking, unified tools and page creation remain a proposal until it
   await page.goto('/');
   await expect.poll(() => treeReads).toBeGreaterThan(0);
   await page.goto('/agent?c=' + firstId);
-  await page.getByRole('group', { name: '执行步骤' }).locator('[data-slot="chain-of-thought-trigger"]').first().click();
-  await page.getByRole('button', { name: '查看完整记录' }).click();
-  const thinking = page.locator('[data-slot="reasoning-trigger"]').first();
-  const thoughts = page.locator('[data-slot="reasoning"]').first();
+  const steps = page.getByRole('log').getByRole('group', { name: '执行步骤' });
+  const timeline = steps.getByRole('list', { name: '执行时间线' });
+  const reading = timeline.locator('[data-execution-record="outline"]');
+  const warning = timeline.locator('[data-execution-record="invalid-table"]');
+  const thinking = steps.locator('[data-slot="reasoning-trigger"]');
+  const thoughts = steps.locator('[data-slot="reasoning"]');
   await expect(thinking).toHaveAttribute('aria-expanded', 'false');
-  await thinking.click();
-  await expect(thinking).toHaveAttribute('aria-expanded', 'true');
+  await thinking.press('Enter');
   await expect(thoughts).toContainText('先整理阅读目标，再准备新页面。');
-  await expect(page.getByRole('dialog', { name: '完整执行记录' })).toContainText('生成文章候选');
+  await expect(thoughts).not.toContainText('table.columns');
+  await expect(timeline.getByRole('listitem')).toHaveCount(2);
+  await expect(warning.locator('[data-slot="tool-trigger"]')).toHaveAttribute('aria-expanded', 'true');
+  await expect(warning.locator('[data-slot="execution-raw-detail"] pre').last()).toContainText('table.columns');
+  const readTrigger = reading.getByRole('button', { name: 'read_document_blocks', exact: true });
+  await expect(readTrigger).toHaveAttribute('aria-expanded', 'false');
+  const raw = reading.locator('[data-slot="execution-raw-detail"]');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  for (const width of [1280, 375]) {
+    await page.setViewportSize({ width, height: width === 375 ? 812 : 900 });
+    await page.evaluate(async () => {
+      document.documentElement.dataset.theme = 'dark';
+      await document.fonts.ready;
+    });
+    await readTrigger.press('Enter');
+    await expect(readTrigger).toHaveAttribute('aria-expanded', 'true');
+    await expect(raw.locator('pre').first()).toContainText(documentId);
+    await expect(raw.locator('pre').last()).toContainText('行动');
+    await reading.locator('[data-slot="tool-trigger"]').evaluate(el => el.scrollIntoView({ block: 'start' }));
+    await expect(readTrigger).toBeInViewport();
+    await page.screenshot({ animations: 'disabled', path: `${shots}/inline-tool-success-${width}-dark.png` });
+    await readTrigger.click();
+    await page.getByRole('log').hover();
+    await page.mouse.wheel(0, -2000);
+    await expect(thinking).toBeInViewport();
+    await expect(warning.getByRole('button', { expanded: true }).first()).toBeInViewport();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    expect(await timeline.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+    await page.screenshot({ animations: 'disabled', path: `${shots}/inline-timeline-${width}-dark.png` });
+    if (width === 375) {
+      const diagnostic = warning.getByRole('heading', { name: '错误', exact: true });
+      await diagnostic.evaluate(el => el.scrollIntoView({ block: 'center' }));
+      await expect(diagnostic).toBeInViewport({ ratio: 1 });
+      await page.screenshot({ animations: 'disabled', path: `${shots}/inline-tool-error-375-dark.png` });
+    }
+  }
+  await page.setViewportSize({ width: 1280, height: 800 });
   await expect(page.getByText(/已判断为/)).toHaveCount(0);
   release();
   await expect(thinking).toHaveAttribute('aria-expanded', 'true');
-  await page.keyboard.press('Escape');
   const card = page.getByRole('region', { name: '新建页面提案' });
   await expect(card.getByRole('heading', { name: '新建《阅读计划》' })).toBeVisible();
   await expect(card.getByText(/基于第/)).toHaveCount(0);
@@ -2159,7 +2238,108 @@ test('09-04 thinking, unified tools and page creation remain a proposal until it
   expect(confirms).toBe(1);
 });
 
-test('27-step execution summary, anchored pagination, raw logs and a distinct answer in the real Agent route', async ({
+test('Cuelark Tool cards show compact success, running and expanded failure inside the conversation', async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  const { task, conversations } = await fixture(page, true);
+  conversations[0]!.title = '工具调用';
+  const current = { ...task(firstId), goal: '检查搜索、查询与构建的运行结果。', answer: '', toolCalls: 3 };
+  const call = (name: string, status: string, durationMillis: number, seconds: number) => ({
+    id: name,
+    taskId: current.id,
+    callId: 'call-' + name,
+    name,
+    status,
+    durationMillis,
+    kind: 'tool',
+    revision: 1,
+    preview: '',
+    outputPreview: '',
+    startedAt: new Date(Date.UTC(2026, 10, 14, 9, 10, seconds)).toISOString(),
+  });
+  const calls = [
+    call('web_search', 'completed', 1200, 0),
+    call('sql.query', 'running', 0, 1),
+    call('deploy', 'failed', 4800, 2),
+  ];
+  const failure = 'Error: build failed: Type error in src/routes/index.tsx:42';
+  await page.route('**/api/v1/agent/**', async route => {
+    const path = new URL(route.request().url()).pathname;
+    const json = (data: unknown) => route.fulfill({ json: { code: 'success', desc: '', data } });
+    if (path.endsWith('/snapshot'))
+      return json({ conversation: conversations[0], messages: [], tasks: [current], references: [], sequence: 0 });
+    if (path.endsWith('/execution-items')) return json({ items: [...calls].reverse() });
+    if (path.endsWith('/execution-items/deploy'))
+      return json({
+        item: calls[2],
+        input: '{"env":"production"}',
+        output: failure,
+        inputTruncated: false,
+        outputTruncated: false,
+      });
+    return route.fallback();
+  });
+  await page.goto('/agent?c=' + firstId);
+  const timeline = page.getByRole('log').getByRole('list', { name: '执行时间线' });
+  const cards = timeline.locator('[data-slot="tool"]');
+  await expect(cards).toHaveCount(3);
+  await expect(cards.nth(0).getByRole('button', { name: 'web_search' })).toContainText('1.2s');
+  await expect(cards.nth(1)).toHaveAttribute('data-status', 'running');
+  await expect(cards.nth(1)).not.toContainText(/\d+s/);
+  const failed = cards.nth(2);
+  await expect(failed.getByRole('button', { name: 'deploy' })).toHaveAttribute('aria-expanded', 'true');
+  await expect(failed.getByRole('heading', { name: '参数' })).toBeVisible();
+  await expect(failed.getByRole('heading', { name: '错误' })).toBeVisible();
+  await expect(failed.locator('pre').last()).toHaveText(failure);
+  for (const [width, theme] of [
+    [986, 'dark'],
+    [375, 'dark'],
+    [375, 'light'],
+  ] as const) {
+    await page.setViewportSize({ width, height: width === 375 ? 812 : 900 });
+    await page.evaluate(async theme => {
+      document.documentElement.dataset.theme = theme;
+      await document.fonts.ready;
+    }, theme);
+    await timeline.scrollIntoViewIfNeeded();
+    const sizes = await cards.evaluateAll(cards =>
+      cards.map(card => {
+        const bounds = card.getBoundingClientRect();
+        const trigger = card.querySelector('button')!;
+        return {
+          width: bounds.width,
+          top: bounds.top,
+          bottom: bounds.bottom,
+          height: bounds.height,
+          trigger: trigger.getBoundingClientRect().height,
+        };
+      }),
+    );
+    if (width === 986) {
+      expect(sizes[0]!.width).toBeCloseTo(654, 0);
+      expect(Math.abs(sizes[2]!.height - 253)).toBeLessThanOrEqual(8);
+      expect(Math.abs(sizes[2]!.bottom - sizes[0]!.top - 361)).toBeLessThanOrEqual(8);
+    }
+    const name = timeline.getByText('web_search', { exact: true });
+    expect(await name.evaluate(el => getComputedStyle(el).fontFamily.split(',')[0])).toContain('Geist Mono Variable');
+    expect(
+      await page.evaluate(() =>
+        [...document.fonts].some(font => font.family.includes('Geist Mono Variable') && font.status === 'loaded'),
+      ),
+    ).toBe(true);
+    for (const size of sizes) expect(size.trigger).toBe(44);
+    expect(sizes[0]!.height).toBe(46);
+    expect(sizes[1]!.height).toBe(46);
+    expect(sizes[1]!.top - sizes[0]!.bottom).toBe(8);
+    expect(sizes[2]!.top - sizes[1]!.bottom).toBe(8);
+    expect(await timeline.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+    await timeline.screenshot({ animations: 'disabled', path: `${shots}/tool-cards-${width}-${theme}.png` });
+    await page.screenshot({ animations: 'disabled', path: `${shots}/tool-chat-${width}-${theme}.png` });
+  }
+});
+
+test('27-step inline execution timeline, anchored pagination, raw logs and a distinct answer in the real Agent route', async ({
   page,
 }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
@@ -2305,14 +2485,22 @@ test('27-step execution summary, anchored pagination, raw logs and a distinct an
     .first();
   const log = page.locator('[role="log"][aria-label="Agent 对话"]');
   const header = log.locator('[data-slot="chain-of-thought-trigger"]').first();
+  const inlineTimeline = log.getByRole('list', { name: '执行时间线' });
+  const inlineFailure = inlineTimeline.locator('[data-execution-record="failed-attempt"]');
+  await expect(inlineFailure.locator('[data-slot="tool-trigger"]')).toHaveAttribute('aria-expanded', 'true');
+  await inlineFailure.getByRole('button', { name: '重试', exact: true }).click();
+  await expect(inlineFailure.locator('[data-slot="execution-raw-detail"] pre').last()).toContainText('table.columns');
+  await expect(progress).toHaveAttribute('aria-expanded', 'true');
+  await progress.click();
   await expect(progress).toHaveAttribute('aria-expanded', 'false');
   await progress.scrollIntoViewIfNeeded();
   const anchorY = (await header.boundingBox())!.y;
   await progress.click();
-  await expect(page.getByRole('list', { name: '操作摘要' })).toContainText('阅读资料');
-  await expect(page.getByText('仅统计已加载的步骤')).toBeVisible();
-  await expect(log.getByText('生成文章候选 · 需修正')).toBeVisible();
-  await expect(page.getByText('合成步骤参数 13')).toHaveCount(0);
+  await expect(inlineTimeline.locator('[data-slot="tool"]').first()).toBeVisible();
+  await expect(inlineTimeline.locator('[data-execution-record]')).toHaveCount(16);
+  await expect(inlineTimeline.getByText(narration.preview)).toBeVisible();
+  await expect(log.locator('[data-slot="reasoning"]')).toHaveCount(0);
+  await expect(log.getByRole('list', { name: '操作摘要' })).toHaveCount(0);
   await expect(page.getByRole('textbox', { name: '给 Agent 发送消息' })).toBeInViewport();
   await expect.poll(async () => Math.abs((await header.boundingBox())!.y - anchorY)).toBeLessThanOrEqual(2);
   const openRecord = page.getByRole('button', { name: '查看完整记录' });
@@ -2339,22 +2527,20 @@ test('27-step execution summary, anchored pagination, raw logs and a distinct an
   expect(await timeline.evaluate(el => el.scrollHeight > el.clientHeight)).toBe(true);
   await expect(firstRecent.locator('[data-slot="command-pill"]')).toHaveCount(0);
   await firstRecent.getByRole('button', { expanded: false }).first().click();
-  await expect(firstRecent.getByText('synthetic output')).toBeVisible();
-  await firstRecent.getByRole('button', { name: '原始参数与返回' }).click();
-  await expect(firstRecent.locator('pre').last()).toContainText('exitCode');
+  const terminalResult = firstRecent.locator('[data-slot="execution-raw-detail"] pre').last();
+  await expect(terminalResult).toContainText('synthetic output');
+  await expect(terminalResult).toContainText('exitCode');
+  await firstRecent.getByText('终端输出', { exact: true }).click();
+  await expect(firstRecent.locator('[data-detail-view="terminal"]')).toContainText('synthetic output');
   await expect(record.getByText(narration.preview)).toBeVisible();
   await expect(page.getByText('旧说明不会拼进正文。')).toHaveCount(0);
-  const correction = record
-    .locator('[data-slot="tool"]')
-    .filter({ has: page.getByText('需修正', { exact: true }) })
-    .last();
-  await correction.getByRole('button', { expanded: false }).first().click();
-  await expect(correction.getByRole('button', { name: '重试', exact: true })).toBeVisible();
-  await correction.getByRole('button', { name: '重试', exact: true }).click();
+  const correction = record.locator('[data-execution-record="failed-attempt"]');
+  await expect(correction.locator('[data-slot="tool-trigger"]')).toHaveAttribute('aria-expanded', 'true');
+  await expect(correction.getByRole('heading', { name: '参数', exact: true })).toBeVisible();
+  await expect(correction.getByRole('heading', { name: '错误', exact: true })).toBeVisible();
+  await expect(correction.locator('[data-slot="execution-raw-detail"] pre').last()).toContainText('table.columns');
+  await correction.getByText('诊断详情', { exact: true }).click();
   await expect(correction.getByText('table.columns', { exact: true })).toBeVisible();
-  await correction.getByRole('button', { name: '原始参数与返回', exact: true }).click();
-  await expect(correction.getByRole('heading', { name: '输入', exact: true })).toBeVisible();
-  await expect(correction.locator('pre').last()).toContainText('table.columns');
   await expect.poll(() => log.evaluate(el => el.scrollTop)).toBe(outerScroll);
   await page.screenshot({ path: `${shots}/agent-timeline-running.png` });
   finished = true;
@@ -2362,7 +2548,7 @@ test('27-step execution summary, anchored pagination, raw logs and a distinct an
   await expect(page.getByLabel('Agent 回答')).toHaveText('MySQL 架构图已准备好。');
   await expect(header).toContainText('已回复 · 8 分 35 秒');
   await expect(header).toHaveAttribute('aria-expanded', 'true');
-  await expect(page.getByText('需修正', { exact: true })).toBeVisible();
+  await expect(correction.locator('[data-slot="tool"]')).toHaveAttribute('data-status', 'error');
   await expect(page.getByText('已返回', { exact: true })).toHaveCount(0);
   await page.setViewportSize({ width: 375, height: 812 });
   await expect(record).toHaveCSS('width', '375px');
@@ -2550,6 +2736,13 @@ test('Agent V2 continuous work: standalone status reply without task card, parti
   await expect(banner.getByRole('button', { name: '继续任务' })).toBeEnabled();
   await expect(banner).not.toContainText(/下一步|output_missing|publish_workspace_output/);
   await expect(page.getByText(/工作台/)).toHaveCount(0);
+
+  await expect(log.getByRole('button', { name: /任务文件/ })).toHaveCount(0);
+  await artifactCard.click();
+  const pane = page.getByRole('region', { name: '产物预览' });
+  await expect(pane.locator('header').first()).toContainText('interview.md');
+  await expect(pane.locator('header').first()).toContainText('v2');
+  await page.getByRole('button', { name: '收起产物预览', exact: true }).click();
 
   // A second composer can coexist on the page. Closing the narrow workspace must focus this conversation.
   await page.setViewportSize({ width: 540, height: 812 });
@@ -3211,6 +3404,7 @@ test('Agent 首页保留草稿和运行，定时任务分页可定位原回执�
     route.fulfill({ json: { code: 'success', desc: '', data: [schedule] } }),
   );
   await agentPage(page);
+  await page.getByRole('button', { name: '打开产物预览', exact: true }).click();
   await expect(page.getByRole('button', { name: '收起产物预览' })).toBeVisible();
   const input = page.getByRole('textbox', { name: '给 Agent 发送消息' });
   await input.fill('留在原会话的草稿');

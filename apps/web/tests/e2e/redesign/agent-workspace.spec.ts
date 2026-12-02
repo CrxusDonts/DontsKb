@@ -433,7 +433,7 @@ async function setupWorkspaceFixture(
     return route.abort();
   });
 
-  return { submissions, htmlSha, pngSha, targetReads: () => targetReads };
+  return { submissions, htmlSha, pngSha, taskPayload, targetReads: () => targetReads };
 }
 
 test('split workspace pane: HTML sandbox isolation, CSV table, terminal logs, proposal review, file upload, and responsive sheet', async ({
@@ -453,7 +453,7 @@ test('split workspace pane: HTML sandbox isolation, CSV table, terminal logs, pr
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(`/agent?c=${convId}`);
 
-  // Artifact canvas auto-opens on desktop because the task has deliverables
+  await page.getByRole('button', { name: '打开产物预览', exact: true }).click();
   const pane = page.getByRole('region', { name: '产物预览' });
   await expect(pane).toBeVisible();
   const header = pane.locator('header').first();
@@ -521,7 +521,8 @@ test('split workspace pane: HTML sandbox isolation, CSV table, terminal logs, pr
   await expect(filesPane.getByText('$ python analyze.py')).toBeVisible();
   await expect(filesPane.getByText('exit 0')).toBeVisible();
 
-  // Clicking proposal review in conversation portals ReviewPanel into right canvas
+  await filesPane.getByRole('tab', { name: /^产物/ }).click();
+  await pane.getByRole('tab', { name: /summary\.csv/ }).click();
   const compareBtn = page
     .getByRole('region', { name: '文章修改提案' })
     .getByRole('button', { name: /查看并确认|查看差异/ });
@@ -537,6 +538,14 @@ test('split workspace pane: HTML sandbox isolation, CSV table, terminal logs, pr
   // IME Escape does not close review; real Escape closes review and restores focus
   await page.keyboard.press('Escape');
   await expect(review).toHaveCount(0);
+  await expect(compareBtn).toBeFocused();
+  await expect(pane.getByRole('tab', { name: /summary\.csv/ })).toHaveAttribute('aria-selected', 'true');
+  await expect(pane.getByRole('table', { name: /表格预览 .*summary\.csv/ })).toBeVisible();
+  await page.getByRole('button', { name: '收起产物预览', exact: true }).click();
+  await compareBtn.click();
+  await expect(review).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(pane).toHaveCount(0);
   await expect(compareBtn).toBeFocused();
 
   // Upload a local file via Composer and verify inputAssetIds submission
@@ -616,6 +625,7 @@ test('article creation preserves the draft and freezes the exact output referenc
   const { submissions, htmlSha } = await setupWorkspaceFixture(page, baseURL!, { loseFirstMessage: true });
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(`/agent?c=${convId}`);
+  await page.getByRole('button', { name: '打开产物预览', exact: true }).click();
   const input = page.getByRole('textbox', { name: '给 Agent 发送消息' });
   const attached = page.getByLabel('已附加上下文');
   const prepareNewArticle = async () => {
@@ -660,6 +670,7 @@ test('article creation preserves the draft and freezes the exact output referenc
     documentDraft: { kind: 'create' },
   });
   expect(submissions[0]).not.toHaveProperty('targetRef');
+  await page.getByRole('button', { name: '打开产物预览', exact: true }).click();
   await page.getByRole('tab', { name: /_preview\.png/ }).click();
   await input.fill('新输入独立保留');
   await page.getByRole('button', { name: '核实并重试' }).click();
@@ -679,6 +690,8 @@ test('insertion chooses a current article revision and keeps the original input 
   const picker = page.getByRole('dialog', { name: '选择要插入的文章' });
   const attached = page.getByLabel('已附加上下文');
   const openTargetPicker = async () => {
+    const files = page.getByRole('button', { name: /任务文件.*3/ });
+    if ((await files.getAttribute('aria-expanded')) !== 'true') await files.click();
     await page.getByRole('button', { name: /_preview\.png.*v3/ }).click();
     await page.getByRole('button', { name: '更多产物操作' }).click();
     await page.getByRole('menuitem', { name: /插入到已有文章/ }).click();
@@ -808,6 +821,7 @@ test('switches workspace material while a continuation from the previous materia
   try {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto(`/agent?c=${convId}`);
+    await page.getByRole('button', { name: '打开产物预览', exact: true }).click();
     await page.getByRole('region', { name: '产物预览' }).getByRole('tab', { name: /^文件/ }).click();
     const files = page.getByRole('region', { name: '文件与终端' });
     const pick = files.getByRole('combobox', { name: '选择文件' });
@@ -837,6 +851,7 @@ for (const reducedMotion of ['no-preference', 'reduce'] as const) {
     await page.setViewportSize({ width: 1440, height: 900 });
     await setupWorkspaceFixture(page, baseURL!);
     await page.goto(`/agent?c=${convId}`);
+    await page.getByRole('button', { name: '打开产物预览', exact: true }).click();
     const pane = page.getByRole('region', { name: '产物预览' });
     const toggle = page.getByRole('button', { name: '收起产物预览', exact: true });
     await expect(pane.getByRole('tab', { name: /report\.html/ })).toBeVisible();
@@ -861,3 +876,257 @@ for (const reducedMotion of ['no-preference', 'reduce'] as const) {
     await expect(pane.getByRole('tab', { name: /report\.html/ })).toBeVisible();
   });
 }
+
+async function setupAppliedArticle(
+  page: Page,
+  baseURL: string,
+  { hasReceipt = true, historicalFile = false }: { hasReceipt?: boolean; historicalFile?: boolean } = {},
+) {
+  const { taskPayload, submissions } = await setupWorkspaceFixture(page, baseURL);
+  const selectedAssetId = '11200000-0000-4000-8000-000000000033';
+  const selectedBytes = Buffer.from('<h1>第三区季度营收 · 交互图 v3</h1>');
+  const selectedSha = await sha256Hex(selectedBytes);
+  await page.route(`**/assets/${selectedAssetId}/content`, route =>
+    route.fulfill({ contentType: 'text/html', body: selectedBytes }),
+  );
+  const title = 'Q3 复盘';
+  const outputs = Array.from({ length: 10 }, (_, index) => {
+    const png = index % 2 === 0;
+    const template = taskPayload.workspaceOutputs[png ? 2 : 0]!;
+    const fileName = `fig${Math.floor(index / 2) + 1}.${png ? 'png' : 'html'}`;
+    return {
+      ...template,
+      id: `figure-${index}`,
+      fileName,
+      relativePath: 'outputs/' + fileName,
+      workspacePath: '/home/user/workspace/outputs/' + fileName,
+      version: index === 5 ? 3 : 1,
+      ...(index === 5 ? { assetId: selectedAssetId, sha256: selectedSha, size: selectedBytes.length } : {}),
+    };
+  });
+  const proposal = {
+    ...taskPayload.proposals[0]!,
+    status: 'applied',
+    summary: '更新 Q3 复盘',
+    ...(hasReceipt ? {} : { kind: 'document_create', targetId: 'article-create-operation' }),
+    ...(hasReceipt
+      ? {
+          receipt: {
+            action: 'document_edit',
+            targetId: docId,
+            operationId: 'synthetic-edit',
+            revision: 7,
+            changedBlockIds: ['quarterly-report'],
+            resultHash: 'e'.repeat(64),
+          },
+        }
+      : {}),
+  };
+  const completed = {
+    ...taskPayload,
+    goal: '比较五个地区的季度营收，把图表整理进复盘文章。',
+    status: 'completed',
+    answer: '五个地区的营收趋势已整理进《Q3 复盘》，每张图附有交互版本。',
+    proposals: [proposal],
+    workspaceOutputs: outputs,
+    deliveries: outputs.map(output => ({
+      deliveryId: 'delivery-' + output.id,
+      kind: 'output',
+      label: output.fileName,
+      required: false,
+      status: 'draft',
+      reason: null,
+      nextAction: null,
+      receiptOperationId: null,
+      ref: {
+        refType: 'output',
+        sourceTaskId: taskId,
+        outputId: output.id,
+        version: output.version,
+        sha256: output.sha256,
+        relativePath: output.relativePath,
+      },
+    })),
+  };
+  if (historicalFile) {
+    const current = completed.deliveries[5]!;
+    completed.deliveries.push({
+      ...current,
+      deliveryId: 'previous-figure',
+      ref: { ...current.ref, version: 2, sha256: 'a'.repeat(64) },
+    });
+  }
+  await page.route(`**/conversations/${convId}/snapshot`, route =>
+    route.fulfill({
+      json: {
+        code: 'success',
+        desc: '',
+        data: {
+          conversation: {
+            id: convId,
+            title: 'Q3 销售分析',
+            sequence: 0,
+            attention: [],
+            createdAt: taskPayload.createdAt,
+            updatedAt: taskPayload.updatedAt,
+          },
+          messages: [],
+          tasks: [completed],
+          references: [],
+          sequence: 0,
+        },
+      },
+    }),
+  );
+  await page.route(`**/tasks/${taskId}/workspace`, route =>
+    route.fulfill({
+      json: {
+        code: 'success',
+        desc: '',
+        data: {
+          taskId,
+          goalRevision: 1,
+          sandbox: completed.sandbox,
+          inputAssets: [],
+          outputs,
+          files: [],
+          commands: [],
+        },
+      },
+    }),
+  );
+  await page.route(`**/proposals/${proposalId}`, route =>
+    route.fulfill({
+      json: {
+        code: 'success',
+        desc: '',
+        data: {
+          proposal,
+          beforeTitle: title,
+          afterTitle: title,
+          beforeMarkdown: '原有复盘内容。',
+          afterMarkdown: '已整理各地区的季度营收趋势。',
+          warnings: [],
+          changedBlockIds: ['quarterly-report'],
+        },
+      },
+    }),
+  );
+  await page.route('https://static.example.test/report.css', route =>
+    route.fulfill({ contentType: 'text/css', body: 'body { color: black }' }),
+  );
+  return { selected: outputs[5]!, submissions };
+}
+
+for (const width of [1280, 375]) {
+  test(`applied article and ten task files at ${width}px`, async ({ page, baseURL }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    const { selected, submissions } = await setupAppliedArticle(page, baseURL!);
+    await page.setViewportSize({ width, height: width === 375 ? 812 : 900 });
+    await page.goto(`/agent?c=${convId}`);
+    const log = page.getByRole('log', { name: 'Agent 对话' });
+    const receipt = log.locator(`[data-proposal-id="${proposalId}"]`);
+    const article = receipt.getByRole('link');
+    const files = log.getByRole('button', { name: /任务文件.*10/ });
+    const pane = page.getByRole('region', { name: '产物预览' });
+    await expect(log.getByLabel('Agent 回答')).toContainText('五个地区');
+    await expect(pane).toHaveCount(0);
+    await expect(article).toHaveAttribute('href', `/documents/${docId}`);
+    await expect(article).toContainText('已保存修改');
+    await expect(files).toHaveAttribute('aria-expanded', 'false');
+    await expect(log.locator('[data-slot="artifact-entry-card"]')).toHaveCount(0);
+    await page.evaluate(() => {
+      document.documentElement.dataset.theme = 'dark';
+    });
+    await log.evaluate(el => {
+      el.scrollTop = 0;
+    });
+    await expect(article).toBeInViewport();
+    await expect(files).toBeInViewport();
+    const receiptBounds = (await receipt.boundingBox())!;
+    const fileBounds = (await log.getByRole('region', { name: '任务产物' }).boundingBox())!;
+    expect(fileBounds.y).toBeGreaterThanOrEqual(receiptBounds.y + receiptBounds.height);
+    expect(fileBounds.width).toBeCloseTo(receiptBounds.width, 0);
+    expect(fileBounds.x).toBeCloseTo(receiptBounds.x, 0);
+    const fileKinds = files.getByText(/5 PNG.*5 HTML/);
+    await expect(fileKinds).toHaveText('5 PNG · 5 HTML');
+    await expect(files).not.toContainText('草稿');
+    expect(await fileKinds.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+    const dir = process.env.REDESIGN_SHOTS_DIR ?? 'test-results/redesign';
+    await page.screenshot({ path: `${dir}/applied-after-${width}.png`, animations: 'disabled' });
+    await files.press('Enter');
+    const cards = log.locator('[data-slot="artifact-entry-card"]');
+    await expect(cards).toHaveCount(10);
+    const figure = cards.filter({ hasText: 'fig3.html' });
+    await expect(figure).toContainText('v3');
+    await expect(cards.first()).not.toContainText('v1');
+    await figure.scrollIntoViewIfNeeded();
+    await page.screenshot({ path: `${dir}/file-list-${width}.png`, animations: 'disabled' });
+    await figure.click();
+    await expect(pane.locator('header').first()).toContainText('fig3.html');
+    await expect(pane.locator('header').first()).toContainText('v3');
+    await expect(
+      pane.frameLocator('iframe').frameLocator('iframe').getByRole('heading', { name: '第三区季度营收 · 交互图 v3' }),
+    ).toBeVisible();
+    await page.screenshot({ path: `${dir}/selected-figure-${width}.png`, animations: 'disabled' });
+    if (width === 375) await pane.getByRole('button', { name: '返回对话' }).click();
+    else await page.getByRole('button', { name: '收起产物预览', exact: true }).click();
+    await expect(pane).toHaveCount(0);
+    await files.click();
+    await expect(cards).toHaveCount(0);
+    await article.click();
+    await expect(page).toHaveURL(new RegExp('/documents/' + docId + '$'));
+    await expect(page.locator('[data-blockid="quarterly-report"]').first()).toBeVisible();
+    await page.goBack();
+    await expect(files).toHaveAttribute('aria-expanded', 'false');
+    await files.click();
+    await log.getByRole('button', { name: '文件操作 fig3.html', exact: true }).click();
+    await page.getByRole('menuitem', { name: '修改这版', exact: true }).click();
+    await expect(page.getByLabel('已附加上下文')).toContainText('fig3.html');
+    const composer = page.getByRole('textbox', { name: '给 Agent 发送消息' });
+    await composer.fill('只调整第三区图表的图例');
+    await composer.press('Enter');
+    await expect.poll(() => submissions.length).toBe(1);
+    expect(submissions[0]).toMatchObject({
+      targetRef: {
+        refType: 'output',
+        sourceTaskId: taskId,
+        outputId: selected.id,
+        version: selected.version,
+        sha256: selected.sha256,
+        relativePath: selected.relativePath,
+      },
+    });
+  });
+}
+
+test('applied state without a server article receipt never links the operation id or the title', async ({
+  page,
+  baseURL,
+}) => {
+  await setupAppliedArticle(page, baseURL!, { hasReceipt: false });
+  await page.goto(`/agent?c=${convId}`);
+  const log = page.getByRole('log', { name: 'Agent 对话' });
+  await expect(log.getByRole('button', { name: /任务文件.*10/ })).toBeVisible();
+  await expect(log.locator('a[href^="/documents/"]')).toHaveCount(0);
+});
+
+test('unavailable earlier file version never opens the newer bytes for the same output id', async ({
+  page,
+  baseURL,
+}) => {
+  await setupAppliedArticle(page, baseURL!, { historicalFile: true });
+  await page.goto(`/agent?c=${convId}`);
+  const log = page.getByRole('log', { name: 'Agent 对话' });
+  await log.getByRole('button', { name: '任务文件（11）' }).click();
+  const figures = log.locator('[data-slot="artifact-entry-card"]').filter({ hasText: 'fig3.html' });
+  await figures.filter({ hasText: 'v2' }).click();
+  const pane = page.getByRole('region', { name: '产物预览' });
+  await expect(pane.getByRole('status')).toContainText('此文件版本当前不可用');
+  await expect(pane.getByRole('status')).toContainText('v2');
+  await expect(pane.locator('iframe')).toHaveCount(0);
+  await figures.filter({ hasText: 'v3' }).click();
+  await expect(
+    pane.frameLocator('iframe').frameLocator('iframe').getByRole('heading', { name: '第三区季度营收 · 交互图 v3' }),
+  ).toBeVisible();
+});

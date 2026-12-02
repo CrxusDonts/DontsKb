@@ -1,7 +1,7 @@
 name: dontskb_client
 description: DontsKb native knowledge workspace.
 publish_to: none
-version: 0.2.31+33
+version: 0.2.32+34
 
 environment:
   sdk: '>=3.14.0 <4.0.0'
@@ -43,8 +43,13 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  fonts:
+    - family: CuelarkGeistMono
+      fonts:
+        - asset: assets/fonts/geist-mono-latin.ttf
   assets:
     - licenses/Cuelark-MIT.txt
+    - licenses/Geist-Mono-OFL.txt
     - assets/editor/
     - assets/blog-preview/index.html
     - assets/blog-preview/preview.js

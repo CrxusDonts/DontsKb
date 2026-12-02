@@ -152,7 +152,7 @@ void main() {
       controller: controller,
       navigation: navigation,
       proposals: proposals,
-      openWorkspace: (task, {outputId, filePath}) async {
+      openWorkspace: (task, {outputId, outputVersion, filePath}) async {
         opened.add((task, outputId, filePath));
       },
       openDocument: () =>

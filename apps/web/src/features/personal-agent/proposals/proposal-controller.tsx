@@ -1,3 +1,4 @@
+import { articleReceipt } from './document-receipt';
 import type { BackendComponents } from '@dontskb/api-client';
 import { Button, IconButton } from '@dontskb/ui/kit/button';
 import { cn } from '@dontskb/ui/kit/cn';
@@ -410,10 +411,10 @@ function ProposalViewerInstance({
             open ? 'shadow-kb-surface ring-1 ring-kb-primary/30' : 'shadow-kb-card hover:shadow-kb-surface',
           )}
         >
-          {current.status === 'applied' && current.receipt ? (
+          {articleReceipt(current) && current.receipt ? (
             <div className="flex items-center gap-2 p-3.5">
               <a
-                href={`/documents/${current.receipt.targetId}`}
+                href={`/documents/${encodeURIComponent(current.receipt.targetId)}`}
                 aria-label={detail?.afterTitle || current.summary}
                 className="group flex min-w-0 flex-1 items-center gap-3 rounded-kb-control text-kb-fg no-underline outline-none focus-visible:ring-2 focus-visible:ring-kb-ring"
               >

@@ -12,6 +12,158 @@ const unfinished = {
 };
 
 void main() {
+  test(
+    'distinct document operations remain reachable even on the same article',
+    () {
+      const ref = {'refType': 'document', 'documentId': 'doc', 'revision': 4};
+      const receipt = {
+        'targetId': 'doc',
+        'revision': 4,
+        'action': 'document_edit',
+        'operationId': 'op',
+      };
+      const proposal = {
+        'kind': 'document_edit',
+        'status': 'applied',
+        'targetId': 'doc',
+        'deliveryId': 'primary',
+        'receipt': receipt,
+      };
+      const exact = {
+        'kind': 'document_edit',
+        'status': 'delivered',
+        'deliveryId': 'primary',
+        'receiptOperationId': 'op',
+        'ref': ref,
+      };
+      final group = AgentTaskDeliveries.fromTask({
+        'proposals': [proposal],
+        'deliveries': [
+          {...exact, 'label': 'duplicate'},
+          {...exact, 'label': 'another delivery', 'deliveryId': 'other'},
+          {
+            ...exact,
+            'label': 'another operation',
+            'receiptOperationId': 'other',
+          },
+          {
+            ...exact,
+            'label': 'another revision',
+            'ref': {...ref, 'revision': 5},
+          },
+          {
+            ...exact,
+            'label': 'another target',
+            'ref': {...ref, 'documentId': 'other'},
+          },
+          {...exact, 'label': 'another action', 'kind': 'document_create'},
+        ],
+      });
+      expect(group.workRefs.map((item) => item['label']), [
+        'another delivery',
+        'another operation',
+        'another revision',
+        'another target',
+        'another action',
+      ]);
+    },
+  );
+
+  test('an edit receipt must confirm the target of the proposed edit', () {
+    const receipt = {
+      'action': 'document_edit',
+      'operationId': 'op',
+      'targetId': 'written',
+      'revision': 2,
+    };
+    final proposal = {
+      'kind': 'document_edit',
+      'status': 'applied',
+      'receipt': receipt,
+    };
+    expect(appliedArticleRef({...proposal, 'targetId': 'expected'}), isNull);
+    expect(appliedArticleRef(proposal), isNull);
+    expect(
+      appliedArticleRef({...proposal, 'targetId': 'written'})?['documentId'],
+      'written',
+    );
+    expect(
+      appliedArticleRef({
+        ...proposal,
+        'kind': 'document_create',
+        'receipt': {...receipt, 'action': 'document_create'},
+      })?['documentId'],
+      'written',
+    );
+  });
+
+  test(
+    'only an exact required delivered output is primary among multiple files',
+    () {
+      const output = {
+        'id': 'first',
+        'role': 'output',
+        'fileName': 'one.md',
+        'version': 3,
+        'sha256': 'abc',
+        'relativePath': 'outputs/one.md',
+      };
+      const other = {
+        'id': 'second',
+        'role': 'output',
+        'fileName': 'two.md',
+        'version': 2,
+        'relativePath': 'outputs/two.md',
+      };
+      const ref = {
+        'refType': 'output',
+        'sourceTaskId': 'task',
+        'outputId': 'first',
+        'version': 3,
+        'sha256': 'abc',
+      };
+      const delivery = {
+        'kind': 'output',
+        'status': 'delivered',
+        'required': true,
+      };
+      AgentTaskDeliveries group(List<Map<String, dynamic>> refs) =>
+          AgentTaskDeliveries.fromTask({
+            'id': 'task',
+            'status': 'completed',
+            'workspaceOutputs': [output, other],
+            'deliveries': [
+              for (final r in refs) {...delivery, 'ref': r},
+            ],
+          });
+      expect(group([ref]).primaryFile?.name, 'one.md');
+      expect(
+        group([
+          ref,
+          {
+            'refType': 'output',
+            'sourceTaskId': 'task',
+            'outputId': 'second',
+            'version': 2,
+          },
+        ]).primaryFile,
+        isNull,
+      );
+      for (final mismatch in [
+        {'sourceTaskId': 'another'},
+        {'version': 2},
+        {'sha256': 'other'},
+      ]) {
+        expect(
+          group([
+            {...ref, ...mismatch},
+          ]).primaryFile,
+          isNull,
+        );
+      }
+    },
+  );
+
   test('a reported output limit keeps the original task resumable', () {
     final state = AgentTaskDeliveries.fromTask({
       'status': 'blocked',

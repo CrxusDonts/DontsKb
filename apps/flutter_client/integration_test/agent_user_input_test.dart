@@ -13,6 +13,7 @@ import 'package:dontskb_client/features/agent/agent_protocol.dart';
 import 'package:dontskb_client/features/agent/agent_proposal_review.dart';
 import 'package:dontskb_client/features/agent/agent_screen.dart';
 import 'package:dontskb_client/features/agent/agent_task_execution.dart';
+import 'package:dontskb_client/features/agent/agent_run_turn.dart';
 import 'package:dontskb_client/features/agent/agent_ui_kit.dart';
 import 'package:dontskb_client/features/agent/agent_workflow.dart';
 import 'package:dontskb_client/features/captures/capture_repository.dart';
@@ -174,23 +175,17 @@ void main() {
         }
         final trace = find.byType(AgentTaskExecution);
         if (scenario == '取消') {
-          await _tap(
-            tester,
-            find.descendant(
-              of: trace,
-              matching: find.byKey(const ValueKey('agent-execution-toggle')),
-            ),
+          final waiting = find.descendant(
+            of: trace,
+            matching: find.byTooltip('等待确认'),
           );
-          await _tap(tester, find.text('查看完整记录'));
-          final waiting = find.text('待确认');
           await _wait(tester, () => waiting.evaluate().isNotEmpty, '执行轨迹显示待确认');
-          await _tap(tester, find.text('思考过程'));
+          await _tap(tester, find.text('模型思考摘要'));
           await _wait(
             tester,
             () => find.text('合成内部思考，不应混入回答或工具参数。').evaluate().isNotEmpty,
             '在执行轨迹查看服务端思考摘要',
           );
-          await _tap(tester, find.byTooltip('关闭执行记录'));
         }
         await _tap(tester, find.text(action));
 
@@ -213,14 +208,12 @@ void main() {
           );
         }
         if (scenario == '取消') {
-          await _tap(tester, find.text('查看完整记录'));
-          final rejected = find.text('已拒绝');
+          final rejected = find.byTooltip('已拒绝');
           await _wait(
             tester,
             () => rejected.evaluate().isNotEmpty,
             '执行轨迹跟随取消更新为已拒绝',
           );
-          await _tap(tester, find.byTooltip('关闭执行记录'));
         }
         await tester.runAsync(() async {
           final task = await _readTask(session, id, goal);
@@ -581,7 +574,7 @@ Future<void> _exerciseWorkspaceOutput(
   );
   await _wait(
     tester,
-    () => find.text(svgName).evaluate().isNotEmpty,
+    () => find.textContaining('任务文件（').evaluate().isNotEmpty,
     '打开已完成的产物会话',
   );
 
@@ -674,28 +667,16 @@ Future<void> _exerciseWorkspaceOutput(
   expect(find.text(table), findsOneWidget);
   await _tap(tester, find.byTooltip('关闭预览'));
   await _tap(tester, find.byKey(const ValueKey('agent-execution-toggle')));
-  await _tap(tester, find.text('查看完整记录'));
   final sourcePath = find.text('workspace/$sourceName');
-  final sourceExecution = find.ancestor(
-    of: sourcePath,
-    matching: find.byWidgetPredicate(
-      (widget) =>
-          widget.key is ValueKey<String> &&
-          (widget.key! as ValueKey<String>).value.startsWith(
-            'agent-execution-item-',
-          ),
-    ),
-  );
-  await _tap(
-    tester,
-    find.descendant(of: sourceExecution, matching: find.byTooltip('查看执行详情')),
-  );
+  final sourceToggle = find
+      .bySemanticsLabel(RegExp(RegExp.escape('workspace/$sourceName')))
+      .first;
+  await _tap(tester, sourceToggle);
   await _wait(
     tester,
     () => find.text('合成工作区文件调用').evaluate().isNotEmpty,
     '读取已保存的执行详情',
   );
-  await _tap(tester, find.text('关闭'));
   await _tap(tester, sourcePath);
   await _wait(
     tester,
@@ -703,7 +684,10 @@ Future<void> _exerciseWorkspaceOutput(
     '从执行轨迹打开私有源文件',
   );
   await _tap(tester, find.byTooltip('关闭预览'));
-  await _tap(tester, find.text('查看完整记录'));
+  await _tap(
+    tester,
+    find.bySemanticsLabel(RegExp(RegExp.escape('outputs/$codeName'))).first,
+  );
   await _tap(tester, find.text('outputs/$codeName'));
   final coloredCode = find.byWidgetPredicate(
     (widget) =>
@@ -750,6 +734,19 @@ Future<void> _exerciseWorkspaceOutput(
           matching: find.byType(Scrollable),
         )
         .first;
+    if (sourceOutput.evaluate().isEmpty) {
+      final folder = find.descendant(
+        of: find.byWidgetPredicate((w) => w is AgentRunView && w.task['id'] == outputRef['sourceTaskId']),
+        matching: find.textContaining('任务文件（'),
+      );
+      await tester.scrollUntilVisible(
+        folder,
+        -240,
+        scrollable: transcript,
+        maxScrolls: 24,
+      );
+      await _tap(tester, folder);
+    }
     await tester.scrollUntilVisible(
       sourceOutput,
       -240,

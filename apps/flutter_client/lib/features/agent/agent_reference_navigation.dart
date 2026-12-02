@@ -30,7 +30,12 @@ class AgentReferenceNavigation {
   final AgentController _controller;
   final AgentConversationNavigation _navigation;
   final AgentProposalFlow _proposals;
-  final Future<void> Function(String, {String? outputId, String? filePath})
+  final Future<void> Function(
+    String, {
+    String? outputId,
+    AgentOutputVersion? outputVersion,
+    String? filePath,
+  })
   _openWorkspace;
   final ValueChanged<String>? Function() _openDocument;
   final ValueChanged<String> _scrollToTask;
@@ -90,6 +95,7 @@ class AgentReferenceNavigation {
             _openWorkspace(
               sourceTaskId,
               outputId: outputId is String ? outputId : null,
+              outputVersion: workspaceOutputVersion(ref),
               filePath: outputId == null && ref['relativePath'] is String
                   ? ref['relativePath'] as String
                   : null,
