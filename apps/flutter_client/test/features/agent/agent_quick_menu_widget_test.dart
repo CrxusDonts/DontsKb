@@ -17,11 +17,11 @@ import 'package:dontskb_client/features/agent/agent_composer_card.dart';
 import 'package:dontskb_client/features/agent/agent_controller.dart';
 import 'package:dontskb_client/features/agent/agent_execution_detail_view.dart';
 import 'package:dontskb_client/features/agent/agent_excerpt.dart';
-import 'package:dontskb_client/features/agent/agent_message_stream.dart';
+import 'package:dontskb_client/features/agent/agent_thread_view.dart';
 import 'package:dontskb_client/features/agent/agent_proposal_artifact_report.dart';
 import 'package:dontskb_client/features/agent/agent_proposal_review.dart';
 import 'package:dontskb_client/features/agent/agent_screen.dart';
-import 'package:dontskb_client/features/agent/agent_task_card.dart';
+import 'package:dontskb_client/features/agent/agent_run_turn.dart';
 import 'package:dontskb_client/features/agent/agent_task_execution.dart';
 import 'package:dontskb_client/features/agent/agent_workflow.dart';
 import 'package:dontskb_client/features/agent/agent_workspace.dart';
@@ -1348,8 +1348,8 @@ void main() {
       await tester.pump();
       await tester.tap(find.text('测试会话'));
       await tester.pumpAndSettle();
-      expect(find.byType(AgentMessageStream), findsOneWidget);
-      final taskElementBefore = tester.element(find.byType(AgentTaskCard));
+      expect(find.byType(AgentThreadView), findsOneWidget);
+      final taskElementBefore = tester.element(find.byType(AgentRunView));
 
       void event(int sequence, String kind, Map<String, Object> payload) {
         final data = jsonEncode({
@@ -1370,7 +1370,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.textContaining('研究完成', findRichText: true), findsOneWidget);
       expect(
-        tester.element(find.byType(AgentTaskCard)),
+        tester.element(find.byType(AgentRunView)),
         same(taskElementBefore),
       );
       expect(find.text('工作台'), findsNothing);
@@ -1722,7 +1722,7 @@ void main() {
       await tester.tap(find.byTooltip('关闭执行记录'));
       await tester.pumpAndSettle();
       expect(find.text('处理完成'), findsOneWidget);
-      expect(find.text('阅读资料 · 6 次'), findsOneWidget);
+      expect(find.text('已载入 6 步'), findsOneWidget);
       await tester.tap(toggle);
       await tester.pumpAndSettle();
       expect(find.text('work/step-6.txt'), findsNothing);
@@ -2056,7 +2056,7 @@ void main() {
         ),
       });
       await tester.pumpAndSettle();
-      expect(find.text('需修正'), findsOneWidget);
+      expect(find.text('需修正'), findsWidgets);
       expect(find.text('work/earlier.txt'), findsOneWidget);
       expect(find.text('work/old-version.txt'), findsNothing);
       expect(api.historyCursors, [null, 'earlier-page']);
@@ -2148,6 +2148,14 @@ void main() {
       await tester.pumpAndSettle();
       expect(pane, findsOneWidget);
       expect(find.text('研究产物', findRichText: true), findsOneWidget);
+      final dockWidth = tester.getSize(pane).width;
+      await tester.tap(find.byTooltip('全屏预览'));
+      await tester.pumpAndSettle();
+      expect(tester.getSize(pane).width, greaterThan(dockWidth));
+      expect(find.byTooltip('退出全屏'), findsOneWidget);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      expect(tester.getSize(pane).width, dockWidth);
       await tester.tap(find.byTooltip('关闭预览'));
       await tester.pumpAndSettle();
 
@@ -3354,7 +3362,7 @@ void main() {
           home: Scaffold(
             body: SingleChildScrollView(
               padding: const EdgeInsets.all(16),
-              child: AgentTaskCard(
+              child: AgentRunView(
                 api: api,
                 controller: controller,
                 task: {
@@ -3364,6 +3372,7 @@ void main() {
                   'goalRevision': 1,
                   'toolCalls': 2,
                   'activeMillis': 4200,
+                  'plan': '核对来源，复查产物。',
                   'sandboxCommands': [
                     {
                       'callId': 'cmd-1',
@@ -3457,12 +3466,15 @@ void main() {
       expect(find.text('python render.py'), findsNothing);
       await tester.tap(find.byKey(const ValueKey('agent-execution-toggle')));
       await tester.pumpAndSettle();
-      expect(find.text('运行命令 · 1 次'), findsOneWidget);
-      expect(find.text('修改内容 · 1 次'), findsOneWidget);
+      expect(find.text('已载入 2 步'), findsOneWidget);
+      expect(find.text('execute'), findsOneWidget);
       await tapLabel(tester, '查看完整记录');
       expect(find.text('执行命令'), findsOneWidget);
       expect(find.text(r'$ python render.py'), findsNothing);
       expect(find.text('写入文件'), findsOneWidget);
+      await tester.tap(find.text('执行计划'));
+      await tester.pumpAndSettle();
+      expect(find.text('核对来源，复查产物。', findRichText: true), findsOneWidget);
       expect(find.text('查看文件'), findsOneWidget);
       await tapLabel(tester, '查看文件');
       expect(openedFile, 'outputs/chart.svg');
@@ -3553,7 +3565,7 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           home: Scaffold(
-            body: AgentTaskCard(
+            body: AgentRunView(
               api: api,
               controller: controller,
               task: {

@@ -1,3 +1,5 @@
+import 'package:dontskb_client/features/agent/agent_workspace_syntax.dart';
+
 import 'dart:convert';
 
 import 'package:crypto/crypto.dart';
@@ -133,33 +135,49 @@ Future<AgentController> openWorkspaceOutput(
 }
 
 void testWorkspaceCodePreview() {
+  test(
+    'shared syntax preserves Unicode source and stops at the preview limits',
+    () async {
+      for (final (name, hint, source) in [
+        ('chart.json', 'dontskb-chart', '{"标题":"🌿"}'),
+        ('Dockerfile', null, 'FROM alpine:3'),
+        ('plan.mermaid', null, 'flowchart LR\\n A --> B'),
+        ('request.http', null, 'GET /api HTTP/1.1'),
+        ('log.console', null, r'$ echo hello'),
+        ('source.py', null, 'def greet(): return "你好"'),
+      ]) {
+        final syntax = await workspaceSyntax(source, name, hint);
+        expect(syntax.tokens, isNotNull, reason: name);
+        expect(
+          syntax.tokens!.tokens.any((token) => token.stack != 0),
+          isTrue,
+          reason: name,
+        );
+        expect(syntax.tokens!.code, source);
+      }
+      expect(
+        (await workspaceSyntax('x' * 120001, 'long.ts', null)).tokens,
+        isNull,
+      );
+      expect(
+        (await workspaceSyntax('const x=1;\\n' * 7000, 'long.ts', null)).tokens,
+        isNull,
+      );
+      expect(
+        (await workspaceSyntax('const x=1;', 'file.unknown', null)).tokens,
+        isNull,
+      );
+    },
+  );
+
   testWidgets(
     'verified TypeScript output shows selectable highlighted source',
     (tester) async {
-      const channel = MethodChannel('dontskb/code-preview');
-      final messenger =
-          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
       final api = WorkspaceApi()
         ..fileName = 'report.ts'
         ..contentType = 'text/plain'
         ..content = 'const title = "你好";';
-      final calls = <MethodCall>[];
-      messenger.setMockMethodCallHandler(channel, (call) async {
-        calls.add(call);
-        return {
-          'label': 'TypeScript',
-          'spans': [
-            [5, 'hljs-keyword'],
-            [api.content.length, ''],
-          ],
-        };
-      });
-      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
       final vm = await openWorkspaceOutput(tester, api);
-      expect(calls, hasLength(1));
-      expect(calls.single.method, 'highlight');
-      expect(calls.single.arguments, containsPair('source', api.content));
-      expect(calls.single.arguments, containsPair('fileName', api.fileName));
       expect(find.text('TypeScript'), findsOneWidget);
       final code = tester.widget<SelectableText>(
         find.byWidgetPredicate(
@@ -887,7 +905,7 @@ void main() {
   );
 
   testWidgets(
-    '44px primary header stays overflow-free across 360px-540px widths with multi-task switcher, preview toggle, CTA, and copy status',
+    'responsive artifact header stays accessible across 360px-540px widths with multi-task switcher, preview toggle, CTA, and copy status',
     (tester) async {
       final messenger =
           TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
@@ -946,11 +964,7 @@ void main() {
           isNull,
           reason: 'workspace width $width',
         );
-        if (width < 540) {
-          expect(find.text('已复制内容'), findsNothing);
-        } else {
-          expect(find.text('已复制内容'), findsOneWidget);
-        }
+        expect(find.text('已复制内容'), findsOneWidget);
         await tester.pump(const Duration(seconds: 3));
       }
 

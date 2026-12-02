@@ -1,11 +1,6 @@
-import { Button, IconButton } from '@dontskb/ui/kit/button';
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from '@dontskb/ui/kit/dropdown-menu';
-import { Tooltip, TooltipProvider } from '@dontskb/ui/kit/tooltip';
+import { Button } from '../cuelark/button';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '../cuelark/dropdown-menu';
+import { Tooltip, TooltipTrigger, TooltipContent } from '../cuelark/tooltip';
 import { Check, Copy, Download, FilePenLine, FilePlus2, FileUp, RotateCcw } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { downloadAssetById, triggerBytesDownload } from './previewers/file-loader';
@@ -98,7 +93,7 @@ export function OutputActionBar({
   }
 
   return (
-    <TooltipProvider>
+    <>
       <div aria-label="产物操作" className="flex shrink-0 items-center gap-0.5">
         {status && (
           <span
@@ -170,13 +165,13 @@ export function OutputActionBar({
           </DropdownMenu>
         )}
 
-        <Tooltip content={copied ? '已复制' : loaded?.text ? '复制内容' : '复制路径'}>
-          <IconButton
-            size="sm"
-            label="复制"
-            icon={copied ? <Check aria-hidden className="text-kb-success" /> : <Copy aria-hidden />}
-            onClick={() => void handleCopy()}
-          />
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button size="icon-sm" variant="ghost" aria-label="复制" onClick={() => void handleCopy()}>
+              copied ? <Check aria-hidden className="text-kb-success" /> : <Copy aria-hidden />
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent>{copied ? '已复制' : loaded?.text ? '复制内容' : '复制路径'}</TooltipContent>
         </Tooltip>
 
         {'taskId' in output && canSaveOutputSkill(output) && (
@@ -186,16 +181,21 @@ export function OutputActionBar({
             onSaved={() => setStatus('已保存技能')}
           />
         )}
-        <Tooltip content="下载">
-          <IconButton
-            size="sm"
-            label="下载"
-            icon={<Download aria-hidden />}
-            disabled={downloading}
-            onClick={() => void handleDownload()}
-          />
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button
+              size="icon-sm"
+              variant="ghost"
+              aria-label="下载"
+              disabled={downloading}
+              onClick={() => void handleDownload()}
+            >
+              <Download aria-hidden />
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent>下载</TooltipContent>
         </Tooltip>
       </div>
-    </TooltipProvider>
+    </>
   );
 }

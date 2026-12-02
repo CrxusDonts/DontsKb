@@ -1,0 +1,25 @@
+# Cuelark UI in the Agent workspace
+
+The source is the public [cuelark/ui repository at bfd8c632](https://github.com/cuelark/ui/tree/bfd8c632cd9f7266c62a57101eb02094c7104552). The [Agents showcase](https://ui.cuelark.com/agents) demonstrates the interaction of the registry components. The following paths refer to that revision. The Web workspace owns this copy so its protocol-specific changes can be reviewed alongside the callers.
+
+| Upstream path | Files adopted |
+| --- | --- |
+| `src/registry/cuelark/ui/` | `artifact`, `badge`, `button`, `card`, `chain-of-thought`, `code-block`, `collapsible`, `command`, `confirmation`, `conversation`, `dialog`, `dropdown-menu`, `file-diff`, `file-tree`, `input`, `message`, `model-selector`, `plan`, `popover`, `prompt-input`, `queue`, `reasoning`, `select`, `sheet`, `skeleton`, `sources`, `spinner`, `subagent`, `suggestions`, `switch`, `tabs`, `terminal`, `text-shimmer`, `textarea`, `toggle-group`, `tool`, `tooltip` (all `.tsx`) |
+| `src/lib/` | `motion.ts`, `utils.ts` |
+| `src/styles/cuelark.css` | Agent-specific color, type, control size, focus, motion and surface tokens in `theme.css` |
+
+Imports resolve inside this directory. The palette is scoped to `.cuelark-agent`, including portal roots. Search and model selection follow catalog groups and configuration IDs. PromptInput takes the product composer and its existing request lifecycle. Sources supports the stored reference identity and its real open action. Timeline and confirmation read the persisted task and approval states. Markdown, the document reader, artifact sandbox, and attachment access use the existing DontsKb contracts. The demo's sample messages and simulated states are excluded.
+
+### Distribution notices
+
+| Package | Version | License |
+| --- | --- | --- |
+| Cuelark UI | bfd8c632 | MIT, copyright 2026 Cuelark |
+| gsap, @gsap/react | 3.15.0, 2.1.2 | [GSAP Standard License](https://gsap.com/standard-license/) |
+| class-variance-authority | 0.7.1 | Apache-2.0 |
+| clsx, cmdk, radix-ui, tw-animate-css | 2.1.1, 1.1.1, 1.8.1, 1.4.0 | MIT |
+| React, React DOM | 19.2.8 | MIT |
+| lucide-react | 1.70.0 | ISC, with the bundled icon notices |
+| tailwind-merge, Tailwind CSS | 3.6.0, 4.3.3 | MIT |
+
+The [original MIT notice](../../../../public/licenses/Cuelark-MIT.txt) ships at `/licenses/Cuelark-MIT.txt`. Vite writes notices for the bundled packages to `/licenses/dependencies.md` in the build. Flutter carries the Cuelark notice in its native license registry. Check the lockfile and distributed notices when updating any dependency.

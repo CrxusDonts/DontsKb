@@ -471,6 +471,8 @@ test('split workspace pane: HTML sandbox isolation, CSV table, terminal logs, pr
   const resources = pane.getByRole('switch', { name: '加载外部资源' });
   await expect(resources).toBeChecked();
   await expect(heading).toHaveCSS('color', 'rgb(12, 34, 56)');
+  if (process.env.REDESIGN_SHOTS_DIR)
+    await page.screenshot({ path: process.env.REDESIGN_SHOTS_DIR + '/web-wide-artifact.png', animations: 'disabled' });
   expect(resourceLoads).toBe(1);
   await resources.click();
   await expect(resources).not.toBeChecked();
@@ -526,6 +528,8 @@ test('split workspace pane: HTML sandbox isolation, CSV table, terminal logs, pr
   await expect(review).toBeVisible();
   await review.getByRole('tab', { name: '查看差异' }).click();
   await expect(review.getByLabel('提案文字差异')).toContainText('华北营收 1200');
+  if (process.env.REDESIGN_SHOTS_DIR)
+    await page.screenshot({ path: process.env.REDESIGN_SHOTS_DIR + '/web-wide-review.png', animations: 'disabled' });
 
   // IME Escape does not close review; real Escape closes review and restores focus
   await page.keyboard.press('Escape');
@@ -560,6 +564,11 @@ test('split workspace pane: HTML sandbox isolation, CSV table, terminal logs, pr
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await page.getByRole('button', { name: '打开产物预览' }).click();
   await expect(page.getByRole('dialog').getByRole('region', { name: '产物预览' })).toBeVisible();
+  if (process.env.REDESIGN_SHOTS_DIR)
+    await page.screenshot({
+      path: process.env.REDESIGN_SHOTS_DIR + '/web-narrow-artifact.png',
+      animations: 'disabled',
+    });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
 

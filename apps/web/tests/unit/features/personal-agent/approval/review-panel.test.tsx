@@ -71,7 +71,7 @@ it('opens the same review in the page sheet', async () => {
   const dialog = await screen.findByRole('dialog', { name: '审阅文章' });
   expect(dialog).toBeVisible();
   expect(screen.getByLabelText('审阅内容')).toHaveTextContent('一份正文');
-  expect(dialog).toHaveClass('[&>button]:hidden');
+  expect(within(dialog).queryByRole('button', { name: '关闭' })).not.toBeInTheDocument();
   expect(within(dialog).getByRole('button', { name: '确认保存' })).toBeEnabled();
 });
 it.each([false, true])(
@@ -178,5 +178,5 @@ it('exposes the selected review view and keeps the primary action visually prima
   fireEvent.mouseDown(screen.getByRole('tab', { name: '查看差异' }), { button: 0 });
   expect(screen.getByRole('tab', { name: '查看差异', selected: true })).toBeVisible();
   const dialog = screen.getByRole('dialog', { name: '审阅文章' });
-  expect(within(dialog).getByRole('button', { name: '确认保存' })).toHaveClass('bg-kb-primary');
+  expect(within(dialog).getByRole('button', { name: '确认保存' })).toHaveAttribute('data-variant', 'primary');
 });

@@ -1,5 +1,7 @@
 # 通用个人 Agent：任务、业务审批与个人设置
 
+Web 与原生客户端的入口、交互和数据来源见 [Agent 工作区](agent-frontend.md)。
+
 逐项设计取舍见[CLI 与 Agent 工具契约审计](designs/agent-tool-contract-audit.md)。
 
 [文档导航](README.md)

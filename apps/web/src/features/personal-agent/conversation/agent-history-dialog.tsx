@@ -1,6 +1,6 @@
 import { isImeComposing } from '@dontskb/editor/browser/ime';
-import { IconButton } from '@dontskb/ui/kit/button';
-import { Dialog, DialogClose, DialogContent, DialogTitle, DialogTrigger } from '@dontskb/ui/kit/dialog';
+import { Button } from '../cuelark/button';
+import { Dialog, DialogClose, DialogContent, DialogTitle, DialogTrigger } from '../cuelark/dialog';
 import { X } from 'lucide-react';
 import { type ComponentProps, type ReactElement, useRef, useState } from 'react';
 import { AgentHistory } from './agent-history';
@@ -27,7 +27,7 @@ export function AgentHistoryDialog({
       <DialogTrigger asChild>{trigger}</DialogTrigger>
       <DialogContent
         aria-describedby={undefined}
-        showCloseButton={false}
+        showClose={false}
         onCloseAutoFocus={event => {
           if (locating.current) event.preventDefault();
         }}
@@ -39,7 +39,9 @@ export function AgentHistoryDialog({
         <header className="flex shrink-0 items-center justify-between border-b border-kb-line/70 px-4 pt-[env(safe-area-inset-top)]">
           <DialogTitle>会话历史</DialogTitle>
           <DialogClose asChild>
-            <IconButton label="关闭会话历史" icon={<X aria-hidden />} className="min-h-11 min-w-11" />
+            <Button size="icon" variant="ghost" aria-label="关闭会话历史" className="min-h-11 min-w-11">
+              <X aria-hidden />
+            </Button>
           </DialogClose>
         </header>
         <AgentHistory

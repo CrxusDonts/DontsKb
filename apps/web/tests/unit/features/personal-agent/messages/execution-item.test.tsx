@@ -100,7 +100,7 @@ it('shows a motion-aware indicator during a detail read and does not reuse old d
   expect(status.querySelector('svg')).toHaveClass('motion-reduce:animate-none');
 });
 
-it('aligns label and workspace filename micro-pill on a single row without line-clamp wrapping', () => {
+it('shows the action and the exact file path before expanding tool details', () => {
   const item: ExecutionItem = {
     id: 'w1',
     taskId: 't',
@@ -117,7 +117,7 @@ it('aligns label and workspace filename micro-pill on a single row without line-
   render(<ExecutionItemView item={item} label="编写代码文件" />);
   const label = screen.getByText('编写代码文件');
   const pill = screen.getByText('outputs/piagent_architecture.png');
-  expect(label).toHaveClass('shrink-0');
+  expect(label.closest('button')).toHaveAttribute('aria-expanded', 'false');
   expect(pill).toHaveClass('font-mono', 'truncate');
   expect(pill).not.toHaveClass('line-clamp-1');
   expect(pill).toHaveAttribute('data-workspace-file-pill', 'outputs/piagent_architecture.png');
@@ -153,7 +153,7 @@ it('opens workspace file directly when clicking the filename micro-pill without 
   fireEvent.click(pillButton);
   expect(onOpenWorkspaceFile).toHaveBeenCalledWith('draw_arch.py');
   expect(executionItem).not.toHaveBeenCalled();
-  const stepTrigger = document.querySelector('[data-slot="chain-of-thought-step-trigger"]');
+  const stepTrigger = screen.getByRole('button', { name: '编写代码文件' });
   expect(stepTrigger).toHaveAttribute('aria-expanded', 'false');
 });
 
@@ -234,7 +234,7 @@ it('keeps successful commands quiet until opened and highlights nonzero exit sta
   const terminalBlock = block.closest('[data-detail-view="terminal"]') as HTMLElement;
   expect(within(terminalBlock).getByText('exit 0')).toBeVisible();
   expect(within(terminalBlock).getByText('$ python3 draw_arch.py')).toBeVisible();
-  expect(terminalBlock.textContent).toContain('Rendered outputs/piagent_architecture.svg\nOK');
+  expect(within(terminalBlock).getByText('OK')).toBeVisible();
   expect(terminalBlock.textContent).not.toContain('{"command"');
 
   rerender(
@@ -406,5 +406,5 @@ it('shows spinning LoaderCircle for running items, hides 已返回 in favor of d
   );
   const narration = screen.getByText('先检查输入数据。');
   expect(narration.parentElement).toHaveClass('text-[13px]');
-  expect(narration.closest('[data-slot="chain-of-thought-step"]')).toHaveAttribute('data-variant', 'note');
+  expect(narration.closest('[data-slot="execution-note"]')).toBeInTheDocument();
 });

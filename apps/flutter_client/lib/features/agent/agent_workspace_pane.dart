@@ -39,6 +39,13 @@ class AgentWorkspacePane extends ChangeNotifier {
   String? _signature, _seenSignature;
   bool _open = false;
   bool _docked = false;
+  bool _fullScreen = false;
+  bool get fullScreen => _open && _fullScreen;
+  void toggleFullScreen() {
+    if (!_open) return;
+    _fullScreen = !_fullScreen;
+    notifyListeners();
+  }
 
   // The conversation controller already notifies the screen after this update.
   void updateConversation(
@@ -51,6 +58,7 @@ class AgentWorkspacePane extends ChangeNotifier {
       _scope = next;
       _scopeVersion++;
       _open = false;
+      _fullScreen = false;
       _selection = null;
       _seenSignature = null;
       _clearResize();
@@ -67,7 +75,7 @@ class AgentWorkspacePane extends ChangeNotifier {
   })
   layout(double viewport, double sidebar, {required bool standalone}) {
     final available = viewport - sidebar - 386;
-    final docked = available >= minWidth && standalone;
+    final docked = viewport >= 1024 && available >= minWidth && standalone;
     final collapsing =
         _docked && !docked && _open && _selection?.proposalId == null;
     _syncLayout(docked, collapsing: collapsing);
@@ -76,7 +84,7 @@ class AgentWorkspacePane extends ChangeNotifier {
         ? (_dragWidth ?? _width ?? (viewport * 0.40).clamp(400.0, 480.0))
               .clamp(minWidth, maxWidth)
               .toDouble()
-        : (viewport - sidebar - 24).clamp(0.0, 640.0).toDouble();
+        : (viewport - sidebar).clamp(0.0, 640.0).toDouble();
     return (
       docked: docked,
       width: width,
@@ -193,6 +201,7 @@ class AgentWorkspacePane extends ChangeNotifier {
 
   void close() {
     _open = false;
+    _fullScreen = false;
     if (_selection case final selection? when selection.proposalId != null) {
       _selection = (
         taskId: selection.taskId,

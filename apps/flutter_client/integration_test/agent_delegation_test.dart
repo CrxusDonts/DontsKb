@@ -79,7 +79,11 @@ void main() {
         description: 'Agent composer',
       );
       await tester.pumpWidget(DontsKbApp(session: session));
-      await tap(find.byKey(const ValueKey('nav-agent')));
+      await tap(
+        find.byKey(
+          ValueKey(Platform.isAndroid ? 'mobile-nav-agent' : 'nav-agent'),
+        ),
+      );
       await tap(find.text('开始新对话'));
       await wait(composer);
       await tester.enterText(composer, goal);

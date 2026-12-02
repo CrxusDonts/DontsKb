@@ -8,7 +8,7 @@ export async function openExecutionRecord(page, row, toolLabel) {
   const inspector = page.getByRole('dialog', { name: '完整执行记录', exact: true });
   const allRecords = inspector.locator('[data-execution-record]');
   let records = inspector.locator('[data-execution-kind="tool"]').filter({
-    has: page.locator('[data-slot="chain-of-thought-step-trigger"]'),
+    has: page.locator('[data-slot="tool-trigger"]'),
   });
   if (toolLabel) records = records.filter({ hasText: toolLabel });
   await expect(allRecords.first()).toBeAttached();
@@ -19,7 +19,7 @@ export async function openExecutionRecord(page, row, toolLabel) {
     await expect.poll(() => allRecords.count()).toBeGreaterThan(count);
   }
   const record = records.first();
-  await record.locator('[data-slot="chain-of-thought-step-trigger"]').click();
+  await record.locator('[data-slot="tool-trigger"]').click();
   await record.getByRole('button', { name: '原始参数与返回', exact: true }).click();
   return { inspector, detail: record.locator('[data-slot="execution-raw-detail"]') };
 }

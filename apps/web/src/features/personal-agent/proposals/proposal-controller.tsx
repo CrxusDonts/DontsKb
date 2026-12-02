@@ -552,7 +552,7 @@ function ProposalViewerInstance({
               if (!value) closeReview();
             }}
           >
-            <DialogContent size="xl" aria-describedby={undefined} className="p-0">
+            <DialogContent size="xl" aria-describedby={undefined} className="cuelark-agent p-0">
               <DialogTitle className="sr-only">审阅文章</DialogTitle>
               {review}
             </DialogContent>
@@ -625,10 +625,7 @@ function ProposalViewerInstance({
       aria-label={label}
       role="region"
       data-state={status}
-      className={cn(
-        '@container/proposal my-3 min-w-0 max-w-[580px] overflow-hidden bg-kb-surface text-kb-fg outline-none focus-visible:ring-2 focus-visible:ring-kb-ring',
-        current.kind === 'user_input' ? 'rounded-[18px] shadow-kb-surface' : 'rounded-[16px] shadow-kb-card',
-      )}
+      className="@container/proposal my-3 min-w-0 max-w-[580px] rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-ring"
     >
       {content}
     </section>
@@ -639,7 +636,7 @@ function ProposalViewerInstance({
         if (!open) close();
       }}
     >
-      <DialogContent size="lg" aria-describedby={undefined} className="@container/proposal p-0">
+      <DialogContent size="lg" aria-describedby={undefined} className="cuelark-agent @container/proposal p-0">
         <DialogTitle className="sr-only">{label}</DialogTitle>
         {content}
       </DialogContent>

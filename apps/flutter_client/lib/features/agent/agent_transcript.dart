@@ -47,22 +47,12 @@ class AgentStreamAssistant extends AgentStreamEntry {
   final List<Map<String, dynamic>> references;
 }
 
-class AgentStreamTask extends AgentStreamEntry {
-  const AgentStreamTask(
-    super.id,
-    this.taskId,
-    this.task, {
-    this.hasAnswerFollowing = false,
-  });
-  final String taskId;
+/// One task owns its execution, final/streaming reply and evidence.
+class AgentRunTurn extends AgentStreamEntry {
+  const AgentRunTurn(super.id, this.task, this.interim, this.answer);
   final Map<String, dynamic> task;
-  final bool hasAnswerFollowing;
-}
-
-class AgentStreamTaskFooter extends AgentStreamEntry {
-  const AgentStreamTaskFooter(super.id, this.taskId, this.task);
-  final String taskId;
-  final Map<String, dynamic> task;
+  final List<AgentStreamAssistant> interim;
+  final AgentStreamAssistant? answer;
 }
 
 List<Map<String, dynamic>> _orderedQueuedTasks(
@@ -100,7 +90,7 @@ List<Map<String, dynamic>> agentWaitingQueue(List<Map<String, dynamic>> tasks) {
       .toList();
 }
 
-List<AgentStreamEntry> projectAgentMessageStream(AgentSnapshot snapshot) {
+List<AgentStreamEntry> agentTranscript(AgentSnapshot snapshot) {
   final queuedIds = agentWaitingQueue(snapshot.tasks)
       .map((task) => task['id'])
       .toSet();
@@ -151,13 +141,13 @@ List<AgentStreamEntry> projectAgentMessageStream(AgentSnapshot snapshot) {
     ));
   }
 
+  final taskIds = {for (final task in snapshot.tasks) task['id']};
   for (var i = 0; i < snapshot.messages.length; i++) {
     final message = snapshot.messages[i];
     final linkedTaskId = message['linkedTaskId'];
     final id = message['id'];
     final isLinked =
-        (linkedTaskId is String &&
-            snapshot.tasks.any((task) => task['id'] == linkedTaskId)) ||
+        (linkedTaskId is String && taskIds.contains(linkedTaskId)) ||
         (id is String && linkedTriggerIds.contains(id));
     if (isLinked) continue;
     timeline.add((
@@ -248,7 +238,6 @@ List<AgentStreamEntry> projectAgentMessageStream(AgentSnapshot snapshot) {
         ? null
         : (kind: kind, id: target.taskId, goalRevision: target.revision);
     final goal = '${task['goal'] ?? ''}';
-    // Step 1: User Goal Bubble.
     entries.add(
       AgentStreamGoal(
         'goal:$id',
@@ -297,12 +286,11 @@ List<AgentStreamEntry> projectAgentMessageStream(AgentSnapshot snapshot) {
         ? closed.removeLast()
         : null;
 
-    // Step 2: Process & Thought Flow (interim notes + execution timeline,
-    // interactive ASK/proposal cards, deliverables, and gap/resume banners).
+    final interim = <AgentStreamAssistant>[];
     for (final message in closed) {
       final messageId = message['id'] as String;
       final text = '${message['text'] ?? ''}';
-      entries.add(
+      interim.add(
         AgentStreamAssistant(
           'msg:$messageId',
           text,
@@ -317,31 +305,17 @@ List<AgentStreamEntry> projectAgentMessageStream(AgentSnapshot snapshot) {
         ),
       );
     }
-    entries.add(
-      AgentStreamTask(
-        'task:$id',
-        id,
-        task,
-        hasAnswerFollowing: hasAnswer || streaming,
-      ),
-    );
-
-    // Step 3: Final Assistant Markdown Response -> quiet answer footer.
-    if (hasAnswer) {
-      entries.add(
-        AgentStreamAssistant(
-          finalMessage != null ? 'msg:${finalMessage['id']}' : 'answer:$id',
-          answer,
-          forkAnchor: taskAnchor('task_answer', answer),
-          isStreaming: false,
-        ),
-      );
-    } else if (streaming) {
-      entries.add(
-        AgentStreamAssistant('msg:$currentId', currentText, isStreaming: true),
-      );
-    }
-    entries.add(AgentStreamTaskFooter('footer:$id', id, task));
+    final reply = hasAnswer
+        ? AgentStreamAssistant(
+            finalMessage != null ? 'msg:${finalMessage['id']}' : 'answer:$id',
+            answer,
+            forkAnchor: taskAnchor('task_answer', answer),
+            isStreaming: false,
+          )
+        : streaming
+        ? AgentStreamAssistant('msg:$currentId', currentText, isStreaming: true)
+        : null;
+    entries.add(AgentRunTurn('task:$id', task, interim, reply));
   }
   return entries;
 }

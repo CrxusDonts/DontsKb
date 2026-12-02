@@ -11,13 +11,7 @@ import type {
 } from '../../../../../src/features/personal-agent/workspace/workspace-types';
 
 vi.mock('../../../../../src/features/personal-agent/workspace/previewers/preview-router', () => ({
-  PreviewRouter: ({
-    asset,
-    viewMode,
-  }: {
-    asset: { fileName: string };
-    viewMode?: ArtifactViewMode | undefined;
-  }) => (
+  PreviewRouter: ({ asset, viewMode }: { asset: { fileName: string }; viewMode?: ArtifactViewMode | undefined }) => (
     <div data-testid="mock-preview-router" data-view-mode={viewMode ?? ''}>
       预览：{asset.fileName}
     </div>
@@ -147,7 +141,7 @@ describe('WorkspacePane v2 canvas and external ReviewHost', () => {
     expect(screen.getByText('$ python plot.py')).toBeVisible();
     expect(screen.getByText('exit 0')).toBeVisible();
 
-    fireEvent.click(screen.getByRole('button', { name: '关闭' }));
+    fireEvent.click(screen.getByRole('button', { name: '关闭产物预览' }));
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
@@ -469,7 +463,16 @@ describe('WorkspacePane v2 canvas and external ReviewHost', () => {
 
     const activePanel = screen.getByRole('tabpanel', { name: '文件 (3)' });
     expect(within(activePanel).getByTestId('mock-preview-router')).toHaveTextContent('预览：draw_arch.py');
-    expect(within(activePanel).getByRole('button', { name: 'draw_arch.py' })).toHaveAttribute('aria-current', 'true');
+    expect(within(activePanel).getByRole('treeitem', { name: 'draw_arch.py' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
+    const folder = within(activePanel).getByRole('button', { name: '脚本与过程文件' });
+    fireEvent.keyDown(folder, { key: 'ArrowLeft' });
+    expect(within(activePanel).queryByRole('treeitem', { name: 'draw_arch.py' })).not.toBeInTheDocument();
+    fireEvent.keyDown(folder, { key: 'ArrowRight' });
+    fireEvent.keyDown(folder, { key: 'ArrowRight' });
+    expect(within(activePanel).getByRole('button', { name: 'draw_arch.py' })).toHaveFocus();
   });
 
   it('displays version badge, draft badge, and triggers modify/rework callbacks from OutputActionBar', async () => {

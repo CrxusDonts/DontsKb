@@ -1,5 +1,5 @@
-import { Button } from '@dontskb/ui/kit/button';
-import { Skeleton } from '@dontskb/ui/kit/skeleton';
+import { Button } from '../../cuelark/button';
+import { Skeleton } from '../../cuelark/skeleton';
 import { Download, File } from 'lucide-react';
 import { type ReactNode, useEffect, useState } from 'react';
 import { formatAssetSize } from '../../../../ui/format-bytes';

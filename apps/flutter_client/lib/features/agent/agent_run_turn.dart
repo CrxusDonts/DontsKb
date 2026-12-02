@@ -88,37 +88,9 @@ List<Widget> agentWorkflowTaskRecovery(
   return const [];
 }
 
-/// Scope allowing [AgentMessageStream] to defer [AgentTaskAnswerFooter] until
-/// after the final assistant Markdown answer while preserving standalone
-/// [AgentTaskCard] rendering when used directly.
-class AgentStreamTaskLayoutScope extends InheritedWidget {
-  const AgentStreamTaskLayoutScope({
-    super.key,
-    required this.deferAnswerFooter,
-    required super.child,
-  });
-
-  final bool deferAnswerFooter;
-
-  static AgentStreamTaskLayoutScope? maybeOf(BuildContext context) =>
-      context.dependOnInheritedWidgetOfExactType<AgentStreamTaskLayoutScope>();
-
-  @override
-  bool updateShouldNotify(AgentStreamTaskLayoutScope oldWidget) =>
-      deferAnswerFooter != oldWidget.deferAnswerFooter;
-}
-
-/// Zero-chrome Warm Editorial task card:
-/// - No repetitive per-task completion status bar or side-pane chrome button.
-/// - Lightweight inline control strip ONLY when attention/action is needed.
-/// - Whisper-thin Thought & Action timeline (auto-collapsed when completed).
-/// - Compact `+N -M` Document Proposal cards & interactive ASK cards.
-/// - Claude-style clickable Artifact Entry Cards (`kb.surface`, 12px, 40x40 badge).
-/// - Clean answer footer with quiet single-line collapsible `N 份参考来源 ⌄`
-///   (rendered inline when standalone, or deferred below the final answer inside
-///   [AgentMessageStream]).
-class AgentTaskCard extends StatelessWidget {
-  const AgentTaskCard({
+/// The execution and its answer share the task's native turn and identity.
+class AgentRunView extends StatelessWidget {
+  const AgentRunView({
     super.key,
     required this.api,
     required this.controller,
@@ -138,11 +110,13 @@ class AgentTaskCard extends StatelessWidget {
     required this.onResumeTask,
     required this.onShowProposal,
     required this.onShowMaterial,
+    this.answer,
     this.onScheduleRuns,
     this.onOpenWorkRef,
     this.onModifyOutput,
   });
 
+  final Widget? answer;
   final ApiClient api;
   final AgentController controller;
   final Map<String, dynamic> task;
@@ -168,7 +142,8 @@ class AgentTaskCard extends StatelessWidget {
   bool get _hasTrace =>
       (task['toolCalls'] is int && (task['toolCalls'] as int) > 0) ||
       agentList(task['liveExecutionItems']).isNotEmpty ||
-      task['thinkingSummary'] is String;
+      task['thinkingSummary'] is String ||
+      (task['plan'] is String && (task['plan'] as String).trim().isNotEmpty);
 
   @override
   Widget build(BuildContext context) {
@@ -201,8 +176,6 @@ class AgentTaskCard extends StatelessWidget {
 
     final deliveries = AgentTaskDeliveries.fromTask(task);
     final canResume = deliveries.canResume;
-    final deferFooter =
-        AgentStreamTaskLayoutScope.maybeOf(context)?.deferAnswerFooter ?? false;
     final showRunningControlBar =
         (isRunning || isStopping) && (!_hasTrace || workflowProgress != null);
     final showInlineControlBar =
@@ -211,9 +184,7 @@ class AgentTaskCard extends StatelessWidget {
         (isBlockedOrCancelled && deliveries.gapMessage == null) ||
         isWaitingWithoutCards ||
         canEditQueuedGoal;
-    final showFooter =
-        !deferFooter &&
-        (completedAnswerActions != null || usedSources.isNotEmpty);
+    final showFooter = completedAnswerActions != null || usedSources.isNotEmpty;
 
     final children = <Widget>[
       if (task['id'] case final String taskId)
@@ -361,7 +332,7 @@ class AgentTaskCard extends StatelessWidget {
             ),
           ),
         ),
-      if (_hasTrace)
+      if (_hasTrace || status == 'completed')
         Padding(
           padding: const EdgeInsets.only(top: 4),
           child: AgentTaskExecution(
@@ -372,16 +343,7 @@ class AgentTaskCard extends StatelessWidget {
             onOpenFile: onOpenWorkspaceFile,
           ),
         ),
-      if (controller.schedules case final schedules?)
-        for (final record in schedules.forTask(task['id']))
-          AgentScheduleReceipt(
-            key: ValueKey(record.id),
-            record: record,
-            store: schedules,
-            onRuns: onScheduleRuns == null
-                ? null
-                : () => onScheduleRuns!(record.id),
-          ),
+      ?answer,
       if (delegatedTasks.isNotEmpty) AgentDelegatedTasks(tasks: delegatedTasks),
       for (final proposal in proposals)
         if (proposal['kind'] == 'mcp_access')
@@ -434,13 +396,37 @@ class AgentTaskCard extends StatelessWidget {
           usedSources: usedSources,
           onShowMaterial: onShowMaterial,
         ),
+      if (controller.schedules case final schedules?)
+        for (final record in schedules.forTask(task['id']))
+          AgentScheduleReceipt(
+            key: ValueKey(record.id),
+            record: record,
+            store: schedules,
+            onRuns: onScheduleRuns == null
+                ? null
+                : () => onScheduleRuns!(record.id),
+          ),
     ];
 
     if (children.isEmpty) return const SizedBox.shrink();
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      mainAxisSize: MainAxisSize.min,
-      children: children,
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        ExcludeSemantics(
+          child: CircleAvatar(
+            radius: 14,
+            backgroundColor: kb.fg,
+            child: Icon(LucideIcons.bot, color: kb.paper, size: 14),
+          ),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: children,
+          ),
+        ),
+      ],
     );
   }
 }

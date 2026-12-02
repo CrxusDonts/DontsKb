@@ -13,7 +13,7 @@ import 'agent_conversation_draft.dart';
 import 'agent_conversation_navigation.dart';
 import 'agent_goal_operation.dart';
 import 'agent_input_files.dart';
-import 'agent_message_projection.dart';
+import 'agent_transcript.dart';
 import 'agent_page_reference.dart';
 import 'agent_quick_menu.dart';
 import 'agent_workspace_article_flow.dart';

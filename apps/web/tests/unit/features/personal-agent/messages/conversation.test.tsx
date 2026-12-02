@@ -42,7 +42,7 @@ const agent = {
 };
 it('fills a suggestion into the composer without sending', async () => {
   render(<AgentConversation agent={agent as any} />);
-  fireEvent.click(screen.getByRole('button', { name: '帮我整理收集箱里的卡片' }));
+  fireEvent.click(screen.getByRole('button', { name: '整理收集箱' }));
   await waitFor(() => expect(screen.getByRole('textbox')).toHaveValue('帮我整理收集箱里的卡片'));
   expect(agent.send).not.toHaveBeenCalled();
 });
@@ -50,7 +50,7 @@ it('shows return-to-latest after scrolling up, keeps the position on updates and
   const state = { ...agent, snapshot: { tasks: [{ id: 't' }] } };
   const view = render(<AgentConversation agent={state as any} />);
   const log = screen.getByRole('log');
-  expect(log).toHaveClass('pb-16');
+  expect(log.querySelector('[data-slot=conversation-content]')).toHaveClass('pb-16');
   Object.defineProperties(log, {
     scrollHeight: { configurable: true, value: 1000 },
     clientHeight: { configurable: true, value: 200 },
@@ -73,7 +73,7 @@ it('shows return-to-latest after scrolling up, keeps the position on updates and
 it('shows only a loading state while the selected conversation is first read', () => {
   render(<AgentConversation agent={{ ...agent, snapshot: null, error: null } as any} />);
   expect(screen.getByRole('status', { name: '正在读取对话' })).toBeVisible();
-  expect(screen.queryByText('今天想完成什么？')).not.toBeInTheDocument();
+  expect(screen.queryByText('新对话')).not.toBeInTheDocument();
 });
 it('keeps existing messages on reconnect error and shows the error once', () => {
   const retry = vi.fn();
@@ -92,7 +92,7 @@ it('does not show a loading or empty state after initial read fails', () => {
   render(<AgentConversation agent={{ ...agent, snapshot: null, error: '连接暂时中断', retry: vi.fn() } as any} />);
   expect(screen.getByText('连接暂时中断')).toBeVisible();
   expect(screen.queryByRole('status', { name: '正在读取对话' })).not.toBeInTheDocument();
-  expect(screen.queryByText('今天想完成什么？')).not.toBeInTheDocument();
+  expect(screen.queryByText('新对话')).not.toBeInTheDocument();
 });
 it('shows lightweight reconnect feedback while keeping the existing conversation readable', () => {
   render(
@@ -258,7 +258,7 @@ it('renders standalone status replies without mounting TaskRow or hero empty sta
   );
   expect(screen.getByText('到哪了')).toBeVisible();
   expect(screen.getByText('当前已完成 2 份访谈读取，正在整理大纲。')).toBeVisible();
-  expect(screen.queryByText('今天想完成什么？')).not.toBeInTheDocument();
+  expect(screen.queryByText('新对话')).not.toBeInTheDocument();
   expect(screen.queryByText('消息')).not.toBeInTheDocument();
 });
 
@@ -300,7 +300,7 @@ it('renders fenced markdown blocks inside standalone assistant messages with wra
   const wrapToggle = screen.getByRole('button', { name: '自动换行' });
   const pre = screen.getByText(/# 角色与任务/).closest('pre')!;
   expect(pre.parentElement).toHaveAttribute('data-block-variant', 'prose');
-  expect(pre.parentElement).toHaveClass('bg-kb-surface');
+  expect(pre.parentElement).toHaveAttribute('data-slot', 'code-block');
   expect(wrapToggle).toHaveAttribute('aria-pressed', 'true');
   expect(pre).toHaveAttribute('data-wrapped', 'true');
   fireEvent.click(screen.getByRole('button', { name: '复制代码' }));

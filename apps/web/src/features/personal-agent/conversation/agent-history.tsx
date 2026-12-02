@@ -1,17 +1,12 @@
 import type { BackendComponents } from '@dontskb/api-client';
-import { Button } from '@dontskb/ui/kit/button';
+import { Button } from '../cuelark/button';
 import { cn } from '@dontskb/ui/kit/cn';
-import { DisclosureBody } from '@dontskb/ui/kit/disclosure-body';
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from '@dontskb/ui/kit/dropdown-menu';
-import { Input } from '@dontskb/ui/kit/input';
-import { Skeleton } from '@dontskb/ui/kit/skeleton';
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '../cuelark/collapsible';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '../cuelark/dropdown-menu';
+import { Input } from '../cuelark/input';
+import { Skeleton } from '../cuelark/skeleton';
 import { CalendarClock, ChevronRight, Plus, Search, X } from 'lucide-react';
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { getPlatform } from '../../../platform/runtime';
 
 type Conversation = BackendComponents['schemas']['AgentConversation'];
@@ -48,7 +43,6 @@ export function AgentHistory({
 }) {
   const [query, setQuery] = useState('');
   const [searchGroups, setSearchGroups] = useState<Record<number, boolean>>({});
-  const contentId = useId();
   const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   const day = (offset: number) => new Date(today.getFullYear(), today.getMonth(), today.getDate() - offset).getTime();
   const groups = ['今天', '昨天', '过去 7 天', '更早'];
@@ -89,14 +83,14 @@ export function AgentHistory({
     <nav
       aria-label="Agent 会话"
       className={cn(
-        'flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto px-1 text-[13px]',
+        'cuelark-agent flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto px-1 text-[13px]',
         fullHistory && 'overscroll-contain px-4 pb-[max(1rem,env(safe-area-inset-bottom))]',
       )}
     >
       <Button
         variant="ghost"
         disabled={busy}
-        className="h-8 w-full justify-start gap-2 rounded-kb-control border-0 bg-kb-surface/85 px-2.5 text-[13px] font-medium text-kb-fg shadow-kb-card transition-all duration-(--kb-dur-fast) hover:bg-kb-surface hover:shadow-kb-surface"
+        className="h-8 w-full justify-start gap-2 rounded-kb-control border-0 bg-card px-2.5 text-[13px] font-medium text-foreground ring-1 ring-border hover:bg-accent"
         onClick={onCreate}
       >
         <span
@@ -157,64 +151,65 @@ export function AgentHistory({
         const entries = visible.filter(c => groupIndex(c) === i);
         const expanded = query || fullHistory ? (searchGroups[i] ?? true) : !!preferences.open[i];
         return entries.length ? (
-          <section key={label} aria-label={label}>
-            <Button
-              variant="ghost"
-              size="sm"
-              aria-label={label}
-              aria-expanded={expanded}
-              aria-controls={`${contentId}-${i}`}
-              onClick={() => toggleGroup(i)}
-              className="mb-0.5 mt-2 h-6 w-full justify-start gap-1 rounded-kb-menu-item px-1.5 text-[11px] font-medium tracking-wide text-kb-fg-faint hover:bg-kb-hover hover:text-kb-fg-muted"
-            >
-              <ChevronRight
-                aria-hidden
-                className={cn(
-                  'size-3 transition-transform duration-150 motion-reduce:transition-none',
-                  expanded && 'rotate-90',
-                )}
-              />
-              {label}
-              <span aria-hidden className="ml-auto pr-1 text-[11px] tabular-nums">
-                {entries.length}
-              </span>
-            </Button>
-            <DisclosureBody id={`${contentId}-${i}`} open={expanded}>
-              <div className="space-y-0.5">
-                {entries.map(c => (
-                  <div
-                    key={c.id}
+          <Collapsible key={label} asChild open={expanded} onOpenChange={() => toggleGroup(i)}>
+            <section aria-label={label}>
+              <CollapsibleTrigger asChild>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  aria-label={label}
+                  className="mb-0.5 mt-2 h-6 w-full justify-start gap-1 rounded-kb-menu-item px-1.5 text-[11px] font-medium tracking-wide text-kb-fg-faint hover:bg-kb-hover hover:text-kb-fg-muted"
+                >
+                  <ChevronRight
+                    aria-hidden
                     className={cn(
-                      'flex min-w-0 items-center gap-1 rounded-kb-menu-item pr-1 transition-colors duration-(--kb-dur-fast)',
-                      selectedId === c.id ? 'bg-kb-subtle' : 'hover:bg-kb-hover',
+                      'size-3 transition-transform duration-150 motion-reduce:transition-none',
+                      expanded && 'rotate-90',
                     )}
-                  >
-                    <Button
-                      variant="ghost"
+                  />
+                  {label}
+                  <span aria-hidden className="ml-auto pr-1 text-[11px] tabular-nums">
+                    {entries.length}
+                  </span>
+                </Button>
+              </CollapsibleTrigger>
+              <CollapsibleContent>
+                <div className="space-y-0.5">
+                  {entries.map(c => (
+                    <div
+                      key={c.id}
                       className={cn(
-                        'h-8 min-w-0 flex-1 justify-start rounded-kb-menu-item px-2.5 text-[13px] hover:bg-transparent',
-                        fullHistory && 'min-h-11',
-                        selectedId === c.id ? 'font-medium text-kb-fg' : 'font-normal text-kb-fg/90',
+                        'flex min-w-0 items-center gap-1 rounded-kb-menu-item pr-1 transition-colors duration-(--kb-dur-fast)',
+                        selectedId === c.id ? 'bg-kb-subtle' : 'hover:bg-kb-hover',
                       )}
-                      aria-current={selectedId === c.id ? 'page' : undefined}
-                      onClick={() => onSelect(c.id)}
                     >
-                      <span className="min-w-0 flex-1 truncate text-left">{c.title}</span>
-                    </Button>
-                    {onLocate &&
-                      (['task', 'approval'] as const).map(kind => (
-                        <AttentionHint
-                          key={kind}
-                          targets={c.attention.filter(a => a.kind === kind)}
-                          kind={kind}
-                          onLocate={target => onLocate(c.id, target)}
-                        />
-                      ))}
-                  </div>
-                ))}
-              </div>
-            </DisclosureBody>
-          </section>
+                      <Button
+                        variant="ghost"
+                        className={cn(
+                          'h-8 min-w-0 flex-1 justify-start rounded-kb-menu-item px-2.5 text-[13px] hover:bg-transparent',
+                          fullHistory && 'min-h-11',
+                          selectedId === c.id ? 'font-medium text-kb-fg' : 'font-normal text-kb-fg/90',
+                        )}
+                        aria-current={selectedId === c.id ? 'page' : undefined}
+                        onClick={() => onSelect(c.id)}
+                      >
+                        <span className="min-w-0 flex-1 truncate text-left">{c.title}</span>
+                      </Button>
+                      {onLocate &&
+                        (['task', 'approval'] as const).map(kind => (
+                          <AttentionHint
+                            key={kind}
+                            targets={c.attention.filter(a => a.kind === kind)}
+                            kind={kind}
+                            onLocate={target => onLocate(c.id, target)}
+                          />
+                        ))}
+                    </div>
+                  ))}
+                </div>
+              </CollapsibleContent>
+            </section>
+          </Collapsible>
         ) : null;
       })}
       {loading ? (

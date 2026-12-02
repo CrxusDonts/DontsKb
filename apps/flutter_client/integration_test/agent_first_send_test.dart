@@ -8,7 +8,7 @@ import 'dart:io';
 import 'package:dio/dio.dart';
 import 'package:dontskb_client/app/dontskb_app.dart';
 import 'package:dontskb_client/data/session.dart';
-import 'package:dontskb_client/features/agent/agent_hero_empty_state.dart';
+import 'package:dontskb_client/features/agent/agent_draft_start.dart';
 import 'package:dontskb_client/features/agent/agent_protocol.dart';
 import 'package:dontskb_client/features/agent/agent_screen.dart';
 import 'package:dontskb_client/features/agent/agent_ui_kit.dart';
@@ -32,7 +32,7 @@ void main() {
   FlutterSecureStorage.setMockInitialValues({});
 
   testWidgets(
-    'macOS first send keeps focus while all three HTTP stages are gated',
+    'Native first send keeps focus while all three HTTP stages are gated',
     (tester) async {
       late final SessionController session;
       final delays = _FirstSendDelays();
@@ -200,7 +200,7 @@ Future<void> _measureFirstSend(
     tester,
     () =>
         composer.evaluate().length == 1 &&
-        find.byType(AgentHeroEmptyState).evaluate().isNotEmpty,
+        find.byType(AgentDraftStart).evaluate().isNotEmpty,
     '本地新会话和输入框已显示',
   );
   expect(tester.widget<TextField>(composer).controller!.text, isEmpty);
@@ -292,7 +292,25 @@ Future<void> _verifyOverview(
     final rows = agentList(await session.api.get('$_agent/conversations'));
     return rows.single['id'] as String;
   });
-  final global = find.byKey(const ValueKey('nav-agent'));
+  Future<void> openHome() async {
+    if (Platform.isAndroid) {
+      await SystemChannels.textInput.invokeMethod<void>('TextInput.hide');
+      await tester.pump(const Duration(milliseconds: 400));
+    }
+    final global = find.byWidgetPredicate(
+      (widget) =>
+          widget.key == const ValueKey('mobile-nav-agent') ||
+          widget.key == const ValueKey('nav-agent'),
+    );
+    await _wait(tester, () => global.evaluate().isNotEmpty, '工作区导航已显示');
+    await _tap(tester, global.first);
+    await _wait(
+      tester,
+      () => find.text('Agent 首页').evaluate().isNotEmpty,
+      '工作区已返回首页',
+    );
+  }
+
   final router = GoRouter.of(tester.element(find.byType(AgentScreen)));
   await _wait(
     tester,
@@ -305,7 +323,7 @@ Future<void> _verifyOverview(
         id,
     '首发已有独立会话地址',
   );
-  await _tap(tester, global);
+  await openHome();
   await _wait(
     tester,
     () => find.text('Agent 首页').evaluate().isNotEmpty,
@@ -314,7 +332,7 @@ Future<void> _verifyOverview(
   await _tap(tester, find.text('开始新对话'));
   expect(tester.widget<TextField>(composer).controller!.text, isEmpty);
   await tester.enterText(composer, '单独保存的新会话草稿');
-  await _tap(tester, global);
+  await openHome();
   await _wait(
     tester,
     () => find.text('Agent 首页').evaluate().isNotEmpty,
@@ -378,7 +396,8 @@ Future<void> _verifyOverview(
     () => find.byType(AgentScheduleReceipt).evaluate().isNotEmpty,
     '会话内显示定时计划回执',
   );
-  await _tap(tester, find.byKey(const ValueKey('agent-sidebar-schedules')));
+  await openHome();
+  await _tap(tester, find.text('定时任务').last);
   await _wait(
     tester,
     () => find.text('执行原生定时检查').evaluate().isNotEmpty,
@@ -413,7 +432,7 @@ Future<void> _verifyOverview(
   final run = agentList(history!['items']).single;
   expect(runId, run['taskId']);
   expect(runId, isNot(run['createdByTaskId']));
-  await _tap(tester, global);
+  await openHome();
   await _tap(tester, find.text('开始新对话'));
   expect(tester.widget<TextField>(composer).controller!.text, '单独保存的新会话草稿');
 }

@@ -8,17 +8,15 @@ import 'package:flutter/services.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
 import '../../ui/core/ui_core.dart';
-import 'agent_message_projection.dart';
+import 'agent_transcript.dart';
 import 'agent_protocol.dart';
-import 'agent_task_answer_footer.dart';
-import 'agent_task_card.dart';
 import 'agent_timeline_read.dart';
 import 'agent_ui_kit.dart';
 
 /// Controller allowing [AgentScreen] to scroll directly to a specific task
 /// card (e.g. when clicking an attention item in the sidebar) or jump to the
 /// latest message.
-class AgentMessageStreamController {
+class AgentThreadController {
   void Function(String taskId)? _onScrollToTask;
   VoidCallback? _onScrollToBottom;
 
@@ -43,11 +41,11 @@ class AgentMessageStreamController {
 /// [AgentSnapshot] inside a [SelectionArea], with Warm Editorial user bubbles,
 /// bubbleless `GptMarkdown` assistant prose, keyed task cards, and smart
 /// auto-scroll + 「回到最新」 floating pill.
-class AgentMessageStream extends StatefulWidget {
-  const AgentMessageStream({
+class AgentThreadView extends StatefulWidget {
+  const AgentThreadView({
     super.key,
     required this.snapshot,
-    required this.taskCardBuilder,
+    required this.runBuilder,
     this.controller,
     this.compact = false,
     this.onOpenWorkRef,
@@ -57,19 +55,24 @@ class AgentMessageStream extends StatefulWidget {
   });
 
   final AgentSnapshot snapshot;
-  final Widget Function(BuildContext context, Map<String, dynamic> task)
-  taskCardBuilder;
-  final AgentMessageStreamController? controller;
+  final Widget Function(
+    BuildContext context,
+    Map<String, dynamic> task,
+    Widget? answer,
+    Widget? menu,
+  )
+  runBuilder;
+  final AgentThreadController? controller;
   final bool compact;
   final ValueChanged<Map<String, dynamic>>? onOpenWorkRef, onOpenSentReference;
   final ValueChanged<AgentForkAnchor>? onFork;
   final bool forkEnabled;
 
   @override
-  State<AgentMessageStream> createState() => _AgentMessageStreamState();
+  State<AgentThreadView> createState() => _AgentThreadViewState();
 }
 
-class _AgentMessageStreamState extends State<AgentMessageStream> {
+class _AgentThreadViewState extends State<AgentThreadView> {
   final ScrollController _scrollController = ScrollController();
   final Map<String, GlobalKey> _taskKeys = <String, GlobalKey>{};
   bool _pinnedToBottom = true;
@@ -85,7 +88,7 @@ class _AgentMessageStreamState extends State<AgentMessageStream> {
   }
 
   @override
-  void didUpdateWidget(covariant AgentMessageStream oldWidget) {
+  void didUpdateWidget(covariant AgentThreadView oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.controller != widget.controller) {
       oldWidget.controller?._detach();
@@ -233,7 +236,7 @@ class _AgentMessageStreamState extends State<AgentMessageStream> {
   @override
   Widget build(BuildContext context) {
     final kb = context.kb;
-    final entries = projectAgentMessageStream(widget.snapshot);
+    final entries = agentTranscript(widget.snapshot);
     final hasActiveTask = widget.snapshot.tasks.any(
       (task) => const {
         'running',
@@ -247,7 +250,7 @@ class _AgentMessageStreamState extends State<AgentMessageStream> {
 
     return LayoutBuilder(
       builder: (context, constraints) {
-        final contentWidth = constraints.maxWidth.clamp(0.0, 740.0);
+        final contentWidth = constraints.maxWidth.clamp(0.0, 768.0);
         final horizontalPadding = widget.compact ? 14.0 : 20.0;
 
         return Stack(
@@ -265,7 +268,7 @@ class _AgentMessageStreamState extends State<AgentMessageStream> {
                     horizontalPadding,
                     16,
                     horizontalPadding,
-                    132,
+                    24,
                   ),
                   childrenDelegate: SliverChildBuilderDelegate(
                     (context, index) {
@@ -274,7 +277,7 @@ class _AgentMessageStreamState extends State<AgentMessageStream> {
                         key: ValueKey(entry.id),
                         child: Center(
                           child: ConstrainedBox(
-                            constraints: const BoxConstraints(maxWidth: 740),
+                            constraints: const BoxConstraints(maxWidth: 768),
                             child: _buildEntry(
                               context,
                               entry,
@@ -433,20 +436,16 @@ class _AgentMessageStreamState extends State<AgentMessageStream> {
     return (title: '引用对象', versionLabel: null);
   }
 
-  Widget _buildEntry(
-    BuildContext context,
-    AgentStreamEntry entry,
-    double contentWidth, {
-    bool isLastEntry = false,
-    bool hasActiveTask = false,
-  }) {
+  Widget? _messageMenu(BuildContext context, AgentForkAnchor? anchor) {
     final kb = context.kb;
-    final anchor = entry.forkAnchor;
+
     final onFork = widget.onFork;
-    final menu = anchor == null || onFork == null
+    return anchor == null || onFork == null
         ? null
         : PopupMenuButton<AgentForkAnchor>(
             tooltip: '消息操作',
+            constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+            padding: EdgeInsets.zero,
             enabled: widget.forkEnabled,
             icon: Icon(LucideIcons.ellipsis, size: 16, color: kb.fgMuted),
             onSelected: onFork,
@@ -454,6 +453,18 @@ class _AgentMessageStreamState extends State<AgentMessageStream> {
               PopupMenuItem(value: anchor, child: const Text('从这里另开对话')),
             ],
           );
+  }
+
+  Widget _buildEntry(
+    BuildContext context,
+    AgentStreamEntry entry,
+    double contentWidth, {
+    bool inlineMenu = true,
+    bool isLastEntry = false,
+    bool hasActiveTask = false,
+  }) {
+    final kb = context.kb;
+    final menu = inlineMenu ? _messageMenu(context, entry.forkAnchor) : null;
     return switch (entry) {
       AgentStreamGoal(
         :final text,
@@ -489,7 +500,7 @@ class _AgentMessageStreamState extends State<AgentMessageStream> {
                         agentMap(sourceRef['ref']).isNotEmpty) ...<Widget>[
                       ConstrainedBox(
                         constraints: BoxConstraints(
-                          maxWidth: (contentWidth * 0.82).clamp(180.0, 608.0),
+                          maxWidth: (contentWidth * 0.80).clamp(180.0, 608.0),
                         ),
                         child: _SourceRefBadgePill(
                           key: taskId == null
@@ -511,7 +522,7 @@ class _AgentMessageStreamState extends State<AgentMessageStream> {
                       menu: menu,
                       text: text,
                       compact: widget.compact,
-                      maxBubbleWidth: (contentWidth * 0.82).clamp(180.0, 608.0),
+                      maxBubbleWidth: (contentWidth * 0.80).clamp(180.0, 608.0),
                       allowCopy: !pending && text.trim().isNotEmpty,
                     ),
                     if (sentReferences.isNotEmpty)
@@ -636,34 +647,36 @@ class _AgentMessageStreamState extends State<AgentMessageStream> {
             ),
           ),
         ),
-      AgentStreamTask(:final taskId, :final task, :final hasAnswerFollowing) =>
-        Padding(
-          padding: EdgeInsets.only(top: 2, bottom: hasAnswerFollowing ? 8 : 6),
-          child: AgentStreamTaskLayoutScope(
-            deferAnswerFooter: true,
-            child: KeyedSubtree(
-              key: _keyForTask(taskId),
-              child: widget.taskCardBuilder(context, task),
-            ),
-          ),
+      AgentRunTurn(:final task, :final interim, :final answer) => Padding(
+        key: _keyForTask(task['id'] as String),
+        padding: const EdgeInsets.only(bottom: 16),
+        child: widget.runBuilder(
+          context,
+          task,
+          interim.isEmpty && answer == null
+              ? null
+              : Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    for (final note in interim)
+                      KeyedSubtree(
+                        key: ValueKey(note.id),
+                        child: _buildEntry(context, note, contentWidth),
+                      ),
+                    if (answer != null)
+                      KeyedSubtree(
+                        key: ValueKey(answer.id),
+                        child: _buildEntry(
+                          context,
+                          answer,
+                          contentWidth,
+                          inlineMenu: false,
+                        ),
+                      ),
+                  ],
+                ),
+          _messageMenu(context, answer?.forkAnchor),
         ),
-      AgentStreamTaskFooter(:final task) => Builder(
-        builder: (context) {
-          final card = widget.taskCardBuilder(context, task);
-          final usedSources = agentList(task['usedSources']);
-          if (card is! AgentTaskCard ||
-              (card.completedAnswerActions == null && usedSources.isEmpty)) {
-            return const SizedBox(height: 10);
-          }
-          return Padding(
-            padding: const EdgeInsets.only(bottom: 16),
-            child: AgentTaskAnswerFooter(
-              completedAnswerActions: card.completedAnswerActions,
-              usedSources: usedSources,
-              onShowMaterial: card.onShowMaterial,
-            ),
-          );
-        },
       ),
     };
   }
@@ -724,6 +737,7 @@ class _UserGoalBubble extends StatefulWidget {
 
 class _UserGoalBubbleState extends State<_UserGoalBubble> {
   bool _hovered = false;
+  bool _focused = false;
   bool _copied = false;
   Timer? _copiedResetTimer;
 
@@ -750,14 +764,29 @@ class _UserGoalBubbleState extends State<_UserGoalBubble> {
   @override
   Widget build(BuildContext context) {
     final kb = context.kb;
-    final showCopy = widget.allowCopy && (_hovered || _copied);
+    final touch = switch (Theme.of(context).platform) {
+      TargetPlatform.android || TargetPlatform.iOS => true,
+      _ => false,
+    };
+    final showCopy =
+        widget.allowCopy &&
+        (_hovered ||
+            _copied ||
+            _focused ||
+            touch ||
+            MediaQuery.accessibleNavigationOf(context));
     final bubble = ConstrainedBox(
       constraints: BoxConstraints(maxWidth: widget.maxBubbleWidth),
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
         decoration: BoxDecoration(
           color: kb.subtle,
-          borderRadius: BorderRadius.circular(20),
+          borderRadius: const BorderRadiusDirectional.only(
+            topStart: Radius.circular(16),
+            topEnd: Radius.circular(6),
+            bottomStart: Radius.circular(16),
+            bottomEnd: Radius.circular(16),
+          ),
         ),
         child: Text(
           widget.text,
@@ -772,39 +801,43 @@ class _UserGoalBubbleState extends State<_UserGoalBubble> {
 
     if (!widget.allowCopy) return bubble;
 
-    return MouseRegion(
-      onEnter: (_) => setState(() => _hovered = true),
-      onExit: (_) => setState(() => _hovered = false),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.center,
-        children: <Widget>[
-          ?widget.menu,
-          AnimatedOpacity(
-            opacity: showCopy ? 1 : 0,
-            duration: KbMotion.fastOf(context),
-            child: IgnorePointer(
-              ignoring: !showCopy,
-              child: Tooltip(
-                message: _copied ? '已复制' : '复制内容',
-                child: InkWell(
-                  borderRadius: kb.borderRadiusControl,
-                  onTap: _copy,
-                  child: Padding(
-                    padding: const EdgeInsets.all(6),
-                    child: Icon(
-                      _copied ? LucideIcons.check : LucideIcons.copy,
-                      size: 13.5,
-                      color: _copied ? kb.success : kb.fgFaint,
+    return Focus(
+      canRequestFocus: false,
+      onFocusChange: (value) => setState(() => _focused = value),
+      child: MouseRegion(
+        onEnter: (_) => setState(() => _hovered = true),
+        onExit: (_) => setState(() => _hovered = false),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: <Widget>[
+            ?widget.menu,
+            AnimatedOpacity(
+              opacity: showCopy ? 1 : 0,
+              duration: KbMotion.fastOf(context),
+              child: IgnorePointer(
+                ignoring: !showCopy,
+                child: Tooltip(
+                  message: _copied ? '已复制' : '复制内容',
+                  child: InkWell(
+                    borderRadius: kb.borderRadiusControl,
+                    onTap: _copy,
+                    child: Padding(
+                      padding: EdgeInsets.all(touch ? 12 : 6),
+                      child: Icon(
+                        _copied ? LucideIcons.check : LucideIcons.copy,
+                        size: 13.5,
+                        color: _copied ? kb.success : kb.fgFaint,
+                      ),
                     ),
                   ),
                 ),
               ),
             ),
-          ),
-          const SizedBox(width: 4),
-          Flexible(child: bubble),
-        ],
+            const SizedBox(width: 4),
+            Flexible(child: bubble),
+          ],
+        ),
       ),
     );
   }

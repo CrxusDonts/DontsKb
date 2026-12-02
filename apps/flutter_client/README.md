@@ -1,6 +1,6 @@
 # DontsKb Flutter 客户端（macOS / Android）
 
-统一原生客户端，支持 macOS 桌面端与 Android 手机/折叠屏，将知识库、收集箱、博客管理与 Agent 接入当前 Java API。界面遵循 Warm Editorial 设计系统，采用 `shadcn_ui`、`skeletonizer`、`multi_split_view` 与 `flutter_animate` 构建桌面分栏、移动单栏底部导航与滑出抽屉；正文使用随应用打包的 Tiptap（位于 `apps/editor-host`，macOS 使用 `WKWebView`、Android 使用 Hybrid Composition `WebView`），Agent 对话使用原生滚动流与 `gpt_markdown` 流式渲染。HTTP 会话在各自安全存储命名空间下保存（macOS 钥匙串 / Android Keystore 隔离命名空间）；未保存正文只存在当前会话内存里。
+统一原生客户端，支持 macOS 桌面端与 Android 手机/折叠屏，将知识库、收集箱、博客管理与 Agent 接入当前 Java API。界面遵循 Warm Editorial 设计系统，采用 `shadcn_ui`、`skeletonizer`、`multi_split_view` 与 `flutter_animate` 构建桌面分栏、移动单栏底部导航与滑出抽屉；正文使用随应用打包的 Tiptap（位于 `apps/editor-host`，macOS 使用 `WKWebView`、Android 使用 Hybrid Composition `WebView`），Agent 工作区采用与 Web Cuelark 组件对应的原生消息、输入、执行记录和产物面板。回答由 `gpt_markdown` 流式渲染，代码产物在 Dart 侧使用 `val_highlight` 着色；超过 120,000 个 UTF-16 码元或 20,000 个 token 的源码保留纯文本预览。HTTP 会话在各自安全存储命名空间下保存（macOS 钥匙串 / Android Keystore 隔离命名空间）；未保存正文只存在当前会话内存里。
 
 正文中的 HTML 块滚到视口附近时会自动预览。图中的按钮可直接操作，块顶栏可放大、编辑或查看源码。预览沿用保存的块宽、高和对齐。附件通过当前编辑会话读取，滚离后释放运行中的沙箱。登录失效时预览会关闭，重新登录原账号即可恢复图表并继续编辑当前草稿。需要外部静态资源时，预览使用块本身的资源设置。
 

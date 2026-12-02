@@ -1,11 +1,15 @@
 import { Button } from '@dontskb/ui/kit/button';
 import { useMemo, useState } from 'react';
+import { type DiffLine, FileDiff } from '../cuelark/file-diff';
 import { type ProposalDiffStats, proposalDiff } from './proposal-diff';
 
 export function DiffStatPills({ stats }: { stats: ProposalDiffStats | null | undefined }) {
   if (!stats || (stats.added === 0 && stats.removed === 0)) return null;
   return (
-    <span data-slot="diff-stat-pills" className="inline-flex shrink-0 items-center gap-1 font-mono text-[11px] font-medium tabular-nums">
+    <span
+      data-slot="diff-stat-pills"
+      className="inline-flex shrink-0 items-center gap-1 font-mono text-[11px] font-medium tabular-nums"
+    >
       {stats.added > 0 && (
         <span
           aria-label={`新增 ${stats.added} 行`}
@@ -37,19 +41,18 @@ export function ProposalDiffView({ before, after }: { before: string; after: str
     );
   if (!patch.hunks.length)
     return <p className="text-xs text-kb-fg-muted">标题与交换文本没有差异，请核对完整正文和格式属性。</p>;
-  const lines = patch.hunks.flatMap((hunk, h) => {
+  const lines = patch.hunks.flatMap(hunk => {
     let old = hunk.oldStart,
       next = hunk.newStart;
     return hunk.lines
       .filter(line => line[0] !== '\\')
-      .map((line, i) => {
+      .map((line): DiffLine => {
         const marker = line[0];
         return {
-          key: `${h}:${i}`,
-          marker,
-          text: line.slice(1),
-          old: marker === '+' ? '' : old++,
-          next: marker === '-' ? '' : next++,
+          type: marker === '+' ? 'add' : marker === '-' ? 'remove' : 'context',
+          content: line.slice(1),
+          oldLine: marker === '+' ? null : old++,
+          newLine: marker === '-' ? null : next++,
         };
       });
   });
@@ -58,27 +61,7 @@ export function ProposalDiffView({ before, after }: { before: string; after: str
       aria-label="提案文字差异"
       className="overflow-hidden rounded-kb-control bg-kb-subtle/40 font-mono text-xs leading-6 shadow-kb-card"
     >
-      {(expanded ? lines : lines.slice(0, 12)).map(line => (
-        <div
-          key={line.key}
-          data-change={line.marker === '+' ? 'added' : line.marker === '-' ? 'removed' : 'context'}
-          className={`flex min-w-0 gap-2 px-2.5 py-0.5 ${line.marker === '+' ? 'bg-kb-success-tint text-kb-success' : line.marker === '-' ? 'bg-kb-danger-tint text-kb-danger line-through' : 'text-kb-fg-muted'}`}
-        >
-          <span aria-hidden className="inline-block w-6 shrink-0 text-right no-underline opacity-50">
-            {line.old}
-          </span>
-          <span aria-hidden className="inline-block w-6 shrink-0 text-right no-underline opacity-50">
-            {line.next}
-          </span>
-          <span
-            aria-label={line.marker === '+' ? '新增' : line.marker === '-' ? '删除' : '保留'}
-            className="inline-block no-underline"
-          >
-            {line.marker}
-          </span>
-          <code className="min-w-0 whitespace-pre-wrap break-words font-mono">{line.text}</code>
-        </div>
-      ))}
+      <FileDiff filename="文字差异" lines={lines} maxLines={expanded ? undefined : 12} />
       {lines.length > 12 && (
         <Button
           variant="ghost"

@@ -1,38 +1,28 @@
+import { Subagent, type SubagentProps } from '../cuelark/subagent';
 import type { PersonalTask } from '../runtime/task-stream';
 
 type DelegatedTask = NonNullable<PersonalTask['delegatedTasks']>[number];
 
-const statusLabels = {
-  running: { label: '运行中', color: 'text-kb-primary' },
-  succeeded: { label: '已完成', color: 'text-kb-success' },
-  failed: { label: '失败', color: 'text-kb-danger' },
-  cancelled: { label: '已取消', color: 'text-kb-fg-muted' },
-} satisfies Record<DelegatedTask['status'], { label: string; color: string }>;
+const states = {
+  running: { label: '运行中', status: 'running' },
+  succeeded: { label: '已完成', status: 'done' },
+  failed: { label: '失败', status: 'error' },
+  cancelled: { label: '已取消', status: 'cancelled' },
+} satisfies Record<DelegatedTask['status'], { label: string; status: SubagentProps['status'] & string }>;
 
 export function DelegatedTaskList({ tasks }: { tasks: PersonalTask['delegatedTasks'] }) {
   if (!tasks?.length) return null;
   return (
-    <section aria-label="子任务" className="my-3 min-w-0 text-[13px]">
-      <h3 className="mb-1 text-xs font-medium text-kb-fg-muted">子任务</h3>
-      <ul className="m-0 list-none divide-y divide-kb-line border-y border-kb-line p-0">
-        {tasks.map(task => {
-          const status = statusLabels[task.status];
-          return (
-            <li key={task.id} className="min-w-0 py-2">
-              <div className="flex min-w-0 items-baseline justify-between gap-3">
-                <span className="min-w-0 whitespace-pre-wrap [overflow-wrap:anywhere]">{task.goal}</span>
-                <span aria-live="polite" className={`shrink-0 text-xs ${status.color}`}>
-                  {status.label}
-                </span>
-              </div>
-              {task.summary?.trim() && (
-                <p className="mt-1 whitespace-pre-wrap text-xs text-kb-fg-muted [overflow-wrap:anywhere]">
-                  {task.summary}
-                </p>
-              )}
-            </li>
-          );
-        })}
+    <section aria-label="子任务" className="my-3 grid gap-2">
+      <h3 className="cue-label">子任务</h3>
+      <ul className="m-0 grid list-none gap-2 p-0">
+        {tasks.map(task => (
+          <li key={task.id}>
+            <Subagent name={states[task.status].label} status={states[task.status].status} task={task.goal}>
+              {task.summary?.trim() && <p className="m-0 whitespace-pre-wrap break-words">{task.summary}</p>}
+            </Subagent>
+          </li>
+        ))}
       </ul>
     </section>
   );

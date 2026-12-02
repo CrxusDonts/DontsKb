@@ -1,17 +1,12 @@
 import { Button } from '@dontskb/ui/kit/button';
-import {
-  ChainOfThought,
-  ChainOfThoughtContent,
-  ChainOfThoughtStep,
-  ChainOfThoughtSteps,
-  ChainOfThoughtTrigger,
-  ReasoningBlock,
-} from '@dontskb/ui/kit/chain-of-thought';
 import { cn } from '@dontskb/ui/kit/cn';
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from '@dontskb/ui/kit/sheet';
 import { Skeleton } from '@dontskb/ui/kit/skeleton';
-import { ArrowRight, ArrowUp, Check, FilePenLine, Sparkles } from 'lucide-react';
+import { ArrowRight, ArrowUp } from 'lucide-react';
 import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { ChainOfThought, ChainOfThoughtStep } from '../cuelark/chain-of-thought';
+import { Plan } from '../cuelark/plan';
+import { Reasoning } from '../cuelark/reasoning';
 import type { PersonalTask } from '../runtime/task-stream';
 import { type ExecutionApi, type ExecutionItem, ExecutionItemView } from './execution-item';
 import { resolveToolIcon } from './execution-semantics';
@@ -104,7 +99,6 @@ export function TaskProgress({
   executionActions,
   api,
   scope,
-  sources,
   onOpenWorkspaceFile,
 }: {
   task: PersonalTask;
@@ -112,7 +106,6 @@ export function TaskProgress({
   executionActions?: ReactNode | undefined;
   api?: ExecutionApi | undefined;
   scope?: string | undefined;
-  sources?: ReactNode | undefined;
   onOpenWorkspaceFile?: ((filePath: string) => void) | undefined;
 }) {
   const active = task.status === 'running' || task.status === 'stopping';
@@ -388,232 +381,193 @@ export function TaskProgress({
         completedCollapsed ? 'my-1 opacity-75 hover:opacity-100 focus-within:opacity-100' : 'my-2',
       )}
     >
-      <ChainOfThought open={expanded} onOpenChange={handleOpenChange}>
-        <ChainOfThoughtTrigger
-          active={Boolean(moving)}
-          statusRole={Boolean(moving)}
-          className={completedCollapsed ? 'text-xs font-normal text-kb-fg-muted/90 hover:text-kb-fg' : undefined}
-          icon={
-            moving ? (
-              <span
-                data-testid="agent-activity-indicator"
-                aria-hidden
-                className="inline-block size-1.5 rounded-full bg-kb-accent motion-safe:animate-pulse"
-              />
-            ) : task.status === 'completed' ? (
-              <Check aria-hidden className="text-kb-fg-faint" />
-            ) : (
-              <Sparkles aria-hidden className="text-kb-fg-faint" />
-            )
-          }
-          actions={executionActions}
-        >
-          {title}
-        </ChainOfThoughtTrigger>
-
-        <ChainOfThoughtContent className="max-w-[34rem]">
-          <div className="rounded-kb-control border border-kb-line bg-kb-surface px-3 py-2.5">
-            {summaryGroups.size > 0 && (
-              <ul aria-label="操作摘要" className="m-0 list-none space-y-1.5 p-0">
-                {activityGroupOrder.map(key => {
-                  const count = summaryGroups.get(key);
-                  if (!count) return null;
-                  const group = activityGroups[key];
-                  const { Icon } = resolveToolIcon(group.tool);
-                  return (
-                    <li key={key} className="flex items-center gap-2">
-                      <Icon aria-hidden className="size-3.5 shrink-0 text-kb-fg-faint" />
-                      <span className="flex-1">{group.label}</span>
-                      <span className="tabular-nums text-kb-fg-faint">{count} 次</span>
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
-            {summaryPartial && summaryGroups.size > 0 && (
-              <p className="mt-2 mb-0 text-xs text-kb-fg-muted">仅统计已加载的步骤</p>
-            )}
-            {loading && !recordOpen && summaryGroups.size === 0 && (
-              <p role="status" className="m-0 text-xs text-kb-fg-muted">
-                正在读取执行详情…
-              </p>
-            )}
-            {historyError === 'initial' && !recordOpen && (
-              <div role="alert" className="flex items-center gap-2 text-xs">
-                读取执行记录失败
-                <Button size="sm" variant="ghost" onClick={() => setReload(value => value + 1)}>
-                  重试
-                </Button>
-              </div>
-            )}
-            {!loading && !historyError && !mayHaveRecords && (
-              <p className="m-0 text-xs text-kb-fg-muted">
-                {task.toolCalls > 0 ? '详细调用记录暂未同步。' : '尚无工具调用记录。'}
-              </p>
-            )}
-            {mayHaveRecords && (
-              <Sheet open={recordOpen} onOpenChange={handleRecordChange}>
-                <SheetTrigger asChild>
-                  <Button
-                    ref={recordTrigger}
-                    data-timeline-read=""
-                    size="sm"
-                    variant="ghost"
-                    className={cn('h-8 px-1 text-kb-fg hover:text-kb-accent', summaryGroups.size > 0 && 'mt-2')}
-                  >
-                    查看完整记录
-                    <ArrowRight aria-hidden className="size-3.5" />
-                  </Button>
-                </SheetTrigger>
-                <SheetContent
-                  side="right"
-                  aria-describedby={undefined}
-                  onCloseAutoFocus={event => {
-                    event.preventDefault();
-                    recordTrigger.current?.focus({ preventScroll: true });
-                  }}
-                  onPointerDown={event => event.stopPropagation()}
-                  onTouchStart={event => event.stopPropagation()}
-                  onWheel={event => event.stopPropagation()}
-                  onKeyDown={event => event.stopPropagation()}
-                  className="w-full max-w-[34rem] gap-0 overflow-hidden border-0 p-0 sm:border-l"
+      <ChainOfThought
+        open={expanded}
+        onOpenChange={handleOpenChange}
+        title={title}
+        actions={executionActions}
+        active={Boolean(moving)}
+      >
+        <div className="rounded-kb-control border border-kb-line bg-kb-surface px-3 py-2.5">
+          {summaryGroups.size > 0 && (
+            <ul aria-label="操作摘要" className="m-0 list-none space-y-1.5 p-0">
+              {activityGroupOrder.map(key => {
+                const count = summaryGroups.get(key);
+                if (!count) return null;
+                const group = activityGroups[key];
+                const { Icon } = resolveToolIcon(group.tool);
+                return (
+                  <li key={key} className="flex items-center gap-2">
+                    <Icon aria-hidden className="size-3.5 shrink-0 text-kb-fg-faint" />
+                    <span className="flex-1">{group.label}</span>
+                    <span className="tabular-nums text-kb-fg-faint">{count} 次</span>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+          {summaryPartial && summaryGroups.size > 0 && (
+            <p className="mt-2 mb-0 text-xs text-kb-fg-muted">仅统计已加载的步骤</p>
+          )}
+          {loading && !recordOpen && summaryGroups.size === 0 && (
+            <p role="status" className="m-0 text-xs text-kb-fg-muted">
+              正在读取执行详情…
+            </p>
+          )}
+          {historyError === 'initial' && !recordOpen && (
+            <div role="alert" className="flex items-center gap-2 text-xs">
+              读取执行记录失败
+              <Button size="sm" variant="ghost" onClick={() => setReload(value => value + 1)}>
+                重试
+              </Button>
+            </div>
+          )}
+          {!loading && !historyError && !mayHaveRecords && (
+            <p className="m-0 text-xs text-kb-fg-muted">
+              {task.toolCalls > 0 ? '详细调用记录暂未同步。' : '尚无工具调用记录。'}
+            </p>
+          )}
+          {mayHaveRecords && (
+            <Sheet open={recordOpen} onOpenChange={handleRecordChange}>
+              <SheetTrigger asChild>
+                <Button
+                  ref={recordTrigger}
+                  data-timeline-read=""
+                  size="sm"
+                  variant="ghost"
+                  className={cn('h-8 px-1 text-kb-fg hover:text-kb-accent', summaryGroups.size > 0 && 'mt-2')}
                 >
-                  <header className="shrink-0 border-b border-kb-line px-4 py-4 sm:px-6">
-                    <SheetTitle>完整执行记录</SheetTitle>
-                  </header>
-                  {cursor && (
-                    <div
-                      role="group"
-                      aria-label="执行记录分页"
-                      className="flex min-h-11 shrink-0 items-center justify-center gap-2 border-b border-kb-line px-4 sm:px-6"
+                  查看完整记录
+                  <ArrowRight aria-hidden className="size-3.5" />
+                </Button>
+              </SheetTrigger>
+              <SheetContent
+                side="right"
+                aria-describedby={undefined}
+                onCloseAutoFocus={event => {
+                  event.preventDefault();
+                  recordTrigger.current?.focus({ preventScroll: true });
+                }}
+                onPointerDown={event => event.stopPropagation()}
+                onTouchStart={event => event.stopPropagation()}
+                onWheel={event => event.stopPropagation()}
+                onKeyDown={event => event.stopPropagation()}
+                className="cuelark-agent w-full max-w-[34rem] gap-0 overflow-hidden border-0 p-0 sm:border-l"
+              >
+                <header className="shrink-0 border-b border-kb-line px-4 py-4 sm:px-6">
+                  <SheetTitle>完整执行记录</SheetTitle>
+                </header>
+                {cursor && (
+                  <div
+                    role="group"
+                    aria-label="执行记录分页"
+                    className="flex min-h-11 shrink-0 items-center justify-center gap-2 border-b border-kb-line px-4 sm:px-6"
+                  >
+                    {!loading && historyError && (
+                      <span role="alert" className="text-xs text-kb-warning">
+                        {historyError === 'more' ? '其余步骤未能加载。' : '暂时无法加载执行步骤。'}
+                      </span>
+                    )}
+                    <Button
+                      ref={paginationButton}
+                      size="sm"
+                      variant="secondary"
+                      className="rounded-full bg-kb-subtle shadow-none"
+                      aria-busy={loading}
+                      aria-disabled={loading}
+                      onClick={() => {
+                        if (loading) return;
+                        if (historyError === 'initial') setReload(value => value + 1);
+                        else void earlier();
+                      }}
                     >
-                      {!loading && historyError && (
-                        <span role="alert" className="text-xs text-kb-warning">
-                          {historyError === 'more' ? '其余步骤未能加载。' : '暂时无法加载执行步骤。'}
-                        </span>
+                      {loading ? (
+                        <span role="status">正在读取…</span>
+                      ) : historyError ? (
+                        '重试'
+                      ) : (
+                        <>
+                          <ArrowUp aria-hidden className="size-3.5" />
+                          查看更早步骤
+                        </>
                       )}
-                      <Button
-                        ref={paginationButton}
-                        size="sm"
-                        variant="secondary"
-                        className="rounded-full bg-kb-subtle shadow-none"
-                        aria-busy={loading}
-                        aria-disabled={loading}
-                        onClick={() => {
-                          if (loading) return;
-                          if (historyError === 'initial') setReload(value => value + 1);
-                          else void earlier();
-                        }}
-                      >
-                        {loading ? (
-                          <span role="status">正在读取…</span>
-                        ) : historyError ? (
-                          '重试'
-                        ) : (
-                          <>
-                            <ArrowUp aria-hidden className="size-3.5" />
-                            查看更早步骤
-                          </>
-                        )}
+                    </Button>
+                  </div>
+                )}
+                <div
+                  ref={recordScroll}
+                  data-slot="execution-record-scroll"
+                  role="region"
+                  aria-label="执行时间线"
+                  tabIndex={0}
+                  className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain px-4 py-4 [overflow-anchor:none] sm:px-6"
+                >
+                  {!cursor && loading && resolvedHistory !== historyKey && (
+                    <p role="status" className="m-0">
+                      正在读取执行详情…
+                    </p>
+                  )}
+                  {!cursor && historyError === 'initial' && (
+                    <div role="alert" className="flex items-center gap-2 text-xs text-kb-warning">
+                      暂时无法加载执行步骤。
+                      <Button size="sm" variant="ghost" onClick={() => setReload(value => value + 1)}>
+                        重试
                       </Button>
                     </div>
                   )}
-                  <div
-                    ref={recordScroll}
-                    data-slot="execution-record-scroll"
-                    role="region"
-                    aria-label="执行时间线"
-                    tabIndex={0}
-                    className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain px-4 py-4 [overflow-anchor:none] sm:px-6"
-                  >
-                    {!cursor && loading && resolvedHistory !== historyKey && (
-                      <p role="status" className="m-0">
-                        正在读取执行详情…
-                      </p>
-                    )}
-                    {!cursor && historyError === 'initial' && (
-                      <div role="alert" className="flex items-center gap-2 text-xs text-kb-warning">
-                        暂时无法加载执行步骤。
-                        <Button size="sm" variant="ghost" onClick={() => setReload(value => value + 1)}>
-                          重试
-                        </Button>
-                      </div>
-                    )}
-                    {thinking && (
-                      <ReasoningBlock
-                        isStreaming={isThinkingStreaming}
-                        title={isThinkingStreaming ? '正在思考…' : '思考过程'}
-                      >
-                        {thinking}
-                      </ReasoningBlock>
-                    )}
-                    {showMessageHistoryFallback && <MessageHistory key={historyKey} task={task} api={api} />}
-                    {loading && !hasItems && (
-                      <div aria-hidden className="space-y-1.5 py-1">
-                        <Skeleton className="h-3 w-48" />
-                        <Skeleton className="h-3 w-36" />
-                      </div>
-                    )}
-                    {hasItems ? (
-                      <ChainOfThoughtSteps>
-                        {visibleItems.map((item, index) => (
-                          <div key={item.id} data-execution-record={item.id} data-execution-kind={item.kind}>
-                            <ExecutionItemView
-                              item={item}
-                              api={api}
-                              label={label(item.name)}
-                              visible={recordOpen}
-                              isLast={index === visibleItems.length - 1}
-                              sandboxExitCode={item.callId ? sandboxExitByCallId.get(item.callId) : undefined}
-                              onOpenWorkspaceFile={
-                                onOpenWorkspaceFile &&
-                                (path => {
-                                  handleRecordChange(false);
-                                  onOpenWorkspaceFile(path);
-                                })
-                              }
-                            />
-                          </div>
-                        ))}
-                      </ChainOfThoughtSteps>
-                    ) : legacyActions.size > 0 ? (
-                      <ChainOfThoughtSteps>
-                        {[...legacyActions].map(([id, action]) => {
-                          const { category, Icon } = resolveToolIcon(action);
-                          return (
-                            <ChainOfThoughtStep
-                              key={id}
-                              icon={<Icon aria-hidden data-tool-icon={category} />}
-                              label={label(action)}
-                            />
-                          );
-                        })}
-                      </ChainOfThoughtSteps>
-                    ) : !loading && !historyError && !task.workflow ? (
-                      <p className="m-0 text-xs text-kb-fg-muted">尚无工具调用记录。</p>
-                    ) : null}
-                    {task.plan && (
-                      <ChainOfThoughtSteps>
-                        <ChainOfThoughtStep
-                          icon={<FilePenLine aria-hidden />}
-                          status="complete"
-                          isLast
-                          label="工作计划"
-                        >
-                          <p className="m-0 whitespace-pre-wrap break-words rounded-kb-control bg-kb-subtle/60 px-3 py-2 text-xs leading-6 text-kb-fg-muted">
-                            {task.plan}
-                          </p>
-                        </ChainOfThoughtStep>
-                      </ChainOfThoughtSteps>
-                    )}
-                    <div ref={recordTail} aria-hidden hidden className="mt-0!" />
-                  </div>
-                </SheetContent>
-              </Sheet>
-            )}
-            {sources}
-          </div>
-        </ChainOfThoughtContent>
+                  {thinking && <Reasoning streaming={isThinkingStreaming}>{thinking}</Reasoning>}
+                  {showMessageHistoryFallback && <MessageHistory key={historyKey} task={task} api={api} />}
+                  {loading && !hasItems && (
+                    <div aria-hidden className="space-y-1.5 py-1">
+                      <Skeleton className="h-3 w-48" />
+                      <Skeleton className="h-3 w-36" />
+                    </div>
+                  )}
+                  {hasItems ? (
+                    <ol className="m-0 grid list-none gap-2 p-0">
+                      {visibleItems.map(item => (
+                        <li key={item.id} data-execution-record={item.id} data-execution-kind={item.kind}>
+                          <ExecutionItemView
+                            item={item}
+                            api={api}
+                            label={label(item.name)}
+                            visible={recordOpen}
+                            sandboxExitCode={item.callId ? sandboxExitByCallId.get(item.callId) : undefined}
+                            onOpenWorkspaceFile={
+                              onOpenWorkspaceFile &&
+                              (path => {
+                                handleRecordChange(false);
+                                onOpenWorkspaceFile(path);
+                              })
+                            }
+                          />
+                        </li>
+                      ))}
+                    </ol>
+                  ) : legacyActions.size > 0 ? (
+                    <ol className="m-0 grid list-none gap-2 p-0">
+                      {[...legacyActions].map(([id, action]) => {
+                        const { category, Icon } = resolveToolIcon(action);
+                        return (
+                          <ChainOfThoughtStep
+                            key={id}
+                            status="recorded"
+                            icon={<Icon aria-hidden data-tool-icon={category} />}
+                            label={label(action)}
+                          />
+                        );
+                      })}
+                    </ol>
+                  ) : !loading && !historyError && !task.workflow ? (
+                    <p className="m-0 text-xs text-kb-fg-muted">尚无工具调用记录。</p>
+                  ) : null}
+                  {task.plan && <Plan text={task.plan} />}
+                  <div ref={recordTail} aria-hidden hidden className="mt-0!" />
+                </div>
+              </SheetContent>
+            </Sheet>
+          )}
+        </div>
       </ChainOfThought>
     </div>
   );

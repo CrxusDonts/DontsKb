@@ -4,7 +4,7 @@ import { defineConfig } from 'vitest/config';
 import { blogProxy } from './blog-proxy';
 
 export default defineConfig({
-  build: { target: 'safari17.4' },
+  build: { target: 'safari17.4', license: { fileName: 'licenses/dependencies.md' } },
   optimizeDeps: {
     exclude: ['@dontskb/ui'],
     include: [

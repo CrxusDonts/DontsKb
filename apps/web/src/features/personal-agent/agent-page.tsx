@@ -1,10 +1,10 @@
 import type { BackendComponents } from '@dontskb/api-client';
 import { isImeComposing } from '@dontskb/editor/browser/ime';
-import { Button, IconButton } from '@dontskb/ui/kit/button';
+import { Button } from './cuelark/button';
 import { cn } from '@dontskb/ui/kit/cn';
-import { Popover, PopoverContent, PopoverTrigger } from '@dontskb/ui/kit/popover';
-import { Sheet, SheetContent, SheetTitle } from '@dontskb/ui/kit/sheet';
-import { Tooltip, TooltipProvider } from '@dontskb/ui/kit/tooltip';
+import { Popover, PopoverContent, PopoverTrigger } from './cuelark/popover';
+import { Sheet, SheetContent, SheetTitle } from './cuelark/sheet';
+import { Tooltip, TooltipTrigger, TooltipContent } from './cuelark/tooltip';
 import { useNavigate } from '@tanstack/react-router';
 import { Clock, Cpu, FilePenLine, FolderOpen, History, Info, Layers, Wrench } from 'lucide-react';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -482,16 +482,20 @@ function ConversationPage({ c, task, proposal, captureId, docId }: AgentSearch) 
         </div>
       }
       pageTopBar={
-        <TooltipProvider>
+        <>
           <header
             className={cn(
-              'flex h-[44px] shrink-0 items-center gap-2 border-b bg-kb-paper px-4 transition-colors duration-(--kb-dur-fast)',
+              'cuelark-agent flex h-[44px] shrink-0 items-center gap-2 border-b bg-kb-paper px-4 transition-colors duration-(--kb-dur-fast)',
               isEmptyConversation ? 'border-transparent' : 'border-kb-line/70',
             )}
           >
             <AgentHistoryDialog
               history={history}
-              trigger={<IconButton label="会话历史" icon={<History aria-hidden />} className="md:hidden" />}
+              trigger={
+                <Button size="icon" variant="ghost" aria-label="会话历史" className="md:hidden">
+                  <History aria-hidden />
+                </Button>
+              }
             />
             <div className="flex min-w-0 flex-1 items-center gap-1">
               <h1
@@ -522,42 +526,53 @@ function ConversationPage({ c, task, proposal, captureId, docId }: AgentSearch) 
                   ? `收起${topbarToggleSummary.paneTitle}`
                   : `打开${topbarToggleSummary.paneTitle}`;
                 return (
-                  <Tooltip content={actionLabel}>
-                    <button
-                      type="button"
-                      aria-label={actionLabel}
-                      aria-expanded={workspaceOpen}
-                      onClick={() => {
-                        if (workspaceOpen) {
-                          closeWorkspace();
-                        } else if (topbarToggleSummary.kind === 'review' && topbarToggleSummary.defaultProposalId) {
-                          handleOpenProposalFromWorkspace(topbarToggleSummary.defaultProposalId);
-                        } else {
-                          setActiveTab(topbarToggleSummary.defaultTab);
-                          setWorkspaceOpen(true);
-                        }
-                      }}
-                      className={cn(
-                        'inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-full border-0 px-2.5 text-xs transition-all duration-(--kb-dur-fast) focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-kb-ring pointer-coarse:min-h-11',
-                        workspaceOpen
-                          ? 'bg-kb-subtle font-medium text-kb-fg shadow-kb-card'
-                          : 'bg-kb-surface text-kb-fg-muted shadow-kb-card hover:bg-kb-subtle/70 hover:text-kb-fg',
-                      )}
-                    >
-                      <ToggleIcon aria-hidden className={cn('size-3.5 shrink-0', workspaceOpen && 'text-kb-accent')} />
-                      <span className="tabular-nums">
-                        {topbarToggleSummary.label}
-                        {topbarToggleSummary.count > 0 ? ` · ${topbarToggleSummary.count}` : ''}
-                      </span>
-                    </button>
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <button
+                        type="button"
+                        aria-label={actionLabel}
+                        aria-expanded={workspaceOpen}
+                        onClick={() => {
+                          if (workspaceOpen) {
+                            closeWorkspace();
+                          } else if (topbarToggleSummary.kind === 'review' && topbarToggleSummary.defaultProposalId) {
+                            handleOpenProposalFromWorkspace(topbarToggleSummary.defaultProposalId);
+                          } else {
+                            setActiveTab(topbarToggleSummary.defaultTab);
+                            setWorkspaceOpen(true);
+                          }
+                        }}
+                        className={cn(
+                          'inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-full border-0 px-2.5 text-xs transition-all duration-(--kb-dur-fast) focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-kb-ring pointer-coarse:min-h-11',
+                          workspaceOpen
+                            ? 'bg-kb-subtle font-medium text-kb-fg shadow-kb-card'
+                            : 'bg-kb-surface text-kb-fg-muted shadow-kb-card hover:bg-kb-subtle/70 hover:text-kb-fg',
+                        )}
+                      >
+                        <ToggleIcon
+                          aria-hidden
+                          className={cn('size-3.5 shrink-0', workspaceOpen && 'text-kb-accent')}
+                        />
+                        <span className="tabular-nums">
+                          {topbarToggleSummary.label}
+                          {topbarToggleSummary.count > 0 ? ` · ${topbarToggleSummary.count}` : ''}
+                        </span>
+                      </button>
+                    </TooltipTrigger>
+                    <TooltipContent>{actionLabel}</TooltipContent>
                   </Tooltip>
                 );
               })()}
             <Popover>
-              <Tooltip content="会话用量">
-                <PopoverTrigger asChild>
-                  <IconButton label="会话用量" icon={<Info aria-hidden />} />
-                </PopoverTrigger>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <PopoverTrigger asChild>
+                    <Button size="icon" variant="ghost" aria-label="会话用量">
+                      <Info aria-hidden />
+                    </Button>
+                  </PopoverTrigger>
+                </TooltipTrigger>
+                <TooltipContent>会话用量</TooltipContent>
               </Tooltip>
               <PopoverContent align="end" className="w-60 p-3 text-xs">
                 <div className="mb-2 flex items-center justify-between border-b border-kb-line/70 pb-2">
@@ -581,17 +596,17 @@ function ConversationPage({ c, task, proposal, captureId, docId }: AgentSearch) 
               </PopoverContent>
             </Popover>
           </header>
-        </TooltipProvider>
+        </>
       }
       editor={
-        <section className="flex min-h-0 flex-1 overflow-hidden bg-kb-paper" aria-label="Agent 完整页">
+        <section className="cuelark-agent flex min-h-0 flex-1 overflow-hidden bg-background" aria-label="Agent 完整页">
           <div
             className={cn(
               '@container flex min-h-0 min-w-0 flex-1 flex-col',
               splitViewport && workspaceOpen && 'min-w-[360px]',
             )}
           >
-            <div className="mx-auto flex min-h-0 w-full max-w-[740px] flex-1 flex-col">
+            <div className="mx-auto flex min-h-0 w-full max-w-3xl flex-1 flex-col">
               {contextKey && routeContext?.key !== contextKey ? (
                 <LoadingPlaceholder compact label="正在读取关联内容…" />
               ) : contextKey && routeContext?.error ? (
@@ -606,7 +621,7 @@ function ConversationPage({ c, task, proposal, captureId, docId }: AgentSearch) 
                   无法读取关联内容。
                 </InlineNotice>
               ) : (
-                <Suspense fallback={<AgentRouteLoading mode={c ? 'conversation' : 'hero'} />}>
+                <Suspense fallback={<AgentRouteLoading draft={!c} />}>
                   <AgentConversation
                     layout="page"
                     agent={agent}
@@ -662,9 +677,10 @@ function ConversationPage({ c, task, proposal, captureId, docId }: AgentSearch) 
               }}
             >
               <SheetContent
+                showClose={false}
                 side="right"
                 aria-describedby={undefined}
-                className="w-[min(calc(100vw-24px),640px)] max-w-none gap-0 p-0 pb-[env(safe-area-inset-bottom)] [&>[data-slot=sheet-close]]:hidden"
+                className="cuelark-agent w-[min(calc(100vw-24px),640px)] max-w-none gap-0 p-0 pb-[env(safe-area-inset-bottom)] "
                 onCloseAutoFocus={event => {
                   const starter = workspaceStarterAfterClose.current;
                   workspaceStarterAfterClose.current = undefined;

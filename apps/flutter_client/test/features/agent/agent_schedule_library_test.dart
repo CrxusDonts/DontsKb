@@ -5,8 +5,8 @@ import 'package:dio/dio.dart';
 import 'package:dontskb_client/app/workspace_theme.dart';
 import 'package:dontskb_client/data/api_client.dart';
 import 'package:dontskb_client/features/agent/agent_location.dart';
-import 'package:dontskb_client/features/agent/agent_message_projection.dart';
-import 'package:dontskb_client/features/agent/agent_message_stream.dart';
+import 'package:dontskb_client/features/agent/agent_transcript.dart';
+import 'package:dontskb_client/features/agent/agent_thread_view.dart';
 import 'package:dontskb_client/features/agent/agent_protocol.dart';
 import 'package:dontskb_client/features/agent/agent_schedule_library.dart';
 // ignore: deprecated_member_use
@@ -39,7 +39,7 @@ void main() {
       MaterialApp(
         theme: workspaceTheme(Brightness.light),
         home: Scaffold(
-          body: AgentMessageStream(
+          body: AgentThreadView(
             snapshot: AgentSnapshot(
               {'id': 'c'},
               [],
@@ -64,7 +64,7 @@ void main() {
                 },
               ],
             ),
-            taskCardBuilder: (_, _) => const SizedBox.shrink(),
+            runBuilder: (_, _, answer, _) => answer ?? const SizedBox.shrink(),
             onOpenSentReference: (ref) => opened = ref['documentId'] as String,
           ),
         ),
@@ -205,7 +205,7 @@ void main() {
         },
       ],
     );
-    final goals = projectAgentMessageStream(snapshot)
+    final goals = agentTranscript(snapshot)
         .whereType<AgentStreamGoal>()
         .toList();
     expect(

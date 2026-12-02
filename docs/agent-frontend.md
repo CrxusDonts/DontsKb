@@ -1,0 +1,36 @@
+# Agent 工作区
+
+Web 是交互基准。会话阅读区以用户消息、执行记录和回答为主，产物按需打开。Flutter 用原生控件呈现相同结构，桌面支持并排阅读，窄屏通过抽屉或单独面板查看详情。Web 的 Cuelark 源文件、固定版本、许可证和本地改动见[上游清单](../apps/web/src/features/personal-agent/cuelark/UPSTREAM.md)。
+
+| 操作 | 客户端行为与数据来源 |
+| --- | --- |
+| 回首页、新对话、打开历史 | 全局 Agent 入口回到首页。新对话打开独立草稿。历史和任务深链定位指定会话。页面切换只改变阅读位置，已发送任务由 Java 继续执行。 |
+| 发送、切模型、选技能 | 输入区负责本地编辑、焦点、选择和发送反馈。任务、模型和排队状态由已有请求控制器维护。发送中的用户消息在服务器确认后接续同一条记录。 |
+| 阅读文章引用 | 用户消息显示发送快照里的文章标题和用途。回答下的来源来自该次回答的证据。打开文章时按当前权限读取，历史消息仍保留当时的标题。 |
+| 了解进度、作出决定 | 按执行记录显示已有的计划、工具、详情和可执行操作。终端输出、结束状态和耗时取自服务端记录。提问和审批使用原任务的决策接口，确认结果以服务端回执为准。 |
+| 看产物、查定时任务 | 打开产物时保留对话位置。定时任务目录跨会话展示计划和运行历史，单次执行定位到对应的会话及任务。会话回执使用同一份计划。 |
+
+服务端公开契约、历史记录及已持久化的请求和草稿沿用原来的存储格式。Flutter 的普通编辑草稿可在运行期间跨工作区切换。首次发送等待受理时，待核实的提交沿用按账号隔离的持久化 outbox。旧版仅在内存中的输入无法跨进程恢复。
+
+## 工作区代码入口
+
+| 旧入口或职责 | 当前实现 |
+| --- | --- |
+| Web 通用 kit 中的 `chain-of-thought.tsx` | Agent 局部的 Cuelark `chain-of-thought`、`tool`、`subagent` 组合出执行记录。开发图库使用同一组组件。 |
+| Web `workspace/inputs-tab.tsx` 的独立输入材料页 | 执行和文件视图打开 `inline-material-preview.tsx` 阅读分页材料，用户随消息发送的文章在原消息里打开。 |
+| Flutter `agent_hero_empty_state.dart` | `agent_home.dart` 提供会话入口，`agent_draft_start.dart` 承接空草稿。 |
+| Flutter 的 `agent_message_projection.dart`、`agent_message_stream.dart`、`agent_task_card.dart` | `agent_transcript.dart` 以任务和消息 ID 组装一次对话。`agent_thread_view.dart` 维护列表和阅读位置，`agent_run_turn.dart` 按顺序呈现执行、回答及其材料。 |
+| macOS 的 `CodePreview.swift` 与 Android 的空高亮通道 | `agent_workspace_syntax.dart` 在两端共享格式识别和语法标记。Flutter 从原文切片呈现高亮，未知格式显示原文。macOS 的 Mermaid 渲染仍由独立的 `MermaidRenderer.swift` 提供。 |
+
+## 复现跨端验收
+
+在根目录准备当前 Java 构建、固定 Flutter SDK、Web 依赖和可用于隔离测试的 Docker。以下命令创建临时账号、数据库、对象存储和可控模型服务。每次执行使用独立资源。
+
+```sh
+python3 apps/flutter_client/scripts/test_java_workspace.py --agent-review \
+  --jar backend/backend-app/target/donts-backend.jar --flutter "$(command -v flutter)"
+```
+
+脚本向隔离账号写入文章和一次定时运行，通过 Java API 等待运行完成，再输出私有配置文件的位置。Web 和原生端可使用同一份测试数据，对照首页、会话、计划目录以及单次运行详情。配置含临时账号口令，勿纳入截图和提交。结束脚本会释放本次创建的服务。
+
+原生首发验收将网络受理分为三个可控阶段，检查发送反馈、正在输入的草稿、确认后的用户消息、文章访问状态和运行深链。在同一命令中把 `--agent-review` 改为 `--agent-first-send` 即可在 macOS 上运行。额外传入 `--android-emulator <序列号>` 可在专用 Android 模拟器上运行，测试会安装调试版应用。浏览器的执行长列表、审批、产物与模型选择场景见[测试说明](testing-and-environments.md)。

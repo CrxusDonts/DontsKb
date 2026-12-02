@@ -344,7 +344,7 @@ try {
   await expect(processTrigger).toContainText('处理完成');
   await processTrigger.click();
   await expect(processTrigger).toHaveAttribute('aria-expanded', 'true');
-  await expect(execution.locator('[data-slot="chain-of-thought-content"]')).toBeVisible();
+  await expect(execution.getByRole('button', { name: '查看完整记录' })).toBeVisible();
   const sourceList = research.getByRole('button', { name: /3 份参考来源/ });
   if ((await sourceList.getAttribute('aria-expanded')) !== 'true') await sourceList.click();
   await research

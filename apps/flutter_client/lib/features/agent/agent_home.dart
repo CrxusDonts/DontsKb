@@ -31,13 +31,18 @@ class AgentHome extends StatelessWidget {
         children: [
           Center(
             child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 740),
+              constraints: const BoxConstraints(maxWidth: 768),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
+                    'Agent',
+                    style: kb.uiTextStyle(fontSize: 12, color: kb.fgMuted),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
                     'Agent 首页',
-                    style: kb.serifTextStyle(
+                    style: kb.uiTextStyle(
                       fontSize: 32,
                       fontWeight: FontWeight.w600,
                     ),
@@ -67,22 +72,75 @@ class AgentHome extends StatelessWidget {
                     ],
                   ),
                   const SizedBox(height: 28),
-                  Text('最近对话', style: kb.serifTextStyle(fontSize: 19)),
-                  if (conversations.isEmpty)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 12),
-                      child: Text(
-                        '暂无历史会话',
-                        style: kb.uiTextStyle(fontSize: 13, color: kb.fgMuted),
+                  Material(
+                    color: kb.surface,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: kb.borderRadiusCard,
+                      side: BorderSide(color: kb.line),
+                    ),
+                    clipBehavior: Clip.antiAlias,
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(18, 16, 18, 8),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Text(
+                            '最近会话',
+                            style: kb.uiTextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          if (conversations.isEmpty)
+                            Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 10),
+                              child: Text(
+                                '暂无历史会话',
+                                style: kb.uiTextStyle(
+                                  fontSize: 13,
+                                  color: kb.fgMuted,
+                                ),
+                              ),
+                            ),
+                          for (final conversation in conversations.take(8)) ...[
+                            ListTile(
+                              contentPadding: EdgeInsets.zero,
+                              title: Text(
+                                '${conversation['title'] ?? '未命名对话'}',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                              trailing: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  if (DateTime.tryParse(
+                                        '${conversation['updatedAt']}',
+                                      )?.toLocal()
+                                      case final date?)
+                                    Text(
+                                      '${date.year}/${date.month}/${date.day}',
+                                      style: kb.uiTextStyle(
+                                        fontSize: 12,
+                                        color: kb.fgMuted,
+                                      ),
+                                    ),
+                                  const SizedBox(width: 8),
+                                  const Icon(
+                                    LucideIcons.chevronRight,
+                                    size: 14,
+                                  ),
+                                ],
+                              ),
+                              onTap: () =>
+                                  onConversation(conversation['id'] as String),
+                            ),
+                            Divider(height: 1, color: kb.line),
+                          ],
+                        ],
                       ),
                     ),
-                  for (final conversation in conversations.take(8))
-                    ListTile(
-                      contentPadding: EdgeInsets.zero,
-                      title: Text('${conversation['title'] ?? '未命名对话'}'),
-                      trailing: const Icon(LucideIcons.chevronRight, size: 15),
-                      onTap: () => onConversation(conversation['id'] as String),
-                    ),
+                  ),
                   if (conversations.length > 8)
                     TextButton(
                       onPressed: onHistory,

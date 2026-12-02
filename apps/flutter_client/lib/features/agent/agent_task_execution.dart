@@ -178,6 +178,10 @@ class _AgentTaskExecutionState extends State<AgentTaskExecution> {
     final thinking = widget.task['thinkingSummary'] as String? ?? '';
     return AgentExecutionLog(
       items: rows,
+      plan: switch (widget.task['plan']) {
+        final String text when text.trim().isNotEmpty => _RunPlan(plan: text),
+        _ => null,
+      },
       loaded: _history.loaded,
       loading: _history.loading,
       failed: _history.failed,
@@ -348,7 +352,6 @@ class _AgentTaskExecutionState extends State<AgentTaskExecution> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: <Widget>[
-                      _summary(context, rows),
                       Align(
                         alignment: Alignment.centerRight,
                         child: ShadButton.ghost(
@@ -361,6 +364,7 @@ class _AgentTaskExecutionState extends State<AgentTaskExecution> {
                           child: const Text('查看完整记录'),
                         ),
                       ),
+                      _summary(context, rows),
                     ],
                   ),
                 )
@@ -396,66 +400,63 @@ class _AgentTaskExecutionState extends State<AgentTaskExecution> {
 
   Widget _summary(BuildContext context, List<Map<String, dynamic>> rows) {
     final kb = context.kb;
-    final counts = <String, int>{
-      '阅读资料': 0,
-      '查询资料': 0,
-      '运行命令': 0,
-      '修改内容': 0,
-      '其他操作': 0,
-    };
-    for (final item in rows) {
-      final name = '${item['name'] ?? ''}';
-      if (item['kind'] != 'tool' || name.startsWith('preparing:')) continue;
-      final category = switch (name) {
-        'execute' => '运行命令',
-        'search_knowledge' ||
-        'search_references' ||
-        'glob_files' ||
-        'grep_files' ||
-        'list_files' ||
-        'query_connection' => '查询资料',
-        _ when name.startsWith('tavily_') => '查询资料',
-        'open_reference' ||
-        'load_skill_through_path' ||
-        'get_document_capabilities' => '阅读资料',
-        _ when name.startsWith('read_') || name.startsWith('inspect_') =>
-          '阅读资料',
-        'write_file' ||
-        'edit_file' ||
-        'publish_workspace_output' ||
-        'create_capture_note' => '修改内容',
-        _
-            when name.startsWith('prepare_document_') ||
-                name.startsWith('apply_document_') ||
-                name.startsWith('revise_document_') =>
-          '修改内容',
-        _ => '其他操作',
-      };
-      counts.update(category, (count) => count + 1);
-    }
+    final recent = rows.skip(rows.length > 3 ? rows.length - 3 : 0);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        for (final entry in counts.entries)
-          if (entry.value > 0)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 2),
-              child: Text(
-                '${entry.key} · ${entry.value} 次',
-                style: kb.uiTextStyle(fontSize: 12, color: kb.fgMuted),
-              ),
-            ),
-        if (_history.loading && counts.values.every((count) => count == 0))
-          const AgentLoadingPlaceholder(lines: 1)
-        else if (_history.nextCursor != null)
-          Text(
-            '仅统计已加载步骤',
-            style: kb.uiTextStyle(fontSize: 11, color: kb.fgFaint),
-          )
-        else if (_history.failed)
+        if (_history.loading && rows.isEmpty)
+          const AgentLoadingPlaceholder(lines: 1),
+        if (_history.failed)
           Text(
             '执行记录读取失败',
             style: kb.uiTextStyle(fontSize: 12, color: kb.fgMuted),
+          ),
+        if (rows.isNotEmpty)
+          Text(
+            '已载入 ${rows.length} 步',
+            style: kb.uiTextStyle(fontSize: 11, color: kb.fgMuted),
+          ),
+        for (final item in recent)
+          Material(
+            type: MaterialType.transparency,
+            child: ListTile(
+              key: ValueKey('agent-recent-step-${item['id']}'),
+              dense: true,
+              contentPadding: const EdgeInsets.symmetric(horizontal: 4),
+              leading: Icon(
+                _toolIcon(
+                  '${item['name']}',
+                  hasPath: agentExecutionFilePath(item) != null,
+                ),
+                size: 16,
+                color: kb.fgMuted,
+              ),
+              title: Text(
+                '${item['name']}',
+                style: kb.monoTextStyle(fontSize: 12),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+              subtitle: Text(
+                agentExecutionStatusLabel(item['status']),
+                style: kb.uiTextStyle(fontSize: 11, color: kb.fgMuted),
+              ),
+              trailing: switch (item['durationMillis']) {
+                final int ms when ms >= 0 => Text(
+                  agentStepDuration(ms),
+                  style: kb.monoTextStyle(fontSize: 11, color: kb.fgMuted),
+                ),
+                _ => null,
+              },
+              onTap: () => _details.show(
+                context,
+                api: widget.api,
+                taskId: _taskId,
+                item: item,
+                historyVersion: widget.historyVersion,
+                onOpenFile: widget.onOpenFile,
+              ),
+            ),
           ),
       ],
     );
@@ -666,6 +667,14 @@ class _AgentTaskExecutionState extends State<AgentTaskExecution> {
                         color: kb.fg,
                       ),
                     ),
+                    if (item['durationMillis'] case final int ms when ms >= 0)
+                      Text(
+                        agentStepDuration(ms),
+                        style: kb.monoTextStyle(
+                          fontSize: 11,
+                          color: kb.fgMuted,
+                        ),
+                      ),
                     if (timeLabel != null)
                       Text(
                         timeLabel,
@@ -869,4 +878,51 @@ String _toolActivePhrase(String raw) {
   final label = agentExecutionToolLabel(raw);
   if (label.startsWith('正在')) return label;
   return '正在$label';
+}
+
+String agentStepDuration(int millis) =>
+    millis < 1000 ? '$millis ms' : '${(millis / 1000).toStringAsFixed(1)} s';
+
+String agentExecutionStatusLabel(Object? status) => switch (status) {
+  'running' => '执行中',
+  'completed' => '已完成',
+  'final_candidate' => '候选回答',
+  'waiting_confirmation' => '等待确认',
+  'failed' => '失败',
+  'interrupted' => '已中断',
+  'rejected' => '已拒绝',
+  'needs_correction' => '需修正',
+  'unknown' => '结果待核实',
+  _ => status is String ? status : '状态未提供',
+};
+
+class _RunPlan extends StatelessWidget {
+  const _RunPlan({required this.plan});
+  final String plan;
+  @override
+  Widget build(BuildContext context) {
+    final kb = context.kb;
+    final shape = RoundedRectangleBorder(
+      borderRadius: kb.borderRadiusCard,
+      side: BorderSide(color: kb.line),
+    );
+    return Material(
+      color: kb.surface,
+      shape: shape,
+      clipBehavior: Clip.antiAlias,
+      child: ExpansionTile(
+        dense: true,
+        shape: const Border(),
+        collapsedShape: const Border(),
+        leading: Icon(LucideIcons.listChecks, size: 16, color: kb.fgMuted),
+        title: Text(
+          '执行计划',
+          style: kb.uiTextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+        ),
+        childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+        expandedCrossAxisAlignment: CrossAxisAlignment.start,
+        children: [AgentMarkdownView(data: plan, compact: true)],
+      ),
+    );
+  }
 }

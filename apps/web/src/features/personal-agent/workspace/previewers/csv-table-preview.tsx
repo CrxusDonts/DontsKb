@@ -1,4 +1,4 @@
-import { Segmented } from '@dontskb/ui/kit/segmented';
+import { ToggleGroup, ToggleGroupItem } from '../../cuelark/toggle-group';
 import { type ReactNode, useMemo, useState } from 'react';
 import type { ArtifactViewMode } from '../workspace-types';
 import { truncatePreviewText } from './file-loader';
@@ -139,25 +139,25 @@ export function CsvTablePreview({
         </div>
         {!isControlled && (
           <div className="shrink-0">
-            <Segmented
+            <ToggleGroup
+              type="single"
               aria-label="表格显示方式"
               size="sm"
               value={mode}
-              onValueChange={setMode}
-              options={[
-                { value: 'table', label: '表格' },
-                { value: 'source', label: '源码' },
-              ]}
-            />
+              onValueChange={value => {
+                if (value === 'table' || value === 'source') setMode(value);
+              }}
+            >
+              <ToggleGroupItem value="table">表格</ToggleGroupItem>
+              <ToggleGroupItem value="source">源码</ToggleGroupItem>
+            </ToggleGroup>
           </div>
         )}
       </div>
 
       {mode === 'table' ? (
         parsed.headers.length === 0 ? (
-          <p className="rounded-kb-surface bg-kb-surface p-4 text-xs text-kb-fg-muted shadow-kb-card">
-            表格内容为空。
-          </p>
+          <p className="rounded-kb-surface bg-kb-surface p-4 text-xs text-kb-fg-muted shadow-kb-card">表格内容为空。</p>
         ) : (
           <div className="min-h-0 min-w-0 flex-1 overflow-auto rounded-kb-surface bg-kb-surface shadow-kb-card">
             <table

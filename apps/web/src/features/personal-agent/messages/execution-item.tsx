@@ -1,10 +1,10 @@
 import type { BackendComponents } from '@dontskb/api-client';
-import { Badge } from '@dontskb/ui/kit/badge';
 import { Button } from '@dontskb/ui/kit/button';
-import { ChainOfThoughtStep, type ChainOfThoughtStepStatus } from '@dontskb/ui/kit/chain-of-thought';
 import { Skeleton } from '@dontskb/ui/kit/skeleton';
-import { ArrowUpRight, ChevronRight, Code, FileCode2, Globe, LoaderCircle, Search, Terminal } from 'lucide-react';
+import { ArrowUpRight, ChevronRight, Code, FileCode2, Globe, LoaderCircle, Search } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { Terminal } from '../cuelark/terminal';
+import { Tool } from '../cuelark/tool';
 import type { PersonalAgentApi } from '../personal-agent-api';
 import {
   cleanPreview,
@@ -65,18 +65,6 @@ function SemanticDetailBody({
   onOpenWorkspaceFile?: ((filePath: string) => void) | undefined;
 }) {
   if (parsed.kind === 'terminal') {
-    const exitTone: 'success' | 'danger' | 'primary' | 'neutral' =
-      parsed.exitCode === 0
-        ? 'success'
-        : parsed.exitCode !== null && parsed.exitCode !== 0
-          ? 'danger'
-          : item.status === 'running'
-            ? 'primary'
-            : failed
-              ? 'danger'
-              : item.status === 'completed'
-                ? 'success'
-                : 'neutral';
     const exitLabel =
       parsed.exitCode !== null
         ? `exit ${parsed.exitCode}`
@@ -89,37 +77,17 @@ function SemanticDetailBody({
               : states[item.status] || '待核实';
     return (
       <div className="space-y-2">
-        <div
+        <Terminal
           data-detail-view="terminal"
-          className="overflow-hidden rounded-kb-control bg-kb-code-bg text-kb-code-fg shadow-kb-card"
-        >
-          <div className="flex flex-wrap items-center gap-2 border-b border-white/10 bg-kb-code-head px-2.5 py-1.5 font-mono text-[11.5px]">
-            <Terminal aria-hidden className="size-3! shrink-0 text-kb-code-muted" />
-            <code className="min-w-0 flex-1 break-all text-kb-code-fg">$ {parsed.command || '(未记录命令)'}</code>
-            <Badge tone={exitTone}>{exitLabel}</Badge>
-          </div>
-          <div className="px-3 py-2 font-mono text-[11.5px] leading-5">
-            {parsed.stdout && (
-              <pre className="m-0 max-h-56 overflow-auto whitespace-pre-wrap break-words text-kb-code-fg">
-                {parsed.stdout}
-              </pre>
-            )}
-            {parsed.stderr && (
-              <pre
-                className={`m-0 max-h-44 overflow-auto whitespace-pre-wrap break-words text-kb-danger ${
-                  parsed.stdout ? 'mt-1.5 border-t border-white/10 pt-1.5' : ''
-                }`}
-              >
-                {parsed.stderr}
-              </pre>
-            )}
-            {!parsed.stdout && !parsed.stderr && (
-              <p className="m-0 font-kb-ui text-xs text-kb-code-muted">
-                {item.status === 'running' ? '命令运行中，尚未产生输出…' : '命令已结束，无标准输出。'}
-              </p>
-            )}
-          </div>
-        </div>
+          title={exitLabel}
+          streaming={item.status === 'running'}
+          lines={[
+            ...(parsed.command ? ['$ ' + parsed.command] : []),
+            ...(parsed.stdout ? parsed.stdout.split('\n') : []),
+            ...(parsed.stderr ? ['标准错误', ...parsed.stderr.split('\n')] : []),
+            ...(!parsed.stdout && !parsed.stderr ? [item.status === 'running' ? '等待命令输出…' : '未记录输出。'] : []),
+          ]}
+        />
         <DiagnosticsBlock entries={parsed.diagnostics} />
       </div>
     );
@@ -314,7 +282,6 @@ export function ExecutionItemView({
   api,
   label,
   visible = true,
-  isLast,
   sandboxExitCode,
   onOpenWorkspaceFile,
 }: {
@@ -322,7 +289,6 @@ export function ExecutionItemView({
   api?: ExecutionApi | undefined;
   label: string;
   visible?: boolean;
-  isLast?: boolean | undefined;
   sandboxExitCode?: number | null | undefined;
   onOpenWorkspaceFile?: ((filePath: string) => void) | undefined;
 }) {
@@ -363,43 +329,24 @@ export function ExecutionItemView({
   if (item.kind === 'message') {
     const body = open && detail ? detail.output : item.preview;
     return (
-      <ChainOfThoughtStep
-        variant="note"
-        isLast={isLast}
-        label={
-          <div className="space-y-1">
-            <InterimMarkdown text={body} />
-            {item.preview.length >= 500 && (
-              <Button size="sm" variant="ghost" className="h-6 px-1.5 text-xs" onClick={() => setOpen(!open)}>
-                {open ? '收起' : '展开说明'}
-              </Button>
-            )}
-            {error && (
-              <Button
-                size="sm"
-                variant="ghost"
-                className="h-6 px-1.5 text-xs"
-                onClick={() => setRetry(value => value + 1)}
-              >
-                重新加载说明
-              </Button>
-            )}
-          </div>
-        }
-      />
+      <div data-slot="execution-note" className="space-y-1 border-s border-border ps-3 text-muted-foreground">
+        <InterimMarkdown text={body} />
+        {item.preview.length >= 500 && (
+          <Button size="sm" variant="ghost" className="h-6 px-1.5 text-xs" onClick={() => setOpen(!open)}>
+            {open ? '收起' : '展开说明'}
+          </Button>
+        )}
+        {error && (
+          <Button size="sm" variant="ghost" className="h-6 px-1.5 text-xs" onClick={() => setRetry(value => value + 1)}>
+            重新加载说明
+          </Button>
+        )}
+      </div>
     );
   }
 
-  const failed = ['failed', 'needs_correction', 'unknown', 'rejected'].includes(item.status);
+  const failed = ['failed', 'needs_correction', 'rejected'].includes(item.status);
   const isRunning = item.status === 'running';
-  const stepStatus: ChainOfThoughtStepStatus = failed
-    ? 'error'
-    : isRunning
-      ? 'active'
-      : item.status === 'completed'
-        ? 'complete'
-        : 'pending';
-
   const { category: iconCategory, Icon: SemanticIcon } = resolveToolIcon(item.name);
   const stepIcon = isRunning ? (
     <LoaderCircle aria-hidden data-tool-icon={iconCategory} className="motion-safe:animate-spin" />
@@ -430,11 +377,7 @@ export function ExecutionItemView({
     ) : undefined;
 
   const isExecute = item.name === 'execute';
-  const inlineExitCode = isExecute
-    ? (sandboxExitCode ??
-      extractInlineExitCode(item.outputPreview) ??
-      (item.status === 'completed' && !failed ? 0 : null))
-    : null;
+  const inlineExitCode = isExecute ? (sandboxExitCode ?? extractInlineExitCode(item.outputPreview)) : null;
 
   const descriptionNode = filePreview ? (
     onOpenWorkspaceFile ? (
@@ -475,31 +418,35 @@ export function ExecutionItemView({
     preview || undefined
   );
 
-  const metaNode =
-    item.status === 'completed'
-      ? item.durationMillis > 0 && (
-          <span className="text-[11px] tabular-nums text-kb-fg-faint">{(item.durationMillis / 1000).toFixed(1)}s</span>
-        )
-      : states[item.status] && (
-          <span className={`text-xs ${failed ? 'text-kb-warning' : 'text-kb-fg-muted'}`}>{states[item.status]}</span>
-        );
-
+  const startedAt = item.startedAt ? new Date(item.startedAt) : null;
   const parsed = detail ? parseExecutionDetail(item.name, detail.input, detail.output, item.preview) : null;
 
   return (
-    <ChainOfThoughtStep
+    <Tool
+      name={label}
       icon={stepIcon}
-      status={stepStatus}
-      isLast={isLast}
-      label={label}
-      pill={filePillButton}
-      description={descriptionNode}
-      caption={failurePreview ? <span className="text-kb-warning">{failurePreview}</span> : undefined}
-      meta={metaNode}
       open={open}
       onOpenChange={setOpen}
+      triggerLabel={label}
+      status={failed ? 'error' : isRunning ? 'running' : item.status === 'completed' ? 'success' : 'pending'}
+      statusLabel={states[item.status]}
+      duration={item.durationMillis > 0 ? item.durationMillis / 1000 : undefined}
+      relatedAction={filePillButton}
+      summary={
+        (descriptionNode || failurePreview) && (
+          <>
+            {descriptionNode}
+            {failurePreview && <span className="text-destructive">{failurePreview}</span>}
+          </>
+        )
+      }
     >
       <div className="min-w-0 space-y-2 text-xs">
+        {startedAt && Number.isFinite(startedAt.getTime()) && (
+          <time dateTime={item.startedAt} className="text-muted-foreground">
+            开始于 {startedAt.toLocaleString('zh-CN', { hour12: false })}
+          </time>
+        )}
         {error ? (
           <div role="alert" className="flex items-center gap-2 text-xs text-kb-fg-muted">
             <span>详情暂时无法加载。</span>
@@ -551,7 +498,7 @@ export function ExecutionItemView({
               >
                 <div className="flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-kb-fg-faint">
                   <code className="break-all font-mono">{item.name}</code>
-                  {item.durationMillis > 0 && <span>{(item.durationMillis / 1000).toFixed(1)} 秒</span>}
+                  {item.durationMillis > 0 && <span>{item.durationMillis} 毫秒</span>}
                   {item.errorCode && <code className="break-all font-mono text-kb-warning">{item.errorCode}</code>}
                 </div>
                 <div>
@@ -571,6 +518,6 @@ export function ExecutionItemView({
           </>
         )}
       </div>
-    </ChainOfThoughtStep>
+    </Tool>
   );
 }

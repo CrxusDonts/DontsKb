@@ -106,6 +106,8 @@ void main() {
       ),
     );
     expect(detect('前文 @页面 后文', 6)?.query, '页面');
+    expect(detect('@Release Notes', 14)?.query, 'Release Notes');
+    expect(detect('@Release\nNotes', 14), isNull);
     expect(detect('mail a@b', 8), isNull);
     expect(detect('https://host/a', 14), isNull);
     expect(detect('/工具', 3)?.mode, QuickMode.skill);

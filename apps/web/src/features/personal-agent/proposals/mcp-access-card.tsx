@@ -2,8 +2,9 @@ import type { BackendComponents } from '@dontskb/api-client';
 import { Button } from '@dontskb/ui/kit/button';
 import { Input } from '@dontskb/ui/kit/input';
 import { useEffect, useRef, useState } from 'react';
+import { Confirmation } from '../cuelark/confirmation';
 import type { PersonalAgentApi } from '../personal-agent-api';
-import { McpConnectForm, connectionReady, type McpConnection, type McpOption } from '../settings/mcp-connect-form';
+import { connectionReady, McpConnectForm, type McpConnection, type McpOption } from '../settings/mcp-connect-form';
 
 type Access = BackendComponents['schemas']['AgentMcpAccess'];
 type Proposal = BackendComponents['schemas']['AgentProposal'];
@@ -98,9 +99,11 @@ export function McpAccessCard({
     }
   }
   return (
-    <div className="space-y-3 p-4 text-sm">
-      <h3 className="font-semibold">{github ? 'GitHub' : (access?.service ?? '服务')} 访问授权</h3>
-      {access && <p>{access.reason}</p>}
+    <Confirmation
+      title={`${github ? 'GitHub' : (access?.service ?? '服务')} 访问授权`}
+      description={access?.reason}
+      className="text-sm"
+    >
       {status === 'pending' && access && (
         <>
           {loaded && (
@@ -194,6 +197,6 @@ export function McpAccessCard({
           )}
         </p>
       )}
-    </div>
+    </Confirmation>
   );
 }

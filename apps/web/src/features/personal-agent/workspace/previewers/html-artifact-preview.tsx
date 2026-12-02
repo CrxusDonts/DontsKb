@@ -1,5 +1,5 @@
-import { Segmented } from '@dontskb/ui/kit/segmented';
-import { Switch } from '@dontskb/ui/kit/switch';
+import { ToggleGroup, ToggleGroupItem } from '../../cuelark/toggle-group';
+import { Switch } from '../../cuelark/switch';
 import { ShieldCheck } from 'lucide-react';
 import { type ReactNode, useId, useMemo, useState } from 'react';
 import { getPlatform } from '../../../../platform/runtime';
@@ -72,16 +72,18 @@ export function HtmlArtifactPreview({
               </div>
             )}
             {!isControlled && (
-              <Segmented
+              <ToggleGroup
+                type="single"
                 aria-label="HTML 显示方式"
                 size="sm"
                 value={mode}
-                onValueChange={setMode}
-                options={[
-                  { value: 'preview', label: '预览' },
-                  { value: 'source', label: '源码' },
-                ]}
-              />
+                onValueChange={value => {
+                  if (value === 'preview' || value === 'source') setMode(value);
+                }}
+              >
+                <ToggleGroupItem value="preview">预览</ToggleGroupItem>
+                <ToggleGroupItem value="source">源码</ToggleGroupItem>
+              </ToggleGroup>
             )}
           </div>
         </div>

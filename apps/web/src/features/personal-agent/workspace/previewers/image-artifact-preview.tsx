@@ -1,6 +1,6 @@
-import { IconButton } from '@dontskb/ui/kit/button';
-import { Segmented } from '@dontskb/ui/kit/segmented';
-import { Tooltip, TooltipProvider } from '@dontskb/ui/kit/tooltip';
+import { Button } from '../../cuelark/button';
+import { ToggleGroup, ToggleGroupItem } from '../../cuelark/toggle-group';
+import { Tooltip, TooltipTrigger, TooltipContent } from '../../cuelark/tooltip';
 import { Maximize2, RotateCcw, ZoomIn, ZoomOut } from 'lucide-react';
 import { type ReactNode, useEffect, useMemo, useState } from 'react';
 import { ZoomableImage } from '../../../media/image-viewer';
@@ -85,16 +85,18 @@ export function ImageArtifactPreview({
 
   const svgToggle =
     isSvg && !isControlled ? (
-      <Segmented
+      <ToggleGroup
+        type="single"
         aria-label="SVG 显示方式"
         size="sm"
         value={svgMode}
-        onValueChange={setSvgMode}
-        options={[
-          { value: 'preview', label: '预览' },
-          { value: 'source', label: '源码' },
-        ]}
-      />
+        onValueChange={value => {
+          if (value === 'preview' || value === 'source') setSvgMode(value);
+        }}
+      >
+        <ToggleGroupItem value="preview">预览</ToggleGroupItem>
+        <ToggleGroupItem value="source">源码</ToggleGroupItem>
+      </ToggleGroup>
     ) : null;
 
   const stepZoom = (delta: number) => {
@@ -108,7 +110,7 @@ export function ImageArtifactPreview({
   };
 
   return (
-    <TooltipProvider>
+    <>
       <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-2.5">
         {(!isSvg || svgMode === 'preview' || !!headerMeta || !!svgToggle) && (
           <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-1.5">
@@ -120,15 +122,20 @@ export function ImageArtifactPreview({
                   aria-label="画布缩放"
                   className="inline-flex h-7 items-center gap-0.5 rounded-kb-control bg-kb-surface px-1 shadow-kb-card"
                 >
-                  <Tooltip content="缩小">
-                    <IconButton
-                      size="sm"
-                      label="缩小"
-                      icon={<ZoomOut aria-hidden />}
-                      className="size-6 rounded-kb-menu-item [&_svg]:size-3.5"
-                      disabled={fitMode === 'custom' && zoom <= MIN_INLINE_ZOOM}
-                      onClick={() => stepZoom(-ZOOM_STEP)}
-                    />
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <Button
+                        size="icon-sm"
+                        variant="ghost"
+                        aria-label="缩小"
+                        className="size-6 rounded-kb-menu-item [&_svg]:size-3.5"
+                        disabled={fitMode === 'custom' && zoom <= MIN_INLINE_ZOOM}
+                        onClick={() => stepZoom(-ZOOM_STEP)}
+                      >
+                        <ZoomOut aria-hidden />
+                      </Button>
+                    </TooltipTrigger>
+                    <TooltipContent>缩小</TooltipContent>
                   </Tooltip>
                   <span
                     data-image-zoom-label
@@ -136,31 +143,41 @@ export function ImageArtifactPreview({
                   >
                     {fitMode === 'fit' ? '适应' : `${Math.round(zoom * 100)}%`}
                   </span>
-                  <Tooltip content="放大">
-                    <IconButton
-                      size="sm"
-                      label="放大"
-                      icon={<ZoomIn aria-hidden />}
-                      className="size-6 rounded-kb-menu-item [&_svg]:size-3.5"
-                      disabled={fitMode === 'custom' && zoom >= MAX_INLINE_ZOOM}
-                      onClick={() => stepZoom(ZOOM_STEP)}
-                    />
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <Button
+                        size="icon-sm"
+                        variant="ghost"
+                        aria-label="放大"
+                        className="size-6 rounded-kb-menu-item [&_svg]:size-3.5"
+                        disabled={fitMode === 'custom' && zoom >= MAX_INLINE_ZOOM}
+                        onClick={() => stepZoom(ZOOM_STEP)}
+                      >
+                        <ZoomIn aria-hidden />
+                      </Button>
+                    </TooltipTrigger>
+                    <TooltipContent>放大</TooltipContent>
                   </Tooltip>
-                  <Tooltip content={fitMode === 'fit' ? '实际尺寸 (100%)' : '适应画布'}>
-                    <IconButton
-                      size="sm"
-                      label={fitMode === 'fit' ? '实际尺寸' : '适应画布'}
-                      icon={fitMode === 'fit' ? <Maximize2 aria-hidden /> : <RotateCcw aria-hidden />}
-                      className="size-6 rounded-kb-menu-item [&_svg]:size-3.5"
-                      onClick={() => {
-                        if (fitMode === 'fit') {
-                          setFitMode('custom');
-                          setZoom(1);
-                        } else {
-                          resetFit();
-                        }
-                      }}
-                    />
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <Button
+                        size="icon-sm"
+                        variant="ghost"
+                        aria-label={fitMode === 'fit' ? '实际尺寸' : '适应画布'}
+                        className="size-6 rounded-kb-menu-item [&_svg]:size-3.5"
+                        onClick={() => {
+                          if (fitMode === 'fit') {
+                            setFitMode('custom');
+                            setZoom(1);
+                          } else {
+                            resetFit();
+                          }
+                        }}
+                      >
+                        fitMode === 'fit' ? <Maximize2 aria-hidden /> : <RotateCcw aria-hidden />
+                      </Button>
+                    </TooltipTrigger>
+                    <TooltipContent>{fitMode === 'fit' ? '实际尺寸 (100%)' : '适应画布'}</TooltipContent>
                   </Tooltip>
                 </div>
               )}
@@ -168,17 +185,19 @@ export function ImageArtifactPreview({
             <div className="flex shrink-0 flex-wrap items-center gap-1.5">
               {svgToggle}
               {(!isSvg || svgMode === 'preview') && (
-                <Segmented
+                <ToggleGroup
+                  type="single"
                   aria-label="图片背景切换"
                   size="sm"
                   value={backdrop}
-                  onValueChange={setBackdrop}
-                  options={[
-                    { value: 'surface', label: '跟随主题' },
-                    { value: 'light', label: '浅色底' },
-                    { value: 'dark', label: '深色底' },
-                  ]}
-                />
+                  onValueChange={value => {
+                    if (value === 'surface' || value === 'light' || value === 'dark') setBackdrop(value);
+                  }}
+                >
+                  <ToggleGroupItem value="surface">跟随主题</ToggleGroupItem>
+                  <ToggleGroupItem value="light">浅色底</ToggleGroupItem>
+                  <ToggleGroupItem value="dark">深色底</ToggleGroupItem>
+                </ToggleGroup>
               )}
             </div>
           </div>
@@ -194,7 +213,11 @@ export function ImageArtifactPreview({
           >
             <div
               className="m-auto flex min-w-0 max-w-full items-center justify-center transition-transform duration-(--kb-dur-fast) motion-reduce:transition-none"
-              style={fitMode === 'custom' && zoom !== 1 ? { transform: `scale(${zoom})`, transformOrigin: 'center center' } : undefined}
+              style={
+                fitMode === 'custom' && zoom !== 1
+                  ? { transform: `scale(${zoom})`, transformOrigin: 'center center' }
+                  : undefined
+              }
             >
               <ZoomableImage
                 src={url}
@@ -207,6 +230,6 @@ export function ImageArtifactPreview({
           </div>
         ) : null}
       </div>
-    </TooltipProvider>
+    </>
   );
 }

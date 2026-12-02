@@ -1,10 +1,13 @@
 // Shares Flutter Material primitives with workspace screens.
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
+import 'package:val_highlight/themes/dark.dart' as syntax_dark;
+import 'package:val_highlight/themes/light.dart' as syntax_light;
+import 'package:val_highlight/val_highlight.dart' show Style;
 
 import '../../ui/core/ui_core.dart';
 import 'agent_ui_kit.dart';
+import 'agent_workspace_syntax.dart';
 import 'agent_workspace_data.dart';
 
 const _previewLimit = 262144;
@@ -102,8 +105,6 @@ class _PreviewSegment extends StatelessWidget {
   }
 }
 
-typedef _CodeSpan = ({int end, String scopes});
-
 class AgentWorkspaceSource extends StatefulWidget {
   const AgentWorkspaceSource({
     super.key,
@@ -122,10 +123,8 @@ class AgentWorkspaceSource extends StatefulWidget {
 }
 
 class _AgentWorkspaceSourceState extends State<AgentWorkspaceSource> {
-  static const _channel = MethodChannel('dontskb/code-preview');
-  static const _highlightLimit = 120000;
   late String _source;
-  Future<({String label, List<_CodeSpan> spans})?>? _highlight;
+  Future<WorkspaceSyntax>? _highlight;
 
   @override
   void initState() {
@@ -147,49 +146,7 @@ class _AgentWorkspaceSourceState extends State<AgentWorkspaceSource> {
     _source = truncateWorkspaceText(widget.source, _previewLimit);
     _highlight = widget.fileName == null && widget.languageHint == null
         ? null
-        : _readSyntax();
-  }
-
-  Future<({String label, List<_CodeSpan> spans})?> _readSyntax() async {
-    final source = _source;
-    try {
-      final result = await _channel.invokeMapMethod<String, Object?>(
-        'highlight',
-        {
-          'source': source.length <= _highlightLimit ? source : null,
-          'fileName': widget.fileName ?? '',
-          'languageHint': widget.languageHint,
-        },
-      );
-      if (result?['label'] case final String label) {
-        final spans = <_CodeSpan>[];
-        final raw = result?['spans'];
-        var offset = 0;
-        if (source.length <= _highlightLimit &&
-            raw is List &&
-            raw.length <= 20000) {
-          for (final entry in raw) {
-            if (entry case [final num end, final String scopes]
-                when end.isFinite &&
-                    end == end.toInt() &&
-                    end > offset &&
-                    end <= source.length) {
-              offset = end.toInt();
-              spans.add((end: offset, scopes: scopes));
-            } else {
-              break;
-            }
-          }
-          if (offset == source.length && spans.length == raw.length) {
-            return (label: label, spans: spans);
-          }
-        }
-        return (label: label, spans: const <_CodeSpan>[]);
-      }
-    } on Exception {
-      // The original source stays usable when syntax highlighting is unavailable.
-    }
-    return null;
+        : workspaceSyntax(_source, widget.fileName ?? '', widget.languageHint);
   }
 
   @override
@@ -216,22 +173,31 @@ class _AgentWorkspaceSourceState extends State<AgentWorkspaceSource> {
           height: 1.7,
           color: kb.fg,
         );
-        final spans = snapshot.data?.spans ?? const <_CodeSpan>[];
+        final result = snapshot.data?.tokens;
         final truncated = _source.length < widget.source.length;
-        var offset = 0;
-        final segments = <TextSpan>[];
-        for (final span in spans) {
-          segments.add(
-            TextSpan(
-              text: _source.substring(offset, span.end),
-              style: _tokenStyle(theme, span.scopes),
-            ),
-          );
-          offset = span.end;
-        }
-        final code = spans.isEmpty
+        final palette = theme.brightness == Brightness.dark
+            ? syntax_dark.darkTheme
+            : syntax_light.lightTheme;
+        final styles = result == null
+            ? const <TextStyle>[]
+            : palette.resolve(result.scopes).map(_tokenStyle).toList();
+        final code = result == null
             ? SelectableText(_source, style: style)
-            : SelectableText.rich(TextSpan(style: style, children: segments));
+            : SelectableText.rich(
+                TextSpan(
+                  style: style,
+                  children: [
+                    for (var i = 0; i < result.tokenCount; i++)
+                      TextSpan(
+                        text: _source.substring(
+                          result.tokenStart(i),
+                          result.tokenEnd(i),
+                        ),
+                        style: styles[result.tokenStack(i)],
+                      ),
+                  ],
+                ),
+              );
         final scroller = SingleChildScrollView(
           padding: EdgeInsets.all(widget.framed ? 16 : 12),
           child: SingleChildScrollView(
@@ -291,65 +257,17 @@ class _AgentWorkspaceSourceState extends State<AgentWorkspaceSource> {
   }
 }
 
-TextStyle? _tokenStyle(ThemeData theme, String scopes) {
-  if (scopes.isEmpty) return null;
-  final names = scopes.split(' ');
-  final dark = theme.brightness == Brightness.dark;
-  // Code token colors follow packages/ui/src/kit/theme.css.
-  Color pair(int light, int night) => Color(dark ? night : light);
-  Color? color;
-  for (final name in names.reversed) {
-    color = switch (name) {
-      'hljs-keyword' || 'hljs-selector-tag' => pair(0xff7945a0, 0xffc8a4ed),
-      'hljs-string' ||
-      'hljs-regexp' ||
-      'hljs-template-tag' => pair(0xff326b46, 0xff7cc4a0),
-      'hljs-number' ||
-      'hljs-literal' ||
-      'hljs-symbol' ||
-      'hljs-bullet' => pair(0xff975112, 0xfff5a35c),
-      'hljs-title' when names.contains('class_') => pair(
-        0xff7945a0,
-        0xffc8a4ed,
-      ),
-      'hljs-title' ||
-      'hljs-section' ||
-      'hljs-link' => pair(0xff245ea8, 0xff91bcf5),
-      'hljs-type' ||
-      'hljs-built_in' ||
-      'hljs-meta' => pair(0xff7945a0, 0xffc8a4ed),
-      'hljs-attr' ||
-      'hljs-attribute' ||
-      'hljs-variable' ||
-      'hljs-template-variable' ||
-      'hljs-selector-class' ||
-      'hljs-selector-id' ||
-      'hljs-name' => pair(0xffa52f36, 0xfff28b82),
-      'hljs-comment' ||
-      'hljs-quote' ||
-      'hljs-operator' ||
-      'hljs-punctuation' => theme.colorScheme.onSurfaceVariant,
-      _ => null,
-    };
-    if (color != null) break;
-  }
-  return TextStyle(
-    color: color,
-    fontStyle:
-        names.any(
-          const {'hljs-comment', 'hljs-quote', 'hljs-emphasis'}.contains,
-        )
-        ? FontStyle.italic
-        : null,
-    fontWeight: names.contains('hljs-strong') ? FontWeight.bold : null,
-    decoration: names.contains('hljs-link') ? TextDecoration.underline : null,
-    backgroundColor: names.contains('hljs-addition')
-        ? pair(0xffeaf3ee, 0xff1b2c23)
-        : names.contains('hljs-deletion')
-        ? pair(0xfffbece9, 0xff321f1c)
-        : null,
-  );
-}
+TextStyle _tokenStyle(Style style) => TextStyle(
+  color: style.color == null ? null : Color(style.color!),
+  backgroundColor: style.background == null ? null : Color(style.background!),
+  fontWeight: style.bold == true ? FontWeight.bold : null,
+  fontStyle: style.italic == true ? FontStyle.italic : null,
+  decoration: style.underline == true
+      ? TextDecoration.underline
+      : style.strikethrough == true
+      ? TextDecoration.lineThrough
+      : null,
+);
 
 class AgentWorkspaceMarkdown extends StatefulWidget {
   const AgentWorkspaceMarkdown({

@@ -1,9 +1,10 @@
 import { BackendApiError } from '@dontskb/api-client';
 import { isImeComposing } from '@dontskb/editor/browser/ime';
-import { Button } from '@dontskb/ui/kit/button';
-import { Dialog, DialogContent, DialogTitle, DialogTrigger } from '@dontskb/ui/kit/dialog';
-import { Input } from '@dontskb/ui/kit/input';
-import { Textarea } from '@dontskb/ui/kit/textarea';
+import { Button } from '../cuelark/button';
+import { Dialog, DialogContent, DialogTitle, DialogTrigger } from '../cuelark/dialog';
+import { Input } from '../cuelark/input';
+import { Textarea } from '../cuelark/textarea';
+import { Card } from '../cuelark/card';
 import { Clock3 } from 'lucide-react';
 import { type ReactNode, useRef, useState } from 'react';
 import { dateTimeInput, formatScheduleDate, recurrenceLabel, scheduleInstant } from './schedule-time';
@@ -37,10 +38,7 @@ export function ScheduleReceipt({
   const next = schedule.status === 'active' ? schedule.nextRunAt : null;
   const when = next ?? (schedule.type === 'once' ? schedule.runAt : null);
   return (
-    <section
-      aria-label="定时任务"
-      className="my-3 w-full rounded-kb-card border border-kb-line bg-kb-surface px-3.5 py-3"
-    >
+    <Card role="region" aria-label="定时任务" className="my-3 w-full gap-0 px-4 py-3">
       <div className="flex items-start gap-2.5">
         <span className="inline-flex size-7 shrink-0 items-center justify-center rounded-kb-control bg-kb-tint text-kb-tint-fg">
           <Clock3 aria-hidden className="size-3.5" />
@@ -96,7 +94,7 @@ export function ScheduleReceipt({
         {pauseMessage && <span className="mt-1 block">{pauseMessage}</span>}
       </p>
       {children}
-    </section>
+    </Card>
   );
 }
 
@@ -249,7 +247,7 @@ function ScheduleEditor({
       <div className="flex flex-wrap items-center gap-1 border-t border-kb-line pt-3">
         {confirmCancel ? (
           <>
-            <Button size="sm" variant="danger" disabled={locked} onClick={() => void submit('cancel')}>
+            <Button size="sm" variant="destructive" disabled={locked} onClick={() => void submit('cancel')}>
               确认取消计划
             </Button>
             <Button size="sm" variant="ghost" onClick={() => setConfirmCancel(false)}>

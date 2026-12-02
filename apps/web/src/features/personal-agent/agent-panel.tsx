@@ -1,7 +1,7 @@
 import { isImeComposing } from '@dontskb/editor/browser/ime';
-import { Button, IconButton } from '@dontskb/ui/kit/button';
-import { Sheet, SheetContent, SheetTitle } from '@dontskb/ui/kit/sheet';
-import { Tooltip, TooltipProvider } from '@dontskb/ui/kit/tooltip';
+import { Button } from './cuelark/button';
+import { Sheet, SheetContent, SheetTitle } from './cuelark/sheet';
+import { Tooltip, TooltipTrigger, TooltipContent } from './cuelark/tooltip';
 import { useNavigate } from '@tanstack/react-router';
 import { ChevronDown, Maximize2, Plus, X } from 'lucide-react';
 import { lazy, type ReactNode, Suspense } from 'react';
@@ -45,11 +45,11 @@ export function AgentPanel({
         ? { docId: props.currentDocument.id }
         : { view: 'new' };
   return (
-    <TooltipProvider>
+    <>
       <section
         aria-label="Agent 面板"
         data-agent-panel
-        className="flex h-full min-h-0 w-full flex-1 flex-col overflow-hidden bg-kb-panel text-kb-fg"
+        className="cuelark-agent flex h-full min-h-0 w-full flex-1 flex-col overflow-hidden bg-kb-panel text-kb-fg"
       >
         <header className="flex h-[44px] shrink-0 items-center gap-0.5 border-b border-kb-line/70 bg-kb-panel px-2.5">
           <div className="flex min-w-0 flex-1 items-center">
@@ -85,42 +85,57 @@ export function AgentPanel({
             )}
           </div>
           {headerAccessory}
-          <Tooltip content="新对话">
-            <IconButton
-              size="sm"
-              label="新对话"
-              icon={<Plus aria-hidden />}
-              disabled={agent.busy}
-              onClick={() => agent.select(null)}
-            />
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                size="icon-sm"
+                variant="ghost"
+                aria-label="新对话"
+                disabled={agent.busy}
+                onClick={() => agent.select(null)}
+              >
+                <Plus aria-hidden />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>新对话</TooltipContent>
           </Tooltip>
-          <Tooltip content="展开为完整页">
-            <IconButton
-              size="sm"
-              label="展开为完整页"
-              icon={<Maximize2 aria-hidden />}
-              onClick={() => {
-                if (onOpenFullPage) {
-                  const query = new URLSearchParams(
-                    Object.entries(fullPageSearch).filter((entry): entry is [string, string] => Boolean(entry[1])),
-                  ).toString();
-                  onOpenFullPage('/agent' + (query ? '?' + query : ''));
-                  return;
-                }
-                onClose();
-                void navigate({ to: '/agent', search: fullPageSearch });
-              }}
-            />
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                size="icon-sm"
+                variant="ghost"
+                aria-label="展开为完整页"
+                onClick={() => {
+                  if (onOpenFullPage) {
+                    const query = new URLSearchParams(
+                      Object.entries(fullPageSearch).filter((entry): entry is [string, string] => Boolean(entry[1])),
+                    ).toString();
+                    onOpenFullPage('/agent' + (query ? '?' + query : ''));
+                    return;
+                  }
+                  onClose();
+                  void navigate({ to: '/agent', search: fullPageSearch });
+                }}
+              >
+                <Maximize2 aria-hidden />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>展开为完整页</TooltipContent>
           </Tooltip>
-          <Tooltip content="关闭 Agent" shortcut="⌘J">
-            <IconButton size="sm" label="关闭 Agent" icon={<X aria-hidden />} onClick={onClose} />
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button size="icon-sm" variant="ghost" aria-label="关闭 Agent" onClick={onClose}>
+                <X aria-hidden />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent kbd="⌘J">关闭 Agent</TooltipContent>
           </Tooltip>
         </header>
         <Suspense fallback={<AgentRouteLoading />}>
           <AgentConversation agent={agent} {...props} embeddedReview />
         </Suspense>
       </section>
-    </TooltipProvider>
+    </>
   );
 }
 
@@ -178,8 +193,9 @@ export function ContextAgentSidebar({
       }}
     >
       <SheetContent
+        showClose={false}
         side="right"
-        className="w-[min(92vw,340px)] gap-0 p-0 [&>[data-slot=sheet-close]]:hidden"
+        className="w-[min(92vw,340px)] gap-0 p-0 "
         aria-describedby={undefined}
         onEscapeKeyDown={e => {
           if (isImeComposing(e)) e.preventDefault();

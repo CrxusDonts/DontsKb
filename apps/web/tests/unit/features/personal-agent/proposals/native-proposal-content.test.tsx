@@ -45,5 +45,8 @@ it('requires the existing complete HTML attributes while accepting every generat
   const incomplete = structuredClone(content);
   if (incomplete.editor.content?.[2]?.attrs)
     delete (incomplete.editor.content[2].attrs as Record<string, unknown>).caption;
+  expect(parseNativeProposal(incomplete).status).toBe('valid');
+  if (incomplete.editor.content?.[2]?.attrs)
+    delete (incomplete.editor.content[2].attrs as Record<string, unknown>).assetId;
   expect(parseNativeProposal(incomplete).status).toBe('invalid');
 });

@@ -15,11 +15,11 @@ import 'package:dontskb_client/app/workspace_theme.dart';
 import 'package:dontskb_client/data/api_client.dart';
 import 'package:dontskb_client/features/agent/agent_composer_card.dart';
 import 'package:dontskb_client/features/agent/agent_conversation_list.dart';
-import 'package:dontskb_client/features/agent/agent_hero_empty_state.dart';
-import 'package:dontskb_client/features/agent/agent_message_stream.dart';
+import 'package:dontskb_client/features/agent/agent_draft_start.dart';
+import 'package:dontskb_client/features/agent/agent_thread_view.dart';
 import 'package:dontskb_client/features/agent/agent_screen.dart';
 import 'package:dontskb_client/features/agent/agent_submission_store.dart';
-import 'package:dontskb_client/features/agent/agent_task_card.dart';
+import 'package:dontskb_client/features/agent/agent_run_turn.dart';
 import 'package:dontskb_client/features/agent/agent_waiting_queue.dart';
 import 'package:dontskb_client/ui/core/ui_core.dart';
 
@@ -313,14 +313,13 @@ void main() {
       await tester.pumpAndSettle();
 
       // Hero heading & 3 suggestion cards visible.
-      expect(find.text('今天想完成什么？'), findsOneWidget);
-      expect(find.byType(AgentHeroEmptyState), findsOneWidget);
-      expect(find.text('梳理一篇主题笔记'), findsOneWidget);
-      expect(find.text('整理最近收集'), findsOneWidget);
-      expect(find.text('调研并形成草稿'), findsOneWidget);
+      expect(find.byType(AgentDraftStart), findsOneWidget);
+      expect(find.text('起草笔记'), findsOneWidget);
+      expect(find.text('整理收集箱'), findsOneWidget);
+      expect(find.text('检索知识库'), findsOneWidget);
 
       // Clicking a suggestion fills draft without auto-sending.
-      await tester.tap(find.text('梳理一篇主题笔记'));
+      await tester.tap(find.text('起草笔记'));
       await tester.pumpAndSettle();
       expect(api.createCount, 0);
       expect(api.submittedMessages, isEmpty);
@@ -331,7 +330,7 @@ void main() {
       );
       expect(
         tester.widget<TextField>(composerField).controller!.text,
-        contains('主题笔记大纲'),
+        contains('主题笔记'),
       );
 
       // Choose another model right from Hero composer.
@@ -350,7 +349,7 @@ void main() {
         'p2',
       );
       expect(api.submittedMessages, hasLength(1));
-      expect(api.submittedMessages.single['content'], contains('主题笔记大纲'));
+      expect(api.submittedMessages.single['content'], contains('主题笔记'));
       expect(api.submittedMessages.single['action'], 'auto');
 
       await tester.pumpWidget(const SizedBox.shrink());
@@ -785,7 +784,7 @@ void main() {
       await tester.tap(find.text('长文会话'));
       await tester.pumpAndSettle();
 
-      expect(find.byType(AgentMessageStream), findsOneWidget);
+      expect(find.byType(AgentThreadView), findsOneWidget);
       expect(find.byType(SelectionArea), findsOneWidget);
       expect(find.byType(GptMarkdown), findsOneWidget);
 
@@ -1411,7 +1410,7 @@ void main() {
 
       expect(outbox.record, isNull);
       expect(api.createCount, 0);
-      expect(find.byType(AgentMessageStream), findsNothing);
+      expect(find.byType(AgentThreadView), findsNothing);
       expect(tester.widget<TextField>(composer).controller!.text, '首条待发送消息');
 
       outbox.writeGate.complete();
@@ -1419,15 +1418,15 @@ void main() {
       expect(outbox.record!['executionInputs'], {'timeZone': 'Asia/Shanghai'});
       deviceZone = 'America/New_York';
       final operation = outbox.record!['operationId'];
-      final stream = find.byType(AgentMessageStream);
+      final stream = find.byType(AgentThreadView);
       final pending = tester
-          .widget<AgentMessageStream>(stream)
+          .widget<AgentThreadView>(stream)
           .snapshot
           .messages
           .single;
       expect(pending['id'], 'pending:$operation');
       expect(pending['createdAt'], outbox.record!['_localCreatedAt']);
-      expect(find.byType(AgentMessageStream), findsOneWidget);
+      expect(find.byType(AgentThreadView), findsOneWidget);
       expect(find.text('首条待发送消息'), findsOneWidget);
       expect(tester.widget<TextField>(composer).controller!.text, isEmpty);
       expect(tester.getTopLeft(composer), initialPosition);
@@ -1449,11 +1448,7 @@ void main() {
       snapshotGate.complete();
       await tester.pump();
       expect(
-        tester
-            .widget<AgentMessageStream>(stream)
-            .snapshot
-            .messages
-            .single['id'],
+        tester.widget<AgentThreadView>(stream).snapshot.messages.single['id'],
         'pending:$operation',
       );
       expect(api.submittedMessages.single['executionInputs'], {
@@ -1465,7 +1460,7 @@ void main() {
       expect(find.byTooltip('停止当前任务'), findsNothing);
       messageGate.complete();
       await tester.pumpAndSettle();
-      expect(find.byType(AgentMessageStream), findsOneWidget);
+      expect(find.byType(AgentThreadView), findsOneWidget);
       expect(find.text('首条待发送消息'), findsOneWidget);
       expect(tester.widget<TextField>(composer).controller!.text, '新草稿仍可输入');
       expect(tester.getTopLeft(composer), initialPosition);
@@ -1719,7 +1714,7 @@ void main() {
   );
 
   testWidgets(
-    'standalone status reply exits hero empty state and renders without creating AgentTaskCard',
+    'standalone status reply exits hero empty state and renders without creating AgentRunView',
     (tester) async {
       await tester.binding.setSurfaceSize(const Size(1180, 820));
       addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -1786,9 +1781,9 @@ void main() {
       await tester.tap(find.text('状态问答会话'));
       await tester.pumpAndSettle();
 
-      expect(find.byType(AgentHeroEmptyState), findsNothing);
-      expect(find.byType(AgentMessageStream), findsOneWidget);
-      expect(find.byType(AgentTaskCard), findsNothing);
+      expect(find.byType(AgentDraftStart), findsNothing);
+      expect(find.byType(AgentThreadView), findsOneWidget);
+      expect(find.byType(AgentRunView), findsNothing);
       expect(find.text('到哪了？'), findsOneWidget);
       expect(
         find.textContaining('当前会话还没有正在执行的任务', findRichText: true),
@@ -2133,7 +2128,7 @@ void main() {
   );
 
   testWidgets(
-    'Scheme 2 Light Editorial Paper renders borderless user bubbles, floating composer, artifact cards, and active sidebar tile',
+    'Agent renders user messages, fixed composer, artifact cards, and active conversation selection',
     (tester) async {
       await tester.binding.setSurfaceSize(const Size(1240, 860));
       addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -2185,7 +2180,7 @@ void main() {
 
       const kb = KbTokens.light;
 
-      // 1. Borderless rounded-20 user bubble.
+      // The user bubble points toward its author.
       final bubbleContainer = tester.widget<Container>(
         find
             .ancestor(
@@ -2197,7 +2192,15 @@ void main() {
       final bubbleDeco = bubbleContainer.decoration! as BoxDecoration;
       expect(bubbleDeco.color, kb.subtle);
       expect(bubbleDeco.border, isNull);
-      expect(bubbleDeco.borderRadius, BorderRadius.circular(20));
+      expect(
+        bubbleDeco.borderRadius,
+        const BorderRadiusDirectional.only(
+          topStart: Radius.circular(16),
+          topEnd: Radius.circular(6),
+          bottomStart: Radius.circular(16),
+          bottomEnd: Radius.circular(16),
+        ),
+      );
 
       // 2. Collapsed execution status and duration.
       expect(find.text('处理完成 · 2 秒'), findsOneWidget);
@@ -2212,7 +2215,7 @@ void main() {
       expect(artifactDeco.borderRadius, kb.borderRadiusCard);
       expect(artifactDeco.boxShadow, isNotEmpty);
 
-      // 4. Floating pure-white composer (radiusComposer = 22, zero border).
+      // The prompt input keeps a visible outline at rest.
       final composerCard = tester.widget<AnimatedContainer>(
         find.descendant(
           of: find.byType(AgentComposerCard),
@@ -2227,7 +2230,7 @@ void main() {
       );
       final composerDeco = composerCard.decoration! as BoxDecoration;
       expect(composerDeco.color, kb.surface);
-      expect(composerDeco.border, isNull);
+      expect(composerDeco.border, isA<Border>());
       expect(composerDeco.boxShadow, isNotEmpty);
 
       // 5. Borderless kb.subtle active sidebar tile.

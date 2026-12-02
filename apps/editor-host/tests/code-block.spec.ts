@@ -66,34 +66,6 @@ test('ordinary documents do not load either optional engine', async ({ page }) =
   await expect(page.locator('script[src$="mermaid.js"]')).toHaveCount(0);
 });
 
-test('artifact highlighting shares language aliases and preserves UTF-16 source offsets', async ({ page }) => {
-  await open(page, 'javascript', 'const example = 42;');
-  await expect(page.locator('.hljs-keyword')).toHaveText('const');
-  const source = 'const title = "中文 📝";\r\n\tconst next = 42;';
-  const result = await page.evaluate(value => {
-    const preview = (
-      globalThis as typeof globalThis & {
-        dontskbCodeSyntax: {
-          highlightPreview: (text: string, fileName: string) => { label: string; spans: [number, string][] };
-        };
-      }
-    ).dontskbCodeSyntax.highlightPreview;
-    return {
-      code: preview(value, 'outputs/REPORT.TS'),
-      docker: preview('FROM scratch', 'Dockerfile'),
-      unknown: preview(value, 'example.unknown'),
-      oversized: preview('const x = 42;\n'.repeat(10000), 'large.ts'),
-    };
-  }, source);
-  expect(result.code.label).toBe('TypeScript');
-  expect(result.code.spans[0]).toEqual([5, 'hljs-keyword']);
-  expect(result.code.spans.at(-1)?.[0]).toBe(source.length);
-  expect(result.docker.label).toBe('Dockerfile');
-  expect(result.docker.spans.length).toBeGreaterThan(0);
-  expect(result.unknown).toEqual({ label: 'unknown（未启用高亮）', spans: [] });
-  expect(result.oversized).toEqual({ label: 'TypeScript', spans: [] });
-});
-
 test('language and highlighter preserve block identity and code, with undo', async ({ page }) => {
   await open(page, 'javascript', 'const hello = 42;');
   const block = page.getByRole('group', { name: '代码块' });

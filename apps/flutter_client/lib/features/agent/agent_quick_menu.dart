@@ -27,7 +27,7 @@ QuickTrigger? detectAgentQuickTrigger(TextEditingValue value) {
   final before = value.text.substring(0, caret);
   for (final entry in [
     (QuickMode.skill, RegExp(r'(^|[^A-Za-z0-9._/:-])/([^\s/\n]{0,60})$')),
-    (QuickMode.mention, RegExp(r'(^|[^A-Za-z0-9._-])@([^\s@\n]{0,60})$')),
+    (QuickMode.mention, RegExp(r'(^|[^A-Za-z0-9._-])@([^@\r\n\t]{0,60})$')),
   ]) {
     final match = entry.$2.firstMatch(before);
     if (match != null) {

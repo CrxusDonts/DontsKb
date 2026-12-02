@@ -35,8 +35,7 @@ void main() {
     await _renderUpdates(tester);
     expect(tester.getTopLeft(toggle).dy, closeTo(headerY, 1));
     expect(api.historyReads, 1);
-    expect(find.text('阅读资料 · 15 次'), findsOneWidget);
-    expect(find.text('仅统计已加载步骤'), findsOneWidget);
+    expect(find.text('已载入 16 步'), findsOneWidget);
     expect(find.text('assets/example-26.html'), findsNothing);
     expect(find.text(r'$ python fixture.py'), findsNothing);
     await tester.tap(find.text('查看完整记录'));
@@ -71,8 +70,7 @@ void main() {
     api.finish();
     await _renderUpdates(tester);
     expect(find.text('处理完成 · 8 分 35 秒'), findsOneWidget);
-    expect(find.text('阅读资料 · 26 次'), findsOneWidget);
-    expect(find.text('运行命令 · 1 次'), findsOneWidget);
+    expect(find.text('已载入 27 步'), findsOneWidget);
     await tester.tap(toggle.hitTestable());
     await _renderUpdates(tester);
     expect(find.text('查看完整记录'), findsNothing);
@@ -236,7 +234,7 @@ Future<void> _openAgent(WidgetTester tester, _ProgressApi api) async {
   await tester.tap(find.text('Agent').first);
   await _renderUpdates(tester);
   expect(find.byType(AgentScreen), findsOneWidget);
-  await tester.tap(find.text('图表讨论'));
+  await tester.tap(find.widgetWithText(ListTile, '图表讨论'));
   await _renderUpdates(tester);
 }
 
@@ -327,12 +325,15 @@ class _ProgressApi implements HttpClientAdapter {
       'status': 'completed',
       'activeMillis': 515000,
       'answer': List.generate(32, (i) => '研究结论第 ${i + 1} 段。').join('\n\n'),
-      'materials': [
+      'usedSources': [
         for (var i = 1; i <= 30; i++)
           {
-            'id': 'source-$i',
-            'title': '第 $i 份访谈笔记及其参考文献和访谈纪要',
-            'readCharacters': 10,
+            'sourceTaskId': 'charts',
+            'material': {
+              'id': 'source-$i',
+              'title': '第 $i 份访谈笔记及其参考文献和访谈纪要',
+              'readCharacters': 10,
+            },
           },
       ],
       'deliveries': [],

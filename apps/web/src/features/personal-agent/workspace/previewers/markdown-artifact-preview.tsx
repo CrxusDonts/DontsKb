@@ -1,4 +1,4 @@
-import { Segmented } from '@dontskb/ui/kit/segmented';
+import { ToggleGroup, ToggleGroupItem } from '../../cuelark/toggle-group';
 import { type ComponentProps, type ReactNode, useState } from 'react';
 import Markdown, { defaultUrlTransform } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
@@ -52,16 +52,18 @@ export function MarkdownArtifactPreview({
           </div>
           {!isControlled && (
             <div className="shrink-0">
-              <Segmented
+              <ToggleGroup
+                type="single"
                 aria-label="Markdown 显示方式"
                 size="sm"
                 value={mode}
-                onValueChange={setMode}
-                options={[
-                  { value: 'rendered', label: '阅读' },
-                  { value: 'source', label: '源码' },
-                ]}
-              />
+                onValueChange={value => {
+                  if (value === 'rendered' || value === 'source') setMode(value);
+                }}
+              >
+                <ToggleGroupItem value="rendered">阅读</ToggleGroupItem>
+                <ToggleGroupItem value="source">源码</ToggleGroupItem>
+              </ToggleGroup>
             </div>
           )}
         </div>

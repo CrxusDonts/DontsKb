@@ -10,8 +10,9 @@ import {
 import { Skeleton } from '@dontskb/ui/kit/skeleton';
 import { Tooltip, TooltipProvider } from '@dontskb/ui/kit/tooltip';
 import { Link } from '@tanstack/react-router';
-import { Ellipsis, FilePenLine, Inbox, Plug } from 'lucide-react';
+import { Ellipsis } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
+import { Confirmation } from '../cuelark/confirmation';
 import { ArtifactReports } from './artifact-reports';
 import { NativeProposalContent, parseNativeProposal } from './native-proposal-content';
 import { proposalDiffStats } from './proposal-diff';
@@ -121,7 +122,6 @@ export function ProposalCard({
     const after = `# ${detail.afterTitle}\n\n${detail.afterMarkdown}`;
     return proposalDiffStats(before, after);
   }, [detail, document, create]);
-  const Icon = document ? FilePenLine : service ? Plug : Inbox;
   const risk = detail?.beforeMarkdown.match(/^风险：[ \t]*(\w+)[ \t]*$/m)?.[1];
   const riskLabel =
     risk === 'low' || risk === 'read' ? '低风险' : risk === 'content' ? '中风险' : risk === 'high' ? '高风险' : null;
@@ -142,292 +142,302 @@ export function ProposalCard({
         : detail.afterTitle || proposal.summary;
   return (
     <>
-      <header className="flex flex-wrap items-center gap-2 border-b border-kb-line/60 px-4 py-3 text-[13px]">
-        <Icon aria-hidden className="size-4 shrink-0 text-kb-fg-muted" />
-        <h3 className="m-0 min-w-0 flex-1 break-words text-[13.5px] font-semibold text-kb-fg">{title}</h3>
-        {document && <DiffStatPills stats={diffStats} />}
-        {service && (
-          <span
-            className={`rounded-full px-2 py-0.5 text-[11px] font-medium no-underline ${riskLabel ? riskTone : 'bg-kb-subtle text-kb-fg-muted'}`}
-          >
-            {riskLabel ?? '风险未提供'}
-          </span>
-        )}
-        <span
-          role="status"
-          className={`rounded-full px-2 py-0.5 text-[11px] font-medium no-underline ${tones[status]}`}
-        >
-          {labels[status]}
-        </span>
-      </header>
-      <div className="space-y-3 px-4 py-3.5 text-[13px] leading-relaxed">
-        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-kb-fg-faint">
-          {document && !create && (
-            <>
-              <span>基于第 {proposal.baseRevision} 版</span>
-              <span aria-hidden>·</span>
-            </>
-          )}
-          <span>
-            有效期至 {new Date(proposal.expiresAt).toLocaleString('zh-CN', { dateStyle: 'medium', timeStyle: 'short' })}
-          </span>
-        </div>
-        {status === 'conflicted' && (
-          <p role="alert" className="text-kb-warning">
-            页面已被修改，原提案未应用。请核对全文对比。
-          </p>
-        )}
-        {status === 'executing' && <p className="text-kb-fg-muted">操作正在执行或核实，等待正式回执。</p>}
-        {status === 'unknown' && (
-          <p className="text-kb-danger">
-            {service ? '服务可能已经执行。请到目标服务查看记录，再刷新这里的状态。' : '结果未知，原操作已保留。'}
-          </p>
-        )}
-        {proposal.receipt && (
-          <p className="text-xs text-kb-success">
-            {proposal.receipt.action === 'mcp_action'
-              ? '服务已返回成功回执'
-              : proposal.receipt.action === 'capture_note'
-                ? '收集条目已创建'
-                : proposal.receipt.action === 'document_create'
-                  ? '已创建新页面'
-                  : `已写入第 ${proposal.receipt.revision} 版`}
-          </p>
-        )}
-        {proposal.receipt?.externalResult && (
-          <div className="space-y-1 text-xs">
-            {proposal.receipt.externalResult.text?.map((text, index) => (
-              <pre key={index} className="max-h-48 overflow-auto whitespace-pre-wrap break-words">
-                {text}
-              </pre>
-            ))}
-            {proposal.receipt.externalResult.resources?.map((r, index) => {
-              let link: URL;
-              try {
-                link = new URL(r.uri ?? '');
-              } catch {
-                return null;
-              }
-              return link.protocol === 'https:' && !link.password && !link.username ? (
-                <a key={index} className="block underline" href={link.href} target="_blank" rel="noopener noreferrer">
-                  {r.title || r.name || link.hostname}
-                </a>
-              ) : null;
-            })}
-            {proposal.receipt.externalResult.structuredContent != null && (
-              <details className="kb-disclosure">
-                <summary>结构化结果</summary>
-                <pre className="max-h-48 overflow-auto whitespace-pre-wrap break-words">
-                  {JSON.stringify(proposal.receipt.externalResult.structuredContent, null, 2)}
-                </pre>
-              </details>
-            )}
-          </div>
-        )}
-        {(proposal.receipt?.action === 'document_edit' || proposal.receipt?.action === 'document_create') && (
-          <Link
-            className="text-xs text-kb-primary underline"
-            to="/documents/$documentId"
-            params={{ documentId: proposal.receipt.targetId }}
-          >
-            打开文章
-          </Link>
-        )}
-        {proposal.receipt?.action === 'capture_note' && (
-          <Link
-            className="text-xs text-kb-primary underline"
-            to="/captures/$captureId"
-            params={{ captureId: proposal.receipt.targetId }}
-          >
-            打开收集条目
-          </Link>
-        )}
-        {detail ? (
-          document ? (
-            <ProposalDiffView
-              before={create ? '（新页面）' : `# ${detail.beforeTitle}\n\n${detail.beforeMarkdown}`}
-              after={`# ${detail.afterTitle}\n\n${detail.afterMarkdown}`}
-            />
-          ) : service ? (
-            <>
-              <p className="whitespace-pre-wrap text-xs text-kb-fg-muted">
-                {detail.beforeMarkdown.replace(/^风险：[ \t]*\w+[ \t]*\n?/m, '').trim()}
-              </p>
-              <div
-                ref={parameterPanel}
-                tabIndex={-1}
-                className="outline-none focus-visible:ring-2 focus-visible:ring-kb-primary"
+      <Confirmation
+        title={title}
+        risk={service && risk === 'high' ? 'high' : 'low'}
+        indicator={
+          <div className="flex flex-wrap items-center gap-2">
+            {' '}
+            {document && <DiffStatPills stats={diffStats} />}
+            {service && (
+              <span
+                className={`rounded-full px-2 py-0.5 text-[11px] font-medium no-underline ${riskLabel ? riskTone : 'bg-kb-subtle text-kb-fg-muted'}`}
               >
-                <details open className="kb-disclosure group/params overflow-hidden rounded-kb-control bg-kb-subtle/60">
-                  <summary className="cursor-pointer select-none px-3 py-1.5 text-xs font-medium text-kb-fg-muted hover:text-kb-fg group-open/params:border-b group-open/params:border-kb-line/60">
-                    调用参数
-                  </summary>
-                  <Parameters text={detail.afterMarkdown} />
+                {riskLabel ?? '风险未提供'}
+              </span>
+            )}
+            <span
+              role="status"
+              className={`rounded-full px-2 py-0.5 text-[11px] font-medium no-underline ${tones[status]}`}
+            >
+              {labels[status]}
+            </span>
+          </div>
+        }
+      >
+        <div className="space-y-3 text-sm leading-relaxed">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-kb-fg-faint">
+            {document && !create && (
+              <>
+                <span>基于第 {proposal.baseRevision} 版</span>
+                <span aria-hidden>·</span>
+              </>
+            )}
+            <span>
+              有效期至{' '}
+              {new Date(proposal.expiresAt).toLocaleString('zh-CN', { dateStyle: 'medium', timeStyle: 'short' })}
+            </span>
+          </div>
+          {status === 'conflicted' && (
+            <p role="alert" className="text-kb-warning">
+              页面已被修改，原提案未应用。请核对全文对比。
+            </p>
+          )}
+          {status === 'executing' && <p className="text-kb-fg-muted">操作正在执行或核实，等待正式回执。</p>}
+          {status === 'unknown' && (
+            <p className="text-kb-danger">
+              {service ? '服务可能已经执行。请到目标服务查看记录，再刷新这里的状态。' : '结果未知，原操作已保留。'}
+            </p>
+          )}
+          {proposal.receipt && (
+            <p className="text-xs text-kb-success">
+              {proposal.receipt.action === 'mcp_action'
+                ? '服务已返回成功回执'
+                : proposal.receipt.action === 'capture_note'
+                  ? '收集条目已创建'
+                  : proposal.receipt.action === 'document_create'
+                    ? '已创建新页面'
+                    : `已写入第 ${proposal.receipt.revision} 版`}
+            </p>
+          )}
+          {proposal.receipt?.externalResult && (
+            <div className="space-y-1 text-xs">
+              {proposal.receipt.externalResult.text?.map((text, index) => (
+                <pre key={index} className="max-h-48 overflow-auto whitespace-pre-wrap break-words">
+                  {text}
+                </pre>
+              ))}
+              {proposal.receipt.externalResult.resources?.map((r, index) => {
+                let link: URL;
+                try {
+                  link = new URL(r.uri ?? '');
+                } catch {
+                  return null;
+                }
+                return link.protocol === 'https:' && !link.password && !link.username ? (
+                  <a key={index} className="block underline" href={link.href} target="_blank" rel="noopener noreferrer">
+                    {r.title || r.name || link.hostname}
+                  </a>
+                ) : null;
+              })}
+              {proposal.receipt.externalResult.structuredContent != null && (
+                <details className="kb-disclosure">
+                  <summary>结构化结果</summary>
+                  <pre className="max-h-48 overflow-auto whitespace-pre-wrap break-words">
+                    {JSON.stringify(proposal.receipt.externalResult.structuredContent, null, 2)}
+                  </pre>
+                </details>
+              )}
+            </div>
+          )}
+          {(proposal.receipt?.action === 'document_edit' || proposal.receipt?.action === 'document_create') && (
+            <Link
+              className="text-xs text-kb-primary underline"
+              to="/documents/$documentId"
+              params={{ documentId: proposal.receipt.targetId }}
+            >
+              打开文章
+            </Link>
+          )}
+          {proposal.receipt?.action === 'capture_note' && (
+            <Link
+              className="text-xs text-kb-primary underline"
+              to="/captures/$captureId"
+              params={{ captureId: proposal.receipt.targetId }}
+            >
+              打开收集条目
+            </Link>
+          )}
+          {detail ? (
+            document ? (
+              <ProposalDiffView
+                before={create ? '（新页面）' : `# ${detail.beforeTitle}\n\n${detail.beforeMarkdown}`}
+                after={`# ${detail.afterTitle}\n\n${detail.afterMarkdown}`}
+              />
+            ) : service ? (
+              <>
+                <p className="whitespace-pre-wrap text-xs text-kb-fg-muted">
+                  {detail.beforeMarkdown.replace(/^风险：[ \t]*\w+[ \t]*\n?/m, '').trim()}
+                </p>
+                <div
+                  ref={parameterPanel}
+                  tabIndex={-1}
+                  className="outline-none focus-visible:ring-2 focus-visible:ring-kb-primary"
+                >
+                  <details
+                    open
+                    className="kb-disclosure group/params overflow-hidden rounded-kb-control bg-kb-subtle/60"
+                  >
+                    <summary className="cursor-pointer select-none px-3 py-1.5 text-xs font-medium text-kb-fg-muted hover:text-kb-fg group-open/params:border-b group-open/params:border-kb-line/60">
+                      调用参数
+                    </summary>
+                    <Parameters text={detail.afterMarkdown} />
+                  </details>
+                </div>
+              </>
+            ) : (
+              <div>
+                <p aria-label="收集正文" className="m-0 line-clamp-3 whitespace-pre-wrap break-words">
+                  {detail.afterMarkdown}
+                </p>
+                <details
+                  open={captureOpen}
+                  onToggle={event => setCaptureOpen(event.currentTarget.open)}
+                  className="mt-2 text-xs text-kb-fg-muted"
+                >
+                  <summary className="cursor-pointer py-1 pointer-coarse:min-h-11">查看完整正文</summary>
+                  {captureOpen && (
+                    <pre
+                      aria-label="完整收集正文"
+                      className="whitespace-pre-wrap break-words font-kb-ui text-sm leading-relaxed"
+                    >
+                      {detail.afterMarkdown}
+                    </pre>
+                  )}
                 </details>
               </div>
-            </>
+            )
           ) : (
-            <div>
-              <p aria-label="收集正文" className="m-0 line-clamp-3 whitespace-pre-wrap break-words">
-                {detail.afterMarkdown}
-              </p>
-              <details
-                open={captureOpen}
-                onToggle={event => setCaptureOpen(event.currentTarget.open)}
-                className="mt-2 text-xs text-kb-fg-muted"
-              >
-                <summary className="cursor-pointer py-1 pointer-coarse:min-h-11">查看完整正文</summary>
-                {captureOpen && (
-                  <pre
-                    aria-label="完整收集正文"
-                    className="whitespace-pre-wrap break-words font-kb-ui text-sm leading-relaxed"
-                  >
-                    {detail.afterMarkdown}
-                  </pre>
-                )}
-              </details>
+            <div role="status" aria-label="正在读取完整提案" className="space-y-2 py-1">
+              <Skeleton className="h-3.5 w-2/5" />
+              <Skeleton className="h-3.5 w-full" />
+              <Skeleton className="h-3.5 w-4/5" />
+              <span className="sr-only">正在读取完整提案…</span>
             </div>
-          )
-        ) : (
-          <div role="status" aria-label="正在读取完整提案" className="space-y-2 py-1">
-            <Skeleton className="h-3.5 w-2/5" />
-            <Skeleton className="h-3.5 w-full" />
-            <Skeleton className="h-3.5 w-4/5" />
-            <span className="sr-only">正在读取完整提案…</span>
-          </div>
-        )}
-        {document && afterNative.status === 'valid' && (
-          <div className="max-h-80 min-w-0 overflow-y-auto rounded-kb-control bg-kb-paper/60 p-1 shadow-kb-card">
-            <NativeProposalContent content={afterNative.document} label="候选正文预览" />
-          </div>
-        )}
-        {detail?.artifacts && (
-          <ArtifactReports
-            reports={detail.artifacts}
-            previewInBody={afterNative.status === 'valid'}
-            onAvailabilityChange={setArtifactReady}
-          />
-        )}
-        {document && nativeInvalid && (
-          <p role="alert" className="text-xs text-kb-danger">
-            完整正文无法显示，请重新生成提案后再确认。原始内容与格式属性已保留。
-          </p>
-        )}
-        {!!detail?.warnings.length && (
-          <p role="alert" className="text-xs text-kb-warning">
-            交换文本预览存在格式限制：{detail.warnings.map(item => item.desc).join('；')}。请同时核对完整正文。
-          </p>
-        )}
-        {(status === 'pending' || status === 'unknown' || status === 'conflicted') && (
-          <footer className="flex flex-wrap gap-1.5">
-            {status === 'pending' && detail && (
-              <Button
-                variant="primary"
-                size="sm"
-                disabled={busy || (document && nativeInvalid) || (!!detail?.artifacts?.length && !artifactReady)}
-                onClick={onConfirm}
-              >
-                {document ? '应用到页面' : service ? '确认执行' : '保存到收集箱'}
-              </Button>
-            )}
-            {document && (status === 'pending' || status === 'conflicted') && (
-              <Button
-                ref={compareTrigger}
-                variant="secondary"
-                size="sm"
-                disabled={!detail}
-                onClick={() => setCompare(true)}
-              >
-                查看全文对比
-              </Button>
-            )}
-            {service && status === 'pending' && (
-              <Button
-                ref={parametersTrigger}
-                variant="secondary"
-                size="sm"
-                disabled={!detail}
-                onClick={() => {
-                  setParameters(true);
-                  parameterPanel.current?.focus();
-                }}
-              >
-                查看参数
-              </Button>
-            )}
-            {document && status === 'pending' && onAdjust && (
-              <Button
-                className="@max-[420px]/proposal:hidden"
-                variant="secondary"
-                size="sm"
-                disabled={busy}
-                onClick={onAdjust}
-              >
-                调整要求
-              </Button>
-            )}
-            {status === 'pending' && detail && (
-              <Button
-                className={document || service ? '@max-[420px]/proposal:hidden' : undefined}
-                variant="ghost"
-                size="sm"
-                disabled={busy}
-                onClick={onReject}
-              >
-                拒绝
-              </Button>
-            )}
-            {(document || service) && status === 'pending' && detail && (
-              <DropdownMenu>
-                <TooltipProvider>
-                  <Tooltip content="更多提案操作">
-                    <DropdownMenuTrigger asChild>
-                      <IconButton
-                        className="hidden @max-[420px]/proposal:inline-flex"
-                        size="sm"
-                        label="更多提案操作"
-                        icon={<Ellipsis aria-hidden />}
-                        disabled={busy}
-                      />
-                    </DropdownMenuTrigger>
-                  </Tooltip>
-                </TooltipProvider>
-                <DropdownMenuContent
-                  align="end"
-                  onCloseAutoFocus={event => {
-                    if (adjustFocusTransfer.current) {
-                      event.preventDefault();
-                      adjustFocusTransfer.current = false;
-                      // The menu's modal focus trap must be gone before the
-                      // composer consumes the adjustment and focuses its input.
-                      onAdjust?.();
-                    }
+          )}
+          {document && afterNative.status === 'valid' && (
+            <div className="max-h-80 min-w-0 overflow-y-auto rounded-kb-control bg-kb-paper/60 p-1 shadow-kb-card">
+              <NativeProposalContent content={afterNative.document} label="候选正文预览" />
+            </div>
+          )}
+          {detail?.artifacts && (
+            <ArtifactReports
+              reports={detail.artifacts}
+              previewInBody={afterNative.status === 'valid'}
+              onAvailabilityChange={setArtifactReady}
+            />
+          )}
+          {document && nativeInvalid && (
+            <p role="alert" className="text-xs text-kb-danger">
+              完整正文无法显示，请重新生成提案后再确认。原始内容与格式属性已保留。
+            </p>
+          )}
+          {!!detail?.warnings.length && (
+            <p role="alert" className="text-xs text-kb-warning">
+              交换文本预览存在格式限制：{detail.warnings.map(item => item.desc).join('；')}。请同时核对完整正文。
+            </p>
+          )}
+          {(status === 'pending' || status === 'unknown' || status === 'conflicted') && (
+            <footer className="flex flex-wrap gap-1.5">
+              {status === 'pending' && detail && (
+                <Button
+                  variant="primary"
+                  size="sm"
+                  disabled={busy || (document && nativeInvalid) || (!!detail?.artifacts?.length && !artifactReady)}
+                  onClick={onConfirm}
+                >
+                  {document ? '应用到页面' : service ? '确认执行' : '保存到收集箱'}
+                </Button>
+              )}
+              {document && (status === 'pending' || status === 'conflicted') && (
+                <Button
+                  ref={compareTrigger}
+                  variant="secondary"
+                  size="sm"
+                  disabled={!detail}
+                  onClick={() => setCompare(true)}
+                >
+                  查看全文对比
+                </Button>
+              )}
+              {service && status === 'pending' && (
+                <Button
+                  ref={parametersTrigger}
+                  variant="secondary"
+                  size="sm"
+                  disabled={!detail}
+                  onClick={() => {
+                    setParameters(true);
+                    parameterPanel.current?.focus();
                   }}
                 >
-                  {document && onAdjust && (
-                    <DropdownMenuItem
-                      disabled={busy}
-                      onSelect={() => {
-                        adjustFocusTransfer.current = true;
-                      }}
-                    >
-                      调整要求
+                  查看参数
+                </Button>
+              )}
+              {document && status === 'pending' && onAdjust && (
+                <Button
+                  className="@max-[420px]/proposal:hidden"
+                  variant="secondary"
+                  size="sm"
+                  disabled={busy}
+                  onClick={onAdjust}
+                >
+                  调整要求
+                </Button>
+              )}
+              {status === 'pending' && detail && (
+                <Button
+                  className={document || service ? '@max-[420px]/proposal:hidden' : undefined}
+                  variant="ghost"
+                  size="sm"
+                  disabled={busy}
+                  onClick={onReject}
+                >
+                  拒绝
+                </Button>
+              )}
+              {(document || service) && status === 'pending' && detail && (
+                <DropdownMenu>
+                  <TooltipProvider>
+                    <Tooltip content="更多提案操作">
+                      <DropdownMenuTrigger asChild>
+                        <IconButton
+                          className="hidden @max-[420px]/proposal:inline-flex"
+                          size="sm"
+                          label="更多提案操作"
+                          icon={<Ellipsis aria-hidden />}
+                          disabled={busy}
+                        />
+                      </DropdownMenuTrigger>
+                    </Tooltip>
+                  </TooltipProvider>
+                  <DropdownMenuContent
+                    align="end"
+                    onCloseAutoFocus={event => {
+                      if (adjustFocusTransfer.current) {
+                        event.preventDefault();
+                        adjustFocusTransfer.current = false;
+                        // The menu's modal focus trap must be gone before the
+                        // composer consumes the adjustment and focuses its input.
+                        onAdjust?.();
+                      }
+                    }}
+                  >
+                    {document && onAdjust && (
+                      <DropdownMenuItem
+                        disabled={busy}
+                        onSelect={() => {
+                          adjustFocusTransfer.current = true;
+                        }}
+                      >
+                        调整要求
+                      </DropdownMenuItem>
+                    )}
+                    <DropdownMenuItem disabled={busy} onSelect={onReject}>
+                      拒绝
                     </DropdownMenuItem>
-                  )}
-                  <DropdownMenuItem disabled={busy} onSelect={onReject}>
-                    拒绝
-                  </DropdownMenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
-            )}
-            {status === 'unknown' && (
-              <Button size="sm" disabled={busy} onClick={onVerify}>
-                {service ? '刷新状态' : '核实结果'}
-              </Button>
-            )}
-          </footer>
-        )}
-      </div>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              )}
+              {status === 'unknown' && (
+                <Button size="sm" disabled={busy} onClick={onVerify}>
+                  {service ? '刷新状态' : '核实结果'}
+                </Button>
+              )}
+            </footer>
+          )}
+        </div>
+      </Confirmation>
       <Dialog open={compare} onOpenChange={setCompare}>
         <DialogContent
           size="xl"

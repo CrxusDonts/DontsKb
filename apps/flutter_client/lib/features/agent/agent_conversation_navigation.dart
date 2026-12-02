@@ -8,7 +8,7 @@ import 'agent_controller.dart';
 import 'agent_conversation_draft.dart';
 import 'agent_feedback.dart';
 import 'agent_input_files.dart';
-import 'agent_message_projection.dart';
+import 'agent_transcript.dart';
 import 'agent_protocol.dart';
 import 'agent_quick_menu.dart' show groupAgentConversations;
 

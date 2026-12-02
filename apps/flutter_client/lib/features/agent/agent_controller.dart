@@ -10,7 +10,7 @@ import 'agent_goal_operation.dart';
 import 'agent_conversation_schedules.dart';
 import 'agent_feedback.dart';
 import 'agent_task_requests.dart';
-import 'agent_message_projection.dart';
+import 'agent_transcript.dart';
 import 'agent_protocol.dart';
 import 'agent_proposal_decisions.dart';
 import 'agent_conversation_model_selection.dart';

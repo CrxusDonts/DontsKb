@@ -1,6 +1,5 @@
 import 'dart:convert';
 import 'dart:io';
-import 'dart:typed_data';
 
 import 'package:dontskb_client/app/dontskb_app.dart';
 import 'package:dontskb_client/app/workspace_shell.dart';
@@ -8,7 +7,7 @@ import 'package:dontskb_client/data/asset_service.dart';
 import 'package:dontskb_client/data/session.dart';
 import 'package:dontskb_client/features/agent/agent_composer_card.dart';
 import 'package:dontskb_client/features/agent/agent_controller.dart';
-import 'package:dontskb_client/features/agent/agent_message_stream.dart';
+import 'package:dontskb_client/features/agent/agent_thread_view.dart';
 import 'package:dontskb_client/features/agent/agent_protocol.dart';
 import 'package:dontskb_client/features/agent/agent_proposal_review.dart';
 import 'package:dontskb_client/features/agent/agent_screen.dart';
@@ -20,6 +19,7 @@ import 'package:dontskb_client/features/settings/settings_screen.dart';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
@@ -121,13 +121,23 @@ void main() {
         await tester.pumpWidget(const SizedBox.shrink());
         return;
       }
-      await _tap(tester, find.text('Agent').first);
+      await _tap(
+        tester,
+        find.byKey(
+          ValueKey(Platform.isAndroid ? 'mobile-nav-agent' : 'nav-agent'),
+        ),
+      );
       for (final (scenario, action, message) in [
         ('回答', '提交回复并继续', '已按用户选择继续。'),
         ('跳过', '跳过，由助手决定', '已按默认范围继续。'),
         ('取消', '取消任务', null),
       ]) {
-        await _tap(tester, find.byTooltip('新对话').first);
+        await _tap(
+          tester,
+          find.text('开始新对话').evaluate().isNotEmpty
+              ? find.text('开始新对话')
+              : find.byTooltip('新对话'),
+        );
         await _wait(
           tester,
           () => composer.evaluate().isNotEmpty,
@@ -235,12 +245,17 @@ void main() {
         expect(find.text('提交回复并继续'), findsNothing);
 
         if (scenario == '回答') {
-          await _tap(tester, find.text('收集箱').first);
+          await _openCaptures(tester);
           await _wait(tester, () => agent.evaluate().isEmpty, '离开 Agent');
-          await _tap(tester, find.text('Agent').first);
+          await _tap(
+            tester,
+            find.byKey(
+              ValueKey(Platform.isAndroid ? 'mobile-nav-agent' : 'nav-agent'),
+            ),
+          );
           final history = find.descendant(
             of: agent,
-            matching: find.widgetWithText(InkWell, title),
+            matching: find.widgetWithText(ListTile, title),
           );
           await _tap(tester, history);
           await _wait(
@@ -256,19 +271,29 @@ void main() {
           });
         }
         if (scenario != '取消') {
-          await _tap(tester, find.text('收集箱').first);
+          await _openCaptures(tester);
           await _wait(tester, () => agent.evaluate().isEmpty, '离开上一条会话');
-          await _tap(tester, find.text('Agent').first);
+          await _tap(
+            tester,
+            find.byKey(
+              ValueKey(Platform.isAndroid ? 'mobile-nav-agent' : 'nav-agent'),
+            ),
+          );
           await _wait(
             tester,
-            () => find.text('今天想完成什么？').evaluate().isNotEmpty,
-            '回到空态 Hero 书桌',
+            () => find.text('Agent 首页').evaluate().isNotEmpty,
+            '全局 Agent 回到首页',
           );
         }
       }
-      await _tap(tester, find.text('收集箱').first);
+      await _openCaptures(tester);
       await _wait(tester, () => agent.evaluate().isEmpty, '离开上一条会话');
-      await _tap(tester, find.text('Agent').first);
+      await _tap(
+        tester,
+        find.byKey(
+          ValueKey(Platform.isAndroid ? 'mobile-nav-agent' : 'nav-agent'),
+        ),
+      );
       await _exerciseWorkspaceOutput(tester, session, composer);
       await _exerciseWorkspaceReview(tester, session);
       await tester.pumpWidget(const SizedBox.shrink());
@@ -334,9 +359,12 @@ Future<void> _exerciseWorkspaceReview(
   });
 
   final agent = find.byType(AgentScreen);
-  await _tap(tester, find.text('收集箱').first);
+  await _openCaptures(tester);
   await _wait(tester, () => agent.evaluate().isEmpty, '离开旧会话');
-  await _tap(tester, find.text('Agent').first);
+  await _tap(
+    tester,
+    find.byKey(ValueKey(Platform.isAndroid ? 'mobile-nav-agent' : 'nav-agent')),
+  );
   await _tap(
     tester,
     find.descendant(
@@ -539,10 +567,13 @@ Future<void> _exerciseWorkspaceOutput(
 
   final agent = find.byType(AgentScreen);
   if (agent.evaluate().isNotEmpty) {
-    await _tap(tester, find.text('收集箱').first);
+    await _openCaptures(tester);
     await _wait(tester, () => agent.evaluate().isEmpty, '离开旧会话');
   }
-  await _tap(tester, find.text('Agent').first);
+  await _tap(
+    tester,
+    find.byKey(ValueKey(Platform.isAndroid ? 'mobile-nav-agent' : 'nav-agent')),
+  );
   await _tap(
     tester,
     find.descendant(
@@ -561,7 +592,10 @@ Future<void> _exerciseWorkspaceOutput(
     await _tap(tester, find.byKey(const ValueKey('agent-canvas-toggle')));
   }
   await _wait(tester, () => pane.evaluate().isNotEmpty, '打开右侧产物预览面板');
-  await _tap(tester, find.byKey(const ValueKey('nav-agent')));
+  await _tap(
+    tester,
+    find.byKey(ValueKey(Platform.isAndroid ? 'mobile-nav-agent' : 'nav-agent')),
+  );
   await _wait(
     tester,
     () =>
@@ -695,7 +729,7 @@ Future<void> _exerciseWorkspaceOutput(
     );
     final transcript = find
         .descendant(
-          of: find.byType(AgentMessageStream),
+          of: find.byType(AgentThreadView),
           matching: find.byType(Scrollable),
         )
         .first;
@@ -975,10 +1009,23 @@ Future<Map<String, dynamic>> _readTask(
       .singleWhere((task) => task['goal'] == goal);
 }
 
+Future<void> _openCaptures(WidgetTester tester) async {
+  if (Platform.isAndroid) {
+    await SystemChannels.textInput.invokeMethod<void>('TextInput.hide');
+    await tester.pump(const Duration(milliseconds: 400));
+  }
+  final nav = find.byKey(
+    ValueKey(Platform.isAndroid ? 'mobile-nav-captures' : 'nav-captures'),
+  );
+  await _tap(tester, nav);
+}
+
 Future<void> _tap(WidgetTester tester, Finder finder) async {
   final label = finder.describeMatch(Plurality.one);
   await _wait(tester, () => finder.evaluate().isNotEmpty, label);
+  await tester.pump(const Duration(milliseconds: 300));
   await tester.ensureVisible(finder);
+  await tester.pump();
   final tappable = finder.hitTestable();
   await _wait(tester, () => tappable.evaluate().isNotEmpty, label);
   await tester.tap(tappable);

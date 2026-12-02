@@ -514,7 +514,7 @@ class _AgentConversationHeaderState extends State<AgentConversationHeader> {
   }
 }
 
-class _TopbarCanvasTogglePill extends StatefulWidget {
+class _TopbarCanvasTogglePill extends StatelessWidget {
   const _TopbarCanvasTogglePill({
     super.key,
     required this.icon,
@@ -524,209 +524,81 @@ class _TopbarCanvasTogglePill extends StatefulWidget {
     required this.emphasize,
     required this.onTap,
   });
-
   final IconData icon;
-  final String label;
-  final String tooltip;
-  final bool open;
-  final bool emphasize;
+  final String label, tooltip;
+  final bool open, emphasize;
   final VoidCallback onTap;
-
-  @override
-  State<_TopbarCanvasTogglePill> createState() =>
-      _TopbarCanvasTogglePillState();
-}
-
-class _TopbarCanvasTogglePillState extends State<_TopbarCanvasTogglePill> {
-  bool _hovered = false;
 
   @override
   Widget build(BuildContext context) {
     final kb = context.kb;
-    final active = widget.open || widget.emphasize;
-    final bg = widget.open
-        ? kb.surface
-        : widget.emphasize
-        ? (_hovered ? kb.accentSoft : kb.accentSoft.withValues(alpha: 0.82))
-        : _hovered
-        ? kb.hover
-        : kb.subtle;
-    final iconColor = widget.emphasize
-        ? kb.accent
-        : widget.open
-        ? kb.fg
-        : kb.fgMuted;
-    final textColor = widget.emphasize ? kb.accentFg : kb.fg;
-
-    return Tooltip(
-      message: widget.tooltip,
-      child: Semantics(
-        button: true,
-        selected: widget.open,
-        label: widget.tooltip,
-        child: MouseRegion(
-          cursor: SystemMouseCursors.click,
-          onEnter: (_) => setState(() => _hovered = true),
-          onExit: (_) => setState(() => _hovered = false),
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: widget.onTap,
-            child: AnimatedContainer(
-              duration: KbMotion.fastOf(context),
-              curve: KbMotion.curve,
-              height: 28,
-              padding: const EdgeInsets.symmetric(horizontal: 10),
-              decoration: BoxDecoration(
-                color: bg,
-                borderRadius: BorderRadius.circular(999),
-                boxShadow: widget.open ? kb.shadowCard : null,
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: <Widget>[
-                  if (widget.emphasize && !widget.open) ...<Widget>[
-                    KbBreathingDot(color: kb.accent, size: 6),
-                    const SizedBox(width: 6),
-                  ] else ...<Widget>[
-                    Icon(widget.icon, size: 13.5, color: iconColor),
-                    const SizedBox(width: 5),
-                  ],
-                  Text(
-                    widget.label,
-                    style: kb.uiTextStyle(
-                      fontSize: 12,
-                      fontWeight: active ? FontWeight.w600 : FontWeight.w500,
-                      color: textColor,
-                    ),
-                  ),
-                ],
-              ),
-            ),
+    return Semantics(
+      selected: open,
+      label: tooltip,
+      child: Tooltip(
+        message: tooltip,
+        child: TextButton.icon(
+          style: TextButton.styleFrom(
+            foregroundColor: emphasize ? kb.accentFg : kb.fg,
+            backgroundColor: open ? kb.subtle : null,
+            padding: const EdgeInsets.symmetric(horizontal: 9),
+            minimumSize: const Size(32, 32),
+            shape: const StadiumBorder(),
           ),
+          icon: Icon(icon, size: 15),
+          label: Text(label),
+          onPressed: onTap,
         ),
       ),
     );
   }
 }
 
-class _CompanionConversationTrigger extends StatefulWidget {
+class _CompanionConversationTrigger extends StatelessWidget {
   const _CompanionConversationTrigger({
     super.key,
     required this.title,
     required this.onTap,
     this.tooltip = '切换会话',
   });
-
-  final String title;
-  final String tooltip;
+  final String title, tooltip;
   final VoidCallback onTap;
-
   @override
-  State<_CompanionConversationTrigger> createState() =>
-      _CompanionConversationTriggerState();
-}
-
-class _CompanionConversationTriggerState
-    extends State<_CompanionConversationTrigger> {
-  bool _hovered = false;
-
-  @override
-  Widget build(BuildContext context) {
-    final kb = context.kb;
-    return Tooltip(
-      message: widget.tooltip,
-      child: MouseRegion(
-        cursor: SystemMouseCursors.click,
-        onEnter: (_) => setState(() => _hovered = true),
-        onExit: (_) => setState(() => _hovered = false),
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: widget.onTap,
-          child: AnimatedContainer(
-            duration: KbMotion.fastOf(context),
-            curve: KbMotion.curve,
-            padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 5),
-            decoration: BoxDecoration(
-              color: _hovered ? kb.hover : Colors.transparent,
-              borderRadius: kb.borderRadiusMenuItem,
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: <Widget>[
-                Icon(LucideIcons.sparkles, size: 13.5, color: kb.accent),
-                const SizedBox(width: 6),
-                Flexible(
-                  child: Text(
-                    widget.title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: kb.uiTextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
-                      color: kb.fg,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 4),
-                Icon(LucideIcons.chevronDown, size: 13, color: kb.fgMuted),
-              ],
-            ),
+  Widget build(BuildContext context) => Tooltip(
+    message: tooltip,
+    child: TextButton(
+      onPressed: onTap,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Flexible(
+            child: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis),
           ),
-        ),
+          const SizedBox(width: 4),
+          const Icon(LucideIcons.chevronDown, size: 14),
+        ],
       ),
-    );
-  }
+    ),
+  );
 }
 
-class _CompanionMenuAction extends StatefulWidget {
+class _CompanionMenuAction extends StatelessWidget {
   const _CompanionMenuAction({
     required this.icon,
     required this.label,
     required this.onTap,
   });
-
   final IconData icon;
   final String label;
   final VoidCallback onTap;
-
   @override
-  State<_CompanionMenuAction> createState() => _CompanionMenuActionState();
-}
-
-class _CompanionMenuActionState extends State<_CompanionMenuAction> {
-  bool _hovered = false;
-
-  @override
-  Widget build(BuildContext context) {
-    final kb = context.kb;
-    return MouseRegion(
-      cursor: SystemMouseCursors.click,
-      onEnter: (_) => setState(() => _hovered = true),
-      onExit: (_) => setState(() => _hovered = false),
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: widget.onTap,
-        child: Container(
-          constraints: const BoxConstraints(minHeight: 30),
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
-          decoration: BoxDecoration(
-            color: _hovered ? kb.hover : Colors.transparent,
-            borderRadius: kb.borderRadiusMenuItem,
-          ),
-          child: Row(
-            children: <Widget>[
-              Icon(widget.icon, size: 13.5, color: kb.fgMuted),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  widget.label,
-                  style: kb.uiTextStyle(fontSize: 12.5, color: kb.fg),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
+  Widget build(BuildContext context) => TextButton.icon(
+    style: TextButton.styleFrom(
+      alignment: Alignment.centerLeft,
+      foregroundColor: context.kb.fg,
+    ),
+    onPressed: onTap,
+    icon: Icon(icon, size: 15),
+    label: Text(label),
+  );
 }

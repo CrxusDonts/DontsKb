@@ -59,10 +59,11 @@ class _AgentTaskProposalSummaryState extends State<AgentTaskProposalSummary> {
           onTap: widget.onTap,
           child: AnimatedContainer(
             duration: KbMotion.fastOf(context),
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
               color: kb.surface,
               borderRadius: kb.borderRadiusCard,
+              border: Border.all(color: kb.line),
               boxShadow: _hovered ? kb.shadowSurface : kb.shadowCard,
             ),
             child: Column(
@@ -80,7 +81,7 @@ class _AgentTaskProposalSummaryState extends State<AgentTaskProposalSummary> {
                       ),
                       alignment: Alignment.center,
                       child: Icon(
-                        icon,
+                        pending ? LucideIcons.shieldQuestion : icon,
                         size: 16,
                         color: pending ? kb.accent : kb.fgMuted,
                       ),

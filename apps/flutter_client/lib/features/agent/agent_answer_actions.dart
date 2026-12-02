@@ -36,16 +36,18 @@ class AgentAnswerActions extends ChangeNotifier {
   Widget? build(
     BuildContext context,
     Map<String, dynamic> task, {
+    Widget? messageMenu,
     AgentAnswerInsert? insert,
     ValueChanged<String>? open,
     Future<bool> Function()? beforeSend,
   }) {
     final markdown = _completedAnswer(task);
-    if (markdown == null) return null;
+    if (markdown == null) return messageMenu;
     final taskId = '${task['id']}';
     final kb = context.kb;
     return Wrap(
-      spacing: 4,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      spacing: 2,
       runSpacing: 4,
       children: <Widget>[
         ShadButton.ghost(
@@ -65,6 +67,7 @@ class AgentAnswerActions extends ChangeNotifier {
           },
           child: const Text('复制回答'),
         ),
+        ?messageMenu,
         for (final (mode, label) in const [
           (AgentInsertMode.cursor, '插入光标'),
           (AgentInsertMode.append, '追加文末'),

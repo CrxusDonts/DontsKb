@@ -102,7 +102,11 @@ void main() {
     }
 
     final settings = find.byType(SettingsScreen);
-    await tap(find.byKey(const ValueKey('nav-agent')));
+    await tap(
+      find.byKey(
+        ValueKey(Platform.isAndroid ? 'mobile-nav-agent' : 'nav-agent'),
+      ),
+    );
     await tap(find.byTooltip('Agent 设置'));
     await wait(settings);
     final category = find.byKey(const ValueKey('settings-category-select'));

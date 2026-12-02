@@ -661,7 +661,7 @@ for (const surface of ['完整页', '面板'] as const) {
     const input = agent.getByRole('textbox', { name: '给 Agent 发送消息' });
     const log = agent.getByRole('log', { name: 'Agent 对话' });
     await expect(input).toBeVisible();
-    if (surface === '完整页') await expect(agent.getByRole('heading', { name: '今天想完成什么？' })).toBeVisible();
+    if (surface === '完整页') await expect(agent.getByRole('heading', { name: '新对话' })).toBeVisible();
     await input.fill(goal);
     const composer = await input.elementHandle();
     const position = (await input.boundingBox())!.y;
@@ -1038,6 +1038,8 @@ test('opening answer sources holds the reading position until the user scrolls a
   await expect(trigger).toBeInViewport();
   await expect.poll(() => log.evaluate(el => el.scrollHeight - el.scrollTop - el.clientHeight)).toBeLessThanOrEqual(2);
   const top = () => trigger.evaluate(el => el.getBoundingClientRect().top);
+  // Measure the reading position at activation, after the initial message entrance has settled.
+  await trigger.click({ trial: true });
   const before = await top();
   await trigger.click();
   await expect(log.getByRole('button', { name: '来源 25：访谈记录 24' })).toBeAttached();
@@ -1189,7 +1191,9 @@ test('05-04 messages: sources, queued inline edit, follow-latest, and responsive
   expect(edits[0]).toMatchObject({ baseRevision: 1, instruction: '只整理核心观点' });
   await expect(edit).toBeHidden();
   await expect(queued.getByRole('button', { name: '编辑消息' })).toBeFocused();
-  await expect(queued.locator('p').filter({ hasText: /^只整理核心观点$/ })).toBeVisible();
+  await expect(
+    queued.locator('[data-from=user] [data-slot=message-content]').filter({ hasText: /^只整理核心观点$/ }),
+  ).toBeVisible();
   await log.evaluate(el => {
     el.scrollTop = 0;
     el.dispatchEvent(new Event('scroll'));
@@ -1236,7 +1240,7 @@ test('05-04 empty suggestions only fill drafts on the full page and current-docu
     }),
   );
   await page.goto('/agent?c=' + firstId);
-  await page.getByRole('button', { name: '帮我整理收集箱里的卡片', exact: true }).click();
+  await page.getByRole('button', { name: '整理收集箱', exact: true }).click();
   await expect(page.getByRole('textbox', { name: '给 Agent 发送消息' })).toHaveValue('帮我整理收集箱里的卡片');
   expect(submissions).toHaveLength(0);
   await captureScenes(page, 'empty');
@@ -1245,7 +1249,7 @@ test('05-04 empty suggestions only fill drafts on the full page and current-docu
   await page.keyboard.press('Meta+j');
   const panel = page.getByRole('region', { name: 'Agent 面板' });
   await panel.getByRole('textbox').fill('');
-  await panel.getByRole('button', { name: '总结这个页面', exact: true }).click();
+  await panel.getByRole('button', { name: '总结当前页面', exact: true }).click();
   await expect(panel.getByRole('textbox')).toHaveValue('总结这个页面');
   expect(submissions).toHaveLength(0);
   await page.screenshot({ animations: 'disabled', path: `${shots}/agent-empty-panel-1280-light.png` });
@@ -1610,7 +1614,9 @@ test('05-05 task banners: queued edit, guarded withdrawal, new-budget resume and
   await input.fill('先整理定义');
   await queued.getByRole('button', { name: '保存排队目标' }).click();
   await expect(queued.getByRole('textbox')).toBeHidden();
-  await expect(queued.locator('p').filter({ hasText: /^先整理定义$/ })).toBeVisible();
+  await expect(
+    queued.locator('[data-from=user] [data-slot=message-content]').filter({ hasText: /^先整理定义$/ }),
+  ).toBeVisible();
   await expect(log.getByText('本次处理已达到执行上限', { exact: false })).toBeAttached();
   for (const theme of ['light', 'dark']) {
     await page.evaluate(theme => {
@@ -1697,7 +1703,9 @@ test('streamed prose preserves already displayed lines and finishes without coll
   const before = await anchor();
   publish(1, 'message_delta', { messageId: 'prose', text: '丁' });
   await expect(answer).toContainText('丁');
-  expect.soft(await anchor(), 'appending one character must preserve earlier lines').toEqual(before);
+  const after = await anchor();
+  expect(after.x, 'inline reading position').toBeCloseTo(before.x, 2);
+  expect(after.y, 'previous line stays in place').toBeCloseTo(before.y, 2);
   const streamingHeight = (await answer.boundingBox())!.height;
   publish(2, 'result', { task: { ...live, status: 'completed', answer: prefix + '丁' } });
   await expect(answer).toHaveAttribute('data-streaming', 'false');
@@ -2077,7 +2085,7 @@ test('09-04 thinking, unified tools and page creation remain a proposal until it
   await page.getByRole('group', { name: '执行步骤' }).locator('[data-slot="chain-of-thought-trigger"]').first().click();
   await page.getByRole('button', { name: '查看完整记录' }).click();
   const thinking = page.locator('[data-slot="reasoning-trigger"]').first();
-  const thoughts = page.locator('[data-slot="reasoning-block"]').first();
+  const thoughts = page.locator('[data-slot="reasoning"]').first();
   await expect(thinking).toHaveAttribute('aria-expanded', 'false');
   await thinking.click();
   await expect(thinking).toHaveAttribute('aria-expanded', 'true');
@@ -2281,17 +2289,17 @@ test('27-step execution summary, anchored pagination, raw logs and a distinct an
   await expect(record.locator('[data-execution-record]')).toHaveCount(28);
   expect(await timeline.evaluate(el => el.scrollHeight > el.clientHeight)).toBe(true);
   await expect(firstRecent.locator('[data-slot="command-pill"]')).toHaveCount(0);
-  await firstRecent.locator('[data-slot="chain-of-thought-step-trigger"]').click();
+  await firstRecent.getByRole('button', { expanded: false }).first().click();
   await expect(firstRecent.getByText('synthetic output')).toBeVisible();
   await firstRecent.getByRole('button', { name: '原始参数与返回' }).click();
   await expect(firstRecent.locator('pre').last()).toContainText('exitCode');
   await expect(record.getByText(narration.preview)).toBeVisible();
   await expect(page.getByText('旧说明不会拼进正文。')).toHaveCount(0);
-  const correction = page
-    .locator('[data-slot="chain-of-thought-step"]')
+  const correction = record
+    .locator('[data-slot="tool"]')
     .filter({ has: page.getByText('需修正', { exact: true }) })
     .last();
-  await correction.locator('[data-slot="chain-of-thought-step-trigger"]').click();
+  await correction.getByRole('button', { expanded: false }).first().click();
   await expect(correction.getByRole('button', { name: '重试', exact: true })).toBeVisible();
   await correction.getByRole('button', { name: '重试', exact: true }).click();
   await expect(correction.getByText('table.columns', { exact: true })).toBeVisible();
@@ -2472,7 +2480,7 @@ test('Agent V2 continuous work: standalone status reply without task card, parti
   const log = page.getByRole('log', { name: 'Agent 对话' });
   // Only 1 TaskRow for the actual task; standalone status query & reply render without TaskRow
   await expect(log.locator('article[data-row-key]')).toHaveCount(1);
-  await expect(log.locator('article[data-standalone-message]')).toHaveCount(2);
+  await expect(log.locator('[role="article"][data-standalone-message]')).toHaveCount(2);
   await expect(log.getByText('到哪了', { exact: true })).toBeVisible();
   await expect(log.getByText('已完成《interview.md》v2 交付；对比表仍待补齐。')).toBeVisible();
 

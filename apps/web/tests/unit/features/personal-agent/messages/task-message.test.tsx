@@ -338,7 +338,7 @@ it('streams thinking deltas in the independent record', () => {
   expect(screen.queryByText('正在思考…')).toBeNull();
   fireEvent.click(screen.getByText('思考中'));
   fireEvent.click(screen.getByRole('button', { name: '查看完整记录' }));
-  expect(screen.getByText('正在思考…')).toHaveClass('kb-text-shimmer');
+  expect(screen.getByText('正在思考…')).toHaveAttribute('data-slot', 'text-shimmer');
   expect(screen.getByText('第一段正在到达。')).toBeVisible();
   expect(screen.queryByText('等待模型响应…')).not.toBeInTheDocument();
   view.rerender(
@@ -814,7 +814,7 @@ it('falls back cleanly to frozen revision when legacy material.card is null with
   expect(legacyRead).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole('button', { name: /1 份参考来源/ }));
   const sources = screen.getByRole('region', { name: '来源' });
-  expect(within(sources).getByRole('button', { name: '来源 1：历史外部材料' })).toHaveTextContent('1历史外部材料');
+  expect(within(sources).getByRole('button', { name: '来源 1：历史外部材料' })).toHaveTextContent('历史外部材料');
   expect(sources.textContent).not.toContain('{"sources"');
 });
 
@@ -874,7 +874,7 @@ it('collapses many legacy Tavily sources into one compact disclosure and strips 
   await waitFor(() => expect(rows[0]).toHaveFocus());
 });
 
-it('renders a restrained user bubble, code block copy button, Claude-style Artifact entry card with active preview state, and visible latest copy bar', async () => {
+it('renders a user turn, fenced code actions, the current output preview and answer actions', async () => {
   const writeText = vi.fn(async () => {});
   Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
   const now = '2026-11-20T00:00:00Z';
@@ -911,8 +911,7 @@ it('renders a restrained user bubble, code block copy button, Claude-style Artif
   );
 
   const userBubble = screen.getByText('原目标');
-  expect(userBubble).toHaveClass('rounded-[20px]', 'bg-kb-subtle', 'text-kb-fg');
-  expect(userBubble).not.toHaveClass('bg-kb-primary', 'border');
+  expect(userBubble.closest('[data-slot=message]')).toHaveAttribute('data-from', 'user');
 
   const answer = screen.getByLabelText('Agent 回答');
   expect(within(answer).getByText('python')).toBeVisible();
@@ -920,28 +919,26 @@ it('renders a restrained user bubble, code block copy button, Claude-style Artif
   const pre = within(answer).getByText('print("hello")').closest('pre')!;
   const container = pre.parentElement!;
   expect(container).toHaveAttribute('data-block-variant', 'code');
-  expect(container).toHaveClass('bg-kb-sidebar/85', 'border-kb-line-strong/75', 'text-kb-fg');
-  expect(container).not.toHaveClass('bg-kb-code-bg');
+  expect(container).toHaveAttribute('data-slot', 'code-block');
   expect(wrapToggle).toHaveAttribute('aria-pressed', 'false');
   expect(pre).toHaveAttribute('data-wrapped', 'false');
   fireEvent.click(wrapToggle);
   expect(wrapToggle).toHaveAttribute('aria-pressed', 'true');
   expect(pre).toHaveAttribute('data-wrapped', 'true');
   const copyButton = within(answer).getByRole('button', { name: '复制代码' });
-  expect(copyButton).toHaveTextContent('复制');
+  expect(copyButton).toBeEnabled();
   fireEvent.click(copyButton);
   await waitFor(() => expect(writeText).toHaveBeenCalledWith('print("hello")'));
-  expect(within(answer).getByText('已复制')).toBeVisible();
+  expect(within(answer).getByRole('button', { name: '已复制' })).toBeVisible();
 
   const card = within(screen.getByRole('region', { name: '任务产物' })).getByRole('button', { name: /arch\.svg/ });
   expect(card).toHaveAttribute('data-slot', 'artifact-entry-card');
   expect(card).toHaveAttribute('aria-pressed', 'true');
-  expect(card).toHaveClass('rounded-[14px]', 'bg-kb-surface', 'shadow-kb-surface', 'ring-1');
   expect(card).toHaveTextContent('SVG 矢量图');
   expect(card).toHaveTextContent('正在右侧预览');
 
   const copyBar = screen.getByRole('button', { name: '复制回答' }).parentElement!;
-  expect(copyBar).toHaveClass('opacity-60');
+  expect(copyBar).toHaveAttribute('data-slot', 'message-actions');
 });
 
 it('shows only primary deliverables in chat output chips and hides auto-scanned scratch scripts', () => {
@@ -1170,8 +1167,7 @@ it('soft-wraps markdown and unlabelled fenced blocks by default while copying ve
     .closest('pre')!;
   const plainPre = within(answer).getByText('无语言标识的长文本提示词模板').closest('pre')!;
   expect(markdownPre.parentElement).toHaveAttribute('data-block-variant', 'prose');
-  expect(markdownPre.parentElement).toHaveClass('bg-kb-surface');
-  expect(markdownPre).toHaveClass('font-kb-ui');
+  expect(markdownPre.parentElement).toHaveAttribute('data-slot', 'code-block');
   expect(plainPre.parentElement).toHaveAttribute('data-block-variant', 'prose');
   expect(within(answer).getByText('纯文本')).toBeVisible();
   expect(wrapButtons[0]).toHaveAttribute('aria-pressed', 'true');
@@ -1184,7 +1180,7 @@ it('soft-wraps markdown and unlabelled fenced blocks by default while copying ve
   expect(markdownPre).toHaveAttribute('data-wrapped', 'false');
 
   const copyButtons = within(answer).getAllByRole('button', { name: '复制代码' });
-  expect(copyButtons[0]).toHaveTextContent('复制');
+  expect(copyButtons[0]).toBeEnabled();
   fireEvent.click(copyButtons[0]!);
   await waitFor(() =>
     expect(writeText).toHaveBeenCalledWith('# 角色与任务\n请围绕很长的行业调研说明开展分析并输出完整结论。'),

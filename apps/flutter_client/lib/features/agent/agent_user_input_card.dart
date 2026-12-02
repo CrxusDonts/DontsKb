@@ -244,8 +244,8 @@ class _AgentUserInputCardState extends State<AgentUserInputCard> {
             clipBehavior: Clip.antiAlias,
             decoration: BoxDecoration(
               color: kb.surface,
-              borderRadius: kb.borderRadiusDialog,
-              boxShadow: kb.shadowSurface,
+              borderRadius: kb.borderRadiusCard,
+              border: Border.all(color: kb.line),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -271,10 +271,10 @@ class _AgentUserInputCardState extends State<AgentUserInputCard> {
                               color: kb.success,
                             )
                           else
-                            KbBreathingDot(
-                              color: kb.accent,
-                              size: 6.5,
-                              breathing: status == 'pending',
+                            Icon(
+                              LucideIcons.messageCircleQuestionMark,
+                              size: 16,
+                              color: kb.fgMuted,
                             ),
                           const SizedBox(width: 7),
                           Text(

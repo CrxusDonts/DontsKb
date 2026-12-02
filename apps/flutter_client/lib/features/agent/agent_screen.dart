@@ -25,14 +25,14 @@ import 'agent_conversation_list.dart';
 import 'agent_conversation_title.dart';
 import 'agent_conversation_header.dart';
 import 'agent_excerpt.dart';
-import 'agent_hero_empty_state.dart';
+import 'agent_draft_start.dart';
 import 'agent_home.dart';
 import 'agent_input_files.dart';
 import 'agent_location.dart';
 import 'agent_schedule_library.dart';
 import 'agent_input_uploads.dart';
-import 'agent_message_stream.dart';
-import 'agent_message_projection.dart';
+import 'agent_thread_view.dart';
+import 'agent_transcript.dart';
 import 'agent_waiting_queue.dart';
 import 'agent_proposal_flow.dart';
 import 'agent_protocol.dart';
@@ -40,7 +40,7 @@ import 'agent_queued_goal_editor.dart';
 import 'agent_reference_navigation.dart';
 import 'agent_submission_store.dart';
 import 'agent_settings.dart';
-import 'agent_task_card.dart';
+import 'agent_run_turn.dart';
 import 'agent_ui_kit.dart';
 import 'agent_workflow.dart';
 import 'agent_workspace.dart';
@@ -117,8 +117,7 @@ class _AgentScreenState extends State<AgentScreen> {
   late final AgentComposerInteraction _composer;
   late final AgentConversationNavigation _navigation;
   late final AgentReferenceNavigation _references;
-  final AgentMessageStreamController _streamController =
-      AgentMessageStreamController();
+  final AgentThreadController _streamController = AgentThreadController();
   late final AgentConversationDraft _draft;
   late final AgentComposerSubmission _submission;
   late final AgentInputFiles _inputFiles;
@@ -471,8 +470,9 @@ class _AgentScreenState extends State<AgentScreen> {
           historyWidth,
           standalone: widget.onClose == null,
         );
-        final docked = pane.docked;
-        final paneWidth = pane.width;
+        final fullScreen = _workspacePane.fullScreen;
+        final docked = pane.docked && !fullScreen;
+        final paneWidth = fullScreen ? constraints.maxWidth : pane.width;
         final scope = _workspacePane.scope;
         final selection =
             _navigation.matchesScope(scope.conversation, scope.owner)
@@ -621,48 +621,7 @@ class _AgentScreenState extends State<AgentScreen> {
                             : heroEmpty
                             ? KeyedSubtree(
                                 key: const ValueKey('agent-hero-stage'),
-                                child: LayoutBuilder(
-                                  builder: (context, constraints) {
-                                    return SingleChildScrollView(
-                                      padding: const EdgeInsets.fromLTRB(
-                                        20,
-                                        20,
-                                        20,
-                                        22,
-                                      ),
-                                      child: ConstrainedBox(
-                                        constraints: BoxConstraints(
-                                          minHeight:
-                                              (constraints.maxHeight - 42)
-                                                  .clamp(0.0, double.infinity),
-                                        ),
-                                        child: Column(
-                                          mainAxisAlignment:
-                                              MainAxisAlignment.center,
-                                          children: [
-                                            const AgentHeroEmptyState(),
-                                            const SizedBox(height: 14),
-                                            AgentHeroStarterPills(
-                                              onFillSuggestion:
-                                                  _composer.fillPrompt,
-                                              onOrganizeCapture:
-                                                  widget.captureId == null
-                                                  ? null
-                                                  : () => _composerRequests
-                                                        .organizeCapture(
-                                                          context,
-                                                          widget.captureId!,
-                                                        ),
-                                              loadingCaptureSource:
-                                                  _composerRequests
-                                                      .loadingCaptureSource,
-                                            ),
-                                          ],
-                                        ),
-                                      ),
-                                    );
-                                  },
-                                ),
+                                child: _draftStart(),
                               )
                             : streamSnapshot == null
                             ? KeyedSubtree(
@@ -680,11 +639,11 @@ class _AgentScreenState extends State<AgentScreen> {
                                           ),
                                         ),
                                       )
-                                    : _panelEmptyState(context),
+                                    : _draftStart(),
                               )
                             : KeyedSubtree(
                                 key: const ValueKey('agent-stream-stage'),
-                                child: AgentMessageStream(
+                                child: AgentThreadView(
                                   snapshot: streamSnapshot,
                                   controller: _streamController,
                                   compact: widget.onClose != null,
@@ -718,8 +677,8 @@ class _AgentScreenState extends State<AgentScreen> {
                                   onOpenWorkRef: _openWorkRef,
                                   onOpenSentReference: (ref) =>
                                       _references.openSent(context, ref),
-                                  taskCardBuilder: (context, task) =>
-                                      _buildTaskCard(task),
+                                  runBuilder: (_, task, answer, menu) =>
+                                      _buildRun(task, answer, menu),
                                 ),
                               ),
                       ),
@@ -780,7 +739,7 @@ class _AgentScreenState extends State<AgentScreen> {
             ),
             if (modal)
               Positioned.fill(
-                left: historyWidth,
+                left: fullScreen ? 0 : historyWidth,
                 child: ModalBarrier(
                   color: kb.scrim,
                   onDismiss: () => _closeWorkspace(restoreComposer: true),
@@ -807,7 +766,11 @@ class _AgentScreenState extends State<AgentScreen> {
                         if (modal &&
                             event is KeyDownEvent &&
                             event.logicalKey == LogicalKeyboardKey.escape) {
-                          _closeWorkspace(restoreComposer: true);
+                          if (fullScreen) {
+                            _workspacePane.toggleFullScreen();
+                          } else {
+                            _closeWorkspace(restoreComposer: true);
+                          }
                           return KeyEventResult.handled;
                         }
                         return KeyEventResult.ignored;
@@ -817,6 +780,10 @@ class _AgentScreenState extends State<AgentScreen> {
                         api: widget.api,
                         controller: vm,
                         initialTaskId: taskId,
+                        fullScreen: fullScreen,
+                        onToggleFullScreen: (pane.docked || fullScreen)
+                            ? _workspacePane.toggleFullScreen
+                            : null,
                         selection: selection,
                         onSelectionChanged: (selection) {
                           if (_navigation.matchesScope(
@@ -951,26 +918,15 @@ class _AgentScreenState extends State<AgentScreen> {
     if (mounted && vm.id != null) vm.loadModels();
   }
 
-  Widget _panelEmptyState(BuildContext context) {
-    final kb = context.kb;
-    return KbEmptyState(
-      iconWidget: Icon(LucideIcons.sparkles, size: 18, color: kb.primary),
-      title: '今天想完成什么？',
-      description: '输入消息开始新对话，或从历史会话继续。',
-      action: widget.captureId == null
-          ? null
-          : ShadButton.outline(
-              size: ShadButtonSize.sm,
-              onPressed: _composerRequests.loadingCaptureSource
-                  ? null
-                  : () => _composerRequests.organizeCapture(
-                      context,
-                      widget.captureId!,
-                    ),
-              child: const Text('按卡片生成文章'),
-            ),
-    );
-  }
+  Widget _draftStart() => AgentDraftStart(
+    fill: _composer.fillPrompt,
+    document: widget.documentId != null,
+    capture: widget.captureId != null,
+    organize: widget.captureId == null
+        ? null
+        : () => _composerRequests.organizeCapture(context, widget.captureId!),
+    organizing: _composerRequests.loadingCaptureSource,
+  );
 
   Widget _buildComposer() => _composer.build(
     context: context,
@@ -1093,9 +1049,10 @@ class _AgentScreenState extends State<AgentScreen> {
     saveOpenDocument: widget.beforeSend,
   );
 
-  Widget _buildTaskCard(Map<String, dynamic> task) {
+  Widget _buildRun(Map<String, dynamic> task, Widget? answer, Widget? menu) {
     final taskId = '${task['id']}';
-    return AgentTaskCard(
+    return AgentRunView(
+      answer: answer,
       api: widget.api,
       controller: vm,
       task: task,
@@ -1122,6 +1079,7 @@ class _AgentScreenState extends State<AgentScreen> {
       completedAnswerActions: _answers.build(
         context,
         task,
+        messageMenu: menu,
         insert: widget.onInsertAnswer,
         open: widget.onOpenDocument,
         beforeSend: widget.beforeSend,

@@ -1,6 +1,6 @@
-import { Button } from '@dontskb/ui/kit/button';
-import { Dialog, DialogContent, DialogTitle } from '@dontskb/ui/kit/dialog';
-import { Textarea } from '@dontskb/ui/kit/textarea';
+import { Button } from '../cuelark/button';
+import { Dialog, DialogContent, DialogTitle } from '../cuelark/dialog';
+import { Textarea } from '../cuelark/textarea';
 import { CirclePause, Clock, Square, TriangleExclamationPoint } from 'lucide-react';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import type { ActionOutcome } from '../runtime/operation-outcome';

@@ -190,7 +190,7 @@ class _AgentComposerCardState extends State<AgentComposerCard> {
           },
           child: Center(
             child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 740),
+              constraints: const BoxConstraints(maxWidth: 768),
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(16, 6, 16, 16),
                 child: _buildCard(context, draggingPage: draggingPage),
@@ -214,19 +214,10 @@ class _AgentComposerCardState extends State<AgentComposerCard> {
       decoration: BoxDecoration(
         color: surfaceColor,
         borderRadius: composerRadius,
-        border: activeDrag ? Border.all(color: kb.accent, width: 1.5) : null,
-        boxShadow: activeDrag
-            ? <BoxShadow>[
-                BoxShadow(
-                  color: kb.accent.withValues(alpha: 0.16),
-                  blurRadius: 14,
-                  spreadRadius: 2,
-                ),
-                ...kb.shadowComposer,
-              ]
-            : _focused
-            ? kb.shadowOverlay
-            : kb.shadowComposer,
+        border: Border.all(
+          color: activeDrag || _focused ? kb.ring : kb.control,
+        ),
+        boxShadow: kb.shadowComposer,
       ),
       child: ClipRRect(
         borderRadius: innerClipRadius,
@@ -254,7 +245,7 @@ class _AgentComposerCardState extends State<AgentComposerCard> {
                   minLines: 2,
                   maxLines: 8,
                   style: kb.uiTextStyle(
-                    fontSize: 14.5,
+                    fontSize: 14,
                     height: 1.55,
                     color: kb.fg,
                   ),
