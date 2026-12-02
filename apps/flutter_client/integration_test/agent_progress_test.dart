@@ -18,7 +18,7 @@ import 'support/memory_session_store.dart';
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 
-  testWidgets('macOS Agent conversation keeps a resumed task compact', (
+  testWidgets('Native Agent conversation keeps a resumed task compact', (
     tester,
   ) async {
     final api = _ProgressApi();
@@ -110,7 +110,7 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
-  testWidgets('macOS Agent keeps confirmation and recovery in the chat', (
+  testWidgets('Native Agent keeps confirmation and recovery in the chat', (
     tester,
   ) async {
     final api = _ProgressApi();
@@ -148,7 +148,7 @@ void main() {
     ('model_output_limit', '模型已达到单次输出上限。你可以继续任务，也可以直接发送新问题。'),
     ('model_stream_interrupted', '模型连接在回复完成前中断。已完成的工作已保留。'),
   ]) {
-    testWidgets('macOS Agent answers a new question before resuming $reason', (
+    testWidgets('Native Agent answers a new question before resuming $reason', (
       tester,
     ) async {
       final api = _ProgressApi();
@@ -201,18 +201,19 @@ void main() {
         matching: find.byType(Scrollable),
       );
       final recoveredAnswer = find.text('原任务已经恢复并完成。', findRichText: true);
-      await tester.scrollUntilVisible(
-        recoveredAnswer,
-        -160,
-        scrollable: scrollable,
-      );
-      expect(recoveredAnswer.hitTestable(), findsOneWidget);
-      await tester.scrollUntilVisible(
-        followupAnswer,
-        160,
-        scrollable: scrollable,
-      );
-      expect(followupAnswer.hitTestable(), findsOneWidget);
+      for (final (answer, distance) in [
+        (recoveredAnswer, -160.0),
+        (followupAnswer, 160.0),
+      ]) {
+        await tester.scrollUntilVisible(
+          answer,
+          distance,
+          scrollable: scrollable,
+        );
+        await Scrollable.ensureVisible(tester.element(answer), alignment: 0.5);
+        await tester.pump(const Duration(milliseconds: 250));
+        expect(answer.hitTestable(), findsOneWidget);
+      }
       await tester.pumpWidget(const SizedBox.shrink());
     });
   }
