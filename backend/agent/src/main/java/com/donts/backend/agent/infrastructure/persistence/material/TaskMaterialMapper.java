@@ -39,7 +39,7 @@ public interface TaskMaterialMapper {
 
   @Insert(
       "INSERT INTO agent_task_material_reads(owner_id,task_id,goal_revision,source_task_id,material_id,max_read_offset,touched_at) VALUES(#{owner},#{task},#{goalRevision},#{sourceTask},#{material},#{maxReadOffset},clock_timestamp()) ON CONFLICT(task_id,goal_revision,source_task_id,material_id) DO UPDATE SET max_read_offset=GREATEST(agent_task_material_reads.max_read_offset,EXCLUDED.max_read_offset),touched_at=clock_timestamp()")
-  void upsertCrossTaskRead(
+  void upsertRead(
       @Param("owner") String owner,
       @Param("task") String task,
       @Param("goalRevision") long goalRevision,
@@ -48,10 +48,6 @@ public interface TaskMaterialMapper {
       @Param("maxReadOffset") int maxReadOffset);
 
   @Select(
-      "SELECT id FROM agent_task_materials WHERE owner_id=#{owner} AND task_id=#{task} AND read_characters>0")
-  List<String> ownReadMaterialIds(String owner, String task);
-
-  @Select(
       "SELECT material_id FROM agent_task_material_reads WHERE owner_id=#{owner} AND task_id=#{task} AND goal_revision=#{goalRevision} AND max_read_offset>0")
-  List<String> crossTaskReadMaterialIds(String owner, String task, long goalRevision);
+  List<String> readMaterialIds(String owner, String task, long goalRevision);
 }

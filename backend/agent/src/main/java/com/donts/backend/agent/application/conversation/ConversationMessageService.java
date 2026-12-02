@@ -11,6 +11,7 @@ import com.donts.backend.agent.application.conversation.dto.DocumentDraftRequest
 import com.donts.backend.agent.application.conversation.dto.MessageAcceptedView;
 import com.donts.backend.agent.application.conversation.dto.PostMessageCommand;
 import com.donts.backend.agent.application.conversation.dto.PostMessageResolution;
+import com.donts.backend.agent.application.conversation.dto.SentReference;
 import com.donts.backend.agent.application.conversation.dto.WorkRefSummary;
 import com.donts.backend.agent.application.conversation.port.ConversationStore;
 import com.donts.backend.agent.application.material.KnowledgeMaterials;
@@ -177,13 +178,13 @@ public class ConversationMessageService {
   private MessageAcceptedView commitRoute(
       SessionReference session, ConversationMessageRoute route) {
     String owner = session.ownerId();
-    ConversationMessageRequest req = route.request();
     Plan plan = route.plan();
-    // 冻结材料和校验沙箱输入可能涉及外部读取，不占用会话行锁。
+    WorkRefSummary source = plan instanceof Plan.NewTask newTask ? newTask.sourceRef() : null;
+    VerifiedInputs inputs = verifyInputs(owner, route.request(), source);
+    ConversationMessageRequest req =
+        route.request().toBuilder().sentReferences(inputs.sentReferences()).build();
     PreparedNewTask prepared =
-        plan instanceof Plan.NewTask newTask
-            ? prepareNewTaskInputs(owner, req, newTask.sourceRef())
-            : null;
+        plan instanceof Plan.NewTask ? prepareNewTaskInputs(owner, req, source, inputs) : null;
 
     return transactions.execute(
         status -> {
@@ -329,10 +330,66 @@ public class ConversationMessageService {
         PostMessageResolution.TASK_CREATED.getCode(), linked, null, created, sequence);
   }
 
-  private PreparedNewTask prepareNewTaskInputs(
-      String ownerId, ConversationMessageRequest req, WorkRefSummary resolvedSourceRef) {
+  /**
+   * @param sentReferences 消息保存的有用途快照
+   * @param summaries 用于冻结任务材料与更新会话索引的引用
+   * @param workflow 明确选择的工作流材料
+   */
+  private record VerifiedInputs(
+      List<SentReference> sentReferences,
+      List<WorkRefSummary> summaries,
+      DocumentWorkflowAdmission workflow) {}
+
+  private VerifiedInputs verifyInputs(
+      String owner, ConversationMessageRequest req, WorkRefSummary source) {
     if (req.workflow() != null) {
-      DocumentWorkflowAdmission frozen = materials.freezeWorkflow(ownerId, req.workflow());
+      DocumentWorkflowAdmission workflow = materials.freezeWorkflow(owner, req.workflow());
+      MaterialView material = workflow.material().metadata();
+      boolean capture = material.captureId() != null;
+      WorkRef ref =
+          capture
+              ? new CaptureRef(material.captureId(), material.revision())
+              : new DocumentRef(material.documentId(), material.revision());
+      SentReference snapshot =
+          new SentReference(
+              capture ? SentReference.CONTEXT : SentReference.EDIT_TARGET,
+              ref,
+              material.title(),
+              "r" + material.revision());
+      return new VerifiedInputs(List.of(snapshot), List.of(), workflow);
+    }
+    List<WorkRefSummary> verified = new ArrayList<>();
+    LinkedHashSet<SentReference> sent = new LinkedHashSet<>();
+    for (WorkRef context : req.contextRefs()) {
+      WorkRefSummary summary =
+          referenceService.verifyAndSummarize(owner, req.conversationId(), context);
+      verified.add(summary);
+      sent.add(SentReference.atSend(SentReference.CONTEXT, summary));
+    }
+    if (req.targetRef() != null) {
+      WorkRefSummary target =
+          source == null
+              ? referenceService.verifyAndSummarize(owner, req.conversationId(), req.targetRef())
+              : source;
+      verified.add(target);
+      sent.add(SentReference.atSend(SentReference.EDIT_TARGET, target));
+    }
+    DocumentRef document = req.documentDraft() == null ? null : req.documentDraft().target();
+    if (document != null) {
+      WorkRefSummary target = referenceService.verifyDraftTarget(owner, document);
+      verified.add(target);
+      sent.add(SentReference.atSend(SentReference.EDIT_TARGET, target));
+    }
+    return new VerifiedInputs(List.copyOf(sent), List.copyOf(verified), null);
+  }
+
+  private PreparedNewTask prepareNewTaskInputs(
+      String ownerId,
+      ConversationMessageRequest req,
+      WorkRefSummary sourceRef,
+      VerifiedInputs inputs) {
+    if (inputs.workflow() != null) {
+      DocumentWorkflowAdmission frozen = inputs.workflow();
       return new PreparedNewTask(
           req.content(),
           List.of(frozen.material()),
@@ -342,28 +399,10 @@ public class ConversationMessageService {
           req.executionInputs(),
           List.of());
     }
-    List<WorkRefSummary> toIndex = new ArrayList<>();
+    List<WorkRefSummary> toIndex = inputs.summaries();
     Map<String, WorkRef> freezeSources = new LinkedHashMap<>();
-    WorkRefSummary sourceRef = resolvedSourceRef;
-    if (sourceRef == null && req.targetRef() != null) {
-      sourceRef =
-          referenceService.verifyAndSummarize(ownerId, req.conversationId(), req.targetRef());
-    }
-    if (sourceRef != null) {
-      toIndex.add(sourceRef);
-      collectFreezableSource(freezeSources, sourceRef.ref());
-    }
-    for (WorkRef contextRef : req.contextRefs()) {
-      WorkRefSummary verified =
-          referenceService.verifyAndSummarize(ownerId, req.conversationId(), contextRef);
-      toIndex.add(verified);
+    for (WorkRefSummary verified : toIndex) {
       collectFreezableSource(freezeSources, verified.ref());
-    }
-    DocumentRef targetDocument = req.documentDraft() == null ? null : req.documentDraft().target();
-    if (targetDocument != null) {
-      WorkRefSummary target = referenceService.verifyDraftTarget(ownerId, targetDocument);
-      toIndex.add(target);
-      collectFreezableSource(freezeSources, target.ref());
     }
     List<OutputRef> inputOutputs =
         toIndex.stream()
@@ -450,6 +489,7 @@ public class ConversationMessageService {
             .targetTaskId(targetTaskId)
             .targetGoalRevision(targetGoalRevision)
             .linkedTaskId(linkedTaskId)
+            .sentReferences(req.sentReferences())
             .references(refs)
             .requestFingerprint(req.fingerprint())
             .build();

@@ -3,6 +3,7 @@ package com.donts.backend.agent.infrastructure.persistence.task;
 import com.donts.backend.agent.application.approval.dto.ProposalSummary;
 import com.donts.backend.agent.application.conversation.dto.WorkRefSummary;
 import com.donts.backend.agent.application.material.dto.MaterialView;
+import com.donts.backend.agent.application.material.dto.UsedSource;
 import com.donts.backend.agent.application.sandbox.dto.SandboxTaskView;
 import com.donts.backend.agent.application.sandbox.dto.WorkspaceInputAssetView;
 import com.donts.backend.agent.application.sandbox.dto.WorkspaceInputNaming;
@@ -17,6 +18,7 @@ import com.donts.backend.agent.application.task.dto.TaskView;
 import com.donts.backend.agent.domain.task.model.AgentTask;
 import com.donts.backend.agent.domain.task.model.DeliveryItem;
 import com.donts.backend.agent.domain.task.model.TaskStatus;
+import com.donts.backend.agent.domain.task.service.ResearchPolicy;
 import com.donts.backend.asset.api.AssetApi;
 import com.donts.backend.asset.api.AssetApi.AssetView;
 import com.donts.backend.asset.api.AssetMaintenanceApi;
@@ -118,6 +120,9 @@ public class TaskRow {
 
   /** 冻结材料摘要的 JSON 投影，不包含正文。 */
   private String materialsJson;
+
+  /** 本目标修订实际读取的冻结版本。 */
+  private String readSourcesJson;
 
   /** 审批提案摘要的 JSON 投影。 */
   private String proposalsJson;
@@ -295,6 +300,14 @@ public class TaskRow {
         List.of(
             JsonUtils.fromJson(
                 materialsJson == null ? EMPTY_JSON_ARRAY : materialsJson, MaterialView[].class));
+    Set<String> cited =
+        readSourcesJson == null ? Set.of() : ResearchPolicy.citedMaterialIds(answer);
+    List<UsedSource> usedSources =
+        readSourcesJson == null || cited.isEmpty()
+            ? List.of()
+            : java.util.Arrays.stream(JsonUtils.fromJson(readSourcesJson, UsedSource[].class))
+                .filter(source -> cited.contains(source.material().id()))
+                .toList();
     List<ProposalSummary> proposals =
         List.of(
             JsonUtils.fromJson(
@@ -338,6 +351,7 @@ public class TaskRow {
         .toolCalls(toolCalls)
         .authorization(budgetEpoch)
         .materials(materials)
+        .usedSources(usedSources)
         .proposals(proposals)
         .deliveries(deliveries)
         .delegatedTasks(delegatedTasks)

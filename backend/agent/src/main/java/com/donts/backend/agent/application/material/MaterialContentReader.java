@@ -166,7 +166,7 @@ public class MaterialContentReader {
     int end = offset + page.text().length();
     if (lease.taskId().equals(ref.sourceTaskId())) {
       store.recordRead(lease, material.metadata().id(), offset, end);
-    } else {
+    } else if (!page.text().isEmpty()) {
       store.recordCrossTaskRead(lease, ref, end);
     }
     return page;

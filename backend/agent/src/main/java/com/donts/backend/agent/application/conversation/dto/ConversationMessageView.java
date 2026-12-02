@@ -18,6 +18,7 @@ import lombok.Builder;
  * @param linkedTaskId 本条消息关联创建或路由到的任务标识，纯答复时为 null
  * @param targetTaskId 显式引导或恢复所指向的目标任务标识，可为 null
  * @param targetGoalRevision 显式引导或恢复锁定的目标修订号，可为 null
+ * @param sentReferences 已核验的发送快照，历史消息可能为空
  * @param references 本条消息显式选中或引用的工作对象列表
  * @param createdAt 消息创建时刻
  */
@@ -34,8 +35,10 @@ public record ConversationMessageView(
     String targetTaskId,
     Long targetGoalRevision,
     List<WorkRef> references,
+    List<SentReference> sentReferences,
     Instant createdAt) {
   public ConversationMessageView {
+    sentReferences = sentReferences == null ? List.of() : List.copyOf(sentReferences);
     references = references == null ? List.of() : List.copyOf(references);
   }
 }

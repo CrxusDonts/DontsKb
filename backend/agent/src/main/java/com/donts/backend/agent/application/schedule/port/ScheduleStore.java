@@ -2,6 +2,7 @@ package com.donts.backend.agent.application.schedule.port;
 
 import com.donts.backend.agent.application.schedule.dto.*;
 import com.donts.backend.agent.application.task.dto.RunLease;
+import com.donts.backend.common.dto.PageResult;
 import java.time.Instant;
 import java.util.List;
 
@@ -10,6 +11,10 @@ public interface ScheduleStore {
   Instant now();
 
   boolean writableTask(RunLease lease);
+
+  PageResult<AccountSchedule> accountSchedules(String owner, int page, int pageSize);
+
+  PageResult<ScheduleRun> runs(String owner, String scheduleId, int page, int pageSize);
 
   List<AgentSchedule> list(String owner, String conversation);
 

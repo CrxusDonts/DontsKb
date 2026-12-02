@@ -2085,6 +2085,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/agent/schedules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 分页查看本人全部会话中的定时任务 */
+        get: operations["listAccountAgentSchedules"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agent/schedules/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 分页查看定时任务实际投递的运行及结果 */
+        get: operations["listAgentScheduleRuns"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/agent/conversations/{id}/schedules": {
         parameters: {
             query?: never;
@@ -4618,6 +4652,90 @@ export interface components {
             /** Format: int64 */
             version: number;
         };
+        AgentAccountSchedule: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            conversationId: string;
+            conversationTitle: string;
+            /** Format: uuid */
+            createdByTaskId: string;
+            instruction: string;
+            /** @enum {string} */
+            type: "once" | "cron";
+            /** Format: date-time */
+            runAt: string | null;
+            cron: string | null;
+            /** @description IANA 时区名 */
+            timeZone: string;
+            /** Format: date-time */
+            nextRunAt: string | null;
+            /** @enum {string} */
+            status: "active" | "paused" | "completed" | "cancelled";
+            /** @enum {string|null} */
+            pauseReason?: "user" | "session_expired" | "conversation_full" | null;
+            /** Format: int64 */
+            version: number;
+        };
+        AgentScheduleRun: {
+            /** Format: uuid */
+            scheduleId: string;
+            /** Format: uuid */
+            createdByTaskId: string;
+            /** Format: uuid */
+            conversationId: string;
+            conversationTitle: string;
+            /** Format: uuid */
+            taskId: string;
+            /** Format: date-time */
+            scheduledFor: string;
+            /** @description 本次投递时的原始指令 */
+            instruction: string;
+            /** @enum {string} */
+            status: "queued" | "running" | "stopping" | "waiting_confirmation" | "completed" | "blocked" | "cancelled";
+            /** @description 已交付回答的摘录或阻塞原因 */
+            resultSummary: string | null;
+        };
+        AgentSentReference: {
+            /** @enum {string} */
+            purpose: "context" | "edit_target";
+            ref: components["schemas"]["AgentWorkRef"];
+            title: string;
+            versionLabel?: string | null;
+        };
+        AgentUsedSource: {
+            /** Format: uuid */
+            sourceTaskId: string;
+            material: components["schemas"]["AgentMaterial"];
+        };
+        AgentAccountSchedulePage: {
+            items: components["schemas"]["AgentAccountSchedule"][];
+            /** Format: int64 */
+            total: number;
+            page: number;
+            pageSize: number;
+        };
+        AgentAccountSchedulePageResponse: {
+            /** @constant */
+            code: "success";
+            /** @constant */
+            desc: "成功";
+            data: components["schemas"]["AgentAccountSchedulePage"];
+        };
+        AgentScheduleRunPage: {
+            items: components["schemas"]["AgentScheduleRun"][];
+            /** Format: int64 */
+            total: number;
+            page: number;
+            pageSize: number;
+        };
+        AgentScheduleRunPageResponse: {
+            /** @constant */
+            code: "success";
+            /** @constant */
+            desc: "成功";
+            data: components["schemas"]["AgentScheduleRunPage"];
+        };
         /** @description 编辑时提交完整指令、类型、时区及对应的单次时刻或五段 cron。 */
         AgentScheduleChange: {
             /** @enum {string} */
@@ -5220,6 +5338,8 @@ export interface components {
             targetTaskId?: string | null;
             /** Format: int64 */
             targetGoalRevision?: number | null;
+            /** @description 发送时已核验的用途、标题与版本。旧消息没有用途证据时为空。 */
+            sentReferences?: components["schemas"]["AgentSentReference"][];
             references: components["schemas"]["AgentWorkRef"][];
             /** Format: date-time */
             createdAt: string;
@@ -5272,6 +5392,8 @@ export interface components {
             inFlightModelRequest?: components["schemas"]["AgentInFlightModelRequest"];
             /** @description 当前轮的额度和实际尝试；旧轮次为 null */
             executionUsage?: components["schemas"]["AgentExecutionUsage"] | null;
+            /** @description 当前回答中明确引用且同一目标修订有阅读记录的材料。 */
+            usedSources?: components["schemas"]["AgentUsedSource"][];
             materials: components["schemas"]["AgentMaterial"][];
             proposals: components["schemas"]["AgentProposal"][];
             /** @description 本轮目标修订的逐项交付核验清单，独立说明已交付项与仍待完成项 */
@@ -11313,6 +11435,57 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AgentConversationResponse"];
+                };
+            };
+            default: components["responses"]["Failure"];
+        };
+    };
+    listAccountAgentSchedules: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 分页查看本人全部会话中的定时任务 */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentAccountSchedulePageResponse"];
+                };
+            };
+            default: components["responses"]["Failure"];
+        };
+    };
+    listAgentScheduleRuns: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                scheduleId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 分页查看定时任务实际投递的运行及结果 */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentScheduleRunPageResponse"];
                 };
             };
             default: components["responses"]["Failure"];

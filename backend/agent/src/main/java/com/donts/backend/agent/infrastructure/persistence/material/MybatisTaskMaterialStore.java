@@ -19,7 +19,6 @@ import com.donts.backend.asset.api.AssetMaintenanceApi;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
 import com.donts.backend.common.json.JsonUtils;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -76,6 +75,10 @@ public class MybatisTaskMaterialStore implements TaskMaterialStore {
         || materials.recordRead(lease.taskId(), materialId, offset, end) != 1) {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
     }
+    if (end > offset) {
+      materials.upsertRead(
+          lease.ownerId(), lease.taskId(), lease.goalRevision(), lease.taskId(), materialId, end);
+    }
     TaskRow row = requireTask(lease.ownerId(), lease.taskId());
     TaskView view = TaskRow.resolveView(row, temporaryAssets, ownedAssets);
     EventPayload payload = new EventPayload(view, null, null);
@@ -100,7 +103,7 @@ public class MybatisTaskMaterialStore implements TaskMaterialStore {
     }
     // 2. 在当前任务与目标修订下登记跨任务阅读最大偏移，保障引用校验可追溯。
     int bounded = Math.min(maxReadOffset, source.characters());
-    materials.upsertCrossTaskRead(
+    materials.upsertRead(
         lease.ownerId(),
         lease.taskId(),
         lease.goalRevision(),
@@ -196,9 +199,7 @@ public class MybatisTaskMaterialStore implements TaskMaterialStore {
   @Override
   public Set<String> readMaterialIds(String ownerId, String taskId, long goalRevision) {
     requireTask(ownerId, taskId);
-    Set<String> ids = new LinkedHashSet<>(materials.ownReadMaterialIds(ownerId, taskId));
-    ids.addAll(materials.crossTaskReadMaterialIds(ownerId, taskId, goalRevision));
-    return Set.copyOf(ids);
+    return Set.copyOf(materials.readMaterialIds(ownerId, taskId, goalRevision));
   }
 
   private static String materialCardJson(MaterialContent material) {

@@ -6,6 +6,7 @@ import com.donts.backend.agent.application.schedule.port.ScheduleStore;
 import com.donts.backend.agent.application.task.dto.RunLease;
 import com.donts.backend.agent.application.task.port.TaskFence;
 import com.donts.backend.agent.domain.task.service.ContentDigests;
+import com.donts.backend.common.dto.PageResult;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
 import com.donts.backend.common.json.JsonUtils;
@@ -39,6 +40,28 @@ public class AgentSchedules {
 
   /** 持久计划。 */
   private final ScheduleStore store;
+
+  @Transactional(
+      readOnly = true,
+      isolation = org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
+  public PageResult<AccountSchedule> accountSchedules(int page, int pageSize) {
+    validatePage(page, pageSize);
+    return store.accountSchedules(identity.capture().ownerId(), page, pageSize);
+  }
+
+  @Transactional(
+      readOnly = true,
+      isolation = org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
+  public PageResult<ScheduleRun> runs(String scheduleId, int page, int pageSize) {
+    validatePage(page, pageSize);
+    return store.runs(identity.capture().ownerId(), scheduleId, page, pageSize);
+  }
+
+  private static void validatePage(int page, int pageSize) {
+    if (page < 1 || page > 1_000_000 || pageSize < 1 || pageSize > 100) {
+      throw new BusinessException(ErrorCode.INVALID_INPUT);
+    }
+  }
 
   @Transactional
   public List<AgentSchedule> list(String conversation) {

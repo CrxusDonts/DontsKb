@@ -64,6 +64,8 @@ McpGateway保留原公开签名，目录和部署契约由CatalogProbes处理，
 
 主 Agent 使用 `manage_schedule` 创建、列出和变更计划。每项计划保存原会话、创建任务、执行指令、IANA 时区、单次时刻或五段 cron。用户请求中的设备时区随提交冻结，指定时区优先。客户端在原会话读取 `GET /api/v1/agent/conversations/{id}/schedules`，通过 `POST /api/v1/agent/conversations/{id}/schedules/{scheduleId}/changes` 携带读取到的版本提交变更。服务端同事务追加 `schedule_changed` 会话事件，在线客户端收到后重新读取计划。
 
+账号级入口 `GET /api/v1/agent/schedules` 汇总各会话的计划，`GET /api/v1/agent/schedules/runs` 返回实际投递的运行，可用 `scheduleId` 筛选。两者使用 `page`、`pageSize` 分页，默认每页 20，最多 100。计划返回创建任务与会话，运行使用发生记录上的 `scheduledFor`、触发任务的原始指令、当前状态和最多 300 字符的回答或阻塞摘要。投递成功与任务执行完成可以发生在不同时刻。
+
 开启 Agent worker 的服务实例通过 PostgreSQL 锁领取到期计划，在同一事务内写入触发消息、普通任务、唯一发生记录和计划的下一状态。某期投递成功后，即使实例重启也只形成一项任务。计划与创建时的设备登录绑定，显式恢复时绑定到当前有效登录。到期任务按当时的消息队列、模型、预算及审批规则执行，临时收集授权与 MCP 快照不会从创建任务带入，自动任务也不能再创建计划。具体停机补投、暂停和会话容量行为见[用户运行说明](../../docs/agent-runtime.md#会话定时任务)。
 
 ## 派生子 Agent
@@ -387,6 +389,10 @@ GET /api/v1/agent/tasks/{id}/execution-items 提供每页20条 owner/task 隔离
 128 KiB 是投影目标，不是模型上下文窗口。正式模型接口返回正窗口且消息完全为文本时，服务端使用 SDK 的字符近似和工具 schema 估算检测明显超额，报 `scope_required` 并提示缩小读取范围；图片、其他多模态及未知窗口不声称经过准确容量判断。供应方通过正式 SDK 返回结构化 `context_length_exceeded` 或 HTTP 413 时也映射为同一诊断，其他未识别错误保持原分类。默认框架 compaction 仍关闭。
 
 ## 会话引用与修订
+
+消息受理、会话事件和历史快照中的 `sentReferences` 记录发送时的权威标题、修订与用途。上下文资料的用途为 `context`，明确修改的对象为 `edit_target`。V24 之前的消息保留原始 `references` 数组，缺失用途的旧输入不回填。客户端打开文章时沿用文章读取接口的实时授权。
+
+回答的 `usedSources` 取该目标修订阅读记录与最终回答 Markdown 引用的交集，包括跨任务打开的冻结材料。打开冻结页使用来源任务的 `sourceTaskId`。V24 将可确定修订的一版任务累计阅读登记为第一版证据，修订归属不明的历史累计值保留在材料上。候选材料仍通过 `materials` 提供。
 
 通过 `targetRef` 或 `contextRefs` 选择文章修订时，任务冻结该修订的标题和正文。`open_reference` 从文章的不可变历史读取同一修订，读取时校验活动文章的归属。文章正式写入仍校验当前修订。收集卡片只能读取当前快照，提交已变化的卡片修订返回 `revision_conflict`，打开历史句柄时会报告原修订不可用。
 

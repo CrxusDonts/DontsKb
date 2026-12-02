@@ -13,6 +13,7 @@ import com.donts.backend.agent.application.conversation.OpenReference;
 import com.donts.backend.agent.application.conversation.dto.ConversationMessageAction;
 import com.donts.backend.agent.application.conversation.dto.DocumentDraftRequest;
 import com.donts.backend.agent.application.conversation.dto.PostMessageCommand;
+import com.donts.backend.agent.application.conversation.dto.SentReference;
 import com.donts.backend.agent.application.conversation.dto.WorkRefSummary;
 import com.donts.backend.agent.application.conversation.port.ConversationStore;
 import com.donts.backend.agent.application.material.KnowledgeMaterials;
@@ -84,6 +85,7 @@ class AgentReferenceAcceptanceIT {
   @Autowired IdentityApi identity;
   @Autowired ModelProfiles profiles;
   @Autowired KnowledgeMaterials materials;
+  @Autowired com.donts.backend.agent.application.execution.TaskDelivery delivery;
   @Autowired TaskStore tasks;
   @Autowired TaskMaterialStore taskMaterials;
   @Autowired WorkspaceOutputStore outputs;
@@ -129,7 +131,23 @@ class AgentReferenceAcceptanceIT {
             .targetRef(targetRef)
             .contextRefs(List.of(contextRef))
             .build();
-    var task = messages.postMessage(request).task();
+    var accepted = messages.postMessage(request);
+    var expected =
+        List.of(
+            new SentReference("context", contextRef, "上下文原题", "r1"),
+            new SentReference("edit_target", targetRef, "目标原题", "r1"));
+    assertThat(accepted.userMessage().sentReferences()).isEqualTo(expected);
+    assertThat(messages.postMessage(request).userMessage().sentReferences()).isEqualTo(expected);
+    assertThat(conversations.snapshot(owner, conversation).messages().getFirst().sentReferences())
+        .isEqualTo(expected);
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT payload#>>'{message,sentReferences,0,ref,refType}' FROM agent_events WHERE conversation_id=? AND kind='message'",
+                String.class,
+                conversation))
+        .isEqualTo("document");
+    var task = accepted.task();
+    assertThat(task.usedSources()).isEmpty();
     var lease = tasks.claim().orElseThrow();
     assertThat(lease.taskId()).isEqualTo(task.id());
     try {
@@ -157,6 +175,55 @@ class AgentReferenceAcceptanceIT {
     } finally {
       tasks.finish(lease, null, "acceptance_finished");
     }
+  }
+
+  @Test
+  void finalAnswerSourcesRequireBothSameRevisionReadAndAMarkdownCitation() {
+    var article = createArticle("冻结版本", "正文");
+    var command =
+        PostMessageCommand.builder()
+            .conversationId(conversation)
+            .operationId(id())
+            .content("整理材料")
+            .contextRefs(List.of(new DocumentRef(article.id(), 1)))
+            .build();
+    var source = messages.postMessage(command).task();
+    var oldLease = tasks.claim().orElseThrow();
+    var prior = materials.read(oldLease, article.id(), 0).material();
+    tasks.finish(oldLease, null, "acceptance_finished");
+
+    var next = messages.postMessage(command.toBuilder().operationId(id()).build()).task();
+    var lease = tasks.claim().orElseThrow();
+    var own = materials.read(lease, article.id(), 0).material();
+    var cross = new MaterialRef(source.id(), prior.id(), prior.sha256());
+    materials.readByRef(lease, cross, 0, 100);
+    String answer =
+        "[引用旧版](dontskb-material:" + prior.id() + ") 与代码示例 `dontskb-material:" + own.id() + "`";
+    var report =
+        delivery.assess(
+            tasks.loadRunInput(lease),
+            new com.donts.backend.agent.application.execution.dto.EngineRunResult.Completed(
+                answer, List.of()));
+    tasks.finish(lease, report, null);
+    var result =
+        conversations.snapshot(owner, conversation).tasks().stream()
+            .filter(t -> t.id().equals(next.id()))
+            .findFirst()
+            .orElseThrow();
+    assertThat(result.usedSources())
+        .singleElement()
+        .satisfies(
+            used -> {
+              assertThat(used.sourceTaskId()).isEqualTo(source.id());
+              assertThat(used.material().id()).isEqualTo(prior.id());
+            });
+    assertThat(taskMaterials.readMaterialIds(owner, next.id(), lease.goalRevision() + 1)).isEmpty();
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT payload#>>'{task,usedSources,0,sourceTaskId}' FROM agent_events WHERE task_id=? AND kind='result' ORDER BY sequence DESC LIMIT 1",
+                String.class,
+                next.id()))
+        .isEqualTo(source.id());
   }
 
   @Test
@@ -359,6 +426,13 @@ class AgentReferenceAcceptanceIT {
             .documentDraft(new DocumentDraftRequest("insert", current.id(), current.revision()))
             .build();
     var posted = messages.postMessage(request);
+    assertThat(posted.userMessage().sentReferences())
+        .containsExactly(
+            new SentReference(
+                "edit_target",
+                new DocumentRef(current.id(), current.revision()),
+                current.title(),
+                "r" + current.revision()));
     assertThat(posted.userMessage().references())
         .containsExactly(new DocumentRef(current.id(), current.revision()));
     var lease = tasks.claim().orElseThrow();

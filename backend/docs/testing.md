@@ -320,4 +320,6 @@ Python入口及分类见[脚本导航](../scripts/README.md)。`scripts/test_age
 
 `StructuredToolHarnessTest`直接创建的Harness显式使用JUnit `@TempDir`，实际会话日志留在测试临时目录并自动清理；不关闭框架行为来规避落盘，也不在仓库复用会话。源码树`.agentscope/`作为生成产物忽略，不纳入Git。隔离验收的`.local/`证据仍按原流程保留，不能与临时框架工作区混删。
 
+消息引用与定时任务升级专项使用 `python3 scripts/test_rich_content.py --test-class AgentUxMigrationIT`，验证 V23 原始消息引用、计划和运行保留、首版阅读证据、旧写入格式与 V24 迁移幂等。
+
 单V1基线专项使用`python3 scripts/test_rich_content.py --test-class SchemaBaselineAcceptanceIT`：已有入口创建一次性PG并显式注入TEST_DATABASE_URL，验证V1幂等、后续V2及非空未管理schema拒绝。CI在普通integration之后显式运行；不把此类加入未提供专用库的通用Failsafe扫描，也不以未运行冒充通过。

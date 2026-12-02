@@ -13,6 +13,40 @@ public interface ScheduleMapper {
   String FIELDS =
       "id,created_by_task_id,instruction,type,run_at,cron,time_zone,next_run_at,status,pause_reason,version";
 
+  /** 列表和总数共享相同的账户、计划及投递边界。 */
+  String RUNS_FROM =
+      """
+      FROM agent_schedules s JOIN agent_schedule_occurrences o ON o.schedule_id=s.id
+      JOIN agent_tasks t ON t.id=o.task_id AND t.owner_id=s.owner_id AND t.conversation_id=s.conversation_id
+      JOIN agent_conversations c ON c.id=s.conversation_id AND c.owner_id=s.owner_id
+      WHERE s.owner_id=#{owner} AND (CAST(#{scheduleId} AS text) IS NULL OR s.id=#{scheduleId})
+      """;
+
+  @Select(
+      """
+      SELECT s.id,s.conversation_id,c.title AS conversation_title,s.created_by_task_id,
+        s.instruction,s.type,s.run_at,s.cron,s.time_zone,s.next_run_at,s.status,s.pause_reason,s.version
+      FROM agent_schedules s JOIN agent_conversations c ON c.id=s.conversation_id AND c.owner_id=s.owner_id
+      WHERE s.owner_id=#{owner} ORDER BY s.created_at DESC,s.id LIMIT #{limit} OFFSET #{offset}
+      """)
+  List<AccountSchedule> accountSchedules(String owner, int offset, int limit);
+
+  @Select("SELECT count(*) FROM agent_schedules WHERE owner_id=#{owner}")
+  long countSchedules(String owner);
+
+  @Select(
+      """
+      SELECT s.id AS schedule_id,s.created_by_task_id,s.conversation_id,c.title AS conversation_title,
+        t.id AS task_id,o.scheduled_for,t.original_goal AS instruction,t.status,
+        left(COALESCE(NULLIF(t.answer,''),t.blocker),300) AS result_summary
+      """
+          + RUNS_FROM
+          + " ORDER BY o.scheduled_for DESC,o.task_id LIMIT #{limit} OFFSET #{offset}")
+  List<ScheduleRun> runs(String owner, String scheduleId, int offset, int limit);
+
+  @Select("SELECT count(*) " + RUNS_FROM)
+  long countRuns(String owner, String scheduleId);
+
   @Select("SELECT clock_timestamp()")
   Instant now();
 

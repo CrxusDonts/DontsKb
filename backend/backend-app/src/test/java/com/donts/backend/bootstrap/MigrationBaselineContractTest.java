@@ -35,6 +35,7 @@ class MigrationBaselineContractTest {
             "V20__agent_conversation_forks.sql",
             "V21__agent_preference_sources.sql",
             "V22__agent_memory_reviews.sql",
-            "V23__workspace_activity_read_models.sql");
+            "V23__workspace_activity_read_models.sql",
+            "V24__agent_message_inputs_and_schedule_history.sql");
   }
 }

@@ -5220,6 +5220,57 @@ paths:
                 $ref: '#/components/schemas/AgentConversationResponse'
         default:
           $ref: '#/components/responses/Failure'
+  /api/v1/agent/schedules:
+    get:
+      tags: [Agent]
+      operationId: listAccountAgentSchedules
+      summary: 分页查看本人全部会话中的定时任务
+      parameters:
+        - in: query
+          name: page
+          schema: {type: integer, minimum: 1, maximum: 1000000, default: 1}
+        - in: query
+          name: pageSize
+          schema: {type: integer, minimum: 1, maximum: 100, default: 20}
+      responses:
+        '200':
+          description: 分页查看本人全部会话中的定时任务
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentAccountSchedulePageResponse'
+        default:
+          $ref: '#/components/responses/Failure'
+  /api/v1/agent/schedules/runs:
+    get:
+      tags: [Agent]
+      operationId: listAgentScheduleRuns
+      summary: 分页查看定时任务实际投递的运行及结果
+      parameters:
+        - in: query
+          name: page
+          schema: {type: integer, minimum: 1, maximum: 1000000, default: 1}
+        - in: query
+          name: pageSize
+          schema: {type: integer, minimum: 1, maximum: 100, default: 20}
+        - in: query
+          name: scheduleId
+          schema: {type: string, format: uuid}
+      responses:
+        '200':
+          description: 分页查看定时任务实际投递的运行及结果
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentScheduleRunPageResponse'
+        default:
+          $ref: '#/components/responses/Failure'
   /api/v1/agent/conversations/{id}/schedules:
     get:
       tags: [Agent]
@@ -11847,6 +11898,98 @@ components:
         status: {type: string, enum: [active, paused, completed, cancelled]}
         pauseReason: {type: [string, 'null'], enum: [user, session_expired, conversation_full, null]}
         version: {type: integer, format: int64, minimum: 1}
+    AgentAccountSchedule:
+      type: object
+      additionalProperties: false
+      required: [id, conversationId, conversationTitle, createdByTaskId, instruction, type, runAt, cron, timeZone, nextRunAt, status, version]
+      properties:
+        id: {type: string, format: uuid}
+        conversationId: {type: string, format: uuid}
+        conversationTitle: {type: string}
+        createdByTaskId: {type: string, format: uuid}
+        instruction: {type: string, minLength: 1, maxLength: 18000}
+        type: {type: string, enum: [once, cron]}
+        runAt: {type: [string, 'null'], format: date-time}
+        cron: {type: [string, 'null']}
+        timeZone: {type: string, description: IANA 时区名}
+        nextRunAt: {type: [string, 'null'], format: date-time}
+        status: {type: string, enum: [active, paused, completed, cancelled]}
+        pauseReason: {type: [string, 'null'], enum: [user, session_expired, conversation_full, null]}
+        version: {type: integer, format: int64, minimum: 1}
+    AgentScheduleRun:
+      type: object
+      additionalProperties: false
+      required: [scheduleId, createdByTaskId, conversationId, conversationTitle, taskId, scheduledFor, instruction, status, resultSummary]
+      properties:
+        scheduleId: {type: string, format: uuid}
+        createdByTaskId: {type: string, format: uuid}
+        conversationId: {type: string, format: uuid}
+        conversationTitle: {type: string}
+        taskId: {type: string, format: uuid}
+        scheduledFor: {type: string, format: date-time}
+        instruction: {type: string, description: 本次投递时的原始指令}
+        status: {type: string, enum: [queued, running, stopping, waiting_confirmation, completed, blocked, cancelled]}
+        resultSummary: {type: [string, 'null'], maxLength: 300, description: 已交付回答的摘录或阻塞原因}
+    AgentSentReference:
+      type: object
+      additionalProperties: false
+      required: [purpose, ref, title]
+      properties:
+        purpose: {type: string, enum: [context, edit_target]}
+        ref:
+          $ref: '#/components/schemas/AgentWorkRef'
+        title: {type: string}
+        versionLabel: {type: [string, 'null']}
+    AgentUsedSource:
+      type: object
+      additionalProperties: false
+      required: [sourceTaskId, material]
+      properties:
+        sourceTaskId: {type: string, format: uuid}
+        material:
+          $ref: '#/components/schemas/AgentMaterial'
+    AgentAccountSchedulePage:
+      type: object
+      additionalProperties: false
+      required: [items, total, page, pageSize]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/AgentAccountSchedule'
+        total: {type: integer, format: int64}
+        page: {type: integer}
+        pageSize: {type: integer}
+    AgentAccountSchedulePageResponse:
+      type: object
+      additionalProperties: false
+      required: [code, desc, data]
+      properties:
+        code: {type: string, const: success}
+        desc: {type: string, const: 成功}
+        data:
+          $ref: '#/components/schemas/AgentAccountSchedulePage'
+    AgentScheduleRunPage:
+      type: object
+      additionalProperties: false
+      required: [items, total, page, pageSize]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/AgentScheduleRun'
+        total: {type: integer, format: int64}
+        page: {type: integer}
+        pageSize: {type: integer}
+    AgentScheduleRunPageResponse:
+      type: object
+      additionalProperties: false
+      required: [code, desc, data]
+      properties:
+        code: {type: string, const: success}
+        desc: {type: string, const: 成功}
+        data:
+          $ref: '#/components/schemas/AgentScheduleRunPage'
     AgentScheduleChange:
       description: 编辑时提交完整指令、类型、时区及对应的单次时刻或五段 cron。
       type: object
@@ -12902,6 +13045,11 @@ components:
         targetGoalRevision:
           type: [integer, 'null']
           format: int64
+        sentReferences:
+          description: 发送时已核验的用途、标题与版本。旧消息没有用途证据时为空。
+          type: array
+          items:
+            $ref: '#/components/schemas/AgentSentReference'
         references:
           type: array
           items:
@@ -13023,6 +13171,11 @@ components:
           anyOf:
             - $ref: '#/components/schemas/AgentExecutionUsage'
             - type: 'null'
+        usedSources:
+          description: 当前回答中明确引用且同一目标修订有阅读记录的材料。
+          type: array
+          items:
+            $ref: '#/components/schemas/AgentUsedSource'
         materials:
           type: array
           items:

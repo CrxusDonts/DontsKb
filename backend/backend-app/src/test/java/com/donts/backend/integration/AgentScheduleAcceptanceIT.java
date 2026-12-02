@@ -93,6 +93,14 @@ class AgentScheduleAcceptanceIT {
     assertThat(http(path, token, null, 200))
         .contains("汇总资料", "nextRunAt", "\"cron\":null")
         .doesNotContain(session.digest());
+    String accountPath = "/api/v1/agent/schedules";
+    assertThat(http(accountPath + "?page=1&pageSize=1", token, null, 200))
+        .contains(conversation, admitted.id(), schedule.id(), "conversationTitle", "\"total\":1")
+        .doesNotContain(session.digest());
+    assertThat(http(accountPath + "?page=2&pageSize=1", token, null, 200))
+        .contains("\"items\":[]", "\"total\":1");
+    assertThat(http(accountPath, outsiderToken, null, 200)).contains("\"total\":0");
+    http(accountPath + "?pageSize=101", token, null, 400);
     assertThat(scheduleEvents(owner, conversation)).isEqualTo(1);
     http(path, outsiderToken, null, 404);
     String changePath = path + "/" + schedule.id() + "/changes";
@@ -138,6 +146,20 @@ class AgentScheduleAcceptanceIT {
     var triggered =
         snapshot.tasks().stream().filter(t -> t.goal().equals("返回检查结果")).findFirst().orElseThrow();
     assertThat(triggered.status()).isEqualTo("queued");
+    String runs = accountPath + "/runs?scheduleId=" + schedule.id();
+    assertThat(http(runs, token, null, 200))
+        .contains(
+            triggered.id(),
+            admitted.id(),
+            "scheduledFor",
+            "返回检查结果",
+            "queued",
+            "\"resultSummary\":null");
+    assertThat(http(runs, outsiderToken, null, 200))
+        .contains("\"total\":0")
+        .doesNotContain(triggered.id());
+    assertThat(http(accountPath + "/runs?scheduleId=" + uuid(), token, null, 200))
+        .contains("\"total\":0");
     assertThat(snapshot.messages())
         .anyMatch(
             m ->
@@ -168,6 +190,8 @@ class AgentScheduleAcceptanceIT {
     RunLease continued = tasks.claim().orElseThrow();
     assertThat(continued.taskId()).isEqualTo(child.taskId());
     finish(continued);
+    assertThat(http(runs, token, null, 200))
+        .contains("\"resultSummary\":\"已完成检查", "completed", triggered.id());
     assertThat(http(path.replace("schedules", "snapshot"), token, null, 200))
         .contains("已完成检查", triggered.id());
   }

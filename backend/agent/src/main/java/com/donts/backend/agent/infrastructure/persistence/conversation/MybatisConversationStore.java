@@ -346,6 +346,7 @@ public class MybatisConversationStore implements ConversationStore {
             .targetGoalRevision(command.targetGoalRevision())
             .linkedTaskId(command.linkedTaskId())
             .referencesJson(referencesJson)
+            .sentReferencesJson(JsonUtils.toJson(command.sentReferences()))
             .requestFingerprint(command.requestFingerprint())
             .build();
     conversations.insertMessage(row);

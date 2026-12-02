@@ -3,6 +3,7 @@ package com.donts.backend.agent.application.conversation;
 import com.donts.backend.agent.application.conversation.dto.ConversationMessageAction;
 import com.donts.backend.agent.application.conversation.dto.DocumentDraftRequest;
 import com.donts.backend.agent.application.conversation.dto.PostMessageCommand;
+import com.donts.backend.agent.application.conversation.dto.SentReference;
 import com.donts.backend.agent.application.sandbox.dto.ExecutionInputs;
 import com.donts.backend.agent.application.skill.AgentSkills;
 import com.donts.backend.agent.application.task.dto.DocumentWorkflowInput;
@@ -38,9 +39,10 @@ import lombok.Builder;
  * @param expectedSelectionRevision 可选预期模型选择修订号
  * @param documentDraft 用户选定的文章草稿交付
  * @param workflow 规范化文档工作流输入
+ * @param sentReferences 权威校验完成后的发送快照
  * @param fingerprint 规范化请求 SHA-256 指纹
  */
-@Builder
+@Builder(toBuilder = true)
 record ConversationMessageRequest(
     String conversationId,
     String operationId,
@@ -56,6 +58,7 @@ record ConversationMessageRequest(
     Long expectedSelectionRevision,
     DocumentWorkflowInput workflow,
     DocumentDraftRequest documentDraft,
+    List<SentReference> sentReferences,
     String fingerprint) {
 
   /** 单条消息最多允许显式选中的工作引用数量。 */

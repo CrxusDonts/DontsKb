@@ -6,6 +6,7 @@ import com.donts.backend.agent.application.schedule.dto.*;
 import com.donts.backend.agent.application.schedule.port.ScheduleStore;
 import com.donts.backend.agent.application.task.dto.RunLease;
 import com.donts.backend.agent.infrastructure.persistence.conversation.ConversationEvents;
+import com.donts.backend.common.dto.PageResult;
 import java.time.Instant;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
@@ -31,6 +32,18 @@ public class MybatisScheduleStore implements ScheduleStore {
   @Override
   public boolean writableTask(RunLease lease) {
     return mapper.writableTask(lease);
+  }
+
+  @Override
+  public PageResult<AccountSchedule> accountSchedules(String owner, int page, int pageSize) {
+    List<AccountSchedule> rows = mapper.accountSchedules(owner, (page - 1) * pageSize, pageSize);
+    return new PageResult<>(rows, mapper.countSchedules(owner), page, pageSize);
+  }
+
+  @Override
+  public PageResult<ScheduleRun> runs(String owner, String scheduleId, int page, int pageSize) {
+    List<ScheduleRun> rows = mapper.runs(owner, scheduleId, (page - 1) * pageSize, pageSize);
+    return new PageResult<>(rows, mapper.countRuns(owner, scheduleId), page, pageSize);
   }
 
   @Override

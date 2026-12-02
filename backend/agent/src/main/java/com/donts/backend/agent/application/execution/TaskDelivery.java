@@ -57,6 +57,7 @@ import com.donts.backend.agent.domain.task.model.SavedEditEvidence;
 import com.donts.backend.agent.domain.task.model.TaskBlockerCode;
 import com.donts.backend.agent.domain.task.model.UnknownActionEvidence;
 import com.donts.backend.agent.domain.task.service.RequestedOutputs;
+import com.donts.backend.agent.domain.task.service.ResearchPolicy;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -67,8 +68,6 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
@@ -79,9 +78,6 @@ import org.springframework.stereotype.Service;
 @Service
 @RequiredArgsConstructor
 public class TaskDelivery {
-  /** 回答正文中材料引用的固定前缀模式。 */
-  private static final Pattern MATERIAL_CITATION_PATTERN =
-      Pattern.compile("dontskb-material:([0-9a-fA-F-]{8,64})");
 
   /** 候选草稿态编码。 */
   private static final String DRAFT_STATUS = "draft";
@@ -408,7 +404,8 @@ public class TaskDelivery {
 
     // 4. 校验候选答复中的材料引用是否全部具备阅读溯源记录，构造答复证据。
     if (candidateAnswer != null && !candidateAnswer.isBlank()) {
-      boolean citationsValid = verifyCitations(candidateAnswer, facts.readMaterialIds());
+      boolean citationsValid =
+          ResearchPolicy.currentCitationsValid(candidateAnswer, facts.readMaterialIds());
       evidence.add(new AnswerEvidence(null, candidateAnswer, citationsValid));
     }
     return new RequirementBundle(List.copyOf(requirements), List.copyOf(evidence));
@@ -794,17 +791,6 @@ public class TaskDelivery {
 
   private static boolean isResearchInProgress(TavilyResearchState state) {
     return state == TavilyResearchState.PREPARED || state == TavilyResearchState.SUBMITTED;
-  }
-
-  private static boolean verifyCitations(String answer, Set<String> readMaterialIds) {
-    Matcher matcher = MATERIAL_CITATION_PATTERN.matcher(answer);
-    while (matcher.find()) {
-      String citedId = matcher.group(1);
-      if (!readMaterialIds.contains(citedId)) {
-        return false;
-      }
-    }
-    return true;
   }
 
   private static String extractAnswer(EngineRunResult result) {

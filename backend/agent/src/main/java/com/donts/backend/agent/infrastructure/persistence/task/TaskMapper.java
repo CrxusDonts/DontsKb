@@ -13,6 +13,10 @@ import org.apache.ibatis.annotations.Update;
  */
 @Mapper
 public interface TaskMapper {
+  /** 冻结材料在候选列表与引用证据中共用的公开字段。 */
+  String MATERIAL_JSON =
+      "jsonb_build_object('id',m.id,'documentId',m.document_id,'captureId',m.capture_id,'externalSource',m.external_source,'title',m.title,'revision',m.revision,'sha256',m.sha256,'characters',m.characters,'readCharacters',m.read_characters,'byteSize',m.byte_size,'card',m.card_json)";
+
   /**
    * 阻止同会话继续领取任务的活跃状态集合。
    */
@@ -58,7 +62,15 @@ public interface TaskMapper {
           + " runs.history_turns AS history_turns,"
           + " runs.history_omitted AS history_omitted,"
           + " runs.total_tool_calls + ext.verification_requests AS tool_calls,"
-          + " COALESCE((SELECT jsonb_agg(jsonb_build_object('id',m.id,'documentId',m.document_id,'captureId',m.capture_id,'externalSource',m.external_source,'title',m.title,'revision',m.revision,'sha256',m.sha256,'characters',m.characters,'readCharacters',m.read_characters,'byteSize',m.byte_size,'card',m.card_json) ORDER BY m.created_at,m.id) FROM agent_task_materials m WHERE m.task_id=t.id),'[]'::jsonb)::text AS materials_json,"
+          + " COALESCE((SELECT jsonb_agg("
+          + MATERIAL_JSON
+          + " ORDER BY m.created_at,m.id) FROM agent_task_materials m WHERE m.task_id=t.id),'[]'::jsonb)::text AS materials_json,"
+          + " (SELECT jsonb_agg(jsonb_build_object('sourceTaskId',m.task_id,'material',"
+          + MATERIAL_JSON
+          + ") ORDER BY r.touched_at,m.id) FROM agent_task_material_reads r JOIN agent_task_materials m"
+          + " ON m.id=r.material_id AND m.task_id=r.source_task_id AND m.owner_id=r.owner_id"
+          + " WHERE t.answer IS NOT NULL AND r.task_id=t.id AND r.owner_id=t.owner_id"
+          + " AND r.goal_revision=t.goal_revision AND r.max_read_offset>0)::text AS read_sources_json,"
           + " COALESCE((SELECT jsonb_agg(jsonb_build_object('id',p.id,'taskId',p.task_id,'kind',p.kind,'targetId',p.target_id,'baseRevision',p.base_revision,'goalRevision',p.goal_revision,'summary',p.summary,'digest',p.digest,'status',p.status,'expiresAt',p.expires_at,'receipt',p.receipt,'deliveryId',p.delivery_id) ORDER BY p.created_at,p.id) FROM agent_proposals p WHERE p.task_id=t.id),'[]'::jsonb)::text AS proposals_json,"
           + " COALESCE((SELECT jsonb_agg(jsonb_build_object('deliveryId',d.id,'kind',d.kind,'label',d.label,'required',d.required,'status',d.status,'ref',d.work_ref_json,'reason',d.reason,'nextAction',d.next_action,'receiptOperationId',d.receipt_operation_id) ORDER BY d.ordinal,d.id) FROM agent_task_deliveries d WHERE d.task_id=t.id AND d.owner_id=t.owner_id AND d.goal_revision=t.goal_revision),'[]'::jsonb)::text AS deliveries_json,"
           + " EXISTS(SELECT 1 FROM agent_task_deliveries d WHERE d.task_id=t.id AND d.owner_id=t.owner_id AND d.goal_revision=t.goal_revision AND d.status='unknown') AS has_unknown_delivery,"

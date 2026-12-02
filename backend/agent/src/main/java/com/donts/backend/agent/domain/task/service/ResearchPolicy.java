@@ -3,12 +3,16 @@ package com.donts.backend.agent.domain.task.service;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
 import java.nio.charset.StandardCharsets;
+import java.util.LinkedHashSet;
 import java.util.Set;
 import org.commonmark.node.AbstractVisitor;
 import org.commonmark.node.Link;
 import org.commonmark.parser.Parser;
 
 public final class ResearchPolicy {
+  /** CommonMark 解析器在解析之间不保存文档状态。 */
+  private static final Parser MARKDOWN = Parser.builder().build();
+
   private ResearchPolicy() {}
 
   public static int materialBytes(String body) {
@@ -35,9 +39,16 @@ public final class ResearchPolicy {
   }
 
   public static boolean currentCitationsValid(String answer, Set<String> materials) {
-    boolean[] valid = {true};
-    Parser.builder()
-        .build()
+    return materials.containsAll(citedMaterialIds(answer));
+  }
+
+  /** 只从 Markdown 链接提取材料，正文、代码示例里的协议文本不构成引用。 */
+  public static Set<String> citedMaterialIds(String answer) {
+    Set<String> ids = new LinkedHashSet<>();
+    if (answer == null || answer.isEmpty()) {
+      return ids;
+    }
+    MARKDOWN
         .parse(answer)
         .accept(
             new AbstractVisitor() {
@@ -45,13 +56,12 @@ public final class ResearchPolicy {
               public void visit(Link link) {
                 String destination = link.getDestination();
                 String prefix = "dontskb-material:";
-                if (destination.regionMatches(true, 0, prefix, 0, prefix.length())
-                    && !materials.contains(destination.substring(prefix.length()))) {
-                  valid[0] = false;
+                if (destination.regionMatches(true, 0, prefix, 0, prefix.length())) {
+                  ids.add(destination.substring(prefix.length()));
                 }
                 visitChildren(link);
               }
             });
-    return valid[0];
+    return ids;
   }
 }

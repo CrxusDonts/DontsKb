@@ -1,6 +1,7 @@
 package com.donts.backend.agent.infrastructure.persistence.conversation;
 
 import com.donts.backend.agent.application.conversation.dto.ConversationMessageView;
+import com.donts.backend.agent.application.conversation.dto.SentReference;
 import com.donts.backend.agent.domain.task.model.WorkRef;
 import com.donts.backend.common.json.JsonUtils;
 import java.time.Instant;
@@ -22,6 +23,7 @@ import lombok.Builder;
  * @param targetGoalRevision 显式目标修订号，可为空
  * @param linkedTaskId 关联任务标识，可为空
  * @param referencesJson 关联工作引用数组 JSON
+ * @param sentReferencesJson 消息发送时经核验的引用用途与标题快照
  * @param requestFingerprint 规范化请求指纹，可为空
  * @param createdAt 创建时刻
  */
@@ -39,6 +41,7 @@ public record ConversationMessageRow(
     Long targetGoalRevision,
     String linkedTaskId,
     String referencesJson,
+    String sentReferencesJson,
     String requestFingerprint,
     Instant createdAt) {
   /**
@@ -63,6 +66,10 @@ public record ConversationMessageRow(
         .targetTaskId(targetTaskId)
         .targetGoalRevision(targetGoalRevision)
         .references(refs)
+        .sentReferences(
+            sentReferencesJson == null
+                ? List.of()
+                : List.of(JsonUtils.fromJson(sentReferencesJson, SentReference[].class)))
         .createdAt(createdAt)
         .build();
   }

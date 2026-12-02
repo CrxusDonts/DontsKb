@@ -18,6 +18,7 @@ import lombok.Builder;
  * @param targetTaskId 显式目标任务标识，可为空
  * @param targetGoalRevision 显式目标修订号，可为空
  * @param linkedTaskId 关联的任务标识，可为空
+ * @param sentReferences 已核验的发送快照，历史消息可能为空
  * @param references 消息附带的工作引用列表
  * @param requestFingerprint 规范化请求指纹（SHA-256），用于操作键冲突核对
  */
@@ -35,8 +36,10 @@ public record ConversationMessageCommand(
     Long targetGoalRevision,
     String linkedTaskId,
     List<WorkRef> references,
+    List<SentReference> sentReferences,
     String requestFingerprint) {
   public ConversationMessageCommand {
+    sentReferences = sentReferences == null ? List.of() : List.copyOf(sentReferences);
     references = references == null ? List.of() : List.copyOf(references);
   }
 }

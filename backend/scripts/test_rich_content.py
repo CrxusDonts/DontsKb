@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 def run() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--schema-target', help='Optional baseline migration target for a RED migration check')
-    parser.add_argument('--test-class', choices=['DocumentCandidatePersistenceTest', 'ModelProfilesPersistenceTest', 'SchemaBaselineAcceptanceIT', 'EmailUsernameMigrationIT'], default='DocumentCandidatePersistenceTest')
+    parser.add_argument('--test-class', choices=['DocumentCandidatePersistenceTest', 'ModelProfilesPersistenceTest', 'SchemaBaselineAcceptanceIT', 'EmailUsernameMigrationIT', 'AgentUxMigrationIT'], default='DocumentCandidatePersistenceTest')
     args = parser.parse_args()
     suffix = secrets.token_hex(6)
     database = 'rich_content_test_' + suffix

@@ -4,6 +4,7 @@ import com.donts.backend.agent.application.approval.dto.ProposalStatus;
 import com.donts.backend.agent.application.approval.dto.ProposalSummary;
 import com.donts.backend.agent.application.conversation.dto.WorkRefSummary;
 import com.donts.backend.agent.application.material.dto.MaterialView;
+import com.donts.backend.agent.application.material.dto.UsedSource;
 import com.donts.backend.agent.application.sandbox.dto.SandboxTaskView;
 import com.donts.backend.agent.application.sandbox.dto.WorkspaceInputAssetView;
 import com.donts.backend.agent.application.sandbox.dto.WorkspaceOutputView;
@@ -35,6 +36,7 @@ import lombok.Builder;
  * @param currentAction 当前执行阶段的说明，可为空
  * @param toolCalls 任务各轮工具额度扣减与外部核实请求的累计次数
  * @param authorization 任务预算授权轮次，用于区分续跑预算
+ * @param usedSources 此修订的回答引用且有阅读记录的冻结材料
  * @param materials 当前任务冻结并记录读取进度的材料列表
  * @param proposals 任务关联的审批提案列表
  * @param deliveries 当前目标修订的逐项交付状态列表
@@ -78,6 +80,7 @@ public record TaskView(
     int toolCalls,
     int authorization,
     List<MaterialView> materials,
+    List<UsedSource> usedSources,
     List<ProposalSummary> proposals,
     List<DeliveryItem> deliveries,
     SandboxTaskView sandbox,
@@ -100,6 +103,7 @@ public record TaskView(
     Instant createdAt,
     Instant updatedAt) {
   public TaskView {
+    usedSources = usedSources == null ? List.of() : List.copyOf(usedSources);
     materials = materials == null ? List.of() : List.copyOf(materials);
     proposals = proposals == null ? List.of() : List.copyOf(proposals);
     deliveries = deliveries == null ? List.of() : List.copyOf(deliveries);

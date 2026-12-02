@@ -36,7 +36,7 @@ public interface ConversationMapper extends ConversationForkStatements {
   String MESSAGE_SELECT =
       "SELECT"
           + " id,conversation_id,owner_id,operation_id,role,kind,content,action,target_task_id,target_goal_revision,linked_task_id,references_json::text"
-          + " AS references_json,request_fingerprint,created_at"
+          + " AS references_json,sent_references::text AS sent_references_json,request_fingerprint,created_at"
           + " FROM agent_conversation_messages ";
 
   /** 会话工作引用索引表标准投影列。 */
@@ -146,11 +146,11 @@ public interface ConversationMapper extends ConversationForkStatements {
   @Insert(
       "INSERT INTO agent_conversation_messages("
           + "id,conversation_id,owner_id,operation_id,role,kind,content,action,"
-          + "target_task_id,target_goal_revision,linked_task_id,references_json,"
+          + "target_task_id,target_goal_revision,linked_task_id,references_json,sent_references,"
           + "request_fingerprint)"
           + " VALUES("
           + "#{id},#{conversationId},#{ownerId},#{operationId},#{role},#{kind},#{content},#{action},#{targetTaskId},#{targetGoalRevision},#{linkedTaskId},CAST(#{referencesJson}"
-          + " AS jsonb),#{requestFingerprint})")
+          + " AS jsonb),CAST(#{sentReferencesJson} AS jsonb),#{requestFingerprint})")
   void insertMessage(ConversationMessageRow row);
 
   @Update(

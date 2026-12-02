@@ -27,7 +27,7 @@ public interface ConversationForkStatements {
       """
       SELECT id,conversation_id,owner_id,NULL AS operation_id,role,'fork_history' AS kind,
         content,NULL AS action,NULL AS target_task_id,NULL AS target_goal_revision,
-        NULL AS linked_task_id,NULL AS references_json,NULL AS request_fingerprint,created_at
+        NULL AS linked_task_id,NULL AS references_json,NULL AS sent_references_json,NULL AS request_fingerprint,created_at
       FROM agent_fork_messages WHERE owner_id=#{owner} AND conversation_id=#{source}
       ORDER BY ordinal
       """)
