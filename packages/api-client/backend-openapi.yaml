@@ -11916,6 +11916,15 @@ components:
         status: {type: string, enum: [active, paused, completed, cancelled]}
         pauseReason: {type: [string, 'null'], enum: [user, session_expired, conversation_full, null]}
         version: {type: integer, format: int64, minimum: 1}
+    AgentScheduleTrigger:
+      type: object
+      additionalProperties: false
+      required: [scheduleId, createdByTaskId, scheduledFor, instruction]
+      properties:
+        scheduleId: {type: string, format: uuid}
+        createdByTaskId: {type: string, format: uuid}
+        scheduledFor: {type: string, format: date-time}
+        instruction: {type: string, description: 本次实际投递的指令}
     AgentScheduleRun:
       type: object
       additionalProperties: false
@@ -13019,6 +13028,8 @@ components:
           enum:
             - user
             - assistant
+            - system
+          description: system 仅用于分支继承的定时指令。
         kind:
           type: string
           enum:
@@ -13095,6 +13106,11 @@ components:
         - proposals
         - deliveries
       properties:
+        scheduleTrigger:
+          description: 由投递账本关联到本次任务的定时触发。普通任务及无关联历史为空。
+          oneOf:
+            - $ref: '#/components/schemas/AgentScheduleTrigger'
+            - type: 'null'
         workflow:
           allOf:
             - $ref: '#/components/schemas/AgentDocumentWorkflowView'

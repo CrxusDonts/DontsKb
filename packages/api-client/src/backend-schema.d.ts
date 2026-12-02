@@ -4677,6 +4677,16 @@ export interface components {
             /** Format: int64 */
             version: number;
         };
+        AgentScheduleTrigger: {
+            /** Format: uuid */
+            scheduleId: string;
+            /** Format: uuid */
+            createdByTaskId: string;
+            /** Format: date-time */
+            scheduledFor: string;
+            /** @description 本次实际投递的指令 */
+            instruction: string;
+        };
         AgentScheduleRun: {
             /** Format: uuid */
             scheduleId: string;
@@ -5325,8 +5335,11 @@ export interface components {
              * @description 用户消息的幂等操作标识；助手消息为空。
              */
             operationId?: string | null;
-            /** @enum {string} */
-            role: "user" | "assistant";
+            /**
+             * @description system 仅用于分支继承的定时指令。
+             * @enum {string}
+             */
+            role: "user" | "assistant" | "system";
             /** @enum {string} */
             kind: "user_input" | "status_reply" | "fork_history";
             content: string;
@@ -5354,6 +5367,8 @@ export interface components {
             summary?: string | null;
         };
         AgentTask: {
+            /** @description 由投递账本关联到本次任务的定时触发。普通任务及无关联历史为空。 */
+            scheduleTrigger?: components["schemas"]["AgentScheduleTrigger"] | null;
             workflow?: components["schemas"]["AgentDocumentWorkflowView"] | null;
             id: string;
             conversationId: string;

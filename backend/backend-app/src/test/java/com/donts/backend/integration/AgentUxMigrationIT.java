@@ -9,7 +9,7 @@ import java.util.Objects;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Test;
 
-/** 在专用 V23 空库写入历史形状，再核对 V24 对这些数据的影响。 */
+/** 在专用库验证旧会话、分支文字和定时运行经过增量迁移后的归属。 */
 class AgentUxMigrationIT {
   @Test
   void upgradingV23PreservesAmbiguousReferencesAndTheOriginalOccurrence() throws Exception {
@@ -88,6 +88,19 @@ class AgentUxMigrationIT {
                   connection,
                   "SELECT sent_references FROM agent_conversation_messages WHERE id='old-server'"))
           .isEqualTo("[]");
+      sql.execute(
+          "INSERT INTO agent_fork_messages(conversation_id,owner_id,ordinal,role,content,created_at)"
+              + " VALUES('conversation','owner',1,'user','旧分支文字',now())");
+      var current = migrations.target("25").load();
+      assertThat(current.migrate().migrationsExecuted).isOne();
+      current.validate();
+      assertThat(value(connection, "SELECT role FROM agent_fork_messages WHERE ordinal=1"))
+          .isEqualTo("user");
+      assertThat(value(connection, "SELECT to_jsonb(o) FROM agent_schedule_occurrences o"))
+          .isEqualTo(run);
+      sql.execute(
+          "INSERT INTO agent_fork_messages(conversation_id,owner_id,ordinal,role,content,created_at)"
+              + " VALUES('conversation','owner',2,'system','已核实的定时指令',now())");
     }
   }
 

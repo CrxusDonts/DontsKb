@@ -8,6 +8,7 @@ import com.donts.backend.agent.application.sandbox.dto.SandboxTaskView;
 import com.donts.backend.agent.application.sandbox.dto.WorkspaceInputAssetView;
 import com.donts.backend.agent.application.sandbox.dto.WorkspaceInputNaming;
 import com.donts.backend.agent.application.sandbox.dto.WorkspaceOutputView;
+import com.donts.backend.agent.application.schedule.dto.ScheduleTrigger;
 import com.donts.backend.agent.application.task.dto.DelegatedTaskView;
 import com.donts.backend.agent.application.task.dto.DocumentWorkflowSource;
 import com.donts.backend.agent.application.task.dto.DocumentWorkflowView;
@@ -105,6 +106,15 @@ public class TaskRow {
 
   /** 最初准入的目标，用于重试时核对原操作输入。 */
   private String originalGoal;
+
+  /** 本次投递的计划标识，普通任务为空。 */
+  private String scheduleId;
+
+  /** 创建该计划的任务。 */
+  private String scheduleCreatorTaskId;
+
+  /** 账本中的计划触发时刻。 */
+  private Instant scheduledFor;
 
   /** 任务当前持久化的研究计划。 */
   private String plan;
@@ -359,6 +369,11 @@ public class TaskRow {
         .inputAssets(List.of())
         .workspaceOutputs(outputs)
         .currentMessageId(currentMessageId)
+        .scheduleTrigger(
+            scheduleId == null
+                ? null
+                : new ScheduleTrigger(
+                    scheduleId, scheduleCreatorTaskId, scheduledFor, originalGoal))
         .triggerMessageId(triggerMessageId)
         .parentTaskId(parentTaskId)
         .sourceRef(sourceRef())

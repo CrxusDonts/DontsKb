@@ -80,11 +80,12 @@ public final class ConversationHistory {
     List<ConversationExchange> turns = new ArrayList<>();
     String question = null;
     for (ConversationMessageView message : prefix) {
-      if ("user".equals(message.role())) {
+      boolean scheduled = "system".equals(message.role()) && "fork_history".equals(message.kind());
+      if (scheduled || "user".equals(message.role())) {
         if (question != null) {
           turns.add(ConversationExchange.inherited(question, null));
         }
-        question = message.content();
+        question = scheduled ? "定时任务：" + message.content() : message.content();
       } else if ("assistant".equals(message.role())) {
         turns.add(ConversationExchange.inherited(question, message.content()));
         question = null;

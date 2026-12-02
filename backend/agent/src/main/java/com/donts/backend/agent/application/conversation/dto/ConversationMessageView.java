@@ -11,7 +11,7 @@ import lombok.Builder;
  * @param id 消息稳定标识
  * @param conversationId 所属会话标识
  * @param operationId 用户消息的幂等操作标识，助手消息为 null
- * @param role 发送角色编码（user | assistant）
+ * @param role 发送角色编码（user | assistant），分支继承的定时指令为 system
  * @param kind 消息分类编码（user_input | status_reply | fork_history）
  * @param content 消息正文
  * @param action 用户提交的显式或自动路由动作编码，助手消息通常为 null

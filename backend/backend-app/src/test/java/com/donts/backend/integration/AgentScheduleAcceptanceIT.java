@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import cn.dev33.satoken.stp.StpUtil;
 import com.donts.backend.agent.application.approval.ApprovalService;
 import com.donts.backend.agent.application.capture.port.CaptureGrantStore;
+import com.donts.backend.agent.application.conversation.dto.ForkAnchor;
 import com.donts.backend.agent.application.conversation.port.ConversationStore;
 import com.donts.backend.agent.application.execution.TaskDelivery;
 import com.donts.backend.agent.application.execution.dto.EngineRunResult;
@@ -146,6 +147,13 @@ class AgentScheduleAcceptanceIT {
     var triggered =
         snapshot.tasks().stream().filter(t -> t.goal().equals("返回检查结果")).findFirst().orElseThrow();
     assertThat(triggered.status()).isEqualTo("queued");
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT payload->'task'->'scheduleTrigger'->>'scheduleId' FROM agent_events "
+                    + "WHERE task_id=? AND kind='task' ORDER BY sequence LIMIT 1",
+                String.class,
+                triggered.id()))
+        .isEqualTo(schedule.id());
     String runs = accountPath + "/runs?scheduleId=" + schedule.id();
     assertThat(http(runs, token, null, 200))
         .contains(
@@ -160,11 +168,15 @@ class AgentScheduleAcceptanceIT {
         .doesNotContain(triggered.id());
     assertThat(http(accountPath + "/runs?scheduleId=" + uuid(), token, null, 200))
         .contains("\"total\":0");
-    assertThat(snapshot.messages())
-        .anyMatch(
-            m ->
-                triggered.id().equals(m.linkedTaskId())
-                    && triggered.triggerMessageId().equals(m.id()));
+    assertThat(triggered.scheduleTrigger().scheduleId()).isEqualTo(schedule.id());
+    assertThat(triggered.scheduleTrigger().createdByTaskId()).isEqualTo(admitted.id());
+    assertThat(triggered.scheduleTrigger().instruction()).isEqualTo("返回检查结果");
+    assertThat(triggered.scheduleTrigger().scheduledFor()).isNotNull();
+    assertThat(triggered.triggerMessageId()).isNull();
+    assertThat(snapshot.messages()).noneMatch(m -> "返回检查结果".equals(m.content()));
+    assertThat(snapshot.tasks())
+        .filteredOn(t -> t.id().equals(admitted.id()))
+        .allMatch(t -> t.scheduleTrigger() == null);
     assertThat(http(path, token, null, 200)).contains("completed");
     assertThat(scheduleEvents(owner, conversation)).isEqualTo(5);
     finish(lease);
@@ -190,6 +202,13 @@ class AgentScheduleAcceptanceIT {
     RunLease continued = tasks.claim().orElseThrow();
     assertThat(continued.taskId()).isEqualTo(child.taskId());
     finish(continued);
+    var branch =
+        conversations.forkConversation(
+            session, conversation, uuid(), new ForkAnchor("task_answer", triggered.id(), 1L));
+    assertThat(conversations.forkHistory(owner, branch.id()))
+        .filteredOn(message -> message.content().equals("返回检查结果"))
+        .singleElement()
+        .satisfies(message -> assertThat(message.role()).isEqualTo("system"));
     assertThat(http(runs, token, null, 200))
         .contains("\"resultSummary\":\"已完成检查", "completed", triggered.id());
     assertThat(http(path.replace("schedules", "snapshot"), token, null, 200))

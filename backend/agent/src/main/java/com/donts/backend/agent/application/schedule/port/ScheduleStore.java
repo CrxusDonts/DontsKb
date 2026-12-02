@@ -30,7 +30,5 @@ public interface ScheduleStore {
 
   DueSchedule claimDue();
 
-  void delivered(String schedule, Instant scheduledFor, String task);
-
   void defer(String id, long version);
 }

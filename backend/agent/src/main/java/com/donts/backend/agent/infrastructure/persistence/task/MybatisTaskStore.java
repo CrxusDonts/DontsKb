@@ -25,6 +25,7 @@ import com.donts.backend.agent.application.model.port.SessionModelAdmission;
 import com.donts.backend.agent.application.sandbox.dto.ExecutionInputs;
 import com.donts.backend.agent.application.sandbox.port.SandboxStore;
 import com.donts.backend.agent.application.sandbox.port.SandboxTemplateResolver;
+import com.donts.backend.agent.application.schedule.dto.ScheduleTrigger;
 import com.donts.backend.agent.application.serviceconfig.dto.ToolServiceProvider;
 import com.donts.backend.agent.application.serviceconfig.port.ToolServiceConnections;
 import com.donts.backend.agent.application.task.dto.CapabilitySnapshot;
@@ -315,6 +316,10 @@ public class MybatisTaskStore implements TaskStore {
     models.model(model.id(), model.version(), model.name(), model.version());
     TaskRow row = buildNewTaskRow(command, model, contextIds);
     tasks.insertTask(row);
+    ScheduleTrigger trigger = command.scheduleTrigger();
+    if (trigger != null) {
+      tasks.insertOccurrence(trigger.scheduleId(), trigger.scheduledFor(), row.getId());
+    }
     tasks.expectedSelectionRevision(
         session.ownerId(), row.getId(), command.expectedSelectionRevision());
     freezeTaskDependencies(command, row.getId(), model, selections);
@@ -997,7 +1002,7 @@ public class MybatisTaskStore implements TaskStore {
     toolServices.freeze(session.ownerId(), taskId, ToolServiceProvider.TAVILY);
     String template = sandboxAdmissions.template(session.ownerId(), taskId, options);
     sandboxes.admit(session.ownerId(), taskId, options, template);
-    if (!command.scheduled()) {
+    if (command.scheduleTrigger() == null) {
       connections.freeze(session.ownerId(), taskId, session.digest());
     }
     capabilityAdmission.freeze(
@@ -1008,7 +1013,7 @@ public class MybatisTaskStore implements TaskStore {
         command.skillIds(),
         command.inputOutputs(),
         command.documentDraft(),
-        command.scheduled());
+        command.scheduleTrigger() != null);
   }
 
   private void persistInitialMaterials(
