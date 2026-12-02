@@ -3,7 +3,7 @@ import { expect, it, vi } from 'vitest';
 import { MaterialViewer } from '../../../../../src/features/personal-agent/messages/material-viewer';
 import type { PersonalAgentApi } from '../../../../../src/features/personal-agent/personal-agent-api';
 
-import { InlineMaterialPreview } from '../../../../../src/features/personal-agent/workspace/inputs-tab';
+import { InlineMaterialPreview } from '../../../../../src/features/personal-agent/workspace/inline-material-preview';
 
 const material = {
   id: 'a',

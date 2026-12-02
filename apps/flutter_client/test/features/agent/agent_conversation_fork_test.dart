@@ -5,8 +5,8 @@ import 'package:dio/dio.dart';
 import 'package:dontskb_client/app/workspace_theme.dart';
 import 'package:dontskb_client/data/api_client.dart';
 import 'package:dontskb_client/features/agent/agent_controller.dart';
-import 'package:dontskb_client/features/agent/agent_message_projection.dart';
-import 'package:dontskb_client/features/agent/agent_message_stream.dart';
+import 'package:dontskb_client/features/agent/agent_transcript.dart';
+import 'package:dontskb_client/features/agent/agent_thread_view.dart';
 import 'package:dontskb_client/features/agent/agent_protocol.dart';
 import 'package:dontskb_client/features/agent/agent_screen.dart';
 import 'package:dontskb_client/features/agent/agent_submission_store.dart';
@@ -289,8 +289,8 @@ void registerForkInteraction([Size? size]) {
         tester,
         find.byKey(const ValueKey('cmsg:sent')),
         detail: () {
-          final stream = tester.widget<AgentMessageStream>(
-            find.byType(AgentMessageStream),
+          final stream = tester.widget<AgentThreadView>(
+            find.byType(AgentThreadView),
           );
           final input = tester.widget<TextField>(_composer).controller!.value;
           return 'requests ${api.submittedTo} messages ${stream.snapshot.messages} draft $input';
@@ -375,7 +375,7 @@ void main() {
               'content': '文字',
             },
           });
-      expect(projectAgentMessageStream(snapshot).single.forkAnchor, (
+      expect(agentTranscript(snapshot).single.forkAnchor, (
         kind: 'message',
         id: 'confirmed',
         goalRevision: null,
@@ -385,7 +385,7 @@ void main() {
   test(
     'anchors identify persisted turns and omit unclosed and local messages',
     () {
-      final rows = projectAgentMessageStream(
+      final rows = agentTranscript(
         AgentSnapshot(
           {'id': _source},
           [
@@ -448,8 +448,15 @@ void main() {
       );
       expect(
         {
-          for (final row in rows)
+          for (final row in rows) ...{
             if (row.forkAnchor != null) row.id: row.forkAnchor,
+            if (row case AgentRunTurn(:final interim))
+              for (final note in interim)
+                if (note.forkAnchor != null) note.id: note.forkAnchor,
+            if (row case AgentRunTurn(answer: final reply?)
+                when reply.forkAnchor != null)
+              reply.id: reply.forkAnchor,
+          },
         },
         {
           'cmsg:sent': (kind: 'message', id: 'sent', goalRevision: null),
@@ -530,7 +537,7 @@ void main() {
     },
   );
   test('inherited messages keep server order before the child task', () {
-    final rows = projectAgentMessageStream(
+    final rows = agentTranscript(
       AgentSnapshot(
         {'id': _child},
         [

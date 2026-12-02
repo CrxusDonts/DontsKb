@@ -7,7 +7,7 @@ import 'package:dontskb_client/data/api_client.dart';
 import 'package:dontskb_client/features/agent/agent_screen.dart';
 import 'package:dontskb_client/features/agent/agent_controller.dart';
 import 'package:dontskb_client/features/agent/agent_protocol.dart';
-import 'package:dontskb_client/features/agent/agent_task_card.dart';
+import 'package:dontskb_client/features/agent/agent_run_turn.dart';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -161,8 +161,8 @@ void main() {
       await _open(tester, api);
       final receipt = find.text('汇总本周新文章');
       expect(receipt, findsOneWidget);
-      final task = tester.widget<AgentTaskCard>(
-        find.ancestor(of: receipt, matching: find.byType(AgentTaskCard)),
+      final task = tester.widget<AgentRunView>(
+        find.ancestor(of: receipt, matching: find.byType(AgentRunView)),
       );
       expect(task.task['id'], 'origin');
       expect(find.textContaining('工作日 09:30'), findsOneWidget);
@@ -463,7 +463,7 @@ void main() {
     final api = _SchedulesApi();
     await _open(tester, api);
     final controller = tester
-        .widget<AgentTaskCard>(find.byType(AgentTaskCard).first)
+        .widget<AgentRunView>(find.byType(AgentRunView).first)
         .controller;
     await tester.tap(find.byTooltip('编辑定时任务'));
     await tester.pumpAndSettle();
@@ -504,7 +504,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.textContaining('登录已失效'), findsOneWidget);
       final controller = tester
-          .widget<AgentTaskCard>(find.byType(AgentTaskCard).first)
+          .widget<AgentRunView>(find.byType(AgentRunView).first)
           .controller;
       expect(controller.snapshot?.sequence, 1);
       expect(controller.snapshot?.tasks, hasLength(2));

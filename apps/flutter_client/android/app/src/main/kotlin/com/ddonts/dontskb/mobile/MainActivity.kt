@@ -208,14 +208,6 @@ class MainActivity : FlutterActivity() {
             }
         }
 
-        MethodChannel(messenger, "dontskb/code-preview").setMethodCallHandler { call, result ->
-            if (call.method == "highlight") {
-                result.success(null)
-            } else {
-                result.notImplemented()
-            }
-        }
-
         val renderer = mermaidRenderer ?: MermaidRenderer(this).also { mermaidRenderer = it }
         MethodChannel(messenger, "dontskb/mermaid-render").setMethodCallHandler(renderer)
     }

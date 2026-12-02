@@ -1,20 +1,7 @@
 import type { BackendComponents } from '@dontskb/api-client';
-import { Button } from '@dontskb/ui/kit/button';
 import { cn } from '@dontskb/ui/kit/cn';
-import {
-  ArrowDown,
-  Clock,
-  FileText,
-  Inbox,
-  Lightbulb,
-  ListChecks,
-  LoaderCircle,
-  PenLine,
-  Search,
-  Sparkles,
-  SpellCheck,
-} from 'lucide-react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Clock, FileText, Inbox, ListChecks, LoaderCircle, PenLine, Search, Sparkles, SpellCheck } from 'lucide-react';
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useBackendClient } from '../../../app/providers';
 import { createAssetApi } from '../../assets/asset-api';
 import { createCaptureApi } from '../../captures/capture-api';
@@ -25,6 +12,10 @@ import { AgentComposer } from '../composer/agent-composer';
 import { type ArticleAction, resolveModelSettingsHref, type TargetRefMeta } from '../composer/agent-draft-storage';
 import { groupModelChoices } from '../composer/agent-model-control';
 import { submissionReferences } from '../composer/submission-references';
+import { Button } from '../cuelark/button';
+import { Conversation, ConversationContent } from '../cuelark/conversation';
+import { Message, MessageContent } from '../cuelark/message';
+import { Suggestion, Suggestions } from '../cuelark/suggestions';
 import { AgentPresenceSpark } from '../messages/agent-presence-spark';
 import { ConversationForkContext } from '../messages/conversation-fork-menu';
 import { MaterialViewer } from '../messages/material-viewer';
@@ -54,6 +45,8 @@ export interface ExternalStarterPayload {
 
 export interface AgentConversationProps {
   layout?: 'page' | 'panel' | undefined;
+  draftEntry?: 'home' | 'new' | undefined;
+  recentConversations?: ReactNode;
   embeddedReview?: boolean;
   externalReviewHost?: ExternalReviewHost | undefined;
   onOpenWorkspaceOutput?: ((taskId: string, outputId: string) => void) | undefined;
@@ -103,6 +96,8 @@ export function AgentConversation(props: AgentConversationProps) {
 
 function AgentConversationContent({
   layout = 'panel',
+  draftEntry,
+  recentConversations,
   agent,
   focusTarget,
   onClearFocus,
@@ -238,6 +233,7 @@ function AgentConversationContent({
     pendingTaskIds,
   );
   const hasTimelineContent = timelineEntries.length > 0;
+  const landing = draftEntry === 'home' && !hasTimelineContent;
   const [starter, setStarter] = useState<{
     id: string;
     text: string;
@@ -268,7 +264,6 @@ function AgentConversationContent({
   );
   const { viewportProps, contentRef, queueRef, findTaskRow, locationNotice, away, returnToLatest } =
     useConversationViewport({
-      contentIdentity: !agent.conversationId || agent.snapshot ? composerScope : null,
       conversationId: agent.conversationId,
       snapshot: agent.snapshot,
       loadingFailed: Boolean(agent.error),
@@ -330,8 +325,6 @@ function AgentConversationContent({
     }
     onExternalStarterConsumed?.();
   }, [externalStarter?.id, agent.conversationId, composerScope, onExternalStarterConsumed]);
-  const isEmptyState = !hasTimelineContent && (!agent.conversationId || !!agent.snapshot);
-  const isHeroLayout = layout === 'page' && isEmptyState;
   const latestConversationIdRef = useRef(agent.conversationId);
   latestConversationIdRef.current = agent.conversationId;
   const pendingCreateProfileId = agent.pendingCreate?.initialModelSelection?.profileId;
@@ -498,18 +491,18 @@ function AgentConversationContent({
       setStarter({ id: crypto.randomUUID(), conversationId: currentConversationId, text, append: true });
     }
   }, []);
-  const heroSuggestions = currentCaptures?.length
+  const suggestions = currentCaptures?.length
     ? [
         {
           text: `综合这 ${currentCaptures.length} 张收集卡片，提炼核心要点并起草一篇新文章`,
           title: `整合 ${currentCaptures.length} 张卡片`,
-          description: '提炼核心要点并起草一篇新文章',
+
           Icon: FileText,
         },
         {
           text: '梳理这些碎片的共同主题，并建议关联到哪些已有页面',
           title: '梳理共同主题',
-          description: '发现关联线索并推荐归档页面',
+
           Icon: ListChecks,
         },
       ]
@@ -518,25 +511,25 @@ function AgentConversationContent({
           {
             text: '总结这张卡片的核心要点',
             title: '总结核心要点',
-            description: '提炼关键论点、事实与结构化摘要',
+
             Icon: FileText,
           },
           {
             text: '在知识库中检索与这张卡片相关的笔记',
             title: '检索相关笔记',
-            description: '查找已有文章与上下文关联线索',
+
             Icon: Search,
           },
           {
             text: '围绕这张卡片起草一篇文章',
             title: '起草一篇文章',
-            description: '结合卡片内容生成完整文章草稿',
+
             Icon: Sparkles,
           },
           {
             text: '提取这张卡片里的行动项与待办',
             title: '提取行动项',
-            description: '整理可执行步骤与后续计划',
+
             Icon: ListChecks,
           },
         ]
@@ -545,19 +538,19 @@ function AgentConversationContent({
             {
               text: '总结这个页面',
               title: '总结当前页面',
-              description: '快速提炼核心论点与关键结论',
+
               Icon: FileText,
             },
             {
               text: '检查这篇文章的错别字',
               title: '校对错别字',
-              description: '排查语病、错字与表达细节',
+
               Icon: SpellCheck,
             },
             {
               text: '整理这篇文章的要点',
               title: '提炼文章要点',
-              description: '梳理结构化大纲与重点摘录',
+
               Icon: ListChecks,
             },
           ]
@@ -571,11 +564,6 @@ function AgentConversationContent({
               text: '查找知识库中的资料',
               title: '检索知识库',
               Icon: Search,
-            },
-            {
-              text: '解释一个概念',
-              title: '拆解一个概念',
-              Icon: Lightbulb,
             },
             {
               text: '帮我起草一篇结构清晰的笔记',
@@ -619,6 +607,7 @@ function AgentConversationContent({
     <AgentComposer
       key={composerSessionKey}
       scope={composerScope}
+      focusEntry={draftEntry}
       draftSyncSeq={draftSyncSeq}
       running={running}
       available={composerAvailable}
@@ -674,8 +663,9 @@ function AgentConversationContent({
   return (
     <div
       className={cn(
-        'relative flex min-h-0 min-w-0 flex-1 flex-col text-kb-fg [html[data-platform=mobile]_&]:pb-[max(var(--mobile-safe-bottom,0px),var(--mobile-keyboard-overlap,0px))] [&_svg]:shrink-0 [&_svg]:size-4',
+        'cuelark-agent relative flex min-h-0 min-w-0 flex-1 flex-col text-kb-fg [html[data-platform=mobile]_&]:pb-[max(var(--mobile-safe-bottom,0px),var(--mobile-keyboard-overlap,0px))] [&_svg]:shrink-0 [&_svg]:size-4',
         layout === 'page' ? 'bg-kb-paper' : 'bg-kb-panel',
+        landing && 'overflow-y-auto pb-8 pt-[clamp(1rem,10vh,6rem)]',
       )}
     >
       {locationNotice && (
@@ -739,7 +729,7 @@ function AgentConversationContent({
           </Button>
         </div>
       )}
-      <div className="relative flex min-h-0 flex-1 flex-col">
+      <div className={cn('relative flex min-h-0 flex-1 flex-col', landing && 'flex-none')}>
         {agent.connected === false && agent.snapshot && !agent.error && (
           <div
             role="status"
@@ -752,17 +742,23 @@ function AgentConversationContent({
             <span className="sr-only">正在连接…</span>
           </div>
         )}
-        <div
-          {...viewportProps}
-          role="log"
+        <Conversation
+          viewport={viewportProps}
+          hasMessages={hasTimelineContent}
           aria-label="Agent 对话"
-          className={cn('relative min-h-0 flex-1 overflow-y-auto px-4', isHeroLayout ? 'py-4 sm:px-6' : 'pt-5 pb-16')}
+          className="flex-1"
+          atBottom={!away}
+          scrollToBottom={() => {
+            onClearFocus?.();
+            returnToLatest();
+          }}
         >
-          <div
+          <ConversationContent
             ref={contentRef}
-            className={
-              hasTimelineContent || (agent.conversationId && !agent.snapshot) ? undefined : 'flex min-h-full flex-col'
-            }
+            className={cn(
+              'mx-auto w-full max-w-3xl gap-3 px-4 pb-4 sm:px-6',
+              !hasTimelineContent && 'flex min-h-full flex-col',
+            )}
           >
             {agent.conversationId && !agent.snapshot && !hasTimelineContent ? (
               !agent.error && <AgentMessagesSkeleton />
@@ -774,14 +770,16 @@ function AgentConversationContent({
                     data-row-key={entry.id}
                     className="mb-4 flex min-w-0 flex-col items-end gap-1"
                   >
-                    <p
-                      className={cn(
-                        'm-0 max-w-[82%] whitespace-pre-wrap break-words rounded-[20px] bg-kb-subtle px-4 py-2.5 text-[14.5px] leading-[1.65] text-kb-fg transition-opacity duration-200',
-                        entry.pending.status === 'sending' && 'opacity-80',
-                      )}
-                    >
-                      {entry.pending.content}
-                    </p>
+                    <Message from="user" className="w-full">
+                      <MessageContent
+                        className={cn(
+                          'whitespace-pre-wrap break-words',
+                          entry.pending.status === 'sending' && 'opacity-80',
+                        )}
+                      >
+                        {entry.pending.content}
+                      </MessageContent>
+                    </Message>
                     <SentReferences references={submissionReferences(entry.pending.options)} open={handleOpenWorkRef} />
                     {entry.pending.status === 'sending' || entry.pending.status === 'accepted' ? (
                       <>
@@ -876,100 +874,36 @@ function AgentConversationContent({
                   />
                 ),
               )
-            ) : isHeroLayout ? (
-              <div className="mx-auto my-auto flex w-full max-w-[680px] flex-col items-center pb-8 pt-4 sm:pb-[10vh] sm:pt-6">
-                <div
-                  aria-hidden
-                  className="mb-3 inline-flex size-8 items-center justify-center rounded-full bg-kb-accent-soft text-kb-accent sm:mb-3.5"
-                >
-                  <Sparkles className="size-4" />
-                </div>
-                <h2 className="m-0 text-center font-kb-serif text-[28px] font-semibold tracking-[-0.02em] text-kb-fg sm:text-[32px]">
-                  今天想完成什么？
-                </h2>
-                <p className="mb-0 mt-1.5 text-center text-[13px] leading-6 text-kb-fg-muted sm:mt-2">
-                  {currentCapture
-                    ? `已挂载卡片「${currentCapture.title}」，可直接提问、检索或起草文章`
-                    : currentDocument
-                      ? `已关联页面「${currentDocument.title}」，可直接提问、核对或改写`
-                      : '检索知识库、整合收集卡片，或调用技能展开深度协作'}
-                </p>
-                <div
-                  aria-label="开始一个任务"
-                  className="mt-3.5 flex w-full flex-wrap items-center justify-center gap-2 sm:mt-4"
-                >
-                  {heroSuggestions.map(({ text, title, Icon }) => (
-                    <button
-                      key={text}
-                      type="button"
-                      aria-label={text}
-                      disabled={agent.busy}
-                      onClick={() => suggest(text)}
-                      className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full border-0 bg-kb-surface px-3.5 text-xs font-medium text-kb-fg-muted shadow-kb-card transition-all duration-(--kb-dur-fast) hover:bg-kb-subtle/60 hover:text-kb-fg hover:shadow-kb-surface focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-kb-ring disabled:pointer-events-none disabled:opacity-50 pointer-coarse:min-h-11"
-                    >
-                      <Icon aria-hidden className="size-3.5 shrink-0 text-kb-accent" />
-                      <span>{title}</span>
-                    </button>
-                  ))}
-                </div>
-                <p className="mb-0 mt-4 text-center text-[11.5px] text-kb-fg-faint sm:mt-5">
-                  支持粘贴截图、拖入本地文件，或输入 @ 引用页面、/ 选择技能
-                </p>
-              </div>
             ) : (
-              <div className="flex flex-1 flex-col items-center justify-center gap-3 pb-10 text-center">
-                <h2 className="m-0 font-kb-serif text-lg font-semibold text-kb-fg">今天想完成什么？</h2>
-                <p className="m-0 max-w-xs text-xs leading-relaxed text-kb-fg-muted">
-                  {currentCapture
-                    ? `已挂载「${currentCapture.title}」，可直接发送需求或点击快捷提示`
-                    : currentDocument
-                      ? `围绕「${currentDocument.title}」提问、改写或调用技能`
-                      : '在下方输入问题，或选择常用提示开始对话'}
-                </p>
-                <div className="flex flex-wrap justify-center gap-2 px-1" aria-label="开始一个任务">
-                  {heroSuggestions.map(({ text, title, Icon }) => (
-                    <button
-                      key={text}
-                      type="button"
-                      disabled={agent.busy}
-                      aria-label={currentCapture ? title : text}
-                      onClick={() => suggest(text)}
-                      className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full border-0 bg-kb-surface px-3 text-xs font-medium text-kb-fg-muted shadow-kb-card transition-all duration-(--kb-dur-fast) hover:bg-kb-subtle/60 hover:text-kb-fg hover:shadow-kb-surface focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-kb-ring disabled:pointer-events-none disabled:opacity-50 pointer-coarse:min-h-11"
-                    >
-                      <Icon aria-hidden className="size-3.5 shrink-0 text-kb-accent" />
-                      <span>{currentCapture ? title : text}</span>
-                    </button>
+              <div
+                className={cn(
+                  'm-auto grid w-full justify-items-center gap-4 py-10 text-center',
+                  landing && 'py-1',
+                  draftEntry === 'new' && 'mt-auto mb-0 py-2',
+                )}
+              >
+                <h2 className="text-2xl font-semibold tracking-tight">
+                  {draftEntry === 'home' ? 'Agent 首页' : '新对话'}
+                </h2>
+                {(currentCapture || currentDocument) && (
+                  <p className="text-sm text-muted-foreground">
+                    {currentCapture
+                      ? `已关联收集卡片「${currentCapture.title}」`
+                      : `已关联页面「${currentDocument?.title}」`}
+                  </p>
+                )}
+                <Suggestions aria-label="开始一个任务" className="max-w-full flex-wrap justify-center mask-none">
+                  {suggestions.map(({ text, title, Icon }) => (
+                    <Suggestion key={text} disabled={agent.busy} onClick={() => suggest(text)}>
+                      <Icon aria-hidden className="size-3.5" />
+                      {title}
+                    </Suggestion>
                   ))}
-                </div>
+                </Suggestions>
               </div>
             )}
-          </div>
-        </div>
-        {!isHeroLayout && hasTimelineContent && (
-          <div
-            aria-hidden
-            className={cn(
-              'pointer-events-none absolute inset-x-0 bottom-0 h-12 bg-gradient-to-t to-transparent',
-              layout === 'page' ? 'from-kb-paper via-kb-paper/80' : 'from-kb-panel via-kb-panel/80',
-            )}
-          />
-        )}
-        {away && (
-          <div className="pointer-events-none absolute inset-x-0 bottom-4 z-10 flex justify-center px-4">
-            <Button
-              size="sm"
-              variant="ghost"
-              className="pointer-events-auto h-8 rounded-full border-0 bg-kb-surface px-3.5 text-xs font-medium text-kb-fg shadow-kb-overlay hover:bg-kb-subtle"
-              onClick={() => {
-                onClearFocus?.();
-                returnToLatest();
-              }}
-            >
-              <ArrowDown aria-hidden className="size-3.5" />
-              回到最新
-            </Button>
-          </div>
-        )}
+          </ConversationContent>
+        </Conversation>
       </div>
       {currentTask?.inFlightModelRequest &&
         choice &&
@@ -1011,6 +945,7 @@ function AgentConversationContent({
           {renderComposer()}
         </>
       )}
+      {landing && recentConversations}
       {openedMaterialRef && (
         <MaterialViewer
           key={`${openedMaterialRef.taskId}:${openedMaterialRef.materialId}`}

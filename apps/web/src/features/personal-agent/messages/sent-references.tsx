@@ -18,13 +18,22 @@ export function SentReferences({
       {references.map(({ purpose, ref, title, versionLabel }) => {
         const Icon = purpose === 'edit_target' ? FilePenLine : ref.refType === 'document' ? FileText : Paperclip;
         const key = purpose + workRefKey(ref);
-        const label = purpose === 'edit_target' ? '编辑目标' : '上下文';
+        const label =
+          ref.refType === 'document'
+            ? purpose === 'edit_target'
+              ? '要修改的文章'
+              : '我附带的文章'
+            : purpose === 'edit_target'
+              ? '修改目标'
+              : '我附带的材料';
         const content = (
           <>
             <Icon aria-hidden className="size-3.5 shrink-0" />
             <span className="shrink-0 text-kb-fg-muted">{label}</span>
-            <span className="truncate">{title}</span>
-            {versionLabel && <span className="shrink-0 text-kb-fg-faint">{versionLabel}</span>}
+            <span className="truncate font-medium text-foreground" title={title}>
+              {title}
+            </span>
+            {versionLabel && <span className="shrink-0 text-kb-fg-muted tabular-nums">{versionLabel}</span>}
           </>
         );
         const className =

@@ -4,11 +4,11 @@ import {
   readAgentDraft,
   writeAgentDraft,
 } from '../../../../../src/features/personal-agent/composer/agent-draft-storage';
+import { AgentConversation } from '../../../../../src/features/personal-agent/conversation/agent-conversation';
 import {
   readPendingMessages,
   writePendingMessage,
 } from '../../../../../src/features/personal-agent/runtime/pending-messages';
-import { AgentConversation } from '../../../../../src/features/personal-agent/conversation/agent-conversation';
 import type { usePersonalAgent } from '../../../../../src/features/personal-agent/runtime/use-personal-agent';
 
 vi.mock('../../../../../src/app/providers', () => ({ useBackendClient: () => ({}) }));
@@ -259,13 +259,13 @@ it('renders a centered hero composer on full-page zero-state without a conversat
     busy: false,
   };
   render(<AgentConversation layout="page" agent={agent as unknown as ReturnType<typeof usePersonalAgent>} />);
-  expect(screen.getByRole('heading', { name: '今天想完成什么？' })).toBeVisible();
+  expect(screen.getByRole('heading', { name: '新对话' })).toBeVisible();
   const textbox = screen.getByRole('textbox', { name: '给 Agent 发送消息' });
   expect(textbox).toBeVisible();
   expect(screen.getByRole('button', { name: '选择会话模型' })).toHaveTextContent('默认模型');
 
   // Clicking a hero suggestion fills the draft locally without creating an empty conversation or sending.
-  fireEvent.click(screen.getByRole('button', { name: '帮我整理收集箱里的卡片' }));
+  fireEvent.click(screen.getByRole('button', { name: '整理收集箱' }));
   await waitFor(() => expect(textbox).toHaveValue('帮我整理收集箱里的卡片'));
   expect(create).not.toHaveBeenCalled();
   expect(send).not.toHaveBeenCalled();
@@ -569,10 +569,10 @@ it('tracks explicit selection replacement metadata separately from manual quote 
     />,
   );
   expect(screen.getByRole('textbox', { name: '给 Agent 发送消息' })).toBeVisible();
-  expect(screen.getByRole('button', { name: '总结这个页面' })).toBeVisible();
+  expect(screen.getByRole('button', { name: '总结当前页面' })).toBeVisible();
 });
 
-it('keeps bottom clearance and shows jump-to-latest after leaving the bottom', () => {
+it('shows jump-to-latest only when outside the bottom follow tolerance', () => {
   const agent = {
     owner: 'owner',
     origin: 'http://localhost:5174',
@@ -592,7 +592,6 @@ it('keeps bottom clearance and shows jump-to-latest after leaving the bottom', (
   };
   render(<AgentConversation layout="page" agent={agent as unknown as ReturnType<typeof usePersonalAgent>} />);
   const log = screen.getByRole('log', { name: 'Agent 对话' });
-  expect(log).toHaveClass('pb-16');
   Object.defineProperties(log, {
     scrollHeight: { configurable: true, value: 1000 },
     clientHeight: { configurable: true, value: 300 },
@@ -881,8 +880,7 @@ it('keeps the composer DOM identity across __new__ -> createdId without remounti
 
   await waitFor(() => expect(send).toHaveBeenCalledOnce());
   const pendingBubble = screen.getByText('首条消息');
-  expect(pendingBubble).toHaveClass('rounded-[20px]', 'bg-kb-subtle');
-  expect(pendingBubble).not.toHaveClass('border');
+  expect(pendingBubble.closest('[data-slot=message]')).toHaveAttribute('data-from', 'user');
   expect(screen.getByRole('textbox', { name: '给 Agent 发送消息' })).toBe(initialTextarea);
 
   // Explicit switch to another existing conversation rotates the session key

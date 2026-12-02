@@ -37,6 +37,8 @@ class AgentWorkspace extends StatefulWidget {
     this.onOpenDocument,
     this.allowArticleActions = false,
     this.onClose,
+    this.onToggleFullScreen,
+    this.fullScreen = false,
     this.onArticleRequest,
     this.onModifyOutput,
     this.selection,
@@ -51,7 +53,8 @@ class AgentWorkspace extends StatefulWidget {
   final bool Function()? isMaterialScopeCurrent;
   final void Function(String)? onOpenDocument;
   final bool allowArticleActions;
-  final VoidCallback? onClose;
+  final VoidCallback? onClose, onToggleFullScreen;
+  final bool fullScreen;
   final ValueChanged<AgentWorkspaceArticleRequest>? onArticleRequest;
   final void Function(Map<String, dynamic> task, Map<String, dynamic> output)?
   onModifyOutput;
@@ -285,6 +288,8 @@ class _AgentWorkspaceState extends State<AgentWorkspace> {
         children: <Widget>[
           AgentWorkspaceHeader(
             tasks: tasks,
+            fullScreen: widget.fullScreen,
+            onToggleFullScreen: widget.onToggleFullScreen,
             taskId: taskId,
             view: view,
             projection: projection,

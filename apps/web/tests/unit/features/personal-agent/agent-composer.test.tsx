@@ -261,7 +261,7 @@ it('shows the confirmed conversation model and changes it independently of sendi
     />,
   );
   fireEvent.keyDown(screen.getByRole('button', { name: '选择会话模型' }), { key: 'ArrowDown' });
-  fireEvent.click(await screen.findByRole('menuitem', { name: '模型 B' }));
+  fireEvent.click(await screen.findByRole('option', { name: '模型 B' }));
   await waitFor(() => expect(choose).toHaveBeenCalledWith('b'));
   expect(send).not.toHaveBeenCalled();
   expect(screen.getByRole('button', { name: '选择会话模型' })).toHaveTextContent('模型 A');

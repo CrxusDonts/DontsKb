@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
 import '../../data/api_client.dart';
+import '../../app/responsive_layout.dart';
 import '../../platform/html_runtime_preview.dart';
 import '../../ui/core/ui_core.dart';
 import 'agent_workspace_text.dart';
@@ -103,15 +104,30 @@ class _AgentWorkspaceHtmlState extends State<AgentWorkspaceHtml> {
                   ),
                 if (showExternalBar)
                   if (_originsVerified)
-                    Tooltip(
-                      message: '此文件引用了 $_externalOriginCount 个外部来源',
-                      child: ShadSwitch(
-                        value: _allowExternal,
-                        label: const Text('加载外部资源'),
-                        onChanged: (value) =>
+                    if (isCompactViewport(context))
+                      PopupMenuButton<bool>(
+                        tooltip: '预览设置',
+                        icon: const Icon(LucideIcons.settings2, size: 16),
+                        onSelected: (value) =>
                             setState(() => _allowExternal = value),
-                      ),
-                    )
+                        itemBuilder: (_) => [
+                          CheckedPopupMenuItem(
+                            value: !_allowExternal,
+                            checked: _allowExternal,
+                            child: Text('加载外部资源（$_externalOriginCount 个来源）'),
+                          ),
+                        ],
+                      )
+                    else
+                      Tooltip(
+                        message: '此文件引用了 $_externalOriginCount 个外部来源',
+                        child: ShadSwitch(
+                          value: _allowExternal,
+                          label: const Text('加载外部资源'),
+                          onChanged: (value) =>
+                              setState(() => _allowExternal = value),
+                        ),
+                      )
                   else ...[
                     Text(
                       '无法确认应用地址，当前保持离线隔离。',

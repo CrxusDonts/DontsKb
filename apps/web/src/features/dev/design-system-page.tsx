@@ -1,13 +1,5 @@
 import { Badge } from '@dontskb/ui/kit/badge';
 import { Button, IconButton } from '@dontskb/ui/kit/button';
-import {
-  ChainOfThought,
-  ChainOfThoughtContent,
-  ChainOfThoughtStep,
-  ChainOfThoughtSteps,
-  ChainOfThoughtTrigger,
-  ReasoningBlock,
-} from '@dontskb/ui/kit/chain-of-thought';
 import { Checkbox } from '@dontskb/ui/kit/checkbox';
 import { Combobox } from '@dontskb/ui/kit/combobox';
 import {
@@ -48,6 +40,9 @@ import { FileText, Info, Search, Sparkles, Star } from 'lucide-react';
 import { type ReactNode, useLayoutEffect, useState } from 'react';
 import { applyTheme } from '../../app/theme';
 import { NotificationViewport, notify } from '../../ui/notifications';
+
+import { ChainOfThought, ChainOfThoughtStep } from '../personal-agent/cuelark/chain-of-thought';
+import { Reasoning } from '../personal-agent/cuelark/reasoning';
 
 const colors = [
   'paper',
@@ -389,32 +384,17 @@ export function DesignSystemPage() {
           </Section>
 
           <Section title="执行轨迹与思维链">
-            <ChainOfThought defaultOpen>
-              <ChainOfThoughtTrigger icon={<Sparkles aria-hidden="true" />}>
-                已执行 2 步 · 读取 1 篇材料 · 1.2s
-              </ChainOfThoughtTrigger>
-              <ChainOfThoughtContent>
-                <div className="space-y-2.5">
-                  <ReasoningBlock>正在对照《写作工具的材质哲学》与收集箱引用，收敛段落节奏。</ReasoningBlock>
-                  <ChainOfThoughtSteps>
-                    <ChainOfThoughtStep
-                      icon={<FileText aria-hidden="true" />}
-                      label="read_document"
-                      description="《写作工具的材质哲学》"
-                      meta={<span className="font-kb-mono text-[11px] text-kb-fg-faint">0.4s</span>}
-                    />
-                    <ChainOfThoughtStep
-                      icon={<Search aria-hidden="true" />}
-                      status="active"
-                      isLast
-                      label="search_captures"
-                      description="原则 边界"
-                      meta={<span className="font-kb-mono text-[11px] text-kb-primary">执行中</span>}
-                    />
-                  </ChainOfThoughtSteps>
-                </div>
-              </ChainOfThoughtContent>
-            </ChainOfThought>
+            <div className="cuelark-agent">
+              <ChainOfThought defaultOpen title="执行记录">
+                <Reasoning>对照阅读材料与收集条目的引用。</Reasoning>
+                <ol className="m-0 mt-3 list-none p-0">
+                  <ChainOfThoughtStep icon={<FileText aria-hidden />} status="complete" label="读取材料">
+                    写作工具的材质哲学
+                  </ChainOfThoughtStep>
+                  <ChainOfThoughtStep icon={<Search aria-hidden />} status="active" label="搜索知识库" />
+                </ol>
+              </ChainOfThought>
+            </div>
           </Section>
 
           <Section title="卡片">

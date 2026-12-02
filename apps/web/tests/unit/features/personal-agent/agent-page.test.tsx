@@ -125,7 +125,7 @@ it('shows semantic 产物 · N pill when deliverables exist and toggles the righ
   expect(screen.getByRole('region', { name: '产物预览' })).toBeVisible();
 
   // Close via canvas header close button
-  fireEvent.click(screen.getByRole('button', { name: '关闭' }));
+  fireEvent.click(screen.getByRole('button', { name: '关闭产物预览' }));
   expect(screen.queryByRole('region', { name: '产物预览' })).not.toBeInTheDocument();
   const collapsedToggle = screen.getByRole('button', { name: '打开产物预览' });
   expect(collapsedToggle).toHaveAttribute('aria-expanded', 'false');

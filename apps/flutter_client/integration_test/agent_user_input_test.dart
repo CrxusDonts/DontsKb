@@ -1,14 +1,14 @@
 import 'dart:convert';
 import 'dart:io';
-import 'dart:typed_data';
 
+import 'package:dontskb_client/app/responsive_layout.dart';
 import 'package:dontskb_client/app/dontskb_app.dart';
 import 'package:dontskb_client/app/workspace_shell.dart';
 import 'package:dontskb_client/data/asset_service.dart';
 import 'package:dontskb_client/data/session.dart';
 import 'package:dontskb_client/features/agent/agent_composer_card.dart';
 import 'package:dontskb_client/features/agent/agent_controller.dart';
-import 'package:dontskb_client/features/agent/agent_message_stream.dart';
+import 'package:dontskb_client/features/agent/agent_thread_view.dart';
 import 'package:dontskb_client/features/agent/agent_protocol.dart';
 import 'package:dontskb_client/features/agent/agent_proposal_review.dart';
 import 'package:dontskb_client/features/agent/agent_screen.dart';
@@ -20,6 +20,7 @@ import 'package:dontskb_client/features/settings/settings_screen.dart';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
@@ -121,13 +122,20 @@ void main() {
         await tester.pumpWidget(const SizedBox.shrink());
         return;
       }
-      await _tap(tester, find.text('Agent').first);
+      await _tap(
+        tester,
+        find.byKey(
+          ValueKey(Platform.isAndroid ? 'mobile-nav-agent' : 'nav-agent'),
+        ),
+      );
       for (final (scenario, action, message) in [
         ('回答', '提交回复并继续', '已按用户选择继续。'),
         ('跳过', '跳过，由助手决定', '已按默认范围继续。'),
         ('取消', '取消任务', null),
       ]) {
-        await _tap(tester, find.byTooltip('新对话').first);
+        if (find.text('Agent 首页').evaluate().isEmpty) {
+          await _tap(tester, find.byTooltip('新对话'));
+        }
         await _wait(
           tester,
           () => composer.evaluate().isNotEmpty,
@@ -200,7 +208,7 @@ void main() {
                     .textContaining(message, findRichText: true)
                     .evaluate()
                     .isNotEmpty &&
-                find.text('复制回答').evaluate().isNotEmpty,
+                find.byTooltip('复制回答').evaluate().isNotEmpty,
             '$scenario：收到回复并完成',
           );
         }
@@ -235,12 +243,17 @@ void main() {
         expect(find.text('提交回复并继续'), findsNothing);
 
         if (scenario == '回答') {
-          await _tap(tester, find.text('收集箱').first);
+          await _openKnowledgeBase(tester);
           await _wait(tester, () => agent.evaluate().isEmpty, '离开 Agent');
-          await _tap(tester, find.text('Agent').first);
+          await _tap(
+            tester,
+            find.byKey(
+              ValueKey(Platform.isAndroid ? 'mobile-nav-agent' : 'nav-agent'),
+            ),
+          );
           final history = find.descendant(
             of: agent,
-            matching: find.widgetWithText(InkWell, title),
+            matching: find.widgetWithText(ListTile, title),
           );
           await _tap(tester, history);
           await _wait(
@@ -256,19 +269,29 @@ void main() {
           });
         }
         if (scenario != '取消') {
-          await _tap(tester, find.text('收集箱').first);
+          await _openKnowledgeBase(tester);
           await _wait(tester, () => agent.evaluate().isEmpty, '离开上一条会话');
-          await _tap(tester, find.text('Agent').first);
+          await _tap(
+            tester,
+            find.byKey(
+              ValueKey(Platform.isAndroid ? 'mobile-nav-agent' : 'nav-agent'),
+            ),
+          );
           await _wait(
             tester,
-            () => find.text('今天想完成什么？').evaluate().isNotEmpty,
-            '回到空态 Hero 书桌',
+            () => find.text('Agent 首页').evaluate().isNotEmpty,
+            '全局 Agent 回到首页',
           );
         }
       }
-      await _tap(tester, find.text('收集箱').first);
+      await _openKnowledgeBase(tester);
       await _wait(tester, () => agent.evaluate().isEmpty, '离开上一条会话');
-      await _tap(tester, find.text('Agent').first);
+      await _tap(
+        tester,
+        find.byKey(
+          ValueKey(Platform.isAndroid ? 'mobile-nav-agent' : 'nav-agent'),
+        ),
+      );
       await _exerciseWorkspaceOutput(tester, session, composer);
       await _exerciseWorkspaceReview(tester, session);
       await tester.pumpWidget(const SizedBox.shrink());
@@ -334,9 +357,12 @@ Future<void> _exerciseWorkspaceReview(
   });
 
   final agent = find.byType(AgentScreen);
-  await _tap(tester, find.text('收集箱').first);
+  await _openKnowledgeBase(tester);
   await _wait(tester, () => agent.evaluate().isEmpty, '离开旧会话');
-  await _tap(tester, find.text('Agent').first);
+  await _tap(
+    tester,
+    find.byKey(ValueKey(Platform.isAndroid ? 'mobile-nav-agent' : 'nav-agent')),
+  );
   await _tap(
     tester,
     find.descendant(
@@ -539,10 +565,13 @@ Future<void> _exerciseWorkspaceOutput(
 
   final agent = find.byType(AgentScreen);
   if (agent.evaluate().isNotEmpty) {
-    await _tap(tester, find.text('收集箱').first);
+    await _openKnowledgeBase(tester);
     await _wait(tester, () => agent.evaluate().isEmpty, '离开旧会话');
   }
-  await _tap(tester, find.text('Agent').first);
+  await _tap(
+    tester,
+    find.byKey(ValueKey(Platform.isAndroid ? 'mobile-nav-agent' : 'nav-agent')),
+  );
   await _tap(
     tester,
     find.descendant(
@@ -561,7 +590,10 @@ Future<void> _exerciseWorkspaceOutput(
     await _tap(tester, find.byKey(const ValueKey('agent-canvas-toggle')));
   }
   await _wait(tester, () => pane.evaluate().isNotEmpty, '打开右侧产物预览面板');
-  await _tap(tester, find.byKey(const ValueKey('nav-agent')));
+  await _tap(
+    tester,
+    find.byKey(ValueKey(Platform.isAndroid ? 'mobile-nav-agent' : 'nav-agent')),
+  );
   await _wait(
     tester,
     () =>
@@ -577,9 +609,18 @@ Future<void> _exerciseWorkspaceOutput(
   );
   await _wait(tester, () => pane.evaluate().isNotEmpty, '重新进入后保留产物预览');
 
-  Finder output(String file) =>
-      find.byKey(ValueKey('agent-canvas-output-${outputIds[file]}'));
-  await _tap(tester, output(svgName));
+  final compact =
+      MediaQuery.sizeOf(tester.element(pane)).width <
+      kCompactViewportBreakpoint;
+  Future<void> selectOutput(String file) async {
+    if (compact) await _tap(tester, find.byTooltip('浏览产物、文件和终端'));
+    await _tap(
+      tester,
+      find.byKey(ValueKey('agent-canvas-output-${outputIds[file]}')),
+    );
+  }
+
+  await selectOutput(svgName);
   await _wait(
     tester,
     () => find
@@ -596,23 +637,33 @@ Future<void> _exerciseWorkspaceOutput(
   await _tap(tester, find.text('源码'));
   expect(find.text(svg, findRichText: true), findsOneWidget);
 
-  await _tap(tester, output(htmlName));
+  await selectOutput(htmlName);
+  final resources = find.widgetWithText(ShadSwitch, '加载外部资源');
+  final settings = find.byTooltip('预览设置');
   await _wait(
     tester,
-    () => find.text('加载外部资源').evaluate().isNotEmpty,
-    'HTML 完成预览并显示外部资源开关',
+    () => (compact ? settings : resources).evaluate().isNotEmpty,
+    'HTML 提供外部资源设置',
   );
-  final resources = find.widgetWithText(ShadSwitch, '加载外部资源');
-  expect(tester.widget<ShadSwitch>(resources).value, isTrue);
   await _tap(tester, find.text('源码'));
   expect(find.text(html, findRichText: true), findsOneWidget);
   await _tap(tester, find.text('预览'));
-  await _tap(tester, find.text('加载外部资源'));
-  expect(tester.widget<ShadSwitch>(resources).value, isFalse);
-  await _tap(tester, find.text('加载外部资源'));
-  expect(tester.widget<ShadSwitch>(resources).value, isTrue);
+  for (final enabled in [true, false]) {
+    if (compact) {
+      await _tap(tester, settings);
+      final option = find.byType(CheckedPopupMenuItem<bool>);
+      expect(
+        tester.widget<CheckedPopupMenuItem<bool>>(option).checked,
+        enabled,
+      );
+      await _tap(tester, option);
+    } else {
+      expect(tester.widget<ShadSwitch>(resources).value, enabled);
+      await _tap(tester, resources);
+    }
+  }
 
-  await _tap(tester, output(tableName));
+  await selectOutput(tableName);
   await _wait(
     tester,
     () => find.text('200 行 · 50 列 · TSV（已截断预览）').evaluate().isNotEmpty,
@@ -695,7 +746,7 @@ Future<void> _exerciseWorkspaceOutput(
     );
     final transcript = find
         .descendant(
-          of: find.byType(AgentMessageStream),
+          of: find.byType(AgentThreadView),
           matching: find.byType(Scrollable),
         )
         .first;
@@ -716,7 +767,7 @@ Future<void> _exerciseWorkspaceOutput(
       find.textContaining('[图片：研究配图]', findRichText: true),
       findsOneWidget,
     );
-    await _tap(tester, find.text('写入文章'));
+    await _tap(tester, compact ? find.byTooltip('更多产物操作') : find.text('写入文章'));
     await _tap(tester, find.text(action));
     final inserting = kind == 'document_edit';
     if (inserting) {
@@ -975,10 +1026,23 @@ Future<Map<String, dynamic>> _readTask(
       .singleWhere((task) => task['goal'] == goal);
 }
 
+Future<void> _openKnowledgeBase(WidgetTester tester) async {
+  if (Platform.isAndroid) {
+    await SystemChannels.textInput.invokeMethod<void>('TextInput.hide');
+    await tester.pump(const Duration(milliseconds: 400));
+  }
+  final nav = find.byKey(
+    ValueKey(Platform.isAndroid ? 'mobile-nav-documents' : 'nav-documents'),
+  );
+  await _tap(tester, nav);
+}
+
 Future<void> _tap(WidgetTester tester, Finder finder) async {
   final label = finder.describeMatch(Plurality.one);
   await _wait(tester, () => finder.evaluate().isNotEmpty, label);
-  await tester.ensureVisible(finder);
+  await tester.pump(const Duration(milliseconds: 300));
+  await Scrollable.ensureVisible(tester.element(finder), alignment: 0.5);
+  await tester.pump();
   final tappable = finder.hitTestable();
   await _wait(tester, () => tappable.evaluate().isNotEmpty, label);
   await tester.tap(tappable);

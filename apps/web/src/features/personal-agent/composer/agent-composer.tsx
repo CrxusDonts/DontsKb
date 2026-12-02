@@ -1,32 +1,15 @@
 import type { BackendComponents } from '@dontskb/api-client';
 import { isImeComposing } from '@dontskb/editor/browser/ime';
-import { Button, IconButton } from '@dontskb/ui/kit/button';
 import { cn } from '@dontskb/ui/kit/cn';
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from '@dontskb/ui/kit/dropdown-menu';
-import { Textarea } from '@dontskb/ui/kit/textarea';
-import { Tooltip, TooltipProvider } from '@dontskb/ui/kit/tooltip';
 import { QueryClient, QueryClientContext, skipToken, useQuery } from '@tanstack/react-query';
-import {
-  ArrowUp,
-  FileText,
-  Inbox,
-  Layers,
-  Paperclip,
-  Plus,
-  RotateCcw,
-  Sparkles,
-  Square,
-  TextQuote,
-  X,
-} from 'lucide-react';
+import { FileText, Inbox, Layers, Paperclip, Plus, RotateCcw, Sparkles, TextQuote, X } from 'lucide-react';
 import { useContext, useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { AssetApi } from '../../assets/asset-api';
 import type { AgentDocumentWorkflow } from '../conversation/agent-selection';
+import { Button } from '../cuelark/button';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '../cuelark/dropdown-menu';
+import { PromptInput } from '../cuelark/prompt-input';
+import { Tooltip, TooltipContent, TooltipTrigger } from '../cuelark/tooltip';
 import { type AgentSkillsApi, agentSkillsQueryKey } from '../skills/agent-skills-api';
 import { MAX_SELECTED_SKILLS } from '../skills/skill-frontmatter';
 import {
@@ -94,6 +77,7 @@ function isNewScopeTransition(fromScope: string, toScope: string): boolean {
 }
 export function AgentComposer({
   scope,
+  focusEntry,
   draftSyncSeq,
   running,
   available,
@@ -122,6 +106,7 @@ export function AgentComposer({
   maxInputAssets = 5,
   maxFileBytes = 6 * 1024 * 1024,
 }: {
+  focusEntry?: 'home' | 'new' | undefined;
   draftSyncSeq?: number | undefined;
   skillsApi?: AgentSkillsApi | undefined;
   skillsScope?: string | undefined;
@@ -181,6 +166,11 @@ export function AgentComposer({
   const composing = useRef(false);
   const [isComposingState, setIsComposingState] = useState(false);
   const input = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => {
+    if (focusEntry && window.matchMedia?.('(hover: hover) and (pointer: fine)').matches) {
+      input.current?.focus({ preventScroll: true });
+    }
+  }, [focusEntry]);
   const quickMenuId = useId();
   const [caret, setCaret] = useState(() => draft.text.length);
   const [dismissedTrigger, setDismissedTrigger] = useState<string | null>(null);
@@ -788,27 +778,32 @@ export function AgentComposer({
         >
           {item.title}
         </a>
-        <Tooltip content="移除附件">
-          <IconButton
-            size="sm"
-            className="size-5 rounded-md text-kb-fg-muted hover:text-kb-fg [&_svg]:size-3"
-            label={`${kind === 'page' ? '移除上下文' : '移除卡片'} ${item.title}`}
-            icon={<X aria-hidden />}
-            disabled={frozenInput}
-            onClick={() =>
-              persist(prev => {
-                const prevItems = prev.options?.[kind === 'page' ? 'contexts' : 'captures'] ?? [];
-                return {
-                  ...prev,
-                  selection: kind === 'page' && prev.selection?.documentId === item.id ? undefined : prev.selection,
-                  options: {
-                    ...prev.options,
-                    [kind === 'page' ? 'contexts' : 'captures']: prevItems.filter(value => value.id !== item.id),
-                  },
-                };
-              })
-            }
-          />
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button
+              size="icon-sm"
+              variant="ghost"
+              aria-label={`${kind === 'page' ? '移除上下文' : '移除卡片'} ${item.title}`}
+              className="size-5 rounded-md text-kb-fg-muted hover:text-kb-fg [&_svg]:size-3"
+              disabled={frozenInput}
+              onClick={() =>
+                persist(prev => {
+                  const prevItems = prev.options?.[kind === 'page' ? 'contexts' : 'captures'] ?? [];
+                  return {
+                    ...prev,
+                    selection: kind === 'page' && prev.selection?.documentId === item.id ? undefined : prev.selection,
+                    options: {
+                      ...prev.options,
+                      [kind === 'page' ? 'contexts' : 'captures']: prevItems.filter(value => value.id !== item.id),
+                    },
+                  };
+                })
+              }
+            >
+              <X aria-hidden />
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent>移除附件</TooltipContent>
         </Tooltip>
       </span>
     );
@@ -827,30 +822,203 @@ export function AgentComposer({
     selectedSkills.length > 0 ||
     !!draft.selection;
   return (
-    <TooltipProvider>
-      <form
-        className="@container shrink-0 px-3 pb-3 pt-1 font-kb-ui text-kb-fg sm:px-4"
-        onDragEnter={handleDragEnter}
-        onDragOver={handleDragOver}
-        onDragLeave={handleDragLeave}
-        onDrop={handleDrop}
-        onSubmit={event => {
-          event.preventDefault();
-          void send(false, !!(event.nativeEvent as SubmitEvent).submitter);
-        }}
-      >
-        <input
-          ref={fileInput}
-          type="file"
-          multiple
-          aria-label="选择本地文件"
-          className="hidden"
-          onChange={event => {
-            if (event.target.files?.length) startFileUploads(event.target.files);
-            event.target.value = '';
+    <>
+      <div className="@container shrink-0 px-3 pb-3 pt-1 sm:px-4">
+        <PromptInput
+          onDragEnter={handleDragEnter}
+          onDragOver={handleDragOver}
+          onDragLeave={handleDragLeave}
+          onDrop={handleDrop}
+          data-over={dragMode ? true : undefined}
+          onSubmit={refocus => void send(false, refocus)}
+          busy={running}
+          stopLabel={stopLabel}
+          onStop={onStop}
+          stopDisabled={busy}
+          showSend={!running || hasSendTarget}
+          canSend={!sendDisabled}
+          sendLabel={sendLabel}
+          textarea={{
+            'ref': input,
+            'aria-label': '给 Agent 发送消息',
+            'aria-expanded': quickTrigger ? true : undefined,
+            'aria-controls': quickTrigger ? quickMenuId : undefined,
+            'rows': 1,
+            'maxLength': 18000,
+            'value': draft.text,
+            'readOnly': frozenInput,
+            'placeholder':
+              articlePrompt ||
+              (workflow?.type === 'replace_article_diagram'
+                ? '描述你想怎样修改这张图…'
+                : running
+                  ? '输入新的任务…'
+                  : '输入消息…（@ 引用，/ 技能）'),
+            'onPaste': handlePaste,
+            'onChange': event => {
+              const nextValue = event.target.value;
+              const nextCaret = event.target.selectionStart ?? nextValue.length;
+              setCaret(nextCaret);
+              persist(prev => ({ ...prev, text: nextValue }));
+              setAdjustmentTooLong(false);
+            },
+            'onSelect': event => {
+              setCaret(event.currentTarget.selectionStart ?? event.currentTarget.value.length);
+            },
+            'onClick': event => {
+              setCaret(event.currentTarget.selectionStart ?? event.currentTarget.value.length);
+            },
+            'onCompositionStart': () => {
+              composing.current = true;
+              setIsComposingState(true);
+            },
+            'onCompositionEnd': event => {
+              composing.current = false;
+              setIsComposingState(false);
+              setCaret(event.currentTarget.selectionStart ?? event.currentTarget.value.length);
+            },
+            'onKeyDown': event => {
+              if (isImeComposing(event) || composing.current) {
+                event.stopPropagation();
+                return;
+              }
+              if (event.key === 'Enter' && (event.metaKey || event.ctrlKey || event.altKey)) {
+                event.preventDefault();
+                return;
+              }
+              if (quickTrigger) {
+                if (event.key === 'ArrowDown') {
+                  event.preventDefault();
+                  quickMenu.moveActive(1);
+                  return;
+                }
+                if (event.key === 'ArrowUp') {
+                  event.preventDefault();
+                  quickMenu.moveActive(-1);
+                  return;
+                }
+                if (event.key === 'Escape') {
+                  event.preventDefault();
+                  event.stopPropagation();
+                  setDismissedTrigger(`${quickTrigger.mode}:${quickTrigger.start}`);
+                  return;
+                }
+                if (((event.key === 'Enter' && !event.shiftKey) || event.key === 'Tab') && quickMenu.activeItem) {
+                  event.preventDefault();
+                  selectQuickMenuItem(quickMenu.activeItem);
+                  return;
+                }
+              }
+            },
           }}
-        />
-        <div className="relative rounded-[22px] bg-kb-surface shadow-kb-composer transition-shadow duration-(--kb-dur-fast) focus-within:shadow-kb-overlay">
+          toolbar={
+            <>
+              <div className="flex min-w-0 items-center gap-1">
+                <DropdownMenu>
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <DropdownMenuTrigger asChild>
+                        <Button
+                          size="icon-sm"
+                          variant="ghost"
+                          aria-label="添加附件"
+                          className="size-7 rounded-full border-0 bg-kb-subtle/80 text-kb-fg-muted hover:bg-kb-subtle hover:text-kb-fg"
+                          disabled={frozenInput}
+                        >
+                          <Plus aria-hidden />
+                        </Button>
+                      </DropdownMenuTrigger>
+                    </TooltipTrigger>
+                    <TooltipContent>添加附件</TooltipContent>
+                  </Tooltip>
+                  <DropdownMenuContent
+                    align="start"
+                    onCloseAutoFocus={event => {
+                      if (picker) event.preventDefault();
+                    }}
+                  >
+                    <DropdownMenuItem
+                      disabled={!!workflow || filesFull || !canUpload}
+                      onSelect={() => fileInput.current?.click()}
+                    >
+                      <Paperclip aria-hidden />
+                      上传本地文件
+                      {filesFull && <small className="ml-auto text-kb-fg-muted">最多 {maxInputAssets} 个</small>}
+                    </DropdownMenuItem>
+                    <DropdownMenuItem disabled={!!workflow || full || !onSearch} onSelect={() => setPicker('page')}>
+                      <FileText aria-hidden />
+                      添加页面{full && <small className="ml-auto text-kb-fg-muted">最多 5 个</small>}
+                    </DropdownMenuItem>
+                    <DropdownMenuItem
+                      disabled={!!workflow || full || !onSearchCaptures}
+                      onSelect={() => setPicker('capture')}
+                    >
+                      <Inbox aria-hidden />
+                      添加收集卡片{full && <small className="ml-auto text-kb-fg-muted">最多 5 个</small>}
+                    </DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              </div>
+              <div className="ml-auto flex min-w-0 max-w-full flex-wrap items-center justify-end gap-1.5">
+                {canSupplement && (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    aria-label="补充到当前任务"
+                    disabled={sendDisabled}
+                    onClick={() => void send(true)}
+                  >
+                    <span className="@min-[420px]:hidden" aria-hidden>
+                      补充当前
+                    </span>
+                    <span className="hidden @min-[420px]:inline" aria-hidden>
+                      补充到当前任务
+                    </span>
+                  </Button>
+                )}
+                {modelChoice ? (
+                  <AgentModelControl
+                    choice={modelChoice}
+                    disabled={frozenInput}
+                    align="end"
+                    compact={running && hasSendTarget}
+                  />
+                ) : (
+                  modelName && (
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <a
+                          href={resolveModelSettingsHref()}
+                          aria-label="配置模型服务"
+                          title="配置模型服务"
+                          className={cn(
+                            'inline-flex h-7 max-w-36 items-center truncate rounded-full bg-kb-subtle/80 px-2.5 text-xs text-kb-fg-muted no-underline transition-colors hover:bg-kb-subtle hover:text-kb-fg',
+                            running && hasSendTarget && '@max-[420px]:max-w-20',
+                          )}
+                        >
+                          {modelName}
+                        </a>
+                      </TooltipTrigger>
+                      <TooltipContent>配置模型服务</TooltipContent>
+                    </Tooltip>
+                  )
+                )}
+              </div>
+            </>
+          }
+        >
+          <input
+            ref={fileInput}
+            type="file"
+            multiple
+            aria-label="选择本地文件"
+            className="hidden"
+            onChange={event => {
+              if (event.target.files?.length) startFileUploads(event.target.files);
+              event.target.value = '';
+            }}
+          />
           <ComposerDropOverlay visible={dragMode !== null} mode={dragMode ?? 'file'} />
           {quickTrigger && (
             <ComposerQuickMenu
@@ -875,14 +1043,16 @@ export function AgentComposer({
                     <Sparkles aria-hidden className="size-3.5 text-kb-accent" />
                     {workflow.type === 'organize_capture' ? '按卡片生成文章' : '修改选定图表'}
                   </span>
-                  <IconButton
-                    size="sm"
+                  <Button
+                    size="icon-sm"
+                    variant="ghost"
+                    aria-label="移除任务目标"
                     className="size-5 rounded-md text-kb-fg-muted hover:text-kb-fg [&_svg]:size-3"
-                    label="移除任务目标"
-                    icon={<X aria-hidden />}
                     disabled={frozenInput}
                     onClick={() => persist(prev => ({ ...prev, options: undefined }))}
-                  />
+                  >
+                    <X aria-hidden />
+                  </Button>
                 </>
               )}
               {!workflow && currentDocument && !contexts.some(item => item.id === currentDocument.id) && (
@@ -925,20 +1095,25 @@ export function AgentComposer({
                     {outputContext.title}
                   </span>
                   <span className="shrink-0 text-kb-fg-muted"> · v{outputContext.ref.version}</span>
-                  <Tooltip content={documentDraft ? '移除源文件和文章目标' : '移除源文件'}>
-                    <IconButton
-                      size="sm"
-                      className="size-5 rounded-md text-kb-fg-muted hover:text-kb-fg [&_svg]:size-3"
-                      label={`移除源文件 ${outputContext.title}`}
-                      icon={<X aria-hidden />}
-                      disabled={frozenInput}
-                      onClick={() =>
-                        persist(prev => ({
-                          ...prev,
-                          options: { ...prev.options, outputContext: undefined, documentDraft: undefined },
-                        }))
-                      }
-                    />
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <Button
+                        size="icon-sm"
+                        variant="ghost"
+                        aria-label={`移除源文件 ${outputContext.title}`}
+                        className="size-5 rounded-md text-kb-fg-muted hover:text-kb-fg [&_svg]:size-3"
+                        disabled={frozenInput}
+                        onClick={() =>
+                          persist(prev => ({
+                            ...prev,
+                            options: { ...prev.options, outputContext: undefined, documentDraft: undefined },
+                          }))
+                        }
+                      >
+                        <X aria-hidden />
+                      </Button>
+                    </TooltipTrigger>
+                    <TooltipContent>{documentDraft ? '移除源文件和文章目标' : '移除源文件'}</TooltipContent>
                   </Tooltip>
                 </span>
               )}
@@ -962,17 +1137,22 @@ export function AgentComposer({
                   ) : (
                     <span>新建文章</span>
                   )}
-                  <Tooltip content="移除文章目标">
-                    <IconButton
-                      size="sm"
-                      className="size-5 rounded-md text-kb-tint-fg/80 hover:text-kb-tint-fg [&_svg]:size-3"
-                      label="移除文章目标"
-                      icon={<X aria-hidden />}
-                      disabled={frozenInput}
-                      onClick={() =>
-                        persist(prev => ({ ...prev, options: { ...prev.options, documentDraft: undefined } }))
-                      }
-                    />
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <Button
+                        size="icon-sm"
+                        variant="ghost"
+                        aria-label="移除文章目标"
+                        className="size-5 rounded-md text-kb-tint-fg/80 hover:text-kb-tint-fg [&_svg]:size-3"
+                        disabled={frozenInput}
+                        onClick={() =>
+                          persist(prev => ({ ...prev, options: { ...prev.options, documentDraft: undefined } }))
+                        }
+                      >
+                        <X aria-hidden />
+                      </Button>
+                    </TooltipTrigger>
+                    <TooltipContent>移除文章目标</TooltipContent>
                   </Tooltip>
                 </span>
               )}
@@ -1004,20 +1184,25 @@ export function AgentComposer({
                   >
                     {isRework ? '改为修改' : '标记返工'}
                   </button>
-                  <Tooltip content="取消修改目标">
-                    <IconButton
-                      size="sm"
-                      className="size-5 rounded-md text-kb-tint-fg/80 hover:text-kb-tint-fg [&_svg]:size-3"
-                      label="取消修改目标"
-                      icon={<X aria-hidden />}
-                      disabled={frozenInput}
-                      onClick={() =>
-                        persist(prev => {
-                          const { targetRef: _r, targetRefMeta: _m, rework: _w, ...rest } = prev.options ?? {};
-                          return { ...prev, options: rest };
-                        })
-                      }
-                    />
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <Button
+                        size="icon-sm"
+                        variant="ghost"
+                        aria-label="取消修改目标"
+                        className="size-5 rounded-md text-kb-tint-fg/80 hover:text-kb-tint-fg [&_svg]:size-3"
+                        disabled={frozenInput}
+                        onClick={() =>
+                          persist(prev => {
+                            const { targetRef: _r, targetRefMeta: _m, rework: _w, ...rest } = prev.options ?? {};
+                            return { ...prev, options: rest };
+                          })
+                        }
+                      >
+                        <X aria-hidden />
+                      </Button>
+                    </TooltipTrigger>
+                    <TooltipContent>取消修改目标</TooltipContent>
                   </Tooltip>
                 </span>
               )}
@@ -1029,15 +1214,20 @@ export function AgentComposer({
                     选区 · {Array.from(draft.selection.text).slice(0, 40).join('')}
                     {Array.from(draft.selection.text).length > 40 ? '…' : ''}
                   </span>
-                  <Tooltip content="移除选区">
-                    <IconButton
-                      size="sm"
-                      className="size-5 rounded-md text-kb-fg-muted hover:text-kb-fg [&_svg]:size-3"
-                      label="移除选区"
-                      icon={<X aria-hidden />}
-                      disabled={frozenInput}
-                      onClick={() => persist(prev => ({ ...prev, selection: undefined }))}
-                    />
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <Button
+                        size="icon-sm"
+                        variant="ghost"
+                        aria-label="移除选区"
+                        className="size-5 rounded-md text-kb-fg-muted hover:text-kb-fg [&_svg]:size-3"
+                        disabled={frozenInput}
+                        onClick={() => persist(prev => ({ ...prev, selection: undefined }))}
+                      >
+                        <X aria-hidden />
+                      </Button>
+                    </TooltipTrigger>
+                    <TooltipContent>移除选区</TooltipContent>
                   </Tooltip>
                 </span>
               )}
@@ -1049,15 +1239,20 @@ export function AgentComposer({
                 >
                   <Sparkles aria-hidden className="size-3.5 shrink-0" />
                   <span className="min-w-0 max-w-44 truncate">{skill.name}</span>
-                  <Tooltip content="移除技能">
-                    <IconButton
-                      size="sm"
-                      className="size-5 rounded-md text-kb-tint-fg/80 hover:text-kb-tint-fg [&_svg]:size-3"
-                      label={`移除技能 ${skill.name}`}
-                      icon={<X aria-hidden />}
-                      disabled={frozenInput}
-                      onClick={() => removeSelectedSkill(skill.id)}
-                    />
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <Button
+                        size="icon-sm"
+                        variant="ghost"
+                        aria-label={`移除技能 ${skill.name}`}
+                        className="size-5 rounded-md text-kb-tint-fg/80 hover:text-kb-tint-fg [&_svg]:size-3"
+                        disabled={frozenInput}
+                        onClick={() => removeSelectedSkill(skill.id)}
+                      >
+                        <X aria-hidden />
+                      </Button>
+                    </TooltipTrigger>
+                    <TooltipContent>移除技能</TooltipContent>
                   </Tooltip>
                 </span>
               ))}
@@ -1071,221 +1266,7 @@ export function AgentComposer({
               />
             </div>
           )}
-          <Textarea
-            ref={input}
-            aria-label="给 Agent 发送消息"
-            aria-expanded={quickTrigger ? true : undefined}
-            aria-controls={quickTrigger ? quickMenuId : undefined}
-            rows={1}
-            maxLength={18000}
-            value={draft.text}
-            readOnly={frozenInput}
-            className={cn(
-              'max-h-[184px] resize-none overflow-y-auto rounded-none border-0 bg-transparent leading-6 placeholder:text-kb-fg-faint focus-visible:bg-transparent focus-visible:ring-0 pointer-coarse:min-h-11',
-              'min-h-[42px] px-3.5 pb-1.5 text-sm',
-              hasAttachedContext ? 'pt-2' : 'pt-3',
-            )}
-            placeholder={
-              articlePrompt ||
-              (workflow?.type === 'replace_article_diagram'
-                ? '描述你想怎样修改这张图…'
-                : running
-                  ? '输入新的任务…'
-                  : '输入消息…（@ 引用，/ 技能）')
-            }
-            onPaste={handlePaste}
-            onChange={event => {
-              const nextValue = event.target.value;
-              const nextCaret = event.target.selectionStart ?? nextValue.length;
-              setCaret(nextCaret);
-              persist(prev => ({ ...prev, text: nextValue }));
-              setAdjustmentTooLong(false);
-            }}
-            onSelect={event => {
-              setCaret(event.currentTarget.selectionStart ?? event.currentTarget.value.length);
-            }}
-            onClick={event => {
-              setCaret(event.currentTarget.selectionStart ?? event.currentTarget.value.length);
-            }}
-            onCompositionStart={() => {
-              composing.current = true;
-              setIsComposingState(true);
-            }}
-            onCompositionEnd={event => {
-              composing.current = false;
-              setIsComposingState(false);
-              setCaret(event.currentTarget.selectionStart ?? event.currentTarget.value.length);
-            }}
-            onKeyDown={event => {
-              if (isImeComposing(event) || composing.current) return;
-              if (event.key === 'Enter' && (event.metaKey || event.ctrlKey || event.altKey)) {
-                event.preventDefault();
-                return;
-              }
-              if (quickTrigger) {
-                if (event.key === 'ArrowDown') {
-                  event.preventDefault();
-                  quickMenu.moveActive(1);
-                  return;
-                }
-                if (event.key === 'ArrowUp') {
-                  event.preventDefault();
-                  quickMenu.moveActive(-1);
-                  return;
-                }
-                if (event.key === 'Escape') {
-                  event.preventDefault();
-                  event.stopPropagation();
-                  setDismissedTrigger(`${quickTrigger.mode}:${quickTrigger.start}`);
-                  return;
-                }
-                if (((event.key === 'Enter' && !event.shiftKey) || event.key === 'Tab') && quickMenu.activeItem) {
-                  event.preventDefault();
-                  selectQuickMenuItem(quickMenu.activeItem);
-                  return;
-                }
-              }
-              if (event.key === 'Enter' && !event.shiftKey) {
-                event.preventDefault();
-                void send();
-              }
-            }}
-          />
-          <div className="flex min-w-0 flex-wrap items-center gap-1.5 px-3 pb-2.5 pt-1">
-            <div className="flex min-w-0 items-center gap-1">
-              <DropdownMenu>
-                <Tooltip content="添加附件">
-                  <DropdownMenuTrigger asChild>
-                    <IconButton
-                      label="添加附件"
-                      icon={<Plus aria-hidden />}
-                      size="sm"
-                      className="size-7 rounded-full border-0 bg-kb-subtle/80 text-kb-fg-muted hover:bg-kb-subtle hover:text-kb-fg"
-                      disabled={frozenInput}
-                    />
-                  </DropdownMenuTrigger>
-                </Tooltip>
-                <DropdownMenuContent
-                  align="start"
-                  onCloseAutoFocus={event => {
-                    if (picker) event.preventDefault();
-                  }}
-                >
-                  <DropdownMenuItem
-                    disabled={!!workflow || filesFull || !canUpload}
-                    onSelect={() => fileInput.current?.click()}
-                  >
-                    <Paperclip aria-hidden />
-                    上传本地文件
-                    {filesFull && <small className="ml-auto text-kb-fg-muted">最多 {maxInputAssets} 个</small>}
-                  </DropdownMenuItem>
-                  <DropdownMenuItem disabled={!!workflow || full || !onSearch} onSelect={() => setPicker('page')}>
-                    <FileText aria-hidden />
-                    添加页面{full && <small className="ml-auto text-kb-fg-muted">最多 5 个</small>}
-                  </DropdownMenuItem>
-                  <DropdownMenuItem
-                    disabled={!!workflow || full || !onSearchCaptures}
-                    onSelect={() => setPicker('capture')}
-                  >
-                    <Inbox aria-hidden />
-                    添加收集卡片{full && <small className="ml-auto text-kb-fg-muted">最多 5 个</small>}
-                  </DropdownMenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
-            </div>
-            <div className="ml-auto flex min-w-0 max-w-full flex-wrap items-center justify-end gap-1.5">
-              {canSupplement && (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  aria-label="补充到当前任务"
-                  disabled={sendDisabled}
-                  onClick={() => void send(true)}
-                >
-                  <span className="@min-[420px]:hidden" aria-hidden>
-                    补充当前
-                  </span>
-                  <span className="hidden @min-[420px]:inline" aria-hidden>
-                    补充到当前任务
-                  </span>
-                </Button>
-              )}
-              {modelChoice ? (
-                <AgentModelControl
-                  choice={modelChoice}
-                  disabled={frozenInput}
-                  align="end"
-                  compact={running && hasSendTarget}
-                />
-              ) : (
-                modelName && (
-                  <Tooltip content="配置模型服务">
-                    <a
-                      href={resolveModelSettingsHref()}
-                      aria-label="配置模型服务"
-                      title="配置模型服务"
-                      className={cn(
-                        'inline-flex h-7 max-w-36 items-center truncate rounded-full bg-kb-subtle/80 px-2.5 text-xs text-kb-fg-muted no-underline transition-colors hover:bg-kb-subtle hover:text-kb-fg',
-                        running && hasSendTarget && '@max-[420px]:max-w-20',
-                      )}
-                    >
-                      {modelName}
-                    </a>
-                  </Tooltip>
-                )
-              )}
-              <div className="flex shrink-0 items-center gap-1.5">
-                {running && onStop && (
-                  <Tooltip key={stopLabel} content={stopLabel}>
-                    <IconButton
-                      label={stopLabel}
-                      icon={<Square aria-hidden />}
-                      size="sm"
-                      className="size-7 rounded-full bg-kb-accent-soft text-kb-accent hover:bg-kb-accent-soft/80 [&_svg]:size-3"
-                      onClick={onStop}
-                      disabled={busy}
-                    />
-                  </Tooltip>
-                )}
-                {running ? (
-                  hasSendTarget && (
-                    <Button type="submit" variant="primary" size="sm" aria-label={sendLabel} disabled={sendDisabled}>
-                      <ArrowUp aria-hidden className="hidden @min-[420px]:inline" />
-                      {draft.operationId ? (
-                        sendLabel
-                      ) : (
-                        <>
-                          <span className="@min-[420px]:hidden" aria-hidden>
-                            加入队列
-                          </span>
-                          <span className="hidden @min-[420px]:inline" aria-hidden>
-                            {sendLabel}
-                          </span>
-                        </>
-                      )}
-                    </Button>
-                  )
-                ) : (
-                  <Tooltip content={`${sendLabel} · Enter；Shift+Enter 换行`}>
-                    <IconButton
-                      type="submit"
-                      label={sendLabel}
-                      icon={<ArrowUp aria-hidden />}
-                      size="sm"
-                      variant={sendDisabled ? 'ghost' : 'primary'}
-                      className={cn(
-                        'size-7 rounded-full transition-colors duration-(--kb-dur-fast)',
-                        sendDisabled && 'bg-kb-subtle text-kb-fg-faint disabled:opacity-100',
-                      )}
-                      disabled={sendDisabled}
-                    />
-                  </Tooltip>
-                )}
-              </div>
-            </div>
-          </div>
-        </div>
+        </PromptInput>
         {attachmentError && (
           <p role="alert" className="mt-2 text-xs text-kb-danger">
             {attachmentError}
@@ -1344,7 +1325,7 @@ export function AgentComposer({
             onRestoreFocus={() => input.current?.focus({ preventScroll: true })}
           />
         )}
-      </form>
-    </TooltipProvider>
+      </div>
+    </>
   );
 }

@@ -1,3 +1,4 @@
+import { CodeBlock } from '../../cuelark/code-block';
 import { type ReactNode, useMemo } from 'react';
 import { codeLowlight, syntaxLanguageForFile, syntaxLanguageLabel } from '@dontskb/editor/browser/syntax-languages';
 import '../../../editor/editor-content.css';
@@ -68,15 +69,14 @@ export function CodeTextPreview({
           {truncated && <span>预览显示前 {slice.length.toLocaleString('zh-CN')} 个字符，下载可获得完整文件</span>}
         </div>
       </div>
-      <div className="code-block min-h-0 min-w-0 flex-1 overflow-auto rounded-kb-surface bg-kb-surface shadow-kb-card">
-        <pre
-          aria-label={`代码预览 ${fileName}`}
-          tabIndex={0}
-          className="m-0 min-h-40 p-4 font-mono text-xs leading-6 text-kb-fg"
-        >
-          <code>{highlighted ?? slice}</code>
-        </pre>
-      </div>
+      <CodeBlock
+        className="code-block min-h-0 flex-1 overflow-auto"
+        code={slice}
+        label={`代码预览 ${fileName}`}
+        filename={fileName}
+        {...(language ? { language } : {})}
+        formatted={highlighted}
+      />
     </div>
   );
 }

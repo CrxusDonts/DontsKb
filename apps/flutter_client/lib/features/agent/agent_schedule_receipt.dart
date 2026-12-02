@@ -46,8 +46,9 @@ class AgentScheduleReceipt extends StatelessWidget {
       await store.change(record, action);
     } catch (error) {
       if (context.mounted && store.isCurrent()) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text('更新定时任务失败：$error')));
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('更新定时任务失败：$error')));
       }
     }
   }
@@ -179,8 +180,8 @@ class AgentScheduleReceipt extends StatelessWidget {
             Text(
               [
                 if (when != null)
-                  '${next != null ? '下次执行' : '原定时间'} ${scheduleInstant(when, record.timeZone)}',
-                record.timeZone,
+                  '${next != null ? '下次执行' : '原定时间'} ${localScheduleInstant(when)}',
+                '计划时区 ${record.timeZone}',
               ].join(' · '),
               style: muted,
             ),

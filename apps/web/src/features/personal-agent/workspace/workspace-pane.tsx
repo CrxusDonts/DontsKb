@@ -1,11 +1,6 @@
-import { Badge } from '@dontskb/ui/kit/badge';
-import { Button, IconButton } from '@dontskb/ui/kit/button';
 import { cn } from '@dontskb/ui/kit/cn';
-import { Segmented } from '@dontskb/ui/kit/segmented';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@dontskb/ui/kit/select';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@dontskb/ui/kit/tabs';
-import { Tooltip, TooltipProvider } from '@dontskb/ui/kit/tooltip';
 import {
+  ChevronDown,
   Code2,
   File,
   FileCode2,
@@ -17,11 +12,18 @@ import {
   Layers,
   LocateFixed,
   Terminal,
-  X,
 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
-import { InlineNotice } from '../../../ui/inline-notice';
 import { formatAssetSize } from '../../../ui/format-bytes';
+import { InlineNotice } from '../../../ui/inline-notice';
+import { Artifact } from '../cuelark/artifact';
+import { Badge } from '../cuelark/badge';
+import { Button } from '../cuelark/button';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '../cuelark/dropdown-menu';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../cuelark/select';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '../cuelark/tabs';
+import { ToggleGroup, ToggleGroupItem } from '../cuelark/toggle-group';
+import { Tooltip, TooltipContent, TooltipTrigger } from '../cuelark/tooltip';
 import type { PersonalAgentApi } from '../personal-agent-api';
 import { FilesTab, matchWorkspaceFile, TerminalTab } from './files-terminal-tab';
 import { OutputActionBar } from './output-action-bar';
@@ -67,6 +69,7 @@ function itemIconForFile(fileName: string, contentType?: string | null) {
 }
 
 export interface WorkspacePaneProps {
+  compact?: boolean;
   tasks: WorkspaceTaskData[];
   selectedTaskId: string | null;
   onSelectTask: (taskId: string) => void;
@@ -88,6 +91,7 @@ export interface WorkspacePaneProps {
 }
 
 export function WorkspacePane({
+  compact = false,
   tasks,
   selectedTaskId,
   onSelectTask,
@@ -281,20 +285,38 @@ export function WorkspacePane({
         }
       : null;
 
-  return (
-    <TooltipProvider>
-      <section
-        aria-label={sectionAriaLabel}
-        data-agent-workspace-pane
-        className="@container flex h-full min-h-0 min-w-0 w-full flex-1 flex-col overflow-hidden bg-kb-paper text-kb-fg"
+  const modeToggle = canToggleMode && (
+    <div className={cn('shrink-0', compact && '[&_button]:min-h-11')}>
+      <ToggleGroup
+        type="single"
+        aria-label="预览模式"
+        size="sm"
+        value={viewMode}
+        onValueChange={value => {
+          if (value === 'preview' || value === 'source') setViewMode(value);
+        }}
       >
-        <Tabs
-          value={effectiveTab}
-          onValueChange={value => onTabChange(value as WorkspaceTab)}
-          className="flex min-h-0 min-w-0 w-full flex-1 flex-col gap-0"
-        >
-          <header className="flex min-h-[44px] min-w-0 shrink-0 flex-wrap items-center gap-x-2 gap-y-1.5 border-b border-kb-line/70 bg-kb-paper px-3.5 py-1.5">
-            <div className="flex min-w-[100px] flex-1 items-center gap-1.5">
+        <ToggleGroupItem value="preview">预览</ToggleGroupItem>
+        <ToggleGroupItem value="source">源码</ToggleGroupItem>
+      </ToggleGroup>
+    </div>
+  );
+
+  return (
+    <>
+      <Tabs
+        value={effectiveTab}
+        onValueChange={value => onTabChange(value as WorkspaceTab)}
+        className="cuelark-agent flex min-h-0 min-w-0 flex-1 flex-col gap-0"
+      >
+        <Artifact
+          aria-label={sectionAriaLabel}
+          compact={compact}
+          data-agent-workspace-pane
+          onClose={onClose}
+          className={cn('@container h-full min-w-0 w-full flex-1', compact && 'rounded-none border-0')}
+          title={
+            <div className={cn('flex min-w-[100px] flex-1 items-center gap-1.5', compact && 'min-w-0')}>
               <HeaderIcon
                 aria-hidden
                 className={cn('size-3.5 shrink-0', showingReview ? 'text-kb-accent' : 'text-kb-fg-faint')}
@@ -315,14 +337,14 @@ export function WorkspacePane({
                   </span>
                 )}
               {!showingReview && effectiveTab === 'outputs' && selectedOutput?.deliveryStatus === 'draft' && (
-                <Badge className="h-5 shrink-0 px-1.5 text-[11px]" tone="warning">
+                <Badge className="h-5 shrink-0 px-1.5 text-[11px]" variant="warning">
                   草稿
                 </Badge>
               )}
               {showingReview && activeProposal && (
                 <Badge
                   className="h-5 shrink-0 px-1.5 text-[11px]"
-                  tone={
+                  variant={
                     activeProposal.status === 'pending'
                       ? 'warning'
                       : activeProposal.status === 'applied'
@@ -349,27 +371,14 @@ export function WorkspacePane({
                 </span>
               )}
             </div>
-
-            <div className="ml-auto flex shrink-0 flex-wrap items-center justify-end gap-1">
-              {canToggleMode && (
-                <div className="shrink-0">
-                  <Segmented
-                    aria-label="预览模式"
-                    size="sm"
-                    value={viewMode}
-                    onValueChange={setViewMode}
-                    options={[
-                      { value: 'preview', label: '预览' },
-                      { value: 'source', label: '源码' },
-                    ]}
-                  />
-                </div>
-              )}
-
-              {showTabsRow && (
+          }
+          actions={
+            <div className="ml-auto flex min-w-0 max-w-full flex-wrap items-center justify-end gap-1">
+              {!compact && modeToggle}
+              {!compact && showTabsRow && (
                 <TabsList
                   aria-label="右侧视图"
-                  variant="pill"
+                  variant="segmented"
                   className="h-7 shrink-0 gap-0.5 rounded-kb-control border-0 bg-kb-subtle/80 p-0.5"
                 >
                   {visibleTabs.map(tab => (
@@ -387,6 +396,7 @@ export function WorkspacePane({
               <div className="flex shrink-0 items-center gap-0">
                 {!showingReview && effectiveTab === 'outputs' && selectedOutput && (
                   <OutputActionBar
+                    compact={compact}
                     output={selectedOutput}
                     loaded={loadedOutput.assetId === selectedOutput.assetId ? loadedOutput.payload : null}
                     onArticleAction={onArticleAction}
@@ -395,24 +405,67 @@ export function WorkspacePane({
                 )}
                 {downloadableFile && (
                   <OutputActionBar
+                    compact={compact}
                     output={downloadableFile}
                     loaded={loadedFile.key === selectedFile?.path ? loadedFile.payload : null}
                   />
                 )}
-                <Tooltip content="关闭">
-                  <IconButton size="sm" label="关闭" icon={<X aria-hidden />} onClick={onClose} />
-                </Tooltip>
               </div>
             </div>
-          </header>
-
-          {/* Sleek secondary context strip (ONLY rendered when multiple outputs or multiple tasks exist) */}
-          {showContextStrip && (
+          }
+        >
+          {compact && (canToggleMode || showOutputSwitcher || showTabsRow) && (
+            <div className="flex min-h-11 shrink-0 items-center justify-between gap-2 border-b border-border px-3">
+              {modeToggle}
+              {(showOutputSwitcher || showTabsRow) && (
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button size="sm" variant="ghost" className="ml-auto min-h-11">
+                      浏览文件与视图
+                      <ChevronDown aria-hidden />
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent
+                    align="end"
+                    className="max-h-[65dvh] max-w-[90vw] overflow-y-auto [&_[role=menuitem]]:min-h-11"
+                  >
+                    {docProposals.map(proposal => (
+                      <DropdownMenuItem key={proposal.id} onSelect={() => onOpenProposalReview?.(proposal.id)}>
+                        <FilePenLine aria-hidden />
+                        {proposal.summary || '文章提案'}
+                      </DropdownMenuItem>
+                    ))}
+                    {outputs.map(output => (
+                      <DropdownMenuItem
+                        key={output.id}
+                        onSelect={() => {
+                          onTabChange('outputs');
+                          onSelectItem({ kind: 'output', id: output.id });
+                        }}
+                      >
+                        <File aria-hidden />
+                        {output.title || output.fileName} {output.version ? `v${output.version}` : ''}
+                      </DropdownMenuItem>
+                    ))}
+                    {visibleTabs
+                      .filter(tab => tab.value !== 'outputs')
+                      .map(tab => (
+                        <DropdownMenuItem key={tab.value} onSelect={() => onTabChange(tab.value)}>
+                          {tab.value === 'files' ? <File aria-hidden /> : <Terminal aria-hidden />}
+                          {tab.label}
+                        </DropdownMenuItem>
+                      ))}
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              )}
+            </div>
+          )}
+          {((!compact && showContextStrip) || showTaskSwitcher) && (
             <div
               data-canvas-context-strip
               className="flex min-h-9 min-w-0 shrink-0 flex-wrap items-center gap-x-2.5 gap-y-1 border-b border-kb-line/60 bg-kb-paper px-4 @[480px]:flex-nowrap"
             >
-              {showOutputSwitcher && (
+              {!compact && showOutputSwitcher && (
                 <div
                   role="tablist"
                   aria-label="产物列表"
@@ -499,14 +552,19 @@ export function WorkspacePane({
                     </SelectContent>
                   </Select>
                   {onLocateTask && (
-                    <Tooltip content="定位到对话">
-                      <IconButton
-                        size="sm"
-                        className="size-6 [&_svg]:size-3.5"
-                        label="定位到对话"
-                        icon={<LocateFixed aria-hidden />}
-                        onClick={() => onLocateTask(current.taskId)}
-                      />
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <Button
+                          size="icon-sm"
+                          variant="ghost"
+                          aria-label="定位到对话"
+                          className="size-6 [&_svg]:size-3.5"
+                          onClick={() => onLocateTask(current.taskId)}
+                        >
+                          <LocateFixed aria-hidden />
+                        </Button>
+                      </TooltipTrigger>
+                      <TooltipContent>定位到对话</TooltipContent>
                     </Tooltip>
                   )}
                 </div>
@@ -583,8 +641,8 @@ export function WorkspacePane({
               />
             )}
           </TabsContent>
-        </Tabs>
-      </section>
-    </TooltipProvider>
+        </Artifact>
+      </Tabs>
+    </>
   );
 }

@@ -1,8 +1,8 @@
-import { Button } from '@dontskb/ui/kit/button';
-import { Dialog, DialogContent, DialogTitle } from '@dontskb/ui/kit/dialog';
-import { Textarea } from '@dontskb/ui/kit/textarea';
 import { CirclePause, Clock, Square, TriangleExclamationPoint } from 'lucide-react';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { Button } from '../cuelark/button';
+import { Dialog, DialogContent, DialogTitle } from '../cuelark/dialog';
+import { Textarea } from '../cuelark/textarea';
 import type { ActionOutcome } from '../runtime/operation-outcome';
 import type { DeliveryItem, PersonalTask } from '../runtime/task-stream';
 
@@ -49,7 +49,7 @@ export const blockerReasons: Record<string, string> = {
   execution_stopped: '本次执行已停止。',
 };
 
-const deliveryStatusLabels: Record<DeliveryItem['status'], string> = {
+export const deliveryStatusLabels: Record<DeliveryItem['status'], string> = {
   pending: '待处理',
   delivered: '已交付',
   pending_approval: '待确认',

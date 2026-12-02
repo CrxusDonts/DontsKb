@@ -187,6 +187,7 @@ export const TaskRow = memo(function TaskRow({
     >
       <TaskMessage
         task={task}
+        createdSchedules={schedules?.length}
         triggerMessage={triggerMessage}
         executionApi={proposalApi}
         approvalScope={approvalScope}

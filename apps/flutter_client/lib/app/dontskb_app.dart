@@ -19,6 +19,7 @@ import '../features/agent/agent_excerpt.dart';
 import '../features/agent/agent_conversation_draft.dart';
 import '../features/agent/agent_location.dart';
 import '../features/agent/agent_screen.dart';
+import '../features/agent/agent_surface.dart';
 import '../features/agent/agent_workflow.dart';
 import '../features/blog/blog_screen.dart';
 import '../features/captures/android_share_inbox.dart';
@@ -265,24 +266,26 @@ class _DontsKbAppState extends State<DontsKbApp> {
               path: '/agent',
               builder: (context, state) => ValueListenableBuilder<bool>(
                 valueListenable: _sidebarHidden,
-                builder: (context, hidden, _) => AgentScreen(
-                  key: ValueKey(widget.session.account?.id),
-                  location: readAgentLocation(state.uri),
-                  draftBook: _agentDrafts,
-                  onLocationChanged: (location) =>
-                      _router.go(agentLocationPath(location)),
-                  hideSidebar: hidden,
-                  sidebarHeader: _sidebarHeader('/agent'),
-                  sidebarFooter: _sidebarFooter('/agent'),
-                  api: widget.session.api,
-                  authenticatedScope: _authenticatedAccount,
-                  onOpenSettings: _openAgentSettings,
-                  documentId: state.uri.queryParameters['document'],
-                  captureId: state.uri.queryParameters['capture'],
-                  onReviewWorkflowDocument: _reviewWorkflowDocument,
-                  onOpenDocument: (id) =>
-                      _navigate(_location('/documents', {'id': id})),
-                  beforeDocumentWrite: (_) => _canLeave(),
+                builder: (context, hidden, _) => AgentSurface(
+                  child: AgentScreen(
+                    key: ValueKey(widget.session.account?.id),
+                    location: readAgentLocation(state.uri),
+                    draftBook: _agentDrafts,
+                    onLocationChanged: (location) =>
+                        _router.go(agentLocationPath(location)),
+                    hideSidebar: hidden,
+                    sidebarHeader: _sidebarHeader('/agent'),
+                    sidebarFooter: _sidebarFooter('/agent'),
+                    api: widget.session.api,
+                    authenticatedScope: _authenticatedAccount,
+                    onOpenSettings: _openAgentSettings,
+                    documentId: state.uri.queryParameters['document'],
+                    captureId: state.uri.queryParameters['capture'],
+                    onReviewWorkflowDocument: _reviewWorkflowDocument,
+                    onOpenDocument: (id) =>
+                        _navigate(_location('/documents', {'id': id})),
+                    beforeDocumentWrite: (_) => _canLeave(),
+                  ),
                 ),
               ),
             ),
@@ -930,8 +933,7 @@ class _DontsKbAppState extends State<DontsKbApp> {
       if (isOpen) {
         final document = path == '/documents';
         final target = selection.id;
-        panel = Material(
-          color: context.kb.panel,
+        panel = AgentSurface(
           child: AgentScreen(
             key: ValueKey((path, target)),
             api: widget.session.api,

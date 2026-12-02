@@ -190,7 +190,7 @@ class _AgentComposerCardState extends State<AgentComposerCard> {
           },
           child: Center(
             child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 740),
+              constraints: const BoxConstraints(maxWidth: 768),
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(16, 6, 16, 16),
                 child: _buildCard(context, draggingPage: draggingPage),
@@ -214,19 +214,10 @@ class _AgentComposerCardState extends State<AgentComposerCard> {
       decoration: BoxDecoration(
         color: surfaceColor,
         borderRadius: composerRadius,
-        border: activeDrag ? Border.all(color: kb.accent, width: 1.5) : null,
-        boxShadow: activeDrag
-            ? <BoxShadow>[
-                BoxShadow(
-                  color: kb.accent.withValues(alpha: 0.16),
-                  blurRadius: 14,
-                  spreadRadius: 2,
-                ),
-                ...kb.shadowComposer,
-              ]
-            : _focused
-            ? kb.shadowOverlay
-            : kb.shadowComposer,
+        border: Border.all(
+          color: activeDrag || _focused ? kb.ring : kb.control,
+        ),
+        boxShadow: kb.shadowComposer,
       ),
       child: ClipRRect(
         borderRadius: innerClipRadius,
@@ -254,7 +245,7 @@ class _AgentComposerCardState extends State<AgentComposerCard> {
                   minLines: 2,
                   maxLines: 8,
                   style: kb.uiTextStyle(
-                    fontSize: 14.5,
+                    fontSize: 14,
                     height: 1.55,
                     color: kb.fg,
                   ),
@@ -389,6 +380,7 @@ class _AgentComposerCardState extends State<AgentComposerCard> {
             _ComposerChip(
               icon: LucideIcons.fileText,
               label: entry.value,
+              purpose: '我附带的文章',
               onTap: widget.onOpenDocument == null
                   ? null
                   : () => widget.onOpenDocument!(entry.key),
@@ -555,6 +547,7 @@ class _ComposerChip extends StatelessWidget {
   const _ComposerChip({
     this.icon,
     this.leading,
+    this.purpose,
     required this.label,
     this.accent = false,
     this.danger = false,
@@ -567,6 +560,7 @@ class _ComposerChip extends StatelessWidget {
   final IconData? icon;
   final Widget? leading;
   final String label;
+  final String? purpose;
   final bool accent;
   final bool danger;
   final String? tooltip;
@@ -606,15 +600,26 @@ class _ComposerChip extends StatelessWidget {
             const SizedBox(width: 5),
           ],
           Flexible(
-            child: Text(
-              label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: kb.uiTextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w500,
-                color: fg,
-              ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (purpose != null)
+                  Text(
+                    purpose!,
+                    style: kb.uiTextStyle(fontSize: 11, color: kb.fgMuted),
+                  ),
+                Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: kb.uiTextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w500,
+                    color: fg,
+                  ),
+                ),
+              ],
             ),
           ),
           if (onDeleted != null) ...<Widget>[

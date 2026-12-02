@@ -2,7 +2,7 @@ import type { BackendComponents } from '@dontskb/api-client';
 import { Button } from '@dontskb/ui/kit/button';
 import { cn } from '@dontskb/ui/kit/cn';
 import {
-  ChevronDown,
+  Bot,
   ChevronRight,
   FileCode2,
   FilePenLine,
@@ -22,7 +22,6 @@ import {
   useCallback,
   useContext,
   useEffect,
-  useId,
   useMemo,
   useRef,
   useState,
@@ -32,16 +31,19 @@ import remarkGfm from 'remark-gfm';
 import { formatAssetSize } from '../../../ui/format-bytes';
 import { readableParagraphs } from '../../../ui/readable-paragraphs';
 import type { AgentInsertMode } from '../../editor/selection/ask-agent-context';
+import { Message, MessageActions, MessageAvatar, MessageContent } from '../cuelark/message';
+import { Sources } from '../cuelark/sources';
 import type { PersonalAgentApi } from '../personal-agent-api';
 import type { ActionOutcome } from '../runtime/operation-outcome';
 import type { ConversationMessage, PersonalTask, WorkRef } from '../runtime/task-stream';
+import { ScheduleRunEvent } from '../schedules/schedule-run-event';
 import { detectPreviewKind, type PreviewKind } from '../workspace/previewers/file-loader';
 import { isPrimaryDeliverableOutput } from '../workspace/workspace-state';
 import { ConversationForkMenu } from './conversation-fork-menu';
 import type { ExecutionApi } from './execution-item';
 import { MarkdownCodeBlock, MarkdownStreamingContext } from './markdown-code-block';
 import { MarkdownBlockquote, MarkdownTable } from './markdown-rich-elements';
-import { MaterialViewer, materialCardIcon } from './material-viewer';
+import { MaterialViewer } from './material-viewer';
 import { ClosedMessage, InterimMarkdown, mergeMessages } from './message-history';
 import { SentReferences } from './sent-references';
 import { AnswerReflowActions, CopyButton } from './task-answer-actions';
@@ -89,20 +91,16 @@ function stripVendorPrefix(title: string): string {
 }
 
 function describeSource(material: Material): {
-  chipLabel: string;
   primary: string;
   secondary?: string | undefined;
   fullLabel: string;
-  isGeneric: boolean;
 } {
   const card = material.card ?? null;
   const subtitle = card?.subtitle?.trim() || undefined;
   const cleanedTitle = stripVendorPrefix(material.title) || material.title;
-  const fullLabel = subtitle && subtitle !== material.title ? `${material.title} · ${subtitle}` : material.title;
+  const revisionLabel = material.documentId && material.revision > 0 ? `修订 v${material.revision}` : undefined;
   const isWeb = card?.kind === 'web_page' || card?.kind === 'web_search';
   const isGenericTitle = GENERIC_SOURCE_TITLES.has(cleanedTitle);
-
-  const chipLabel = isWeb && subtitle ? subtitle : cleanedTitle;
 
   let primary: string;
   let secondary: string | undefined;
@@ -117,172 +115,26 @@ function describeSource(material: Material): {
     }
   } else {
     primary = cleanedTitle;
-    if (subtitle && subtitle !== cleanedTitle) {
+    if (revisionLabel) {
+      secondary =
+        subtitle && subtitle !== cleanedTitle && subtitle !== revisionLabel
+          ? `${revisionLabel} · ${subtitle}`
+          : revisionLabel;
+    } else if (subtitle && subtitle !== cleanedTitle) {
       secondary = subtitle;
     } else if (!card && material.characters > 0) {
       secondary = `${material.characters.toLocaleString('zh-CN')} 字`;
     }
   }
 
+  const description = revisionLabel ? secondary : subtitle;
   return {
-    chipLabel,
     primary,
     secondary,
-    fullLabel,
-    isGeneric: !subtitle && isGenericTitle,
+    fullLabel: description && description !== material.title ? `${material.title} · ${description}` : material.title,
   };
 }
 
-function collectSourceIconEntries(ordered: Material[]) {
-  const iconEntries: { key: string; Icon: ReturnType<typeof materialCardIcon> }[] = [];
-  for (const m of ordered) {
-    const Icon = materialCardIcon(m);
-    const key =
-      m.card?.kind ??
-      (m.captureId
-        ? 'capture'
-        : m.externalSource
-          ? m.title.includes('搜索')
-            ? 'web_search'
-            : 'web_page'
-          : 'document');
-    if (!iconEntries.some(entry => entry.key === key)) {
-      iconEntries.push({ key, Icon });
-      if (iconEntries.length >= 3) break;
-    }
-  }
-  return iconEntries;
-}
-
-function SourceListRow({ material, number, open }: { material: Material; number: number; open: () => void }) {
-  const Icon = materialCardIcon(material);
-  const { primary, secondary, fullLabel } = describeSource(material);
-  return (
-    <button
-      type="button"
-      aria-label={`来源 ${number}：${fullLabel}`}
-      title={fullLabel}
-      onClick={event => {
-        event.currentTarget.focus({ preventScroll: true });
-        open();
-      }}
-      className="flex w-full cursor-pointer items-center gap-2.5 border-0 bg-transparent px-3 py-2 text-left text-xs text-kb-fg transition-colors hover:bg-kb-hover focus-visible:bg-kb-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-kb-primary pointer-coarse:min-h-11"
-    >
-      <span
-        aria-hidden
-        className="inline-flex size-5 shrink-0 items-center justify-center rounded-[4px] bg-kb-tint text-[11px] font-medium tabular-nums text-kb-tint-fg"
-      >
-        {number}
-      </span>
-      <Icon aria-hidden className="size-3.5 shrink-0 text-kb-fg-muted" />
-      <span className="min-w-0 flex-1 truncate font-medium text-kb-fg">{primary}</span>
-      {secondary && (
-        <span className="max-w-[42%] shrink-0 truncate text-[11px] tabular-nums text-kb-fg-faint">{secondary}</span>
-      )}
-      <ChevronRight aria-hidden className="size-3.5 shrink-0 text-kb-fg-faint" />
-    </button>
-  );
-}
-
-function SourcesTriggerButton({
-  ordered,
-  expanded,
-  panelId,
-  onToggle,
-}: {
-  ordered: Material[];
-  expanded: boolean;
-  panelId: string;
-  onToggle: () => void;
-}) {
-  const iconEntries = useMemo(() => collectSourceIconEntries(ordered), [ordered]);
-  return (
-    <button
-      type="button"
-      data-slot="sources-trigger"
-      aria-expanded={expanded}
-      aria-controls={panelId}
-      onClick={onToggle}
-      className="inline-flex h-7 max-w-full cursor-pointer items-center gap-1.5 rounded-kb-menu-item border-0 bg-transparent px-2 text-xs text-kb-fg-muted transition-colors hover:bg-kb-hover hover:text-kb-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kb-ring pointer-coarse:min-h-11"
-    >
-      <span aria-hidden className="inline-flex shrink-0 items-center -space-x-1">
-        {iconEntries.map(({ key, Icon }) => (
-          <span
-            key={key}
-            className="inline-flex size-[17px] items-center justify-center rounded-[4px] bg-kb-subtle text-kb-fg-muted ring-1 ring-kb-paper"
-          >
-            <Icon className="size-2.5" />
-          </span>
-        ))}
-      </span>
-      <span className="shrink-0 font-medium tabular-nums">{ordered.length} 份参考来源</span>
-      <ChevronDown
-        aria-hidden
-        className={cn(
-          'size-3.5 shrink-0 text-kb-fg-faint transition-transform duration-150 motion-reduce:transition-none',
-          expanded && 'rotate-180',
-        )}
-      />
-    </button>
-  );
-}
-
-function SourcesExpandedPanel({
-  ordered,
-  numbers,
-  onOpen,
-  panelId,
-}: {
-  ordered: Material[];
-  numbers: Map<string, number>;
-  onOpen: (id: string) => void;
-  panelId: string;
-}) {
-  return (
-    <section
-      id={panelId}
-      aria-label="来源"
-      className="mt-2 max-w-[560px] overflow-hidden rounded-[14px] bg-kb-surface shadow-kb-card"
-    >
-      <ul className="m-0 max-h-72 list-none divide-y divide-kb-line/60 overflow-y-auto p-0">
-        {ordered.map(m => (
-          <li key={m.id}>
-            <SourceListRow material={m} number={numbers.get(m.id)!} open={() => onOpen(m.id)} />
-          </li>
-        ))}
-      </ul>
-    </section>
-  );
-}
-
-function TaskSources({
-  ordered,
-  numbers,
-  onOpen,
-  hasText,
-}: {
-  ordered: Material[];
-  numbers: Map<string, number>;
-  onOpen: (id: string) => void;
-  hasText: boolean;
-}) {
-  const [expanded, setExpanded] = useState(false);
-  const panelId = useId();
-  if (ordered.length === 0) return null;
-
-  const spacing = hasText ? 'mt-2' : 'mt-1.5';
-  return (
-    <div className={spacing}>
-      <SourcesTriggerButton
-        ordered={ordered}
-        expanded={expanded}
-        panelId={panelId}
-        onToggle={() => setExpanded(value => !value)}
-      />
-      {expanded && <SourcesExpandedPanel ordered={ordered} numbers={numbers} onOpen={onOpen} panelId={panelId} />}
-    </div>
-  );
-}
 const CitationContext = createContext<{
   numbers: Map<string, number>;
   materials: Material[];
@@ -340,6 +192,7 @@ export const TaskMessage = memo(function TaskMessage({
   read,
   cancel,
   resume,
+  createdSchedules,
   executionActions,
   executionApi,
   approvalScope,
@@ -355,6 +208,7 @@ export const TaskMessage = memo(function TaskMessage({
   isLatest = false,
 }: {
   task: PersonalTask;
+  createdSchedules?: number | undefined;
   triggerMessage?: ConversationMessage | undefined;
   approvalScope?: string | undefined;
   recovery?: ReactNode;
@@ -386,8 +240,6 @@ export const TaskMessage = memo(function TaskMessage({
     },
     [task.usedSources],
   );
-  const [sourcesOpen, setSourcesOpen] = useState(false);
-  const sourcesPanelId = useId();
   const [editing, setEditing] = useState(false);
   const editTrigger = useRef<HTMLButtonElement>(null);
   const restoreEditFocus = useRef(false);
@@ -526,12 +378,14 @@ export const TaskMessage = memo(function TaskMessage({
   const sourceRefLabel = sourceRef
     ? `${sourceRefActive ? '正在修改' : '基于'}《${sourceRef.title}》${sourceRef.versionLabel ?? ''}`
     : null;
-  const sources = ordered.length > 0 && (
-    <TaskSources ordered={ordered} numbers={numbers} onOpen={openSource} hasText={!!text} />
-  );
   return (
     <>
-      <div className="group relative flex flex-col items-end gap-1.5">
+      <Message
+        from={task.scheduleTrigger ? 'system' : triggerMessage ? 'user' : 'task'}
+        className={cn('flex-col gap-1.5', triggerMessage && !task.scheduleTrigger && 'items-end')}
+      >
+        {task.scheduleTrigger && <ScheduleRunEvent task={task} trigger={task.scheduleTrigger} />}
+        {!task.scheduleTrigger && !triggerMessage && <span className="text-xs text-muted-foreground">任务目标</span>}
         {(sourceRef || (task.inputAssets?.length ?? 0) > 0) && (
           <div aria-label="消息关联材料" className="flex max-w-[80%] flex-wrap justify-end gap-1">
             {sourceRef && sourceRefLabel && (
@@ -564,10 +418,10 @@ export const TaskMessage = memo(function TaskMessage({
             ))}
           </div>
         )}
-        {(!editing || task.status !== 'queued') && (
-          <p className="m-0 max-w-[82%] whitespace-pre-wrap break-words rounded-[20px] bg-kb-subtle px-4 py-2.5 text-[14.5px] leading-[1.65] text-kb-fg">
+        {!task.scheduleTrigger && (!editing || task.status !== 'queued') && (
+          <MessageContent className="whitespace-pre-wrap break-words">
             {triggerMessage?.content ?? task.goal}
-          </p>
+          </MessageContent>
         )}
         <SentReferences references={triggerMessage?.sentReferences} open={onOpenWorkRef} />
         {task.status === 'queued' && !task.workflow && (
@@ -584,14 +438,7 @@ export const TaskMessage = memo(function TaskMessage({
             />
           </div>
         )}
-        <div
-          className={cn(
-            'flex items-center gap-0.5 transition-opacity',
-            task.status === 'queued' && !task.workflow
-              ? 'opacity-80 group-hover:opacity-100 group-focus-within:opacity-100 pointer-coarse:opacity-100'
-              : 'pointer-events-none absolute right-0 top-full z-10 pt-0.5 opacity-0 group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100 pointer-coarse:static pointer-coarse:pointer-events-auto pointer-coarse:opacity-100',
-          )}
-        >
+        <MessageActions className={task.status === 'queued' ? 'opacity-100' : undefined}>
           {task.status === 'queued' && !task.workflow && !editing && (
             <Button
               size="sm"
@@ -605,12 +452,16 @@ export const TaskMessage = memo(function TaskMessage({
               编辑
             </Button>
           )}
-          <CopyButton text={task.goal} label="复制消息" compact />
+          <CopyButton
+            text={task.scheduleTrigger ? task.goal : (triggerMessage?.content ?? task.goal)}
+            label={triggerMessage && !task.scheduleTrigger ? '复制消息' : '复制任务目标'}
+            compact
+          />
           {!editing && (
             <ConversationForkMenu anchor={{ kind: 'task_goal', id: task.id, goalRevision: task.goalRevision }} />
           )}
-        </div>
-      </div>
+        </MessageActions>
+      </Message>
       {task.status === 'queued' && (
         <TaskBanner
           status={task.status}
@@ -623,262 +474,228 @@ export const TaskMessage = memo(function TaskMessage({
           onEdit={openEdit}
         />
       )}
-      <TaskProgress
-        task={task}
-        hasText={!!text}
-        executionActions={executionActions}
-        api={executionApi}
-        scope={approvalScope}
-        sources={task.workflow ? sources : undefined}
-        onOpenWorkspaceFile={onOpenWorkspaceFile}
-      />
-      <div className="group min-w-0">
-        {(closedMessages.length > 0 || unclosedText) && (
-          <div data-slot="interim-prose" className="my-2 space-y-2.5">
-            {closedMessages.map(message => (
-              <ClosedMessage key={message.id} message={message} />
-            ))}
-            {unclosedText && <InterimMarkdown text={unclosedText} />}
-          </div>
-        )}
-        {text ? (
-          <div className="relative">
-            <div
-              aria-label="Agent 回答"
-              data-streaming={active}
-              className="min-w-0 max-w-[70ch] break-words text-[15px] leading-[1.78] sm:text-[15.5px] [&>*:first-child]:mt-0 [&>*:last-child]:mb-0 [&_p]:my-4 [&_h1]:mb-4 [&_h1]:text-xl [&_h1]:font-semibold [&_h1]:text-balance [&_h2]:mt-6 [&_h2]:text-lg [&_h2]:font-semibold [&_h2]:text-balance [&_h3]:mt-5 [&_h3]:font-semibold [&_h3]:text-balance [&_ul]:my-4 [&_ul]:list-disc [&_ul]:space-y-1.5 [&_ul]:pl-5 [&_ol]:my-4 [&_ol]:list-decimal [&_ol]:space-y-1.5 [&_ol]:pl-5 [&_:not(pre)>code]:rounded-[5px] [&_:not(pre)>code]:bg-kb-subtle [&_:not(pre)>code]:px-1.5 [&_:not(pre)>code]:py-0.5 [&_:not(pre)>code]:font-mono [&_:not(pre)>code]:text-[0.88em] [&_a]:text-kb-accent [&_a]:underline-offset-2"
-            >
-              <MarkdownStreamingContext.Provider value={active}>
-                <CitationContext.Provider value={citationContextValue}>{content}</CitationContext.Provider>
-              </MarkdownStreamingContext.Provider>
-            </div>
-            {active && (
-              <span
-                aria-label="正在输出"
-                className="pointer-events-none absolute bottom-[0.42em] -start-1.5 h-[15px] w-0.5 rounded-[1px] bg-kb-accent motion-safe:animate-pulse"
-              />
+      <Message from="assistant">
+        <MessageAvatar aria-hidden className="mt-0.5 bg-foreground text-background">
+          <Bot />
+        </MessageAvatar>
+        <MessageContent>
+          <TaskProgress
+            task={task}
+            hasText={!!text}
+            createdSchedules={createdSchedules}
+            executionActions={executionActions}
+            api={executionApi}
+            scope={approvalScope}
+            onOpenWorkspaceFile={onOpenWorkspaceFile}
+          />
+          <div className="group min-w-0">
+            {(closedMessages.length > 0 || unclosedText) && (
+              <div data-slot="interim-prose" className="my-2 space-y-2.5">
+                {closedMessages.map(message => (
+                  <ClosedMessage key={message.id} message={message} />
+                ))}
+                {unclosedText && <InterimMarkdown text={unclosedText} />}
+              </div>
             )}
-          </div>
-        ) : null}
-        {deliverableOutputs.length > 0 && (
-          <section aria-label="任务产物" className="my-3.5 grid max-w-[540px] gap-2">
-            {deliverableOutputs.map(output => {
-              const kind = detectPreviewKind(output.fileName, output.contentType);
-              const kindLabel = describeArtifactType(output.fileName, kind);
-              const deliveryStatus =
-                outputDeliveryStatusById.get(output.id) ?? outputDeliveryStatusById.get(`path:${output.relativePath}`);
-              const isDraft = deliveryStatus === 'draft';
-              const showDeliveredPill = hasMixedOrPartialDeliveries && deliveryStatus === 'delivered';
-              const versionLabel =
-                typeof output.version === 'number' && output.version >= 1 ? `v${output.version}` : null;
-              const Icon =
-                kind === 'html'
-                  ? Globe
-                  : kind === 'image' || kind === 'svg'
-                    ? ImageIcon
-                    : kind === 'csv'
-                      ? FileSpreadsheet
-                      : kind === 'markdown'
-                        ? FileText
-                        : FileCode2;
-              const isActive = activeWorkspaceOutputId === output.id;
-              const cardBody = (
-                <>
+            {text ? (
+              <div className="relative">
+                <div
+                  aria-label="Agent 回答"
+                  data-streaming={active}
+                  className="min-w-0 max-w-[70ch] break-words text-[15px] leading-[1.78] sm:text-[15.5px] [&>*:first-child]:mt-0 [&>*:last-child]:mb-0 [&_p]:my-4 [&_h1]:mb-4 [&_h1]:text-xl [&_h1]:font-semibold [&_h1]:text-balance [&_h2]:mt-6 [&_h2]:text-lg [&_h2]:font-semibold [&_h2]:text-balance [&_h3]:mt-5 [&_h3]:font-semibold [&_h3]:text-balance [&_ul]:my-4 [&_ul]:list-disc [&_ul]:space-y-1.5 [&_ul]:pl-5 [&_ol]:my-4 [&_ol]:list-decimal [&_ol]:space-y-1.5 [&_ol]:pl-5 [&_:not(pre)>code]:rounded-[5px] [&_:not(pre)>code]:bg-kb-subtle [&_:not(pre)>code]:px-1.5 [&_:not(pre)>code]:py-0.5 [&_:not(pre)>code]:font-mono [&_:not(pre)>code]:text-[0.88em] [&_a]:text-kb-accent [&_a]:underline-offset-2"
+                >
+                  <MarkdownStreamingContext.Provider value={active}>
+                    <CitationContext.Provider value={citationContextValue}>{content}</CitationContext.Provider>
+                  </MarkdownStreamingContext.Provider>
+                </div>
+                {active && (
                   <span
-                    aria-hidden
-                    className={cn(
-                      'inline-flex size-10 shrink-0 items-center justify-center rounded-kb-control transition-colors',
-                      isActive ? 'bg-kb-accent-soft text-kb-accent' : 'bg-kb-subtle text-kb-fg-muted',
-                    )}
-                  >
-                    <Icon className="size-[18px]" />
-                  </span>
-                  <span className="min-w-0 flex-1">
-                    <span className="flex items-center gap-1.5">
-                      <span className="min-w-0 truncate text-[13.5px] font-medium text-kb-fg">{output.fileName}</span>
-                      {versionLabel && (
-                        <span className="shrink-0 rounded bg-kb-subtle px-1.5 py-0.5 text-[10.5px] font-medium tabular-nums text-kb-fg-muted">
-                          {versionLabel}
-                        </span>
-                      )}
-                      {isDraft ? (
-                        <span className="shrink-0 rounded bg-kb-warning-tint px-1.5 py-0.5 text-[10.5px] font-medium text-kb-warning">
-                          草稿
-                        </span>
-                      ) : showDeliveredPill ? (
-                        <span className="shrink-0 rounded bg-kb-tint px-1.5 py-0.5 text-[10.5px] font-medium text-kb-tint-fg">
-                          已交付
-                        </span>
-                      ) : null}
-                    </span>
-                    <span className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-kb-fg-muted">
-                      <span>{kindLabel}</span>
-                      <span aria-hidden className="text-kb-fg-faint">
-                        ·
+                    aria-label="正在输出"
+                    className="pointer-events-none absolute bottom-[0.42em] -start-1.5 h-[15px] w-0.5 rounded-[1px] bg-kb-accent motion-safe:animate-pulse"
+                  />
+                )}
+              </div>
+            ) : null}
+            {deliverableOutputs.length > 0 && (
+              <section aria-label="任务产物" className="my-3.5 grid max-w-[540px] gap-2">
+                {deliverableOutputs.map(output => {
+                  const kind = detectPreviewKind(output.fileName, output.contentType);
+                  const kindLabel = describeArtifactType(output.fileName, kind);
+                  const deliveryStatus =
+                    outputDeliveryStatusById.get(output.id) ??
+                    outputDeliveryStatusById.get(`path:${output.relativePath}`);
+                  const isDraft = deliveryStatus === 'draft';
+                  const showDeliveredPill = hasMixedOrPartialDeliveries && deliveryStatus === 'delivered';
+                  const versionLabel =
+                    typeof output.version === 'number' && output.version >= 1 ? `v${output.version}` : null;
+                  const Icon =
+                    kind === 'html'
+                      ? Globe
+                      : kind === 'image' || kind === 'svg'
+                        ? ImageIcon
+                        : kind === 'csv'
+                          ? FileSpreadsheet
+                          : kind === 'markdown'
+                            ? FileText
+                            : FileCode2;
+                  const isActive = activeWorkspaceOutputId === output.id;
+                  const cardBody = (
+                    <>
+                      <span
+                        aria-hidden
+                        className="grid size-8 shrink-0 place-items-center rounded-lg bg-muted text-muted-foreground"
+                      >
+                        <Icon className="size-4" />
                       </span>
-                      <span className="tabular-nums text-kb-fg-faint">{formatAssetSize(output.size)}</span>
-                      {isActive && (
-                        <>
-                          <span aria-hidden className="text-kb-fg-faint">
-                            ·
-                          </span>
-                          <span className="inline-flex items-center gap-1 font-medium text-kb-accent">
-                            <span
-                              aria-hidden
-                              className="inline-block size-1.5 rounded-full bg-kb-accent motion-safe:animate-pulse"
-                            />
-                            正在右侧预览
-                          </span>
-                        </>
-                      )}
-                    </span>
-                  </span>
-                  {onOpenWorkspaceOutput && (
-                    <ChevronRight
-                      aria-hidden
+                      <span className="grid min-w-0 flex-1 gap-1 text-left">
+                        <span className="flex flex-wrap items-center gap-2 text-sm font-medium">
+                          <span className="min-w-0 truncate">{output.fileName}</span>
+                          {versionLabel && (
+                            <span className="font-mono text-xs text-muted-foreground">{versionLabel}</span>
+                          )}
+                          {isDraft && <span className="text-xs text-warning">草稿</span>}
+                          {showDeliveredPill && <span className="text-xs text-success">已交付</span>}
+                        </span>
+                        <span className="text-xs text-muted-foreground">
+                          {[kindLabel, formatAssetSize(output.size), isActive && '正在右侧预览']
+                            .filter(Boolean)
+                            .join(' · ')}
+                        </span>
+                      </span>
+                      {onOpenWorkspaceOutput && <ChevronRight aria-hidden className="size-4 text-muted-foreground" />}
+                    </>
+                  );
+                  const cardStyle =
+                    'flex min-w-0 flex-1 items-center gap-3 rounded-xl border border-border bg-card px-3 py-2.5 text-card-foreground';
+                  const cardNode = onOpenWorkspaceOutput ? (
+                    <button
+                      type="button"
+                      data-slot="artifact-entry-card"
+                      aria-pressed={isActive}
+                      onClick={() => onOpenWorkspaceOutput(output.id)}
                       className={cn(
-                        'size-4 shrink-0 transition-transform duration-(--kb-dur-fast)',
-                        isActive
-                          ? 'translate-x-0.5 text-kb-accent'
-                          : 'text-kb-fg-faint group-hover/artifact:translate-x-0.5 group-hover/artifact:text-kb-fg-muted',
+                        cardStyle,
+                        'hover:bg-muted/50 aria-pressed:border-ring focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50',
                       )}
+                    >
+                      {cardBody}
+                    </button>
+                  ) : (
+                    <div data-slot="artifact-entry-card" className={cardStyle}>
+                      {cardBody}
+                    </div>
+                  );
+                  return (
+                    <div key={output.id} className="group/artifact-row flex items-center gap-1.5">
+                      {cardNode}
+                      {onModifyOutput && settledOrBlocked && (
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          aria-label={`修改 ${output.fileName}`}
+                          onClick={() => onModifyOutput(output, false)}
+                          className="h-8 shrink-0 rounded-kb-menu-item border border-transparent px-2 text-xs text-kb-fg-muted opacity-0 transition-opacity hover:border-kb-line hover:bg-kb-surface hover:text-kb-fg group-hover/artifact-row:opacity-100 group-focus-within/artifact-row:opacity-100 pointer-coarse:opacity-100"
+                        >
+                          <FilePenLine aria-hidden className="size-3.5" />
+                          修改这版
+                        </Button>
+                      )}
+                    </div>
+                  );
+                })}
+              </section>
+            )}
+            {openableNonOutputDeliveries.length > 0 && (
+              <section aria-label="已交付对象" className="my-2.5 flex max-w-[540px] flex-wrap gap-1.5">
+                {openableNonOutputDeliveries.map(item => {
+                  const ref = item.ref!;
+                  const isDraft = item.status === 'draft';
+                  const Icon = ref.refType === 'capture' ? Inbox : FileText;
+                  const href =
+                    ref.refType === 'document'
+                      ? `/documents/${encodeURIComponent(ref.documentId)}`
+                      : ref.refType === 'capture'
+                        ? `/captures/${encodeURIComponent(ref.captureId)}`
+                        : undefined;
+                  const pill = (
+                    <>
+                      <Icon aria-hidden className="size-3.5 shrink-0 text-kb-primary" />
+                      <span className="truncate font-medium text-kb-fg">{item.label}</span>
+                      <span
+                        className={cn(
+                          'shrink-0 rounded px-1.5 py-0.5 text-[10.5px] font-medium',
+                          isDraft ? 'bg-kb-warning-tint text-kb-warning' : 'bg-kb-tint text-kb-tint-fg',
+                        )}
+                      >
+                        {isDraft ? '草稿' : '已交付'}
+                      </span>
+                    </>
+                  );
+                  return onOpenWorkRef ? (
+                    <button
+                      key={item.deliveryId}
+                      type="button"
+                      data-slot="delivery-ref-card"
+                      onClick={() => onOpenWorkRef(ref)}
+                      className="inline-flex max-w-full cursor-pointer items-center gap-1.5 rounded-[12px] border-0 bg-kb-surface px-2.5 py-1.5 text-xs shadow-kb-card transition-all hover:shadow-kb-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kb-ring"
+                    >
+                      {pill}
+                    </button>
+                  ) : (
+                    <a
+                      key={item.deliveryId}
+                      data-slot="delivery-ref-card"
+                      href={href}
+                      className="inline-flex max-w-full items-center gap-1.5 rounded-[12px] bg-kb-surface px-2.5 py-1.5 text-xs no-underline shadow-kb-card transition-all hover:shadow-kb-surface"
+                    >
+                      {pill}
+                    </a>
+                  );
+                })}
+              </section>
+            )}
+            {(text || ordered.length > 0) && (
+              <div className="mt-1.5">
+                <MessageActions
+                  className={
+                    isLatest
+                      ? 'opacity-55 group-hover/message:opacity-100 group-focus-within/message:opacity-100 pointer-coarse:opacity-100'
+                      : undefined
+                  }
+                >
+                  {text && <CopyButton text={text} label="复制回答" />}
+                  {!active && task.answer?.trim() && (
+                    <ConversationForkMenu
+                      anchor={{ kind: 'task_answer', id: task.id, goalRevision: task.goalRevision }}
                     />
                   )}
-                </>
-              );
-              const cardNode = onOpenWorkspaceOutput ? (
-                <button
-                  type="button"
-                  data-slot="artifact-entry-card"
-                  aria-pressed={isActive}
-                  data-active={isActive ? 'true' : undefined}
-                  onClick={() => onOpenWorkspaceOutput(output.id)}
-                  className={cn(
-                    'group/artifact flex min-w-0 flex-1 cursor-pointer items-center gap-3 rounded-[14px] border-0 bg-kb-surface px-3.5 py-2.5 text-left transition-all duration-(--kb-dur-fast) focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-kb-ring pointer-coarse:min-h-14',
-                    isActive ? 'shadow-kb-surface ring-1 ring-kb-accent/35' : 'shadow-kb-card hover:shadow-kb-surface',
+                  {text && !active && task.status === 'completed' && (onInsertToDocument || onCreatePageFromAnswer) && (
+                    <AnswerReflowActions
+                      markdown={text}
+                      canReplaceSelection={canReplaceSelection}
+                      onInsertToDocument={onInsertToDocument}
+                      onCreatePageFromAnswer={onCreatePageFromAnswer}
+                    />
                   )}
-                >
-                  {cardBody}
-                </button>
-              ) : (
-                <div
-                  data-slot="artifact-entry-card"
-                  className="flex min-w-0 flex-1 items-center gap-3 rounded-[14px] bg-kb-surface px-3.5 py-2.5 text-left shadow-kb-card"
-                >
-                  {cardBody}
-                </div>
-              );
-              return (
-                <div key={output.id} className="group/artifact-row flex items-center gap-1.5">
-                  {cardNode}
-                  {onModifyOutput && settledOrBlocked && (
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      aria-label={`修改 ${output.fileName}`}
-                      onClick={() => onModifyOutput(output, false)}
-                      className="h-8 shrink-0 rounded-kb-menu-item border border-transparent px-2 text-xs text-kb-fg-muted opacity-0 transition-opacity hover:border-kb-line hover:bg-kb-surface hover:text-kb-fg group-hover/artifact-row:opacity-100 group-focus-within/artifact-row:opacity-100 pointer-coarse:opacity-100"
-                    >
-                      <FilePenLine aria-hidden className="size-3.5" />
-                      修改这版
-                    </Button>
-                  )}
-                </div>
-              );
-            })}
-          </section>
-        )}
-        {openableNonOutputDeliveries.length > 0 && (
-          <section aria-label="已交付对象" className="my-2.5 flex max-w-[540px] flex-wrap gap-1.5">
-            {openableNonOutputDeliveries.map(item => {
-              const ref = item.ref!;
-              const isDraft = item.status === 'draft';
-              const Icon = ref.refType === 'capture' ? Inbox : FileText;
-              const href =
-                ref.refType === 'document'
-                  ? `/documents/${encodeURIComponent(ref.documentId)}`
-                  : ref.refType === 'capture'
-                    ? `/captures/${encodeURIComponent(ref.captureId)}`
-                    : undefined;
-              const pill = (
-                <>
-                  <Icon aria-hidden className="size-3.5 shrink-0 text-kb-primary" />
-                  <span className="truncate font-medium text-kb-fg">{item.label}</span>
-                  <span
-                    className={cn(
-                      'shrink-0 rounded px-1.5 py-0.5 text-[10.5px] font-medium',
-                      isDraft ? 'bg-kb-warning-tint text-kb-warning' : 'bg-kb-tint text-kb-tint-fg',
-                    )}
-                  >
-                    {isDraft ? '草稿' : '已交付'}
-                  </span>
-                </>
-              );
-              return onOpenWorkRef ? (
-                <button
-                  key={item.deliveryId}
-                  type="button"
-                  data-slot="delivery-ref-card"
-                  onClick={() => onOpenWorkRef(ref)}
-                  className="inline-flex max-w-full cursor-pointer items-center gap-1.5 rounded-[12px] border-0 bg-kb-surface px-2.5 py-1.5 text-xs shadow-kb-card transition-all hover:shadow-kb-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kb-ring"
-                >
-                  {pill}
-                </button>
-              ) : (
-                <a
-                  key={item.deliveryId}
-                  data-slot="delivery-ref-card"
-                  href={href}
-                  className="inline-flex max-w-full items-center gap-1.5 rounded-[12px] bg-kb-surface px-2.5 py-1.5 text-xs no-underline shadow-kb-card transition-all hover:shadow-kb-surface"
-                >
-                  {pill}
-                </a>
-              );
-            })}
-          </section>
-        )}
-        {(text || (!task.workflow && ordered.length > 0)) && (
-          <div className="mt-1.5">
-            <div
-              className={cn(
-                'flex flex-wrap items-center gap-1 transition-opacity focus-within:opacity-100 pointer-coarse:opacity-100',
-                !task.workflow && ordered.length > 0
-                  ? 'opacity-85 hover:opacity-100 group-hover:opacity-100'
-                  : isLatest
-                    ? 'opacity-60 hover:opacity-100 group-hover:opacity-100'
-                    : 'opacity-0 group-hover:opacity-100',
-              )}
-            >
-              {text && <CopyButton text={text} label="复制回答" />}
-              {!active && task.answer?.trim() && (
-                <ConversationForkMenu anchor={{ kind: 'task_answer', id: task.id, goalRevision: task.goalRevision }} />
-              )}
-              {text && !active && task.status === 'completed' && (onInsertToDocument || onCreatePageFromAnswer) && (
-                <AnswerReflowActions
-                  markdown={text}
-                  canReplaceSelection={canReplaceSelection}
-                  onInsertToDocument={onInsertToDocument}
-                  onCreatePageFromAnswer={onCreatePageFromAnswer}
-                />
-              )}
-              {!task.workflow && ordered.length > 0 && (
-                <>
-                  {text && <span aria-hidden className="mx-1 h-3.5 w-px bg-kb-line" />}
-                  <SourcesTriggerButton
-                    ordered={ordered}
-                    expanded={sourcesOpen}
-                    panelId={sourcesPanelId}
-                    onToggle={() => setSourcesOpen(value => !value)}
+                </MessageActions>
+                {ordered.length > 0 && (
+                  <Sources
+                    className="mt-2"
+                    onSelect={openSource}
+                    sources={ordered.map(material => {
+                      const { primary, secondary, fullLabel } = describeSource(material);
+                      const kind =
+                        material.card?.kind ??
+                        (material.documentId ? 'document' : material.captureId ? 'capture' : 'text');
+                      return { id: material.id, kind, title: primary, detail: secondary, label: fullLabel };
+                    })}
                   />
-                </>
-              )}
-            </div>
-            {!task.workflow && ordered.length > 0 && sourcesOpen && (
-              <SourcesExpandedPanel ordered={ordered} numbers={numbers} onOpen={openSource} panelId={sourcesPanelId} />
+                )}
+              </div>
             )}
           </div>
-        )}
-      </div>
+        </MessageContent>
+      </Message>
       {task.status !== 'queued' && (
         <TaskBanner
           status={task.status}

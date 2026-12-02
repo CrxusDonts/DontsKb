@@ -58,6 +58,8 @@ describe('composer quick menu trigger & fuzzy match helpers', () => {
       end: 6,
       query: '设计',
     });
+    expect(detectQuickMenuTrigger('@Release Notes', 14, { mention: true, skill: true })?.query).toBe('Release Notes');
+    expect(detectQuickMenuTrigger('@Release\nNotes', 14, { mention: true, skill: true })).toBeNull();
     expect(detectQuickMenuTrigger('user@example.com', 16, { mention: true, skill: true })).toBeNull();
 
     expect(detectQuickMenuTrigger('/dia', 4, { mention: true, skill: true })).toEqual({

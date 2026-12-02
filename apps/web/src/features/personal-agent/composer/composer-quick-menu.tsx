@@ -38,7 +38,7 @@ export type QuickMenuItem =
       attached: boolean;
     };
 
-const MENTION_PATTERN = /(^|[^A-Za-z0-9._-])@([^\s@\n]{0,60})$/;
+const MENTION_PATTERN = /(^|[^A-Za-z0-9._-])@([^@\r\n\t]{0,60})$/;
 const SKILL_PATTERN = /(^|[^A-Za-z0-9._/:-])\/([^\s/\n]{0,60})$/;
 
 export function detectQuickMenuTrigger(

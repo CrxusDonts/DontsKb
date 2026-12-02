@@ -18,7 +18,7 @@ import 'support/memory_session_store.dart';
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 
-  testWidgets('macOS Agent conversation keeps a resumed task compact', (
+  testWidgets('Native Agent conversation keeps a resumed task compact', (
     tester,
   ) async {
     final api = _ProgressApi();
@@ -35,8 +35,7 @@ void main() {
     await _renderUpdates(tester);
     expect(tester.getTopLeft(toggle).dy, closeTo(headerY, 1));
     expect(api.historyReads, 1);
-    expect(find.text('阅读资料 · 15 次'), findsOneWidget);
-    expect(find.text('仅统计已加载步骤'), findsOneWidget);
+    expect(find.text('已载入 16 步'), findsOneWidget);
     expect(find.text('assets/example-26.html'), findsNothing);
     expect(find.text(r'$ python fixture.py'), findsNothing);
     await tester.tap(find.text('查看完整记录'));
@@ -70,9 +69,8 @@ void main() {
     expect(tester.getTopLeft(toggle).dy, closeTo(headerY, 1));
     api.finish();
     await _renderUpdates(tester);
-    expect(find.text('处理完成 · 8 分 35 秒'), findsOneWidget);
-    expect(find.text('阅读资料 · 26 次'), findsOneWidget);
-    expect(find.text('运行命令 · 1 次'), findsOneWidget);
+    expect(find.text('已生成回答 · 8 分 35 秒'), findsOneWidget);
+    expect(find.text('已载入 27 步'), findsOneWidget);
     await tester.tap(toggle.hitTestable());
     await _renderUpdates(tester);
     expect(find.text('查看完整记录'), findsNothing);
@@ -85,9 +83,9 @@ void main() {
     await tester.tap(find.text('查看完整记录'));
     await _renderUpdates(tester);
     expect(find.text('完整执行记录').hitTestable(), findsOneWidget);
-    await tester.ensureVisible(find.text('执行命令'));
-    await _renderUpdates(tester);
     final cmdRow = find.byKey(const ValueKey('agent-execution-item-step-27'));
+    await tester.ensureVisible(cmdRow);
+    await _renderUpdates(tester);
     await tester.tap(
       find.descendant(of: cmdRow, matching: find.byTooltip('查看执行详情')),
     );
@@ -112,7 +110,7 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
-  testWidgets('macOS Agent keeps confirmation and recovery in the chat', (
+  testWidgets('Native Agent keeps confirmation and recovery in the chat', (
     tester,
   ) async {
     final api = _ProgressApi();
@@ -150,7 +148,7 @@ void main() {
     ('model_output_limit', '模型已达到单次输出上限。你可以继续任务，也可以直接发送新问题。'),
     ('model_stream_interrupted', '模型连接在回复完成前中断。已完成的工作已保留。'),
   ]) {
-    testWidgets('macOS Agent answers a new question before resuming $reason', (
+    testWidgets('Native Agent answers a new question before resuming $reason', (
       tester,
     ) async {
       final api = _ProgressApi();
@@ -183,6 +181,12 @@ void main() {
       await _renderUpdates(tester);
       final followupAnswer = find.text('独立新问题已回答。', findRichText: true);
       expect(followupAnswer, findsOneWidget);
+      final stream = find.byKey(const ValueKey('agent-message-stream'));
+      final scrollable = find.descendant(
+        of: stream,
+        matching: find.byType(Scrollable),
+      );
+      await tester.scrollUntilVisible(limit, -140, scrollable: scrollable);
       expect(limit, findsOneWidget);
 
       final resume = find.text('继续');
@@ -197,24 +201,20 @@ void main() {
       expect(limit, findsNothing);
       api.finishRecovered();
       await _renderUpdates(tester);
-      final stream = find.byKey(const ValueKey('agent-message-stream'));
-      final scrollable = find.descendant(
-        of: stream,
-        matching: find.byType(Scrollable),
-      );
       final recoveredAnswer = find.text('原任务已经恢复并完成。', findRichText: true);
-      await tester.scrollUntilVisible(
-        recoveredAnswer,
-        -160,
-        scrollable: scrollable,
-      );
-      expect(recoveredAnswer.hitTestable(), findsOneWidget);
-      await tester.scrollUntilVisible(
-        followupAnswer,
-        160,
-        scrollable: scrollable,
-      );
-      expect(followupAnswer.hitTestable(), findsOneWidget);
+      for (final (answer, distance) in [
+        (recoveredAnswer, -160.0),
+        (followupAnswer, 160.0),
+      ]) {
+        await tester.scrollUntilVisible(
+          answer,
+          distance,
+          scrollable: scrollable,
+        );
+        await Scrollable.ensureVisible(tester.element(answer), alignment: 0.5);
+        await tester.pump(const Duration(milliseconds: 250));
+        expect(answer.hitTestable(), findsOneWidget);
+      }
       await tester.pumpWidget(const SizedBox.shrink());
     });
   }
@@ -236,7 +236,7 @@ Future<void> _openAgent(WidgetTester tester, _ProgressApi api) async {
   await tester.tap(find.text('Agent').first);
   await _renderUpdates(tester);
   expect(find.byType(AgentScreen), findsOneWidget);
-  await tester.tap(find.text('图表讨论'));
+  await tester.tap(find.widgetWithText(ListTile, '图表讨论'));
   await _renderUpdates(tester);
 }
 
@@ -327,12 +327,15 @@ class _ProgressApi implements HttpClientAdapter {
       'status': 'completed',
       'activeMillis': 515000,
       'answer': List.generate(32, (i) => '研究结论第 ${i + 1} 段。').join('\n\n'),
-      'materials': [
+      'usedSources': [
         for (var i = 1; i <= 30; i++)
           {
-            'id': 'source-$i',
-            'title': '第 $i 份访谈笔记及其参考文献和访谈纪要',
-            'readCharacters': 10,
+            'sourceTaskId': 'charts',
+            'material': {
+              'id': 'source-$i',
+              'title': '第 $i 份访谈笔记及其参考文献和访谈纪要',
+              'readCharacters': 10,
+            },
           },
       ],
       'deliveries': [],

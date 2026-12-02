@@ -42,7 +42,7 @@ it('refreshes expanded execution history when the same inactive task receives it
     proposals: [{ id: 'p', status: 'pending' }],
   } as unknown as PersonalTask;
   const view = render(<TaskProgress task={pending} hasText api={api} />);
-  fireEvent.click(getTrigger('执行记录'));
+  fireEvent.click(getTrigger('等待你确认操作'));
   openRecord();
   expect(await screen.findByText('待确认', { exact: true })).toBeVisible();
   applied = true;
@@ -112,7 +112,7 @@ it('does not call earlier history empty when a continuation has no new attempts 
     executionUsage: { toolCharges: 0, toolAttempts: 0 },
   } as PersonalTask;
   render(<TaskProgress task={continued} hasText />);
-  fireEvent.click(getTrigger('执行记录'));
+  fireEvent.click(getTrigger('任务已暂停'));
   expect(screen.getByText('详细调用记录暂未同步。')).toBeVisible();
   expect(screen.queryByText('尚无工具调用记录。')).not.toBeInTheDocument();
 });
@@ -138,15 +138,15 @@ it('shows tool preparation before dispatch without adding it to executed attempt
   expect(screen.queryByText('prepare_document_artifact', { exact: true })).not.toBeInTheDocument();
 });
 
-it('uses a single terracotta breathing dot with shimmer and keeps counters out of its trigger', () => {
+it('uses a single live indicator with shimmer and keeps counters out of its trigger', () => {
   render(<TaskProgress task={task} hasText={false} />);
   const trigger = getTrigger('思考中');
   expect(trigger).toHaveAttribute('aria-expanded', 'false');
   expect(trigger).not.toHaveTextContent('30');
-  expect(screen.getByText('思考中')).toHaveClass('kb-text-shimmer');
+  expect(screen.getByText('思考中')).toHaveAttribute('data-slot', 'text-shimmer');
   expect(screen.queryByText('等待模型响应…')).not.toBeInTheDocument();
   const indicator = screen.getByTestId('agent-activity-indicator');
-  expect(indicator).toHaveClass('bg-kb-accent', 'motion-safe:animate-pulse');
+  expect(indicator).toHaveClass('motion-safe:animate-pulse');
   expect(indicator).not.toHaveClass('motion-safe:animate-spin');
   fireEvent.click(trigger);
   expect(trigger).toHaveAttribute('aria-expanded', 'true');
@@ -162,7 +162,7 @@ it('keeps unverified legacy announcements available without counting them as suc
     }),
   );
   render(<TaskProgress task={{ ...task, status: 'blocked', activityEvents: events } as PersonalTask} hasText />);
-  fireEvent.click(getTrigger('执行记录'));
+  fireEvent.click(getTrigger('任务已暂停'));
   expect(screen.queryByRole('list', { name: '操作摘要' })).toBeNull();
   openRecord();
   expect(screen.getAllByText('生成图表作品')).toHaveLength(2);
@@ -174,7 +174,7 @@ it('keeps unverified legacy announcements available without counting them as suc
 it('stops activity animation and shimmer when text streams or a task is blocked', () => {
   const view = render(<TaskProgress task={task} hasText />);
   expect(screen.queryByTestId('agent-activity-indicator')).not.toBeInTheDocument();
-  expect(screen.getByText('正在回复')).not.toHaveClass('kb-text-shimmer');
+  expect(screen.getByText('正在回复')).not.toHaveAttribute('data-slot', 'text-shimmer');
   view.rerender(<TaskProgress task={{ ...task, status: 'blocked' }} hasText={false} />);
   expect(screen.queryByTestId('agent-activity-indicator')).not.toBeInTheDocument();
 });
@@ -723,13 +723,13 @@ it('keeps reasoning in the independent record and collapses it once streaming en
   openRecord();
   const reasoningTrigger = document.querySelector('[data-slot="reasoning-trigger"]') as HTMLButtonElement;
   expect(reasoningTrigger).toHaveAttribute('aria-expanded', 'true');
-  expect(screen.getByText('正在思考…')).toHaveClass('kb-text-shimmer');
+  expect(screen.getByText('正在思考…')).toHaveAttribute('data-slot', 'text-shimmer');
   expect(screen.getByText('先对比两种架构方案的扩展性。')).toBeVisible();
 
   // Streaming thinking finishes when answer begins
   view.rerender(<TaskProgress task={streamingTask} hasText />);
   expect(reasoningTrigger).toHaveAttribute('aria-expanded', 'false');
-  expect(screen.getByText('思考过程')).not.toHaveClass('kb-text-shimmer');
+  expect(screen.getByText('思考过程')).not.toHaveAttribute('data-slot', 'text-shimmer');
 
   // Clicking expands the thinking summary manually
   fireEvent.click(reasoningTrigger);
@@ -860,7 +860,7 @@ it('summarizes reads and preserves the complete record through reply and complet
   expect(runningTrigger).toHaveAttribute('aria-expanded', 'false');
   fireEvent.click(runningTrigger);
   expect(runningTrigger).toHaveAttribute('aria-expanded', 'true');
-  expect(screen.getByRole('list', { name: '操作摘要' })).toHaveTextContent('阅读资料4 次');
+  expect(screen.getByRole('list', { name: '操作摘要' })).toHaveTextContent('阅读资料3 次');
   expect(screen.queryByText('步骤 4')).toBeNull();
   openRecord();
   expect(screen.getByText('步骤 4')).toBeVisible();
@@ -1026,4 +1026,40 @@ it('finishes the requested earlier page when the live task completes while it is
   expect(await screen.findByText('同时读取的早期步骤')).toBeVisible();
   expect(executionItems).toHaveBeenCalledTimes(3);
   expect(screen.queryByRole('button', { name: '查看更早步骤' })).toBeNull();
+});
+
+it('prioritizes the outstanding delivery over already delivered items and preserves its actual status', () => {
+  const report = {
+    deliveryId: 'output',
+    kind: 'output',
+    label: '汇总表',
+    status: 'delivered',
+    required: true,
+  } as const;
+  const gap = {
+    deliveryId: 'edit',
+    kind: 'document_edit',
+    label: '文章修改',
+    status: 'unknown',
+    required: true,
+  } as const;
+  const done = { ...task, status: 'completed', deliveries: [report, gap] } as PersonalTask;
+  const view = render(<TaskProgress task={done} hasText />);
+  expect(getTrigger('文章修改 · 待核实 · 7 分 18 秒')).toBeVisible();
+  view.rerender(<TaskProgress task={{ ...done, deliveries: [report] }} hasText />);
+  expect(getTrigger('已交付 · 汇总表 · 7 分 18 秒')).toBeVisible();
+});
+
+it('names a blocked step only when its recorded error matches the task blocker', () => {
+  const failure = { ...historyItem, name: 'execute', status: 'failed', errorCode: 'execution_failed' };
+  const blocked = {
+    ...task,
+    status: 'blocked',
+    blocker: 'execution_failed',
+    activityEvents: [{ kind: 'activity', eventId: 'recorded-failure', payload: { executionItem: failure } }],
+  } as unknown as PersonalTask;
+  const view = render(<TaskProgress task={blocked} hasText={false} />);
+  expect(getTrigger('运行代码 · 失败')).toBeVisible();
+  view.rerender(<TaskProgress task={{ ...blocked, blocker: 'other' }} hasText={false} />);
+  expect(getTrigger('任务已暂停')).toBeVisible();
 });

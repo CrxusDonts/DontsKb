@@ -72,24 +72,29 @@ test('configures a Gemini provider and associates a model with it', async ({ pag
 test('the conversation picker distinguishes models with the same name', async ({ page }) => {
   await page.goto('/tests/e2e/fixtures/agent-model.html');
   await page.getByRole('button', { name: '选择会话模型' }).click();
-  const menu = page.getByRole('menu');
+  const menu = page.getByRole('listbox');
   const first = menu.getByRole('group', { name: '测试服务商' });
   const second = menu.getByRole('group', { name: '另一服务商' });
-  await expect(first.getByRole('menuitem', { name: /同名模型.*fixture-2/ })).toBeVisible();
-  await expect(first.getByRole('menuitem', { name: /同名模型.*fixture-4/ })).toBeVisible();
-  await expect(second.getByRole('menuitem', { name: '同名模型', exact: true })).toBeVisible();
+  await expect(first.getByRole('option', { name: /同名模型.*fixture-2/ })).toBeVisible();
+  await expect(first.getByRole('option', { name: /同名模型.*fixture-4/ })).toBeVisible();
+  await expect(second.getByRole('option', { name: '同名模型', exact: true })).toBeVisible();
   await expect(menu).not.toContainText('https://');
   await expect(menu).not.toContainText('fixture-3');
-  await second.getByRole('menuitem', { name: '同名模型', exact: true }).click();
+  await second.getByRole('option', { name: '同名模型', exact: true }).click();
   await expect(page.getByLabel('切换请求次数')).toHaveText('1');
-  await expect(page.getByRole('button', { name: '选择会话模型' })).toHaveText('同名模型');
+  await expect(page.getByRole('button', { name: '选择会话模型' })).toContainText('同名模型');
   await page.getByRole('button', { name: '选择会话模型' }).click();
-  await expect(second.getByRole('menuitem').getByLabel('当前模型')).toBeVisible();
-  await expect(second.getByRole('menuitem')).toBeFocused();
-  await page.keyboard.press('Home');
-  await expect(menu.getByRole('menuitem').first()).toBeFocused();
-  await page.keyboard.press('ArrowDown');
-  await expect(menu.getByRole('menuitem').nth(1)).toBeFocused();
+  const search = page.getByRole('combobox', { name: '搜索模型' });
+  await expect(second.getByRole('option')).toHaveAttribute('aria-current', 'true');
+  await expect(search).toBeFocused();
+  await expect(second.getByRole('option')).toHaveAttribute('aria-selected', 'true');
+  await search.press('Home');
+  await expect(menu.getByRole('option').first()).toHaveAttribute('aria-selected', 'true');
+  await search.press('ArrowDown');
+  await expect(menu.getByRole('option').nth(1)).toHaveAttribute('aria-selected', 'true');
+  await search.fill('fixture-4');
+  await expect(menu.getByRole('option')).toHaveCount(1);
+  await expect(menu.getByRole('option')).toHaveText(/同名模型.*fixture-4/);
 });
 
 test('can send and compose the next draft before the model switch is acknowledged', async ({ page }) => {
@@ -97,13 +102,13 @@ test('can send and compose the next draft before the model switch is acknowledge
   await page.getByLabel('模拟网络状态').selectOption('pending');
   const model = page.getByRole('button', { name: '选择会话模型' });
   await model.click();
-  await page.getByRole('menuitem', { name: '测试模型 B' }).click();
-  await expect(model).toHaveText('测试模型 B');
+  await page.getByRole('option', { name: '测试模型 B' }).click();
+  await expect(model).toContainText('测试模型 B');
   const input = page.getByRole('textbox', { name: '给 Agent 发送消息' });
   await input.fill('切模型时发送的问题');
   await page.getByRole('button', { name: '发送', exact: true }).click();
   const log = page.getByRole('log', { name: 'Agent 对话' });
-  const echo = log.getByRole('paragraph').and(log.getByText('切模型时发送的问题', { exact: true }));
+  const echo = log.locator('[data-slot=message][data-from=user]').filter({ hasText: '切模型时发送的问题' });
   await expect(echo).toHaveCount(1);
   await input.fill('下一条草稿');
   await expect(page.getByLabel('消息请求次数')).toHaveText('0');

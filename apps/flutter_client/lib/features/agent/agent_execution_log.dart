@@ -17,13 +17,14 @@ class AgentExecutionLog extends StatefulWidget {
     required this.onRead,
     required this.buildItem,
     this.thinking,
+    this.plan,
   });
 
   final List<Map<String, dynamic>> items;
   final bool loaded, loading, failed, hasEarlier;
   final Future<void> Function() onRead;
   final Widget Function(Map<String, dynamic>) buildItem;
-  final Widget? thinking;
+  final Widget? thinking, plan;
 
   @override
   State<AgentExecutionLog> createState() => _AgentExecutionLogState();
@@ -170,6 +171,7 @@ class _AgentExecutionLogState extends State<AgentExecutionLog> {
                       ),
                       child: widget.buildItem(item),
                     ),
+                  ?widget.plan,
                 ],
               ),
             ),

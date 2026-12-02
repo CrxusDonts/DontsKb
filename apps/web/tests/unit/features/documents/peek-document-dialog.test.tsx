@@ -4,7 +4,11 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { PeekDocumentDialog } from '../../../../src/features/documents/peek-document-dialog';
 import type { DocumentTagsApi } from '../../../../src/features/documents/tags/use-document-tags';
-import type { DocumentApi, DocumentSnapshot } from '../../../../src/features/documents/use-document';
+import {
+  type DocumentApi,
+  DocumentNotFoundError,
+  type DocumentSnapshot,
+} from '../../../../src/features/documents/use-document';
 
 const snapshot: DocumentSnapshot = {
   id: 'doc-child',
@@ -83,8 +87,16 @@ describe('PeekDocumentDialog', () => {
     expect(onOpenFullPage).toHaveBeenCalledWith('doc-child', 'p-1');
   });
 
-  it('reuses cached queryClient data without hitting getDocument again', async () => {
-    const api = makeApi();
+  it('checks current access before showing a cached article when a reference is opened', async () => {
+    let refuse!: () => void;
+    const api = makeApi({
+      getDocument: vi.fn(
+        () =>
+          new Promise<DocumentSnapshot>((_, reject) => {
+            refuse = () => reject(new DocumentNotFoundError());
+          }),
+      ),
+    });
     const tagsApi: DocumentTagsApi = {
       listWorkspaceTags: vi.fn(async () => []),
       listDocumentTags: vi.fn(async () => []),
@@ -105,8 +117,11 @@ describe('PeekDocumentDialog', () => {
       </QueryClientProvider>,
     );
 
-    expect(await screen.findByRole('heading', { name: '目标预览文档' })).toBeVisible();
-    expect(api.getDocument).not.toHaveBeenCalled();
+    await waitFor(() => expect(api.getDocument).toHaveBeenCalledOnce());
+    expect(screen.queryByRole('heading', { name: snapshot.title })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '在当前页打开' })).not.toBeInTheDocument();
+    refuse();
+    expect(await screen.findByRole('alert')).toHaveTextContent('此页面已删除或你没有访问权限');
   });
 
   it('resets scroll position on documentId change, guards invalid updatedAt, and preserves color/highlight marks', async () => {

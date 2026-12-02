@@ -6,214 +6,160 @@ import '../../ui/core/ui_core.dart';
 import 'agent_protocol.dart';
 import 'agent_timeline_read.dart';
 
-/// Quiet answer footer with copy/action pills and collapsible `N 份参考来源`.
+/// Citations below the answer use only the task's verified usedSources.
 class AgentTaskAnswerFooter extends StatefulWidget {
   const AgentTaskAnswerFooter({
     super.key,
-    required this.completedAnswerActions,
+    this.completedAnswerActions,
     required this.usedSources,
     required this.onShowMaterial,
   });
-
   final Widget? completedAnswerActions;
   final List<Map<String, dynamic>> usedSources;
   final ValueChanged<Map<String, dynamic>> onShowMaterial;
-
   @override
-  State<AgentTaskAnswerFooter> createState() => _AgentTaskAnswerFooterState();
+  State<AgentTaskAnswerFooter> createState() => _AnswerFooterState();
 }
 
-class _AgentTaskAnswerFooterState extends State<AgentTaskAnswerFooter> {
-  bool _sourcesExpanded = false;
-  bool _triggerHovered = false;
+class _AnswerFooterState extends State<AgentTaskAnswerFooter> {
+  bool expanded = false;
 
   @override
   Widget build(BuildContext context) {
     final kb = context.kb;
-    final hasActions = widget.completedAnswerActions != null;
-    final hasMaterials = widget.usedSources.isNotEmpty;
-
+    final sources = widget.usedSources;
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      mainAxisSize: MainAxisSize.min,
-      children: <Widget>[
-        if (hasActions)
-          Padding(
-            padding: const EdgeInsets.only(top: 10),
-            child: Divider(height: 1, color: kb.line),
-          ),
-        Padding(
-          padding: EdgeInsets.only(top: hasActions ? 6 : 8),
-          child: Wrap(
-            spacing: 6,
-            runSpacing: 6,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: <Widget>[
-              ?widget.completedAnswerActions,
-              if (hasMaterials)
-                Semantics(
-                  expanded: _sourcesExpanded,
-                  button: true,
-                  child: MouseRegion(
-                    cursor: SystemMouseCursors.click,
-                    onEnter: (_) => setState(() => _triggerHovered = true),
-                    onExit: (_) => setState(() => _triggerHovered = false),
-                    child: InkWell(
-                      key: const ValueKey('agent-sources-toggle'),
-                      borderRadius: kb.borderRadiusControl,
-                      onTap: () {
-                        if (!_sourcesExpanded) {
-                          const AgentTimelineRead().dispatch(context);
-                        }
-                        setState(() => _sourcesExpanded = !_sourcesExpanded);
-                      },
-                      child: AnimatedContainer(
-                        duration: KbMotion.fastOf(context),
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 8,
-                          vertical: 5,
-                        ),
-                        decoration: BoxDecoration(
-                          color: _sourcesExpanded
-                              ? kb.subtle
-                              : (_triggerHovered
-                                    ? kb.hover
-                                    : Colors.transparent),
-                          borderRadius: kb.borderRadiusControl,
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: <Widget>[
-                            Icon(
-                              LucideIcons.bookOpen,
-                              size: 13,
-                              color: kb.fgMuted,
-                            ),
-                            const SizedBox(width: 5),
-                            Text(
-                              '${widget.usedSources.length} 份参考来源',
-                              style: kb.uiTextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w500,
-                                color: _sourcesExpanded || _triggerHovered
-                                    ? kb.fg
-                                    : kb.fgMuted,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        ?widget.completedAnswerActions,
+        if (sources.isNotEmpty) ...[
+          Semantics(
+            expanded: expanded,
+            child: OutlinedButton(
+              key: const ValueKey('agent-sources-toggle'),
+              style: OutlinedButton.styleFrom(
+                backgroundColor: kb.surface,
+                foregroundColor: kb.fg,
+                minimumSize: const Size(0, 32),
+                side: BorderSide(color: kb.line),
+                padding: const EdgeInsetsDirectional.fromSTEB(6, 0, 8, 0),
+                shape: const StadiumBorder(),
+              ),
+              onPressed: () {
+                if (!expanded) const AgentTimelineRead().dispatch(context);
+                setState(() => expanded = !expanded);
+              },
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                spacing: 6,
+                children: [
+                  ExcludeSemantics(
+                    child: SizedBox(
+                      height: 20,
+                      width: 20 + (sources.take(3).length - 1) * 13,
+                      child: Stack(
+                        children: [
+                          for (final (i, source) in sources.take(3).indexed)
+                            PositionedDirectional(
+                              start: i * 13.0,
+                              child: _SourceMark(
+                                material: agentMap(source['material']),
                               ),
                             ),
-                            const SizedBox(width: 3),
-                            AnimatedRotation(
-                              turns: _sourcesExpanded ? 0.5 : 0,
-                              duration: KbMotion.fastOf(context),
-                              curve: KbMotion.curve,
-                              child: Icon(
-                                LucideIcons.chevronDown,
-                                size: 12.5,
-                                color: kb.fgFaint,
-                              ),
-                            ),
-                          ],
-                        ),
+                        ],
                       ),
                     ),
                   ),
-                ),
-            ],
-          ),
-        ),
-        AnimatedSize(
-          duration: KbMotion.expandOf(context),
-          curve: KbMotion.curve,
-          alignment: Alignment.topCenter,
-          child: _sourcesExpanded && hasMaterials
-              ? Padding(
-                  padding: const EdgeInsets.only(top: 6),
-                  child: Wrap(
-                    spacing: 6,
-                    runSpacing: 6,
-                    children: <Widget>[
-                      for (final source in widget.usedSources)
-                        _SourceChip(
-                          title:
-                              '${agentMap(source['material'])['title'] ?? '参考材料'}',
-                          summary:
-                              agentMap(
-                                    agentMap(source['material'])['card'],
-                                  )['summary']
-                                  as String?,
-                          onTap: () => widget.onShowMaterial(source),
-                        ),
-                    ],
+                  Text(
+                    '本回答引用了 ${sources.length} 份来源',
+                    style: kb.uiTextStyle(fontSize: 12),
                   ),
-                )
-              : const SizedBox.shrink(),
-        ),
+                  Icon(
+                    expanded ? LucideIcons.chevronUp : LucideIcons.chevronDown,
+                    size: 14,
+                  ),
+                ],
+              ),
+            ),
+          ),
+          if (expanded)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 6),
+              child: Material(
+                color: kb.surface,
+                shape: RoundedRectangleBorder(
+                  borderRadius: kb.borderRadiusCard,
+                  side: BorderSide(color: kb.line),
+                ),
+                clipBehavior: Clip.antiAlias,
+                child: Column(
+                  children: [
+                    for (final (i, source) in sources.indexed) ...[
+                      if (i > 0) Divider(height: 1, color: kb.line),
+                      Builder(
+                        builder: (context) {
+                          final material = agentMap(source['material']);
+                          final summary = agentMap(material['card'])['summary'];
+                          return ListTile(
+                            dense: true,
+                            leading: _SourceMark(material: material),
+                            title: Text('${material['title'] ?? '参考材料'}'),
+                            subtitle: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                if (material['documentId'] != null &&
+                                    material['revision'] is int)
+                                  Text('冻结版本 v${material['revision']}'),
+                                if (summary is String &&
+                                    summary.trim().isNotEmpty)
+                                  Text(
+                                    summary,
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                              ],
+                            ),
+                            trailing: const Icon(
+                              LucideIcons.arrowUpRight,
+                              size: 14,
+                            ),
+                            onTap: () => widget.onShowMaterial(source),
+                          );
+                        },
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+        ],
       ],
     );
   }
 }
 
-class _SourceChip extends StatefulWidget {
-  const _SourceChip({required this.title, this.summary, required this.onTap});
-
-  final String title;
-  final String? summary;
-  final VoidCallback onTap;
-
-  @override
-  State<_SourceChip> createState() => _SourceChipState();
-}
-
-class _SourceChipState extends State<_SourceChip> {
-  bool _hovered = false;
-
+class _SourceMark extends StatelessWidget {
+  const _SourceMark({required this.material});
+  final Map<String, dynamic> material;
   @override
   Widget build(BuildContext context) {
     final kb = context.kb;
-    final chip = Container(
-      constraints: const BoxConstraints(maxWidth: 260),
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5.5),
+
+    return Container(
+      width: 20,
+      height: 20,
+      alignment: Alignment.center,
       decoration: BoxDecoration(
-        color: _hovered ? kb.subtle : kb.surface,
-        borderRadius: kb.borderRadiusControl,
-        boxShadow: kb.shadowCard,
+        color: kb.accentSoft,
+        borderRadius: BorderRadius.circular(5),
+        border: Border.all(color: kb.surface),
       ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: <Widget>[
-          Icon(LucideIcons.bookOpen, size: 12.5, color: kb.fgMuted),
-          const SizedBox(width: 6),
-          Flexible(
-            child: Text(
-              widget.title,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: kb.uiTextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w500,
-                color: kb.fg,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-
-    final wrapped = widget.summary?.trim().isNotEmpty == true
-        ? Tooltip(message: widget.summary!.trim(), child: chip)
-        : chip;
-
-    return MouseRegion(
-      cursor: SystemMouseCursors.click,
-      onEnter: (_) => setState(() => _hovered = true),
-      onExit: (_) => setState(() => _hovered = false),
-      child: Material(
-        color: Colors.transparent,
-        borderRadius: kb.borderRadiusControl,
-        child: InkWell(
-          borderRadius: kb.borderRadiusControl,
-          onTap: widget.onTap,
-          child: wrapped,
-        ),
+      child: Icon(
+        material['externalSource'] != null
+            ? LucideIcons.globe
+            : LucideIcons.fileText,
+        size: 12,
+        color: kb.accentFg,
       ),
     );
   }

@@ -8,7 +8,7 @@ import 'agent_controller.dart';
 import 'agent_conversation_draft.dart';
 import 'agent_feedback.dart';
 import 'agent_input_files.dart';
-import 'agent_message_projection.dart';
+import 'agent_transcript.dart';
 import 'agent_protocol.dart';
 import 'agent_quick_menu.dart' show groupAgentConversations;
 
@@ -71,7 +71,8 @@ class AgentConversationNavigation extends ChangeNotifier {
   bool _canSwitch() {
     if (_disposed) return false;
     if (_submission.preparing ||
-        _controller.recoveringSubmissions ||
+        (_controller.recoveringSubmissions &&
+            _controller.hasCurrentConversation) ||
         _files.selecting ||
         _controller.hasPendingTaskSubmission ||
         _controller.busy) {

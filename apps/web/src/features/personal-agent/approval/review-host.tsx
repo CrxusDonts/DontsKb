@@ -1,4 +1,4 @@
-import { Sheet, SheetContent, SheetTitle } from '@dontskb/ui/kit/sheet';
+import { Sheet, SheetContent, SheetTitle } from '../cuelark/sheet';
 import { createContext, type ReactNode, useContext, useEffect, useRef, useState } from 'react';
 import { isImeComposing } from '@dontskb/editor/browser/ime';
 
@@ -128,8 +128,9 @@ export function ReviewHost({
         >
           <SheetContent
             side="right"
+            showClose={false}
             aria-describedby={undefined}
-            className="w-full max-w-none gap-0 p-0 sm:w-[min(760px,90vw)] [&>button]:hidden"
+            className="w-full max-w-none gap-0 p-0 sm:w-[min(760px,90vw)]"
           >
             <SheetTitle className="sr-only">审阅文章</SheetTitle>
             <div ref={setInternalTarget} className="flex min-h-0 flex-1 flex-col" />

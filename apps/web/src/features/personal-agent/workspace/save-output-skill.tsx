@@ -1,21 +1,14 @@
 import { BackendApiError } from '@dontskb/api-client';
-import { Button, IconButton } from '@dontskb/ui/kit/button';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@dontskb/ui/kit/dialog';
-import { Tooltip } from '@dontskb/ui/kit/tooltip';
 import { QueryClientContext } from '@tanstack/react-query';
 import { BookmarkPlus } from 'lucide-react';
-import { useContext, useEffect, useRef, useState } from 'react';
+import { type ReactNode, useContext, useEffect, useRef, useState } from 'react';
 import { useBackendClient } from '../../../app/providers';
 import { getPlatform } from '../../../platform/runtime';
 import { assetAccess } from '../../assets/asset-access';
 import { authenticatedFetch } from '../../auth/auth-client';
+import { Button } from '../cuelark/button';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '../cuelark/dialog';
+import { Tooltip, TooltipContent, TooltipTrigger } from '../cuelark/tooltip';
 import { agentSkillsQueryKey, createAgentSkillsApi } from '../skills/agent-skills-api';
 import {
   MAX_SKILL_MD_BYTES,
@@ -26,7 +19,15 @@ import {
 import { decodeUtf8Text, loadVerifiedAssetBytes } from './previewers/file-loader';
 import type { WorkspaceOutputItem } from './workspace-types';
 
-export function SaveOutputSkill({ output, onSaved }: { output: WorkspaceOutputItem; onSaved: () => void }) {
+export function SaveOutputSkill({
+  output,
+  onSaved,
+  renderTrigger,
+}: {
+  output: WorkspaceOutputItem;
+  onSaved: () => void;
+  renderTrigger?: (open: () => void) => ReactNode;
+}) {
   const client = useBackendClient();
   const queryClient = useContext(QueryClientContext);
   const active = useRef<AbortController | null>(null);
@@ -115,9 +116,18 @@ export function SaveOutputSkill({ output, onSaved }: { output: WorkspaceOutputIt
 
   return (
     <>
-      <Tooltip content="保存为技能">
-        <IconButton size="sm" label="保存为技能" icon={<BookmarkPlus aria-hidden />} onClick={() => void load()} />
-      </Tooltip>
+      {renderTrigger ? (
+        renderTrigger(() => void load())
+      ) : (
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button size="icon-sm" variant="ghost" aria-label="保存为技能" onClick={() => void load()}>
+              <BookmarkPlus aria-hidden />
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent>保存为技能</TooltipContent>
+        </Tooltip>
+      )}
       <Dialog
         open={open}
         onOpenChange={next => {

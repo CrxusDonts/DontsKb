@@ -1,7 +1,7 @@
 name: dontskb_client
 description: DontsKb native knowledge workspace.
 publish_to: none
-version: 0.2.30+32
+version: 0.2.31+33
 
 environment:
   sdk: '>=3.14.0 <4.0.0'
@@ -24,6 +24,7 @@ dependencies:
   multi_split_view: ^3.6.2
   path_provider: ^2.1.6
   provider: ^6.1.5
+  val_highlight: 0.1.1
   shadcn_ui: ^0.61.2
   shared_preferences: ^2.5.0
   skeletonizer: ^3.0.0
@@ -43,6 +44,7 @@ dev_dependencies:
 flutter:
   uses-material-design: true
   assets:
+    - licenses/Cuelark-MIT.txt
     - assets/editor/
     - assets/blog-preview/index.html
     - assets/blog-preview/preview.js

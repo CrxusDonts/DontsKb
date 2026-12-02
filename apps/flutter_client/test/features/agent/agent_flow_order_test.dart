@@ -11,9 +11,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:dontskb_client/app/workspace_theme.dart';
 import 'package:dontskb_client/data/api_client.dart';
 import 'package:dontskb_client/features/agent/agent_controller.dart';
-import 'package:dontskb_client/features/agent/agent_message_stream.dart';
+import 'package:dontskb_client/features/agent/agent_thread_view.dart';
 import 'package:dontskb_client/features/agent/agent_protocol.dart';
-import 'package:dontskb_client/features/agent/agent_task_card.dart';
+import 'package:dontskb_client/features/agent/agent_run_turn.dart';
 import 'package:dontskb_client/features/agent/agent_user_input_card.dart';
 import 'package:dontskb_client/ui/core/ui_core.dart';
 
@@ -57,7 +57,7 @@ void main() {
       final output = ValueNotifier('初始段落。\n\n$initialParagraphs');
       addTearDown(output.dispose);
       const composerKey = ValueKey('fixed-composer');
-      const footerKey = ValueKey('footer:active');
+      const footerKey = ValueKey('msg:answer');
       const goalKey = ValueKey('goal:active');
       await tester.pumpWidget(
         buildWorkspaceShadApp(
@@ -70,7 +70,7 @@ void main() {
                   Expanded(
                     child: ValueListenableBuilder<String>(
                       valueListenable: output,
-                      builder: (context, text, child) => AgentMessageStream(
+                      builder: (context, text, child) => AgentThreadView(
                         snapshot: AgentSnapshot(
                           {'id': 'c'},
                           [
@@ -85,7 +85,8 @@ void main() {
                           ],
                           text.length,
                         ),
-                        taskCardBuilder: (_, _) => const SizedBox.shrink(),
+                        runBuilder: (_, _, answer, _) =>
+                            answer ?? const SizedBox.shrink(),
                       ),
                     ),
                   ),
@@ -184,7 +185,7 @@ void main() {
   tearDown(() => KbMotion.disableContinuousAnimations = false);
 
   testWidgets(
-    'causal turn order renders goal -> process note -> execution & artifacts -> final answer -> footer & sources, with hover copy and zero transient label jump',
+    'causal turn order renders goal -> execution -> process note -> final answer -> artifacts -> actions & sources, with hover copy and zero transient label jump',
     (tester) async {
       await tester.binding.setSurfaceSize(const Size(1000, 900));
       addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -287,9 +288,10 @@ void main() {
           appBuilder: (_) => MaterialApp(
             theme: workspaceTheme(Brightness.light),
             home: Scaffold(
-              body: AgentMessageStream(
+              body: AgentThreadView(
                 snapshot: snapshot,
-                taskCardBuilder: (context, task) => AgentTaskCard(
+                runBuilder: (context, task, answer, menu) => AgentRunView(
+                  answer: answer,
                   api: api,
                   controller: controller,
                   task: task,
@@ -343,19 +345,12 @@ void main() {
           .dy;
 
       expect(goalY, lessThan(processNoteY));
-      expect(processNoteY, lessThan(execToggleY));
+      expect(execToggleY, lessThan(processNoteY));
       expect(execToggleY, lessThan(artifactY));
-      expect(artifactY, lessThan(finalAnswerY));
+      expect(finalAnswerY, lessThan(artifactY));
       expect(finalAnswerY, lessThan(footerActionsY));
       expect(finalAnswerY, lessThan(sourcesToggleY));
-      expect(
-        tester.getTopLeft(find.text('复制回答')).dx,
-        lessThan(
-          tester
-              .getTopLeft(find.byKey(const ValueKey('agent-sources-toggle')))
-              .dx,
-        ),
-      );
+      expect(footerActionsY, lessThan(sourcesToggleY));
 
       // Hover confirmed goal bubble to reveal Copy button and copy goal text.
       final gesture = await tester.createGesture(kind: PointerDeviceKind.mouse);
@@ -440,7 +435,7 @@ void main() {
   });
 
   testWidgets(
-    'running AgentTaskCard with trace omits duplicate status bar and stop button while keeping queued & resume controls',
+    'running AgentRunView with trace omits duplicate status bar and stop button while keeping queued & resume controls',
     (tester) async {
       final api = _FlowTestApi();
       final controller = AgentController(api);
@@ -627,9 +622,9 @@ void main() {
           appBuilder: (_) => MaterialApp(
             theme: workspaceTheme(Brightness.light),
             home: Scaffold(
-              body: AgentMessageStream(
+              body: AgentThreadView(
                 snapshot: snapshot,
-                taskCardBuilder: (context, task) {
+                runBuilder: (context, task, answer, menu) {
                   if (task['id'] == 't-ask') {
                     return AgentUserInputCard(
                       controller: controller,
@@ -637,7 +632,7 @@ void main() {
                       initialDetail: detail,
                     );
                   }
-                  return const SizedBox.shrink();
+                  return answer ?? const SizedBox.shrink();
                 },
               ),
             ),
@@ -761,7 +756,7 @@ Widget _buildCard(
   theme: workspaceTheme(Brightness.light),
   home: Scaffold(
     body: SingleChildScrollView(
-      child: AgentTaskCard(
+      child: AgentRunView(
         api: api,
         controller: controller,
         task: task,

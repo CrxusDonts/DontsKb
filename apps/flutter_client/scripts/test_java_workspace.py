@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""Run the macOS integration test against isolated disposable Java services."""
+"""Run native integration tests against isolated disposable Java services."""
 import argparse
 import base64
+from contextlib import ExitStack, contextmanager, nullcontext
 import importlib.util
 import io
 import json
@@ -329,6 +330,31 @@ def set_test_agent_model(runtime, model, origin, password):
     return token
 
 
+def seed_agent_review(runtime, token):
+    """Give both rendering engines the same article, user message and scheduled occurrence."""
+    article = runtime.call('POST', '/api/v1/documents', token, {
+        'operationId': str(uuid.uuid4()), 'title': '发布评审纪要',
+        'content': {'schemaVersion': 4, 'editor': {'type': 'doc', 'content': [{
+            'type': 'paragraph', 'attrs': {'blockId': str(uuid.uuid4())},
+            'content': [{'type': 'text', 'text': '下周跟进本轮评审的三个行动项。'}],
+        }]}},
+    }, 201)
+    conversation = runtime.call('POST', '/api/v1/agent/conversations', token,
+                                {'operationId': str(uuid.uuid4())}, 201)['id']
+    task = runtime.submit(token, conversation, '安排一次原生定时运行',
+                          contextRefs=[{'refType': 'document', 'documentId': article['id'],
+                                        'revision': article['revision']}])
+    runtime.call('PUT', f'/api/v1/agent/conversations/{conversation}/title', token, {'title': '发布评审跟进'})
+    deadline = time.monotonic() + 60
+    while time.monotonic() < deadline:
+        runs = runtime.call('GET', '/api/v1/agent/schedules/runs?page=1&pageSize=5', token)['items']
+        if runs and runs[0]['status'] == 'completed':
+            return {'conversation': conversation, 'original': task['id'], 'article': article['id'],
+                    'run': runs[0]['taskId'], 'schedule': runs[0]['scheduleId']}
+        time.sleep(0.5)
+    raise RuntimeError('The isolated scheduled occurrence did not complete.')
+
+
 def seed_workspace_activity(runtime, postgres, token):
     # Only the harness-owned database is dated backwards so all three ranges differ.
     titles = ['今日写作验收', '两周前的写作验收', '两个月前的写作验收']
@@ -384,11 +410,46 @@ def verify_document_export(path):
     print('Verified native ZIP hierarchy, Markdown, original content and attachment.', flush=True)
 
 
+@contextmanager
+def emulator_config(serial, config, ports, flutter):
+    """Expose only this run's loopback fixtures and private configuration to the debug app."""
+    adb = ['adb', '-s', serial]
+    package = 'com.ddonts.dontskb.mobile.debug'
+    if not re.fullmatch(r'emulator-[0-9]+', serial):
+        raise ValueError('Choose a dedicated Android emulator serial.')
+    if subprocess.check_output([*adb, 'shell', 'getprop', 'ro.boot.qemu'], text=True).strip() != '1':
+        raise ValueError('The selected device is not an emulator.')
+    installed = subprocess.run([*adb, 'shell', 'pm', 'path', package], capture_output=True, text=True).stdout
+    if not installed.strip():
+        subprocess.run([str(flutter), 'build', 'apk', '--debug', '--no-pub'], cwd=APP, check=True)
+        subprocess.run([*adb, 'install', str(APP / 'build/app/outputs/flutter-apk/app-debug.apk')], check=True)
+    private_file = f'/data/user/0/{package}/files/{config.name}'
+    with ExitStack() as cleanup:
+        for port in sorted(set(ports)):
+            endpoint = f'tcp:{port}'
+            subprocess.run([*adb, 'reverse', '--no-rebind', endpoint, endpoint], check=True)
+            cleanup.callback(subprocess.run, [*adb, 'reverse', '--remove', endpoint], check=False)
+        subprocess.run([*adb, 'shell', 'run-as', package, 'mkdir', '-p', 'files'], check=True)
+        # Flutter can uninstall its test application before teardown.
+        def remove_fixture():
+            if subprocess.run([*adb, 'shell', 'pm', 'path', package], capture_output=True).stdout.strip():
+                subprocess.run([*adb, 'shell', 'run-as', package, 'rm', '-f', private_file], check=True)
+        cleanup.callback(remove_fixture)
+        with config.open('rb') as source:
+            subprocess.run([*adb, 'shell', '-T', 'run-as', package, 'tee', private_file],
+                           stdin=source, stdout=subprocess.DEVNULL, check=True)
+        yield private_file
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--jar', required=True, type=Path)
     parser.add_argument('--flutter', required=True, type=Path)
+    parser.add_argument('--android-emulator', metavar='SERIAL',
+                        help='Run Agent scenarios on an explicitly selected disposable Android emulator.')
     mode = parser.add_mutually_exclusive_group()
+    mode.add_argument('--agent-review', action='store_true',
+                      help='Serve an isolated Agent account and Web client for comparing platform screenshots until stopped.')
     mode.add_argument('--agent-delegation', action='store_true',
                       help='Verify delegated tasks and summaries through the macOS Agent UI.')
     mode.add_argument('--agent-mcp', action='store_true',
@@ -419,17 +480,20 @@ def main():
     jar, flutter = args.jar.resolve(), args.flutter.resolve()
     if not jar.is_file() or not flutter.is_file():
         parser.error('A built backend JAR and Flutter executable are required.')
+    if args.android_emulator and not any((args.agent_first_send, args.agent_input, args.agent_workspace_output,
+                                          args.agent_task_updates, args.agent_delegation)):
+        parser.error('--android-emulator requires an Agent interaction scenario.')
     signal.signal(signal.SIGTERM, module.stop)
     run_id = secrets.token_hex(6)
     with tempfile.TemporaryDirectory(prefix='dontskb-flutter-java-') as temp:
         directory = Path(temp)
         directory.chmod(0o700)
-        needs_model_profile = args.blog or args.agent_delegation or args.agent_rename or args.workspace_activity
+        needs_model_profile = args.agent_review or args.blog or args.agent_delegation or args.agent_rename or args.workspace_activity
         runtime_type = AgentRuntime if needs_model_profile else module.ClientRuntime
         runtime = runtime_type(directory, REPO, run_id)
         # The sandboxed test process can access its own container; the file contains
         # only the temporary account and is created exclusively with mode 0600.
-        config_dir = Path.home() / 'Library/Containers/com.ddonts.dontskb.flutter/Data/tmp'
+        config_dir = directory if (args.android_emulator or args.agent_review) else Path.home() / 'Library/Containers/com.ddonts.dontskb.flutter/Data/tmp'
         config_dir.mkdir(parents=True, exist_ok=True)
         config = config_dir / f'dontskb-java-test-{run_id}.json'
         exchange = None
@@ -452,7 +516,7 @@ def main():
             _, redis_port = runtime.start_container('redis', 'redis:7.4.2-alpine', 6379, {}, [])
             port = module.free_port()
             origin = f'http://127.0.0.1:{port}'
-            needs_web = args.cross_client or args.agent_rename or args.workspace_activity
+            needs_web = args.agent_review or args.cross_client or args.agent_rename or args.workspace_activity
             web_port = module.free_port() if needs_web else None
             web_origin = f'http://127.0.0.1:{web_port}' if web_port else origin
             access, secret = 'client-' + secrets.token_hex(12), secrets.token_hex(24)
@@ -491,6 +555,8 @@ def main():
                         'modelOrigin': f'http://127.0.0.1:{model.server_port}/v1'}
             if needs_model_profile:
                 token = set_test_agent_model(runtime, model, origin, password)
+                if args.agent_review:
+                    settings['scenario'] = seed_agent_review(runtime, token)
                 if args.agent_delegation:
                     settings['delegation'] = seed_native_delegation(runtime, model, token)
             if needs_web:
@@ -535,6 +601,10 @@ def main():
                                       '--host', '127.0.0.1', '--port', str(web_port), '--strictPort'],
                                      client_env, REPO, 'web')
                 runtime.wait_http(web_origin, web)
+                if args.agent_review:
+                    print(f'Isolated Agent review ready; private fixture configuration: {config}', flush=True)
+                    while True:
+                        signal.pause()
                 if args.workspace_activity:
                     target = 'integration_test/workspace_activity_test.dart'
                     script = 'scripts/workspace-activity-acceptance.mjs'
@@ -552,9 +622,12 @@ def main():
                 ['--dart-define=DONTS_TEST_WORKSPACE_OUTPUT_ONLY=true']
                 if args.agent_workspace_output else []
             )
-            result = subprocess.run([str(flutter), 'test', '--no-pub', target, '-d', 'macos',
-                                     '--dart-define=DONTS_TEST_CONFIG=' + str(config), *workspace_defines],
-                                    cwd=APP, env=runtime.environment, timeout=420)
+            fixture = emulator_config(args.android_emulator, config, (port, model.server_port, mcp.server_port, s3_port),
+                                      flutter) if args.android_emulator else nullcontext(str(config))
+            with fixture as device_config:
+                result = subprocess.run([str(flutter), 'test', '--no-pub', target, '-d',
+                                         args.android_emulator or 'macos', '--dart-define=DONTS_TEST_CONFIG=' + device_config,
+                                         *workspace_defines], cwd=APP, env=runtime.environment, timeout=420)
             if browser is None:
                 if args.agent_mcp and result.returncode == 0:
                     if mcp.query_count != 1:

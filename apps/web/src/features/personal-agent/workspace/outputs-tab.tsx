@@ -1,4 +1,4 @@
-import { Button } from '@dontskb/ui/kit/button';
+import { Button } from '../cuelark/button';
 import { FilePenLine, FolderOpen, Layers } from 'lucide-react';
 import { useContentArrival } from '../../../ui/use-content-arrival';
 import { supportsPreviewSourceToggle } from './previewers/file-loader';

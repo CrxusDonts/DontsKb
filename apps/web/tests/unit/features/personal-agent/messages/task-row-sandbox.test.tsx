@@ -207,6 +207,7 @@ it('shows delegated goals and authoritative results on the parent card and its o
   ] as const) {
     expect(list.getByText(goal).closest('li')).toHaveTextContent(label);
   }
+  fireEvent.click(list.getByRole('button', { name: /汇总四月数据/ }));
   expect(list.getByText('共核对三份报表。')).toBeVisible();
   fireEvent.click(screen.getByRole('button', { name: '执行详情' }));
   const details = within(screen.getByRole('dialog', { name: '任务详情' }));
@@ -220,6 +221,7 @@ it('shows delegated goals and authoritative results on the parent card and its o
       ],
     }),
   );
+  fireEvent.click(details.getByRole('button', { name: /核对韩文来源/ }));
   expect(details.getByText('已确认原始出处。')).toBeVisible();
   expect(details.getByText('核对韩文来源').closest('li')).toHaveTextContent('已完成');
 });

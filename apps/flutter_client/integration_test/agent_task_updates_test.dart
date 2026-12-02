@@ -9,6 +9,7 @@ import 'package:dontskb_client/features/agent/agent_ui_kit.dart';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter/gestures.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
@@ -147,8 +148,13 @@ void main() {
       }),
     );
 
-    await _tap(tester, find.text('Agent').first);
-    await _tap(tester, find.widgetWithText(InkWell, conversationTitle));
+    await _tap(
+      tester,
+      find.byKey(
+        ValueKey(Platform.isAndroid ? 'mobile-nav-agent' : 'nav-agent'),
+      ),
+    );
+    await _tap(tester, find.widgetWithText(ListTile, conversationTitle));
     await _wait(
       tester,
       () =>
@@ -173,7 +179,31 @@ void main() {
               )['id']
               as String;
     });
+    if (Platform.isAndroid) {
+      // The bottom navigation returns after the user dismisses the IME.
+      await SystemChannels.textInput.invokeMethod<void>('TextInput.hide');
+    }
+    await _tap(
+      tester,
+      find.byKey(
+        ValueKey(Platform.isAndroid ? 'mobile-nav-agent' : 'nav-agent'),
+      ),
+    );
+    await _tap(tester, find.widgetWithText(ListTile, conversationTitle));
+    final reopened = find.byKey(ValueKey('agent-queue-$remainingId'));
+    await _wait(tester, () => reopened.evaluate().isNotEmpty, '重开仍是独立排队任务');
+    expect(
+      find.descendant(of: reopened, matching: find.text(independentGoal)),
+      findsOneWidget,
+    );
     expect(find.text(independentGoal), findsOneWidget);
+    await tester.runAsync(() async {
+      final current = (await readTasks()).singleWhere(
+        (task) => task['id'] == firstId,
+      );
+      expect(current['goalRevision'], 1);
+      expect(current['goal'], _firstGoal);
+    });
 
     final queue = find.byKey(ValueKey('agent-queue-$secondId'));
     final edit = find.descendant(of: queue, matching: find.byTooltip('编辑目标'));
@@ -245,7 +275,7 @@ void main() {
       }
     });
 
-    await _measureStreaming(tester, firstId, composer);
+    await _measureStreaming(tester, composer);
 
     await tester.runAsync(() async {
       Map<String, dynamic> first;
@@ -289,23 +319,15 @@ void main() {
   });
 }
 
-Future<void> _measureStreaming(
-  WidgetTester tester,
-  String taskId,
-  Finder composer,
-) async {
+Future<void> _measureStreaming(WidgetTester tester, Finder composer) async {
   final stream = find.byKey(const ValueKey('agent-message-stream'));
-  final footer = find.byKey(ValueKey('footer:$taskId'));
   final live = find.byWidgetPredicate(
     (widget) => widget is AgentMarkdownView && widget.isStreaming,
   );
   String text() => tester.widget<AgentMarkdownView>(live).data;
   await _wait(
     tester,
-    () =>
-        live.evaluate().length == 1 &&
-        text().contains('验收段落 07') &&
-        footer.evaluate().isNotEmpty,
+    () => live.evaluate().length == 1 && text().contains('验收段落 07'),
     '长回答正在持续分块输出',
   );
   final scroll = find
@@ -313,15 +335,15 @@ Future<void> _measureStreaming(
       .first;
   final position = tester.state<ScrollableState>(scroll).position;
   final composerTop = tester.getTopLeft(composer).dy;
-  final footerPositions = <double>[];
+  final answerBottoms = <double>[];
   var previous = text().length;
   var samples = 0;
   await _wait(tester, () {
-    if (live.evaluate().length != 1 || footer.evaluate().isEmpty) return false;
+    if (live.evaluate().length != 1) return false;
     expect(tester.getTopLeft(composer).dy, closeTo(composerTop, 1));
     expect(position.extentAfter, lessThanOrEqualTo(1));
-    footerPositions.add(tester.getBottomRight(footer).dy);
-    expect(footerPositions.last, closeTo(footerPositions.first, 1));
+    answerBottoms.add(tester.getBottomRight(live).dy);
+    expect(answerBottoms.last, closeTo(answerBottoms.first, 1));
     final next = text().length;
     if (next > previous) samples++;
     previous = next;
@@ -378,7 +400,7 @@ Future<void> _measureStreaming(
   await _wait(tester, () => position.extentAfter <= 1, '返回最新消息');
   debugPrint(
     '流式定点验证（逻辑像素） 输入框 y=$composerTop，'
-    '贴底尾项 y=$footerPositions，轻滚后 offset=$lightScrollPositions，'
+    '贴底尾项 y=$answerBottoms，轻滚后 offset=$lightScrollPositions，'
     '阅读 offset=$readingPositions',
   );
 }

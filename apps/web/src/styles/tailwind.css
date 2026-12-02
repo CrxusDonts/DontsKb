@@ -1,1 +1,3 @@
 @import "@dontskb/ui/tailwind.css";
+@import "tw-animate-css";
+@import "../features/personal-agent/cuelark/theme.css";

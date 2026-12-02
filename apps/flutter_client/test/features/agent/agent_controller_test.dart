@@ -5,7 +5,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:dontskb_client/data/api_client.dart';
 import 'package:dontskb_client/features/agent/agent_controller.dart';
-import 'package:dontskb_client/features/agent/agent_message_projection.dart';
+import 'package:dontskb_client/features/agent/agent_transcript.dart';
 import 'package:dontskb_client/features/agent/agent_protocol.dart';
 import 'package:dontskb_client/features/agent/agent_submission_store.dart';
 import 'package:dontskb_client/features/agent/agent_goal_operation.dart';
@@ -738,8 +738,17 @@ void main() {
       ],
     };
     List<AgentStreamAssistant> prose() =>
-        projectAgentMessageStream(AgentSnapshot({'id': 'c'}, [task], 1))
-            .whereType<AgentStreamAssistant>()
+        agentTranscript(AgentSnapshot({'id': 'c'}, [task], 1))
+            .expand(
+              (entry) => switch (entry) {
+                AgentStreamAssistant() => [entry],
+                AgentRunTurn(:final interim, :final answer) => [
+                  ...interim,
+                  ?answer,
+                ],
+                _ => <AgentStreamAssistant>[],
+              },
+            )
             .toList();
     expect(prose().map((entry) => entry.text), ['前言', '未完成的一句']);
     expect(prose().every((entry) => entry.isProcessNote), isTrue);
@@ -912,7 +921,7 @@ void main() {
       expect(vm.pendingQueueAction(source.taskId), isNull);
       expect(agentWaitingQueue(vm.snapshot!.tasks), isEmpty);
       expect(
-        projectAgentMessageStream(vm.snapshot!).map((entry) => entry.id),
+        agentTranscript(vm.snapshot!).map((entry) => entry.id),
         isNot(contains('goal:source')),
       );
     },
@@ -1038,7 +1047,7 @@ void main() {
       ],
     );
     expect(
-      projectAgentMessageStream(snapshot)
+      agentTranscript(snapshot)
           .whereType<AgentStreamGoal>()
           .map((entry) => entry.text),
       unorderedEquals(['active', 'c', '本地待发']),

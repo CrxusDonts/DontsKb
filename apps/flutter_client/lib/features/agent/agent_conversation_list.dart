@@ -154,7 +154,15 @@ class AgentConversationList extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: <Widget>[
-                _NewConversationCardButton(onPressed: onCreateConversation),
+                TextButton.icon(
+                  style: TextButton.styleFrom(
+                    alignment: Alignment.centerLeft,
+                    foregroundColor: kb.fg,
+                  ),
+                  icon: const Icon(LucideIcons.squarePen, size: 15),
+                  onPressed: onCreateConversation,
+                  label: const Text('新对话'),
+                ),
                 if (onSchedules != null)
                   TextButton.icon(
                     key: const ValueKey('agent-sidebar-schedules'),
@@ -226,62 +234,6 @@ class AgentConversationList extends StatelessWidget {
           ),
           ?footer,
         ],
-      ),
-    );
-  }
-}
-
-class _NewConversationCardButton extends StatefulWidget {
-  const _NewConversationCardButton({required this.onPressed});
-
-  final VoidCallback onPressed;
-
-  @override
-  State<_NewConversationCardButton> createState() =>
-      _NewConversationCardButtonState();
-}
-
-class _NewConversationCardButtonState
-    extends State<_NewConversationCardButton> {
-  bool _hovered = false;
-
-  @override
-  Widget build(BuildContext context) {
-    final kb = context.kb;
-    return MouseRegion(
-      cursor: SystemMouseCursors.click,
-      onEnter: (_) => setState(() => _hovered = true),
-      onExit: (_) => setState(() => _hovered = false),
-      child: Material(
-        color: _hovered ? kb.hover : kb.surface,
-        borderRadius: kb.borderRadiusControl,
-        child: InkWell(
-          borderRadius: kb.borderRadiusControl,
-          onTap: widget.onPressed,
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8.5),
-            decoration: BoxDecoration(
-              borderRadius: kb.borderRadiusControl,
-              boxShadow: kb.shadowCard,
-            ),
-            child: Row(
-              children: <Widget>[
-                Icon(LucideIcons.plus, size: 15, color: kb.fg),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    '新对话',
-                    style: kb.uiTextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w500,
-                      color: kb.fg,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
       ),
     );
   }

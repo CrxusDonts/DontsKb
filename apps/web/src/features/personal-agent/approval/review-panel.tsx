@@ -1,8 +1,8 @@
 import type { BackendComponents } from '@dontskb/api-client';
 import { parseDiagramAttributes } from '@dontskb/editor';
-import { Button } from '@dontskb/ui/kit/button';
-import { Skeleton } from '@dontskb/ui/kit/skeleton';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@dontskb/ui/kit/tabs';
+import { Button } from '../cuelark/button';
+import { Skeleton } from '../cuelark/skeleton';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '../cuelark/tabs';
 import { LoaderCircle } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { assetAccess } from '../../assets/asset-access';

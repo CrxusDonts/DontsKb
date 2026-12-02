@@ -1,12 +1,14 @@
-import { Badge } from '@dontskb/ui/kit/badge';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@dontskb/ui/kit/select';
-import { Tooltip, TooltipProvider } from '@dontskb/ui/kit/tooltip';
-import { File, FileCode2, FolderOpen, Globe, Terminal, WifiOff } from 'lucide-react';
+import { FileTree, type TreeNode } from '../cuelark/file-tree';
+import { Terminal as TerminalOutput } from '../cuelark/terminal';
+import { Badge } from '../cuelark/badge';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../cuelark/select';
+import { Tooltip, TooltipTrigger, TooltipContent } from '../cuelark/tooltip';
+import { FolderOpen, Globe, Terminal as TerminalIcon, WifiOff } from 'lucide-react';
 import { useMemo } from 'react';
 import { formatAssetSize } from '../../../ui/format-bytes';
 import { materialCardIcon } from '../messages/material-viewer';
 import type { PersonalAgentApi } from '../personal-agent-api';
-import { InlineMaterialPreview } from './inputs-tab';
+import { InlineMaterialPreview } from './inline-material-preview';
 import { supportsPreviewSourceToggle } from './previewers/file-loader';
 import { type PreviewLoadedPayload, PreviewRouter } from './previewers/preview-router';
 import type {
@@ -22,13 +24,13 @@ const areaLabels: Record<WorkspaceFileEntry['area'], string> = {
   workspace: '脚本与过程文件',
 };
 
-function commandTone(command: WorkspaceCommandEntry): 'success' | 'danger' | 'warning' | 'neutral' {
+function commandTone(command: WorkspaceCommandEntry): 'success' | 'destructive' | 'warning' | 'neutral' {
   if (command.state === 'succeeded' && (command.exitCode ?? 0) === 0) return 'success';
   if (
     command.state === 'failed' ||
     (command.exitCode !== null && command.exitCode !== undefined && command.exitCode !== 0)
   )
-    return 'danger';
+    return 'destructive';
   if (command.state === 'unknown') return 'warning';
   return 'neutral';
 }
@@ -41,7 +43,10 @@ function commandBadgeLabel(command: WorkspaceCommandEntry): string {
   return '待核实';
 }
 
-export function matchWorkspaceFile(files: WorkspaceFileEntry[], target?: string | null): WorkspaceFileEntry | undefined {
+export function matchWorkspaceFile(
+  files: WorkspaceFileEntry[],
+  target?: string | null,
+): WorkspaceFileEntry | undefined {
   if (!target) return undefined;
   const normalized = target
     .replace(/^\/home\/user\/workspace\/+/i, '')
@@ -74,17 +79,22 @@ function SandboxStatusStrip({
       {sandboxLabel && (
         <Badge
           className="shrink-0"
-          tone={sandboxStatus === 'idle' ? 'primary' : sandboxStatus === 'failed' ? 'danger' : 'neutral'}
+          variant={sandboxStatus === 'idle' ? 'primary' : sandboxStatus === 'failed' ? 'destructive' : 'neutral'}
         >
           {sandboxLabel}
         </Badge>
       )}
       {showNetworkBadge && (
-        <Tooltip content={networkAllowed ? '沙箱允许访问公网（仍禁止公网入站）' : '沙箱离线隔离，禁止外部联网'}>
-          <Badge className="shrink-0" tone={networkAllowed ? 'warning' : 'neutral'}>
-            {networkAllowed ? <Globe aria-hidden /> : <WifiOff aria-hidden />}
-            {networkAllowed ? '可联网' : '离线'}
-          </Badge>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Badge className="shrink-0" variant={networkAllowed ? 'warning' : 'neutral'}>
+              {networkAllowed ? <Globe aria-hidden /> : <WifiOff aria-hidden />}
+              {networkAllowed ? '可联网' : '离线'}
+            </Badge>
+          </TooltipTrigger>
+          <TooltipContent>
+            {networkAllowed ? '沙箱允许访问公网（仍禁止公网入站）' : '沙箱离线隔离，禁止外部联网'}
+          </TooltipContent>
         </Tooltip>
       )}
     </div>
@@ -131,14 +141,31 @@ export function FilesTab({
     return matchWorkspaceFile(files, selectedFilePath) ?? files[0] ?? null;
   }, [files, selectedFilePath, selectedMaterial]);
 
-  const grouped = useMemo(() => {
-    const groups: Record<WorkspaceFileEntry['area'], WorkspaceFileEntry[]> = {
-      outputs: [],
-      inputs: [],
-      workspace: [],
-    };
-    for (const file of files) groups[file.area].push(file);
-    return groups;
+  const fileTree = useMemo(() => {
+    const roots: TreeNode[] = [];
+    const branches = new Map<string, TreeNode[]>();
+    const expanded: string[] = [];
+    for (const file of files) {
+      const components = file.path.split('/').filter(Boolean);
+      if (components[0] === file.area) components.shift();
+      const name = components.pop() ?? file.fileName;
+      const folders = [areaLabels[file.area], ...components];
+      let nodes = roots;
+      let path = '';
+      for (const folder of folders) {
+        path = path ? path + '/' + folder : folder;
+        let children = branches.get(path);
+        if (!children) {
+          children = [];
+          branches.set(path, children);
+          nodes.push({ name: folder, children });
+          expanded.push(path);
+        }
+        nodes = children;
+      }
+      nodes.push({ name, value: file.path });
+    }
+    return { roots, expanded };
   }, [files]);
 
   const totalItems = files.length + materials.length;
@@ -177,7 +204,11 @@ export function FilesTab({
                   else if (val.startsWith('file:')) onSelectFile?.(val.slice('file:'.length));
                 }}
               >
-                <SelectTrigger aria-label="选择文件" size="sm" className="w-full rounded-kb-menu-item border-0 bg-kb-subtle">
+                <SelectTrigger
+                  aria-label="选择文件"
+                  size="sm"
+                  className="w-full rounded-kb-menu-item border-0 bg-kb-subtle"
+                >
                   <SelectValue placeholder="选择文件" />
                 </SelectTrigger>
                 <SelectContent>
@@ -200,40 +231,15 @@ export function FilesTab({
               aria-label="文件列表"
               className="hidden w-[204px] shrink-0 overflow-y-auto border-r border-kb-line/70 bg-kb-sidebar p-2 @[540px]:block"
             >
-              {(['outputs', 'inputs', 'workspace'] as const).map(area => {
-                const entries = grouped[area];
-                if (!entries.length) return null;
-                return (
-                  <div key={area} className="mb-3 last:mb-0">
-                    <p className="m-0 mb-1 px-2 text-[11px] font-medium text-kb-fg-faint">{areaLabels[area]}</p>
-                    <ul className="m-0 list-none space-y-0.5 p-0">
-                      {entries.map(file => {
-                        const active = !selectedMaterial && selectedFile?.path === file.path;
-                        const Icon = file.role === 'source' ? FileCode2 : File;
-                        return (
-                          <li key={file.path}>
-                            <button
-                              type="button"
-                              aria-current={active ? 'true' : undefined}
-                              title={file.path}
-                              onClick={() => onSelectFile?.(file.path)}
-                              className={`flex w-full cursor-pointer items-center gap-1.5 rounded-kb-menu-item border-0 px-2 py-1.5 text-left text-xs transition-colors ${
-                                active
-                                  ? 'bg-kb-tint font-medium text-kb-tint-fg'
-                                  : 'bg-transparent text-kb-fg-muted hover:bg-kb-hover hover:text-kb-fg'
-                              }`}
-                            >
-                              <Icon aria-hidden className="size-3.5 shrink-0" />
-                              <span className="min-w-0 flex-1 truncate">{file.fileName}</span>
-                            </button>
-                          </li>
-                        );
-                      })}
-                    </ul>
-                  </div>
-                );
-              })}
-
+              {files.length > 0 && (
+                <FileTree
+                  key={taskId}
+                  tree={fileTree.roots}
+                  defaultExpanded={fileTree.expanded}
+                  {...(selectedFile ? { selected: selectedFile.path } : {})}
+                  {...(onSelectFile ? { onSelect: onSelectFile } : {})}
+                />
+              )}
               {materials.length > 0 && (
                 <div className="mb-3 last:mb-0">
                   <p className="m-0 mb-1 px-2 text-[11px] font-medium text-kb-fg-faint">参考材料</p>
@@ -322,17 +328,13 @@ export function TerminalTab({
   networkAllowed?: boolean | undefined;
 }) {
   return (
-    <TooltipProvider>
+    <>
       <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
-        <SandboxStatusStrip
-          sandboxStatus={sandboxStatus}
-          sandboxLabel={sandboxLabel}
-          networkAllowed={networkAllowed}
-        />
+        <SandboxStatusStrip sandboxStatus={sandboxStatus} sandboxLabel={sandboxLabel} networkAllowed={networkAllowed} />
         {commands.length === 0 ? (
           <div className="flex flex-1 items-center justify-center bg-kb-paper p-6">
             <div className="max-w-72 rounded-kb-surface bg-kb-surface p-5 text-center shadow-kb-surface">
-              <Terminal aria-hidden className="mx-auto mb-2 size-6 text-kb-fg-faint" />
+              <TerminalIcon aria-hidden className="mx-auto mb-2 size-6 text-kb-fg-faint" />
               <h3 className="m-0 text-[13px] font-medium text-kb-fg">
                 {loading ? '正在同步终端记录…' : '本次任务尚未运行终端命令'}
               </h3>
@@ -347,10 +349,7 @@ export function TerminalTab({
             className="flex min-h-0 flex-1 flex-col gap-2.5 overflow-y-auto bg-kb-code-bg p-4 font-mono text-xs text-kb-code-fg"
           >
             {commands.map(cmd => (
-              <div
-                key={cmd.callId}
-                className="rounded-kb-card border border-white/10 bg-kb-code-head p-3"
-              >
+              <div key={cmd.callId} className="rounded-kb-card border border-white/10 bg-kb-code-head p-3">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="min-w-0 flex-1 break-all font-medium text-kb-code-fg">
                     $ {cmd.command || '(命令摘要未记录)'}
@@ -360,18 +359,10 @@ export function TerminalTab({
                       {(cmd.durationMs / 1000).toFixed(2)}s
                     </span>
                   )}
-                  <Badge tone={commandTone(cmd)}>{commandBadgeLabel(cmd)}</Badge>
+                  <Badge variant={commandTone(cmd)}>{commandBadgeLabel(cmd)}</Badge>
                 </div>
-                {cmd.stdout && (
-                  <pre className="m-0 mt-2 max-h-60 overflow-auto whitespace-pre-wrap break-words text-[11.5px] leading-5 text-kb-code-fg">
-                    {cmd.stdout}
-                  </pre>
-                )}
-                {cmd.stderr && (
-                  <pre className="m-0 mt-1.5 max-h-60 overflow-auto whitespace-pre-wrap break-words text-[11.5px] leading-5 text-kb-danger">
-                    {cmd.stderr}
-                  </pre>
-                )}
+                {cmd.stdout && <TerminalOutput title="stdout" lines={cmd.stdout.split('\n')} />}
+                {cmd.stderr && <TerminalOutput title="stderr" lines={cmd.stderr.split('\n')} />}
                 {cmd.truncated && (
                   <p className="m-0 mt-1.5 text-[11px] text-kb-code-muted">输出较长，仅保留截断日志。</p>
                 )}
@@ -380,6 +371,6 @@ export function TerminalTab({
           </div>
         )}
       </div>
-    </TooltipProvider>
+    </>
   );
 }

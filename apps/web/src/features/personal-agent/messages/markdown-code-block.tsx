@@ -1,18 +1,7 @@
 import { cn } from '@dontskb/ui/kit/cn';
 import { Segmented } from '@dontskb/ui/kit/segmented';
 import { Skeleton } from '@dontskb/ui/kit/skeleton';
-import {
-  BarChart3,
-  Check,
-  Code2,
-  Copy,
-  FileText,
-  Gauge,
-  GitCommitHorizontal,
-  LayoutGrid,
-  Workflow,
-  WrapText,
-} from 'lucide-react';
+import { BarChart3, Check, Copy, Gauge, GitCommitHorizontal, LayoutGrid, Workflow, WrapText } from 'lucide-react';
 import {
   type ComponentProps,
   createContext,
@@ -25,6 +14,7 @@ import {
 } from 'react';
 import { MermaidPreview } from '../../editor/node-views/mermaid-preview';
 import { isDontskbRichBlockLanguage, RichBlockView, richBlockKindLabel } from '../../rich-blocks';
+import { CodeBlock } from '../cuelark/code-block';
 
 const DEFAULT_WRAP_LANGUAGES = new Set(['', 'markdown', 'md', 'text', 'txt', 'plaintext', 'plain', 'prompt']);
 
@@ -191,7 +181,6 @@ function InteractiveVisualCodeCard({
   );
 }
 
-/** Shared fenced-code renderer harmonized with the Warm Editorial Paper surface system. */
 export function MarkdownCodeBlock({ children }: ComponentProps<'pre'>) {
   const streaming = useContext(MarkdownStreamingContext);
   const codeElement = isValidElement<{ className?: string; children?: ReactNode }>(children) ? children : null;
@@ -200,13 +189,6 @@ export function MarkdownCodeBlock({ children }: ComponentProps<'pre'>) {
   const normalizedLanguage = language.toLowerCase();
   const isProse = DEFAULT_WRAP_LANGUAGES.has(normalizedLanguage);
   const rawCode = extractCodeText(codeElement ? codeElement.props.children : children).replace(/\n$/, '');
-
-  const [wrapped, setWrapped] = useState(isProse);
-  const userToggled = useRef(false);
-
-  useEffect(() => {
-    if (!userToggled.current) setWrapped(isProse);
-  }, [isProse]);
 
   if (normalizedLanguage === 'mermaid') {
     return (
@@ -259,60 +241,15 @@ export function MarkdownCodeBlock({ children }: ComponentProps<'pre'>) {
     );
   }
 
-  const VariantIcon = isProse ? FileText : Code2;
-
   return (
-    <div
+    <CodeBlock
+      key={normalizedLanguage}
+      className="my-3 max-w-full"
       data-block-variant={isProse ? 'prose' : 'code'}
-      className={cn(
-        'my-3.5 max-w-full overflow-hidden rounded-[12px] border border-kb-line-strong/75 text-kb-fg',
-        isProse ? 'bg-kb-surface' : 'bg-kb-sidebar/85',
-      )}
-    >
-      <div
-        className={cn(
-          'flex h-9 items-center justify-between gap-2 border-b border-kb-line/80 px-3.5 text-[11.5px] text-kb-fg-muted',
-          isProse ? 'bg-kb-sidebar/70' : 'bg-kb-subtle/55',
-        )}
-      >
-        <span className="inline-flex min-w-0 items-center gap-1.5">
-          <VariantIcon aria-hidden className="size-3.5 shrink-0 text-kb-fg-faint" />
-          <span className="truncate font-kb-mono text-[11.5px] font-medium text-kb-fg-muted">
-            {language || '纯文本'}
-          </span>
-        </span>
-        <div className="flex shrink-0 items-center gap-1">
-          <button
-            type="button"
-            aria-label="自动换行"
-            aria-pressed={wrapped}
-            title="超长行按代码块宽度折行，不改变内容"
-            onClick={() => {
-              userToggled.current = true;
-              setWrapped(value => !value);
-            }}
-            className="inline-flex cursor-pointer items-center gap-1 rounded-[7px] border-0 bg-transparent px-2 py-1 text-[11.5px] text-kb-fg-muted transition-colors hover:bg-kb-hover hover:text-kb-fg focus-visible:outline-2 focus-visible:outline-kb-primary aria-pressed:bg-kb-subtle aria-pressed:text-kb-fg [&_svg]:size-3"
-          >
-            <WrapText aria-hidden />
-            <span>自动换行</span>
-          </button>
-          <CopyCodeButton text={rawCode} />
-        </div>
-      </div>
-      <pre
-        data-wrapped={wrapped ? 'true' : 'false'}
-        className={cn(
-          'm-0 px-4 py-3.5 text-kb-fg',
-          isProse
-            ? 'font-kb-ui text-[13.5px] leading-[1.75] [&_code]:font-kb-ui'
-            : 'font-kb-mono text-[13px] leading-[1.68] [&_code]:font-kb-mono',
-          wrapped
-            ? 'overflow-x-hidden whitespace-pre-wrap break-words [overflow-wrap:anywhere] [&_code]:whitespace-pre-wrap [&_code]:break-words [&_code]:[overflow-wrap:anywhere]'
-            : 'overflow-x-auto whitespace-pre [&_code]:whitespace-pre',
-        )}
-      >
-        {children}
-      </pre>
-    </div>
+      defaultWrap={isProse}
+      code={rawCode}
+      language={language || '纯文本'}
+      showLineNumbers={!isProse}
+    />
   );
 }

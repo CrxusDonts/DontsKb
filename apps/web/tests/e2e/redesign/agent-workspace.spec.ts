@@ -9,6 +9,7 @@ const csvAssetId = '11200000-0000-4000-8000-000000000011';
 const uploadedAssetId = '11200000-0000-4000-8000-000000000012';
 const pngAssetId = '11200000-0000-4000-8000-000000000013';
 const taskId = '11200000-0000-4000-8000-000000000020';
+const csvOutputName = '季度区域营收分析与跨部门复核后正式提交的汇总文件-summary.csv';
 const htmlOutputId = '11200000-0000-4000-8000-000000000021';
 const pngOutputId = '11200000-0000-4000-8000-000000000023';
 const proposalId = '11200000-0000-4000-8000-000000000030';
@@ -90,9 +91,9 @@ async function setupWorkspaceFixture(
     },
     {
       id: 'out-csv-1',
-      relativePath: 'outputs/summary.csv',
-      workspacePath: '/home/user/workspace/outputs/summary.csv',
-      fileName: 'summary.csv',
+      relativePath: `outputs/${csvOutputName}`,
+      workspacePath: `/home/user/workspace/outputs/${csvOutputName}`,
+      fileName: csvOutputName,
       role: 'output',
       contentType: 'text/csv',
       size: csvBytes.byteLength,
@@ -468,15 +469,19 @@ test('split workspace pane: HTML sandbox isolation, CSV table, terminal logs, pr
   await expect(iframe).toHaveAttribute('referrerpolicy', 'no-referrer');
 
   const heading = pane.frameLocator('iframe').frameLocator('iframe').getByRole('heading', { name: 'Q3 Revenue' });
-  const resources = pane.getByRole('switch', { name: '加载外部资源' });
+  const resources = page.getByRole('switch', { name: '加载外部资源' });
+  await pane.getByRole('button', { name: '预览设置' }).click();
   await expect(resources).toBeChecked();
   await expect(heading).toHaveCSS('color', 'rgb(12, 34, 56)');
+  if (process.env.REDESIGN_SHOTS_DIR)
+    await page.screenshot({ path: process.env.REDESIGN_SHOTS_DIR + '/web-wide-artifact.png', animations: 'disabled' });
   expect(resourceLoads).toBe(1);
   await resources.click();
   await expect(resources).not.toBeChecked();
   await expect(heading).toBeVisible();
   await expect(heading).not.toHaveCSS('color', 'rgb(12, 34, 56)');
   expect(resourceLoads).toBe(1);
+  await page.keyboard.press('Escape');
 
   // Keep the filename and version readable in the single-row header.
   const title = header.getByText('report.html', { exact: true });
@@ -499,7 +504,7 @@ test('split workspace pane: HTML sandbox isolation, CSV table, terminal logs, pr
 
   // Switch output chip in slim 36px strip to CSV table preview
   await pane.getByRole('tab', { name: /summary\.csv/ }).click();
-  await expect(pane.getByRole('table', { name: '表格预览 summary.csv' })).toBeVisible();
+  await expect(pane.getByRole('table', { name: /表格预览 .*summary\.csv/ })).toBeVisible();
   await expect(pane.getByRole('cell', { name: 'North' })).toBeVisible();
 
   // Switch to Files tab (inputs are folded into Files, no top-level 输入 tab)
@@ -526,6 +531,8 @@ test('split workspace pane: HTML sandbox isolation, CSV table, terminal logs, pr
   await expect(review).toBeVisible();
   await review.getByRole('tab', { name: '查看差异' }).click();
   await expect(review.getByLabel('提案文字差异')).toContainText('华北营收 1200');
+  if (process.env.REDESIGN_SHOTS_DIR)
+    await page.screenshot({ path: process.env.REDESIGN_SHOTS_DIR + '/web-wide-review.png', animations: 'disabled' });
 
   // IME Escape does not close review; real Escape closes review and restores focus
   await page.keyboard.press('Escape');
@@ -560,6 +567,45 @@ test('split workspace pane: HTML sandbox isolation, CSV table, terminal logs, pr
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await page.getByRole('button', { name: '打开产物预览' }).click();
   await expect(page.getByRole('dialog').getByRole('region', { name: '产物预览' })).toBeVisible();
+  const mobile = page.getByRole('dialog').getByRole('region', { name: '产物预览' });
+  const back = mobile.getByRole('button', { name: '返回对话' });
+  const browse = mobile.getByRole('button', { name: '浏览文件与视图' });
+  await expect(back).toBeInViewport();
+  await browse.click();
+  await page.getByRole('menuitem', { name: /report\.html/ }).click();
+  await expect(
+    mobile.frameLocator('iframe').frameLocator('iframe').getByRole('heading', { name: 'Q3 Revenue' }),
+  ).toBeVisible();
+  await expect.poll(async () => (await back.boundingBox())!.x).toBeLessThan(12);
+  if (process.env.REDESIGN_SHOTS_DIR)
+    await page.screenshot({
+      path: process.env.REDESIGN_SHOTS_DIR + '/web-narrow-artifact.png',
+      animations: 'disabled',
+    });
+  if (process.env.REDESIGN_SHOTS_DIR) {
+    await page.evaluate(() => {
+      document.documentElement.dataset.theme = 'light';
+    });
+    await page.screenshot({
+      path: process.env.REDESIGN_SHOTS_DIR + '/web-narrow-artifact-light.png',
+      animations: 'disabled',
+    });
+  }
+  const before = await back.boundingBox();
+  await browse.click();
+  await page.getByRole('menuitem', { name: /summary\.csv/ }).click();
+  await expect(mobile.getByRole('table', { name: /表格预览 .*summary\.csv/ })).toBeVisible();
+  expect(await back.boundingBox()).toEqual(before);
+  await expect(mobile.locator('header').getByText(/季度区域营收分析/)).toBeInViewport();
+  await expect(mobile.getByRole('button', { name: '更多产物操作' })).toBeInViewport();
+  await mobile.getByRole('button', { name: '更多产物操作' }).click();
+  await expect(page.getByRole('menuitem', { name: '下载文件' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await browse.click();
+  await page.getByRole('menuitem', { name: /^终端/ }).click();
+  await expect(page.getByRole('dialog').getByText('$ python analyze.py')).toBeVisible();
+  await page.getByRole('dialog').getByRole('button', { name: '返回对话' }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
 
@@ -634,7 +680,7 @@ test('insertion chooses a current article revision and keeps the original input 
   const attached = page.getByLabel('已附加上下文');
   const openTargetPicker = async () => {
     await page.getByRole('button', { name: /_preview\.png.*v3/ }).click();
-    await page.getByRole('button', { name: '写入文章' }).click();
+    await page.getByRole('button', { name: '更多产物操作' }).click();
     await page.getByRole('menuitem', { name: /插入到已有文章/ }).click();
   };
 

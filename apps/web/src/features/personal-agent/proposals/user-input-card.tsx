@@ -1,10 +1,11 @@
 import type { BackendComponents } from '@dontskb/api-client';
+import { isImeComposing } from '@dontskb/editor/browser/ime';
 import { Button } from '@dontskb/ui/kit/button';
 import { cn } from '@dontskb/ui/kit/cn';
 import { Skeleton } from '@dontskb/ui/kit/skeleton';
-import { ArrowLeft, ArrowRight, Check, MessageCircleQuestionMark, PenLine, Plus } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Check, PenLine, Plus } from 'lucide-react';
 import { type KeyboardEvent, useEffect, useRef, useState } from 'react';
-import { isImeComposing } from '@dontskb/editor/browser/ime';
+import { Confirmation } from '../cuelark/confirmation';
 
 type Detail = BackendComponents['schemas']['AgentProposalDetail'];
 type Proposal = Detail['proposal'];
@@ -255,9 +256,15 @@ export function UserInputCard({
   }
 
   return (
-    <div tabIndex={-1} data-slot="ask-card" onKeyDown={handleCardKeyDown} className="max-w-[580px] outline-none">
-      <header className="px-5 pt-4 pb-1">
-        <div className="flex flex-wrap items-center justify-between gap-2">
+    <Confirmation
+      title={headerTitle}
+      tabIndex={-1}
+      data-slot="ask-card"
+      onKeyDown={handleCardKeyDown}
+      className="max-w-[580px] outline-none"
+      indicator={
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          {' '}
           {status === 'pending' ? (
             <span role="status" className="inline-flex items-center gap-1.5 text-[11.5px] font-medium text-kb-accent">
               <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-kb-accent" />
@@ -295,15 +302,9 @@ export function UserInputCard({
             </div>
           )}
         </div>
-        <div className="mt-1.5 flex items-center gap-2">
-          <MessageCircleQuestionMark aria-hidden className="size-4 shrink-0 text-kb-fg-faint" />
-          <h3 className="m-0 min-w-0 flex-1 break-words text-[15px] font-semibold leading-snug text-kb-fg">
-            {headerTitle}
-          </h3>
-        </div>
-      </header>
-
-      <div className="space-y-3 px-5 py-3 text-[13px] leading-relaxed">
+      }
+    >
+      <div className="space-y-3 text-sm leading-relaxed">
         {!detail && (
           <div role="status" aria-label="正在读取确认问题" className="space-y-2 py-1">
             <Skeleton className="h-9 w-full rounded-[10px]" />
@@ -570,6 +571,6 @@ export function UserInputCard({
           </div>
         </footer>
       )}
-    </div>
+    </Confirmation>
   );
 }

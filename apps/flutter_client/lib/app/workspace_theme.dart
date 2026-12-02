@@ -47,8 +47,8 @@ Widget buildWorkspaceShadApp({
 }
 
 /// Builds the Warm Editorial [ShadThemeData] mapped 1:1 from [KbTokens].
-ShadThemeData workspaceShadTheme(Brightness brightness) {
-  final tokens = KbTokens.forBrightness(brightness);
+ShadThemeData workspaceShadTheme(Brightness brightness, {KbTokens? palette}) {
+  final tokens = palette ?? KbTokens.forBrightness(brightness);
   final scheme = ShadColorScheme(
     background: tokens.paper,
     foreground: tokens.fg,
@@ -522,8 +522,8 @@ GptMarkdownThemeData kbGptMarkdownTheme(KbTokens tokens) =>
 
 /// Builds the Warm Editorial Material [ThemeData] with [NoSplash.splashFactory]
 /// and attaches [KbTokens] as a [ThemeExtension].
-ThemeData workspaceTheme(Brightness brightness) {
-  final tokens = KbTokens.forBrightness(brightness);
+ThemeData workspaceTheme(Brightness brightness, {KbTokens? palette}) {
+  final tokens = palette ?? KbTokens.forBrightness(brightness);
   final scheme =
       ColorScheme.fromSeed(
         seedColor: tokens.primary,

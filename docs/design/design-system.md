@@ -134,10 +134,11 @@ kit 是 Web、桌面与 Android 共用 Web 界面、浏览器扩展的唯一公�
 | `@dontskb/ui/kit/toaster` | `Toaster` 与 `toast()`：挂载通知容器，`toast(message, { action: { label, onClick } })` 支持撤销 |
 | `@dontskb/ui/kit/tabs` | `Tabs`、`TabsList/Trigger/Content`：`value`、`onValueChange`、`orientation`；列表 `variant=pill/underline`（pill 为 8px 描边轨道，underline 激活态为赤陶主色） |
 | `@dontskb/ui/kit/command` | `CommandDialog`：`open`、`onOpenChange`、`title`、`footer`（实色 `bg-kb-surface` 与 2px 赤陶选中竖条）；原语 `Command`、`CommandInput/List/Empty/Group/Item/Separator` |
-| `@dontskb/ui/kit/chain-of-thought` | `ChainOfThought`、`ChainOfThoughtTrigger/Content/Steps/Step`、`ReasoningBlock`：Agent 执行轨迹与思维链折叠原语 |
 | `@dontskb/ui/kit/skeleton` | `Skeleton`：静默占位骨架块（暖灰微呼吸动画） |
 | `@dontskb/ui/kit/cn` | `cn()`：合并条件类名与 Tailwind `kb-*` 冲突类 |
 | `@dontskb/ui/kit/motion` | `usePrefersReducedMotion()`：读取减少动效偏好 |
+
+Agent 执行轨迹、推理摘要与工具详情使用 Web Agent 内的 Cuelark 组件。开发图库的执行轨迹示例同样使用局部主题 .cuelark-agent。
 
 ## 设置与博客管理
 

@@ -91,7 +91,7 @@ it('renders +N -M diff stats, document diff, and only confirms after the editor 
   expect(document.querySelector('[data-proposal-id="p"]')).toHaveAttribute('data-reviewing', 'true');
   expect(document.querySelector('[data-proposal-id="p"]')?.textContent).toContain('正在右侧审阅');
   fireEvent.mouseDown(screen.getByRole('tab', { name: '查看差异' }), { button: 0 });
-  expect(screen.getByText('原句').closest('[data-change]')).toHaveClass('bg-kb-danger-tint', 'line-through');
+  expect(screen.getByText('原句').closest('[data-change]')).toHaveAttribute('data-change', 'removed');
   expect(api.decide).not.toHaveBeenCalled();
   fireEvent.click(within(screen.getByRole('region', { name: '审阅文章' })).getByRole('button', { name: '确认保存' }));
   await screen.findByRole('alert');
@@ -146,6 +146,7 @@ it('folds document diffs after twelve lines and expands on request', async () =>
   fireEvent.click(await screen.findByRole('button', { name: '查看差异' }));
   fireEvent.mouseDown(await screen.findByRole('tab', { name: '查看差异' }), { button: 0 });
   await screen.findByRole('button', { name: '展开差异' });
+  expect(within(screen.getByRole('region', { name: '提案文字差异' })).getByText('+20')).toBeVisible();
   expect(screen.queryByText('新增行19')).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: '展开差异' }));
   expect(screen.getByText('新增行19')).toBeVisible();
@@ -191,7 +192,9 @@ it.each(['applied', 'rejected', 'expired', 'cancelled', 'executing'] as const)(
   async status => {
     mount({ ...proposal, status });
     await screen.findByRole('heading', { name: '修改《思考，快与慢》' });
-    expect(screen.queryByRole('button', { name: /确认保存|应用到页面|放弃提案|拒绝|让助手调整/ })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: /确认保存|应用到页面|放弃提案|拒绝|让助手调整/ }),
+    ).not.toBeInTheDocument();
   },
 );
 it('treats elapsed pending proposals as expired and allows rejection while pending', async () => {

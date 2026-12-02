@@ -1,12 +1,4 @@
 import { Button } from '@dontskb/ui/kit/button';
-import {
-  ChainOfThought,
-  ChainOfThoughtContent,
-  ChainOfThoughtStep,
-  ChainOfThoughtSteps,
-  ChainOfThoughtTrigger,
-  ReasoningBlock,
-} from '@dontskb/ui/kit/chain-of-thought';
 import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from '@dontskb/ui/kit/dialog';
 import {
   DropdownMenu,
@@ -82,7 +74,7 @@ describe('kit overlays', () => {
     expect(screen.getAllByText('⌘J').length).toBeGreaterThan(0);
   });
 
-  it('uses solid Warm Editorial surface on popover and expands chain-of-thought steps', async () => {
+  it('uses solid Warm Editorial surface on popover', async () => {
     render(
       <>
         <Popover>
@@ -91,25 +83,11 @@ describe('kit overlays', () => {
           </PopoverTrigger>
           <PopoverContent>页面属性</PopoverContent>
         </Popover>
-        <ChainOfThought>
-          <ChainOfThoughtTrigger>执行 1 步</ChainOfThoughtTrigger>
-          <ChainOfThoughtContent>
-            <ReasoningBlock>思考中</ReasoningBlock>
-            <ChainOfThoughtSteps>
-              <ChainOfThoughtStep label="read_document" description="笔记" isLast />
-            </ChainOfThoughtSteps>
-          </ChainOfThoughtContent>
-        </ChainOfThought>
       </>,
     );
     await userEvent.click(screen.getByRole('button', { name: '详情' }));
     const popover = document.querySelector('[data-slot="popover-content"]')!;
     expect(popover.className).toContain('bg-kb-surface');
     expect(popover.className).not.toContain('kb-glass');
-
-    await userEvent.click(screen.getByRole('button', { name: '执行 1 步' }));
-    expect(screen.getByText('read_document')).toBeVisible();
-    await userEvent.click(screen.getByRole('button', { name: '思考过程' }));
-    expect(screen.getByText('思考中')).toBeVisible();
   });
 });

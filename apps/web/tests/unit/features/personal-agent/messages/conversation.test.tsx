@@ -42,7 +42,7 @@ const agent = {
 };
 it('fills a suggestion into the composer without sending', async () => {
   render(<AgentConversation agent={agent as any} />);
-  fireEvent.click(screen.getByRole('button', { name: '帮我整理收集箱里的卡片' }));
+  fireEvent.click(screen.getByRole('button', { name: '整理收集箱' }));
   await waitFor(() => expect(screen.getByRole('textbox')).toHaveValue('帮我整理收集箱里的卡片'));
   expect(agent.send).not.toHaveBeenCalled();
 });
@@ -50,7 +50,6 @@ it('shows return-to-latest after scrolling up, keeps the position on updates and
   const state = { ...agent, snapshot: { tasks: [{ id: 't' }] } };
   const view = render(<AgentConversation agent={state as any} />);
   const log = screen.getByRole('log');
-  expect(log).toHaveClass('pb-16');
   Object.defineProperties(log, {
     scrollHeight: { configurable: true, value: 1000 },
     clientHeight: { configurable: true, value: 200 },
@@ -58,6 +57,7 @@ it('shows return-to-latest after scrolling up, keeps the position on updates and
   log.scrollTop = 100;
   fireEvent.scroll(log);
   const button = screen.getByRole('button', { name: '回到最新' });
+  expect(log.nextElementSibling).toContainElement(button);
   view.rerender(<AgentConversation agent={{ ...state, snapshot: { tasks: [{ id: 't' }] } } as any} />);
   expect(log.scrollTop).toBe(100);
   const scrollTo = vi.fn();
@@ -73,7 +73,7 @@ it('shows return-to-latest after scrolling up, keeps the position on updates and
 it('shows only a loading state while the selected conversation is first read', () => {
   render(<AgentConversation agent={{ ...agent, snapshot: null, error: null } as any} />);
   expect(screen.getByRole('status', { name: '正在读取对话' })).toBeVisible();
-  expect(screen.queryByText('今天想完成什么？')).not.toBeInTheDocument();
+  expect(screen.queryByText('新对话')).not.toBeInTheDocument();
 });
 it('keeps existing messages on reconnect error and shows the error once', () => {
   const retry = vi.fn();
@@ -92,7 +92,7 @@ it('does not show a loading or empty state after initial read fails', () => {
   render(<AgentConversation agent={{ ...agent, snapshot: null, error: '连接暂时中断', retry: vi.fn() } as any} />);
   expect(screen.getByText('连接暂时中断')).toBeVisible();
   expect(screen.queryByRole('status', { name: '正在读取对话' })).not.toBeInTheDocument();
-  expect(screen.queryByText('今天想完成什么？')).not.toBeInTheDocument();
+  expect(screen.queryByText('新对话')).not.toBeInTheDocument();
 });
 it('shows lightweight reconnect feedback while keeping the existing conversation readable', () => {
   render(
@@ -258,7 +258,7 @@ it('renders standalone status replies without mounting TaskRow or hero empty sta
   );
   expect(screen.getByText('到哪了')).toBeVisible();
   expect(screen.getByText('当前已完成 2 份访谈读取，正在整理大纲。')).toBeVisible();
-  expect(screen.queryByText('今天想完成什么？')).not.toBeInTheDocument();
+  expect(screen.queryByText('新对话')).not.toBeInTheDocument();
   expect(screen.queryByText('消息')).not.toBeInTheDocument();
 });
 
@@ -300,7 +300,7 @@ it('renders fenced markdown blocks inside standalone assistant messages with wra
   const wrapToggle = screen.getByRole('button', { name: '自动换行' });
   const pre = screen.getByText(/# 角色与任务/).closest('pre')!;
   expect(pre.parentElement).toHaveAttribute('data-block-variant', 'prose');
-  expect(pre.parentElement).toHaveClass('bg-kb-surface');
+  expect(pre.parentElement).toHaveAttribute('data-slot', 'code-block');
   expect(wrapToggle).toHaveAttribute('aria-pressed', 'true');
   expect(pre).toHaveAttribute('data-wrapped', 'true');
   fireEvent.click(screen.getByRole('button', { name: '复制代码' }));
@@ -470,14 +470,23 @@ it('preserves the inherited prefix order ahead of new turns and forks an inherit
   });
   const messages = [
     message('先前提问', 'user', 'fork_history', '2026-12-01T01:00:00Z'),
+    message('检查更新', 'system', 'fork_history', '2026-12-01T00:02:00Z'),
     message('先前答复', 'assistant', 'fork_history', '2026-12-01T00:00:00Z'),
     message('继续提问', 'user', 'user_input', '2026-12-01T00:05:00Z'),
   ];
   render(<AgentConversation agent={{ ...agent, fork, snapshot: { tasks: [], messages } } as any} />);
   const rows = within(screen.getByRole('log')).getAllByRole('article');
-  expect(rows.map(row => row.dataset.standaloneMessage)).toEqual(['先前提问', '先前答复', '继续提问']);
+  expect(rows.map(row => row.dataset.standaloneMessage)).toEqual(['先前提问', '检查更新', '先前答复', '继续提问']);
+  const inheritedRun = rows[1]!;
+  expect(inheritedRun).toHaveAttribute('data-from', 'system');
+  expect(inheritedRun).toHaveTextContent('定时任务已触发');
+  expect(within(inheritedRun).queryByRole('link')).toBeNull();
+  expect(within(inheritedRun).queryByRole('button', { name: '查看本次运行' })).toBeNull();
   const user = userEvent.setup();
   await user.click(within(rows[1]!).getByRole('button', { name: '消息操作' }));
+  await user.click(screen.getByRole('menuitem', { name: '从这里另开对话' }));
+  expect(fork).toHaveBeenCalledWith({ kind: 'message', id: '检查更新' });
+  await user.click(within(rows[2]!).getByRole('button', { name: '消息操作' }));
   await user.click(screen.getByRole('menuitem', { name: '从这里另开对话' }));
   expect(fork).toHaveBeenCalledWith({ kind: 'message', id: '先前答复' });
 });

@@ -1,7 +1,7 @@
-import { Button, IconButton } from '@dontskb/ui/kit/button';
-import { Dialog, DialogContent, DialogFooter, DialogTitle, DialogTrigger } from '@dontskb/ui/kit/dialog';
-import { Input } from '@dontskb/ui/kit/input';
-import { Tooltip } from '@dontskb/ui/kit/tooltip';
+import { Button } from '../cuelark/button';
+import { Dialog, DialogContent, DialogFooter, DialogTitle, DialogTrigger } from '../cuelark/dialog';
+import { Input } from '../cuelark/input';
+import { Tooltip, TooltipTrigger, TooltipContent } from '../cuelark/tooltip';
 import { Pencil } from 'lucide-react';
 import { useId, useRef, useState } from 'react';
 import { isImeComposing } from '@dontskb/editor/browser/ime';
@@ -46,14 +46,19 @@ export function AgentRenameDialog({ title, onSave }: { title: string; onSave: (t
         setOpen(next);
       }}
     >
-      <Tooltip content="重命名对话" side="bottom">
-        <DialogTrigger asChild>
-          <IconButton size="sm" label="重命名对话" icon={<Pencil aria-hidden />} />
-        </DialogTrigger>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <DialogTrigger asChild>
+            <Button size="icon-sm" variant="ghost" aria-label="重命名对话">
+              <Pencil aria-hidden />
+            </Button>
+          </DialogTrigger>
+        </TooltipTrigger>
+        <TooltipContent side="bottom">重命名对话</TooltipContent>
       </Tooltip>
       <DialogContent
         size="sm"
-        showCloseButton={false}
+        showClose={false}
         aria-describedby={undefined}
         onEscapeKeyDown={event => {
           if (savingRef.current || isImeComposing(event)) event.preventDefault();
@@ -93,7 +98,7 @@ export function AgentRenameDialog({ title, onSave }: { title: string; onSave: (t
             <Button type="button" variant="ghost" disabled={saving} onClick={() => setOpen(false)}>
               取消
             </Button>
-            <Button type="submit" busy={saving} disabled={!canSave}>
+            <Button type="submit" aria-label={saving ? '正在保存…' : '保存'} loading={saving} disabled={!canSave}>
               {saving ? '正在保存…' : '保存'}
             </Button>
           </DialogFooter>

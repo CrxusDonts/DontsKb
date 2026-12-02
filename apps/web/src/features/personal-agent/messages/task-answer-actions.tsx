@@ -3,6 +3,7 @@ import { cn } from '@dontskb/ui/kit/cn';
 import { ArrowDownToLine, Check, Copy, CornerDownLeft, FilePlus2, Replace } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import type { AgentInsertMode } from '../../editor/selection/ask-agent-context';
+import { MessageAction } from '../cuelark/message';
 
 export function CopyButton({
   text,
@@ -23,18 +24,20 @@ export function CopyButton({
   );
   return (
     <>
-      <Button
-        size="sm"
-        variant="ghost"
-        aria-label={label}
-        className={compact ? 'h-6 px-1.5 text-[11px] text-kb-fg-muted hover:text-kb-fg' : undefined}
+      <MessageAction
+        label={label}
+        className={compact ? 'size-6' : undefined}
         onClick={() => {
           if (timer.current !== null) {
             clearTimeout(timer.current);
             timer.current = null;
           }
+          if (!navigator.clipboard) {
+            setState('error');
+            return;
+          }
           void navigator.clipboard
-            ?.writeText(text)
+            .writeText(text)
             .then(() => {
               setState('copied');
               timer.current = setTimeout(() => {
@@ -50,8 +53,7 @@ export function CopyButton({
         ) : (
           <Copy aria-hidden />
         )}
-        {label}
-      </Button>
+      </MessageAction>
       <span
         role="status"
         className={cn(

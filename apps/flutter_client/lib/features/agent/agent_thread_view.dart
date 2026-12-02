@@ -8,17 +8,16 @@ import 'package:flutter/services.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
 import '../../ui/core/ui_core.dart';
-import 'agent_message_projection.dart';
+import 'agent_transcript.dart';
+import 'agent_schedule_time.dart';
 import 'agent_protocol.dart';
-import 'agent_task_answer_footer.dart';
-import 'agent_task_card.dart';
 import 'agent_timeline_read.dart';
 import 'agent_ui_kit.dart';
 
 /// Controller allowing [AgentScreen] to scroll directly to a specific task
 /// card (e.g. when clicking an attention item in the sidebar) or jump to the
 /// latest message.
-class AgentMessageStreamController {
+class AgentThreadController {
   void Function(String taskId)? _onScrollToTask;
   VoidCallback? _onScrollToBottom;
 
@@ -41,35 +40,42 @@ class AgentMessageStreamController {
 
 /// Native Flutter scrollable message stream reading directly from
 /// [AgentSnapshot] inside a [SelectionArea], with Warm Editorial user bubbles,
-/// bubbleless `GptMarkdown` assistant prose, keyed task cards, and smart
-/// auto-scroll + 「回到最新」 floating pill.
-class AgentMessageStream extends StatefulWidget {
-  const AgentMessageStream({
+/// bubbleless `GptMarkdown` assistant prose, keyed task cards, and a separate
+/// jump-to-latest control below the scrolling transcript.
+class AgentThreadView extends StatefulWidget {
+  const AgentThreadView({
     super.key,
     required this.snapshot,
-    required this.taskCardBuilder,
+    required this.runBuilder,
     this.controller,
     this.compact = false,
     this.onOpenWorkRef,
     this.onOpenSentReference,
+    this.onScheduledTask,
     this.onFork,
     this.forkEnabled = true,
   });
 
   final AgentSnapshot snapshot;
-  final Widget Function(BuildContext context, Map<String, dynamic> task)
-  taskCardBuilder;
-  final AgentMessageStreamController? controller;
+  final Widget Function(
+    BuildContext context,
+    Map<String, dynamic> task,
+    Widget? answer,
+    Widget? menu,
+  )
+  runBuilder;
+  final AgentThreadController? controller;
   final bool compact;
   final ValueChanged<Map<String, dynamic>>? onOpenWorkRef, onOpenSentReference;
   final ValueChanged<AgentForkAnchor>? onFork;
   final bool forkEnabled;
+  final ValueChanged<String>? onScheduledTask;
 
   @override
-  State<AgentMessageStream> createState() => _AgentMessageStreamState();
+  State<AgentThreadView> createState() => _AgentThreadViewState();
 }
 
-class _AgentMessageStreamState extends State<AgentMessageStream> {
+class _AgentThreadViewState extends State<AgentThreadView> {
   final ScrollController _scrollController = ScrollController();
   final Map<String, GlobalKey> _taskKeys = <String, GlobalKey>{};
   bool _pinnedToBottom = true;
@@ -85,7 +91,7 @@ class _AgentMessageStreamState extends State<AgentMessageStream> {
   }
 
   @override
-  void didUpdateWidget(covariant AgentMessageStream oldWidget) {
+  void didUpdateWidget(covariant AgentThreadView oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.controller != widget.controller) {
       oldWidget.controller?._detach();
@@ -195,7 +201,7 @@ class _AgentMessageStreamState extends State<AgentMessageStream> {
         (notification is UserScrollNotification &&
             notification.direction == ScrollDirection.forward) ||
         (notification is ScrollUpdateNotification &&
-            notification.dragDetails != null &&
+            !metrics.outOfRange &&
             (notification.scrollDelta ?? 0) < 0);
     if (movingUp) {
       _pinnedToBottom = false;
@@ -232,8 +238,7 @@ class _AgentMessageStreamState extends State<AgentMessageStream> {
 
   @override
   Widget build(BuildContext context) {
-    final kb = context.kb;
-    final entries = projectAgentMessageStream(widget.snapshot);
+    final entries = agentTranscript(widget.snapshot);
     final hasActiveTask = widget.snapshot.tasks.any(
       (task) => const {
         'running',
@@ -247,89 +252,63 @@ class _AgentMessageStreamState extends State<AgentMessageStream> {
 
     return LayoutBuilder(
       builder: (context, constraints) {
-        final contentWidth = constraints.maxWidth.clamp(0.0, 740.0);
+        final contentWidth = constraints.maxWidth.clamp(0.0, 768.0);
         final horizontalPadding = widget.compact ? 14.0 : 20.0;
 
-        return Stack(
+        return Column(
           children: <Widget>[
-            SelectionArea(
-              child: NotificationListener<Notification>(
-                onNotification: _handleStreamNotification,
-                child: ListView.custom(
-                  key: const ValueKey('agent-message-stream'),
-                  controller: _scrollController,
-                  physics: _FollowLatestPhysics(
-                    shouldFollow: () => _pinnedToBottom,
-                  ),
-                  padding: EdgeInsets.fromLTRB(
-                    horizontalPadding,
-                    16,
-                    horizontalPadding,
-                    132,
-                  ),
-                  childrenDelegate: SliverChildBuilderDelegate(
-                    (context, index) {
-                      final entry = entries[index];
-                      return KeyedSubtree(
-                        key: ValueKey(entry.id),
-                        child: Center(
-                          child: ConstrainedBox(
-                            constraints: const BoxConstraints(maxWidth: 740),
-                            child: _buildEntry(
-                              context,
-                              entry,
-                              contentWidth,
-                              isLastEntry: index == entries.length - 1,
-                              hasActiveTask: hasActiveTask,
+            Expanded(
+              child: SelectionArea(
+                child: NotificationListener<Notification>(
+                  onNotification: _handleStreamNotification,
+                  child: ListView.custom(
+                    key: const ValueKey('agent-message-stream'),
+                    controller: _scrollController,
+                    physics: _FollowLatestPhysics(
+                      shouldFollow: () => _pinnedToBottom,
+                    ),
+                    padding: EdgeInsets.fromLTRB(
+                      horizontalPadding,
+                      16,
+                      horizontalPadding,
+                      24,
+                    ),
+                    childrenDelegate: SliverChildBuilderDelegate(
+                      (context, index) {
+                        final entry = entries[index];
+                        return KeyedSubtree(
+                          key: ValueKey(entry.id),
+                          child: Center(
+                            child: ConstrainedBox(
+                              constraints: const BoxConstraints(maxWidth: 768),
+                              child: _buildEntry(
+                                context,
+                                entry,
+                                contentWidth,
+                                isLastEntry: index == entries.length - 1,
+                                hasActiveTask: hasActiveTask,
+                              ),
                             ),
                           ),
-                        ),
-                      );
-                    },
-                    childCount: entries.length,
-                    findChildIndexCallback: (key) {
-                      if (key is ValueKey<String>) {
-                        return indexById[key.value];
-                      }
-                      return null;
-                    },
-                  ),
-                ),
-              ),
-            ),
-            if (_showJumpToBottom) ...<Widget>[
-              Positioned(
-                left: 0,
-                right: 0,
-                bottom: 0,
-                height: 60,
-                child: IgnorePointer(
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        begin: Alignment.topCenter,
-                        end: Alignment.bottomCenter,
-                        colors: <Color>[
-                          kb.paper.withValues(alpha: 0),
-                          kb.paper.withValues(alpha: 0.94),
-                        ],
-                      ),
+                        );
+                      },
+                      childCount: entries.length,
+                      findChildIndexCallback: (key) {
+                        if (key is ValueKey<String>) {
+                          return indexById[key.value];
+                        }
+                        return null;
+                      },
                     ),
                   ),
                 ),
               ),
-              Positioned(
-                bottom: 14,
-                left: 0,
-                right: 0,
-                child: IgnorePointer(
-                  ignoring: !_showJumpToBottom,
-                  child: Center(
-                    child: _JumpToLatestPill(onPressed: _scrollToBottomSmooth),
-                  ),
-                ),
+            ),
+            if (_showJumpToBottom)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 3),
+                child: _JumpToLatestPill(onPressed: _scrollToBottomSmooth),
               ),
-            ],
           ],
         );
       },
@@ -433,20 +412,16 @@ class _AgentMessageStreamState extends State<AgentMessageStream> {
     return (title: '引用对象', versionLabel: null);
   }
 
-  Widget _buildEntry(
-    BuildContext context,
-    AgentStreamEntry entry,
-    double contentWidth, {
-    bool isLastEntry = false,
-    bool hasActiveTask = false,
-  }) {
+  Widget? _messageMenu(BuildContext context, AgentForkAnchor? anchor) {
     final kb = context.kb;
-    final anchor = entry.forkAnchor;
+
     final onFork = widget.onFork;
-    final menu = anchor == null || onFork == null
+    return anchor == null || onFork == null
         ? null
         : PopupMenuButton<AgentForkAnchor>(
             tooltip: '消息操作',
+            constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+            padding: EdgeInsets.zero,
             enabled: widget.forkEnabled,
             icon: Icon(LucideIcons.ellipsis, size: 16, color: kb.fgMuted),
             onSelected: onFork,
@@ -454,13 +429,75 @@ class _AgentMessageStreamState extends State<AgentMessageStream> {
               PopupMenuItem(value: anchor, child: const Text('从这里另开对话')),
             ],
           );
+  }
+
+  Widget _buildEntry(
+    BuildContext context,
+    AgentStreamEntry entry,
+    double contentWidth, {
+    bool inlineMenu = true,
+    bool isLastEntry = false,
+    bool hasActiveTask = false,
+  }) {
+    final kb = context.kb;
+    final menu = inlineMenu ? _messageMenu(context, entry.forkAnchor) : null;
     return switch (entry) {
+      AgentScheduleEvent(
+        :final taskId,
+        :final instruction,
+        :final scheduledFor,
+      ) =>
+        ListTile(
+          contentPadding: EdgeInsets.zero,
+          leading: const Icon(LucideIcons.calendarClock, size: 18),
+          title: const Text('定时任务已触发'),
+          subtitle: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(instruction),
+              if (scheduledFor != null)
+                Text(
+                  localScheduleInstant(scheduledFor),
+                  style: kb.uiTextStyle(fontSize: 12, color: kb.fgMuted),
+                ),
+              Wrap(
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  if (taskId != null && widget.onScheduledTask != null)
+                    TextButton(
+                      onPressed: () => widget.onScheduledTask!(taskId),
+                      child: const Text('查看本次运行'),
+                    ),
+                  IconButton(
+                    tooltip: '复制定时任务指令',
+                    icon: const Icon(LucideIcons.copy, size: 14),
+                    onPressed: () async {
+                      try {
+                        await Clipboard.setData(
+                          ClipboardData(text: instruction),
+                        );
+                      } on PlatformException {
+                        if (context.mounted) {
+                          ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+                            const SnackBar(content: Text('无法复制指令。')),
+                          );
+                        }
+                      }
+                    },
+                  ),
+                  ?menu,
+                ],
+              ),
+            ],
+          ),
+        ),
       AgentStreamGoal(
         :final text,
         :final taskId,
         :final sourceRef,
         :final sentReferences,
         :final isActiveTask,
+        :final authoredByUser,
         :final pending,
         :final failed,
         :final waiting,
@@ -472,9 +509,13 @@ class _AgentMessageStreamState extends State<AgentMessageStream> {
             mainAxisSize: MainAxisSize.min,
             children: <Widget>[
               Align(
-                alignment: Alignment.centerRight,
+                alignment: authoredByUser
+                    ? Alignment.centerRight
+                    : Alignment.centerLeft,
                 child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.end,
+                  crossAxisAlignment: authoredByUser
+                      ? CrossAxisAlignment.end
+                      : CrossAxisAlignment.start,
                   mainAxisSize: MainAxisSize.min,
                   children: <Widget>[
                     if (failed)
@@ -489,7 +530,7 @@ class _AgentMessageStreamState extends State<AgentMessageStream> {
                         agentMap(sourceRef['ref']).isNotEmpty) ...<Widget>[
                       ConstrainedBox(
                         constraints: BoxConstraints(
-                          maxWidth: (contentWidth * 0.82).clamp(180.0, 608.0),
+                          maxWidth: (contentWidth * 0.80).clamp(180.0, 608.0),
                         ),
                         child: _SourceRefBadgePill(
                           key: taskId == null
@@ -507,11 +548,17 @@ class _AgentMessageStreamState extends State<AgentMessageStream> {
                       ),
                       const SizedBox(height: 6),
                     ],
-                    _UserGoalBubble(
+                    if (!authoredByUser)
+                      Text(
+                        '任务目标',
+                        style: kb.uiTextStyle(fontSize: 12, color: kb.fgMuted),
+                      ),
+                    _GoalBubble(
+                      authoredByUser: authoredByUser,
                       menu: menu,
                       text: text,
                       compact: widget.compact,
-                      maxBubbleWidth: (contentWidth * 0.82).clamp(180.0, 608.0),
+                      maxBubbleWidth: (contentWidth * 0.80).clamp(180.0, 608.0),
                       allowCopy: !pending && text.trim().isNotEmpty,
                     ),
                     if (sentReferences.isNotEmpty)
@@ -525,8 +572,8 @@ class _AgentMessageStreamState extends State<AgentMessageStream> {
                               ref: agentMap(entry['ref']),
                               title: '${entry['title'] ?? '引用对象'}',
                               prefix: entry['purpose'] == 'edit_target'
-                                  ? '编辑目标'
-                                  : '随消息附带',
+                                  ? '要修改的${agentMap(entry['ref'])['refType'] == 'document' ? '文章' : '内容'}'
+                                  : '我附带的${agentMap(entry['ref'])['refType'] == 'document' ? '文章' : '上下文'}',
                               versionLabel: entry['versionLabel'] as String?,
                               onTap: widget.onOpenSentReference == null
                                   ? null
@@ -636,34 +683,36 @@ class _AgentMessageStreamState extends State<AgentMessageStream> {
             ),
           ),
         ),
-      AgentStreamTask(:final taskId, :final task, :final hasAnswerFollowing) =>
-        Padding(
-          padding: EdgeInsets.only(top: 2, bottom: hasAnswerFollowing ? 8 : 6),
-          child: AgentStreamTaskLayoutScope(
-            deferAnswerFooter: true,
-            child: KeyedSubtree(
-              key: _keyForTask(taskId),
-              child: widget.taskCardBuilder(context, task),
-            ),
-          ),
+      AgentRunTurn(:final task, :final interim, :final answer) => Padding(
+        key: _keyForTask(task['id'] as String),
+        padding: const EdgeInsets.only(bottom: 16),
+        child: widget.runBuilder(
+          context,
+          task,
+          interim.isEmpty && answer == null
+              ? null
+              : Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    for (final note in interim)
+                      KeyedSubtree(
+                        key: ValueKey(note.id),
+                        child: _buildEntry(context, note, contentWidth),
+                      ),
+                    if (answer != null)
+                      KeyedSubtree(
+                        key: ValueKey(answer.id),
+                        child: _buildEntry(
+                          context,
+                          answer,
+                          contentWidth,
+                          inlineMenu: false,
+                        ),
+                      ),
+                  ],
+                ),
+          _messageMenu(context, answer?.forkAnchor),
         ),
-      AgentStreamTaskFooter(:final task) => Builder(
-        builder: (context) {
-          final card = widget.taskCardBuilder(context, task);
-          final usedSources = agentList(task['usedSources']);
-          if (card is! AgentTaskCard ||
-              (card.completedAnswerActions == null && usedSources.isEmpty)) {
-            return const SizedBox(height: 10);
-          }
-          return Padding(
-            padding: const EdgeInsets.only(bottom: 16),
-            child: AgentTaskAnswerFooter(
-              completedAnswerActions: card.completedAnswerActions,
-              usedSources: usedSources,
-              onShowMaterial: card.onShowMaterial,
-            ),
-          );
-        },
       ),
     };
   }
@@ -703,27 +752,29 @@ class _FollowLatestPhysics extends ScrollPhysics {
   }
 }
 
-class _UserGoalBubble extends StatefulWidget {
-  const _UserGoalBubble({
+class _GoalBubble extends StatefulWidget {
+  const _GoalBubble({
     required this.menu,
     required this.text,
     required this.compact,
     required this.maxBubbleWidth,
     required this.allowCopy,
+    required this.authoredByUser,
   });
 
   final Widget? menu;
   final String text;
   final bool compact;
   final double maxBubbleWidth;
-  final bool allowCopy;
+  final bool allowCopy, authoredByUser;
 
   @override
-  State<_UserGoalBubble> createState() => _UserGoalBubbleState();
+  State<_GoalBubble> createState() => _GoalBubbleState();
 }
 
-class _UserGoalBubbleState extends State<_UserGoalBubble> {
+class _GoalBubbleState extends State<_GoalBubble> {
   bool _hovered = false;
+  bool _focused = false;
   bool _copied = false;
   Timer? _copiedResetTimer;
 
@@ -750,14 +801,31 @@ class _UserGoalBubbleState extends State<_UserGoalBubble> {
   @override
   Widget build(BuildContext context) {
     final kb = context.kb;
-    final showCopy = widget.allowCopy && (_hovered || _copied);
+    final touch = switch (Theme.of(context).platform) {
+      TargetPlatform.android || TargetPlatform.iOS => true,
+      _ => false,
+    };
+    final showCopy =
+        widget.allowCopy &&
+        (_hovered ||
+            _copied ||
+            _focused ||
+            touch ||
+            MediaQuery.accessibleNavigationOf(context));
     final bubble = ConstrainedBox(
       constraints: BoxConstraints(maxWidth: widget.maxBubbleWidth),
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
         decoration: BoxDecoration(
-          color: kb.subtle,
-          borderRadius: BorderRadius.circular(20),
+          color: widget.authoredByUser ? kb.subtle : kb.paper,
+          borderRadius: widget.authoredByUser
+              ? const BorderRadiusDirectional.only(
+                  topStart: Radius.circular(16),
+                  topEnd: Radius.circular(6),
+                  bottomStart: Radius.circular(16),
+                  bottomEnd: Radius.circular(16),
+                )
+              : kb.borderRadiusControl,
         ),
         child: Text(
           widget.text,
@@ -772,39 +840,43 @@ class _UserGoalBubbleState extends State<_UserGoalBubble> {
 
     if (!widget.allowCopy) return bubble;
 
-    return MouseRegion(
-      onEnter: (_) => setState(() => _hovered = true),
-      onExit: (_) => setState(() => _hovered = false),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.center,
-        children: <Widget>[
-          ?widget.menu,
-          AnimatedOpacity(
-            opacity: showCopy ? 1 : 0,
-            duration: KbMotion.fastOf(context),
-            child: IgnorePointer(
-              ignoring: !showCopy,
-              child: Tooltip(
-                message: _copied ? '已复制' : '复制内容',
-                child: InkWell(
-                  borderRadius: kb.borderRadiusControl,
-                  onTap: _copy,
-                  child: Padding(
-                    padding: const EdgeInsets.all(6),
-                    child: Icon(
-                      _copied ? LucideIcons.check : LucideIcons.copy,
-                      size: 13.5,
-                      color: _copied ? kb.success : kb.fgFaint,
+    return Focus(
+      canRequestFocus: false,
+      onFocusChange: (value) => setState(() => _focused = value),
+      child: MouseRegion(
+        onEnter: (_) => setState(() => _hovered = true),
+        onExit: (_) => setState(() => _hovered = false),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: <Widget>[
+            ?widget.menu,
+            AnimatedOpacity(
+              opacity: showCopy ? 1 : 0,
+              duration: KbMotion.fastOf(context),
+              child: IgnorePointer(
+                ignoring: !showCopy,
+                child: Tooltip(
+                  message: _copied ? '已复制' : '复制内容',
+                  child: InkWell(
+                    borderRadius: kb.borderRadiusControl,
+                    onTap: _copy,
+                    child: Padding(
+                      padding: EdgeInsets.all(touch ? 12 : 6),
+                      child: Icon(
+                        _copied ? LucideIcons.check : LucideIcons.copy,
+                        size: 13.5,
+                        color: _copied ? kb.success : kb.fgFaint,
+                      ),
                     ),
                   ),
                 ),
               ),
             ),
-          ),
-          const SizedBox(width: 4),
-          Flexible(child: bubble),
-        ],
+            const SizedBox(width: 4),
+            Flexible(child: bubble),
+          ],
+        ),
       ),
     );
   }
@@ -957,15 +1029,29 @@ class _MessageWorkRefPillState extends State<_MessageWorkRefPill> {
           Icon(icon, size: 12.5, color: kb.fgMuted),
           const SizedBox(width: 6),
           Flexible(
-            child: Text(
-              label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: kb.uiTextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w500,
-                color: fg,
-              ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (widget.prefix != null || version.isNotEmpty)
+                  Text(
+                    [
+                      ?widget.prefix,
+                      if (version.isNotEmpty) version,
+                    ].join(' · '),
+                    style: kb.uiTextStyle(fontSize: 11, color: kb.fgMuted),
+                  ),
+                Text(
+                  widget.title,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: kb.uiTextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    color: fg,
+                  ),
+                ),
+              ],
             ),
           ),
         ],

@@ -1,5 +1,4 @@
-import { Button, IconButton } from '@dontskb/ui/kit/button';
-import { Tooltip } from '@dontskb/ui/kit/tooltip';
+import { Button } from '../cuelark/button';
 import {
   AlertCircle,
   File,
@@ -96,16 +95,17 @@ export function ComposerFileChips({
               {item.fileName}
             </span>
             <span className="shrink-0 tabular-nums text-[11px] text-kb-fg-faint">{formatAssetSize(item.size)}</span>
-            <Tooltip content="移除文件">
-              <IconButton
-                size="sm"
-                className="size-5 rounded-md text-kb-fg-muted hover:text-kb-fg [&_svg]:size-3"
-                label={`移除文件 ${item.fileName}`}
-                icon={<X aria-hidden />}
-                disabled={disabled}
-                onClick={() => onRemoveUploaded(item.id)}
-              />
-            </Tooltip>
+            <Button
+              title="移除文件"
+              variant="ghost"
+              size="icon-sm"
+              className="size-5 rounded-md text-kb-fg-muted hover:text-kb-fg [&_svg]:size-3"
+              aria-label={`移除文件 ${item.fileName}`}
+              disabled={disabled}
+              onClick={() => onRemoveUploaded(item.id)}
+            >
+              <X aria-hidden />
+            </Button>
           </span>
         );
       })}
@@ -115,9 +115,7 @@ export function ComposerFileChips({
           role="status"
           data-upload-status={upload.status}
           className={`inline-flex h-7 max-w-full items-center gap-1.5 rounded-kb-menu-item pl-2 pr-1 text-xs ${
-            upload.status === 'failed'
-              ? 'bg-kb-danger-tint text-kb-danger'
-              : 'bg-kb-subtle text-kb-fg-muted'
+            upload.status === 'failed' ? 'bg-kb-danger-tint text-kb-danger' : 'bg-kb-subtle text-kb-fg-muted'
           }`}
         >
           {upload.status === 'uploading' ? (
@@ -144,15 +142,16 @@ export function ComposerFileChips({
               重试
             </Button>
           )}
-          <Tooltip content="取消上传">
-            <IconButton
-              size="sm"
-              className="size-5 rounded-md text-kb-fg-muted hover:text-kb-fg [&_svg]:size-3"
-              label={`取消上传 ${upload.file.name}`}
-              icon={<X aria-hidden />}
-              onClick={() => onRemovePending(upload.id)}
-            />
-          </Tooltip>
+          <Button
+            title="取消上传"
+            variant="ghost"
+            size="icon-sm"
+            className="size-5 rounded-md text-kb-fg-muted hover:text-kb-fg [&_svg]:size-3"
+            aria-label={`取消上传 ${upload.file.name}`}
+            onClick={() => onRemovePending(upload.id)}
+          >
+            <X aria-hidden />
+          </Button>
         </span>
       ))}
     </>
