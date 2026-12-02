@@ -472,7 +472,7 @@ public class DocumentCandidates {
       return issue(CandidateIssueCode.REVISION_CONFLICT, POINTER_BASE_REVISION, REVISION_CHANGED);
     }
     Object resolvedOperations =
-        ArtifactReferences.edits(command.operations(), proofs, source.content());
+        ArtifactReferences.edits(command.operations(), proofs, source.id(), source.content());
     DraftOperations operations =
         proofs.isEmpty()
             ? drafts.operations(lease.ownerId(), operation, resolvedOperations, source.content())

@@ -497,6 +497,9 @@ class SyntheticModel(BaseHTTPRequestHandler):
             if 'ARTIFACT_CONTENT:' in goal:
                 from scripts.acceptance.agent.artifacts import model
                 return model(self, payload)
+            if 'ARTIFACT_LOCAL_EDIT:' in goal:
+                from scripts.acceptance.agent.artifact_local_edit import model
+                return model(self, payload, goal)
             if 'RICH_CONTENT:' in goal:
                 from scripts.acceptance.agent.rich_content import model
                 return model(self, payload)
@@ -1042,11 +1045,15 @@ class AgentRuntime(ClientRuntime):
                 (self.directory / 'report.json').write_text(json.dumps({'checks':checks,'syntheticModel':True,'realModelVerified':False,'realMcpVerified':False,'realRenderer':True,'renderer':'E2B'},ensure_ascii=False,indent=2))
                 return
             if self.scenario == 'rich-content':
-                if browser:
+                from scripts.acceptance.agent.artifact_local_edit import exercise as exercise_artifact_local_edit
+                def approve_in_browser():
                     self.rich_browser(web_origin, web_port)
-                    checks.append('real browser native rich proposal, confirmation, replay, responsive light/dark and fixed composer')
+                    checks.append('real browser native rich and local HTML proposals, confirmations, reload, responsive light/dark and fixed composer')
+
+                exercise_artifact_local_edit(self, token, other, checks, approve_in_browser if browser else None)
                 (self.directory / 'report.json').write_text(json.dumps({'checks': checks, 'apiStyle': self.api_style,
-                    'syntheticModel': True, 'realModelVerified': False, 'realMcpVerified': False}, ensure_ascii=False, indent=2))
+                    'syntheticModel': True, 'realModelVerified': False, 'realMcpVerified': False,
+                    'jarSha256': hashlib.sha256(frozen.read_bytes()).hexdigest()}, ensure_ascii=False, indent=2))
                 return
             if self.scenario == 'agent':
                 (self.directory / 'report.json').write_text(json.dumps({'checks': checks, 'apiStyle': self.api_style,

@@ -48,6 +48,15 @@ public enum ArtifactKind {
    */
   private final String desc;
 
+  public boolean exceedsTextSourceBudget(int bytes, int characters) {
+    return switch (this) {
+      case MERMAID -> bytes > 65536 || characters > 50000;
+      case DRAWIO -> bytes > 2 * 1024 * 1024;
+      case HTML -> bytes > 5 * 1024 * 1024;
+      case IMAGE -> true;
+    };
+  }
+
   /**
    * 按稳定编码查找作品类型。
    *

@@ -64,7 +64,8 @@ class ArtifactReferenceRecoveryTest {
             Map.of("widthPercent", 50, "title", "新显示标题"));
     var replace = Map.of("type", "replace_artifact", "blockId", "diagram", "artifactId", "ready");
     for (var sequence : List.of(List.of(display, replace), List.of(replace, display))) {
-      var expanded = (List<?>) ArtifactReferences.edits(sequence, List.of(ready), before);
+      var expanded =
+          (List<?>) ArtifactReferences.edits(sequence, List.of(ready), "document", before);
       var operations =
           expanded.stream()
               .map(raw -> JsonUtils.fromJson(JsonUtils.toJson(raw), ContentEditOperation.class))
@@ -87,6 +88,100 @@ class ArtifactReferenceRecoveryTest {
           .containsEntry("sourceAssetId", "33333333-3333-4333-8333-333333333333")
           .containsEntry("previewAssetId", "44444444-4444-4444-8444-444444444444");
     }
+  }
+
+  @Test
+  void localReplacementChecksTheOriginalBlockButAllowsUnrelatedChangesAndExplicitCopies() {
+    var original = before.editor().children().getFirst();
+    var tracked =
+        ready.toBuilder()
+            .sourceOrigin(
+                new ArtifactOrigin(
+                    "document",
+                    "diagram",
+                    DocumentArtifacts.hash(JsonUtils.toCanonicalJson(original)),
+                    false))
+            .build();
+    var replace = Map.of("type", "replace_artifact", "blockId", "diagram", "artifactId", "ready");
+    var changedAttrs = new HashMap<>(oldAttrs);
+    changedAttrs.put("sourceAssetId", "99999999-9999-4999-8999-999999999999");
+    var changed =
+        new DocumentContent(
+            4, new DocNode(List.of(TiptapNodes.node("diagram", changedAttrs, null, null, null))));
+    assertThatThrownBy(
+            () -> ArtifactReferences.edits(List.of(replace), List.of(tracked), "document", changed))
+        .isInstanceOfSatisfying(
+            ArtifactSourceException.class,
+            failure -> assertThat(failure.getIssue().code()).isEqualTo("artifact_source_changed"));
+    assertThatThrownBy(
+            () -> ArtifactReferences.edits(List.of(replace), List.of(tracked), "other", before))
+        .isInstanceOf(ArtifactSourceException.class);
+
+    var unrelated =
+        new DocumentContent(
+            4,
+            new DocNode(
+                List.of(
+                    TiptapNodes.node("paragraph", Map.of("blockId", "intro"), null, null, null),
+                    original)));
+    assertThat(ArtifactReferences.edits(List.of(replace), List.of(tracked), "document", unrelated))
+        .isInstanceOf(List.class);
+
+    var copy =
+        Map.of(
+            "type",
+            "insert_blocks",
+            "nodes",
+            List.of(
+                Map.of(
+                    "type",
+                    "artifact",
+                    "artifactId",
+                    "ready",
+                    "attrs",
+                    Map.of("blockId", "copy"))));
+    var expanded =
+        (List<?>) ArtifactReferences.edits(List.of(copy), List.of(tracked), "document", changed);
+    assertThat(expanded.toString())
+        .contains("blockId=copy", "33333333-3333-4333-8333-333333333333");
+  }
+
+  @Test
+  void duplicateLocalReplacementsCannotSilentlyDiscardTheFirstPatch() {
+    var original = before.editor().children().getFirst();
+    var tracked =
+        ready.toBuilder()
+            .sourceOrigin(
+                new ArtifactOrigin(
+                    "document",
+                    "diagram",
+                    DocumentArtifacts.hash(JsonUtils.toCanonicalJson(original)),
+                    false))
+            .build();
+    var other = tracked.toBuilder().id("other").build();
+    var replace = Map.of("type", "replace_artifact", "blockId", "diagram", "artifactId", "ready");
+    var second = Map.of("type", "replace_artifact", "blockId", "diagram", "artifactId", "other");
+    var layout =
+        Map.of(
+            "type", "set_attributes",
+            "blockId", "diagram",
+            "attributes", Map.of("widthPercent", 70));
+    var withLayout =
+        (List<?>)
+            ArtifactReferences.edits(
+                List.of(replace, layout), List.of(tracked), "document", before);
+    assertThat(withLayout).hasSize(2);
+    assertThatThrownBy(
+            () ->
+                ArtifactReferences.edits(
+                    List.of(replace, layout, second), List.of(tracked, other), "document", before))
+        .isInstanceOfSatisfying(
+            ArtifactSourceException.class,
+            failure -> {
+              assertThat(failure.getIssue().code()).isEqualTo("artifact_replacement_duplicate");
+              assertThat(failure.getIssue().path()).isEqualTo("/operations/2");
+              assertThat(failure.getIssue().message()).contains("revise_document_artifact");
+            });
   }
 
   @Test
@@ -174,7 +269,8 @@ class ArtifactReferenceRecoveryTest {
         List.of(
             Map.of("type", "replace_artifact", "blockId", "diagram"),
             Map.of("type", "replace_artifact", "blockId", 12, "artifactId", "ready"))) {
-      assertThatThrownBy(() -> ArtifactReferences.edits(List.of(raw), List.of(ready), before))
+      assertThatThrownBy(
+              () -> ArtifactReferences.edits(List.of(raw), List.of(ready), "document", before))
           .isInstanceOf(ArtifactSourceException.class);
     }
     assertThatThrownBy(

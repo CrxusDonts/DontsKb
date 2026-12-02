@@ -12,7 +12,8 @@ class AgentPromptComposerTest {
   void minimumCatalogOnlyDescribesAvailableCapabilities() {
     String prompt = AgentPromptComposer.compose(snapshot(Set.of(), false, false, false));
     assertThat(prompt)
-        .contains("## 推进任务", "## 文档候选", "## 收集", "## 结果恢复", "unavailable")
+        .contains(
+            "## 推进任务", "## 文档候选", "replace_text", "edit_table", "## 收集", "## 结果恢复", "unavailable")
         .doesNotContain(
             "tavily_",
             "query_connection",
@@ -27,7 +28,7 @@ class AgentPromptComposerTest {
   void htmlOnlyDoesNotAskForGraphImages() {
     String prompt = AgentPromptComposer.compose(snapshot(Set.of("html"), false, false, false));
     assertThat(prompt)
-        .contains("## 文档作品", "## HTML 作品", "结构校验")
+        .contains("## 文档作品", "sourceMaterialId,edits", "artifactRef,edits", "## HTML 作品", "结构校验")
         .doesNotContain("## 图形检查", "mermaid", "drawio");
   }
 

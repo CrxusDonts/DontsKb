@@ -169,7 +169,16 @@ python3 scripts/test_agent.py --client-root /absolute/path/to/DontsKb
 
 `apps/web/scripts/agent-rich-content-acceptance.mjs`通过真实Java/PG/Redis/S3/SSE检查错误→修正→系统拒绝旧候选→正式批准→回执与刷新恢复，包含桌面/390px浅深截图；仅模型传输合成，不拦截业务API。服务端入口：`python3 scripts/test_agent.py --client-root /absolute/path/to/DontsKb --scenario rich-content --skip-jdbc`，其中skip-jdbc要求先完成专用数据库/适配测试和JAR构建。既有`agent-acceptance.mjs`也已改为统一agent提交。
 
-已接入format_text、块包装/转换、列表、分栏和表格便捷语义操作，服务端编译为既有正式内容操作后冻结。`read_block_source`读取已保存块的真实源码并冻结为任务材料；`prepare_document_artifact`校验和准备Mermaid、draw.io、HTML；`inspect_document_artifact`检查报告和完整源分页。draw.io支持新建与整图替换，保留全部页，不提供cell编辑。
+修改已有内容时，Agent 沿用用户指定的对象和版本，按内容选用操作。相邻正文、排版和其他文件不需要随请求重新生成。
+
+| 用户要修改的内容 | 编辑与保存 |
+| --- | --- |
+| 文章文字、列表、表格 | 读取当前修订和目标块，以 `replace_text`、`edit_list`、`edit_table` 等修改指定位置。用户审阅候选并确认后保存。 |
+| 嵌在文章中的 HTML、Mermaid、draw.io | `read_block_source` 冻结原块源码，`prepare_document_artifact` 接收源引用和一组局部替换，按类型校验完整结果，再用 `replace_artifact` 进入文章审批。修改同一块产生的冲突要求重读。 |
+| 工作区文本、脚本和代码文件 | 在指定版本的工作副本上用 `edit_file` 修改局部，按文件类型验证后发布产物。 |
+| 位图 | 沙箱工具从原始像素生成新文件，检查预览；交付文件走工作区发布，写入文章走作品准备与文章审批。 |
+
+文章作品的精确参数、匹配条件与并发边界见[原生语义与作品准备](../backend/docs/features/agent-rich-content.md)。
 
 新/替换作品必须引用当前目标READY作品；模型不能自行填写资产ID绕过证明。Mermaid和draw.io使用固定断网运行包实际渲染PNG；业务服务器始终不执行HTML脚本，账号未配置E2B时HTML仅核实结构和外部资源声明，已配置E2B时可通过离线E2B Playwright（`render.cjs`）渲染有界PNG回传模型视觉自检（不受账号公网开关影响）。提案卡展示全部页、按需完整源码和校验限制；审批中的HTML默认暂停，主动运行才创建既有隔离预览。私有源码/PNG沿统一鉴权资产客户端，预览失败禁用确认并允许重试。正式确认把作品绑定、正文CAS、历史资源与回执放在同一事务。
 

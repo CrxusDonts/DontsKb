@@ -15,6 +15,11 @@ public interface DocumentArtifactMapper {
   String find(@Param("l") RunLease lease, @Param("id") String id);
 
   @Select(
+      "SELECT snapshot::text FROM agent_document_artifacts WHERE owner_id=#{l.ownerId} AND task_id=#{l.taskId} AND goal_revision=#{l.goalRevision} AND id=#{id} AND version=#{version}")
+  String findVersion(
+      @Param("l") RunLease lease, @Param("id") String id, @Param("version") int version);
+
+  @Select(
       "SELECT snapshot::text FROM agent_document_artifacts WHERE owner_id=#{l.ownerId} AND task_id=#{l.taskId} AND goal_revision=#{l.goalRevision} AND jsonb_exists(snapshot->'callHashes',#{call})")
   String call(@Param("l") RunLease lease, @Param("call") String call);
 

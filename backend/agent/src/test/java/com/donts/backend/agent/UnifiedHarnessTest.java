@@ -8,16 +8,25 @@ import com.donts.backend.agent.application.approval.ApprovalService;
 import com.donts.backend.agent.application.approval.port.ApprovalStore;
 import com.donts.backend.agent.application.capability.TaskToolCatalog;
 import com.donts.backend.agent.application.content.DocumentCandidates;
+import com.donts.backend.agent.application.content.ModelReferences;
+import com.donts.backend.agent.application.content.artifact.BlockSources;
+import com.donts.backend.agent.application.content.artifact.DocumentArtifacts;
+import com.donts.backend.agent.application.content.artifact.dto.*;
 import com.donts.backend.agent.application.execution.dto.EngineRunResult;
 import com.donts.backend.agent.application.execution.port.ExecutionHistoryStore;
 import com.donts.backend.agent.application.execution.tool.OpenReferenceToolHandler;
 import com.donts.backend.agent.application.execution.tool.SearchReferencesToolHandler;
 import com.donts.backend.agent.application.material.KnowledgeMaterials;
+import com.donts.backend.agent.application.material.MaterialCards;
+import com.donts.backend.agent.application.material.MaterialContentReader;
+import com.donts.backend.agent.application.material.dto.MaterialContent;
 import com.donts.backend.agent.application.material.dto.MaterialPage;
 import com.donts.backend.agent.application.material.dto.MaterialView;
 import com.donts.backend.agent.application.material.port.TaskMaterialStore;
 import com.donts.backend.agent.application.mcp.port.McpConnectionStore;
 import com.donts.backend.agent.application.memory.port.PersonalMemoryStore;
+import com.donts.backend.agent.application.sandbox.*;
+import com.donts.backend.agent.application.sandbox.dto.ExecutionInputs;
 import com.donts.backend.agent.application.task.dto.*;
 import com.donts.backend.agent.application.task.port.StreamSink;
 import com.donts.backend.agent.application.task.port.TaskBudgetStore;
@@ -25,9 +34,12 @@ import com.donts.backend.agent.application.task.port.TaskFence;
 import com.donts.backend.agent.application.task.port.TaskStore;
 import com.donts.backend.agent.application.task.port.TaskStreamStore;
 import com.donts.backend.agent.application.tavily.dto.TavilyOperation;
+import com.donts.backend.agent.domain.task.model.AgentToolNames;
 import com.donts.backend.agent.domain.task.model.DeliveryAssessment;
 import com.donts.backend.agent.domain.task.model.DeliveryVerdict;
+import com.donts.backend.agent.domain.task.model.EditRequirement;
 import com.donts.backend.agent.domain.task.model.HistoryWindow;
+import com.donts.backend.agent.domain.task.model.OutputRequirement;
 import com.donts.backend.agent.infrastructure.engine.*;
 import com.donts.backend.agent.infrastructure.engine.approval.UserInputTools;
 import com.donts.backend.agent.infrastructure.engine.capture.CaptureTools;
@@ -38,8 +50,12 @@ import com.donts.backend.agent.infrastructure.engine.mcp.*;
 import com.donts.backend.agent.infrastructure.engine.model.*;
 import com.donts.backend.agent.infrastructure.engine.prompt.AgentPrompt;
 import com.donts.backend.agent.infrastructure.engine.research.KnowledgeTools;
+import com.donts.backend.agent.infrastructure.engine.sandbox.SandboxExecution;
 import com.donts.backend.agent.infrastructure.engine.tavily.TavilyTools;
 import com.donts.backend.agent.infrastructure.mcp.McpGateway;
+import com.donts.backend.agent.infrastructure.sandbox.E2bSessionBridge;
+import com.donts.backend.agent.infrastructure.sandbox.workspace.SandboxSkillProjector;
+import com.donts.backend.agent.infrastructure.sandbox.workspace.WorkspaceFiles;
 import com.donts.backend.capture.api.CaptureAgentApi;
 import com.donts.backend.knowledge.api.*;
 import io.agentscope.core.agent.RuntimeContext;
@@ -219,20 +235,27 @@ class UnifiedHarnessTest {
   }
 
   ArtifactTools currentArtifactTools() {
-    var sources = mock(com.donts.backend.agent.application.content.artifact.BlockSources.class);
-    var artifacts =
-        mock(com.donts.backend.agent.application.content.artifact.DocumentArtifacts.class);
+    return currentArtifactTools(
+        mock(BlockSources.class), mock(DocumentArtifacts.class),
+        mock(MaterialContentReader.class), mock(ModelReferences.class));
+  }
+
+  private ArtifactTools currentArtifactTools(
+      BlockSources sources,
+      DocumentArtifacts artifacts,
+      MaterialContentReader materialContent,
+      ModelReferences refs) {
     return new ArtifactTools(
         new com.donts.backend.agent.infrastructure.engine.contentedit.BlockSourceTool(
             sources, fence, Schedulers.immediate()),
         artifacts,
         sources,
-        mock(com.donts.backend.agent.application.material.MaterialContentReader.class),
+        materialContent,
         fence,
         materialStore,
         Schedulers.immediate(),
         mock(com.donts.backend.agent.infrastructure.engine.contentedit.ArtifactVisuals.class),
-        mock(com.donts.backend.agent.application.content.ModelReferences.class),
+        refs,
         mock(com.donts.backend.agent.application.task.CorrectionProgress.class),
         ModelToolCallFixtures.memory());
   }
@@ -858,6 +881,268 @@ class UnifiedHarnessTest {
                 .filter(invocation -> invocation.getMethod().getName().equals("progress"))
                 .map(invocation -> invocation.getArgument(1, String.class)))
         .contains("model");
+  }
+
+  @org.junit.jupiter.params.ParameterizedTest
+  @org.junit.jupiter.params.provider.CsvSource({
+    "bound,patch",
+    "bound,ignored-schema",
+    "bound,wrong-source",
+    "bound,text",
+    "implicit,patch",
+    "implicit,ignored-schema",
+    "new-file,answer",
+    "multiple-blocks,answer",
+    "known-different-path,answer"
+  })
+  void terminalOnlyWriteTruncationUsesBoundSourceForOneRecoveryRequest(
+      String target, String recoveryAction) throws Exception {
+    boolean multipleBlocks = "multiple-blocks".equals(target);
+    boolean knownDifferentPath = "known-different-path".equals(target);
+    boolean exclusive = "bound".equals(target);
+    boolean documentEdit = exclusive || multipleBlocks || knownDifferentPath;
+    boolean newOutput = "new-file".equals(target);
+    boolean reject = Set.of("ignored-schema", "wrong-source", "text").contains(recoveryAction);
+    String original = "<h1>Old</h1>";
+    String document = "11111111-1111-4111-8111-111111111111";
+    String block = "22222222-2222-4222-8222-222222222222";
+    String anotherBlock = "33333333-3333-4333-8333-333333333333";
+    var requests = new java.util.concurrent.CopyOnWriteArrayList<String>();
+    var server =
+        com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1", 0), 0);
+    server.createContext(
+        "/proxy",
+        exchange -> {
+          requests.add(
+              new String(
+                  exchange.getRequestBody().readAllBytes(),
+                  java.nio.charset.StandardCharsets.UTF_8));
+          int count = requests.size();
+          String part =
+              switch (count) {
+                case 1 ->
+                    "{\"functionCall\":{\"name\":\"read_block_source\",\"args\":{\"documentId\":\""
+                        + document
+                        + "\",\"blockId\":\""
+                        + block
+                        + "\",\"expectedRevision\":3}}}"
+                        + (multipleBlocks
+                            ? ",{\"functionCall\":{\"name\":\"read_block_source\",\"args\":{\"documentId\":\""
+                                + document
+                                + "\",\"blockId\":\""
+                                + anotherBlock
+                                + "\",\"expectedRevision\":3}}}"
+                            : "");
+                case 2 ->
+                    knownDifferentPath
+                        ? "{\"functionCall\":{\"name\":\"write_file\",\"args\":{\"path\":\"new-file.html\"}}}"
+                        : "{\"functionCall\":{\"name\":\"write_file\"}}";
+                case 3 ->
+                    switch (recoveryAction) {
+                      case "ignored-schema" ->
+                          "{\"functionCall\":{\"name\":\"write_file\",\"args\":{\"path\":\"report.html\",\"content\":\"replayed\"}}}";
+                      case "patch", "wrong-source" ->
+                          "{\"functionCall\":{\"name\":\"prepare_document_artifact\",\"args\":{\"kind\":\"html\",\"sourceMaterialId\":\""
+                              + ("patch".equals(recoveryAction) ? "stored-source" : "wrong-source")
+                              + "\",\"edits\":[{\"oldText\":\"Old\",\"newText\":\"New\"}]}}}";
+                      default -> "{\"text\":\"恢复完成\"}";
+                    };
+                default -> "{\"text\":\"恢复完成\"}";
+              };
+          String finish = count == 2 ? "MAX_TOKENS" : "STOP";
+          byte[] body =
+              ("data: {\"candidates\":[{\"content\":{\"role\":\"model\",\"parts\":["
+                      + part
+                      + "]},\"finishReason\":\""
+                      + finish
+                      + "\"}]}\n\n")
+                  .getBytes(java.nio.charset.StandardCharsets.UTF_8);
+          exchange.getResponseHeaders().add("Content-Type", "text/event-stream");
+          exchange.sendResponseHeaders(200, body.length);
+          try (var output = exchange.getResponseBody()) {
+            output.write(body);
+          }
+        });
+    server.start();
+    try {
+      var providerConfig =
+          com.donts.backend.agent.application.model.dto.ModelConfiguration.builder()
+              .ownerId("owner")
+              .baseUrl("https://generativelanguage.googleapis.com")
+              .modelName("gemini-flash-latest")
+              .apiStyle("gemini")
+              .useProxy(true)
+              .enabled(true)
+              .build();
+      var proxy =
+          new com.donts.backend.common.net.OutboundProxyConfig(
+              "http://127.0.0.1:" + server.getAddress().getPort(), "test-proxy");
+      var model =
+          AgentModelFactory.buildModel(
+              providerConfig,
+              "test-key",
+              512,
+              null,
+              null,
+              java.time.Duration.ofSeconds(5),
+              owner -> java.util.Optional.of(proxy));
+      var factory = mock(AgentModelFactory.class);
+      when(factory.createBound(any(), any())).thenReturn(model);
+      var sources = mock(BlockSources.class);
+      when(sources.read(eq(lease), eq(document), eq(block), eq(3L), isNull()))
+          .thenReturn(
+              Map.of(
+                  "sourceMaterialId",
+                  "stored-source",
+                  "source",
+                  original,
+                  "editableArtifactKind",
+                  "html"));
+      if (multipleBlocks) {
+        when(sources.read(eq(lease), eq(document), eq(anotherBlock), eq(3L), isNull()))
+            .thenReturn(
+                Map.of(
+                    "sourceMaterialId",
+                    "another-source",
+                    "source",
+                    "<h1>Other</h1>",
+                    "editableArtifactKind",
+                    "html"));
+      }
+      var artifacts = mock(DocumentArtifacts.class);
+      var materialContent = mock(MaterialContentReader.class);
+      var metadata =
+          MaterialView.builder()
+              .id("stored-source")
+              .revision(3)
+              .externalSource(
+                  "document-block:"
+                      + document
+                      + ":"
+                      + block
+                      + ":3:html:"
+                      + "a".repeat(64)
+                      + ":true")
+              .sha256(DocumentArtifacts.hash(original))
+              .byteSize(original.length())
+              .characters(original.length())
+              .card(MaterialCards.documentBlock("文档", 3, original))
+              .build();
+      var frozen = new MaterialContent(metadata, original, null);
+      when(materialStore.readMaterial("owner", "task", "stored-source")).thenReturn(frozen);
+      when(materialContent.content("owner", frozen)).thenReturn(original);
+      var ready =
+          DocumentArtifact.builder()
+              .id("artifact")
+              .version(1)
+              .kind(ArtifactKind.HTML)
+              .state(ArtifactState.READY)
+              .sourceHash(DocumentArtifacts.hash("<h1>New</h1>"))
+              .build();
+      when(artifacts.prepare(eq(lease), anyString(), any())).thenReturn(ready);
+      var refs = mock(ModelReferences.class);
+      var artifactRef =
+          com.donts.backend.agent.application.content.dto.ModelReference.builder()
+              .ref("opaque")
+              .ownerId("owner")
+              .kind("artifact")
+              .taskId("task")
+              .goalRevision(1)
+              .objectId("artifact")
+              .version(1)
+              .digest(ready.sourceHash())
+              .build();
+      when(refs.issue(lease, "artifact", "artifact", 1, ready.sourceHash()))
+          .thenReturn(artifactRef);
+      var bridge = mock(E2bSessionBridge.class);
+      var files = mock(WorkspaceFiles.class);
+      when(files.inputs(lease)).thenReturn(ExecutionInputs.empty());
+      var sandbox =
+          new SandboxExecution(
+              bridge,
+              files,
+              mock(WorkspaceCheckpoints.class),
+              mock(SandboxRuns.class),
+              mock(SandboxSkillProjector.class),
+              mock(SandboxRunArchives.class));
+      var engine =
+          engine(
+              factory,
+              sandbox,
+              mock(PersonalMemoryStore.class),
+              currentCandidateTools(),
+              currentArtifactTools(sources, artifacts, materialContent, refs));
+      Set<String> enabled = currentNames();
+      enabled.addAll(AgentToolNames.SANDBOX_NAMES);
+      var snapshot = currentSnapshot().toBuilder().sandboxEnabled(true).toolNames(enabled).build();
+      var input =
+          runInput(snapshot).toBuilder()
+              .deliveryRequirements(
+                  documentEdit
+                      ? List.of(new EditRequirement("edit", 1L, "修改已有作品", document, 3L, true))
+                      : newOutput
+                          ? List.of(
+                              new OutputRequirement("new", 1L, "report.html", "report.html", true))
+                          : List.of())
+              .build();
+      Supplier<EngineRunResult> execute =
+          () ->
+              engine.execute(
+                  input,
+                  textOnlySink(ignored -> {}),
+                  () -> true,
+                  CurrentEngineFixtures.completeDelivery());
+      if (reject) {
+        assertThatThrownBy(execute::get)
+            .isInstanceOfSatisfying(
+                com.donts.backend.agent.application.execution.dto.IncompleteModelOutputException
+                    .class,
+                error ->
+                    assertThat(error.getReason())
+                        .isEqualTo(
+                            com.donts.backend.agent.application.execution.dto
+                                .IncompleteModelOutputException.Reason.UNEXPECTED_TOOL_CALL));
+      } else {
+        assertThat(execute.get())
+            .isInstanceOfSatisfying(
+                EngineRunResult.Completed.class,
+                result -> assertThat(result.candidateAnswer()).isEqualTo("恢复完成"));
+      }
+      assertThat(requests).hasSize("patch".equals(recoveryAction) ? 4 : 3);
+      assertThat(requests.get(1)).contains("\"name\":\"write_file\"");
+      String recovered = requests.get(2);
+      assertThat(recovered).contains("stored-source");
+      if (newOutput || knownDifferentPath) {
+        assertThat(recovered)
+            .contains("\"name\":\"write_file\"", "\"name\":\"search_knowledge\"")
+            .doesNotContain("本次恢复请求已停用");
+      } else {
+        assertThat(recovered)
+            .contains("局部替换", "oldText", "newText")
+            .doesNotContain("\"name\":\"write_file\"");
+        if (exclusive) {
+          assertThat(recovered).doesNotContain("\"name\":\"search_knowledge\"");
+        } else {
+          assertThat(recovered).contains("\"name\":\"search_knowledge\"", "\"name\":\"execute\"");
+        }
+      }
+      if ("patch".equals(recoveryAction)) {
+        var command = org.mockito.ArgumentCaptor.forClass(ArtifactCommand.class);
+        verify(artifacts).prepare(eq(lease), anyString(), command.capture());
+        assertThat(command.getValue().source()).isEqualTo("<h1>New</h1>");
+        assertThat(requests.getLast())
+            .contains("\"name\":\"write_file\"", "\"name\":\"search_knowledge\"");
+      } else {
+        verifyNoInteractions(artifacts);
+      }
+      verifyNoInteractions(bridge);
+      verify(sources).read(eq(lease), eq(document), eq(block), eq(3L), isNull());
+      if (multipleBlocks) {
+        verify(sources).read(eq(lease), eq(document), eq(anotherBlock), eq(3L), isNull());
+      }
+    } finally {
+      server.stop(0);
+    }
   }
 
   @org.junit.jupiter.params.ParameterizedTest

@@ -1,6 +1,7 @@
 package com.donts.backend.agent.application.content.artifact;
 
 import com.donts.backend.agent.application.content.artifact.dto.*;
+import com.donts.backend.common.json.JsonUtils;
 import com.donts.backend.knowledge.api.content.TiptapAttributes;
 import com.donts.backend.knowledge.api.draft.DraftIssue;
 import com.donts.backend.knowledge.api.edit.ContentEditOperationType;
@@ -115,11 +116,18 @@ public final class ArtifactReferences {
     if (map.containsKey(FIELD_ATTRS) && !(map.get(FIELD_ATTRS) instanceof Map<?, ?>)) {
       throw failure();
     }
-    DocumentArtifact artifact =
-        ready.stream()
-            .filter(a -> a.id().equals(id) && a.state() == ArtifactState.READY)
-            .findFirst()
-            .orElseThrow(ArtifactReferences::failure);
+    DocumentArtifact artifact = readyArtifact(ready, id);
+    return resolvedNode(map, artifact);
+  }
+
+  private static DocumentArtifact readyArtifact(List<DocumentArtifact> ready, String id) {
+    return ready.stream()
+        .filter(a -> a.id().equals(id) && a.state() == ArtifactState.READY)
+        .findFirst()
+        .orElseThrow(ArtifactReferences::failure);
+  }
+
+  private static Map<String, Object> resolvedNode(Map<?, ?> map, DocumentArtifact artifact) {
     Map<String, Object> node = new LinkedHashMap<>(artifact.node());
     Map<String, Object> attrs =
         new LinkedHashMap<>((Map<String, Object>) node.getOrDefault(FIELD_ATTRS, Map.of()));
@@ -170,12 +178,15 @@ public final class ArtifactReferences {
     }
   }
 
-  public static Object edits(Object input, List<DocumentArtifact> ready, DocumentContent before) {
+  public static Object edits(
+      Object input, List<DocumentArtifact> ready, String documentId, DocumentContent before) {
     if (!(input instanceof List<?> operations)) {
       return input;
     }
     List<Object> result = new ArrayList<>();
-    for (Object raw : operations) {
+    Set<String> locallyReplacedBlocks = new HashSet<>();
+    for (int index = 0; index < operations.size(); index++) {
+      Object raw = operations.get(index);
       if (raw instanceof Map<?, ?> op && OP_REPLACE_ARTIFACT.equals(op.get(FIELD_TYPE))) {
         if (!Set.of(FIELD_TYPE, TiptapAttributes.BLOCK_ID, FIELD_ARTIFACT_ID)
             .containsAll(op.keySet())) {
@@ -187,9 +198,18 @@ public final class ArtifactReferences {
         if (old == null) {
           throw failure();
         }
-        Map<String, Object> resolved =
-            (Map<String, Object>)
-                resolve(Map.of(FIELD_TYPE, NODE_ARTIFACT, FIELD_ARTIFACT_ID, id), ready);
+        DocumentArtifact artifact = readyArtifact(ready, id);
+        validateReplacementOrigin(artifact.sourceOrigin(), documentId, old);
+        if (artifact.sourceOrigin() != null && !locallyReplacedBlocks.add(block)) {
+          throw new ArtifactSourceException(
+              new DraftIssue(
+                  "artifact_replacement_duplicate",
+                  "/operations/" + index,
+                  "同一块只能局部替换一次。请用 revise_document_artifact 把后续编辑接到首个作品版本，再替换原块。",
+                  null,
+                  Map.of()));
+        }
+        Map<String, Object> resolved = resolvedNode(Map.of(), artifact);
         if (!old.type().getCode().equals(resolved.get(FIELD_TYPE))) {
           throw failure();
         }
@@ -220,6 +240,26 @@ public final class ArtifactReferences {
       }
     }
     return result;
+  }
+
+  static String blockFingerprint(EditorNode node) {
+    return DocumentArtifacts.hash(JsonUtils.toCanonicalJson(node));
+  }
+
+  private static void validateReplacementOrigin(
+      ArtifactOrigin origin, String documentId, EditorNode current) {
+    if (origin != null
+        && (!origin.documentId().equals(documentId)
+            || !origin.blockId().equals(current.blockId())
+            || !origin.blockFingerprint().equals(blockFingerprint(current)))) {
+      throw new ArtifactSourceException(
+          new DraftIssue(
+              "artifact_source_changed",
+              "/operations",
+              "局部编辑对应的原作品块已变更或与目标不符。请重新读取该块源码后再修改。",
+              null,
+              Map.of()));
+    }
   }
 
   private static EditorNode find(EditorNode node, String id) {

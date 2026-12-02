@@ -34,6 +34,11 @@ public class MybatisDocumentArtifactStore implements DocumentArtifactStore {
   }
 
   @Override
+  public Optional<DocumentArtifact> findVersion(RunLease lease, String id, int version) {
+    return decode(mapper.findVersion(lease, id, version));
+  }
+
+  @Override
   public Optional<DocumentArtifact> call(RunLease lease, String call) {
     return decode(mapper.call(lease, call));
   }

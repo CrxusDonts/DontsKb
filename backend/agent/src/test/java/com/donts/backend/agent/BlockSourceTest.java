@@ -53,6 +53,7 @@ class BlockSourceTest {
     var lease = RunLease.builder().ownerId("owner").build();
     var first = reader.read(lease, "document", "source", 7, null);
     assertThat(first.get("sourceMaterialId")).isNotNull();
+    assertThat(first).containsEntry("editableArtifactKind", "mermaid");
     verify(tasks).saveMaterial(any(), any());
     assertThat(first.get("complete")).isEqualTo(false);
     assertThat(first.get("source").toString()).hasSize(12000);

@@ -18,7 +18,7 @@ def model(handler, payload):
     if 'semantic-read' not in results:
         return call('semantic-read', 'read_document_blocks', {'documentId': document, 'view': 'native'})
     read = results['semantic-read']
-    paragraph, table = read['node']['content']
+    paragraph, table, _ = read['node']['content']
     base = {'documentId': document, 'baseRevision': read['revision'], 'operations': [{'type': 'format_text', 'blockId': paragraph['attrs']['blockId'], 'text': '精确样式', 'expectedOccurrences': 2, 'addMarks': [{'type': 'underline'}]}]}
     if 'semantic-bad' not in results:
         return call('semantic-bad', 'prepare_document_edit', base)
@@ -53,7 +53,8 @@ def exercise(runtime, token, checks, provider):
     paragraph = node('paragraph', [{'type': 'text', 'text': '精确', 'marks': [{'type': 'italic'}]}, {'type': 'text', 'text': '样式与原文', 'marks': [{'type': 'bold'}]}])
     rich = [node('paragraph', [{'type': 'text', 'text': '单元格一', 'marks': [{'type': 'bold'}]}]), node('codeBlock', [{'type': 'text', 'text': 'int value = 1;'}], language='java'), node('paragraph', [{'type': 'text', 'text': '单元格三'}]), node('paragraph', [{'type': 'text', 'text': '单元格四'}])]
     table = node('table', [node('tableRow', [node('tableCell', [rich[0]]), node('tableCell', [rich[1]])]), node('tableRow', [node('tableCell', [rich[2]]), node('tableCell', [rich[3]])])])
-    original = {'schemaVersion': 4, 'editor': {'type': 'doc', 'content': [paragraph, table]}}
+    untouched = node('paragraph', [{'type': 'text', 'text': '独立段落原样保留', 'marks': [{'type': 'italic'}]}])
+    original = {'schemaVersion': 4, 'editor': {'type': 'doc', 'content': [paragraph, table, untouched]}}
     document = runtime.call('POST', '/api/v1/documents', token, {'operationId': str(uuid.uuid4()), 'title': '语义操作验收', 'content': original}, 201)
     conversation = runtime.call('POST', '/api/v1/agent/conversations', token, {'operationId': str(uuid.uuid4())}, 201)['id']
     def guard():
@@ -65,16 +66,28 @@ def exercise(runtime, token, checks, provider):
     proposal, = waiting['proposals']
     path = '/api/v1/agent/proposals/' + proposal['id']
     preview = runtime.call('GET', path, token)
-    heading, merged = preview['afterContent']['editor']['content']
+    heading, merged, untouched_preview = preview['afterContent']['editor']['content']
+    assert untouched_preview == untouched
+    assert preview['beforeContent'] == original
+    current = runtime.call('GET', '/api/v1/documents/' + document['id'], token)
+    assert current['revision'] == document['revision'] and current['content'] == original
     assert heading['type'] == 'heading' and heading['attrs']['blockId'] == paragraph['attrs']['blockId']
     assert heading['content'][0]['marks'] == [{'type': 'italic'}, {'type': 'underline'}]
+    assert merged['attrs']['blockId'] == table['attrs']['blockId']
     assert merged['content'][0]['content'][0]['content'] == rich
     assert merged['content'][0]['content'][0]['attrs']['rowspan'] == 2
     confirm = {'operationId': str(uuid.uuid4()), 'digest': proposal['digest']}
     first = runtime.call('POST', path + '/confirm', token, confirm)
     assert runtime.call('POST', path + '/confirm', token, confirm) == first
-    runtime.task(token, conversation, task['id'], 'completed')
-    assert runtime.call('GET', '/api/v1/documents/' + document['id'], token)['content'] == preview['afterContent']
-    checks.append('semantic: real read -> mismatch correction same candidate -> exact styled fragments + heading + lossless native table merge -> approval -> frozen content and idempotent receipt')
-    (runtime.directory / 'semantic-report.json').write_text(json.dumps({'documentId': document['id'], 'conversationId': conversation, 'taskId': task['id'], 'checks': checks}, ensure_ascii=False, indent=2))
+    finished = runtime.task(token, conversation, task['id'], 'completed')
+    applied, = finished['proposals']
+    receipt = applied['receipt']
+    saved = runtime.call('GET', '/api/v1/documents/' + document['id'], token)
+    assert applied['status'] == 'applied' and receipt['action'] == 'document_edit'
+    assert receipt['targetId'] == document['id'] and receipt['revision'] == saved['revision'] == document['revision'] + 1
+    assert {paragraph['attrs']['blockId'], table['attrs']['blockId']} <= set(receipt['changedBlockIds'])
+    assert untouched['attrs']['blockId'] not in receipt['changedBlockIds']
+    assert saved['content'] == preview['afterContent']
+    checks.append('semantic: real read -> mismatch correction same candidate -> exact styled fragments + heading + lossless native table merge without touching an adjacent formatted paragraph -> approval -> exact new revision and idempotent receipt')
+    (runtime.directory / 'semantic-report.json').write_text(json.dumps({'documentId': document['id'], 'conversationId': conversation, 'taskId': task['id'], 'receipt': receipt, 'checks': checks}, ensure_ascii=False, indent=2))
     provider.semantic_guard = lambda: None

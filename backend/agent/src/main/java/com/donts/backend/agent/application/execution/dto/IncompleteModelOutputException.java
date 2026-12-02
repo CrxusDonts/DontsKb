@@ -29,6 +29,21 @@ public final class IncompleteModelOutputException extends IllegalStateException 
   /** 提供方流在结束前已发出工具调用片段。 */
   private final boolean toolOutput;
 
+  /** 单个被截断工具的身份与已完整解码的可选路径，不用于恢复原调用。 */
+  private InterruptedTool interruptedTool;
+
+  /**
+   * 被丢弃的调用只为恢复策略提供身份。
+   *
+   * @param name 提供方返回的工具名
+   * @param path 已完整解码的可选工作区路径
+   */
+  public record InterruptedTool(String name, String path) {}
+
+  public void identifyInterruptedTool(String name, String path) {
+    interruptedTool = new InterruptedTool(name, path);
+  }
+
   /** 用量结算未完成时，当前请求不能触发下一次模型派发。 */
   private boolean usageSettlementFailed;
 

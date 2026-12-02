@@ -2,11 +2,13 @@ package com.donts.backend.agent.infrastructure.engine.contentedit;
 
 import com.donts.backend.agent.application.content.ModelReferences;
 import com.donts.backend.agent.application.content.ModelToolCalls;
+import com.donts.backend.agent.application.content.artifact.ArtifactSourceEdits;
 import com.donts.backend.agent.application.content.artifact.BlockSources;
 import com.donts.backend.agent.application.content.artifact.DocumentArtifacts;
 import com.donts.backend.agent.application.content.artifact.dto.ArtifactCommand;
 import com.donts.backend.agent.application.content.artifact.dto.ArtifactIssueCode;
 import com.donts.backend.agent.application.content.artifact.dto.ArtifactKind;
+import com.donts.backend.agent.application.content.artifact.dto.ArtifactOrigin;
 import com.donts.backend.agent.application.content.artifact.dto.ArtifactReport;
 import com.donts.backend.agent.application.content.artifact.dto.ArtifactSourceException;
 import com.donts.backend.agent.application.content.artifact.dto.ArtifactState;
@@ -29,6 +31,7 @@ import com.donts.backend.agent.infrastructure.sandbox.ManagedSandbox;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
 import com.donts.backend.common.json.JsonUtils;
+import com.donts.backend.knowledge.api.content.TiptapAttributes;
 import com.donts.backend.knowledge.api.draft.DraftIssue;
 import io.agentscope.core.message.ContentBlock;
 import io.agentscope.core.message.TextBlock;
@@ -85,6 +88,15 @@ public class ArtifactTools {
 
   /** 协议字段 sourceMaterialId。 */
   private static final String FIELD_SOURCE_MATERIAL_ID = "sourceMaterialId";
+
+  /** 批量替换字段。 */
+  private static final String FIELD_EDITS = "edits";
+
+  /** 原件中待替换的精确片段。 */
+  private static final String FIELD_OLD_TEXT = "oldText";
+
+  /** 替换文本，空字符串表示删除。 */
+  private static final String FIELD_NEW_TEXT = "newText";
 
   /** 协议字段 sandboxPath（从沙箱工作区直接读取源码或图片）。 */
   private static final String FIELD_SANDBOX_PATH = "sandboxPath";
@@ -246,6 +258,13 @@ public class ArtifactTools {
     fields.put(FIELD_KIND, ToolSchemas.stringEnum(kinds.stream().sorted().toList()));
     fields.put(FIELD_SOURCE, ToolSchemas.stringMax(50000));
     fields.put(FIELD_SOURCE_MATERIAL_ID, ToolSchemas.string());
+    Map<String, Object> editSchema =
+        ToolSchemas.object(
+            Map.of(
+                FIELD_OLD_TEXT, ToolSchemas.stringRange(1, 50000),
+                FIELD_NEW_TEXT, ToolSchemas.stringMax(50000)),
+            List.of(FIELD_OLD_TEXT, FIELD_NEW_TEXT));
+    fields.put(FIELD_EDITS, ToolSchemas.arrayRange(editSchema, 1, ArtifactSourceEdits.MAX_EDITS));
     if (hasSandbox) {
       fields.put(FIELD_SANDBOX_PATH, ToolSchemas.string());
       fields.put(FIELD_ALT, ToolSchemas.string());
@@ -277,9 +296,9 @@ public class ArtifactTools {
     String description =
         switch (name) {
           case AgentToolNames.PREPARE_DOCUMENT_ARTIFACT ->
-              "准备将插入或新建进正式知识库文章的受控文档作品（支持从 sandboxPath 读取图片、HTML 或图源）；若只需向用户交付或视觉检查沙箱图片，请改用 publish_workspace_output 与 inspect_sandbox_image，不要调用本工具。";
+              "准备知识库文章中的作品。read_block_source 回执有 editableArtifactKind 时，传匹配的 kind、sourceMaterialId 和 edits 批量修改冻结源码；oldText 在原文中须唯一，newText 可为空。新建或整份替换可用 source 或 sandboxPath，图片仅用 sandboxPath。仅交付或视觉检查沙箱图片用 publish_workspace_output 或 inspect_sandbox_image。";
           case AgentToolNames.REVISE_DOCUMENT_ARTIFACT ->
-              "按当前任务的精确作品引用 artifactRef 修正受控文档作品（支持从 sandboxPath 读取更新后的图片、HTML 或图源）。";
+              "按当前任务的精确作品引用 artifactRef 修正作品。若该版本有可读的文本源码，传 edits 批量替换唯一原始片段；也可用 source 或 sandboxPath 提供新源码或图片。";
           default -> "按当前任务的精确作品引用 artifactRef 检查受控文档作品的摘要、源码或渲染预览。";
         };
     ToolBase.Builder definition =
@@ -448,6 +467,9 @@ public class ArtifactTools {
       result = invalidReport(List.of(failure.getIssue()), "correct_tool_arguments");
       invalid = true;
     } catch (BusinessException failure) {
+      if (failure.getCode() == ErrorCode.OPERATION_CONFLICT && input.containsKey(FIELD_EDITS)) {
+        return error(call, "stale_or_unavailable_reference", ARTIFACT_REF_PATH);
+      }
       if (!isCorrectableBusinessFailure(failure)) {
         throw failure;
       }
@@ -552,7 +574,10 @@ public class ArtifactTools {
             .expectedVersion(version)
             .title(title)
             .alt(alt);
-    if (format == ArtifactKind.IMAGE) {
+    if (input.containsKey(FIELD_EDITS)) {
+      String source = resolveEditedSource(lease, input, format, version, builder);
+      builder.source(source);
+    } else if (format == ArtifactKind.IMAGE) {
       String source = text(input, FIELD_SOURCE, false);
       String material = text(input, FIELD_SOURCE_MATERIAL_ID, false);
       String sandboxPath = text(input, FIELD_SANDBOX_PATH, false);
@@ -574,6 +599,100 @@ public class ArtifactTools {
     }
     ArtifactCommand command = builder.build();
     return ArtifactReport.of(artifacts.prepare(lease, call.getToolUseBlock().getId(), command));
+  }
+
+  private String resolveEditedSource(
+      RunLease lease,
+      Map<String, Object> input,
+      ArtifactKind kind,
+      Integer version,
+      ArtifactCommand.ArtifactCommandBuilder builder) {
+    if (kind == ArtifactKind.IMAGE
+        || input.containsKey(FIELD_SOURCE)
+        || input.containsKey(FIELD_SANDBOX_PATH)
+        || version != null && input.containsKey(FIELD_SOURCE_MATERIAL_ID)) {
+      throw problem(
+          CandidateIssueCode.INVALID_ARGUMENT,
+          pointer(FIELD_EDITS),
+          "edits 仅用于文本作品，与 source、sandboxPath 互斥；修订时只编辑 artifactRef 指定的版本。");
+    }
+    List<ArtifactSourceEdits.Edit> edits = parseSourceEdits(input.get(FIELD_EDITS));
+    String original;
+    if (version != null) {
+      String id = text(input, FIELD_ARTIFACT_ID, true);
+      DocumentArtifact base = artifacts.inspectVersion(lease, id, version);
+      if (base.sourceAssetId() == null) {
+        throw problem(
+            CandidateIssueCode.INVALID_ARGUMENT,
+            ARTIFACT_REF_PATH,
+            "该版本没有可读源码，请提供 source 或 sandboxPath 进行整份修订。");
+      }
+      if (kind == ArtifactKind.HTML
+          && !input.containsKey(FIELD_EXTERNAL_RESOURCES)
+          && base.node() != null
+          && base.node().get("attrs") instanceof Map<?, ?> attrs) {
+        builder.externalResources(
+            Boolean.TRUE.equals(attrs.get(TiptapAttributes.EXTERNAL_RESOURCES)));
+      }
+      original = sources.artifactText(lease, base);
+    } else {
+      String material = text(input, FIELD_SOURCE_MATERIAL_ID, true);
+      MaterialContent frozen =
+          materialStore.readMaterial(lease.ownerId(), lease.taskId(), material);
+      ArtifactOrigin origin =
+          BlockSources.editableOrigin(frozen.metadata(), kind)
+              .orElseThrow(
+                  () ->
+                      problem(
+                          CandidateIssueCode.INVALID_ARGUMENT,
+                          pointer(FIELD_SOURCE_MATERIAL_ID),
+                          "请读取当前任务中与 kind 匹配的可编辑文章作品源码。"));
+      builder.sourceOrigin(origin);
+      if (!input.containsKey(FIELD_EXTERNAL_RESOURCES)) {
+        builder.externalResources(origin.externalResources());
+      }
+      if (kind.exceedsTextSourceBudget(
+          frozen.metadata().byteSize(), frozen.metadata().characters())) {
+        throw problem(
+            ArtifactIssueCode.SOURCE_BUDGET_EXCEEDED,
+            pointer(FIELD_SOURCE_MATERIAL_ID),
+            "冻结材料超过当前作品的源码预算。");
+      }
+      original = materials.content(lease.ownerId(), frozen);
+    }
+    return ArtifactSourceEdits.apply(kind, original, edits);
+  }
+
+  private static List<ArtifactSourceEdits.Edit> parseSourceEdits(Object raw) {
+    if (!(raw instanceof List<?> entries)
+        || entries.isEmpty()
+        || entries.size() > ArtifactSourceEdits.MAX_EDITS) {
+      throw problem(
+          CandidateIssueCode.INVALID_ARGUMENT, pointer(FIELD_EDITS), "edits 必须包含 1 至 32 项。");
+    }
+    List<ArtifactSourceEdits.Edit> edits = new ArrayList<>(entries.size());
+    for (Object entry : entries) {
+      if (!(entry instanceof Map<?, ?> pair)
+          || pair.size() != 2
+          || !(pair.get(FIELD_OLD_TEXT) instanceof String oldText)
+          || !validEditText(oldText)
+          || oldText.isEmpty()
+          || !(pair.get(FIELD_NEW_TEXT) instanceof String newText)
+          || !validEditText(newText)) {
+        throw problem(
+            CandidateIssueCode.INVALID_ARGUMENT,
+            pointer(FIELD_EDITS) + "/" + edits.size(),
+            "每项必须含 oldText、newText 两个有效字符串，仅 newText 可为空。");
+      }
+      edits.add(new ArtifactSourceEdits.Edit(oldText, newText));
+    }
+    return edits;
+  }
+
+  private static boolean validEditText(String text) {
+    return text.length() <= 50000
+        && text.indexOf('\0') < 0
+        && StandardCharsets.UTF_8.newEncoder().canEncode(text);
   }
 
   private String resolveArtifactSource(
@@ -751,7 +870,10 @@ public class ArtifactTools {
       RunLease lease, String id, int version, Map<String, Object> data) {
     String digest = (String) data.get(FIELD_SOURCE_HASH);
     if (digest == null) {
-      digest = artifacts.inspect(lease, id).inputHash();
+      DocumentArtifact current = artifacts.inspect(lease, id);
+      digest =
+          (current.version() == version ? current : artifacts.inspectVersion(lease, id, version))
+              .inputHash();
     }
     if (digest != null) {
       ModelReference ref = references.issue(lease, ARTIFACT_KIND, id, version, digest);
@@ -762,7 +884,8 @@ public class ArtifactTools {
   private boolean stopIfNoProgress(
       RunLease lease, ToolCallParam call, String id, int version, Map<String, Object> data) {
     DocumentArtifact current = artifacts.inspect(lease, id);
-    if (current.requestHash() == null
+    if (current.version() != version
+        || current.requestHash() == null
         || current.issues().isEmpty()
         || !progress.observe(
             lease,

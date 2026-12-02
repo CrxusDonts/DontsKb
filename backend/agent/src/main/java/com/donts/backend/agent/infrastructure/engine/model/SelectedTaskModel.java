@@ -9,6 +9,7 @@ import com.donts.backend.agent.application.model.dto.ModelTokenUsage;
 import com.donts.backend.agent.application.task.dto.RunLease;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
+import io.agentscope.core.agent.accumulator.ToolCallsAccumulator;
 import io.agentscope.core.message.ContentBlock;
 import io.agentscope.core.message.DataBlock;
 import io.agentscope.core.message.ImageBlock;
@@ -28,6 +29,7 @@ import java.util.UUID;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import reactor.core.publisher.Flux;
@@ -58,6 +60,13 @@ public class SelectedTaskModel implements Model {
 
   /** 子模型仅计费，不改写父模型在途状态。 */
   private final boolean delegated;
+
+  /** 本轮截断恢复约束，只影响下一次模型请求。 */
+  private final AtomicReference<RecoveryToolPolicy> recovery = new AtomicReference<>();
+
+  public void restrictNextRequest(RecoveryToolPolicy policy) {
+    recovery.set(policy);
+  }
 
   /** 应用共享的模型请求准入。 */
   private com.donts.backend.agent.infrastructure.execution.task.AgentModelGate modelGate;
@@ -93,11 +102,13 @@ public class SelectedTaskModel implements Model {
     Flux<ChatResponse> request =
         Flux.defer(
             () -> {
+              RecoveryToolPolicy retry = recovery.getAndSet(null);
+              List<ToolSchema> schemas = retry == null ? tools : retry.schemas(tools);
               boolean canRead =
                   readerAuthorized
                       && projection != null
-                      && tools != null
-                      && tools.stream()
+                      && schemas != null
+                      && schemas.stream()
                           .anyMatch(
                               tool ->
                                   com.donts.backend.agent.infrastructure.engine.context
@@ -117,7 +128,7 @@ public class SelectedTaskModel implements Model {
                 return Flux.error(new IllegalStateException("Model request already dispatched"));
               }
               Flux<ChatResponse> execution =
-                  Flux.defer(() -> dispatch(binding, projected, tools, options))
+                  Flux.defer(() -> dispatch(binding, projected, schemas, options, retry))
                       .doOnError(error -> recordStreamFailure(binding, error))
                       .onErrorMap(this::classifyContextError);
               return delegated
@@ -156,7 +167,8 @@ public class SelectedTaskModel implements Model {
       ModelRequestBinding binding,
       List<Msg> messages,
       List<ToolSchema> tools,
-      GenerateOptions options) {
+      GenerateOptions options,
+      RecoveryToolPolicy retry) {
     if (binding.options() == null || binding.remaining() == null) {
       throw new IllegalStateException("Current request policy binding is required");
     }
@@ -189,12 +201,16 @@ public class SelectedTaskModel implements Model {
     ModelExecutionOptions selected = binding.options();
     Duration total = selected.requestDeadline(binding.remaining().activeMillis());
     Duration idle = selected.idleDeadline(binding.remaining().activeMillis());
-    GenerateOptions effective = requestOptions(options, binding, total);
+    GenerateOptions effective =
+        requestOptions(options, binding, total, retry == null ? null : retry.toolChoice(tools));
     Flux<ChatResponse> provider =
         model.stream(safeHistory, tools, effective).doOnNext(observation::acceptResponse);
     boolean gemini = model instanceof GeminiChatModel;
     if (gemini || model instanceof OpenAIResponsesChatModel) {
       provider = requireProviderTerminal(provider, gemini);
+    }
+    if (retry != null) {
+      provider = retry.validate(provider, tools);
     }
     Flux<ChatResponse> response =
         provider
@@ -216,6 +232,7 @@ public class SelectedTaskModel implements Model {
   private Flux<ChatResponse> requireProviderTerminal(Flux<ChatResponse> provider, boolean gemini) {
     AtomicBoolean toolOutput = new AtomicBoolean();
     AtomicBoolean completed = new AtomicBoolean();
+    ToolCallsAccumulator calls = new ToolCallsAccumulator();
     return provider
         .map(
             part -> {
@@ -223,15 +240,26 @@ public class SelectedTaskModel implements Model {
               if (completed.get() && (hasContent || part.getFinishReason() != null)) {
                 throw new IncompleteModelOutputException(Reason.PROVIDER_INCOMPLETE);
               }
-              if (part.getContent() != null
-                  && part.getContent().stream().anyMatch(ToolUseBlock.class::isInstance)) {
-                toolOutput.set(true);
+              if (part.getContent() != null) {
+                for (ContentBlock block : part.getContent()) {
+                  if (block instanceof ToolUseBlock call) {
+                    toolOutput.set(true);
+                    calls.add(call);
+                  }
+                }
               }
               ChatResponse validated = part;
-              if (gemini) {
-                validated = StructuredModelOutput.geminiResponse(part, toolOutput.get());
-              } else {
-                StructuredModelOutput.validateResponsesFinish(part, toolOutput.get());
+              try {
+                if (gemini) {
+                  validated = StructuredModelOutput.geminiResponse(part, toolOutput.get());
+                } else {
+                  StructuredModelOutput.validateResponsesFinish(part, toolOutput.get());
+                }
+              } catch (IncompleteModelOutputException incomplete) {
+                if (incomplete.getReason() == Reason.MAX_TOKENS && toolOutput.get()) {
+                  identifyInterruptedTool(incomplete, calls.buildAllToolCalls());
+                }
+                throw incomplete;
               }
               if (part.getFinishReason() != null) {
                 completed.set(true);
@@ -248,6 +276,23 @@ public class SelectedTaskModel implements Model {
                         : Mono.error(
                             new IncompleteModelOutputException(
                                 Reason.MISSING_TERMINAL, toolOutput.get()))));
+  }
+
+  private static void identifyInterruptedTool(
+      IncompleteModelOutputException failure, List<ToolUseBlock> calls) {
+    if (calls.size() != 1) {
+      return;
+    }
+    ToolUseBlock call = calls.getFirst();
+    if (call.getName() == null || call.getName().isBlank()) {
+      return;
+    }
+    Map<String, Object> input = call.getInput();
+    String path =
+        !call.hasMalformedArguments() && input != null && input.get("path") instanceof String text
+            ? text
+            : null;
+    failure.identifyInterruptedTool(call.getName(), path);
   }
 
   private Throwable classifyTransportError(Throwable error) {
@@ -367,7 +412,10 @@ public class SelectedTaskModel implements Model {
   }
 
   private GenerateOptions requestOptions(
-      GenerateOptions original, ModelRequestBinding binding, Duration deadline) {
+      GenerateOptions original,
+      ModelRequestBinding binding,
+      Duration deadline,
+      ToolChoice recoveryChoice) {
     ExecutionConfig execution = ExecutionConfig.builder().maxAttempts(1).timeout(deadline).build();
     GenerateOptions.Builder options =
         GenerateOptions.builder()
@@ -375,7 +423,7 @@ public class SelectedTaskModel implements Model {
             .reasoningEffort(binding.options().reasoningEffort())
             .executionConfig(execution);
     if (original == null) {
-      return options.build();
+      return options.toolChoice(recoveryChoice).build();
     }
     Map<String, Object> body =
         original.getAdditionalBodyParams() == null
@@ -393,7 +441,7 @@ public class SelectedTaskModel implements Model {
         .frequencyPenalty(original.getFrequencyPenalty())
         .presencePenalty(original.getPresencePenalty())
         .thinkingBudget(original.getThinkingBudget())
-        .toolChoice(original.getToolChoice())
+        .toolChoice(recoveryChoice == null ? original.getToolChoice() : recoveryChoice)
         .topK(original.getTopK())
         .seed(original.getSeed())
         .cacheControl(original.getCacheControl())

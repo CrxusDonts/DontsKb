@@ -29,10 +29,12 @@ import com.donts.backend.agent.application.task.port.TaskFence;
 import com.donts.backend.agent.application.task.port.TaskStreamStore;
 import com.donts.backend.agent.domain.task.model.AgentToolNames;
 import com.donts.backend.agent.domain.task.model.ConversationExchange;
+import com.donts.backend.agent.domain.task.model.CreateDocumentRequirement;
 import com.donts.backend.agent.domain.task.model.DeliveryAssessment;
 import com.donts.backend.agent.domain.task.model.DeliveryKind;
 import com.donts.backend.agent.domain.task.model.DeliveryRequirement;
 import com.donts.backend.agent.domain.task.model.DeliveryVerdict;
+import com.donts.backend.agent.domain.task.model.EditRequirement;
 import com.donts.backend.agent.domain.task.model.OutputRequirement;
 import com.donts.backend.agent.domain.task.model.TaskBlockerCode;
 import com.donts.backend.agent.infrastructure.engine.approval.UserInputTools;
@@ -50,6 +52,7 @@ import com.donts.backend.agent.infrastructure.engine.delegation.DelegateTasksToo
 import com.donts.backend.agent.infrastructure.engine.mcp.McpActionTools;
 import com.donts.backend.agent.infrastructure.engine.mcp.McpTools;
 import com.donts.backend.agent.infrastructure.engine.model.AgentModelFactory;
+import com.donts.backend.agent.infrastructure.engine.model.RecoveryToolPolicy;
 import com.donts.backend.agent.infrastructure.engine.model.SelectedTaskModel;
 import com.donts.backend.agent.infrastructure.engine.prompt.AgentPrompt;
 import com.donts.backend.agent.infrastructure.engine.prompt.PromptContextData;
@@ -77,6 +80,7 @@ import io.agentscope.core.event.ToolCallStartEvent;
 import io.agentscope.core.event.ToolResultEndEvent;
 import io.agentscope.core.message.Msg;
 import io.agentscope.core.message.MsgRole;
+import io.agentscope.core.message.TextBlock;
 import io.agentscope.core.message.ToolResultBlock;
 import io.agentscope.core.message.ToolResultState;
 import io.agentscope.core.message.ToolUseBlock;
@@ -313,14 +317,15 @@ public class AgentScopeEngine implements AgentEngine {
           if (stopped != null) {
             return stopped;
           }
-          AgentPrompt instruction = recovery.replanInstruction(incomplete, phase.external());
-          if (instruction == null) {
+          RecoveryPlan plan = recovery.replan(incomplete, phase.external());
+          if (plan == null) {
             throw phase.failure();
           }
           recovery.disable();
           stream.boundary();
           recovery.closePartialAnswer(streams);
-          feedback.request(instruction.text());
+          selected.restrictNextRequest(plan.tools());
+          feedback.request(plan.instruction());
           messages = List.of();
           log.info("Agent 输出截断后重新规划：taskId={}, runId={}", lease.taskId(), lease.runId());
           continue;
@@ -548,6 +553,22 @@ public class AgentScopeEngine implements AgentEngine {
     return null;
   }
 
+  /**
+   * 一次恢复请求。
+   *
+   * @param instruction 发给模型的恢复指令
+   * @param tools 下一次请求的可选工具约束
+   */
+  private record RecoveryPlan(String instruction, RecoveryToolPolicy tools) {}
+
+  /**
+   * 已成功读取且可用于局部替换的冻结作品源码。
+   *
+   * @param materialId 已保存的源码材料标识
+   * @param kind 回执确认的可编辑作品类型
+   */
+  private record EditableSource(String materialId, String kind) {}
+
   private final class TruncationRecovery {
     /** 当前目标修订对应的框架检查点。 */
     private final FencedAgentStateStore guarded;
@@ -573,8 +594,12 @@ public class AgentScopeEngine implements AgentEngine {
     /** 纯文本重新规划只适用于没有其他必选交付项的普通会话。 */
     private final boolean answerOnly;
 
+    /** 此次修订冻结的交付要求和能力。 */
+    private final RunInput input;
+
     private TruncationRecovery(FencedAgentStateStore guarded, RunInput input, Msg initialGoal) {
       this.guarded = guarded;
+      this.input = input;
       this.initialGoalId = initialGoal.getId();
       this.lease = input.lease();
       this.disabled = input.workflow() != null;
@@ -604,7 +629,7 @@ public class AgentScopeEngine implements AgentEngine {
       }
     }
 
-    private AgentPrompt replanInstruction(
+    private RecoveryPlan replan(
         IncompleteModelOutputException incomplete, boolean awaitingExternalResult) {
       if (awaitingExternalResult
           || disabled
@@ -623,9 +648,143 @@ public class AgentScopeEngine implements AgentEngine {
           && (completedToolId != null || modelCalls.get() == 1)) {
         instruction = AgentPrompt.TRUNCATED_ANSWER_RECOVERY;
       }
-      return instruction != null && safeReplanCheckpoint(completedToolId) && hasRecoveryBudget()
-          ? instruction
-          : null;
+      if (instruction == null) {
+        return null;
+      }
+      List<Msg> checkpoint = safeReplanCheckpoint(completedToolId);
+      if (checkpoint.isEmpty() || !hasRecoveryBudget()) {
+        return null;
+      }
+      return plan(incomplete, instruction, checkpoint);
+    }
+
+    private RecoveryPlan plan(
+        IncompleteModelOutputException failure, AgentPrompt instruction, List<Msg> checkpoint) {
+      IncompleteModelOutputException.InterruptedTool interrupted = failure.getInterruptedTool();
+      if (interrupted == null || !AgentToolNames.WRITE_FILE.equals(interrupted.name())) {
+        return new RecoveryPlan(instruction.text(), null);
+      }
+      String path = RecoveryToolPolicy.editablePath(interrupted.path());
+      Map<String, ToolUseBlock> reads = new LinkedHashMap<>();
+      for (Msg message : checkpoint) {
+        for (ToolUseBlock call : message.getContentBlocks(ToolUseBlock.class)) {
+          if (AgentToolNames.READ_BLOCK_SOURCE.equals(call.getName())
+              || AgentToolNames.READ_FILE.equals(call.getName())) {
+            reads.put(call.getId(), call);
+          }
+        }
+      }
+      Map<EditableSource, Boolean> sources = new LinkedHashMap<>();
+      for (Msg message : checkpoint.reversed()) {
+        for (ToolResultBlock result : message.getContentBlocks(ToolResultBlock.class).reversed()) {
+          ToolUseBlock call = reads.get(result.getId());
+          if (call == null || result.getState() != ToolResultState.SUCCESS) {
+            continue;
+          }
+          if (AgentToolNames.READ_FILE.equals(call.getName())) {
+            RecoveryPlan local =
+                fileEditPlan(instruction, resultText(result), call.getInput(), path);
+            if (local != null) {
+              return local;
+            }
+          } else if (interrupted.path() == null) {
+            EditableSource source = editableSource(resultText(result));
+            if (source != null) {
+              sources.putIfAbsent(source, matchesDocumentRequirement(call.getInput()));
+            }
+          }
+        }
+      }
+      RecoveryPlan artifact = artifactEditPlan(instruction, sources);
+      return artifact == null ? new RecoveryPlan(instruction.text(), null) : artifact;
+    }
+
+    private String resultText(ToolResultBlock result) {
+      return result.getOutput().stream()
+          .filter(TextBlock.class::isInstance)
+          .map(TextBlock.class::cast)
+          .map(TextBlock::getText)
+          .findFirst()
+          .orElse("");
+    }
+
+    private RecoveryPlan fileEditPlan(
+        AgentPrompt instruction,
+        String text,
+        Map<String, Object> arguments,
+        String interruptedPath) {
+      if (input.capabilities().toolNames().contains(AgentToolNames.EDIT_FILE)
+          && interruptedPath != null
+          && arguments.get("path") instanceof String readPath
+          && interruptedPath.equals(RecoveryToolPolicy.editablePath(readPath))
+          && !text.isBlank()
+          && !text.startsWith("Error: ")) {
+        RecoveryToolPolicy local =
+            new RecoveryToolPolicy(AgentToolNames.EDIT_FILE, interruptedPath, null);
+        return new RecoveryPlan(
+            instruction.text() + "\n" + AgentPrompt.TRUNCATED_FILE_EDIT_RECOVERY.text(), local);
+      }
+      return null;
+    }
+
+    private RecoveryPlan artifactEditPlan(
+        AgentPrompt instruction, Map<EditableSource, Boolean> sources) {
+      if (sources.isEmpty()
+          || !input.capabilities().toolNames().contains(AgentToolNames.PREPARE_DOCUMENT_ARTIFACT)
+          || input.deliveryRequirements().stream()
+              .anyMatch(
+                  item ->
+                      item instanceof OutputRequirement
+                          || item instanceof CreateDocumentRequirement)) {
+        return null;
+      }
+      List<EditableSource> matches =
+          sources.entrySet().stream().filter(Map.Entry::getValue).map(Map.Entry::getKey).toList();
+      EditableSource bound = matches.size() == 1 ? matches.getFirst() : null;
+      RecoveryToolPolicy policy =
+          bound == null
+              ? new RecoveryToolPolicy(AgentToolNames.PREPARE_DOCUMENT_ARTIFACT, null, null)
+              : new RecoveryToolPolicy(
+                  AgentToolNames.PREPARE_DOCUMENT_ARTIFACT, bound.materialId(), bound.kind());
+      EditableSource hint =
+          bound == null && sources.size() == 1 ? sources.keySet().iterator().next() : bound;
+      String guidance =
+          instruction.text() + "\n" + AgentPrompt.TRUNCATED_ARTIFACT_EDIT_RECOVERY.text();
+      if (hint != null) {
+        guidance +=
+            "\n"
+                + JsonUtils.toJson(
+                    Map.of("sourceMaterialId", hint.materialId(), "kind", hint.kind()));
+      }
+      return new RecoveryPlan(guidance, policy);
+    }
+
+    private boolean matchesDocumentRequirement(Map<String, Object> arguments) {
+      return input.deliveryRequirements().stream()
+          .filter(EditRequirement.class::isInstance)
+          .map(EditRequirement.class::cast)
+          .anyMatch(
+              edit ->
+                  edit.documentId().equals(arguments.get("documentId"))
+                      && arguments.get("expectedRevision") instanceof Number revision
+                      && edit.baseRevision() == revision.longValue());
+    }
+
+    private EditableSource editableSource(String receipt) {
+      try {
+        Map<?, ?> payload = JsonUtils.fromJson(receipt, Map.class);
+        return payload != null
+                && payload.get("sourceMaterialId") instanceof String material
+                && !material.isBlank()
+                && payload.get("source") instanceof String source
+                && !source.isBlank()
+                && payload.get("editableArtifactKind") instanceof String kind
+                && input.capabilities().artifactKinds().contains(kind)
+            ? new EditableSource(material, kind)
+            : null;
+      } catch (RuntimeException invalidReceipt) {
+        return null;
+      }
     }
 
     private boolean hasRecoveryBudget() {
@@ -639,7 +798,7 @@ public class AgentScopeEngine implements AgentEngine {
       return budgets.canReserveOutputTokens(lease, current.maxOutputTokens());
     }
 
-    private boolean safeReplanCheckpoint(String completedToolId) {
+    private List<Msg> safeReplanCheckpoint(String completedToolId) {
       return fence.fenced(
           lease,
           () ->
@@ -649,7 +808,7 @@ public class AgentScopeEngine implements AgentEngine {
                   .filter(
                       context -> MessageUtils.extractPendingToolCalls(context, "DontsKb").isEmpty())
                   .filter(context -> matchesCheckpoint(context, completedToolId))
-                  .isPresent());
+                  .orElseGet(List::of));
     }
 
     private boolean matchesCheckpoint(List<Msg> context, String completedToolId) {

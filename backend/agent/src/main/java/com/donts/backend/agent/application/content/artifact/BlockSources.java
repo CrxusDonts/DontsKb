@@ -1,9 +1,11 @@
 package com.donts.backend.agent.application.content.artifact;
 
 import com.donts.backend.agent.application.content.artifact.dto.ArtifactKind;
+import com.donts.backend.agent.application.content.artifact.dto.ArtifactOrigin;
 import com.donts.backend.agent.application.content.artifact.dto.DocumentArtifact;
 import com.donts.backend.agent.application.material.MaterialCards;
 import com.donts.backend.agent.application.material.dto.MaterialCard;
+import com.donts.backend.agent.application.material.dto.MaterialCardKind;
 import com.donts.backend.agent.application.material.dto.MaterialContent;
 import com.donts.backend.agent.application.material.dto.MaterialView;
 import com.donts.backend.agent.application.material.port.TaskMaterialStore;
@@ -152,17 +154,21 @@ public class BlockSources {
     }
     String source;
     String sourceAsset = null;
+    ArtifactKind editableKind = null;
     if (node instanceof CodeBlockNode code
         && ArtifactKind.MERMAID.getCode().equalsIgnoreCase(code.attributes().language().value())) {
+      editableKind = ArtifactKind.MERMAID;
       source =
           code.children().stream()
               .map(child -> child.text() == null ? "" : child.text())
               .collect(Collectors.joining());
     } else if (node instanceof DiagramNode diagram) {
+      editableKind = ArtifactKind.DRAWIO;
       sourceAsset = diagram.attributes().sourceAssetId().value();
       source =
           asset(lease.ownerId(), diagram.attributes().sourceAssetId().value(), 2 * 1024 * 1024);
     } else if (node instanceof HtmlEmbedNode html) {
+      editableKind = ArtifactKind.HTML;
       sourceAsset = html.attributes().assetId().value();
       source = asset(lease.ownerId(), html.attributes().assetId().value(), 5 * 1024 * 1024);
     } else if (node instanceof AttachmentNode attachment) {
@@ -182,9 +188,21 @@ public class BlockSources {
                 + revision,
             source,
             cursor);
+    if (editableKind != null
+        && editableKind.exceedsTextSourceBudget(
+            source.getBytes(StandardCharsets.UTF_8).length, source.length())) {
+      editableKind = null;
+    }
     String material =
-        freeze(lease, document, snapshot.title(), block, revision, source, sourceAsset);
+        freeze(
+            lease, document, snapshot.title(), node, revision, source, sourceAsset, editableKind);
     result.put("sourceMaterialId", material);
+    if (editableKind != null) {
+      result.put("editableArtifactKind", editableKind.getCode());
+      result.put(
+          "sourceEditHint",
+          "用 prepare_document_artifact(kind, sourceMaterialId, edits) 准备替换作品，仍需作品校验和文章审批。");
+    }
     if (includeContext && cursor == null) {
       result.put("articleTitle", snapshot.title());
       result.put("nearbyText", nearbyText(snapshot.content().editor(), node));
@@ -236,12 +254,33 @@ public class BlockSources {
       RunLease lease,
       String document,
       String documentTitle,
-      String block,
+      EditorNode node,
       long revision,
       String source,
-      String asset) {
+      String asset,
+      ArtifactKind editableKind) {
     String digest = DocumentArtifacts.hash(source);
     byte[] bytes = source.getBytes(StandardCharsets.UTF_8);
+    String block = node.blockId();
+    String blockSource =
+        MaterialView.DOCUMENT_BLOCK_PREFIX
+            + document
+            + KEY_DELIMITER
+            + block
+            + KEY_DELIMITER
+            + revision;
+    String editableSuffix = "";
+    if (editableKind != null) {
+      boolean externalResources =
+          node instanceof HtmlEmbedNode html && html.attributes().externalResources().value();
+      editableSuffix =
+          String.join(
+              KEY_DELIMITER,
+              "",
+              editableKind.getCode(),
+              ArtifactReferences.blockFingerprint(node),
+              Boolean.toString(externalResources));
+    }
     String identity =
         lease.ownerId()
             + KEY_DELIMITER
@@ -255,19 +294,14 @@ public class BlockSources {
             + KEY_DELIMITER
             + revision
             + KEY_DELIMITER
-            + digest;
+            + digest
+            + editableSuffix;
     String id = UUID.nameUUIDFromBytes(identity.getBytes(StandardCharsets.UTF_8)).toString();
     MaterialCard card = MaterialCards.documentBlock(documentTitle, revision, source);
     MaterialView metadata =
         MaterialView.builder()
             .id(id)
-            .externalSource(
-                MaterialView.DOCUMENT_BLOCK_PREFIX
-                    + document
-                    + KEY_DELIMITER
-                    + block
-                    + KEY_DELIMITER
-                    + revision)
+            .externalSource(blockSource + editableSuffix)
             .title("文章块完整源码")
             .revision(revision)
             .sha256(digest)
@@ -291,7 +325,36 @@ public class BlockSources {
     return saved.metadata().id();
   }
 
+  public static Optional<ArtifactOrigin> editableOrigin(MaterialView material, ArtifactKind kind) {
+    String origin = material.externalSource();
+    if (kind == ArtifactKind.IMAGE
+        || material.card() == null
+        || material.card().kind() != MaterialCardKind.DOCUMENT
+        || origin == null
+        || !origin.startsWith(MaterialView.DOCUMENT_BLOCK_PREFIX)) {
+      return Optional.empty();
+    }
+    String[] parts =
+        origin.substring(MaterialView.DOCUMENT_BLOCK_PREFIX.length()).split(KEY_DELIMITER);
+    if (parts.length != 6
+        || !parts[2].equals(Long.toString(material.revision()))
+        || !parts[3].equals(kind.getCode())
+        || !parts[4].matches("[0-9a-f]{64}")
+        || !(parts[5].equals("false") || kind == ArtifactKind.HTML && parts[5].equals("true"))) {
+      return Optional.empty();
+    }
+    return Optional.of(
+        new ArtifactOrigin(parts[0], parts[1], parts[4], Boolean.parseBoolean(parts[5])));
+  }
+
   public Map<String, Object> artifact(RunLease lease, DocumentArtifact artifact, String cursor) {
+    return page(
+        lease.ownerId() + KEY_DELIMITER + artifact.id() + KEY_DELIMITER + artifact.version(),
+        artifactText(lease, artifact),
+        cursor);
+  }
+
+  public String artifactText(RunLease lease, DocumentArtifact artifact) {
     if (artifact.sourceAssetId() == null) {
       throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
     }
@@ -299,10 +362,7 @@ public class BlockSources {
     if (!DocumentArtifacts.hash(source).equals(artifact.sourceHash())) {
       throw new BusinessException(ErrorCode.DEPENDENCY_UNAVAILABLE);
     }
-    return page(
-        lease.ownerId() + KEY_DELIMITER + artifact.id() + KEY_DELIMITER + artifact.version(),
-        source,
-        cursor);
+    return source;
   }
 
   private String asset(String owner, String id, int maximum) {

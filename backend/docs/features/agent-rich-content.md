@@ -24,10 +24,11 @@
 ## 特殊作品工具
 
 - `read_block_source(documentId,blockId,expectedRevision,cursor?)`：按本人实际文章/块读取Mermaid、draw.io、HTML或允许的文本附件；游标绑定修订和源摘要，返回complete/truncated与冻结sourceMaterialId。材料仍受既有任务材料数量/总字节预算约束，大源不塞入SSE。
-- `prepare_document_artifact(kind,source|sourceMaterialId,artifactId?,expectedVersion?,externalResources?,title?)`：只准备作品。kind为mermaid/drawio/html，源码和本任务冻结材料恰一项。初次失败后修正原artifactId及expectedVersion，不能换身份绕过预算。
-- `inspect_document_artifact(artifactId,view?,cursor?)`：summary返回保存的校验报告、全部页、源摘要与限制；source有界续读完整原源。
+- 读回执带有 `editableArtifactKind` 时，可调用 `prepare_document_artifact(kind, sourceMaterialId, edits)`。每批 1 至 32 项，每项包含 `oldText` 和 `newText`。所有片段均在同一份原件上唯一匹配，空替换表示删除。任一片段缺失、重复、歧义或重叠就返回该项的诊断，整批不产生作品。新建仍可传完整源码或工作区路径。普通附件按其实际类型处理。
+- 继续修正同一作品可调用 `revise_document_artifact(artifactRef, edits)`，引用须指向确切版本。净结果等于原文时返回 `no_change`。多批修改须逐版串联，最终只替换原块一次；在同一候选中独立替换同一块两次会被拒绝。编辑后的完整源仍受原有编码、大小、格式和渲染规则约束。HTML 省略 `externalResources` 时继承原件设置。
+- `inspect_document_artifact(artifactRef,view?,cursor?)` 可读取已保存的校验报告和完整源的各页。
 
-准备好的作品在native候选中使用`{type:"artifact",artifactId:"...",attrs:{...排版}}`。服务端移除临时引用，生成正式原生节点。整图替换使用`{type:"replace_artifact",blockId:"已读块",artifactId:"..."}`，保留原块身份、标题和显示属性；draw.io不提供cell编辑。模型不能填写新的源/预览资产身份绕过当前任务READY证明，也不能修改受保护的语言、媒体类型、字节数或HTML外部资源声明。
+准备好的作品在 native 候选中使用 `{type:"artifact",artifactRef:"...",attrs:{...排版}}`。原块替换使用 `{type:"replace_artifact",blockId:"已读块",artifactRef:"..."}`，保留原块身份、标题和显示属性。从冻结源码产生的候选同时绑定原文章、块和内容指纹。若用户已改同块，即使模型取到新的文章修订号也须重读重做；只有其他块变更时可在最新修订上继续。显式插入副本可选其他位置。正式审批仍检查文章修订和候选摘要。模型不能填写资产身份绕过当前任务的 READY 校验。
 
 Mermaid做真实parse和render，再保存原始源码与实际PNG，正文仍是原生Mermaid代码块。draw.io做有界XML/压缩页解析、引用和资源检查，固定Graph/mxCodec实际导入并导出每一页PNG；完整原始XML原样保存，正文使用第一页预览，审批列出全部页。未知图形、缺字体/外部依赖或超预算不能静默替换为矩形或丢页。
 
@@ -72,6 +73,8 @@ python3 -m venv .local/e2b-build-tools
 渲染预算：Mermaid源50000字符/500边；draw.io源2MiB、展开XML8MiB、10页/5000cell。单PNG4096×4096且16M像素/10MiB内，全预览20MiB；单任务生成材料50MiB，最多10次作品准备。模型内联参数64KiB限制独立生效；核实后的多作品引用展开按8MiB正文准备预算再次校验，不错误套用模型内联上限。冻结输入仍取任务既有1MiB/20份材料预算的更小值。
 
 ## 验证入口
+
+在 `backend/` 下运行 `python3 scripts/test_agent.py --client-root .. --scenario rich-content` 可在隔离服务中验证局部编辑、原文不匹配、修订冲突、Web 审批与幂等回执，并核对段落和表格的原生结构。模型返回使用固定样例。
 
 ```sh
 python3 scripts/test_rich_content.py

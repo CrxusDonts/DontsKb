@@ -17,6 +17,7 @@ import com.donts.backend.agent.application.model.dto.ModelView;
 import com.donts.backend.agent.application.task.dto.ExecutionBudgetRemaining;
 import com.donts.backend.agent.application.task.dto.RunLease;
 import com.donts.backend.agent.infrastructure.engine.model.AgentModelFactory;
+import com.donts.backend.agent.infrastructure.engine.model.RecoveryToolPolicy;
 import com.donts.backend.agent.infrastructure.engine.model.SelectedTaskModel;
 import com.donts.backend.agent.infrastructure.execution.task.AgentModelGate;
 import com.donts.backend.common.json.JsonUtils;
@@ -32,6 +33,7 @@ import java.util.concurrent.atomic.*;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.slf4j.LoggerFactory;
 
@@ -335,6 +337,81 @@ class GeminiModelTransportTest {
       logger.detachAppender(logs);
       logs.stop();
       sdkLogger.setLevel(previousSdkLevel);
+      server.stop(0);
+    }
+  }
+
+  @ParameterizedTest
+  @CsvSource({"/home/user/workspace/report.html,true", "other.html,false", "missing-schema,false"})
+  void fileRecoveryDeclaresOnlyEditAndChecksTheReturnedPath(String returnedPath, boolean accepted)
+      throws Exception {
+    var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+    var requests = new java.util.concurrent.CopyOnWriteArrayList<String>();
+    server.createContext(
+        "/proxy",
+        exchange -> {
+          requests.add(
+              new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
+          var edit =
+              Map.of(
+                  "name",
+                  "edit_file",
+                  "args",
+                  Map.of("path", returnedPath, "old_string", "old", "new_string", "new"));
+          var part = requests.size() == 1 ? Map.of("functionCall", edit) : Map.of("text", "done");
+          var candidate =
+              Map.of(
+                  "content",
+                  Map.of("role", "model", "parts", List.of(part)),
+                  "finishReason",
+                  "STOP");
+          byte[] body =
+              ("data: " + JsonUtils.toJson(Map.of("candidates", List.of(candidate))) + "\n\n")
+                  .getBytes(StandardCharsets.UTF_8);
+          exchange.getResponseHeaders().add("Content-Type", "text/event-stream");
+          exchange.sendResponseHeaders(200, body.length);
+          try (var response = exchange.getResponseBody()) {
+            response.write(body);
+          }
+        });
+    server.start();
+    try {
+      var model = selectedGeminiModel(server);
+      var schemas =
+          List.of("write_file", "edit_file").stream()
+              .map(
+                  name ->
+                      ToolSchema.builder()
+                          .name(name)
+                          .description(name)
+                          .parameters(Map.of("type", "object"))
+                          .build())
+              .toList();
+      model.restrictNextRequest(new RecoveryToolPolicy("edit_file", "report.html", null));
+      boolean missingSchema = "missing-schema".equals(returnedPath);
+      List<ToolSchema> exposed = missingSchema ? List.of(schemas.getFirst()) : schemas;
+      var recovery = model.stream(List.of(user()), exposed, null);
+      if (accepted) {
+        assertThat(recovery.collectList().block(Duration.ofSeconds(10)))
+            .anySatisfy(
+                frame -> assertThat(frame.getContent()).anyMatch(ToolUseBlock.class::isInstance));
+      } else {
+        assertThatThrownBy(() -> recovery.blockLast(Duration.ofSeconds(10)))
+            .isInstanceOfSatisfying(
+                IncompleteModelOutputException.class,
+                error ->
+                    assertThat(error.getReason())
+                        .isEqualTo(IncompleteModelOutputException.Reason.UNEXPECTED_TOOL_CALL));
+      }
+      model.stream(List.of(user()), schemas, null).blockLast(Duration.ofSeconds(10));
+      assertThat(requests).hasSize(missingSchema ? 1 : 2);
+      if (!missingSchema) {
+        assertThat(requests.getFirst())
+            .contains("\"name\":\"edit_file\"")
+            .doesNotContain("\"name\":\"write_file\"");
+      }
+      assertThat(requests.getLast()).contains("\"name\":\"edit_file\"", "\"name\":\"write_file\"");
+    } finally {
       server.stop(0);
     }
   }

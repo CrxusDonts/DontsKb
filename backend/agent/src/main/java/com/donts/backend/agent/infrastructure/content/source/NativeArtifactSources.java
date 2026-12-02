@@ -65,15 +65,8 @@ public final class NativeArtifactSources implements ArtifactSources {
     if (kind == ArtifactKind.IMAGE) {
       throw issue(ArtifactIssueCode.SOURCE_ENCODING_INVALID, "图片作品必须通过沙箱路径提供原始位图字节。");
     }
-    int maximum =
-        switch (kind) {
-          case MERMAID -> 65536;
-          case DRAWIO -> 2 * 1024 * 1024;
-          case HTML -> 5 * 1024 * 1024;
-          case IMAGE -> 6 * 1024 * 1024;
-        };
-    if (source.getBytes(StandardCharsets.UTF_8).length > maximum
-        || kind == ArtifactKind.MERMAID && source.length() > 50000) {
+    if (kind.exceedsTextSourceBudget(
+        source.getBytes(StandardCharsets.UTF_8).length, source.length())) {
       throw issue(ArtifactIssueCode.SOURCE_BUDGET_EXCEEDED, "源码超过当前作品预算，请缩小作品。");
     }
     return switch (kind) {

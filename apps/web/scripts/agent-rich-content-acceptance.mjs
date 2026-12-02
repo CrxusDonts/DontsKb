@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { chromium, expect as playwrightExpect } from '@playwright/test';
 
@@ -76,6 +76,13 @@ async function call(target, path, body) {
     { path, body },
   );
 }
+async function openReview(row) {
+  await row.getByRole('button', { name: '查看差异', exact: true }).click();
+  const review = page.getByRole('region', { name: '审阅文章', exact: true });
+  await expect(review).toBeVisible();
+  return review;
+}
+
 try {
   await login(page);
   await page.goto(origin + '/agent');
@@ -89,13 +96,15 @@ try {
   await input.fill('生成标题、加粗、两栏、表格和代码，错误先自修正，批准后才保存。RICH_CONTENT:');
   const sent = page.waitForResponse(
     response =>
-      response.request().method() === 'POST' && /\/conversations\/[^/]+\/messages$/.test(new URL(response.url()).pathname),
+      response.request().method() === 'POST' &&
+      /\/conversations\/[^/]+\/messages$/.test(new URL(response.url()).pathname),
   );
   await page.getByRole('button', { name: '发送', exact: true }).click();
   const task = (await (await sent).json()).data.task;
   const row = page.getByRole('log').locator(`[data-row-key="${task.id}"]`);
   await expect(row).toHaveAttribute('data-state', 'waiting_confirmation');
-  const preview = row.getByRole('region', { name: '候选正文预览' });
+  const review = await openReview(row);
+  const preview = review.getByRole('region', { name: '候选正文预览' });
   await expect(preview.getByRole('heading', { name: '原生候选验收' })).toBeVisible();
   await expect(preview.locator('strong')).toHaveText('保留加粗与中文😀');
   await expect(preview.getByRole('table')).toContainText('A');
@@ -110,6 +119,7 @@ try {
   checks.push(
     'real model transport receives repair diagnostics and stale approval system denial; one product approval; native editor displays heading, marks, columns, table and code',
   );
+  await review.getByRole('button', { name: '返回对话', exact: true }).click();
   for (const [name, width, height, theme] of [
     ['rich-desktop-light', 1440, 1000, 'light'],
     ['rich-desktop-dark', 1440, 1000, 'dark'],
@@ -123,22 +133,29 @@ try {
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
     await expect
       .poll(async () => {
-        const box = await page.locator('main form').boundingBox();
+        const box = await input.boundingBox();
+        return box && box.y >= 0 && box.y + box.height <= height + 1;
+      })
+      .toBeTruthy();
+    const sizedReview = await openReview(row);
+    const save = sizedReview.getByRole('button', { name: '确认保存', exact: true });
+    await expect(save).toBeEnabled();
+    await expect
+      .poll(async () => {
+        const box = await save.boundingBox();
         return box && box.y >= 0 && box.y + box.height <= height + 1;
       })
       .toBeTruthy();
     await page.screenshot({ path: join(screenshots, name + '.png'), animations: 'disabled' });
+    await sizedReview.getByRole('button', { name: '返回对话', exact: true }).click();
   }
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.evaluate(() => {
     document.documentElement.dataset.theme = 'light';
   });
-  await row.getByRole('button', { name: '查看全文对比' }).click();
-  const compare = page.getByRole('dialog', { name: '全文对比' });
-  await expect(compare.getByRole('heading', { name: '原生候选验收' })).toBeVisible();
-  await page.screenshot({ path: join(screenshots, 'rich-full-comparison.png') });
-  await page.keyboard.press('Escape');
-  await row.getByRole('button', { name: '应用到页面' }).click();
+  const finalReview = await openReview(row);
+  await expect(finalReview.getByRole('heading', { name: '原生候选验收' })).toBeVisible();
+  await finalReview.getByRole('button', { name: '确认保存', exact: true }).click();
   await expect(row).toHaveAttribute('data-state', 'completed');
   await expect(row).toContainText('已按正式回执保存富文本文章。');
   await page.reload();
@@ -152,6 +169,40 @@ try {
   checks.push(
     'real user click confirms; exact native document committed with receipt; reload recovers authoritative completed snapshot',
   );
+  const artifactFixture = JSON.parse(await readFile(join(evidence, 'artifact-local-edit-pending.json'), 'utf8'));
+  await page.goto(origin + '/agent?c=' + artifactFixture.conversationId);
+  const artifactRow = page.getByRole('log').locator(`[data-row-key="${artifactFixture.taskId}"]`);
+  await expect(artifactRow).toHaveAttribute('data-state', 'waiting_confirmation');
+  const artifactReview = await openReview(artifactRow);
+  await expect(artifactReview.getByRole('region', { name: '候选正文预览' })).toContainText('独立正文');
+  await expect(artifactReview.locator('iframe')).toHaveCount(0);
+  await artifactReview.getByRole('tab', { name: '查看差异', exact: true }).click();
+  await expect(artifactReview.getByLabel('提案文字差异')).toBeVisible();
+  await artifactReview.getByRole('tab', { name: '正文预览', exact: true }).click();
+  const artifactSave = artifactReview.getByRole('button', { name: '确认保存', exact: true });
+  await expect(artifactSave).toBeEnabled();
+  await page.screenshot({ path: join(screenshots, 'html-local-edit-before-approval.png') });
+  const confirmation = page.waitForResponse(
+    response =>
+      response.request().method() === 'POST' &&
+      new URL(response.url()).pathname === artifactFixture.proposalPath + '/confirm',
+  );
+  await artifactSave.click();
+  const confirmed = await confirmation;
+  assert.ok(confirmed.ok());
+  const decision = (await confirmed.json()).data;
+  assert.equal(decision.digest, artifactFixture.digest);
+  assert.equal(decision.status, 'applied');
+  assert.equal(decision.receipt.action, 'document_edit');
+  await expect(artifactRow).toHaveAttribute('data-state', 'completed');
+  await expect(artifactRow).toContainText('已收到文章正式保存回执。');
+  await page.reload();
+  await expect(artifactRow).toHaveAttribute('data-state', 'completed');
+  await page.screenshot({ path: join(screenshots, 'html-local-edit-receipt.png') });
+  await writeFile(join(evidence, 'artifact-local-edit-browser-result.json'), JSON.stringify(decision));
+  checks.push('HTML local edit preview stays inert; user approves in Chromium and reload shows the applied decision');
+  assert.deepEqual(errors, []);
+
   await writeFile(
     join(evidence, 'rich-browser-report.json'),
     JSON.stringify(

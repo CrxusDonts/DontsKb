@@ -10,6 +10,8 @@ import java.util.*;
 public interface DocumentArtifactStore {
   Optional<DocumentArtifact> find(RunLease lease, String id);
 
+  Optional<DocumentArtifact> findVersion(RunLease lease, String id, int version);
+
   Optional<DocumentArtifact> call(RunLease lease, String call);
 
   List<DocumentArtifact> list(RunLease lease);

@@ -119,7 +119,8 @@ public class DocumentArtifacts {
   }
 
   private static String requestHash(ArtifactCommand command) {
-    ArtifactCommand logical = command.toBuilder().artifactId(null).expectedVersion(null).build();
+    ArtifactCommand logical =
+        command.toBuilder().artifactId(null).expectedVersion(null).sourceOrigin(null).build();
     return hash(JsonUtils.toCanonicalJson(logical));
   }
 
@@ -528,6 +529,7 @@ public class DocumentArtifacts {
             .runId(lease.runId())
             .fencing(lease.fencing())
             .kind(command.kind())
+            .sourceOrigin(old == null ? command.sourceOrigin() : old.sourceOrigin())
             .issues(
                 old != null && Objects.equals(old.requestHash(), requestHash(command))
                     ? old.issues()
@@ -667,6 +669,16 @@ public class DocumentArtifacts {
     return tasks.fenced(
         lease,
         () -> store.find(lease, id).orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND)));
+  }
+
+  /** 读取已签发引用的精确版本，用于重放仍有相同调用身份的源码修订。 */
+  public DocumentArtifact inspectVersion(RunLease lease, String id, int version) {
+    return tasks.fenced(
+        lease,
+        () ->
+            store
+                .findVersion(lease, id, version)
+                .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND)));
   }
 
   /** 在围栏内列出当前目标修订的全部作品，供交付评估按证据统计。 */
