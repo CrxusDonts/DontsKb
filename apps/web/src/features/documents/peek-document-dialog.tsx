@@ -56,6 +56,8 @@ export function PeekDocumentDialog({
     retry: false,
   });
 
+  const checkingAccess = documentQuery.isPending || !documentQuery.isFetchedAfterMount;
+
   const treeQuery = useQuery({
     queryKey: queryKeys.documents.tree,
     queryFn: () => documentApi.listDocumentTree(),
@@ -115,7 +117,7 @@ export function PeekDocumentDialog({
             </span>
           </div>
           <div className="flex shrink-0 items-center gap-1.5">
-            {documentId && documentQuery.isSuccess && (
+            {documentId && !checkingAccess && documentQuery.isSuccess && (
               <Button
                 variant="primary"
                 size="sm"
@@ -136,7 +138,7 @@ export function PeekDocumentDialog({
         </div>
 
         <div ref={scrollBodyRef} className="min-h-0 flex-1 overflow-y-auto px-6 py-6 sm:px-10">
-          {documentQuery.isPending ? (
+          {checkingAccess ? (
             <>
               <DialogTitle className="sr-only">正在加载页面预览</DialogTitle>
               <LoadingPlaceholder article label="正在加载页面预览…" />

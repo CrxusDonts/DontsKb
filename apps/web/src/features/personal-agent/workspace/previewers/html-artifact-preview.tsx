@@ -1,10 +1,12 @@
-import { ToggleGroup, ToggleGroupItem } from '../../cuelark/toggle-group';
-import { Switch } from '../../cuelark/switch';
-import { ShieldCheck } from 'lucide-react';
+import { buildHtmlRuntime } from '@dontskb/editor/browser/html-runtime';
+import { Settings2, ShieldCheck } from 'lucide-react';
 import { type ReactNode, useId, useMemo, useState } from 'react';
 import { getPlatform } from '../../../../platform/runtime';
 import { HtmlPreview } from '../../../html/html-preview';
-import { buildHtmlRuntime } from '@dontskb/editor/browser/html-runtime';
+import { Button } from '../../cuelark/button';
+import { Popover, PopoverContent, PopoverTrigger } from '../../cuelark/popover';
+import { Switch } from '../../cuelark/switch';
+import { ToggleGroup, ToggleGroupItem } from '../../cuelark/toggle-group';
 import type { ArtifactViewMode } from '../workspace-types';
 import { CodeTextPreview } from './code-text-preview';
 
@@ -64,12 +66,20 @@ export function HtmlArtifactPreview({
           </div>
           <div className="flex shrink-0 flex-wrap items-center gap-2">
             {mode === 'preview' && detectedOrigins.length > 0 && (
-              <div className="flex items-center gap-1.5 text-xs text-kb-fg-muted">
-                <label htmlFor={resourceSwitchId} title={`此文件引用了 ${detectedOrigins.length} 个外部来源`}>
-                  加载外部资源
-                </label>
-                <Switch id={resourceSwitchId} checked={allowExternal} onCheckedChange={setAllowExternal} />
-              </div>
+              <Popover>
+                <PopoverTrigger asChild>
+                  <Button variant="ghost" size="sm" className="pointer-coarse:min-h-11">
+                    <Settings2 aria-hidden />
+                    预览设置
+                  </Button>
+                </PopoverTrigger>
+                <PopoverContent align="end" aria-label="预览设置" className="flex w-auto items-center gap-3 text-sm">
+                  <label htmlFor={resourceSwitchId} title={`此文件引用了 ${detectedOrigins.length} 个外部来源`}>
+                    加载外部资源
+                  </label>
+                  <Switch id={resourceSwitchId} checked={allowExternal} onCheckedChange={setAllowExternal} />
+                </PopoverContent>
+              </Popover>
             )}
             {!isControlled && (
               <ToggleGroup

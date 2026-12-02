@@ -9,6 +9,7 @@ import 'package:shadcn_ui/shadcn_ui.dart';
 
 import '../../ui/core/ui_core.dart';
 import 'agent_transcript.dart';
+import 'agent_schedule_time.dart';
 import 'agent_protocol.dart';
 import 'agent_timeline_read.dart';
 import 'agent_ui_kit.dart';
@@ -39,8 +40,8 @@ class AgentThreadController {
 
 /// Native Flutter scrollable message stream reading directly from
 /// [AgentSnapshot] inside a [SelectionArea], with Warm Editorial user bubbles,
-/// bubbleless `GptMarkdown` assistant prose, keyed task cards, and smart
-/// auto-scroll + 「回到最新」 floating pill.
+/// bubbleless `GptMarkdown` assistant prose, keyed task cards, and a separate
+/// jump-to-latest control below the scrolling transcript.
 class AgentThreadView extends StatefulWidget {
   const AgentThreadView({
     super.key,
@@ -50,6 +51,7 @@ class AgentThreadView extends StatefulWidget {
     this.compact = false,
     this.onOpenWorkRef,
     this.onOpenSentReference,
+    this.onScheduledTask,
     this.onFork,
     this.forkEnabled = true,
   });
@@ -67,6 +69,7 @@ class AgentThreadView extends StatefulWidget {
   final ValueChanged<Map<String, dynamic>>? onOpenWorkRef, onOpenSentReference;
   final ValueChanged<AgentForkAnchor>? onFork;
   final bool forkEnabled;
+  final ValueChanged<String>? onScheduledTask;
 
   @override
   State<AgentThreadView> createState() => _AgentThreadViewState();
@@ -198,7 +201,7 @@ class _AgentThreadViewState extends State<AgentThreadView> {
         (notification is UserScrollNotification &&
             notification.direction == ScrollDirection.forward) ||
         (notification is ScrollUpdateNotification &&
-            notification.dragDetails != null &&
+            !metrics.outOfRange &&
             (notification.scrollDelta ?? 0) < 0);
     if (movingUp) {
       _pinnedToBottom = false;
@@ -235,7 +238,6 @@ class _AgentThreadViewState extends State<AgentThreadView> {
 
   @override
   Widget build(BuildContext context) {
-    final kb = context.kb;
     final entries = agentTranscript(widget.snapshot);
     final hasActiveTask = widget.snapshot.tasks.any(
       (task) => const {
@@ -253,86 +255,60 @@ class _AgentThreadViewState extends State<AgentThreadView> {
         final contentWidth = constraints.maxWidth.clamp(0.0, 768.0);
         final horizontalPadding = widget.compact ? 14.0 : 20.0;
 
-        return Stack(
+        return Column(
           children: <Widget>[
-            SelectionArea(
-              child: NotificationListener<Notification>(
-                onNotification: _handleStreamNotification,
-                child: ListView.custom(
-                  key: const ValueKey('agent-message-stream'),
-                  controller: _scrollController,
-                  physics: _FollowLatestPhysics(
-                    shouldFollow: () => _pinnedToBottom,
-                  ),
-                  padding: EdgeInsets.fromLTRB(
-                    horizontalPadding,
-                    16,
-                    horizontalPadding,
-                    24,
-                  ),
-                  childrenDelegate: SliverChildBuilderDelegate(
-                    (context, index) {
-                      final entry = entries[index];
-                      return KeyedSubtree(
-                        key: ValueKey(entry.id),
-                        child: Center(
-                          child: ConstrainedBox(
-                            constraints: const BoxConstraints(maxWidth: 768),
-                            child: _buildEntry(
-                              context,
-                              entry,
-                              contentWidth,
-                              isLastEntry: index == entries.length - 1,
-                              hasActiveTask: hasActiveTask,
+            Expanded(
+              child: SelectionArea(
+                child: NotificationListener<Notification>(
+                  onNotification: _handleStreamNotification,
+                  child: ListView.custom(
+                    key: const ValueKey('agent-message-stream'),
+                    controller: _scrollController,
+                    physics: _FollowLatestPhysics(
+                      shouldFollow: () => _pinnedToBottom,
+                    ),
+                    padding: EdgeInsets.fromLTRB(
+                      horizontalPadding,
+                      16,
+                      horizontalPadding,
+                      24,
+                    ),
+                    childrenDelegate: SliverChildBuilderDelegate(
+                      (context, index) {
+                        final entry = entries[index];
+                        return KeyedSubtree(
+                          key: ValueKey(entry.id),
+                          child: Center(
+                            child: ConstrainedBox(
+                              constraints: const BoxConstraints(maxWidth: 768),
+                              child: _buildEntry(
+                                context,
+                                entry,
+                                contentWidth,
+                                isLastEntry: index == entries.length - 1,
+                                hasActiveTask: hasActiveTask,
+                              ),
                             ),
                           ),
-                        ),
-                      );
-                    },
-                    childCount: entries.length,
-                    findChildIndexCallback: (key) {
-                      if (key is ValueKey<String>) {
-                        return indexById[key.value];
-                      }
-                      return null;
-                    },
-                  ),
-                ),
-              ),
-            ),
-            if (_showJumpToBottom) ...<Widget>[
-              Positioned(
-                left: 0,
-                right: 0,
-                bottom: 0,
-                height: 60,
-                child: IgnorePointer(
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        begin: Alignment.topCenter,
-                        end: Alignment.bottomCenter,
-                        colors: <Color>[
-                          kb.paper.withValues(alpha: 0),
-                          kb.paper.withValues(alpha: 0.94),
-                        ],
-                      ),
+                        );
+                      },
+                      childCount: entries.length,
+                      findChildIndexCallback: (key) {
+                        if (key is ValueKey<String>) {
+                          return indexById[key.value];
+                        }
+                        return null;
+                      },
                     ),
                   ),
                 ),
               ),
-              Positioned(
-                bottom: 14,
-                left: 0,
-                right: 0,
-                child: IgnorePointer(
-                  ignoring: !_showJumpToBottom,
-                  child: Center(
-                    child: _JumpToLatestPill(onPressed: _scrollToBottomSmooth),
-                  ),
-                ),
+            ),
+            if (_showJumpToBottom)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 3),
+                child: _JumpToLatestPill(onPressed: _scrollToBottomSmooth),
               ),
-            ],
           ],
         );
       },
@@ -466,12 +442,62 @@ class _AgentThreadViewState extends State<AgentThreadView> {
     final kb = context.kb;
     final menu = inlineMenu ? _messageMenu(context, entry.forkAnchor) : null;
     return switch (entry) {
+      AgentScheduleEvent(
+        :final taskId,
+        :final instruction,
+        :final scheduledFor,
+      ) =>
+        ListTile(
+          contentPadding: EdgeInsets.zero,
+          leading: const Icon(LucideIcons.calendarClock, size: 18),
+          title: const Text('定时任务已触发'),
+          subtitle: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(instruction),
+              if (scheduledFor != null)
+                Text(
+                  localScheduleInstant(scheduledFor),
+                  style: kb.uiTextStyle(fontSize: 12, color: kb.fgMuted),
+                ),
+              Wrap(
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  if (taskId != null && widget.onScheduledTask != null)
+                    TextButton(
+                      onPressed: () => widget.onScheduledTask!(taskId),
+                      child: const Text('查看本次运行'),
+                    ),
+                  IconButton(
+                    tooltip: '复制定时任务指令',
+                    icon: const Icon(LucideIcons.copy, size: 14),
+                    onPressed: () async {
+                      try {
+                        await Clipboard.setData(
+                          ClipboardData(text: instruction),
+                        );
+                      } on PlatformException {
+                        if (context.mounted) {
+                          ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+                            const SnackBar(content: Text('无法复制指令。')),
+                          );
+                        }
+                      }
+                    },
+                  ),
+                  ?menu,
+                ],
+              ),
+            ],
+          ),
+        ),
       AgentStreamGoal(
         :final text,
         :final taskId,
         :final sourceRef,
         :final sentReferences,
         :final isActiveTask,
+        :final authoredByUser,
         :final pending,
         :final failed,
         :final waiting,
@@ -483,9 +509,13 @@ class _AgentThreadViewState extends State<AgentThreadView> {
             mainAxisSize: MainAxisSize.min,
             children: <Widget>[
               Align(
-                alignment: Alignment.centerRight,
+                alignment: authoredByUser
+                    ? Alignment.centerRight
+                    : Alignment.centerLeft,
                 child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.end,
+                  crossAxisAlignment: authoredByUser
+                      ? CrossAxisAlignment.end
+                      : CrossAxisAlignment.start,
                   mainAxisSize: MainAxisSize.min,
                   children: <Widget>[
                     if (failed)
@@ -518,7 +548,13 @@ class _AgentThreadViewState extends State<AgentThreadView> {
                       ),
                       const SizedBox(height: 6),
                     ],
-                    _UserGoalBubble(
+                    if (!authoredByUser)
+                      Text(
+                        '任务目标',
+                        style: kb.uiTextStyle(fontSize: 12, color: kb.fgMuted),
+                      ),
+                    _GoalBubble(
+                      authoredByUser: authoredByUser,
                       menu: menu,
                       text: text,
                       compact: widget.compact,
@@ -536,8 +572,8 @@ class _AgentThreadViewState extends State<AgentThreadView> {
                               ref: agentMap(entry['ref']),
                               title: '${entry['title'] ?? '引用对象'}',
                               prefix: entry['purpose'] == 'edit_target'
-                                  ? '编辑目标'
-                                  : '随消息附带',
+                                  ? '要修改的${agentMap(entry['ref'])['refType'] == 'document' ? '文章' : '内容'}'
+                                  : '我附带的${agentMap(entry['ref'])['refType'] == 'document' ? '文章' : '上下文'}',
                               versionLabel: entry['versionLabel'] as String?,
                               onTap: widget.onOpenSentReference == null
                                   ? null
@@ -716,26 +752,27 @@ class _FollowLatestPhysics extends ScrollPhysics {
   }
 }
 
-class _UserGoalBubble extends StatefulWidget {
-  const _UserGoalBubble({
+class _GoalBubble extends StatefulWidget {
+  const _GoalBubble({
     required this.menu,
     required this.text,
     required this.compact,
     required this.maxBubbleWidth,
     required this.allowCopy,
+    required this.authoredByUser,
   });
 
   final Widget? menu;
   final String text;
   final bool compact;
   final double maxBubbleWidth;
-  final bool allowCopy;
+  final bool allowCopy, authoredByUser;
 
   @override
-  State<_UserGoalBubble> createState() => _UserGoalBubbleState();
+  State<_GoalBubble> createState() => _GoalBubbleState();
 }
 
-class _UserGoalBubbleState extends State<_UserGoalBubble> {
+class _GoalBubbleState extends State<_GoalBubble> {
   bool _hovered = false;
   bool _focused = false;
   bool _copied = false;
@@ -780,13 +817,15 @@ class _UserGoalBubbleState extends State<_UserGoalBubble> {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
         decoration: BoxDecoration(
-          color: kb.subtle,
-          borderRadius: const BorderRadiusDirectional.only(
-            topStart: Radius.circular(16),
-            topEnd: Radius.circular(6),
-            bottomStart: Radius.circular(16),
-            bottomEnd: Radius.circular(16),
-          ),
+          color: widget.authoredByUser ? kb.subtle : kb.paper,
+          borderRadius: widget.authoredByUser
+              ? const BorderRadiusDirectional.only(
+                  topStart: Radius.circular(16),
+                  topEnd: Radius.circular(6),
+                  bottomStart: Radius.circular(16),
+                  bottomEnd: Radius.circular(16),
+                )
+              : kb.borderRadiusControl,
         ),
         child: Text(
           widget.text,
@@ -990,15 +1029,29 @@ class _MessageWorkRefPillState extends State<_MessageWorkRefPill> {
           Icon(icon, size: 12.5, color: kb.fgMuted),
           const SizedBox(width: 6),
           Flexible(
-            child: Text(
-              label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: kb.uiTextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w500,
-                color: fg,
-              ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (widget.prefix != null || version.isNotEmpty)
+                  Text(
+                    [
+                      ?widget.prefix,
+                      if (version.isNotEmpty) version,
+                    ].join(' · '),
+                    style: kb.uiTextStyle(fontSize: 11, color: kb.fgMuted),
+                  ),
+                Text(
+                  widget.title,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: kb.uiTextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    color: fg,
+                  ),
+                ),
+              ],
             ),
           ),
         ],

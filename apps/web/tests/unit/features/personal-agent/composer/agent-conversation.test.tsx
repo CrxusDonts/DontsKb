@@ -4,11 +4,11 @@ import {
   readAgentDraft,
   writeAgentDraft,
 } from '../../../../../src/features/personal-agent/composer/agent-draft-storage';
+import { AgentConversation } from '../../../../../src/features/personal-agent/conversation/agent-conversation';
 import {
   readPendingMessages,
   writePendingMessage,
 } from '../../../../../src/features/personal-agent/runtime/pending-messages';
-import { AgentConversation } from '../../../../../src/features/personal-agent/conversation/agent-conversation';
 import type { usePersonalAgent } from '../../../../../src/features/personal-agent/runtime/use-personal-agent';
 
 vi.mock('../../../../../src/app/providers', () => ({ useBackendClient: () => ({}) }));
@@ -572,7 +572,7 @@ it('tracks explicit selection replacement metadata separately from manual quote 
   expect(screen.getByRole('button', { name: '总结当前页面' })).toBeVisible();
 });
 
-it('keeps bottom clearance and shows jump-to-latest after leaving the bottom', () => {
+it('shows jump-to-latest only when outside the bottom follow tolerance', () => {
   const agent = {
     owner: 'owner',
     origin: 'http://localhost:5174',
@@ -592,7 +592,6 @@ it('keeps bottom clearance and shows jump-to-latest after leaving the bottom', (
   };
   render(<AgentConversation layout="page" agent={agent as unknown as ReturnType<typeof usePersonalAgent>} />);
   const log = screen.getByRole('log', { name: 'Agent 对话' });
-  expect(log.querySelector('[data-slot=conversation-content]')).toHaveClass('pb-16');
   Object.defineProperties(log, {
     scrollHeight: { configurable: true, value: 1000 },
     clientHeight: { configurable: true, value: 300 },

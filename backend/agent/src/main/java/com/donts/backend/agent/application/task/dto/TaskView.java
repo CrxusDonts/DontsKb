@@ -8,6 +8,7 @@ import com.donts.backend.agent.application.material.dto.UsedSource;
 import com.donts.backend.agent.application.sandbox.dto.SandboxTaskView;
 import com.donts.backend.agent.application.sandbox.dto.WorkspaceInputAssetView;
 import com.donts.backend.agent.application.sandbox.dto.WorkspaceOutputView;
+import com.donts.backend.agent.application.schedule.dto.ScheduleTrigger;
 import com.donts.backend.agent.domain.task.model.DeliveryItem;
 import com.donts.backend.agent.domain.task.model.DeliveryStatus;
 import com.donts.backend.agent.domain.task.service.TaskPolicy;
@@ -49,6 +50,7 @@ import lombok.Builder;
  * @param messageHistory 固定快照中的已闭合消息首页
  * @param currentMessageId 当前尚未闭合的流式消息标识
  * @param workflow 明确选择的工作流目标和进度
+ * @param scheduleTrigger 可由投递账本核实的本次计划运行，普通任务为空
  * @param triggerMessageId 触发本任务的会话消息标识，可为 null
  * @param parentTaskId 关联修改的父任务标识，独立任务为 null
  * @param sourceRef 正在修改的来源产物或文档引用摘要，驱动界面来源徽章
@@ -92,6 +94,7 @@ public record TaskView(
     StreamMessagePage messageHistory,
     String currentMessageId,
     DocumentWorkflowView workflow,
+    ScheduleTrigger scheduleTrigger,
     String triggerMessageId,
     String parentTaskId,
     WorkRefSummary sourceRef,

@@ -1,35 +1,31 @@
 'use client';
 
-import { ArrowUpRightIcon, ChevronDownIcon } from 'lucide-react';
+import { ArrowUpRightIcon, ChevronDownIcon, FileTextIcon, GlobeIcon, InboxIcon, PlugIcon } from 'lucide-react';
 import * as React from 'react';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from './collapsible';
 import { enterChildren, gsap, motionScale } from './motion';
 import { cn } from './utils';
 
-type Source = { id: string; title: string; detail?: string | undefined; label: string };
+type SourceKind = 'document' | 'capture' | 'web_page' | 'web_search' | 'mcp' | 'text';
+type Source = { id: string; kind: SourceKind; title: string; detail?: string | undefined; label: string };
 
-const host = (url: string) => {
-  try {
-    return new URL(url).hostname.replace(/^www\./, '');
-  } catch {
-    return url;
-  }
+const sourceIcons = {
+  document: FileTextIcon,
+  capture: InboxIcon,
+  web_page: GlobeIcon,
+  web_search: GlobeIcon,
+  mcp: PlugIcon,
+  text: FileTextIcon,
 };
 
-/** A letter tile per domain, tinted deterministically: recognizable without loading third-party favicons. */
-function SourceTile({ url, className }: { url: string; className?: string }) {
-  const h = host(url);
-  const hue = [...h].reduce((a, c) => (a * 31 + c.charCodeAt(0)) % 360, 11);
+function SourceTile({ kind }: { kind: SourceKind }) {
+  const Icon = sourceIcons[kind];
   return (
     <span
       aria-hidden="true"
-      className={cn(
-        'grid size-5 shrink-0 place-items-center rounded-md text-[0.625rem] font-semibold uppercase ring-2 ring-card',
-        className,
-      )}
-      style={{ background: `oklch(0.92 0.05 ${hue})`, color: `oklch(0.38 0.1 ${hue})` }}
+      className="grid size-5 shrink-0 place-items-center rounded-md bg-muted text-muted-foreground ring-2 ring-card"
     >
-      {h[0]}
+      <Icon className="size-3.5" />
     </span>
   );
 }
@@ -84,15 +80,15 @@ function Sources({
         <span className="flex -space-x-1.5">
           {sources.slice(0, 4).map(s => (
             <span key={s.id} data-part="tile" className="grid">
-              <SourceTile url={s.title} />
+              <SourceTile kind={s.kind} />
             </span>
           ))}
         </span>
-        {sources.length} 份参考来源
+        本回答引用了 {sources.length} 份来源
         <ChevronDownIcon className="size-3.5 text-muted-foreground transition-transform duration-200 ease-cue group-data-[state=open]/sources:rotate-180" />
       </CollapsibleTrigger>
       <CollapsibleContent role="region" aria-label="来源">
-        <ul ref={list} className="grid gap-1 sm:grid-cols-2">
+        <ul ref={list} className="m-0 grid list-none gap-1 p-0 sm:grid-cols-2">
           {sources.map((s, i) => (
             <li key={s.id}>
               <button
@@ -105,7 +101,7 @@ function Sources({
                 className="group/src flex w-full items-center text-left gap-2.5 rounded-lg border border-border bg-card p-2 text-sm outline-none transition-colors hover:bg-muted/60 focus-visible:ring-3 focus-visible:ring-ring/50"
               >
                 <span className="font-mono text-[0.6875rem] text-muted-foreground tabular-nums">{i + 1}</span>
-                <SourceTile url={s.title} />
+                <SourceTile kind={s.kind} />
                 <span className="grid min-w-0 flex-1">
                   <span className="truncate font-medium">{s.title}</span>
                   {s.detail && (
@@ -123,4 +119,4 @@ function Sources({
 }
 
 export type { Source };
-export { Sources, SourceTile };
+export { Sources };

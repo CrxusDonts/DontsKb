@@ -112,8 +112,12 @@ public interface ConversationForkStatements {
         WHERE e.conversation_id=#{source} AND e.sequence<=#{cutoff} AND e.kind='message'
           AND NOT EXISTS (SELECT 1 FROM latest t
             WHERE t.trigger_id=m.id OR t.task_id=e.payload#>>'{message,linkedTaskId}')
-        UNION ALL SELECT 'task_goal',entry_time,entry_sequence,0,sequence,occurred_at,'user',goal
-          FROM goals
+        UNION ALL SELECT 'task_goal',g.entry_time,g.entry_sequence,0,g.sequence,g.occurred_at,
+          CASE WHEN s.id IS NULL THEN 'user' ELSE 'system' END,
+          CASE WHEN s.id IS NULL THEN g.goal ELSE t.original_goal END
+          FROM goals g JOIN agent_tasks t ON t.id=g.task_id
+          LEFT JOIN agent_schedule_occurrences o ON o.task_id=t.id
+          LEFT JOIN agent_schedules s ON s.id=o.schedule_id AND s.owner_id=t.owner_id AND s.conversation_id=t.conversation_id
         UNION ALL SELECT 'task_message',entry_time,entry_sequence,1,sequence,occurred_at,'assistant',content
           FROM closed c WHERE c.recency<>1 OR NOT EXISTS (SELECT 1 FROM answers a
             WHERE a.task_id=c.task_id AND a.answer=c.content AND a.sequence>=c.sequence)

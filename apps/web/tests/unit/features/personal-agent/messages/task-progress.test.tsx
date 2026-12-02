@@ -42,7 +42,7 @@ it('refreshes expanded execution history when the same inactive task receives it
     proposals: [{ id: 'p', status: 'pending' }],
   } as unknown as PersonalTask;
   const view = render(<TaskProgress task={pending} hasText api={api} />);
-  fireEvent.click(getTrigger('执行记录'));
+  fireEvent.click(getTrigger('等待你确认操作'));
   openRecord();
   expect(await screen.findByText('待确认', { exact: true })).toBeVisible();
   applied = true;
@@ -112,7 +112,7 @@ it('does not call earlier history empty when a continuation has no new attempts 
     executionUsage: { toolCharges: 0, toolAttempts: 0 },
   } as PersonalTask;
   render(<TaskProgress task={continued} hasText />);
-  fireEvent.click(getTrigger('执行记录'));
+  fireEvent.click(getTrigger('任务已暂停'));
   expect(screen.getByText('详细调用记录暂未同步。')).toBeVisible();
   expect(screen.queryByText('尚无工具调用记录。')).not.toBeInTheDocument();
 });
@@ -162,7 +162,7 @@ it('keeps unverified legacy announcements available without counting them as suc
     }),
   );
   render(<TaskProgress task={{ ...task, status: 'blocked', activityEvents: events } as PersonalTask} hasText />);
-  fireEvent.click(getTrigger('执行记录'));
+  fireEvent.click(getTrigger('任务已暂停'));
   expect(screen.queryByRole('list', { name: '操作摘要' })).toBeNull();
   openRecord();
   expect(screen.getAllByText('生成图表作品')).toHaveLength(2);
@@ -860,7 +860,7 @@ it('summarizes reads and preserves the complete record through reply and complet
   expect(runningTrigger).toHaveAttribute('aria-expanded', 'false');
   fireEvent.click(runningTrigger);
   expect(runningTrigger).toHaveAttribute('aria-expanded', 'true');
-  expect(screen.getByRole('list', { name: '操作摘要' })).toHaveTextContent('阅读资料4 次');
+  expect(screen.getByRole('list', { name: '操作摘要' })).toHaveTextContent('阅读资料3 次');
   expect(screen.queryByText('步骤 4')).toBeNull();
   openRecord();
   expect(screen.getByText('步骤 4')).toBeVisible();
@@ -1026,4 +1026,40 @@ it('finishes the requested earlier page when the live task completes while it is
   expect(await screen.findByText('同时读取的早期步骤')).toBeVisible();
   expect(executionItems).toHaveBeenCalledTimes(3);
   expect(screen.queryByRole('button', { name: '查看更早步骤' })).toBeNull();
+});
+
+it('prioritizes the outstanding delivery over already delivered items and preserves its actual status', () => {
+  const report = {
+    deliveryId: 'output',
+    kind: 'output',
+    label: '汇总表',
+    status: 'delivered',
+    required: true,
+  } as const;
+  const gap = {
+    deliveryId: 'edit',
+    kind: 'document_edit',
+    label: '文章修改',
+    status: 'unknown',
+    required: true,
+  } as const;
+  const done = { ...task, status: 'completed', deliveries: [report, gap] } as PersonalTask;
+  const view = render(<TaskProgress task={done} hasText />);
+  expect(getTrigger('文章修改 · 待核实 · 7 分 18 秒')).toBeVisible();
+  view.rerender(<TaskProgress task={{ ...done, deliveries: [report] }} hasText />);
+  expect(getTrigger('已交付 · 汇总表 · 7 分 18 秒')).toBeVisible();
+});
+
+it('names a blocked step only when its recorded error matches the task blocker', () => {
+  const failure = { ...historyItem, name: 'execute', status: 'failed', errorCode: 'execution_failed' };
+  const blocked = {
+    ...task,
+    status: 'blocked',
+    blocker: 'execution_failed',
+    activityEvents: [{ kind: 'activity', eventId: 'recorded-failure', payload: { executionItem: failure } }],
+  } as unknown as PersonalTask;
+  const view = render(<TaskProgress task={blocked} hasText={false} />);
+  expect(getTrigger('运行代码 · 失败')).toBeVisible();
+  view.rerender(<TaskProgress task={{ ...blocked, blocker: 'other' }} hasText={false} />);
+  expect(getTrigger('任务已暂停')).toBeVisible();
 });

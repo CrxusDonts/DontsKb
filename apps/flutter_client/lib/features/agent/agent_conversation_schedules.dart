@@ -14,6 +14,21 @@ String agentScheduleStatusLabel(String status) => switch (status) {
   _ => status,
 };
 
+typedef AgentScheduleTrigger = ({String instruction, DateTime scheduledFor});
+AgentScheduleTrigger? agentScheduleTrigger(Map<String, dynamic> task) {
+  final run = agentMap(task['scheduleTrigger']);
+  final scheduledFor = DateTime.tryParse('${run['scheduledFor'] ?? ''}');
+  if (run['scheduleId'] is! String ||
+      run['instruction'] is! String ||
+      scheduledFor == null) {
+    return null;
+  }
+  return (
+    instruction: run['instruction'] as String,
+    scheduledFor: scheduledFor,
+  );
+}
+
 class AgentSchedule {
   AgentSchedule.fromJson(Map<String, dynamic> json)
     : id = json['id'] as String,

@@ -336,16 +336,16 @@ try {
   let research = rows(page).last();
   await state(research, 'completed');
   await expect(
-    research.getByLabel('随消息发送的引用').getByRole('link', { name: /上下文.*Agent研究验收 甲/ }),
+    research.getByLabel('随消息发送的引用').getByRole('link', { name: /我附带的文章.*Agent研究验收 甲/ }),
   ).toBeVisible();
   const execution = research.getByRole('group', { name: '执行步骤' });
   const processTrigger = execution.locator('[data-slot="chain-of-thought-trigger"]');
   await expect(processTrigger).toHaveAttribute('aria-expanded', 'false');
-  await expect(processTrigger).toContainText('处理完成');
+  await expect(processTrigger).toContainText('已回复');
   await processTrigger.click();
   await expect(processTrigger).toHaveAttribute('aria-expanded', 'true');
   await expect(execution.getByRole('button', { name: '查看完整记录' })).toBeVisible();
-  const sourceList = research.getByRole('button', { name: /3 份参考来源/ });
+  const sourceList = research.getByRole('button', { name: /本回答引用了 3 份来源/ });
   if ((await sourceList.getAttribute('aria-expanded')) !== 'true') await sourceList.click();
   await research
     .getByRole('region', { name: '来源', exact: true })
@@ -594,7 +594,7 @@ try {
   const mcpSources = rows(page).last().getByRole('region', { name: '来源', exact: true });
   const mcpToggle = rows(page)
     .last()
-    .getByRole('button', { name: /份参考来源/ });
+    .getByRole('button', { name: /本回答引用了.*份来源/ });
   if ((await mcpToggle.getAttribute('aria-expanded')) === 'false') {
     await mcpToggle.click();
   }

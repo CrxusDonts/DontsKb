@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
 import '../../app/workspace_shell.dart';
+import '../../app/responsive_layout.dart';
 import '../../platform/window_chrome.dart';
 import '../../ui/core/ui_core.dart';
 import 'agent_workspace_article_flow.dart';
@@ -145,6 +146,180 @@ class _AgentWorkspaceHeaderState extends State<AgentWorkspaceHeader> {
       title = '产物预览';
     }
 
+    if (isCompactViewport(context)) {
+      final sections = <({String key, String label, VoidCallback select})>[
+        for (final entry in tabs.where(
+          (entry) => entry.tab != AgentWorkspaceTab.outputs,
+        ))
+          (
+            key: 'agent-canvas-tab-${entry.tab.name}',
+            label: entry.label,
+            select: () => widget.onSelectTab(entry.tab),
+          ),
+        for (final item in docProposals)
+          (
+            key: 'agent-canvas-proposal-${item['id']}',
+            label: '${item['summary'] ?? '变更审阅'}',
+            select: () => widget.onReviewProposal(item),
+          ),
+        for (final item in view?.outputs ?? const <Map<String, dynamic>>[])
+          (
+            key: 'agent-canvas-output-${item['id']}',
+            label:
+                '${item['fileName'] ?? '产物'}${item['version'] is int ? ' · v${item['version']}' : ''}',
+            select: () => widget.onSelectOutput(item['id'] as String?),
+          ),
+      ];
+      final actions = <({String label, VoidCallback? select})>[
+        if (articleSource != null && onWriteArticle != null && view != null)
+          for (final action in AgentWorkspaceArticleAction.values)
+            (
+              label: action == AgentWorkspaceArticleAction.create
+                  ? '作为新文章草稿（进入审批）'
+                  : '插入到已有文章（进入审批）',
+              select: () => onWriteArticle(action, view.task, articleSource),
+            ),
+        if (isOutput && activeItem != null && canSaveWorkspaceSkill(activeItem))
+          (
+            label: '保存为技能',
+            select: _savingSkill ? null : () => _saveSkill(activeItem),
+          ),
+        if (hasOutputPath && canModify)
+          (label: '基于此版本继续修改', select: () => onModify(view.task, activeItem!)),
+        if (hasOutputPath || hasAsset)
+          (
+            label: widget.asset.text != null ? '复制文本内容' : '复制工作区路径',
+            select: widget.asset.loading
+                ? null
+                : () => widget.asset.copy(copyTarget),
+          ),
+        if (hasAsset)
+          (
+            label: '下载',
+            select: widget.asset.loading || widget.asset.downloading
+                ? null
+                : () => widget.asset.save(activeItem),
+          ),
+        if (activeProposal == null)
+          (label: '刷新内容', select: widget.loading ? null : widget.onRefresh),
+      ];
+      return Material(
+        color: kb.surface,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                IconButton(
+                  tooltip: '关闭预览',
+                  icon: const Icon(LucideIcons.arrowLeft),
+                  onPressed: widget.onClose,
+                ),
+                Expanded(
+                  child: Semantics(
+                    header: true,
+                    child: Text(
+                      title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: kb.uiTextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ),
+                if (isOutput && activeItem?['version'] is int)
+                  Text(
+                    'v${activeItem!['version']}',
+                    style: kb.monoTextStyle(fontSize: 12, color: kb.fgMuted),
+                  ),
+                if (actions.isNotEmpty || tasks.length > 1)
+                  PopupMenuButton<VoidCallback>(
+                    tooltip: '更多产物操作',
+                    icon: const Icon(LucideIcons.ellipsis),
+                    onSelected: (select) => select(),
+                    itemBuilder: (_) => [
+                      for (final action in actions)
+                        PopupMenuItem(
+                          value: action.select,
+                          enabled: action.select != null,
+                          child: Text(action.label),
+                        ),
+                      if (tasks.length > 1) ...[
+                        const PopupMenuDivider(),
+                        const PopupMenuItem(
+                          enabled: false,
+                          child: Text('切换任务'),
+                        ),
+                        for (final task in tasks)
+                          PopupMenuItem(
+                            value: () =>
+                                widget.onSelectTask(task['id'] as String),
+                            child: Text(
+                              '${task['goal'] ?? '任务'}',
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                      ],
+                    ],
+                  ),
+              ],
+            ),
+            if (canToggleSource || sections.length > 1)
+              Row(
+                children: [
+                  if (canToggleSource)
+                    AgentWorkspacePreviewMode(
+                      label: '显示方式',
+                      primary: '预览',
+                      showSource: widget.asset.showSource,
+                      compact: true,
+                      onChanged: widget.asset.setShowSource,
+                    ),
+                  const Spacer(),
+                  if (sections.length > 1)
+                    PopupMenuButton<VoidCallback>(
+                      tooltip: '浏览产物、文件和终端',
+                      onSelected: (select) => select(),
+                      itemBuilder: (_) => [
+                        for (final entry in sections)
+                          PopupMenuItem(
+                            key: ValueKey(entry.key),
+                            value: entry.select,
+                            child: Text(entry.label),
+                          ),
+                      ],
+                      child: const Padding(
+                        padding: EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 12,
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(LucideIcons.folderOpen, size: 16),
+                            SizedBox(width: 6),
+                            Text('浏览文件'),
+                          ],
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            if (widget.asset.actionStatus case final status?)
+              Semantics(
+                liveRegion: true,
+                child: Text(
+                  status,
+                  style: kb.uiTextStyle(fontSize: 12, color: kb.fgMuted),
+                ),
+              ),
+          ],
+        ),
+      );
+    }
     return Material(
       color: kb.surface,
       child: Column(

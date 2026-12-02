@@ -50,9 +50,9 @@ class AgentAnswerActions extends ChangeNotifier {
       spacing: 2,
       runSpacing: 4,
       children: <Widget>[
-        ShadButton.ghost(
-          size: ShadButtonSize.sm,
-          leading: Icon(LucideIcons.copy, size: 13, color: kb.fgMuted),
+        IconButton(
+          tooltip: '复制回答',
+          icon: Icon(LucideIcons.copy, size: 15, color: kb.fgMuted),
           onPressed: () async {
             var message = '已复制回答。';
             try {
@@ -65,7 +65,6 @@ class AgentAnswerActions extends ChangeNotifier {
                   .showSnackBar(SnackBar(content: Text(message)));
             }
           },
-          child: const Text('复制回答'),
         ),
         ?messageMenu,
         for (final (mode, label) in const [
@@ -85,9 +84,9 @@ class AgentAnswerActions extends ChangeNotifier {
               child: Text(label),
             ),
         if (open != null)
-          ShadButton.ghost(
-            size: ShadButtonSize.sm,
-            leading: Icon(
+          IconButton(
+            tooltip: _createdAnswerPages.containsKey(taskId) ? '打开新页' : '存为新页',
+            icon: Icon(
               _createdAnswerPages.containsKey(taskId)
                   ? LucideIcons.externalLink
                   : LucideIcons.filePlus2,
@@ -103,9 +102,6 @@ class AgentAnswerActions extends ChangeNotifier {
                     open,
                     beforeSend,
                   ),
-            child: Text(
-              _createdAnswerPages.containsKey(taskId) ? '打开新页' : '存为新页',
-            ),
           ),
       ],
     );

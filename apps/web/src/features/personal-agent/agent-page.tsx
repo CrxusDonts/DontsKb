@@ -1,12 +1,19 @@
 import type { BackendComponents } from '@dontskb/api-client';
 import { isImeComposing } from '@dontskb/editor/browser/ime';
-import { Button } from './cuelark/button';
 import { cn } from '@dontskb/ui/kit/cn';
-import { Popover, PopoverContent, PopoverTrigger } from './cuelark/popover';
-import { Sheet, SheetContent, SheetTitle } from './cuelark/sheet';
-import { Tooltip, TooltipTrigger, TooltipContent } from './cuelark/tooltip';
 import { useNavigate } from '@tanstack/react-router';
-import { Clock, Cpu, FilePenLine, FolderOpen, History, Info, Layers, Wrench } from 'lucide-react';
+import {
+  CalendarClock,
+  ChevronRight,
+  Clock,
+  Cpu,
+  FilePenLine,
+  FolderOpen,
+  History,
+  Info,
+  Layers,
+  Wrench,
+} from 'lucide-react';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useBackendClient } from '../../app/providers';
 import { InlineNotice } from '../../ui/inline-notice';
@@ -16,7 +23,7 @@ import { notify } from '../../ui/notifications';
 import { createCaptureApi } from '../captures/capture-api';
 import { createDocumentApi } from '../documents/use-document';
 import { WorkspaceShell } from '../workspace/workspace-shell';
-import { AgentOverview } from './agent-overview';
+import { AgentSchedulePage } from './agent-schedule-page';
 import type { ExternalReviewHost } from './approval/review-host';
 import type { ExternalStarterPayload } from './conversation/agent-conversation';
 import { AgentHistory } from './conversation/agent-history';
@@ -25,6 +32,10 @@ import { AgentRenameDialog } from './conversation/agent-rename-dialog';
 import { AgentRouteLoading } from './conversation/agent-route-loading';
 import { type ConversationAttention, conversationAttention } from './conversation/conversation-attention';
 import type { AgentSearch } from './conversation/conversation-location';
+import { Button } from './cuelark/button';
+import { Popover, PopoverContent, PopoverTrigger } from './cuelark/popover';
+import { Sheet, SheetContent, SheetTitle } from './cuelark/sheet';
+import { Tooltip, TooltipContent, TooltipTrigger } from './cuelark/tooltip';
 import { normalizeWorkspacePath } from './messages/execution-semantics';
 import { usePersonalAgent } from './runtime/use-personal-agent';
 import { useWorkspacePaneResize } from './workspace/use-workspace-pane-resize';
@@ -57,12 +68,12 @@ function useIsSplitViewport() {
 }
 
 export default function AgentPage(search: AgentSearch) {
-  if (!search.c && !search.docId && !search.captureId && search.view !== 'new')
-    return <AgentOverview search={search} />;
+  if (search.view === 'schedules' || search.view === 'runs') return <AgentSchedulePage search={search} />;
   return <ConversationPage {...search} />;
 }
 
-function ConversationPage({ c, task, proposal, captureId, docId }: AgentSearch) {
+function ConversationPage({ c, view, task, proposal, captureId, docId }: AgentSearch) {
+  const home = !c && !docId && !captureId && !view;
   const [locationRequest, setLocationRequest] = useState(0);
   const navigate = useNavigate();
   const backend = useBackendClient();
@@ -404,6 +415,7 @@ function ConversationPage({ c, task, proposal, captureId, docId }: AgentSearch) 
 
   const paneElement = (
     <WorkspacePane
+      compact={!splitViewport}
       tasks={visibleWorkspaceTasks}
       selectedTaskId={currentWorkspaceTask?.taskId ?? null}
       onSelectTask={taskId => {
@@ -472,6 +484,9 @@ function ConversationPage({ c, task, proposal, captureId, docId }: AgentSearch) 
   const isEmptyConversation =
     tasks.length === 0 && messages.length === 0 && (!agent.conversationId || !!agent.snapshot);
   const conversation = agent.conversation;
+  const recent = home
+    ? [...history.conversations].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).slice(0, 5)
+    : [];
 
   return (
     <WorkspaceShell
@@ -492,8 +507,14 @@ function ConversationPage({ c, task, proposal, captureId, docId }: AgentSearch) 
             <AgentHistoryDialog
               history={history}
               trigger={
-                <Button size="icon" variant="ghost" aria-label="会话历史" className="md:hidden">
+                <Button
+                  size={home ? 'sm' : 'icon'}
+                  variant="ghost"
+                  aria-label="会话历史"
+                  className="min-h-11 min-w-11 md:hidden"
+                >
                   <History aria-hidden />
+                  {home && '历史'}
                 </Button>
               }
             />
@@ -504,7 +525,7 @@ function ConversationPage({ c, task, proposal, captureId, docId }: AgentSearch) 
                   isEmptyConversation ? 'font-normal text-kb-fg-muted' : 'font-medium text-kb-fg',
                 )}
               >
-                {conversation?.title ?? (c ? 'Agent' : '新对话')}
+                {home ? 'Agent' : (conversation?.title ?? (c ? 'Agent' : '新对话'))}
               </h1>
               {conversation && (
                 <AgentRenameDialog
@@ -563,43 +584,54 @@ function ConversationPage({ c, task, proposal, captureId, docId }: AgentSearch) 
                   </Tooltip>
                 );
               })()}
-            <Popover>
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <PopoverTrigger asChild>
-                    <Button size="icon" variant="ghost" aria-label="会话用量">
-                      <Info aria-hidden />
-                    </Button>
-                  </PopoverTrigger>
-                </TooltipTrigger>
-                <TooltipContent>会话用量</TooltipContent>
-              </Tooltip>
-              <PopoverContent align="end" className="w-60 p-3 text-xs">
-                <div className="mb-2 flex items-center justify-between border-b border-kb-line/70 pb-2">
-                  <span className="font-semibold text-kb-fg">当前会话用量</span>
-                  <span className="tabular-nums text-[11px] text-kb-fg-faint">{tasks.length} 次任务</span>
-                </div>
-                <ul className="m-0 list-none space-y-1.5 p-0">
-                  <li className="flex items-center gap-2 rounded-kb-control bg-kb-subtle/80 px-2.5 py-1.5">
-                    <Cpu aria-hidden className="size-3.5 shrink-0 text-kb-fg-muted" />
-                    <p className="m-0 font-medium tabular-nums text-kb-fg">模型请求 {usage.models} 次</p>
-                  </li>
-                  <li className="flex items-center gap-2 rounded-kb-control bg-kb-subtle/80 px-2.5 py-1.5">
-                    <Wrench aria-hidden className="size-3.5 shrink-0 text-kb-fg-muted" />
-                    <p className="m-0 font-medium tabular-nums text-kb-fg">工具调用 {usage.tools} 次</p>
-                  </li>
-                  <li className="flex items-center gap-2 rounded-kb-control bg-kb-subtle/80 px-2.5 py-1.5">
-                    <Clock aria-hidden className="size-3.5 shrink-0 text-kb-fg-muted" />
-                    <p className="m-0 font-medium tabular-nums text-kb-fg">用时 {duration}</p>
-                  </li>
-                </ul>
-              </PopoverContent>
-            </Popover>
+            {home && (
+              <Button size="sm" variant="ghost" className="pointer-coarse:min-h-11" onClick={history.onSchedules}>
+                <CalendarClock aria-hidden />
+                定时任务
+              </Button>
+            )}
+            {c && (
+              <Popover>
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <PopoverTrigger asChild>
+                      <Button size="icon" variant="ghost" aria-label="会话用量">
+                        <Info aria-hidden />
+                      </Button>
+                    </PopoverTrigger>
+                  </TooltipTrigger>
+                  <TooltipContent>会话用量</TooltipContent>
+                </Tooltip>
+                <PopoverContent align="end" className="w-60 p-3 text-xs">
+                  <div className="mb-2 flex items-center justify-between border-b border-kb-line/70 pb-2">
+                    <span className="font-semibold text-kb-fg">当前会话用量</span>
+                    <span className="tabular-nums text-[11px] text-kb-fg-faint">{tasks.length} 次任务</span>
+                  </div>
+                  <ul className="m-0 list-none space-y-1.5 p-0">
+                    <li className="flex items-center gap-2 rounded-kb-control bg-kb-subtle/80 px-2.5 py-1.5">
+                      <Cpu aria-hidden className="size-3.5 shrink-0 text-kb-fg-muted" />
+                      <p className="m-0 font-medium tabular-nums text-kb-fg">模型请求 {usage.models} 次</p>
+                    </li>
+                    <li className="flex items-center gap-2 rounded-kb-control bg-kb-subtle/80 px-2.5 py-1.5">
+                      <Wrench aria-hidden className="size-3.5 shrink-0 text-kb-fg-muted" />
+                      <p className="m-0 font-medium tabular-nums text-kb-fg">工具调用 {usage.tools} 次</p>
+                    </li>
+                    <li className="flex items-center gap-2 rounded-kb-control bg-kb-subtle/80 px-2.5 py-1.5">
+                      <Clock aria-hidden className="size-3.5 shrink-0 text-kb-fg-muted" />
+                      <p className="m-0 font-medium tabular-nums text-kb-fg">用时 {duration}</p>
+                    </li>
+                  </ul>
+                </PopoverContent>
+              </Popover>
+            )}
           </header>
         </>
       }
       editor={
-        <section className="cuelark-agent flex min-h-0 flex-1 overflow-hidden bg-background" aria-label="Agent 完整页">
+        <section
+          className="cuelark-agent flex min-h-0 flex-1 overflow-hidden bg-background"
+          aria-label={home ? 'Agent 首页' : 'Agent 完整页'}
+        >
           <div
             className={cn(
               '@container flex min-h-0 min-w-0 flex-1 flex-col',
@@ -624,6 +656,31 @@ function ConversationPage({ c, task, proposal, captureId, docId }: AgentSearch) 
                 <Suspense fallback={<AgentRouteLoading draft={!c} />}>
                   <AgentConversation
                     layout="page"
+                    draftEntry={!c ? (home ? 'home' : 'new') : undefined}
+                    recentConversations={
+                      home && recent.length > 0 ? (
+                        <section
+                          aria-label="最近会话"
+                          className="mx-4 mt-6 grid gap-1 border-t border-border pt-4 sm:mx-5"
+                        >
+                          <h3 className="mb-1 text-sm font-medium text-muted-foreground">最近会话</h3>
+                          {recent.map(item => (
+                            <button
+                              key={item.id}
+                              type="button"
+                              onClick={() => history.onSelect(item.id)}
+                              className="flex min-h-10 min-w-0 items-center gap-3 rounded-md px-2 text-left text-sm hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
+                            >
+                              <span className="min-w-0 flex-1 truncate">{item.title}</span>
+                              <time dateTime={item.updatedAt} className="text-xs tabular-nums text-muted-foreground">
+                                {new Date(item.updatedAt).toLocaleDateString('zh-CN')}
+                              </time>
+                              <ChevronRight aria-hidden className="size-3.5 text-muted-foreground" />
+                            </button>
+                          ))}
+                        </section>
+                      ) : null
+                    }
                     agent={agent}
                     currentCapture={contextKey ? routeContext?.capture : undefined}
                     currentDocument={contextKey ? routeContext?.document : undefined}
@@ -680,7 +737,7 @@ function ConversationPage({ c, task, proposal, captureId, docId }: AgentSearch) 
                 showClose={false}
                 side="right"
                 aria-describedby={undefined}
-                className="cuelark-agent w-[min(calc(100vw-24px),640px)] max-w-none gap-0 p-0 pb-[env(safe-area-inset-bottom)] "
+                className="cuelark-agent w-full max-w-none sm:max-w-[640px] gap-0 p-0 pb-[env(safe-area-inset-bottom)] "
                 onCloseAutoFocus={event => {
                   const starter = workspaceStarterAfterClose.current;
                   workspaceStarterAfterClose.current = undefined;

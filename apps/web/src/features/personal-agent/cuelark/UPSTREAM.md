@@ -8,7 +8,7 @@ The source is the public [cuelark/ui repository at bfd8c632](https://github.com/
 | `src/lib/` | `motion.ts`, `utils.ts` |
 | `src/styles/cuelark.css` | Agent-specific color, type, control size, focus, motion and surface tokens in `theme.css` |
 
-Imports resolve inside this directory. The palette is scoped to `.cuelark-agent`, including portal roots. Search and model selection follow catalog groups and configuration IDs. PromptInput takes the product composer and its existing request lifecycle. Sources supports the stored reference identity and its real open action. Timeline and confirmation read the persisted task and approval states. Markdown, the document reader, artifact sandbox, and attachment access use the existing DontsKb contracts. The demo's sample messages and simulated states are excluded.
+Imports resolve inside this directory. The palette is scoped to `.cuelark-agent`, including portal roots. Search and model selection follow catalog groups and configuration IDs. PromptInput takes the product composer and its existing request lifecycle. Sources supports the stored reference identity and its real open action. The conversation scroll control has its own row so it keeps clear of approval actions. On narrow screens the artifact header keeps the return control and filename visible and puts secondary actions in a menu. Article sources use a document icon and the recorded revision. Timeline and confirmation read the persisted task and approval states. Markdown, the document reader, artifact sandbox, and attachment access use the existing DontsKb contracts. The demo's sample messages and simulated states are excluded.
 
 ### Distribution notices
 

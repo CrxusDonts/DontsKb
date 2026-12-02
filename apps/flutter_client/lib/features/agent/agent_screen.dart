@@ -108,6 +108,8 @@ class _AgentScreenState extends State<AgentScreen> {
   late AgentLocation _location =
       widget.location ?? agentLocation(AgentView.draft);
   int _transition = 0;
+  bool get _composesNew =>
+      _location.view == AgentView.home || _location.view == AgentView.draft;
   bool get _overview =>
       _location.view == AgentView.home ||
       _location.view == AgentView.schedules ||
@@ -268,8 +270,9 @@ class _AgentScreenState extends State<AgentScreen> {
     vm.loadList();
     if (_location.conversation case final id? when id.isNotEmpty) {
       unawaited(_openInitialConversation(id));
-    } else if (_location.view == AgentView.draft) {
+    } else if (_composesNew) {
       _navigation.activateDraft();
+      _focusNewComposer();
     }
     _scheduleExcerpt();
     _scheduleWorkflow();
@@ -312,7 +315,8 @@ class _AgentScreenState extends State<AgentScreen> {
     if (location.view == AgentView.conversation &&
         location.conversation != null) {
       accepted = await _navigation.select(location.conversation!);
-    } else if (location.view == AgentView.draft) {
+    } else if (location.view == AgentView.draft ||
+        location.view == AgentView.home) {
       accepted = _navigation.startNew();
     }
     if (!mounted || transition != _transition) return;
@@ -325,6 +329,37 @@ class _AgentScreenState extends State<AgentScreen> {
     _composer.dismissQuickMenu();
     FocusManager.instance.primaryFocus?.unfocus();
     _setLocation(location);
+    if (_composesNew) _focusNewComposer();
+  }
+
+  void _focusNewComposer() {
+    if (widget.onClose != null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_composesNew) return;
+      if (_desktopInput) {
+        _composer.focus.requestFocus();
+      }
+    });
+  }
+
+  bool get _desktopInput => const {
+    TargetPlatform.macOS,
+    TargetPlatform.windows,
+    TargetPlatform.linux,
+  }.contains(Theme.of(context).platform);
+
+  void _openScheduledTask(String id) {
+    if (vm.id case final conversation?) {
+      unawaited(
+        _go(
+          agentLocation(
+            AgentView.conversation,
+            conversation: conversation,
+            task: id,
+          ),
+        ),
+      );
+    }
   }
 
   void _selectConversation(String id) =>
@@ -368,12 +403,10 @@ class _AgentScreenState extends State<AgentScreen> {
       widget.authenticatedScope?.call(),
       workspaceCurrent ? vm.snapshot!.tasks : const [],
     );
-    if (_location.view == AgentView.draft &&
-        vm.uncreatedMessage != null &&
-        vm.id != null) {
+    if (_composesNew && vm.uncreatedMessage != null && vm.id != null) {
       final created = vm.id!;
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted && _location.view == AgentView.draft && vm.id == created) {
+        if (mounted && _composesNew && vm.id == created) {
           _setLocation(
             agentLocation(AgentView.conversation, conversation: created),
           );
@@ -531,40 +564,47 @@ class _AgentScreenState extends State<AgentScreen> {
           footer: widget.sidebarFooter,
         );
 
-        final mainColumn = _overview
-            ? _buildOverview(context)
+        final home =
+            _location.view == AgentView.home &&
+            vm.uncreatedMessage == null &&
+            vm.id == null;
+        final mainColumn =
+            _location.view == AgentView.schedules ||
+                _location.view == AgentView.runs
+            ? _buildScheduleLibrary(context)
             : ColoredBox(
                 color: kb.paper,
                 child: Column(
                   children: <Widget>[
-                    AgentConversationHeader(
-                      snapshot: vm.snapshot,
-                      conversations: vm.conversations,
-                      hideSidebar: widget.hideSidebar,
-                      sidebarVisible: sidebarVisible,
-                      unifiedSidebar: unifiedSidebar,
-                      heroEmpty: heroEmpty,
-                      workspaceOpen: taskId != null,
-                      onOpenHistory: compact ? _openHistory : null,
-                      onToggleSidebar: () =>
-                          setState(() => showHistory = !showHistory),
-                      onToggleWorkspace: taskId != null
-                          ? _closeWorkspace
-                          : _workspacePane.reopen,
-                      onSelectConversation: _selectConversation,
-                      onRenameConversation:
-                          vm.hasCurrentConversation && !_navigation.switching
-                          ? () => _renameConversation(context)
-                          : null,
-                      onCreateConversation: _newDraft,
-                      onSettings: _openSettings,
-                      onExpand:
-                          widget.onClose != null &&
-                              _canExpandToFullPage(context)
-                          ? () => _expandToFullPage(context)
-                          : null,
-                      onClose: widget.onClose,
-                    ),
+                    if (!home)
+                      AgentConversationHeader(
+                        snapshot: vm.snapshot,
+                        conversations: vm.conversations,
+                        hideSidebar: widget.hideSidebar,
+                        sidebarVisible: sidebarVisible,
+                        unifiedSidebar: unifiedSidebar,
+                        heroEmpty: heroEmpty,
+                        workspaceOpen: taskId != null,
+                        onOpenHistory: compact ? _openHistory : null,
+                        onToggleSidebar: () =>
+                            setState(() => showHistory = !showHistory),
+                        onToggleWorkspace: taskId != null
+                            ? _closeWorkspace
+                            : _workspacePane.reopen,
+                        onSelectConversation: _selectConversation,
+                        onRenameConversation:
+                            vm.hasCurrentConversation && !_navigation.switching
+                            ? () => _renameConversation(context)
+                            : null,
+                        onCreateConversation: _newDraft,
+                        onSettings: _openSettings,
+                        onExpand:
+                            widget.onClose != null &&
+                                _canExpandToFullPage(context)
+                            ? () => _expandToFullPage(context)
+                            : null,
+                        onClose: widget.onClose,
+                      ),
                     if (focusTask != null)
                       Wrap(
                         alignment: WrapAlignment.center,
@@ -616,7 +656,16 @@ class _AgentScreenState extends State<AgentScreen> {
                             ),
                           );
                         },
-                        child: focusTask != null && selectedTask == null
+                        child: home
+                            ? AgentHome(
+                                conversations: vm.conversations,
+                                onSchedules: () =>
+                                    _go(agentLocation(AgentView.schedules)),
+                                onSettings: _openSettings,
+                                onConversation: _selectConversation,
+                                onHistory: _openHistory,
+                              )
+                            : focusTask != null && selectedTask == null
                             ? const Center(child: Text('未找到该次任务记录'))
                             : heroEmpty
                             ? KeyedSubtree(
@@ -674,6 +723,9 @@ class _AgentScreenState extends State<AgentScreen> {
                                             );
                                           }
                                         },
+                                  onScheduledTask: focusTask == null
+                                      ? _openScheduledTask
+                                      : null,
                                   onOpenWorkRef: _openWorkRef,
                                   onOpenSentReference: (ref) =>
                                       _references.openSent(context, ref),
@@ -683,6 +735,8 @@ class _AgentScreenState extends State<AgentScreen> {
                               ),
                       ),
                     ),
+                    if (home && MediaQuery.viewInsetsOf(context).bottom == 0)
+                      _draftStart(showHeading: false),
                     if (showComposer && queue.isNotEmpty)
                       AgentWaitingQueue(
                         tasks: queue,
@@ -694,6 +748,7 @@ class _AgentScreenState extends State<AgentScreen> {
                         enabled: _composer.canChooseSendMode,
                         runningTarget: vm.runningQueueTarget,
                         pendingAction: vm.pendingQueueAction,
+                        onScheduledTask: _openScheduledTask,
                         onEdit: _editQueuedGoal,
                         onAction: (source, action, target) =>
                             vm.changeQueuedTask(source, action, target: target),
@@ -742,7 +797,8 @@ class _AgentScreenState extends State<AgentScreen> {
                 left: fullScreen ? 0 : historyWidth,
                 child: ModalBarrier(
                   color: kb.scrim,
-                  onDismiss: () => _closeWorkspace(restoreComposer: true),
+                  onDismiss: () =>
+                      _closeWorkspace(restoreComposer: _desktopInput),
                   semanticsLabel: '关闭预览',
                 ),
               ),
@@ -811,7 +867,9 @@ class _AgentScreenState extends State<AgentScreen> {
                             ),
                         onOpenDocument: widget.onOpenDocument,
                         allowArticleActions: _workspaceArticle.canUseOutput,
-                        onClose: () => _closeWorkspace(restoreComposer: modal),
+                        onClose: () => _closeWorkspace(
+                          restoreComposer: modal && _desktopInput,
+                        ),
                         onModifyOutput: (task, output) {
                           if (!_navigation.matchesScope(
                             workspaceConversation,
@@ -860,26 +918,15 @@ class _AgentScreenState extends State<AgentScreen> {
     );
   }
 
-  Widget _buildOverview(BuildContext context) =>
-      _location.view == AgentView.home
-      ? AgentHome(
-          conversations: vm.conversations,
-          notices: vm.feedback.notices,
-          onNew: _newDraft,
-          onSchedules: () => _go(agentLocation(AgentView.schedules)),
-          onSettings: _openSettings,
-          onConversation: _selectConversation,
-          onHistory: _openHistory,
-        )
-      : ColoredBox(
-          color: context.kb.paper,
-          child: AgentScheduleLibrary(
-            api: widget.api,
-            location: _location,
-            onNavigate: _go,
-            reloadToken: vm.scheduleRevision,
-          ),
-        );
+  Widget _buildScheduleLibrary(BuildContext context) => ColoredBox(
+    color: context.kb.paper,
+    child: AgentScheduleLibrary(
+      api: widget.api,
+      location: _location,
+      onNavigate: _go,
+      reloadToken: vm.scheduleRevision,
+    ),
+  );
 
   bool _canExpandToFullPage(BuildContext context) =>
       widget.onOpenFullPage != null || GoRouter.maybeOf(context) != null;
@@ -918,7 +965,8 @@ class _AgentScreenState extends State<AgentScreen> {
     if (mounted && vm.id != null) vm.loadModels();
   }
 
-  Widget _draftStart() => AgentDraftStart(
+  Widget _draftStart({bool showHeading = true}) => AgentDraftStart(
+    showHeading: showHeading,
     fill: _composer.fillPrompt,
     document: widget.documentId != null,
     capture: widget.captureId != null,
@@ -952,7 +1000,9 @@ class _AgentScreenState extends State<AgentScreen> {
       return;
     }
     final max = _queueScroll.position.maxScrollExtent;
-    _queueScroll.jumpTo((index * AgentWaitingQueue.rowHeight).clamp(0.0, max));
+    _queueScroll.jumpTo(
+      (index * AgentWaitingQueue.rowHeight(context)).clamp(0.0, max),
+    );
   }
 
   Future<void> _locateAttention(

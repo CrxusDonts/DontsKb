@@ -1,13 +1,14 @@
-import { Queue } from '../cuelark/queue';
-import { Button } from '../cuelark/button';
-import { Tooltip, TooltipTrigger, TooltipContent } from '../cuelark/tooltip';
 import { MessageSquarePlus, Pencil, RotateCcw, X } from 'lucide-react';
 import { useRef, useState } from 'react';
+import { Button } from '../cuelark/button';
+import { Queue } from '../cuelark/queue';
+import { Tooltip, TooltipContent, TooltipTrigger } from '../cuelark/tooltip';
 import { ConversationForkMenu } from '../messages/conversation-fork-menu';
 import { SentReferences } from '../messages/sent-references';
 import { QueuedTaskEditor } from '../messages/task-banner';
 import type { ConversationMessage, PersonalTask, WorkRef } from '../runtime/task-stream';
 import type { usePersonalAgent } from '../runtime/use-personal-agent';
+import { ScheduleRunEvent } from '../schedules/schedule-run-event';
 
 const queueIconClass = 'size-8 rounded-md pointer-coarse:min-h-10 pointer-coarse:min-w-10';
 
@@ -92,10 +93,13 @@ function PendingTaskRow({
       aria-label={task.goal}
       className="m-0 rounded-lg border border-border bg-card p-1.5 outline-none focus-visible:ring-2 focus-visible:ring-kb-ring"
     >
+      {task.scheduleTrigger && <ScheduleRunEvent task={task} trigger={task.scheduleTrigger} />}
       <div className="flex min-w-0 items-center gap-1.5">
-        <p className="m-0 min-w-0 flex-1 truncate p-0 text-xs text-kb-fg" title={task.goal}>
-          {task.goal}
-        </p>
+        {!task.scheduleTrigger && (
+          <p className="m-0 min-w-0 flex-1 truncate p-0 text-xs text-kb-fg" title={task.goal}>
+            {task.goal}
+          </p>
+        )}
         <div className="flex shrink-0 items-center">
           <ConversationForkMenu anchor={{ kind: 'task_goal', id: task.id, goalRevision: task.goalRevision }} />
           {pending ? (

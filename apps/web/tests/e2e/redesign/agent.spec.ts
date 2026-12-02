@@ -1034,7 +1034,7 @@ test('opening answer sources holds the reading position until the user scrolls a
   );
   await page.goto('/agent?c=' + firstId);
   const log = page.getByRole('log', { name: 'Agent 对话' });
-  const trigger = log.getByRole('button', { name: /25 份参考来源/ });
+  const trigger = log.getByRole('button', { name: /本回答引用了 25 份来源/ });
   await expect(trigger).toBeInViewport();
   await expect.poll(() => log.evaluate(el => el.scrollHeight - el.scrollTop - el.clientHeight)).toBeLessThanOrEqual(2);
   const top = () => trigger.evaluate(el => el.getBoundingClientRect().top);
@@ -1151,7 +1151,7 @@ test('05-04 messages: sources, queued inline edit, follow-latest, and responsive
   });
   await page.goto('/agent?c=' + firstId);
   const log = page.getByRole('log', { name: 'Agent 对话' });
-  const sourcesToggle = log.getByRole('button', { name: /2 份参考来源/ });
+  const sourcesToggle = log.getByRole('button', { name: /本回答引用了 2 份来源/ });
   await expect(sourcesToggle).toBeVisible();
   await sourcesToggle.click();
   const source = log.getByRole('button', { name: '来源 1：思考，快与慢' });
@@ -1192,7 +1192,7 @@ test('05-04 messages: sources, queued inline edit, follow-latest, and responsive
   await expect(edit).toBeHidden();
   await expect(queued.getByRole('button', { name: '编辑消息' })).toBeFocused();
   await expect(
-    queued.locator('[data-from=user] [data-slot=message-content]').filter({ hasText: /^只整理核心观点$/ }),
+    queued.locator('[data-from=task] [data-slot=message-content]').filter({ hasText: /^只整理核心观点$/ }),
   ).toBeVisible();
   await log.evaluate(el => {
     el.scrollTop = 0;
@@ -1374,7 +1374,15 @@ test('05-05 proposal cards: comparison focus, draft adjustment, original approva
       p.receipt = {
         action: p.kind,
         targetId: p.targetId,
-        operationId: 'fixture-confirm-' + p.id,
+        operationId: route.request().postDataJSON().operationId,
+        ...(p.kind === 'mcp_action'
+          ? {
+              externalResult: {
+                text: ['Issue #21 已创建'],
+                resources: [{ uri: 'https://example.test/issues/21', title: '查看 Issue #21' }],
+              },
+            }
+          : {}),
         revision: 15,
         resultHash: 'fixture-result',
         changedBlockIds: ['b'],
@@ -1497,12 +1505,43 @@ test('05-05 proposal cards: comparison focus, draft adjustment, original approva
   await page.evaluate(() => {
     document.documentElement.dataset.theme = 'light';
   });
+  await expect(service.getByRole('heading', { name: '在 donts/kb 创建 Issue' })).toBeVisible();
+  const multiline = '保留工作草稿。\n'.repeat(5) + '批准前核对参数。';
+  await input.fill(multiline);
+  const details = service.getByRole('button', { name: '查看参数' });
+  const confirm = service.getByRole('button', { name: '确认执行' });
+  await page.getByRole('log', { name: 'Agent 对话' }).evaluate(log => log.scrollTo({ top: 0, behavior: 'instant' }));
+  const latest = page.getByRole('button', { name: '回到最新' });
+  await expect(latest).toBeVisible();
+  await details.evaluate(button => {
+    const log = button.closest('[role="log"]')!;
+    log.scrollTop += button.getBoundingClientRect().bottom - log.getBoundingClientRect().bottom + 4;
+  });
+  for (const control of [details, confirm, latest]) {
+    await expect
+      .poll(() =>
+        control.evaluate(button => {
+          const r = button.getBoundingClientRect();
+          return button.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+        }),
+      )
+      .toBe(true);
+  }
+  await page.screenshot({ animations: 'disabled', path: `${shots}/web-375-approval-multiline.png` });
+  const box = await details.boundingBox();
+  await page.mouse.click(box!.x + box!.width / 2, box!.y + box!.height / 2);
+  await expect(params).toBeVisible();
+  expect(decisions).toHaveLength(0);
+  await page.keyboard.press('Escape');
+  await expect(input).toHaveValue(multiline);
   await doc.scrollIntoViewIfNeeded();
   await page.screenshot({ animations: 'disabled', path: `${shots}/agent-proposals-375-light.png` });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await doc.getByRole('button', { name: '查看差异' }).click();
   await review.getByRole('button', { name: '确认保存' }).click();
   await expect(review.getByText('结果尚未确认，原操作已保留。', { exact: true })).toBeVisible();
+  await page.reload();
+  await doc.getByRole('button', { name: '查看原提案' }).click();
   await review.getByRole('button', { name: '核实结果' }).click();
   await expect(doc.getByText('已保存修改', { exact: true })).toBeVisible();
   expect(decisions).toHaveLength(2);
@@ -1512,6 +1551,15 @@ test('05-05 proposal cards: comparison focus, draft adjustment, original approva
   await capture.getByRole('button', { name: '保存到收集箱', exact: true }).click();
   await expect(capture.getByText('已应用', { exact: true })).toBeVisible();
   expect(decisions).toHaveLength(3);
+  await confirm.scrollIntoViewIfNeeded();
+  await confirm.click();
+  await expect(service.getByText('服务已返回成功回执')).toBeVisible();
+  await expect(service.getByRole('link', { name: '查看 Issue #21' })).toHaveAttribute(
+    'href',
+    'https://example.test/issues/21',
+  );
+  expect(decisions).toHaveLength(4);
+  await expect(input).toHaveValue(multiline);
 });
 
 test('05-05 task banners: queued edit, guarded withdrawal, new-budget resume and stopped state', async ({ page }) => {
@@ -1615,7 +1663,7 @@ test('05-05 task banners: queued edit, guarded withdrawal, new-budget resume and
   await queued.getByRole('button', { name: '保存排队目标' }).click();
   await expect(queued.getByRole('textbox')).toBeHidden();
   await expect(
-    queued.locator('[data-from=user] [data-slot=message-content]').filter({ hasText: /^先整理定义$/ }),
+    queued.locator('[data-from=task] [data-slot=message-content]').filter({ hasText: /^先整理定义$/ }),
   ).toBeVisible();
   await expect(log.getByText('本次处理已达到执行上限', { exact: false })).toBeAttached();
   for (const theme of ['light', 'dark']) {
@@ -1788,7 +1836,7 @@ test('05-06 SSE deltas render citations and a sequence gap resynchronizes the au
   await expect(page.getByLabel('正在输出')).toBeVisible();
   release();
   await expect(page.getByLabel('Agent 回答')).toContainText('流式回答');
-  const streamSourcesToggle = page.getByRole('button', { name: /1 份参考来源/ });
+  const streamSourcesToggle = page.getByRole('button', { name: /本回答引用了 1 份来源/ });
   await expect(streamSourcesToggle).toHaveCount(0);
   // 下次连接跳过序号 3 时，不补造增量，而以新快照为准。
   await page.route('**/api/v1/agent/conversations/*/events?*', route =>
@@ -1811,7 +1859,7 @@ test('05-06 SSE deltas render citations and a sequence gap resynchronizes the au
   await expect(page.getByLabel('正在输出')).toHaveCount(0);
   const stepsTrigger = page.getByRole('log').locator('[data-slot="chain-of-thought-trigger"]').first();
   await expect(stepsTrigger).toHaveAttribute('aria-expanded', 'false');
-  await expect(stepsTrigger).toContainText('处理完成');
+  await expect(stepsTrigger).toContainText('已回复');
   await expect(page.getByLabel('Agent 回答')).toContainText('重同步后的完整回答');
   await stepsTrigger.press('Enter');
   await expect(stepsTrigger).toHaveAttribute('aria-expanded', 'true');
@@ -2263,6 +2311,7 @@ test('27-step execution summary, anchored pagination, raw logs and a distinct an
   await progress.click();
   await expect(page.getByRole('list', { name: '操作摘要' })).toContainText('阅读资料');
   await expect(page.getByText('仅统计已加载的步骤')).toBeVisible();
+  await expect(log.getByText('生成文章候选 · 需修正')).toBeVisible();
   await expect(page.getByText('合成步骤参数 13')).toHaveCount(0);
   await expect(page.getByRole('textbox', { name: '给 Agent 发送消息' })).toBeInViewport();
   await expect.poll(async () => Math.abs((await header.boundingBox())!.y - anchorY)).toBeLessThanOrEqual(2);
@@ -2311,7 +2360,7 @@ test('27-step execution summary, anchored pagination, raw logs and a distinct an
   finished = true;
   release();
   await expect(page.getByLabel('Agent 回答')).toHaveText('MySQL 架构图已准备好。');
-  await expect(header).toContainText('处理完成 · 8 分 35 秒');
+  await expect(header).toContainText('已回复 · 8 分 35 秒');
   await expect(header).toHaveAttribute('aria-expanded', 'true');
   await expect(page.getByText('需修正', { exact: true })).toBeVisible();
   await expect(page.getByText('已返回', { exact: true })).toHaveCount(0);
@@ -2513,12 +2562,12 @@ test('Agent V2 continuous work: standalone status reply without task card, parti
   });
   await badge.click();
   const workspace = page.getByRole('dialog', { name: /产物/ });
-  await workspace.getByRole('button', { name: '修改这版' }).click();
+  await workspace.getByRole('button', { name: '更多产物操作' }).click();
   await page.getByRole('menuitem', { name: '基于此版继续修改' }).click();
   await expect(workspace).toBeHidden();
-  await expect(
-    page.getByRole('region', { name: 'Agent 完整页' }).getByRole('textbox', { name: '给 Agent 发送消息' }),
-  ).toBeFocused();
+  const conversation = page.getByRole('region', { name: 'Agent 完整页' });
+  await expect(conversation.getByLabel('已附加上下文')).toContainText('正在修改《interview.md》v2');
+  await expect(conversation.getByRole('textbox', { name: '给 Agent 发送消息' })).toBeFocused();
 });
 
 test('GitHub repository access and the subsequent issue approval appear in the same chat', async ({ page }) => {
@@ -3034,6 +3083,29 @@ for (const width of [1280, 390]) {
   });
 }
 
+test.describe('触屏首页', () => {
+  test.use({ viewport: { width: 375, height: 812 }, hasTouch: true, isMobile: true });
+  test('首次进入和恢复草稿时等待点按输入框，可直接发送', async ({ page }) => {
+    const { submissions, creates } = await fixture(page);
+    await page.goto('/agent');
+    const input = page.getByRole('textbox', { name: '给 Agent 发送消息' });
+    await expect(input).toBeInViewport();
+    await expect(input).not.toBeFocused();
+    await expect(page.getByRole('button', { name: '会话历史' })).toBeInViewport();
+    await expect(page.getByRole('button', { name: '定时任务', exact: true })).toBeInViewport();
+    await input.tap();
+    await input.fill('请整理本周讨论');
+    await page.reload();
+    await expect(input).toHaveValue('请整理本周讨论');
+    await expect(input).not.toBeFocused();
+    await page.screenshot({ path: `${shots}/web-home-touch.png`, animations: 'disabled' });
+    await page.getByRole('button', { name: '发送', exact: true }).tap();
+    await expect.poll(() => submissions.length).toBe(1);
+    expect(submissions[0]?.content).toBe('请整理本周讨论');
+    expect(creates()).toBe(1);
+  });
+});
+
 test('Agent 首页保留草稿和运行，定时任务分页可定位原回执与单次运行', async ({ page }) => {
   const { task, stops, creates, conversations } = await fixture(page, true);
   const creator = task(firstId);
@@ -3145,12 +3217,19 @@ test('Agent 首页保留草稿和运行，定时任务分页可定位原回执�
   const home = page.getByRole('navigation', { name: '主导航' }).getByRole('link', { name: 'Agent' });
   await home.click();
   await expect(page.getByRole('heading', { name: 'Agent 首页' })).toBeVisible();
-  await page.getByRole('button', { name: '开始新对话' }).click();
-  await input.fill('新对话草稿');
+  await expect(input).toBeFocused();
+  await page.keyboard.insertText('新对话草稿');
+  await page
+    .getByRole('navigation', { name: 'Agent 会话' })
+    .getByRole('button', { name: '新对话', exact: true })
+    .click();
+  await expect(input).toBeFocused();
+  await expect(input).toHaveValue('新对话草稿');
   await home.click();
   await page.reload();
-  await page.getByRole('button', { name: '开始新对话' }).click();
   await expect(input).toHaveValue('新对话草稿');
+  await expect(input).toBeFocused();
+  await page.screenshot({ path: `${shots}/web-home-draft.png`, animations: 'disabled' });
   await page.getByRole('navigation', { name: 'Agent 会话' }).getByRole('button', { name: '定时任务' }).click();
   await page.getByRole('button', { name: '下一页' }).click();
   await expect(page.getByText('第 21 个计划')).toBeVisible();
@@ -3285,16 +3364,16 @@ test('用户主动附带的文章随发送、排队和历史保留，回答只�
   await expect(pending).toHaveAttribute('href', '/documents/' + documentId);
   release();
   const queue = page.getByRole('region', { name: '待处理任务' });
-  await expect(queue.getByRole('link', { name: /上下文.*修订 v2/ })).toBeVisible();
-  await expect(page.getByRole('button', { name: /份参考来源/ })).toHaveCount(0);
+  await expect(queue.getByRole('link', { name: /我附带的文章.*修订 v2/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: /本回答引用了.*份来源/ })).toHaveCount(0);
   completed = true;
   await page.reload();
   const row = page.locator('[data-row-key="sent-task"]');
-  await expect(row.getByRole('link', { name: /上下文.*修订 v2/ })).toBeVisible();
+  await expect(row.getByRole('link', { name: /我附带的文章.*修订 v2/ })).toBeVisible();
   await expect(
-    page.locator('[data-standalone-message="independent"]').getByRole('link', { name: /编辑目标/ }),
+    page.locator('[data-standalone-message="independent"]').getByRole('link', { name: /要修改的文章/ }),
   ).toBeVisible();
-  await row.getByRole('button', { name: /1 份参考来源/ }).click();
+  await row.getByRole('button', { name: /本回答引用了 1 份来源/ }).click();
   const sources = row.getByRole('region', { name: '来源' });
   await expect(sources).not.toContainText('只出现在候选列表');
   await page.route('**/tasks/other-material-task/materials/source-verified?*', route =>
@@ -3302,19 +3381,126 @@ test('用户主动附带的文章随发送、排队和历史保留，回答只�
       json: { code: 'success', desc: '', data: { material, offset: 0, text: '本次回答使用的冻结摘录。' } },
     }),
   );
+  await expect(sources).toContainText('修订 v2');
+  await expect(row.locator('[data-part="tile"]')).toHaveText('');
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.getByRole('link', { name: /要修改的文章/ }).scrollIntoViewIfNeeded();
+  await page.screenshot({ path: `${shots}/agent-sent-and-used-articles.png`, animations: 'disabled' });
   await sources.getByRole('button', { name: new RegExp(title) }).click();
   await expect(page.getByRole('dialog')).toContainText('本次回答使用的冻结摘录。');
   await page.getByRole('dialog').getByRole('button', { name: '关闭', exact: true }).click();
   await page.route('**/api/v1/documents/' + documentId, route =>
     route.fulfill({ status: 403, json: { code: 'forbidden', desc: '没有访问权限', data: null } }),
   );
-  await row.getByRole('link', { name: /上下文/ }).click();
+  await row.getByRole('link', { name: /我附带的文章/ }).click();
   await expect(page.getByRole('dialog')).toContainText('你没有权限查看此页面。');
   await page.getByRole('button', { name: '关闭预览' }).click();
-  await expect(row.getByRole('link', { name: /上下文/ })).toContainText(title);
+  await expect(row.getByRole('link', { name: /我附带的文章/ })).toContainText(title);
   await page.route('**/api/v1/documents/' + documentId, route =>
     route.fulfill({ status: 404, json: { code: 'not_found', desc: '不存在', data: null } }),
   );
-  await row.getByRole('link', { name: /上下文/ }).click();
+  await row.getByRole('link', { name: /我附带的文章/ }).click();
   await expect(page.getByRole('dialog')).toContainText('此页面已删除或你没有访问权限。');
+});
+
+test.describe('定时运行的发送人和时间', () => {
+  test.use({ timezoneId: 'Asia/Shanghai' });
+  test('有服务端关联才呈现系统事件，历史目标同名也不合并', async ({ page }) => {
+    const { task, conversations } = await fixture(page);
+    const base = task(firstId);
+    const at = '2026-12-02T11:32:00Z';
+    const goal = '整理公开资料摘要';
+    const trigger = { scheduleId: 'weekly', createdByTaskId: base.id, scheduledFor: at, instruction: goal };
+    const plan = {
+      id: trigger.scheduleId,
+      createdByTaskId: base.id,
+      instruction: '下周的新指令',
+      type: 'once',
+      timeZone: 'UTC',
+      runAt: at,
+      nextRunAt: null,
+      status: 'completed',
+      version: 2,
+    };
+    const message = (id: string, taskId: string) => ({
+      id,
+      linkedTaskId: taskId,
+      role: 'user',
+      kind: 'user_input',
+      action: 'new_task',
+      content: goal,
+      conversationId: firstId,
+      references: [],
+      createdAt: at,
+    });
+    await page.route('**/conversations/' + firstId + '/schedules', route =>
+      route.fulfill({ json: { code: 'success', desc: '', data: [plan] } }),
+    );
+    await page.route('**/conversations/' + firstId + '/snapshot', route =>
+      route.fulfill({
+        json: {
+          code: 'success',
+          desc: '',
+          data: {
+            conversation: conversations[0],
+            sequence: 0,
+            references: [],
+            messages: [
+              { ...message('inherited-run', 'unused'), role: 'system', kind: 'fork_history', linkedTaskId: null },
+              message('old-trigger', 'legacy-run'),
+              message('user-trigger', 'manual'),
+            ],
+            tasks: [
+              { ...base, createdAt: '2026-12-01T11:00:00Z' },
+              { ...base, id: 'manual', createdAt: at, goal, triggerMessageId: 'user-trigger' },
+              { ...base, id: 'old-goal', createdAt: at, goal },
+              {
+                ...base,
+                id: 'legacy-run',
+                createdAt: at,
+                goal,
+                triggerMessageId: 'old-trigger',
+                scheduleTrigger: trigger,
+              },
+              { ...base, id: 'run', createdAt: at, goal, scheduleTrigger: trigger },
+            ],
+          },
+        },
+      }),
+    );
+    await page.goto('/agent?' + new URLSearchParams({ c: firstId, task: 'run' }));
+    const row = page.locator('[data-row-key=run]');
+    await expect(row).toBeFocused();
+    const receipt = page.getByRole('region', { name: '定时任务', exact: true });
+    await expect(receipt).toContainText('19:32 · Asia/Shanghai');
+    await expect(receipt).toContainText('计划时区 UTC');
+    await expect(page.locator('[data-row-key="' + base.id + '"]')).toContainText('已创建定时计划');
+    await expect(page.locator('[data-row-key=manual] [data-from=user]')).toContainText(goal);
+    await expect(page.locator('[data-row-key=old-goal]')).toContainText('任务目标');
+    await expect(page.locator('[data-row-key=legacy-run] [data-from=user]')).toHaveCount(0);
+    await expect(page.locator('[data-standalone-message=old-trigger]')).toHaveCount(0);
+    const inherited = page.locator('[data-standalone-message=inherited-run]');
+    await expect(inherited).toHaveAttribute('data-from', 'system');
+    await expect(inherited).toContainText('定时任务已触发');
+    await expect(inherited.getByRole('link')).toHaveCount(0);
+    await expect(inherited.getByRole('button', { name: '查看本次运行' })).toHaveCount(0);
+    await expect(inherited.getByRole('button', { name: '消息操作' })).toHaveCount(1);
+    await expect(page.getByRole('region', { name: '定时任务已触发' })).toHaveCount(2);
+    const event = row.getByRole('region', { name: '定时任务已触发' });
+    await expect(event).toContainText('整理公开资料摘要');
+    await expect(event).toContainText('19:32 · Asia/Shanghai');
+    await expect(event).not.toContainText('下周的新指令');
+    await page.setViewportSize({ width: 390, height: 844 });
+    await event.scrollIntoViewIfNeeded();
+    await page.screenshot({ path: `${shots}/agent-schedule-event-390.png` });
+    await event.getByRole('button', { name: '查看本次运行' }).click();
+    const detail = page.getByRole('dialog', { name: '本次定时运行' });
+    await expect(detail).toContainText('已完成');
+    await expect(detail.getByRole('link', { name: '计划运行记录' })).toHaveAttribute(
+      'href',
+      '/agent?view=runs&schedule=weekly',
+    );
+    await detail.getByRole('link', { name: '查看原会话计划' }).click();
+    await expect(page.locator('[data-row-key="' + base.id + '"]')).toBeFocused();
+  });
 });

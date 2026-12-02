@@ -23,7 +23,7 @@ export type ExecutionItem = BackendComponents['schemas']['AgentExecutionItem'];
 export type ExecutionApi = Pick<PersonalAgentApi, 'executionItems' | 'executionItem'> &
   Partial<Pick<PersonalAgentApi, 'messagePage'>>;
 
-const states: Record<ExecutionItem['status'], string> = {
+export const executionStatusLabels: Record<ExecutionItem['status'], string> = {
   running: '执行中',
   waiting_confirmation: '待确认',
   completed: '',
@@ -71,10 +71,10 @@ function SemanticDetailBody({
         : item.status === 'running'
           ? '运行中'
           : failed
-            ? states[item.status] || '失败'
+            ? executionStatusLabels[item.status] || '失败'
             : item.status === 'completed'
               ? '已完成'
-              : states[item.status] || '待核实';
+              : executionStatusLabels[item.status] || '待核实';
     return (
       <div className="space-y-2">
         <Terminal
@@ -429,7 +429,7 @@ export function ExecutionItemView({
       onOpenChange={setOpen}
       triggerLabel={label}
       status={failed ? 'error' : isRunning ? 'running' : item.status === 'completed' ? 'success' : 'pending'}
-      statusLabel={states[item.status]}
+      statusLabel={executionStatusLabels[item.status]}
       duration={item.durationMillis > 0 ? item.durationMillis / 1000 : undefined}
       relatedAction={filePillButton}
       summary={

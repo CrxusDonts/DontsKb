@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -515,10 +515,14 @@ describe('WorkspacePane v2 canvas and external ReviewHost', () => {
     const trigger = screen.getByRole('button', { name: '修改这版' });
     fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false });
     fireEvent.click(await screen.findByRole('menuitem', { name: /基于此版继续修改/ }));
-    expect(onModifyOutput).toHaveBeenCalledWith(expect.objectContaining({ id: 'out-draft', version: 2 }), false);
+    await waitFor(() =>
+      expect(onModifyOutput).toHaveBeenCalledWith(expect.objectContaining({ id: 'out-draft', version: 2 }), false),
+    );
 
     fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false });
     fireEvent.click(await screen.findByRole('menuitem', { name: /质量返工重写/ }));
-    expect(onModifyOutput).toHaveBeenCalledWith(expect.objectContaining({ id: 'out-draft', version: 2 }), true);
+    await waitFor(() =>
+      expect(onModifyOutput).toHaveBeenCalledWith(expect.objectContaining({ id: 'out-draft', version: 2 }), true),
+    );
   });
 });

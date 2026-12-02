@@ -380,6 +380,7 @@ class _AgentComposerCardState extends State<AgentComposerCard> {
             _ComposerChip(
               icon: LucideIcons.fileText,
               label: entry.value,
+              purpose: '我附带的文章',
               onTap: widget.onOpenDocument == null
                   ? null
                   : () => widget.onOpenDocument!(entry.key),
@@ -546,6 +547,7 @@ class _ComposerChip extends StatelessWidget {
   const _ComposerChip({
     this.icon,
     this.leading,
+    this.purpose,
     required this.label,
     this.accent = false,
     this.danger = false,
@@ -558,6 +560,7 @@ class _ComposerChip extends StatelessWidget {
   final IconData? icon;
   final Widget? leading;
   final String label;
+  final String? purpose;
   final bool accent;
   final bool danger;
   final String? tooltip;
@@ -597,15 +600,26 @@ class _ComposerChip extends StatelessWidget {
             const SizedBox(width: 5),
           ],
           Flexible(
-            child: Text(
-              label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: kb.uiTextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w500,
-                color: fg,
-              ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (purpose != null)
+                  Text(
+                    purpose!,
+                    style: kb.uiTextStyle(fontSize: 11, color: kb.fgMuted),
+                  ),
+                Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: kb.uiTextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w500,
+                    color: fg,
+                  ),
+                ),
+              ],
             ),
           ),
           if (onDeleted != null) ...<Widget>[

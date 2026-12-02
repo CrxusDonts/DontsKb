@@ -2,6 +2,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:dontskb_client/data/api_client.dart';
 import 'package:dontskb_client/features/agent/agent_controller.dart';
+import 'package:dontskb_client/features/agent/agent_task_proposal_summary.dart';
 
 // ApiClient returns the envelope's data; these fixtures match AgentProposalDetail
 // and AgentProposal, not a second {code, desc, data} envelope.
@@ -118,6 +119,29 @@ class ApprovalApi extends ApiClient {
 }
 
 void main() {
+  test('service action title names only targets supported by the frozen parameters', () {
+    String? title(String tool, String body) => agentServiceActionTitle({
+      'beforeTitle': '连接 / $tool',
+      'afterMarkdown': body,
+    });
+    expect(
+      title(
+        'issue_write',
+        '{"owner":"example","repo":"notes","method":"create"}',
+      ),
+      '在 example/notes 创建 Issue',
+    );
+    expect(
+      title(
+        'issue_write',
+        '{"owner":"example","repo":"notes","method":"update","issue_number":7}',
+      ),
+      '在 example/notes 更新 Issue #7',
+    );
+    expect(title('other', '{"title":"补充记录"}'), '连接 / other');
+    expect(title('issue_write', 'unstructured'), '连接 / issue_write');
+  });
+
   test(
     'ASK posts structured answers and receives a formal user input receipt',
     () async {

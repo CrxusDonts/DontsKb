@@ -109,10 +109,6 @@ public interface ScheduleMapper {
       """)
   DueSchedule claimDue();
 
-  @Insert(
-      "INSERT INTO agent_schedule_occurrences(schedule_id,scheduled_for,task_id) VALUES(#{schedule},#{scheduledFor},#{task})")
-  void delivered(String schedule, Instant scheduledFor, String task);
-
   @Update(
       "UPDATE agent_schedules SET retry_after=now()+interval '30 seconds' WHERE id=#{id} AND version=#{version} AND status='active'")
   void defer(String id, long version);

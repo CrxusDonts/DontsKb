@@ -112,10 +112,8 @@ class _AgentScheduleLibraryState extends State<AgentScheduleLibrary>
   }
 
   String _date(Object? raw) {
-    final time = DateTime.tryParse('$raw')?.toLocal();
-    return time == null
-        ? '—'
-        : '${time.year}-${time.month.toString().padLeft(2, '0')}-${time.day.toString().padLeft(2, '0')} ${time.hour.toString().padLeft(2, '0')}:${time.minute.toString().padLeft(2, '0')}';
+    final time = DateTime.tryParse('$raw');
+    return time == null ? '—' : localScheduleInstant(time);
   }
 
   String _runStatus(Object? value) => switch (value) {
@@ -260,7 +258,7 @@ class _AgentScheduleLibraryState extends State<AgentScheduleLibrary>
                                 ),
                                 if (!runs && row['nextRunAt'] != null)
                                   Text(
-                                    '下次运行 ${_date(row['nextRunAt'])}（本地时间）',
+                                    '下次运行 ${_date(row['nextRunAt'])}',
                                     style: kb.uiTextStyle(
                                       fontSize: 12,
                                       color: kb.fgMuted,

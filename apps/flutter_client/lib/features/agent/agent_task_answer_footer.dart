@@ -71,7 +71,7 @@ class _AnswerFooterState extends State<AgentTaskAnswerFooter> {
                     ),
                   ),
                   Text(
-                    '${sources.length} 份参考来源',
+                    '本回答引用了 ${sources.length} 份来源',
                     style: kb.uiTextStyle(fontSize: 12),
                   ),
                   Icon(
@@ -104,14 +104,21 @@ class _AnswerFooterState extends State<AgentTaskAnswerFooter> {
                             dense: true,
                             leading: _SourceMark(material: material),
                             title: Text('${material['title'] ?? '参考材料'}'),
-                            subtitle:
-                                summary is String && summary.trim().isNotEmpty
-                                ? Text(
+                            subtitle: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                if (material['documentId'] != null &&
+                                    material['revision'] is int)
+                                  Text('冻结版本 v${material['revision']}'),
+                                if (summary is String &&
+                                    summary.trim().isNotEmpty)
+                                  Text(
                                     summary,
                                     maxLines: 2,
                                     overflow: TextOverflow.ellipsis,
-                                  )
-                                : null,
+                                  ),
+                              ],
+                            ),
                             trailing: const Icon(
                               LucideIcons.arrowUpRight,
                               size: 14,
@@ -137,7 +144,7 @@ class _SourceMark extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final kb = context.kb;
-    final title = '${material['title'] ?? ''}'.trim();
+
     return Container(
       width: 20,
       height: 20,
@@ -147,16 +154,13 @@ class _SourceMark extends StatelessWidget {
         borderRadius: BorderRadius.circular(5),
         border: Border.all(color: kb.surface),
       ),
-      child: title.isEmpty
-          ? Icon(LucideIcons.fileText, size: 12, color: kb.accentFg)
-          : Text(
-              title.characters.first.toUpperCase(),
-              style: kb.uiTextStyle(
-                fontSize: 10,
-                fontWeight: FontWeight.w600,
-                color: kb.accentFg,
-              ),
-            ),
+      child: Icon(
+        material['externalSource'] != null
+            ? LucideIcons.globe
+            : LucideIcons.fileText,
+        size: 12,
+        color: kb.accentFg,
+      ),
     );
   }
 }

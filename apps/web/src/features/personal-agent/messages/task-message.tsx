@@ -36,6 +36,7 @@ import { Sources } from '../cuelark/sources';
 import type { PersonalAgentApi } from '../personal-agent-api';
 import type { ActionOutcome } from '../runtime/operation-outcome';
 import type { ConversationMessage, PersonalTask, WorkRef } from '../runtime/task-stream';
+import { ScheduleRunEvent } from '../schedules/schedule-run-event';
 import { detectPreviewKind, type PreviewKind } from '../workspace/previewers/file-loader';
 import { isPrimaryDeliverableOutput } from '../workspace/workspace-state';
 import { ConversationForkMenu } from './conversation-fork-menu';
@@ -97,7 +98,7 @@ function describeSource(material: Material): {
   const card = material.card ?? null;
   const subtitle = card?.subtitle?.trim() || undefined;
   const cleanedTitle = stripVendorPrefix(material.title) || material.title;
-  const fullLabel = subtitle && subtitle !== material.title ? `${material.title} · ${subtitle}` : material.title;
+  const revisionLabel = material.documentId && material.revision > 0 ? `修订 v${material.revision}` : undefined;
   const isWeb = card?.kind === 'web_page' || card?.kind === 'web_search';
   const isGenericTitle = GENERIC_SOURCE_TITLES.has(cleanedTitle);
 
@@ -114,17 +115,23 @@ function describeSource(material: Material): {
     }
   } else {
     primary = cleanedTitle;
-    if (subtitle && subtitle !== cleanedTitle) {
+    if (revisionLabel) {
+      secondary =
+        subtitle && subtitle !== cleanedTitle && subtitle !== revisionLabel
+          ? `${revisionLabel} · ${subtitle}`
+          : revisionLabel;
+    } else if (subtitle && subtitle !== cleanedTitle) {
       secondary = subtitle;
     } else if (!card && material.characters > 0) {
       secondary = `${material.characters.toLocaleString('zh-CN')} 字`;
     }
   }
 
+  const description = revisionLabel ? secondary : subtitle;
   return {
     primary,
     secondary,
-    fullLabel,
+    fullLabel: description && description !== material.title ? `${material.title} · ${description}` : material.title,
   };
 }
 
@@ -185,6 +192,7 @@ export const TaskMessage = memo(function TaskMessage({
   read,
   cancel,
   resume,
+  createdSchedules,
   executionActions,
   executionApi,
   approvalScope,
@@ -200,6 +208,7 @@ export const TaskMessage = memo(function TaskMessage({
   isLatest = false,
 }: {
   task: PersonalTask;
+  createdSchedules?: number | undefined;
   triggerMessage?: ConversationMessage | undefined;
   approvalScope?: string | undefined;
   recovery?: ReactNode;
@@ -371,7 +380,12 @@ export const TaskMessage = memo(function TaskMessage({
     : null;
   return (
     <>
-      <Message from="user" className="flex-col items-end gap-1.5">
+      <Message
+        from={task.scheduleTrigger ? 'system' : triggerMessage ? 'user' : 'task'}
+        className={cn('flex-col gap-1.5', triggerMessage && !task.scheduleTrigger && 'items-end')}
+      >
+        {task.scheduleTrigger && <ScheduleRunEvent task={task} trigger={task.scheduleTrigger} />}
+        {!task.scheduleTrigger && !triggerMessage && <span className="text-xs text-muted-foreground">任务目标</span>}
         {(sourceRef || (task.inputAssets?.length ?? 0) > 0) && (
           <div aria-label="消息关联材料" className="flex max-w-[80%] flex-wrap justify-end gap-1">
             {sourceRef && sourceRefLabel && (
@@ -404,7 +418,7 @@ export const TaskMessage = memo(function TaskMessage({
             ))}
           </div>
         )}
-        {(!editing || task.status !== 'queued') && (
+        {!task.scheduleTrigger && (!editing || task.status !== 'queued') && (
           <MessageContent className="whitespace-pre-wrap break-words">
             {triggerMessage?.content ?? task.goal}
           </MessageContent>
@@ -438,7 +452,11 @@ export const TaskMessage = memo(function TaskMessage({
               编辑
             </Button>
           )}
-          <CopyButton text={triggerMessage?.content ?? task.goal} label="复制消息" compact />
+          <CopyButton
+            text={task.scheduleTrigger ? task.goal : (triggerMessage?.content ?? task.goal)}
+            label={triggerMessage && !task.scheduleTrigger ? '复制消息' : '复制任务目标'}
+            compact
+          />
           {!editing && (
             <ConversationForkMenu anchor={{ kind: 'task_goal', id: task.id, goalRevision: task.goalRevision }} />
           )}
@@ -464,6 +482,7 @@ export const TaskMessage = memo(function TaskMessage({
           <TaskProgress
             task={task}
             hasText={!!text}
+            createdSchedules={createdSchedules}
             executionActions={executionActions}
             api={executionApi}
             scope={approvalScope}
@@ -637,7 +656,13 @@ export const TaskMessage = memo(function TaskMessage({
             )}
             {(text || ordered.length > 0) && (
               <div className="mt-1.5">
-                <MessageActions className={isLatest ? 'opacity-80' : undefined}>
+                <MessageActions
+                  className={
+                    isLatest
+                      ? 'opacity-55 group-hover/message:opacity-100 group-focus-within/message:opacity-100 pointer-coarse:opacity-100'
+                      : undefined
+                  }
+                >
                   {text && <CopyButton text={text} label="复制回答" />}
                   {!active && task.answer?.trim() && (
                     <ConversationForkMenu
@@ -659,7 +684,10 @@ export const TaskMessage = memo(function TaskMessage({
                     onSelect={openSource}
                     sources={ordered.map(material => {
                       const { primary, secondary, fullLabel } = describeSource(material);
-                      return { id: material.id, title: primary, detail: secondary, label: fullLabel };
+                      const kind =
+                        material.card?.kind ??
+                        (material.documentId ? 'document' : material.captureId ? 'capture' : 'text');
+                      return { id: material.id, kind, title: primary, detail: secondary, label: fullLabel };
                     })}
                   />
                 )}

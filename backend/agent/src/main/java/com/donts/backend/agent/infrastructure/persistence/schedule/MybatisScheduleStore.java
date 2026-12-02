@@ -95,11 +95,6 @@ public class MybatisScheduleStore implements ScheduleStore {
   }
 
   @Override
-  public void delivered(String schedule, Instant scheduledFor, String task) {
-    mapper.delivered(schedule, scheduledFor, task);
-  }
-
-  @Override
   public void defer(String id, long version) {
     mapper.defer(id, version);
   }

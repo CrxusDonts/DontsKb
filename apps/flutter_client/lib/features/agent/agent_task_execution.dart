@@ -20,11 +20,13 @@ class AgentTaskExecution extends StatefulWidget {
     required this.task,
     required this.historyVersion,
     required this.onOpenFile,
+    this.createdSchedule = false,
   });
 
   final ApiClient api;
   final Map<String, dynamic> task;
   final int historyVersion;
+  final bool createdSchedule;
   final ValueChanged<String> onOpenFile;
 
   @override
@@ -215,8 +217,9 @@ class _AgentTaskExecutionState extends State<AgentTaskExecution> {
               index: index,
               item: item,
               start:
-                  DateTime.tryParse('${item['startedAt'] ?? ''}')
-                      ?.microsecondsSinceEpoch ??
+                  DateTime.tryParse(
+                    '${item['startedAt'] ?? ''}',
+                  )?.microsecondsSinceEpoch ??
                   0,
             ),
         ]..sort(
@@ -393,14 +396,73 @@ class _AgentTaskExecutionState extends State<AgentTaskExecution> {
       return _hasAnswer(widget.task) ? '正在回复' : '正在处理';
     }
 
-    if (widget.task['status'] != 'completed') return '执行记录';
+    final pending = agentList(
+      widget.task['proposals'],
+    ).where((p) => p['status'] == 'pending').firstOrNull;
+    if (pending != null) {
+      return '${pending['kind'] == 'user_input' ? '等待回答' : '等待确认'} · ${pending['summary'] ?? '待处理提案'}';
+    }
+    final failed = ordered.where(_needsAttention).lastOrNull;
+    if (widget.task['status'] != 'completed') {
+      return failed == null
+          ? '执行记录'
+          : '${agentExecutionStatusLabel(failed['status'])} · ${agentExecutionToolLabel('${failed['name']}')}';
+    }
+    final deliveries = agentList(widget.task['deliveries']);
+    final gap = deliveries
+        .where(
+          (item) => item['required'] == true && item['status'] != 'delivered',
+        )
+        .firstOrNull;
+    final delivered = deliveries
+        .where(
+          (item) =>
+              item['status'] == 'delivered' &&
+              item['kind'] != 'answer' &&
+              item['label'] is String,
+        )
+        .firstOrNull;
+    final label = gap != null
+        ? '${gap['label'] ?? '交付项'} · ${agentDeliveryStatusMeta(gap['status']).label}'
+        : widget.createdSchedule
+        ? '已创建定时计划'
+        : delivered != null
+        ? '已交付 · ${delivered['label']}'
+        : widget.task['answer'] is String &&
+              (widget.task['answer'] as String).trim().isNotEmpty
+        ? '已生成回答'
+        : '处理完成';
     final duration = _formatDuration(widget.task['activeMillis']);
-    return duration == null ? '处理完成' : '处理完成 · $duration';
+    return duration == null ? label : '$label · $duration';
   }
+
+  bool _needsAttention(Map<String, dynamic> item) => const {
+    'failed',
+    'needs_correction',
+    'unknown',
+    'interrupted',
+    'waiting_confirmation',
+    'rejected',
+  }.contains(item['status']);
 
   Widget _summary(BuildContext context, List<Map<String, dynamic>> rows) {
     final kb = context.kb;
-    final recent = rows.skip(rows.length > 3 ? rows.length - 3 : 0);
+    final groups = <({Map<String, dynamic> item, int count})>[];
+    for (final item in rows) {
+      final previous = groups.lastOrNull;
+      if (item['status'] == 'completed' &&
+          previous?.item['status'] == 'completed' &&
+          previous?.item['name'] == item['name']) {
+        groups.removeLast();
+        groups.add((item: item, count: previous!.count + 1));
+      } else {
+        groups.add((item: item, count: 1));
+      }
+    }
+    final recent = [
+      ...groups.reversed.where((group) => _needsAttention(group.item)),
+      ...groups.reversed.where((group) => !_needsAttention(group.item)),
+    ].take(3);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -416,7 +478,7 @@ class _AgentTaskExecutionState extends State<AgentTaskExecution> {
             '已载入 ${rows.length} 步',
             style: kb.uiTextStyle(fontSize: 11, color: kb.fgMuted),
           ),
-        for (final item in recent)
+        for (final (:item, :count) in recent)
           Material(
             type: MaterialType.transparency,
             child: ListTile(
@@ -432,8 +494,13 @@ class _AgentTaskExecutionState extends State<AgentTaskExecution> {
                 color: kb.fgMuted,
               ),
               title: Text(
-                '${item['name']}',
-                style: kb.monoTextStyle(fontSize: 12),
+                '${agentExecutionToolLabel('${item['name']}')}${count > 1 ? ' × $count' : ''}',
+                style: kb.uiTextStyle(
+                  fontSize: 13,
+                  fontWeight: _needsAttention(item)
+                      ? FontWeight.w600
+                      : FontWeight.w400,
+                ),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
               ),
@@ -441,7 +508,7 @@ class _AgentTaskExecutionState extends State<AgentTaskExecution> {
                 agentExecutionStatusLabel(item['status']),
                 style: kb.uiTextStyle(fontSize: 11, color: kb.fgMuted),
               ),
-              trailing: switch (item['durationMillis']) {
+              trailing: switch (count == 1 ? item['durationMillis'] : null) {
                 final int ms when ms >= 0 => Text(
                   agentStepDuration(ms),
                   style: kb.monoTextStyle(fontSize: 11, color: kb.fgMuted),
@@ -797,10 +864,9 @@ bool _isThinking(Map<String, dynamic> task) {
       task['lastLiveActivityKind'] == 'thinking_delta';
 }
 
-String _approvals(Map<String, dynamic> task) =>
-    agentList(task['proposals'])
-        .map((item) => '${item['id']}:${item['status']}')
-        .join('|');
+String _approvals(Map<String, dynamic> task) => agentList(
+  task['proposals'],
+).map((item) => '${item['id']}:${item['status']}').join('|');
 
 String? _formatDuration(Object? rawMillis) {
   if (rawMillis is! num || rawMillis < 1000) return null;

@@ -9,6 +9,7 @@ import 'package:dontskb_client/features/agent/agent_ui_kit.dart';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter/gestures.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
@@ -178,7 +179,31 @@ void main() {
               )['id']
               as String;
     });
+    if (Platform.isAndroid) {
+      // The bottom navigation returns after the user dismisses the IME.
+      await SystemChannels.textInput.invokeMethod<void>('TextInput.hide');
+    }
+    await _tap(
+      tester,
+      find.byKey(
+        ValueKey(Platform.isAndroid ? 'mobile-nav-agent' : 'nav-agent'),
+      ),
+    );
+    await _tap(tester, find.widgetWithText(ListTile, conversationTitle));
+    final reopened = find.byKey(ValueKey('agent-queue-$remainingId'));
+    await _wait(tester, () => reopened.evaluate().isNotEmpty, '重开仍是独立排队任务');
+    expect(
+      find.descendant(of: reopened, matching: find.text(independentGoal)),
+      findsOneWidget,
+    );
     expect(find.text(independentGoal), findsOneWidget);
+    await tester.runAsync(() async {
+      final current = (await readTasks()).singleWhere(
+        (task) => task['id'] == firstId,
+      );
+      expect(current['goalRevision'], 1);
+      expect(current['goal'], _firstGoal);
+    });
 
     final queue = find.byKey(ValueKey('agent-queue-$secondId'));
     final edit = find.descendant(of: queue, matching: find.byTooltip('编辑目标'));

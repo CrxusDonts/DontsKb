@@ -1,25 +1,15 @@
-import type { BackendComponents } from '@dontskb/api-client';
-import { Button } from '../cuelark/button';
-import { Tabs, TabsList, TabsTrigger, TabsContent } from '../cuelark/tabs';
 import { useQuery } from '@tanstack/react-query';
 import { queryKeys } from '../../../app/query-keys';
 import type { AgentSearch } from '../conversation/conversation-location';
+import { Button } from '../cuelark/button';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '../cuelark/tabs';
 import type { PersonalAgentApi } from '../personal-agent-api';
 import { ScheduleReceipt } from './schedule-receipt';
-import { formatScheduleDate } from './schedule-time';
+import { scheduleRunStatus } from './schedule-run-event';
+import { formatLocalScheduleDate } from './schedule-time';
 import { useScheduleChange } from './use-conversation-schedules';
 
 const pageSize = 20;
-const runStatus = {
-  queued: '等待执行',
-  running: '运行中',
-  stopping: '正在停止',
-  waiting_confirmation: '等待确认',
-  completed: '已完成',
-  blocked: '受阻',
-  cancelled: '已取消',
-} satisfies Record<BackendComponents['schemas']['AgentScheduleRun']['status'], string>;
-
 export function ScheduleDirectory({
   api,
   origin,
@@ -52,7 +42,6 @@ export function ScheduleDirectory({
   const current = runs ? records : plans;
   const pages = Math.max(1, Math.ceil((current.data?.total ?? 0) / pageSize));
   const openPage = (next: number) => open({ ...search, page: next });
-  const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   return (
     <>
       <h1 className="m-0 text-3xl font-semibold tracking-tight">定时任务</h1>
@@ -128,11 +117,11 @@ export function ScheduleDirectory({
                 <div className="flex items-baseline justify-between gap-3">
                   <h2 className="m-0 text-[15px] font-semibold">{run.instruction}</h2>
                   <span className="shrink-0 rounded-kb-menu-item bg-kb-subtle px-2 py-1 text-xs">
-                    {runStatus[run.status]}
+                    {scheduleRunStatus[run.status]}
                   </span>
                 </div>
                 <time dateTime={run.scheduledFor} className="mt-1 block text-xs text-kb-fg-muted">
-                  {formatScheduleDate(run.scheduledFor, zone)} · {zone}
+                  {formatLocalScheduleDate(run.scheduledFor)}
                 </time>
                 {run.resultSummary && (
                   <p className="my-2 whitespace-pre-wrap break-words text-sm leading-relaxed">{run.resultSummary}</p>

@@ -33,6 +33,15 @@ class AgentWorkspacePane extends ChangeNotifier {
     owner: null,
   );
   ({String? conversation, Object? owner}) get scope => _scope;
+  ({
+    String conversation,
+    Object? owner,
+    AgentWorkspaceSelection? selection,
+    bool open,
+    bool fullScreen,
+    String? seen,
+  })?
+  _parked;
   int _scopeVersion = 0;
   List<Map<String, dynamic>> _tasks = const [];
   AgentWorkspaceSelection? _selection;
@@ -55,12 +64,30 @@ class AgentWorkspacePane extends ChangeNotifier {
   ) {
     final next = (conversation: conversation, owner: owner);
     if (_scope != next) {
+      if (_scope.owner != owner) {
+        _parked = null;
+      } else if (_scope.conversation case final previous?) {
+        _parked = (
+          conversation: previous,
+          owner: owner,
+          selection: currentSelection,
+          open: _open,
+          fullScreen: _fullScreen,
+          seen: _seenSignature,
+        );
+      }
+      final parked = _parked;
+      final restore =
+          parked != null &&
+          parked.conversation == conversation &&
+          parked.owner == owner;
       _scope = next;
       _scopeVersion++;
-      _open = false;
-      _fullScreen = false;
-      _selection = null;
-      _seenSignature = null;
+      _open = restore && parked.open;
+      _fullScreen = restore && parked.fullScreen;
+      _selection = restore ? parked.selection : null;
+      _seenSignature = restore ? parked.seen : null;
+      if (conversation != null) _parked = null;
       _clearResize();
     }
     _tasks = tasks;

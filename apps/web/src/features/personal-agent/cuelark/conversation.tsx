@@ -1,7 +1,7 @@
 'use client';
 
-import * as React from 'react';
 import { ArrowDownIcon } from 'lucide-react';
+import * as React from 'react';
 
 import { gsap, motionScale } from './motion';
 import { cn } from './utils';
@@ -14,25 +14,41 @@ const Ctx = React.createContext<ConversationContext>({ atBottom: true, scrollToB
  * read; a "Latest" pill then offers the way back. Edges fade so text never cuts off hard.
  */
 type ConversationProps = React.ComponentProps<'div'> & {
+  hasMessages: boolean;
   viewport: React.ComponentPropsWithRef<'div'>;
   atBottom: boolean;
   scrollToBottom: () => void;
 };
 
-function Conversation({ viewport, atBottom, scrollToBottom, className, children, ...props }: ConversationProps) {
+function Conversation({
+  viewport,
+  hasMessages,
+  atBottom,
+  scrollToBottom,
+  className,
+  children,
+  ...props
+}: ConversationProps) {
   return (
     <Ctx.Provider value={{ atBottom, scrollToBottom }}>
-      <div data-slot="conversation" className={cn('relative min-h-0', className)}>
+      <div data-slot="conversation" className={cn('relative flex min-h-0 flex-col', className)}>
         <div
           {...viewport}
           role="log"
           aria-live="polite"
-          className="size-full overflow-y-auto [mask-image:linear-gradient(transparent,black_16px,black_calc(100%-16px),transparent)]"
+          className={cn(
+            'min-h-0 w-full flex-auto overflow-y-auto',
+            atBottom && '[mask-image:linear-gradient(transparent,black_16px)]',
+          )}
           {...props}
         >
           {children}
         </div>
-        <ConversationScrollButton />
+        {(hasMessages || !atBottom) && (
+          <div className="flex h-10 shrink-0 items-center justify-center pointer-coarse:h-13">
+            <ConversationScrollButton />
+          </div>
+        )}
       </div>
     </Ctx.Provider>
   );
@@ -64,7 +80,7 @@ function ConversationScrollButton() {
       ref={ref}
       type="button"
       onClick={scrollToBottom}
-      className="absolute bottom-3 left-1/2 -ml-11 flex h-7 w-22 items-center justify-center gap-1 rounded-full border border-border bg-background/90 text-xs font-medium opacity-0 shadow-raised backdrop-blur outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+      className="flex min-h-8 w-24 shrink-0 self-center pointer-coarse:min-h-11 items-center justify-center gap-1 rounded-full border border-border bg-background/90 text-xs font-medium opacity-0 shadow-raised backdrop-blur outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
     >
       <ArrowDownIcon className="size-3.5" /> 回到最新
     </button>

@@ -69,7 +69,7 @@ void main() {
     expect(tester.getTopLeft(toggle).dy, closeTo(headerY, 1));
     api.finish();
     await _renderUpdates(tester);
-    expect(find.text('处理完成 · 8 分 35 秒'), findsOneWidget);
+    expect(find.text('已生成回答 · 8 分 35 秒'), findsOneWidget);
     expect(find.text('已载入 27 步'), findsOneWidget);
     await tester.tap(toggle.hitTestable());
     await _renderUpdates(tester);
@@ -83,9 +83,9 @@ void main() {
     await tester.tap(find.text('查看完整记录'));
     await _renderUpdates(tester);
     expect(find.text('完整执行记录').hitTestable(), findsOneWidget);
-    await tester.ensureVisible(find.text('执行命令'));
-    await _renderUpdates(tester);
     final cmdRow = find.byKey(const ValueKey('agent-execution-item-step-27'));
+    await tester.ensureVisible(cmdRow);
+    await _renderUpdates(tester);
     await tester.tap(
       find.descendant(of: cmdRow, matching: find.byTooltip('查看执行详情')),
     );
@@ -181,6 +181,12 @@ void main() {
       await _renderUpdates(tester);
       final followupAnswer = find.text('独立新问题已回答。', findRichText: true);
       expect(followupAnswer, findsOneWidget);
+      final stream = find.byKey(const ValueKey('agent-message-stream'));
+      final scrollable = find.descendant(
+        of: stream,
+        matching: find.byType(Scrollable),
+      );
+      await tester.scrollUntilVisible(limit, -140, scrollable: scrollable);
       expect(limit, findsOneWidget);
 
       final resume = find.text('继续');
@@ -195,11 +201,6 @@ void main() {
       expect(limit, findsNothing);
       api.finishRecovered();
       await _renderUpdates(tester);
-      final stream = find.byKey(const ValueKey('agent-message-stream'));
-      final scrollable = find.descendant(
-        of: stream,
-        matching: find.byType(Scrollable),
-      );
       final recoveredAnswer = find.text('原任务已经恢复并完成。', findRichText: true);
       for (final (answer, distance) in [
         (recoveredAnswer, -160.0),

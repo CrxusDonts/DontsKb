@@ -30,8 +30,6 @@ void main() {
                     'updatedAt': '2026-11-10T12:00:00',
                   },
                 ],
-                notices: const [],
-                onNew: () {},
                 onSchedules: () {},
                 onSettings: () {},
                 onHistory: () {},

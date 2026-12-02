@@ -4,6 +4,7 @@ import 'dart:ui' as ui;
 
 import 'package:dontskb_client/app/dontskb_app.dart';
 import 'package:dontskb_client/data/session.dart';
+import 'package:dontskb_client/features/agent/agent_composer_card.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -99,10 +100,19 @@ void main() {
       const title = '发布评审跟进';
       await open(nav);
       await ready(find.text('Agent 首页'));
+      final input = find.descendant(
+        of: find.byType(AgentComposerCard),
+        matching: find.byType(EditableText),
+      );
+      await ready(input);
+      final homeInput = tester.widget<EditableText>(input);
+      expect(homeInput.focusNode.hasFocus, Platform.isMacOS);
       await ready(find.text(title));
       await screenshot('home');
       await open(find.text(title).last);
       await ready(find.textContaining('原生定时检查已完成', findRichText: true));
+      await ready(find.text('定时任务已触发'));
+      expect(find.text('查看本次运行'), findsOneWidget);
       await screenshot('thread');
       await open(nav);
       await open(find.text('定时任务').last);

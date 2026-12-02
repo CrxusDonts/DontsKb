@@ -1,5 +1,6 @@
 package com.donts.backend.agent.infrastructure.persistence.task;
 
+import java.time.Instant;
 import java.util.List;
 import org.apache.ibatis.annotations.Insert;
 import org.apache.ibatis.annotations.Mapper;
@@ -41,6 +42,7 @@ public interface TaskMapper {
           + "t.workflow_input::text AS workflow_input,t.workflow_checkpoint::text AS workflow_checkpoint,"
           + "t.trigger_message_id,t.parent_task_id,t.source_ref_json::text AS source_ref_json,"
           + "t.rework_of_task_id,t.queue_text_only,t.queue_disposition,t.created_at,t.updated_at,"
+          + " s.id AS schedule_id,s.created_by_task_id AS schedule_creator_task_id,o.scheduled_for,"
           + " ep.snapshot::text AS execution_policy_json,"
           + " (CASE WHEN ep.task_id IS NOT NULL THEN jsonb_build_object("
           + "'modelCharges',runs.epoch_model_requests,"
@@ -80,6 +82,8 @@ public interface TaskMapper {
           + " COALESCE(ts.options->'inputAssetIds','[]'::jsonb)::text AS input_asset_ids_json,"
           + " COALESCE((SELECT jsonb_agg(jsonb_build_object('id',wo.id,'relativePath',wo.relative_path,'workspacePath',wo.workspace_path,'fileName',wo.file_name,'role',wo.role,'contentType',wo.content_type,'size',wo.size,'sha256',wo.sha256,'assetId',wo.asset_id,'sourceKind',wo.source_kind,'version',wo.version,'parentOutputId',wo.parent_output_id,'createdAt',wo.created_at,'updatedAt',wo.updated_at) ORDER BY CASE WHEN wo.role='output' THEN 0 ELSE 1 END,wo.updated_at DESC,wo.relative_path ASC) FROM agent_workspace_outputs wo WHERE wo.task_id=t.id AND wo.owner_id=t.owner_id AND wo.goal_revision=t.goal_revision),'[]'::jsonb)::text AS workspace_outputs_json"
           + " FROM agent_tasks t"
+          + " LEFT JOIN agent_schedule_occurrences o ON o.task_id=t.id"
+          + " LEFT JOIN agent_schedules s ON s.id=o.schedule_id AND s.owner_id=t.owner_id AND s.conversation_id=t.conversation_id"
           + " LEFT JOIN agent_execution_policies ep ON ep.task_id=t.id AND ep.owner_id=t.owner_id AND ep.budget_epoch=t.budget_epoch"
           + " LEFT JOIN agent_task_sandbox ts ON ts.task_id=t.id AND ts.owner_id=t.owner_id"
           + " LEFT JOIN LATERAL (SELECT r.id FROM agent_runs r WHERE r.task_id=t.id AND r.fencing=t.fence AND r.status='running' ORDER BY r.started_at DESC LIMIT 1) active_run ON true"
@@ -137,6 +141,10 @@ public interface TaskMapper {
           + "CAST(#{workflowInput} AS jsonb),#{triggerMessageId},#{parentTaskId},"
           + "CAST(#{sourceRefJson} AS jsonb),#{reworkOfTaskId},#{queueTextOnly})")
   void insertTask(TaskRow row);
+
+  @Insert(
+      "INSERT INTO agent_schedule_occurrences(schedule_id,scheduled_for,task_id) VALUES(#{schedule},#{scheduledFor},#{task})")
+  void insertOccurrence(String schedule, Instant scheduledFor, String task);
 
   @Update(
       "UPDATE agent_tasks SET expected_selection_revision=#{revision} WHERE owner_id=#{owner} AND id=#{task}")

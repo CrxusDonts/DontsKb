@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
@@ -6,15 +8,54 @@ import '../../ui/core/ui_core.dart';
 import 'agent_protocol.dart';
 import 'agent_ui_kit.dart';
 
+String? agentServiceActionTitle(Map<String, dynamic>? detail) {
+  final service = detail?['beforeTitle'];
+  if (service is! String || service.isEmpty) return null;
+  final raw = detail?['afterMarkdown'];
+  if (raw is! String) return service;
+  Object? parsed;
+  try {
+    parsed = jsonDecode(raw);
+  } on FormatException {
+    return service;
+  }
+  if (parsed is! Map<String, dynamic>) return service;
+  final repository = switch ((
+    parsed['owner'],
+    parsed['repo'],
+    parsed['repository'],
+  )) {
+    (final String owner, final String repo, _)
+        when owner.isNotEmpty && repo.isNotEmpty =>
+      '$owner/$repo',
+    (_, _, final String repo) when repo.isNotEmpty => repo,
+    _ => null,
+  };
+  if (repository == null) return service;
+  final issue = parsed['issue_number'] is int
+      ? ' #${parsed['issue_number']}'
+      : '';
+  return switch ((service.split(' / ').last, parsed['method'])) {
+    ('create_issue', _) ||
+    ('issue_write', 'create') => '在 $repository 创建 Issue',
+    ('update_issue', _) ||
+    ('issue_write', 'update') => '在 $repository 更新 Issue$issue',
+    ('add_issue_comment', _) => '在 $repository 为 Issue$issue 添加评论',
+    _ => '$service · $repository',
+  };
+}
+
 class AgentTaskProposalSummary extends StatefulWidget {
   const AgentTaskProposalSummary({
     super.key,
     required this.proposal,
     required this.onTap,
+    required this.loadDetail,
   });
 
   final Map<String, dynamic> proposal;
   final VoidCallback onTap;
+  final Future<Map<String, dynamic>> Function(String) loadDetail;
 
   @override
   State<AgentTaskProposalSummary> createState() =>
@@ -23,6 +64,33 @@ class AgentTaskProposalSummary extends StatefulWidget {
 
 class _AgentTaskProposalSummaryState extends State<AgentTaskProposalSummary> {
   bool _hovered = false;
+  Future<Map<String, dynamic>>? _detail;
+
+  void _loadAction() {
+    final proposal = widget.proposal;
+    _detail =
+        proposal['kind'] == 'mcp_action' &&
+            proposal['status'] == 'pending' &&
+            proposal['id'] is String
+        ? widget.loadDetail(proposal['id'] as String)
+        : null;
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _loadAction();
+  }
+
+  @override
+  void didUpdateWidget(AgentTaskProposalSummary oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.proposal['id'] != widget.proposal['id'] ||
+        oldWidget.proposal['digest'] != widget.proposal['digest'] ||
+        oldWidget.proposal['status'] != widget.proposal['status']) {
+      _loadAction();
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -39,6 +107,13 @@ class _AgentTaskProposalSummaryState extends State<AgentTaskProposalSummary> {
     };
     final pending = proposal['status'] == 'pending';
     final summary = '${proposal['summary'] ?? '提案'}';
+    final action = switch (kind) {
+      'document_create' => '新建文章',
+      'document_edit' => '修改文章',
+      'capture_note' => '写入收集箱',
+      'mcp_action' => '外部服务操作',
+      _ => '操作提案',
+    };
     final preview = proposal['preview'] is String
         ? (proposal['preview'] as String).trim()
         : null;
@@ -91,16 +166,30 @@ class _AgentTaskProposalSummaryState extends State<AgentTaskProposalSummary> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: <Widget>[
-                          Text(
-                            summary,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: kb.uiTextStyle(
-                              fontSize: 13.5,
-                              fontWeight: FontWeight.w600,
-                              height: 1.35,
-                              color: kb.fg,
-                            ),
+                          FutureBuilder<Map<String, dynamic>>(
+                            future: _detail,
+                            builder: (context, snapshot) {
+                              final verified = agentMap(
+                                snapshot.data?['proposal'],
+                              );
+                              final title =
+                                  _detail != null &&
+                                      verified['id'] == proposal['id'] &&
+                                      verified['digest'] == proposal['digest']
+                                  ? agentServiceActionTitle(snapshot.data)
+                                  : null;
+                              return Text(
+                                title ?? summary,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: kb.uiTextStyle(
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w600,
+                                  height: 1.35,
+                                  color: kb.fg,
+                                ),
+                              );
+                            },
                           ),
                           const SizedBox(height: 4),
                           Wrap(
@@ -108,6 +197,13 @@ class _AgentTaskProposalSummaryState extends State<AgentTaskProposalSummary> {
                             runSpacing: 4,
                             crossAxisAlignment: WrapCrossAlignment.center,
                             children: <Widget>[
+                              Text(
+                                action,
+                                style: kb.uiTextStyle(
+                                  fontSize: 12,
+                                  color: kb.fgMuted,
+                                ),
+                              ),
                               KbStatusPill(
                                 label: meta.label,
                                 tone: pending
@@ -158,7 +254,13 @@ class _AgentTaskProposalSummaryState extends State<AgentTaskProposalSummary> {
                       ShadButton(
                         size: ShadButtonSize.sm,
                         onPressed: widget.onTap,
-                        child: Text(isDocument ? '查看差异' : '审阅'),
+                        child: Text(
+                          isDocument
+                              ? '查看差异'
+                              : kind == 'mcp_action'
+                              ? '查看参数'
+                              : '审阅',
+                        ),
                       )
                     else
                       Icon(

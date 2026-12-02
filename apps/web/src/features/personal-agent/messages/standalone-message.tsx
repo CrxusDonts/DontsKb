@@ -1,4 +1,4 @@
-import { Bot, FileCode2, FilePenLine, FileText, Inbox, Layers, ListTodo } from 'lucide-react';
+import { Bot, Clock3, FileCode2, FilePenLine, FileText, Inbox, Layers, ListTodo } from 'lucide-react';
 import { memo, useMemo } from 'react';
 import Markdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
@@ -85,6 +85,29 @@ export const StandaloneMessageRow = memo(function StandaloneMessageRow({
       components: standaloneMarkdownComponents,
     });
   }, [message.role, message.content]);
+
+  if (message.role === 'system') {
+    return (
+      <Message
+        from="system"
+        role="article"
+        aria-label="定时任务已触发"
+        data-standalone-message={message.id}
+        data-message-kind={message.kind}
+        className="mb-4 min-w-0 flex-col gap-1 rounded-lg border-s-2 border-border bg-muted/45 px-3 py-2"
+      >
+        <span className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
+          <Clock3 aria-hidden className="size-3.5" />
+          定时任务已触发
+        </span>
+        <MessageContent className="whitespace-pre-wrap break-words">{message.content}</MessageContent>
+        <MessageActions>
+          <CopyButton text={message.content} label="复制任务目标" compact />
+          <ConversationForkMenu anchor={{ kind: 'message', id: message.id }} />
+        </MessageActions>
+      </Message>
+    );
+  }
 
   if (message.role === 'user') {
     return (

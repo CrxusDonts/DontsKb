@@ -1,4 +1,5 @@
 import 'agent_goal_operation.dart';
+import 'agent_conversation_schedules.dart';
 import 'agent_protocol.dart';
 
 typedef AgentForkAnchor = ({String kind, String id, int? goalRevision});
@@ -18,6 +19,7 @@ class AgentStreamGoal extends AgentStreamEntry {
     this.sourceRef,
     this.sentReferences = const [],
     this.isActiveTask = false,
+    this.authoredByUser = true,
     this.pending = false,
     this.failed = false,
     this.waiting = false,
@@ -28,8 +30,21 @@ class AgentStreamGoal extends AgentStreamEntry {
   final String text;
   final String? taskId;
   final Map<String, dynamic>? sourceRef;
-  final bool isActiveTask;
+  final bool isActiveTask, authoredByUser;
   final List<Map<String, dynamic>> sentReferences;
+}
+
+class AgentScheduleEvent extends AgentStreamEntry {
+  const AgentScheduleEvent(
+    super.id,
+    this.instruction, {
+    this.taskId,
+    this.scheduledFor,
+    super.forkAnchor,
+  });
+  final String instruction;
+  final String? taskId;
+  final DateTime? scheduledFor;
 }
 
 class AgentStreamAssistant extends AgentStreamEntry {
@@ -178,17 +193,24 @@ List<AgentStreamEntry> agentTranscript(AgentSnapshot snapshot) {
       final msgId = '${message['id'] ?? item.index}';
       final content = '${message['content'] ?? ''}';
       final persistedId = message['id'];
+      final scheduledHistory =
+          message['kind'] == 'fork_history' && message['role'] == 'system';
       final anchor =
           persistedId is String &&
               persistedId.isNotEmpty &&
               content.trim().isNotEmpty &&
-              const {'user', 'assistant'}.contains(message['role']) &&
+              (scheduledHistory ||
+                  const {'user', 'assistant'}.contains(message['role'])) &&
               message['_localPending'] != true &&
               message['_localFailed'] != true &&
               message['_localQueued'] != true
           ? (kind: 'message', id: persistedId, goalRevision: null)
           : null;
-      if (message['role'] == 'user') {
+      if (scheduledHistory) {
+        entries.add(
+          AgentScheduleEvent('cmsg:$msgId', content, forkAnchor: anchor),
+        );
+      } else if (message['role'] == 'user') {
         final isFailed = message['_localFailed'] == true;
         final isWaiting = message['_localQueued'] == true;
         final isPending = message['_localPending'] == true || isFailed;
@@ -238,25 +260,38 @@ List<AgentStreamEntry> agentTranscript(AgentSnapshot snapshot) {
         ? null
         : (kind: kind, id: target.taskId, goalRevision: target.revision);
     final goal = '${task['goal'] ?? ''}';
-    entries.add(
-      AgentStreamGoal(
-        'goal:$id',
-        goal,
-        forkAnchor: taskAnchor('task_goal', goal),
-        taskId: id,
-        sentReferences: sentReferences,
-        sourceRef:
-            sourceRef.isEmpty ||
-                sentReferences.any(
-                  (entry) =>
-                      agentWorkRefKey(agentMap(entry['ref'])) ==
-                      agentWorkRefKey(agentMap(sourceRef['ref'])),
-                )
-            ? null
-            : sourceRef,
-        isActiveTask: isActive,
-      ),
-    );
+    if (agentScheduleTrigger(task) case final run?) {
+      entries.add(
+        AgentScheduleEvent(
+          'goal:$id',
+          run.instruction,
+          taskId: id,
+          scheduledFor: run.scheduledFor,
+          forkAnchor: taskAnchor('task_goal', goal),
+        ),
+      );
+    } else {
+      entries.add(
+        AgentStreamGoal(
+          'goal:$id',
+          trigger?['content'] as String? ?? goal,
+          authoredByUser: trigger != null,
+          forkAnchor: taskAnchor('task_goal', goal),
+          taskId: id,
+          sentReferences: sentReferences,
+          sourceRef:
+              sourceRef.isEmpty ||
+                  sentReferences.any(
+                    (entry) =>
+                        agentWorkRefKey(agentMap(entry['ref'])) ==
+                        agentWorkRefKey(agentMap(sourceRef['ref'])),
+                  )
+              ? null
+              : sourceRef,
+          isActiveTask: isActive,
+        ),
+      );
+    }
     final seen = <String>{};
     final closed = <Map<String, dynamic>>[];
     for (final message in <Map<String, dynamic>>[

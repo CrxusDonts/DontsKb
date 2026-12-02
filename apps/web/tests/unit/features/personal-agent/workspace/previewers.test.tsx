@@ -1,7 +1,10 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CodeTextPreview } from '../../../../../src/features/personal-agent/workspace/previewers/code-text-preview';
-import { CsvTablePreview, parseDelimitedTable } from '../../../../../src/features/personal-agent/workspace/previewers/csv-table-preview';
+import {
+  CsvTablePreview,
+  parseDelimitedTable,
+} from '../../../../../src/features/personal-agent/workspace/previewers/csv-table-preview';
 import { detectPreviewKind } from '../../../../../src/features/personal-agent/workspace/previewers/file-loader';
 import { HtmlArtifactPreview } from '../../../../../src/features/personal-agent/workspace/previewers/html-artifact-preview';
 import { ImageArtifactPreview } from '../../../../../src/features/personal-agent/workspace/previewers/image-artifact-preview';
@@ -45,10 +48,12 @@ describe('workspace previewers', () => {
   });
 
   it('renders HTML in an isolated sandbox="allow-scripts" iframe and supports Preview/Source toggle', () => {
-    const html = '<!doctype html><html><body><h1>Interactive Chart</h1><script src="https://cdn.example.com/lib.js"></script></body></html>';
+    const html =
+      '<!doctype html><html><body><h1>Interactive Chart</h1><script src="https://cdn.example.com/lib.js"></script></body></html>';
     render(<HtmlArtifactPreview source={html} title="Chart" fileName="chart.html" />);
 
     expect(screen.getByText('隔离预览')).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: '预览设置' }));
     const resources = screen.getByRole('switch', { name: '加载外部资源' });
     expect(resources).toBeChecked();
     fireEvent.click(resources);
@@ -61,13 +66,15 @@ describe('workspace previewers', () => {
     fireEvent.click(screen.getByRole('radio', { name: '源码' }));
     expect(screen.getByLabelText('代码预览 chart.html')).toBeVisible();
     fireEvent.click(screen.getByRole('radio', { name: '预览' }));
+    fireEvent.click(screen.getByRole('button', { name: '预览设置' }));
     expect(screen.getByRole('switch', { name: '加载外部资源' })).not.toBeChecked();
   });
 
   it('renders SVG strictly via <img> (never inline SVG DOM) and supports backdrop + source toggles', () => {
     const createSpy = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:svg-preview');
     const revokeSpy = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
-    const svgSource = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><script>alert(1)</script><rect width="10" height="10"/></svg>';
+    const svgSource =
+      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><script>alert(1)</script><rect width="10" height="10"/></svg>';
     const bytes = new TextEncoder().encode(svgSource);
 
     render(<ImageArtifactPreview bytes={bytes} fileName="diagram.svg" isSvg />);

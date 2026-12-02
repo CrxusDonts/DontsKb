@@ -14,6 +14,11 @@ String scheduleDay(DateTime value) =>
     '${value.year}-${_two(value.month)}-${_two(value.day)}';
 String scheduleClock(int hour, int minute) => '${_two(hour)}:${_two(minute)}';
 
+String localScheduleInstant(DateTime value) {
+  final local = value.toLocal();
+  return '${scheduleDay(local)} ${scheduleClock(local.hour, local.minute)}（本地时间）';
+}
+
 String scheduleInstant(DateTime value, String zone) {
   final location = scheduleZone(zone);
   final time = tz.TZDateTime.from(value, location ?? tz.UTC);

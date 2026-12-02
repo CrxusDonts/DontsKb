@@ -55,6 +55,11 @@ export function scheduleInstant(wall: string, zone: string, original?: string | 
   return null;
 }
 
+export function formatLocalScheduleDate(instant: string) {
+  const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  return `${formatScheduleDate(instant, zone)} · ${zone}`;
+}
+
 export function formatScheduleDate(instant: string, timeZone: string) {
   try {
     return new Intl.DateTimeFormat('zh-CN', {

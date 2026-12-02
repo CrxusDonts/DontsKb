@@ -1095,7 +1095,7 @@ void main() {
       await tester.pump();
       await tapLabel(tester, '测试会话');
       expect(find.text('查询来源'), findsNothing);
-      await tapLabel(tester, '1 份参考来源');
+      await tapLabel(tester, '本回答引用了 1 份来源');
       await tapLabel(tester, '查询来源');
 
       expect(api.offsets, [0]);
@@ -1150,7 +1150,7 @@ void main() {
     );
     await tester.pump();
     await tapLabel(tester, '测试会话');
-    await tapLabel(tester, '1 份参考来源');
+    await tapLabel(tester, '本回答引用了 1 份来源');
     await tapLabel(tester, '查询来源');
 
     expect(find.text('无法加载这份材料'), findsOneWidget);
@@ -1221,7 +1221,7 @@ void main() {
     );
     await tester.pump();
     await tapLabel(tester, '测试会话');
-    await tapLabel(tester, '1 份参考来源');
+    await tapLabel(tester, '本回答引用了 1 份来源');
     await tester.tap(find.text('查询来源'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 250));
@@ -1313,7 +1313,7 @@ void main() {
     );
     await tester.pump();
     await tapLabel(tester, '测试会话');
-    await tapLabel(tester, '1 份参考来源');
+    await tapLabel(tester, '本回答引用了 1 份来源');
     await tester.tap(find.text('查询来源'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 250));
@@ -3056,10 +3056,10 @@ void main() {
     expect(insertion, ('**摘要**', AgentInsertMode.replace, 42));
     expect(replace, findsNothing);
     expect(find.text('追加文末'), findsOneWidget);
-    await tester.tap(find.text('存为新页'));
+    await tester.tap(find.byTooltip('存为新页'));
     await tester.pumpAndSettle();
     expect(opened, isNull);
-    await tester.tap(find.text('存为新页'));
+    await tester.tap(find.byTooltip('存为新页'));
     await tester.pumpAndSettle();
     expect(api.documentBodies.first, containsPair('title', '摘要'));
     expect(api.documentBodies, [
@@ -3067,7 +3067,7 @@ void main() {
       api.documentBodies.first,
     ]);
     expect(opened, 'answer-doc');
-    await tester.tap(find.text('打开新页'));
+    await tester.tap(find.byTooltip('打开新页'));
     await tester.pumpAndSettle();
     expect(api.documentBodies.length, 2);
     await tester.pumpWidget(const SizedBox.shrink());
@@ -3462,16 +3462,23 @@ void main() {
       expect(find.text('工作台'), findsNothing);
 
       // Auto-collapsed single-line Thought & Action trigger.
-      expect(find.text('处理完成 · 4 秒'), findsOneWidget);
+      expect(find.text('等待确认 · 更新章节总结'), findsOneWidget);
       expect(find.text('python render.py'), findsNothing);
       await tester.tap(find.byKey(const ValueKey('agent-execution-toggle')));
       await tester.pumpAndSettle();
       expect(find.text('已载入 2 步'), findsOneWidget);
-      expect(find.text('execute'), findsOneWidget);
-      await tapLabel(tester, '查看完整记录');
       expect(find.text('执行命令'), findsOneWidget);
+      await tapLabel(tester, '查看完整记录');
+      final log = find.byKey(const ValueKey('agent-execution-log-scroll'));
+      expect(
+        find.descendant(of: log, matching: find.text('执行命令')),
+        findsOneWidget,
+      );
       expect(find.text(r'$ python render.py'), findsNothing);
-      expect(find.text('写入文件'), findsOneWidget);
+      expect(
+        find.descendant(of: log, matching: find.text('写入文件')),
+        findsOneWidget,
+      );
       await tester.tap(find.text('执行计划'));
       await tester.pumpAndSettle();
       expect(find.text('核对来源，复查产物。', findRichText: true), findsOneWidget);
@@ -3496,7 +3503,7 @@ void main() {
 
       // Quiet collapsible reference sources beside answer actions.
       expect(find.text('设计文档'), findsNothing);
-      await tapLabel(tester, '1 份参考来源');
+      await tapLabel(tester, '本回答引用了 1 份来源');
       expect(find.text('设计文档'), findsOneWidget);
 
       await tester.pumpWidget(const SizedBox.shrink());

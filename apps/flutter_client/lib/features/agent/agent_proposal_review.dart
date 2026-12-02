@@ -11,6 +11,7 @@ import '../../ui/core/ui_core.dart';
 import '../documents/document_version_comparison.dart';
 import 'agent_controller.dart';
 import 'agent_proposal_artifact_report.dart';
+import 'agent_task_proposal_summary.dart';
 import 'agent_protocol.dart';
 import 'agent_ui_kit.dart';
 
@@ -301,7 +302,10 @@ class _AgentProposalReviewState extends State<AgentProposalReview> {
                     children: <Widget>[
                       Flexible(
                         child: Text(
-                          '${detail?['afterTitle'] ?? proposal['summary'] ?? '提案'}',
+                          mcpAction
+                              ? agentServiceActionTitle(detail) ??
+                                    '${proposal['summary'] ?? '外部服务操作'}'
+                              : '${detail?['afterTitle'] ?? proposal['summary'] ?? '提案'}',
                           style: kb.uiTextStyle(
                             fontSize: 14,
                             fontWeight: FontWeight.w600,
@@ -693,7 +697,11 @@ class _AgentProposalReviewState extends State<AgentProposalReview> {
     return ListView(
       padding: const EdgeInsets.all(14),
       children: [
-        if (detail['beforeTitle'] case final String service) Text(service),
+        if (detail['beforeTitle'] case final String service)
+          SelectableText('执行操作 · $service'),
+        if (detail['beforeMarkdown'] case final String risk
+            when risk.isNotEmpty)
+          Text(risk),
         if (detail['afterMarkdown'] case final String args) ...[
           const SizedBox(height: 8),
           const Text('待批准的参数'),

@@ -1,15 +1,15 @@
 import type { BackendComponents } from '@dontskb/api-client';
 import { isImeComposing } from '@dontskb/editor/browser/ime';
-import { Button } from '../cuelark/button';
 import { cn } from '@dontskb/ui/kit/cn';
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '../cuelark/dropdown-menu';
-import { PromptInput } from '../cuelark/prompt-input';
-import { Tooltip, TooltipTrigger, TooltipContent } from '../cuelark/tooltip';
 import { QueryClient, QueryClientContext, skipToken, useQuery } from '@tanstack/react-query';
 import { FileText, Inbox, Layers, Paperclip, Plus, RotateCcw, Sparkles, TextQuote, X } from 'lucide-react';
 import { useContext, useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { AssetApi } from '../../assets/asset-api';
 import type { AgentDocumentWorkflow } from '../conversation/agent-selection';
+import { Button } from '../cuelark/button';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '../cuelark/dropdown-menu';
+import { PromptInput } from '../cuelark/prompt-input';
+import { Tooltip, TooltipContent, TooltipTrigger } from '../cuelark/tooltip';
 import { type AgentSkillsApi, agentSkillsQueryKey } from '../skills/agent-skills-api';
 import { MAX_SELECTED_SKILLS } from '../skills/skill-frontmatter';
 import {
@@ -77,6 +77,7 @@ function isNewScopeTransition(fromScope: string, toScope: string): boolean {
 }
 export function AgentComposer({
   scope,
+  focusEntry,
   draftSyncSeq,
   running,
   available,
@@ -105,6 +106,7 @@ export function AgentComposer({
   maxInputAssets = 5,
   maxFileBytes = 6 * 1024 * 1024,
 }: {
+  focusEntry?: 'home' | 'new' | undefined;
   draftSyncSeq?: number | undefined;
   skillsApi?: AgentSkillsApi | undefined;
   skillsScope?: string | undefined;
@@ -164,6 +166,11 @@ export function AgentComposer({
   const composing = useRef(false);
   const [isComposingState, setIsComposingState] = useState(false);
   const input = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => {
+    if (focusEntry && window.matchMedia?.('(hover: hover) and (pointer: fine)').matches) {
+      input.current?.focus({ preventScroll: true });
+    }
+  }, [focusEntry]);
   const quickMenuId = useId();
   const [caret, setCaret] = useState(() => draft.text.length);
   const [dismissedTrigger, setDismissedTrigger] = useState<string | null>(null);

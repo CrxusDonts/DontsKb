@@ -84,7 +84,6 @@ void main() {
           ValueKey(Platform.isAndroid ? 'mobile-nav-agent' : 'nav-agent'),
         ),
       );
-      await tap(find.text('开始新对话'));
       await wait(composer);
       await tester.enterText(composer, goal);
       await tap(find.byTooltip('发送'));

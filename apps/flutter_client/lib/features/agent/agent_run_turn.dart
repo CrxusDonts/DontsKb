@@ -340,6 +340,8 @@ class AgentRunView extends StatelessWidget {
             api: api,
             task: task,
             historyVersion: controller.executionHistoryVersion,
+            createdSchedule:
+                controller.schedules?.forTask(task['id']).isNotEmpty == true,
             onOpenFile: onOpenWorkspaceFile,
           ),
         ),
@@ -368,6 +370,8 @@ class AgentRunView extends StatelessWidget {
           Padding(
             padding: const EdgeInsets.only(top: 10),
             child: AgentTaskProposalSummary(
+              key: ValueKey(proposal['id']),
+              loadDetail: controller.proposal,
               proposal: proposal,
               onTap: () => onShowProposal(proposal),
             ),

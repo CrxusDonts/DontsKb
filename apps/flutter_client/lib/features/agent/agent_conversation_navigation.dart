@@ -71,7 +71,8 @@ class AgentConversationNavigation extends ChangeNotifier {
   bool _canSwitch() {
     if (_disposed) return false;
     if (_submission.preparing ||
-        _controller.recoveringSubmissions ||
+        (_controller.recoveringSubmissions &&
+            _controller.hasCurrentConversation) ||
         _files.selecting ||
         _controller.hasPendingTaskSubmission ||
         _controller.busy) {

@@ -18,6 +18,7 @@ import 'package:dontskb_client/features/agent/agent_conversation_list.dart';
 import 'package:dontskb_client/features/agent/agent_draft_start.dart';
 import 'package:dontskb_client/features/agent/agent_thread_view.dart';
 import 'package:dontskb_client/features/agent/agent_screen.dart';
+import 'package:dontskb_client/features/agent/agent_location.dart';
 import 'package:dontskb_client/features/agent/agent_submission_store.dart';
 import 'package:dontskb_client/features/agent/agent_run_turn.dart';
 import 'package:dontskb_client/features/agent/agent_waiting_queue.dart';
@@ -256,6 +257,46 @@ class _HeroRedesignApi extends ApiClient {
 }
 
 void main() {
+  for (final platform in [TargetPlatform.macOS, TargetPlatform.android]) {
+    testWidgets('home opens a single restorable input on ${platform.name}', (
+      tester,
+    ) async {
+      final api = _HeroRedesignApi();
+      final location = ValueNotifier(agentLocation(AgentView.home));
+      addTearDown(location.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: workspaceTheme(Brightness.light).copyWith(platform: platform),
+          home: Scaffold(
+            body: ValueListenableBuilder(
+              valueListenable: location,
+              builder: (_, value, _) => AgentScreen(
+                api: api,
+                location: value,
+                onLocationChanged: (v) => location.value = v,
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final composer = find.descendant(
+        of: find.byType(AgentComposerCard),
+        matching: find.byType(TextField),
+      );
+      final field = tester.widget<TextField>(composer);
+      expect(field.focusNode?.hasFocus, platform == TargetPlatform.macOS);
+      await tester.enterText(composer, '首页草稿');
+      location.value = agentLocation(AgentView.draft);
+      await tester.pumpAndSettle();
+      expect(tester.widget<TextField>(composer).controller?.text, '首页草稿');
+      expect(api.createCount, 0);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await api.events.close();
+      await tester.pump(const Duration(seconds: 31));
+    });
+  }
+
   setUp(() => KbMotion.disableContinuousAnimations = true);
   tearDown(() => KbMotion.disableContinuousAnimations = false);
 
@@ -1789,8 +1830,8 @@ void main() {
         find.textContaining('当前会话还没有正在执行的任务', findRichText: true),
         findsOneWidget,
       );
-      expect(find.text('《项目背景笔记》r3'), findsOneWidget);
-      await tester.tap(find.text('《项目背景笔记》r3'));
+      expect(find.bySemanticsLabel('《项目背景笔记》r3'), findsOneWidget);
+      await tester.tap(find.bySemanticsLabel('《项目背景笔记》r3'));
       await tester.pumpAndSettle();
       expect(openedDocId, 'doc-ref-1');
       expect(find.textContaining('工作台'), findsNothing);
@@ -2138,6 +2179,14 @@ void main() {
         conversations: [
           {'id': 'c-s2', 'title': 'Scheme 2 验证会话', 'updatedAt': now},
         ],
+        messages: [
+          {
+            'id': 's2-goal',
+            'role': 'user',
+            'content': '无边框气泡验证',
+            'linkedTaskId': 't-s2',
+          },
+        ],
         tasks: [
           {
             'id': 't-s2',
@@ -2203,7 +2252,7 @@ void main() {
       );
 
       // 2. Collapsed execution status and duration.
-      expect(find.text('处理完成 · 2 秒'), findsOneWidget);
+      expect(find.text('已生成回答 · 2 秒'), findsOneWidget);
 
       // 3. Borderless pure-white deliverable card.
       final artifactCard = tester.widget<AnimatedContainer>(

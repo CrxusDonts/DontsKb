@@ -9,13 +9,14 @@ class AgentDraftStart extends StatelessWidget {
   const AgentDraftStart({
     super.key,
     required this.fill,
+    this.showHeading = true,
     this.document = false,
     this.capture = false,
     this.organize,
     this.organizing = false,
   });
   final ValueChanged<String> fill;
-  final bool document, capture, organizing;
+  final bool document, capture, organizing, showHeading;
   final VoidCallback? organize;
 
   @override
@@ -53,21 +54,22 @@ class AgentDraftStart extends StatelessWidget {
     ];
     return Center(
       child: SingleChildScrollView(
-        padding: const EdgeInsets.symmetric(vertical: 24),
+        padding: EdgeInsets.symmetric(vertical: showHeading ? 24 : 0),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Semantics(
-              header: true,
-              child: Text(
-                '新对话',
-                style: kb.uiTextStyle(
-                  fontSize: 28,
-                  fontWeight: FontWeight.w600,
+            if (showHeading)
+              Semantics(
+                header: true,
+                child: Text(
+                  '新对话',
+                  style: kb.uiTextStyle(
+                    fontSize: 28,
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
               ),
-            ),
-            const SizedBox(height: 16),
+            if (showHeading) const SizedBox(height: 16),
             SingleChildScrollView(
               scrollDirection: Axis.horizontal,
               padding: const EdgeInsets.symmetric(horizontal: 16),

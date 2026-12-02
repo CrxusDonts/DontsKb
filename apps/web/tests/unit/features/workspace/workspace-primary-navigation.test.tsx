@@ -51,7 +51,7 @@ it.each([false, true])('preserves the document departure checkpoint before Agent
   const original = screen.getByTestId('editor');
   fireEvent.click(screen.getByRole('link', { name: 'Agent' }));
   await waitFor(() => expect(guard).toHaveBeenCalledOnce());
-  if (accepted) await waitFor(() => expect(navigate).toHaveBeenCalledWith({ to: '/agent' }));
+  if (accepted) await waitFor(() => expect(navigate).toHaveBeenCalledWith({ to: '/agent', search: {} }));
   else expect(navigate).not.toHaveBeenCalled();
   expect(screen.getByTestId('editor')).toBe(original);
   expect(screen.getByRole('button', { name: '与 Agent 讨论这篇文章' })).toBeVisible();

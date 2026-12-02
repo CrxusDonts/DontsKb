@@ -6,7 +6,7 @@ import { enterOnce } from './motion';
 import { Tooltip, TooltipContent, TooltipTrigger } from './tooltip';
 import { cn } from './utils';
 
-type From = 'user' | 'assistant';
+type From = 'user' | 'assistant' | 'task' | 'system';
 const MessageContext = React.createContext<From>('assistant');
 
 /**
@@ -102,4 +102,4 @@ function MessageAction({ label, className, children, ...props }: React.Component
   );
 }
 
-export { Message, MessageAvatar, MessageContent, MessageActions, MessageAction };
+export { Message, MessageAction, MessageActions, MessageAvatar, MessageContent };

@@ -3,23 +3,18 @@ import 'package:flutter/material.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
 import '../../ui/core/ui_core.dart';
-import 'agent_feedback.dart';
-import 'agent_ui_kit.dart';
 
 class AgentHome extends StatelessWidget {
   const AgentHome({
     super.key,
     required this.conversations,
-    required this.notices,
-    required this.onNew,
     required this.onSchedules,
     required this.onSettings,
     required this.onConversation,
     required this.onHistory,
   });
   final List<Map<String, dynamic>> conversations;
-  final Iterable<AgentNotice> notices;
-  final VoidCallback onNew, onSchedules, onSettings, onHistory;
+  final VoidCallback onSchedules, onSettings, onHistory;
   final ValueChanged<String> onConversation;
   @override
   Widget build(BuildContext context) {
@@ -27,7 +22,7 @@ class AgentHome extends StatelessWidget {
     return Material(
       color: kb.paper,
       child: ListView(
-        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 36),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
         children: [
           Center(
             child: ConstrainedBox(
@@ -35,11 +30,6 @@ class AgentHome extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    'Agent',
-                    style: kb.uiTextStyle(fontSize: 12, color: kb.fgMuted),
-                  ),
-                  const SizedBox(height: 8),
                   Semantics(
                     container: true,
                     header: true,
@@ -56,10 +46,10 @@ class AgentHome extends StatelessWidget {
                   Wrap(
                     spacing: 8,
                     children: [
-                      ShadButton(
-                        onPressed: onNew,
-                        leading: const Icon(LucideIcons.plus, size: 16),
-                        child: const Text('开始新对话'),
+                      ShadButton.outline(
+                        onPressed: onHistory,
+                        leading: const Icon(LucideIcons.history, size: 16),
+                        child: const Text('历史对话'),
                       ),
                       ShadButton.outline(
                         onPressed: onSchedules,
@@ -128,22 +118,6 @@ class AgentHome extends StatelessWidget {
                       ),
                     ),
                   ),
-                  if (conversations.length > 8)
-                    TextButton(
-                      onPressed: onHistory,
-                      child: const Text('查看所有对话'),
-                    ),
-                  for (final notice in notices)
-                    AgentStatusBanner(
-                      message: notice.message,
-                      tone: KbStatusTone.danger,
-                      action: notice.retry == null
-                          ? null
-                          : TextButton(
-                              onPressed: notice.retry,
-                              child: const Text('重试'),
-                            ),
-                    ),
                 ],
               ),
             ),

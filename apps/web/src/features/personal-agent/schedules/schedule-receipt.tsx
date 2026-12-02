@@ -1,13 +1,13 @@
 import { BackendApiError } from '@dontskb/api-client';
 import { isImeComposing } from '@dontskb/editor/browser/ime';
+import { Clock3 } from 'lucide-react';
+import { type ReactNode, useRef, useState } from 'react';
 import { Button } from '../cuelark/button';
+import { Card } from '../cuelark/card';
 import { Dialog, DialogContent, DialogTitle, DialogTrigger } from '../cuelark/dialog';
 import { Input } from '../cuelark/input';
 import { Textarea } from '../cuelark/textarea';
-import { Card } from '../cuelark/card';
-import { Clock3 } from 'lucide-react';
-import { type ReactNode, useRef, useState } from 'react';
-import { dateTimeInput, formatScheduleDate, recurrenceLabel, scheduleInstant } from './schedule-time';
+import { dateTimeInput, formatLocalScheduleDate, recurrenceLabel, scheduleInstant } from './schedule-time';
 import type { Schedule, ScheduleChange } from './use-conversation-schedules';
 
 type Change = (id: string, body: ScheduleChange) => Promise<void>;
@@ -49,6 +49,7 @@ export function ScheduleReceipt({
           </p>
           <p className="mt-0.5 text-xs text-kb-fg-muted">
             {statuses[schedule.status]} · {period}
+            {schedule.type === 'cron' && ` · 计划时区 ${zone}`}
           </p>
         </div>
         <Dialog open={editing !== null} onOpenChange={open => setEditing(open ? { base: schedule } : null)}>
@@ -85,12 +86,11 @@ export function ScheduleReceipt({
           <>
             {next ? '下次执行' : '原定时间'}{' '}
             <time dateTime={when} className="tabular-nums text-kb-fg">
-              {formatScheduleDate(when, schedule.timeZone)}
-            </time>{' '}
-            ·{' '}
+              {formatLocalScheduleDate(when)}
+            </time>
           </>
         )}
-        {zone}
+        {schedule.type === 'once' && <span className="block">计划时区 {zone}</span>}
         {pauseMessage && <span className="mt-1 block">{pauseMessage}</span>}
       </p>
       {children}

@@ -59,6 +59,8 @@ try {
   await page.reload();
   await expect(row(revised)).toBeVisible();
   await expect(row(second)).toBeVisible();
+  await expect(transcript).not.toContainText(revised);
+  await expect(transcript).not.toContainText(second);
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(row(revised)).toBeInViewport();
   await expect(input).toBeInViewport();

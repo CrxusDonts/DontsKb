@@ -1,11 +1,7 @@
-import { Conversation, ConversationContent } from '../cuelark/conversation';
-import { Message, MessageContent } from '../cuelark/message';
-import { Suggestions, Suggestion } from '../cuelark/suggestions';
 import type { BackendComponents } from '@dontskb/api-client';
-import { Button } from '../cuelark/button';
 import { cn } from '@dontskb/ui/kit/cn';
 import { Clock, FileText, Inbox, ListChecks, LoaderCircle, PenLine, Search, Sparkles, SpellCheck } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useBackendClient } from '../../../app/providers';
 import { createAssetApi } from '../../assets/asset-api';
 import { createCaptureApi } from '../../captures/capture-api';
@@ -16,6 +12,10 @@ import { AgentComposer } from '../composer/agent-composer';
 import { type ArticleAction, resolveModelSettingsHref, type TargetRefMeta } from '../composer/agent-draft-storage';
 import { groupModelChoices } from '../composer/agent-model-control';
 import { submissionReferences } from '../composer/submission-references';
+import { Button } from '../cuelark/button';
+import { Conversation, ConversationContent } from '../cuelark/conversation';
+import { Message, MessageContent } from '../cuelark/message';
+import { Suggestion, Suggestions } from '../cuelark/suggestions';
 import { AgentPresenceSpark } from '../messages/agent-presence-spark';
 import { ConversationForkContext } from '../messages/conversation-fork-menu';
 import { MaterialViewer } from '../messages/material-viewer';
@@ -45,6 +45,8 @@ export interface ExternalStarterPayload {
 
 export interface AgentConversationProps {
   layout?: 'page' | 'panel' | undefined;
+  draftEntry?: 'home' | 'new' | undefined;
+  recentConversations?: ReactNode;
   embeddedReview?: boolean;
   externalReviewHost?: ExternalReviewHost | undefined;
   onOpenWorkspaceOutput?: ((taskId: string, outputId: string) => void) | undefined;
@@ -94,6 +96,8 @@ export function AgentConversation(props: AgentConversationProps) {
 
 function AgentConversationContent({
   layout = 'panel',
+  draftEntry,
+  recentConversations,
   agent,
   focusTarget,
   onClearFocus,
@@ -229,6 +233,7 @@ function AgentConversationContent({
     pendingTaskIds,
   );
   const hasTimelineContent = timelineEntries.length > 0;
+  const landing = draftEntry === 'home' && !hasTimelineContent;
   const [starter, setStarter] = useState<{
     id: string;
     text: string;
@@ -602,6 +607,7 @@ function AgentConversationContent({
     <AgentComposer
       key={composerSessionKey}
       scope={composerScope}
+      focusEntry={draftEntry}
       draftSyncSeq={draftSyncSeq}
       running={running}
       available={composerAvailable}
@@ -659,6 +665,7 @@ function AgentConversationContent({
       className={cn(
         'cuelark-agent relative flex min-h-0 min-w-0 flex-1 flex-col text-kb-fg [html[data-platform=mobile]_&]:pb-[max(var(--mobile-safe-bottom,0px),var(--mobile-keyboard-overlap,0px))] [&_svg]:shrink-0 [&_svg]:size-4',
         layout === 'page' ? 'bg-kb-paper' : 'bg-kb-panel',
+        landing && 'overflow-y-auto pb-8 pt-[clamp(1rem,10vh,6rem)]',
       )}
     >
       {locationNotice && (
@@ -722,7 +729,7 @@ function AgentConversationContent({
           </Button>
         </div>
       )}
-      <div className="relative flex min-h-0 flex-1 flex-col">
+      <div className={cn('relative flex min-h-0 flex-1 flex-col', landing && 'flex-none')}>
         {agent.connected === false && agent.snapshot && !agent.error && (
           <div
             role="status"
@@ -737,6 +744,7 @@ function AgentConversationContent({
         )}
         <Conversation
           viewport={viewportProps}
+          hasMessages={hasTimelineContent}
           aria-label="Agent 对话"
           className="flex-1"
           atBottom={!away}
@@ -748,7 +756,7 @@ function AgentConversationContent({
           <ConversationContent
             ref={contentRef}
             className={cn(
-              'mx-auto w-full max-w-3xl gap-3 px-4 pb-16 sm:px-6',
+              'mx-auto w-full max-w-3xl gap-3 px-4 pb-4 sm:px-6',
               !hasTimelineContent && 'flex min-h-full flex-col',
             )}
           >
@@ -867,8 +875,16 @@ function AgentConversationContent({
                 ),
               )
             ) : (
-              <div className="m-auto grid w-full justify-items-center gap-4 py-10 text-center">
-                <h2 className="text-2xl font-semibold tracking-tight">新对话</h2>
+              <div
+                className={cn(
+                  'm-auto grid w-full justify-items-center gap-4 py-10 text-center',
+                  landing && 'py-1',
+                  draftEntry === 'new' && 'mt-auto mb-0 py-2',
+                )}
+              >
+                <h2 className="text-2xl font-semibold tracking-tight">
+                  {draftEntry === 'home' ? 'Agent 首页' : '新对话'}
+                </h2>
                 {(currentCapture || currentDocument) && (
                   <p className="text-sm text-muted-foreground">
                     {currentCapture
@@ -929,6 +945,7 @@ function AgentConversationContent({
           {renderComposer()}
         </>
       )}
+      {landing && recentConversations}
       {openedMaterialRef && (
         <MaterialViewer
           key={`${openedMaterialRef.taskId}:${openedMaterialRef.materialId}`}

@@ -40,14 +40,38 @@ const tones = {
   unknown: 'bg-kb-danger-tint text-kb-danger',
   cancelled: 'bg-kb-subtle text-kb-fg-muted',
 };
-function Parameters({ text }: { text: string }) {
-  let values: Record<string, unknown> | undefined;
+function parseParameters(text: string) {
   try {
     const parsed: unknown = JSON.parse(text);
-    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) values = parsed as Record<string, unknown>;
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) return parsed as Record<string, unknown>;
   } catch {
     /* Preserve the original projection when it is not a JSON object. */
   }
+  return undefined;
+}
+
+function serviceActionTitle(detail: Detail) {
+  const args = parseParameters(detail.afterMarkdown);
+  if (!args) return detail.beforeTitle;
+  const tool = detail.beforeTitle.split(' / ').at(-1);
+  const repository =
+    typeof args.owner === 'string' && typeof args.repo === 'string'
+      ? `${args.owner}/${args.repo}`
+      : typeof args.repository === 'string'
+        ? args.repository
+        : null;
+  if (!repository) return detail.beforeTitle;
+  const issue = typeof args.issue_number === 'number' ? ` #${args.issue_number}` : '';
+  if (tool === 'create_issue' || (tool === 'issue_write' && args.method === 'create'))
+    return `在 ${repository} 创建 Issue`;
+  if (tool === 'update_issue' || (tool === 'issue_write' && args.method === 'update'))
+    return `在 ${repository} 更新 Issue${issue}`;
+  if (tool === 'add_issue_comment') return `在 ${repository} 为 Issue${issue} 添加评论`;
+  return `${detail.beforeTitle} · ${repository}`;
+}
+
+function Parameters({ text }: { text: string }) {
+  const values = parseParameters(text);
   if (!values) return <pre className="whitespace-pre-wrap break-words text-xs">{text}</pre>;
   return (
     <table aria-label="全部参数" className="w-full table-fixed bg-kb-paper text-left text-xs">
@@ -138,12 +162,13 @@ export function ProposalCard({
         ? `新建《${detail.afterTitle}》`
         : `修改《${detail.beforeTitle}》`
       : service
-        ? detail.beforeTitle
+        ? serviceActionTitle(detail)
         : detail.afterTitle || proposal.summary;
   return (
     <>
       <Confirmation
         title={title}
+        description={service && detail && title !== detail.beforeTitle ? detail.beforeTitle : undefined}
         risk={service && risk === 'high' ? 'high' : 'low'}
         indicator={
           <div className="flex flex-wrap items-center gap-2">
@@ -328,7 +353,7 @@ export function ProposalCard({
             </p>
           )}
           {(status === 'pending' || status === 'unknown' || status === 'conflicted') && (
-            <footer className="flex flex-wrap gap-1.5">
+            <footer className="flex flex-wrap gap-1.5 [&_button]:pointer-coarse:min-h-11">
               {status === 'pending' && detail && (
                 <Button
                   variant="primary"

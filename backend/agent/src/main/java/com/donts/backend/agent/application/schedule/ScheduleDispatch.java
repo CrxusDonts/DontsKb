@@ -1,14 +1,11 @@
 package com.donts.backend.agent.application.schedule;
 
-import com.donts.backend.agent.application.conversation.dto.*;
-import com.donts.backend.agent.application.conversation.port.ConversationStore;
 import com.donts.backend.agent.application.schedule.dto.AgentSchedule;
 import com.donts.backend.agent.application.schedule.dto.DueSchedule;
+import com.donts.backend.agent.application.schedule.dto.ScheduleTrigger;
 import com.donts.backend.agent.application.schedule.port.ScheduleStore;
 import com.donts.backend.agent.application.task.dto.EnqueueTaskCommand;
-import com.donts.backend.agent.application.task.dto.TaskView;
 import com.donts.backend.agent.application.task.port.TaskStore;
-import com.donts.backend.agent.domain.task.service.ContentDigests;
 import com.donts.backend.identity.api.ExecutionIdentity;
 import com.donts.backend.identity.api.ExecutionIdentity.SessionReference;
 import java.nio.charset.StandardCharsets;
@@ -20,7 +17,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
-/** 每个时刻的消息、普通任务、去重回执与计划推进共用一次数据库提交。 */
+/** 每个时刻的任务、投递账本与计划推进共用一次数据库提交。 */
 @Service
 @RequiredArgsConstructor
 @Slf4j
@@ -36,9 +33,6 @@ public class ScheduleDispatch {
 
   /** 重新核验计划绑定的设备会话。 */
   private final ExecutionIdentity identity;
-
-  /** 生成能在原会话查看的触发消息。 */
-  private final ConversationStore conversations;
 
   /** 普通任务的唯一准入入口。 */
   private final TaskStore tasks;
@@ -91,29 +85,18 @@ public class ScheduleDispatch {
                 ("agent-schedule/" + schedule.id() + "/" + schedule.nextRunAt())
                     .getBytes(StandardCharsets.UTF_8))
             .toString();
-    ConversationMessageCommand trigger =
-        ConversationMessageCommand.builder()
-            .ownerId(due.ownerId())
-            .conversationId(due.conversationId())
-            .operationId(operation)
-            .requestFingerprint(ContentDigests.sha256(operation))
-            .role(ConversationMessageRole.USER)
-            .kind(ConversationMessageKind.USER_INPUT)
-            .action(ConversationMessageAction.NEW_TASK)
-            .content(schedule.instruction())
-            .build();
-    ConversationMessageView message = conversations.appendMessage(trigger);
+    ScheduleTrigger trigger =
+        new ScheduleTrigger(
+            due.id(), schedule.createdByTaskId(), schedule.nextRunAt(), schedule.instruction());
     EnqueueTaskCommand command =
         EnqueueTaskCommand.builder()
             .session(session)
             .conversationId(due.conversationId())
             .operationId(operation)
             .goal(schedule.instruction())
-            .triggerMessageId(message.id())
-            .scheduled(true)
+            .scheduleTrigger(trigger)
             .build();
-    TaskView admitted = tasks.enqueue(command);
-    store.delivered(due.id(), schedule.nextRunAt(), admitted.id());
+    tasks.enqueue(command);
     if (schedule.runAt() == null) {
       Instant future =
           ScheduleTiming.parse("cron", null, schedule.cron(), schedule.timeZone())

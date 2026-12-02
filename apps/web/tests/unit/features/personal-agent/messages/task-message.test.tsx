@@ -93,7 +93,7 @@ it('numbers references by first appearance, repeats numbers, maps cards without 
       .map(el => el.textContent),
   ).toEqual(['1', '2', '1']);
   expect(within(answer).getByText('失效（来源未核实）')).toBeVisible();
-  const sourcesToggle = screen.getByRole('button', { name: /2 份参考来源/ });
+  const sourcesToggle = screen.getByRole('button', { name: /本回答引用了 2 份来源/ });
   expect(sourcesToggle).toHaveAttribute('aria-expanded', 'false');
   expect(screen.queryByRole('region', { name: '来源' })).not.toBeInTheDocument();
   expect(localRead).not.toHaveBeenCalled();
@@ -115,7 +115,7 @@ it('does not display sources without materials and copies Markdown verbatim', as
   const writeText = vi.fn(async () => {});
   Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
   render(<TaskMessage {...props} task={{ ...task, materials: [], usedSources: [], answer: '**原文**' }} />);
-  expect(screen.queryByRole('button', { name: /份参考来源/ })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: /本回答引用了.*份来源/ })).not.toBeInTheDocument();
   expect(screen.queryByRole('region', { name: '来源' })).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: '复制回答' }));
   await waitFor(() => expect(writeText).toHaveBeenCalledWith('**原文**'));
@@ -128,7 +128,7 @@ it('keeps processing details collapsed until explicitly opened', () => {
   expect(trigger).toHaveAttribute('aria-expanded', 'true');
   view.rerender(<TaskMessage {...props} />);
   expect(
-    screen.getByText('处理完成 · 1 分 3 秒', {
+    screen.getByText('已回复 · 1 分 3 秒', {
       selector: '[data-slot="chain-of-thought-trigger"] span',
     }),
   ).toBeVisible();
@@ -155,7 +155,7 @@ it('does not project candidate materials as user attachments and shows a motion-
 });
 it('does not call candidates or unverified citations sources before a verified answer arrives', () => {
   render(<TaskMessage {...props} task={{ ...task, usedSources: [], status: 'running' }} />);
-  expect(screen.queryByRole('button', { name: /份参考来源/ })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: /本回答引用了.*份来源/ })).not.toBeInTheDocument();
   expect(screen.getByText('甲（来源未核实）')).toBeVisible();
 });
 it('keeps the original unknown edit frozen when closing and reopening immediately', async () => {
@@ -204,7 +204,7 @@ it.each(['footnote', 'card'])(
   async kind => {
     render(<TaskMessage {...props} />);
     if (kind === 'card') {
-      fireEvent.click(screen.getByRole('button', { name: /2 份参考来源/ }));
+      fireEvent.click(screen.getByRole('button', { name: /本回答引用了 2 份来源/ }));
     }
     const trigger =
       kind === 'footnote'
@@ -733,7 +733,7 @@ it('renders all MaterialCardKind variants without N+1 reads and opens structured
 
   expect(cardRead).not.toHaveBeenCalled();
 
-  const toggle = screen.getByRole('button', { name: /6 份参考来源/ });
+  const toggle = screen.getByRole('button', { name: /本回答引用了 6 份来源/ });
   expect(toggle).toHaveAttribute('aria-expanded', 'false');
   expect(screen.queryByRole('region', { name: '来源' })).not.toBeInTheDocument();
 
@@ -812,7 +812,7 @@ it('falls back cleanly to frozen revision when legacy material.card is null with
   );
 
   expect(legacyRead).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByRole('button', { name: /1 份参考来源/ }));
+  fireEvent.click(screen.getByRole('button', { name: /本回答引用了 1 份来源/ }));
   const sources = screen.getByRole('region', { name: '来源' });
   expect(within(sources).getByRole('button', { name: '来源 1：历史外部材料' })).toHaveTextContent('历史外部材料');
   expect(sources.textContent).not.toContain('{"sources"');
@@ -853,7 +853,7 @@ it('collapses many legacy Tavily sources into one compact disclosure and strips 
     />,
   );
 
-  const toggle = screen.getByRole('button', { name: /12 份参考来源/ });
+  const toggle = screen.getByRole('button', { name: /本回答引用了 12 份来源/ });
   expect(toggle).toHaveAttribute('aria-expanded', 'false');
   expect(screen.queryByRole('region', { name: '来源' })).not.toBeInTheDocument();
 
@@ -882,6 +882,11 @@ it('renders a user turn, fenced code actions, the current output preview and ans
     <TaskMessage
       {...props}
       isLatest
+      triggerMessage={
+        { id: 'input', role: 'user', content: '原目标' } as NonNullable<
+          React.ComponentProps<typeof TaskMessage>['triggerMessage']
+        >
+      }
       activeWorkspaceOutputId="out-svg"
       onOpenWorkspaceOutput={vi.fn()}
       task={{

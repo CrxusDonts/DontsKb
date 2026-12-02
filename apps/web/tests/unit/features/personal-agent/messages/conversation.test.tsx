@@ -50,7 +50,6 @@ it('shows return-to-latest after scrolling up, keeps the position on updates and
   const state = { ...agent, snapshot: { tasks: [{ id: 't' }] } };
   const view = render(<AgentConversation agent={state as any} />);
   const log = screen.getByRole('log');
-  expect(log.querySelector('[data-slot=conversation-content]')).toHaveClass('pb-16');
   Object.defineProperties(log, {
     scrollHeight: { configurable: true, value: 1000 },
     clientHeight: { configurable: true, value: 200 },
@@ -58,6 +57,7 @@ it('shows return-to-latest after scrolling up, keeps the position on updates and
   log.scrollTop = 100;
   fireEvent.scroll(log);
   const button = screen.getByRole('button', { name: '回到最新' });
+  expect(log.nextElementSibling).toContainElement(button);
   view.rerender(<AgentConversation agent={{ ...state, snapshot: { tasks: [{ id: 't' }] } } as any} />);
   expect(log.scrollTop).toBe(100);
   const scrollTo = vi.fn();
@@ -470,14 +470,23 @@ it('preserves the inherited prefix order ahead of new turns and forks an inherit
   });
   const messages = [
     message('先前提问', 'user', 'fork_history', '2026-12-01T01:00:00Z'),
+    message('检查更新', 'system', 'fork_history', '2026-12-01T00:02:00Z'),
     message('先前答复', 'assistant', 'fork_history', '2026-12-01T00:00:00Z'),
     message('继续提问', 'user', 'user_input', '2026-12-01T00:05:00Z'),
   ];
   render(<AgentConversation agent={{ ...agent, fork, snapshot: { tasks: [], messages } } as any} />);
   const rows = within(screen.getByRole('log')).getAllByRole('article');
-  expect(rows.map(row => row.dataset.standaloneMessage)).toEqual(['先前提问', '先前答复', '继续提问']);
+  expect(rows.map(row => row.dataset.standaloneMessage)).toEqual(['先前提问', '检查更新', '先前答复', '继续提问']);
+  const inheritedRun = rows[1]!;
+  expect(inheritedRun).toHaveAttribute('data-from', 'system');
+  expect(inheritedRun).toHaveTextContent('定时任务已触发');
+  expect(within(inheritedRun).queryByRole('link')).toBeNull();
+  expect(within(inheritedRun).queryByRole('button', { name: '查看本次运行' })).toBeNull();
   const user = userEvent.setup();
   await user.click(within(rows[1]!).getByRole('button', { name: '消息操作' }));
+  await user.click(screen.getByRole('menuitem', { name: '从这里另开对话' }));
+  expect(fork).toHaveBeenCalledWith({ kind: 'message', id: '检查更新' });
+  await user.click(within(rows[2]!).getByRole('button', { name: '消息操作' }));
   await user.click(screen.getByRole('menuitem', { name: '从这里另开对话' }));
   expect(fork).toHaveBeenCalledWith({ kind: 'message', id: '先前答复' });
 });
