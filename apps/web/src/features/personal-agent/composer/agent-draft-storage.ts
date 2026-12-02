@@ -30,6 +30,7 @@ export interface TargetRefMeta {
 }
 
 export interface SendOptions {
+  workflowTitle?: string | undefined;
   workflow?: AgentDocumentWorkflow | undefined;
   executionInputs?: ExecutionInputs | undefined;
   skillIds?: string[] | undefined;

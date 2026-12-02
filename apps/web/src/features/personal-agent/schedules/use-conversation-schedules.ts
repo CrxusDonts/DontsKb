@@ -42,22 +42,40 @@ export function useConversationSchedules(
   const refreshSchedules = useCallback(async () => {
     // Cancel even an initial read which might have started before the tool committed.
     await cache.cancelQueries({ queryKey: key, exact: true }, { revert: false });
-    await cache.invalidateQueries({ queryKey: key, exact: true });
-  }, [cache, key]);
+    await Promise.all([
+      cache.invalidateQueries({ queryKey: key, exact: true }),
+      cache.invalidateQueries({ queryKey: queryKeys.personalAgent.scheduleDirectory(origin, owner) }),
+    ]);
+  }, [cache, key, origin, owner]);
+  const change = useScheduleChange(api, origin, owner);
   const changeSchedule = useCallback(
-    async (scheduleId: string, body: ScheduleChange) => {
-      if (!id || !owner) throw Error('请重新打开会话。');
+    (scheduleId: string, body: ScheduleChange) => change(id, scheduleId, body),
+    [id, change],
+  );
+  return { scheduleQuery, schedulesByTask, refreshSchedules, changeSchedule };
+}
+
+export function useScheduleChange(api: PersonalAgentApi, origin: string, owner: string | undefined) {
+  const cache = useQueryClient();
+  return useCallback(
+    async (conversationId: string | null, scheduleId: string, body: ScheduleChange) => {
+      if (!conversationId || !owner) throw Error('请重新打开会话。');
+      const key = queryKeys.personalAgent.schedules(origin, owner, conversationId);
       try {
-        const saved = await api.changeSchedule(id, scheduleId, body);
+        const saved = await api.changeSchedule(conversationId, scheduleId, body);
         cache.setQueryData<Schedule[]>(key, previous =>
           previous?.map(row => (row.id === saved.id && row.version <= saved.version ? saved : row)),
         );
       } catch (error) {
-        await refreshSchedules();
+        await cache.cancelQueries({ queryKey: key, exact: true }, { revert: false });
+        await cache.invalidateQueries({ queryKey: key, exact: true });
         throw error;
+      } finally {
+        const directory = queryKeys.personalAgent.scheduleDirectory(origin, owner);
+        await cache.cancelQueries({ queryKey: directory }, { revert: false });
+        await cache.invalidateQueries({ queryKey: directory });
       }
     },
-    [api, cache, key, id, owner, refreshSchedules],
+    [api, cache, origin, owner],
   );
-  return { scheduleQuery, schedulesByTask, refreshSchedules, changeSchedule };
 }

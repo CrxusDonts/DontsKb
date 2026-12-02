@@ -6,23 +6,24 @@ import { queryKeys, workspaceContentQueryRoots } from '../../../app/query-keys';
 import { getPlatform } from '../../../platform/runtime';
 import { useAccountId } from '../../auth/account-scope';
 import { authenticatedFetch } from '../../auth/auth-client';
+import { readAllModelCatalog } from '../../settings/model-catalog-snapshot';
 import { clearModelIntent, listModelIntents, writeModelIntent } from '../../settings/model-intent-storage';
 import { createModelProfilesApi } from '../../settings/model-profiles-api';
-import { readAllModelCatalog } from '../../settings/model-catalog-snapshot';
 import type { SendOptions } from '../composer/agent-composer';
-import { useConversationSchedules } from '../schedules/use-conversation-schedules';
+import { submissionReferences } from '../composer/submission-references';
+import { useConversationList } from '../conversation/use-conversation-list';
 import { createPersonalAgentApi } from '../personal-agent-api';
+import { useConversationSchedules } from '../schedules/use-conversation-schedules';
 import { createAgentSkillsApi } from '../skills/agent-skills-api';
 import { type ActionOutcome, definitelyRejected } from './operation-outcome';
+import { clearFrozenRequest, readFrozenRequest, writeFrozenRequest } from './pending-messages';
 import {
   applyTaskEvent,
   applyWorkspaceDetailOutputs,
   mergeMessageReceipt,
   retainActivity,
   type TaskSnapshot,
-  type WorkRef,
 } from './task-stream';
-import { clearFrozenRequest, readFrozenRequest, writeFrozenRequest } from './pending-messages';
 
 type QueueAction = BackendComponents['schemas']['AgentQueueAction'];
 type QueueTarget = { id: string; goalRevision: number };
@@ -52,7 +53,7 @@ function wait(ms: number, signal: AbortSignal) {
   });
 }
 export function usePersonalAgent(
-  routeConversationId?: string,
+  routeConversationId?: string | null,
   onSelect?: (id: string) => void,
   selectionContext?: string,
 ) {
@@ -73,7 +74,12 @@ export function usePersonalAgent(
   ]);
   const [restoredSelectionKey, setRestoredSelectionKey] = useState<string | null>(null);
   const [savedConversationId, select] = useState<string | null>(null);
-  const conversationId = routeConversationId ?? (restoredSelectionKey === selectionKey ? savedConversationId : null);
+  const conversationId =
+    routeConversationId === undefined
+      ? restoredSelectionKey === selectionKey
+        ? savedConversationId
+        : null
+      : routeConversationId;
   const [snapshot, setSnapshot] = useState<TaskSnapshot | null>(null);
   const receiptOverlays = useRef(new Map<string, Map<string, BackendComponents['schemas']['AgentMessageAccepted']>>());
   function applyReceiptOverlays(scope: string, fresh: TaskSnapshot): TaskSnapshot {
@@ -97,16 +103,7 @@ export function usePersonalAgent(
       snapshot?.conversation.id === conversationId &&
       snapshot.tasks.some(task => activeTaskStatuses.has(task.status)),
   );
-  const list = useQuery({
-    queryKey: conversationsQueryKey,
-    queryFn: ({ signal }) => api.list(signal),
-    enabled: !!owner,
-    staleTime: 15_000,
-    refetchOnWindowFocus: true,
-    refetchInterval: query =>
-      hasActiveSnapshotTask || query.state.data?.some(item => item.attention.length > 0) ? 15000 : false,
-    refetchIntervalInBackground: false,
-  });
+  const list = useConversationList(api, origin, owner, hasActiveSnapshotTask);
   const selectedSnapshot =
     snapshotScope === selectionKey && snapshot?.conversation.id === conversationId ? snapshot : null;
   const { scheduleQuery, schedulesByTask, changeSchedule, refreshSchedules } = useConversationSchedules(
@@ -200,7 +197,12 @@ export function usePersonalAgent(
   const [busy, setBusy] = useState(false);
   const [reconnect, setReconnect] = useState(0);
   const selection = useRef(conversationId);
-  selection.current = conversationId;
+  useLayoutEffect(() => {
+    selection.current = conversationId;
+    return () => {
+      selection.current = null;
+    };
+  }, [conversationId]);
   const inFlightTarget = useRef<string | null>(null);
   const scopedErrorOwner = useRef<string | null>(null);
   const generation = useRef(0);
@@ -482,27 +484,11 @@ export function usePersonalAgent(
     try {
       const targetRef = options?.targetRef;
       const documentDraft = options?.documentDraft?.request;
-      const targetDocumentId = documentDraft?.kind === 'insert' ? documentDraft.documentId : undefined;
-      const contextRefs: WorkRef[] = [
-        ...(options?.contexts ?? [])
-          .filter(
-            item =>
-              item.id !== targetDocumentId && (targetRef?.refType !== 'document' || item.id !== targetRef.documentId),
-          )
-          .map(item => ({
-            refType: 'document' as const,
-            documentId: item.id,
-            revision: item.revision ?? 0,
-          })),
-        ...(options?.captures ?? [])
-          .filter(item => targetRef?.refType !== 'capture' || item.id !== targetRef.captureId)
-          .map(item => ({
-            refType: 'capture' as const,
-            captureId: item.id,
-            revision: item.revision ?? 0,
-          })),
-        ...(options?.outputContext ? [options.outputContext.ref] : []),
-      ];
+      const contextRefs = options?.workflow
+        ? []
+        : submissionReferences(options)
+            .filter(item => item.purpose === 'context')
+            .map(item => item.ref);
       const body: BackendComponents['schemas']['AgentPostMessageRequest'] = options?.steer
         ? {
             operationId,

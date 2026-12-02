@@ -17,10 +17,18 @@ export function useConversationTimeline(
   visiblePending: PendingMessage[],
   queuedTaskIds: ReadonlySet<string>,
 ) {
-  const standaloneMessages = useMemo(() => {
-    const triggerIds = new Set(tasks.map(task => task.triggerMessageId).filter(Boolean));
-    const taskIds = new Set(tasks.map(task => task.id));
-    return messages.filter(msg => !(msg.linkedTaskId && taskIds.has(msg.linkedTaskId)) && !triggerIds.has(msg.id));
+  const { standaloneMessages, triggerMessages } = useMemo(() => {
+    const byId = new Map(messages.filter(message => message.role === 'user').map(message => [message.id, message]));
+    const triggerMessages = new Map<string, ConversationMessage>();
+    const triggerIds = new Set<string>();
+    for (const task of tasks) {
+      const trigger = task.triggerMessageId ? byId.get(task.triggerMessageId) : undefined;
+      if (trigger) {
+        triggerMessages.set(task.id, trigger);
+        triggerIds.add(trigger.id);
+      }
+    }
+    return { standaloneMessages: messages.filter(message => !triggerIds.has(message.id)), triggerMessages };
   }, [messages, tasks]);
   const referencesByKey = useMemo(() => {
     const map = new Map<string, WorkRefSummary>();
@@ -122,5 +130,5 @@ export function useConversationTimeline(
     });
     return entries;
   }, [tasks, standaloneMessages, visiblePending, queuedTaskIds]);
-  return { timelineEntries, referencesByKey };
+  return { timelineEntries, referencesByKey, triggerMessages };
 }

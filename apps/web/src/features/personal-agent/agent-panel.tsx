@@ -1,10 +1,10 @@
+import { isImeComposing } from '@dontskb/editor/browser/ime';
 import { Button, IconButton } from '@dontskb/ui/kit/button';
 import { Sheet, SheetContent, SheetTitle } from '@dontskb/ui/kit/sheet';
 import { Tooltip, TooltipProvider } from '@dontskb/ui/kit/tooltip';
 import { useNavigate } from '@tanstack/react-router';
 import { ChevronDown, Maximize2, Plus, X } from 'lucide-react';
 import { lazy, type ReactNode, Suspense } from 'react';
-import { isImeComposing } from '@dontskb/editor/browser/ime';
 import type { AgentConversationProps } from './conversation/agent-conversation';
 import { AgentHistoryDialog } from './conversation/agent-history-dialog';
 import { AgentRenameDialog } from './conversation/agent-rename-dialog';
@@ -37,13 +37,13 @@ export function AgentPanel({
   const conversation = agent.conversation;
   const title = conversation?.title ?? 'Agent';
   const navigate = useNavigate();
-  const fullPageSearch: { c?: string; captureId?: string; docId?: string } = agent.conversationId
+  const fullPageSearch: { c?: string; captureId?: string; docId?: string; view?: 'new' } = agent.conversationId
     ? { c: agent.conversationId }
     : props.currentCapture
       ? { captureId: props.currentCapture.id }
       : props.currentDocument
         ? { docId: props.currentDocument.id }
-        : {};
+        : { view: 'new' };
   return (
     <TooltipProvider>
       <section
@@ -69,6 +69,7 @@ export function AgentPanel({
                 selectedId: agent.conversationId,
                 onSelect: agent.select,
                 onCreate: () => agent.select(null),
+                onSchedules: () => void navigate({ to: '/agent', search: { view: 'schedules' } }),
                 busy: agent.busy,
                 loading: agent.list.isPending,
                 error: agent.list.isError,

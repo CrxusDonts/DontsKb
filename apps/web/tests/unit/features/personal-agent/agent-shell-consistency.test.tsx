@@ -33,8 +33,8 @@ const state = vi.hoisted(() => ({
   proposalApi: {},
   retry: vi.fn(),
 }));
-vi.mock('../../../../src/features/personal-agent/runtime/use-personal-agent', () => ({
-  usePersonalAgent: () => state,
+vi.mock('../../../../src/features/personal-agent/conversation/use-conversation-list', () => ({
+  useConversationList: () => state.list,
 }));
 vi.mock('@tanstack/react-router', () => ({
   Link: ({ to, children, ...props }: { to: string; children: React.ReactNode }) => (

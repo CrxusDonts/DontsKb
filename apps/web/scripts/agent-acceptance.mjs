@@ -248,7 +248,7 @@ try {
   await page.unroute('**/src/features/personal-agent/conversation/agent-conversation.tsx*', delayConversationModule);
   checks.push('cold conversation module loading retains the same workspace navigation and uses an animated skeleton');
   await page.goto(origin + '/agent');
-  await expect(page.getByRole('region', { name: 'Agent 完整页' })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Agent 首页' })).toBeVisible();
   await page
     .getByRole('navigation', { name: 'Agent 会话' })
     .getByRole('button', { name: '新对话', exact: true })
@@ -335,6 +335,9 @@ try {
   await page.reload();
   let research = rows(page).last();
   await state(research, 'completed');
+  await expect(
+    research.getByLabel('随消息发送的引用').getByRole('link', { name: /上下文.*Agent研究验收 甲/ }),
+  ).toBeVisible();
   const execution = research.getByRole('group', { name: '执行步骤' });
   const processTrigger = execution.locator('[data-slot="chain-of-thought-trigger"]');
   await expect(processTrigger).toHaveAttribute('aria-expanded', 'false');
@@ -363,7 +366,7 @@ try {
   }
   await research.getByRole('button', { name: '执行详情', exact: true }).click();
   const details = page.getByRole('dialog', { name: '任务详情', exact: true });
-  await expect(details.getByRole('heading', { name: '材料与来源', exact: true })).toBeVisible();
+  await expect(details.getByRole('heading', { name: '任务材料', exact: true })).toBeVisible();
   await expect(details.getByLabel('本次处理请求次数').getByText('模型请求', { exact: true })).toBeVisible();
   await page.setViewportSize({ width: 390, height: 844 });
   await page.screenshot({ path: join(screenshots, 'task-details-mobile-dark.png') });
@@ -589,8 +592,10 @@ try {
   await seed(page, 'MCP_QUERY 查询并引用连接证据');
   await state(rows(page).last(), 'completed');
   const mcpSources = rows(page).last().getByRole('region', { name: '来源', exact: true });
-  const mcpToggle = mcpSources.locator('button[aria-expanded]');
-  if ((await mcpToggle.count()) > 0 && (await mcpToggle.getAttribute('aria-expanded')) === 'false') {
+  const mcpToggle = rows(page)
+    .last()
+    .getByRole('button', { name: /份参考来源/ });
+  if ((await mcpToggle.getAttribute('aria-expanded')) === 'false') {
     await mcpToggle.click();
   }
   await expect(mcpSources).toContainText('lookup');

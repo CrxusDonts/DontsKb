@@ -72,9 +72,10 @@ it('uses c as the selected conversation and navigates history through the URL', 
   expect(screen.getByRole('heading', { name: '当前会话' })).toBeVisible();
 });
 
-it('redirects a legacy saved selection only when c is absent', () => {
-  render(<AgentPage />);
-  expect(navigate).toHaveBeenCalledWith({ to: '/agent', search: { c: 'url-id' }, replace: true });
+it('a new draft has no selected conversation and never redirects to a saved selection', () => {
+  render(<AgentPage view="new" />);
+  expect(hook).toHaveBeenCalledWith(null, expect.any(Function));
+  expect(navigate).not.toHaveBeenCalled();
 });
 
 it('sums real task usage in the information popover', () => {

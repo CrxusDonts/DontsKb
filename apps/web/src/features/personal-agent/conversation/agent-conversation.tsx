@@ -24,9 +24,11 @@ import { type ExternalReviewHost, ReviewHost } from '../approval/review-host';
 import { AgentComposer } from '../composer/agent-composer';
 import { type ArticleAction, resolveModelSettingsHref, type TargetRefMeta } from '../composer/agent-draft-storage';
 import { groupModelChoices } from '../composer/agent-model-control';
+import { submissionReferences } from '../composer/submission-references';
 import { AgentPresenceSpark } from '../messages/agent-presence-spark';
-import { MaterialViewer } from '../messages/material-viewer';
 import { ConversationForkContext } from '../messages/conversation-fork-menu';
+import { MaterialViewer } from '../messages/material-viewer';
+import { SentReferences } from '../messages/sent-references';
 import { StandaloneMessageRow } from '../messages/standalone-message';
 import { TaskRow } from '../messages/task-row';
 import type { PersonalTask, WorkRef } from '../runtime/task-stream';
@@ -35,8 +37,8 @@ import { AgentMessagesSkeleton } from './agent-route-loading';
 import type { AgentDocumentWorkflow, AgentSelection } from './agent-selection';
 import type { ConversationFocusTarget } from './conversation-location';
 import { PendingTaskQueue } from './pending-task-queue';
-import { useConversationTimeline } from './use-conversation-timeline';
 import { useConversationSubmissions } from './use-conversation-submissions';
+import { useConversationTimeline } from './use-conversation-timeline';
 import { useConversationViewport } from './use-conversation-viewport';
 
 export interface ExternalStarterPayload {
@@ -228,7 +230,7 @@ function AgentConversationContent({
       : undefined;
   const { visiblePending, composerSessionKey, draftSyncSeq, stageMessage, sendStaged, editRejected } =
     useConversationSubmissions(agent, composerScope, initialSelection);
-  const { timelineEntries, referencesByKey } = useConversationTimeline(
+  const { timelineEntries, referencesByKey, triggerMessages } = useConversationTimeline(
     tasks,
     agent.snapshot?.messages,
     agent.snapshot?.references,
@@ -245,6 +247,7 @@ function AgentConversationContent({
     document?: { id: string; title: string; revision?: number | undefined } | undefined;
     captures?: { id: string; title: string; revision?: number | undefined }[] | undefined;
     workflow?: AgentDocumentWorkflow | undefined;
+    workflowTitle?: string | undefined;
     articleAction?: ArticleAction | undefined;
     targetRef?: WorkRef | undefined;
     targetRefMeta?: TargetRefMeta | undefined;
@@ -471,6 +474,7 @@ function AgentConversationContent({
         id: crypto.randomUUID(),
         conversationId: currentConversationId,
         workflow,
+        workflowTitle: capture.displayTitle,
         text: task.goal,
         autoSend: task.blocker !== 'proposal_rejected',
       });
@@ -778,6 +782,7 @@ function AgentConversationContent({
                     >
                       {entry.pending.content}
                     </p>
+                    <SentReferences references={submissionReferences(entry.pending.options)} open={handleOpenWorkRef} />
                     {entry.pending.status === 'sending' || entry.pending.status === 'accepted' ? (
                       <>
                         <span role="status" className="sr-only">
@@ -832,6 +837,7 @@ function AgentConversationContent({
                     schedules={agent.schedulesByTask?.get(entry.task.id)}
                     changeSchedule={agent.changeSchedule}
                     task={entry.task}
+                    triggerMessage={triggerMessages.get(entry.task.id)}
                     onOpenWorkspaceOutput={onOpenWorkspaceOutput ? handleOpenWorkspaceOutput : undefined}
                     onOpenWorkspaceFiles={onOpenWorkspaceFiles ? handleOpenWorkspaceFiles : undefined}
                     onOpenWorkspaceFile={onOpenWorkspaceFile ? handleOpenWorkspaceFile : undefined}
@@ -993,7 +999,14 @@ function AgentConversationContent({
       {agent.owner && (
         <>
           <div ref={queueRef} className="shrink-0">
-            <PendingTaskQueue key={composerScope} tasks={pendingTasks} activeTask={activeComposerTask} agent={agent} />
+            <PendingTaskQueue
+              key={composerScope}
+              tasks={pendingTasks}
+              triggerMessages={triggerMessages}
+              open={handleOpenWorkRef}
+              activeTask={activeComposerTask}
+              agent={agent}
+            />
           </div>
           {renderComposer()}
         </>

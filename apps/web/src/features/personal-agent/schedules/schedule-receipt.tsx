@@ -5,7 +5,7 @@ import { Dialog, DialogContent, DialogTitle, DialogTrigger } from '@dontskb/ui/k
 import { Input } from '@dontskb/ui/kit/input';
 import { Textarea } from '@dontskb/ui/kit/textarea';
 import { Clock3 } from 'lucide-react';
-import { useRef, useState } from 'react';
+import { type ReactNode, useRef, useState } from 'react';
 import { dateTimeInput, formatScheduleDate, recurrenceLabel, scheduleInstant } from './schedule-time';
 import type { Schedule, ScheduleChange } from './use-conversation-schedules';
 
@@ -13,7 +13,15 @@ type Change = (id: string, body: ScheduleChange) => Promise<void>;
 const statuses = { active: '已安排', paused: '已暂停', completed: '已触发', cancelled: '已取消' };
 const fieldClass = 'grid min-w-0 gap-1.5 text-[13px] text-kb-fg';
 
-export function ScheduleReceipt({ schedule, change }: { schedule: Schedule; change: Change }) {
+export function ScheduleReceipt({
+  schedule,
+  change,
+  children,
+}: {
+  schedule: Schedule;
+  change: Change;
+  children?: ReactNode;
+}) {
   const [editing, setEditing] = useState<{ base: Schedule } | null>(null);
   const base = editing?.base;
   const editable = schedule.status === 'active' || schedule.status === 'paused';
@@ -31,7 +39,7 @@ export function ScheduleReceipt({ schedule, change }: { schedule: Schedule; chan
   return (
     <section
       aria-label="定时任务"
-      className="my-3 max-w-[460px] rounded-kb-card border border-kb-line bg-kb-surface px-3.5 py-3"
+      className="my-3 w-full rounded-kb-card border border-kb-line bg-kb-surface px-3.5 py-3"
     >
       <div className="flex items-start gap-2.5">
         <span className="inline-flex size-7 shrink-0 items-center justify-center rounded-kb-control bg-kb-tint text-kb-tint-fg">
@@ -87,6 +95,7 @@ export function ScheduleReceipt({ schedule, change }: { schedule: Schedule; chan
         {zone}
         {pauseMessage && <span className="mt-1 block">{pauseMessage}</span>}
       </p>
+      {children}
     </section>
   );
 }

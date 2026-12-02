@@ -58,6 +58,7 @@ const task: PersonalTask = {
   answer:
     '[乙](dontskb-material:b) 与 [甲](dontskb-material:a)，再次[乙](dontskb-material:b)，[失效](dontskb-material:missing)',
   materials,
+  usedSources: materials.map(material => ({ sourceTaskId: 'prior', material })),
   proposals: [],
   deliveries: [],
   modelRequests: 1,
@@ -108,12 +109,12 @@ it('numbers references by first appearance, repeats numbers, maps cards without 
   fireEvent.click(within(answer).getAllByRole('button')[0]!);
   expect(await screen.findByRole('dialog', { name: '文章乙' })).toBeVisible();
   expect(localRead).toHaveBeenCalledTimes(1);
-  expect(localRead).toHaveBeenCalledWith('t', 'b', 0, expect.any(AbortSignal));
+  expect(localRead).toHaveBeenCalledWith('prior', 'b', 0, expect.any(AbortSignal));
 });
 it('does not display sources without materials and copies Markdown verbatim', async () => {
   const writeText = vi.fn(async () => {});
   Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
-  render(<TaskMessage {...props} task={{ ...task, materials: [], answer: '**原文**' }} />);
+  render(<TaskMessage {...props} task={{ ...task, materials: [], usedSources: [], answer: '**原文**' }} />);
   expect(screen.queryByRole('button', { name: /份参考来源/ })).not.toBeInTheDocument();
   expect(screen.queryByRole('region', { name: '来源' })).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: '复制回答' }));
@@ -147,17 +148,15 @@ it('edits only queued messages inline and freezes unknown edits until reconcilia
   expect(screen.queryByRole('button', { name: '编辑消息' })).not.toBeInTheDocument();
   expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
 });
-it('renders associated material chips and a motion-safe streaming cursor', () => {
+it('does not project candidate materials as user attachments and shows a motion-safe streaming cursor', () => {
   render(<TaskMessage {...props} task={{ ...task, status: 'running' }} />);
-  expect(screen.getByLabelText('消息关联材料')).toHaveTextContent('文章甲');
+  expect(screen.queryByLabelText('消息关联材料')).not.toBeInTheDocument();
   expect(screen.getByLabelText('正在输出')).toHaveClass('motion-safe:animate-pulse');
 });
-it('shows materials toggle even before the answer arrives', async () => {
-  render(<TaskMessage {...props} task={{ ...task, answer: '', status: 'running' }} />);
-  const toggle = await screen.findByRole('button', { name: /2 份参考来源/ });
-  expect(toggle).toBeVisible();
-  fireEvent.click(toggle);
-  expect(await screen.findByRole('region', { name: '来源' })).toBeVisible();
+it('does not call candidates or unverified citations sources before a verified answer arrives', () => {
+  render(<TaskMessage {...props} task={{ ...task, usedSources: [], status: 'running' }} />);
+  expect(screen.queryByRole('button', { name: /份参考来源/ })).not.toBeInTheDocument();
+  expect(screen.getByText('甲（来源未核实）')).toBeVisible();
 });
 it('keeps the original unknown edit frozen when closing and reopening immediately', async () => {
   const save = vi.fn(async () => 'unknown' as const);
@@ -290,7 +289,12 @@ it.each([
   ['tavily_research_result', '查询研究结果'],
   ['open_reference', '打开引用对象'],
 ])('shows the readable action for %s', (currentAction, label) => {
-  render(<TaskMessage {...props} task={{ ...task, status: 'running', currentAction, materials: [], answer: '' }} />);
+  render(
+    <TaskMessage
+      {...props}
+      task={{ ...task, status: 'running', currentAction, materials: [], usedSources: [], answer: '' }}
+    />,
+  );
   fireEvent.click(within(screen.getByRole('group', { name: '执行步骤' })).getByText(label, { exact: true }));
   expect(screen.getByText(label, { exact: true })).toBeVisible();
 });
@@ -406,6 +410,7 @@ it('renders delivered outputs and draft badges BEFORE unfulfilled delivery gaps 
       task={{
         ...task,
         materials: [],
+        usedSources: [],
         status: 'blocked',
         blocker: 'partial_delivery',
         canResume: true,
@@ -721,6 +726,7 @@ it('renders all MaterialCardKind variants without N+1 reads and opens structured
         ...task,
         answer: '综合参考[搜索](dontskb-material:m-search)。',
         materials: cardMaterials,
+        usedSources: cardMaterials.map(material => ({ sourceTaskId: 't', material })),
       }}
     />,
   );
@@ -800,6 +806,7 @@ it('falls back cleanly to frozen revision when legacy material.card is null with
         ...task,
         answer: '参考[历史](dontskb-material:legacy-1)。',
         materials: [legacyMaterial],
+        usedSources: [{ sourceTaskId: 't', material: legacyMaterial }],
       }}
     />,
   );
@@ -838,9 +845,10 @@ it('collapses many legacy Tavily sources into one compact disclosure and strips 
       read={manyRead}
       task={{
         ...task,
-        status: 'blocked',
-        answer: '',
+        status: 'completed',
+        answer: '已核对这些来源。',
         materials: legacyMany,
+        usedSources: legacyMany.map(material => ({ sourceTaskId: 't', material })),
       }}
     />,
   );
@@ -879,6 +887,7 @@ it('renders a restrained user bubble, code block copy button, Claude-style Artif
       task={{
         ...task,
         materials: [],
+        usedSources: [],
         answer: '示例代码：\n\n```python\nprint("hello")\n```',
         workspaceOutputs: [
           {
@@ -945,6 +954,7 @@ it('shows only primary deliverables in chat output chips and hides auto-scanned 
       task={{
         ...task,
         materials: [],
+        usedSources: [],
         workspaceOutputs: [
           {
             id: 'out-png',
@@ -1015,7 +1025,7 @@ it('renders one-click document reflow buttons on completed answers with status f
       canReplaceSelection
       onInsertToDocument={onInsertToDocument}
       onCreatePageFromAnswer={onCreatePageFromAnswer}
-      task={{ ...task, status: 'completed', materials: [], answer: '## 优化结果\n\n更清晰的表达。' }}
+      task={{ ...task, status: 'completed', materials: [], usedSources: [], answer: '## 优化结果\n\n更清晰的表达。' }}
     />,
   );
 
@@ -1041,7 +1051,7 @@ it('renders one-click document reflow buttons on completed answers with status f
       canReplaceSelection={false}
       onInsertToDocument={onInsertToDocument}
       onCreatePageFromAnswer={onCreatePageFromAnswer}
-      task={{ ...task, status: 'completed', materials: [], answer: '## 优化结果\n\n更清晰的表达。' }}
+      task={{ ...task, status: 'completed', materials: [], usedSources: [], answer: '## 优化结果\n\n更清晰的表达。' }}
     />,
   );
   expect(screen.queryByRole('button', { name: '替换选区' })).not.toBeInTheDocument();
@@ -1054,7 +1064,7 @@ it('renders one-click document reflow buttons on completed answers with status f
       canReplaceSelection
       onInsertToDocument={onInsertToDocument}
       onCreatePageFromAnswer={onCreatePageFromAnswer}
-      task={{ ...task, status: 'running', materials: [], answer: '正在生成…' }}
+      task={{ ...task, status: 'running', materials: [], usedSources: [], answer: '正在生成…' }}
     />,
   );
   expect(screen.queryByRole('button', { name: '插入光标' })).not.toBeInTheDocument();
@@ -1076,7 +1086,7 @@ it('locks reflow actions while pending and surfaces an alert on rejection', asyn
       canReplaceSelection
       onInsertToDocument={onInsertToDocument}
       onCreatePageFromAnswer={vi.fn()}
-      task={{ ...task, status: 'completed', materials: [], answer: '生成段落' }}
+      task={{ ...task, status: 'completed', materials: [], usedSources: [], answer: '生成段落' }}
     />,
   );
 
@@ -1138,6 +1148,7 @@ it('soft-wraps markdown and unlabelled fenced blocks by default while copying ve
       task={{
         ...task,
         materials: [],
+        usedSources: [],
         answer: [
           '```markdown',
           '# 角色与任务',
@@ -1190,6 +1201,7 @@ it('renders inline Mermaid diagrams in chat with diagram/source toggle, zoom tri
         ...task,
         status: 'running',
         materials: [],
+        usedSources: [],
         answer: ['```mermaid', 'flowchart LR', '  A -->'].join('\n'),
       }}
     />,
@@ -1212,6 +1224,7 @@ it('renders inline Mermaid diagrams in chat with diagram/source toggle, zoom tri
         ...task,
         status: 'completed',
         materials: [],
+        usedSources: [],
         answer: ['```mermaid', fullSource, '```'].join('\n'),
       }}
     />,
@@ -1236,6 +1249,7 @@ it('renders GitHub Alert callout blockquotes cleanly and falls back for normal b
       task={{
         ...task,
         materials: [],
+        usedSources: [],
         answer: [
           '> [!note] 普通备注说明',
           '',
@@ -1361,6 +1375,7 @@ it('renders all four dontskb-* rich blocks in TaskMessage with view/source toggl
         ...task,
         status: 'running',
         materials: [],
+        usedSources: [],
         answer: ['```dontskb-metrics', '{"title":"核心指标","items":[', '```'].join('\n'),
       }}
     />,
@@ -1375,6 +1390,7 @@ it('renders all four dontskb-* rich blocks in TaskMessage with view/source toggl
         ...task,
         status: 'completed',
         materials: [],
+        usedSources: [],
         answer: [
           '```dontskb-chart',
           chartJson,

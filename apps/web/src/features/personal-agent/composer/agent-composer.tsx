@@ -1,4 +1,5 @@
 import type { BackendComponents } from '@dontskb/api-client';
+import { isImeComposing } from '@dontskb/editor/browser/ime';
 import { Button, IconButton } from '@dontskb/ui/kit/button';
 import { cn } from '@dontskb/ui/kit/cn';
 import {
@@ -24,7 +25,6 @@ import {
   X,
 } from 'lucide-react';
 import { useContext, useEffect, useId, useMemo, useRef, useState } from 'react';
-import { isImeComposing } from '@dontskb/editor/browser/ime';
 import type { AssetApi } from '../../assets/asset-api';
 import type { AgentDocumentWorkflow } from '../conversation/agent-selection';
 import { type AgentSkillsApi, agentSkillsQueryKey } from '../skills/agent-skills-api';
@@ -158,6 +158,7 @@ export function AgentComposer({
         document?: Attachment | undefined;
         captures?: Attachment[] | undefined;
         workflow?: AgentDocumentWorkflow | undefined;
+        workflowTitle?: string | undefined;
         articleAction?: ArticleAction | undefined;
         targetRef?: BackendComponents['schemas']['AgentWorkRef'] | undefined;
         targetRefMeta?: TargetRefMeta | undefined;
@@ -394,7 +395,18 @@ export function AgentComposer({
         !persist(prev => ({
           ...prev,
           text: prev.text || starter.text,
-          options: { workflow: starter.workflow },
+          options: {
+            workflow: starter.workflow,
+            workflowTitle:
+              starter.workflowTitle ??
+              (starter.workflow?.type === 'organize_capture'
+                ? currentCapture?.id === starter.workflow.captureId
+                  ? currentCapture.title
+                  : undefined
+                : currentDocument?.id === starter.workflow?.documentId
+                  ? currentDocument?.title
+                  : undefined),
+          },
         }))
       )
         return;

@@ -1,4 +1,5 @@
 import type { BackendComponents } from '@dontskb/api-client';
+import { isImeComposing } from '@dontskb/editor/browser/ime';
 import { Button, IconButton } from '@dontskb/ui/kit/button';
 import { cn } from '@dontskb/ui/kit/cn';
 import { Popover, PopoverContent, PopoverTrigger } from '@dontskb/ui/kit/popover';
@@ -8,14 +9,14 @@ import { useNavigate } from '@tanstack/react-router';
 import { Clock, Cpu, FilePenLine, FolderOpen, History, Info, Layers, Wrench } from 'lucide-react';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useBackendClient } from '../../app/providers';
-import { InlineSidePanel } from '../../ui/inline-side-panel';
 import { InlineNotice } from '../../ui/inline-notice';
+import { InlineSidePanel } from '../../ui/inline-side-panel';
 import { LoadingPlaceholder } from '../../ui/loading-placeholder';
-import { isImeComposing } from '@dontskb/editor/browser/ime';
 import { notify } from '../../ui/notifications';
 import { createCaptureApi } from '../captures/capture-api';
 import { createDocumentApi } from '../documents/use-document';
 import { WorkspaceShell } from '../workspace/workspace-shell';
+import { AgentOverview } from './agent-overview';
 import type { ExternalReviewHost } from './approval/review-host';
 import type { ExternalStarterPayload } from './conversation/agent-conversation';
 import { AgentHistory } from './conversation/agent-history';
@@ -55,20 +56,22 @@ function useIsSplitViewport() {
   return matches;
 }
 
-export default function AgentPage({ c, task, proposal, captureId, docId }: AgentSearch) {
+export default function AgentPage(search: AgentSearch) {
+  if (!search.c && !search.docId && !search.captureId && search.view !== 'new')
+    return <AgentOverview search={search} />;
+  return <ConversationPage {...search} />;
+}
+
+function ConversationPage({ c, task, proposal, captureId, docId }: AgentSearch) {
   const [locationRequest, setLocationRequest] = useState(0);
   const navigate = useNavigate();
   const backend = useBackendClient();
   const contextScope = !c && captureId ? `capture:${captureId}` : !c && docId ? `doc:${docId}` : undefined;
   const agent = usePersonalAgent(
-    c,
+    c ?? null,
     id => void navigate({ to: '/agent', search: { c: id } }),
     ...(contextScope ? [contextScope] : []),
   );
-  useEffect(() => {
-    if (!c && agent.conversationId) void navigate({ to: '/agent', search: { c: agent.conversationId }, replace: true });
-  }, [c, agent.conversationId, navigate]);
-
   const [contextAttempt, setContextAttempt] = useState(0);
   const contextKey =
     !c && (captureId || docId) ? JSON.stringify([agent.origin, agent.owner, captureId, docId, contextAttempt]) : null;
@@ -458,10 +461,8 @@ export default function AgentPage({ c, task, proposal, captureId, docId }: Agent
         search: { c: id, task: target.taskId, ...(target.proposalId ? { proposal: target.proposalId } : {}) },
       });
     },
-    onCreate: () => {
-      agent.select(null);
-      void navigate({ to: '/agent', search: {} });
-    },
+    onCreate: () => void navigate({ to: '/agent', search: { view: 'new' } }),
+    onSchedules: () => void navigate({ to: '/agent', search: { view: 'schedules' } }),
     busy: agent.busy,
     loading: agent.list.isPending,
     error: agent.list.isError,
@@ -499,7 +500,7 @@ export default function AgentPage({ c, task, proposal, captureId, docId }: Agent
                   isEmptyConversation ? 'font-normal text-kb-fg-muted' : 'font-medium text-kb-fg',
                 )}
               >
-                {conversation?.title ?? 'Agent'}
+                {conversation?.title ?? (c ? 'Agent' : '新对话')}
               </h1>
               {conversation && (
                 <AgentRenameDialog

@@ -76,6 +76,8 @@ export const queryKeys = {
       ['personal-agent', origin, owner, 'conversations'] as const,
     modelCatalog: (origin: string, owner: string | undefined) =>
       ['personal-agent', origin, owner, 'model-catalog'] as const,
+    scheduleDirectory: (origin: string, owner: string | undefined) =>
+      ['personal-agent', origin, owner, 'schedule-directory'] as const,
     schedules: (origin: string, owner: string | undefined, id: string | null) =>
       ['personal-agent', origin, owner, 'schedules', id] as const,
     conversationModel: (origin: string, owner: string | undefined, conversationId: string | null) =>

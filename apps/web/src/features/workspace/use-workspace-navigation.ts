@@ -125,7 +125,7 @@ export function useWorkspaceNavigation({
       if (!router) return false;
       if (href === '/') await router.navigate({ to: '/', search: nativeMobile ? { home: 'knowledge' } : {} });
       else if (href === '/captures') await router.navigate({ to: '/captures' });
-      else if (href === '/agent') await router.navigate({ to: '/agent' });
+      else if (href === '/agent') await router.navigate({ to: '/agent', search: {} });
       else if (href === '/settings')
         await router.navigate({ to: '/settings', search: { returnTo: window.location.pathname } });
       else await router.navigate({ href });

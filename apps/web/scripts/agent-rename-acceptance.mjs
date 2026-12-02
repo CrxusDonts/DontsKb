@@ -22,7 +22,7 @@ try {
   await page.goto(webOrigin + '/login');
   await submitTestLogin(page, username, password);
   await page.waitForURL(url => url.pathname !== '/login');
-  await page.goto(webOrigin + '/agent');
+  await page.goto(webOrigin + '/agent?view=new');
   await page.getByRole('textbox', { name: '给 Agent 发送消息' }).fill(goal);
   await page.getByRole('button', { name: '发送', exact: true }).click();
   await expect(page.getByRole('heading', { name: goal, exact: true })).toBeVisible();

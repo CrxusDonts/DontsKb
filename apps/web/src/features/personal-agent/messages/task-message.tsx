@@ -34,15 +34,16 @@ import { readableParagraphs } from '../../../ui/readable-paragraphs';
 import type { AgentInsertMode } from '../../editor/selection/ask-agent-context';
 import type { PersonalAgentApi } from '../personal-agent-api';
 import type { ActionOutcome } from '../runtime/operation-outcome';
-import type { PersonalTask, WorkRef } from '../runtime/task-stream';
+import type { ConversationMessage, PersonalTask, WorkRef } from '../runtime/task-stream';
 import { detectPreviewKind, type PreviewKind } from '../workspace/previewers/file-loader';
 import { isPrimaryDeliverableOutput } from '../workspace/workspace-state';
+import { ConversationForkMenu } from './conversation-fork-menu';
 import type { ExecutionApi } from './execution-item';
 import { MarkdownCodeBlock, MarkdownStreamingContext } from './markdown-code-block';
 import { MarkdownBlockquote, MarkdownTable } from './markdown-rich-elements';
 import { MaterialViewer, materialCardIcon } from './material-viewer';
-import { ConversationForkMenu } from './conversation-fork-menu';
 import { ClosedMessage, InterimMarkdown, mergeMessages } from './message-history';
+import { SentReferences } from './sent-references';
 import { AnswerReflowActions, CopyButton } from './task-answer-actions';
 import { QueuedTaskEditor, TaskBanner } from './task-banner';
 import { TaskProgress } from './task-progress';
@@ -332,6 +333,7 @@ const markdownComponents = {
 };
 export const TaskMessage = memo(function TaskMessage({
   task,
+  triggerMessage,
   busy,
   pending,
   save,
@@ -353,6 +355,7 @@ export const TaskMessage = memo(function TaskMessage({
   isLatest = false,
 }: {
   task: PersonalTask;
+  triggerMessage?: ConversationMessage | undefined;
   approvalScope?: string | undefined;
   recovery?: ReactNode;
   onOpenWorkspaceOutput?: ((outputId: string) => void) | undefined;
@@ -375,7 +378,14 @@ export const TaskMessage = memo(function TaskMessage({
   executionActions?: ReactNode;
   executionApi?: ExecutionApi | undefined;
 }) {
-  const [selected, setSelected] = useState<string | null>(null);
+  const [selected, setSelected] = useState<{ taskId: string; materialId: string } | null>(null);
+  const openSource = useCallback(
+    (materialId: string) => {
+      const source = task.usedSources?.find(item => item.material.id === materialId);
+      if (source) setSelected({ taskId: source.sourceTaskId, materialId });
+    },
+    [task.usedSources],
+  );
   const [sourcesOpen, setSourcesOpen] = useState(false);
   const sourcesPanelId = useId();
   const [editing, setEditing] = useState(false);
@@ -413,9 +423,10 @@ export const TaskMessage = memo(function TaskMessage({
     (task.currentMessageId ? !closedMessages.some(item => item.id === task.currentMessageId) : !closedMessages.length)
       ? task.currentText
       : '';
+  const usedMaterials = useMemo(() => task.usedSources?.map(item => item.material) ?? [], [task.usedSources]);
   const { content, numbers, ordered } = useMemo(() => {
     const nextNumbers = new Map<string, number>();
-    const materialIds = new Set(task.materials.map(m => m.id));
+    const materialIds = new Set(usedMaterials.map(m => m.id));
     // Markdown is react-markdown's synchronous, hook-free renderer. Collect actual parsed
     // links (including reference links), so code fences never consume citation numbers.
     const rendered = text
@@ -453,17 +464,17 @@ export const TaskMessage = memo(function TaskMessage({
           components: markdownComponents,
         })
       : null;
-    const nextOrdered = [...task.materials].sort(
+    const nextOrdered = [...usedMaterials].sort(
       (a, b) => (nextNumbers.get(a.id) ?? Infinity) - (nextNumbers.get(b.id) ?? Infinity),
     );
     for (const material of nextOrdered) {
       if (!nextNumbers.has(material.id)) nextNumbers.set(material.id, nextNumbers.size + 1);
     }
     return { content: rendered, numbers: nextNumbers, ordered: nextOrdered };
-  }, [text, task.materials]);
+  }, [text, usedMaterials]);
   const citationContextValue = useMemo(
-    () => ({ numbers, materials: task.materials, open: setSelected }),
-    [numbers, task.materials],
+    () => ({ numbers, materials: usedMaterials, open: openSource }),
+    [numbers, usedMaterials, openSource],
   );
   const deliverableOutputs = useMemo(
     () =>
@@ -506,18 +517,22 @@ export const TaskMessage = memo(function TaskMessage({
   );
   const hasMixedOrPartialDeliveries =
     unfulfilledDeliveries.length > 0 || deliveries.some(item => item.status === 'draft');
-  const sourceRef = task.sourceRef ?? null;
+  const sourceRef =
+    task.sourceRef?.ref.refType === 'output' &&
+    !triggerMessage?.sentReferences?.some(item => item.ref.refType === 'output' && item.purpose === 'edit_target')
+      ? task.sourceRef
+      : null;
   const sourceRefActive = ['queued', 'running', 'stopping', 'waiting_confirmation'].includes(task.status);
   const sourceRefLabel = sourceRef
     ? `${sourceRefActive ? '正在修改' : '基于'}《${sourceRef.title}》${sourceRef.versionLabel ?? ''}`
     : null;
   const sources = ordered.length > 0 && (
-    <TaskSources ordered={ordered} numbers={numbers} onOpen={setSelected} hasText={!!text} />
+    <TaskSources ordered={ordered} numbers={numbers} onOpen={openSource} hasText={!!text} />
   );
   return (
     <>
       <div className="group relative flex flex-col items-end gap-1.5">
-        {(sourceRef || task.materials.length > 0 || (task.inputAssets?.length ?? 0) > 0) && (
+        {(sourceRef || (task.inputAssets?.length ?? 0) > 0) && (
           <div aria-label="消息关联材料" className="flex max-w-[80%] flex-wrap justify-end gap-1">
             {sourceRef && sourceRefLabel && (
               <button
@@ -535,20 +550,6 @@ export const TaskMessage = memo(function TaskMessage({
                 )}
               </button>
             )}
-            {task.materials
-              .filter(m => m.documentId || m.captureId)
-              .map(m => {
-                const Icon = materialCardIcon(m);
-                return (
-                  <span
-                    key={m.id}
-                    className="inline-flex max-w-full items-center gap-1 rounded-kb-menu-item bg-kb-subtle/80 px-2 py-0.5 text-[11.5px] text-kb-fg-muted"
-                  >
-                    <Icon aria-hidden />
-                    <span className="truncate">{m.title}</span>
-                  </span>
-                );
-              })}
             {(task.inputAssets ?? []).map(asset => (
               <span
                 key={`input:${asset.assetId}`}
@@ -565,9 +566,10 @@ export const TaskMessage = memo(function TaskMessage({
         )}
         {(!editing || task.status !== 'queued') && (
           <p className="m-0 max-w-[82%] whitespace-pre-wrap break-words rounded-[20px] bg-kb-subtle px-4 py-2.5 text-[14.5px] leading-[1.65] text-kb-fg">
-            {task.goal}
+            {triggerMessage?.content ?? task.goal}
           </p>
         )}
+        <SentReferences references={triggerMessage?.sentReferences} open={onOpenWorkRef} />
         {task.status === 'queued' && !task.workflow && (
           <div hidden={!editing} className="w-full">
             <QueuedTaskEditor
@@ -872,7 +874,7 @@ export const TaskMessage = memo(function TaskMessage({
               )}
             </div>
             {!task.workflow && ordered.length > 0 && sourcesOpen && (
-              <SourcesExpandedPanel ordered={ordered} numbers={numbers} onOpen={setSelected} panelId={sourcesPanelId} />
+              <SourcesExpandedPanel ordered={ordered} numbers={numbers} onOpen={openSource} panelId={sourcesPanelId} />
             )}
           </div>
         )}
@@ -892,7 +894,13 @@ export const TaskMessage = memo(function TaskMessage({
         />
       )}
       {selected && (
-        <MaterialViewer key={selected} taskId={task.id} materialId={selected} read={read} close={closeSelected} />
+        <MaterialViewer
+          key={selected.taskId + selected.materialId}
+          taskId={selected.taskId}
+          materialId={selected.materialId}
+          read={read}
+          close={closeSelected}
+        />
       )}
     </>
   );

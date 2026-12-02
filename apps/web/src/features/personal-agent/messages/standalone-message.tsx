@@ -9,6 +9,7 @@ import { type ConversationMessage, type WorkRef, type WorkRefSummary, workRefKey
 import { ConversationForkMenu } from './conversation-fork-menu';
 import { MarkdownCodeBlock } from './markdown-code-block';
 import { MarkdownBlockquote, MarkdownTable } from './markdown-rich-elements';
+import { SentReferences } from './sent-references';
 
 const standaloneMarkdownComponents = {
   pre: MarkdownCodeBlock,
@@ -150,6 +151,7 @@ export const StandaloneMessageRow = memo(function StandaloneMessageRow({
         <p className="m-0 max-w-[82%] whitespace-pre-wrap break-words rounded-[20px] bg-kb-subtle px-4 py-2.5 text-[14.5px] leading-[1.65] text-kb-fg">
           {message.content}
         </p>
+        <SentReferences references={message.sentReferences} open={onOpenWorkRef} />
         <div className="pointer-events-none absolute right-0 top-full z-10 flex items-center gap-0.5 pt-0.5 opacity-0 transition-opacity group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100 pointer-coarse:static pointer-coarse:pointer-events-auto pointer-coarse:mt-1 pointer-coarse:opacity-100">
           <CopyButton text={message.content} label="复制消息" compact />
           <ConversationForkMenu anchor={{ kind: 'message', id: message.id }} />

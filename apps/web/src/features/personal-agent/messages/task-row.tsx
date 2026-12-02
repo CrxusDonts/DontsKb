@@ -9,7 +9,7 @@ import type { AgentInsertMode } from '../../editor/selection/ask-agent-context';
 import type { PersonalAgentApi } from '../personal-agent-api';
 import { ProposalViewer } from '../proposals/proposal-controller';
 import type { ActionOutcome } from '../runtime/operation-outcome';
-import type { PersonalTask, WorkRef } from '../runtime/task-stream';
+import type { ConversationMessage, PersonalTask, WorkRef } from '../runtime/task-stream';
 import { ScheduleReceipt } from '../schedules/schedule-receipt';
 import type { Schedule, ScheduleChange } from '../schedules/use-conversation-schedules';
 import { DelegatedTaskList } from './delegated-task-list';
@@ -31,6 +31,7 @@ const NOOP = () => {};
 
 export const TaskRow = memo(function TaskRow({
   task,
+  triggerMessage,
   schedules,
   changeSchedule,
   busy,
@@ -57,6 +58,7 @@ export const TaskRow = memo(function TaskRow({
   isLatest = false,
 }: {
   task: PersonalTask;
+  triggerMessage?: ConversationMessage | undefined;
   schedules?: Schedule[] | undefined;
   changeSchedule?: ((id: string, body: ScheduleChange) => Promise<void>) | undefined;
   onOpenWorkspaceOutput?: ((taskId: string, outputId: string) => void) | undefined;
@@ -185,6 +187,7 @@ export const TaskRow = memo(function TaskRow({
     >
       <TaskMessage
         task={task}
+        triggerMessage={triggerMessage}
         executionApi={proposalApi}
         approvalScope={approvalScope}
         onOpenWorkspaceOutput={onOpenWorkspaceOutput ? handleOpenWorkspaceOutput : undefined}
@@ -269,7 +272,16 @@ export const TaskRow = memo(function TaskRow({
         executionActions={executionActions}
       />
       {changeSchedule &&
-        schedules?.map(schedule => <ScheduleReceipt key={schedule.id} schedule={schedule} change={changeSchedule} />)}
+        schedules?.map(schedule => (
+          <ScheduleReceipt key={schedule.id} schedule={schedule} change={changeSchedule}>
+            <a
+              className="mt-2 inline-block text-xs text-kb-accent hover:underline"
+              href={'/agent?view=runs&schedule=' + encodeURIComponent(schedule.id)}
+            >
+              查看运行记录
+            </a>
+          </ScheduleReceipt>
+        ))}
       <DelegatedTaskList tasks={task.delegatedTasks} />
       {task.proposals?.map(item => (
         <ProposalViewer
@@ -419,7 +431,7 @@ export const TaskRow = memo(function TaskRow({
                 </dl>
               </section>
               <section>
-                <h3>材料与来源</h3>
+                <h3>任务材料</h3>
                 {task.materials.length ? (
                   <ul className="m-0 list-none space-y-1 p-0">
                     {task.materials.map(item => (
@@ -440,7 +452,7 @@ export const TaskRow = memo(function TaskRow({
                     ))}
                   </ul>
                 ) : (
-                  <p className="text-kb-fg-faint">这次没有读取页面或收集卡片。</p>
+                  <p className="text-kb-fg-faint">此任务没有已保存的材料。</p>
                 )}
               </section>
               {task.proposals.some(p => p.receipt && p.kind !== 'user_input' && p.kind !== 'mcp_access') && (

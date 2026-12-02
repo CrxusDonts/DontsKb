@@ -3,8 +3,9 @@ import { Tooltip, TooltipProvider } from '@dontskb/ui/kit/tooltip';
 import { MessageSquarePlus, Pencil, RotateCcw, X } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { ConversationForkMenu } from '../messages/conversation-fork-menu';
+import { SentReferences } from '../messages/sent-references';
 import { QueuedTaskEditor } from '../messages/task-banner';
-import type { PersonalTask } from '../runtime/task-stream';
+import type { ConversationMessage, PersonalTask, WorkRef } from '../runtime/task-stream';
 import type { usePersonalAgent } from '../runtime/use-personal-agent';
 
 const queueIconClass = 'size-8 rounded-md pointer-coarse:min-h-10 pointer-coarse:min-w-10';
@@ -16,10 +17,14 @@ type QueueAgent = Pick<
 
 export function PendingTaskQueue({
   tasks,
+  triggerMessages,
+  open,
   activeTask,
   agent,
 }: {
   tasks: PersonalTask[];
+  triggerMessages?: Map<string, ConversationMessage>;
+  open?: (ref: WorkRef) => void;
   activeTask: PersonalTask | undefined;
   agent: QueueAgent;
 }) {
@@ -33,7 +38,14 @@ export function PendingTaskQueue({
           </h2>
           <ol className="m-0 max-h-[min(24dvh,9rem)] list-decimal overflow-y-auto overscroll-contain p-0 pl-5 marker:text-xs marker:text-kb-fg-muted">
             {tasks.map(task => (
-              <PendingTaskRow key={task.id} task={task} activeTask={activeTask} agent={agent} />
+              <PendingTaskRow
+                key={task.id}
+                task={task}
+                references={triggerMessages?.get(task.id)?.sentReferences}
+                open={open}
+                activeTask={activeTask}
+                agent={agent}
+              />
             ))}
           </ol>
         </div>
@@ -44,10 +56,14 @@ export function PendingTaskQueue({
 
 function PendingTaskRow({
   task,
+  references,
+  open,
   activeTask,
   agent,
 }: {
   task: PersonalTask;
+  references: ConversationMessage['sentReferences'];
+  open: ((ref: WorkRef) => void) | undefined;
   activeTask: PersonalTask | undefined;
   agent: QueueAgent;
 }) {
@@ -137,6 +153,7 @@ function PendingTaskRow({
           )}
         </div>
       </div>
+      <SentReferences references={references} open={open} />
       {error && (
         <p role="status" className="m-0 text-xs text-kb-warning">
           {error}

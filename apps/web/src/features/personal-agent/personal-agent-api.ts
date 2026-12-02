@@ -100,6 +100,22 @@ export function createPersonalAgentApi(
         }),
       );
     },
+    async accountSchedules(page: number, pageSize: number, signal?: AbortSignal) {
+      return backendData(
+        await client.GET('/api/v1/agent/schedules', {
+          params: { query: { page, pageSize } },
+          signal: signal ?? null,
+        }),
+      );
+    },
+    async scheduleRuns(page: number, pageSize: number, scheduleId?: string, signal?: AbortSignal) {
+      return backendData(
+        await client.GET('/api/v1/agent/schedules/runs', {
+          params: { query: { page, pageSize, ...(scheduleId ? { scheduleId } : {}) } },
+          signal: signal ?? null,
+        }),
+      );
+    },
     async listSchedules(id: string, signal?: AbortSignal) {
       return backendData(
         await client.GET('/api/v1/agent/conversations/{id}/schedules', {

@@ -1,3 +1,5 @@
+import { BackendApiError } from '@dontskb/api-client';
+import { isImeComposing } from '@dontskb/editor/browser/ime';
 import { Badge } from '@dontskb/ui/kit/badge';
 import { Button, IconButton } from '@dontskb/ui/kit/button';
 import { Dialog, DialogContent, DialogTitle } from '@dontskb/ui/kit/dialog';
@@ -6,13 +8,12 @@ import { ExternalLink, Hash, X } from 'lucide-react';
 import { useEffect, useMemo, useRef } from 'react';
 import { useBackendClient } from '../../app/providers';
 import { queryKeys } from '../../app/query-keys';
-import { isImeComposing } from '@dontskb/editor/browser/ime';
 import { LoadingPlaceholder } from '../../ui/loading-placeholder';
 import { useDocumentDisplayTitle } from '../navigation/document-display-title';
 import { countDocumentCharacters, formatDocumentAncestorPath, formatShortDateTime } from './document-contract';
 import { ReadOnlyDocumentContent } from './read-only-document-content';
 import { createDocumentTagsApi, type DocumentTagsApi, documentTagsQueryKey } from './tags/use-document-tags';
-import { type DocumentApi, useDocumentApi } from './use-document';
+import { type DocumentApi, DocumentNotFoundError, useDocumentApi } from './use-document';
 
 export { PeekDocumentContext, type PeekDocumentController } from './peek-document-context';
 
@@ -51,7 +52,7 @@ export function PeekDocumentDialog({
     queryKey: queryKeys.documents.detail(documentId ?? ''),
     queryFn: ({ signal }) => documentApi.getDocument(documentId!, signal),
     enabled: documentId !== null,
-    staleTime: 30_000,
+    staleTime: 0,
     retry: false,
   });
 
@@ -114,7 +115,7 @@ export function PeekDocumentDialog({
             </span>
           </div>
           <div className="flex shrink-0 items-center gap-1.5">
-            {documentId && (
+            {documentId && documentQuery.isSuccess && (
               <Button
                 variant="primary"
                 size="sm"
@@ -143,7 +144,13 @@ export function PeekDocumentDialog({
           ) : documentQuery.isError || !documentQuery.data ? (
             <div className="py-8 text-center" role="alert">
               <DialogTitle className="pr-0 text-[18px]">无法预览此页面</DialogTitle>
-              <p className="mt-2 mb-4 text-[13px] text-kb-fg-muted">页面可能已删除、无访问权限或网络暂不可用。</p>
+              <p className="mt-2 mb-4 text-[13px] text-kb-fg-muted">
+                {documentQuery.error instanceof DocumentNotFoundError
+                  ? '此页面已删除或你没有访问权限。'
+                  : documentQuery.error instanceof BackendApiError && documentQuery.error.status === 403
+                    ? '你没有权限查看此页面。'
+                    : '暂时无法读取页面，请重试。'}
+              </p>
               <Button type="button" onClick={() => void documentQuery.refetch()}>
                 重试加载
               </Button>

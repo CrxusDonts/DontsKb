@@ -1,8 +1,8 @@
+import { isImeComposing } from '@dontskb/editor/browser/ime';
 import { IconButton } from '@dontskb/ui/kit/button';
 import { Dialog, DialogClose, DialogContent, DialogTitle, DialogTrigger } from '@dontskb/ui/kit/dialog';
 import { X } from 'lucide-react';
 import { type ComponentProps, type ReactElement, useRef, useState } from 'react';
-import { isImeComposing } from '@dontskb/editor/browser/ime';
 import { AgentHistory } from './agent-history';
 
 export function AgentHistoryDialog({
@@ -14,7 +14,7 @@ export function AgentHistoryDialog({
 }) {
   const [open, setOpen] = useState(false);
   const locating = useRef(false);
-  const { onSelect, onCreate, onLocate } = history;
+  const { onSelect, onCreate, onLocate, onSchedules } = history;
 
   return (
     <Dialog
@@ -53,6 +53,13 @@ export function AgentHistoryDialog({
             setOpen(false);
             onCreate();
           }}
+          onSchedules={
+            onSchedules &&
+            (() => {
+              setOpen(false);
+              onSchedules();
+            })
+          }
           onLocate={
             onLocate &&
             ((id, target) => {

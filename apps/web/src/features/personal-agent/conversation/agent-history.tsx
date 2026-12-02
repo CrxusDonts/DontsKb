@@ -1,7 +1,7 @@
-import { DisclosureBody } from '@dontskb/ui/kit/disclosure-body';
 import type { BackendComponents } from '@dontskb/api-client';
 import { Button } from '@dontskb/ui/kit/button';
 import { cn } from '@dontskb/ui/kit/cn';
+import { DisclosureBody } from '@dontskb/ui/kit/disclosure-body';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -10,7 +10,7 @@ import {
 } from '@dontskb/ui/kit/dropdown-menu';
 import { Input } from '@dontskb/ui/kit/input';
 import { Skeleton } from '@dontskb/ui/kit/skeleton';
-import { ChevronRight, Plus, Search, X } from 'lucide-react';
+import { CalendarClock, ChevronRight, Plus, Search, X } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
 import { getPlatform } from '../../../platform/runtime';
 
@@ -21,6 +21,8 @@ export function AgentHistory({
   onSelect,
   onLocate,
   onCreate,
+  onSchedules,
+  schedulesActive,
   now = new Date(),
   busy = false,
   loading = false,
@@ -34,6 +36,8 @@ export function AgentHistory({
   onSelect: (id: string) => void;
   onLocate?: ((id: string, target: Conversation['attention'][number]) => void) | undefined;
   onCreate: () => void;
+  onSchedules?: (() => void) | undefined;
+  schedulesActive?: boolean;
   now?: Date;
   busy?: boolean;
   loading?: boolean;
@@ -103,6 +107,20 @@ export function AgentHistory({
         </span>
         新对话
       </Button>
+      {onSchedules && (
+        <Button
+          variant="ghost"
+          aria-current={schedulesActive ? 'page' : undefined}
+          className={cn(
+            'h-8 justify-start gap-2 rounded-kb-control px-2.5 text-[13px]',
+            schedulesActive && 'bg-kb-subtle',
+          )}
+          onClick={onSchedules}
+        >
+          <CalendarClock aria-hidden className="mx-0.5 size-4 text-kb-fg-muted" />
+          定时任务
+        </Button>
+      )}
       {conversations.length > 0 && (
         <div className="relative my-1.5">
           <Search
