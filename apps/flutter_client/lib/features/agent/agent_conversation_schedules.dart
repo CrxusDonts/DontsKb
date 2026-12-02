@@ -6,6 +6,14 @@ import '../../data/api_client.dart';
 import 'agent_feedback.dart';
 import 'agent_protocol.dart';
 
+String agentScheduleStatusLabel(String status) => switch (status) {
+  'active' => '已安排',
+  'paused' => '已暂停',
+  'completed' => '已触发',
+  'cancelled' => '已取消',
+  _ => status,
+};
+
 class AgentSchedule {
   AgentSchedule.fromJson(Map<String, dynamic> json)
     : id = json['id'] as String,

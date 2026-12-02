@@ -16,6 +16,7 @@ class AgentStreamGoal extends AgentStreamEntry {
     super.forkAnchor,
     this.taskId,
     this.sourceRef,
+    this.sentReferences = const [],
     this.isActiveTask = false,
     this.pending = false,
     this.failed = false,
@@ -28,6 +29,7 @@ class AgentStreamGoal extends AgentStreamEntry {
   final String? taskId;
   final Map<String, dynamic>? sourceRef;
   final bool isActiveTask;
+  final List<Map<String, dynamic>> sentReferences;
 }
 
 class AgentStreamAssistant extends AgentStreamEntry {
@@ -102,6 +104,15 @@ List<AgentStreamEntry> projectAgentMessageStream(AgentSnapshot snapshot) {
   final queuedIds = agentWaitingQueue(snapshot.tasks)
       .map((task) => task['id'])
       .toSet();
+  final userById = {
+    for (final message in snapshot.messages)
+      if (message['role'] == 'user' && message['id'] is String)
+        message['id']: message,
+  };
+  final userByTask = {
+    for (final message in userById.values)
+      if (message['linkedTaskId'] is String) message['linkedTaskId']: message,
+  };
   final linkedTriggerIds = <String>{
     for (final task in snapshot.tasks)
       if (task['triggerMessageId'] is String &&
@@ -196,6 +207,7 @@ List<AgentStreamEntry> projectAgentMessageStream(AgentSnapshot snapshot) {
             'cmsg:$msgId',
             content,
             forkAnchor: anchor,
+            sentReferences: agentList(message['sentReferences']),
             pending: isPending,
             failed: isFailed,
             waiting: isWaiting,
@@ -227,6 +239,8 @@ List<AgentStreamEntry> projectAgentMessageStream(AgentSnapshot snapshot) {
       'stopping',
       'waiting_confirmation',
     }.contains(status);
+    final trigger = userById[task['triggerMessageId']] ?? userByTask[id];
+    final sentReferences = agentList(trigger?['sentReferences']);
     final sourceRef = agentMap(task['sourceRef']);
     final target = agentGoalTarget(task);
     AgentForkAnchor? taskAnchor(String kind, String text) =>
@@ -241,7 +255,16 @@ List<AgentStreamEntry> projectAgentMessageStream(AgentSnapshot snapshot) {
         goal,
         forkAnchor: taskAnchor('task_goal', goal),
         taskId: id,
-        sourceRef: sourceRef.isEmpty ? null : sourceRef,
+        sentReferences: sentReferences,
+        sourceRef:
+            sourceRef.isEmpty ||
+                sentReferences.any(
+                  (entry) =>
+                      agentWorkRefKey(agentMap(entry['ref'])) ==
+                      agentWorkRefKey(agentMap(sourceRef['ref'])),
+                )
+            ? null
+            : sourceRef,
         isActiveTask: isActive,
       ),
     );

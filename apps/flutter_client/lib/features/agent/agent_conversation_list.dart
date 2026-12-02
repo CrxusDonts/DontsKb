@@ -100,6 +100,8 @@ class AgentConversationList extends StatelessWidget {
     required this.onSearchChanged,
     required this.onToggleGroup,
     this.fullHistory = false,
+    this.onSchedules,
+    this.schedulesSelected = false,
     this.header,
     this.footer,
   });
@@ -118,6 +120,8 @@ class AgentConversationList extends StatelessWidget {
   final Widget? header;
   final Widget? footer;
   final bool fullHistory;
+  final VoidCallback? onSchedules;
+  final bool schedulesSelected;
 
   @override
   Widget build(BuildContext context) {
@@ -151,6 +155,19 @@ class AgentConversationList extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: <Widget>[
                 _NewConversationCardButton(onPressed: onCreateConversation),
+                if (onSchedules != null)
+                  TextButton.icon(
+                    key: const ValueKey('agent-sidebar-schedules'),
+                    style: TextButton.styleFrom(
+                      alignment: Alignment.centerLeft,
+                      foregroundColor: schedulesSelected
+                          ? kb.accentFg
+                          : kb.fgMuted,
+                    ),
+                    onPressed: onSchedules,
+                    icon: const Icon(LucideIcons.calendarClock, size: 16),
+                    label: const Text('定时任务'),
+                  ),
                 if (conversations.isNotEmpty || searching) ...<Widget>[
                   const SizedBox(height: 8),
                   _ConversationSearchField(

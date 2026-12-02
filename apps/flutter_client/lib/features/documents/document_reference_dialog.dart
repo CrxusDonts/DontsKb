@@ -43,6 +43,7 @@ class _DocumentReferenceDialogState extends State<DocumentReferenceDialog> {
   List<String> _tags = [];
   int _characters = 0;
   bool _failed = false;
+  bool _unavailable = false;
 
   bool get _authorized =>
       widget.authenticatedScope == null ||
@@ -76,6 +77,7 @@ class _DocumentReferenceDialogState extends State<DocumentReferenceDialog> {
       _document = null;
       _path = '个人空间';
       _failed = false;
+      _unavailable = false;
       _tags = [];
     });
     unawaited(_loadPath(next.documentId, current));
@@ -90,8 +92,15 @@ class _DocumentReferenceDialogState extends State<DocumentReferenceDialog> {
         _document = document;
         _characters = document.characterCount;
       });
-    } catch (_) {
-      if (current()) setState(() => _failed = true);
+    } catch (error) {
+      if (current()) {
+        setState(() {
+          _failed = true;
+          _unavailable =
+              error is ApiException &&
+              const {403, 404, 410}.contains(error.statusCode);
+        });
+      }
       return;
     }
     try {
@@ -178,8 +187,8 @@ class _DocumentReferenceDialogState extends State<DocumentReferenceDialog> {
                     const SizedBox(width: 8),
                     ShadButton.outline(
                       size: ShadButtonSize.sm,
-                      enabled: _authorized,
-                      onPressed: _authorized
+                      enabled: _authorized && document != null,
+                      onPressed: _authorized && document != null
                           ? () => Navigator.pop(context, _target)
                           : null,
                       child: const Text('在当前页打开'),
@@ -269,7 +278,7 @@ class _DocumentReferenceDialogState extends State<DocumentReferenceDialog> {
                     ),
                     (_, true) => KbEmptyState(
                       icon: LucideIcons.fileWarning,
-                      title: '无法预览此页面',
+                      title: _unavailable ? '文章已删除或无权访问' : '无法预览此页面',
                       action: ShadButton.outline(
                         size: ShadButtonSize.sm,
                         onPressed: () => _load(_target),

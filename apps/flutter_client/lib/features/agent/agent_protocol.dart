@@ -101,7 +101,9 @@ class AgentEvent {
     if (v['schemaVersion'] != 2 ||
         v['conversationId'] != conversationId ||
         (taskId != null && taskId is! String) ||
-        (!isMessage && kind != 'schedule_changed' && (taskId is! String || taskId.isEmpty)) ||
+        (!isMessage &&
+            kind != 'schedule_changed' &&
+            (taskId is! String || taskId.isEmpty)) ||
         v['eventId'] is! String ||
         v['sequence'] is! int ||
         (v['sequence'] as int) < 1 ||
@@ -317,8 +319,11 @@ class AgentSnapshot {
     if (event.sequence != sequence + 1) throw ResyncRequired();
     if (event.kind == 'schedule_changed') {
       return AgentSnapshot(
-        {...conversation, 'sequence': event.sequence}, tasks, event.sequence,
-        messages: messages, visibleRefs: visibleRefs,
+        {...conversation, 'sequence': event.sequence},
+        tasks,
+        event.sequence,
+        messages: messages,
+        visibleRefs: visibleRefs,
       );
     }
     final next = tasks.map((t) => Map<String, dynamic>.from(t)).toList();
@@ -577,6 +582,10 @@ void _upsertMessage(
     final merged = Map<String, dynamic>.from(messages[existing])
       ..addAll(incoming);
     if (incoming['_localPending'] != true) {
+      if (messages[existing]['_localPending'] == true &&
+          !incoming.containsKey('sentReferences')) {
+        merged.remove('sentReferences');
+      }
       merged
         ..remove('_localPending')
         ..remove('_localFailed')

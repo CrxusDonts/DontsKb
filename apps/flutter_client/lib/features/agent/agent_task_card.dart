@@ -138,6 +138,7 @@ class AgentTaskCard extends StatelessWidget {
     required this.onResumeTask,
     required this.onShowProposal,
     required this.onShowMaterial,
+    this.onScheduleRuns,
     this.onOpenWorkRef,
     this.onModifyOutput,
   });
@@ -160,6 +161,7 @@ class AgentTaskCard extends StatelessWidget {
   final VoidCallback onResumeTask;
   final ValueChanged<Map<String, dynamic>> onShowProposal;
   final ValueChanged<Map<String, dynamic>> onShowMaterial;
+  final ValueChanged<String>? onScheduleRuns;
   final ValueChanged<Map<String, dynamic>>? onOpenWorkRef;
   final ValueChanged<Map<String, dynamic>>? onModifyOutput;
 
@@ -179,7 +181,7 @@ class AgentTaskCard extends StatelessWidget {
     final statusMeta = agentTaskStatusMeta(status);
     final proposals = agentList(task['proposals']);
     final delegatedTasks = agentList(task['delegatedTasks']);
-    final materials = agentList(task['materials']);
+    final usedSources = agentList(task['usedSources']);
     final hasEarlierMessages =
         agentMap(task['messageHistory'])['nextCursor'] is String;
     final currentAction =
@@ -211,7 +213,7 @@ class AgentTaskCard extends StatelessWidget {
         canEditQueuedGoal;
     final showFooter =
         !deferFooter &&
-        (completedAnswerActions != null || materials.isNotEmpty);
+        (completedAnswerActions != null || usedSources.isNotEmpty);
 
     final children = <Widget>[
       if (task['id'] case final String taskId)
@@ -372,7 +374,14 @@ class AgentTaskCard extends StatelessWidget {
         ),
       if (controller.schedules case final schedules?)
         for (final record in schedules.forTask(task['id']))
-          AgentScheduleReceipt(key: ValueKey(record.id), record: record, store: schedules),
+          AgentScheduleReceipt(
+            key: ValueKey(record.id),
+            record: record,
+            store: schedules,
+            onRuns: onScheduleRuns == null
+                ? null
+                : () => onScheduleRuns!(record.id),
+          ),
       if (delegatedTasks.isNotEmpty) AgentDelegatedTasks(tasks: delegatedTasks),
       for (final proposal in proposals)
         if (proposal['kind'] == 'mcp_access')
@@ -422,7 +431,7 @@ class AgentTaskCard extends StatelessWidget {
       if (showFooter)
         AgentTaskAnswerFooter(
           completedAnswerActions: completedAnswerActions,
-          materials: materials,
+          usedSources: usedSources,
           onShowMaterial: onShowMaterial,
         ),
     ];

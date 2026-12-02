@@ -159,6 +159,18 @@ class WorkspaceModel(SyntheticModel):
                 return self.emit(text='研究产物已放入工作台。')
             if goal in {WORKSPACE_CREATE_GOAL, WORKSPACE_INSERT_GOAL}:
                 return self.workspace_article(goal, messages)
+            if goal == '安排一次原生定时运行':
+                self.sequence = 0
+                if not any(message.get('tool_call_id') == 'native-schedule' for message in messages):
+                    return self.emit(tool=('native-schedule', 'manage_schedule', {
+                        'action': 'create', 'type': 'once', 'instruction': '执行原生定时检查',
+                        'runAt': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime(time.time() + 6)),
+                        'timeZone': 'UTC',
+                    }))
+                return self.emit(text='已安排原生定时检查。')
+            if goal == '执行原生定时检查':
+                self.sequence = 0
+                return self.emit(text='原生定时检查已完成。')
             if goal == '首次发送的安全暂存验收':
                 self.sequence = 0
                 return self.emit(text='首条消息已完成。')

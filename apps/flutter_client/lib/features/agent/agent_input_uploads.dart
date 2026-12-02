@@ -3,19 +3,19 @@ import 'package:uuid/uuid.dart';
 
 enum AgentUploadStatus { ready, uploading, failed, complete }
 
-typedef AgentUpload =
-    Future<Map<String, dynamic>> Function({
-      required String filename,
-      required String mimeType,
-      required Uint8List bytes,
-      required String operationId,
-    });
+typedef AgentUpload = Future<Map<String, dynamic>> Function({
+  required String filename,
+  required String mimeType,
+  required Uint8List bytes,
+  required String operationId,
+});
 
-class AgentInputUpload {
+class AgentInputUpload extends ChangeNotifier {
   AgentInputUpload(this.id, this.filename, this.mimeType, this.bytes);
   final String id, filename, mimeType;
   final Uint8List bytes;
   AgentUploadStatus status = AgentUploadStatus.ready;
+  void changed() => notifyListeners();
   String? assetId, error;
 }
 
@@ -40,6 +40,7 @@ class AgentInputUploads extends ChangeNotifier {
       mimeType,
       Uint8List.fromList(bytes),
     );
+    entry.addListener(_changed);
     _entries.add(entry);
     notifyListeners();
     return entry.id;
@@ -55,7 +56,7 @@ class AgentInputUploads extends ChangeNotifier {
     }
     entry.status = AgentUploadStatus.uploading;
     entry.error = null;
-    notifyListeners();
+    entry.changed();
     try {
       final asset = await upload(
         filename: entry.filename,
@@ -63,23 +64,37 @@ class AgentInputUploads extends ChangeNotifier {
         bytes: entry.bytes,
         operationId: entry.id,
       );
-      if (_disposed || !_entries.contains(entry)) return;
       if (asset['id'] is! String || (asset['id'] as String).isEmpty) {
         throw StateError('服务器未返回附件 ID。');
       }
       entry.assetId = asset['id'] as String;
       entry.status = AgentUploadStatus.complete;
     } catch (e) {
-      if (_disposed || !_entries.contains(entry)) return;
       entry.error = '$e';
       entry.status = AgentUploadStatus.failed;
     }
-    notifyListeners();
+    entry.changed();
+  }
+
+  void _changed() {
+    if (!_disposed) notifyListeners();
+  }
+
+  void selectDraft(List<AgentInputUpload> entries) {
+    for (final entry in _entries) {
+      entry.removeListener(_changed);
+    }
+    for (final entry in entries) {
+      entry.addListener(_changed);
+    }
+    _entries
+      ..clear()
+      ..addAll(entries);
+    if (!_disposed) notifyListeners();
   }
 
   void remove(String id) {
-    _entries.removeWhere((entry) => entry.id == id);
-    if (!_disposed) notifyListeners();
+    selectDraft(_entries.where((entry) => entry.id != id).toList());
   }
 
   void restoreCompleted(List<AgentInputUpload> entries) {
@@ -88,25 +103,26 @@ class AgentInputUploads extends ChangeNotifier {
           _entries.any((existing) => existing.id == entry.id)) {
         break;
       }
-      if (entry.status == AgentUploadStatus.complete) _entries.add(entry);
+      if (entry.status == AgentUploadStatus.complete) {
+        entry.addListener(_changed);
+        _entries.add(entry);
+      }
     }
     if (!_disposed) notifyListeners();
   }
 
   void consume(List<AgentInputUpload> sent) {
-    _entries.removeWhere(sent.contains);
-    notifyListeners();
+    selectDraft(_entries.where((entry) => !sent.contains(entry)).toList());
   }
 
   void clear() {
-    _entries.clear();
-    if (!_disposed) notifyListeners();
+    selectDraft(const []);
   }
 
   @override
   void dispose() {
     _disposed = true;
-    _entries.clear();
+    selectDraft(const []);
     super.dispose();
   }
 }

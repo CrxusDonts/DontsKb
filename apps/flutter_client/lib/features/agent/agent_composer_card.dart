@@ -51,6 +51,7 @@ class AgentComposerCard extends StatefulWidget {
     required this.onRemoveWorkflow,
     required this.onRemoveExcerpt,
     required this.onRemoveDocument,
+    this.onOpenDocument,
     required this.onRemoveCapture,
     required this.onRemoveSkill,
     required this.onPickFiles,
@@ -100,6 +101,7 @@ class AgentComposerCard extends StatefulWidget {
   final VoidCallback onRemoveWorkflow;
   final VoidCallback onRemoveExcerpt;
   final ValueChanged<String> onRemoveDocument;
+  final ValueChanged<String>? onOpenDocument;
   final ValueChanged<String> onRemoveCapture;
   final ValueChanged<String> onRemoveSkill;
   final VoidCallback onPickFiles;
@@ -387,6 +389,9 @@ class _AgentComposerCardState extends State<AgentComposerCard> {
             _ComposerChip(
               icon: LucideIcons.fileText,
               label: entry.value,
+              onTap: widget.onOpenDocument == null
+                  ? null
+                  : () => widget.onOpenDocument!(entry.key),
               deleteTooltip: '移除页面：${entry.value}',
               onDeleted: !widget.canRemoveContext
                   ? null

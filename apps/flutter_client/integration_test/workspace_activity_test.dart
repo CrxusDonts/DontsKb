@@ -102,7 +102,7 @@ void main() {
           final destination = find.byWidgetPredicate(
             (widget) => switch (widget) {
               AgentScreen() =>
-                kind == 'conversation' && widget.initialConversationId == id,
+                kind == 'conversation' && widget.location?.conversation == id,
               CapturesScreen() =>
                 kind == 'capture' && widget.initialCaptureId == id,
               DocumentsScreen() =>

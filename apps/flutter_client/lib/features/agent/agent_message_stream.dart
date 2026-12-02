@@ -51,6 +51,7 @@ class AgentMessageStream extends StatefulWidget {
     this.controller,
     this.compact = false,
     this.onOpenWorkRef,
+    this.onOpenSentReference,
     this.onFork,
     this.forkEnabled = true,
   });
@@ -60,7 +61,7 @@ class AgentMessageStream extends StatefulWidget {
   taskCardBuilder;
   final AgentMessageStreamController? controller;
   final bool compact;
-  final ValueChanged<Map<String, dynamic>>? onOpenWorkRef;
+  final ValueChanged<Map<String, dynamic>>? onOpenWorkRef, onOpenSentReference;
   final ValueChanged<AgentForkAnchor>? onFork;
   final bool forkEnabled;
 
@@ -458,6 +459,7 @@ class _AgentMessageStreamState extends State<AgentMessageStream> {
         :final text,
         :final taskId,
         :final sourceRef,
+        :final sentReferences,
         :final isActiveTask,
         :final pending,
         :final failed,
@@ -512,6 +514,28 @@ class _AgentMessageStreamState extends State<AgentMessageStream> {
                       maxBubbleWidth: (contentWidth * 0.82).clamp(180.0, 608.0),
                       allowCopy: !pending && text.trim().isNotEmpty,
                     ),
+                    if (sentReferences.isNotEmpty)
+                      Wrap(
+                        alignment: WrapAlignment.end,
+                        spacing: 4,
+                        runSpacing: 4,
+                        children: [
+                          for (final entry in sentReferences)
+                            _MessageWorkRefPill(
+                              ref: agentMap(entry['ref']),
+                              title: '${entry['title'] ?? '引用对象'}',
+                              prefix: entry['purpose'] == 'edit_target'
+                                  ? '编辑目标'
+                                  : '随消息附带',
+                              versionLabel: entry['versionLabel'] as String?,
+                              onTap: widget.onOpenSentReference == null
+                                  ? null
+                                  : () => widget.onOpenSentReference!(
+                                      agentMap(entry['ref']),
+                                    ),
+                            ),
+                        ],
+                      ),
                     if (!failed && waiting)
                       Padding(
                         padding: const EdgeInsets.only(top: 4),
@@ -626,16 +650,16 @@ class _AgentMessageStreamState extends State<AgentMessageStream> {
       AgentStreamTaskFooter(:final task) => Builder(
         builder: (context) {
           final card = widget.taskCardBuilder(context, task);
-          final materials = agentList(task['materials']);
+          final usedSources = agentList(task['usedSources']);
           if (card is! AgentTaskCard ||
-              (card.completedAnswerActions == null && materials.isEmpty)) {
+              (card.completedAnswerActions == null && usedSources.isEmpty)) {
             return const SizedBox(height: 10);
           }
           return Padding(
             padding: const EdgeInsets.only(bottom: 16),
             child: AgentTaskAnswerFooter(
               completedAnswerActions: card.completedAnswerActions,
-              materials: materials,
+              usedSources: usedSources,
               onShowMaterial: card.onShowMaterial,
             ),
           );
@@ -883,12 +907,14 @@ class _MessageWorkRefPill extends StatefulWidget {
   const _MessageWorkRefPill({
     required this.ref,
     required this.title,
+    this.prefix,
     this.versionLabel,
     this.onTap,
   });
 
   final Map<String, dynamic> ref;
   final String title;
+  final String? prefix;
   final String? versionLabel;
   final VoidCallback? onTap;
 
@@ -912,7 +938,7 @@ class _MessageWorkRefPillState extends State<_MessageWorkRefPill> {
       _ => LucideIcons.link2,
     };
     final version = widget.versionLabel?.trim() ?? '';
-    final label = '《${widget.title}》$version';
+    final label = '${widget.prefix ?? ''}《${widget.title}》$version';
     final interactive = widget.onTap != null;
     final bg = _hovered ? kb.subtle : kb.surface;
     final fg = kb.fg;
@@ -947,17 +973,24 @@ class _MessageWorkRefPillState extends State<_MessageWorkRefPill> {
     );
 
     if (!interactive) return chip;
-    return MouseRegion(
-      cursor: SystemMouseCursors.click,
-      onEnter: (_) => setState(() => _hovered = true),
-      onExit: (_) => setState(() => _hovered = false),
-      child: Material(
-        color: Colors.transparent,
-        borderRadius: kb.borderRadiusControl,
-        child: InkWell(
+    return Semantics(
+      container: true,
+      button: true,
+      label: label,
+      onTap: widget.onTap,
+      excludeSemantics: true,
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        onEnter: (_) => setState(() => _hovered = true),
+        onExit: (_) => setState(() => _hovered = false),
+        child: Material(
+          color: Colors.transparent,
           borderRadius: kb.borderRadiusControl,
-          onTap: widget.onTap,
-          child: chip,
+          child: InkWell(
+            borderRadius: kb.borderRadiusControl,
+            onTap: widget.onTap,
+            child: chip,
+          ),
         ),
       ),
     );

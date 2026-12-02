@@ -76,7 +76,7 @@ class AgentWorkspacePane extends ChangeNotifier {
         ? (_dragWidth ?? _width ?? (viewport * 0.40).clamp(400.0, 480.0))
               .clamp(minWidth, maxWidth)
               .toDouble()
-        : (viewport - 24).clamp(0.0, 640.0).toDouble();
+        : (viewport - sidebar - 24).clamp(0.0, 640.0).toDouble();
     return (
       docked: docked,
       width: width,

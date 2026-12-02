@@ -1,8 +1,12 @@
 import 'dart:async';
 
 import 'package:flutter/widgets.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../data/api_client.dart';
+import '../../ui/core/ui_core.dart';
+import '../documents/document_reference.dart';
+import '../documents/document_reference_dialog.dart';
 import 'agent_controller.dart';
 import 'agent_conversation_navigation.dart';
 import 'agent_material_viewer.dart';
@@ -56,6 +60,26 @@ class AgentReferenceNavigation {
     });
   }
 
+  Future<void> openSent(BuildContext context, Map<String, dynamic> ref) async {
+    if (ref['refType'] != 'document' || ref['documentId'] is! String) {
+      open(context, ref);
+      return;
+    }
+    final owner = _navigation.account();
+    final target = await showKbDialog<DocumentReference>(
+      context: context,
+      builder: (_) => DocumentReferenceDialog(
+        api: _api(),
+        target: (documentId: ref['documentId'] as String, blockId: null),
+        pathFor: (_) => '知识库',
+        authenticatedScope: _controller.goalOwner,
+      ),
+    );
+    if (context.mounted && owner == _navigation.account() && target != null) {
+      _openDocument()?.call(target.documentId);
+    }
+  }
+
   void open(BuildContext context, Map<String, dynamic> ref) {
     switch (ref['refType']) {
       case 'output':
@@ -73,9 +97,14 @@ class AgentReferenceNavigation {
           );
         }
       case 'document':
-        final documentId = ref['documentId'];
-        if (documentId is String && documentId.isNotEmpty) {
-          _openDocument()?.call(documentId);
+        if (ref['documentId'] case final String id when id.isNotEmpty) {
+          _openDocument()?.call(id);
+        }
+      case 'capture':
+        if (ref['captureId'] case final String id when id.isNotEmpty) {
+          GoRouter.maybeOf(
+            context,
+          )?.go(Uri(path: '/captures', queryParameters: {'id': id}).toString());
         }
       case 'material':
         final sourceTaskId = ref['sourceTaskId'];
@@ -122,15 +151,18 @@ class AgentReferenceNavigation {
   Future<void> openMaterial(
     BuildContext context,
     String taskId,
-    Map<String, dynamic> material,
-  ) {
+    Map<String, dynamic> material, {
+    bool exactSource = false,
+  }) {
     final conversation = _controller.id;
     final account = _navigation.account();
-    final sourceTaskId = agentMaterialSourceTaskId(
-      taskId,
-      material,
-      _controller.snapshot?.visibleRefs ?? const [],
-    );
+    final sourceTaskId = exactSource
+        ? taskId
+        : agentMaterialSourceTaskId(
+            taskId,
+            material,
+            _controller.snapshot?.visibleRefs ?? const [],
+          );
     return showAgentMaterial(
       context,
       repository: AgentWorkspaceRepository(_api()),

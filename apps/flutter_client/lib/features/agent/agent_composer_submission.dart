@@ -6,6 +6,7 @@ import 'agent_conversation_draft.dart';
 import 'agent_excerpt.dart';
 import 'agent_goal_operation.dart';
 import 'agent_input_uploads.dart';
+import 'agent_workflow.dart';
 
 typedef _MessageScope = ({String conversation, Object? owner, String id});
 
@@ -206,6 +207,109 @@ class AgentComposerSubmission extends ChangeNotifier {
               'version': source.version,
               'sha256': source.sha256,
               'relativePath': source.relativePath,
+            },
+        ],
+        localSentReferences: [
+          if (workflow case ReplaceArticleDiagram(
+            :final documentId,
+            :final baseRevision,
+          ))
+            {
+              'purpose': 'edit_target',
+              'title': '当前文章',
+              'ref': {
+                'refType': 'document',
+                'documentId': documentId,
+                'revision': baseRevision,
+              },
+            },
+          if (workflow case OrganizeCapture(
+            :final captureId,
+            :final captureRevision,
+          ))
+            {
+              'purpose': 'context',
+              'title': '当前收集',
+              'ref': {
+                'refType': 'capture',
+                'captureId': captureId,
+                'revision': captureRevision,
+              },
+            },
+          if (workflow == null &&
+              documentId != null &&
+              documentId != target?.documentId &&
+              documentId != sent.target?.ref['documentId'] &&
+              !sent.documents.containsKey(documentId))
+            {
+              'purpose': 'context',
+              'title': '当前文章',
+              'ref': {
+                'refType': 'document',
+                'documentId': documentId,
+                'revision': 0,
+              },
+            },
+          if (workflow == null &&
+              captureId != null &&
+              captureId != sent.target?.ref['captureId'] &&
+              !sent.captures.containsKey(captureId))
+            {
+              'purpose': 'context',
+              'title': '当前收集',
+              'ref': {
+                'refType': 'capture',
+                'captureId': captureId,
+                'revision': 0,
+              },
+            },
+          for (final entry in sent.documents.entries)
+            {
+              'purpose': 'context',
+              'title': entry.value,
+              'ref': {
+                'refType': 'document',
+                'documentId': entry.key,
+                'revision': 0,
+              },
+            },
+          for (final entry in sent.captures.entries)
+            {
+              'purpose': 'context',
+              'title': entry.value,
+              'ref': {
+                'refType': 'capture',
+                'captureId': entry.key,
+                'revision': 0,
+              },
+            },
+          if (sent.target case final target?)
+            {
+              'purpose': 'edit_target',
+              'title': target.title,
+              'ref': target.ref,
+              'versionLabel': target.versionLabel,
+            },
+          if (source != null)
+            {
+              'purpose': 'context',
+              'title': source.fileName,
+              'ref': {
+                'refType': 'output',
+                'sourceTaskId': source.taskId,
+                'outputId': source.outputId,
+                'version': source.version,
+              },
+            },
+          if (target?.documentId case final id?)
+            {
+              'purpose': 'edit_target',
+              'title': article?.documentTitle,
+              'ref': {
+                'refType': 'document',
+                'documentId': id,
+                'revision': target!.baseRevision,
+              },
             },
         ],
         documentIds: sent.documents.keys.toList(),

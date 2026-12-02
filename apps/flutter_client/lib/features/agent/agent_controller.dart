@@ -35,6 +35,7 @@ Map<String, dynamic> _pendingMessage(
   'kind': 'user_input',
   'content': body['content'],
   'createdAt': ?createdAt,
+  'sentReferences': body['_localSentReferences'] ?? const [],
   '_localPending': true,
   '_localQueued': queued,
 };
@@ -99,6 +100,7 @@ class AgentController extends ChangeNotifier {
   AgentSnapshot? snapshot;
   int executionHistoryVersion = 0;
   AgentConversationSchedules? schedules;
+  int scheduleRevision = 0;
   final feedback = AgentFeedback();
   late final taskRequests = AgentTaskRequests(
     api: api,
@@ -529,7 +531,10 @@ class AgentController extends ChangeNotifier {
           conversationId: conversationId,
           feedback: feedback,
           isCurrent: () => scope.isCurrent() && hasCurrentConversation,
-          onChanged: _notify,
+          onChanged: () {
+            scheduleRevision++;
+            _notify();
+          },
         );
         unawaited(schedules!.reload());
       }
@@ -741,6 +746,7 @@ class AgentController extends ChangeNotifier {
     String? documentId,
     String? captureId,
     List<String> documentIds = const [],
+    List<Map<String, dynamic>> localSentReferences = const [],
     List<String> captureIds = const [],
     List<Map<String, dynamic>> contextRefs = const [],
     Map<String, dynamic>? targetRef,
@@ -777,9 +783,16 @@ class AgentController extends ChangeNotifier {
       _notify();
       return false;
     }
-    final docs = <String>{?documentId, ...documentIds};
-    docs.remove(documentDraft?.documentId);
-    final captures = <String>{?captureId, ...captureIds};
+    final implicitDocument =
+        targetRef?['documentId'] == documentId ||
+            documentDraft?.documentId == documentId
+        ? null
+        : documentId;
+    final implicitCapture = targetRef?['captureId'] == captureId
+        ? null
+        : captureId;
+    final docs = <String>{?implicitDocument, ...documentIds};
+    final captures = <String>{?implicitCapture, ...captureIds};
     final refs = <Map<String, dynamic>>[];
     final seenRefKeys = <String>{};
     void addRef(Map<String, dynamic> ref) {
@@ -792,7 +805,7 @@ class AgentController extends ChangeNotifier {
     for (final ref in contextRefs) {
       addRef(Map<String, dynamic>.from(ref));
     }
-    for (final ref in [...refs, ?targetRef]) {
+    for (final ref in refs) {
       switch (ref['refType']) {
         case 'document':
           docs.remove(ref['documentId']);
@@ -856,6 +869,8 @@ class AgentController extends ChangeNotifier {
     final body = <String, dynamic>{
       'operationId': _uuid.v4(),
       'content': trimmed,
+      if (localSentReferences.isNotEmpty)
+        '_localSentReferences': localSentReferences,
       'action': action,
       if (modelLoaded)
         'expectedSelectionRevision': conversationModel?['revision'] ?? 0,
@@ -1062,7 +1077,9 @@ class AgentController extends ChangeNotifier {
       }
       final path =
           '/api/v1/agent/conversations/${Uri.encodeComponent(conversationId)}/messages';
-      final accepted = agentMap(await api.post(path, data: body));
+      final request = Map<String, dynamic>.of(body)
+        ..remove('_localSentReferences');
+      final accepted = agentMap(await api.post(path, data: request));
       unawaited(
         _removeStored(pending.storedIn, owner, '${body['operationId']}'),
       );

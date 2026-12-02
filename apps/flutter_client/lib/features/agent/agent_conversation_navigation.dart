@@ -6,7 +6,6 @@ import 'agent_composer_model.dart';
 import 'agent_composer_submission.dart';
 import 'agent_controller.dart';
 import 'agent_conversation_draft.dart';
-import 'agent_conversation_list.dart';
 import 'agent_feedback.dart';
 import 'agent_input_files.dart';
 import 'agent_message_projection.dart';
@@ -40,6 +39,7 @@ class AgentConversationNavigation extends ChangeNotifier {
   final collapsedSearchGroups = <String>{};
   String? _loadingId;
   int _selection = 0;
+  bool _draftActive = false;
   int? _forkSelection;
   bool _disposed = false;
 
@@ -73,10 +73,9 @@ class AgentConversationNavigation extends ChangeNotifier {
     if (_submission.preparing ||
         _controller.recoveringSubmissions ||
         _files.selecting ||
-        _submission.uploads.entries.isNotEmpty ||
         _controller.hasPendingTaskSubmission ||
         _controller.busy) {
-      _onNotice('请先发送或移除附件，并完成待确认的发送。');
+      _onNotice('请等待本次文件选择或消息发送完成。');
       return false;
     }
     return true;
@@ -87,7 +86,9 @@ class AgentConversationNavigation extends ChangeNotifier {
     if (id == _controller.id && _draft.matches(id, owner)) return !_disposed;
     if (!_canSwitch()) return false;
 
+    _draftActive = false;
     final request = ++_selection;
+    _draft.files = _submission.uploads.entries;
     _draft.remember(_controller.id, owner);
     _loadingId = id;
     for (final group in groupAgentConversations(
@@ -116,6 +117,7 @@ class AgentConversationNavigation extends ChangeNotifier {
             owner,
             pendingSteer: _controller.pendingSteer?.instruction,
           );
+          _submission.uploads.selectDraft(_draft.files);
         },
       );
       return current();
@@ -164,46 +166,31 @@ class AgentConversationNavigation extends ChangeNotifier {
     }
   }
 
-  void startNew() {
-    final owner = account();
-    if (_controller.id == null && !switching && _draft.matches(null, owner)) {
-      return;
-    }
-    if (!_canSwitch()) return;
-
-    _selection++;
-    _dismissQuickMenu();
-    _draft.remember(_controller.id, owner);
-    _loadingId = null;
-    _draft.restore(null, owner);
-    _controller.clearSelection();
+  void activateDraft() {
+    if (_draftActive) return;
+    _draftActive = true;
     unawaited(_controller.restoreFirstSubmission());
     unawaited(_model.loadHeroCatalog());
   }
 
-  Future<void> openHistory(
-    BuildContext context, {
-    required Future<void> Function(String, Map<String, dynamic>)
-    locateAttention,
-  }) async {
+  bool startNew() {
     final owner = account();
-    FocusManager.instance.primaryFocus?.unfocus();
-    final selection = await showAgentConversationHistory(context, _controller);
-    if (_disposed ||
-        !context.mounted ||
-        selection == null ||
-        account() != owner) {
-      return;
+    if (_controller.id == null && !switching && _draft.matches(null, owner)) {
+      activateDraft();
+      return true;
     }
-    final id = selection.id;
-    final attention = selection.attention;
-    if (id == null) {
-      startNew();
-    } else if (attention != null) {
-      await locateAttention(id, attention);
-    } else {
-      await select(id);
-    }
+    if (!_canSwitch()) return false;
+
+    _selection++;
+    _dismissQuickMenu();
+    _draft.files = _submission.uploads.entries;
+    _draft.remember(_controller.id, owner);
+    _loadingId = null;
+    _draft.restore(null, owner);
+    _submission.uploads.selectDraft(_draft.files);
+    _controller.clearSelection();
+    activateDraft();
+    return true;
   }
 
   @override

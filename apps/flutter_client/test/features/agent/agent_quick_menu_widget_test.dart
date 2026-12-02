@@ -274,6 +274,9 @@ class MaterialPageApi extends QuickApi {
             'goalRevision': 1,
             if (withSandbox) 'sandbox': {'status': 'ready'},
             'materials': [material],
+            'usedSources': [
+              {'sourceTaskId': 'research-task', 'material': material},
+            ],
           },
         ],
       };
@@ -1571,6 +1574,8 @@ void main() {
     await tester.tap(find.byTooltip('待确认'));
     await tester.pumpAndSettle();
     expect(api.detailReads, 1);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
     await tapLabel(tester, '第二会话');
     api.detail.completeError(const ApiException(message: '请求失败'));
     await tester.pumpAndSettle();
@@ -3412,7 +3417,13 @@ void main() {
                     },
                   ],
                   'materials': [
-                    {'id': 'm-1', 'title': '设计文档'},
+                    {'id': 'candidate', 'title': '未采用材料'},
+                  ],
+                  'usedSources': [
+                    {
+                      'sourceTaskId': 'output-task',
+                      'material': {'id': 'm-1', 'title': '设计文档'},
+                    },
                   ],
                 },
                 canEditQueuedGoal: false,

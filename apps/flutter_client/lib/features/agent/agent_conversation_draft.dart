@@ -2,6 +2,7 @@ import 'package:flutter/widgets.dart';
 
 import 'agent_excerpt.dart';
 import 'agent_goal_operation.dart';
+import 'agent_input_uploads.dart';
 import 'agent_protocol.dart';
 import 'agent_workflow.dart';
 import 'agent_workspace_data.dart';
@@ -22,6 +23,7 @@ typedef AgentArticleDraft = ({
 
 typedef AgentDraftSnapshot = ({
   TextEditingValue input,
+  List<AgentInputUpload> files,
   Map<String, String> documents,
   Map<String, String> captures,
   Map<String, String> skills,
@@ -33,14 +35,22 @@ typedef AgentDraftSnapshot = ({
 });
 
 /// The editable composer and its in-memory drafts, scoped to account and conversation.
+typedef AgentDraftBook =
+    Map<({Object? owner, String? conversation}), AgentDraftSnapshot>;
+
 class AgentConversationDraft {
-  AgentConversationDraft({required this.accountScoped, required this._owner});
+  AgentConversationDraft({
+    required this.accountScoped,
+    required this._owner,
+    AgentDraftBook? book,
+  }) : _saved = book ?? {};
 
   final bool accountScoped;
   final input = TextEditingController();
   final documents = <String, String>{};
   final captures = <String, String>{};
   final skills = <String, String>{};
+  List<AgentInputUpload> files = [];
   AgentExcerpt? excerpt;
   AgentWorkflow? workflow;
   AgentGoalTarget? adjustmentTarget;
@@ -49,8 +59,7 @@ class AgentConversationDraft {
 
   Object? _owner;
   String? _conversation;
-  final _saved =
-      <({Object? owner, String? conversation}), AgentDraftSnapshot>{};
+  final AgentDraftBook _saved;
 
   AgentArticleDraft? articleFor(String? conversation, Object? owner) {
     final draft = article;
@@ -63,6 +72,7 @@ class AgentConversationDraft {
 
   AgentDraftSnapshot snapshot(String? conversation, Object? owner) => (
     input: input.value,
+    files: files,
     documents: Map.of(documents),
     captures: Map.of(captures),
     skills: Map.of(skills),
@@ -97,6 +107,7 @@ class AgentConversationDraft {
     _conversation = conversation;
     _owner = owner;
     final saved = _saved[(owner: owner, conversation: conversation)];
+    files = saved?.files ?? [];
     input.value = pendingSteer == null
         ? saved?.input.copyWith(composing: TextRange.empty) ??
               const TextEditingValue()

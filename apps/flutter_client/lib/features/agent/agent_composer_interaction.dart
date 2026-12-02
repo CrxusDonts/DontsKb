@@ -31,6 +31,7 @@ class AgentComposerInteraction {
     required this._beforeSend,
     required this._onChanged,
     required this._onNotice,
+    this.onOpenDocument,
   }) {
     final api = _api();
     _skillCache = AgentSkillCache(
@@ -59,6 +60,7 @@ class AgentComposerInteraction {
   final Future<bool> Function()? Function() _beforeSend;
   final VoidCallback _onChanged;
   final ValueChanged<String> _onNotice;
+  final ValueChanged<String>? onOpenDocument;
 
   AgentController get _controller => _submission.controller;
   AgentConversationDraft get _draft => _submission.draft;
@@ -157,6 +159,7 @@ class AgentComposerInteraction {
       quickMenu: _quick,
       uploads: _submission.uploads,
       selectedDocuments: _draft.documents,
+      onOpenDocument: onOpenDocument,
       selectedCaptures: _draft.captures,
       selectedSkills: _draft.skills,
       documentId: ids.documentId,

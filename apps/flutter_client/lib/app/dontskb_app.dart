@@ -16,6 +16,8 @@ import '../data/account_preferences.dart';
 import '../data/asset_service.dart';
 import '../data/session.dart';
 import '../features/agent/agent_excerpt.dart';
+import '../features/agent/agent_conversation_draft.dart';
+import '../features/agent/agent_location.dart';
 import '../features/agent/agent_screen.dart';
 import '../features/agent/agent_workflow.dart';
 import '../features/blog/blog_screen.dart';
@@ -87,6 +89,8 @@ class _DontsKbAppState extends State<DontsKbApp> {
         !widget.session.reauthenticationRequired,
   );
 
+  AgentDraftBook _agentDrafts = {};
+  String? _draftOwner;
   bool _captureOnOpen = false;
   ({DocumentWorkspaceCommand command, String title, Account owner})?
   _documentCommandOnOpen;
@@ -262,7 +266,11 @@ class _DontsKbAppState extends State<DontsKbApp> {
               builder: (context, state) => ValueListenableBuilder<bool>(
                 valueListenable: _sidebarHidden,
                 builder: (context, hidden, _) => AgentScreen(
-                  key: ValueKey(state.uri),
+                  key: ValueKey(widget.session.account?.id),
+                  location: readAgentLocation(state.uri),
+                  draftBook: _agentDrafts,
+                  onLocationChanged: (location) =>
+                      _router.go(agentLocationPath(location)),
                   hideSidebar: hidden,
                   sidebarHeader: _sidebarHeader('/agent'),
                   sidebarFooter: _sidebarFooter('/agent'),
@@ -271,8 +279,6 @@ class _DontsKbAppState extends State<DontsKbApp> {
                   onOpenSettings: _openAgentSettings,
                   documentId: state.uri.queryParameters['document'],
                   captureId: state.uri.queryParameters['capture'],
-                  initialConversationId:
-                      state.uri.queryParameters['conversation'],
                   onReviewWorkflowDocument: _reviewWorkflowDocument,
                   onOpenDocument: (id) =>
                       _navigate(_location('/documents', {'id': id})),
@@ -431,7 +437,14 @@ class _DontsKbAppState extends State<DontsKbApp> {
     }
   }
 
-  void _accountChanged() => _preferences.bindOwner(widget.session.account?.id);
+  void _accountChanged() {
+    final owner = widget.session.account?.id;
+    if (owner != _draftOwner) {
+      _agentDrafts = {};
+      _draftOwner = owner;
+    }
+    _preferences.bindOwner(owner);
+  }
 
   void _handlePreferencesChanged() {
     if (!mounted) return;

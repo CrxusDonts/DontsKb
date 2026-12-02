@@ -11,12 +11,12 @@ class AgentTaskAnswerFooter extends StatefulWidget {
   const AgentTaskAnswerFooter({
     super.key,
     required this.completedAnswerActions,
-    required this.materials,
+    required this.usedSources,
     required this.onShowMaterial,
   });
 
   final Widget? completedAnswerActions;
-  final List<Map<String, dynamic>> materials;
+  final List<Map<String, dynamic>> usedSources;
   final ValueChanged<Map<String, dynamic>> onShowMaterial;
 
   @override
@@ -31,7 +31,7 @@ class _AgentTaskAnswerFooterState extends State<AgentTaskAnswerFooter> {
   Widget build(BuildContext context) {
     final kb = context.kb;
     final hasActions = widget.completedAnswerActions != null;
-    final hasMaterials = widget.materials.isNotEmpty;
+    final hasMaterials = widget.usedSources.isNotEmpty;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -91,7 +91,7 @@ class _AgentTaskAnswerFooterState extends State<AgentTaskAnswerFooter> {
                             ),
                             const SizedBox(width: 5),
                             Text(
-                              '${widget.materials.length} 份参考来源',
+                              '${widget.usedSources.length} 份参考来源',
                               style: kb.uiTextStyle(
                                 fontSize: 12,
                                 fontWeight: FontWeight.w500,
@@ -131,12 +131,16 @@ class _AgentTaskAnswerFooterState extends State<AgentTaskAnswerFooter> {
                     spacing: 6,
                     runSpacing: 6,
                     children: <Widget>[
-                      for (final material in widget.materials)
+                      for (final source in widget.usedSources)
                         _SourceChip(
-                          title: '${material['title'] ?? '参考材料'}',
+                          title:
+                              '${agentMap(source['material'])['title'] ?? '参考材料'}',
                           summary:
-                              agentMap(material['card'])['summary'] as String?,
-                          onTap: () => widget.onShowMaterial(material),
+                              agentMap(
+                                    agentMap(source['material'])['card'],
+                                  )['summary']
+                                  as String?,
+                          onTap: () => widget.onShowMaterial(source),
                         ),
                     ],
                   ),

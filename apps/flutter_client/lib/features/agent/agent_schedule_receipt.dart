@@ -12,8 +12,10 @@ class AgentScheduleReceipt extends StatelessWidget {
     super.key,
     required this.record,
     required this.store,
+    this.onRuns,
   });
   final AgentSchedule record;
+  final VoidCallback? onRuns;
   final AgentConversationSchedules store;
 
   Future<void> _change(BuildContext context, String action) async {
@@ -58,13 +60,7 @@ class AgentScheduleReceipt extends StatelessWidget {
     final summary = record.type == 'once'
         ? '单次执行'
         : ScheduleCron.parse(cron).describe(cron);
-    final status = switch (record.status) {
-      'active' => '已安排',
-      'paused' => '已暂停',
-      'completed' => '已触发',
-      'cancelled' => '已取消',
-      _ => record.status,
-    };
+    final status = agentScheduleStatusLabel(record.status);
     final next = record.status == 'active' ? record.nextRunAt : null;
     final when = next ?? (record.type == 'once' ? record.runAt : null);
     final muted = kb.uiTextStyle(fontSize: 12, color: kb.fgMuted);
@@ -188,6 +184,12 @@ class AgentScheduleReceipt extends StatelessWidget {
               ].join(' · '),
               style: muted,
             ),
+            if (onRuns != null)
+              TextButton.icon(
+                onPressed: onRuns,
+                icon: const Icon(Icons.history, size: 15),
+                label: const Text('运行记录'),
+              ),
             if (pauseHint != null) Text(pauseHint, style: muted),
           ],
         ),

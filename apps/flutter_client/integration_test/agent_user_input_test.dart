@@ -340,8 +340,8 @@ Future<void> _exerciseWorkspaceReview(
   await _tap(
     tester,
     find.descendant(
-      of: agent,
-      matching: find.widgetWithText(InkWell, conversationTitle),
+      of: find.byType(ListTile),
+      matching: find.text(conversationTitle),
     ),
   );
   final pane = find.byKey(const ValueKey('agent-workspace-pane'));
@@ -546,8 +546,8 @@ Future<void> _exerciseWorkspaceOutput(
   await _tap(
     tester,
     find.descendant(
-      of: agent,
-      matching: find.widgetWithText(InkWell, conversationTitle),
+      of: find.byType(ListTile),
+      matching: find.text(conversationTitle),
     ),
   );
   await _wait(
@@ -561,6 +561,22 @@ Future<void> _exerciseWorkspaceOutput(
     await _tap(tester, find.byKey(const ValueKey('agent-canvas-toggle')));
   }
   await _wait(tester, () => pane.evaluate().isNotEmpty, '打开右侧产物预览面板');
+  await _tap(tester, find.byKey(const ValueKey('nav-agent')));
+  await _wait(
+    tester,
+    () =>
+        find.text('Agent 首页').evaluate().isNotEmpty && pane.evaluate().isEmpty,
+    '预览打开时按全局 Agent 返回首页',
+  );
+  await _tap(
+    tester,
+    find.descendant(
+      of: find.byType(ListTile),
+      matching: find.text(conversationTitle),
+    ),
+  );
+  await _wait(tester, () => pane.evaluate().isNotEmpty, '重新进入后保留产物预览');
+
   Finder output(String file) =>
       find.byKey(ValueKey('agent-canvas-output-${outputIds[file]}'));
   await _tap(tester, output(svgName));
@@ -978,5 +994,13 @@ Future<void> _wait(
   while (!done() && DateTime.now().isBefore(deadline)) {
     await tester.pump(const Duration(milliseconds: 100));
   }
-  expect(done(), isTrue, reason: step);
+  if (!done()) {
+    final labels = tester
+        .widgetList<Text>(find.byType(Text))
+        .map((text) => text.data)
+        .nonNulls
+        .take(60)
+        .join('、');
+    fail('$step。当前界面 $labels');
+  }
 }

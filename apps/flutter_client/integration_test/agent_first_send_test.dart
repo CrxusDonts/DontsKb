@@ -1,3 +1,6 @@
+import 'package:go_router/go_router.dart';
+import 'package:dontskb_client/features/agent/agent_schedule_receipt.dart';
+
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -96,6 +99,30 @@ void main() {
           },
         );
       });
+      await tester.runAsync(
+        () => session.api.post(
+          '/api/v1/documents',
+          data: {
+            'operationId': _uuid.v4(),
+            'title': _article,
+            'content': {
+              'schemaVersion': 4,
+              'editor': {
+                'type': 'doc',
+                'content': [
+                  {
+                    'type': 'paragraph',
+                    'attrs': {'blockId': _uuid.v4()},
+                    'content': [
+                      {'type': 'text', 'text': '用于验证引用的隔离正文。'},
+                    ],
+                  },
+                ],
+              },
+            },
+          },
+        ),
+      );
       await tester.pumpWidget(DontsKbApp(session: session));
       await _tap(tester, find.text('Agent').first);
       final composer = find.descendant(
@@ -107,6 +134,7 @@ void main() {
         ),
       );
       await _measureFirstSend(tester, composer, delays);
+      await _verifyOverview(tester, composer, session);
       await tester.pumpWidget(const SizedBox.shrink());
       session.dispose();
     },
@@ -167,7 +195,7 @@ Future<void> _measureFirstSend(
   Finder composer,
   _FirstSendDelays delays,
 ) async {
-  await _tap(tester, find.byTooltip('新对话').first);
+  await _tap(tester, find.text('开始新对话'));
   await _wait(
     tester,
     () =>
@@ -176,6 +204,15 @@ Future<void> _measureFirstSend(
     '本地新会话和输入框已显示',
   );
   expect(tester.widget<TextField>(composer).controller!.text, isEmpty);
+  for (var i = 0; i < 2; i++) {
+    await _tap(tester, composer);
+    await tester.enterText(composer, '@');
+    await tester.pump(const Duration(milliseconds: 160));
+    await _tap(tester, find.text(_article));
+    final remove = find.byTooltip('移除页面：$_article');
+    await _wait(tester, () => remove.evaluate().isNotEmpty, '所选文章可移除');
+    if (i == 0) await _tap(tester, remove);
+  }
   final origin = tester.getTopLeft(composer);
   final focus = tester.widget<TextField>(composer).focusNode;
   const first = '首次发送的安全暂存验收';
@@ -210,7 +247,7 @@ Future<void> _measureFirstSend(
     expect(field.controller!.text, input);
     expect(field.focusNode, same(focus));
     expect(focus?.hasFocus, isTrue);
-    expect(tester.getTopLeft(composer).dy, closeTo(origin.dy, 1));
+    expect(find.textContaining('随消息附带《$_article》'), findsOneWidget);
     expect(find.text(first), findsOneWidget);
     expect(find.byTooltip('排队发送'), findsNothing);
     expect(find.byTooltip('停止当前任务'), findsNothing);
@@ -242,6 +279,143 @@ Future<void> _measureFirstSend(
     '创建=${delays.counts['create']}，受理=${delays.counts['message']}',
   );
   delays.armed = false;
+}
+
+const _article = '原生验收引用文章';
+
+Future<void> _verifyOverview(
+  WidgetTester tester,
+  Finder composer,
+  SessionController session,
+) async {
+  final id = await tester.runAsync(() async {
+    final rows = agentList(await session.api.get('$_agent/conversations'));
+    return rows.single['id'] as String;
+  });
+  final global = find.byKey(const ValueKey('nav-agent'));
+  final router = GoRouter.of(tester.element(find.byType(AgentScreen)));
+  await _wait(
+    tester,
+    () =>
+        router
+            .routerDelegate
+            .currentConfiguration
+            .uri
+            .queryParameters['conversation'] ==
+        id,
+    '首发已有独立会话地址',
+  );
+  await _tap(tester, global);
+  await _wait(
+    tester,
+    () => find.text('Agent 首页').evaluate().isNotEmpty,
+    '全局入口进入首页',
+  );
+  await _tap(tester, find.text('开始新对话'));
+  expect(tester.widget<TextField>(composer).controller!.text, isEmpty);
+  await tester.enterText(composer, '单独保存的新会话草稿');
+  await _tap(tester, global);
+  await _wait(
+    tester,
+    () => find.text('Agent 首页').evaluate().isNotEmpty,
+    '新草稿返回首页',
+  );
+  await _tap(
+    tester,
+    find.descendant(
+      of: find.byType(ListTile),
+      matching: find.text('首次发送的安全暂存验收'),
+    ),
+  );
+  await _wait(
+    tester,
+    () => find.textContaining('随消息附带《$_article》').evaluate().isNotEmpty,
+    '重开显示原消息引用',
+  );
+  expect(tester.widget<TextField>(composer).controller!.text, '提交期间继续写的新草稿');
+  expect(find.text('1 份参考来源'), findsNothing);
+  await _tap(tester, find.textContaining('随消息附带《$_article》'));
+  await _wait(
+    tester,
+    () => find.byTooltip('关闭预览').evaluate().isNotEmpty,
+    '打开文章预览',
+  );
+  await _wait(
+    tester,
+    () => find.text(_article).evaluate().isNotEmpty,
+    '文章标题已载入预览',
+  );
+  await _tap(tester, find.byTooltip('关闭预览'));
+  await tester.runAsync(() async {
+    final conversation = agentMap(
+      await session.api.get('$_agent/conversations/$id/snapshot'),
+    );
+    final message = agentList(conversation['messages'])
+        .firstWhere((item) => item['role'] == 'user');
+    final sent = agentList(message['sentReferences']).single;
+    expect(sent['purpose'], 'context');
+    expect(sent['title'], _article);
+    final ref = agentMap(sent['ref']);
+    final article = agentMap(
+      await session.api.get('/api/v1/documents/${ref['documentId']}'),
+    );
+    await session.api.post(
+      '/api/v1/documents/${ref['documentId']}/trash',
+      data: {'baseRevision': article['revision']},
+    );
+  });
+  await _tap(tester, find.textContaining('随消息附带《$_article》'));
+  await _wait(
+    tester,
+    () => find.text('文章已删除或无权访问').evaluate().isNotEmpty,
+    '删除文章后，保留发送快照并说明访问状态',
+  );
+  await _tap(tester, find.byTooltip('关闭预览'));
+  await tester.enterText(composer, '安排一次原生定时运行');
+  await _tap(tester, find.byTooltip('发送'));
+  await _wait(
+    tester,
+    () => find.byType(AgentScheduleReceipt).evaluate().isNotEmpty,
+    '会话内显示定时计划回执',
+  );
+  await _tap(tester, find.byKey(const ValueKey('agent-sidebar-schedules')));
+  await _wait(
+    tester,
+    () => find.text('执行原生定时检查').evaluate().isNotEmpty,
+    '跨会话列出已创建计划',
+  );
+  await _tap(tester, find.text('查看运行记录'));
+  final deadline = DateTime.now().add(const Duration(seconds: 45));
+  while (find.text('查看本次任务').evaluate().isEmpty &&
+      DateTime.now().isBefore(deadline)) {
+    await tester.pump(const Duration(milliseconds: 500));
+    final reload = find.byTooltip('刷新定时任务');
+    if (reload.evaluate().isNotEmpty) await tester.tap(reload);
+    await tester.pump(const Duration(milliseconds: 200));
+  }
+  await _tap(tester, find.text('查看本次任务'));
+  await _wait(
+    tester,
+    () => find.text('当前任务 · 查看完整对话').evaluate().isNotEmpty,
+    '定位到单次运行任务',
+  );
+  final query = router.routerDelegate.currentConfiguration.uri.queryParameters;
+  expect(query['conversation'], id);
+  final runId = query['task'];
+  final history = await tester.runAsync(
+    () async => agentMap(
+      await session.api.get(
+        '$_agent/schedules/runs',
+        query: {'page': 1, 'pageSize': 20},
+      ),
+    ),
+  );
+  final run = agentList(history!['items']).single;
+  expect(runId, run['taskId']);
+  expect(runId, isNot(run['createdByTaskId']));
+  await _tap(tester, global);
+  await _tap(tester, find.text('开始新对话'));
+  expect(tester.widget<TextField>(composer).controller!.text, '单独保存的新会话草稿');
 }
 
 Future<void> _tap(WidgetTester tester, Finder finder) async {
@@ -280,5 +454,11 @@ Future<void> _wait(
       .map((text) => text.data)
       .nonNulls
       .join('；');
-  fail(notice.isEmpty ? step : '$step。$notice');
+  final labels = tester
+      .widgetList<Text>(find.byType(Text))
+      .map((text) => text.data)
+      .nonNulls
+      .take(50)
+      .join('、');
+  fail('$step。$notice。当前界面 $labels');
 }

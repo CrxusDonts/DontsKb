@@ -269,7 +269,13 @@ void main() {
               },
             ],
             'materials': [
-              {'id': 'mat-1', 'title': '架构参考文档'},
+              {'id': 'candidate', 'title': '未使用材料'},
+            ],
+            'usedSources': [
+              {
+                'sourceTaskId': 't',
+                'material': {'id': 'mat-1', 'title': '架构参考文档'},
+              },
             ],
           },
         ],
