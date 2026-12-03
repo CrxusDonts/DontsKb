@@ -8,6 +8,7 @@ enum AgentFeedbackSource {
   schedules,
   modelCatalog,
   modelSelection,
+  approval,
   proposal,
   submission,
   queue,

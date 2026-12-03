@@ -5,6 +5,7 @@ import 'package:shadcn_ui/shadcn_ui.dart';
 
 import '../../data/api_client.dart';
 import '../../ui/core/ui_core.dart';
+import 'agent_checkpoint.dart';
 import 'agent_controller.dart';
 import 'agent_delegated_tasks.dart';
 import 'agent_mcp_access_card.dart';
@@ -114,6 +115,7 @@ class AgentRunView extends StatelessWidget {
     this.onScheduleRuns,
     this.onOpenWorkRef,
     this.onOpenDocument,
+    this.onBusinessApplied,
     this.onModifyOutput,
   });
 
@@ -139,6 +141,7 @@ class AgentRunView extends StatelessWidget {
   final ValueChanged<String>? onScheduleRuns;
   final ValueChanged<Map<String, dynamic>>? onOpenWorkRef;
   final ValueChanged<String>? onOpenDocument;
+  final VoidCallback? onBusinessApplied;
   final ValueChanged<Map<String, dynamic>>? onModifyOutput;
 
   bool get _hasTrace =>
@@ -376,6 +379,21 @@ class AgentRunView extends StatelessWidget {
               controller: controller,
               proposal: proposal,
             ),
+          )
+        else if (proposal['kind'] == 'document_edit' &&
+            proposal['status'] == 'applied' &&
+            proposal['autoApproved'] == true &&
+            proposal['baseRevision'] is int &&
+            (proposal['baseRevision'] as int) >= 1 &&
+            appliedArticleRef(proposal) != null)
+          AgentCheckpoint(
+            key: ValueKey('checkpoint-${proposal['id']}'),
+            proposal: proposal,
+            articleTitle: articleTitle(proposal),
+            loadDetail: controller.proposal,
+            restoreVersion: controller.restoreDocumentVersion,
+            onInspect: () => onShowProposal(proposal),
+            onRestored: onBusinessApplied,
           )
         else
           Padding(

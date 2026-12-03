@@ -5,6 +5,7 @@ import 'package:shadcn_ui/shadcn_ui.dart';
 
 import '../../ui/core/ui_core.dart';
 import '../../data/api_client.dart';
+import 'agent_approval_settings.dart';
 import 'agent_budget_settings.dart';
 import 'agent_connection_settings.dart';
 import 'agent_memory_settings.dart';
@@ -16,6 +17,7 @@ import 'capture_grant_settings.dart';
 
 enum AgentSettingsTab {
   skills('技能'),
+  approval('审批模式'),
   models('模型'),
   memory('记忆'),
   connections('连接'),
@@ -56,6 +58,7 @@ class _AgentSettingsState extends State<AgentSettings> {
     ApiClient api() => widget.api;
     sections = {
       AgentSettingsTab.skills: AgentSkillSettings(api),
+      AgentSettingsTab.approval: AgentApprovalSettings(api),
       AgentSettingsTab.models: AgentModelSettings(api),
       AgentSettingsTab.memory: AgentMemorySettings(api),
       AgentSettingsTab.connections: AgentConnectionSettings(api),
@@ -237,6 +240,7 @@ class _AgentSettingsState extends State<AgentSettings> {
   }) {
     final icon = switch (entry) {
       AgentSettingsTab.skills => LucideIcons.sparkles,
+      AgentSettingsTab.approval => LucideIcons.shieldCheck,
       AgentSettingsTab.models => LucideIcons.cpu,
       AgentSettingsTab.memory => LucideIcons.brain,
       AgentSettingsTab.connections => LucideIcons.plug,

@@ -200,6 +200,15 @@ class _AgentTaskProposalSummaryState extends State<AgentTaskProposalSummary> {
                 ),
               ),
             ),
+            if (proposal['autoApproved'] == true)
+              const Padding(
+                padding: EdgeInsets.only(right: 4),
+                child: KbStatusPill(
+                  label: 'Bypass',
+                  tone: KbStatusTone.warning,
+                  padding: EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                ),
+              ),
             PopupMenuButton<String>(
               tooltip: '文章操作',
               icon: const Icon(LucideIcons.ellipsis, size: 16),
@@ -313,6 +322,15 @@ class _AgentTaskProposalSummaryState extends State<AgentTaskProposalSummary> {
                                   vertical: 2,
                                 ),
                               ),
+                              if (proposal['autoApproved'] == true)
+                                const KbStatusPill(
+                                  label: 'Bypass',
+                                  tone: KbStatusTone.warning,
+                                  padding: EdgeInsets.symmetric(
+                                    horizontal: 6,
+                                    vertical: 2,
+                                  ),
+                                ),
                               if (showRevision)
                                 Container(
                                   padding: const EdgeInsets.symmetric(

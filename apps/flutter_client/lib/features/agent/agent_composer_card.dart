@@ -59,6 +59,7 @@ class AgentComposerCard extends StatefulWidget {
     required this.onOrganizeCapture,
     required this.onPickContext,
     required this.onSelectQuickItem,
+    this.approvalControl,
     required this.modelControl,
     this.targetRefLabel,
     this.onRemoveTargetRef,
@@ -109,6 +110,7 @@ class AgentComposerCard extends StatefulWidget {
   final VoidCallback? onOrganizeCapture;
   final ValueChanged<String> onPickContext;
   final ValueChanged<QuickItem> onSelectQuickItem;
+  final Widget? approvalControl;
   final Widget modelControl;
   final String? targetRefLabel;
   final VoidCallback? onRemoveTargetRef;
@@ -479,6 +481,7 @@ class _AgentComposerCardState extends State<AgentComposerCard> {
               spacing: 6,
               runSpacing: 6,
               children: <Widget>[
+                ?widget.approvalControl,
                 widget.modelControl,
                 if (hasText && widget.onSupplement != null)
                   TextButton(

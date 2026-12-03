@@ -92,7 +92,7 @@ class SettingsScreenState extends State<SettingsScreen> {
 
   static const _keywords = <SettingsCategory, String>{
     SettingsCategory.general: '外观偏好 自动保存 其他设备 恢复 主题 浅色 暗色 跟随系统 正文字体 文章字体 无衬线 衬线 正文宽度 文章宽度 标准 宽 阅读 排版 更新 版本 apk',
-    SettingsCategory.agent: '长期记忆 记忆 技能 skill github 执行限制 轮数',
+    SettingsCategory.agent: '长期记忆 记忆 技能 skill github 执行限制 轮数 审批 bypass 免审批',
     SettingsCategory.models:
         'model 模型 服务商 responses api key base url 默认模型 推理 视觉 服务端加密保存',
     SettingsCategory.connections:
@@ -615,7 +615,7 @@ class SettingsScreenState extends State<SettingsScreen> {
     SettingsCategory.agent => <Widget>[
       const SettingsSectionHeader(
         title: 'Agent',
-        description: '管理长期记忆、技能与执行限制。',
+        description: '管理长期记忆、技能、默认审批策略与执行限制。',
       ),
       AgentSettings(
         api: widget.api,
@@ -623,6 +623,7 @@ class SettingsScreenState extends State<SettingsScreen> {
         inline: true,
         tabs: const [
           AgentSettingsTab.skills,
+          AgentSettingsTab.approval,
           AgentSettingsTab.memory,
           AgentSettingsTab.budget,
         ],

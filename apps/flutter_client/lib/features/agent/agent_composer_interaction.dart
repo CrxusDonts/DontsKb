@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import '../../data/api_client.dart';
+import 'agent_approval_mode_picker.dart';
 import 'agent_composer_card.dart';
 import 'agent_composer_model.dart';
 import 'agent_composer_submission.dart';
@@ -226,6 +227,7 @@ class AgentComposerInteraction {
       onOrganizeCapture: onOrganizeCapture,
       onPickContext: (type) => pickContext(context, type),
       onSelectQuickItem: _selectQuick,
+      approvalControl: AgentApprovalModePicker(controller: _controller),
       modelControl: AgentModelPicker(model: _model),
     );
   }

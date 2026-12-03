@@ -155,6 +155,7 @@ class _AgentScreenState extends State<AgentScreen> {
       goalOwner: widget.authenticatedScope == null
           ? null
           : () => widget.authenticatedScope?.call(),
+      onAutoAppliedBusiness: widget.onBusinessApplied,
     );
     _model = AgentComposerModel(vm)..addListener(_refresh);
     final service = AssetService(widget.api);
@@ -268,6 +269,7 @@ class _AgentScreenState extends State<AgentScreen> {
     )..addListener(_refresh);
     vm.addListener(_changed);
     vm.loadList();
+    unawaited(vm.loadApprovalSettings());
     if (_location.conversation case final id? when id.isNotEmpty) {
       unawaited(_openInitialConversation(id));
     } else if (_composesNew) {
@@ -964,6 +966,7 @@ class _AgentScreenState extends State<AgentScreen> {
       );
     }
     _composer.invalidateSkillCache();
+    unawaited(vm.loadApprovalSettings());
     if (mounted && vm.id != null) vm.loadModels();
   }
 
@@ -1160,6 +1163,7 @@ class _AgentScreenState extends State<AgentScreen> {
       ),
       onOpenWorkRef: _openWorkRef,
       onOpenDocument: widget.onOpenDocument,
+      onBusinessApplied: widget.onBusinessApplied,
       onModifyOutput: _workspaceArticle.canUseOutput
           ? (output) => _composer.selectOutputAsTarget(task, output)
           : null,

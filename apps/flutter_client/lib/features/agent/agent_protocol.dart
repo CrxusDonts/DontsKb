@@ -94,6 +94,7 @@ class AgentEvent {
       'workspace_output',
       'sandbox_command',
       'schedule_changed',
+      'approval_mode_changed',
     };
     final kind = v['kind'];
     final taskId = v['taskId'];
@@ -103,6 +104,7 @@ class AgentEvent {
         (taskId != null && taskId is! String) ||
         (!isMessage &&
             kind != 'schedule_changed' &&
+            kind != 'approval_mode_changed' &&
             (taskId is! String || taskId.isEmpty)) ||
         v['eventId'] is! String ||
         v['sequence'] is! int ||
@@ -320,6 +322,19 @@ class AgentSnapshot {
     if (event.kind == 'schedule_changed') {
       return AgentSnapshot(
         {...conversation, 'sequence': event.sequence},
+        tasks,
+        event.sequence,
+        messages: messages,
+        visibleRefs: visibleRefs,
+      );
+    }
+    if (event.kind == 'approval_mode_changed') {
+      final mode = event.payload['approvalMode'];
+      if (mode != 'default' && mode != 'bypass') {
+        throw ResyncRequired();
+      }
+      return AgentSnapshot(
+        {...conversation, 'approvalMode': mode, 'sequence': event.sequence},
         tasks,
         event.sequence,
         messages: messages,

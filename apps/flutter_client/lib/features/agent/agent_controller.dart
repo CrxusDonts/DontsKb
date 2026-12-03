@@ -91,10 +91,16 @@ class _FirstAgentSubmission {
 const _firstSubmissionScope = '__new__';
 
 class AgentController extends ChangeNotifier {
-  AgentController(this.api, {this.goalOwner, this.submissionStore});
+  AgentController(
+    this.api, {
+    this.goalOwner,
+    this.submissionStore,
+    this.onAutoAppliedBusiness,
+  });
   final ApiClient api;
   final Object? Function()? goalOwner;
   final AgentSubmissionStore? submissionStore;
+  final VoidCallback? onAutoAppliedBusiness;
   final _uuid = const Uuid();
   List<Map<String, dynamic>> conversations = [];
   AgentSnapshot? snapshot;
@@ -132,6 +138,126 @@ class AgentController extends ChangeNotifier {
 
   int _conversationListRequest = 0;
   bool loadingConversations = false;
+  Map<String, dynamic>? approvalSettings;
+  String? _draftApprovalOverride;
+  bool approvalModeBusy = false;
+  String? approvalModeError;
+  final _seenAppliedProposals = <String>{};
+
+  String get approvalMode {
+    if (hasCurrentConversation) {
+      return snapshot?.conversation['approvalMode'] == 'bypass'
+          ? 'bypass'
+          : 'default';
+    }
+    return _draftApprovalOverride ??
+        (approvalSettings?['defaultMode'] == 'bypass' ? 'bypass' : 'default');
+  }
+
+  void _seedSeenApplied(AgentSnapshot? snap) {
+    _seenAppliedProposals.clear();
+    if (snap == null) return;
+    for (final task in snap.tasks) {
+      for (final proposal in agentList(task['proposals'])) {
+        final id = proposal['id'];
+        if (proposal['status'] == 'applied' && id is String && id.isNotEmpty) {
+          _seenAppliedProposals.add(id);
+        }
+      }
+    }
+  }
+
+  void _notifyNewAutoApplied(AgentSnapshot snap) {
+    var triggered = false;
+    for (final task in snap.tasks) {
+      for (final proposal in agentList(task['proposals'])) {
+        final id = proposal['id'];
+        if (proposal['status'] == 'applied' &&
+            proposal['autoApproved'] == true &&
+            proposal['receipt'] is Map &&
+            id is String &&
+            id.isNotEmpty &&
+            _seenAppliedProposals.add(id)) {
+          triggered = true;
+        }
+      }
+    }
+    if (triggered) {
+      onAutoAppliedBusiness?.call();
+    }
+  }
+
+  Future<void> loadApprovalSettings() async {
+    final owner = goalOwner?.call();
+    try {
+      final data = agentMap(await api.get('/api/v1/agent/approval-settings'));
+      if (_disposed || goalOwner?.call() != owner || data.isEmpty) return;
+      approvalSettings = data;
+      _notify();
+    } catch (_) {
+      // Keep silent if endpoint is absent or fails during background fetch.
+    }
+  }
+
+  Future<bool> setApprovalMode(String nextMode) async {
+    if (nextMode != 'default' && nextMode != 'bypass') return false;
+    if (!hasCurrentConversation || id == null) {
+      _draftApprovalOverride = nextMode;
+      approvalModeError = null;
+      _notify();
+      return true;
+    }
+    if (approvalModeBusy) return false;
+    final conversationId = id!;
+    final scope = _conversationScope(conversationId);
+    approvalModeBusy = true;
+    approvalModeError = null;
+    _notify();
+    try {
+      final updated = agentMap(
+        await api.put(
+          '/api/v1/agent/conversations/${Uri.encodeComponent(conversationId)}/approval-mode',
+          data: {'approvalMode': nextMode},
+        ),
+      );
+      if (!scope.isCurrent()) return false;
+      final mode = updated['approvalMode'] == 'bypass' ? 'bypass' : 'default';
+      if (snapshot case final current?) {
+        snapshot = current.withConversation({
+          ...current.conversation,
+          ...updated,
+          'approvalMode': mode,
+        });
+      }
+      conversations = [
+        for (final item in conversations)
+          if (item['id'] == conversationId)
+            {...item, ...updated, 'approvalMode': mode}
+          else
+            item,
+      ];
+      return true;
+    } catch (e) {
+      if (scope.isCurrent()) {
+        approvalModeError = '切换审批模式失败：$e';
+      }
+      return false;
+    } finally {
+      approvalModeBusy = false;
+      if (!_disposed) _notify();
+    }
+  }
+
+  Future<Map<String, dynamic>> restoreDocumentVersion(
+    String documentId,
+    int revision,
+    int baseRevision,
+  ) async => agentMap(
+    await api.post(
+      '/api/v1/documents/${Uri.encodeComponent(documentId)}/versions/$revision/restore',
+      data: {'baseRevision': baseRevision},
+    ),
+  );
   // A snapshot or list started before a rename can finish after its response.
   final _renamedConversations = <_GoalScope, Map<String, dynamic>>{};
   bool _disposed = false;
@@ -367,13 +493,19 @@ class AgentController extends ChangeNotifier {
 
   Future<void> create({Map<String, Object?>? initialModelSelection}) async {
     final current = _conversationScope(id).isCurrent;
+    final includeApprovalMode =
+        _draftApprovalOverride != null || approvalSettings != null;
     try {
       final data = await _createConversation({
         'operationId': _uuid.v4(),
         'initialModelSelection': ?initialModelSelection,
+        if (includeApprovalMode) 'initialApprovalMode': approvalMode,
       });
       if (!current()) return;
-      if (data['id'] is String) await select(data['id'] as String);
+      if (data['id'] is String) {
+        _draftApprovalOverride = null;
+        await select(data['id'] as String);
+      }
       unawaited(loadList());
     } catch (e) {
       if (!current()) return;
@@ -448,6 +580,7 @@ class AgentController extends ChangeNotifier {
         await select(conversation);
       }
       if (!current()) return false;
+      _draftApprovalOverride = null;
       if (id != conversation ||
           !hasCurrentConversation ||
           recoveringSubmissions) {
@@ -508,6 +641,9 @@ class AgentController extends ChangeNotifier {
     schedules = null;
     _selectedGoalScope = null;
     recoveringSubmissions = false;
+    approvalModeBusy = false;
+    approvalModeError = null;
+    _seedSeenApplied(null);
     _modelSelection.resetConversation();
     feedback.leaveConversation();
     taskRequests.clear();
@@ -530,6 +666,7 @@ class AgentController extends ChangeNotifier {
       }
       _selectedGoalScope = goalScope;
       snapshot = fresh;
+      _seedSeenApplied(fresh);
       if (hasCurrentConversation) {
         onSnapshotSelected?.call();
         final scope = _conversationScope(conversationId);
@@ -699,9 +836,11 @@ class AgentController extends ChangeNotifier {
           if (!current()) return;
           final previous = snapshot!;
           snapshot = previous.apply(event);
-          if (snapshot != previous &&
-              AgentConversationSchedules.shouldReload(event)) {
-            unawaited(schedules?.reload());
+          if (snapshot != previous) {
+            _notifyNewAutoApplied(snapshot!);
+            if (AgentConversationSchedules.shouldReload(event)) {
+              unawaited(schedules?.reload());
+            }
           }
           _confirmObservedSubmission();
           if ([
@@ -729,6 +868,7 @@ class AgentController extends ChangeNotifier {
             final fresh = await _readSnapshot(conversationId);
             if (!current()) return;
             snapshot = fresh.retainingActivityFrom(snapshot!);
+            _notifyNewAutoApplied(snapshot!);
             _confirmObservedSubmission();
             executionHistoryVersion++;
             feedback.set(AgentFeedbackSource.stream, null);
@@ -873,12 +1013,14 @@ class AgentController extends ChangeNotifier {
       _notify();
       return false;
     }
+    final selectedApprovalMode = approvalMode;
     final body = <String, dynamic>{
       'operationId': _uuid.v4(),
       'content': trimmed,
       if (localSentReferences.isNotEmpty)
         '_localSentReferences': localSentReferences,
       'action': action,
+      'expectedApprovalMode': selectedApprovalMode,
       if (modelLoaded)
         'expectedSelectionRevision': conversationModel?['revision'] ?? 0,
       if (workflowPayload != null)
@@ -906,10 +1048,14 @@ class AgentController extends ChangeNotifier {
             previous.body['expectedSelectionRevision'] == 0
         ? previous.defaultModelParent ?? previous.operation
         : null;
+    final includeInitialApprovalMode =
+        _draftApprovalOverride != null || approvalSettings != null;
     final createBody = creating
         ? <String, dynamic>{
             'operationId': _uuid.v4(),
             'initialModelSelection': ?initialModelSelection,
+            if (includeInitialApprovalMode)
+              'initialApprovalMode': selectedApprovalMode,
           }
         : null;
     final storageScope = conversationId ?? _firstSubmissionScope;
@@ -1117,14 +1263,38 @@ class AgentController extends ChangeNotifier {
       return true;
     } catch (e) {
       if (_confirmedSubmissionOperation == body['operationId']) return true;
+      var approvalModeMismatch = false;
+      if (e is ApiException &&
+          e.statusCode == 409 &&
+          e.code == 'operation_conflict' &&
+          body['expectedApprovalMode'] != null) {
+        try {
+          final fresh = await _readSnapshot(conversationId);
+          if (!current()) return false;
+          final serverMode = fresh.conversation['approvalMode'] == 'bypass'
+              ? 'bypass'
+              : 'default';
+          if (serverMode != body['expectedApprovalMode']) {
+            approvalModeMismatch = true;
+            if (snapshot case final previous?) {
+              snapshot = fresh.retainingActivityFrom(previous);
+            } else {
+              snapshot = fresh;
+            }
+          }
+        } catch (_) {
+          // Keep original operation_conflict handling if snapshot read fails.
+        }
+      }
       final rejected =
-          e is ApiException &&
-          e.statusCode != null &&
-          e.statusCode! >= 400 &&
-          e.statusCode! < 500 &&
-          ![408, 429].contains(e.statusCode) &&
-          (e.statusCode != 409 ||
-              (e.code != null && e.code != 'operation_conflict'));
+          approvalModeMismatch ||
+          (e is ApiException &&
+              e.statusCode != null &&
+              e.statusCode! >= 400 &&
+              e.statusCode! < 500 &&
+              ![408, 429].contains(e.statusCode) &&
+              (e.statusCode != 409 ||
+                  (e.code != null && e.code != 'operation_conflict')));
       if (rejected) {
         if (current()) {
           unawaited(
@@ -1135,12 +1305,18 @@ class AgentController extends ChangeNotifier {
         if (current()) {
           pending.onRejected?.call();
           snapshot = snapshot?.markMessageFailed('${body['operationId']}');
-          if (e.code == 'document_revision_conflict') {
+          if (approvalModeMismatch) {
+            feedback.set(
+              AgentFeedbackSource.submission,
+              '会话审批模式已变化。请确认模式后重新发送。',
+            );
+          } else if (e is ApiException &&
+              e.code == 'document_revision_conflict') {
             feedback.set(
               AgentFeedbackSource.submission,
               '目标文章已更新。请重新选择目标文章后再发送。',
             );
-          } else if (e.code == 'revision_conflict') {
+          } else if (e is ApiException && e.code == 'revision_conflict') {
             feedback.set(
               AgentFeedbackSource.submission,
               '会话模型选择已变化。请确认模型后重新发送。',
