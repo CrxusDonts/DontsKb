@@ -152,7 +152,8 @@ test('workspace activity retries, selects a shared date, and fetches paged links
   await expect(activity.getByRole('button', { name: '30 天' })).toHaveAttribute('aria-pressed', 'true');
   await expect(activity.getByRole('alert')).toBeVisible();
   await activity.getByRole('button', { name: '重试加载活动' }).click();
-  await expect(activity.getByText('Token 用量')).toHaveCount(0);
+  await expect(activity.getByText('已记录 Token')).toBeVisible();
+  await expect(activity.getByText('1.28M')).toBeVisible();
   await expect(activity.getByText('常用模型 Gemini 2.5 Pro')).toBeVisible();
   const dates = activity.getByRole('group', { name: '按日期查看工作区活动' });
   const selected = dates.getByRole('button', { name: /^2026 年 12 月 2 日/ });
@@ -278,10 +279,10 @@ test('a late response for an earlier range cannot replace the active calendar', 
   await expect(activity.getByRole('button', { name: '全部' })).toHaveAttribute('aria-pressed', 'true');
 });
 
-test('only complete measured token totals are displayed, including zero', async ({ page }) => {
+test('recorded tokens reflect the selected range, including a measured zero', async ({ page }) => {
   await openHome(page, { summaryFields: { unknownRequests: 0 } });
   const activity = page.getByRole('region', { name: '工作区活动' });
-  await expect(activity.getByText('Token 用量')).toBeVisible();
+  await expect(activity.getByText('已记录 Token')).toBeVisible();
   await expect(activity.getByText('1.28M')).toBeVisible();
   await page.route('**/api/v1/workspace/activity?*', route =>
     route.fulfill({
@@ -302,7 +303,7 @@ test('only complete measured token totals are displayed, including zero', async 
   await expect(
     activity
       .locator('div')
-      .filter({ has: page.locator('> dt', { hasText: 'Token 用量' }) })
+      .filter({ has: page.locator('> dt', { hasText: '已记录 Token' }) })
       .locator('dd'),
   ).toHaveText('0');
   await expect(activity.getByText(/常用模型/)).toHaveCount(0);
@@ -325,7 +326,9 @@ test('missing fields are omitted while measured daily counts remain visible', as
   const activity = page.getByRole('region', { name: '工作区活动' });
   await expect(activity.getByRole('heading', { name: 'Agent 用量' })).toBeVisible();
   await expect(activity.getByRole('heading', { name: '写作与收集' })).toHaveCount(0);
-  await expect(activity.getByText(/未知|NaN|Token|模型请求尝试|常用模型/)).toHaveCount(0);
+  await expect(activity.getByText(/未知|NaN|模型请求尝试|常用模型/)).toHaveCount(0);
+  await expect(activity.getByText('已记录 Token')).toBeVisible();
+  await expect(activity.getByText('42', { exact: true })).toBeVisible();
   await expect(activity.getByText('编辑 0 篇 · 会话 1 个', { exact: true })).toBeVisible();
   await expect(activity.getByRole('button', { name: /^2026 年 12 月 2 日/ })).not.toHaveAccessibleName(/收集/);
 });

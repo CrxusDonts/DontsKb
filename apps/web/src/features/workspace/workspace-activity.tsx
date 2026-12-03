@@ -402,7 +402,7 @@ export function WorkspaceActivity({
               metrics={[
                 ['活跃会话', summary.activeConversations],
                 ['模型请求尝试', summary.modelRequests],
-                ['Token 用量', summary.unknownRequests === 0 ? summary.knownTokens : null, true],
+                ['已记录 Token', summary.knownTokens, true],
               ]}
             />
           </div>
