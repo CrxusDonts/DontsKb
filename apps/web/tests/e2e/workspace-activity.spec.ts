@@ -18,7 +18,17 @@ const summary = {
 
 async function openHome(
   page: Page,
-  { failFirst = false, longTitles = false }: { failFirst?: boolean; longTitles?: boolean } = {},
+  {
+    failFirst = false,
+    longTitles = false,
+    summaryFields = {},
+    theme = 'light',
+  }: {
+    failFirst?: boolean;
+    longTitles?: boolean;
+    summaryFields?: Record<string, unknown>;
+    theme?: 'light' | 'dark';
+  } = {},
 ) {
   await page.clock.setFixedTime(new Date(`${today}T12:00:00Z`));
   await page.addInitScript(() => {
@@ -53,7 +63,12 @@ async function openHome(
           return route.fulfill({ status: 503, json: { code: 'unavailable', desc: '', data: null } });
         }
         const range = url.searchParams.get('range');
-        const data = { ...summary, from: currentDate === today ? summary.from : '2026-11-04', to: currentDate };
+        const data = {
+          ...summary,
+          ...summaryFields,
+          from: currentDate === today ? summary.from : '2026-11-04',
+          to: currentDate,
+        };
         if (range === '7d') {
           return reply({
             ...data,
@@ -97,7 +112,7 @@ async function openHome(
       case '/api/v1/auth/me':
         return reply({ id: 'fixture-account', username: 'donts' });
       case '/api/v1/settings/preferences':
-        return reply({ theme: 'light', documentFont: 'sans', documentWidth: 'standard' });
+        return reply({ theme, documentFont: 'sans', documentWidth: 'standard' });
       case '/api/v1/document-tree':
         return reply(
           longTitles
@@ -137,8 +152,8 @@ test('workspace activity retries, selects a shared date, and fetches paged links
   await expect(activity.getByRole('button', { name: '30 天' })).toHaveAttribute('aria-pressed', 'true');
   await expect(activity.getByRole('alert')).toBeVisible();
   await activity.getByRole('button', { name: '重试加载活动' }).click();
-  await expect(activity.getByText('1.28M')).toBeVisible();
-  await expect(activity.getByText(/常用模型 Gemini 2.5 Pro.*4 次请求用量未知/)).toBeVisible();
+  await expect(activity.getByText('Token 用量')).toHaveCount(0);
+  await expect(activity.getByText('常用模型 Gemini 2.5 Pro')).toBeVisible();
   const dates = activity.getByRole('group', { name: '按日期查看工作区活动' });
   const selected = dates.getByRole('button', { name: /^2026 年 12 月 2 日/ });
   await expect(dates.getByRole('button')).toHaveCount(30);
@@ -164,7 +179,7 @@ test('workspace activity retries, selects a shared date, and fetches paged links
   await expect(dialog).toBeHidden();
   await expect(detail).toBeFocused();
   await activity.getByRole('button', { name: '7 天' }).click();
-  await expect(activity.getByText('未知', { exact: true })).toBeVisible();
+  await expect(activity.getByText(/Token|未知/)).toHaveCount(0);
   await expect(dates.getByRole('button')).toHaveCount(7);
 });
 
@@ -261,4 +276,96 @@ test('a late response for an earlier range cannot replace the active calendar', 
   }
   await expect(dates.getByRole('button')).toHaveCount(30);
   await expect(activity.getByRole('button', { name: '全部' })).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('only complete measured token totals are displayed, including zero', async ({ page }) => {
+  await openHome(page, { summaryFields: { unknownRequests: 0 } });
+  const activity = page.getByRole('region', { name: '工作区活动' });
+  await expect(activity.getByText('Token 用量')).toBeVisible();
+  await expect(activity.getByText('1.28M')).toBeVisible();
+  await page.route('**/api/v1/workspace/activity?*', route =>
+    route.fulfill({
+      json: {
+        code: 'success',
+        desc: '',
+        data: {
+          ...summary,
+          knownTokens: 0,
+          modelRequests: 0,
+          unknownRequests: 0,
+          topModel: null,
+        },
+      },
+    }),
+  );
+  await activity.getByRole('button', { name: '全部' }).click();
+  await expect(
+    activity
+      .locator('div')
+      .filter({ has: page.locator('> dt', { hasText: 'Token 用量' }) })
+      .locator('dd'),
+  ).toHaveText('0');
+  await expect(activity.getByText(/常用模型/)).toHaveCount(0);
+});
+
+test('missing fields are omitted while measured daily counts remain visible', async ({ page }) => {
+  await openHome(page, {
+    summaryFields: {
+      editedPages: null,
+      newCaptures: null,
+      activeDays: null,
+      activeConversations: 0,
+      modelRequests: null,
+      knownTokens: 42,
+      unknownRequests: null,
+      topModel: null,
+      days: [{ date: today, editedPages: 0, activeConversations: 1 }],
+    },
+  });
+  const activity = page.getByRole('region', { name: '工作区活动' });
+  await expect(activity.getByRole('heading', { name: 'Agent 用量' })).toBeVisible();
+  await expect(activity.getByRole('heading', { name: '写作与收集' })).toHaveCount(0);
+  await expect(activity.getByText(/未知|NaN|Token|模型请求尝试|常用模型/)).toHaveCount(0);
+  await expect(activity.getByText('编辑 0 篇 · 会话 1 个', { exact: true })).toBeVisible();
+  await expect(activity.getByRole('button', { name: /^2026 年 12 月 2 日/ })).not.toHaveAccessibleName(/收集/);
+});
+
+test('selected date and statistics stay directly above the heatmap on narrow and wide screens', async ({ page }) => {
+  await openHome(page, { theme: 'dark' });
+  const timeline = page.getByRole('group', { name: '活动轨迹', exact: true });
+  const dates = timeline.getByRole('group', { name: '按日期查看工作区活动' });
+  for (const width of [1440, 375]) {
+    await page.setViewportSize({ width, height: 812 });
+    await dates.getByRole('button', { name: /^2026 年 12 月 1 日/ }).click();
+    await expect(timeline.locator('time')).toHaveText('12 月 1 日');
+    await expect(timeline.getByText('当天没有活动')).toBeInViewport();
+    await dates.getByRole('button', { name: /^2026 年 12 月 2 日/ }).click();
+    const stats = timeline.getByText('编辑 2 篇 · 收集 3 条 · 会话 1 个');
+    await expect(stats).toBeInViewport();
+    const summaryBox = (await stats.boundingBox())!;
+    const heatmapBox = (await dates.boundingBox())!;
+    const totalsBox = (await page.getByRole('group', { name: '所选范围合计' }).boundingBox())!;
+    expect(totalsBox.y).toBeGreaterThanOrEqual(heatmapBox.y + heatmapBox.height);
+    expect(heatmapBox.y - (summaryBox.y + summaryBox.height)).toBeGreaterThanOrEqual(0);
+    expect(heatmapBox.y - (summaryBox.y + summaryBox.height)).toBeLessThan(40);
+    await expect(timeline.getByRole('button', { name: '查看当天' })).toBeInViewport();
+  }
+});
+
+test('failed refreshes retain the last measured summary and allow a retry', async ({ page }) => {
+  await openHome(page);
+  const activity = page.getByRole('region', { name: '工作区活动' });
+  await expect(activity.getByText('编辑 2 篇 · 收集 3 条 · 会话 1 个')).toBeVisible();
+  await activity.getByRole('button', { name: '7 天' }).click();
+  await expect(activity.getByText('当天没有活动')).toBeVisible();
+  await page.route(
+    '**/api/v1/workspace/activity?*',
+    route => route.fulfill({ status: 503, json: { code: 'unavailable', desc: '', data: null } }),
+    { times: 1 },
+  );
+  await activity.getByRole('button', { name: '30 天' }).click();
+  await expect(activity.getByRole('alert')).toContainText('工作区活动刷新失败。');
+  await expect(activity.getByText('编辑 2 篇 · 收集 3 条 · 会话 1 个')).toBeVisible();
+  await activity.getByRole('button', { name: '重试加载活动' }).click();
+  await expect(activity.getByRole('alert')).toHaveCount(0);
 });

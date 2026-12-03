@@ -19,6 +19,7 @@ Map<String, Object?> _summary({
   String to = '2026-12-02',
   int editedPages = 18,
   int? knownTokens = 1280000,
+  int unknownRequests = 0,
 }) => {
   'from': from,
   'to': to,
@@ -28,7 +29,7 @@ Map<String, Object?> _summary({
   'activeConversations': 12,
   'modelRequests': 86,
   'knownTokens': knownTokens,
-  'unknownRequests': 4,
+  'unknownRequests': unknownRequests,
   'topModel': 'Gemini 2.5 Pro',
   'days': [
     {'date': to, 'editedPages': 2, 'newCaptures': 3, 'activeConversations': 1},
@@ -68,7 +69,7 @@ void main() {
 
       expect(fake.ranges, ['30d']);
       expect(fake.timeZones, ['Asia/Shanghai']);
-      expect(tester.getBottomLeft(find.text('已知 Token')).dy, lessThan(720));
+      expect(tester.getBottomLeft(find.text('Token 用量')).dy, lessThan(720));
       expect(
         tester.getTopLeft(find.text('写作与收集').first).dy,
         lessThan(tester.getTopLeft(find.text('Agent 用量')).dy),
@@ -110,7 +111,7 @@ void main() {
       await tester.pumpWidget(_home(fake));
       await tester.pumpAndSettle();
 
-      final writing = tester.getTopLeft(find.text('写作与收集').first);
+      final writing = tester.getTopLeft(find.text('写作与收集').last);
       final agent = tester.getTopLeft(find.text('Agent 用量'));
       expect(writing.dy, agent.dy);
       expect(writing.dx, lessThan(agent.dx));
@@ -130,9 +131,97 @@ void main() {
       expect(fake.ranges, ['30d', '7d', 'all']);
       expect(find.text('92'), findsOneWidget);
       expect(find.text('21'), findsNothing);
-      expect(find.text('未知'), findsOneWidget);
+      expect(find.text('未知'), findsNothing);
+      expect(find.text('Token 用量'), findsNothing);
     },
   );
+
+  testWidgets(
+    'a missing or partial value is omitted without losing known counts',
+    (tester) async {
+      final fake = _ActivityApi()
+        ..responses['30d'] = Future.value({
+          ..._summary(knownTokens: 34000, unknownRequests: 2),
+          'activeDays': null,
+          'newCaptures': -1,
+          'topModel': ' ',
+          'days': [
+            {'date': '2026-12-02', 'editedPages': 2, 'activeConversations': 0},
+          ],
+        })
+        ..responses['7d'] = Future.value({
+          ..._summary(knownTokens: 0),
+          'days': null,
+          'modelRequests': 0,
+        });
+      await tester.pumpWidget(_home(fake));
+      await tester.pumpAndSettle();
+      expect(find.text('Token 用量'), findsNothing);
+      expect(find.textContaining('未知'), findsNothing);
+      expect(find.textContaining('常用模型'), findsNothing);
+      expect(find.text('活跃天数'), findsNothing);
+      expect(find.text('新增收集'), findsNothing);
+      expect(find.text('编辑 2 篇 · 会话 0 个'), findsOneWidget);
+      expect(find.text('编辑页面'), findsOneWidget);
+      await tester.tap(find.text('7 天'));
+      await tester.pumpAndSettle();
+      expect(find.text('Token 用量'), findsOneWidget);
+      expect(find.byTooltip('0 Token'), findsOneWidget);
+      expect(find.text('该范围内暂无活动。'), findsNothing);
+      expect(find.text('查看当天'), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'a failed summary offers a retry and keeps missing groups hidden',
+    (tester) async {
+      final failed = Completer<Object?>();
+      final fake = _ActivityApi()..responses['30d'] = failed.future;
+      await tester.pumpWidget(_home(fake));
+      await tester.pump();
+      failed.completeError(const ApiException(message: '读取失败'));
+      await tester.pumpAndSettle();
+      expect(find.text('暂时无法加载工作区活动'), findsOneWidget);
+      fake.responses['30d'] = Future.value({
+        'from': '2026-11-03',
+        'to': '2026-12-02',
+        'days': [],
+      });
+      await tester.tap(find.text('重试'));
+      await tester.pumpAndSettle();
+      expect(find.text('暂时无法加载工作区活动'), findsNothing);
+      expect(find.text('Token 用量'), findsNothing);
+      expect(find.text('Agent 用量'), findsNothing);
+      expect(find.text('编辑页面'), findsNothing);
+      expect(find.text('当天没有活动'), findsOneWidget);
+    },
+  );
+
+  testWidgets('keyboard changes the selected day across week boundaries', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(360, 720));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(_home(_ActivityApi()));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('activity-day-2026-11-26')));
+    await tester.pumpAndSettle();
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+    await tester.pumpAndSettle();
+    expect(find.text('11 月 25 日'), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+    await tester.pumpAndSettle();
+    expect(find.text('11 月 26 日'), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.end);
+    await tester.pumpAndSettle();
+    expect(find.text('12 月 2 日'), findsOneWidget);
+    final day = find.byKey(const ValueKey('activity-day-2026-12-02'));
+    expect(
+      tester.getBottomLeft(find.text('12 月 2 日')).dy,
+      lessThan(tester.getTopLeft(day).dy),
+    );
+    expect(find.text('查看当天').hitTestable(), findsOneWidget);
+  });
 
   testWidgets('cross-year dates identify the year in the chart and details', (
     tester,
@@ -150,14 +239,9 @@ void main() {
       await tester.tap(find.text('全部'));
       await tester.pumpAndSettle();
       expect(find.text('2025 年 12 月 28 日–2026 年 1 月 3 日'), findsOneWidget);
-      await tester.tap(
-        find.bySemanticsLabel('2025-12-31，编辑 0 篇，收集 0 条，活跃会话 0 个'),
-      );
+      await tester.tap(find.bySemanticsLabel('2025-12-31，当天没有活动'));
       await tester.pumpAndSettle();
-      expect(
-        find.text('2025 年 12 月 31 日 · 编辑 0 篇 · 收集 0 条 · 会话 0 个'),
-        findsOneWidget,
-      );
+      expect(find.text('2025 年 12 月 31 日'), findsOneWidget);
       await tester.tap(find.text('查看当天'));
       await tester.pumpAndSettle();
       expect(find.text('2025 年 12 月 31 日活动明细'), findsOneWidget);
@@ -177,7 +261,7 @@ void main() {
     final yesterday = find.byKey(const ValueKey('activity-day-2026-12-01'));
     await tester.tap(yesterday);
     await tester.pumpAndSettle();
-    expect(find.text('12 月 1 日 · 编辑 0 篇 · 收集 0 条 · 会话 0 个'), findsOneWidget);
+    expect(find.text('12 月 1 日'), findsOneWidget);
 
     fake.responses['30d'] = Future.value(
       _summary(from: '2026-11-04', to: '2026-12-03'),
@@ -187,7 +271,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(fake.ranges, ['30d', '30d']);
-    expect(find.text('12 月 3 日 · 编辑 2 篇 · 收集 3 条 · 会话 1 个'), findsOneWidget);
+    expect(find.text('编辑 2 篇 · 收集 3 条 · 会话 1 个'), findsOneWidget);
   });
 
   testWidgets('two refreshes before the next frame keep the latest activity', (

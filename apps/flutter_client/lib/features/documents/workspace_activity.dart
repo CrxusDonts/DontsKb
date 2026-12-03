@@ -208,17 +208,21 @@ class _WorkspaceActivityState extends State<WorkspaceActivity>
         start.add(Duration(days: i)),
     ];
     final selected = days.contains(_selected) ? _selected! : end;
-    final selectedCounts = summary.on(selected);
     final dateLabel = activityDateLabel(
       selected,
       includeYear: selected.year != summary.to.year,
     );
-    final detail =
-        '$dateLabel · 编辑 ${selectedCounts.editedPages} 篇 · '
-        '收集 ${selectedCounts.newCaptures} 条 · 会话 ${selectedCounts.activeConversations} 个';
     void select(DateTime day) {
-      if (selected == day) return;
+      if (selected == day ||
+          day.isBefore(summary.from) ||
+          day.isAfter(summary.to)) {
+        return;
+      }
       setState(() {
+        if (day.isBefore(start)) _skippedDays = skippedDays + daysPerWindow;
+        if (day.isAfter(end)) {
+          _skippedDays = (skippedDays - daysPerWindow).clamp(0, maxOffset);
+        }
         _selected = day;
         _showDay = false;
       });
@@ -235,15 +239,14 @@ class _WorkspaceActivityState extends State<WorkspaceActivity>
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        WorkspaceActivityMetrics(summary: summary, compact: compact),
-        const SizedBox(height: 12),
-        Divider(color: kb.line, height: 1),
-        if (days.isNotEmpty) ...[
+        if (summary.days != null && days.isNotEmpty) ...[
           WorkspaceActivityHeatmap(
             compact: compact,
             currentYear: summary.to.year,
             days: days,
             selected: selected,
+            expanded: _showDay,
+            onToggleDetails: () => setState(() => _showDay = !_showDay),
             countsOn: summary.on,
             onSelect: select,
             onPrevious: start.isAfter(summary.from)
@@ -252,32 +255,6 @@ class _WorkspaceActivityState extends State<WorkspaceActivity>
             onNext: skippedDays > 0
                 ? () => changeWindow(-skippedDays.clamp(0, daysPerWindow))
                 : null,
-          ),
-          const SizedBox(height: 10),
-          Divider(color: kb.line, height: 1),
-          const SizedBox(height: 2),
-          Row(
-            children: [
-              Expanded(
-                child: Text(detail, style: kb.uiTextStyle(fontSize: 11)),
-              ),
-              TextButton(
-                style: TextButton.styleFrom(
-                  foregroundColor: kb.fg,
-                  padding: const EdgeInsets.symmetric(horizontal: 7),
-                  minimumSize: const Size(0, 36),
-                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                ),
-                onPressed: () => setState(() => _showDay = !_showDay),
-                child: Text(
-                  _showDay ? '收起当天' : '查看当天',
-                  style: kb.uiTextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ),
-            ],
           ),
           if (_showDay)
             WorkspaceActivityDayDetails(
@@ -290,7 +267,7 @@ class _WorkspaceActivityState extends State<WorkspaceActivity>
               openItem: widget.openItem,
             ),
         ],
-        if (summary.days.isEmpty)
+        if (summary.days?.isEmpty == true && summary.modelRequests == 0)
           Padding(
             padding: const EdgeInsets.only(top: 6, bottom: 2),
             child: Text(
@@ -298,6 +275,7 @@ class _WorkspaceActivityState extends State<WorkspaceActivity>
               style: kb.uiTextStyle(fontSize: 12, color: kb.fgMuted),
             ),
           ),
+        WorkspaceActivityMetrics(summary: summary, compact: compact),
       ],
     );
   }

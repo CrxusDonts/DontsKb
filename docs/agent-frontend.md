@@ -1,6 +1,6 @@
 # Agent 工作区
 
-Web 是交互基准。会话阅读区以用户消息、执行记录和回答为主，产物按需打开。Flutter 用原生控件呈现相同结构，桌面支持并排阅读，窄屏通过抽屉或单独面板查看详情。Web 的 Cuelark 源文件、固定版本、许可证和本地改动见[上游清单](../apps/web/src/features/personal-agent/cuelark/UPSTREAM.md)。
+Web 是交互基准。两端的 Agent 沿用工作区主题的背景、边框、强调色和状态色，控件结构与间距沿用 Cuelark。会话阅读区以用户消息、执行记录和回答为主，产物按需打开。Flutter 用原生控件呈现相同结构，桌面支持并排阅读，窄屏通过抽屉或单独面板查看详情。Web 的 Cuelark 源文件、固定版本、许可证和本地改动见[上游清单](../apps/web/src/features/personal-agent/cuelark/UPSTREAM.md)。
 
 | 操作 | 客户端行为与数据来源 |
 | --- | --- |

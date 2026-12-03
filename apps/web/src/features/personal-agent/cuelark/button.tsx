@@ -1,10 +1,9 @@
 'use client';
 
 import { Spinner } from '@dontskb/ui/kit/spinner';
-
-import * as React from 'react';
-import { Slot } from 'radix-ui';
 import { cva, type VariantProps } from 'class-variance-authority';
+import { Slot } from 'radix-ui';
+import * as React from 'react';
 
 import { cuePing } from './motion';
 import { cn } from './utils';
@@ -34,7 +33,7 @@ const buttonVariants = cva(
         ghost:
           'text-foreground hover:before:bg-foreground/6 aria-expanded:before:bg-foreground/6 active:before:bg-foreground/10',
         destructive:
-          'text-white before:bg-destructive before:shadow-[inset_0_1px_0_rgb(255_255_255/0.16),0_1px_2px_var(--cl-shade)] hover:before:bg-[color-mix(in_oklch,var(--destructive),black_8%)] focus-visible:ring-destructive/40 dark:before:bg-destructive/80',
+          'text-primary-foreground before:bg-destructive before:shadow-[inset_0_1px_0_rgb(255_255_255/0.16),0_1px_2px_var(--cl-shade)] hover:before:bg-[color-mix(in_oklch,var(--destructive),black_8%)] focus-visible:ring-destructive/40',
         link: 'text-foreground underline decoration-border underline-offset-4 hover:decoration-foreground',
       },
       size: {
@@ -125,5 +124,5 @@ function Button({
   );
 }
 
-export { Button, buttonVariants };
 export type { ButtonProps };
+export { Button, buttonVariants };

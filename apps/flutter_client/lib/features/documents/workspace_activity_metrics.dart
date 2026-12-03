@@ -16,52 +16,60 @@ class WorkspaceActivityMetrics extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final knownTokens = summary.knownTokens;
+    final counts = summary.counts;
+    final writing = [
+      if (counts.editedPages case final count?) ('编辑页面', '$count', null),
+      if (counts.newCaptures case final count?) ('新增收集', '$count', null),
+      if (summary.activeDays case final count?) ('活跃天数', '$count', null),
+    ];
+    final agent = [
+      if (counts.activeConversations case final count?)
+        ('活跃会话', '$count', null),
+      if (summary.modelRequests case final count?)
+        ('模型请求尝试', '$count', '已绑定模型并预留预算的次数，包括本地预检失败。'),
+      if (summary.totalTokens case final tokens?)
+        ('Token 用量', _compactTokens(tokens), '$tokens Token'),
+    ];
     final model = summary.topModel;
-    final unknownRequests = summary.unknownRequests;
-    final notes = [
-      if (model != null && model.isNotEmpty) '常用模型 $model',
-      if (unknownRequests > 0) '$unknownRequests 次尝试用量未知',
-    ].join(' · ');
-    final writing = _MetricGroup(
-      title: '写作与收集',
-      compact: compact,
-      metrics: [
-        ('编辑页面', '${summary.counts.editedPages}', null),
-        ('新增收集', '${summary.counts.newCaptures}', null),
-        ('活跃天数', '${summary.activeDays}', null),
-      ],
-    );
-    final agent = _MetricGroup(
-      title: 'Agent 用量',
-      isAgent: true,
-      compact: compact,
-      notes: notes,
-      metrics: [
-        ('活跃会话', '${summary.counts.activeConversations}', null),
-        ('模型请求尝试', '${summary.modelRequests}', '已绑定模型并预留预算的次数，包括本地预检失败。'),
-        (
-          '已知 Token',
-          knownTokens != null ? _compactTokens(knownTokens) : '未知',
-          knownTokens == null ? null : '$knownTokens Token',
+    final groups = [
+      if (writing.isNotEmpty)
+        _MetricGroup(title: '写作与收集', compact: compact, metrics: writing),
+      if (agent.isNotEmpty || (model != null && model.isNotEmpty))
+        _MetricGroup(
+          title: 'Agent 用量',
+          compact: compact,
+          isAgent: true,
+          metrics: agent,
+          notes: model != null && model.isNotEmpty ? '常用模型 $model' : '',
         ),
-      ],
-    );
-    if (compact) {
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [writing, const SizedBox(height: 10), agent],
-      );
-    }
-    return IntrinsicHeight(
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Expanded(child: writing),
-          VerticalDivider(color: context.kb.line, width: 36),
-          Expanded(child: agent),
+    ];
+    if (groups.isEmpty) return const SizedBox.shrink();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (summary.days != null) ...[
+          const SizedBox(height: 12),
+          Divider(color: context.kb.line, height: 1),
+          const SizedBox(height: 12),
         ],
-      ),
+        if (groups.length == 1)
+          groups.single
+        else if (compact) ...[
+          groups.first,
+          const SizedBox(height: 10),
+          groups.last,
+        ] else
+          IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(child: groups.first),
+                VerticalDivider(color: context.kb.line, width: 36),
+                Expanded(child: groups.last),
+              ],
+            ),
+          ),
+      ],
     );
   }
 
@@ -119,37 +127,39 @@ class _MetricGroup extends StatelessWidget {
             ),
           ],
         ),
-        const SizedBox(height: 6),
-        Container(
-          decoration: compact
-              ? BoxDecoration(
-                  color: kb.paper,
-                  border: Border.all(color: kb.line),
-                  borderRadius: kb.borderRadiusControl,
-                )
-              : null,
-          padding: compact ? const EdgeInsets.symmetric(vertical: 6) : null,
-          child: IntrinsicHeight(
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                for (final (index, (label, value, tooltip))
-                    in metrics.indexed) ...[
-                  if (compact && index != 0)
-                    VerticalDivider(color: kb.line, width: 1),
-                  Expanded(
-                    child: _ActivityMetric(
-                      label: label,
-                      value: value,
-                      tooltip: tooltip,
-                      compact: compact,
+        if (metrics.isNotEmpty) ...[
+          const SizedBox(height: 6),
+          Container(
+            decoration: compact
+                ? BoxDecoration(
+                    color: kb.paper,
+                    border: Border.all(color: kb.line),
+                    borderRadius: kb.borderRadiusControl,
+                  )
+                : null,
+            padding: compact ? const EdgeInsets.symmetric(vertical: 6) : null,
+            child: IntrinsicHeight(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  for (final (index, (label, value, tooltip))
+                      in metrics.indexed) ...[
+                    if (compact && index != 0)
+                      VerticalDivider(color: kb.line, width: 1),
+                    Expanded(
+                      child: _ActivityMetric(
+                        label: label,
+                        value: value,
+                        tooltip: tooltip,
+                        compact: compact,
+                      ),
                     ),
-                  ),
+                  ],
                 ],
-              ],
+              ),
             ),
           ),
-        ),
+        ],
         if (notes.isNotEmpty)
           Padding(
             padding: const EdgeInsets.only(top: 6),

@@ -9,22 +9,35 @@ enum WorkspaceActivityRange {
 }
 
 class WorkspaceActivityCounts {
-  const WorkspaceActivityCounts({
-    this.editedPages = 0,
-    this.newCaptures = 0,
-    this.activeConversations = 0,
-  });
+  const WorkspaceActivityCounts.zero()
+    : editedPages = 0,
+      newCaptures = 0,
+      activeConversations = 0;
 
   WorkspaceActivityCounts.fromJson(Map<dynamic, dynamic> json)
-    : editedPages = json['editedPages'] as int,
-      newCaptures = json['newCaptures'] as int,
-      activeConversations = json['activeConversations'] as int;
+    : editedPages = _count(json['editedPages']),
+      newCaptures = _count(json['newCaptures']),
+      activeConversations = _count(json['activeConversations']);
 
-  final int editedPages;
-  final int newCaptures;
-  final int activeConversations;
+  final int? editedPages;
+  final int? newCaptures;
+  final int? activeConversations;
 
-  int get writing => editedPages + newCaptures;
+  int? get writing => switch ((editedPages, newCaptures)) {
+    (final int pages, final int captures) => pages + captures,
+    _ => null,
+  };
+
+  String get description {
+    if (editedPages == 0 && newCaptures == 0 && activeConversations == 0) {
+      return '当天没有活动';
+    }
+    return [
+      if (editedPages != null) '编辑 $editedPages 篇',
+      if (newCaptures != null) '收集 $newCaptures 条',
+      if (activeConversations != null) '会话 $activeConversations 个',
+    ].join(' · ');
+  }
 }
 
 class WorkspaceActivitySummary {
@@ -34,29 +47,35 @@ class WorkspaceActivitySummary {
     : from = _activityDate(json['from']),
       to = _activityDate(json['to']),
       counts = WorkspaceActivityCounts.fromJson(json),
-      activeDays = json['activeDays'] as int,
-      modelRequests = json['modelRequests'] as int,
-      knownTokens = json['knownTokens'] as int?,
-      unknownRequests = json['unknownRequests'] as int,
-      topModel = json['topModel'] as String?,
-      days = {
-        for (final day in (json['days'] as List).cast<Map>())
-          _activityDate(day['date']): WorkspaceActivityCounts.fromJson(day),
-      };
+      activeDays = _count(json['activeDays']),
+      modelRequests = _count(json['modelRequests']),
+      totalTokens = json['unknownRequests'] == 0
+          ? _count(json['knownTokens'])
+          : null,
+      topModel = (json['topModel'] as String?)?.trim(),
+      days = json['days'] is List
+          ? {
+              for (final day in (json['days'] as List).cast<Map>())
+                _activityDate(day['date']): WorkspaceActivityCounts.fromJson(
+                  day,
+                ),
+            }
+          : null;
 
   final DateTime from;
   final DateTime to;
   final WorkspaceActivityCounts counts;
-  final int activeDays;
-  final int modelRequests;
-  final int? knownTokens;
-  final int unknownRequests;
+  final int? activeDays;
+  final int? modelRequests;
+  final int? totalTokens;
   final String? topModel;
-  final Map<DateTime, WorkspaceActivityCounts> days;
+  final Map<DateTime, WorkspaceActivityCounts>? days;
 
   WorkspaceActivityCounts on(DateTime date) =>
-      days[date] ?? const WorkspaceActivityCounts();
+      days![date] ?? const WorkspaceActivityCounts.zero();
 }
+
+int? _count(Object? value) => value is int && value >= 0 ? value : null;
 
 // Date keys represent calendar labels, so UTC arithmetic avoids DST gaps.
 DateTime _activityDate(Object? raw) =>

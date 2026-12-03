@@ -53,7 +53,6 @@ class _AgentExecutionStepState extends State<AgentExecutionStep> {
     final preview = item['preview'] as String? ?? '';
     final result = item['outputPreview'] as String? ?? '';
     final error = item['errorCode'] as String?;
-    final colors = agentToolColors(context);
     void toggle() {
       const AgentTimelineRead().dispatch(context);
       setState(() => _open = !_open);
@@ -69,7 +68,7 @@ class _AgentExecutionStepState extends State<AgentExecutionStep> {
     if (!tool) {
       return DecoratedBox(
         decoration: BoxDecoration(
-          border: Border(left: BorderSide(color: colors.border)),
+          border: Border(left: BorderSide(color: kb.line)),
         ),
         child: Padding(
           padding: const EdgeInsets.only(left: 12),
@@ -95,12 +94,12 @@ class _AgentExecutionStepState extends State<AgentExecutionStep> {
     }
     final failed = _failedCall(item);
     return Material(
-      color: colors.card,
+      color: kb.surface,
       clipBehavior: Clip.antiAlias,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(12),
         side: BorderSide(
-          color: failed ? colors.error.withValues(alpha: .4) : colors.border,
+          color: failed ? kb.danger.withValues(alpha: .4) : kb.line,
         ),
       ),
       child: Padding(
@@ -130,13 +129,13 @@ class _AgentExecutionStepState extends State<AgentExecutionStep> {
                         width: 24,
                         height: 24,
                         decoration: BoxDecoration(
-                          color: colors.muted,
+                          color: kb.subtle,
                           borderRadius: BorderRadius.circular(6),
                         ),
                         child: Icon(
                           _categoryIcon(name),
                           size: 14,
-                          color: colors.mutedText,
+                          color: kb.fgMuted,
                         ),
                       ),
                       const SizedBox(width: 10),
@@ -146,7 +145,7 @@ class _AgentExecutionStepState extends State<AgentExecutionStep> {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: kb
-                              .monoTextStyle(fontSize: 13, color: colors.fg)
+                              .monoTextStyle(fontSize: 13, color: kb.fg)
                               .copyWith(fontFamily: 'CuelarkGeistMono'),
                         ),
                       ),
@@ -156,10 +155,7 @@ class _AgentExecutionStepState extends State<AgentExecutionStep> {
                         Text(
                           agentStepDuration(ms),
                           style: kb
-                              .monoTextStyle(
-                                fontSize: 12,
-                                color: colors.mutedText,
-                              )
+                              .monoTextStyle(fontSize: 12, color: kb.fgMuted)
                               .copyWith(fontFamily: 'CuelarkGeistMono'),
                         ),
                       ],
@@ -172,26 +168,26 @@ class _AgentExecutionStepState extends State<AgentExecutionStep> {
                               ? Icon(
                                   LucideIcons.triangleAlert,
                                   size: 16,
-                                  color: colors.error,
+                                  color: kb.danger,
                                 )
                               : status == 'completed'
                               ? DecoratedBox(
                                   decoration: BoxDecoration(
                                     shape: BoxShape.circle,
-                                    color: colors.signal,
+                                    color: kb.accentFg,
                                   ),
-                                  child: const Icon(
+                                  child: Icon(
                                     LucideIcons.check,
                                     size: 11,
-                                    color: Colors.white,
+                                    color: kb.onPrimary,
                                   ),
                                 )
                               : status == 'running'
-                              ? KbSpinner(color: colors.fg)
+                              ? KbSpinner(color: kb.fg)
                               : Icon(
                                   LucideIcons.circleDashed,
                                   size: 16,
-                                  color: colors.mutedText,
+                                  color: kb.fgMuted,
                                 ),
                         ),
                       ),
@@ -202,7 +198,7 @@ class _AgentExecutionStepState extends State<AgentExecutionStep> {
                         child: Icon(
                           LucideIcons.chevronDown,
                           size: 16,
-                          color: colors.mutedText,
+                          color: kb.fgMuted,
                         ),
                       ),
                     ],
@@ -214,10 +210,10 @@ class _AgentExecutionStepState extends State<AgentExecutionStep> {
               Container(
                 decoration: BoxDecoration(
                   color: Color.alphaBlend(
-                    colors.muted.withValues(alpha: .3),
-                    colors.card,
+                    kb.subtle.withValues(alpha: .3),
+                    kb.surface,
                   ),
-                  border: Border(top: BorderSide(color: colors.border)),
+                  border: Border(top: BorderSide(color: kb.line)),
                 ),
                 padding: const EdgeInsets.all(12),
                 child: Column(
@@ -342,7 +338,7 @@ class _ExecutionDetailState extends State<_ExecutionDetail> {
         return widget.fallbackError?.isNotEmpty == true
             ? Text(
                 widget.fallbackError!,
-                style: TextStyle(color: agentToolColors(context).error),
+                style: TextStyle(color: context.kb.danger),
               )
             : const AgentLoadingPlaceholder(lines: 1);
       }
@@ -355,7 +351,7 @@ class _ExecutionDetailState extends State<_ExecutionDetail> {
             if (widget.fallbackError?.isNotEmpty == true)
               Text(
                 widget.fallbackError!,
-                style: TextStyle(color: agentToolColors(context).error),
+                style: TextStyle(color: context.kb.danger),
               ),
             const Text('无法读取当前执行详情。'),
             const SizedBox(height: 8),

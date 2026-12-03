@@ -20,40 +20,6 @@ const _searchTools = {
   'tavily_research_result',
 };
 
-// Cuelark Tool colors are scoped to execution cards, matching the Web registry theme.
-({
-  Color card,
-  Color fg,
-  Color muted,
-  Color mutedText,
-  Color border,
-  Color signal,
-  Color error,
-  Color background,
-})
-agentToolColors(BuildContext context) =>
-    Theme.of(context).brightness == Brightness.dark
-    ? (
-        card: const Color(0xff0f1011),
-        fg: const Color(0xfff7f8f8),
-        muted: const Color(0xff1c1c1f),
-        mutedText: const Color(0xff8a8f98),
-        border: const Color(0xff23252a),
-        signal: const Color(0xff7170ff),
-        error: const Color(0xfffc676b),
-        background: const Color(0xff08090a),
-      )
-    : (
-        card: Colors.white,
-        fg: const Color(0xff202124),
-        muted: const Color(0xfff1f0f2),
-        mutedText: const Color(0xff60646c),
-        border: const Color(0xffe9e8ea),
-        signal: const Color(0xff5e6ad2),
-        error: const Color(0xffdc2626),
-        background: const Color(0xfff9f8f9),
-      );
-
 class AgentExecutionDetailView extends StatelessWidget {
   const AgentExecutionDetailView({
     super.key,
@@ -96,7 +62,6 @@ class AgentExecutionDetailView extends StatelessWidget {
       _ => <Widget>[],
     };
     final diagnostics = _diagnostics(output['diagnostics'] ?? output['issues']);
-    final colors = agentToolColors(context);
     Widget field(String label, String value, {bool error = false}) => Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -105,7 +70,7 @@ class AgentExecutionDetailView extends StatelessWidget {
           style: kb.uiTextStyle(
             fontSize: 11.5,
             fontWeight: FontWeight.w600,
-            color: error ? colors.error : colors.mutedText,
+            color: error ? kb.danger : kb.fgMuted,
           ),
         ),
         const SizedBox(height: 6),
@@ -113,10 +78,10 @@ class AgentExecutionDetailView extends StatelessWidget {
           padding: const EdgeInsets.all(12),
           constraints: const BoxConstraints(maxHeight: 192),
           decoration: BoxDecoration(
-            color: colors.background,
+            color: kb.paper,
             borderRadius: BorderRadius.circular(8),
             border: Border.all(
-              color: error ? colors.error.withValues(alpha: .3) : colors.border,
+              color: error ? kb.danger.withValues(alpha: .3) : kb.line,
             ),
           ),
           child: SingleChildScrollView(
@@ -127,7 +92,7 @@ class AgentExecutionDetailView extends StatelessWidget {
                   .monoTextStyle(
                     fontSize: 12,
                     height: 1.55,
-                    color: error ? colors.error : colors.fg,
+                    color: error ? kb.danger : kb.fg,
                   )
                   .copyWith(fontFamily: 'CuelarkGeistMono'),
             ),
@@ -151,7 +116,7 @@ class AgentExecutionDetailView extends StatelessWidget {
         if (inputRaw.isEmpty && outputRaw.isEmpty)
           Text(
             '此步骤暂无参数或返回。',
-            style: kb.uiTextStyle(fontSize: 12, color: colors.mutedText),
+            style: kb.uiTextStyle(fontSize: 12, color: kb.fgMuted),
           ),
         if (sections.isNotEmpty || diagnostics.isNotEmpty)
           ShadAccordion<String>(
@@ -160,7 +125,7 @@ class AgentExecutionDetailView extends StatelessWidget {
                 value: 'details',
                 title: Text(
                   '结构化详情',
-                  style: kb.uiTextStyle(fontSize: 12, color: colors.mutedText),
+                  style: kb.uiTextStyle(fontSize: 12, color: kb.fgMuted),
                 ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,

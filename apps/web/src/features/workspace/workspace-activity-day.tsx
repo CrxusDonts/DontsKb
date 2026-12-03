@@ -1,7 +1,7 @@
-import { Spinner } from '@dontskb/ui/kit/spinner';
 import { type BackendComponents, backendData } from '@dontskb/api-client';
 import { Button } from '@dontskb/ui/kit/button';
 import { DialogContent, DialogHeader, DialogTitle } from '@dontskb/ui/kit/dialog';
+import { Spinner } from '@dontskb/ui/kit/spinner';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { ArrowRight } from 'lucide-react';
@@ -73,36 +73,39 @@ export function WorkspaceActivityDay({
       <DialogHeader>
         <DialogTitle>{dateLabel}的活动</DialogTitle>
       </DialogHeader>
-      {query.isPending ? (
+      {query.isPending && (
         <p role="status" className="m-0 py-4 text-kb-fg-muted">
           <Spinner className="me-1.5 align-middle" />
           正在加载当天活动…
         </p>
-      ) : query.isError && !data ? (
+      )}
+      {query.isError && (
         <div role="alert" className="grid justify-items-start gap-2 text-kb-danger">
-          <p className="m-0">当天活动暂时无法加载。</p>
+          <p className="m-0">{data ? '当天活动刷新失败。' : '当天活动暂时无法加载。'}</p>
           <Button onClick={() => void query.refetch()}>重试加载当天活动</Button>
         </div>
-      ) : data?.items.length ? (
-        <ul className="m-0 grid max-h-[min(52dvh,24rem)] list-none gap-1 overflow-y-auto p-1">
-          {data.items.map(item => (
-            <li key={`${item.kind}:${item.id}`}>
-              <Link
-                {...itemTarget(item)}
-                className="flex items-center gap-2.5 rounded-kb-menu-item px-2.5 py-2 text-kb-fg no-underline hover:bg-kb-subtle focus-visible:outline-2 focus-visible:outline-kb-primary"
-              >
-                <span className="shrink-0 rounded bg-kb-subtle px-1.5 py-0.5 text-[11px] text-kb-fg-muted">
-                  {itemLabels[item.kind]}
-                </span>
-                <span className="min-w-0 flex-1 truncate">{item.title}</span>
-                <ArrowRight aria-hidden="true" size={13} className="shrink-0 text-kb-fg-muted" />
-              </Link>
-            </li>
-          ))}
-        </ul>
-      ) : (
-        <p className="m-0 py-4 text-kb-fg-muted">当天没有活动。</p>
       )}
+      {data &&
+        (data.items.length ? (
+          <ul className="m-0 grid max-h-[min(52dvh,24rem)] list-none gap-1 overflow-y-auto p-1">
+            {data.items.map(item => (
+              <li key={`${item.kind}:${item.id}`}>
+                <Link
+                  {...itemTarget(item)}
+                  className="flex items-center gap-2.5 rounded-kb-menu-item px-2.5 py-2 text-kb-fg no-underline hover:bg-kb-subtle focus-visible:outline-2 focus-visible:outline-kb-primary"
+                >
+                  <span className="shrink-0 rounded bg-kb-subtle px-1.5 py-0.5 text-[11px] text-kb-fg-muted">
+                    {itemLabels[item.kind]}
+                  </span>
+                  <span className="min-w-0 flex-1 truncate">{item.title}</span>
+                  <ArrowRight aria-hidden="true" size={13} className="shrink-0 text-kb-fg-muted" />
+                </Link>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="m-0 py-4 text-kb-fg-muted">当天没有活动。</p>
+        ))}
       {(totalPages > 1 || page > 1) && (
         <div className="flex items-center justify-between gap-2 border-t border-kb-line pt-3">
           <p role="status" className="m-0 text-[12px] text-kb-fg-muted">

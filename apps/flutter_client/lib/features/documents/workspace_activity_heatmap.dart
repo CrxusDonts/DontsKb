@@ -1,5 +1,6 @@
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:shadcn_ui/shadcn_ui.dart' show LucideIcons;
 
 import '../../ui/core/ui_core.dart';
@@ -14,12 +15,16 @@ class WorkspaceActivityHeatmap extends StatelessWidget {
     required this.days,
     required this.selected,
     required this.countsOn,
+    required this.expanded,
+    required this.onToggleDetails,
     required this.onSelect,
     required this.onPrevious,
     required this.onNext,
   });
 
   final bool compact;
+  final bool expanded;
+  final VoidCallback onToggleDetails;
   final int currentYear;
   final List<DateTime> days;
   final DateTime selected;
@@ -42,6 +47,11 @@ class WorkspaceActivityHeatmap extends StatelessWidget {
     final labelWidth = MediaQuery.textScalerOf(context).scale(10) > 13
         ? 69.0
         : 58.0;
+    final detail = countsOn(selected).description;
+    final selectedLabel = activityDateLabel(
+      selected,
+      includeYear: selected.year != currentYear,
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -65,64 +75,153 @@ class WorkspaceActivityHeatmap extends StatelessWidget {
             ),
           ],
         ),
-        Semantics(
-          container: true,
-          label: '活动轨迹',
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              SizedBox(
-                width: labelWidth,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    if (compact) SizedBox(height: tickHeight),
-                    SizedBox(
-                      height: cellHeight,
-                      child: Align(
-                        alignment: Alignment.centerLeft,
-                        child: Text(
-                          '写作与收集',
-                          style: labelStyle,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                    ),
-                    SizedBox(height: gap),
-                    SizedBox(
-                      height: cellHeight,
-                      child: Align(
-                        alignment: Alignment.centerLeft,
-                        child: Text('Agent', style: labelStyle),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              for (final (index, day) in days.indexed)
+        DecoratedBox(
+          decoration: BoxDecoration(
+            color: kb.subtle,
+            borderRadius: kb.borderRadiusControl,
+          ),
+          child: Padding(
+            padding: const EdgeInsets.only(left: 12, right: 4),
+            child: Row(
+              children: [
                 Expanded(
-                  child: Padding(
-                    padding: EdgeInsets.only(
-                      right: index == days.length - 1 ? 0 : gap,
-                    ),
-                    child: _ActivityDayCell(
-                      date: day,
-                      counts: countsOn(day),
-                      selected: day == selected,
-                      compact: compact,
-                      showTick:
-                          compact ||
-                          index == days.length - 1 ||
-                          (index % 7 == 0 && days.length - index > 2),
-                      cellHeight: cellHeight,
-                      tickHeight: tickHeight,
-                      gap: gap,
-                      onSelect: () => onSelect(day),
+                  child: Semantics(
+                    liveRegion: true,
+                    container: true,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 8),
+                      child: Wrap(
+                        spacing: 12,
+                        runSpacing: 2,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          Text(
+                            selectedLabel,
+                            style: kb.uiTextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          if (detail.isNotEmpty)
+                            Text(
+                              detail,
+                              style: kb.uiTextStyle(
+                                fontSize: 12,
+                                color: kb.fgMuted,
+                              ),
+                            ),
+                        ],
+                      ),
                     ),
                   ),
                 ),
-            ],
+                const SizedBox(width: 4),
+                TextButton(
+                  style: TextButton.styleFrom(
+                    foregroundColor: kb.fg,
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                    minimumSize: const Size(48, 44),
+                  ),
+                  onPressed: onToggleDetails,
+                  child: Text(
+                    expanded ? '收起当天' : '查看当天',
+                    style: kb.uiTextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 8),
+        Focus(
+          onKeyEvent: (node, event) {
+            if (event is KeyUpEvent) return KeyEventResult.ignored;
+            final day = switch (event.logicalKey) {
+              LogicalKeyboardKey.arrowLeft => selected.subtract(
+                const Duration(days: 1),
+              ),
+              LogicalKeyboardKey.arrowRight => selected.add(
+                const Duration(days: 1),
+              ),
+              LogicalKeyboardKey.home => days.first,
+              LogicalKeyboardKey.end => days.last,
+              _ => null,
+            };
+            if (day == null) return KeyEventResult.ignored;
+            onSelect(day);
+            return KeyEventResult.handled;
+          },
+          child: Builder(
+            builder: (context) {
+              final focus = Focus.of(context);
+              return Semantics(
+                container: true,
+                label: '活动轨迹',
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    SizedBox(
+                      width: labelWidth,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          if (compact) SizedBox(height: tickHeight),
+                          SizedBox(
+                            height: cellHeight,
+                            child: Align(
+                              alignment: Alignment.centerLeft,
+                              child: Text(
+                                '写作与收集',
+                                style: labelStyle,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                          ),
+                          SizedBox(height: gap),
+                          SizedBox(
+                            height: cellHeight,
+                            child: Align(
+                              alignment: Alignment.centerLeft,
+                              child: Text('Agent', style: labelStyle),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    for (final (index, day) in days.indexed)
+                      Expanded(
+                        child: Padding(
+                          padding: EdgeInsets.only(
+                            right: index == days.length - 1 ? 0 : gap,
+                          ),
+                          child: _ActivityDayCell(
+                            date: day,
+                            counts: countsOn(day),
+                            selected: day == selected,
+                            focused: focus.hasFocus && day == selected,
+                            compact: compact,
+                            showTick:
+                                compact ||
+                                index == days.length - 1 ||
+                                (index % 7 == 0 && days.length - index > 2),
+                            cellHeight: cellHeight,
+                            tickHeight: tickHeight,
+                            gap: gap,
+                            onSelect: () {
+                              focus.requestFocus();
+                              onSelect(day);
+                            },
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              );
+            },
           ),
         ),
       ],
@@ -135,6 +234,7 @@ class _ActivityDayCell extends StatelessWidget {
     required this.date,
     required this.counts,
     required this.selected,
+    required this.focused,
     required this.compact,
     required this.showTick,
     required this.cellHeight,
@@ -146,6 +246,7 @@ class _ActivityDayCell extends StatelessWidget {
   final DateTime date;
   final WorkspaceActivityCounts counts;
   final bool selected;
+  final bool focused;
   final bool compact;
   final bool showTick;
   final double cellHeight;
@@ -156,9 +257,10 @@ class _ActivityDayCell extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final kb = context.kb;
-    final label =
-        '${activityDateKey(date)}，编辑 ${counts.editedPages} 篇，'
-        '收集 ${counts.newCaptures} 条，活跃会话 ${counts.activeConversations} 个';
+    final label = [
+      activityDateKey(date),
+      if (counts.description.isNotEmpty) counts.description,
+    ].join('，');
     final tick = SizedBox(
       height: tickHeight,
       child: showTick
@@ -190,7 +292,7 @@ class _ActivityDayCell extends StatelessWidget {
         message: label,
         child: InkWell(
           borderRadius: BorderRadius.circular(5),
-          focusColor: kb.ring.withValues(alpha: .25),
+          canRequestFocus: false,
           onTap: onSelect,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -207,7 +309,8 @@ class _ActivityDayCell extends StatelessWidget {
     );
   }
 
-  Widget _cell(KbTokens kb, int count, Color ink) {
+  Widget _cell(KbTokens kb, int? count, Color ink) {
+    if (count == null) return SizedBox(height: cellHeight);
     final strength = switch (count) {
       0 => 0.0,
       1 => .24,
@@ -220,7 +323,12 @@ class _ActivityDayCell extends StatelessWidget {
       decoration: BoxDecoration(
         color: Color.lerp(kb.subtle, ink, strength),
         borderRadius: BorderRadius.circular(4),
-        border: selected ? Border.all(color: kb.fg, width: 1.5) : null,
+        border: selected
+            ? Border.all(
+                color: focused ? kb.ring : kb.fg,
+                width: focused ? 2.5 : 1.5,
+              )
+            : null,
       ),
     );
   }

@@ -58,19 +58,45 @@ function windowDateLabel(date: string, currentYear: string) {
   return activityDateLabel(date, date.slice(0, 4) !== currentYear);
 }
 
+function isCount(value: unknown): value is number {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
+}
+
+type ActivityDay = ActivitySummary['days'][number];
+
+function dayCounts(day: ActivityDay | undefined) {
+  // 服务端省略范围内活动为零的日期。
+  return day ?? { editedPages: 0, newCaptures: 0, activeConversations: 0 };
+}
+
+function describeDay({ editedPages, newCaptures, activeConversations }: ReturnType<typeof dayCounts>) {
+  if (editedPages === 0 && newCaptures === 0 && activeConversations === 0) return '当天没有活动';
+  return [
+    isCount(editedPages) && `编辑 ${editedPages} 篇`,
+    isCount(newCaptures) && `收集 ${newCaptures} 条`,
+    isCount(activeConversations) && `会话 ${activeConversations} 个`,
+  ]
+    .filter(Boolean)
+    .join(' · ');
+}
+
 type Metric = readonly [label: string, value: number | null, compact?: boolean];
 
 function ActivityMetrics({
   title,
   metrics,
   agent = false,
+  model,
 }: {
   title: string;
   metrics: readonly Metric[];
   agent?: boolean;
+  model?: string | null;
 }) {
+  const available = metrics.filter((entry): entry is readonly [string, number, boolean?] => isCount(entry[1]));
+  if (!available.length && !model) return null;
   return (
-    <div className="min-w-0">
+    <div className={cn('min-w-0', agent && 'lg:not-first:border-l lg:border-kb-line lg:not-first:pl-6')}>
       <h3 className="m-0 mb-2 flex items-center gap-1.5 text-[13px] font-medium text-kb-fg-muted lg:mb-3">
         <span
           className={cn('size-1.5 rounded-full lg:hidden', agent ? 'bg-kb-accent' : 'bg-kb-fg')}
@@ -78,19 +104,22 @@ function ActivityMetrics({
         />
         {title}
       </h3>
-      <dl className="m-0 grid grid-cols-3 divide-x divide-kb-line rounded-lg border border-kb-line bg-kb-panel py-2 text-center lg:divide-none lg:rounded-none lg:border-0 lg:bg-transparent lg:py-0 lg:text-left">
-        {metrics.map(([label, value, compact]) => (
-          <div key={label} className="flex min-w-0 flex-col-reverse gap-0.5 px-0.5 lg:gap-1.5 lg:px-0">
-            <dt className="text-[11px] text-kb-fg-muted">{label}</dt>
-            <dd
-              title={value === null ? undefined : countFormat.format(value)}
-              className="m-0 text-[20px] leading-tight font-semibold tabular-nums [overflow-wrap:anywhere] lg:font-kb-serif lg:text-[26px] lg:font-medium"
-            >
-              {value === null ? '未知' : (compact ? tokenFormat : countFormat).format(value)}
-            </dd>
-          </div>
-        ))}
-      </dl>
+      {available.length > 0 && (
+        <dl className="m-0 grid auto-cols-fr grid-flow-col divide-x divide-kb-line rounded-lg border border-kb-line bg-kb-panel py-2 text-center lg:divide-none lg:rounded-none lg:border-0 lg:bg-transparent lg:py-0 lg:text-left">
+          {available.map(([label, value, compact]) => (
+            <div key={label} className="flex min-w-0 flex-col-reverse gap-0.5 px-0.5 lg:gap-1.5 lg:px-0">
+              <dt className="text-[11px] text-kb-fg-muted">{label}</dt>
+              <dd
+                title={countFormat.format(value)}
+                className="m-0 text-[20px] leading-tight font-semibold tabular-nums [overflow-wrap:anywhere] lg:font-kb-serif lg:text-[26px] lg:font-medium"
+              >
+                {(compact ? tokenFormat : countFormat).format(value)}
+              </dd>
+            </div>
+          ))}
+        </dl>
+      )}
+      {model && <p className="m-0 mt-2 text-[12px] text-kb-fg-muted [overflow-wrap:anywhere]">常用模型 {model}</p>}
     </div>
   );
 }
@@ -119,7 +148,7 @@ function ActivityCalendar({
   const shownDays = end - start + 1;
   const dates = Array.from({ length: shownDays }, (_, index) => activityIsoDate(start + index));
   const activityByDate = useMemo(() => new Map(summary.days.map(day => [day.date, day])), [summary.days]);
-  const current = activityByDate.get(selectedDate);
+  const selectedStats = describeDay(dayCounts(activityByDate.get(selectedDate)));
   const selectedButton = useRef<HTMLButtonElement>(null);
   const shouldMoveFocus = useRef(false);
 
@@ -152,18 +181,13 @@ function ActivityCalendar({
   const next = end < last;
   const writeLabel = '写作与收集';
   return (
-    <>
-      <div className="grid gap-3 border-t border-kb-line pt-3 lg:gap-3.5 lg:pt-4">
+    <Dialog open={detailOpen} onOpenChange={setDetailOpen}>
+      <div role="group" aria-label="活动轨迹" className="grid gap-2.5 border-t border-kb-line pt-3 lg:pt-4">
         {noActivity && <p className="m-0 text-[12px] text-kb-fg-muted">所选范围暂无活动</p>}
-        <div
-          className={cn(
-            'flex items-center justify-between gap-1.5 text-[12px] text-kb-fg-muted',
-            !previous && !next && 'lg:hidden',
-          )}
-        >
-          <span className="shrink-0">活动轨迹</span>
-          <div className="flex min-w-0 items-center gap-0.5 sm:gap-1.5">
-            {(previous || next) && (
+        {(previous || next) && (
+          <div className="flex items-center justify-between gap-1.5 text-[12px] text-kb-fg-muted">
+            <span>活动轨迹</span>
+            <div className="flex min-w-0 items-center gap-0.5 sm:gap-1.5">
               <IconButton
                 size="sm"
                 label="上一组日期"
@@ -171,13 +195,11 @@ function ActivityCalendar({
                 disabled={!previous}
                 onClick={() => setSelectedDay(start - 1)}
               />
-            )}
-            <span className="text-right tabular-nums">
-              {start === end
-                ? windowDateLabel(activityIsoDate(start), currentYear)
-                : `${windowDateLabel(activityIsoDate(start), currentYear)}–${windowDateLabel(activityIsoDate(end), currentYear)}`}
-            </span>
-            {(previous || next) && (
+              <span className="text-right tabular-nums">
+                {start === end
+                  ? windowDateLabel(activityIsoDate(start), currentYear)
+                  : `${windowDateLabel(activityIsoDate(start), currentYear)}–${windowDateLabel(activityIsoDate(end), currentYear)}`}
+              </span>
               <IconButton
                 size="sm"
                 label="下一组日期"
@@ -185,8 +207,25 @@ function ActivityCalendar({
                 disabled={!next}
                 onClick={() => setSelectedDay(Math.min(last, end + visibleDays))}
               />
-            )}
+            </div>
           </div>
+        )}
+        <div className="flex min-w-0 items-center justify-between gap-2 rounded-kb-control bg-kb-subtle px-3 py-2">
+          <p
+            aria-live="polite"
+            aria-atomic="true"
+            className="m-0 flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-0.5"
+          >
+            <time className="shrink-0 text-sm font-semibold text-kb-fg" dateTime={selectedDate}>
+              {selectedLabel}
+            </time>
+            {selectedStats && <span className="text-[12px] text-kb-fg-muted">{selectedStats}</span>}
+          </p>
+          <DialogTrigger asChild>
+            <Button variant="ghost" size="sm" className="shrink-0 text-kb-fg">
+              查看当天 <ArrowRight aria-hidden="true" />
+            </Button>
+          </DialogTrigger>
         </div>
         <div className="grid grid-cols-[auto_minmax(0,1fr)] gap-2 sm:gap-3">
           <div
@@ -203,12 +242,16 @@ function ActivityCalendar({
             style={{ '--activity-days': shownDays } as CSSProperties}
           >
             {dates.map((date, index) => {
-              const day = activityByDate.get(date);
-              const edits = day?.editedPages ?? 0;
-              const captures = day?.newCaptures ?? 0;
-              const conversations = day?.activeConversations ?? 0;
+              const day = dayCounts(activityByDate.get(date));
+              const writingFill =
+                isCount(day.editedPages) && isCount(day.newCaptures)
+                  ? fill.writing[Math.min(4, day.editedPages + day.newCaptures)]
+                  : undefined;
+              const agentFill = isCount(day.activeConversations)
+                ? fill.agent[Math.min(4, day.activeConversations)]
+                : undefined;
               const active = date === selectedDate;
-              const dateText = `${activityDateLabel(date, true)}，编辑 ${edits} 篇，收集 ${captures} 条，会话 ${conversations} 个`;
+              const dateText = [activityDateLabel(date, true), describeDay(day)].filter(Boolean).join('，');
               const markDate =
                 !wide || shownDays < 10 || index === shownDays - 1 || (index % 7 === 0 && index <= shownDays - 4);
               const cellClass =
@@ -227,11 +270,8 @@ function ActivityCalendar({
                   onClick={() => setSelectedDay(start + index)}
                   onKeyDown={onCalendarKey}
                 >
-                  <span
-                    aria-hidden="true"
-                    className={cn(cellClass, fill.writing[Math.min(4, edits + captures)], outline)}
-                  />
-                  <span aria-hidden="true" className={cn(cellClass, fill.agent[Math.min(4, conversations)], outline)} />
+                  <span aria-hidden="true" className={cn(cellClass, writingFill, writingFill && outline)} />
+                  <span aria-hidden="true" className={cn(cellClass, agentFill, agentFill && outline)} />
                   <span
                     aria-hidden="true"
                     className={cn(
@@ -248,35 +288,16 @@ function ActivityCalendar({
           </div>
         </div>
       </div>
-      <Dialog open={detailOpen} onOpenChange={setDetailOpen}>
-        <div className="flex flex-wrap items-center justify-between gap-x-2 border-t border-kb-line pt-2">
-          <p aria-live="polite" className="m-0 flex flex-wrap items-baseline gap-x-2 text-[12px] text-kb-fg-muted">
-            <time className="shrink-0 font-semibold text-kb-fg" dateTime={selectedDate}>
-              {selectedLabel}
-            </time>
-            <span>
-              {current && (current.editedPages > 0 || current.newCaptures > 0 || current.activeConversations > 0)
-                ? `编辑 ${current.editedPages} 篇 · 收集 ${current.newCaptures} 条 · 会话 ${current.activeConversations} 个`
-                : '当天没有活动'}
-            </span>
-          </p>
-          <DialogTrigger asChild>
-            <Button variant="ghost" size="sm" className="-mr-1.5 shrink-0 px-1.5">
-              查看当天 <ArrowRight aria-hidden="true" />
-            </Button>
-          </DialogTrigger>
-        </div>
-        {detailOpen && (
-          <WorkspaceActivityDay
-            key={selectedDate}
-            date={selectedDate}
-            dateLabel={selectedLabel}
-            timeZone={timeZone}
-            accountId={accountId}
-          />
-        )}
-      </Dialog>
-    </>
+      {detailOpen && (
+        <WorkspaceActivityDay
+          key={selectedDate}
+          date={selectedDate}
+          dateLabel={selectedLabel}
+          timeZone={timeZone}
+          accountId={accountId}
+        />
+      )}
+    </Dialog>
   );
 }
 
@@ -334,59 +355,58 @@ export function WorkspaceActivity({
           ))}
         </div>
       </div>
-      {query.isPending ? (
+      {query.isPending && (
         <div role="status" aria-label="正在加载工作区活动" aria-busy="true" className="grid gap-3 py-1">
           <Skeleton className="h-16 rounded-lg" />
           <Skeleton className="h-12 rounded-lg" />
         </div>
-      ) : query.isError && !summary ? (
+      )}
+      {query.isError && (
         <div
           role="alert"
           className="grid justify-items-start gap-2 border-t border-kb-line pt-3 text-[13px] text-kb-danger"
         >
-          <p className="m-0">工作区活动暂时无法加载。</p>
+          <p className="m-0">{summary ? '工作区活动刷新失败。' : '工作区活动暂时无法加载。'}</p>
           <Button size="sm" onClick={() => void query.refetch()}>
             重试加载活动
           </Button>
         </div>
-      ) : (
-        summary && (
-          <>
-            <div className="grid gap-3.5 border-t border-kb-line pt-3 lg:grid-cols-2 lg:gap-6 lg:border-t-0 lg:pt-0.5">
-              <ActivityMetrics
-                title="写作与收集"
-                metrics={[
-                  ['编辑页面', summary.editedPages],
-                  ['新增收集', summary.newCaptures],
-                  ['活跃天数', summary.activeDays],
-                ]}
-              />
-              <div className="grid min-w-0 gap-2.5 lg:border-l lg:border-kb-line lg:pl-6">
-                <ActivityMetrics
-                  agent
-                  title="Agent 用量"
-                  metrics={[
-                    ['活跃会话', summary.activeConversations],
-                    ['模型请求尝试', summary.modelRequests],
-                    ['已知 Token', summary.knownTokens, true],
-                  ]}
-                />
-                {(summary.topModel !== null || summary.modelRequests > 0) && (
-                  <p className="m-0 text-[12px] text-kb-fg-muted [overflow-wrap:anywhere]">
-                    {summary.topModel ? `常用模型 ${summary.topModel} · ` : ''}
-                    {countFormat.format(summary.unknownRequests)} 次请求用量未知
-                  </p>
-                )}
-              </div>
-            </div>
+      )}
+      {summary && (
+        <>
+          {Array.isArray(summary.days) && (
             <ActivityCalendar
               key={`${range}:${timeZone}:${today}`}
               summary={summary}
               accountId={accountId}
               timeZone={timeZone}
             />
-          </>
-        )
+          )}
+          <div
+            role="group"
+            aria-label="所选范围合计"
+            className="grid gap-3.5 empty:hidden border-t border-kb-line pt-3 lg:auto-cols-fr lg:grid-flow-col lg:gap-6 lg:pt-4"
+          >
+            <ActivityMetrics
+              title="写作与收集"
+              metrics={[
+                ['编辑页面', summary.editedPages],
+                ['新增收集', summary.newCaptures],
+                ['活跃天数', summary.activeDays],
+              ]}
+            />
+            <ActivityMetrics
+              agent
+              title="Agent 用量"
+              model={summary.topModel?.trim() || null}
+              metrics={[
+                ['活跃会话', summary.activeConversations],
+                ['模型请求尝试', summary.modelRequests],
+                ['Token 用量', summary.unknownRequests === 0 ? summary.knownTokens : null, true],
+              ]}
+            />
+          </div>
+        </>
       )}
     </section>
   );

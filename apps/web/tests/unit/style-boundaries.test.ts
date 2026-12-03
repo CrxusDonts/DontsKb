@@ -56,15 +56,31 @@ describe('Web 样式归属', () => {
 
   it('Cuelark 主题只在 Agent 根节点和其子元素生效', () => {
     const root = postcss.parse(readFileSync(themeFile, 'utf8'), { from: themeFile });
+    const toolScope = '.cuelark-agent [data-slot="tool"]';
+    const toolFont = '"Cuelark Geist Mono Variable"';
     const scopes = new Set([
+      toolScope,
       '.cuelark-agent',
       '[data-theme="dark"] .cuelark-agent',
       '.cuelark-agent[data-theme="dark"]',
       '.cuelark-agent :where(button)',
       '.cuelark-agent :where(*, *::before, *::after)',
     ]);
+    const faces = root.nodes.filter(node => node.type === 'atrule' && node.name === 'font-face');
+    expect(faces).toHaveLength(1);
     root.walkAtRules(rule => {
       expect(rule.parent).toBe(root);
+      if (rule.name === 'font-face') {
+        expect(rule.params).toBe('');
+        expect(rule.nodes?.map(node => node.toString())).toEqual([
+          `font-family: ${toolFont}`,
+          'src: url("./fonts/geist-mono-latin.woff2") format("woff2")',
+          'font-weight: 100 900',
+          'font-style: normal',
+          'font-display: swap',
+        ]);
+        return;
+      }
       expect(`@${rule.name} ${rule.params}`).toMatch(
         /^@(?:theme inline|layer base|(?:keyframes|utility) cue-[a-z-]+)$/,
       );
@@ -82,6 +98,11 @@ describe('Web 样式归属', () => {
     });
     root.walkDecls(decl => {
       const parent = decl.parent;
+      if (parent?.type === 'atrule' && parent.name === 'font-face') return;
+      if (decl.value.includes(toolFont)) {
+        expect(parent?.type === 'rule' && parent.selector).toBe(toolScope);
+        expect(decl.prop).toBe('--font-mono');
+      }
       if (parent?.type === 'atrule' && parent.name === 'theme') {
         // Tailwind consumes these aliases at build time. Palette values belong to the scoped selectors.
         expect(decl.prop).toMatch(/^--(?:color-|spacing-|shadow-|ease-cue$)/);
