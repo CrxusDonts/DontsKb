@@ -1,3 +1,4 @@
+import { Spinner } from '@dontskb/ui/kit/spinner';
 import { Button } from '@dontskb/ui/kit/button';
 import { Input } from '@dontskb/ui/kit/input';
 import { useQueryClient } from '@tanstack/react-query';
@@ -140,7 +141,13 @@ export function ToolPage({
         </Button>
       </div>
     );
-  if (authenticated === null) return <p role="status">正在连接知识库…</p>;
+  if (authenticated === null)
+    return (
+      <p role="status">
+        <Spinner className="me-1.5 align-middle" />
+        正在连接知识库…
+      </p>
+    );
   if (!authenticated) return <LoginPage redirectTo={window.location.pathname + window.location.search} />;
   return (
     <AuthenticatedToolPage
@@ -352,8 +359,13 @@ function AuthenticatedToolPage({
           >
             快速收集
           </Button>
-          <Button type="button" disabled={creating} onClick={() => void create()}>
-            {creating ? '正在创建…' : '新建文章'}
+          <Button
+            type="button"
+            busy={creating}
+            aria-label={creating ? '正在创建…' : undefined}
+            onClick={() => void create()}
+          >
+            新建文章
           </Button>
           <LogoutButton />
         </nav>
@@ -396,7 +408,12 @@ function AuthenticatedToolPage({
             autoFocus
             onChange={event => void onNavigate({ mode: 'search', q: event.target.value })}
           />
-          {(search.q?.trim() ? results.isPending : tree.isPending) ? <p role="status">正在查找文章…</p> : null}
+          {(search.q?.trim() ? results.isPending : tree.isPending) ? (
+            <p role="status">
+              <Spinner className="me-1.5 align-middle" />
+              正在查找文章…
+            </p>
+          ) : null}
           {(search.q?.trim() ? results.error : tree.error) ? (
             <p role="alert">
               暂时无法读取文章。

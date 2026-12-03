@@ -550,7 +550,7 @@ class _HtmlEditorDialogState extends State<HtmlEditorDialog> {
                         ),
                       ),
                       if (loading)
-                        Text(
+                        KbLoadingStatus(
                           '正在读取…',
                           style: kb.uiTextStyle(
                             fontSize: 12.5,
@@ -728,12 +728,10 @@ class _HtmlEditorDialogState extends State<HtmlEditorDialog> {
             ShadButton(
               size: ShadButtonSize.sm,
               onPressed: saving || loading ? null : _submit,
-              child: Text(
-                saving
-                    ? '保存中…'
-                    : pendingSubmission != null
-                    ? '重试提交'
-                    : '保存',
+              child: KbBusyLabel(
+                busy: saving,
+                label: pendingSubmission != null ? '重试提交' : '保存',
+                busyLabel: '正在保存',
               ),
             ),
           ],

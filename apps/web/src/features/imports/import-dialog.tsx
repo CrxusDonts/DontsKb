@@ -421,22 +421,26 @@ export function ImportDialog({
             取消
           </Button>
           <Button
+            busy={busy === 'preview'}
+            aria-label={busy === 'preview' ? '正在预览…' : undefined}
             type="button"
             variant={preview === null ? 'primary' : 'secondary'}
             disabled={busy !== null || pending || files.length === 0}
             onClick={() => void requestPreview()}
           >
-            {busy === 'preview' ? '正在预览…' : '预览导入'}
+            预览导入
           </Button>
           {preview === null ? null : (
             <Button
+              busy={busy === 'import'}
+              aria-label={busy === 'import' ? '正在导入…' : undefined}
               variant="primary"
               className="primary-button"
               type="button"
               disabled={busy !== null || pending}
               onClick={() => void commit()}
             >
-              {busy === 'import' ? '正在导入…' : confirmedImport.current ? '完成导入' : '确认导入'}
+              {confirmedImport.current ? '完成导入' : '确认导入'}
             </Button>
           )}
         </div>

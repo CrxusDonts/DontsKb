@@ -1,7 +1,6 @@
 // Shares Flutter Material primitives with workspace widgets.
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
-import 'package:shadcn_ui/shadcn_ui.dart';
 
 import '../../../ui/core/ui_core.dart';
 import 'rich_block_schema.dart';
@@ -36,7 +35,7 @@ class RichBlockView extends StatelessWidget {
       RichBlockParsedTabs(:final data) => RichTabsBlock(data: data),
       RichBlockParseFailure() when streaming => Row(
         children: <Widget>[
-          Icon(LucideIcons.loaderCircle, size: 14, color: kb.accent),
+          KbSpinner(color: kb.accent),
           const SizedBox(width: 8),
           Expanded(
             child: Text(

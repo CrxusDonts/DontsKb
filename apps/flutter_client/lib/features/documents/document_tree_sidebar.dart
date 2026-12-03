@@ -206,9 +206,8 @@ class _DocumentTreeSidebarState extends State<DocumentTreeSidebar> {
                   onPressed: widget.creating
                       ? null
                       : () => widget.onCreate(null),
-                  icon: widget.creating
-                      ? LucideIcons.loaderCircle
-                      : LucideIcons.plus,
+                  busy: widget.creating,
+                  icon: LucideIcons.plus,
                   size: 28,
                   iconSize: 15,
                   tooltip: widget.creating ? '正在新建页面' : '新建文档',

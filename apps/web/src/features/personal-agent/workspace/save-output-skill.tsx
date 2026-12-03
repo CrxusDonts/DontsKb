@@ -1,3 +1,4 @@
+import { Spinner } from '@dontskb/ui/kit/spinner';
 import { BackendApiError } from '@dontskb/api-client';
 import { QueryClientContext } from '@tanstack/react-query';
 import { BookmarkPlus } from 'lucide-react';
@@ -153,12 +154,17 @@ export function SaveOutputSkill({
               {error}
             </p>
           )}
-          {busy && !preview && <p role="status">正在读取这版技能…</p>}
+          {busy && !preview && (
+            <p role="status">
+              <Spinner className="me-1.5 align-middle" />
+              正在读取这版技能…
+            </p>
+          )}
           <DialogFooter>
             <Button variant="ghost" disabled={busy && !!preview} onClick={close}>
               取消
             </Button>
-            <Button disabled={busy || !preview} onClick={() => void save()}>
+            <Button loading={busy && !!preview} disabled={busy || !preview} onClick={() => void save()}>
               确认保存
             </Button>
           </DialogFooter>

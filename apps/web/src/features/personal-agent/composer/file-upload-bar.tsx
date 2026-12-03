@@ -1,15 +1,6 @@
+import { Spinner } from '@dontskb/ui/kit/spinner';
 import { Button } from '../cuelark/button';
-import {
-  AlertCircle,
-  File,
-  FileSpreadsheet,
-  FileText,
-  Image as ImageIcon,
-  LoaderCircle,
-  RotateCw,
-  Upload,
-  X,
-} from 'lucide-react';
+import { AlertCircle, File, FileSpreadsheet, FileText, Image as ImageIcon, RotateCw, Upload, X } from 'lucide-react';
 import { formatAssetSize } from '../../../ui/format-bytes';
 import type { AssetUploadSnapshot } from '../../assets/asset-upload-controller';
 
@@ -118,11 +109,7 @@ export function ComposerFileChips({
             upload.status === 'failed' ? 'bg-kb-danger-tint text-kb-danger' : 'bg-kb-subtle text-kb-fg-muted'
           }`}
         >
-          {upload.status === 'uploading' ? (
-            <LoaderCircle aria-hidden className="size-3.5 shrink-0 animate-spin motion-reduce:animate-none" />
-          ) : (
-            <AlertCircle aria-hidden className="size-3.5 shrink-0" />
-          )}
+          {upload.status === 'uploading' ? <Spinner /> : <AlertCircle aria-hidden className="size-3.5 shrink-0" />}
           <span className="min-w-0 max-w-36 truncate" title={upload.file.name}>
             {upload.file.name}
           </span>

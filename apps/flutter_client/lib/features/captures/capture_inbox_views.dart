@@ -111,7 +111,8 @@ class CaptureInboxList extends StatelessWidget {
                 padding: const EdgeInsets.only(bottom: 24),
                 child: Center(
                   child: CaptureEditorialButton(
-                    label: controller.loading ? '加载中…' : '加载更多',
+                    label: '加载更多',
+                    busyLabel: '正在加载更多卡片',
                     busy: controller.loading,
                     onPressed: controller.loading
                         ? null

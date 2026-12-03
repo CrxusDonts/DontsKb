@@ -1,3 +1,4 @@
+import { Spinner } from '@dontskb/ui/kit/spinner';
 import { FileTree, type TreeNode } from '../cuelark/file-tree';
 import { Terminal as TerminalOutput } from '../cuelark/terminal';
 import { Badge } from '../cuelark/badge';
@@ -305,6 +306,7 @@ export function FilesTab({
             )
           ) : (
             <div className="flex flex-1 items-center justify-center text-xs text-kb-fg-muted">
+              {loading && <Spinner className="me-1.5" />}
               {loading ? '正在同步文件列表…' : '暂无可浏览的文件。'}
             </div>
           )}
@@ -336,6 +338,7 @@ export function TerminalTab({
             <div className="max-w-72 rounded-kb-surface bg-kb-surface p-5 text-center shadow-kb-surface">
               <TerminalIcon aria-hidden className="mx-auto mb-2 size-6 text-kb-fg-faint" />
               <h3 className="m-0 text-[13px] font-medium text-kb-fg">
+                {loading && <Spinner className="me-1.5 align-middle" />}
                 {loading ? '正在同步终端记录…' : '本次任务尚未运行终端命令'}
               </h3>
               <p className="m-0 mt-1.5 text-xs leading-5 text-kb-fg-muted">

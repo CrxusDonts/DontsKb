@@ -1,7 +1,8 @@
+import { Spinner } from '@dontskb/ui/kit/spinner';
 import type { WorkspaceOutputSelection } from '../workspace/workspace-types';
 import type { BackendComponents } from '@dontskb/api-client';
 import { cn } from '@dontskb/ui/kit/cn';
-import { Clock, FileText, Inbox, ListChecks, LoaderCircle, PenLine, Search, Sparkles, SpellCheck } from 'lucide-react';
+import { Clock, FileText, Inbox, ListChecks, PenLine, Search, Sparkles, SpellCheck } from 'lucide-react';
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useBackendClient } from '../../../app/providers';
 import { createAssetApi } from '../../assets/asset-api';
@@ -17,7 +18,6 @@ import { Button } from '../cuelark/button';
 import { Conversation, ConversationContent } from '../cuelark/conversation';
 import { Message, MessageContent } from '../cuelark/message';
 import { Suggestion, Suggestions } from '../cuelark/suggestions';
-import { AgentPresenceSpark } from '../messages/agent-presence-spark';
 import { ConversationForkContext } from '../messages/conversation-fork-menu';
 import { MaterialViewer } from '../messages/material-viewer';
 import { SentReferences } from '../messages/sent-references';
@@ -744,8 +744,7 @@ function AgentConversationContent({
             title="正在重新连接对话…"
             className="pointer-events-none absolute top-2 right-3 z-10 inline-flex items-center gap-1.5 rounded-full border border-kb-line bg-kb-surface/90 px-2.5 py-1 text-[11px] text-kb-fg-muted shadow-kb-card backdrop-blur-sm"
           >
-            <span aria-hidden className="size-1.5 rounded-full bg-kb-accent motion-safe:animate-pulse" />
-            <LoaderCircle aria-hidden className="size-3 animate-spin motion-reduce:animate-none" />
+            <Spinner />
             <span className="sr-only">正在连接…</span>
           </div>
         )}
@@ -799,7 +798,7 @@ function AgentConversationContent({
                             <span className="sr-only">排队等待发送</span>
                           </span>
                         ) : entryIndex === timelineEntries.length - 1 ? (
-                          <AgentPresenceSpark className="mt-1 self-start" />
+                          <Spinner label="Agent 正在响应" className="mt-1 self-start text-kb-accent" />
                         ) : null}
                       </>
                     ) : (

@@ -175,7 +175,14 @@ for (const width of [1280, 390]) {
       }
 
       await page.getByRole('textbox', { name: '搜索收藏' }).fill('第二张');
-      await expect(page.getByRole('status', { name: '正在加载收集内容' })).toBeVisible();
+      const loading = page.getByRole('status', { name: '正在加载收集内容' });
+      await expect(loading).toBeVisible();
+      const skeleton = loading.locator('.kb-skeleton').first();
+      await expect(skeleton).toHaveAttribute('aria-hidden', 'true');
+      const opacity = await skeleton.evaluate(el => getComputedStyle(el).opacity);
+      await expect.poll(() => skeleton.evaluate(el => getComputedStyle(el).opacity)).not.toBe(opacity);
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      await expect(skeleton).toHaveCSS('animation-name', 'none');
       await expect(page.getByRole('button', { name: '打开收集：第一张收藏' })).toHaveCount(0);
       filteredList.resolve();
       await expect(page.getByRole('button', { name: '打开收集：第二张收藏' })).toBeVisible();

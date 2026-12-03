@@ -56,7 +56,7 @@ class KbSkeleton extends StatelessWidget {
     return PulseEffect(
       from: baseColor,
       to: highlightColor,
-      duration: const Duration(milliseconds: 1400),
+      duration: const Duration(milliseconds: 950),
     );
   }
 
@@ -66,7 +66,7 @@ class KbSkeleton extends StatelessWidget {
     final effect = effectFor(context, kb);
     final textRadius = TextBoneBorderRadius(kb.borderRadiusMenuItem);
 
-    return switch (_mode) {
+    final skeleton = switch (_mode) {
       _KbSkeletonMode.standard => Skeletonizer(
         enabled: enabled,
         effect: effect,
@@ -100,6 +100,21 @@ class KbSkeleton extends StatelessWidget {
         child: child,
       ),
     };
+    if (!enabled) return skeleton;
+    if (_mode == _KbSkeletonMode.sliver) {
+      return SliverSemantics(
+        label: '正在加载',
+        liveRegion: true,
+        excludeSemantics: true,
+        sliver: skeleton,
+      );
+    }
+    return Semantics(
+      label: '正在加载',
+      liveRegion: true,
+      excludeSemantics: true,
+      child: skeleton,
+    );
   }
 }
 

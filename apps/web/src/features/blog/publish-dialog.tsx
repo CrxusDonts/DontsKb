@@ -645,8 +645,14 @@ export function PublishAction({
               ) : unknown ? (
                 <>
                   <span className="text-xs leading-5 text-kb-fg-muted">请先确认发布结果</span>
-                  <Button variant="primary" aria-busy={busy} disabled={busy} onClick={confirm}>
-                    {busy ? '正在确认发布…' : '重试并确认发布结果'}
+                  <Button
+                    aria-label={busy ? '正在确认发布…' : undefined}
+                    variant="primary"
+                    aria-busy={busy}
+                    disabled={busy}
+                    onClick={confirm}
+                  >
+                    重试并确认发布结果
                   </Button>
                 </>
               ) : step === 'information' ? (
@@ -663,8 +669,14 @@ export function PublishAction({
                     <ArrowLeftIcon size={16} aria-hidden="true" />
                     上一步
                   </Button>
-                  <Button variant="primary" aria-busy={busy} disabled={busy || coverBusy || !loaded} onClick={prepare}>
-                    {busy ? busyLabel : '保存文章并预览'}
+                  <Button
+                    aria-label={busy ? busyLabel : undefined}
+                    variant="primary"
+                    aria-busy={busy}
+                    disabled={busy || coverBusy || !loaded}
+                    onClick={prepare}
+                  >
+                    保存文章并预览
                   </Button>
                 </>
               ) : (

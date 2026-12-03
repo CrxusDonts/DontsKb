@@ -296,7 +296,11 @@ class _LoginScreenState extends State<LoginScreen> {
                   height: 40,
                   enabled: !busy,
                   onPressed: busy ? null : _submit,
-                  child: Text(busy ? '登录中…' : '登录'),
+                  child: KbBusyLabel(
+                    busy: busy,
+                    label: '登录',
+                    busyLabel: '正在登录',
+                  ),
                 ),
               ],
             ),

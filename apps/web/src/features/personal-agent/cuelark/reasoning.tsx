@@ -4,8 +4,7 @@ import { ChevronDownIcon } from 'lucide-react';
 import * as React from 'react';
 
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from './collapsible';
-import { Spinner } from './spinner';
-import { TextShimmer } from './text-shimmer';
+import { Spinner } from '@dontskb/ui/kit/spinner';
 import { cn } from './utils';
 
 type ReasoningProps = Omit<React.ComponentProps<typeof Collapsible>, 'children'> & {
@@ -19,8 +18,7 @@ type ReasoningProps = Omit<React.ComponentProps<typeof Collapsible>, 'children'>
 };
 
 /**
- * A model's thinking, shown as it happens and tucked away when it is done: "Thinking…" shimmers next to the
- * crop-mark spinner. After streaming ends the reader can reopen the trace.
+ * Streams the public reasoning summary and keeps it available to reopen after streaming ends.
  */
 function Reasoning({
   streaming = false,
@@ -55,8 +53,10 @@ function Reasoning({
       >
         {streaming ? (
           <>
-            <Spinner size="sm" className="text-foreground" label="正在思考" />
-            <TextShimmer className="font-medium">{label}</TextShimmer>
+            <Spinner className="text-foreground" />
+            <span role="status" className="font-medium">
+              {label}
+            </span>
           </>
         ) : (
           <>

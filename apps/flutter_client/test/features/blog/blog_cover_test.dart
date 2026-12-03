@@ -96,7 +96,11 @@ Widget _page(_CoverApi api, {String id = 'doc'}) => MaterialApp(
   ),
 );
 
-Future<void> _drop(WidgetTester tester, List<DropItem> files) async {
+Future<void> _drop(
+  WidgetTester tester,
+  List<DropItem> files, {
+  bool waitForUpload = true,
+}) async {
   final target = find.byType(DropTarget);
   await tester.ensureVisible(target);
   tester.widget<DropTarget>(target).onDragDone!(
@@ -106,7 +110,11 @@ Future<void> _drop(WidgetTester tester, List<DropItem> files) async {
       globalPosition: Offset.zero,
     ),
   );
-  await tester.pumpAndSettle();
+  if (waitForUpload) {
+    await tester.pumpAndSettle();
+  } else {
+    await tester.pump();
+  }
 }
 
 void main() {
@@ -242,7 +250,9 @@ void main() {
       ..uploadGate = Completer<void>();
     await tester.pumpWidget(_page(api));
     await tester.pumpAndSettle();
-    await _drop(tester, [DropItemFile.fromData(_png, path: 'pending.png')]);
+    await _drop(tester, [
+      DropItemFile.fromData(_png, path: 'pending.png'),
+    ], waitForUpload: false);
     expect(api.uploads, hasLength(1));
     await tester.pumpWidget(_page(api, id: 'second'));
     await tester.pumpAndSettle();

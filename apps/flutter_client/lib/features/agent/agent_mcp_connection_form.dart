@@ -385,12 +385,10 @@ class _AgentMcpConnectionFormState extends State<AgentMcpConnectionForm> {
             onPressed: _busy || _authorization != null || _profile.isEmpty
                 ? null
                 : _connect,
-            child: Text(
-              _busy
-                  ? '处理中…'
-                  : _created != null
-                  ? '继续连接'
-                  : '连接',
+            child: KbBusyLabel(
+              busy: _busy,
+              label: _created != null ? '继续连接' : '连接',
+              busyLabel: '正在处理',
             ),
           ),
         ],

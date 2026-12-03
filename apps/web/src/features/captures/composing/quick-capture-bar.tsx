@@ -1,10 +1,11 @@
+import { Spinner } from '@dontskb/ui/kit/spinner';
 import { Button, IconButton } from '@dontskb/ui/kit/button';
 import { Input } from '@dontskb/ui/kit/input';
 import { Kbd } from '@dontskb/ui/kit/kbd';
 import { Popover, PopoverContent, PopoverTrigger } from '@dontskb/ui/kit/popover';
 import { Textarea } from '@dontskb/ui/kit/textarea';
 import { Tooltip, TooltipProvider } from '@dontskb/ui/kit/tooltip';
-import { Check, Hash, Link2, LoaderCircle, Paperclip, Plus, RotateCw, SlidersHorizontal, X } from 'lucide-react';
+import { Check, Hash, Link2, Paperclip, Plus, RotateCw, SlidersHorizontal, X } from 'lucide-react';
 import {
   type ClipboardEvent,
   type DragEvent,
@@ -461,7 +462,7 @@ export function QuickCaptureBar({
                   <LocalFileThumb file={item.file} />
                   <div className="absolute inset-0 flex items-center justify-center bg-kb-float-bg/50 text-kb-float-fg">
                     {item.status === 'uploading' ? (
-                      <LoaderCircle className="size-4 animate-spin motion-reduce:animate-none" aria-label="上传中" />
+                      <Spinner label="上传中" />
                     ) : (
                       <button
                         type="button"
@@ -633,6 +634,7 @@ export function QuickCaptureBar({
                 </Button>
               )}
               <Button
+                aria-label={submission.status === 'submitting' ? '保存中…' : undefined}
                 variant="primary"
                 size="sm"
                 className="min-w-[88px] rounded-kb-control bg-kb-primary text-kb-on-primary hover:bg-kb-primary-hover"
@@ -640,10 +642,7 @@ export function QuickCaptureBar({
                 disabled={retryPending ? disabled || suspended || !draft : !canSubmit}
                 onClick={() => void submit(retryPending)}
               >
-                {submission.status === 'submitting' && (
-                  <LoaderCircle aria-hidden className="animate-spin motion-reduce:animate-none" />
-                )}
-                {submission.status === 'submitting' ? '保存中…' : retryPending ? '重试' : '保存收集'}
+                {retryPending ? '重试' : '保存收集'}
               </Button>
             </div>
           </div>

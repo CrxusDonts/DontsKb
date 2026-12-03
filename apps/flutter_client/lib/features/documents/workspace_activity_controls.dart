@@ -36,7 +36,7 @@ class WorkspaceActivityLoading extends StatelessWidget {
     liveRegion: true,
     child: Padding(
       padding: const EdgeInsets.symmetric(vertical: 9),
-      child: Text(
+      child: KbLoadingStatus(
         '$label…',
         style: context.kb.uiTextStyle(fontSize: 12, color: context.kb.fgMuted),
       ),

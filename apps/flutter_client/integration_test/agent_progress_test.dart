@@ -10,11 +10,13 @@ import 'package:dontskb_client/data/session.dart';
 import 'package:dontskb_client/features/agent/agent_screen.dart';
 import 'package:dontskb_client/features/agent/agent_ui_kit.dart';
 import 'package:dontskb_client/features/agent/agent_user_input_card.dart';
+import 'package:dontskb_client/ui/core/kb_loading.dart';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
+import 'package:shadcn_ui/shadcn_ui.dart' show ShadButton;
 
 import '../test/support/agent_chart_delivery.dart';
 import 'support/memory_session_store.dart';
@@ -22,6 +24,82 @@ import 'support/memory_session_store.dart';
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 
+  testWidgets('Native loading stays local during rename and a running read', (
+    tester,
+  ) async {
+    final api = _ProgressApi(singleRead: true);
+    final frame = GlobalKey();
+    await _openAgent(tester, api, frame: frame);
+    final toggle = find.byKey(const ValueKey('agent-execution-toggle'));
+    await Scrollable.ensureVisible(tester.element(toggle), alignment: .4);
+    await _renderUpdates(tester);
+    await tester.tap(toggle.hitTestable());
+    await _renderUpdates(tester);
+    final trace = find.byKey(const ValueKey('agent-tool-trigger-step-1'));
+    Finder ringIn(Finder parent) =>
+        find.descendant(of: parent, matching: find.byType(KbSpinner));
+    expect(trace, findsNothing);
+    expect(ringIn(toggle), findsOneWidget);
+    await _captureWait(tester, frame, toggle, 'read');
+    expect(trace, findsNothing);
+
+    final rename = find.byTooltip('重命名对话');
+    await tester.tap(rename.hitTestable());
+    await _renderUpdates(tester);
+    final input = find.byKey(const ValueKey('agent-conversation-title-input'));
+    const title = '春季读书会';
+    await tester.enterText(input, title);
+    final dialog = find.byType(AlertDialog);
+    final save = find
+        .descendant(of: dialog, matching: find.byType(ShadButton))
+        .last;
+    final initialSize = tester.getSize(save);
+    await tester.tap(save);
+    await _renderUpdates(tester);
+    expect(ringIn(save), findsOneWidget);
+    expect(tester.getSize(save), initialSize);
+    expect(tester.widget<ShadButton>(save).onPressed, isNull);
+    await _captureWait(tester, frame, dialog, 'rename');
+    api.renameResponse.complete(false);
+    await _renderUpdates(tester);
+    expect(find.text('保存标题失败，请重试。'), findsOneWidget);
+    expect(tester.widget<TextField>(input).controller!.text, title);
+    expect(ringIn(save), findsNothing);
+    api.renameResponse = Completer<bool>();
+    await tester.tap(save);
+    await _renderUpdates(tester);
+    expect(ringIn(save), findsOneWidget);
+    api.renameResponse.complete(true);
+    await _renderUpdates(tester);
+    expect(dialog, findsNothing);
+    expect(find.text(title), findsWidgets);
+
+    api.pauseForModel('model_output_limit');
+    await _renderUpdates(tester);
+    expect(ringIn(toggle), findsNothing);
+    expect(trace, findsNothing);
+    expect(find.text('继续'), findsWidgets);
+
+    final schedules = find.text('定时任务').hitTestable();
+    if (schedules.evaluate().isEmpty) {
+      await tester.tap(find.byKey(const ValueKey('mobile-nav-agent')));
+      await _renderUpdates(tester);
+    }
+    api.schedulesGate = Completer<void>();
+    await tester.tap(schedules.first);
+    await _renderUpdates(tester);
+    final scheduleWait = find.byWidgetPredicate(
+      (widget) => widget is KbSpinner && widget.label == '正在读取定时计划',
+    );
+    expect(scheduleWait, findsOneWidget);
+    expect(find.text('暂无定时计划'), findsNothing);
+    await _captureWait(tester, frame, find.byKey(frame), 'schedules');
+    api.schedulesGate!.complete();
+    await _renderUpdates(tester);
+    expect(scheduleWait, findsNothing);
+    expect(find.text('暂无定时计划'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
   testWidgets(
     'Native Agent presents the delivered article before its ten task files',
     (tester) async {
@@ -280,7 +358,11 @@ void main() {
         of: stream,
         matching: find.byType(Scrollable),
       );
-      await tester.scrollUntilVisible(followupAnswer, 140, scrollable: scrollable);
+      await tester.scrollUntilVisible(
+        followupAnswer,
+        140,
+        scrollable: scrollable,
+      );
       expect(followupAnswer, findsOneWidget);
       await tester.scrollUntilVisible(limit, -140, scrollable: scrollable);
       expect(limit, findsOneWidget);
@@ -312,6 +394,54 @@ void main() {
         expect(answer.hitTestable(), findsOneWidget);
       }
       await tester.pumpWidget(const SizedBox.shrink());
+    });
+  }
+}
+
+// Export frames from this test window only when collecting visual evidence.
+Future<void> _captureWait(
+  WidgetTester tester,
+  GlobalKey frame,
+  Finder target,
+  String scene,
+) async {
+  if (!const bool.fromEnvironment('DONTS_LOADING_CAPTURE')) return;
+  const output = String.fromEnvironment('DONTS_CAPTURE_DIR');
+  final dir = Directory(
+    '${output.isEmpty ? Directory.systemTemp.path : output}/loading-frames',
+  );
+  final boundary =
+      frame.currentContext!.findRenderObject()! as RenderRepaintBoundary;
+  final targetRect = tester.getRect(target);
+  final crop = targetRect
+      .inflate(24)
+      .shift(-boundary.localToGlobal(Offset.zero))
+      .intersect(Offset.zero & boundary.size);
+  for (var i = 0; i < 14; i++) {
+    await tester.pump(const Duration(milliseconds: 80));
+    await tester.runAsync(() async {
+      final image = await boundary.toImage();
+      final recorder = ui.PictureRecorder();
+      final canvas = Canvas(recorder);
+      canvas.drawImageRect(image, crop, Offset.zero & crop.size, Paint());
+      final picture = recorder.endRecording();
+      final region = await picture.toImage(
+        crop.width.ceil(),
+        crop.height.ceil(),
+      );
+      try {
+        final data = (await region.toByteData(format: ui.ImageByteFormat.png))!;
+        await dir.create(recursive: true);
+        await File(
+          '${dir.path}/${Platform.operatingSystem}-$scene-${i.toString().padLeft(2, '0')}.png',
+        ).writeAsBytes(
+          data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes),
+        );
+      } finally {
+        region.dispose();
+        picture.dispose();
+        image.dispose();
+      }
     });
   }
 }
@@ -360,7 +490,14 @@ Future<void> _renderUpdates(WidgetTester tester) async {
 }
 
 class _ProgressApi implements HttpClientAdapter {
-  _ProgressApi({this.showcase = false, this.chartDelivery = false}) {
+  _ProgressApi({
+    this.showcase = false,
+    this.chartDelivery = false,
+    this.singleRead = false,
+  }) {
+    if (singleRead) {
+      task.addAll({'toolCalls': 1, 'currentAction': 'read_document'});
+    }
     if (chartDelivery) {
       task
         ..clear()
@@ -375,7 +512,7 @@ class _ProgressApi implements HttpClientAdapter {
       });
     }
   }
-  final bool showcase, chartDelivery;
+  final bool showcase, chartDelivery, singleRead;
   static const buildError =
       'Error: build failed: Type error in src/routes/index.tsx:42';
 
@@ -392,6 +529,9 @@ class _ProgressApi implements HttpClientAdapter {
         onCancel: () => _heartbeat?.cancel(),
       );
   final failEarlier = Completer<void>();
+  var renameResponse = Completer<bool>();
+  Completer<void>? schedulesGate;
+  var conversationTitle = '图表讨论';
   int historyReads = 0;
   int earlierReads = 0;
   int decisions = 0;
@@ -552,6 +692,10 @@ class _ProgressApi implements HttpClientAdapter {
         },
       );
     }
+    if (path.endsWith('/agent/schedules') && schedulesGate != null) {
+      await schedulesGate!.future;
+      return _json({'items': [], 'total': 0});
+    }
     if (path.endsWith('/auth/login')) {
       return _json({
         'token': 'fixture-token',
@@ -561,9 +705,14 @@ class _ProgressApi implements HttpClientAdapter {
     }
     final conversation = {
       'id': 'conversation',
-      'title': '图表讨论',
+      'title': conversationTitle,
       'updatedAt': DateTime.now().toUtc().toIso8601String(),
     };
+    if (path.endsWith('/title') && options.method == 'PUT') {
+      if (!await renameResponse.future) return _json(null, statusCode: 503);
+      conversationTitle = (options.data as Map)['title'] as String;
+      return _json({...conversation, 'title': conversationTitle});
+    }
     if (path.endsWith('/conversations')) return _json([conversation]);
     if (path.endsWith('/snapshot')) {
       return _json({
@@ -601,6 +750,13 @@ class _ProgressApi implements HttpClientAdapter {
     }
     if (path.endsWith('/execution-items')) {
       if (chartDelivery) return _json({'items': []});
+      if (singleRead) {
+        return _json({
+          'items': [
+            {..._item(1), 'name': 'read_document', 'status': 'running'},
+          ],
+        });
+      }
       historyReads++;
       final earlier = options.queryParameters['cursor'] == 'earlier-page';
       if (earlier && ++earlierReads == 1) {

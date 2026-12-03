@@ -522,7 +522,10 @@ class _DocumentSearchDialogState extends State<DocumentSearchDialog> {
                 ),
                 child: Row(
                   children: <Widget>[
-                    Icon(LucideIcons.search, size: 17, color: kb.fgMuted),
+                    (_search.loading ||
+                            (_showFilters && _search.loadingFilters))
+                        ? KbSpinner(color: kb.fgMuted, label: '正在搜索')
+                        : Icon(LucideIcons.search, size: 17, color: kb.fgMuted),
                     const SizedBox(width: 10),
                     Expanded(
                       child: Focus(
@@ -578,13 +581,6 @@ class _DocumentSearchDialogState extends State<DocumentSearchDialog> {
                 ),
               ),
               if (_showFilters) _filterRow(kb),
-              if (_search.loading || (_showFilters && _search.loadingFilters))
-                KbMotion.shouldAnimateAmbient(context)
-                    ? const LinearProgressIndicator(minHeight: 2)
-                    : Container(
-                        height: 2,
-                        color: kb.primary.withValues(alpha: 0.45),
-                      ),
               // Results + preview pane
               Expanded(
                 child: LayoutBuilder(

@@ -543,7 +543,8 @@ void main() {
 
       Future<void> choose(String desired) async {
         await tester.tap(find.text(desired));
-        await tester.pumpAndSettle();
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 300));
       }
 
       await choose('深色');

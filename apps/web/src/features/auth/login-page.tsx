@@ -172,8 +172,14 @@ export function LoginPage({
               </Button>
             </div>
           </div>
-          <Button className="min-h-11 w-full" variant="primary" type="submit" disabled={isSubmitting}>
-            {isSubmitting ? '正在登录…' : '登录'}
+          <Button
+            className="min-h-11 w-full"
+            variant="primary"
+            type="submit"
+            busy={isSubmitting}
+            aria-label={isSubmitting ? '正在登录…' : undefined}
+          >
+            登录
           </Button>
           <p
             id="login-error"

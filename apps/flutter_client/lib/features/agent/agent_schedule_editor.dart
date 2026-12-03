@@ -3,6 +3,7 @@
 import 'package:flutter/material.dart';
 import 'package:timezone/timezone.dart' as tz;
 
+import '../../ui/core/ui_core.dart';
 import 'agent_conversation_schedules.dart';
 import 'agent_schedule_time.dart';
 
@@ -330,7 +331,11 @@ class _ScheduleEditorState extends State<_ScheduleEditor> {
                 alignment: Alignment.centerRight,
                 child: FilledButton(
                   onPressed: _saving ? null : _save,
-                  child: Text(_saving ? '保存中…' : '保存'),
+                  child: KbBusyLabel(
+                    busy: _saving,
+                    label: '保存',
+                    busyLabel: '保存中',
+                  ),
                 ),
               ),
             ],

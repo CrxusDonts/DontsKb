@@ -141,16 +141,16 @@ it('shows tool preparation before dispatch without adding it to executed attempt
   expect(screen.queryByText('prepare_document_artifact', { exact: true })).not.toBeInTheDocument();
 });
 
-it('uses a single live indicator with shimmer and keeps counters out of its trigger', () => {
+it('uses a single shared spinner and keeps counters out of its trigger', () => {
   render(<TaskProgress task={task} hasText={false} />);
   const trigger = getTrigger('思考中');
   expect(trigger).toHaveAttribute('aria-expanded', 'true');
   expect(trigger).not.toHaveTextContent('30');
-  expect(screen.getByText('思考中')).toHaveAttribute('data-slot', 'text-shimmer');
+  expect(screen.getByText('思考中')).toHaveAttribute('role', 'status');
   expect(screen.queryByText('等待模型响应…')).not.toBeInTheDocument();
   const indicator = screen.getByTestId('agent-activity-indicator');
-  expect(indicator).toHaveClass('motion-safe:animate-pulse');
-  expect(indicator).not.toHaveClass('motion-safe:animate-spin');
+  expect(indicator).toHaveAttribute('data-slot', 'spinner');
+  expect(indicator).toHaveAttribute('aria-hidden', 'true');
   fireEvent.click(trigger);
   expect(trigger).toHaveAttribute('aria-expanded', 'false');
   expect(screen.queryByText(/0 个来源/)).not.toBeInTheDocument();
@@ -173,7 +173,7 @@ it('keeps unverified legacy announcements available without counting them as suc
   expect(screen.queryByText('成功')).not.toBeInTheDocument();
 });
 
-it('stops activity animation and shimmer when text streams or a task is blocked', () => {
+it('stops the activity spinner when text streams or a task is blocked', () => {
   const view = render(<TaskProgress task={task} hasText />);
   expect(screen.queryByTestId('agent-activity-indicator')).not.toBeInTheDocument();
   expect(screen.getByText('正在回复')).not.toHaveAttribute('data-slot', 'text-shimmer');
@@ -790,7 +790,7 @@ it('shows public reasoning inline and collapses it once streaming ends', () => {
   expect(screen.queryByRole('dialog')).toBeNull();
   const reasoningTrigger = document.querySelector('[data-slot="reasoning-trigger"]') as HTMLButtonElement;
   expect(reasoningTrigger).toHaveAttribute('aria-expanded', 'true');
-  expect(screen.getByText('正在思考…')).toHaveAttribute('data-slot', 'text-shimmer');
+  expect(screen.getByText('正在思考…')).toHaveAttribute('role', 'status');
   expect(screen.getByText('先对比两种架构方案的扩展性。')).toBeVisible();
 
   // Streaming thinking finishes when answer begins

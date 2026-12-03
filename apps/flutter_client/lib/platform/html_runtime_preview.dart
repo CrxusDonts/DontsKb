@@ -186,6 +186,10 @@ class _HtmlRuntimePreviewState extends State<HtmlRuntimePreview> {
                 ),
                 child: Row(
                   children: [
+                    if (_status == 'loading') ...[
+                      KbSpinner(color: context.kb.fg),
+                      const SizedBox(width: 6),
+                    ],
                     Expanded(
                       child: Text(
                         statusText,

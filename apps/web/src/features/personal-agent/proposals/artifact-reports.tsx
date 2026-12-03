@@ -79,8 +79,8 @@ function ArtifactSource({ id, onFailure }: { id: string; onFailure: (failed: boo
   return (
     <div className="min-w-0">
       {state.source === undefined && (
-        <Button size="sm" disabled={state.loading} onClick={load}>
-          {state.error ? '重新加载完整源码' : state.loading ? '正在加载源码…' : '查看完整源码'}
+        <Button size="sm" busy={!!state.loading} onClick={load}>
+          {state.error ? '重新加载完整源码' : '查看完整源码'}
         </Button>
       )}
       {state.error && (

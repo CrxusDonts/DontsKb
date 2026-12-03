@@ -1,3 +1,4 @@
+import { Spinner } from '@dontskb/ui/kit/spinner';
 import { Badge } from '@dontskb/ui/kit/badge';
 import { Button, buttonVariants } from '@dontskb/ui/kit/button';
 import { Input } from '@dontskb/ui/kit/input';
@@ -157,7 +158,7 @@ export function BlogSettingsPosts({
         </div>
         <p className="m-0 flex h-[34px] items-center rounded-full border-0 bg-kb-subtle px-3 text-[12px] text-kb-fg-muted">
           {!loading && !error && `共 ${page.total} 篇 · `}第 {cursors.length} 页
-          {loading && currentPage && ' · 正在读取…'}
+          {loading && currentPage && <Spinner label="正在读取博客文章" className="ms-1.5" />}
         </p>
       </search>
       {error && (

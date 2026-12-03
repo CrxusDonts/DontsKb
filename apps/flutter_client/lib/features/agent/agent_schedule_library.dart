@@ -33,6 +33,7 @@ class _AgentScheduleLibraryState extends State<AgentScheduleLibrary>
   int page = 1, total = 0, request = 0;
   List<Map<String, dynamic>> rows = [];
   bool loading = false;
+  bool backgroundRefresh = false;
   String? error;
   Timer? timer;
   bool get runs => widget.location.view == AgentView.runs;
@@ -45,14 +46,14 @@ class _AgentScheduleLibraryState extends State<AgentScheduleLibrary>
     timer = Timer.periodic(const Duration(seconds: 30), (_) {
       if (WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed &&
           !loading) {
-        _load();
+        _load(background: true);
       }
     });
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) _load();
+    if (state == AppLifecycleState.resumed) _load(background: true);
   }
 
   @override
@@ -75,10 +76,11 @@ class _AgentScheduleLibraryState extends State<AgentScheduleLibrary>
     super.dispose();
   }
 
-  Future<void> _load({int? targetPage}) async {
+  Future<void> _load({int? targetPage, bool background = false}) async {
     final id = ++request, desired = targetPage ?? page;
     setState(() {
       loading = true;
+      backgroundRefresh = background;
       error = null;
     });
     try {
@@ -96,7 +98,7 @@ class _AgentScheduleLibraryState extends State<AgentScheduleLibrary>
       final count = result['total'] as int;
       final last = (count / pageSize).ceil();
       if (desired > 1 && desired > last) {
-        await _load(targetPage: last < 1 ? 1 : last);
+        await _load(targetPage: last < 1 ? 1 : last, background: background);
         return;
       }
       setState(() {
@@ -164,7 +166,9 @@ class _AgentScheduleLibraryState extends State<AgentScheduleLibrary>
                   ),
                   IconButton(
                     tooltip: '刷新定时任务',
-                    icon: const Icon(LucideIcons.refreshCw, size: 16),
+                    icon: loading && !backgroundRefresh && rows.isNotEmpty
+                        ? const KbSpinner(label: '正在刷新定时任务')
+                        : const Icon(LucideIcons.refreshCw, size: 16),
                     onPressed: loading ? null : _load,
                   ),
                 ],
@@ -208,17 +212,21 @@ class _AgentScheduleLibraryState extends State<AgentScheduleLibrary>
             ),
             if (error != null)
               TextButton(onPressed: _load, child: Text(error!)),
-            if (loading) const LinearProgressIndicator(minHeight: 2),
             Expanded(
               child: rows.isEmpty
                   ? Center(
-                      child: Text(
-                        loading || error != null
-                            ? ''
-                            : runs
-                            ? '暂无运行记录'
-                            : '暂无定时计划',
-                      ),
+                      child: loading
+                          ? KbSpinner(
+                              size: 24,
+                              label: runs ? '正在读取运行记录' : '正在读取定时计划',
+                            )
+                          : Text(
+                              error != null
+                                  ? ''
+                                  : runs
+                                  ? '暂无运行记录'
+                                  : '暂无定时计划',
+                            ),
                     )
                   : ListView.separated(
                       key: PageStorageKey(widget.location),

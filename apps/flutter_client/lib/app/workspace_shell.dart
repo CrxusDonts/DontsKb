@@ -737,6 +737,7 @@ class WorkspaceIconButton extends StatefulWidget {
     required this.icon,
     required this.onPressed,
     this.selected = false,
+    this.busy = false,
     this.size = 28,
     this.iconSize = 15,
     this.color,
@@ -746,6 +747,7 @@ class WorkspaceIconButton extends StatefulWidget {
   final IconData icon;
   final VoidCallback? onPressed;
   final bool selected;
+  final bool busy;
   final double size;
   final double iconSize;
   final Color? color;
@@ -813,7 +815,9 @@ class _WorkspaceIconButtonState extends State<WorkspaceIconButton> {
                       ? Border.all(color: kb.primary, width: 1.5)
                       : null,
                 ),
-                child: Icon(widget.icon, size: widget.iconSize, color: fg),
+                child: widget.busy
+                    ? KbSpinner(color: fg)
+                    : Icon(widget.icon, size: widget.iconSize, color: fg),
               ),
             ),
           ),

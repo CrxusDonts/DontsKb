@@ -1,9 +1,9 @@
+import { Spinner } from '@dontskb/ui/kit/spinner';
 import type { BackendComponents } from '@dontskb/api-client';
 import { parseDiagramAttributes } from '@dontskb/editor';
 import { Button } from '../cuelark/button';
-import { Skeleton } from '../cuelark/skeleton';
+import { Skeleton } from '@dontskb/ui/kit/skeleton';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../cuelark/tabs';
-import { LoaderCircle } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { assetAccess } from '../../assets/asset-access';
 import { ArtifactReports } from '../proposals/artifact-reports';
@@ -143,7 +143,7 @@ export function ReviewPanel({
         )}
         {status === 'executing' && (
           <p role="status" className="flex items-center gap-2 text-kb-fg-muted">
-            <LoaderCircle aria-hidden className="size-4 animate-spin motion-reduce:animate-none" />
+            <Spinner />
             正在处理…
           </p>
         )}
@@ -225,7 +225,12 @@ export function ReviewPanel({
                 </Button>
               </div>
             )}
-            {attachmentState === 'loading' && attachments.length > 0 && <p role="status">正在检查附件…</p>}
+            {attachmentState === 'loading' && attachments.length > 0 && (
+              <p role="status">
+                <Spinner className="me-1.5 align-middle" />
+                正在检查附件…
+              </p>
+            )}
             {!!detail.warnings.length && (
               <p role="alert" className="text-kb-warning">
                 {detail.warnings.map(item => item.desc).join('；')}
@@ -291,6 +296,8 @@ export function ReviewPanel({
         <div className="flex items-center gap-2">
           {status === 'pending' && detail && (
             <Button
+              loading={busy}
+              aria-label={busy ? '正在处理…' : undefined}
               size="sm"
               variant="primary"
               disabled={
@@ -303,7 +310,7 @@ export function ReviewPanel({
               }
               onClick={onConfirm}
             >
-              {busy ? '正在处理…' : '确认保存'}
+              确认保存
             </Button>
           )}
           {status === 'unknown' && (

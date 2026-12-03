@@ -91,7 +91,7 @@ it('shows a motion-aware indicator during a detail read and does not reuse old d
   expect(screen.queryByText('旧输入')).not.toBeInTheDocument();
   const status = screen.getByRole('status');
   expect(status).toHaveTextContent('正在读取详情');
-  expect(status.querySelector('svg')).toHaveClass('motion-reduce:animate-none');
+  expect(status.querySelector('[data-slot="spinner"]')).toHaveClass('motion-safe:animate-spin');
 });
 
 it('keeps the invocation to one line and shows its preview when detail is unavailable', () => {

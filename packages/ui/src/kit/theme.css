@@ -107,18 +107,6 @@
   }
 }
 
-@keyframes kb-spark-breathe {
-  0%,
-  100% {
-    opacity: 0.42;
-    transform: scale(0.9);
-  }
-  50% {
-    opacity: 1;
-    transform: scale(1.06);
-  }
-}
-
 @keyframes kb-shimmer {
   0% {
     background-position: 100% 50%;

@@ -344,7 +344,7 @@ class _WorkspaceHomeState extends State<WorkspaceHome> {
       onOpenList: widget.onShowAllDocuments,
       children: [
         if (snapshot.connectionState != ConnectionState.done)
-          const _HomePreviewStatus('正在加载最近的页面…')
+          const _HomePreviewStatus('正在加载最近的页面…', loading: true)
         else if (snapshot.hasError)
           _HomePreviewStatus(
             '最近的页面暂时无法加载',
@@ -375,7 +375,7 @@ class _WorkspaceHomeState extends State<WorkspaceHome> {
       count: snapshot.data?.count,
       children: [
         if (snapshot.connectionState != ConnectionState.done)
-          const _HomePreviewStatus('正在加载收集…')
+          const _HomePreviewStatus('正在加载收集…', loading: true)
         else if (snapshot.hasError)
           _HomePreviewStatus(
             '收集暂时无法加载',
@@ -536,10 +536,11 @@ class _HomePreviewRow extends StatelessWidget {
 }
 
 class _HomePreviewStatus extends StatelessWidget {
-  const _HomePreviewStatus(this.label, {this.onRetry});
+  const _HomePreviewStatus(this.label, {this.onRetry, this.loading = false});
 
   final String label;
   final VoidCallback? onRetry;
+  final bool loading;
 
   @override
   Widget build(BuildContext context) {
@@ -550,7 +551,13 @@ class _HomePreviewStatus extends StatelessWidget {
         crossAxisAlignment: WrapCrossAlignment.center,
         spacing: 6,
         children: [
-          Text(label, style: kb.uiTextStyle(fontSize: 12, color: kb.fgMuted)),
+          if (loading)
+            KbLoadingStatus(
+              label,
+              style: kb.uiTextStyle(fontSize: 12, color: kb.fgMuted),
+            )
+          else
+            Text(label, style: kb.uiTextStyle(fontSize: 12, color: kb.fgMuted)),
           if (onRetry != null)
             TextButton(onPressed: onRetry, child: const Text('重试')),
         ],

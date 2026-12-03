@@ -1,3 +1,4 @@
+import { Spinner } from '@dontskb/ui/kit/spinner';
 import { extractPlainText } from '@dontskb/editor';
 import { Badge } from '@dontskb/ui/kit/badge';
 import { Button, IconButton } from '@dontskb/ui/kit/button';
@@ -434,21 +435,23 @@ export function BlogSettings({ initialTab, viewKey }: { initialTab?: ManagementT
             </div>
             <div className="flex shrink-0 flex-col items-start gap-2.5 border-0 border-t border-solid border-kb-line/70 pt-3 @2xl:items-end @2xl:border-t-0 @2xl:pt-0">
               <div className="inline-flex items-center gap-1.5 rounded-full border-0 bg-kb-subtle px-3 py-1 text-[12px] text-kb-fg-muted">
-                <span
-                  aria-hidden="true"
-                  className={cn(
-                    'size-2 rounded-full',
-                    loading
-                      ? 'animate-pulse bg-kb-fg-faint'
-                      : !loaded
+                {loading ? (
+                  <Spinner />
+                ) : (
+                  <span
+                    aria-hidden="true"
+                    className={cn(
+                      'size-2 rounded-full',
+                      !loaded
                         ? 'bg-kb-danger'
                         : dirty
                           ? 'bg-kb-warning'
                           : revision > 0
                             ? 'bg-kb-success'
                             : 'bg-kb-fg-faint',
-                  )}
-                />
+                    )}
+                  />
+                )}
                 <span>{statusLabel}</span>
               </div>
               <BlogSiteOverview read={api.overview} revision={postChanges.revision} />
@@ -672,12 +675,13 @@ export function BlogSettings({ initialTab, viewKey }: { initialTab?: ManagementT
                   确认「{withdrawal.current.post.metadata.title}」的撤回结果
                 </span>
                 <Button
+                  aria-label={busy ? '正在确认撤回…' : undefined}
                   variant="primary"
                   aria-busy={busy}
                   disabled={busy}
                   onClick={() => withdrawal.current && withdraw(withdrawal.current.post)}
                 >
-                  {busy ? '正在确认撤回…' : '重试撤回'}
+                  重试撤回
                 </Button>
               </div>
             )}
@@ -693,8 +697,14 @@ export function BlogSettings({ initialTab, viewKey }: { initialTab?: ManagementT
                 ) : unknown && flow.pending ? (
                   <>
                     <span className="text-xs text-kb-fg-muted">请先确认站点发布结果</span>
-                    <Button variant="primary" aria-busy={busy} disabled={busy} onClick={confirm}>
-                      {busy ? '正在确认站点发布…' : '重试并确认站点发布结果'}
+                    <Button
+                      aria-label={busy ? '正在确认站点发布…' : undefined}
+                      variant="primary"
+                      aria-busy={busy}
+                      disabled={busy}
+                      onClick={confirm}
+                    >
+                      重试并确认站点发布结果
                     </Button>
                   </>
                 ) : (
@@ -713,6 +723,8 @@ export function BlogSettings({ initialTab, viewKey }: { initialTab?: ManagementT
                       )}
                       {step !== 'preview' && (
                         <Button
+                          busy={busy && busyLabel === '正在保存草稿…'}
+                          aria-label={busy && busyLabel === '正在保存草稿…' ? busyLabel : undefined}
                           disabled={!loaded || busy || unknown || !dirty || !draft.name.trim()}
                           onClick={() =>
                             void run(async () => {
@@ -722,7 +734,7 @@ export function BlogSettings({ initialTab, viewKey }: { initialTab?: ManagementT
                             }, '正在保存草稿…')
                           }
                         >
-                          {busy && busyLabel === '正在保存草稿…' ? busyLabel : '保存草稿'}
+                          保存草稿
                         </Button>
                       )}
                       {step !== 'preview' && (
@@ -738,21 +750,23 @@ export function BlogSettings({ initialTab, viewKey }: { initialTab?: ManagementT
                       </Button>
                     ) : step === 'about' ? (
                       <Button
+                        aria-label={busy && busyLabel === '正在保存草稿并生成预览…' ? busyLabel : undefined}
                         variant="primary"
-                        aria-busy={busy}
+                        busy={busy && busyLabel === '正在保存草稿并生成预览…'}
                         disabled={!loaded || busy || unknown}
                         onClick={prepare}
                       >
-                        {busy ? busyLabel : '保存草稿并预览'}
+                        保存草稿并预览
                       </Button>
                     ) : (
                       <Button
+                        aria-label={busy ? '正在确认站点发布…' : undefined}
                         variant="primary"
                         aria-busy={busy}
                         disabled={busy || !previewReady || unknown}
                         onClick={confirm}
                       >
-                        {busy ? '正在确认站点发布…' : '确认发布站点资料'}
+                        确认发布站点资料
                       </Button>
                     )}
                     {step !== 'preview' && (

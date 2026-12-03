@@ -1,3 +1,4 @@
+import { Spinner } from '@dontskb/ui/kit/spinner';
 import { articleReceipt } from './document-receipt';
 import type { BackendComponents } from '@dontskb/api-client';
 import { Button, IconButton } from '@dontskb/ui/kit/button';
@@ -492,6 +493,7 @@ function ProposalViewerInstance({
                 )}
                 {status !== 'pending' && status !== 'unknown' && status !== 'conflicted' && (
                   <p role="status" className="m-0 text-xs text-kb-fg-muted">
+                    {status === 'executing' && <Spinner className="me-1.5 align-middle" />}
                     {status === 'expired'
                       ? '提案已过期'
                       : status === 'rejected' || status === 'cancelled'

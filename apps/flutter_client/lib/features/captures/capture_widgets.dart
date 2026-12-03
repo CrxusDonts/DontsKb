@@ -16,6 +16,7 @@ class CaptureEditorialButton extends StatefulWidget {
     this.primary = false,
     this.danger = false,
     this.busy = false,
+    this.busyLabel,
     this.compact = false,
   });
 
@@ -25,6 +26,7 @@ class CaptureEditorialButton extends StatefulWidget {
   final bool primary;
   final bool danger;
   final bool busy;
+  final String? busyLabel;
   final bool compact;
 
   @override
@@ -73,7 +75,11 @@ class _CaptureEditorialButtonState extends State<CaptureEditorialButton> {
         child: Semantics(
           button: true,
           enabled: enabled,
-          label: widget.label,
+          label: widget.busy
+              ? (widget.busyLabel ?? widget.label)
+              : widget.label,
+          excludeSemantics: true,
+          liveRegion: widget.busy,
           child: AnimatedContainer(
             duration: KbMotion.fastOf(context),
             curve: KbMotion.curve,
@@ -85,33 +91,19 @@ class _CaptureEditorialButtonState extends State<CaptureEditorialButton> {
               border: border == null ? null : Border.all(color: border),
               boxShadow: shadows,
             ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (widget.busy) ...[
-                  SizedBox(
-                    width: 13,
-                    height: 13,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 1.8,
-                      color: fg,
-                    ),
-                  ),
-                  const SizedBox(width: 6),
-                ] else if (widget.icon != null) ...[
-                  Icon(widget.icon, size: 14, color: fg),
-                  const SizedBox(width: 6),
-                ],
-                Text(
-                  widget.label,
-                  style: kb.uiTextStyle(
-                    fontSize: widget.compact ? 12 : 12.5,
-                    fontWeight: FontWeight.w500,
-                    height: 1.2,
-                    color: fg,
-                  ),
-                ),
-              ],
+            child: KbBusyLabel(
+              busy: widget.busy,
+              label: widget.label,
+              busyLabel: widget.busyLabel ?? widget.label,
+              leading: widget.icon == null
+                  ? null
+                  : Icon(widget.icon, size: 14, color: fg),
+              style: kb.uiTextStyle(
+                fontSize: widget.compact ? 12 : 12.5,
+                fontWeight: FontWeight.w500,
+                height: 1.2,
+                color: fg,
+              ),
             ),
           ),
         ),

@@ -1,5 +1,7 @@
 'use client';
 
+import { Spinner } from '@dontskb/ui/kit/spinner';
+
 import * as React from 'react';
 import { CheckIcon, ChevronDownIcon } from 'lucide-react';
 
@@ -79,7 +81,7 @@ function ModelSelector({
             className,
           )}
         >
-          {current && <ProviderMark provider={current.name} />}
+          {pending ? <Spinner /> : current && <ProviderMark provider={current.name} />}
           <span id={description} className="truncate font-medium">
             {label}
           </span>

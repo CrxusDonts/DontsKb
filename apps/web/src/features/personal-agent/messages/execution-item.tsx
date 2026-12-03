@@ -1,7 +1,8 @@
+import { Spinner } from '@dontskb/ui/kit/spinner';
 import type { BackendComponents } from '@dontskb/api-client';
 import { Button } from '@dontskb/ui/kit/button';
 import { Skeleton } from '@dontskb/ui/kit/skeleton';
-import { ArrowUpRight, FileCode2, Globe, LoaderCircle, Search } from 'lucide-react';
+import { ArrowUpRight, FileCode2, Globe, Search } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Terminal } from '../cuelark/terminal';
 import { Tool } from '../cuelark/tool';
@@ -367,7 +368,7 @@ export function ExecutionItemView({
             <>
               <Skeleton className="h-3 w-44" />
               <p className="flex items-center gap-1.5">
-                <LoaderCircle aria-hidden className="size-3 animate-spin motion-reduce:animate-none" />
+                <Spinner />
                 正在读取详情…
               </p>
             </>

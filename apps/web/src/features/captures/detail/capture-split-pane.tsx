@@ -1,3 +1,4 @@
+import { Spinner } from '@dontskb/ui/kit/spinner';
 import { Button, IconButton } from '@dontskb/ui/kit/button';
 import {
   DropdownMenu,
@@ -18,7 +19,6 @@ import {
   Copy,
   ExternalLink,
   FilePlus2,
-  LoaderCircle,
   Maximize2,
   MoreHorizontal,
   RefreshCw,
@@ -383,7 +383,7 @@ export function CaptureSplitPane({
                           title="正在保存标题…"
                           className="inline-flex items-center text-kb-fg-faint"
                         >
-                          <LoaderCircle aria-hidden className="size-3 animate-spin motion-reduce:animate-none" />
+                          <Spinner />
                           <span className="sr-only">保存中…</span>
                         </span>
                       )}

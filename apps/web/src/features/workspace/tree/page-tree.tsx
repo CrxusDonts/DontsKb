@@ -3,7 +3,7 @@ import { cn } from '@dontskb/ui/kit/cn';
 import { Skeleton } from '@dontskb/ui/kit/skeleton';
 import { Tooltip, TooltipProvider } from '@dontskb/ui/kit/tooltip';
 import { QueryClientContext } from '@tanstack/react-query';
-import { LoaderCircle, Plus } from 'lucide-react';
+import { Plus } from 'lucide-react';
 import { type MouseEvent, useContext, useEffect, useRef } from 'react';
 import { prefetchDocument } from '../../../app/route-preload';
 import type { DocumentApi } from '../../documents/use-document';
@@ -157,13 +157,7 @@ export function PageTree({
                 label="新建页面"
                 size="sm"
                 className="text-kb-fg-muted hover:bg-kb-hover hover:text-kb-fg"
-                icon={
-                  createPageBusy ? (
-                    <LoaderCircle className="motion-safe:animate-spin" aria-hidden="true" />
-                  ) : (
-                    <Plus aria-hidden="true" />
-                  )
-                }
+                icon={<Plus aria-hidden="true" />}
                 disabled={createPageBusy || !onCreatePage}
                 aria-busy={createPageBusy}
                 onClick={() => onCreatePage?.(null)}

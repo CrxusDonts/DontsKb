@@ -317,8 +317,13 @@ export function AgentSkillsSettings({ api, scope }: { api: AgentSkillsApi; scope
               <Button variant="ghost" disabled={deleting} onClick={() => setDeleteTarget(null)}>
                 取消
               </Button>
-              <Button variant="danger" busy={deleting} disabled={deleting} onClick={() => void handleConfirmDelete()}>
-                {deleting ? '正在删除…' : '确认删除'}
+              <Button
+                variant="danger"
+                busy={deleting}
+                aria-label={deleting ? '正在删除…' : undefined}
+                onClick={() => void handleConfirmDelete()}
+              >
+                确认删除
               </Button>
             </DialogFooter>
           </DialogContent>

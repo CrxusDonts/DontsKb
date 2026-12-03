@@ -65,8 +65,8 @@ export function DocumentUndoNotice({
       tone={error === null ? 'info' : 'error'}
       {...(busy ? {} : { onDismiss: () => dismiss(undo.token) })}
       action={
-        <Button type="button" disabled={busy} onClick={() => void restore()}>
-          {busy ? '正在恢复…' : error ? '重试撤销' : '撤销'}
+        <Button type="button" busy={busy} aria-label={busy ? '正在恢复…' : undefined} onClick={() => void restore()}>
+          {error ? '重试撤销' : '撤销'}
         </Button>
       }
     >

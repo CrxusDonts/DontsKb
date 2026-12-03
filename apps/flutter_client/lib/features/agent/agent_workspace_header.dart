@@ -485,6 +485,7 @@ class _AgentWorkspaceHeaderState extends State<AgentWorkspaceHeader> {
                 if (hasAsset) ...<Widget>[
                   WorkspaceIconButton(
                     tooltip: widget.asset.downloading ? '下载中…' : '下载',
+                    busy: widget.asset.downloading,
                     icon: LucideIcons.download,
                     size: 36,
                     iconSize: 14,
@@ -506,6 +507,7 @@ class _AgentWorkspaceHeaderState extends State<AgentWorkspaceHeader> {
                 else if (activeProposal == null)
                   WorkspaceIconButton(
                     tooltip: '刷新内容',
+                    busy: widget.loading,
                     icon: LucideIcons.refreshCw,
                     size: 36,
                     iconSize: 14,

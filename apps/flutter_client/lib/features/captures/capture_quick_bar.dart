@@ -424,7 +424,8 @@ class _CaptureQuickBarState extends State<CaptureQuickBar> {
                             ),
                             const SizedBox(width: 8),
                             CaptureEditorialButton(
-                              label: widget.saving ? '保存中…' : '保存',
+                              label: '保存',
+                              busyLabel: '正在保存',
                               primary: true,
                               busy: widget.saving,
                               compact: true,

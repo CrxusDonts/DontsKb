@@ -1,3 +1,4 @@
+import { Spinner } from '@dontskb/ui/kit/spinner';
 import { Badge } from '@dontskb/ui/kit/badge';
 import { Button } from '@dontskb/ui/kit/button';
 import { Input } from '@dontskb/ui/kit/input';
@@ -241,6 +242,7 @@ export function TagEditor({ documentId, api }: TagEditorProps) {
 
       {tags.suggestionsPending ? (
         <span className="tag-suggestion-status mt-3 block text-xs leading-6 text-kb-fg-muted" role="status">
+          <Spinner className="me-1.5 align-middle" />
           正在查找标签…
         </span>
       ) : null}
@@ -249,6 +251,7 @@ export function TagEditor({ documentId, api }: TagEditorProps) {
       )}
       {tags.isSaving ? (
         <span className="tag-editor-saving mt-3 block text-xs leading-6 text-kb-fg-muted" role="status">
+          <Spinner className="me-1.5 align-middle" />
           正在保存标签…
         </span>
       ) : null}

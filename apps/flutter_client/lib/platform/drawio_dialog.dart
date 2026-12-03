@@ -293,15 +293,17 @@ class _DrawioDialogState extends State<DrawioDialog> {
                       ),
                       const SizedBox(width: 10),
                       Expanded(
-                        child: Text(
-                          _working ? '正在保存…' : '在画布中编辑，完成后点击保存并退出',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: kb.uiTextStyle(
-                            fontSize: 12,
-                            color: kb.fgMuted,
-                          ),
-                        ),
+                        child: _working
+                            ? const KbLoadingStatus('正在保存…')
+                            : Text(
+                                '在画布中编辑，完成后点击保存并退出',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: kb.uiTextStyle(
+                                  fontSize: 12,
+                                  color: kb.fgMuted,
+                                ),
+                              ),
                       ),
                       ShadButton.outline(
                         size: ShadButtonSize.sm,
@@ -328,10 +330,9 @@ class _DrawioDialogState extends State<DrawioDialog> {
                           child: const Text('知道了'),
                         ),
                 ),
-              if (_working) const LinearProgressIndicator(minHeight: 2),
               Expanded(
                 child: _loading
-                    ? const Center(child: CircularProgressIndicator())
+                    ? const Center(child: KbSpinner(size: 24, label: '正在读取图表'))
                     : !supportsEmbeddedWebViews
                     ? const Center(child: Text('此平台暂不支持图表编辑器。'))
                     : widget.sourceAssetId != null && _source == null

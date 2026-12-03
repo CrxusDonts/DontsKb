@@ -11,6 +11,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
+import 'support/device_clock.dart';
+
 class MemorySessionStore implements SessionStore {
   String? token;
 
@@ -25,6 +27,7 @@ class MemorySessionStore implements SessionStore {
 }
 
 void main() {
+  mockDeviceClock();
   tearDown(() {
     KbMotion.disableContinuousAnimations = false;
     WorkspaceSidebarFrame.resetSharedWidthsForTesting();

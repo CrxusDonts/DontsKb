@@ -1,3 +1,4 @@
+import { Spinner } from '@dontskb/ui/kit/spinner';
 import { type EditorDocument, extractPlainText } from '@dontskb/editor';
 import { Segmented } from '@dontskb/ui/kit/segmented';
 import { useState } from 'react';
@@ -69,6 +70,7 @@ export function RecoveryComparison({
             <VersionSummary label="本设备未同步的修改" version={local} />
           ) : (
             <p className="text-sm text-kb-fg-muted">
+              {loading && <Spinner className="me-1.5 align-middle" />}
               {loading ? '正在读取本机草稿…' : '本机草稿暂不可预览，内容仍会保留。'}
             </p>
           )}
@@ -76,6 +78,7 @@ export function RecoveryComparison({
             <VersionSummary label="服务器已保存版本" version={server} />
           ) : (
             <p className="text-sm text-kb-fg-muted">
+              {loading && <Spinner className="me-1.5 align-middle" />}
               {loading ? '正在读取服务器版本…' : (error ?? '服务器版本暂不可用；本机草稿仍会保留。')}
             </p>
           )}

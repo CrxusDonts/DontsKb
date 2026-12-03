@@ -14,6 +14,7 @@ describe('Button interaction contract', () => {
       </form>,
     );
     const button = screen.getByRole('button', { name: '保存设置' });
+    expect(button.querySelector('[data-slot="spinner"]')).toHaveAttribute('aria-hidden', 'true');
     expect(button).toBeDisabled();
     expect(button).toHaveAttribute('aria-busy', 'true');
     fireEvent.click(button);
@@ -24,6 +25,7 @@ describe('Button interaction contract', () => {
       </form>,
     );
     fireEvent.click(screen.getByRole('button', { name: '保存设置' }));
+    expect(button.querySelector('[data-slot="spinner"]')).toBeNull();
     expect(submit).toHaveBeenCalledOnce();
   });
 

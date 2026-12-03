@@ -440,7 +440,11 @@ class _AndroidShareDialogState extends State<_AndroidShareDialog> {
                         size: ShadButtonSize.sm,
                         enabled: !_busy,
                         onPressed: _busy ? null : _save,
-                        child: Text(_busy ? '正在保存…' : '保存到收集箱'),
+                        child: KbBusyLabel(
+                          busy: _busy,
+                          label: '保存到收集箱',
+                          busyLabel: '正在保存',
+                        ),
                       ),
                     ],
                   ),

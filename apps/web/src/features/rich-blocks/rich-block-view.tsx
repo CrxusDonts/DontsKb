@@ -1,3 +1,4 @@
+import { Spinner } from '@dontskb/ui/kit/spinner';
 import { ChartBlock } from './chart-block';
 import { MetricsBlock } from './metrics-block';
 import { parseRichBlock, richBlockFormatHint, richBlockKindLabel } from '@dontskb/editor/rich-blocks';
@@ -22,7 +23,7 @@ export function RichBlockView({ language, source, streaming = false }: RichBlock
           aria-live="polite"
           className="flex items-center gap-2.5 rounded-kb-card border border-kb-line bg-kb-sidebar/70 px-4 py-3 text-[13px] text-kb-fg-muted"
         >
-          <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-kb-accent motion-safe:animate-pulse" />
+          <Spinner />
           <span>正在生成{kindLabel}内容…</span>
         </div>
       );

@@ -99,7 +99,7 @@ export function AgentRenameDialog({ title, onSave }: { title: string; onSave: (t
               取消
             </Button>
             <Button type="submit" aria-label={saving ? '正在保存…' : '保存'} loading={saving} disabled={!canSave}>
-              {saving ? '正在保存…' : '保存'}
+              保存
             </Button>
           </DialogFooter>
         </form>

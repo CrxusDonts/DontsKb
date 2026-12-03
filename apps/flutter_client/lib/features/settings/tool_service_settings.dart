@@ -355,7 +355,7 @@ class _ServiceFormRowState extends State<_ServiceFormRow> {
                 size: ShadButtonSize.sm,
                 enabled: !disabled && !session.conflict,
                 onPressed: disabled || session.conflict ? null : save,
-                child: Text(saving ? '保存中…' : '保存'),
+                child: KbBusyLabel(busy: saving, label: '保存', busyLabel: '保存中'),
               ),
             ],
           ),

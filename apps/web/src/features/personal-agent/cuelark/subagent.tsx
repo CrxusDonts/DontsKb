@@ -4,8 +4,7 @@ import { BotIcon, CheckIcon, ChevronDownIcon } from 'lucide-react';
 import * as React from 'react';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from './collapsible';
 import { flash, pop } from './motion';
-import { Spinner } from './spinner';
-import { TextShimmer } from './text-shimmer';
+import { Spinner } from '@dontskb/ui/kit/spinner';
 import { cn } from './utils';
 
 type SubagentProps = Omit<React.ComponentProps<typeof Collapsible>, 'title'> & {
@@ -72,7 +71,7 @@ function Subagent({
             )}
           </span>
           <span className="truncate text-sm text-muted-foreground">{task}</span>
-          {status === 'running' && activity && <TextShimmer className="truncate text-xs">{activity}</TextShimmer>}
+          {status === 'running' && activity && <span className="truncate text-xs">{activity}</span>}
         </span>
         {children && (
           <ChevronDownIcon className="mt-1 size-4 shrink-0 text-muted-foreground transition-transform duration-200 ease-cue group-data-[state=open]/sub:rotate-180" />

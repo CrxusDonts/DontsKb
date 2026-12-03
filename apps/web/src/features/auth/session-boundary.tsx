@@ -164,10 +164,11 @@ export function SessionBoundary({
           variant="ghost"
           className="save-status-trigger min-h-10 justify-start text-sm"
           type="button"
-          disabled={busy}
+          busy={busy}
+          aria-label={busy ? '正在退出…' : undefined}
           onClick={() => void logout()}
         >
-          {busy ? '正在退出…' : '重试退出'}
+          重试退出
         </Button>
       ) : null}
       {signedOut ? <LoginPage {...(loginRedirectTo === undefined ? {} : { redirectTo: loginRedirectTo })} /> : children}

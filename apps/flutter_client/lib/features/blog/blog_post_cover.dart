@@ -118,7 +118,7 @@ class _BlogPostCoverState extends State<BlogPostCover> {
             ),
           );
         }
-        return const Center(child: Text('正在读取封面…'));
+        return const Center(child: KbSpinner(size: 24, label: '正在读取封面'));
       },
     );
   }
@@ -202,7 +202,7 @@ class _BlogPostCoverState extends State<BlogPostCover> {
                 : 'PNG、JPEG、WebP、GIF、AVIF，最大 6 MiB。',
             style: kb.uiTextStyle(fontSize: 12, color: kb.fgMuted),
           ),
-          if (widget.busy) const Text('正在导入封面…'),
+          if (widget.busy) const KbLoadingStatus('正在导入封面…'),
           if (widget.error case final message?) ...[
             Text(
               message,

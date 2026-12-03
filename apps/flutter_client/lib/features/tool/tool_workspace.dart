@@ -652,14 +652,10 @@ class ToolWorkspaceState extends State<ToolWorkspace> {
                 size: ShadButtonSize.sm,
                 enabled: !creating,
                 onPressed: creating ? null : _createDocument,
-                leading: const Icon(LucideIcons.plus, size: 13.5),
-                child: Text(
-                  creating
-                      ? '正在创建…'
-                      : _createdDocumentId != null
-                      ? '打开已创建文章'
-                      : '新建文章',
-                ),
+                leading: creating
+                    ? const KbSpinner(label: '正在创建文章')
+                    : const Icon(LucideIcons.plus, size: 13.5),
+                child: Text(_createdDocumentId != null ? '打开已创建文章' : '新建文章'),
               ),
             ],
             const Spacer(),

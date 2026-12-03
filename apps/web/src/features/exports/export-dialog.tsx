@@ -379,8 +379,13 @@ export function ExportDialog({
               role="alert"
             >
               <p className="mt-0 mb-2">无法加载页面列表，请重试。</p>
-              <Button type="button" disabled={treeQuery.isFetching} onClick={() => void treeQuery.refetch()}>
-                {treeQuery.isFetching ? '正在重新加载…' : '重试加载页面'}
+              <Button
+                type="button"
+                busy={treeQuery.isFetching}
+                aria-label={treeQuery.isFetching ? '正在重新加载…' : undefined}
+                onClick={() => void treeQuery.refetch()}
+              >
+                重试加载页面
               </Button>
             </div>
           ) : null}
@@ -458,12 +463,14 @@ export function ExportDialog({
             取消
           </Button>
           <Button
+            busy={busy}
+            aria-label={busy ? '正在导出…' : undefined}
             variant="primary"
             type="button"
             disabled={blocked}
             onClick={() => void download(preparedArchive.current !== null)}
           >
-            {busy ? '正在导出…' : '下载 ZIP'}
+            下载 ZIP
           </Button>
         </div>
       </DialogContent>

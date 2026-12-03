@@ -1,4 +1,4 @@
-import { Skeleton } from '../cuelark/skeleton';
+import { Skeleton } from '@dontskb/ui/kit/skeleton';
 
 /** 消息流内部骨架：用于切换已有历史会话或等待 snapshot 时保持对话区稳定高度。 */
 export function AgentMessagesSkeleton({ label = '正在读取对话…' }: { label?: string }) {

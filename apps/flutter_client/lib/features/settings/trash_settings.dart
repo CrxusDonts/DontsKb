@@ -224,7 +224,11 @@ class _TrashSettingsState extends State<TrashSettings> {
                 onPressed: loading || restoring
                     ? null
                     : () => load(append: true),
-                child: Text(loading ? '正在加载…' : '加载更多'),
+                child: KbBusyLabel(
+                  busy: loading,
+                  label: '加载更多',
+                  busyLabel: '正在加载',
+                ),
               ),
             ),
         ],

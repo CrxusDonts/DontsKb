@@ -202,8 +202,14 @@ export function ModelProviderEditor({
           {error}
         </p>
       )}
-      <Button type="submit" variant="primary" disabled={busy || (!!recovery?.requiresKey && !apiKey)}>
-        {busy ? '正在保存…' : pending ? '核实并重试' : '保存服务商'}
+      <Button
+        busy={busy}
+        aria-label={busy ? '正在保存…' : undefined}
+        type="submit"
+        variant="primary"
+        disabled={busy || (!!recovery?.requiresKey && !apiKey)}
+      >
+        {pending ? '核实并重试' : '保存服务商'}
       </Button>
     </form>
   );

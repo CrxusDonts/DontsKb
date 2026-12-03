@@ -1,10 +1,11 @@
+import { Spinner } from '@dontskb/ui/kit/spinner';
 import type { BackendComponents } from '@dontskb/api-client';
 import { Button } from '../cuelark/button';
 import { cn } from '@dontskb/ui/kit/cn';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '../cuelark/collapsible';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '../cuelark/dropdown-menu';
 import { Input } from '../cuelark/input';
-import { Skeleton } from '../cuelark/skeleton';
+import { Skeleton } from '@dontskb/ui/kit/skeleton';
 import { CalendarClock, ChevronRight, Plus, Search, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { getPlatform } from '../../../platform/runtime';
@@ -311,15 +312,15 @@ function AttentionHint({
         ? 'bg-kb-subtle text-kb-fg-muted hover:bg-kb-subtle/80'
         : 'bg-kb-accent-soft text-kb-accent-fg hover:bg-kb-accent-soft/80',
   );
-  const dot = (
-    <span
-      aria-hidden
-      className={cn(
-        'size-1.5 shrink-0 rounded-full',
-        kind === 'approval' ? 'bg-kb-warning' : queued ? 'bg-kb-fg-faint' : 'bg-kb-accent motion-safe:animate-pulse',
-      )}
-    />
-  );
+  const dot =
+    kind === 'task' && !queued ? (
+      <Spinner />
+    ) : (
+      <span
+        aria-hidden
+        className={cn('size-1.5 shrink-0 rounded-full', kind === 'approval' ? 'bg-kb-warning' : 'bg-kb-fg-faint')}
+      />
+    );
   if (targets.length === 1)
     return (
       <Button

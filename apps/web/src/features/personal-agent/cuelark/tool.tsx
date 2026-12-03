@@ -5,8 +5,7 @@ import { AlertTriangleIcon, CheckIcon, ChevronDownIcon, CircleDashedIcon, Wrench
 
 import { flash, pop } from './motion';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from './collapsible';
-import { Spinner } from './spinner';
-import { TextShimmer } from './text-shimmer';
+import { Spinner } from '@dontskb/ui/kit/spinner';
 import { cn } from './utils';
 
 type ToolStatus = 'pending' | 'running' | 'success' | 'error';
@@ -28,7 +27,7 @@ type ToolProps = Omit<React.ComponentProps<typeof Collapsible>, 'children'> & {
 const print = (v: unknown) => (typeof v === 'string' ? v : JSON.stringify(v, null, 2));
 
 /**
- * One tool call, compact by default: the mono tool name, a live status (shimmer while running), and timing. Expand
+ * One tool call, compact by default: the mono tool name, a live status, and timing. Expand
  * for the exact parameters and result. Errors open themselves, so failures are never hidden.
  */
 function Tool({
@@ -77,9 +76,7 @@ function Tool({
         <span className="grid size-6 shrink-0 place-items-center rounded-md bg-muted text-muted-foreground [&_svg]:size-3.5">
           {icon ?? <WrenchIcon />}
         </span>
-        <span className="truncate font-mono text-[0.8125rem]">
-          {status === 'running' ? <TextShimmer>{name}</TextShimmer> : name}
-        </span>
+        <span className="truncate font-mono text-[0.8125rem]">{name}</span>
         <span className="ms-auto flex shrink-0 items-center gap-2 text-xs text-muted-foreground">
           {duration != null && status !== 'running' && (
             <span className="font-mono tabular-nums">

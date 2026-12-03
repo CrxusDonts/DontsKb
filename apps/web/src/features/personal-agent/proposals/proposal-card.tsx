@@ -1,3 +1,4 @@
+import { Spinner } from '@dontskb/ui/kit/spinner';
 import type { BackendComponents } from '@dontskb/api-client';
 import { Button, IconButton } from '@dontskb/ui/kit/button';
 import { Dialog, DialogContent, DialogTitle } from '@dontskb/ui/kit/dialog';
@@ -208,7 +209,12 @@ export function ProposalCard({
               页面已被修改，原提案未应用。请核对全文对比。
             </p>
           )}
-          {status === 'executing' && <p className="text-kb-fg-muted">操作正在执行或核实，等待正式回执。</p>}
+          {status === 'executing' && (
+            <p role="status" className="flex items-center gap-2 text-kb-fg-muted">
+              <Spinner />
+              操作正在执行或核实，等待正式回执。
+            </p>
+          )}
           {status === 'unknown' && (
             <p className="text-kb-danger">
               {service ? '服务可能已经执行。请到目标服务查看记录，再刷新这里的状态。' : '结果未知，原操作已保留。'}

@@ -365,19 +365,12 @@ class SettingsScreenState extends State<SettingsScreen> {
                     children: <Widget>[
                       if (_preferences.status ==
                           AccountPreferencesStatus.saving)
-                        Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: <Widget>[
-                            KbBreathingDot(color: kb.accent, size: 6.5),
-                            const SizedBox(width: 6),
-                            Text(
-                              statusLabel,
-                              style: kb.uiTextStyle(
-                                fontSize: 12,
-                                color: kb.fgFaint,
-                              ),
-                            ),
-                          ],
+                        KbLoadingStatus(
+                          statusLabel,
+                          style: kb.uiTextStyle(
+                            fontSize: 12,
+                            color: kb.fgMuted,
+                          ),
                         )
                       else
                         KbStatusPill(
@@ -532,10 +525,16 @@ class SettingsScreenState extends State<SettingsScreen> {
         ),
       Row(
         children: <Widget>[
-          Text(
-            loadingDevices ? '正在加载第 $page 页设备…' : '第 $page 页 · 共 $total 台',
-            style: kb.uiTextStyle(fontSize: 12, color: kb.fgMuted),
-          ),
+          if (loadingDevices)
+            KbLoadingStatus(
+              '正在加载第 $page 页设备…',
+              style: kb.uiTextStyle(fontSize: 12, color: kb.fgMuted),
+            )
+          else
+            Text(
+              '第 $page 页 · 共 $total 台',
+              style: kb.uiTextStyle(fontSize: 12, color: kb.fgMuted),
+            ),
           const Spacer(),
           ShadButton.outline(
             size: ShadButtonSize.sm,

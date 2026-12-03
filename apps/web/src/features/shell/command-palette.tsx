@@ -1,3 +1,4 @@
+import { Spinner } from '@dontskb/ui/kit/spinner';
 import { extractPlainText } from '@dontskb/editor';
 import { Badge } from '@dontskb/ui/kit/badge';
 import { Button } from '@dontskb/ui/kit/button';
@@ -408,6 +409,7 @@ export function CommandPalette({
                 <CommandGroup heading="最近访问">
                   {navigation.isLoading && (
                     <p role="status" className="px-3 text-kb-fg-muted">
+                      <Spinner className="me-1.5 align-middle" />
                       正在加载最近访问
                     </p>
                   )}
@@ -432,6 +434,7 @@ export function CommandPalette({
             <>
               {search.isPending && (
                 <p role="status" className="px-4 text-kb-fg-muted">
+                  <Spinner className="me-1.5 align-middle" />
                   正在搜索
                 </p>
               )}
@@ -466,6 +469,7 @@ export function CommandPalette({
                     focusInput();
                   }}
                 >
+                  {search.isLoadingMore && <Spinner />}
                   加载更多结果
                 </CommandItem>
               )}

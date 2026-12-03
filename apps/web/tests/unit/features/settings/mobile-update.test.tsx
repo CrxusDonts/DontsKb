@@ -57,3 +57,12 @@ it('shows network errors without claiming the app is current and allows retry', 
   expect(screen.queryByText('已是最新版本')).toBeNull();
   expect(screen.getByRole('button', { name: '检查更新' })).toBeTruthy();
 });
+
+it('shows an indeterminate download until the native updater reports the total size', async () => {
+  invoke.mockResolvedValue({ ...base, phase: 'downloading', received: 2048 });
+  render(<MobileUpdate />);
+  const status = await screen.findByText('正在下载安装包…');
+  expect(status.querySelector('[data-slot="spinner"]')).toBeTruthy();
+  expect(screen.queryByRole('progressbar')).toBeNull();
+  expect(screen.queryByText(/100%/)).toBeNull();
+});

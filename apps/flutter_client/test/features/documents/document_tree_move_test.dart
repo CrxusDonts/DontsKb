@@ -11,6 +11,8 @@ import 'package:dontskb_client/features/documents/documents_screen.dart';
 import 'package:dontskb_client/features/documents/document_tree_move.dart';
 import 'package:dontskb_client/features/documents/document_tree_drop_row.dart';
 
+import '../../support/device_clock.dart';
+
 const tree = [
   {'id': 'a', 'parentId': null, 'position': 0},
   {'id': 'b', 'parentId': null, 'position': 1},
@@ -138,6 +140,7 @@ Future<void> _openTree(
 }
 
 void main() {
+  mockDeviceClock();
   testWidgets('sidebar remembers expanded branches when hidden and restored', (
     tester,
   ) async {

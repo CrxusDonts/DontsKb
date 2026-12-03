@@ -472,7 +472,7 @@ void main() {
       expect(find.text('停止'), findsNothing);
       expect(find.text('正在处理…'), findsNothing);
 
-      // 1b. Running without trace: renders left-aligned presence spark with zero text noise.
+      // 1b. Running without trace: renders an accessible waiting indicator without visible text.
       await tester.pumpWidget(
         buildCard({
           'id': 't-pretrace',
@@ -482,10 +482,7 @@ void main() {
         }),
       );
       await tester.pump();
-      expect(
-        find.byKey(const ValueKey('agent-presence-spark')),
-        findsOneWidget,
-      );
+      expect(find.bySemanticsLabel('Agent 正在响应'), findsOneWidget);
       expect(find.text('正在处理…'), findsNothing);
 
       // 2. Queued keeps 编辑 and 撤销.

@@ -486,7 +486,11 @@ class _AgentSkillEditorState extends State<AgentSkillEditor> {
                 onPressed: _loading || _saving || _revisionConflict
                     ? null
                     : _save,
-                child: Text(_saving ? '正在保存…' : '保存技能'),
+                child: KbBusyLabel(
+                  busy: _saving,
+                  label: '保存技能',
+                  busyLabel: '正在保存',
+                ),
               ),
           ],
         ),

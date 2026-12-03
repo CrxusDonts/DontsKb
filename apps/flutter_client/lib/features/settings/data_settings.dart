@@ -290,7 +290,11 @@ class _ImportDialogState extends State<_ImportDialog> {
                 size: ShadButtonSize.sm,
                 enabled: !busy,
                 onPressed: busy ? null : requestPreview,
-                child: const Text('预览导入'),
+                child: KbBusyLabel(
+                  busy: busy,
+                  label: '预览导入',
+                  busyLabel: '正在准备预览',
+                ),
               )
             else
               ShadButton(
@@ -299,12 +303,10 @@ class _ImportDialogState extends State<_ImportDialog> {
                 onPressed: busy || (preview == null && pending == null)
                     ? null
                     : submit,
-                child: Text(
-                  busy
-                      ? '处理中…'
-                      : pending != null
-                      ? '核对状态'
-                      : '确认导入',
+                child: KbBusyLabel(
+                  busy: busy,
+                  label: pending != null ? '核对状态' : '确认导入',
+                  busyLabel: '正在处理',
                 ),
               ),
           ],

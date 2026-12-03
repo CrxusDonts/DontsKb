@@ -50,8 +50,13 @@ export function FavoriteUndoNotice() {
       tone={undo.error ? 'error' : 'info'}
       {...(undo.restoring ? {} : { onDismiss: () => dismissFavoriteUndo(client, undo.token) })}
       action={
-        <Button type="button" disabled={undo.restoring} onClick={() => void restore()}>
-          {undo.restoring ? '正在恢复…' : undo.error ? '重试撤销' : '撤销'}
+        <Button
+          type="button"
+          busy={!!undo.restoring}
+          aria-label={undo.restoring ? '正在恢复…' : undefined}
+          onClick={() => void restore()}
+        >
+          {undo.error ? '重试撤销' : '撤销'}
         </Button>
       }
     >

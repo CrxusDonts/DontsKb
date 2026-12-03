@@ -272,12 +272,13 @@ export function CaptureInbox({
             </span>
           )}
           <Button
+            aria-label={listQuery.isFetchingNextPage ? '加载中…' : undefined}
             variant="secondary"
             size="sm"
             busy={listQuery.isFetchingNextPage}
             onClick={() => void listQuery.fetchNextPage()}
           >
-            {listQuery.isFetchingNextPage ? '加载中…' : listQuery.isFetchNextPageError ? '重试加载更多' : '加载更多'}
+            {listQuery.isFetchNextPageError ? '重试加载更多' : '加载更多'}
           </Button>
         </div>
       )}

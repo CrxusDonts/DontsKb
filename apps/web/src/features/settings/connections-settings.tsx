@@ -1,3 +1,4 @@
+import { Spinner } from '@dontskb/ui/kit/spinner';
 import { Button } from '@dontskb/ui/kit/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@dontskb/ui/kit/select';
 import { useQuery } from '@tanstack/react-query';
@@ -162,7 +163,10 @@ export function ConnectionsSettings({
                 </Button>
               </p>
             ) : conversations.isPending ? (
-              <p role="status">正在读取会话…</p>
+              <p role="status">
+                <Spinner className="me-1.5 align-middle" />
+                正在读取会话…
+              </p>
             ) : !conversations.data?.length ? (
               <p>
                 还没有会话。

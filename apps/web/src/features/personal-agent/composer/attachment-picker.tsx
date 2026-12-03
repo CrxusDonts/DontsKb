@@ -1,6 +1,6 @@
 import { Command, CommandEmpty, CommandInput, CommandItem, CommandList } from '../cuelark/command';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '../cuelark/dialog';
-import { Skeleton } from '../cuelark/skeleton';
+import { Skeleton } from '@dontskb/ui/kit/skeleton';
 import { FileText, Inbox } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { isImeComposing } from '@dontskb/editor/browser/ime';

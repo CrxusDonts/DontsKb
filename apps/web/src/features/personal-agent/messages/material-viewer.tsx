@@ -301,20 +301,19 @@ export function MaterialViewer({
             ) : (
               <p className="text-sm text-kb-fg-muted">这份材料暂无可显示内容</p>
             )}
-            {visible.kind === 'loading_more' ? (
-              <div role="status" aria-label="正在读取更多内容" className="space-y-2 py-1">
-                <Skeleton className="h-3.5 w-4/5" />
-                <Skeleton className="h-3.5 w-1/2" />
-                <span className="sr-only">正在读取…</span>
-              </div>
-            ) : null}
             {visible.kind === 'more_error' ? (
               <p role="alert" className="text-sm">
                 剩余内容未能加载
               </p>
             ) : null}
-            {content.page.nextOffset !== undefined && visible.kind !== 'loading_more' ? (
-              <Button onClick={() => void more()}>{visible.kind === 'more_error' ? '重试' : '继续读取材料'}</Button>
+            {content.page.nextOffset !== undefined ? (
+              <Button
+                busy={visible.kind === 'loading_more'}
+                aria-label={visible.kind === 'loading_more' ? '正在读取更多内容' : undefined}
+                onClick={() => void more()}
+              >
+                {visible.kind === 'more_error' ? '重试' : '继续读取材料'}
+              </Button>
             ) : null}
           </>
         ) : null}

@@ -10,7 +10,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../support/device_clock.dart';
+
 void main() {
+  mockDeviceClock();
   testWidgets('checks on launch and offers each update once across restarts', (
     tester,
   ) async {

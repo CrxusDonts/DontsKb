@@ -1,3 +1,4 @@
+import { Spinner } from '@dontskb/ui/kit/spinner';
 import { matchesWorkspaceOutput, selectWorkspaceOutput } from './workspace-types';
 import { cn } from '@dontskb/ui/kit/cn';
 import {
@@ -373,7 +374,7 @@ export function WorkspacePane({
                   aria-label="执行中"
                   className="inline-flex shrink-0 items-center gap-1 text-[11.5px] text-kb-accent"
                 >
-                  <span aria-hidden className="size-1.5 rounded-full bg-kb-accent motion-safe:animate-pulse" />
+                  <Spinner />
                   <span className="hidden @[600px]:inline">执行中</span>
                 </span>
               )}

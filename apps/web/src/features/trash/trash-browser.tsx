@@ -1,3 +1,4 @@
+import { Spinner } from '@dontskb/ui/kit/spinner';
 import { Button } from '@dontskb/ui/kit/button';
 import { Segmented } from '@dontskb/ui/kit/segmented';
 import { useQueryClient } from '@tanstack/react-query';
@@ -254,7 +255,7 @@ export function TrashBrowser({ api, captureApi, onRestored }: TrashBrowserProps)
         )}
         {activeLoadState.loaded && activeLoadState.loading && (
           <p role="status" className="flex items-center gap-2 text-[12px] text-kb-fg-muted">
-            <RotateCw size={15} className="animate-spin motion-reduce:animate-none" aria-hidden="true" />
+            <Spinner />
             正在刷新…
           </p>
         )}
@@ -298,13 +299,14 @@ export function TrashBrowser({ api, captureApi, onRestored }: TrashBrowserProps)
                       </time>
                     </div>
                     <Button
+                      busy={restoringId === item.id}
                       size="sm"
                       variant="secondary"
                       disabled={restoringId !== null}
                       aria-label={`恢复${item.title}`}
                       onClick={() => void restore(item)}
                     >
-                      {restoringId === item.id ? '正在恢复…' : '恢复'}
+                      恢复
                     </Button>
                   </li>
                 ))
@@ -326,13 +328,14 @@ export function TrashBrowser({ api, captureApi, onRestored }: TrashBrowserProps)
                         </time>
                       </div>
                       <Button
+                        busy={restoringId === capture.id}
                         size="sm"
                         variant="secondary"
                         disabled={restoringId !== null}
                         aria-label={`恢复收集${copy.title}`}
                         onClick={() => void restoreCapture(capture)}
                       >
-                        {restoringId === capture.id ? '正在恢复…' : '恢复'}
+                        恢复
                       </Button>
                     </li>
                   );
@@ -341,8 +344,13 @@ export function TrashBrowser({ api, captureApi, onRestored }: TrashBrowserProps)
         )}
         {(kind === 'pages' ? hasMorePages : captureCursor !== null) && (
           <div className="mt-3 flex justify-center">
-            <Button disabled={loadingMore || restoringId !== null} onClick={() => void loadMore()}>
-              {loadingMore ? '正在加载…' : kind === 'pages' ? '加载更多页面' : '加载更多收集'}
+            <Button
+              busy={loadingMore}
+              aria-label={loadingMore ? '正在加载…' : undefined}
+              disabled={loadingMore || restoringId !== null}
+              onClick={() => void loadMore()}
+            >
+              {kind === 'pages' ? '加载更多页面' : '加载更多收集'}
             </Button>
           </div>
         )}

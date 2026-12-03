@@ -1,3 +1,4 @@
+import { Spinner } from '@dontskb/ui/kit/spinner';
 import { Button } from '@dontskb/ui/kit/button';
 import {
   DropdownMenu,
@@ -86,7 +87,7 @@ export function AccountMenu({
             })
           }
         >
-          <LogOut aria-hidden="true" />
+          {logout?.busy ? <Spinner /> : <LogOut aria-hidden="true" />}
           {logout?.busy ? '正在退出…' : '退出登录'}
         </DropdownMenuItem>
       </DropdownMenuContent>

@@ -106,13 +106,15 @@ class _ConversationTitleDialogState extends State<_ConversationTitleDialog> {
         actions: [
           ShadButton.ghost(
             size: ShadButtonSize.sm,
+            enabled: !_saving,
             onPressed: _saving ? null : () => Navigator.of(context).pop(),
             child: const Text('取消'),
           ),
           ShadButton(
             size: ShadButtonSize.sm,
+            enabled: _canSave,
             onPressed: _canSave ? _save : null,
-            child: Text(_saving ? '正在保存…' : '保存'),
+            child: KbBusyLabel(busy: _saving, label: '保存', busyLabel: '正在保存'),
           ),
         ],
       ),

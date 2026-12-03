@@ -1,3 +1,4 @@
+import { Spinner } from '@dontskb/ui/kit/spinner';
 import { Button } from '@dontskb/ui/kit/button';
 import { useEffect, useRef, useState } from 'react';
 import { getPlatform } from '../../platform/runtime';
@@ -102,6 +103,7 @@ export function PreviewFrame({
       ) : (
         !ready && (
           <p role="status" className="m-2 text-sm text-kb-fg-muted">
+            <Spinner className="me-1.5 align-middle" />
             正在加载博客预览…
           </p>
         )

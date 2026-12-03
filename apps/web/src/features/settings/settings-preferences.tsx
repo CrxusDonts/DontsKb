@@ -1,3 +1,4 @@
+import { Spinner } from '@dontskb/ui/kit/spinner';
 import { Badge } from '@dontskb/ui/kit/badge';
 import { Button } from '@dontskb/ui/kit/button';
 import { cn } from '@dontskb/ui/kit/cn';
@@ -248,7 +249,7 @@ export function SettingsPreferences() {
           aria-label="账号偏好保存状态"
           className="mb-4 flex items-center gap-2 px-1 text-xs text-kb-fg-faint"
         >
-          <span aria-hidden="true" className="size-1.5 rounded-full bg-kb-fg-faint motion-safe:animate-pulse" />
+          <Spinner />
           <span>正在读取账号偏好…</span>
         </div>
       ) : account?.error ? (
@@ -270,7 +271,7 @@ export function SettingsPreferences() {
           aria-label="账号偏好保存状态"
           className="mb-4 flex items-center gap-2 px-1 text-xs text-kb-fg-faint"
         >
-          <span aria-hidden="true" className="size-1.5 rounded-full bg-kb-accent motion-safe:animate-pulse" />
+          <Spinner />
           <span>保存中…</span>
         </div>
       ) : (

@@ -115,6 +115,8 @@ export function MessageHistory({ task, api }: { task: PersonalTask; api?: Execut
     <section aria-label="消息历史" className="space-y-2.5 pb-1">
       {page?.nextCursor && api?.messagePage && (
         <Button
+          loading={loading}
+          aria-label={loading ? '正在加载消息…' : undefined}
           size="sm"
           variant="ghost"
           className="h-6 px-2 text-xs text-kb-fg-muted hover:text-kb-fg"
@@ -122,7 +124,7 @@ export function MessageHistory({ task, api }: { task: PersonalTask; api?: Execut
           data-timeline-read=""
           onClick={() => void more()}
         >
-          {loading ? '正在加载消息…' : '加载更多消息'}
+          加载更多消息
         </Button>
       )}
       {error && (

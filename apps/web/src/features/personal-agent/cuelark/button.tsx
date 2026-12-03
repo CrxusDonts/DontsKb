@@ -1,5 +1,7 @@
 'use client';
 
+import { Spinner } from '@dontskb/ui/kit/spinner';
+
 import * as React from 'react';
 import { Slot } from 'radix-ui';
 import { cva, type VariantProps } from 'class-variance-authority';
@@ -120,21 +122,6 @@ function Button({
         )}
       </span>
     </button>
-  );
-}
-
-function Spinner({ className }: { className?: string }) {
-  return (
-    <svg
-      data-slot="spinner"
-      viewBox="0 0 16 16"
-      fill="none"
-      aria-hidden="true"
-      className={cn('size-4 animate-spin motion-reduce:animate-[spin_1.5s_linear_infinite]', className)}
-    >
-      <circle cx="8" cy="8" r="6.25" stroke="currentColor" strokeOpacity="0.25" strokeWidth="1.5" />
-      <path d="M14.25 8A6.25 6.25 0 0 0 8 1.75" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
-    </svg>
   );
 }
 

@@ -131,6 +131,7 @@ class AgentController extends ChangeNotifier {
   }
 
   int _conversationListRequest = 0;
+  bool loadingConversations = false;
   // A snapshot or list started before a rename can finish after its response.
   final _renamedConversations = <_GoalScope, Map<String, dynamic>>{};
   bool _disposed = false;
@@ -206,6 +207,8 @@ class AgentController extends ChangeNotifier {
 
   Future<void> loadList() async {
     final request = ++_conversationListRequest;
+    loadingConversations = true;
+    _notify();
     final owner = goalOwner?.call();
     bool current() =>
         !_disposed &&
@@ -219,8 +222,12 @@ class AgentController extends ChangeNotifier {
     } catch (e) {
       if (!current()) return;
       feedback.set(AgentFeedbackSource.list, '$e', retry: loadList);
+    } finally {
+      if (!_disposed && request == _conversationListRequest) {
+        loadingConversations = false;
+        _notify();
+      }
     }
-    _notify();
   }
 
   Map<String, dynamic> _retainNewerTitle(Map<String, dynamic> conversation) {

@@ -1,3 +1,4 @@
+import { Spinner } from '@dontskb/ui/kit/spinner';
 import { Badge } from '@dontskb/ui/kit/badge';
 import { Button, IconButton } from '@dontskb/ui/kit/button';
 import {
@@ -11,18 +12,7 @@ import {
 import { Input } from '@dontskb/ui/kit/input';
 import { Textarea } from '@dontskb/ui/kit/textarea';
 import { Tooltip, TooltipProvider } from '@dontskb/ui/kit/tooltip';
-import {
-  Check,
-  ChevronDown,
-  Hash,
-  LoaderCircle,
-  Pencil,
-  RefreshCw,
-  SendHorizontal,
-  Sparkles,
-  Trash2,
-  X,
-} from 'lucide-react';
+import { Check, ChevronDown, Hash, Pencil, RefreshCw, SendHorizontal, Sparkles, Trash2, X } from 'lucide-react';
 import { type KeyboardEvent, useRef, useState } from 'react';
 import { isImeComposing } from '@dontskb/editor/browser/ime';
 import type { CaptureDetail, CaptureEnrichment } from '../capture-api';
@@ -69,7 +59,7 @@ export function CaptureInlineTitleField({
             </span>
           ) : titleStatus === 'saving' ? (
             <span role="status" aria-label="标题保存状态" title="正在保存标题…" className="inline-flex items-center">
-              <LoaderCircle aria-hidden className="size-3 animate-spin text-kb-fg-faint motion-reduce:animate-none" />
+              <Spinner />
               <span className="sr-only">保存中…</span>
             </span>
           ) : titleStatus === 'saved' ? (
@@ -330,7 +320,7 @@ export function CaptureAiSummaryCard({
         <div className="mt-2.5 grid gap-2 text-[13px] leading-[1.65] text-kb-fg">
           {enrichmentStatus === 'pending' && (
             <div className="flex items-center gap-1.5 text-[12.5px] text-kb-primary">
-              <LoaderCircle size={13} className="animate-spin motion-reduce:animate-none" aria-hidden />
+              <Spinner />
               <span>正在分析内容并生成摘要与标签…</span>
             </div>
           )}

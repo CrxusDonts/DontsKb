@@ -33,6 +33,7 @@ class DocumentIconButton extends StatefulWidget {
     required this.onPressed,
     this.active = false,
     this.iconColor,
+    this.busy = false,
     this.activeColor,
     this.size = 30,
     this.iconSize = 16,
@@ -43,6 +44,7 @@ class DocumentIconButton extends StatefulWidget {
   final VoidCallback? onPressed;
   final bool active;
   final Color? iconColor;
+  final bool busy;
   final Color? activeColor;
   final double size;
   final double iconSize;
@@ -90,7 +92,9 @@ class _DocumentIconButtonState extends State<DocumentIconButton> {
                 borderRadius: kb.borderRadiusMenuItem,
               ),
               alignment: Alignment.center,
-              child: Icon(widget.icon, size: widget.iconSize, color: fg),
+              child: widget.busy
+                  ? KbSpinner(color: fg)
+                  : Icon(widget.icon, size: widget.iconSize, color: fg),
             ),
           ),
         ),

@@ -1,3 +1,4 @@
+import { Spinner } from '@dontskb/ui/kit/spinner';
 import { Button } from '@dontskb/ui/kit/button';
 import { Checkbox } from '@dontskb/ui/kit/checkbox';
 import { Dialog, DialogContent } from '@dontskb/ui/kit/dialog';
@@ -98,7 +99,10 @@ function HtmlAccountDialog(props: HtmlDialogProps) {
         }}
       >
         <div className="p-5">
-          <p role={error ? 'alert' : 'status'}>{error ?? '正在确认草稿所属账号…'}</p>
+          <p role={error ? 'alert' : 'status'}>
+            {!error && <Spinner className="me-1.5 align-middle" />}
+            {error ?? '正在确认草稿所属账号…'}
+          </p>
           <Button variant="secondary" onClick={close}>
             取消
           </Button>
@@ -151,18 +155,7 @@ function HtmlDialogSession(props: HtmlDialogProps) {
     (preview.sourceRevision !== draft.sourceRevision || preview.externalResources !== draft.externalResources);
   const fence = /^\s*(`{3,}|~{3,})(?:html)?[^\S\n]*\n([\s\S]*?)\n\1\s*$/i.exec(draft.source);
   const heading = mode === 'edit' ? '编辑 HTML' : mode === 'save' ? '导入 HTML' : '插入 HTML';
-  const submitLabel =
-    busy === 'persisting'
-      ? '正在暂存…'
-      : busy === 'uploading'
-        ? '正在上传…'
-        : busy === 'saving'
-          ? '正在保存…'
-          : mode === 'save'
-            ? '保存并打开'
-            : mode === 'edit'
-              ? '保存修改'
-              : '插入文章';
+  const submitLabel = mode === 'save' ? '保存并打开' : mode === 'edit' ? '保存修改' : '插入文章';
   return (
     <Dialog
       open
@@ -229,6 +222,7 @@ function HtmlDialogSession(props: HtmlDialogProps) {
         ) : null}
         {loadState === 'loading' ? (
           <p className="p-5 text-sm text-kb-fg-muted" role="status">
+            <Spinner className="me-1.5 align-middle" />
             正在读取 HTML 草稿…
           </p>
         ) : (
@@ -518,6 +512,7 @@ function HtmlDialogSession(props: HtmlDialogProps) {
         ) : null}
         <footer className="html-dialog-actions flex shrink-0 flex-wrap items-center justify-between gap-3 border-t border-kb-line px-5 py-4 max-md:pb-[max(16px,env(safe-area-inset-bottom))]">
           <span role="status" className="text-xs text-kb-fg-muted">
+            {(reading || closing || busy) && <Spinner className="me-1.5 align-middle" />}
             {reading
               ? '正在读取文件…'
               : closing
@@ -538,6 +533,9 @@ function HtmlDialogSession(props: HtmlDialogProps) {
               className="min-h-11"
               variant="primary"
               disabled={!valid || baseDisabled}
+              aria-label={
+                busy ? { persisting: '正在暂存…', uploading: '正在上传…', saving: '正在保存…' }[busy] : undefined
+              }
               aria-busy={busy !== null}
               onClick={() => void submit()}
             >

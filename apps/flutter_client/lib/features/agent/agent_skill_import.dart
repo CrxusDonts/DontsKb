@@ -162,9 +162,8 @@ class _AgentSkillImportState extends State<AgentSkillImport> {
     final raw = _url.text.trim();
     final uri = Uri.tryParse(raw);
     final repo =
-        RegExp(
-          r'^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,99}/[a-zA-Z0-9_.-]{1,100}$',
-        ).hasMatch(raw) &&
+        RegExp(r'^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,99}/[a-zA-Z0-9_.-]{1,100}$')
+            .hasMatch(raw) &&
         !raw.split('/').any((part) => part == '.' || part == '..');
     if (raw.length > 1024 ||
         (!repo &&
@@ -420,11 +419,12 @@ class _AgentSkillImportState extends State<AgentSkillImport> {
                   ),
                   const SizedBox(height: 14),
                   if (_fileTab) _filePicker() else ..._urlTab(),
-                  if (_busy) const AgentLoadingPlaceholder(lines: 1),
+                  if (_busy && _progress == null)
+                    const KbLoadingStatus('正在处理导入…'),
                   if (_progress case final progress?)
                     Padding(
                       padding: const EdgeInsets.only(top: 8),
-                      child: Text(progress),
+                      child: _busy ? KbLoadingStatus(progress) : Text(progress),
                     ),
                   if (_error case final error?)
                     AgentStatusBanner(

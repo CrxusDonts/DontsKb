@@ -318,9 +318,15 @@ export function AllDocsView({
           </p>
         </div>
 
-        <Button variant="primary" disabled={creating} aria-busy={creating} onClick={onCreate}>
+        <Button
+          aria-label={creating ? '正在创建…' : undefined}
+          variant="primary"
+          disabled={creating}
+          aria-busy={creating}
+          onClick={onCreate}
+        >
           <Plus size={15} aria-hidden="true" />
-          {creating ? '正在创建…' : '新建页面'}
+          新建页面
         </Button>
       </div>
 

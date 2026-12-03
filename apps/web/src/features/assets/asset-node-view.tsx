@@ -4,7 +4,7 @@ import { Input } from '@dontskb/ui/kit/input';
 import { Skeleton } from '@dontskb/ui/kit/skeleton';
 import { closeHistory } from '@tiptap/pm/history';
 import { type NodeViewProps, NodeViewWrapper, ReactNodeViewRenderer } from '@tiptap/react';
-import { Download, FileArchive, FileText, LoaderCircle } from 'lucide-react';
+import { Download, FileArchive, FileText } from 'lucide-react';
 import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { getPlatform } from '../../platform/runtime';
 import { formatAssetSize } from '../../ui/format-bytes';
@@ -121,13 +121,14 @@ export function AssetImageNodeView({ node, updateAttributes, editor, getPos }: N
                       }}
                     />
                     <Button
+                      aria-label={busy ? '正在替换…' : undefined}
                       size="sm"
                       type="button"
                       disabled={busy}
                       aria-busy={busy}
                       onClick={() => picker.current?.click()}
                     >
-                      {busy ? '正在替换…' : '替换图片'}
+                      替换图片
                     </Button>
                   </>
                 )}
@@ -299,12 +300,8 @@ export function AttachmentNodeView({ node }: NodeViewProps) {
         onClick={() => void download()}
         aria-label={`下载 ${asset.filename}`}
       >
-        {busy ? (
-          <LoaderCircle size={15} className="motion-safe:animate-spin" aria-hidden="true" />
-        ) : (
-          <Download size={15} aria-hidden="true" />
-        )}
-        {busy ? '下载中…' : '下载'}
+        <Download size={15} aria-hidden="true" />
+        下载
       </Button>
       {error === null ? null : (
         <span className="w-full text-xs leading-6 text-kb-danger" role="alert">

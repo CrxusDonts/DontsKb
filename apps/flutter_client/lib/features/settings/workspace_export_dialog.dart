@@ -308,12 +308,10 @@ class _WorkspaceExportDialogState extends State<WorkspaceExportDialog> {
             size: ShadButtonSize.sm,
             enabled: canExport,
             onPressed: canExport ? _export : null,
-            child: Text(
-              _busy
-                  ? '处理中…'
-                  : _prepared == null
-                  ? '导出'
-                  : '保存 ZIP',
+            child: KbBusyLabel(
+              busy: _busy,
+              label: _prepared == null ? '导出' : '保存 ZIP',
+              busyLabel: '正在处理',
             ),
           ),
         ],

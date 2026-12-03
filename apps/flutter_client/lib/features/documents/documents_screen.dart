@@ -785,11 +785,9 @@ class DocumentsScreenState extends State<DocumentsScreen> {
         size: 6,
         breathing: false,
       ),
-      SaveStatus.saving => KbBreathingDot(
+      SaveStatus.saving => KbSpinner(
         key: const ValueKey(SaveStatus.saving),
         color: kb.accent,
-        size: 6.5,
-        breathing: true,
       ),
       SaveStatus.conflict ||
       SaveStatus.unknown ||

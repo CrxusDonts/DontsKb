@@ -1,3 +1,4 @@
+import { Spinner } from '@dontskb/ui/kit/spinner';
 import { backendData } from '@dontskb/api-client';
 import type { EditorDocument } from '@dontskb/editor';
 import { Badge } from '@dontskb/ui/kit/badge';
@@ -365,14 +366,10 @@ export function WorkspaceShell({
           <>
             {saveStatus === 'saved' ? (
               <Check aria-hidden="true" className="size-3.5 text-kb-fg-faint/75" />
+            ) : saveStatus === 'saving' ? (
+              <Spinner />
             ) : (
-              <span
-                aria-hidden="true"
-                className={cn(
-                  'size-1.5 rounded-full',
-                  saveStatus === 'saving' ? 'bg-kb-accent motion-safe:animate-pulse' : 'bg-kb-fg-faint',
-                )}
-              />
+              <span aria-hidden="true" className="size-1.5 rounded-full bg-kb-fg-faint" />
             )}
             <span className="sr-only">{saveLabel}</span>
           </>

@@ -1,3 +1,4 @@
+import { Spinner } from '@dontskb/ui/kit/spinner';
 import type { FilePondElement, FilePondEntry } from 'filepond';
 import type {} from 'filepond/types/react';
 import { Button } from '@dontskb/ui/kit/button';
@@ -223,6 +224,7 @@ export function BlogCoverField({
       </p>
       {uploading && (
         <span role="status" className="text-xs text-kb-fg-muted">
+          <Spinner className="me-1.5 align-middle" />
           正在上传封面…
         </span>
       )}

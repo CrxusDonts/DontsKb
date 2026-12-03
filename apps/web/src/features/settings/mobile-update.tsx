@@ -1,3 +1,4 @@
+import { Spinner } from '@dontskb/ui/kit/spinner';
 import { invoke } from '@tauri-apps/api/core';
 import { useEffect, useState } from 'react';
 import { Button } from '@dontskb/ui/kit/button';
@@ -84,17 +85,30 @@ export function MobileUpdate() {
         )}
         {status?.phase === 'downloading' && (
           <div className="my-3 text-sm text-kb-fg-muted">
-            <progress
-              className="w-full accent-kb-primary"
-              aria-label="更新下载进度"
-              value={status.received}
-              max={status.total || 1}
-            />
-            <p>正在下载… {Math.min(100, Math.floor((status.received / (status.total || 1)) * 100))}%</p>
+            {status.total > 0 ? (
+              <>
+                <progress
+                  className="w-full accent-kb-primary"
+                  aria-label="更新下载进度"
+                  value={status.received}
+                  max={status.total}
+                />
+                <p>正在下载… {Math.min(100, Math.floor((status.received / status.total) * 100))}%</p>
+              </>
+            ) : (
+              <p role="status" className="flex items-center gap-2">
+                <Spinner />
+                正在下载安装包…
+              </p>
+            )}
           </div>
         )}
         <div className="flex flex-wrap gap-3">
-          <Button disabled={busy} onClick={() => void action(status ? 'mobile_check_update' : 'mobile_update_status')}>
+          <Button
+            busy={status?.phase === 'checking'}
+            disabled={busy}
+            onClick={() => void action(status ? 'mobile_check_update' : 'mobile_update_status')}
+          >
             {status ? '检查更新' : '重新读取版本'}
           </Button>
           {available && status?.phase !== 'ready' && status?.phase !== 'downloading' && (

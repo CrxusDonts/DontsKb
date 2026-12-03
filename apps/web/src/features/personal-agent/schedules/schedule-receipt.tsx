@@ -117,10 +117,11 @@ function ScheduleEditor({
   const [timeZone, setTimeZone] = useState(base.timeZone);
   const [wall, setWall] = useState(() => dateTimeInput(base.runAt ?? base.nextRunAt, base.timeZone));
   const [error, setError] = useState('');
-  const [busy, setBusy] = useState(false);
+  const [pendingAction, setPendingAction] = useState<ScheduleChange['action']>();
   const inFlight = useRef(false);
   const [confirmCancel, setConfirmCancel] = useState(false);
   const stale = latest.version !== base.version;
+  const busy = !!pendingAction;
   const locked = busy || stale;
 
   async function submit(action: ScheduleChange['action']) {
@@ -152,7 +153,7 @@ function ScheduleEditor({
       });
     }
     inFlight.current = true;
-    setBusy(true);
+    setPendingAction(action);
     setError('');
     try {
       await change(base.id, body);
@@ -161,7 +162,7 @@ function ScheduleEditor({
       setError(cause instanceof BackendApiError ? cause.desc : '变更尚未确认，请重试。');
     } finally {
       inFlight.current = false;
-      setBusy(false);
+      setPendingAction(undefined);
     }
   }
 
@@ -247,7 +248,13 @@ function ScheduleEditor({
       <div className="flex flex-wrap items-center gap-1 border-t border-kb-line pt-3">
         {confirmCancel ? (
           <>
-            <Button size="sm" variant="destructive" disabled={locked} onClick={() => void submit('cancel')}>
+            <Button
+              size="sm"
+              variant="destructive"
+              loading={pendingAction === 'cancel'}
+              disabled={locked}
+              onClick={() => void submit('cancel')}
+            >
               确认取消计划
             </Button>
             <Button size="sm" variant="ghost" onClick={() => setConfirmCancel(false)}>
@@ -261,6 +268,7 @@ function ScheduleEditor({
                 size="sm"
                 variant="ghost"
                 disabled={locked}
+                loading={pendingAction === 'pause' || pendingAction === 'resume'}
                 onClick={() => void submit(base.status === 'paused' ? 'resume' : 'pause')}
               >
                 {base.status === 'paused' ? '恢复计划' : '暂停计划'}
@@ -280,6 +288,7 @@ function ScheduleEditor({
               size="sm"
               variant="primary"
               className="ml-auto"
+              loading={pendingAction === 'edit'}
               disabled={locked || !instruction.trim()}
             >
               保存

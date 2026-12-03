@@ -115,18 +115,13 @@ class _BlogPreviewDialogState extends State<BlogPreviewDialog> {
         title: Row(
           children: <Widget>[
             Expanded(child: Text(widget.isSite ? '站点发布预览' : '文章发布预览')),
-            KbStatusPill(
-              label: failed
-                  ? '加载失败'
-                  : ready
-                  ? '预览就绪'
-                  : '加载中…',
-              tone: failed
-                  ? KbStatusTone.danger
-                  : ready
-                  ? KbStatusTone.success
-                  : KbStatusTone.neutral,
-            ),
+            if (!failed && !ready)
+              const KbLoadingStatus('加载中…')
+            else
+              KbStatusPill(
+                label: failed ? '加载失败' : '预览就绪',
+                tone: failed ? KbStatusTone.danger : KbStatusTone.success,
+              ),
           ],
         ),
         actions: <Widget>[

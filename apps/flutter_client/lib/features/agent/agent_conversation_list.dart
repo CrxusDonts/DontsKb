@@ -64,6 +64,7 @@ class _AgentConversationHistoryState extends State<_AgentConversationHistory> {
           listenable: widget.controller,
           builder: (context, _) => AgentConversationList(
             conversations: widget.controller.conversations,
+            loading: widget.controller.loadingConversations,
             selectedId: widget.controller.id,
             searchController: _search,
             expandedGroups: const {},
@@ -100,6 +101,7 @@ class AgentConversationList extends StatelessWidget {
     required this.onSearchChanged,
     required this.onToggleGroup,
     this.fullHistory = false,
+    this.loading = false,
     this.onSchedules,
     this.schedulesSelected = false,
     this.header,
@@ -120,6 +122,7 @@ class AgentConversationList extends StatelessWidget {
   final Widget? header;
   final Widget? footer;
   final bool fullHistory;
+  final bool loading;
   final VoidCallback? onSchedules;
   final bool schedulesSelected;
 
@@ -193,10 +196,18 @@ class AgentConversationList extends StatelessWidget {
                       horizontal: 14,
                       vertical: 20,
                     ),
-                    child: Text(
-                      searching ? '没有匹配的会话' : '暂无历史会话',
-                      style: kb.uiTextStyle(fontSize: 12, color: kb.fgFaint),
-                    ),
+                    child: loading && conversations.isEmpty
+                        ? const Align(
+                            alignment: Alignment.topLeft,
+                            child: KbLoadingStatus('正在读取历史会话'),
+                          )
+                        : Text(
+                            searching ? '没有匹配的会话' : '暂无历史会话',
+                            style: kb.uiTextStyle(
+                              fontSize: 12,
+                              color: kb.fgFaint,
+                            ),
+                          ),
                   )
                 : ListView(
                     keyboardDismissBehavior: fullHistory
@@ -438,11 +449,9 @@ class _ConversationTileState extends State<_ConversationTile> {
                 showDot: true,
                 padding: EdgeInsets.symmetric(horizontal: 6, vertical: 2),
               )
-            : KbBreathingDot(
-                color: isQueued ? kb.fgMuted : kb.accent,
-                size: 6.5,
-                breathing: !isQueued,
-              );
+            : isQueued
+            ? KbBreathingDot(color: kb.fgMuted, size: 6.5)
+            : KbSpinner(color: kb.accent);
         final canLocate = singleItem['taskId'] is String;
         return Tooltip(
           message: tooltip,
@@ -473,7 +482,7 @@ class _ConversationTileState extends State<_ConversationTile> {
         );
       }
       if (hasRunning) {
-        return KbBreathingDot(color: kb.accent, size: 6.5, breathing: true);
+        return KbSpinner(color: kb.accent, label: '执行中');
       }
       return KbBreathingDot(color: kb.fgMuted, size: 6.5);
     }
@@ -551,17 +560,16 @@ class _ConversationTileState extends State<_ConversationTile> {
                           ),
                           child: Row(
                             children: <Widget>[
-                              KbBreathingDot(
-                                color: target['kind'] == 'approval'
-                                    ? kb.accent
-                                    : target['status'] == 'queued'
-                                    ? kb.fgMuted
-                                    : kb.accent,
-                                size: 6,
-                                breathing:
-                                    target['kind'] != 'approval' &&
-                                    target['status'] != 'queued',
-                              ),
+                              if (target['kind'] != 'approval' &&
+                                  target['status'] != 'queued')
+                                KbSpinner(color: kb.accent)
+                              else
+                                KbBreathingDot(
+                                  color: target['kind'] == 'approval'
+                                      ? kb.accent
+                                      : kb.fgMuted,
+                                  size: 6,
+                                ),
                               const SizedBox(width: 6),
                               Expanded(
                                 child: Text(

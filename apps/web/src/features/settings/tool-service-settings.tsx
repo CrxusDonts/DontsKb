@@ -1,3 +1,4 @@
+import { Spinner } from '@dontskb/ui/kit/spinner';
 import { BackendApiError } from '@dontskb/api-client';
 import { Badge } from '@dontskb/ui/kit/badge';
 import { Button } from '@dontskb/ui/kit/button';
@@ -293,6 +294,7 @@ function ToolServiceForm({ api, provider }: { api: ToolServiceSettingsApi; provi
     >
       {!data ? (
         <SettingsRow label={busy ? '正在读取服务设置…' : '无法读取服务设置'}>
+          {busy && <Spinner label="正在读取服务设置" />}
           {error && (
             <p role="alert" className="text-sm text-kb-warning">
               {error}
@@ -474,14 +476,8 @@ function ToolServiceForm({ api, provider }: { api: ToolServiceSettingsApi; provi
                     读取最新版本
                   </Button>
                 )}
-                <Button size="sm" variant="primary" disabled={!canSave} onClick={() => void save()}>
-                  {busy
-                    ? saving
-                      ? '正在保存…'
-                      : '正在读取…'
-                    : conflict === 'confirm'
-                      ? meta.confirmSaveLabel
-                      : meta.saveLabel}
+                <Button size="sm" variant="primary" busy={saving} disabled={!canSave} onClick={() => void save()}>
+                  {conflict === 'confirm' ? meta.confirmSaveLabel : meta.saveLabel}
                 </Button>
               </div>
             }

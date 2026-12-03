@@ -116,8 +116,10 @@ class BlogPostEditor extends StatelessWidget {
             size: ShadButtonSize.sm,
             enabled: editable && onSuggest != null,
             onPressed: editable ? onSuggest : null,
-            leading: const Icon(LucideIcons.sparkles, size: 13),
-            child: Text(suggesting ? 'AI 正在整理…' : 'AI 整理'),
+            leading: suggesting
+                ? const KbSpinner(label: 'AI 正在整理')
+                : const Icon(LucideIcons.sparkles, size: 13),
+            child: const Text('AI 整理'),
           ),
           if (onOpenDocument != null)
             ShadButton.ghost(

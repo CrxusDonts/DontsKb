@@ -13,6 +13,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:multi_split_view/multi_split_view.dart';
 
+import '../support/device_clock.dart';
+
 class _MemorySessionStore implements SessionStore {
   String? token = 'fixture-token';
 
@@ -62,6 +64,7 @@ SessionController _signedInSession() {
 }
 
 void main() {
+  mockDeviceClock();
   tearDown(() {
     WorkspaceSidebarFrame.resetSharedWidthsForTesting();
   });

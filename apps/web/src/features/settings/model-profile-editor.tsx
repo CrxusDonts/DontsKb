@@ -519,8 +519,14 @@ export function ModelProfileEditor({
             </Button>
           </div>
         )}
-        <Button type="submit" variant="primary" disabled={busy || error === 'conflict'}>
-          {busy ? '正在保存…' : error === 'unknown' ? '核实并重试' : '保存配置'}
+        <Button
+          busy={busy}
+          aria-label={busy ? '正在保存…' : undefined}
+          type="submit"
+          variant="primary"
+          disabled={busy || error === 'conflict'}
+        >
+          {error === 'unknown' ? '核实并重试' : '保存配置'}
         </Button>
       </form>
     </TooltipProvider>

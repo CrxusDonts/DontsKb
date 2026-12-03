@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart';
 
 import 'kb_motion.dart';
+import 'kb_loading.dart';
 import 'kb_tokens.dart';
 
 /// Semantic tones for [KbStatusPill] and status indicators.
@@ -167,7 +168,10 @@ class KbStatusPill extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: <Widget>[
           if (showDot || breathing) ...<Widget>[
-            KbBreathingDot(color: palette.dot, breathing: breathing),
+            if (breathing)
+              KbSpinner(color: palette.dot)
+            else
+              KbBreathingDot(color: palette.dot),
             const SizedBox(width: 6),
           ] else if (icon != null) ...<Widget>[
             Icon(icon, size: 12, color: palette.fg),

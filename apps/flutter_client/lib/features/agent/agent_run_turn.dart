@@ -216,14 +216,13 @@ class AgentRunView extends StatelessWidget {
           child: () {
             final leadingChildren = <Widget>[
               if (isRunning && currentAction == null) ...<Widget>[
-                const AgentPresenceSpark(),
+                const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 6),
+                  child: KbSpinner(label: 'Agent 正在响应'),
+                ),
                 const Spacer(),
               ] else if (isRunning || isStopping) ...<Widget>[
-                KbBreathingDot(
-                  color: kb.accent,
-                  size: 6.5,
-                  breathing: isRunning,
-                ),
+                KbSpinner(color: kb.accent),
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
@@ -388,7 +387,7 @@ class AgentRunView extends StatelessWidget {
               articleTitle: articleTitle(proposal),
               onOpenArticle: switch (appliedArticleRef(proposal)) {
                 {'documentId': final String id} when onOpenDocument != null =>
-                    () => onOpenDocument!(id),
+                  () => onOpenDocument!(id),
                 _ => null,
               },
               onTap: () => onShowProposal(proposal),

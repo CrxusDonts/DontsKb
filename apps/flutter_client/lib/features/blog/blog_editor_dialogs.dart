@@ -223,7 +223,11 @@ Future<Map<String, String>?> showNewBlogTagDialog(
                 size: ShadButtonSize.sm,
                 enabled: !checking,
                 onPressed: checking ? null : submit,
-                child: Text(checking ? '正在核对标签…' : '添加'),
+                child: KbBusyLabel(
+                  busy: checking,
+                  label: '添加',
+                  busyLabel: '正在核对标签',
+                ),
               ),
             ],
             child: Padding(

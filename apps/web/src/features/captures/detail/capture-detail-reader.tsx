@@ -1,8 +1,9 @@
+import { Spinner } from '@dontskb/ui/kit/spinner';
 import { Button, IconButton } from '@dontskb/ui/kit/button';
 import { Skeleton } from '@dontskb/ui/kit/skeleton';
 import { Segmented } from '@dontskb/ui/kit/segmented';
 import { Tooltip, TooltipProvider } from '@dontskb/ui/kit/tooltip';
-import { ExternalLink, LoaderCircle, RefreshCw } from 'lucide-react';
+import { ExternalLink, RefreshCw } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useProtectedImage } from '../../assets/asset-content';
 import { ZoomableImage } from '../../media/image-viewer';
@@ -51,6 +52,7 @@ function ProtectedDetailImage({ assetId, alt }: { assetId: string; alt: string }
         role="status"
         className="flex min-h-[220px] w-full items-center justify-center rounded-kb-card bg-kb-subtle text-sm text-kb-fg-faint"
       >
+        <Spinner className="me-1.5 align-middle" />
         正在加载图片…
       </div>
     );
@@ -196,7 +198,7 @@ export function CaptureDetailReader({
             />
             {detail.snapshot?.status === 'pending' ? (
               <span className="inline-flex items-center gap-1.5 text-xs text-kb-primary">
-                <LoaderCircle size={13} className="animate-spin motion-reduce:animate-none" aria-hidden />
+                <Spinner />
                 正在抓取快照…
               </span>
             ) : embedded ? (

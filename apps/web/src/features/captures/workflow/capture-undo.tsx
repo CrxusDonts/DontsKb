@@ -122,9 +122,15 @@ export function CaptureUndoNotice({
       tone={error ? 'error' : 'info'}
       action={
         undo && copy ? (
-          <Button variant="ghost" type="button" disabled={busy} onClick={() => void revert()}>
+          <Button
+            variant="ghost"
+            type="button"
+            busy={busy}
+            aria-label={busy ? '正在恢复…' : undefined}
+            onClick={() => void revert()}
+          >
             <Undo2 size={15} aria-hidden />
-            {busy ? '正在恢复…' : copy.button}
+            {copy.button}
           </Button>
         ) : undefined
       }

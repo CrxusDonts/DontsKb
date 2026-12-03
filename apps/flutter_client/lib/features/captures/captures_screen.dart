@@ -420,7 +420,11 @@ class CapturesScreenState extends State<CapturesScreen> {
                               update(() => deleting = false);
                             }
                           },
-                    child: Text(deleting ? '正在删除…' : '确认永久删除'),
+                    child: KbBusyLabel(
+                      busy: deleting,
+                      label: '确认永久删除',
+                      busyLabel: '正在删除',
+                    ),
                   ),
                 ],
               ),
@@ -1000,7 +1004,7 @@ class CapturesScreenState extends State<CapturesScreen> {
                           }
                         }
                       },
-                child: Text(saving ? '保存中…' : '保存'),
+                child: KbBusyLabel(busy: saving, label: '保存', busyLabel: '保存中'),
               ),
             ],
           );
@@ -1297,11 +1301,13 @@ class CapturesScreenState extends State<CapturesScreen> {
                     _refreshSidebar();
                     _inbox.applySearch(refresh: true);
                   },
-                  icon: Icon(
-                    LucideIcons.refreshCw,
-                    size: 15,
-                    color: _inbox.loading ? kb.primary : kb.fgMuted,
-                  ),
+                  icon: _inbox.loading && _inbox.items.isNotEmpty
+                      ? KbSpinner(color: kb.fgMuted, label: '正在读取收集卡片')
+                      : Icon(
+                          LucideIcons.refreshCw,
+                          size: 15,
+                          color: kb.fgMuted,
+                        ),
                   tooltip: '刷新',
                   visualDensity: VisualDensity.compact,
                   constraints: const BoxConstraints(

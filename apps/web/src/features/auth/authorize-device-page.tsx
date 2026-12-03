@@ -1,3 +1,4 @@
+import { Spinner } from '@dontskb/ui/kit/spinner';
 import { backendData } from '@dontskb/api-client';
 import { useQuery } from '@tanstack/react-query';
 import { BookOpenText as BookOpenTextIcon } from 'lucide-react';
@@ -16,7 +17,8 @@ export function AuthorizeDevicePage({ userCode: rawCode }: { userCode?: string }
   const userCode = rawCode?.trim().toUpperCase() || undefined;
   const [phase, setPhase] = useState<Phase>('inspect');
   const [decisionError, setDecisionError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [pendingDecision, setPendingDecision] = useState<'allow' | 'deny'>();
+  const busy = !!pendingDecision;
   const validCode = userCode !== undefined && USER_CODE_PATTERN.test(userCode);
   const inspection = useQuery({
     enabled: validCode,
@@ -29,7 +31,7 @@ export function AuthorizeDevicePage({ userCode: rawCode }: { userCode?: string }
   const decide = useCallback(
     async (decision: 'allow' | 'deny') => {
       if (!validCode || busy) return;
-      setBusy(true);
+      setPendingDecision(decision);
       setDecisionError(null);
       try {
         const data = backendData(
@@ -41,7 +43,7 @@ export function AuthorizeDevicePage({ userCode: rawCode }: { userCode?: string }
       } catch (caught) {
         setDecisionError(caught instanceof Error ? caught.message : '操作失败，请重试。');
       } finally {
-        setBusy(false);
+        setPendingDecision(undefined);
       }
     },
     [api, userCode, validCode, busy],
@@ -64,7 +66,10 @@ export function AuthorizeDevicePage({ userCode: rawCode }: { userCode?: string }
   if (inspection.isPending)
     return (
       <DevicePanel title="正在读取授权请求…">
-        <p role="status">正在读取…</p>
+        <p role="status">
+          <Spinner className="me-1.5 align-middle" />
+          正在读取…
+        </p>
       </DevicePanel>
     );
   if (inspection.isError) {
@@ -134,10 +139,22 @@ export function AuthorizeDevicePage({ userCode: rawCode }: { userCode?: string }
         </p>
       )}
       <div className="device-actions mt-6 flex flex-wrap justify-end gap-2 border-t border-kb-line/70 pt-5">
-        <Button type="button" variant="primary" disabled={busy} onClick={() => void decide('allow')}>
-          {busy ? '正在处理…' : '允许'}
+        <Button
+          type="button"
+          variant="primary"
+          busy={pendingDecision === 'allow'}
+          disabled={busy}
+          onClick={() => void decide('allow')}
+        >
+          允许
         </Button>
-        <Button type="button" variant="ghost" disabled={busy} onClick={() => void decide('deny')}>
+        <Button
+          type="button"
+          variant="ghost"
+          busy={pendingDecision === 'deny'}
+          disabled={busy}
+          onClick={() => void decide('deny')}
+        >
           拒绝
         </Button>
       </div>

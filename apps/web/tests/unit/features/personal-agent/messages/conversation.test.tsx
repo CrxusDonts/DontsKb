@@ -108,7 +108,7 @@ it('shows lightweight reconnect feedback while keeping the existing conversation
   expect(screen.queryByRole('button', { name: /^重试$/ })).not.toBeInTheDocument();
 });
 
-it('renders calm left-aligned presence spark for optimistic pending submissions while preserving failure controls', () => {
+it('renders the shared response spinner for optimistic pending submissions while preserving failure controls', () => {
   const scope = JSON.stringify(['http://localhost', 'owner', 'c-pending-only']);
   writePendingMessage(scope, {
     operationId: 'op-pending-spark',
@@ -140,7 +140,7 @@ it('renders calm left-aligned presence spark for optimistic pending submissions 
     expect(screen.queryByRole('button', { name: '消息操作' })).not.toBeInTheDocument();
     expect(screen.queryByText('正在处理…')).not.toBeInTheDocument();
     expect(screen.queryByText('发送中…')).not.toBeInTheDocument();
-    expect(document.querySelector('[data-slot="agent-presence-spark"]')).toBeInTheDocument();
+    expect(screen.getByRole('status', { name: 'Agent 正在响应' })).toBeInTheDocument();
   } finally {
     removePendingMessage(scope, 'op-pending-spark');
   }
@@ -187,7 +187,7 @@ it('hides transient pending status copy while preserving unconfirmed and rejecte
     );
     expect(screen.getByText('已平滑发出的提问')).toBeVisible();
     expect(screen.getByText('已发送')).toHaveClass('sr-only');
-    expect(document.querySelector('[data-slot="agent-presence-spark"]')).toBeInTheDocument();
+    expect(screen.getByRole('status', { name: 'Agent 正在响应' })).toBeInTheDocument();
     expect(screen.getByText('结果未确认的提问')).toBeVisible();
     expect(screen.getByText('发送结果未确认')).toBeVisible();
     expect(screen.getByRole('button', { name: '核实并重试' })).toBeVisible();

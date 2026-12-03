@@ -1,5 +1,6 @@
 import type { BackendComponents } from '@dontskb/api-client';
 import { expect, type Page, test } from '@playwright/test';
+import { deferred } from '../../support/deferred';
 
 const shots = process.env.REDESIGN_SHOTS_DIR ?? 'test-results/redesign';
 const firstId = '05020000-0000-4000-8000-000000000001';
@@ -446,6 +447,64 @@ test('renames a selected conversation, retains failed input and persists the tit
   await expect(history.getByRole('button', { name: updated, exact: true })).toBeVisible();
   await page.reload();
   await expect(page.getByRole('heading', { name: updated, exact: true })).toBeVisible();
+});
+
+test('rename keeps the button in place while loading and allows a retry after failure', async ({ page }) => {
+  const { conversations } = await fixture(page);
+  const firstSave = deferred<void>();
+  const retry = deferred<void>();
+  let attempts = 0;
+  await page.route(`**/api/v1/agent/conversations/${firstId}/title`, async route => {
+    attempts++;
+    if (attempts === 1) {
+      await firstSave.promise;
+      return route.abort();
+    }
+    await retry.promise;
+    const selected = conversations[0]!;
+    selected.title = route.request().postDataJSON().title;
+    return route.fulfill({ json: { code: 'success', desc: '', data: selected } });
+  });
+  try {
+    await agentPage(page);
+    await page.getByRole('button', { name: '重命名对话' }).click();
+    const dialog = page.getByRole('dialog', { name: '重命名对话' });
+    const title = dialog.getByRole('textbox', { name: '对话标题' });
+    await title.fill('阅读笔记 · 待整理');
+    const save = dialog.getByRole('button', { name: '保存', exact: true });
+    const layoutBox = (button: HTMLButtonElement) => [
+      button.offsetLeft,
+      button.offsetTop,
+      button.offsetWidth,
+      button.offsetHeight,
+    ];
+    const bounds = await save.evaluate(layoutBox);
+    await save.click();
+    const pending = dialog.getByRole('button', { name: /正在保存/ });
+    const spinner = pending.locator('[data-slot="spinner"]');
+    await expect(pending).toHaveAttribute('aria-busy', 'true');
+    await expect(pending).toBeDisabled();
+    await expect(spinner).toBeVisible();
+    await expect(spinner).toHaveAttribute('aria-hidden', 'true');
+    expect(await pending.evaluate(layoutBox)).toEqual(bounds);
+    const transform = await spinner.evaluate(el => getComputedStyle(el).transform);
+    await expect.poll(() => spinner.evaluate(el => getComputedStyle(el).transform)).not.toBe(transform);
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await expect(spinner).toHaveCSS('animation-name', 'none');
+    await expect(spinner).toBeVisible();
+    firstSave.resolve();
+    await expect(dialog.getByRole('alert')).toContainText('未能保存');
+    await expect(title).toHaveValue('阅读笔记 · 待整理');
+    await save.click();
+    await expect(spinner).toBeVisible();
+    retry.resolve();
+    await expect(dialog).toHaveCount(0);
+    await expect(page.getByRole('heading', { name: '阅读笔记 · 待整理' })).toBeVisible();
+    expect(attempts).toBe(2);
+  } finally {
+    firstSave.resolve();
+    retry.resolve();
+  }
 });
 
 test('enables rename after the first send from a narrow Agent panel', async ({ page }) => {
@@ -1282,6 +1341,73 @@ test('05-04 running steps start open and only the composer stops execution', asy
   await expect(cursor).toHaveCSS('animation-name', 'none');
   await page.getByRole('button', { name: '停止', exact: true }).click();
   await expect.poll(stops).toBe(1);
+});
+
+test('live reading has an inline spinner and keeps the timeline closed when paused or continued', async ({ page }) => {
+  const { task, conversations, submissions } = await fixture(page, true);
+  const running = {
+    ...task(firstId),
+    answer: '',
+    workflow: { type: 'organize_capture', step: 'read_source' },
+  };
+  const paused = { ...running, status: 'blocked', blocker: 'model_output_limit', canResume: true };
+  let didPause = false;
+  const pause = deferred<void>();
+  await page.route('**/conversations/*/snapshot', route =>
+    route.fulfill({
+      json: {
+        code: 'success',
+        desc: '',
+        data: {
+          conversation: conversations[0],
+          tasks: [didPause ? paused : running],
+          messages: [],
+          references: [],
+          sequence: didPause ? 1 : 0,
+        },
+      },
+    }),
+  );
+  await page.route('**/conversations/*/events?*', async route => {
+    await pause.promise;
+    if (didPause) return route.fulfill({ contentType: 'text/event-stream', body: ': heartbeat\n\n' });
+    didPause = true;
+    const event = {
+      schemaVersion: 2,
+      conversationId: firstId,
+      taskId: running.id,
+      eventId: 'reading-paused',
+      sequence: 1,
+      kind: 'result',
+      payload: { task: paused },
+    };
+    return route.fulfill({
+      contentType: 'text/event-stream',
+      body: `event: result\ndata: ${JSON.stringify(event)}\n\n`,
+    });
+  });
+  try {
+    await agentPage(page);
+    const group = page.getByRole('group', { name: '执行步骤' });
+    const trigger = group.locator('[data-slot="chain-of-thought-trigger"]');
+    await trigger.click();
+    await expect(trigger).toHaveAttribute('aria-expanded', 'false');
+    await expect(trigger.getByRole('status')).toHaveText('正在读取材料');
+    const spinner = trigger.locator('[data-slot="spinner"]');
+    await expect(spinner).toBeVisible();
+    const transform = await spinner.evaluate(el => getComputedStyle(el).transform);
+    await expect.poll(() => spinner.evaluate(el => getComputedStyle(el).transform)).not.toBe(transform);
+    pause.resolve();
+    await expect(page.getByText(/模型已达到单次输出上限/)).toBeVisible();
+    await expect(spinner).toHaveCount(0);
+    await expect(trigger).toHaveAttribute('aria-expanded', 'false');
+    await expect(page.getByRole('textbox', { name: '给 Agent 发送消息' })).toBeEditable();
+    await page.getByRole('button', { name: '重试读取', exact: true }).click();
+    await expect.poll(() => submissions[0]).toMatchObject({ action: 'resume', targetTaskId: running.id });
+    await expect(trigger).toHaveAttribute('aria-expanded', 'false');
+  } finally {
+    pause.resolve();
+  }
 });
 
 test('05-05 proposal cards: comparison focus, draft adjustment, original approval replay, parameters and capture', async ({

@@ -334,7 +334,7 @@ it('streams public thinking deltas in the conversation', () => {
   };
   view.rerender(<TaskMessage {...props} task={{ ...active, activityEvents: [first] }} />);
   expect(screen.queryByRole('dialog')).toBeNull();
-  expect(screen.getByText('正在思考…')).toHaveAttribute('data-slot', 'text-shimmer');
+  expect(screen.getByText('正在思考…')).toHaveAttribute('role', 'status');
   expect(screen.getByText('第一段正在到达。')).toBeVisible();
   expect(screen.queryByText('等待模型响应…')).not.toBeInTheDocument();
   view.rerender(

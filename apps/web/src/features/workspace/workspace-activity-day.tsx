@@ -1,3 +1,4 @@
+import { Spinner } from '@dontskb/ui/kit/spinner';
 import { type BackendComponents, backendData } from '@dontskb/api-client';
 import { Button } from '@dontskb/ui/kit/button';
 import { DialogContent, DialogHeader, DialogTitle } from '@dontskb/ui/kit/dialog';
@@ -74,6 +75,7 @@ export function WorkspaceActivityDay({
       </DialogHeader>
       {query.isPending ? (
         <p role="status" className="m-0 py-4 text-kb-fg-muted">
+          <Spinner className="me-1.5 align-middle" />
           正在加载当天活动…
         </p>
       ) : query.isError && !data ? (

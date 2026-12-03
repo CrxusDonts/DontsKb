@@ -245,17 +245,11 @@ class _RichMermaidBlockState extends State<RichMermaidBlock> {
     final kb = context.kb;
     final isDark = Theme.of(context).brightness == Brightness.dark;
     if (widget.streaming) {
-      return _buildStatus(
-        context,
-        icon: LucideIcons.loaderCircle,
-        text: '正在生成 Mermaid 图表…',
-        accent: kb.accent,
-      );
+      return _buildStatus(context, text: '正在生成 Mermaid 图表…', accent: kb.accent);
     }
     if (_loading && _diagram == null) {
       return _buildStatus(
         context,
-        icon: LucideIcons.loaderCircle,
         text: '正在绘制 Mermaid 图表…',
         accent: kb.fgMuted,
       );
@@ -328,7 +322,7 @@ class _RichMermaidBlockState extends State<RichMermaidBlock> {
 
   Widget _buildStatus(
     BuildContext context, {
-    required IconData icon,
+    IconData? icon,
     required String text,
     required Color accent,
   }) {
@@ -343,7 +337,10 @@ class _RichMermaidBlockState extends State<RichMermaidBlock> {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: <Widget>[
-          Icon(icon, size: 14, color: accent),
+          if (icon == null)
+            KbSpinner(color: accent)
+          else
+            Icon(icon, size: 14, color: accent),
           const SizedBox(width: 8),
           Flexible(
             child: Text(

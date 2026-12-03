@@ -1,3 +1,4 @@
+import { Spinner } from '@dontskb/ui/kit/spinner';
 import { Button } from '@dontskb/ui/kit/button';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@dontskb/ui/kit/dialog';
 import { useQuery } from '@tanstack/react-query';
@@ -389,7 +390,12 @@ function LoadedDocumentPage({
 
   return (
     <>
-      {openingPage && <ToastNotice>{openingPage}</ToastNotice>}
+      {openingPage && (
+        <ToastNotice>
+          <Spinner className="me-1.5 align-middle" />
+          {openingPage}
+        </ToastNotice>
+      )}
       <WorkspaceContent
         editor={editor}
         api={api}

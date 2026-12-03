@@ -1,3 +1,4 @@
+import { Spinner } from '@dontskb/ui/kit/spinner';
 import { BackendApiError } from '@dontskb/api-client';
 import { Badge } from '@dontskb/ui/kit/badge';
 import { Button, IconButton } from '@dontskb/ui/kit/button';
@@ -14,7 +15,7 @@ import { Segmented } from '@dontskb/ui/kit/segmented';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@dontskb/ui/kit/tabs';
 import { Textarea } from '@dontskb/ui/kit/textarea';
 import { Tooltip, TooltipProvider } from '@dontskb/ui/kit/tooltip';
-import { Check, Copy, ExternalLink, FileCode2, LoaderCircle, Plus, Trash2 } from 'lucide-react';
+import { Check, Copy, ExternalLink, FileCode2, Plus, Trash2 } from 'lucide-react';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { isImeComposing } from '@dontskb/editor/browser/ime';
 import type { AgentSkillDetail, AgentSkillFileInput, AgentSkillsApi } from './agent-skills-api';
@@ -354,7 +355,7 @@ export function SkillEditorDialog({
 
         {loading ? (
           <div role="status" className="flex min-h-48 items-center justify-center gap-2 text-xs text-kb-fg-muted">
-            <LoaderCircle aria-hidden className="size-4 animate-spin motion-reduce:animate-none" />
+            <Spinner />
             正在读取技能内容…
           </div>
         ) : loadFailed ? (
@@ -655,8 +656,13 @@ export function SkillEditorDialog({
                   <Button variant="ghost" disabled={busy} onClick={onClose}>
                     取消
                   </Button>
-                  <Button variant="primary" busy={busy} disabled={busy} onClick={() => void handleSave()}>
-                    {busy ? '正在保存…' : isCreate ? '创建技能' : '保存修改'}
+                  <Button
+                    variant="primary"
+                    busy={busy}
+                    aria-label={busy ? '正在保存…' : undefined}
+                    onClick={() => void handleSave()}
+                  >
+                    {isCreate ? '创建技能' : '保存修改'}
                   </Button>
                 </>
               )}

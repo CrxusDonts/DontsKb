@@ -241,14 +241,6 @@
     transform: translateX(100%) scaleX(0.4);
   }
 }
-@keyframes cue-shimmer {
-  0% {
-    transform: translateX(-100%);
-  }
-  100% {
-    transform: translateX(100%);
-  }
-}
 @utility cue-kbd {
   display: inline-flex;
   align-items: center;

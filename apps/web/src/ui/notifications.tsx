@@ -103,10 +103,10 @@ export function NotificationViewport() {
             size="sm"
             variant="ghost"
             className="h-auto px-1.5 py-0.5 text-inherit underline hover:bg-kb-float-fg/12"
-            disabled={item.busy}
+            busy={item.busy}
             onClick={() => void retry(item)}
           >
-            {item.busy ? '正在重试…' : (item.retryLabel ?? '重试')}
+            {item.retryLabel ?? '重试'}
           </Button>
         ) : undefined,
       }))}

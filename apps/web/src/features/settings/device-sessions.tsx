@@ -128,9 +128,16 @@ export function DeviceSessionsSection() {
                   <div className="flex items-center gap-2">
                     <Badge tone={status.active ? 'success' : 'neutral'}>{status.label}</Badge>
                     {status.active && (
-                      <Button size="sm" variant="danger" disabled={busyId !== null} onClick={() => void revoke(item)}>
+                      <Button
+                        busy={busyId === item.id}
+                        aria-label={busyId === item.id ? '正在撤销…' : undefined}
+                        size="sm"
+                        variant="danger"
+                        disabled={busyId !== null}
+                        onClick={() => void revoke(item)}
+                      >
                         <LogOut size={14} aria-hidden="true" />
-                        {busyId === item.id ? '正在撤销…' : '撤销'}
+                        撤销
                       </Button>
                     )}
                   </div>
@@ -151,17 +158,14 @@ export function DeviceSessionsSection() {
             </span>
           )}
           <Button
+            aria-label={query.isFetchingNextPage ? '正在加载更多设备…' : undefined}
             size="sm"
             variant="ghost"
             busy={query.isFetchingNextPage}
             disabled={query.isFetching}
             onClick={() => void query.fetchNextPage()}
           >
-            {query.isFetchingNextPage
-              ? '正在加载更多设备…'
-              : query.isFetchNextPageError
-                ? '重试加载更多设备'
-                : '加载更多'}
+            {query.isFetchNextPageError ? '重试加载更多设备' : '加载更多'}
           </Button>
         </div>
       )}

@@ -178,10 +178,11 @@ export function CurrentDocumentTrashAction({
                 variant="danger"
                 className="danger-button"
                 type="button"
-                disabled={busy}
+                busy={busy}
+                aria-label={busy ? '正在移入…' : undefined}
                 onClick={() => void submit()}
               >
-                {busy ? '正在移入…' : '确认移入回收站'}
+                确认移入回收站
               </Button>
             </div>
           </DialogContent>

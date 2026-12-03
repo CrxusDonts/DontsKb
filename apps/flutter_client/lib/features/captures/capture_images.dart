@@ -217,7 +217,7 @@ class _CaptureImageViewerState extends State<CaptureImageViewer> {
                         style: kb.uiTextStyle(color: kb.floatFg),
                       ),
                     )
-                  : Text(
+                  : KbLoadingStatus(
                       '正在打开原图…',
                       style: kb.uiTextStyle(fontSize: 13, color: kb.floatFg),
                     ),

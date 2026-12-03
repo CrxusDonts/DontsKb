@@ -1,5 +1,7 @@
 'use client';
 
+import { Spinner } from '@dontskb/ui/kit/spinner';
+
 import { ChevronDownIcon } from 'lucide-react';
 import * as React from 'react';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from './collapsible';
@@ -26,14 +28,8 @@ function ChainOfThought({ className, title, active, actions, children, ...props 
           data-slot="chain-of-thought-trigger"
           className="group/cot flex min-w-0 items-center gap-2 rounded-md py-1 text-left text-sm font-medium outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
         >
-          {active && (
-            <span
-              data-testid="agent-activity-indicator"
-              aria-hidden="true"
-              className="size-1.5 motion-safe:animate-pulse rounded-full bg-signal"
-            />
-          )}
-          <span role={active ? 'status' : undefined}>{active ? <TextShimmer>{title}</TextShimmer> : title}</span>
+          {active && <Spinner data-testid="agent-activity-indicator" />}
+          <span role={active ? 'status' : undefined}>{title}</span>
           <ChevronDownIcon className="size-4 text-muted-foreground transition-transform duration-200 ease-cue group-data-[state=open]/cot:rotate-180" />
         </CollapsibleTrigger>
         {actions}

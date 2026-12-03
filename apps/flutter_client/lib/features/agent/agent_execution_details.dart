@@ -187,7 +187,7 @@ class _AgentExecutionStepState extends State<AgentExecutionStep> {
                                   ),
                                 )
                               : status == 'running'
-                              ? _runningMark(context, colors.fg)
+                              ? KbSpinner(color: colors.fg)
                               : Icon(
                                   LucideIcons.circleDashed,
                                   size: 16,
@@ -253,33 +253,6 @@ class _AgentExecutionStepState extends State<AgentExecutionStep> {
       ),
     );
   }
-}
-
-Widget _runningMark(BuildContext context, Color foreground) {
-  final mark = Icon(LucideIcons.scan, size: 16, color: foreground);
-  if (!KbMotion.shouldAnimateAmbient(context)) return mark;
-  return mark
-      .animate(onPlay: (controller) => controller.repeat())
-      .scaleXY(
-        begin: 1,
-        end: .8,
-        duration: const Duration(milliseconds: 300),
-        curve: Curves.easeInOut,
-      )
-      .rotate(
-        begin: 0,
-        end: .25,
-        delay: const Duration(milliseconds: 100),
-        duration: const Duration(milliseconds: 450),
-        curve: Curves.easeInOut,
-      )
-      .scaleXY(
-        begin: 1,
-        end: 1.25,
-        delay: const Duration(milliseconds: 300),
-        duration: const Duration(milliseconds: 350),
-        curve: Curves.easeInOut,
-      );
 }
 
 IconData _categoryIcon(String name) => switch (name) {

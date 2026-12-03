@@ -664,7 +664,7 @@ class _CaptureCreateFormState extends State<_CaptureCreateForm> {
         ),
         FilledButton(
           onPressed: _saving ? null : _save,
-          child: Text(_saving ? '保存中…' : '保存'),
+          child: KbBusyLabel(busy: _saving, label: '保存', busyLabel: '保存中'),
         ),
       ],
     );

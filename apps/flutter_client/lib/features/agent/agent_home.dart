@@ -8,12 +8,14 @@ class AgentHome extends StatelessWidget {
   const AgentHome({
     super.key,
     required this.conversations,
+    this.loading = false,
     required this.onSchedules,
     required this.onSettings,
     required this.onConversation,
     required this.onHistory,
   });
   final List<Map<String, dynamic>> conversations;
+  final bool loading;
   final VoidCallback onSchedules, onSettings, onHistory;
   final ValueChanged<String> onConversation;
   @override
@@ -95,13 +97,15 @@ class AgentHome extends StatelessWidget {
                           if (conversations.isEmpty)
                             Padding(
                               padding: const EdgeInsets.symmetric(vertical: 10),
-                              child: Text(
-                                '暂无历史会话',
-                                style: kb.uiTextStyle(
-                                  fontSize: 13,
-                                  color: kb.fgMuted,
-                                ),
-                              ),
+                              child: loading
+                                  ? const KbLoadingStatus('正在读取最近会话')
+                                  : Text(
+                                      '暂无历史会话',
+                                      style: kb.uiTextStyle(
+                                        fontSize: 13,
+                                        color: kb.fgMuted,
+                                      ),
+                                    ),
                             ),
                           for (final conversation in conversations.take(8)) ...[
                             _RecentConversation(

@@ -298,6 +298,8 @@ export function McpConnectForm({
         </p>
       )}
       <Button
+        busy={busy}
+        aria-label={busy ? '正在连接…' : undefined}
         size="sm"
         disabled={
           busy ||
@@ -307,17 +309,15 @@ export function McpConnectForm({
         }
         onClick={() => void connect()}
       >
-        {busy
-          ? '正在连接…'
-          : url
-            ? '重新打开授权'
-            : mode === 'oauth'
-              ? '前往授权'
-              : created
-                ? '重新检测'
-                : profile === 'github'
-                  ? '连接 GitHub'
-                  : '连接服务'}
+        {url
+          ? '重新打开授权'
+          : mode === 'oauth'
+            ? '前往授权'
+            : created
+              ? '重新检测'
+              : profile === 'github'
+                ? '连接 GitHub'
+                : '连接服务'}
       </Button>
     </div>
   );

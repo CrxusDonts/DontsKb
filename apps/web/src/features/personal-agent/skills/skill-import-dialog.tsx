@@ -1,3 +1,4 @@
+import { Spinner } from '@dontskb/ui/kit/spinner';
 import { BackendApiError } from '@dontskb/api-client';
 import { Badge } from '@dontskb/ui/kit/badge';
 import { Button } from '@dontskb/ui/kit/button';
@@ -12,7 +13,7 @@ import {
 } from '@dontskb/ui/kit/dialog';
 import { Input } from '@dontskb/ui/kit/input';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@dontskb/ui/kit/tabs';
-import { CheckCircle2, FileUp, FolderGit2, LoaderCircle, Package, Search, Upload } from 'lucide-react';
+import { CheckCircle2, FileUp, FolderGit2, Package, Search, Upload } from 'lucide-react';
 import { type DragEvent, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { isImeComposing } from '@dontskb/editor/browser/ime';
 import type {
@@ -293,20 +294,12 @@ export function SkillImportDialog({
 
   const primaryLabel =
     tab === 'file'
-      ? busy
-        ? '正在导入…'
-        : '导入技能'
-      : inspecting
-        ? '正在解析仓库…'
-        : !inspection
-          ? '解析技能'
-          : busy
-            ? installProgress && installProgress.total > 1
-              ? `正在安装 (${installProgress.current}/${installProgress.total})…`
-              : '正在安装…'
-            : selectedPaths.length > 1
-              ? `安装已选 (${selectedPaths.length})`
-              : '安装技能';
+      ? '导入技能'
+      : !inspection
+        ? '解析技能'
+        : selectedPaths.length > 1
+          ? `安装已选 (${selectedPaths.length})`
+          : '安装技能';
 
   const primaryDisabled =
     isWorking ||
@@ -391,6 +384,7 @@ export function SkillImportDialog({
                   }}
                 />
                 <Button
+                  aria-label={inspecting ? '解析中…' : undefined}
                   type="button"
                   size="sm"
                   variant="secondary"
@@ -398,8 +392,8 @@ export function SkillImportDialog({
                   disabled={isWorking || !url.trim()}
                   onClick={() => void handleInspectUrl()}
                 >
-                  {!inspecting && <Search aria-hidden className="size-3.5" />}
-                  {inspecting ? '解析中…' : '解析'}
+                  <Search aria-hidden className="size-3.5" />
+                  解析
                 </Button>
               </div>
               <p className="m-0 text-[11.5px] leading-relaxed text-kb-fg-faint">
@@ -415,7 +409,7 @@ export function SkillImportDialog({
                 role="status"
                 className="flex items-center justify-center gap-2 rounded-kb-card border border-kb-line bg-kb-subtle px-4 py-6 text-xs text-kb-fg-muted"
               >
-                <LoaderCircle aria-hidden className="size-4 animate-spin motion-reduce:animate-none text-kb-primary" />
+                <Spinner />
                 正在抓取并扫描仓库中的 SKILL.md 与附带文件…
               </div>
             )}
@@ -563,6 +557,11 @@ export function SkillImportDialog({
           </p>
         )}
 
+        {installProgress && installProgress.total > 1 && (
+          <p role="status" className="m-0 text-xs text-kb-fg-muted">
+            正在安装 {installProgress.current} / {installProgress.total}
+          </p>
+        )}
         <DialogFooter>
           <Button variant="ghost" disabled={isWorking} onClick={onClose}>
             取消

@@ -1,3 +1,4 @@
+import { Spinner } from '@dontskb/ui/kit/spinner';
 import { backendData } from '@dontskb/api-client';
 import { Button, IconButton } from '@dontskb/ui/kit/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogTitle } from '@dontskb/ui/kit/dialog';
@@ -690,7 +691,10 @@ function OwnedCaptureComposer({
                     <LocalFileThumb file={item.file} />
                   </div>
                   <span>{item.file.name}</span>
-                  <span className="text-kb-fg-muted">{item.status === 'uploading' ? '上传中…' : '上传失败'}</span>
+                  <span className="text-kb-fg-muted">
+                    {item.status === 'uploading' && <Spinner className="me-1.5 align-middle" />}
+                    {item.status === 'uploading' ? '上传中…' : '上传失败'}
+                  </span>
                   {item.status === 'failed' ? (
                     <Button
                       type="button"
@@ -731,6 +735,8 @@ function OwnedCaptureComposer({
               </Button>
             ) : null}
             <Button
+              busy={status === 'saving'}
+              aria-label={status === 'saving' ? '保存中…' : undefined}
               className="capture-composer-save min-w-24"
               variant="primary"
               type="submit"
@@ -741,7 +747,7 @@ function OwnedCaptureComposer({
                 (!draft.rawText.trim() && !draft.assetIds.length)
               }
             >
-              {status === 'saving' ? '保存中…' : status === 'unknown' ? '重试保存' : '保存'}
+              {status === 'unknown' ? '重试保存' : '保存'}
             </Button>
           </footer>
         </form>
@@ -764,7 +770,10 @@ function OwnedCaptureComposer({
           </Button>
         </div>
       ) : !error ? (
-        <p className="text-sm text-kb-fg-muted">正在恢复本机草稿…</p>
+        <p className="text-sm text-kb-fg-muted" role="status">
+          <Spinner className="me-1.5 align-middle" />
+          正在恢复本机草稿…
+        </p>
       ) : null}
       {error ? (
         <p

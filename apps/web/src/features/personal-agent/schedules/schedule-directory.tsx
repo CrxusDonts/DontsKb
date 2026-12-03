@@ -1,3 +1,4 @@
+import { LoadingPlaceholder } from '../../../ui/loading-placeholder';
 import { useQuery } from '@tanstack/react-query';
 import { queryKeys } from '../../../app/query-keys';
 import type { AgentSearch } from '../conversation/conversation-location';
@@ -71,9 +72,7 @@ export function ScheduleDirectory({
               </Button>
             </div>
           ) : current.isPending ? (
-            <p role="status" className="text-sm text-kb-fg-muted">
-              正在读取…
-            </p>
+            <LoadingPlaceholder list compact label={runs ? '正在读取运行记录…' : '正在读取任务计划…'} />
           ) : (
             !current.data.items.length && (
               <p className="my-8 text-sm text-kb-fg-muted">

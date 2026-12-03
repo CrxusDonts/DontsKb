@@ -2,6 +2,7 @@ import { cva, type VariantProps } from 'class-variance-authority';
 import { Slot } from 'radix-ui';
 import type { ComponentProps, ReactNode } from 'react';
 import { cn } from './cn';
+import { Spinner } from './spinner';
 
 export const buttonVariants = cva(
   [
@@ -42,18 +43,30 @@ export function Button({
   busy = false,
   disabled,
   type,
+  children,
+  'aria-busy': ariaBusy,
   ...props
 }: ButtonProps) {
   const Component = asChild ? Slot.Root : 'button';
+  const pending = busy || ariaBusy === true || ariaBusy === 'true';
   return (
     <Component
       data-slot="button"
       disabled={disabled || busy}
-      aria-busy={busy || undefined}
+      aria-busy={pending || undefined}
       type={asChild ? undefined : (type ?? 'button')}
-      className={cn(buttonVariants({ variant, size }), className)}
+      className={cn(buttonVariants({ variant, size }), pending && !asChild && 'relative', className)}
       {...props}
-    />
+    >
+      {pending && !asChild ? (
+        <>
+          <span className="inline-flex items-center justify-center gap-[inherit] opacity-0">{children}</span>
+          <Spinner className="pointer-events-none absolute inset-0 m-auto" />
+        </>
+      ) : (
+        children
+      )}
+    </Component>
   );
 }
 

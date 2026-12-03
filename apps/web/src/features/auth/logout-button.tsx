@@ -1,3 +1,4 @@
+import { Spinner } from '@dontskb/ui/kit/spinner';
 import { Button } from '@dontskb/ui/kit/button';
 import { DropdownMenuItem as MenuItem } from '@dontskb/ui/kit/dropdown-menu';
 import { LogOut as SignOutIcon } from 'lucide-react';
@@ -21,7 +22,7 @@ export function LogoutButton({
   if (menuItem) {
     return (
       <MenuItem disabled={context.busy} onSelect={logout}>
-        <SignOutIcon size={18} aria-hidden="true" />
+        {context.busy ? <Spinner /> : <SignOutIcon size={18} aria-hidden="true" />}
         {context.busy ? '正在退出…' : '退出登录'}
       </MenuItem>
     );
@@ -31,10 +32,11 @@ export function LogoutButton({
       variant="ghost"
       className="save-status-trigger min-h-10 justify-start text-sm"
       type="button"
-      disabled={context.busy}
+      busy={context.busy}
+      aria-label={context.busy ? '正在退出…' : undefined}
       onClick={logout}
     >
-      {context.busy ? '正在退出…' : '退出登录'}
+      退出登录
     </Button>
   );
 }

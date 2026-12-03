@@ -6,6 +6,8 @@ import 'package:dontskb_client/features/documents/workspace_home.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../../support/device_clock.dart';
+
 class _Api extends ApiClient {
   _Api() : super(origin: Uri.parse('https://example.test'));
   int treeReads = 0;
@@ -62,6 +64,7 @@ class _Api extends ApiClient {
 }
 
 void main() {
+  mockDeviceClock();
   testWidgets('workspace home exposes the HTML import action', (tester) async {
     var called = false;
     await tester.pumpWidget(

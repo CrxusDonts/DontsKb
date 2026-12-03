@@ -275,7 +275,8 @@ void main() {
       expect(key.currentState!.location.mode, ToolMode.inbox);
       expect(find.text('请求期间输入'), findsOneWidget);
       await tester.tap(find.text('打开已创建文章'));
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
       await tester.tap(find.text('放弃并离开'));
       await tester.pump();
       expect(key.currentState!.location.documentId, 'doc');

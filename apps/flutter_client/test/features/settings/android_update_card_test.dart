@@ -1,6 +1,7 @@
 import 'package:dontskb_client/app/workspace_theme.dart';
 import 'package:dontskb_client/features/settings/android_update_card.dart';
 import 'package:dontskb_client/platform/android_updater_bridge.dart';
+import 'package:dontskb_client/ui/core/ui_core.dart';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -69,6 +70,46 @@ class _FakeUpdaterBridge implements AndroidUpdaterBridge {
 }
 
 void main() {
+  testWidgets('downloads show percentages only with a known byte total', (
+    tester,
+  ) async {
+    final bridge = _FakeUpdaterBridge();
+    Future<void> show(int total) async {
+      bridge.currentStatus = AndroidUpdateStatus(
+        installedVersion: '0.2.10',
+        installedCode: 2010,
+        phase: 'downloading',
+        received: 25,
+        total: total,
+      );
+      await tester.pumpWidget(
+        buildWorkspaceShadApp(
+          themeMode: ThemeMode.light,
+          appBuilder: (_) => MaterialApp(
+            home: Scaffold(
+              body: AndroidUpdateCard(key: ValueKey(total), bridge: bridge),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+    }
+
+    await show(0);
+    expect(find.text('正在下载…'), findsOneWidget);
+    expect(find.byType(KbSpinner), findsOneWidget);
+    expect(find.byType(LinearProgressIndicator), findsNothing);
+    await show(100);
+    expect(
+      tester
+          .widget<LinearProgressIndicator>(find.byType(LinearProgressIndicator))
+          .value,
+      .25,
+    );
+    expect(find.text('正在下载… 25%'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets(
     'checks, downloads, and triggers Android APK installer states cleanly',
     (tester) async {

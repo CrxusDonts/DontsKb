@@ -415,14 +415,17 @@ void main() {
         expect(find.text('建议'), findsOneWidget);
 
         await tester.tap(find.text('源码').first);
-        await tester.pumpAndSettle();
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 300));
         expect(find.textContaining('"延迟"'), findsOneWidget);
 
         await tester.tap(find.text('自动换行'));
-        await tester.pumpAndSettle();
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 300));
 
         await tester.tap(find.text('复制').last);
-        await tester.pumpAndSettle();
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 300));
         expect(copiedText, 'print("hello world")');
         expect(tester.takeException(), isNull);
       },

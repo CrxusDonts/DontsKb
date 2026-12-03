@@ -886,10 +886,16 @@ class BlogScreenState extends State<BlogScreen> {
                                     color: kb.fg,
                                   ),
                                 )
+                              : !snapshot.hasError
+                              ? KbLoadingStatus(
+                                  '正在读取公开地址…',
+                                  style: kb.uiTextStyle(
+                                    fontSize: 12.5,
+                                    color: kb.fgMuted,
+                                  ),
+                                )
                               : Text(
-                                  snapshot.hasError
-                                      ? '暂时无法读取公开地址。'
-                                      : '正在读取公开地址…',
+                                  '暂时无法读取公开地址。',
                                   style: kb.uiTextStyle(
                                     fontSize: 12.5,
                                     color: kb.fgMuted,

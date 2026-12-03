@@ -196,8 +196,10 @@ class _AgentTaskExecutionState extends State<AgentTaskExecution> {
               padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
               child: Row(
                 children: [
-                  Icon(LucideIcons.listTree, size: 15, color: kb.fgMuted),
-                  const SizedBox(width: 8),
+                  if (!_active) ...[
+                    Icon(LucideIcons.listTree, size: 15, color: kb.fgMuted),
+                    const SizedBox(width: 8),
+                  ],
                   Flexible(
                     child: Text(
                       '执行过程',
@@ -208,6 +210,10 @@ class _AgentTaskExecutionState extends State<AgentTaskExecution> {
                     ),
                   ),
                   const SizedBox(width: 8),
+                  if (_active) ...[
+                    KbSpinner(color: kb.fgMuted),
+                    const SizedBox(width: 4),
+                  ],
                   Flexible(
                     flex: 2,
                     child: Text(
@@ -232,7 +238,7 @@ class _AgentTaskExecutionState extends State<AgentTaskExecution> {
               when plan.trim().isNotEmpty)
             _RunPlan(plan: plan),
           if (_history.loading)
-            Text(
+            KbLoadingStatus(
               '正在读取…',
               style: kb.uiTextStyle(fontSize: 12, color: kb.fgMuted),
             )

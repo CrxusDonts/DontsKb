@@ -300,7 +300,11 @@ class AgentWorkspaceAssetPreview extends StatelessWidget {
                         ? null
                         : () => asset.save(item),
                     leading: const Icon(LucideIcons.download, size: 13),
-                    child: Text(asset.downloading ? '下载中…' : '下载文件'),
+                    child: KbBusyLabel(
+                      busy: asset.downloading,
+                      label: '下载文件',
+                      busyLabel: '正在下载文件',
+                    ),
                   ),
                 ],
               ),

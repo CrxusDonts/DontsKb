@@ -1,3 +1,4 @@
+import { Spinner } from '@dontskb/ui/kit/spinner';
 import { Button } from '@dontskb/ui/kit/button';
 import { Kbd } from '@dontskb/ui/kit/kbd';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -95,7 +96,10 @@ export function DocumentPageMoreMenu({
           返回页面操作
         </Button>
         {tree.isPending ? (
-          <p className="px-2 text-xs text-kb-fg-muted">正在加载页面…</p>
+          <p className="px-2 text-xs text-kb-fg-muted" role="status">
+            <Spinner className="me-1.5 align-middle" />
+            正在加载页面…
+          </p>
         ) : tree.error ? (
           <Button variant="ghost" className={documentPageMenuItemClass} onClick={() => void tree.refetch()}>
             重试加载页面

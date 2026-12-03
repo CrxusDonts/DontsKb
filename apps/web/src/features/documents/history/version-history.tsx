@@ -220,13 +220,15 @@ export function VersionHistory({
     <>
       <div className="history-list-column min-w-0 overflow-auto p-4 md:border-r md:border-kb-line/55">
         <Button
+          busy={action === 'checkpoint'}
+          aria-label={action === 'checkpoint' ? '正在创建…' : undefined}
           className="version-checkpoint-button mb-4 w-full"
           type="button"
           disabled={action !== null}
           onClick={() => void createCheckpoint()}
         >
           <Plus aria-hidden="true" size={15} />
-          {action === 'checkpoint' ? '正在创建…' : '保存当前版本'}
+          保存当前版本
         </Button>
 
         {history.list.isPending ? <LoadingPlaceholder compact label="正在加载版本…" /> : null}
@@ -313,10 +315,11 @@ export function VersionHistory({
           <Button
             className="version-load-more mt-3 w-full border-transparent bg-transparent text-xs text-kb-fg-muted"
             type="button"
-            disabled={history.list.isFetchingNextPage}
+            busy={history.list.isFetchingNextPage}
+            aria-label={history.list.isFetchingNextPage ? '正在加载…' : undefined}
             onClick={() => void history.list.fetchNextPage()}
           >
-            {history.list.isFetchingNextPage ? '正在加载…' : '加载更早版本'}
+            加载更早版本
           </Button>
         ) : null}
       </div>

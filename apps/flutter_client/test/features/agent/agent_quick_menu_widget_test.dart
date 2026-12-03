@@ -1689,7 +1689,7 @@ void main() {
       expect(find.text('模型思考摘要'), findsOneWidget);
       final running = find.byTooltip('执行中');
       expect(
-        find.descendant(of: running, matching: find.byIcon(LucideIcons.scan)),
+        find.descendant(of: running, matching: find.byType(KbSpinner)),
         findsOneWidget,
       );
       expect(find.text('read_file'), findsOneWidget);
@@ -1786,9 +1786,15 @@ void main() {
 
       final toggle = find.byKey(const ValueKey('agent-execution-toggle'));
       final tool = find.byKey(const ValueKey('agent-tool-trigger-step'));
+      final headerSpinner = find.descendant(
+        of: toggle,
+        matching: find.byType(KbSpinner),
+      );
       await show('running', 0);
+      expect(headerSpinner, findsOneWidget);
       expect(api.historyCursors, [null]);
       await show('blocked', 1);
+      expect(headerSpinner, findsNothing);
       api.history.complete({
         'items': [api.item('step', 1, 'work/article.txt', 'completed')],
       });
@@ -1807,7 +1813,10 @@ void main() {
       expect(tool, findsOneWidget);
       await tester.tap(toggle);
       await show('running', 5);
+      expect(tool, findsNothing);
+      expect(headerSpinner, findsOneWidget);
       await show('blocked', 6);
+      expect(headerSpinner, findsNothing);
       expect(tool, findsNothing);
       await api.events.close();
     },

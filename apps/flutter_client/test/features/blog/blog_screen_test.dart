@@ -376,7 +376,8 @@ void main() {
           ),
         ),
       );
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
       expect(api.suggestionRequests.single, {
         'title': '测试',
         'text': '当前文档正文。\ntest.pdf',
@@ -425,7 +426,8 @@ void main() {
         ),
       ),
     );
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
     await tester.tap(find.text('保存并预览'));
     await tester.pump();
     expect(api.previews, hasLength(1));
@@ -485,10 +487,12 @@ void main() {
         ),
       );
       await tester.pumpWidget(page('doc'));
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
       expect(api.suggestionRequests, hasLength(1));
       await tester.pumpWidget(page('second'));
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
       api.suggestion.complete({
         'title': '过期标题',
         'slug': 'stale',
@@ -516,17 +520,21 @@ void main() {
           ),
         ),
       );
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
       await tester.tap(find.text('保存并预览'));
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
       expect(api.previews, isEmpty);
       await tester.tap(find.text('核对并重试草稿'));
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
       await tester.tap(find.text('预览并发布'));
       await tester.pump();
       expect(api.previews.single['baseRevision'], 1);
       await tester.tap(find.text('取消'));
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
     },
   );
 

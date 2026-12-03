@@ -1,3 +1,4 @@
+import { Spinner } from '@dontskb/ui/kit/spinner';
 import { Badge } from '@dontskb/ui/kit/badge';
 import { IconButton } from '@dontskb/ui/kit/button';
 import { Tooltip, TooltipProvider } from '@dontskb/ui/kit/tooltip';
@@ -7,7 +8,6 @@ import {
   BookOpenCheck,
   ExternalLink,
   Image as ImageIcon,
-  LoaderCircle,
   MessageSquareText,
   Sparkles,
   Star,
@@ -419,7 +419,7 @@ export const CaptureCardView = memo(function CaptureCardView({
               <span className="shrink-0 font-kb-mono text-[11.5px] text-kb-fg-faint">
                 {pendingSnapshot ? (
                   <span className="inline-flex items-center gap-1 rounded-full bg-kb-accent-soft px-2 py-0.5 text-kb-accent-fg">
-                    <LoaderCircle size={11} className="animate-spin motion-reduce:animate-none" aria-hidden />
+                    <Spinner />
                     正在生成快照
                   </span>
                 ) : (

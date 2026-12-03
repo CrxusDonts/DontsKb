@@ -1,3 +1,4 @@
+import { Spinner } from '@dontskb/ui/kit/spinner';
 import { Button } from '@dontskb/ui/kit/button';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { getPlatform } from '../../platform/runtime';
@@ -114,6 +115,7 @@ export function HtmlPreview({
           className="absolute bottom-3 left-3 right-3 flex items-center justify-between gap-3 rounded-kb-card border border-kb-line bg-kb-sidebar p-3 text-sm text-kb-fg-muted shadow-kb-card"
         >
           <span>
+            {status === 'loading' && <Spinner className="me-1.5 align-middle" />}
             {status === 'loading'
               ? '正在加载预览…'
               : status === 'blocked'

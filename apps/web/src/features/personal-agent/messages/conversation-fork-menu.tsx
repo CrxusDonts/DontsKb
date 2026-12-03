@@ -6,7 +6,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@dontskb/ui/kit/dropdown-menu';
-import { GitFork, LoaderCircle, MoreHorizontal } from 'lucide-react';
+import { GitFork, MoreHorizontal } from 'lucide-react';
 import { createContext, useContext, useState } from 'react';
 
 type Anchor = BackendComponents['schemas']['AgentConversationForkAnchor'];
@@ -43,13 +43,8 @@ export function ConversationForkMenu({ anchor }: { anchor: Anchor }) {
             size="sm"
             className="size-7 text-kb-fg-muted pointer-coarse:min-h-10 pointer-coarse:min-w-10"
             label="消息操作"
-            icon={
-              pending ? (
-                <LoaderCircle aria-hidden className="motion-safe:animate-spin" />
-              ) : (
-                <MoreHorizontal aria-hidden />
-              )
-            }
+            icon={<MoreHorizontal aria-hidden />}
+            busy={pending}
             disabled={pending || context?.busy}
           />
         </DropdownMenuTrigger>

@@ -184,8 +184,8 @@ export function MobileShareInbox() {
           <Button variant="ghost" disabled={busy} onClick={close}>
             稍后
           </Button>
-          <Button variant="primary" disabled={busy} onClick={() => void save()}>
-            {busy ? '正在保存…' : '保存到收集箱'}
+          <Button variant="primary" busy={busy} aria-label={busy ? '正在保存…' : undefined} onClick={() => void save()}>
+            保存到收集箱
           </Button>
         </div>
       </DialogContent>

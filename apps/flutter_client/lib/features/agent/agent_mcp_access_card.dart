@@ -285,7 +285,7 @@ class _AgentMcpAccessCardState extends State<AgentMcpAccessCard> {
                 ],
               ),
             ],
-            if (_busy) const Text('正在读取授权状态…'),
+            if (_busy) const KbLoadingStatus('正在读取授权状态…'),
             if (_error case final String error) ...[
               Text(error, style: TextStyle(color: context.kb.danger)),
               if (!_busy && _request.isEmpty)

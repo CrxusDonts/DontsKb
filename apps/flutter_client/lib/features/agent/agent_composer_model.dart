@@ -300,16 +300,7 @@ class _AgentModelPickerState extends State<AgentModelPicker> {
                         mainAxisSize: MainAxisSize.min,
                         children: <Widget>[
                           if (vm.modelBusy) ...<Widget>[
-                            SizedBox(
-                              width: 11,
-                              height: 11,
-                              child: KbMotion.shouldAnimateAmbient(context)
-                                  ? CircularProgressIndicator(
-                                      strokeWidth: 1.6,
-                                      color: kb.accent,
-                                    )
-                                  : KbBreathingDot(color: kb.accent, size: 7),
-                            ),
+                            KbSpinner(color: kb.accent, label: '正在读取模型'),
                             const SizedBox(width: 6),
                           ],
                           Flexible(

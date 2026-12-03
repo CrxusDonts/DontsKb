@@ -411,14 +411,7 @@ class _AgentComposerCardState extends State<AgentComposerCard> {
           for (final attachment in widget.uploads.entries)
             _ComposerChip(
               leading: attachment.status == AgentUploadStatus.uploading
-                  ? SizedBox(
-                      width: 12,
-                      height: 12,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 1.8,
-                        color: kb.primary,
-                      ),
-                    )
+                  ? KbSpinner(color: kb.primary, label: '正在上传附件')
                   : Icon(
                       attachment.status == AgentUploadStatus.failed
                           ? LucideIcons.circleAlert
@@ -523,15 +516,7 @@ class _AgentComposerCardState extends State<AgentComposerCard> {
                     ),
                     onPressed: enabled ? widget.onSend : null,
                     icon: widget.preparingSend || (widget.busy && !enabled)
-                        ? SizedBox(
-                            width: 15,
-                            height: 15,
-                            child: KbMotion.shouldAnimateAmbient(context)
-                                ? const CircularProgressIndicator(
-                                    strokeWidth: 2,
-                                  )
-                                : KbBreathingDot(color: kb.primary, size: 7),
-                          )
+                        ? const KbSpinner(label: '正在准备发送')
                         : const Icon(LucideIcons.arrowUp, size: 16),
                   ),
               ],

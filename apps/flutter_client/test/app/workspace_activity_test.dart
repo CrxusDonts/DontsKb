@@ -271,7 +271,8 @@ void main() {
     addTearDown(session.dispose);
     await tester.runAsync(session.restore);
     await tester.pumpWidget(DontsKbApp(session: session));
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
     expect(summaries, ['Bearer fixture-token']);
 
     fake.responses['30d'] = Future.value(_summary(editedPages: 82));

@@ -153,7 +153,7 @@ class _AgentWorkspaceHtmlState extends State<AgentWorkspaceHtml> {
                   )
                 : _loadingOrigins
                 ? Center(
-                    child: Text(
+                    child: KbLoadingStatus(
                       '正在准备隔离预览…',
                       style: kb.uiTextStyle(fontSize: 12.5, color: kb.fgMuted),
                     ),

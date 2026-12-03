@@ -1,3 +1,4 @@
+import { Spinner } from '@dontskb/ui/kit/spinner';
 import { Button } from '@dontskb/ui/kit/button';
 import { cn } from '@dontskb/ui/kit/cn';
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from '@dontskb/ui/kit/sheet';
@@ -480,6 +481,7 @@ export function TaskProgress({
         <div className="min-w-0">
           {!recordOpen && loading && !hasItems && (
             <p role="status" className="m-0 text-xs text-kb-fg-muted">
+              <Spinner className="me-1.5 align-middle" />
               正在读取执行详情…
             </p>
           )}
@@ -547,6 +549,7 @@ export function TaskProgress({
                       variant="secondary"
                       className="rounded-full bg-kb-subtle shadow-none"
                       aria-busy={loading}
+                      aria-label={loading ? '正在读取更早步骤' : undefined}
                       aria-disabled={loading}
                       onClick={() => {
                         if (loading) return;
@@ -554,9 +557,7 @@ export function TaskProgress({
                         else void earlier();
                       }}
                     >
-                      {loading ? (
-                        <span role="status">正在读取…</span>
-                      ) : historyError ? (
+                      {historyError ? (
                         '重试'
                       ) : (
                         <>
@@ -577,6 +578,7 @@ export function TaskProgress({
                 >
                   {!cursor && loading && resolvedHistory !== historyKey && (
                     <p role="status" className="m-0">
+                      <Spinner className="me-1.5 align-middle" />
                       正在读取执行详情…
                     </p>
                   )}

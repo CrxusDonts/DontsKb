@@ -372,7 +372,8 @@ class _CaptureDetailPaneState extends State<CaptureDetailPane> {
                         ),
                         const SizedBox(width: 6),
                         CaptureEditorialButton(
-                          label: widget.titleSaving ? '正在保存标题…' : '保存标题',
+                          label: '保存标题',
+                          busyLabel: '正在保存标题',
                           primary: true,
                           compact: true,
                           busy: widget.titleSaving,
@@ -449,20 +450,7 @@ class _CaptureDetailPaneState extends State<CaptureDetailPane> {
               message: widget.titleSaved ? '标题已保存' : '正在保存标题…',
               child: widget.titleSaved
                   ? Icon(LucideIcons.check, size: 13, color: kb.success)
-                  : SizedBox(
-                      width: 12,
-                      height: 12,
-                      child: KbMotion.shouldAnimateAmbient(context)
-                          ? CircularProgressIndicator(
-                              strokeWidth: 1.6,
-                              color: kb.fgFaint,
-                            )
-                          : Icon(
-                              LucideIcons.clock,
-                              size: 12,
-                              color: kb.fgFaint,
-                            ),
-                    ),
+                  : KbSpinner(color: kb.fgMuted),
             ),
           ),
         ],

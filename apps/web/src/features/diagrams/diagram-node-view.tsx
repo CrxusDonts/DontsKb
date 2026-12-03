@@ -1,3 +1,4 @@
+import { Spinner } from '@dontskb/ui/kit/spinner';
 import { buildDiagramReplacement, Diagram } from '@dontskb/editor';
 import { Button } from '@dontskb/ui/kit/button';
 import { Dialog, DialogContent } from '@dontskb/ui/kit/dialog';
@@ -420,6 +421,7 @@ export function DiagramDialog({
           <Workflow size={20} className="text-kb-primary" aria-hidden="true" />
           <strong className="text-sm font-semibold">{'图表编辑器'}</strong>
           <span className="min-w-0 flex-1 text-xs leading-5 text-kb-fg-muted" role="status" aria-live="polite">
+            {busy && <Spinner className="me-1.5 align-middle" />}
             {busy ? '正在保存…' : '在画布中编辑，完成后点击保存并退出'}
           </span>
           <Button variant="ghost" type="button" onClick={close}>

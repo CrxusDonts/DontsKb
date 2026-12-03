@@ -1,5 +1,5 @@
 import { Button } from '../cuelark/button';
-import { Skeleton } from '../cuelark/skeleton';
+import { Skeleton } from '@dontskb/ui/kit/skeleton';
 import { useContentArrival } from '../../../ui/use-content-arrival';
 import { hasMaterialCardContent, MaterialCardView } from '../messages/material-viewer';
 import { useMaterialPages } from '../messages/use-material-pages';
@@ -59,8 +59,14 @@ export function InlineMaterialPreview({
         </p>
       )}
       {hasMore && (
-        <Button size="sm" variant="ghost" disabled={visible.kind === 'loading_more'} onClick={() => void more()}>
-          {visible.kind === 'loading_more' ? '正在加载…' : visible.kind === 'more_error' ? '重试' : '加载更多内容'}
+        <Button
+          size="sm"
+          variant="ghost"
+          loading={visible.kind === 'loading_more'}
+          aria-label={visible.kind === 'loading_more' ? '正在加载…' : undefined}
+          onClick={() => void more()}
+        >
+          {visible.kind === 'more_error' ? '重试' : '加载更多内容'}
         </Button>
       )}
     </div>

@@ -1,5 +1,7 @@
 'use client';
 
+import { Spinner } from '@dontskb/ui/kit/spinner';
+
 import * as React from 'react';
 
 import { gsap, motionScale } from './motion';
@@ -55,9 +57,7 @@ function Terminal({ lines, title = 'Terminal', streaming = false, className, ...
         <span className="size-2.5 rounded-full bg-white/15" />
         <span className="size-2.5 rounded-full bg-white/15" />
         <span className="ms-2 font-mono text-[0.6875rem] text-white/50">{title}</span>
-        {streaming && (
-          <span className="ms-auto size-1.5 animate-pulse rounded-full bg-[oklch(0.9_0.18_127)]" aria-label="Running" />
-        )}
+        {streaming && <Spinner className="ms-auto text-[oklch(0.9_0.18_127)]" label="执行中" />}
       </div>
       <div
         ref={body}
@@ -73,7 +73,7 @@ function Terminal({ lines, title = 'Terminal', streaming = false, className, ...
         {streaming && (
           <span
             aria-hidden="true"
-            className="inline-block h-3.5 w-1.5 translate-y-0.5 animate-pulse bg-[oklch(0.9_0.18_127)]"
+            className="inline-block h-3.5 w-1.5 translate-y-0.5 motion-safe:animate-pulse bg-[oklch(0.9_0.18_127)]"
           />
         )}
       </div>

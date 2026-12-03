@@ -547,6 +547,7 @@ class _AgentScreenState extends State<AgentScreen> {
 
         final sidebarWidget = AgentConversationList(
           conversations: vm.conversations,
+          loading: vm.loadingConversations,
           selectedId: _overview ? null : vm.id,
           searchController: _navigation.search,
           expandedGroups: _navigation.expandedGroups,
@@ -659,6 +660,7 @@ class _AgentScreenState extends State<AgentScreen> {
                         child: home
                             ? AgentHome(
                                 conversations: vm.conversations,
+                                loading: vm.loadingConversations,
                                 onSchedules: () =>
                                     _go(agentLocation(AgentView.schedules)),
                                 onSettings: _openSettings,

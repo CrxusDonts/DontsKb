@@ -610,7 +610,10 @@ class _AgentThreadViewState extends State<AgentThreadView> {
                   padding: EdgeInsets.only(top: 8),
                   child: Align(
                     alignment: Alignment.centerLeft,
-                    child: AgentPresenceSpark(),
+                    child: Padding(
+                      padding: EdgeInsets.symmetric(vertical: 6),
+                      child: KbSpinner(label: 'Agent 正在响应'),
+                    ),
                   ),
                 ),
             ],

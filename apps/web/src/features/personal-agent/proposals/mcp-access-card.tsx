@@ -1,3 +1,4 @@
+import { Spinner } from '@dontskb/ui/kit/spinner';
 import type { BackendComponents } from '@dontskb/api-client';
 import { Button } from '@dontskb/ui/kit/button';
 import { Input } from '@dontskb/ui/kit/input';
@@ -159,6 +160,7 @@ export function McpAccessCard({
             <Button
               size="sm"
               variant="primary"
+              busy={sending}
               disabled={
                 busy ||
                 sending ||
@@ -178,6 +180,7 @@ export function McpAccessCard({
       )}
       {status !== 'pending' && (
         <p role="status">
+          {status === 'executing' && <Spinner className="me-1.5 align-middle" />}
           {{
             applied: '已授权，原任务继续处理。',
             rejected: '已拒绝访问。',

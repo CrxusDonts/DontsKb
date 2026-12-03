@@ -363,15 +363,7 @@ class _DocumentConflictDialogState extends State<DocumentConflictDialog> {
               ),
               if (_busy) ...[
                 const SizedBox(height: 10),
-                const Row(
-                  children: [
-                    KbStatusPill(
-                      label: '正在处理…',
-                      tone: KbStatusTone.primary,
-                      breathing: true,
-                    ),
-                  ],
-                ),
+                const KbLoadingStatus('正在处理…'),
               ],
               if (_message case final message?) ...[
                 const SizedBox(height: 10),

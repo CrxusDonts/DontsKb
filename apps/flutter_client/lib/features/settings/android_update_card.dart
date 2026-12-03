@@ -132,9 +132,10 @@ class _AndroidUpdateCardState extends State<AndroidUpdateCard> {
                 ? '发现新版本 ${available.version}'
                 : '手动检查 Android 新版本。',
         };
-    final total = (status?.total ?? 0) > 0 ? status!.total : 1;
-    final progressValue = ((status?.received ?? 0) / total).clamp(0.0, 1.0);
-    final percent = (progressValue * 100).floor().clamp(0, 100);
+    final total = status?.total ?? 0;
+    final progressValue = total > 0
+        ? ((status?.received ?? 0) / total).clamp(0.0, 1.0)
+        : null;
 
     return SettingsGroup(
       title: '应用更新',
@@ -144,27 +145,32 @@ class _AndroidUpdateCardState extends State<AndroidUpdateCard> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: <Widget>[
-              Text(
-                status != null
-                    ? '当前版本 ${status.installedVersion}'
-                    : '正在读取应用版本…',
-                style: kb.uiTextStyle(
-                  fontSize: 13.5,
-                  fontWeight: FontWeight.w500,
-                  color: kb.fg,
+              if (status == null && _message == null)
+                const KbLoadingStatus('正在读取应用版本…')
+              else
+                Text(
+                  status != null
+                      ? '当前版本 ${status.installedVersion}'
+                      : '应用版本暂不可用',
+                  style: kb.uiTextStyle(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w500,
+                    color: kb.fg,
+                  ),
                 ),
-              ),
               const SizedBox(height: 6),
               Semantics(
                 liveRegion: true,
-                child: Text(
-                  statusDescription,
-                  style: kb.uiTextStyle(
-                    fontSize: 12.5,
-                    height: 1.5,
-                    color: status?.error != null ? kb.danger : kb.fgMuted,
-                  ),
-                ),
+                child: status?.phase == 'checking' && status?.error == null
+                    ? KbLoadingStatus(statusDescription)
+                    : Text(
+                        statusDescription,
+                        style: kb.uiTextStyle(
+                          fontSize: 12.5,
+                          height: 1.5,
+                          color: status?.error != null ? kb.danger : kb.fgMuted,
+                        ),
+                      ),
               ),
               if (available != null) ...<Widget>[
                 const SizedBox(height: 8),
@@ -184,12 +190,15 @@ class _AndroidUpdateCardState extends State<AndroidUpdateCard> {
               ],
               if (status?.phase == 'downloading') ...<Widget>[
                 const SizedBox(height: 10),
-                LinearProgressIndicator(value: progressValue, minHeight: 4),
-                const SizedBox(height: 4),
-                Text(
-                  '正在下载… $percent%',
-                  style: kb.uiTextStyle(fontSize: 12, color: kb.fgMuted),
-                ),
+                if (progressValue != null) ...[
+                  LinearProgressIndicator(value: progressValue, minHeight: 4),
+                  const SizedBox(height: 4),
+                  Text(
+                    '正在下载… ${(progressValue * 100).floor()}%',
+                    style: kb.uiTextStyle(fontSize: 12, color: kb.fgMuted),
+                  ),
+                ] else
+                  const KbLoadingStatus('正在下载…'),
               ],
               const SizedBox(height: 12),
               Wrap(
