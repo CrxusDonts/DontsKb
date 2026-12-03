@@ -92,7 +92,9 @@ export function TaskProgress({
   const expanded =
     expansion?.key === taskKey
       ? expansion.open
-      : active || task.status === 'waiting_confirmation' || task.status === 'blocked';
+      : active ||
+        task.status === 'waiting_confirmation' ||
+        (task.status === 'blocked' && task.blocker !== 'model_output_limit');
   const inlineTrace = useRef<HTMLDivElement>(null);
   const [inlineHeight, setInlineHeight] = useState(0);
   const [recordOpen, setRecordOpen] = useState(false);

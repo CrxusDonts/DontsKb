@@ -1592,6 +1592,15 @@ test('05-05 task banners: queued edit, guarded withdrawal, new-budget resume and
       blocker: 'execution_interrupted',
       canResume: true,
     },
+    {
+      ...base,
+      id: 'output-limit',
+      goal: '读取文章结构',
+      status: 'blocked',
+      blocker: 'model_output_limit',
+      canResume: true,
+      toolCalls: 8,
+    },
     { ...base, id: 'banner-limit', goal: '进一步查阅全部材料', status: 'blocked', blocker: 'agent_budget_exhausted' },
     { ...base, id: 'banner-stopped', goal: '暂停这次研究', status: 'cancelled' },
   ];
@@ -1612,7 +1621,7 @@ test('05-05 task banners: queued edit, guarded withdrawal, new-budget resume and
       const body = route.request().postDataJSON() as Record<string, unknown>;
       const t = tasks.find(item => item.id === body.targetTaskId);
       if (t && body.action === 'resume') {
-        actions.push('resume');
+        actions.push(`resume:${t.id}`);
         return json({
           resolution: 'task_resumed',
           userMessage: {
@@ -1674,8 +1683,15 @@ test('05-05 task banners: queued edit, guarded withdrawal, new-budget resume and
     });
     await page.screenshot({ animations: 'disabled', path: `${shots}/agent-banners-1280-${theme}.png` });
   }
+  const limited = log.locator('[data-row-key="output-limit"]');
+  await expect(limited.locator('[data-slot="chain-of-thought-trigger"]')).toHaveAttribute('aria-expanded', 'false');
+  await expect(limited.getByText(/模型已达到单次输出上限/)).toBeVisible();
+  await expect(limited.getByRole('button', { name: '继续任务', exact: true })).toBeEnabled();
+  await expect(page.getByRole('textbox', { name: '给 Agent 发送消息' })).toBeEditable();
+  await limited.getByRole('button', { name: '继续任务', exact: true }).click();
+  await expect.poll(() => actions.filter(action => action === 'resume:output-limit')).toHaveLength(1);
   await log.locator('[data-row-key="banner-blocked"]').getByRole('button', { name: '继续任务', exact: true }).click();
-  await expect.poll(() => actions.filter(x => x === 'resume').length).toBe(1);
+  await expect.poll(() => actions.filter(action => action === 'resume:banner-blocked')).toHaveLength(1);
   await queued.getByRole('button', { name: '撤销', exact: true }).click();
   await expect.poll(() => actions.filter(x => x === 'withdraw').length).toBe(1);
   await expect(queued).toHaveCount(0);

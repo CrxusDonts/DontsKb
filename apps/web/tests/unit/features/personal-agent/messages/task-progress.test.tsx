@@ -305,6 +305,37 @@ const historyItem = {
   revision: 1,
 };
 
+it('folds an output-limit pause and keeps late history out of the conversation', async () => {
+  const paused: PersonalTask = { ...task, status: 'blocked', blocker: 'model_output_limit', canResume: true };
+  let finish!: (value: { items: (typeof historyItem)[] }) => void;
+  const pending = new Promise<{ items: (typeof historyItem)[] }>(resolve => {
+    finish = resolve;
+  });
+  const api = { executionItems: vi.fn(() => pending), executionItem: vi.fn() };
+  const view = render(<TaskProgress task={task} hasText api={api} />);
+  expect(api.executionItems).toHaveBeenCalledTimes(1);
+  view.rerender(<TaskProgress task={paused} hasText api={api} />);
+  const trigger = () =>
+    screen.getByRole('group', { name: '执行步骤' }).querySelector('[data-slot="chain-of-thought-trigger"]')!;
+  expect(trigger()).toHaveAttribute('aria-expanded', 'false');
+  await act(async () => finish({ items: [historyItem] }));
+  expect(screen.queryByRole('button', { name: 'read_document' })).not.toBeInTheDocument();
+  expect(api.executionItems).toHaveBeenCalledTimes(1);
+
+  view.unmount();
+  const history = render(<TaskProgress task={paused} hasText api={api} />);
+  expect(trigger()).toHaveAttribute('aria-expanded', 'false');
+  expect(api.executionItems).toHaveBeenCalledTimes(1);
+  fireEvent.click(trigger());
+  expect(await screen.findByRole('button', { name: 'read_document' })).toBeVisible();
+  history.rerender(<TaskProgress task={task} hasText api={api} />);
+  history.rerender(<TaskProgress task={paused} hasText api={api} />);
+  expect(trigger()).toHaveAttribute('aria-expanded', 'true');
+  fireEvent.click(trigger());
+  history.rerender(<TaskProgress task={task} hasText api={api} />);
+  expect(trigger()).toHaveAttribute('aria-expanded', 'false');
+});
+
 it('opens each recorded call in the conversation and reveals a live failure on its own step', async () => {
   const first = { ...historyItem, id: 'first', preview: '第一篇文章', durationMillis: 0 };
   const second = { ...historyItem, id: 'second', callId: 'c2', preview: '第二篇文章', status: 'running' as const };

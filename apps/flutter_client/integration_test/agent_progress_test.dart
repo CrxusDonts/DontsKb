@@ -241,6 +241,18 @@ void main() {
       final limit = find.textContaining(message);
       expect(limit, findsOneWidget);
       expect(find.text(reason), findsNothing);
+      if (reason == 'model_output_limit') {
+        final tool = find.byKey(const ValueKey('agent-tool-trigger-step-27'));
+        expect(tool, findsNothing);
+        final toggle = find.byKey(const ValueKey('agent-execution-toggle'));
+        await tester.ensureVisible(toggle);
+        await tester.tap(toggle);
+        await _renderUpdates(tester);
+        expect(tool, findsOneWidget);
+        await tester.tap(toggle);
+        await _renderUpdates(tester);
+        expect(tool, findsNothing);
+      }
       final partial = find.byWidgetPredicate(
         (widget) => widget is AgentMarkdownView && widget.data == '中断前返回的半句',
       );
@@ -263,12 +275,13 @@ void main() {
       api.finishFollowup();
       await _renderUpdates(tester);
       final followupAnswer = find.text('独立新问题已回答。', findRichText: true);
-      expect(followupAnswer, findsOneWidget);
       final stream = find.byKey(const ValueKey('agent-message-stream'));
       final scrollable = find.descendant(
         of: stream,
         matching: find.byType(Scrollable),
       );
+      await tester.scrollUntilVisible(followupAnswer, 140, scrollable: scrollable);
+      expect(followupAnswer, findsOneWidget);
       await tester.scrollUntilVisible(limit, -140, scrollable: scrollable);
       expect(limit, findsOneWidget);
 

@@ -41,13 +41,13 @@ class _AgentTaskExecutionState extends State<AgentTaskExecution> {
   });
   final _pageAnchor = GlobalKey();
   bool? _manualExpansion;
-  bool get _expanded =>
+  bool _expandedFor(Map<String, dynamic> task) =>
       _manualExpansion ??
-      (_active ||
-          const {
-            'waiting_confirmation',
-            'blocked',
-          }.contains(widget.task['status']));
+      (_isActive(task) ||
+          task['status'] == 'waiting_confirmation' ||
+          (task['status'] == 'blocked' &&
+              agentTaskBlockerCode(task) != 'model_output_limit'));
+  bool get _expanded => _expandedFor(widget.task);
   String? _anchorId;
   bool _paging = false;
   bool _refreshAfterPaging = false;
@@ -71,6 +71,7 @@ class _AgentTaskExecutionState extends State<AgentTaskExecution> {
     }
     final activeChanged = _isActive(oldWidget.task) != _active;
     if (activeChanged ||
+        _expandedFor(oldWidget.task) != _expanded ||
         oldWidget.historyVersion != widget.historyVersion ||
         _approvals(oldWidget.task) != _approvals(widget.task)) {
       _history.invalidate();

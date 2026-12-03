@@ -1761,6 +1761,59 @@ void main() {
   );
 
   testWidgets(
+    'an output-limit pause folds the trace and respects the reader on resume',
+    (tester) async {
+      final api = LiveExecutionApi();
+      Future<void> show(String status, int historyVersion) async {
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: AgentTaskExecution(
+                api: api,
+                task: {
+                  'id': 'output-task',
+                  'status': status,
+                  if (status == 'blocked') 'blocker': 'model_output_limit',
+                },
+                historyVersion: historyVersion,
+                onOpenFile: (_) {},
+              ),
+            ),
+          ),
+        );
+        await tester.pump();
+      }
+
+      final toggle = find.byKey(const ValueKey('agent-execution-toggle'));
+      final tool = find.byKey(const ValueKey('agent-tool-trigger-step'));
+      await show('running', 0);
+      expect(api.historyCursors, [null]);
+      await show('blocked', 1);
+      api.history.complete({
+        'items': [api.item('step', 1, 'work/article.txt', 'completed')],
+      });
+      await tester.pumpAndSettle();
+      expect(tool, findsNothing);
+      expect(api.historyCursors, [null]);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await show('blocked', 2);
+      expect(api.historyCursors, [null]);
+      await tester.tap(toggle);
+      await tester.pumpAndSettle();
+      expect(tool, findsOneWidget);
+      await show('running', 3);
+      await show('blocked', 4);
+      expect(tool, findsOneWidget);
+      await tester.tap(toggle);
+      await show('running', 5);
+      await show('blocked', 6);
+      expect(tool, findsNothing);
+      await api.events.close();
+    },
+  );
+
+  testWidgets(
     'execution summary stays compact and its open timeline survives completion',
     (tester) async {
       final api = LiveExecutionApi()..history.complete({'items': []});
