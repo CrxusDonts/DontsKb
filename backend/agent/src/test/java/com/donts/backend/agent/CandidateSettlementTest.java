@@ -108,7 +108,7 @@ class CandidateSettlementTest {
     when(emptyArtifacts.list(any())).thenReturn(List.of());
     var readyProgress =
         delivery(readyFixture.store, emptyArtifacts, readyFixture.tasks)
-            .assessProgress(runInput(readyFixture.lease));
+            .assessProgress(runInput(readyFixture.lease), null);
     assertThat(readyProgress.verdict()).isEqualTo(DeliveryVerdict.NEEDS_WORK);
     assertThat(readyProgress.retryInstruction()).isNotBlank();
 
@@ -136,7 +136,7 @@ class CandidateSettlementTest {
     when(emptyCandidates.list(any())).thenReturn(List.of());
     when(fixture.store.list(fixture.lease)).thenReturn(List.of(ready));
     var delivery = delivery(emptyCandidates, fixture.store, fixture.tasks);
-    assertThat(delivery.assessProgress(runInput(fixture.lease)).verdict())
+    assertThat(delivery.assessProgress(runInput(fixture.lease), null).verdict())
         .isEqualTo(DeliveryVerdict.NEEDS_WORK);
 
     var unknown = ready.toBuilder().state(ArtifactState.PREPARING).uploadStarted(true).build();

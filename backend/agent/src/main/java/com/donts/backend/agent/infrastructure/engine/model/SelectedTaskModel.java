@@ -18,10 +18,8 @@ import io.agentscope.core.message.DataBlock;
 import io.agentscope.core.message.ImageBlock;
 import io.agentscope.core.message.Msg;
 import io.agentscope.core.message.MsgRole;
-import io.agentscope.core.message.TextBlock;
 import io.agentscope.core.message.ThinkingBlock;
 import io.agentscope.core.message.ToolResultBlock;
-import io.agentscope.core.message.ToolResultState;
 import io.agentscope.core.message.ToolUseBlock;
 import io.agentscope.core.model.*;
 import io.agentscope.extensions.model.gemini.GeminiChatModel;
@@ -49,6 +47,9 @@ import reactor.core.publisher.Mono;
 public class SelectedTaskModel implements Model {
   /** 私有推理状态在会话账本中的类别。 */
   private static final String PRIVATE_REASONING = "reasoning";
+
+  /** 沙箱文件工具使用的相对路径参数。 */
+  private static final String PATH = "path";
 
   /** 请求选择和预算事务。 */
   private final TaskModelSelections selections;
@@ -78,13 +79,18 @@ public class SelectedTaskModel implements Model {
    * @param policy 已核实的目标与工具范围，通用恢复时为空
    * @param instruction 本次出站请求使用的临时反馈
    * @param readOnlyTools 当前工具实例实际声明为只读的工具名
+   * @param lookupRounds 本次恢复已完成的只读查询批数
    * @param lookupsById 稳定查询的调用 ID 与参数指纹，用来核对成功回执
    */
   private record RecoveryRequest(
       RecoveryToolPolicy policy,
       String instruction,
       Set<String> readOnlyTools,
+      int lookupRounds,
       Map<String, String> lookupsById) {
+    /** 恢复时最多连续三批只读定位，再交还给用户决定。 */
+    private static final int MAX_LOOKUP_ROUNDS = 3;
+
     /** 纯查询之间工作区文件和冻结材料保持稳定；外部查询可随时间变化。 */
     private static final Set<String> STABLE_READS =
         Set.of(
@@ -103,21 +109,24 @@ public class SelectedTaskModel implements Model {
     }
 
     RecoveryRequest afterLookups(List<ToolUseBlock> calls, List<Msg> history) {
-      if (calls.isEmpty()
-          || calls.stream().anyMatch(call -> !readOnlyTools.contains(call.getName()))) {
+      if (calls.isEmpty()) {
         return null;
+      }
+      if (calls.stream().anyMatch(call -> !readOnlyTools.contains(call.getName()))) {
+        if (calls.size() != 1 || repeatsConfirmedAction(calls.getFirst(), history)) {
+          throw new IncompleteModelOutputException(Reason.RECOVERY_NO_PROGRESS, true);
+        }
+        return null;
+      }
+      if (lookupRounds >= MAX_LOOKUP_ROUNDS) {
+        throw new IncompleteModelOutputException(Reason.RECOVERY_NO_PROGRESS, true);
       }
       Map<String, String> next = new HashMap<>(lookupsById);
       Set<String> prior = new java.util.HashSet<>();
       for (Msg message : history) {
         for (ToolResultBlock result : message.getContentBlocks(ToolResultBlock.class)) {
           String key = result.getId() == null ? null : lookupsById.get(result.getId());
-          if (key != null
-              && result.getState() == ToolResultState.SUCCESS
-              && result.getOutput().stream()
-                  .noneMatch(
-                      block ->
-                          block instanceof TextBlock text && text.getText().startsWith("Error:"))) {
+          if (key != null && RecoveryToolPolicy.confirmed(result)) {
             prior.add(key);
           }
         }
@@ -139,13 +148,47 @@ public class SelectedTaskModel implements Model {
       if (allRepeated) {
         throw new IncompleteModelOutputException(Reason.RECOVERY_NO_PROGRESS, true);
       }
-      return new RecoveryRequest(policy, instruction, readOnlyTools, Map.copyOf(next));
+      return new RecoveryRequest(
+          policy, instruction, readOnlyTools, lookupRounds + 1, Map.copyOf(next));
+    }
+
+    private static boolean repeatsConfirmedAction(ToolUseBlock next, List<Msg> history) {
+      Set<String> matchingCalls = new java.util.HashSet<>();
+      for (Msg message : history) {
+        for (ToolUseBlock previous : message.getContentBlocks(ToolUseBlock.class)) {
+          if (previous.getId() != null && repeatsAction(next, previous)) {
+            matchingCalls.add(previous.getId());
+          }
+        }
+        for (ToolResultBlock receipt : message.getContentBlocks(ToolResultBlock.class)) {
+          if (matchingCalls.contains(receipt.getId()) && RecoveryToolPolicy.confirmed(receipt)) {
+            return true;
+          }
+        }
+      }
+      return false;
+    }
+
+    private static boolean repeatsAction(ToolUseBlock next, ToolUseBlock previous) {
+      if (next.getInput() == null || previous.getInput() == null) {
+        return false;
+      }
+      if (AgentToolNames.WRITE_FILE.equals(next.getName())
+          && (AgentToolNames.WRITE_FILE.equals(previous.getName())
+              || AgentToolNames.EDIT_FILE.equals(previous.getName()))
+          && next.getInput().get(PATH) instanceof String path
+          && previous.getInput().get(PATH) instanceof String priorPath) {
+        String target = RecoveryToolPolicy.editablePath(path);
+        return target != null && target.equals(RecoveryToolPolicy.editablePath(priorPath));
+      }
+      return next.getName().equals(previous.getName())
+          && next.getInput().equals(previous.getInput());
     }
   }
 
   public void recoverNextRequest(
       RecoveryToolPolicy policy, String instruction, Set<String> readOnlyTools) {
-    recovery.set(new RecoveryRequest(policy, instruction, Set.copyOf(readOnlyTools), Map.of()));
+    recovery.set(new RecoveryRequest(policy, instruction, Set.copyOf(readOnlyTools), 0, Map.of()));
   }
 
   /** 应用共享的模型请求准入。 */
@@ -293,7 +336,7 @@ public class SelectedTaskModel implements Model {
     if (gemini || model instanceof OpenAIResponsesChatModel) {
       provider = requireProviderTerminal(provider, gemini);
     }
-    if (retry != null && (policy != null || !retry.readOnlyTools().isEmpty())) {
+    if (retry != null) {
       provider = trackRecovery(provider, retry, tools, messages, binding.requestId());
     }
     Flux<ChatResponse> response =
@@ -411,7 +454,7 @@ public class SelectedTaskModel implements Model {
     }
     Map<String, Object> input = call.getInput();
     String path =
-        !call.hasMalformedArguments() && input != null && input.get("path") instanceof String text
+        !call.hasMalformedArguments() && input != null && input.get(PATH) instanceof String text
             ? text
             : null;
     failure.identifyInterruptedTool(call.getName(), path);

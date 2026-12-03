@@ -225,9 +225,9 @@ class TavilyHarnessTest {
                         runInput,
                         mock(StreamSink.class),
                         () -> true,
-                        () -> {
+                        answer -> {
                           tavily.requireSettled(lease);
-                          return CurrentEngineFixtures.completeDelivery().get();
+                          return CurrentEngineFixtures.completeDelivery().apply(answer);
                         }))
         .isInstanceOf(TavilyResearchIncompleteException.class);
   }

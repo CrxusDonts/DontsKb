@@ -16,6 +16,7 @@ import lombok.Builder;
  * @param sandbox 沙箱事件安全元数据，可为空
  * @param executionItem 脱敏执行项摘要，可空；完整输入返回通过详情接口读取
  * @param messageId 片段或消息关闭事件对应的稳定流消息标识
+ * @param discarded 闭合时为 true 表示撤回该候选答复，未撤回时省略
  * @param message 会话消息事件对应的公开消息视图，非消息事件时为 null
  * @param deliveries 交付状态变更事件对应的最新逐项交付列表，非交付事件时为 null
  * @param reference 随事件一并通知的新增或更新工作对象引用摘要，可为 null
@@ -28,6 +29,7 @@ public record EventPayload(
     SandboxEventView sandbox,
     ExecutionItem executionItem,
     String messageId,
+    Boolean discarded,
     ConversationMessageView message,
     List<DeliveryItem> deliveries,
     WorkRefSummary reference) {
@@ -36,6 +38,6 @@ public record EventPayload(
   }
 
   public EventPayload(TaskView task, String text, String code) {
-    this(task, text, code, null, null, null, null, null, null);
+    this(task, text, code, null, null, null, null, null, null, null);
   }
 }

@@ -39,6 +39,9 @@ public interface TaskStreamStore {
    */
   void retryAnswer(RunLease lease);
 
+  /** 撤回本轮仍打开的无效候选答复，并通知订阅者移除该消息。 */
+  void discardAnswer(RunLease lease);
+
   /**
    * 仅闭合当前租约下仍处于打开状态的流式消息（幂等，无打开消息时静默返回）。
    *

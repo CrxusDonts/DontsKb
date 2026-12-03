@@ -42,6 +42,9 @@ public enum TaskBlockerCode {
    */
   RESEARCH_CHECK_FAILED("research_check_failed", "调研校验未通过"),
 
+  /** 候选答复包含当前目标修订没有阅读证据的材料引用。 */
+  ANSWER_CITATIONS_UNVERIFIED("answer_citations_unverified", "回答引用缺少阅读证据"),
+
   /**
    * 生成了待用户确认或转正的文档候选。
    */

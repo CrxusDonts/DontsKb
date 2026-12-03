@@ -4,6 +4,7 @@ import com.donts.backend.agent.application.approval.dto.ProposalSummary;
 import com.donts.backend.agent.application.capability.TaskToolCatalog;
 import com.donts.backend.agent.application.content.DocumentCandidates;
 import com.donts.backend.agent.application.conversation.dto.DocumentDraftRequest;
+import com.donts.backend.agent.application.execution.dto.DeliveryProgress;
 import com.donts.backend.agent.application.execution.dto.EngineRunResult;
 import com.donts.backend.agent.application.execution.dto.IncompleteModelOutputException;
 import com.donts.backend.agent.application.execution.dto.ToolFailureCategory;
@@ -30,8 +31,6 @@ import com.donts.backend.agent.application.task.port.TaskStreamStore;
 import com.donts.backend.agent.domain.task.model.AgentToolNames;
 import com.donts.backend.agent.domain.task.model.ConversationExchange;
 import com.donts.backend.agent.domain.task.model.CreateDocumentRequirement;
-import com.donts.backend.agent.domain.task.model.DeliveryAssessment;
-import com.donts.backend.agent.domain.task.model.DeliveryKind;
 import com.donts.backend.agent.domain.task.model.DeliveryRequirement;
 import com.donts.backend.agent.domain.task.model.DeliveryVerdict;
 import com.donts.backend.agent.domain.task.model.EditRequirement;
@@ -61,6 +60,7 @@ import com.donts.backend.agent.infrastructure.engine.sandbox.SandboxExecution;
 import com.donts.backend.agent.infrastructure.engine.sandbox.SandboxLeaseWatch;
 import com.donts.backend.agent.infrastructure.engine.skill.UserSkillRepository;
 import com.donts.backend.agent.infrastructure.engine.tavily.TavilyTools;
+import com.donts.backend.agent.infrastructure.engine.trace.ExecutionMessages;
 import com.donts.backend.agent.infrastructure.execution.task.AgentModelGate;
 import com.donts.backend.agent.infrastructure.sandbox.DemandSandbox;
 import com.donts.backend.common.error.BusinessException;
@@ -105,7 +105,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
-import java.util.function.Supplier;
+import java.util.function.Function;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
@@ -214,7 +214,7 @@ public class AgentScopeEngine implements AgentEngine {
       RunInput input,
       StreamSink stream,
       RunControl control,
-      Supplier<DeliveryAssessment> deliveryCheck) {
+      Function<String, DeliveryProgress> deliveryCheck) {
     RunLease lease = input.lease();
     CapabilitySnapshot snapshot = input.capabilities();
     // 1. 核对不可变运行输入与冻结能力快照，确保无历史缺口或越权配置。
@@ -277,7 +277,7 @@ public class AgentScopeEngine implements AgentEngine {
       RunInput runInput,
       StreamSink stream,
       RunControl control,
-      Supplier<DeliveryAssessment> deliveryCheck,
+      Function<String, DeliveryProgress> deliveryCheck,
       DemandSandbox session) {
     RunLease lease = runInput.lease();
     CapabilitySnapshot snapshot = runInput.capabilities();
@@ -308,6 +308,8 @@ public class AgentScopeEngine implements AgentEngine {
       int externalPhases = 0;
       boolean deliveryRetried = false;
       while (true) {
+        ExecutionMessages.Pending candidateTrace = new ExecutionMessages.Pending();
+        context.put(ExecutionMessages.Pending.class, candidateTrace);
         StreamResult phase = execution.runPhase(harness, messages, context, recovery);
         if (phase.failure() != null) {
           IncompleteModelOutputException incomplete =
@@ -326,20 +328,16 @@ public class AgentScopeEngine implements AgentEngine {
           recovery.closePartialAnswer(streams);
           Toolkit toolkit = harness.getToolkit();
           Set<String> readOnlyTools =
-              !incomplete.isToolOutput() || (plan.tools() != null && plan.tools().target() != null)
-                  ? Set.of()
-                  : toolkit.getToolNames().stream()
-                      .filter(name -> toolkit.getTool(name).isReadOnly())
-                      .collect(java.util.stream.Collectors.toUnmodifiableSet());
+              toolkit.getToolNames().stream()
+                  .filter(name -> toolkit.getTool(name).isReadOnly())
+                  .collect(java.util.stream.Collectors.toUnmodifiableSet());
           selected.recoverNextRequest(plan.tools(), plan.instruction(), readOnlyTools);
           messages = List.of();
           log.info(
               "Agent 输出截断后重新规划：taskId={}, runId={}, mode={}",
               lease.taskId(),
               lease.runId(),
-              plan.tools() != null
-                  ? plan.tools().mode()
-                  : incomplete.isToolOutput() ? "tool_replan" : "answer");
+              plan.tools() != null ? plan.tools().mode() : "checkpoint_replan");
           continue;
         }
 
@@ -354,19 +352,28 @@ public class AgentScopeEngine implements AgentEngine {
           continue;
         }
 
-        if (phase.answer() != null && deliveryCheck != null) {
-          DeliveryAssessment progress = deliveryCheck.get();
+        DeliveryProgress progress =
+            phase.answer() != null && deliveryCheck != null
+                ? deliveryCheck.apply(phase.answer())
+                : null;
+        candidateTrace.settle(
+            phase.answer() != null && (progress == null || !progress.discardCandidate()));
+        if (progress != null) {
+          if (progress.discardCandidate()) {
+            stream.boundary();
+            streams.discardAnswer(lease);
+          }
           EngineRunResult committed = stoppedForDeliveryOutcome(progress);
           if (committed != null) {
             return committed;
           }
-          if (progress != null
-              && progress.verdict() == DeliveryVerdict.NEEDS_WORK
-              && !deliveryRetried) {
+          if (progress.verdict() == DeliveryVerdict.NEEDS_WORK && !deliveryRetried) {
             deliveryRetried = true;
             externalPhases = 0;
             recovery.disable();
-            streams.retryAnswer(lease);
+            if (!progress.discardCandidate()) {
+              streams.retryAnswer(lease);
+            }
             feedback.request(progress.retryInstruction());
             messages = List.of();
             continue;
@@ -538,20 +545,20 @@ public class AgentScopeEngine implements AgentEngine {
 
   private static EngineRunResult stoppedAfterFailure(
       boolean modelInterrupted,
-      Supplier<DeliveryAssessment> deliveryCheck,
+      Function<String, DeliveryProgress> deliveryCheck,
       EngineRunResult toolOutcome) {
     if (toolOutcome instanceof EngineRunResult.OutcomeUnknown
         || !modelInterrupted
         || deliveryCheck == null) {
       return toolOutcome;
     }
-    EngineRunResult committed = stoppedForDeliveryOutcome(deliveryCheck.get());
+    EngineRunResult committed = stoppedForDeliveryOutcome(deliveryCheck.apply(null));
     return toolOutcome != null && !(committed instanceof EngineRunResult.Failed)
         ? toolOutcome
         : committed;
   }
 
-  private static EngineRunResult stoppedForDeliveryOutcome(DeliveryAssessment assessment) {
+  private static EngineRunResult stoppedForDeliveryOutcome(DeliveryProgress assessment) {
     if (assessment == null) {
       return null;
     }
@@ -559,7 +566,7 @@ public class AgentScopeEngine implements AgentEngine {
     if (unknown.equals(assessment.blockerCode())) {
       return new EngineRunResult.Failed(unknown, null, null);
     }
-    if (assessment.isAwaitingDecision()) {
+    if (assessment.verdict() == DeliveryVerdict.AWAITING_DECISION) {
       return new EngineRunResult.PausedForDecision(null, null, "存在待用户确认的正式提案。");
     }
     return null;
@@ -603,9 +610,6 @@ public class AgentScopeEngine implements AgentEngine {
     /** 已使用一次恢复，或当前执行不启用自动恢复。 */
     private boolean disabled;
 
-    /** 纯文本重新规划只适用于没有其他必选交付项的普通会话。 */
-    private final boolean answerOnly;
-
     /** 此次修订冻结的交付要求和能力。 */
     private final RunInput input;
 
@@ -615,9 +619,6 @@ public class AgentScopeEngine implements AgentEngine {
       this.initialGoalId = initialGoal.getId();
       this.lease = input.lease();
       this.disabled = input.workflow() != null;
-      this.answerOnly =
-          input.deliveryRequirements().stream()
-              .noneMatch(item -> item.required() && item.deliveryKind() != DeliveryKind.ANSWER);
     }
 
     private void observe(AgentEvent event) {
@@ -650,23 +651,17 @@ public class AgentScopeEngine implements AgentEngine {
         return null;
       }
       String completedToolId = completedTool.get();
-      AgentPrompt instruction = null;
-      if (incomplete.isToolOutput()) {
-        if (completedToolId != null) {
-          instruction = AgentPrompt.TRUNCATED_TOOL_RECOVERY;
-        }
-      } else if (answerOnly
-          && streamingAnswer.get()
-          && (completedToolId != null || modelCalls.get() == 1)) {
-        instruction = AgentPrompt.TRUNCATED_ANSWER_RECOVERY;
-      }
-      if (instruction == null) {
+      if (completedToolId == null && modelCalls.get() != 1) {
         return null;
       }
       List<Msg> checkpoint = safeReplanCheckpoint(completedToolId);
       if (checkpoint.isEmpty() || !hasRecoveryBudget()) {
         return null;
       }
+      AgentPrompt instruction =
+          incomplete.isToolOutput()
+              ? AgentPrompt.TRUNCATED_TOOL_RECOVERY
+              : AgentPrompt.TRUNCATED_STEP_RECOVERY;
       return plan(incomplete, instruction, checkpoint);
     }
 
@@ -690,7 +685,7 @@ public class AgentScopeEngine implements AgentEngine {
       for (Msg message : checkpoint.reversed()) {
         for (ToolResultBlock result : message.getContentBlocks(ToolResultBlock.class).reversed()) {
           ToolUseBlock call = reads.get(result.getId());
-          if (call == null || result.getState() != ToolResultState.SUCCESS) {
+          if (call == null || !RecoveryToolPolicy.confirmed(result)) {
             continue;
           }
           if (AgentToolNames.READ_FILE.equals(call.getName())) {
@@ -837,8 +832,7 @@ public class AgentScopeEngine implements AgentEngine {
           .flatMap(msg -> msg.getContentBlocks(ToolResultBlock.class).stream())
           .anyMatch(
               result ->
-                  completedToolId.equals(result.getId())
-                      && result.getState() == ToolResultState.SUCCESS);
+                  completedToolId.equals(result.getId()) && RecoveryToolPolicy.confirmed(result));
     }
   }
 

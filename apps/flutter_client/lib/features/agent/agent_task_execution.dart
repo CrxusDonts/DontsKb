@@ -46,7 +46,10 @@ class _AgentTaskExecutionState extends State<AgentTaskExecution> {
       (_isActive(task) ||
           task['status'] == 'waiting_confirmation' ||
           (task['status'] == 'blocked' &&
-              agentTaskBlockerCode(task) != 'model_output_limit'));
+              !const {
+                'model_output_limit',
+                'answer_citations_unverified',
+              }.contains(agentTaskBlockerCode(task))));
   bool get _expanded => _expandedFor(widget.task);
   String? _anchorId;
   bool _paging = false;

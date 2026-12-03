@@ -164,6 +164,24 @@ void main() {
     },
   );
 
+  test(
+    'explains a citation gap only when the answer has missing reading evidence',
+    () {
+      AgentTaskDeliveries state(List<Map<String, dynamic>> items) =>
+          AgentTaskDeliveries.fromTask({
+            'status': 'blocked',
+            'blocker': 'research_check_failed',
+            'deliveries': items,
+          });
+      expect(state([]).gapMessage, '研究结果尚未核实。');
+      final citation = state([
+        {...unfinished, 'reason': 'research_check_failed'},
+      ]);
+      expect(citation.gapMessage, startsWith('回答中的引用缺少阅读记录。'));
+      expect(citation.gapMessage, isNot(contains('研究结果尚未核实')));
+    },
+  );
+
   test('a reported output limit keeps the original task resumable', () {
     final state = AgentTaskDeliveries.fromTask({
       'status': 'blocked',

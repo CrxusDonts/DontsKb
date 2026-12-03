@@ -75,7 +75,7 @@ public record AnswerRequirement(
           .label(label)
           .required(required)
           .status(DeliveryStatus.INCOMPLETE.getCode())
-          .reason(TaskBlockerCode.RESEARCH_CHECK_FAILED.getCode())
+          .reason(TaskBlockerCode.ANSWER_CITATIONS_UNVERIFIED.getCode())
           .nextAction("verify_material_citations")
           .build();
     }

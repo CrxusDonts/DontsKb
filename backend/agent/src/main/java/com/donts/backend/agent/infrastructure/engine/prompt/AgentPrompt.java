@@ -47,12 +47,12 @@ public enum AgentPrompt {
   SETTLEMENT_FEEDBACK("completion/settlement-feedback.md"),
   /** 工具参数输出达到上限后的单次改策指令。 */
   TRUNCATED_TOOL_RECOVERY("completion/truncated-tool-recovery.md"),
+  /** 尚未形成完整工具调用或答复时，从已确认边界推进一个步骤。 */
+  TRUNCATED_STEP_RECOVERY("completion/truncated-step-recovery.md"),
   /** 恢复时修改已读取的沙箱文件。 */
   TRUNCATED_FILE_EDIT_RECOVERY("completion/truncated-file-edit-recovery.md"),
   /** 恢复时复用已读取的受控作品源码。 */
   TRUNCATED_ARTIFACT_EDIT_RECOVERY("completion/truncated-artifact-edit-recovery.md"),
-  /** 文字答复输出达到上限后的单次改策指令。 */
-  TRUNCATED_ANSWER_RECOVERY("completion/truncated-answer-recovery.md"),
   /** completion/response-language.md。 */
   RESPONSE_LANGUAGE("completion/response-language.md"),
   /** context/previous-output.md。 */

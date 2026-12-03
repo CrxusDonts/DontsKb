@@ -75,6 +75,16 @@ const answerGap = {
   nextAction: 'provide_final_answer',
 } as const;
 
+it('distinguishes a historical citation gap from an unfinished research task', () => {
+  const blocker = 'research_check_failed';
+  const view = render(<TaskBanner {...props} status="blocked" blocker={blocker} />);
+  expect(screen.getByRole('status')).toHaveTextContent('研究结果尚未核实。');
+  view.rerender(
+    <TaskBanner {...props} status="blocked" blocker={blocker} deliveries={[{ ...answerGap, reason: blocker }]} />,
+  );
+  expect(screen.getAllByText('回答中的引用缺少阅读记录。')).toHaveLength(1);
+});
+
 it.each(['running', 'stopping', 'waiting_confirmation'] as const)(
   'ignores an earlier incomplete assessment while %s',
   status => {

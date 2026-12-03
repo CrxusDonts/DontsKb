@@ -620,7 +620,7 @@ class AgentPersistenceAcceptanceIT {
     var proposal =
         documentCandidates.request(lease, "approve-artifact", candidateId, 1, digest).proposal();
     assertThat(proposal).isNotNull();
-    assertThat(taskDelivery.assessProgress(tasks.loadRunInput(lease)).verdict())
+    assertThat(taskDelivery.assessProgress(tasks.loadRunInput(lease), null).verdict())
         .isEqualTo(DeliveryVerdict.AWAITING_DECISION);
     tasks.finish(lease, null, "approval_required");
     var receipt =
@@ -1060,6 +1060,50 @@ class AgentPersistenceAcceptanceIT {
             .orElseThrow();
     assertThat(view.currentText()).isEqualTo("新回答");
     assertThat(view.messageHistory().items()).extracting("text").contains("前一段");
+  }
+
+  @Test
+  void discardedCandidatesAreExcludedFromResumeSnapshotAndMessagePages() {
+    String conversation = conversation();
+    submit(conversation, UUID.randomUUID().toString(), "引用核验");
+    var lease = tasks.claim().orElseThrow();
+    for (int i = 0; i < 7; i++) {
+      streams.delta(lease, "过程 " + i);
+      streams.closeOpenStream(lease);
+    }
+    for (int i = 0; i < 2; i++) {
+      streams.delta(lease, "缺少阅读证据的答复 " + i);
+      streams.discardAnswer(lease);
+      assertThat(tasks.loadRunInput(lease).previousOutput()).isEqualTo("过程 6");
+    }
+    streams.delta(lease, "已验证回答");
+    streams.closeOpenStream(lease);
+    streams.delta(lease, "后续说明");
+    finishAssessed(lease, "后续说明");
+    var view = conversations.snapshot(owner, conversation).tasks().getFirst();
+    assertThat(view.answer()).isEqualTo("后续说明");
+    assertThat(view.messageHistory().items())
+        .extracting("text")
+        .containsExactly("过程 0", "过程 1", "过程 2", "过程 3", "过程 4", "过程 5", "过程 6", "已验证回答");
+    assertThat(
+            streams.messagePage(owner, lease.taskId(), view.messageHistory().nextCursor()).items())
+        .extracting("text")
+        .containsExactly("后续说明");
+    var events = conversations.events(owner, conversation, 0);
+    var discarded =
+        events.stream()
+            .filter(e -> Boolean.TRUE.equals(e.payload().discarded()))
+            .map(e -> e.payload().messageId())
+            .toList();
+    assertThat(discarded).hasSize(2).doesNotHaveDuplicates();
+    assertThat(
+            events.stream()
+                .filter(
+                    e ->
+                        e.payload().messageId() != null
+                            && discarded.contains(e.payload().messageId()))
+                .map(AgentEventView::kind))
+        .containsExactly("message_delta", "message_closed", "message_delta", "message_closed");
   }
 
   @Test

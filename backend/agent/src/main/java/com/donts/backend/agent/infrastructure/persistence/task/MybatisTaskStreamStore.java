@@ -148,6 +148,14 @@ public class MybatisTaskStreamStore implements TaskStreamStore {
 
   @Override
   @Transactional
+  public void discardAnswer(RunLease lease) {
+    lockStreamFence(lease);
+    StreamMessageSupport support = new StreamMessageSupport(streams, events);
+    support.discard(lease);
+  }
+
+  @Override
+  @Transactional
   public void closeOpenStream(RunLease lease) {
     fence.assertActive(lease);
     StreamMessageSupport support = new StreamMessageSupport(streams, events);

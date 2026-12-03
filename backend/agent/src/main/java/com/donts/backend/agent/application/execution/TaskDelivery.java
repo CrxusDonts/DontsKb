@@ -11,6 +11,7 @@ import com.donts.backend.agent.application.content.artifact.port.DocumentArtifac
 import com.donts.backend.agent.application.content.dto.CandidateState;
 import com.donts.backend.agent.application.content.dto.DocumentCandidate;
 import com.donts.backend.agent.application.content.port.DocumentCandidateStore;
+import com.donts.backend.agent.application.execution.dto.DeliveryProgress;
 import com.donts.backend.agent.application.execution.dto.EngineRunResult;
 import com.donts.backend.agent.application.material.port.TaskMaterialStore;
 import com.donts.backend.agent.application.sandbox.WorkspaceOutputs;
@@ -68,6 +69,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.regex.Pattern;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
@@ -78,6 +80,10 @@ import org.springframework.stereotype.Service;
 @Service
 @RequiredArgsConstructor
 public class TaskDelivery {
+
+  /** 冻结材料标识由服务端生成；任意链接文本不能回注到系统消息中。 */
+  private static final Pattern MATERIAL_UUID =
+      Pattern.compile("(?i)[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}");
 
   /** 候选草稿态编码。 */
   private static final String DRAFT_STATUS = "draft";
@@ -180,34 +186,55 @@ public class TaskDelivery {
    * 运行中阶段性交付核验：供 AgentEngine 在模型返回候选答复前检查是否存在未提交候选、未完研究或缺失必选项。
    *
    * @param input 当前运行输入
+   * @param candidateAnswer 已完整返回的候选答复；查询异常后的停机事实时为空
    * @return 运行中交付评估结论（存在可补做缺口时返回 NEEDS_WORK 及精准指令）
    */
-  public DeliveryAssessment assessProgress(RunInput input) {
+  public DeliveryProgress assessProgress(RunInput input, String candidateAnswer) {
     RunLease lease = input.lease();
     AuthoritativeFacts facts = loadFacts(lease);
-    RequirementBundle bundle = collectRequirementsAndEvidence(input, facts, null, List.of());
+    RequirementBundle bundle =
+        collectRequirementsAndEvidence(input, facts, candidateAnswer, List.of());
     List<DeliveryItem> items = evaluateAll(bundle.requirements(), bundle.evidence());
 
     // 1. 已派发且结果未知的操作与待确认提案先行收口，禁止向模型继续发起补做。
     DeliveryAssessment committed = committedStop(facts, items);
     if (committed != null) {
-      return committed;
+      return new DeliveryProgress(
+          committed.verdict(), null, committed.blockerCode(), !bundle.missingCitations().isEmpty());
     }
+    String work = outstandingWork(facts, items);
+    if (!bundle.missingCitations().isEmpty()) {
+      String repair = citationRepair(bundle.missingCitations());
+      return new DeliveryProgress(
+          DeliveryVerdict.NEEDS_WORK, work == null ? repair : work + "\n" + repair, null, true);
+    }
+    return new DeliveryProgress(
+        work == null ? DeliveryVerdict.COMPLETE : DeliveryVerdict.NEEDS_WORK, work, null, false);
+  }
+
+  private static String citationRepair(Set<String> missing) {
+    List<String> ids =
+        missing.stream().filter(id -> MATERIAL_UUID.matcher(id).matches()).limit(20).toList();
+    String listed = ids.isEmpty() ? "" : "：" + String.join("、", ids);
+    return "上一答复中有 "
+        + missing.size()
+        + " 个材料引用缺少本轮阅读证据"
+        + listed
+        + "。从工作集或 search_references（refType=material）取得匹配的 handle，用 open_reference 读取正文。"
+        + "若已知来源文章或收集卡片，可用 read_document(documentId) 或 read_capture(captureId) 读取。"
+        + "按返回的材料 ID 引用能支持结论的正文。无法核实时，删除对应引用并收窄结论或说明缺口。";
+  }
+
+  private static String outstandingWork(AuthoritativeFacts facts, List<DeliveryItem> items) {
     // 2. 联网研究仍在进行中时提示模型先查询结果，避免过早宣告完成。
     if (facts.researchJob().isPresent()
         && isResearchInProgress(facts.researchJob().get().state())) {
-      return new DeliveryAssessment(
-          DeliveryVerdict.NEEDS_WORK,
-          items,
-          null,
-          "联网研究任务仍在进行中，请先调用 tavily_research_result 获取完整结果后再总结回答。",
-          null);
+      return "联网研究任务仍在进行中，请先调用 tavily_research_result 获取完整结果后再总结回答。";
     }
     // 3. 存在就绪或待修正的文档候选/作品时，给出明确补做指令引导模型提交审批或显式放弃。
     String draftInstruction = buildDraftRetryInstruction(facts);
     if (draftInstruction != null) {
-      return new DeliveryAssessment(
-          DeliveryVerdict.NEEDS_WORK, items, null, draftInstruction, null);
+      return draftInstruction;
     }
     // 4. 检查除最终回答外的其他必选交付项是否仍欠缺。
     List<String> missingLabels = new ArrayList<>();
@@ -223,10 +250,9 @@ public class TaskDelivery {
       }
     }
     if (!missingLabels.isEmpty()) {
-      String instruction = "以下必选交付项尚未完成，请补齐后再结束回答：" + String.join("、", missingLabels) + "。";
-      return new DeliveryAssessment(DeliveryVerdict.NEEDS_WORK, items, null, instruction, null);
+      return "以下必选交付项尚未完成，请补齐后再结束回答：" + String.join("、", missingLabels) + "。";
     }
-    return new DeliveryAssessment(DeliveryVerdict.COMPLETE, items, null, null, null);
+    return null;
   }
 
   /**
@@ -253,6 +279,7 @@ public class TaskDelivery {
     // 仅将实质性交付（工作区正式产物、已落地文档/摘录/外部动作回执）计为“部分已交付”，
     // 防止模型在后续阻塞或遗留未决作品时仅凭说明性文字误判为 PARTIAL_DELIVERED。
     boolean hasDelivered = hasSubstantiveDelivery(items);
+    String verifiedAnswer = bundle.missingCitations().isEmpty() ? candidateAnswer : null;
 
     // 2. 分支一：明确等待用户审批或澄清回复。
     if (engineResult instanceof EngineRunResult.PausedForDecision) {
@@ -268,10 +295,11 @@ public class TaskDelivery {
           TaskBlockerCode.isModelFailure(failed.blockerCode()) ? committedStop(facts, items) : null;
       return committed != null
           ? committed
-          : failedAssessment(failed, items, candidateAnswer, hasDelivered);
+          : failedAssessment(failed, items, verifiedAnswer, hasDelivered);
     }
     // 5. 分支四：执行循环正常结束，按全部权威交付项与挂起约束做最终裁决。
-    return completedAssessment(facts, items, candidateAnswer, hasDelivered);
+    return completedAssessment(
+        facts, items, verifiedAnswer, hasDelivered, !bundle.missingCitations().isEmpty());
   }
 
   private static DeliveryAssessment committedStop(
@@ -328,7 +356,8 @@ public class TaskDelivery {
       AuthoritativeFacts facts,
       List<DeliveryItem> items,
       String candidateAnswer,
-      boolean hasDelivered) {
+      boolean hasDelivered,
+      boolean invalidCitations) {
     DeliveryAssessment committed = committedStop(facts, items);
     if (committed != null) {
       return committed;
@@ -336,7 +365,7 @@ public class TaskDelivery {
     String trailingBlocker = detectTrailingBlocker(facts, items);
     boolean allRequiredDelivered =
         items.stream().filter(DeliveryItem::required).allMatch(DeliveryItem::isDelivered);
-    if (allRequiredDelivered && trailingBlocker == null) {
+    if (allRequiredDelivered && trailingBlocker == null && !invalidCitations) {
       return new DeliveryAssessment(DeliveryVerdict.COMPLETE, items, candidateAnswer, null, null);
     }
     DeliveryVerdict verdict =
@@ -344,11 +373,13 @@ public class TaskDelivery {
     String blocker =
         trailingBlocker != null
             ? trailingBlocker
-            : firstUnmetReason(items)
-                .orElse(
-                    hasDelivered
-                        ? TaskBlockerCode.PARTIAL_DELIVERY.getCode()
-                        : TaskBlockerCode.COMPLETION_CHECK_FAILED.getCode());
+            : invalidCitations
+                ? TaskBlockerCode.ANSWER_CITATIONS_UNVERIFIED.getCode()
+                : firstUnmetReason(items)
+                    .orElse(
+                        hasDelivered
+                            ? TaskBlockerCode.PARTIAL_DELIVERY.getCode()
+                            : TaskBlockerCode.COMPLETION_CHECK_FAILED.getCode());
     String preservedAnswer = hasDelivered ? candidateAnswer : null;
     return new DeliveryAssessment(verdict, items, preservedAnswer, null, blocker);
   }
@@ -388,7 +419,9 @@ public class TaskDelivery {
     List<DeliveryRequirement> requirements = new ArrayList<>(requirementsFor(input));
     List<DeliveryEvidence> evidence = new ArrayList<>();
     for (DeliveryEvidence item : extraEvidence) {
-      if (!(item instanceof PublishedOutputEvidence) && !(item instanceof DraftOutputEvidence)) {
+      if (!(item instanceof AnswerEvidence)
+          && !(item instanceof PublishedOutputEvidence)
+          && !(item instanceof DraftOutputEvidence)) {
         evidence.add(item);
       }
     }
@@ -403,12 +436,11 @@ public class TaskDelivery {
     collectDraftCandidateEvidence(lease, facts.candidates(), requirements, evidence);
 
     // 4. 校验候选答复中的材料引用是否全部具备阅读溯源记录，构造答复证据。
+    Set<String> missing = ResearchPolicy.missingCitations(candidateAnswer, facts.readMaterialIds());
     if (candidateAnswer != null && !candidateAnswer.isBlank()) {
-      boolean citationsValid =
-          ResearchPolicy.currentCitationsValid(candidateAnswer, facts.readMaterialIds());
-      evidence.add(new AnswerEvidence(null, candidateAnswer, citationsValid));
+      evidence.add(new AnswerEvidence(null, candidateAnswer, missing.isEmpty()));
     }
-    return new RequirementBundle(List.copyOf(requirements), List.copyOf(evidence));
+    return new RequirementBundle(List.copyOf(requirements), List.copyOf(evidence), missing);
   }
 
   private static void collectOutputEvidence(
@@ -831,7 +863,10 @@ public class TaskDelivery {
    *
    * @param requirements 生效交付要求列表
    * @param evidence 汇总的权威证据列表
+   * @param missingCitations 当前候选答复中缺少阅读证据的材料标识
    */
   private record RequirementBundle(
-      List<DeliveryRequirement> requirements, List<DeliveryEvidence> evidence) {}
+      List<DeliveryRequirement> requirements,
+      List<DeliveryEvidence> evidence,
+      Set<String> missingCitations) {}
 }

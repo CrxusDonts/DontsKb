@@ -20,7 +20,7 @@ public interface TaskStreamMapper {
   StreamFenceRow streamFence(@Param("lease") RunLease lease);
 
   @Select(
-      "SELECT id,ordinal,content FROM agent_stream_messages WHERE owner_id=#{owner} AND task_id=#{task} AND closed_sequence IS NOT NULL AND closed_sequence<=#{sequence} AND ordinal>#{after} ORDER BY ordinal LIMIT 9")
+      "SELECT id,ordinal,content FROM agent_stream_messages WHERE owner_id=#{owner} AND task_id=#{task} AND content<>'' AND closed_sequence IS NOT NULL AND closed_sequence<=#{sequence} AND ordinal>#{after} ORDER BY ordinal LIMIT 9")
   List<StreamMessageRow> streamMessagePage(String owner, String task, long sequence, long after);
 
   @Select(
@@ -31,7 +31,7 @@ public interface TaskStreamMapper {
           + "FROM agent_stream_messages "
           + "WHERE owner_id=#{owner} "
           + "AND task_id IN <foreach collection='taskIds' item='taskId' open='(' separator=',' close=')'>#{taskId}</foreach> "
-          + "AND closed_sequence IS NOT NULL AND closed_sequence&lt;=#{sequence} AND ordinal&gt;0"
+          + "AND content!='' AND closed_sequence IS NOT NULL AND closed_sequence&lt;=#{sequence} AND ordinal&gt;0"
           + ") ranked WHERE rn&lt;=9 ORDER BY task_id,ordinal"
           + "</script>")
   List<TaskStreamMessageRow> streamMessageFirstPages(
@@ -40,7 +40,7 @@ public interface TaskStreamMapper {
       @Param("sequence") long sequence);
 
   @Select(
-      "SELECT content FROM agent_stream_messages WHERE owner_id=#{owner} AND task_id=#{task} AND goal_revision=#{goal} ORDER BY ordinal DESC LIMIT 1")
+      "SELECT content FROM agent_stream_messages WHERE owner_id=#{owner} AND task_id=#{task} AND goal_revision=#{goal} AND content<>'' ORDER BY ordinal DESC LIMIT 1")
   String latestStreamText(String owner, String task, long goal);
 
   @Select(
@@ -60,8 +60,8 @@ public interface TaskStreamMapper {
   int appendStreamMessage(String id, String text);
 
   @Update(
-      "UPDATE agent_stream_messages SET closed_sequence=#{sequence} WHERE id=#{id} AND closed_sequence IS NULL")
-  int closeStreamMessage(String id, long sequence);
+      "UPDATE agent_stream_messages SET closed_sequence=#{sequence},content=CASE WHEN #{discard} THEN '' ELSE content END WHERE id=#{id} AND closed_sequence IS NULL")
+  int closeStreamMessage(String id, long sequence, boolean discard);
 
   @Insert(
       "INSERT INTO agent_stream_segments(batch_id,part_ordinal,message_id,kind,content) VALUES(#{batch},#{ordinal},#{message},#{kind},#{text})")

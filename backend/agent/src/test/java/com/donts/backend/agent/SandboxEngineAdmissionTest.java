@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 import com.donts.backend.agent.application.approval.port.ApprovalStore;
+import com.donts.backend.agent.application.execution.dto.DeliveryProgress;
 import com.donts.backend.agent.application.execution.dto.EngineRunResult;
 import com.donts.backend.agent.application.execution.tool.OpenReferenceToolHandler;
 import com.donts.backend.agent.application.execution.tool.SearchReferencesToolHandler;
@@ -15,7 +16,6 @@ import com.donts.backend.agent.application.task.dto.CapabilitySnapshot;
 import com.donts.backend.agent.application.task.dto.RunInput;
 import com.donts.backend.agent.application.task.port.StreamSink;
 import com.donts.backend.agent.domain.task.model.AgentToolNames;
-import com.donts.backend.agent.domain.task.model.DeliveryAssessment;
 import com.donts.backend.agent.domain.task.model.DeliveryVerdict;
 import com.donts.backend.agent.infrastructure.engine.*;
 import com.donts.backend.agent.infrastructure.engine.checkpoint.ApprovalResumption;
@@ -29,7 +29,7 @@ import io.agentscope.core.model.ChatResponse;
 import io.agentscope.core.state.InMemoryAgentStateStore;
 import java.nio.file.Path;
 import java.util.*;
-import java.util.function.Supplier;
+import java.util.function.Function;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -308,12 +308,11 @@ class SandboxEngineAdmissionTest {
     var engine =
         createEngine(fixture, memory, models, sandbox, candidateTools, ArtifactFixtures.tools());
     var checks = new java.util.concurrent.atomic.AtomicInteger();
-    Supplier<DeliveryAssessment> deliveryCheck =
-        () ->
+    Function<String, DeliveryProgress> deliveryCheck =
+        answer ->
             checks.getAndIncrement() == 0
-                ? new DeliveryAssessment(
-                    DeliveryVerdict.NEEDS_WORK, List.of(), null, "请提交候选批准。", null)
-                : new DeliveryAssessment(DeliveryVerdict.COMPLETE, List.of(), "解释", null, null);
+                ? new DeliveryProgress(DeliveryVerdict.NEEDS_WORK, "请提交候选批准。", null, false)
+                : new DeliveryProgress(DeliveryVerdict.COMPLETE, null, null, false);
     EngineRunResult result = engine.execute(input, noopSink(), () -> true, deliveryCheck);
     assertThat(result).isInstanceOf(EngineRunResult.Completed.class);
     assertThat(modelCalls.get()).isEqualTo(2);

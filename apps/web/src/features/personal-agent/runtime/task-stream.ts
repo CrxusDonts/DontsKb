@@ -14,6 +14,16 @@ export type PersonalTask = BackendComponents['schemas']['AgentTask'] & {
   sandboxCommands?: BackendComponents['schemas']['AgentSandboxCommand'][];
 };
 
+/** Older tasks used the same blocker for unread citations and unfinished external research. */
+export function resolveTaskBlocker(blocker: string | undefined, deliveries: DeliveryItem[] | undefined) {
+  if (
+    blocker === 'research_check_failed' &&
+    deliveries?.some(item => item.kind === 'answer' && item.status === 'incomplete' && item.reason === blocker)
+  )
+    return 'answer_citations_unverified';
+  return blocker;
+}
+
 export class TaskResyncRequired extends Error {
   constructor() {
     super('任务状态需要重新同步。');
@@ -295,7 +305,9 @@ export function applyTaskEvent(snapshot: TaskSnapshot, event: TaskEvent): TaskSn
     const id = event.payload.messageId;
     if (current.currentMessageId !== id) throw new TaskResyncRequired();
     const { currentMessageId: _id, currentText: _text, ...rest } = current;
-    const closedMessages = [...(current.closedMessages ?? []), { id, text: current.currentText ?? '' }];
+    const closedMessages = event.payload.discarded
+      ? (current.closedMessages ?? []).filter(message => message.id !== id)
+      : [...(current.closedMessages ?? []), { id, text: current.currentText ?? '' }];
     tasks = tasks.map(task => (task.id === current.id ? { ...rest, closedMessages } : task));
   } else if (
     event.kind === 'message_delta' &&

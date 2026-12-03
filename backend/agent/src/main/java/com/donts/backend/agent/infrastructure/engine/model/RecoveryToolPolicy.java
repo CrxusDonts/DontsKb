@@ -5,6 +5,9 @@ import com.donts.backend.agent.application.execution.dto.IncompleteModelOutputEx
 import com.donts.backend.agent.application.sandbox.dto.SandboxFailure;
 import com.donts.backend.agent.domain.task.model.AgentToolNames;
 import com.donts.backend.agent.infrastructure.sandbox.shared.WorkspacePaths;
+import io.agentscope.core.message.TextBlock;
+import io.agentscope.core.message.ToolResultBlock;
+import io.agentscope.core.message.ToolResultState;
 import io.agentscope.core.message.ToolUseBlock;
 import io.agentscope.core.model.ToolChoice;
 import io.agentscope.core.model.ToolSchema;
@@ -89,6 +92,15 @@ public record RecoveryToolPolicy(String preferredTool, String target, String kin
           && !input.containsKey("sandboxPath");
     }
     return input.get("path") instanceof String path && target.equals(editablePath(path));
+  }
+
+  /** SDK 的部分工具把错误作为以 Error: 开头的文本返回；它们不能证明操作成功。 */
+  public static boolean confirmed(ToolResultBlock result) {
+    return !result.isSuspended()
+        && result.getState() == ToolResultState.SUCCESS
+        && result.getOutput().stream()
+            .noneMatch(
+                block -> block instanceof TextBlock text && text.getText().startsWith("Error:"));
   }
 
   public static String editablePath(String path) {

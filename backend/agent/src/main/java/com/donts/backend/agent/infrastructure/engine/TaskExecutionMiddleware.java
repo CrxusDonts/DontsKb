@@ -219,10 +219,12 @@ public class TaskExecutionMiddleware implements MiddlewareBase {
     return Flux.defer(
             () -> {
               ExecutionMessages messages = new ExecutionMessages(history, lease);
+              ExecutionMessages.Pending pending =
+                  ctx == null ? null : ctx.get(ExecutionMessages.Pending.class);
               return next.apply(input)
                   .publishOn(blocking, 1)
                   .doOnNext(messages::accept)
-                  .doOnComplete(messages::complete);
+                  .doOnComplete(() -> messages.complete(pending));
             })
         .subscribeOn(blocking);
   }

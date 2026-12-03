@@ -5,17 +5,17 @@ import static org.mockito.Mockito.*;
 
 import com.donts.backend.agent.application.capability.port.CapabilityStore;
 import com.donts.backend.agent.application.content.DocumentCandidates;
+import com.donts.backend.agent.application.execution.dto.DeliveryProgress;
 import com.donts.backend.agent.application.execution.tool.ToolDispatcher;
 import com.donts.backend.agent.application.task.dto.*;
 import com.donts.backend.agent.domain.task.model.AgentToolNames;
-import com.donts.backend.agent.domain.task.model.DeliveryAssessment;
 import com.donts.backend.agent.domain.task.model.DeliveryVerdict;
 import com.donts.backend.agent.infrastructure.engine.*;
 import com.donts.backend.agent.infrastructure.engine.contentedit.*;
 import com.donts.backend.agent.infrastructure.engine.mcp.*;
 import io.agentscope.core.tool.*;
 import java.util.*;
-import java.util.function.Supplier;
+import java.util.function.Function;
 import reactor.core.scheduler.Schedulers;
 
 final class CurrentEngineFixtures {
@@ -85,8 +85,8 @@ final class CurrentEngineFixtures {
         .build();
   }
 
-  static Supplier<DeliveryAssessment> completeDelivery() {
-    return () -> new DeliveryAssessment(DeliveryVerdict.COMPLETE, List.of(), null, null, null);
+  static Function<String, DeliveryProgress> completeDelivery() {
+    return answer -> new DeliveryProgress(DeliveryVerdict.COMPLETE, null, null, false);
   }
 
   static ToolDispatcher emptyDispatcher() {

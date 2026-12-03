@@ -7,7 +7,7 @@ import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState }
 import { ChainOfThought, ChainOfThoughtStep } from '../cuelark/chain-of-thought';
 import { Plan } from '../cuelark/plan';
 import { Reasoning } from '../cuelark/reasoning';
-import type { PersonalTask } from '../runtime/task-stream';
+import { resolveTaskBlocker, type PersonalTask } from '../runtime/task-stream';
 import { type ExecutionApi, type ExecutionItem, ExecutionItemView, executionStatusLabels } from './execution-item';
 import { resolveToolIcon } from './execution-semantics';
 import { MessageHistory } from './message-history';
@@ -95,7 +95,9 @@ export function TaskProgress({
       ? expansion.open
       : active ||
         task.status === 'waiting_confirmation' ||
-        (task.status === 'blocked' && task.blocker !== 'model_output_limit');
+        (task.status === 'blocked' &&
+          task.blocker !== 'model_output_limit' &&
+          resolveTaskBlocker(task.blocker, task.deliveries) !== 'answer_citations_unverified');
   const inlineTrace = useRef<HTMLDivElement>(null);
   const [inlineHeight, setInlineHeight] = useState(0);
   const [recordOpen, setRecordOpen] = useState(false);

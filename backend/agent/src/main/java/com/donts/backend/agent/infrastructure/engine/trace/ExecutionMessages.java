@@ -7,6 +7,7 @@ import com.donts.backend.agent.application.task.dto.RunLease;
 import io.agentscope.core.event.*;
 import java.time.Instant;
 import java.util.*;
+import java.util.concurrent.atomic.AtomicReference;
 
 /** 分别记录模型响应、工具结果和最终交付的回答。 */
 public final class ExecutionMessages {
@@ -47,7 +48,28 @@ public final class ExecutionMessages {
     }
   }
 
-  public void complete() {
+  /** 本阶段尚未经过交付检查的最终响应。普通工具调用前的说明仍立即记入执行记录。 */
+  public static final class Pending {
+    /** 单次推理阶段的候选；校验和落库跨 SDK 工作线程。 */
+    private final AtomicReference<ExecutionMessages> candidate = new AtomicReference<>();
+
+    public void settle(boolean accepted) {
+      ExecutionMessages value = candidate.getAndSet(null);
+      if (accepted && value != null) {
+        value.persist();
+      }
+    }
+  }
+
+  public void complete(Pending pending) {
+    if (!acting && pending != null) {
+      pending.candidate.set(this);
+    } else {
+      persist();
+    }
+  }
+
+  private void persist() {
     replies.forEach(
         (reply, text) -> {
           if (text.isEmpty()) {

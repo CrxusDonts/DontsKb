@@ -1343,6 +1343,84 @@ test('05-04 running steps start open and only the composer stops execution', asy
   await expect.poll(stops).toBe(1);
 });
 
+test('a rejected citation draft is withdrawn before the user sees the recovery outcome', async ({ page }) => {
+  const { task, conversations } = await fixture(page, true);
+  const { answer: _answer, ...running } = task(firstId);
+  const candidate = '这段候选回答用了缺少阅读记录的引用';
+  const blocked = {
+    ...running,
+    status: 'blocked',
+    blocker: 'answer_citations_unverified',
+    canResume: true,
+    deliveries: [
+      {
+        deliveryId: 'answer',
+        kind: 'answer',
+        status: 'incomplete',
+        label: '回答用户问题',
+        required: true,
+        reason: 'answer_citations_unverified',
+        nextAction: 'verify_material_citations',
+      },
+    ],
+  };
+  const reject = deferred<void>();
+  let finished = false;
+  await page.route('**/conversations/*/snapshot', route =>
+    route.fulfill({
+      json: {
+        code: 'success',
+        desc: '',
+        data: {
+          conversation: conversations[0],
+          messages: [],
+          references: [],
+          sequence: finished ? 3 : 1,
+          tasks: [finished ? blocked : { ...running, currentMessageId: 'draft', currentText: candidate }],
+        },
+      },
+    }),
+  );
+  await page.route('**/conversations/*/events?*', async route => {
+    await reject.promise;
+    if (finished) return route.fulfill({ contentType: 'text/event-stream', body: ': heartbeat\n\n' });
+    finished = true;
+    const events = [
+      { sequence: 2, kind: 'message_closed', payload: { messageId: 'draft', discarded: true } },
+      { sequence: 3, kind: 'result', payload: { task: blocked } },
+    ].map(event => ({
+      ...event,
+      eventId: 'event-' + event.sequence,
+      schemaVersion: 2,
+      taskId: running.id,
+      conversationId: firstId,
+      occurredAt: running.updatedAt,
+    }));
+    return route.fulfill({
+      contentType: 'text/event-stream',
+      body: events.map(e => `event: ${e.kind}\ndata: ${JSON.stringify(e)}\n\n`).join(''),
+    });
+  });
+  try {
+    await agentPage(page);
+    await expect(page.getByLabel('Agent 回答')).toContainText(candidate);
+    reject.resolve();
+    const reason = page.getByText('回答中的引用缺少阅读记录。', { exact: true });
+    await expect(reason).toBeVisible();
+    await expect(page.getByText(candidate)).toHaveCount(0);
+    await expect(page.getByRole('button', { name: '继续任务', exact: true })).toBeEnabled();
+    await expect(page.locator('[data-slot="chain-of-thought-trigger"]').first()).toHaveAttribute(
+      'aria-expanded',
+      'false',
+    );
+    await page.reload();
+    await expect(reason).toBeVisible();
+    await expect(page.getByText(candidate)).toHaveCount(0);
+  } finally {
+    reject.resolve();
+  }
+});
+
 test('live reading has an inline spinner and keeps the timeline closed when paused or continued', async ({ page }) => {
   const { task, conversations, submissions } = await fixture(page, true);
   const running = {

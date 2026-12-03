@@ -5516,6 +5516,8 @@ export interface components {
             task?: components["schemas"]["AgentTask"];
             /** @description 已提交片段或消息闭合事件的稳定消息标识 */
             messageId?: string;
+            /** @description message_closed 携带 true 时，撤回该 messageId 的未通过引用核验的候选答复，不进入消息历史。 */
+            discarded?: boolean;
             /** @description message_delta 的回答增量或 thinking_delta 的思考增量；思考按任务累计最多65536个UTF-8字节，超出后停止记录，任务继续执行。 */
             text?: string;
             code?: string;

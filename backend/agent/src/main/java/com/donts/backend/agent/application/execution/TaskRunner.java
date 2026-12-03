@@ -95,7 +95,10 @@ public class TaskRunner {
       } else {
         result =
             engine.execute(
-                executionInput, stream, control, () -> delivery.assessProgress(executionInput));
+                executionInput,
+                stream,
+                control,
+                answer -> delivery.assessProgress(executionInput, answer));
       }
 
       // 3. 停止心跳控制并清除中断位，随后在最终提交前再次核验发起设备会话仍处于激活状态。

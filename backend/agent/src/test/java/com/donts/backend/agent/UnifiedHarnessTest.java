@@ -12,6 +12,10 @@ import com.donts.backend.agent.application.content.ModelReferences;
 import com.donts.backend.agent.application.content.artifact.BlockSources;
 import com.donts.backend.agent.application.content.artifact.DocumentArtifacts;
 import com.donts.backend.agent.application.content.artifact.dto.*;
+import com.donts.backend.agent.application.content.artifact.port.DocumentArtifactStore;
+import com.donts.backend.agent.application.content.port.DocumentCandidateStore;
+import com.donts.backend.agent.application.execution.TaskDelivery;
+import com.donts.backend.agent.application.execution.dto.DeliveryProgress;
 import com.donts.backend.agent.application.execution.dto.EngineRunResult;
 import com.donts.backend.agent.application.execution.dto.IncompleteModelOutputException;
 import com.donts.backend.agent.application.execution.port.ExecutionHistoryStore;
@@ -28,6 +32,7 @@ import com.donts.backend.agent.application.mcp.port.McpConnectionStore;
 import com.donts.backend.agent.application.memory.port.PersonalMemoryStore;
 import com.donts.backend.agent.application.sandbox.*;
 import com.donts.backend.agent.application.sandbox.dto.ExecutionInputs;
+import com.donts.backend.agent.application.sandbox.port.WorkspaceOutputStore;
 import com.donts.backend.agent.application.task.dto.*;
 import com.donts.backend.agent.application.task.port.StreamSink;
 import com.donts.backend.agent.application.task.port.TaskBudgetStore;
@@ -35,9 +40,9 @@ import com.donts.backend.agent.application.task.port.TaskFence;
 import com.donts.backend.agent.application.task.port.TaskStore;
 import com.donts.backend.agent.application.task.port.TaskStreamStore;
 import com.donts.backend.agent.application.tavily.dto.TavilyOperation;
+import com.donts.backend.agent.application.tavily.port.TavilyResearchStore;
 import com.donts.backend.agent.domain.task.model.AgentToolNames;
 import com.donts.backend.agent.domain.task.model.AnswerRequirement;
-import com.donts.backend.agent.domain.task.model.DeliveryAssessment;
 import com.donts.backend.agent.domain.task.model.DeliveryRequirement;
 import com.donts.backend.agent.domain.task.model.DeliveryVerdict;
 import com.donts.backend.agent.domain.task.model.EditRequirement;
@@ -803,9 +808,7 @@ class UnifiedHarnessTest {
             runInput(currentSnapshot()),
             textOnlySink(ignored -> {}),
             () -> true,
-            () ->
-                new DeliveryAssessment(
-                    DeliveryVerdict.AWAITING_DECISION, List.of(), "统一回答", null, null));
+            answer -> new DeliveryProgress(DeliveryVerdict.AWAITING_DECISION, null, null, false));
     assertThat(outcome).isInstanceOf(EngineRunResult.PausedForDecision.class);
   }
 
@@ -837,17 +840,120 @@ class UnifiedHarnessTest {
             runInput(currentSnapshot()),
             textOnlySink(ignored -> {}),
             () -> true,
-            () ->
-                new DeliveryAssessment(
-                    DeliveryVerdict.NEEDS_WORK,
-                    List.of(),
-                    "统一回答",
-                    retryHint,
-                    "document_candidate_pending"));
+            answer -> new DeliveryProgress(DeliveryVerdict.NEEDS_WORK, retryHint, null, false));
     assertThat(requests).hasValue(2);
     verify(streams, times(1)).retryAnswer(lease);
     assertThat(outcome).isInstanceOf(EngineRunResult.Completed.class);
     assertThat(((EngineRunResult.Completed) outcome).candidateAnswer()).isEqualTo("统一回答");
+  }
+
+  @org.junit.jupiter.params.ParameterizedTest
+  @org.junit.jupiter.params.provider.ValueSource(booleans = {true, false})
+  void verifiesEachCandidateAndRetractsOnlyAnswersWithoutReadingEvidence(boolean repair) {
+    String documentId = UUID.randomUUID().toString();
+    String materialId = UUID.randomUUID().toString();
+    var page =
+        new MaterialPage(
+            MaterialView.builder().id(materialId).documentId(documentId).title("合成材料").build(),
+            0,
+            "合成正文",
+            null);
+    Set<String> read = new HashSet<>();
+    when(materialStore.readMaterialIds(lease.ownerId(), lease.taskId(), lease.goalRevision()))
+        .thenAnswer(ignored -> Set.copyOf(read));
+    when(materials.read(lease, documentId, 0))
+        .thenAnswer(
+            ignored -> {
+              read.add(materialId);
+              return page;
+            });
+    var delivery =
+        new TaskDelivery(
+            tasks,
+            mock(ApprovalStore.class),
+            mock(WorkspaceOutputStore.class),
+            mock(DocumentCandidateStore.class),
+            mock(DocumentArtifactStore.class),
+            mock(TavilyResearchStore.class),
+            materialStore,
+            fence);
+    var requests = new AtomicInteger();
+    String link = "[材料](dontskb-material:" + materialId + ")";
+    var factory = mock(AgentModelFactory.class);
+    when(factory.createBound(any(), any()))
+        .thenReturn(
+            model(
+                (messages, tools) -> {
+                  int call = requests.incrementAndGet();
+                  if (call == 2) {
+                    assertThat(messages.getLast().getRole()).isEqualTo(MsgRole.SYSTEM);
+                    assertThat(messages.getLast().getTextContent())
+                        .contains(materialId, "open_reference", "read_document");
+                    if (repair) {
+                      return ChatResponse.builder()
+                          .finishReason("tool_calls")
+                          .content(
+                              List.of(
+                                  ToolUseBlock.builder()
+                                      .id("repair-read")
+                                      .name("read_document")
+                                      .input(Map.of("documentId", documentId))
+                                      .build()))
+                          .build();
+                    }
+                  }
+                  return ChatResponse.builder()
+                      .finishReason("stop")
+                      .content(
+                          List.of(
+                              TextBlock.builder().text((call == 1 ? "首次" : "修订") + link).build()))
+                      .build();
+                }));
+    var engine =
+        engine(
+            factory,
+            mock(SandboxExecution.class),
+            mock(PersonalMemoryStore.class),
+            currentCandidateTools(),
+            currentArtifactTools());
+    var input = runInput(currentSnapshot());
+    var candidates = new ArrayList<String>();
+    var outcome =
+        engine.execute(
+            input,
+            textOnlySink(ignored -> {}),
+            () -> true,
+            candidate -> {
+              candidates.add(candidate);
+              return delivery.assessProgress(input, candidate);
+            });
+    assertThat(candidates).containsExactly("首次" + link, "修订" + link);
+    var assessment = delivery.assess(input, outcome);
+    var answerTraces =
+        mockingDetails(history).getInvocations().stream()
+            .filter(invocation -> invocation.getMethod().getName().equals("toolExecution"))
+            .map(
+                invocation ->
+                    invocation.getArgument(
+                        1,
+                        com.donts.backend.agent.application.execution.dto.ExecutionItemDetail
+                            .class))
+            .filter(detail -> detail.item().kind().equals("message"))
+            .toList();
+    assertThat(answerTraces)
+        .extracting(detail -> detail.item().preview())
+        .containsExactlyElementsOf(repair ? List.of("修订" + link) : List.of());
+    verify(streams, times(repair ? 1 : 2)).discardAnswer(lease);
+    verify(streams, never()).retryAnswer(lease);
+    assertThat(requests).hasValue(repair ? 3 : 2);
+    if (repair) {
+      assertThat(assessment.verdict()).isEqualTo(DeliveryVerdict.COMPLETE);
+      assertThat(assessment.answer()).isEqualTo("修订" + link);
+    } else {
+      assertThat(assessment.verdict()).isEqualTo(DeliveryVerdict.BLOCKED);
+      assertThat(assessment.blockerCode()).isEqualTo("answer_citations_unverified");
+      assertThat(assessment.answer()).isNull();
+    }
   }
 
   @Test
@@ -900,6 +1006,7 @@ class UnifiedHarnessTest {
     "five-sources,lookup-edit",
     "five-sources,lookup-answer",
     "five-sources,lookup-repeat",
+    "five-sources,lookup-limit",
     "five-sources,lookup-truncated",
     "five-sources,lookup-twice-edit",
     "unknown-tool,lookup-answer",
@@ -921,7 +1028,8 @@ class UnifiedHarnessTest {
         switch (recoveryAction) {
           case "ignored-schema", "wrong-source", "text" ->
               IncompleteModelOutputException.Reason.UNEXPECTED_TOOL_CALL;
-          case "lookup-repeat" -> IncompleteModelOutputException.Reason.RECOVERY_NO_PROGRESS;
+          case "lookup-repeat", "lookup-limit" ->
+              IncompleteModelOutputException.Reason.RECOVERY_NO_PROGRESS;
           case "lookup-truncated" -> IncompleteModelOutputException.Reason.MAX_TOKENS;
           default -> null;
         };
@@ -975,6 +1083,14 @@ class UnifiedHarnessTest {
     }
     if (genericTool) {
       replies.add("{\"functionCall\":{\"name\":\"glob_files\",\"args\":{\"pattern\":\"*.md\"}}}");
+    } else if ("lookup-limit".equals(recoveryAction)) {
+      for (String directory : List.of("outputs", "drafts")) {
+        replies.add(
+            JsonUtils.toJson(
+                Map.of(
+                    "functionCall",
+                    Map.of("name", "list_files", "args", Map.of("path", directory)))));
+      }
     } else if ("lookup-twice-edit".equals(recoveryAction)) {
       replies.add("{\"functionCall\":{\"name\":\"list_files\",\"args\":{\"path\":\"outputs\"}}}");
     }
@@ -983,6 +1099,8 @@ class UnifiedHarnessTest {
           case "lookup-write" ->
               "{\"functionCall\":{\"name\":\"write_file\",\"args\":{\"path\":\"summary.md\",\"content\":\"New summary\"}}}";
           case "lookup-repeat" -> lookup;
+          case "lookup-limit" ->
+              "{\"functionCall\":{\"name\":\"glob_files\",\"args\":{\"pattern\":\"*.svg\"}}}";
           case "lookup-truncated", "ignored-schema" ->
               "{\"functionCall\":{\"name\":\"write_file\",\"args\":{\"path\":\"report.html\",\"content\":\"replayed\"}}}";
           case "patch", "lookup-edit", "lookup-twice-edit", "wrong-source" ->
@@ -1267,6 +1385,222 @@ class UnifiedHarnessTest {
 
   @org.junit.jupiter.params.ParameterizedTest
   @org.junit.jupiter.params.provider.CsvSource({
+    "first,thinking,first",
+    "saved,text,second",
+    "first,tool,first",
+    "saved,thinking,second",
+    "saved,thinking,overwrite",
+    "first,tool,batch"
+  })
+  void recoversOnePreviewUnitFromTheConfirmedCheckpoint(
+      String checkpoint, String interruption, String action) throws Exception {
+    var factory = mock(AgentModelFactory.class);
+    var model = mock(io.agentscope.extensions.model.gemini.GeminiChatModel.class);
+    when(factory.createBound(any(), any())).thenReturn(model);
+    var bridge = mock(E2bSessionBridge.class);
+    var session =
+        mock(
+            com.donts.backend.agent.infrastructure.sandbox.E2bRunSession.class, RETURNS_DEEP_STUBS);
+    when(bridge.open(lease)).thenReturn(session);
+    var remote = session.sandbox();
+    when(remote.getState().getWorkspaceSpec().getRoot()).thenReturn("/home/user/workspace");
+    when(remote.exec(any(), anyString(), nullable(Integer.class)))
+        .thenReturn(new io.agentscope.harness.agent.sandbox.ExecResult(0, "[]", "", false));
+    Map<String, byte[]> savedFiles = new java.util.concurrent.ConcurrentHashMap<>();
+    doAnswer(
+            invocation -> {
+              String name =
+                  java.nio.file.Path.of(invocation.getArgument(0, String.class))
+                      .getFileName()
+                      .toString();
+              savedFiles.put(name, invocation.getArgument(1, byte[].class));
+              return null;
+            })
+        .when(remote)
+        .uploadFile(anyString(), any(byte[].class));
+    when(remote.downloadFile(anyString()))
+        .thenAnswer(
+            invocation ->
+                savedFiles.get(
+                    java.nio.file.Path.of(invocation.getArgument(0, String.class))
+                        .getFileName()
+                        .toString()));
+    var outputs = mock(WorkspaceOutputs.class);
+    when(outputs.publishExplicit(eq(lease), nullable(String.class), anyString(), any(byte[].class)))
+        .thenAnswer(
+            invocation -> {
+              String path = invocation.getArgument(2);
+              byte[] bytes = invocation.getArgument(3);
+              return com.donts.backend.agent.application.sandbox.dto.WorkspaceOutputView.builder()
+                  .id("preview-" + path)
+                  .workspacePath(path)
+                  .size(bytes.length)
+                  .version(1)
+                  .build();
+            });
+    var files = mock(WorkspaceFiles.class);
+    when(files.inputs(lease)).thenReturn(ExecutionInputs.empty());
+    var sandbox =
+        new SandboxExecution(
+            bridge,
+            files,
+            mock(WorkspaceCheckpoints.class),
+            mock(SandboxRuns.class),
+            mock(SandboxSkillProjector.class),
+            mock(SandboxRunArchives.class),
+            outputs,
+            null,
+            null,
+            null,
+            null);
+    var engine =
+        engine(
+            factory,
+            sandbox,
+            mock(PersonalMemoryStore.class),
+            currentCandidateTools(),
+            currentArtifactTools());
+    var names = currentNames();
+    names.addAll(AgentToolNames.SANDBOX_NAMES);
+    var snapshot = currentSnapshot().toBuilder().sandboxEnabled(true).toolNames(names).build();
+    var input =
+        runInput(snapshot).toBuilder()
+            .goal("制作两幅可预览的流程图")
+            .deliveryRequirements(
+                "text".equals(interruption)
+                    ? List.of(new AnswerRequirement("answer", 1L, "回答", true))
+                    : List.of(new OutputRequirement("result", 1L, "流程图", "one.svg", true)))
+            .build();
+    boolean staged = "saved".equals(checkpoint);
+    String nextPath = "second".equals(action) ? "two.svg" : "one.svg";
+    List<List<Msg>> requests = new ArrayList<>();
+    when(model.stream(anyList(), anyList(), any()))
+        .thenAnswer(
+            invocation -> {
+              requests.add(invocation.getArgument(0));
+              int round = requests.size() - (staged ? 1 : 0);
+              if (round == 0) {
+                return Flux.just(
+                    new ChatResponse(
+                        null, List.of(previewFile("saved", "one.svg")), null, null, "STOP"));
+              }
+              if (round == 1) {
+                ContentBlock fragment =
+                    switch (interruption) {
+                      case "tool" -> previewFile("discard", "discard.svg");
+                      case "text" -> TextBlock.builder().text("我打算接下来").build();
+                      default -> ThinkingBlock.builder().thinking("未完成的规划").build();
+                    };
+                return Flux.just(
+                    new ChatResponse(null, List.of(fragment), null, null, null),
+                    new ChatResponse(null, List.of(), null, null, "MAX_TOKENS"));
+              }
+              if (round == 2) {
+                List<ContentBlock> calls = new ArrayList<>();
+                calls.add(previewFile("next", nextPath));
+                if ("batch".equals(action)) {
+                  calls.add(previewFile("extra", "two.svg"));
+                }
+                return Flux.just(new ChatResponse(null, calls, null, null, "STOP"));
+              }
+              if (round == 3) {
+                var publishArgs = Map.<String, Object>of("sandboxPath", nextPath);
+                var publish =
+                    ToolUseBlock.builder()
+                        .id("publish-next")
+                        .name("publish_workspace_output")
+                        .input(publishArgs)
+                        .content(JsonUtils.toJson(publishArgs))
+                        .build();
+                return Flux.just(new ChatResponse(null, List.of(publish), null, null, "STOP"));
+              }
+              return Flux.just(
+                  new ChatResponse(
+                      null, List.of(TextBlock.builder().text("已保存").build()), null, null, "STOP"));
+            });
+    Supplier<EngineRunResult> run =
+        () ->
+            engine.execute(
+                input,
+                textOnlySink(ignored -> {}),
+                () -> true,
+                CurrentEngineFixtures.completeDelivery());
+    boolean forbidden = Set.of("batch", "overwrite").contains(action);
+    if (forbidden) {
+      assertThatThrownBy(run::get)
+          .isInstanceOfSatisfying(
+              IncompleteModelOutputException.class,
+              error ->
+                  assertThat(error.getReason())
+                      .isEqualTo(IncompleteModelOutputException.Reason.RECOVERY_NO_PROGRESS));
+    } else {
+      assertThat(run.get()).isInstanceOf(EngineRunResult.Completed.class);
+      assertThat(
+              requests.getLast().stream()
+                  .flatMap(msg -> msg.getContentBlocks(ToolResultBlock.class).stream())
+                  .flatMap(result -> result.getOutput().stream())
+                  .filter(TextBlock.class::isInstance)
+                  .map(TextBlock.class::cast)
+                  .map(TextBlock::getText))
+          .anyMatch(text -> text.contains("preview-" + nextPath));
+      assertThat(new String(savedFiles.get(nextPath), java.nio.charset.StandardCharsets.UTF_8))
+          .contains("<svg", "<title>next</title>");
+      verify(outputs)
+          .publishExplicit(
+              eq(lease), nullable(String.class), eq(nextPath), eq(savedFiles.get(nextPath)));
+    }
+    if (staged) {
+      assertThat(new String(savedFiles.get("one.svg"), java.nio.charset.StandardCharsets.UTF_8))
+          .contains("<title>saved</title>");
+    }
+    assertThat(requests).hasSize((staged ? 1 : 0) + (forbidden ? 2 : 4));
+    verify(budgets, times(staged ? 1 : 0))
+        .reserveTool(
+            eq(lease), eq("write_file"), eq("saved"), anyString(), anyBoolean(), anyBoolean());
+    verify(budgets, times(forbidden ? 0 : 1))
+        .reserveTool(
+            eq(lease), eq("write_file"), eq("next"), anyString(), anyBoolean(), anyBoolean());
+    verify(budgets, never())
+        .reserveTool(
+            eq(lease), eq("write_file"), eq("discard"), anyString(), anyBoolean(), anyBoolean());
+    verify(budgets, never())
+        .reserveTool(
+            eq(lease), eq("write_file"), eq("extra"), anyString(), anyBoolean(), anyBoolean());
+    var recoveryInput = requests.get(staged ? 2 : 1);
+    assertThat(
+            recoveryInput.stream()
+                .flatMap(msg -> msg.getContentBlocks(ToolUseBlock.class).stream())
+                .map(ToolUseBlock::getId))
+        .containsExactlyElementsOf(staged ? List.of("saved") : List.of());
+    assertThat(recoveryInput.stream().map(Msg::getTextContent))
+        .anyMatch(
+            text ->
+                text.contains(
+                    (interruption.equals("tool")
+                            ? AgentPrompt.TRUNCATED_TOOL_RECOVERY
+                            : AgentPrompt.TRUNCATED_STEP_RECOVERY)
+                        .text()));
+  }
+
+  private static ToolUseBlock previewFile(String id, String path) {
+    var args =
+        Map.<String, Object>of(
+            "path",
+            path,
+            "content",
+            "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 20'><title>"
+                + id
+                + "</title><circle cx='10' cy='10' r='6'/></svg>");
+    return ToolUseBlock.builder()
+        .id(id)
+        .name("write_file")
+        .input(args)
+        .content(JsonUtils.toJson(args))
+        .build();
+  }
+
+  @org.junit.jupiter.params.ParameterizedTest
+  @org.junit.jupiter.params.provider.CsvSource({
     "true,true,true,complete",
     "true,false,true,complete",
     "false,false,true,complete",
@@ -1281,7 +1615,7 @@ class UnifiedHarnessTest {
     "false,false,false,missing",
     "false,false,false,output"
   })
-  void replansOneTruncatedResponseOnlyAfterCompletedWork(
+  void replansOneTruncatedResponseOnlyFromConfirmedCheckpoint(
       boolean priorWork, boolean secondAttemptCompletes, boolean toolOutput, String recoveryGate) {
     when(search.search(anyString(), any())).thenReturn(List.of());
     var factory = mock(AgentModelFactory.class);
@@ -1351,20 +1685,11 @@ class UnifiedHarnessTest {
     var progress =
         switch (recoveryGate) {
           case "unknown" ->
-              new com.donts.backend.agent.domain.task.model.DeliveryAssessment(
-                  com.donts.backend.agent.domain.task.model.DeliveryVerdict.BLOCKED,
-                  List.of(),
-                  null,
-                  null,
-                  "external_outcome_unknown");
+              new DeliveryProgress(
+                  DeliveryVerdict.BLOCKED, null, "external_outcome_unknown", false);
           case "approval" ->
-              new com.donts.backend.agent.domain.task.model.DeliveryAssessment(
-                  com.donts.backend.agent.domain.task.model.DeliveryVerdict.AWAITING_DECISION,
-                  List.of(),
-                  null,
-                  null,
-                  null);
-          default -> CurrentEngineFixtures.completeDelivery().get();
+              new DeliveryProgress(DeliveryVerdict.AWAITING_DECISION, null, null, false);
+          default -> CurrentEngineFixtures.completeDelivery().apply(null);
         };
     if ("budget".equals(recoveryGate)) {
       when(budgets.remaining(any()))
@@ -1389,7 +1714,8 @@ class UnifiedHarnessTest {
                 .build()
             : input;
     Supplier<EngineRunResult> execute =
-        () -> engine.execute(execution, textOnlySink(ignored -> {}), () -> true, () -> progress);
+        () ->
+            engine.execute(execution, textOnlySink(ignored -> {}), () -> true, answer -> progress);
 
     if ("unknown".equals(recoveryGate)) {
       assertThat(execute.get())
@@ -1410,14 +1736,16 @@ class UnifiedHarnessTest {
                   .class);
     }
     int expectedRequests =
-        priorWork ? ("complete".equals(recoveryGate) ? 3 : 2) : secondAttemptCompletes ? 2 : 1;
+        priorWork
+            ? ("complete".equals(recoveryGate) ? 3 : 2)
+            : "missing".equals(recoveryGate) ? 1 : 2;
     assertThat(requests).hasSize(expectedRequests);
     if (!priorWork && secondAttemptCompletes) {
       List<Msg> replan = requests.getLast();
       assertThat(replan)
           .extracting(Msg::getTextContent)
           .noneMatch("截断的回答"::equals)
-          .anyMatch(text -> text.contains("上一轮文字答复因输出长度限制未完成"));
+          .anyMatch(text -> text.contains("上一轮生成达到长度上限"));
       assertThat(
               replan.stream()
                   .filter(msg -> msg.getRole() == MsgRole.USER)
@@ -1531,7 +1859,7 @@ class UnifiedHarnessTest {
                     () -> true,
                     CurrentEngineFixtures.completeDelivery()));
     assertThat(failure.getReason().name()).isEqualTo(expectedReason);
-    verify(provider, times(1)).stream(anyList(), anyList(), any());
+    verify(provider, times("max".equals(ending) ? 2 : 1)).stream(anyList(), anyList(), any());
     verifyNoInteractions(search);
   }
 

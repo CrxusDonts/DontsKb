@@ -1367,7 +1367,12 @@ void main() {
       event(1, 'message_delta', {'messageId': 'reply', 'text': '研究'});
       event(2, 'message_delta', {'messageId': 'reply', 'text': '完成'});
       event(3, 'message_closed', {'messageId': 'reply'});
+      event(4, 'message_delta', {'messageId': 'bad', 'text': '待核验的候选'});
       await tester.pumpAndSettle();
+      expect(find.textContaining('待核验的候选', findRichText: true), findsOneWidget);
+      event(5, 'message_closed', {'messageId': 'bad', 'discarded': true});
+      await tester.pumpAndSettle();
+      expect(find.textContaining('待核验的候选', findRichText: true), findsNothing);
       expect(find.textContaining('研究完成', findRichText: true), findsOneWidget);
       expect(
         tester.element(find.byType(AgentRunView)),

@@ -4,7 +4,7 @@ import { Button } from '../cuelark/button';
 import { Dialog, DialogContent, DialogTitle } from '../cuelark/dialog';
 import { Textarea } from '../cuelark/textarea';
 import type { ActionOutcome } from '../runtime/operation-outcome';
-import type { DeliveryItem, PersonalTask } from '../runtime/task-stream';
+import { resolveTaskBlocker, type DeliveryItem, type PersonalTask } from '../runtime/task-stream';
 
 export const blockerReasons: Record<string, string> = {
   agent_sandbox_unavailable: '执行环境暂不可用，请检查执行服务配置。',
@@ -33,7 +33,8 @@ export const blockerReasons: Record<string, string> = {
   document_candidate_pending: '文章或作品尚未完成，当前结果已保留。',
   model_execution_failed: '模型未能完成回答。',
   edit_check_failed: '尚未完整覆盖修改目标，正式回执已保留。',
-  research_check_failed: '研究结果未通过完成自检。',
+  answer_citations_unverified: '回答中的引用缺少阅读记录。',
+  research_check_failed: '研究结果尚未核实。',
   completion_check_failed: '回答未通过完整性检查。',
   no_progress_stopped: '多次尝试未取得新进展，已自动停止，当前结果已保留。',
   external_outcome_unknown: '外部操作结果尚未核实，请先核对原操作后再继续。',
@@ -100,7 +101,7 @@ export function TaskBanner({
 
   const requiresVerification =
     blocker === 'external_outcome_unknown' || (deliveries ?? []).some(item => item.status === 'unknown');
-  const reason = formatDeliveryReason(blocker);
+  const reason = formatDeliveryReason(resolveTaskBlocker(blocker, deliveries));
   const gapHeadline = requiresVerification ? blockerReasons.external_outcome_unknown : '还有以下交付项尚未完成。';
 
   const limit = blocked && (blocker === 'agent_budget_exhausted' || blocker === 'payload_too_large');
@@ -200,7 +201,11 @@ export function TaskBanner({
             const itemReason =
               item.kind === 'answer' && item.reason === 'model_output_incomplete'
                 ? undefined
-                : formatDeliveryReason(item.reason);
+                : formatDeliveryReason(
+                    item.kind === 'answer' && item.reason === 'research_check_failed'
+                      ? 'answer_citations_unverified'
+                      : item.reason,
+                  );
             return (
               <li key={item.deliveryId} className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 leading-5">
                 <span className="font-medium text-kb-fg">{item.label}</span>

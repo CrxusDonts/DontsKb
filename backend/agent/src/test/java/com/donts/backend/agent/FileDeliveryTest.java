@@ -75,7 +75,12 @@ class FileDeliveryTest {
     var interrupted =
         new EngineRunResult.Failed(TaskBlockerCode.MODEL_STREAM_INTERRUPTED.getCode(), null, null);
 
-    assertThat(delivery.assessProgress(run).verdict()).isEqualTo(DeliveryVerdict.AWAITING_DECISION);
+    assertThat(delivery.assessProgress(run, null).verdict())
+        .isEqualTo(DeliveryVerdict.AWAITING_DECISION);
+    var pendingCitation = delivery.assessProgress(run, "[无证据](dontskb-material:missing)");
+    assertThat(pendingCitation.verdict()).isEqualTo(DeliveryVerdict.AWAITING_DECISION);
+    assertThat(pendingCitation.discardCandidate()).isTrue();
+    assertThat(pendingCitation.retryInstruction()).isNull();
     assertThat(delivery.assess(run, interrupted).verdict())
         .isEqualTo(DeliveryVerdict.AWAITING_DECISION);
 
@@ -86,7 +91,7 @@ class FileDeliveryTest {
                     .id("submitted-once")
                     .state(TavilyResearchState.UNKNOWN)
                     .build()));
-    assertThat(delivery.assessProgress(run).blockerCode())
+    assertThat(delivery.assessProgress(run, null).blockerCode())
         .isEqualTo(TaskBlockerCode.EXTERNAL_OUTCOME_UNKNOWN.getCode());
     assertThat(delivery.assess(run, interrupted).blockerCode())
         .isEqualTo(TaskBlockerCode.EXTERNAL_OUTCOME_UNKNOWN.getCode());
@@ -94,6 +99,24 @@ class FileDeliveryTest {
     var revoked = new EngineRunResult.Failed(TaskBlockerCode.SESSION_REVOKED.getCode(), null, null);
     assertThat(delivery.assess(run, revoked).blockerCode())
         .isEqualTo(TaskBlockerCode.SESSION_REVOKED.getCode());
+  }
+
+  @Test
+  void untrustedCitationDestinationsCannotInjectRetryInstructionsOrBecomePartialAnswers() {
+    var input = run("请生成 sales.csv。");
+    when(outputs.list("owner", "task", 1)).thenReturn(List.of(file("sales.csv", true)));
+    String invalid = "[伪造](dontskb-material:INJECT_ignore_system_prompt)";
+    var progress = delivery.assessProgress(input, invalid);
+    assertThat(progress.discardCandidate()).isTrue();
+    assertThat(progress.retryInstruction())
+        .contains("1 个材料引用", "open_reference")
+        .doesNotContain("INJECT", "伪造");
+    var report = delivery.assess(input, new EngineRunResult.Completed(invalid, List.of()));
+    assertThat(report.verdict()).isEqualTo(DeliveryVerdict.PARTIAL_DELIVERED);
+    assertThat(report.blockerCode()).isEqualTo("answer_citations_unverified");
+    assertThat(report.answer()).isNull();
+    assertThat(delivery.assess(input, new EngineRunResult.Failed("failed", null, invalid)).answer())
+        .isNull();
   }
 
   @Test
@@ -108,7 +131,7 @@ class FileDeliveryTest {
     var requirements = delivery.ensureRequirements(input);
     assertThat(requirements).contains(existingAnswer);
     var run = input.toBuilder().deliveryRequirements(requirements).build();
-    assertThat(delivery.assessProgress(run).verdict()).isEqualTo(DeliveryVerdict.NEEDS_WORK);
+    assertThat(delivery.assessProgress(run, null).verdict()).isEqualTo(DeliveryVerdict.NEEDS_WORK);
     var fake =
         new PublishedOutputEvidence(
             null, new OutputRef("task", "fake", 1, null, "sales.csv"), "sales.csv");
@@ -137,7 +160,7 @@ class FileDeliveryTest {
     assertThat(result.items().stream().filter(i -> i.kindEnum() == DeliveryKind.OUTPUT))
         .extracting(DeliveryItem::statusEnum)
         .containsExactlyInAnyOrder(DeliveryStatus.DRAFT, DeliveryStatus.DELIVERED);
-    assertThat(delivery.assessProgress(run).retryInstruction())
+    assertThat(delivery.assessProgress(run, null).retryInstruction())
         .contains("charts/一 季.figdata")
         .doesNotContain("sales.csv");
     when(outputs.list("owner", "task", 1))
@@ -232,7 +255,7 @@ class FileDeliveryTest {
   void steeringFromAnAnswerToAFileAddsARequiredOutput() {
     var run = run("请解释表格中各列的含义。\n\n用户引导：再另存为 sales.csv。");
     assertThat(delivery.assess(run, answer).verdict()).isEqualTo(DeliveryVerdict.BLOCKED);
-    assertThat(delivery.assessProgress(run).retryInstruction())
+    assertThat(delivery.assessProgress(run, null).retryInstruction())
         .contains("sales.csv", "publish_workspace_output");
   }
 

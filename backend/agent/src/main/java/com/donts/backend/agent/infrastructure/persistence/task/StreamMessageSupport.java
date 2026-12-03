@@ -61,11 +61,24 @@ final class StreamMessageSupport {
     if (id == null) {
       return;
     }
-    EventPayload payload = EventPayload.builder().messageId(id).build();
+    close(taskId, conversationId, id, false);
+  }
+
+  void discard(RunLease lease) {
+    String id =
+        streams.openStreamMessageForGoal(lease.ownerId(), lease.taskId(), lease.goalRevision());
+    if (id != null) {
+      close(lease.taskId(), lease.conversationId(), id, true);
+    }
+  }
+
+  private void close(String taskId, String conversationId, String id, boolean discard) {
+    EventPayload payload =
+        EventPayload.builder().messageId(id).discarded(discard ? true : null).build();
     long sequence =
         events.appendWithSequence(
             taskId, conversationId, ConversationEventKind.MESSAGE_CLOSED, payload);
-    if (streams.closeStreamMessage(id, sequence) != 1) {
+    if (streams.closeStreamMessage(id, sequence, discard) != 1) {
       throw new BusinessException(ErrorCode.AGENT_LEASE_LOST);
     }
   }

@@ -38,8 +38,11 @@ public final class ResearchPolicy {
     }
   }
 
-  public static boolean currentCitationsValid(String answer, Set<String> materials) {
-    return materials.containsAll(citedMaterialIds(answer));
+  /** 返回正文实际引用、且在当前目标修订中尚无阅读证据的材料，按首次出现顺序排列。 */
+  public static Set<String> missingCitations(String answer, Set<String> readMaterialIds) {
+    Set<String> missing = citedMaterialIds(answer);
+    missing.removeAll(readMaterialIds);
+    return missing;
   }
 
   /** 只从 Markdown 链接提取材料，正文、代码示例里的协议文本不构成引用。 */

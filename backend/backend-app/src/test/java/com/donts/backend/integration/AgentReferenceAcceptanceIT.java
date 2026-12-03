@@ -196,9 +196,22 @@ class AgentReferenceAcceptanceIT {
     var lease = tasks.claim().orElseThrow();
     var own = materials.read(lease, article.id(), 0).material();
     var cross = new MaterialRef(source.id(), prior.id(), prior.sha256());
-    materials.readByRef(lease, cross, 0, 100);
     String answer =
         "[引用旧版](dontskb-material:" + prior.id() + ") 与代码示例 `dontskb-material:" + own.id() + "`";
+    var input = tasks.loadRunInput(lease);
+    var missing = delivery.assessProgress(input, answer);
+    assertThat(missing.discardCandidate()).isTrue();
+    assertThat(missing.retryInstruction()).contains(prior.id()).doesNotContain(own.id());
+    var handle =
+        references.search(lease, "冻结版本", WorkRefType.MATERIAL, 20).stream()
+            .filter(
+                match ->
+                    match.ref() instanceof MaterialRef ref && ref.materialId().equals(prior.id()))
+            .findFirst()
+            .orElseThrow()
+            .handle();
+    assertThat(references.open(lease, handle, 0, 100).ref()).isEqualTo(cross);
+    assertThat(delivery.assessProgress(input, answer).discardCandidate()).isFalse();
     var report =
         delivery.assess(
             tasks.loadRunInput(lease),

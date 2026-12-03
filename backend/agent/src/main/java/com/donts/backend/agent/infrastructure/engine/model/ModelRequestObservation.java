@@ -178,13 +178,13 @@ public final class ModelRequestObservation {
   public synchronized void fail(Throwable failure) {
     if (failure instanceof IncompleteModelOutputException incomplete) {
       IncompleteModelOutputException.Reason reason = incomplete.getReason();
-      boolean repeatedRead =
+      boolean recoveryStopped =
           reason == IncompleteModelOutputException.Reason.RECOVERY_NO_PROGRESS
               && "STOP".equals(terminal);
       boolean trusted =
           usageOnGeminiTerminal
               && reason != IncompleteModelOutputException.Reason.PROVIDER_INCOMPLETE
-              && (repeatedRead || reason == StructuredModelOutput.geminiFailure(terminal));
+              && (recoveryStopped || reason == StructuredModelOutput.geminiFailure(terminal));
       finish(incomplete, reason.name(), trusted);
     } else {
       finish(null, failure.getClass().getSimpleName(), false);
