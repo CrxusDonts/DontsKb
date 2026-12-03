@@ -1,7 +1,6 @@
-import { Spinner } from '@dontskb/ui/kit/spinner';
-import type { WorkspaceOutputSelection } from '../workspace/workspace-types';
 import type { BackendComponents } from '@dontskb/api-client';
 import { cn } from '@dontskb/ui/kit/cn';
+import { Spinner } from '@dontskb/ui/kit/spinner';
 import { Clock, FileText, Inbox, ListChecks, PenLine, Search, Sparkles, SpellCheck } from 'lucide-react';
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useBackendClient } from '../../../app/providers';
@@ -25,6 +24,7 @@ import { StandaloneMessageRow } from '../messages/standalone-message';
 import { TaskRow } from '../messages/task-row';
 import type { PersonalTask, WorkRef } from '../runtime/task-stream';
 import type { usePersonalAgent } from '../runtime/use-personal-agent';
+import type { WorkspaceOutputSelection } from '../workspace/workspace-types';
 import { AgentMessagesSkeleton } from './agent-route-loading';
 import type { AgentDocumentWorkflow, AgentSelection } from './agent-selection';
 import type { ConversationFocusTarget } from './conversation-location';
@@ -639,6 +639,12 @@ function AgentConversationContent({
           : undefined
       }
       modelChoice={composerModelChoice}
+      approvalControl={{
+        mode: agent.approvalMode,
+        onChange: agent.setApprovalMode,
+        busy: agent.approvalModeBusy,
+        error: agent.approvalModeError,
+      }}
       starter={
         starter?.conversationId === activeConversationKey && (!starter.scope || starter.scope === composerScope)
           ? starter

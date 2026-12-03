@@ -58,10 +58,32 @@ export function createPersonalAgentApi(
     async list(signal?: AbortSignal) {
       return backendData(await client.GET('/api/v1/agent/conversations', { signal: signal ?? null }));
     },
-    async create(operationId: string, initialModelSelection?: BackendComponents['schemas']['AgentModelSelection']) {
+    async approvalSettings(signal?: AbortSignal) {
+      return backendData(await client.GET('/api/v1/agent/approval-settings', { signal: signal ?? null }));
+    },
+    async updateApprovalSettings(body: BackendComponents['schemas']['AgentApprovalSettingsMutation']) {
+      return backendData(await client.PUT('/api/v1/agent/approval-settings', { body }));
+    },
+    async create(
+      operationId: string,
+      initialModelSelection?: BackendComponents['schemas']['AgentModelSelection'],
+      initialApprovalMode?: 'default' | 'bypass',
+    ) {
       return backendData(
         await client.POST('/api/v1/agent/conversations', {
-          body: { operationId, ...(initialModelSelection ? { initialModelSelection } : {}) },
+          body: {
+            operationId,
+            ...(initialModelSelection ? { initialModelSelection } : {}),
+            ...(initialApprovalMode ? { initialApprovalMode } : {}),
+          },
+        }),
+      );
+    },
+    async updateApprovalMode(id: string, approvalMode: 'default' | 'bypass') {
+      return backendData(
+        await client.PUT('/api/v1/agent/conversations/{id}/approval-mode', {
+          params: { path: { id } },
+          body: { approvalMode },
         }),
       );
     },
@@ -302,6 +324,14 @@ export function createPersonalAgentApi(
     async operation(operationId: string) {
       return backendData(
         await client.GET('/api/v1/agent/operations/{operationId}', { params: { path: { operationId } } }),
+      );
+    },
+    async restoreDocumentVersion(documentId: string, revision: number, baseRevision: number) {
+      return backendData(
+        await client.POST('/api/v1/documents/{id}/versions/{revision}/restore', {
+          params: { path: { id: documentId, revision } },
+          body: { baseRevision },
+        }),
       );
     },
     async *observe(id: string, after: number, signal: AbortSignal) {

@@ -82,6 +82,8 @@ export const queryKeys = {
       ['personal-agent', origin, owner, 'schedules', id] as const,
     conversationModel: (origin: string, owner: string | undefined, conversationId: string | null) =>
       ['personal-agent', origin, owner, 'conversation-model', conversationId] as const,
+    approvalSettings: (origin: string, owner: string | undefined) =>
+      ['personal-agent', origin, owner, 'approval-settings'] as const,
   },
   settings: ['settings'] as const,
   authDevices: ['auth-devices'] as const,

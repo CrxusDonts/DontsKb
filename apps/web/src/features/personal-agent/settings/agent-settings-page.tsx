@@ -9,6 +9,7 @@ import { authenticatedFetch } from '../../auth/auth-client';
 import { createPersonalAgentApi } from '../personal-agent-api';
 import { createAgentSkillsApi } from '../skills/agent-skills-api';
 import { AgentSkillsSettings } from '../skills/agent-skills-settings';
+import { ApprovalSettingsPanel } from './approval-settings';
 import { ExecutionSettingsPanel } from './execution-settings';
 import { createExecutionSettingsApi } from './execution-settings-api';
 import { MemorySettingsPanel } from './memory-settings';
@@ -77,6 +78,7 @@ export function PersonalAgentSettings({ tab }: { tab?: 'memory' | 'skills' | und
       <div ref={executionRef}>
         <ExecutionSettingsPanel key={`execution:${scope}`} api={executionApi} scope={scope} />
       </div>
+      <ApprovalSettingsPanel key={`approval:${scope}`} api={api} scope={scope} />
     </>
   );
 }

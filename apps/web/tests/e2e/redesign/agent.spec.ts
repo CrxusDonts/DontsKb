@@ -83,6 +83,8 @@ test.beforeEach(async ({ page, baseURL }) => {
     if (path === '/api/v1/captures/stats') return json({ total: 0, pinned: 0, archived: 0, trashed: 0 });
     if (/\/conversations\/[^/]+\/schedules$/.test(path)) return json([]);
     if (path === '/api/v1/agent/memory-settings') return json({ enabled: false, revision: 1 });
+    if (path === '/api/v1/agent/approval-settings')
+      return json({ defaultMode: 'default', revision: 0, updatedAt: null });
     if (
       path === '/api/v1/agent/memories' ||
       path === '/api/v1/agent/connections' ||

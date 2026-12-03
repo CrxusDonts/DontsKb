@@ -4,7 +4,7 @@ The source is the public [cuelark/ui repository at bfd8c632](https://github.com/
 
 | Upstream path | Files adopted |
 | --- | --- |
-| `src/registry/cuelark/ui/` | `artifact`, `badge`, `button`, `card`, `chain-of-thought`, `code-block`, `collapsible`, `command`, `confirmation`, `conversation`, `dialog`, `dropdown-menu`, `file-diff`, `file-tree`, `input`, `message`, `model-selector`, `plan`, `popover`, `prompt-input`, `queue`, `reasoning`, `select`, `sheet`, `sources`, `subagent`, `suggestions`, `switch`, `tabs`, `terminal`, `text-shimmer`, `textarea`, `toggle-group`, `tool`, `tooltip` (all `.tsx`) |
+| `src/registry/cuelark/ui/` | `artifact`, `badge`, `button`, `card`, `chain-of-thought`, `checkpoint`, `code-block`, `collapsible`, `command`, `confirmation`, `conversation`, `dialog`, `dropdown-menu`, `file-diff`, `file-tree`, `input`, `message`, `model-selector`, `plan`, `popover`, `prompt-input`, `queue`, `reasoning`, `select`, `sheet`, `sources`, `subagent`, `suggestions`, `switch`, `tabs`, `terminal`, `text-shimmer`, `textarea`, `toggle-group`, `tool`, `tooltip` (all `.tsx`) |
 | `src/lib/` | `motion.ts`, `utils.ts` |
 | `src/styles/cuelark.css` | Agent-specific color, type, control size, focus, motion and surface tokens in `theme.css` |
 

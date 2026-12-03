@@ -12,6 +12,7 @@ import { PromptInput } from '../cuelark/prompt-input';
 import { Tooltip, TooltipContent, TooltipTrigger } from '../cuelark/tooltip';
 import { type AgentSkillsApi, agentSkillsQueryKey } from '../skills/agent-skills-api';
 import { MAX_SELECTED_SKILLS } from '../skills/skill-frontmatter';
+import { AgentApprovalControl, type ApprovalMode } from './agent-approval-control';
 import {
   type AgentDraft,
   type ArticleAction,
@@ -94,6 +95,7 @@ export function AgentComposer({
   initialCaptures,
   modelName,
   modelChoice,
+  approvalControl,
   selectionRevision,
   onStop,
   stopLabel = '停止',
@@ -130,6 +132,14 @@ export function AgentComposer({
   modelName?: string | undefined;
   selectionRevision?: number | undefined;
   modelChoice?: AgentModelChoice | undefined;
+  approvalControl?:
+    | {
+        mode: ApprovalMode;
+        onChange: (next: ApprovalMode) => void | Promise<unknown>;
+        busy?: boolean | undefined;
+        error?: string | null | undefined;
+      }
+    | undefined;
   onStop?: (() => void) | undefined;
   stopLabel?: string | undefined;
   onSelectionTaskSubmitted?: ((operationId: string, documentId: string) => void) | undefined;
@@ -976,6 +986,16 @@ export function AgentComposer({
                       补充到当前任务
                     </span>
                   </Button>
+                )}
+                {approvalControl && (
+                  <AgentApprovalControl
+                    mode={approvalControl.mode}
+                    onChange={approvalControl.onChange}
+                    disabled={frozenInput}
+                    busy={approvalControl.busy}
+                    error={approvalControl.error}
+                    compact={running && hasSendTarget}
+                  />
                 )}
                 {modelChoice ? (
                   <AgentModelControl

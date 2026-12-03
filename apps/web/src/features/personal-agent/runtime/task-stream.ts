@@ -50,6 +50,7 @@ export function workRefKey(ref: WorkRef): string {
 const VALID_EVENT_KINDS = new Set([
   'message',
   'schedule_changed',
+  'approval_mode_changed',
   'delivery',
   'task',
   'message_delta',
@@ -91,6 +92,7 @@ function eventValue(value: unknown, conversationId: string): TaskEvent {
   if (
     event.kind !== 'message' &&
     event.kind !== 'schedule_changed' &&
+    event.kind !== 'approval_mode_changed' &&
     (typeof event.taskId !== 'string' || !event.taskId)
   )
     throw new TaskResyncRequired();
@@ -222,6 +224,18 @@ export function applyTaskEvent(snapshot: TaskSnapshot, event: TaskEvent): TaskSn
     return {
       ...snapshot,
       conversation: { ...snapshot.conversation, sequence: event.sequence },
+      sequence: event.sequence,
+    };
+  }
+  if (event.kind === 'approval_mode_changed') {
+    const nextMode = event.payload.approvalMode;
+    return {
+      ...snapshot,
+      conversation: {
+        ...snapshot.conversation,
+        ...(nextMode ? { approvalMode: nextMode } : {}),
+        sequence: event.sequence,
+      },
       sequence: event.sequence,
     };
   }

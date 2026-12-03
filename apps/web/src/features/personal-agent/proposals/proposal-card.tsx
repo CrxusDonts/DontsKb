@@ -1,4 +1,3 @@
-import { Spinner } from '@dontskb/ui/kit/spinner';
 import type { BackendComponents } from '@dontskb/api-client';
 import { Button, IconButton } from '@dontskb/ui/kit/button';
 import { Dialog, DialogContent, DialogTitle } from '@dontskb/ui/kit/dialog';
@@ -9,10 +8,12 @@ import {
   DropdownMenuTrigger,
 } from '@dontskb/ui/kit/dropdown-menu';
 import { Skeleton } from '@dontskb/ui/kit/skeleton';
+import { Spinner } from '@dontskb/ui/kit/spinner';
 import { Tooltip, TooltipProvider } from '@dontskb/ui/kit/tooltip';
 import { Link } from '@tanstack/react-router';
 import { Ellipsis } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
+import { Badge } from '../cuelark/badge';
 import { Confirmation } from '../cuelark/confirmation';
 import { ArtifactReports } from './artifact-reports';
 import { NativeProposalContent, parseNativeProposal } from './native-proposal-content';
@@ -188,6 +189,11 @@ export function ProposalCard({
             >
               {labels[status]}
             </span>
+            {proposal.autoApproved ? (
+              <Badge variant="warning" size="sm">
+                Bypass
+              </Badge>
+            ) : null}
           </div>
         }
       >

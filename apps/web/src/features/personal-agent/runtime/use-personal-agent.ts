@@ -9,6 +9,8 @@ import { authenticatedFetch } from '../../auth/auth-client';
 import { readAllModelCatalog } from '../../settings/model-catalog-snapshot';
 import { clearModelIntent, listModelIntents, writeModelIntent } from '../../settings/model-intent-storage';
 import { createModelProfilesApi } from '../../settings/model-profiles-api';
+import { publishAgentWrite } from '../approval/write-recovery';
+import type { ApprovalMode } from '../composer/agent-approval-control';
 import type { SendOptions } from '../composer/agent-composer';
 import { submissionReferences } from '../composer/submission-references';
 import { useConversationList } from '../conversation/use-conversation-list';
@@ -138,6 +140,21 @@ export function usePersonalAgent(
     queryFn: ({ signal }) => readAllModelCatalog(profileApi, signal),
     staleTime: 30_000,
     enabled: !!owner,
+  });
+
+  const approvalSettingsQueryKey = queryKeys.personalAgent.approvalSettings(origin, owner);
+  const approvalSettings = useQuery({
+    queryKey: approvalSettingsQueryKey,
+    queryFn: ({ signal }) => api.approvalSettings(signal),
+    staleTime: 30_000,
+    enabled: !!owner,
+  });
+  const [draftApprovalOverride, setDraftApprovalOverride] = useState<ApprovalMode | null>(null);
+  const [approvalModeBusy, setApprovalModeBusy] = useState(false);
+  const [approvalModeError, setApprovalModeError] = useState<string | null>(null);
+  const seenAutoApplied = useRef<{ conversationId: string | null; ids: Set<string> }>({
+    conversationId: null,
+    ids: new Set(),
   });
 
   const modelQueryKey = queryKeys.personalAgent.conversationModel(origin, owner, conversationId);
@@ -349,6 +366,15 @@ export function usePersonalAgent(
             const fresh = await api.snapshot(conversationId, signal);
             if (signal.aborted || generation.current !== current) return;
             if (receivedSnapshot || reconnect > 0) void refreshSchedules();
+            if (seenAutoApplied.current.conversationId !== conversationId) {
+              const seeded = new Set<string>();
+              for (const task of fresh.tasks) {
+                for (const proposal of task.proposals ?? []) {
+                  if (proposal.status === 'applied') seeded.add(proposal.id);
+                }
+              }
+              seenAutoApplied.current = { conversationId, ids: seeded };
+            }
             receivedSnapshot = true;
             observed = fresh;
             setSnapshotScope(selectionKey);
@@ -365,6 +391,29 @@ export function usePersonalAgent(
             if (signal.aborted || generation.current !== current) return;
             observed = applyTaskEvent(observed, event);
             if (event.kind === 'schedule_changed') void refreshSchedules();
+            for (const task of observed.tasks) {
+              for (const proposal of task.proposals ?? []) {
+                if (
+                  proposal.status === 'applied' &&
+                  proposal.autoApproved &&
+                  proposal.receipt &&
+                  !seenAutoApplied.current.ids.has(proposal.id)
+                ) {
+                  seenAutoApplied.current.ids.add(proposal.id);
+                  if (owner && (proposal.kind === 'document_edit' || proposal.kind === 'document_create')) {
+                    publishAgentWrite(origin, owner, proposal.receipt.targetId, {
+                      operationId: proposal.id,
+                      status: 'applied',
+                    });
+                    void cache.invalidateQueries({
+                      predicate: query => workspaceContentQueryRoots.has(String(query.queryKey[0])),
+                    });
+                  } else if (proposal.kind === 'capture_note') {
+                    void cache.invalidateQueries({ queryKey: queryKeys.captures.root });
+                  }
+                }
+              }
+            }
             const next = observed;
             setSnapshot(previous =>
               previous && previous.conversation.id === conversationId && previous.sequence > next.sequence
@@ -391,6 +440,7 @@ export function usePersonalAgent(
   function readPendingCreate(): {
     operationId: string;
     initialModelSelection?: BackendComponents['schemas']['AgentModelSelection'];
+    initialApprovalMode?: ApprovalMode;
   } | null {
     try {
       const raw = localStorage.getItem(`${selectionKey}:create`);
@@ -405,9 +455,54 @@ export function usePersonalAgent(
     }
   }
   const pendingCreate = readPendingCreate();
+  const accountDefaultMode: ApprovalMode = approvalSettings.data?.defaultMode === 'bypass' ? 'bypass' : 'default';
+  const approvalMode: ApprovalMode = conversationId
+    ? conversation?.approvalMode === 'bypass'
+      ? 'bypass'
+      : 'default'
+    : (draftApprovalOverride ?? pendingCreate?.initialApprovalMode ?? accountDefaultMode);
+
+  async function setApprovalMode(next: ApprovalMode) {
+    if (!owner) return false;
+    setApprovalModeError(null);
+    if (!conversationId) {
+      setDraftApprovalOverride(next);
+      return true;
+    }
+    const targetId = conversationId;
+    const targetScope = currentScope.current.generation;
+    setApprovalModeBusy(true);
+    try {
+      const saved = await api.updateApprovalMode(targetId, next);
+      const resolvedMode: ApprovalMode = saved.approvalMode === 'bypass' ? 'bypass' : next;
+      if (currentScope.current.generation === targetScope) {
+        setSnapshot(previous =>
+          previous && previous.conversation.id === targetId
+            ? { ...previous, conversation: { ...previous.conversation, approvalMode: resolvedMode } }
+            : previous,
+        );
+      }
+      cache.setQueryData?.<AgentConversation[]>(conversationsQueryKey, previous =>
+        previous?.map(item => (item.id === targetId ? { ...item, approvalMode: resolvedMode } : item)),
+      );
+      void cache.invalidateQueries({ queryKey: conversationsQueryKey });
+      return true;
+    } catch {
+      if (currentScope.current.generation === targetScope) {
+        setApprovalModeError('切换审批模式失败，请稍后重试。');
+      }
+      return false;
+    } finally {
+      if (currentScope.current.generation === targetScope) {
+        setApprovalModeBusy(false);
+      }
+    }
+  }
+
   async function create(
     initialModelSelection: BackendComponents['schemas']['AgentModelSelection'] | undefined,
     handoff: (id: string) => boolean,
+    initialApprovalMode?: ApprovalMode,
   ) {
     const isCurrentAction = beginAction();
     const sourceConversationId = selection.current;
@@ -417,7 +512,12 @@ export function usePersonalAgent(
     let encodedIntent: string | null = null;
     try {
       const previous = localStorage.getItem(key);
-      let intent: { operationId: string; initialModelSelection?: BackendComponents['schemas']['AgentModelSelection'] };
+      const effectiveMode = initialApprovalMode ?? draftApprovalOverride ?? undefined;
+      let intent: {
+        operationId: string;
+        initialModelSelection?: BackendComponents['schemas']['AgentModelSelection'];
+        initialApprovalMode?: ApprovalMode;
+      };
       if (previous) {
         try {
           intent = JSON.parse(previous);
@@ -429,19 +529,30 @@ export function usePersonalAgent(
           JSON.stringify(intent.initialModelSelection ?? null) !== JSON.stringify(initialModelSelection)
         )
           throw Error('Pending create must be retried with its original selection');
-      } else intent = { operationId: crypto.randomUUID(), ...(initialModelSelection ? { initialModelSelection } : {}) };
+      } else
+        intent = {
+          operationId: crypto.randomUUID(),
+          ...(initialModelSelection ? { initialModelSelection } : {}),
+          ...(effectiveMode ? { initialApprovalMode: effectiveMode } : {}),
+        };
       const encoded = JSON.stringify(intent);
       encodedIntent = encoded;
       localStorage.setItem(key, encoded);
-      const conversation = intent.initialModelSelection
-        ? await api.create(intent.operationId, intent.initialModelSelection)
-        : await api.create(intent.operationId);
+      const conversation = await api.create(
+        intent.operationId,
+        intent.initialModelSelection,
+        intent.initialApprovalMode,
+      );
+      cache.setQueryData?.<AgentConversation[]>(conversationsQueryKey, previous =>
+        previous ? [conversation, ...previous.filter(item => item.id !== conversation.id)] : [conversation],
+      );
       void cache.invalidateQueries({ queryKey: conversationsQueryKey });
       if (!isCurrentAction() || selection.current !== sourceConversationId) return;
       if (localStorage.getItem(key) !== encoded || !handoff(conversation.id)) {
         setError('未能保存新会话的消息，请重试。');
         return;
       }
+      setDraftApprovalOverride(null);
       try {
         if (localStorage.getItem(key) === encoded) localStorage.removeItem(key);
       } catch {
@@ -489,6 +600,13 @@ export function usePersonalAgent(
         : submissionReferences(options)
             .filter(item => item.purpose === 'context')
             .map(item => item.ref);
+      const expectedApprovalMode: ApprovalMode =
+        (id === conversationId ? conversation?.approvalMode : list.data?.find(c => c.id === id)?.approvalMode) ===
+        'bypass'
+          ? 'bypass'
+          : id === conversationId
+            ? approvalMode
+            : 'default';
       const body: BackendComponents['schemas']['AgentPostMessageRequest'] = options?.steer
         ? {
             operationId,
@@ -496,12 +614,14 @@ export function usePersonalAgent(
             action: 'steer',
             targetTaskId: options.steer.id,
             expectedGoalRevision: options.steer.goalRevision,
+            expectedApprovalMode,
             rework: false,
           }
         : {
             operationId,
             content: goal,
             action: documentDraft ? 'new_task' : (options?.action ?? 'auto'),
+            expectedApprovalMode,
             rework: Boolean(options?.rework),
             ...(targetRef ? { targetRef } : {}),
             ...(contextRefs.length ? { contextRefs } : {}),
@@ -611,6 +731,9 @@ export function usePersonalAgent(
       if (definitelyRejected(error)) {
         if (options?.steer && error instanceof BackendApiError && error.code === 'operation_conflict') {
           setError('当前任务已变化。补充内容已保留，可核对后重新发送。');
+        } else if (!options?.steer && error instanceof BackendApiError && error.code === 'operation_conflict') {
+          setError('会话审批模式或状态已变化，请确认后重新发送。');
+          void cache.invalidateQueries({ queryKey: conversationsQueryKey });
         } else if (
           options?.documentDraft?.request.kind === 'insert' &&
           error instanceof BackendApiError &&
@@ -948,6 +1071,11 @@ export function usePersonalAgent(
     proposalApi: api,
     approvalScope: JSON.stringify([origin, owner]),
     refreshAfterWrite,
+    approvalSettings,
+    approvalMode,
+    setApprovalMode,
+    approvalModeBusy,
+    approvalModeError,
     searchContext: api.searchContext,
     retry,
   };

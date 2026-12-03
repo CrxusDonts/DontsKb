@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
+import type { SendOptions } from '../composer/agent-composer';
+import { type AgentDraft, handoffAgentDraft, readAgentDraft, writeAgentDraft } from '../composer/agent-draft-storage';
 import {
   clearFrozenRequest,
   movePendingMessage,
@@ -10,8 +12,6 @@ import {
   writePendingMessage,
 } from '../runtime/pending-messages';
 import type { usePersonalAgent } from '../runtime/use-personal-agent';
-import type { SendOptions } from '../composer/agent-composer';
-import { type AgentDraft, handoffAgentDraft, readAgentDraft, writeAgentDraft } from '../composer/agent-draft-storage';
 
 type SubmissionAgent = Pick<
   ReturnType<typeof usePersonalAgent>,
@@ -201,16 +201,27 @@ export function useConversationSubmissions(
       } else {
         const sourceSession = composerSessionRef.current;
         const effectiveSelection = agent.pendingCreate ? agent.pendingCreate.initialModelSelection : initialSelection;
-        const createdId = await agent.create(effectiveSelection, id => {
-          if (composerSessionRef.current !== sourceSession) return false;
-          const targetScope = JSON.stringify([agent.origin, agent.owner, id]);
-          if (!handoffAgentDraft(composerScope, targetScope, () => movePending(composerScope, targetScope, request))) {
-            return false;
-          }
-          pendingScope = targetScope;
-          sourceSession.createdId = id;
-          return true;
-        });
+        const draftApprovalMode =
+          agent.pendingCreate?.initialApprovalMode ??
+          ('approvalMode' in agent && (agent.approvalMode === 'bypass' || agent.approvalMode === 'default')
+            ? agent.approvalMode
+            : undefined);
+        const createdId = await agent.create(
+          effectiveSelection,
+          id => {
+            if (composerSessionRef.current !== sourceSession) return false;
+            const targetScope = JSON.stringify([agent.origin, agent.owner, id]);
+            if (
+              !handoffAgentDraft(composerScope, targetScope, () => movePending(composerScope, targetScope, request))
+            ) {
+              return false;
+            }
+            pendingScope = targetScope;
+            sourceSession.createdId = id;
+            return true;
+          },
+          draftApprovalMode,
+        );
         if (createdId) {
           const nextOptions = options ? { ...options, expectedSelectionRevision: undefined } : undefined;
           outcome = await agent.send(operationId, content, nextOptions, createdId);

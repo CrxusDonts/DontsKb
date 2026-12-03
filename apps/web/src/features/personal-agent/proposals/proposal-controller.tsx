@@ -1,6 +1,4 @@
-import { Spinner } from '@dontskb/ui/kit/spinner';
-import { articleReceipt } from './document-receipt';
-import type { BackendComponents } from '@dontskb/api-client';
+import { BackendApiError, type BackendComponents } from '@dontskb/api-client';
 import { Button, IconButton } from '@dontskb/ui/kit/button';
 import { cn } from '@dontskb/ui/kit/cn';
 import { Dialog, DialogContent, DialogTitle } from '@dontskb/ui/kit/dialog';
@@ -10,6 +8,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@dontskb/ui/kit/dropdown-menu';
+import { Spinner } from '@dontskb/ui/kit/spinner';
 import { useQueryClient } from '@tanstack/react-query';
 import { FilePenLine, FileText, MoreHorizontal } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
@@ -22,7 +21,10 @@ import { type ApprovalDecision, decisionRecord } from '../approval/approval-deci
 import { useReviewHost } from '../approval/review-host';
 import { ReviewPanel } from '../approval/review-panel';
 import { publishAgentWrite } from '../approval/write-recovery';
+import { Badge } from '../cuelark/badge';
+import { Checkpoint } from '../cuelark/checkpoint';
 import type { PersonalAgentApi } from '../personal-agent-api';
+import { articleReceipt } from './document-receipt';
 import { McpAccessCard } from './mcp-access-card';
 import { ProposalCard } from './proposal-card';
 import { proposalDiffStats } from './proposal-diff';
@@ -354,12 +356,59 @@ function ProposalViewerInstance({
   }, [document, detail, current.kind]);
 
   if (document && inline) {
+    const [restoring, setRestoring] = useState(false);
+    const [restored, setRestored] = useState(false);
+    const [restoreError, setRestoreError] = useState<string | null>(null);
     const open = reviewHost ? reviewHost.selected === proposal.id : localReview;
     const closeReview = (restoreFocus = true) => {
       if (reviewHost) reviewHost.close(restoreFocus);
       else setLocalReview(false);
       if (restoreFocus) requestAnimationFrame(() => reviewTrigger.current?.focus({ preventScroll: true }));
     };
+    const isAutoAppliedCheckpoint =
+      current.kind === 'document_edit' &&
+      current.status === 'applied' &&
+      Boolean(current.autoApproved) &&
+      current.baseRevision >= 1 &&
+      Boolean(current.receipt);
+    const handleRestoreCheckpoint = async () => {
+      if (!current.receipt || restoring || restored) return;
+      setRestoring(true);
+      setRestoreError(null);
+      try {
+        if (beforeConfirm && !(await beforeConfirm(current.targetId))) {
+          throw new Error('目标文章尚未安全保存，请先保存后再恢复。');
+        }
+        if (await approvalDrafts.get(current.targetId)) {
+          throw new Error('目标文章有未提交本地草稿，请先打开文章保存或丢弃草稿。');
+        }
+        await api.restoreDocumentVersion(current.receipt.targetId, current.baseRevision, current.receipt.revision);
+        if (!isCurrent()) return;
+        setRestored(true);
+        if (owner) {
+          publishAgentWrite(origin, owner, current.receipt.targetId, {
+            operationId: `restore-${current.id}`,
+            status: 'applied',
+          });
+        }
+        void cache.invalidateQueries({ queryKey: queryKeys.documents.detail(current.receipt.targetId) });
+        void cache.invalidateQueries({ queryKey: queryKeys.documents.versions(current.receipt.targetId) });
+        void cache.invalidateQueries({ queryKey: queryKeys.documents.tree });
+        refresh();
+      } catch (err) {
+        if (!isCurrent()) return;
+        if (err instanceof BackendApiError && err.status === 409) {
+          setRestoreError('文章在自动编辑后已被修改，无法直接恢复到改前版本。请进入文章版本历史手动对比恢复。');
+        } else {
+          setRestoreError(err instanceof Error ? err.message : '恢复改前版本失败，请稍后重试。');
+        }
+      } finally {
+        if (isCurrent()) setRestoring(false);
+      }
+    };
+    const formattedCheckpointTime = current.updatedAt
+      ? new Date(current.updatedAt).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })
+      : undefined;
     const requiresSplitVerification = Boolean(
       !detail ||
         detail.afterContent != null ||
@@ -394,6 +443,49 @@ function ProposalViewerInstance({
         onReload={() => void reload()}
       />
     );
+    if (isAutoAppliedCheckpoint) {
+      return (
+        <>
+          <section
+            data-proposal-id={proposal.id}
+            data-location-ready={detail !== null || error !== null}
+            tabIndex={-1}
+            aria-label={label}
+            role="region"
+            data-state={status}
+            data-reviewing={open ? 'true' : undefined}
+            className="cuelark-agent my-2.5 min-w-0 max-w-[580px] outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <Checkpoint
+              label={`已自动编辑《${detail?.afterTitle || detail?.beforeTitle || current.summary}》`}
+              time={formattedCheckpointTime}
+              restoring={restoring}
+              restored={restored}
+              error={restoreError}
+              onInspect={() => {
+                if (reviewHost) reviewHost.open(proposal.id, reviewTrigger.current ?? undefined);
+                else setLocalReview(true);
+              }}
+              onRestore={() => void handleRestoreCheckpoint()}
+            />
+          </section>
+          {open && reviewHost?.target && createPortal(review, reviewHost.target)}
+          {!reviewHost && (
+            <Dialog
+              open={open}
+              onOpenChange={value => {
+                if (!value) closeReview();
+              }}
+            >
+              <DialogContent size="xl" aria-describedby={undefined} className="cuelark-agent p-0">
+                <DialogTitle className="sr-only">审阅文章</DialogTitle>
+                {review}
+              </DialogContent>
+            </Dialog>
+          )}
+        </>
+      );
+    }
     return (
       <>
         <section
@@ -431,6 +523,11 @@ function ProposalViewerInstance({
                   </p>
                 </div>
               </a>
+              {current.autoApproved ? (
+                <Badge variant="warning" size="sm" className="shrink-0">
+                  Bypass
+                </Badge>
+              ) : null}
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                   <IconButton ref={reviewTrigger} label="文章操作" icon={<MoreHorizontal aria-hidden />} />
