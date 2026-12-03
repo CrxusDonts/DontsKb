@@ -43,12 +43,13 @@ function FileTree({ tree, selected, onSelect, defaultExpanded = [], className, .
         >
           <button
             type="button"
+            title={n.value ?? path}
             onClick={() => (folder ? toggle(path) : onSelect?.(n.value ?? path))}
             className={cn(
-              'flex h-7 w-full items-center gap-1.5 rounded-md pe-2 text-left font-mono text-xs outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50',
+              'flex h-7 pointer-coarse:min-h-11 w-full items-center gap-1.5 rounded-md pe-2 text-left font-mono text-xs outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50',
               selected === (n.value ?? path) && 'bg-accent text-accent-foreground',
             )}
-            style={{ paddingInlineStart: 6 + depth * 14 }}
+            style={{ paddingInlineStart: 6 + Math.min(depth, 5) * 14 }}
           >
             {folder ? (
               <ChevronRightIcon
@@ -58,7 +59,7 @@ function FileTree({ tree, selected, onSelect, defaultExpanded = [], className, .
                 )}
               />
             ) : (
-              <span className="w-3.5" />
+              <span aria-hidden className="w-3.5 shrink-0" />
             )}
             {folder ? (
               isOpen ? (
@@ -69,14 +70,18 @@ function FileTree({ tree, selected, onSelect, defaultExpanded = [], className, .
             ) : (
               <FileIcon className="size-3.5 shrink-0 text-muted-foreground" />
             )}
-            <span className={cn('truncate', n.status && STATUS[n.status])}>{n.name}</span>
+            <span className={cn('min-w-0 truncate', n.status && STATUS[n.status])}>{n.name}</span>
             {n.status && (
               <span className={cn('ms-auto text-[0.625rem] font-semibold', STATUS[n.status].split(' ')[0])}>
                 {MARK[n.status]}
               </span>
             )}
           </button>
-          {folder && isOpen && <ul role="group">{render(n.children!, path, depth + 1)}</ul>}
+          {folder && isOpen && (
+            <ul role="group" className="m-0 list-none p-0">
+              {render(n.children!, path, depth + 1)}
+            </ul>
+          )}
         </li>
       );
     });
@@ -85,6 +90,7 @@ function FileTree({ tree, selected, onSelect, defaultExpanded = [], className, .
     <div data-slot="file-tree" className={cn('rounded-xl border border-border bg-card p-1.5', className)} {...props}>
       <ul
         role="tree"
+        className="m-0 list-none p-0"
         aria-label="文件"
         onKeyDown={event => {
           const row =

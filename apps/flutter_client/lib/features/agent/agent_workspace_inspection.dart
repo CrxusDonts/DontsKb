@@ -3,7 +3,9 @@
 import 'package:flutter/material.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
+import '../../app/responsive_layout.dart';
 import '../../ui/core/ui_core.dart';
+import 'agent_workspace_file_tree.dart';
 import 'agent_protocol.dart';
 import 'agent_workspace_data.dart';
 
@@ -15,6 +17,9 @@ class AgentWorkspaceFiles extends StatelessWidget {
     required this.selected,
     required this.selectedPath,
     required this.requestedPath,
+    required this.browsingFiles,
+    required this.fileTreeScope,
+    required this.onBrowseFiles,
     required this.iconForItem,
     required this.buildAssetPreview,
     required this.onSelectFile,
@@ -22,6 +27,9 @@ class AgentWorkspaceFiles extends StatelessWidget {
   });
 
   final AgentWorkspaceData view;
+  final bool browsingFiles;
+  final FocusScopeNode fileTreeScope;
+  final VoidCallback onBrowseFiles;
   final Map<String, dynamic>? selected;
   final String? selectedPath, requestedPath;
   final IconData Function(Map<String, dynamic>) iconForItem;
@@ -52,36 +60,39 @@ class AgentWorkspaceFiles extends StatelessWidget {
     }
 
     if (files.isEmpty && view.materials.isNotEmpty) {
-      return ListView(
-        padding: const EdgeInsets.all(14),
-        children: <Widget>[
-          if (view.sandbox.isNotEmpty) ...<Widget>[
-            _sandboxStatusStrip(context, view, boxed: true),
-            const SizedBox(height: 12),
-          ],
-          SettingsGroup(
-            title: '参考来源',
-            children: <Widget>[
-              for (final material in view.materials)
-                SettingsRow(
-                  leading: Icon(
-                    LucideIcons.bookOpen,
-                    size: 15,
-                    color: kb.fgMuted,
-                  ),
-                  title: '${material['title'] ?? '材料'}',
-                  description:
-                      '${agentMap(material['card'])['summary'] ?? '修订 ${material['revision'] ?? '—'}'}',
-                  trailing: Icon(
-                    LucideIcons.chevronRight,
-                    size: 15,
-                    color: kb.fgFaint,
-                  ),
-                  onTap: () => onOpenMaterial(material),
-                ),
+      return FocusScope(
+        node: fileTreeScope,
+        child: ListView(
+          padding: const EdgeInsets.all(14),
+          children: <Widget>[
+            if (view.sandbox.isNotEmpty) ...<Widget>[
+              _sandboxStatusStrip(context, view, boxed: true),
+              const SizedBox(height: 12),
             ],
-          ),
-        ],
+            SettingsGroup(
+              title: '参考来源',
+              children: <Widget>[
+                for (final material in view.materials)
+                  SettingsRow(
+                    leading: Icon(
+                      LucideIcons.bookOpen,
+                      size: 15,
+                      color: kb.fgMuted,
+                    ),
+                    title: '${material['title'] ?? '材料'}',
+                    description:
+                        '${agentMap(material['card'])['summary'] ?? '修订 ${material['revision'] ?? '—'}'}',
+                    trailing: Icon(
+                      LucideIcons.chevronRight,
+                      size: 15,
+                      color: kb.fgFaint,
+                    ),
+                    onTap: () => onOpenMaterial(material),
+                  ),
+              ],
+            ),
+          ],
+        ),
       );
     }
 
@@ -103,133 +114,30 @@ class AgentWorkspaceFiles extends StatelessWidget {
             ),
           );
 
-    final deliveredEntries = <MapEntry<String, Map<String, dynamic>>>[];
-    final fileEntries = <MapEntry<String, Map<String, dynamic>>>[];
-    final draftEntries = <MapEntry<String, Map<String, dynamic>>>[];
-    final inputEntries = <MapEntry<String, Map<String, dynamic>>>[];
-    final scratchEntries = <MapEntry<String, Map<String, dynamic>>>[];
-    for (final entry in files.entries) {
-      if (entry.value['role'] == 'input') {
-        inputEntries.add(entry);
-      } else {
-        switch (classifyWorkspaceOutput(
-          entry.value,
-          taskId: view.task['id'],
-          deliveries: view.deliveries,
-        )) {
-          case WorkspaceOutputCategory.delivered:
-            deliveredEntries.add(entry);
-          case WorkspaceOutputCategory.draft:
-            draftEntries.add(entry);
-          case WorkspaceOutputCategory.file:
-            fileEntries.add(entry);
-          case WorkspaceOutputCategory.scratch:
-            scratchEntries.add(entry);
-        }
-      }
-    }
-
-    Widget sectionHeading(String title) => Padding(
-      padding: const EdgeInsets.fromLTRB(8, 10, 8, 4),
-      child: Text(
-        title,
-        style: kb.uiTextStyle(
-          fontSize: 11,
-          fontWeight: FontWeight.w600,
-          color: kb.fgFaint,
-        ),
-      ),
-    );
-
     return LayoutBuilder(
       builder: (context, constraints) {
-        if (constraints.maxWidth >= 560) {
+        final sideBySide =
+            !isCompactViewport(context) && constraints.maxWidth >= 400;
+        final tree = FocusScope(
+          node: fileTreeScope,
+          child: AgentWorkspaceFileTree(
+            files: files,
+            view: view,
+            selectedPath: selectedPath,
+            compact: !sideBySide,
+            iconForItem: iconForItem,
+            onSelectFile: onSelectFile,
+            onOpenMaterial: onOpenMaterial,
+          ),
+        );
+        if (sideBySide) {
           return Row(
-            children: <Widget>[
-              Container(
-                width: 192,
-                color: kb.panel,
+            children: [
+              SizedBox(
+                width: (constraints.maxWidth * 0.38).clamp(148.0, 224.0),
                 child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: <Widget>[
-                    Expanded(
-                      child: ListView(
-                        padding: const EdgeInsets.all(8),
-                        children: <Widget>[
-                          if (deliveredEntries.isNotEmpty) ...<Widget>[
-                            sectionHeading('正式交付'),
-                            for (final entry in deliveredEntries)
-                              _FileTreeRow(
-                                icon: iconForItem(entry.value),
-                                label:
-                                    '${entry.value['fileName'] ?? entry.key}',
-                                badge: entry.value['version'] is int
-                                    ? 'v${entry.value['version']}'
-                                    : null,
-                                selected: entry.key == selectedPath,
-                                onTap: () => onSelectFile(entry.key),
-                              ),
-                          ],
-                          if (draftEntries.isNotEmpty) ...<Widget>[
-                            sectionHeading('草稿'),
-                            for (final entry in draftEntries)
-                              _FileTreeRow(
-                                icon: iconForItem(entry.value),
-                                label:
-                                    '${entry.value['fileName'] ?? entry.key}',
-                                badge: '草稿',
-                                selected: entry.key == selectedPath,
-                                onTap: () => onSelectFile(entry.key),
-                              ),
-                          ],
-                          if (fileEntries.isNotEmpty) ...<Widget>[
-                            sectionHeading('工作区文件'),
-                            for (final entry in fileEntries)
-                              _FileTreeRow(
-                                icon: iconForItem(entry.value),
-                                label:
-                                    '${entry.value['fileName'] ?? entry.key}',
-                                badge: '草稿',
-                                selected: entry.key == selectedPath,
-                                onTap: () => onSelectFile(entry.key),
-                              ),
-                          ],
-                          if (inputEntries.isNotEmpty) ...<Widget>[
-                            sectionHeading('输入文件'),
-                            for (final entry in inputEntries)
-                              _FileTreeRow(
-                                icon: iconForItem(entry.value),
-                                label:
-                                    '${entry.value['fileName'] ?? entry.key}',
-                                badge: '输入',
-                                selected: entry.key == selectedPath,
-                                onTap: () => onSelectFile(entry.key),
-                              ),
-                          ],
-                          if (scratchEntries.isNotEmpty) ...<Widget>[
-                            sectionHeading('检查与调试'),
-                            for (final entry in scratchEntries)
-                              _FileTreeRow(
-                                icon: iconForItem(entry.value),
-                                label:
-                                    '${entry.value['fileName'] ?? entry.key}',
-                                selected: entry.key == selectedPath,
-                                onTap: () => onSelectFile(entry.key),
-                              ),
-                          ],
-                          if (view.materials.isNotEmpty) ...<Widget>[
-                            sectionHeading('参考来源'),
-                            for (final material in view.materials)
-                              _FileTreeRow(
-                                icon: LucideIcons.bookOpen,
-                                label: '${material['title'] ?? '材料'}',
-                                selected: false,
-                                onTap: () => onOpenMaterial(material),
-                              ),
-                          ],
-                        ],
-                      ),
-                    ),
+                  children: [
+                    Expanded(child: tree),
                     if (view.sandbox.isNotEmpty)
                       _sandboxStatusStrip(context, view, topBorder: true),
                   ],
@@ -241,41 +149,39 @@ class AgentWorkspaceFiles extends StatelessWidget {
           );
         }
 
+        final showTree = browsingFiles || requestedPath == null;
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: <Widget>[
-            Container(
-              color: kb.surface,
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-              child: SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: Row(
-                  children: <Widget>[
-                    for (final entry in files.entries) ...<Widget>[
-                      AgentWorkspaceItemPill(
-                        icon: iconForItem(entry.value),
-                        label: '${entry.value['fileName'] ?? entry.key}',
-                        selected: entry.key == selectedPath,
-                        onTap: () => onSelectFile(entry.key),
-                      ),
-                      const SizedBox(width: 6),
-                    ],
-                    for (final material in view.materials) ...<Widget>[
-                      AgentWorkspaceItemPill(
-                        icon: LucideIcons.bookOpen,
-                        label: '${material['title'] ?? '材料'}',
-                        selected: false,
-                        onTap: () => onOpenMaterial(material),
-                      ),
-                      const SizedBox(width: 6),
-                    ],
-                  ],
-                ),
+          children: [
+            if (view.sandbox.isNotEmpty) _sandboxStatusStrip(context, view),
+            Expanded(
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  Visibility(
+                    visible: showTree,
+                    maintainState: true,
+                    child: tree,
+                  ),
+                  if (!showTree)
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Align(
+                          alignment: Alignment.centerLeft,
+                          child: TextButton.icon(
+                            key: const ValueKey('agent-file-tree-back'),
+                            onPressed: onBrowseFiles,
+                            icon: const Icon(LucideIcons.folderTree, size: 16),
+                            label: const Text('文件树'),
+                          ),
+                        ),
+                        Expanded(child: preview),
+                      ],
+                    ),
+                ],
               ),
             ),
-            Divider(height: 1, thickness: 1, color: kb.line),
-            if (view.sandbox.isNotEmpty) _sandboxStatusStrip(context, view),
-            Expanded(child: preview),
           ],
         );
       },
@@ -454,96 +360,6 @@ class _AgentWorkspaceItemPillState extends State<AgentWorkspaceItemPill> {
                 ],
               ],
             ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _FileTreeRow extends StatefulWidget {
-  const _FileTreeRow({
-    required this.icon,
-    required this.label,
-    this.badge,
-    required this.selected,
-    required this.onTap,
-  });
-
-  final IconData icon;
-  final String label;
-  final String? badge;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  State<_FileTreeRow> createState() => _FileTreeRowState();
-}
-
-class _FileTreeRowState extends State<_FileTreeRow> {
-  bool _hovered = false;
-
-  @override
-  Widget build(BuildContext context) {
-    final kb = context.kb;
-    return MouseRegion(
-      cursor: SystemMouseCursors.click,
-      onEnter: (_) => setState(() => _hovered = true),
-      onExit: (_) => setState(() => _hovered = false),
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: widget.onTap,
-        child: Container(
-          margin: const EdgeInsets.only(bottom: 2),
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-          decoration: BoxDecoration(
-            color: widget.selected
-                ? kb.subtle
-                : _hovered
-                ? kb.hover
-                : Colors.transparent,
-            borderRadius: kb.borderRadiusMenuItem,
-          ),
-          child: Row(
-            children: <Widget>[
-              Icon(
-                widget.icon,
-                size: 13.5,
-                color: widget.selected ? kb.primary : kb.fgMuted,
-              ),
-              const SizedBox(width: 7),
-              Expanded(
-                child: Text(
-                  widget.label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: kb.uiTextStyle(
-                    fontSize: 12.5,
-                    fontWeight: widget.selected
-                        ? FontWeight.w600
-                        : FontWeight.w400,
-                    color: widget.selected ? kb.fg : kb.fgMuted,
-                  ),
-                ),
-              ),
-              if (widget.badge case final badge?) ...<Widget>[
-                const SizedBox(width: 4),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 5,
-                    vertical: 1,
-                  ),
-                  decoration: BoxDecoration(
-                    color: kb.subtle,
-                    borderRadius: BorderRadius.circular(4),
-                  ),
-                  child: Text(
-                    badge,
-                    style: kb.uiTextStyle(fontSize: 10, color: kb.fgMuted),
-                  ),
-                ),
-              ],
-            ],
           ),
         ),
       ),

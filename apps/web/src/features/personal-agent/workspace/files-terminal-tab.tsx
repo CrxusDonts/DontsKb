@@ -2,10 +2,9 @@ import { Spinner } from '@dontskb/ui/kit/spinner';
 import { FileTree, type TreeNode } from '../cuelark/file-tree';
 import { Terminal as TerminalOutput } from '../cuelark/terminal';
 import { Badge } from '../cuelark/badge';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../cuelark/select';
 import { Tooltip, TooltipTrigger, TooltipContent } from '../cuelark/tooltip';
-import { FolderOpen, Globe, Terminal as TerminalIcon, WifiOff } from 'lucide-react';
-import { useMemo } from 'react';
+import { ChevronDown, FolderOpen, Globe, Terminal as TerminalIcon, WifiOff } from 'lucide-react';
+import { useId, useMemo, useRef, useState } from 'react';
 import { formatAssetSize } from '../../../ui/format-bytes';
 import { materialCardIcon } from '../messages/material-viewer';
 import type { PersonalAgentApi } from '../personal-agent-api';
@@ -48,15 +47,15 @@ export function matchWorkspaceFile(
   files: WorkspaceFileEntry[],
   target?: string | null,
 ): WorkspaceFileEntry | undefined {
-  if (!target) return undefined;
+  if (!target) return files[0];
   const normalized = target
     .replace(/^\/home\/user\/workspace\/+/i, '')
     .replace(/^\.\//, '')
     .replace(/^\/+/, '');
-  return (
-    files.find(file => file.path === target || file.path === normalized) ??
-    files.find(file => file.path.endsWith(`/${normalized}`) || file.fileName === normalized)
-  );
+  const exact = files.find(file => file.path === target || file.path === normalized);
+  if (exact) return exact;
+  const matches = files.filter(file => file.path.endsWith(`/${normalized}`) || file.fileName === normalized);
+  return matches.length === 1 ? matches[0] : undefined;
 }
 
 function SandboxStatusStrip({
@@ -107,8 +106,8 @@ export function FilesTab({
   files,
   materials = [],
   loading,
-  selectedFilePath,
-  selectedMaterialId,
+  selectedFile,
+  selectedMaterial,
   onSelectFile,
   onSelectMaterial,
   readMaterial,
@@ -120,8 +119,8 @@ export function FilesTab({
   files: WorkspaceFileEntry[];
   materials?: WorkspaceMaterialItem[] | undefined;
   loading?: boolean | undefined;
-  selectedFilePath?: string | null | undefined;
-  selectedMaterialId?: string | null | undefined;
+  selectedFile: WorkspaceFileEntry | null;
+  selectedMaterial: WorkspaceMaterialItem | null;
   onSelectFile?: ((path: string) => void) | undefined;
   onSelectMaterial?: ((materialId: string) => void) | undefined;
   readMaterial?: PersonalAgentApi['material'] | undefined;
@@ -129,19 +128,13 @@ export function FilesTab({
   onViewModeChange?: ((mode: ArtifactViewMode) => void) | undefined;
   onLoaded?: ((fileKey: string, payload: PreviewLoadedPayload | null) => void) | undefined;
 }) {
-  const selectedMaterial = useMemo(() => {
-    if (!materials.length) return null;
-    if (selectedMaterialId) {
-      return materials.find(item => item.id === selectedMaterialId) ?? null;
-    }
-    return files.length === 0 ? (materials[0] ?? null) : null;
-  }, [materials, selectedMaterialId, files.length]);
-
-  const selectedFile = useMemo(() => {
-    if (selectedMaterial || !files.length) return null;
-    return matchWorkspaceFile(files, selectedFilePath) ?? files[0] ?? null;
-  }, [files, selectedFilePath, selectedMaterial]);
-
+  const [browsing, setBrowsing] = useState(false);
+  const fileListId = useId();
+  const filePicker = useRef<HTMLButtonElement>(null);
+  const closePicker = () => {
+    setBrowsing(false);
+    if (filePicker.current?.getClientRects().length) filePicker.current.focus();
+  };
   const fileTree = useMemo(() => {
     const roots: TreeNode[] = [];
     const branches = new Map<string, TreeNode[]>();
@@ -185,60 +178,50 @@ export function FilesTab({
     );
   }
 
-  const pickerValue = selectedMaterial
-    ? `material:${selectedMaterial.id}`
-    : selectedFile
-      ? `file:${selectedFile.path}`
-      : '';
-
   return (
     <div className="@container flex min-h-0 flex-1 flex-col overflow-hidden">
       <div className="flex min-h-0 flex-1 flex-col overflow-hidden @[540px]:flex-row">
         {totalItems > 0 && (
           <>
-            {/* Narrow file picker */}
             <div className="shrink-0 border-b border-kb-line/70 bg-kb-paper p-2 @[540px]:hidden">
-              <Select
-                value={pickerValue}
-                onValueChange={val => {
-                  if (val.startsWith('material:')) onSelectMaterial?.(val.slice('material:'.length));
-                  else if (val.startsWith('file:')) onSelectFile?.(val.slice('file:'.length));
-                }}
+              <button
+                type="button"
+                ref={filePicker}
+                aria-label="选择文件"
+                aria-expanded={browsing}
+                aria-controls={fileListId}
+                onClick={() => setBrowsing(open => !open)}
+                className="flex min-h-9 pointer-coarse:min-h-11 w-full items-center gap-2 rounded-kb-menu-item bg-kb-subtle px-3 text-left text-sm text-kb-fg"
               >
-                <SelectTrigger
-                  aria-label="选择文件"
-                  size="sm"
-                  className="w-full rounded-kb-menu-item border-0 bg-kb-subtle"
-                >
-                  <SelectValue placeholder="选择文件" />
-                </SelectTrigger>
-                <SelectContent>
-                  {files.map(file => (
-                    <SelectItem key={`file:${file.path}`} value={`file:${file.path}`}>
-                      {file.path}
-                    </SelectItem>
-                  ))}
-                  {materials.map(material => (
-                    <SelectItem key={`material:${material.id}`} value={`material:${material.id}`}>
-                      {material.title}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+                <FolderOpen aria-hidden className="size-4 shrink-0" />
+                <span className="min-w-0 flex-1 truncate">
+                  {selectedMaterial?.title ?? selectedFile?.path ?? '选择文件'}
+                </span>
+                <ChevronDown aria-hidden className={browsing ? 'size-4 rotate-180' : 'size-4'} />
+              </button>
             </div>
-
-            {/* Wide file tree */}
             <nav
+              id={fileListId}
               aria-label="文件列表"
-              className="hidden w-[204px] shrink-0 overflow-y-auto border-r border-kb-line/70 bg-kb-sidebar p-2 @[540px]:block"
+              onKeyDown={event => {
+                if (event.key === 'Escape' && browsing && filePicker.current?.getClientRects().length) {
+                  event.stopPropagation();
+                  closePicker();
+                }
+              }}
+              className={`${browsing ? 'block' : 'hidden'} min-h-0 max-h-[50%] shrink-0 overflow-y-auto overscroll-contain border-b border-kb-line/70 bg-kb-sidebar p-2 @[540px]:block @[540px]:max-h-none @[540px]:w-[clamp(204px,30cqw,260px)] @[540px]:border-r @[540px]:border-b-0`}
             >
               {files.length > 0 && (
                 <FileTree
                   key={taskId}
+                  className="border-0 bg-transparent p-0 shadow-none"
                   tree={fileTree.roots}
                   defaultExpanded={fileTree.expanded}
                   {...(selectedFile ? { selected: selectedFile.path } : {})}
-                  {...(onSelectFile ? { onSelect: onSelectFile } : {})}
+                  onSelect={path => {
+                    onSelectFile?.(path);
+                    closePicker();
+                  }}
                 />
               )}
               {materials.length > 0 && (
@@ -254,7 +237,10 @@ export function FilesTab({
                             type="button"
                             aria-current={active ? 'true' : undefined}
                             title={material.title}
-                            onClick={() => onSelectMaterial?.(material.id)}
+                            onClick={() => {
+                              onSelectMaterial?.(material.id);
+                              closePicker();
+                            }}
                             className={`flex w-full cursor-pointer items-center gap-1.5 rounded-kb-menu-item border-0 px-2 py-1.5 text-left text-xs transition-colors ${
                               active
                                 ? 'bg-kb-tint font-medium text-kb-tint-fg'
@@ -307,7 +293,7 @@ export function FilesTab({
           ) : (
             <div className="flex flex-1 items-center justify-center text-xs text-kb-fg-muted">
               {loading && <Spinner className="me-1.5" />}
-              {loading ? '正在同步文件列表…' : '暂无可浏览的文件。'}
+              {loading ? '正在同步文件列表…' : '请选择要预览的文件。'}
             </div>
           )}
         </div>

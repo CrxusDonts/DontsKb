@@ -118,6 +118,28 @@ it.each(['removed', 'replaced'] as const)('keeps a %s exact file selection from 
   expect(screen.queryByTestId('mock-preview-router')).toBeNull();
 });
 
+it.each(['q3.csv', 'missing.csv'])('keeps an unresolved workspace path %s out of the preview', path => {
+  const file = sampleTask.files[0]!;
+  render(
+    <WorkspacePane
+      tasks={[{ ...sampleTask, files: [file, { ...file, path: 'inputs/archive/q3.csv' }] }]}
+      selectedTaskId={sampleTask.taskId}
+      selection={{ kind: 'file', path }}
+      activeTab="files"
+      onSelectTask={vi.fn()}
+      onTabChange={vi.fn()}
+      onSelectItem={vi.fn()}
+      activeReviewProposalId={null}
+      reviewPortalRef={vi.fn()}
+      onClose={vi.fn()}
+    />,
+  );
+  const files = within(screen.getByRole('tabpanel', { name: /^文件/ }));
+  expect(files.getByText('请选择要预览的文件。')).toBeVisible();
+  expect(files.queryByTestId('mock-preview-router')).toBeNull();
+  expect(files.getAllByRole('button', { name: 'q3.csv' })).toHaveLength(2);
+});
+
 describe('WorkspacePane v2 canvas and external ReviewHost', () => {
   it('renders 2-level header with Preview/Source toggle, folds inputs into Files, splits Terminal tab, and retires 工作台', () => {
     const onArticleAction = vi.fn();

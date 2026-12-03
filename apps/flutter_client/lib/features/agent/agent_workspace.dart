@@ -76,6 +76,10 @@ class _AgentWorkspaceState extends State<AgentWorkspace> {
 
   AgentWorkspaceData? data;
   bool loading = false;
+  bool _browsingFiles = false;
+  final _fileTreeScope = FocusScopeNode(
+    traversalEdgeBehavior: TraversalEdgeBehavior.parentScope,
+  );
   String? error;
   int generation = 0;
 
@@ -102,6 +106,7 @@ class _AgentWorkspaceState extends State<AgentWorkspace> {
   @override
   void dispose() {
     generation++;
+    _fileTreeScope.dispose();
     _asset.dispose();
     widget.controller.removeListener(_changed);
     super.dispose();
@@ -112,10 +117,14 @@ class _AgentWorkspaceState extends State<AgentWorkspace> {
     super.didUpdateWidget(oldWidget);
     final previousTask = oldWidget.selection?.taskId ?? oldWidget.initialTaskId;
     if (previousTask != taskId) {
+      _browsingFiles = false;
       data = null;
       _asset.clear();
       unawaited(_load());
     } else if (oldWidget.selection != widget.selection) {
+      if (oldWidget.selection?.filePath != widget.selection?.filePath) {
+        _browsingFiles = false;
+      }
       _syncActiveAsset();
     }
   }
@@ -151,7 +160,23 @@ class _AgentWorkspaceState extends State<AgentWorkspace> {
     unawaited(_load());
   }
 
+  void _browseFiles() {
+    setState(() => _browsingFiles = true);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_browsingFiles || _fileTreeScope.context == null) return;
+      final entry =
+          _fileTreeScope.focusedChild ??
+          _fileTreeScope.traversalDescendants.firstOrNull;
+      entry?.requestFocus();
+    });
+  }
+
   void _selectTab(AgentWorkspaceTab next) {
+    if (next == AgentWorkspaceTab.files) {
+      _browseFiles();
+    } else {
+      _browsingFiles = false;
+    }
     final currentSelection = _selection;
     _updateSelection((
       taskId: currentSelection.taskId,
@@ -298,6 +323,9 @@ class _AgentWorkspaceState extends State<AgentWorkspace> {
             taskId: taskId,
             view: view,
             projection: projection,
+            browsingFiles:
+                resolvedTab == AgentWorkspaceTab.files &&
+                (_browsingFiles || _selection.filePath == null),
             asset: _asset,
             loading: loading,
             onSelectTask: _selectTask,
@@ -349,7 +377,11 @@ class _AgentWorkspaceState extends State<AgentWorkspace> {
                         review: active.proposal,
                       ),
                       AgentWorkspaceTab.files => AgentWorkspaceFiles(
+                        key: ValueKey(taskId),
                         view: view,
+                        browsingFiles: _browsingFiles,
+                        fileTreeScope: _fileTreeScope,
+                        onBrowseFiles: _browseFiles,
                         selected: active.item,
                         selectedPath: active.filePath,
                         requestedPath: _selection.filePath,
@@ -484,6 +516,7 @@ class _AgentWorkspaceState extends State<AgentWorkspace> {
   }
 
   void _selectFile(String path) {
+    setState(() => _browsingFiles = false);
     _updateSelection((
       taskId: taskId,
       tab: AgentWorkspaceTab.files,

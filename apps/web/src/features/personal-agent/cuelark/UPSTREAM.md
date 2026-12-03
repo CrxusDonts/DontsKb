@@ -10,6 +10,8 @@ The source is the public [cuelark/ui repository at bfd8c632](https://github.com/
 
 Agent loading indicators use the shared DontsKb Spinner and Skeleton. The other registry components resolve inside this directory. Cuelark surface, text, border, selection and status roles inherit the workspace palette inside `.cuelark-agent`, including portal roots. Cuelark retains its component shapes, elevation, typography and motion. Search and model selection follow catalog groups and configuration IDs. PromptInput takes the product composer and its existing request lifecycle. Sources supports the stored reference identity and its real open action. The conversation scroll control has its own row so it keeps clear of approval actions. On narrow screens the artifact header keeps the return control and filename visible and puts secondary actions in a menu. Article sources use a document icon and the recorded revision. The conversation renders a compact Tool row for each recorded call. Its detail reads the scoped execution-item endpoint. Chain of Thought displays observable steps, and Reasoning displays the public summary provided by the model. Confirmation reads the persisted approval state. Markdown, the document reader, artifact sandbox, and attachment access use the existing DontsKb contracts. The demo's sample messages and simulated states are excluded.
 
+The File Tree resets list markers and spacing inside its own lists because the host omits Tailwind Preflight. Its file rows use the workspace path for selection and preview.
+
 ### Distribution notices
 
 | Package | Version | License |

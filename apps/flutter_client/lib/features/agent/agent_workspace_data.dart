@@ -272,15 +272,20 @@ String workspaceFilePath(Map<String, dynamic> item) =>
 Map<String, dynamic>? findWorkspaceFile(
   Iterable<Map<String, dynamic>> files,
   String path,
-) =>
-    files.where((item) => workspaceFilePath(item) == path).firstOrNull ??
-    files
-        .where(
-          (item) =>
-              item['fileName'] == path ||
-              workspaceFilePath(item).endsWith('/$path'),
-        )
-        .firstOrNull;
+) {
+  final exact = files
+      .where((item) => workspaceFilePath(item) == path)
+      .firstOrNull;
+  if (exact != null) return exact;
+  Map<String, dynamic>? match;
+  for (final file in files) {
+    final candidate = workspaceFilePath(file);
+    if (file['fileName'] != path && !candidate.endsWith('/$path')) continue;
+    if (match != null && candidate != workspaceFilePath(match)) return null;
+    match ??= file;
+  }
+  return match;
+}
 
 class AgentWorkspaceRepository {
   AgentWorkspaceRepository(this.api);

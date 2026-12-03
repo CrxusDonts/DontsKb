@@ -24,6 +24,7 @@ class WorkspaceApi extends ApiClient {
   String? webOrigin = 'https://web.example.test';
   bool includeCommands = true;
   bool includeOutputs = true;
+  List<Map<String, dynamic>> files = [];
   @override
   Future<Object?> get(
     String path, {
@@ -56,7 +57,7 @@ class WorkspaceApi extends ApiClient {
               'version': 1,
             },
         ],
-        'files': [],
+        'files': files,
         'commands': [
           if (includeCommands)
             {
@@ -250,6 +251,128 @@ class LargePreviewApi extends WorkspaceApi {
 }
 
 void main() {
+  const designNotes = 'workspace/design/notes.txt';
+  const reviewNotes = 'workspace/review/notes.txt';
+  final nestedFiles = [
+    for (final path in [designNotes, reviewNotes])
+      {'relativePath': path, 'fileName': 'notes.txt', 'role': 'source'},
+  ];
+
+  test('file links resolve exact paths and only unambiguous short paths', () {
+    expect(findWorkspaceFile(nestedFiles, 'notes.txt'), isNull);
+    expect(findWorkspaceFile(nestedFiles, reviewNotes), same(nestedFiles.last));
+    expect(
+      findWorkspaceFile(nestedFiles, 'design/notes.txt'),
+      same(nestedFiles.first),
+    );
+    expect(findWorkspaceFile(nestedFiles, 'other/notes.txt'), isNull);
+    expect(
+      findWorkspaceFile([
+        nestedFiles.first,
+        {...nestedFiles.first, 'version': 2},
+      ], 'notes.txt'),
+      same(nestedFiles.first),
+    );
+    final rootFile = {'relativePath': 'notes.txt', 'fileName': 'notes.txt'};
+    expect(
+      findWorkspaceFile([...nestedFiles, rootFile], 'notes.txt'),
+      same(rootFile),
+    );
+  });
+
+  for (final compact in [false, true]) {
+    testWidgets(
+      'workspace files use full paths in the ${compact ? 'phone picker' : 'split pane'}',
+      (tester) async {
+        tester.view.devicePixelRatio = 1;
+        tester.view.physicalSize = Size(compact ? 390 : 1024, 844);
+        addTearDown(tester.view.reset);
+        final api = WorkspaceApi()..files = nestedFiles;
+        final vm = await openWorkspaceOutput(tester, api);
+
+        if (compact) {
+          await tester.tap(find.byTooltip('浏览产物、文件和终端'));
+          await tester.pumpAndSettle();
+        }
+        await tester.tap(find.byKey(const ValueKey('agent-canvas-tab-files')));
+        await tester.pumpAndSettle();
+        final root = find.byKey(const ValueKey('agent-file-folder-workspace'));
+        Finder branch(String path) =>
+            find.byKey(ValueKey('agent-file-folder-workspace/$path'));
+        Finder leaf(String path) =>
+            find.byKey(ValueKey('agent-file-leaf-$path'));
+
+        expect(root, findsOneWidget);
+        expect(branch('design'), findsNothing);
+        if (compact) {
+          await tester.tap(root);
+        } else {
+          expect(
+            Focus.of(tester.element(find.text('产出文件'))).hasPrimaryFocus,
+            isTrue,
+          );
+          await tester.tap(root);
+          await tester.pumpAndSettle();
+          expect(
+            Focus.of(tester.element(find.text('脚本与过程文件'))).hasPrimaryFocus,
+            isTrue,
+          );
+          await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+          await tester.pumpAndSettle();
+          expect(branch('design'), findsNothing);
+          await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+          await tester.pumpAndSettle();
+          expect(branch('design'), findsOneWidget);
+          await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+          await tester.pumpAndSettle();
+          expect(branch('design'), findsNothing);
+          await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+        }
+        await tester.pumpAndSettle();
+        await tester.tap(branch('design'));
+        await tester.pumpAndSettle();
+        await tester.tap(branch('review'));
+        await tester.pumpAndSettle();
+        expect(leaf(designNotes), findsOneWidget);
+        expect(leaf(reviewNotes), findsOneWidget);
+        if (compact) {
+          await tester.tap(leaf(reviewNotes));
+        } else {
+          final focusedFolder = FocusManager.instance.primaryFocus;
+          tester.view.physicalSize = const Size(1000, 844);
+          await tester.pumpAndSettle();
+          expect(FocusManager.instance.primaryFocus, same(focusedFolder));
+          await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+          await tester.pump();
+          await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+        }
+        await tester.pumpAndSettle();
+        expect(find.textContaining('$reviewNotes\n'), findsOneWidget);
+        expect(find.textContaining('$designNotes\n'), findsNothing);
+
+        if (compact) {
+          expect(root, findsNothing);
+          await tester.tap(find.byKey(const ValueKey('agent-file-tree-back')));
+          await tester.pumpAndSettle();
+        }
+        expect(
+          tester.widget<Semantics>(leaf(reviewNotes)).properties.selected,
+          isTrue,
+        );
+        expect(
+          tester.widget<Semantics>(leaf(designNotes)).properties.selected,
+          isFalse,
+        );
+        await tester.tap(leaf(designNotes));
+        await tester.pumpAndSettle();
+        expect(find.textContaining('$designNotes\n'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+        await tester.pumpWidget(const SizedBox.shrink());
+        vm.dispose();
+      },
+    );
+  }
+
   testWorkspaceCodePreview();
   testWidgets(
     'workspace HTML loads external resources after verifying origins and preserves the offline choice',

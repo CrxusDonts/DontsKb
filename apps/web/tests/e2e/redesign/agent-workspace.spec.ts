@@ -511,7 +511,7 @@ test('split workspace pane: HTML sandbox isolation, CSV table, terminal logs, pr
   await pane.getByRole('tab', { name: /^文件/ }).click();
   const filesPane = page.getByRole('region', { name: '文件与终端' });
   await expect(filesPane).toBeVisible();
-  await expect(filesPane.getByRole('combobox', { name: '选择文件' })).toContainText('inputs/files/summary.csv');
+  await expect(filesPane.getByRole('button', { name: '选择文件' })).toContainText('inputs/files/summary.csv');
   await expect(filesPane.getByRole('table', { name: '表格预览 summary.csv' })).toBeVisible();
 
   // Switch to dedicated Terminal tab
@@ -778,6 +778,72 @@ for (const route of ['/agent', '/captures'] as const) {
   });
 }
 
+test('nested workspace file names remain readable and select their preview', async ({ page, baseURL }) => {
+  await page.setViewportSize({ width: 1600, height: 900 });
+  await setupWorkspaceFixture(page, baseURL!);
+  await page.goto(`/agent?c=${convId}`);
+  await page.getByRole('button', { name: '打开产物预览', exact: true }).click();
+  await page.getByRole('tab', { name: /^文件/ }).click();
+  const tree = page.getByRole('tree', { name: '文件' });
+  const folder = tree.getByRole('button', { name: 'files', exact: true });
+  const leaf = tree.getByRole('button', { name: 'summary.csv', exact: true });
+  await expect(leaf).toBeVisible();
+  if (process.env.REDESIGN_SHOTS_DIR)
+    await tree.screenshot({ path: process.env.REDESIGN_SHOTS_DIR + '/web-file-tree.png', animations: 'disabled' });
+  const nested = tree.getByRole('group').first();
+  await expect(nested).toHaveCSS('list-style-type', 'none');
+  await expect(nested).toHaveCSS('padding-inline-start', '0px');
+  const label = leaf.getByText('summary.csv', { exact: true });
+  expect(await label.evaluate(el => el.clientWidth >= el.scrollWidth)).toBe(true);
+  await folder.press('ArrowLeft');
+  await expect(leaf).toBeHidden();
+  await folder.press('ArrowRight');
+  await folder.press('ArrowRight');
+  await expect(leaf).toBeFocused();
+  await leaf.press('Enter');
+  await expect(leaf.locator('..')).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByRole('table', { name: '表格预览 summary.csv' })).toBeVisible();
+});
+
+test('the phone file tree opens the chosen path when two files share a name', async ({ page, baseURL }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  const { taskPayload } = await setupWorkspaceFixture(page, baseURL!);
+  const archived = new TextEncoder().encode('region,revenue\nArchive,45\n');
+  const assetId = '11200000-0000-4000-8000-000000000014';
+  taskPayload.inputAssets.push({
+    ...taskPayload.inputAssets[0]!,
+    assetId,
+    sha256: await sha256Hex(archived),
+    size: archived.byteLength,
+    sandboxPath: 'inputs/archive/summary.csv',
+  });
+  await page.route(`**/assets/${assetId}/content`, route =>
+    route.fulfill({ contentType: 'text/csv', body: Buffer.from(archived) }),
+  );
+  await page.goto(`/agent?c=${convId}`);
+  await page.getByRole('button', { name: '打开产物预览', exact: true }).click();
+  await page.getByRole('button', { name: '浏览文件与视图' }).click();
+  await page.getByRole('menuitem', { name: /^文件/ }).click();
+  const picker = page.getByRole('button', { name: '选择文件' });
+  const tree = page.getByRole('tree', { name: '文件' });
+  await picker.click();
+  await expect(tree.getByRole('button', { name: 'summary.csv', exact: true })).toHaveCount(2);
+  await tree.getByTitle('inputs/archive/summary.csv', { exact: true }).click();
+  await expect(tree).toBeHidden();
+  await expect(picker).toBeFocused();
+  await expect(picker).toContainText('inputs/archive/summary.csv');
+  await expect(page.getByRole('cell', { name: 'Archive' })).toBeVisible();
+  await picker.click();
+  await expect(tree.getByTitle('inputs/archive/summary.csv').locator('..')).toHaveAttribute('aria-selected', 'true');
+  if (process.env.REDESIGN_SHOTS_DIR)
+    await page.screenshot({
+      path: process.env.REDESIGN_SHOTS_DIR + '/web-mobile-file-tree.png',
+      animations: 'disabled',
+    });
+  await tree.getByTitle('inputs/files/summary.csv', { exact: true }).click();
+  await expect(page.getByRole('cell', { name: 'North' })).toBeVisible();
+});
+
 test('switches workspace material while a continuation from the previous material is pending', async ({
   page,
   baseURL,
@@ -824,16 +890,16 @@ test('switches workspace material while a continuation from the previous materia
     await page.getByRole('button', { name: '打开产物预览', exact: true }).click();
     await page.getByRole('region', { name: '产物预览' }).getByRole('tab', { name: /^文件/ }).click();
     const files = page.getByRole('region', { name: '文件与终端' });
-    const pick = files.getByRole('combobox', { name: '选择文件' });
+    const pick = files.getByRole('button', { name: '选择文件' });
     await pick.click();
-    await page.getByRole('option', { name: '参考材料甲' }).click();
+    await page.getByRole('button', { name: '参考材料甲' }).click();
     await expect(files.getByText('甲正文')).toBeVisible();
     const requestedMore = page.waitForRequest(request => request.url().includes('/materials/material-0?offset=3'));
     await files.getByRole('button', { name: '加载更多内容' }).click();
     await requestedMore;
     await expect(files.getByRole('button', { name: '正在加载…' })).toBeDisabled();
     await pick.click();
-    await page.getByRole('option', { name: '参考材料乙' }).click();
+    await page.getByRole('button', { name: '参考材料乙' }).click();
     await expect(files.getByText('乙正文')).toBeVisible();
     releasePage();
     await expect(files.getByText(/迟到的甲续页/)).toHaveCount(0);

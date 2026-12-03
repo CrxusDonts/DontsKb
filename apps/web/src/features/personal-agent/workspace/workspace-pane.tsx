@@ -204,14 +204,14 @@ export function WorkspacePane({
     effectiveTab === 'files'
       ? selection?.kind === 'material'
         ? (materials.find(item => item.id === selection.id) ?? null)
-        : files.length === 0
+        : files.length === 0 && selection?.kind !== 'file'
           ? (materials[0] ?? null)
           : null
       : null;
 
   const selectedFile =
-    effectiveTab === 'files' && !selectedMaterial
-      ? (matchWorkspaceFile(files, selection?.kind === 'file' ? selection.path : undefined) ?? files[0] ?? null)
+    effectiveTab === 'files' && !selectedMaterial && selection?.kind !== 'material'
+      ? (matchWorkspaceFile(files, selection?.kind === 'file' ? selection.path : undefined) ?? null)
       : null;
 
   const activeItemKey = showingReview
@@ -624,8 +624,8 @@ export function WorkspacePane({
                 files={files}
                 materials={materials}
                 loading={loadingWorkspace}
-                selectedFilePath={selection?.kind === 'file' ? selection.path : undefined}
-                selectedMaterialId={selection?.kind === 'material' ? selection.id : undefined}
+                selectedFile={selectedFile}
+                selectedMaterial={selectedMaterial}
                 onSelectFile={path => onSelectItem({ kind: 'file', path })}
                 onSelectMaterial={id => onSelectItem({ kind: 'material', id })}
                 readMaterial={readMaterial}

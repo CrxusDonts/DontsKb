@@ -25,6 +25,7 @@ class AgentWorkspaceHeader extends StatefulWidget {
     required this.taskId,
     required this.view,
     required this.projection,
+    required this.browsingFiles,
     required this.asset,
     required this.loading,
     required this.onSelectTask,
@@ -43,6 +44,7 @@ class AgentWorkspaceHeader extends StatefulWidget {
   final String taskId;
   final AgentWorkspaceData? view;
   final AgentWorkspaceView projection;
+  final bool browsingFiles;
   final AgentWorkspaceAsset asset;
   final bool loading;
   final ValueChanged<String> onSelectTask;
@@ -95,7 +97,9 @@ class _AgentWorkspaceHeaderState extends State<AgentWorkspaceHeader> {
       resolvedTab: resolvedTab,
       active: active,
     ) = widget.projection;
-    final activeItem = active.item;
+    final activeItem = isCompactViewport(context) && widget.browsingFiles
+        ? null
+        : active.item;
     final activeProposal = active.proposal;
     final isOutput = active.isOutput;
     final outputPath = active.outputPath;
