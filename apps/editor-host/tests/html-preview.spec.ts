@@ -1,5 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
+test.use({ colorScheme: null });
+
 type HtmlPreviewWindow = {
   dontskbHtmlPreviewOpen: (
     source: string,
@@ -89,4 +91,30 @@ test('returns the count of eligible origins without network activity in offline 
   expect(['ready', 'blocked']).toContain(result.status);
   expect(result.externalOriginCount).toBe(2);
   expect(requests).toEqual([]);
+});
+
+test('first script and later media events see the embedding page appearance', async ({ page }) => {
+  await page.goto(entry);
+  const systemDark = await page.evaluate(() => matchMedia('(prefers-color-scheme: dark)').matches);
+  await page.evaluate(async dark => {
+    document.documentElement.style.colorScheme = dark ? 'only dark' : 'only light';
+    const open = (window as unknown as HtmlPreviewWindow).dontskbHtmlPreviewOpen;
+    await open(`
+      <style>body{--scheme:light}@media(prefers-color-scheme:dark){body{--scheme:dark}}</style>
+      <input aria-label="草稿"><output></output>
+      <script>
+        const media = matchMedia('(prefers-color-scheme: dark)');
+        document.body.dataset.initialDark = String(media.matches);
+        media.addEventListener('change', () => document.querySelector('output').textContent = String(media.matches));
+      </script>`, false, []);
+  }, !systemDark);
+  const frame = page.frameLocator('iframe');
+  await expect(frame.locator('body')).toHaveAttribute('data-initial-dark', String(!systemDark));
+  await expect(frame.locator('body')).toHaveCSS('--scheme', systemDark ? 'light' : 'dark');
+  await frame.getByRole('textbox').fill('未提交内容');
+  await page.evaluate(dark => {
+    document.documentElement.style.colorScheme = dark ? 'only dark' : 'only light';
+  }, systemDark);
+  await expect(frame.locator('output')).toHaveText(String(systemDark));
+  await expect(frame.getByRole('textbox')).toHaveValue('未提交内容');
 });

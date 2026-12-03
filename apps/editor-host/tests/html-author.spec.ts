@@ -1,5 +1,7 @@
 import { expect, type Page, test } from '@playwright/test';
 
+test.use({ colorScheme: null });
+
 const entry = new URL('../../flutter_client/assets/editor/index.html', import.meta.url).href;
 const attrs = {
   blockId: 'html-block',
@@ -188,6 +190,12 @@ test('nearby HTML runs inline, keeps edits local to its sandbox and drops obsole
   const guest = wrapper.contentFrame().frameLocator('iframe');
   await expect(wrapper).toHaveAttribute('sandbox', 'allow-scripts');
   await expect(guest.getByRole('button', { name: '1' })).toBeVisible();
+  const systemDark = await page.evaluate(() => matchMedia('(prefers-color-scheme: dark)').matches);
+  await page.evaluate(theme => {
+    window.dontskbReceive({ type: 'appearance', theme, serif: false, wide: false });
+  }, systemDark ? 'light' : 'dark');
+  await expect.poll(() => guest.locator('body').evaluate(() => matchMedia('(prefers-color-scheme: dark)').matches))
+    .toBe(!systemDark);
   await guest.getByRole('button').click();
   await expect(guest.getByRole('button', { name: '2' })).toBeVisible();
   expect(await wrapper.evaluate(el => el.getBoundingClientRect().height)).toBe(330);

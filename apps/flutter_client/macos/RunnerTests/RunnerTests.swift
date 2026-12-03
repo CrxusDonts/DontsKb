@@ -115,6 +115,77 @@ final class RunnerTests: XCTestCase {
     XCTAssertEqual(data["height"] as? String, "375")
   }
 
+  @MainActor
+  func testHtmlArtifactFollowsPageAppearanceWithoutReloading() async throws {
+    let controller = try XCTUnwrap(NSApp.windows.compactMap { $0.contentViewController as? FlutterViewController }.first)
+    let host = HtmlPreviewHost(messenger: controller.engine.binaryMessenger)
+    let html = """
+      <style>body{--scheme:light}@media(prefers-color-scheme:dark){body{--scheme:dark}}</style>
+      <input id="draft"><script>
+        const media = matchMedia('(prefers-color-scheme:dark)');
+        const initialDark = media.matches;
+        const initialCss = getComputedStyle(document.body).getPropertyValue('--scheme');
+        let changes = 0;
+        media.addEventListener('change', () => changes++);
+        addEventListener('message', event => {
+          if (event.source !== parent || event.data?.type !== 'probe') return;
+          if (event.data.edit) document.querySelector('#draft').value = 'unfinished';
+          parent.postMessage({type:'result',dark:media.matches,initialDark,initialCss,changes,
+            css:getComputedStyle(document.body).getPropertyValue('--scheme'),
+            draft:document.querySelector('#draft').value}, '*');
+        });
+      </script>
+      """
+    let view = try XCTUnwrap(host.create(withViewIdentifier: 421, arguments: ["html": html, "dark": true]) as? WKWebView)
+    let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 320, height: 200),
+                          styleMask: [.borderless], backing: .buffered, defer: false)
+    window.isReleasedWhenClosed = false
+    window.appearance = NSAppearance(named: .aqua)
+    window.contentView = view
+    window.orderBack(nil)
+    defer { window.close() }
+
+    func probe(dark: Bool, edit: Bool) async throws -> [String: Any] {
+      let report = try await view.callAsyncJavaScript("""
+        return await new Promise(resolve => {
+          const send = () => document.querySelector('iframe')?.contentWindow.postMessage({type:'probe',edit}, '*');
+          const timer = setInterval(send, 50);
+          const finish = data => {
+            clearInterval(timer); clearTimeout(timeout);
+            removeEventListener('message', receive); resolve(data);
+          };
+          const receive = event => {
+            if (event.source === document.querySelector('iframe')?.contentWindow && event.data?.type === 'result'
+                && event.data.dark === dark && event.data.css === (dark ? 'dark' : 'light')) finish(event.data);
+          };
+          const timeout = setTimeout(() => finish(null), 5000);
+          addEventListener('message', receive); send();
+        });
+        """, arguments: ["dark": dark, "edit": edit], in: nil, contentWorld: .page)
+      return try XCTUnwrap(report as? [String: Any])
+    }
+    for _ in 0..<100 {
+      if (try? await view.evaluateJavaScript("!!document.querySelector('iframe')")) as? Bool == true { break }
+      try await Task.sleep(nanoseconds: 50_000_000)
+    }
+    let initial = try await probe(dark: true, edit: true)
+    XCTAssertEqual(initial["initialDark"] as? Bool, true)
+    XCTAssertEqual(initial["initialCss"] as? String, "dark")
+    let initialChanges = try XCTUnwrap(initial["changes"] as? Int)
+    window.appearance = NSAppearance(named: .darkAqua)
+    host.setAppearance(dark: false, viewId: 421)
+    let light = try await probe(dark: false, edit: false)
+    XCTAssertEqual(light["draft"] as? String, "unfinished")
+    XCTAssertEqual(light["changes"] as? Int, initialChanges + 1)
+    window.appearance = NSAppearance(named: .aqua)
+    let fixed = try await probe(dark: false, edit: false)
+    XCTAssertEqual(fixed["changes"] as? Int, initialChanges + 1)
+    host.setAppearance(dark: true, viewId: 421)
+    let dark = try await probe(dark: true, edit: false)
+    XCTAssertEqual(dark["draft"] as? String, "unfinished")
+    XCTAssertEqual(dark["changes"] as? Int, initialChanges + 2)
+  }
+
   func testOversizeFileIsRejected() throws {
     let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     XCTAssertTrue(FileManager.default.createFile(atPath: url.path, contents: nil))

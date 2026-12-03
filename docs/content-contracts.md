@@ -49,6 +49,8 @@
 
 `htmlEmbed` 是原子块，包含 `blockId`、`assetId`、`filename`、`mimeType: "text/html"`、`size`、`title`、`caption`、`height` 和 `externalResources`。HTML 为有效非空 UTF-8，最大 5 MiB；标题 1–200 字、说明最多 2000 字（省略或 null 表示没有说明）、高度 280–960（默认 420），默认加载声明的外部资源。资产原字节不可变，编辑替换会产生新的引用；仅标题、说明、高度与资源开关修改不改变原文件。
 
+工作区 HTML 预览、公开博客正文及其放大视图中的 HTML 作品可以通过 CSS `@media (prefers-color-scheme: dark)` 或 JavaScript `matchMedia('(prefers-color-scheme: dark)')` 感知所属页面的实际外观。页面选深色或浅色时，作品随页面切换；页面选跟随系统时，作品随系统切换。切换外观不会重新加载作品，具体颜色由 HTML 作者定义。
+
 资源投影引用 `assetId`，服务器事务校验资产 active、工作区归属及 filename/MIME/size 一致性；历史和成功回执继续保护旧资产。全文/搜索只索引标题、说明、文件名，不执行或索引 HTML 脚本。
 
 Markdown 以 `dontskb-html` fenced JSON 指令交换，字段为 `source`（资源映射路径）、`title`、`caption`、`height`、`externalResources`。普通 `html` fence 保持代码块。源资源无法映射时保留指令代码并返回转换告警，ZIP 导入在缺源或错误 MIME 时拒绝该导入。版本 1–7 不接受 HTML 块。

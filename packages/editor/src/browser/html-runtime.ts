@@ -177,7 +177,10 @@ function statusScript(instanceId: string): string {
     /[<>&\u2028\u2029]/g,
     character => `\\u${character.charCodeAt(0).toString(16).padStart(4, '0')}`,
   );
+  // Android WebView can run the first srcdoc script before laying out the embedded
+  // document. Resolve its inherited color scheme before author scripts call matchMedia.
   return `(() => {
+    document.documentElement.getBoundingClientRect();
     const instanceId = ${id};
     const sent = new Set();
     const post = parent.postMessage.bind(parent);

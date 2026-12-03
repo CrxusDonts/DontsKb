@@ -353,10 +353,23 @@ private final class DrawioReceiver: NSObject, WKScriptMessageHandler, WKNavigati
 /// script message handlers or access to the editor's file URL or storage.
 final class HtmlPreviewHost: NSObject, FlutterPlatformViewFactory {
   private let events: FlutterMethodChannel
+  private let views = NSMapTable<NSNumber, WKWebView>.strongToWeakObjects()
 
   init(messenger: FlutterBinaryMessenger) {
     events = FlutterMethodChannel(name: "dontskb/html-preview-events", binaryMessenger: messenger)
     super.init()
+    events.setMethodCallHandler { [weak self] call, result in
+      guard call.method == "setAppearance" else { result(FlutterMethodNotImplemented); return }
+      if let args = call.arguments as? [String: Any], let id = args["viewId"] as? Int64,
+         let dark = args["dark"] as? Bool {
+        self?.setAppearance(dark: dark, viewId: id)
+      }
+      result(nil)
+    }
+  }
+
+  func setAppearance(dark: Bool, viewId: Int64) {
+    views.object(forKey: NSNumber(value: viewId))?.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
   }
 
   func createArgsCodec() -> (FlutterMessageCodec & NSObjectProtocol)? {
@@ -400,6 +413,8 @@ final class HtmlPreviewHost: NSObject, FlutterPlatformViewFactory {
       externalResources: externalResources, excludedOrigins: validOrigins ? origins : []) { [events] status, count in
         events.invokeMethod("status", arguments: ["viewId": viewId, "status": status, "externalOriginCount": count])
       }
+    views.setObject(view, forKey: NSNumber(value: viewId))
+    setAppearance(dark: payload?["dark"] as? Bool == true, viewId: viewId)
     view.loadFileURL(entry, allowingReadAccessTo: entry.deletingLastPathComponent())
     return view
   }

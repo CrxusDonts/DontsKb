@@ -102,7 +102,7 @@ export function HtmlPreview({
           sandbox="allow-scripts"
           referrerPolicy="no-referrer"
           src={`/html-runtime-host.html#${instanceId}`}
-          className="block h-full w-full border-0"
+          className="block h-full w-full border-0 scheme-light dark:scheme-dark"
         />
       ) : (
         <div className="flex h-full items-center justify-center text-sm text-kb-fg-muted">

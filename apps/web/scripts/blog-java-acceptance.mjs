@@ -17,7 +17,7 @@ await mkdir(evidence, { recursive: true });
 const checks = [];
 const browser = await chromium.launch();
 const app = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
-const readers = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
+const readers = await browser.newContext({ colorScheme: null, viewport: { width: 1440, height: 1000 } });
 await readers.grantPermissions(['clipboard-read', 'clipboard-write'], { origin });
 const page = await app.newPage();
 const reader = await readers.newPage();
@@ -128,6 +128,17 @@ async function inspectInlineWork(host) {
 }
 async function inspectWorkViewer(host, name) {
   const articleFrame = host.locator(`figure > iframe[title="${workTitle}"]`);
+  const themeToggle = host.getByRole('button', { name: '切换主题', exact: true });
+  const systemScheme = await host.evaluate(() => matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+  const opposite = systemScheme === 'light' ? 'dark' : 'light';
+  const readScheme = frame => frame.contentFrame().locator('body').evaluate(body => ({
+    css: getComputedStyle(body).getPropertyValue('--work-scheme').trim(),
+    js: body.dataset.scheme,
+    changes: Number(body.dataset.changes),
+  }));
+  const expectScheme = (frame, scheme, changes) =>
+    expect.poll(() => readScheme(frame)).toEqual({ css: scheme, js: scheme, changes });
+  await expectScheme(articleFrame, systemScheme, 0);
   const trigger = articleFrame.locator('..').getByRole('button', { name: `放大图表：${workTitle}`, exact: true });
   await expect(trigger).toBeVisible({ timeout: 5000 });
   await expect(trigger).toHaveText('');
@@ -146,6 +157,21 @@ async function inspectWorkViewer(host, name) {
   await expect(frame).toHaveAttribute('sandbox', 'allow-scripts');
   await expect(frame).toHaveAttribute('referrerpolicy', 'no-referrer');
   assert.equal(await frame.getAttribute('srcdoc'), await articleFrame.getAttribute('srcdoc'));
+  await expectScheme(frame, systemScheme, 0);
+  const expectBoth = (scheme, changes) => Promise.all(
+    [articleFrame, frame].map(work => expectScheme(work, scheme, changes)),
+  );
+  // Exercise the automatic preference while both documents and their listeners are alive.
+  await host.emulateMedia({ colorScheme: opposite });
+  await expectBoth(opposite, 1);
+  await host.emulateMedia({ colorScheme: null });
+  await expectBoth(systemScheme, 2);
+  // The modal makes the toolbar inert. Invoke its actual theme handler without closing the viewer.
+  await themeToggle.evaluate(button => button.click());
+  await expect(host.locator('html')).toHaveAttribute('data-theme', opposite);
+  await expectBoth(opposite, 3);
+  await themeToggle.evaluate(button => button.click());
+  await expectBoth(systemScheme, 4);
   const svg = frame.contentFrame().locator('svg');
   await expect(svg).toBeVisible();
   const layoutWidth = await svg.evaluate(() => innerWidth);
@@ -194,6 +220,12 @@ async function inspectWorkViewer(host, name) {
   await expect(trigger).toBeFocused();
   assert.ok(Math.abs((await host.evaluate(() => scrollY)) - articleScroll) < 2);
   await expect(articleFrame.contentFrame().locator('svg text')).toHaveText('已切换 & 已保存');
+  await themeToggle.click();
+  await articleFrame.scrollIntoViewIfNeeded();
+  await expectScheme(articleFrame, opposite, 5);
+  await themeToggle.click();
+  await articleFrame.scrollIntoViewIfNeeded();
+  await expectScheme(articleFrame, systemScheme, 6);
 }
 async function inspectMermaidSource(host, appearance) {
   const details = host.locator('.mermaid-figure .diagram-source').first();
@@ -323,11 +355,19 @@ try {
   );
   const image = await upload(png, 'blog-test.png', 'image/png');
   const workBytes = Buffer.from(`<!doctype html><html lang="zh-CN"><head>
-    <style>svg{width:100%;max-height:400px}</style>
+    <style>svg{width:100%;max-height:400px}body{--work-scheme:light}
+      @media(prefers-color-scheme:dark){body{--work-scheme:dark}}</style>
     <link rel="stylesheet" href="data:text/css,rect%7Bfill%3Argb(22%2C61%2C90)%7D"></head><body>
     <button>切换图例</button>
     <svg viewBox="0 0 920 512"><rect width="100%" height="100%"/><text x="40" y="100">初始图例</text></svg>
-    <script>document.querySelector('button').addEventListener('click', () => {
+    <script>const appearance = matchMedia('(prefers-color-scheme: dark)');
+    document.body.dataset.scheme = appearance.matches ? 'dark' : 'light';
+    document.body.dataset.changes = '0';
+    appearance.addEventListener('change', event => {
+      document.body.dataset.scheme = event.matches ? 'dark' : 'light';
+      document.body.dataset.changes = String(Number(document.body.dataset.changes) + 1);
+    });
+    document.querySelector('button').addEventListener('click', () => {
       document.querySelector('text').textContent = '已切换 & 已保存';
     });</script><img id="external" src="${origin}/blog-assets/apple-touch-icon.png" hidden></body></html>`);
   const workAsset = await upload(workBytes, 'diagram.html', 'text/html');
@@ -560,7 +600,7 @@ try {
   await inspectTouchZoom(origin + base + '/static-article');
   const webkitReader = await webkit.launch();
   try {
-    const mobile = await webkitReader.newPage({ viewport: { width: 390, height: 844 } });
+    const mobile = await webkitReader.newPage({ colorScheme: null, viewport: { width: 390, height: 844 } });
     await mobile.goto(origin + base + '/static-article');
     await inspectInlineWork(mobile);
     await inspectWorkViewer(mobile, 'article-html-viewer-webkit');

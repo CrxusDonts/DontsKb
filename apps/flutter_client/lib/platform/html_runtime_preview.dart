@@ -38,6 +38,7 @@ class _HtmlRuntimePreviewState extends State<HtmlRuntimePreview> {
   static final _early = <int, _HtmlPreviewReport>{};
   static bool _installed = false;
   int? _viewId;
+  Brightness? _brightness;
   String _status = 'loading';
   Timer? _timeout;
   Key _viewKey = UniqueKey();
@@ -77,6 +78,26 @@ class _HtmlRuntimePreviewState extends State<HtmlRuntimePreview> {
       });
     }
     _startTimeout();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final brightness = Theme.of(context).brightness;
+    if (_brightness == brightness) return;
+    _brightness = brightness;
+    _syncAppearance();
+  }
+
+  void _syncAppearance() {
+    final id = _viewId;
+    if (id == null) return;
+    unawaited(
+      _channel.invokeMethod<void>('setAppearance', {
+        'viewId': id,
+        'dark': _brightness == Brightness.dark,
+      }),
+    );
   }
 
   void _startTimeout() {
@@ -119,6 +140,7 @@ class _HtmlRuntimePreviewState extends State<HtmlRuntimePreview> {
 
   void _created(int id) {
     _viewId = id;
+    _syncAppearance();
     void apply(_HtmlPreviewReport report) {
       if (!mounted || _viewId != id || _status != 'loading') return;
       _timeout?.cancel();
@@ -161,6 +183,7 @@ class _HtmlRuntimePreviewState extends State<HtmlRuntimePreview> {
             viewType: 'dontskb/html-preview',
             creationParams: {
               'html': widget.html,
+              'dark': _brightness == Brightness.dark,
               'externalResources': widget.externalResources,
               'excludedOrigins': widget.excludedOrigins,
             },

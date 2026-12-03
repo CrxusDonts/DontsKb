@@ -172,6 +172,21 @@ class HtmlPreviewHost(messenger: BinaryMessenger) : PlatformViewFactory(Standard
     private val events = MethodChannel(messenger, "dontskb/html-preview-events")
     private val mainHandler = Handler(Looper.getMainLooper())
 
+    private val views = mutableMapOf<Int, HtmlPreviewPlatformView>()
+
+    init {
+        events.setMethodCallHandler { call, result ->
+            if (call.method == "setAppearance") {
+                val id = call.argument<Int>("viewId")
+                val dark = call.argument<Boolean>("dark")
+                if (id != null && dark != null) views[id]?.setAppearance(dark)
+                result.success(null)
+            } else {
+                result.notImplemented()
+            }
+        }
+    }
+
     private fun isValidOrigin(origin: String): Boolean {
         if (origin.toByteArray(Charsets.UTF_8).size > 2048) return false
         val uri = Uri.parse(origin)
@@ -204,11 +219,13 @@ class HtmlPreviewHost(messenger: BinaryMessenger) : PlatformViewFactory(Standard
             context = context,
             viewId = viewId,
             html = html,
+            dark = payload["dark"] == true,
+            onDisposed = { views.remove(viewId) },
             externalResources = externalResources,
             excludedOrigins = if (validOrigins) rawOrigins else emptyList(),
             mainHandler = mainHandler,
             events = events,
-        )
+        ).also { views[viewId] = it }
     }
 }
 
@@ -216,6 +233,8 @@ private class HtmlPreviewPlatformView(
     context: Context,
     private val viewId: Int,
     private val html: String,
+    private var dark: Boolean,
+    private val onDisposed: () -> Unit,
     private val externalResources: Boolean,
     private val excludedOrigins: List<String>,
     private val mainHandler: Handler,
@@ -308,6 +327,7 @@ private class HtmlPreviewPlatformView(
                 initialized = true
                 val originsJson = JSONArray(excludedOrigins).toString()
                 val script = buildString {
+                    append(appearanceScript())
                     append("Promise.resolve(window.dontskbHtmlPreviewOpen(")
                     append(JSONObject.quote(html))
                     append(",")
@@ -342,11 +362,23 @@ private class HtmlPreviewPlatformView(
         webView.loadUrl(ENTRY_URL)
     }
 
+    // Embedded documents inherit the used color scheme of their iframe element.
+    private fun appearanceScript(): String =
+        if (dark) "document.documentElement.style.colorScheme='only dark';"
+        else "document.documentElement.style.colorScheme='only light';"
+
+    fun setAppearance(value: Boolean) {
+        if (dark == value) return
+        dark = value
+        if (initialized && !disposed) webView.evaluateJavascript(appearanceScript(), null)
+    }
+
     override fun getView(): View = webView
 
     override fun dispose() {
         if (disposed) return
         disposed = true
+        onDisposed()
         if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
             WebViewCompat.removeWebMessageListener(webView, BRIDGE_NAME)
         }
