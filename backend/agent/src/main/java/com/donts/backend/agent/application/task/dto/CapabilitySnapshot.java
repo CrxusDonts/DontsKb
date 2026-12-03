@@ -4,6 +4,7 @@ import com.donts.backend.agent.application.conversation.dto.DocumentDraftRequest
 import com.donts.backend.agent.application.mcp.dto.McpScope;
 import com.donts.backend.agent.application.sandbox.dto.ExecutionInputs;
 import com.donts.backend.agent.application.skill.dto.FrozenSkill;
+import com.donts.backend.agent.domain.task.model.ApprovalMode;
 import com.donts.backend.agent.domain.task.model.OutputRef;
 import java.util.List;
 import java.util.Set;
@@ -24,6 +25,7 @@ import lombok.Builder;
  * @param executionInputs 冻结的执行输入与附件清单
  * @param inputOutputs 用户选中的产物版本，供模型在任务开始时读取
  * @param documentDraft 用户明确选定的文章草稿交付，可为空
+ * @param approvalMode 准入时冻结的任务审批模式（缺失时默认归并为默认审批）
  */
 @Builder(toBuilder = true)
 public record CapabilitySnapshot(
@@ -38,7 +40,8 @@ public record CapabilitySnapshot(
     boolean sandboxEnabled,
     ExecutionInputs executionInputs,
     List<OutputRef> inputOutputs,
-    DocumentDraftRequest documentDraft) {
+    DocumentDraftRequest documentDraft,
+    ApprovalMode approvalMode) {
   /**
    * 当前唯一受支持的能力快照协议版本。
    */
@@ -51,6 +54,7 @@ public record CapabilitySnapshot(
     mcpScopes = List.copyOf(mcpScopes);
     skills = skills == null ? List.of() : List.copyOf(skills);
     inputOutputs = inputOutputs == null ? List.of() : List.copyOf(inputOutputs);
+    approvalMode = approvalMode == null ? ApprovalMode.DEFAULT : approvalMode;
     if (schemaVersion != CURRENT_SCHEMA_VERSION
         || taskId == null
         || taskId.isBlank()
@@ -59,5 +63,35 @@ public record CapabilitySnapshot(
         || !toolNames.containsAll(askToolNames)) {
       throw new IllegalArgumentException("Invalid capability snapshot");
     }
+  }
+
+  /** 向后兼容旧 12 参测试构造，默认采用 {@link ApprovalMode#DEFAULT}。 */
+  public CapabilitySnapshot(
+      int schemaVersion,
+      String taskId,
+      long admissionGoalRevision,
+      Set<String> toolNames,
+      Set<String> askToolNames,
+      Set<String> artifactKinds,
+      List<McpScope> mcpScopes,
+      List<FrozenSkill> skills,
+      boolean sandboxEnabled,
+      ExecutionInputs executionInputs,
+      List<OutputRef> inputOutputs,
+      DocumentDraftRequest documentDraft) {
+    this(
+        schemaVersion,
+        taskId,
+        admissionGoalRevision,
+        toolNames,
+        askToolNames,
+        artifactKinds,
+        mcpScopes,
+        skills,
+        sandboxEnabled,
+        executionInputs,
+        inputOutputs,
+        documentDraft,
+        ApprovalMode.DEFAULT);
   }
 }

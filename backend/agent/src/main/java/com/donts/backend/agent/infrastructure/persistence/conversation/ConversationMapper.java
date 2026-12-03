@@ -14,7 +14,7 @@ public interface ConversationMapper extends ConversationForkStatements {
   /** 按真实账号归属汇总任务与待确认提案的会话公开投影查询。 */
   String CONVERSATION_SELECT =
       """
-      SELECT c.id,c.title,c.sequence,c.created_at,c.updated_at,
+      SELECT c.id,c.title,c.sequence,c.created_at,c.updated_at,c.approval_mode,
         COALESCE((SELECT jsonb_agg(a.item ORDER BY a.priority,a.created_at,a.id) FROM (
           SELECT jsonb_build_object('kind','task','taskId',t.id,'proposalId',NULL,
             'title',left(t.goal,160),'status',t.status) AS item,
@@ -52,15 +52,32 @@ public interface ConversationMapper extends ConversationForkStatements {
   int createConversation(String id, String owner, String operation);
 
   @Insert(
-      "INSERT INTO agent_conversations(id,owner_id,operation_id,title,initial_model_selection)"
-          + " VALUES(#{id},#{owner},#{operation},'新对话',CAST(#{selection} AS jsonb)) ON CONFLICT"
+      "INSERT INTO agent_conversations(id,owner_id,operation_id,title,initial_model_selection,approval_mode,initial_approval_mode)"
+          + " VALUES(#{id},#{owner},#{operation},'新对话',CAST(#{selection} AS jsonb),#{approvalMode},#{initialApprovalMode}) ON CONFLICT"
           + " (owner_id,operation_id) DO NOTHING")
-  int createConversationWithSelection(String id, String owner, String operation, String selection);
+  int createConversationWithSelection(
+      String id,
+      String owner,
+      String operation,
+      String selection,
+      String approvalMode,
+      String initialApprovalMode);
 
   @Select(
       "SELECT initial_model_selection::text FROM agent_conversations WHERE owner_id=#{owner} AND"
           + " id=#{id}")
   String initialModelSelection(String owner, String id);
+
+  @Select(
+      "SELECT initial_approval_mode FROM agent_conversations WHERE owner_id=#{owner} AND id=#{id}")
+  String initialApprovalMode(String owner, String id);
+
+  @Select("SELECT approval_mode FROM agent_conversations WHERE owner_id=#{owner} AND id=#{id}")
+  String approvalMode(String owner, String id);
+
+  @Update(
+      "UPDATE agent_conversations SET approval_mode=#{mode}, updated_at=clock_timestamp() WHERE owner_id=#{owner} AND id=#{id}")
+  int updateApprovalMode(String owner, String id, String mode);
 
   @Select(
       CONVERSATION_SELECT

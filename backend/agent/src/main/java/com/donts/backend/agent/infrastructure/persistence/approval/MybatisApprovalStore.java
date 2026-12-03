@@ -407,6 +407,12 @@ public class MybatisApprovalStore implements ApprovalStore {
   }
 
   @Override
+  public void markAutoApplied(String proposalId, OperationReceipt receipt) {
+    String receiptJson = receipt == null ? null : JsonUtils.toJson(receipt);
+    mapper.resolveAutoApproved(proposalId, ProposalStatus.APPLIED.getCode(), receiptJson);
+  }
+
+  @Override
   public void recordUsedGrant(String proposalId, String grantId) {
     mapper.usedGrant(proposalId, grantId);
   }

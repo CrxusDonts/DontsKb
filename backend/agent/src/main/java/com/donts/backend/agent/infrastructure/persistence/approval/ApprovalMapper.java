@@ -42,6 +42,18 @@ public interface ApprovalMapper {
   void resolve(String id, String status, String receipt);
 
   @Update(
+      "UPDATE agent_proposals SET status=#{status},receipt=CAST(#{receipt} AS jsonb),auto_approved=true,updated_at=now() WHERE id=#{id} AND status='pending'")
+  void resolveAutoApproved(String id, String status, String receipt);
+
+  @Update(
+      "UPDATE agent_proposals SET auto_approved=true,updated_at=now() WHERE id=#{id} AND status='pending'")
+  void markAutoApproved(String id);
+
+  @Select(
+      "SELECT * FROM agent_proposals WHERE owner_id=#{owner} AND task_id=#{task} AND goal_revision=#{revision} AND kind='mcp_action' AND status='pending' AND auto_approved=true ORDER BY created_at,id")
+  List<ProposalRow> listAutoApprovedPendingMcpActions(String owner, String task, long revision);
+
+  @Update(
       "UPDATE agent_proposals SET status=#{status},receipt=CAST(#{receipt} AS jsonb),response=CAST(#{response} AS jsonb),updated_at=now() WHERE id=#{id} AND status='pending'")
   void resolveWithResponse(String id, String status, String receipt, String response);
 

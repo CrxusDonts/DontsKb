@@ -17,6 +17,7 @@ import com.donts.backend.agent.application.task.dto.StreamMessagePage;
 import com.donts.backend.agent.application.task.dto.TaskView;
 import com.donts.backend.agent.application.task.port.TaskStore;
 import com.donts.backend.agent.application.task.port.TaskStreamStore;
+import com.donts.backend.agent.domain.task.model.ApprovalMode;
 import com.donts.backend.agent.domain.task.model.WorkRefType;
 import com.donts.backend.agent.domain.task.service.TaskPolicy;
 import com.donts.backend.common.error.BusinessException;
@@ -104,9 +105,33 @@ public class AgentService {
    * @return 会话视图
    */
   public ConversationView create(String operationId, ModelSelection initialSelection) {
+    return create(operationId, initialSelection, null);
+  }
+
+  /**
+   * 幂等创建会话并可选原子绑定初始模型选择与初始审批模式。
+   *
+   * @param operationId 幂等操作标识
+   * @param initialSelection 可选初始模型选择
+   * @param initialApprovalMode 可选初始审批模式编码
+   * @return 会话视图
+   */
+  public ConversationView create(
+      String operationId, ModelSelection initialSelection, String initialApprovalMode) {
     SessionReference session = identity.capture();
     String clientOperationId = operation(operationId);
-    return conversations.createConversation(session, clientOperationId, initialSelection);
+    ApprovalMode mode =
+        initialApprovalMode == null || initialApprovalMode.isBlank()
+            ? null
+            : ApprovalMode.fromCode(initialApprovalMode.strip());
+    return conversations.createConversation(session, clientOperationId, initialSelection, mode);
+  }
+
+  /** 切换本人会话当前审批模式（default | bypass）。 */
+  public ConversationView updateApprovalMode(String conversationId, String approvalMode) {
+    String ownerId = identity.capture().ownerId();
+    ApprovalMode mode = ApprovalMode.fromCode(approvalMode == null ? null : approvalMode.strip());
+    return conversations.updateApprovalMode(ownerId, conversationId, mode);
   }
 
   /** 只接受可信设备下的稳定锚点，冻结文本时重新检查来源归属。 */

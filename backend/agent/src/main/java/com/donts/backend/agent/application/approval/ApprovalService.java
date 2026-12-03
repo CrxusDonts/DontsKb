@@ -1,5 +1,6 @@
 package com.donts.backend.agent.application.approval;
 
+import com.donts.backend.agent.application.approval.dto.AutoApplyDocumentResult;
 import com.donts.backend.agent.application.approval.dto.CaptureNoteContent;
 import com.donts.backend.agent.application.approval.dto.CreateProposalContent;
 import com.donts.backend.agent.application.approval.dto.DocumentCreateContent;
@@ -336,7 +337,30 @@ public class ApprovalService {
    * @return 自动应用成功返回 true
    */
   public boolean tryAutoCapture(RunLease lease, String id) {
-    return decisions.autoCapture(lease, id);
+    return tryAutoCapture(lease, id, false);
+  }
+
+  /**
+   * 尝试自动应用收集提案（Bypass 模式跳过收集授权，默认模式仍要求本设备有效收集授权）。
+   *
+   * @param lease 当前运行租约
+   * @param id 收集提案标识
+   * @param bypass 是否为 Bypass 模式
+   * @return 自动应用成功返回 true
+   */
+  public boolean tryAutoCapture(RunLease lease, String id, boolean bypass) {
+    return decisions.autoCapture(lease, id, bypass);
+  }
+
+  /**
+   * Bypass 模式下自动应用文档新建/编辑提案。
+   *
+   * @param lease 当前运行租约
+   * @param id 文档提案标识
+   * @return 自动应用结果（已应用或修订冲突）
+   */
+  public AutoApplyDocumentResult tryAutoApplyDocument(RunLease lease, String id) {
+    return decisions.autoApplyDocument(lease, id);
   }
 
   /**

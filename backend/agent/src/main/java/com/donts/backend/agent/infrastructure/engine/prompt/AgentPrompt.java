@@ -43,6 +43,8 @@ public enum AgentPrompt {
   AGENT_SKILLS("capabilities/agent-skills.md"),
   /** capabilities/memory.md。 */
   LAYERED_MEMORY("capabilities/memory.md"),
+  /** capabilities/approval-bypass.md。 */
+  APPROVAL_BYPASS("capabilities/approval-bypass.md"),
   /** completion/settlement-feedback.md。 */
   SETTLEMENT_FEEDBACK("completion/settlement-feedback.md"),
   /** 工具参数输出达到上限后的单次改策指令。 */

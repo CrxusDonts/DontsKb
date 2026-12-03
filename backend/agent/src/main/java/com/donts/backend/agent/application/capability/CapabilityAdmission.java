@@ -15,6 +15,7 @@ import com.donts.backend.agent.application.skill.dto.FrozenSkill;
 import com.donts.backend.agent.application.task.dto.CapabilitySnapshot;
 import com.donts.backend.agent.application.tavily.dto.TavilyOperation;
 import com.donts.backend.agent.domain.task.model.AgentToolNames;
+import com.donts.backend.agent.domain.task.model.ApprovalMode;
 import com.donts.backend.agent.domain.task.model.OutputRef;
 import com.donts.backend.asset.api.AssetUploadApi;
 import com.donts.backend.identity.api.ExecutionIdentity.SessionReference;
@@ -57,7 +58,8 @@ public class CapabilityAdmission implements TaskCapabilityAdmission {
       List<String> requestedSkillIds,
       List<OutputRef> inputOutputs,
       DocumentDraftRequest documentDraft,
-      boolean scheduled) {
+      boolean scheduled,
+      ApprovalMode approvalMode) {
     // 1. 冻结当前会话已授权的 MCP 范围、E2B/Tavily 连接与可用技能版本，不包含任何凭据。
     List<FrozenMcpScope> scopes = store.frozenScopes(session.ownerId(), taskId, session.digest());
     Optional<ToolServiceConnection> e2b =
@@ -91,6 +93,7 @@ public class CapabilityAdmission implements TaskCapabilityAdmission {
             .executionInputs(inputs)
             .inputOutputs(inputOutputs)
             .documentDraft(documentDraft)
+            .approvalMode(approvalMode == null ? ApprovalMode.DEFAULT : approvalMode)
             .build();
     store.insert(session.ownerId(), snapshot);
   }

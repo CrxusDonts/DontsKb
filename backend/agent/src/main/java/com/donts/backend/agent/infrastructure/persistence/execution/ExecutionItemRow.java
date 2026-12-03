@@ -12,14 +12,29 @@ import com.donts.backend.common.json.JsonUtils;
  * @param live 原派发所属运行是否仍持有有效租约
  * @param proposalStatus 同归属、任务、目标修订和调用的产品提案状态，可空
  * @param receipt 产品正式回执，可空
+ * @param autoApproved 是否为 Bypass 自动批准，可空
  */
 public record ExecutionItemRow(
-    String summary, String payload, boolean live, String proposalStatus, String receipt) {
-  private static boolean isProposalTool(String name) {
-    return "apply_document_candidate".equals(name) || "ask_user".equals(name);
+    String summary,
+    String payload,
+    boolean live,
+    String proposalStatus,
+    String receipt,
+    Boolean autoApproved) {
+  /** 向后兼容历史 5 参测试构造，默认非自动批准。 */
+  public ExecutionItemRow(
+      String summary, String payload, boolean live, String proposalStatus, String receipt) {
+    this(summary, payload, live, proposalStatus, receipt, false);
   }
 
-  private static String previewFor(String toolName, ProposalStatus decision) {
+  private static boolean isProposalTool(String name) {
+    return "apply_document_candidate".equals(name)
+        || "ask_user".equals(name)
+        || "create_capture_note".equals(name)
+        || "prepare_connection_action".equals(name);
+  }
+
+  private static String previewFor(String toolName, ProposalStatus decision, Boolean autoApproved) {
     if ("ask_user".equals(toolName)) {
       return switch (decision) {
         case PENDING -> "等待用户回复";
@@ -28,6 +43,14 @@ public record ExecutionItemRow(
         case UNKNOWN -> "回复状态未知";
         default -> "确认已取消";
       };
+    }
+    if (Boolean.TRUE.equals(autoApproved)) {
+      if (decision == ProposalStatus.APPLIED) {
+        return "已自动应用（Bypass）";
+      }
+      if (decision == ProposalStatus.EXECUTING) {
+        return "已自动批准，执行中（Bypass）";
+      }
     }
     return "提案状态：" + decision.getDesc();
   }
@@ -47,7 +70,7 @@ public record ExecutionItemRow(
           };
       return value.toBuilder()
           .status(status.getCode())
-          .outputPreview(previewFor(value.name(), decision))
+          .outputPreview(previewFor(value.name(), decision, autoApproved))
           .errorCode(null)
           .revision(Math.max(value.revision(), decision == ProposalStatus.PENDING ? 3 : 4))
           .build();
@@ -67,6 +90,9 @@ public record ExecutionItemRow(
     if (proposalStatus != null && isProposalTool(value.item().name())) {
       java.util.Map<String, Object> result = new java.util.LinkedHashMap<>();
       result.put("proposalStatus", proposalStatus);
+      if (Boolean.TRUE.equals(autoApproved)) {
+        result.put("autoApproved", true);
+      }
       result.put("receipt", receipt == null ? null : JsonUtils.fromJson(receipt, Object.class));
       String output = JsonUtils.toJson(result);
       return new ExecutionItemDetail(

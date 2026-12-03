@@ -4879,6 +4879,45 @@ paths:
           application/json:
             schema:
               "$ref": "#/components/schemas/ContentEditCommitRequest"
+  /api/v1/agent/approval-settings:
+    get:
+      tags: [Agent]
+      operationId: getAgentApprovalSettings
+      summary: 读取本人新对话默认审批模式
+      responses:
+        '200':
+          description: 当前默认审批模式设置
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentApprovalSettingsResponse'
+        default:
+          $ref: '#/components/responses/Failure'
+    put:
+      tags: [Agent]
+      operationId: updateAgentApprovalSettings
+      summary: 幂等更新本人新对话默认审批模式（不影响已有对话）
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AgentApprovalSettingsMutation'
+      responses:
+        '200':
+          description: 已保存或操作重放
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentApprovalSettingsResponse'
+        default:
+          $ref: '#/components/responses/Failure'
   /api/v1/agent/execution-settings:
     get:
       tags: [Agent]
@@ -5180,6 +5219,37 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/AgentRenameConversation'
+      responses:
+        '200':
+          description: 更新后的会话
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentConversationResponse'
+        default:
+          $ref: '#/components/responses/Failure'
+  /api/v1/agent/conversations/{id}/approval-mode:
+    put:
+      tags:
+        - Agent
+      operationId: updateAgentConversationApprovalMode
+      summary: 切换本人会话当前审批模式（default | bypass）并推送 SSE 事件
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AgentUpdateApprovalModeRequest'
       responses:
         '200':
           description: 更新后的会话
@@ -12051,6 +12121,10 @@ components:
         updatedAt:
           type: string
           format: date-time
+        approvalMode:
+          type: string
+          enum: [default, bypass]
+          description: 会话当前审批模式（default | bypass）
         attention:
           type: array
           description: 归属当前用户的排队/运行/停止任务，以及当前目标修订下未过期待确认提案；executing/unknown 不代表等待用户确认。
@@ -12074,6 +12148,57 @@ components:
         status:
           type: string
           enum: [queued, running, stopping, pending]
+    AgentApprovalSettings:
+      type: object
+      additionalProperties: false
+      required: [defaultMode, revision]
+      properties:
+        defaultMode:
+          type: string
+          enum: [default, bypass]
+        revision:
+          type: integer
+          format: int64
+          minimum: 0
+        updatedAt:
+          type: [string, 'null']
+          format: date-time
+    AgentApprovalSettingsMutation:
+      type: object
+      additionalProperties: false
+      required: [operationId, baseRevision, defaultMode]
+      properties:
+        operationId:
+          type: string
+          format: uuid
+        baseRevision:
+          type: integer
+          format: int64
+          minimum: 0
+        defaultMode:
+          type: string
+          enum: [default, bypass]
+    AgentApprovalSettingsResponse:
+      type: object
+      additionalProperties: false
+      required: [code, desc, data]
+      properties:
+        code:
+          type: string
+          const: success
+        desc:
+          type: string
+          const: 成功
+        data:
+          $ref: '#/components/schemas/AgentApprovalSettings'
+    AgentUpdateApprovalModeRequest:
+      type: object
+      additionalProperties: false
+      required: [approvalMode]
+      properties:
+        approvalMode:
+          type: string
+          enum: [default, bypass]
     AgentExecutionSettingsValues:
       type: object
       additionalProperties: false
@@ -13408,6 +13533,10 @@ components:
             $ref: '#/components/schemas/AgentDeliveryItem'
         reference:
           $ref: '#/components/schemas/AgentWorkRefSummary'
+        approvalMode:
+          type: string
+          enum: [default, bypass]
+          description: approval_mode_changed 事件携带的最新审批模式
     AgentEvent:
       type: object
       additionalProperties: false
@@ -13445,6 +13574,7 @@ components:
             - message_delta
             - message_closed
             - schedule_changed
+            - approval_mode_changed
             - result
             - error
             - activity
@@ -13468,6 +13598,10 @@ components:
         initialModelSelection:
           $ref: '#/components/schemas/AgentModelSelection'
           description: 可选用户确认的初始选择，与会话创建及操作回执原子提交
+        initialApprovalMode:
+          type: string
+          enum: [default, bypass]
+          description: 可选新建对话显式指定的初始审批模式，缺省继承账号默认设置
     AgentRenameConversation:
       type: object
       additionalProperties: false
@@ -13596,6 +13730,10 @@ components:
           type: integer
           minimum: 0
           description: 可选提交时确认的会话选择修订；过期时拒绝且不改变草稿
+        expectedApprovalMode:
+          type: string
+          enum: [default, bypass]
+          description: 可选前端发消息时看到的审批模式期望，与会话当前模式不一致时拒绝返回 409 OPERATION_CONFLICT
         documentDraft:
           $ref: '#/components/schemas/AgentDocumentDraftRequest'
         workflow:
@@ -14062,6 +14200,13 @@ components:
           type: [string, 'null']
           format: uuid
           description: 可选绑定的逐项交付标识，用于回执归属核实
+        autoApproved:
+          type: boolean
+          description: 是否在 Bypass 模式下由服务端自动批准执行
+        updatedAt:
+          type: [string, 'null']
+          format: date-time
+          description: 提案最近状态更新时间
     AgentProposalDetail:
       type: object
       additionalProperties: false

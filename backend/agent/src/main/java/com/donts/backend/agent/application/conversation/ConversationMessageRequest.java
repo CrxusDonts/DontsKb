@@ -7,6 +7,7 @@ import com.donts.backend.agent.application.conversation.dto.SentReference;
 import com.donts.backend.agent.application.sandbox.dto.ExecutionInputs;
 import com.donts.backend.agent.application.skill.AgentSkills;
 import com.donts.backend.agent.application.task.dto.DocumentWorkflowInput;
+import com.donts.backend.agent.domain.task.model.ApprovalMode;
 import com.donts.backend.agent.domain.task.model.WorkRef;
 import com.donts.backend.agent.domain.task.service.TaskPolicy;
 import com.donts.backend.common.error.BusinessException;
@@ -37,6 +38,7 @@ import lombok.Builder;
  * @param executionInputs 沙箱执行输入选项
  * @param skillIds 规范化技能标识列表
  * @param expectedSelectionRevision 可选预期模型选择修订号
+ * @param expectedApprovalMode 可选预期审批模式
  * @param documentDraft 用户选定的文章草稿交付
  * @param workflow 规范化文档工作流输入
  * @param sentReferences 权威校验完成后的发送快照
@@ -56,6 +58,7 @@ record ConversationMessageRequest(
     ExecutionInputs executionInputs,
     List<String> skillIds,
     Long expectedSelectionRevision,
+    String expectedApprovalMode,
     DocumentWorkflowInput workflow,
     DocumentDraftRequest documentDraft,
     List<SentReference> sentReferences,
@@ -93,6 +96,10 @@ record ConversationMessageRequest(
       throw new BusinessException(ErrorCode.INVALID_INPUT);
     }
     List<String> skillIds = AgentSkills.normalizeTaskSkillIds(raw.skillIds());
+    String expectedApprovalMode =
+        raw.expectedApprovalMode() == null || raw.expectedApprovalMode().isBlank()
+            ? null
+            : ApprovalMode.fromCode(raw.expectedApprovalMode().strip()).getCode();
     DocumentWorkflowInput workflow = raw.workflow() == null ? null : raw.workflow().normalized();
     validateWorkflowCompatibility(workflow, action, raw, executionInputs, skillIds);
     if (raw.documentDraft() != null
@@ -112,6 +119,7 @@ record ConversationMessageRequest(
             raw,
             executionInputs,
             skillIds,
+            expectedApprovalMode,
             workflow);
     return ConversationMessageRequest.builder()
         .conversationId(raw.conversationId().strip())
@@ -126,6 +134,7 @@ record ConversationMessageRequest(
         .executionInputs(executionInputs)
         .skillIds(skillIds)
         .expectedSelectionRevision(raw.expectedSelectionRevision())
+        .expectedApprovalMode(expectedApprovalMode)
         .workflow(workflow)
         .documentDraft(raw.documentDraft())
         .fingerprint(fingerprint)
@@ -191,6 +200,7 @@ record ConversationMessageRequest(
       PostMessageCommand raw,
       ExecutionInputs executionInputs,
       List<String> skillIds,
+      String expectedApprovalMode,
       DocumentWorkflowInput workflow) {
     Map<String, Object> payload = new LinkedHashMap<>();
     payload.put("action", action.getCode());
@@ -203,6 +213,9 @@ record ConversationMessageRequest(
     payload.put("executionInputs", executionInputs);
     payload.put("skillIds", skillIds);
     payload.put("expectedSelectionRevision", raw.expectedSelectionRevision());
+    if (expectedApprovalMode != null) {
+      payload.put("expectedApprovalMode", expectedApprovalMode);
+    }
     payload.put("workflowDigest", workflow == null ? null : workflow.digest());
     if (raw.documentDraft() != null) {
       payload.put("documentDraft", raw.documentDraft());

@@ -1,6 +1,7 @@
 package com.donts.backend.agent.infrastructure.persistence.conversation;
 
 import com.donts.backend.agent.application.conversation.dto.*;
+import com.donts.backend.agent.domain.task.model.ApprovalMode;
 import com.donts.backend.common.json.JsonUtils;
 import java.time.Instant;
 import java.util.List;
@@ -14,6 +15,7 @@ import lombok.Builder;
  * @param sequence      事件序号
  * @param createdAt     创建时间
  * @param updatedAt     最近活动时间
+ * @param approvalMode  当前审批模式
  * @param attentionJson 事项JSON
  */
 @Builder
@@ -23,6 +25,7 @@ public record ConversationRow(
     long sequence,
     Instant createdAt,
     Instant updatedAt,
+    String approvalMode,
     String attentionJson) {
   public ConversationView view() {
     return ConversationView.builder()
@@ -31,6 +34,7 @@ public record ConversationRow(
         .sequence(sequence)
         .createdAt(createdAt)
         .updatedAt(updatedAt)
+        .approvalMode(ApprovalMode.fromCodeOrDefault(approvalMode).getCode())
         .attention(List.of(JsonUtils.fromJson(attentionJson, ConversationAttention[].class)))
         .build();
   }

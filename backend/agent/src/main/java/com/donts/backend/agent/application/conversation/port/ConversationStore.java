@@ -9,6 +9,7 @@ import com.donts.backend.agent.application.conversation.dto.ForkAnchor;
 import com.donts.backend.agent.application.conversation.dto.IndexedWorkRef;
 import com.donts.backend.agent.application.conversation.dto.WorkRefSummary;
 import com.donts.backend.agent.application.model.dto.ModelSelection;
+import com.donts.backend.agent.domain.task.model.ApprovalMode;
 import com.donts.backend.agent.domain.task.model.WorkRefType;
 import com.donts.backend.identity.api.ExecutionIdentity.SessionReference;
 import java.util.List;
@@ -36,8 +37,31 @@ public interface ConversationStore {
    * @param initialSelection 可选初始模型选择
    * @return 创建或重放命中的会话视图
    */
+  default ConversationView createConversation(
+      SessionReference session, String operationId, ModelSelection initialSelection) {
+    return createConversation(session, operationId, initialSelection, null);
+  }
+
+  /**
+   * 幂等创建会话并在同一事务内初始化会话模型选择与审批模式。
+   *
+   * @param session 可信设备会话引用
+   * @param operationId 幂等操作标识
+   * @param initialSelection 可选初始模型选择
+   * @param initialApprovalMode 可选初始审批模式，空时继承账号默认设置
+   * @return 创建或重放命中的会话视图
+   */
   ConversationView createConversation(
-      SessionReference session, String operationId, ModelSelection initialSelection);
+      SessionReference session,
+      String operationId,
+      ModelSelection initialSelection,
+      ApprovalMode initialApprovalMode);
+
+  /** 更新会话审批模式并推送会话级 SSE 事件。 */
+  default ConversationView updateApprovalMode(
+      String ownerId, String conversationId, ApprovalMode approvalMode) {
+    throw new UnsupportedOperationException();
+  }
 
   /** 在本人会话的稳定消息位置冻结文字前缀，幂等创建独立会话。 */
   ConversationView forkConversation(

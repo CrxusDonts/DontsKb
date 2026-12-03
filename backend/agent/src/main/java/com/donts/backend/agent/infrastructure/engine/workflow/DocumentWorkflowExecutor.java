@@ -1,5 +1,8 @@
 package com.donts.backend.agent.infrastructure.engine.workflow;
 
+import com.donts.backend.agent.application.approval.ApprovalService;
+import com.donts.backend.agent.application.approval.dto.AutoApplyDocumentResult;
+import com.donts.backend.agent.application.approval.dto.ProposalKind;
 import com.donts.backend.agent.application.approval.dto.ProposalSummary;
 import com.donts.backend.agent.application.content.DocumentCandidates;
 import com.donts.backend.agent.application.content.dto.CandidateView;
@@ -11,6 +14,7 @@ import com.donts.backend.agent.application.task.dto.DocumentWorkflowSource;
 import com.donts.backend.agent.application.task.dto.RunInput;
 import com.donts.backend.agent.application.task.dto.RunLease;
 import com.donts.backend.agent.application.task.port.TaskFence;
+import com.donts.backend.agent.domain.task.model.ApprovalMode;
 import com.donts.backend.agent.domain.task.model.TaskBlockerCode;
 import com.donts.backend.agent.infrastructure.persistence.task.DocumentWorkflowProgress;
 import com.donts.backend.identity.api.ExecutionIdentity;
@@ -18,6 +22,7 @@ import com.donts.backend.identity.api.ExecutionIdentity.SessionReference;
 import java.util.List;
 import java.util.function.BooleanSupplier;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 /**
@@ -48,6 +53,14 @@ public class DocumentWorkflowExecutor implements DocumentWorkflowRunner {
   /** 发布正式提案前复核发起设备会话仍处于激活状态。 */
   private final ExecutionIdentity identity;
 
+  /** Bypass 模式下直接自动应用文档提案。 */
+  private ApprovalService approvals;
+
+  @Autowired(required = false)
+  public void setApprovals(ApprovalService approvals) {
+    this.approvals = approvals;
+  }
+
   @Override
   public EngineRunResult run(RunInput input, RunControl control) {
     RunLease lease = input.lease();
@@ -68,11 +81,22 @@ public class DocumentWorkflowExecutor implements DocumentWorkflowRunner {
         return new EngineRunResult.Failed(
             TaskBlockerCode.SESSION_REVOKED.getCode(), "发起设备会话已撤销。", null);
       }
-      // 3. 在租约围栏内正式发布待用户审批的提案，并返回 PausedForDecision 交由 TaskRunner 统一收口。
+      // 3. 在租约围栏内正式发布提案；Bypass 模式自动应用并收口，默认模式返回 PausedForDecision。
       DocumentWorkflowSource resolvedSource = source;
       ProposalSummary proposal =
           fence.fenced(
               lease, () -> candidates.publishWorkflowReview(lease, resolvedSource, staged));
+      if (approvals != null
+          && input.capabilities() != null
+          && input.capabilities().approvalMode() == ApprovalMode.BYPASS) {
+        AutoApplyDocumentResult autoResult = approvals.tryAutoApplyDocument(lease, proposal.id());
+        if (autoResult == AutoApplyDocumentResult.APPLIED) {
+          String answer =
+              ProposalKind.DOCUMENT_CREATE.getCode().equals(proposal.kind()) ? "文章已创建。" : "图表已更新。";
+          return new EngineRunResult.Completed(answer, List.of());
+        }
+        return new EngineRunResult.Failed("revision_conflict", "文章已发生变化，未自动覆盖。", null);
+      }
       return new EngineRunResult.PausedForDecision(
           proposal.id(), proposal.kind(), proposal.summary());
     } catch (WorkflowBlocked blocked) {

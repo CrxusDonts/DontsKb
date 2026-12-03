@@ -2,6 +2,7 @@ package com.donts.backend.agent.infrastructure.engine.prompt;
 
 import com.donts.backend.agent.application.capability.TaskToolCatalog;
 import com.donts.backend.agent.application.task.dto.CapabilitySnapshot;
+import com.donts.backend.agent.domain.task.model.ApprovalMode;
 import com.donts.backend.agent.infrastructure.engine.AgentTool;
 import java.util.EnumSet;
 import java.util.Map;
@@ -30,6 +31,9 @@ public final class AgentPromptComposer {
       } else {
         sections.add(rule.text());
       }
+    }
+    if (snapshot.approvalMode() == ApprovalMode.BYPASS) {
+      sections.add(AgentPrompt.APPROVAL_BYPASS.text());
     }
     return sections.toString();
   }

@@ -117,9 +117,11 @@ V21保存会话、任务、执行、事件、结果和非秘密模型绑定；V2
 | 接口 | 行为 |
 | --- | --- |
 | GET `/models` | 非秘密绑定及配置可受理状态，不代表模型实测 |
-| GET/POST `/conversations` | 最近50个本人会话、幂等创建；返回本人具体任务/待确认提案的 attention 入口，不赋予会话完成状态 |
-| GET `/conversations/{id}/snapshot` | 一致快照：会话元数据、`messages`、`references`（可见 `WorkRefSummary`）、`tasks`（含 `deliveries`、`sourceRef`、`triggerMessageId`/`parentTaskId`/`reworkOfTaskId`）、计划、材料元数据、结果和 `sequence` |
-| POST `/conversations/{id}/messages` | 统一幂等消息入口（`operationId`）：按 `action`（`auto`/`new_task`/`steer`/`resume`/`status_query`）统一承载新建任务、显式引导、续跑授权、状态查询与修改澄清；支持类型化 `contextRefs`、版本化 `targetRef` + `rework`、本地文件（`executionInputs.inputAssetIds`）、`skillIds`（最多 5 项）、固定 `workflow` 与 `expectedSelectionRevision` |
+| GET/POST `/conversations` | 最近50个本人会话、幂等创建（支持可选 `initialApprovalMode`）；返回 `approvalMode` 与本人具体任务/待确认提案的 attention 入口，不赋予会话完成状态 |
+| PUT `/conversations/{id}/approval-mode` | 切换会话审批模式（`default` \| `bypass`），写入会话事件流 `approval_mode_changed`（仅影响之后新提交或定时触发的任务，不改变已在途任务） |
+| GET/PUT `/approval-settings` | 读取与乐观锁更新（`operationId`、`baseRevision`）账号级新会话默认审批模式（`default` \| `bypass`） |
+| GET `/conversations/{id}/snapshot` | 一致快照：会话元数据（含 `approvalMode`）、`messages`、`references`（可见 `WorkRefSummary`）、`tasks`（含 `deliveries`、`sourceRef`、`triggerMessageId`/`parentTaskId`/`reworkOfTaskId`）、计划、材料元数据、结果和 `sequence` |
+| POST `/conversations/{id}/messages` | 统一幂等消息入口（`operationId`）：按 `action`（`auto`/`new_task`/`steer`/`resume`/`status_query`）统一承载新建任务、显式引导、续跑授权、状态查询与修改澄清；支持 `expectedApprovalMode` 并发一致性校验（不匹配返回 409 `operation_conflict`）、类型化 `contextRefs`、版本化 `targetRef` + `rework`、本地文件（`executionInputs.inputAssetIds`）、`skillIds`（最多 5 项）、固定 `workflow` 与 `expectedSelectionRevision` |
 | GET `/conversations/{id}/references` | 归属隔离的会话工作引用列表（文档/收集/材料/产物/提案/消息 `WorkRefSummary`），供定位引用版本与定向修改/返工 |
 | PATCH `/tasks/{id}` | 编辑排队目标；operationId、baseRevision、instruction |
 | POST `/tasks/{id}/queue-action` | 移除等待项或将其文字补充到当前任务，按版本和操作 ID 核对 |
@@ -137,7 +139,7 @@ V21保存会话、任务、执行、事件、结果和非秘密模型绑定；V2
 | POST `/proposals/{id}/authorize-mcp` | 授予明确资源范围并唤醒原任务 |
 | POST `/proposals/{id}/reject` | 拒绝不可变提案 |
 | GET `/operations/{operationId}` | 按原确认操作核实权威结果 |
-| GET `/conversations/{id}/events?after=…` | authenticated fetch SSE（`schemaVersion: 2`，支持 `taskId` 可空的 `message` 事件与 `delivery` 交付状态更新），凭据只在头部 |
+| GET `/conversations/{id}/events?after=…` | authenticated fetch SSE（`schemaVersion: 2`，支持 `taskId` 可空的 `message`、`schedule_changed` 与 `approval_mode_changed` 事件及 `delivery` 交付状态更新），凭据只在头部 |
 
 SSE先读快照再按同一单调 `sequence` 续传；重复去重、缺口重同步，拒绝非 `schemaVersion: 2` 事件。7天增量保留边界或未来游标返回409，最终结果不依赖增量。连接25秒且重新鉴权，最多64观察者。客户端提前断开触发 `AsyncRequestNotUsableException` 由 `ApiErrors` 单独在 DEBUG 级别忽略，已提交或 `text/event-stream` 响应不再尝试序列化 `{code,desc,data}` JSON 错误包。
 
@@ -320,6 +322,18 @@ backend/ Java 后端新增执行项摘要与详情，Web 复用统一 opaque Bea
 工具只保留这一执行语义，不再注册请求审批的旧名称或另加审批事实 SYSTEM 分支；动态业务回执仍是工具数据。产品权限、owner/设备校验、digest、baseRevision、正式事务及操作回执继续独立于框架状态。
 
 作品按同一 owner、任务和目标修订收口。只有当前目标已有正式绑定作品且没有其他待处理作品时，历史上显式放弃的中间稿才不再单独阻塞。仅放弃不能完成目标；待核实、准备中、需修正、尚未绑定的就绪作品仍保留对应阻塞。对未绑定图稿最多给模型一次检查用途、绑定或显式放弃的反馈，不自动删除、批准或重派操作。这是技术状态检查，不等于证明自然语言目标中的每个独立作品诉求均已满足。
+
+## 审批模式与 Bypass 免审批
+
+系统仅提供两档审批模式：`default`（默认审批）与 `bypass`（Bypass 免审批），经 V26 增量迁移保存在账号设置（`agent_approval_settings`）、会话记录（`agent_conversations.approval_mode`）与任务冻结快照（`CapabilitySnapshot.approvalMode`）中：
+
+- **默认继承与会话隔离**：新建会话默认继承账号当前的 `defaultMode`（支持创建时通过 `initialApprovalMode` 显式覆写），另开分支继承源会话的审批模式；账号默认设置变更只作用于之后新建的会话。
+- **单会话切换与任务冻结**：在对话中通过 `PUT /api/v1/agent/conversations/{id}/approval-mode` 切换后立即广播 `approval_mode_changed` SSE 事件并更新后续入队消息的 `expectedApprovalMode` 校验基准（前后端不一致返回 `409 operation_conflict`）。任务（含定时调度投递的任务）在入队瞬间把会话模式冻结进 `CapabilitySnapshot`，运行中或恢复/引导期间始终沿用该冻结模式，不受后续会话切换影响。
+- **Bypass 自动执行与保留边界**：当冻结任务模式为 `bypass` 时，以下已进入执行授权边界内的操作不经 ASK 暂停，仍生成不可变 `agent_proposals`（标记 `autoApproved: true`）并按既有 CAS/归属校验提交正式业务事务与 `OperationReceipt`：
+  1. `prepare_document_create`、`prepare_document_edit`（含固定流程 `organize_capture` 与 `replace_article_diagram` 的最终候选）：直接写入知识库并生成完整回执；若保存时命中文档修订冲突则进入 `conflicted` 并以 `revision_conflict` 暂停任务。
+  2. `create_capture_note`：跳过临时 `CaptureGrant` 授权要求，校验当前账号与有效设备会话后直接写入未发布收集条目。
+  3. 已获显式连接/资源授权的 `prepare_connection_action`：以 `auto_approved` 标记创建 `mcp_action` 提案并在任务转入 `WAITING_CONFIRMATION` 时于同一状态转换内入队 `agent_external_operations` 异步派发；若结果未知（`unknown`）则停止继续派发并保留核实入口。
+- **仍需用户决定的场景**：`ask_user`（关键信息澄清提问）、`request_mcp_access`（首次或扩权申请未授权的外部服务连接范围）、修订冲突及外部结果未知在 `bypass` 模式下依然暂停等待用户确认。
 
 ## 工具服务设置
 

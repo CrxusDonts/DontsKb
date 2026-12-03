@@ -12,6 +12,7 @@ import lombok.Builder;
  * @param sequence  事件序号
  * @param createdAt 创建时间
  * @param updatedAt 最近活动时间
+ * @param approvalMode 会话当前审批模式（default | bypass）
  * @param attention 具体事项入口
  */
 @Builder(toBuilder = true)
@@ -21,6 +22,7 @@ public record ConversationView(
     long sequence,
     Instant createdAt,
     Instant updatedAt,
+    String approvalMode,
     List<ConversationAttention> attention) {
   public ConversationView {
     attention = attention == null ? List.of() : List.copyOf(attention);

@@ -205,20 +205,9 @@ public class MybatisExternalActionStore implements ExternalActionStore {
     }
     approvals.record(s.ownerId(), operation, id, ApprovalAction.CONFIRM.getCode(), digest);
     McpActionContent action = content(s.ownerId(), id);
-    McpConnectionData c = mcp.get(s.ownerId(), action.connectionId());
-    if (c == null
-        || c.revokedAt() != null
-        || !action.equals(gateway.actionContent(c, action.tool(), action.arguments()))) {
-      invalid();
-    }
-    requireBusinessScope(s.ownerId(), t.getId(), c, action);
-    List<McpScope> frozenScopes = mcp.scopes(s.ownerId(), t.getId(), t.getSessionDigest());
-    if (frozenScopes.stream()
-        .noneMatch(
-            v ->
-                v.connectionId().equals(c.id())
-                    && v.toolName().equals(action.tool())
-                    && v.catalogHash().equals(action.catalogHash()))) {
+    McpConnectionData c =
+        validateActionExecutable(s.ownerId(), t.getId(), t.getSessionDigest(), action);
+    if (c == null) {
       invalid();
     }
     // 2. 再核对冻结授权与当前工具定义，原子创建外部操作并推进提案状态。
@@ -227,6 +216,82 @@ public class MybatisExternalActionStore implements ExternalActionStore {
     events.appendTask(t, ConversationEventKind.APPROVAL);
     ProposalRow saved = approvals.get(s.ownerId(), id);
     return saved.view();
+  }
+
+  @Override
+  @Transactional
+  public void markAutoApproved(RunLease lease, String proposalId) {
+    tasks.fenced(
+        lease,
+        () -> {
+          ProposalRow row = approvals.get(lease.ownerId(), proposalId);
+          if (row == null
+              || !row.getTaskId().equals(lease.taskId())
+              || row.getGoalRevision() != lease.goalRevision()
+              || ProposalKind.fromCode(row.getKind()) != ProposalKind.MCP_ACTION) {
+            invalid();
+          }
+          if (ProposalStatus.fromCode(row.getStatus()) == ProposalStatus.PENDING) {
+            approvals.markAutoApproved(proposalId);
+          }
+          return null;
+        });
+  }
+
+  @Override
+  @Transactional
+  public void enqueueAutoApproved(
+      String ownerId, String taskId, long goalRevision, String sessionDigest) {
+    List<ProposalRow> pending =
+        approvals.listAutoApprovedPendingMcpActions(ownerId, taskId, goalRevision);
+    if (pending.isEmpty()) {
+      return;
+    }
+    TaskRow task = taskMapper.task(ownerId, taskId);
+    if (task == null
+        || TaskStatus.fromCode(task.getStatus()) != TaskStatus.WAITING_CONFIRMATION
+        || task.getGoalRevision() != goalRevision
+        || !identity.isActive(new SessionReference(ownerId, sessionDigest))) {
+      return;
+    }
+    Instant now = Instant.now();
+    for (ProposalRow row : pending) {
+      if (!row.getExpiresAt().isAfter(now)) {
+        continue;
+      }
+      try {
+        McpActionContent action = content(ownerId, row.getId());
+        McpConnectionData connection =
+            validateActionExecutable(ownerId, taskId, task.getSessionDigest(), action);
+        if (connection == null) {
+          continue;
+        }
+        external.enqueue(row.getId(), ownerId, taskId, action.connectionId(), sessionDigest);
+        external.proposal(row.getId(), ProposalStatus.EXECUTING.getCode(), null);
+      } catch (BusinessException ignored) {
+        // 个别提案不再满足业务范围或授权条件时保留 pending 等待人工裁决，不破坏任务收尾事务。
+      }
+    }
+  }
+
+  private McpConnectionData validateActionExecutable(
+      String ownerId, String taskId, String taskSessionDigest, McpActionContent action) {
+    McpConnectionData c = mcp.get(ownerId, action.connectionId());
+    if (c == null
+        || c.revokedAt() != null
+        || !action.equals(gateway.actionContent(c, action.tool(), action.arguments()))) {
+      return null;
+    }
+    requireBusinessScope(ownerId, taskId, c, action);
+    List<McpScope> frozenScopes = mcp.scopes(ownerId, taskId, taskSessionDigest);
+    boolean allowed =
+        frozenScopes.stream()
+            .anyMatch(
+                v ->
+                    v.connectionId().equals(c.id())
+                        && v.toolName().equals(action.tool())
+                        && v.catalogHash().equals(action.catalogHash()));
+    return allowed ? c : null;
   }
 
   @Override

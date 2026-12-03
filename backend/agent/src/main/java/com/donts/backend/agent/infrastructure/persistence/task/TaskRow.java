@@ -173,6 +173,9 @@ public class TaskRow {
   /** 提交时确认的会话选择修订，缺省表示未显式指定。 */
   private Long expectedSelectionRevision;
 
+  /** 提交时确认的会话审批模式，缺省表示未显式指定。 */
+  private String expectedApprovalMode;
+
   /** 当前已派发模型请求的安全身份 JSON。 */
   private String inFlightModelRequest;
 

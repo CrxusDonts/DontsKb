@@ -9,6 +9,7 @@ import com.donts.backend.agent.application.material.dto.MaterialPage;
 import com.donts.backend.agent.application.material.dto.MaterialView;
 import com.donts.backend.agent.application.task.dto.RunLease;
 import com.donts.backend.agent.domain.task.model.AgentToolNames;
+import com.donts.backend.agent.domain.task.model.ApprovalMode;
 import com.donts.backend.capture.api.CaptureAgentApi;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
@@ -141,6 +142,12 @@ public class CaptureTools {
 
   /** 准备收集提案并尝试命中当前设备会话授权自动应用；需要人工审批时返回待批提案摘要。 */
   public java.util.Optional<ProposalSummary> prepareForDecision(RunLease l, ToolUseBlock call) {
+    return prepareForDecision(l, call, ApprovalMode.DEFAULT);
+  }
+
+  /** 准备收集提案并按审批模式尝试自动应用；Bypass 模式下自动应用（核验设备有效），否则需命中设备收集授权。 */
+  public java.util.Optional<ProposalSummary> prepareForDecision(
+      RunLease l, ToolUseBlock call, ApprovalMode mode) {
     if (!CREATE.equals(call.getName())) {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
     }
@@ -151,7 +158,7 @@ public class CaptureTools {
     ProposalSummary p =
         approvals.prepareCapture(
             l, call.getId(), captures.validateNote((String) title, text(call.getInput(), TEXT)));
-    return approvals.tryAutoCapture(l, p.id())
+    return approvals.tryAutoCapture(l, p.id(), mode == ApprovalMode.BYPASS)
         ? java.util.Optional.empty()
         : java.util.Optional.of(p);
   }

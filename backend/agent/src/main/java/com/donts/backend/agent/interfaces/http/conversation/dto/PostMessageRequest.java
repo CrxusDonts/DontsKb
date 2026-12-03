@@ -21,6 +21,7 @@ import lombok.Builder;
  * @param executionInputs 可选沙箱与本地上传输入文件选项
  * @param skillIds 可选显式指定本次任务优先挂载的技能 ID，最多 5 项
  * @param expectedSelectionRevision 可选用户确认的会话模型选择修订号
+ * @param expectedApprovalMode 可选用户确认的会话审批模式（default | bypass）
  * @param documentDraft 用户明确请求的文章草稿交付
  * @param workflow 可选显式文档工作流目标
  */
@@ -37,5 +38,6 @@ public record PostMessageRequest(
     ExecutionInputs executionInputs,
     List<String> skillIds,
     Long expectedSelectionRevision,
+    String expectedApprovalMode,
     DocumentWorkflowInput workflow,
     DocumentDraftRequest documentDraft) {}

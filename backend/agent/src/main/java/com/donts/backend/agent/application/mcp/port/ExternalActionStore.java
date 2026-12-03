@@ -15,6 +15,16 @@ import java.util.Optional;
 public interface ExternalActionStore {
   ProposalSummary prepare(RunLease lease, String call, McpActionContent content);
 
+  /** 在 Bypass 模式下将刚冻结的 PENDING 外部操作提案标记为 autoApproved（暂不入队远程队列）。 */
+  default void markAutoApproved(RunLease lease, String proposalId) {}
+
+  /**
+   * 在任务原子切换至 WAITING_CONFIRMATION 并关闭运行租约的同一事务内，
+   * 将当前目标修订下已标记 autoApproved 的外部操作入队至 agent_external_operations 并推进为 EXECUTING。
+   */
+  default void enqueueAutoApproved(
+      String ownerId, String taskId, long goalRevision, String sessionDigest) {}
+
   ProposalSummary approve(
       SessionReference session, String proposal, String operation, String digest);
 

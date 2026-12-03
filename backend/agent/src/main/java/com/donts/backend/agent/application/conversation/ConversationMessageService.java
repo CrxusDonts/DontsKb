@@ -312,6 +312,7 @@ public class ConversationMessageService {
             .inputOutputs(prepared.inputOutputs())
             .documentDraft(req.documentDraft())
             .expectedSelectionRevision(req.expectedSelectionRevision())
+            .expectedApprovalMode(req.expectedApprovalMode())
             .workflow(prepared.workflowSource())
             .skillIds(req.skillIds())
             .triggerMessageId(user.id())

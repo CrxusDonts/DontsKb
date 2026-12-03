@@ -20,6 +20,7 @@ import lombok.Builder;
  * @param message 会话消息事件对应的公开消息视图，非消息事件时为 null
  * @param deliveries 交付状态变更事件对应的最新逐项交付列表，非交付事件时为 null
  * @param reference 随事件一并通知的新增或更新工作对象引用摘要，可为 null
+ * @param approvalMode 会话审批模式变更事件携带的最新模式编码，可为 null
  */
 @Builder(toBuilder = true)
 public record EventPayload(
@@ -32,12 +33,13 @@ public record EventPayload(
     Boolean discarded,
     ConversationMessageView message,
     List<DeliveryItem> deliveries,
-    WorkRefSummary reference) {
+    WorkRefSummary reference,
+    String approvalMode) {
   public EventPayload {
     deliveries = deliveries == null ? null : List.copyOf(deliveries);
   }
 
   public EventPayload(TaskView task, String text, String code) {
-    this(task, text, code, null, null, null, null, null, null, null);
+    this(task, text, code, null, null, null, null, null, null, null, null);
   }
 }

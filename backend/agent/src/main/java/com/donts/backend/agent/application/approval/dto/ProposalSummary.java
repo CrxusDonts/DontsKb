@@ -18,6 +18,8 @@ import lombok.Builder;
  * @param expiresAt 授权或提案失效时刻，对外采用 ISO 8601 UTC 字符串
  * @param receipt 权威操作回执，尚未执行成功时为 null
  * @param deliveryId 可选绑定的交付项标识，未绑定时为 null
+ * @param autoApproved 是否在 Bypass 模式下由服务端自动批准执行
+ * @param updatedAt 提案最近状态更新时间，可为空
  */
 @Builder(toBuilder = true)
 public record ProposalSummary(
@@ -32,4 +34,6 @@ public record ProposalSummary(
     String status,
     Instant expiresAt,
     OperationReceipt receipt,
-    String deliveryId) {}
+    String deliveryId,
+    boolean autoApproved,
+    Instant updatedAt) {}

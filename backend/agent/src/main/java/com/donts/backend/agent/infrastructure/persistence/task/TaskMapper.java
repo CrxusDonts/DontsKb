@@ -37,7 +37,7 @@ public interface TaskMapper {
       "SELECT t.id,t.conversation_id,t.owner_id,t.operation_id,t.session_digest,t.goal,"
           + "t.goal_revision,t.status,t.model_id,t.model_version,t.thinking_bytes,t.answer,"
           + "t.blocker,t.fence,t.context_ids::text AS context_ids,t.original_goal,t.plan,"
-          + "t.current_action,t.budget_epoch,t.expected_selection_revision,"
+          + "t.current_action,t.budget_epoch,t.expected_selection_revision,t.expected_approval_mode,"
           + "t.in_flight_model_request::text AS in_flight_model_request,"
           + "t.workflow_input::text AS workflow_input,t.workflow_checkpoint::text AS workflow_checkpoint,"
           + "t.trigger_message_id,t.parent_task_id,t.source_ref_json::text AS source_ref_json,"
@@ -73,7 +73,7 @@ public interface TaskMapper {
           + " ON m.id=r.material_id AND m.task_id=r.source_task_id AND m.owner_id=r.owner_id"
           + " WHERE t.answer IS NOT NULL AND r.task_id=t.id AND r.owner_id=t.owner_id"
           + " AND r.goal_revision=t.goal_revision AND r.max_read_offset>0)::text AS read_sources_json,"
-          + " COALESCE((SELECT jsonb_agg(jsonb_build_object('id',p.id,'taskId',p.task_id,'kind',p.kind,'targetId',p.target_id,'baseRevision',p.base_revision,'goalRevision',p.goal_revision,'summary',p.summary,'digest',p.digest,'status',p.status,'expiresAt',p.expires_at,'receipt',p.receipt,'deliveryId',p.delivery_id) ORDER BY p.created_at,p.id) FROM agent_proposals p WHERE p.task_id=t.id),'[]'::jsonb)::text AS proposals_json,"
+          + " COALESCE((SELECT jsonb_agg(jsonb_build_object('id',p.id,'taskId',p.task_id,'kind',p.kind,'targetId',p.target_id,'baseRevision',p.base_revision,'goalRevision',p.goal_revision,'summary',p.summary,'digest',p.digest,'status',p.status,'expiresAt',p.expires_at,'receipt',p.receipt,'deliveryId',p.delivery_id,'autoApproved',p.auto_approved,'updatedAt',p.updated_at) ORDER BY p.created_at,p.id) FROM agent_proposals p WHERE p.task_id=t.id),'[]'::jsonb)::text AS proposals_json,"
           + " COALESCE((SELECT jsonb_agg(jsonb_build_object('deliveryId',d.id,'kind',d.kind,'label',d.label,'required',d.required,'status',d.status,'ref',d.work_ref_json,'reason',d.reason,'nextAction',d.next_action,'receiptOperationId',d.receipt_operation_id) ORDER BY d.ordinal,d.id) FROM agent_task_deliveries d WHERE d.task_id=t.id AND d.owner_id=t.owner_id AND d.goal_revision=t.goal_revision),'[]'::jsonb)::text AS deliveries_json,"
           + " EXISTS(SELECT 1 FROM agent_task_deliveries d WHERE d.task_id=t.id AND d.owner_id=t.owner_id AND d.goal_revision=t.goal_revision AND d.status='unknown') AS has_unknown_delivery,"
           + " COALESCE((SELECT jsonb_agg(jsonb_build_object('id',d.id,'goal',d.goal,'status',d.status,'summary',d.summary) ORDER BY d.ordinal) FROM agent_delegated_tasks d WHERE d.parent_task_id=t.id AND d.owner_id=t.owner_id AND d.goal_revision=t.goal_revision),'[]'::jsonb)::text AS delegated_tasks_json,"
@@ -149,6 +149,10 @@ public interface TaskMapper {
   @Update(
       "UPDATE agent_tasks SET expected_selection_revision=#{revision} WHERE owner_id=#{owner} AND id=#{task}")
   void expectedSelectionRevision(String owner, String task, Long revision);
+
+  @Update(
+      "UPDATE agent_tasks SET expected_approval_mode=#{mode} WHERE owner_id=#{owner} AND id=#{task}")
+  void expectedApprovalMode(String owner, String task, String mode);
 
   @Update(
       "UPDATE agent_tasks SET workflow_checkpoint=CAST(#{checkpoint} AS jsonb) WHERE owner_id=#{owner} AND id=#{task}")

@@ -1,5 +1,6 @@
 package com.donts.backend.agent.infrastructure.persistence.conversation;
 
+import com.donts.backend.agent.application.approval.port.ApprovalSettingsStore;
 import com.donts.backend.agent.application.conversation.dto.AgentEventView;
 import com.donts.backend.agent.application.conversation.dto.ConversationEventKind;
 import com.donts.backend.agent.application.conversation.dto.ConversationMessageCommand;
@@ -16,6 +17,7 @@ import com.donts.backend.agent.application.model.dto.ModelSelection;
 import com.donts.backend.agent.application.model.port.SessionModelAdmission;
 import com.donts.backend.agent.application.task.dto.StreamMessagePage;
 import com.donts.backend.agent.application.task.dto.TaskView;
+import com.donts.backend.agent.domain.task.model.ApprovalMode;
 import com.donts.backend.agent.domain.task.model.WorkRef;
 import com.donts.backend.agent.domain.task.model.WorkRefType;
 import com.donts.backend.agent.domain.task.service.TaskPolicy;
@@ -72,6 +74,14 @@ public class MybatisConversationStore implements ConversationStore {
   /** 可选注入的私有资产只读查询边界，用于投影任务挂载的本地输入文件摘要。 */
   private final ObjectProvider<AssetApi> ownedAssets;
 
+  /** 可选注入的账号默认审批设置存储端口。 */
+  private ApprovalSettingsStore approvalSettings;
+
+  @Autowired(required = false)
+  public void setApprovalSettings(ApprovalSettingsStore approvalSettings) {
+    this.approvalSettings = approvalSettings;
+  }
+
   @Autowired
   public MybatisConversationStore(
       ConversationMapper conversations,
@@ -101,15 +111,33 @@ public class MybatisConversationStore implements ConversationStore {
   @Override
   @Transactional
   public ConversationView createConversation(
-      SessionReference session, String operationId, ModelSelection initialSelection) {
-    // 1. 幂等插入会话行并附带初始模型选择指纹。
+      SessionReference session,
+      String operationId,
+      ModelSelection initialSelection,
+      ApprovalMode initialApprovalMode) {
+    // 1. 幂等插入会话行并附带初始模型选择与审批模式指纹。
     String encoded = initialSelection == null ? null : JsonUtils.toJson(initialSelection);
+    String explicitMode = initialApprovalMode == null ? null : initialApprovalMode.getCode();
+    ApprovalMode resolvedMode =
+        initialApprovalMode != null
+            ? initialApprovalMode
+            : (approvalSettings == null
+                ? ApprovalMode.DEFAULT
+                : approvalSettings
+                    .find(session.ownerId())
+                    .map(v -> ApprovalMode.fromCodeOrDefault(v.defaultMode()))
+                    .orElse(ApprovalMode.DEFAULT));
     int inserted =
         conversations.createConversationWithSelection(
-            UUID.randomUUID().toString(), session.ownerId(), operationId, encoded);
+            UUID.randomUUID().toString(),
+            session.ownerId(),
+            operationId,
+            encoded,
+            resolvedMode.getCode(),
+            explicitMode);
     ConversationView conversation = ordinaryCreation(session.ownerId(), operationId);
     SessionModelAdmission selections = modelSelections.getObject();
-    // 2. 首次创建初始化模型选择；重放请求核对原始初始选择是否一致，冲突返回 OPERATION_CONFLICT。
+    // 2. 首次创建初始化模型选择；重放请求核对原始初始选择与初始审批模式是否一致，冲突返回 OPERATION_CONFLICT。
     if (inserted == 1) {
       selections.initializeForSession(session, conversation.id(), initialSelection);
     } else {
@@ -117,11 +145,30 @@ public class MybatisConversationStore implements ConversationStore {
       String stored = conversations.initialModelSelection(session.ownerId(), conversation.id());
       ModelSelection original =
           stored == null ? null : JsonUtils.fromJson(stored, ModelSelection.class);
-      if (!Objects.equals(original, initialSelection)) {
+      String storedMode = conversations.initialApprovalMode(session.ownerId(), conversation.id());
+      if (!Objects.equals(original, initialSelection)
+          || !Objects.equals(storedMode, explicitMode)) {
         throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
       }
     }
     return conversation;
+  }
+
+  @Override
+  @Transactional
+  public ConversationView updateApprovalMode(
+      String ownerId, String conversationId, ApprovalMode approvalMode) {
+    if (approvalMode == null) {
+      throw new BusinessException(ErrorCode.INVALID_INPUT);
+    }
+    if (conversations.lockConversation(ownerId, conversationId) == null) {
+      throw new BusinessException(ErrorCode.NOT_FOUND);
+    }
+    conversations.updateApprovalMode(ownerId, conversationId, approvalMode.getCode());
+    EventPayload payload = EventPayload.builder().approvalMode(approvalMode.getCode()).build();
+    events.appendConversationEvent(
+        conversationId, ConversationEventKind.APPROVAL_MODE_CHANGED, payload);
+    return requireConversation(ownerId, conversationId);
   }
 
   private ConversationView ordinaryCreation(String owner, String operation) {

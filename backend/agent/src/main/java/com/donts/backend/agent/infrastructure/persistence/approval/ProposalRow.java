@@ -100,6 +100,12 @@ public class ProposalRow {
    */
   private String deliveryId;
 
+  /** 是否在 Bypass 模式下自动批准应用。 */
+  private boolean autoApproved;
+
+  /** 最近一次状态更新时间。 */
+  private Instant updatedAt;
+
   /**
    * 转换为公开提案摘要视图。
    *
@@ -119,6 +125,8 @@ public class ProposalRow {
         .expiresAt(expiresAt)
         .receipt(receipt == null ? null : JsonUtils.fromJson(receipt, OperationReceipt.class))
         .deliveryId(deliveryId)
+        .autoApproved(autoApproved)
+        .updatedAt(updatedAt)
         .build();
   }
 }

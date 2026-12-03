@@ -1,6 +1,7 @@
 package com.donts.backend.agent.application.approval;
 
 import com.donts.backend.agent.application.approval.dto.ApprovalAction;
+import com.donts.backend.agent.application.approval.dto.AutoApplyDocumentResult;
 import com.donts.backend.agent.application.approval.dto.CaptureNoteContent;
 import com.donts.backend.agent.application.approval.dto.CreateProposalContent;
 import com.donts.backend.agent.application.approval.dto.DocumentCreateContent;
@@ -197,6 +198,20 @@ public class ProposalDecisions {
    */
   @Transactional
   public boolean autoCapture(RunLease lease, String proposalId) {
+    return autoCapture(lease, proposalId, false);
+  }
+
+  /**
+   * 尝试在运行租约内自动应用收集提案；当 bypass 为 true 时跳过设备级授权检查并标记 autoApproved，
+   * 否则仅消费本设备有效收集授权，未命中返回 false 等待人工确认。
+   *
+   * @param lease 当前运行租约
+   * @param proposalId 收集提案标识
+   * @param bypass 是否为 Bypass 模式
+   * @return 自动应用成功返回 true
+   */
+  @Transactional
+  public boolean autoCapture(RunLease lease, String proposalId, boolean bypass) {
     return fence.fenced(
         lease,
         () -> {
@@ -214,25 +229,96 @@ public class ProposalDecisions {
           if (status != ProposalStatus.PENDING) {
             throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
           }
-          // 2. 仅消费准入时冻结且当前设备仍有效的收集授权；无有效授权则暂停等待人工确认。
-          Optional<String> grant = captureGrants.lockActive(lease);
-          if (grant.isEmpty()) {
-            return false;
+          String grantId = null;
+          if (bypass) {
+            if (!identity.isActive(new SessionReference(lease.ownerId(), lease.sessionDigest()))) {
+              throw new BusinessException(ErrorCode.UNAUTHENTICATED);
+            }
+          } else {
+            // 2. 仅消费准入时冻结且当前设备仍有效的收集授权；无有效授权则暂停等待人工确认。
+            Optional<String> grant = captureGrants.lockActive(lease);
+            if (grant.isEmpty()) {
+              return false;
+            }
+            grantId = grant.get();
           }
           if (!proposal.expiresAt().isAfter(Instant.now())) {
             throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
           }
-          // 3. 通过公开收集 API 创建条目并同事务提交回执、授权记录与事件。
+          // 3. 通过公开收集 API 创建条目并同事务提交回执、授权/自动批准记录与事件。
           ProposalContent content = approvals.readContent(lease.ownerId(), proposalId);
           if (!(content instanceof CaptureNoteContent captureContent)) {
             throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
           }
           OperationReceipt receipt =
               applyCaptureWrite(lease.ownerId(), proposalId, captureContent.note());
-          approvals.markResolved(proposalId, ProposalStatus.APPLIED, receipt, null);
-          approvals.recordUsedGrant(proposalId, grant.get());
+          if (bypass) {
+            approvals.markAutoApplied(proposalId, receipt);
+          } else {
+            approvals.markResolved(proposalId, ProposalStatus.APPLIED, receipt, null);
+            approvals.recordUsedGrant(proposalId, grantId);
+          }
           approvals.appendTaskEvent(lease.ownerId(), lease.taskId(), ConversationEventKind.RESULT);
           return true;
+        });
+  }
+
+  /**
+   * Bypass 模式下在运行租约内自动应用文档新建/编辑提案。
+   * 遇编辑基准修订冲突时仅标记提案 CONFLICTED 并作废同任务其他待批提案，由执行引擎交回 TaskRunner 收口。
+   *
+   * @param lease 当前运行租约
+   * @param proposalId 文档提案标识
+   * @return 自动应用结果（已应用或修订冲突）
+   */
+  @Transactional
+  public AutoApplyDocumentResult autoApplyDocument(RunLease lease, String proposalId) {
+    return fence.fenced(
+        lease,
+        () -> {
+          if (!identity.isActive(new SessionReference(lease.ownerId(), lease.sessionDigest()))) {
+            throw new BusinessException(ErrorCode.UNAUTHENTICATED);
+          }
+          ProposalSummary proposal = approvals.inspect(lease.ownerId(), proposalId);
+          ProposalKind kind = ProposalKind.fromCode(proposal.kind());
+          if (!proposal.taskId().equals(lease.taskId())
+              || proposal.goalRevision() != lease.goalRevision()
+              || (kind != ProposalKind.DOCUMENT_CREATE && kind != ProposalKind.DOCUMENT_EDIT)) {
+            throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
+          }
+          ProposalStatus status = ProposalStatus.fromCode(proposal.status());
+          if (status == ProposalStatus.APPLIED) {
+            return AutoApplyDocumentResult.APPLIED;
+          }
+          if (status == ProposalStatus.CONFLICTED) {
+            return AutoApplyDocumentResult.CONFLICTED;
+          }
+          if (status != ProposalStatus.PENDING || !proposal.expiresAt().isAfter(Instant.now())) {
+            throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
+          }
+          ProposalContent content = approvals.readContent(lease.ownerId(), proposalId);
+          OperationReceipt receipt =
+              switch (content) {
+                case DocumentCreateContent createContent ->
+                    applyDocumentCreateWrite(lease.ownerId(), proposalId, createContent.payload());
+                case DocumentEditContent editContent -> {
+                  if (!edits.currentRevision(
+                      lease.ownerId(), editContent.documentId(), proposal.baseRevision())) {
+                    approvals.markResolved(proposalId, ProposalStatus.CONFLICTED, null, null);
+                    approvals.invalidatePending(proposal.taskId(), ProposalStatus.CANCELLED);
+                    yield null;
+                  }
+                  yield applyDocumentEditWrite(
+                      lease.ownerId(), proposalId, editContent.documentId(), editContent.payload());
+                }
+                default -> throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
+              };
+          if (receipt == null) {
+            return AutoApplyDocumentResult.CONFLICTED;
+          }
+          approvals.markAutoApplied(proposalId, receipt);
+          approvals.appendTaskEvent(lease.ownerId(), lease.taskId(), ConversationEventKind.RESULT);
+          return AutoApplyDocumentResult.APPLIED;
         });
   }
 
@@ -375,31 +461,8 @@ public class ProposalDecisions {
       SessionReference session, LockedProposalContext ctx, String operationId, String digest) {
     ProposalSummary proposal = ctx.proposal();
     return switch (ctx.content()) {
-      case DocumentCreateContent createContent -> {
-        CreateProposalContent create = createContent.payload();
-        DocumentSnapshot saved =
-            knowledge.createDocument(
-                session.ownerId(),
-                create.operationId(),
-                create.title(),
-                create.content(),
-                null,
-                null);
-        documentArtifacts.bind(session.ownerId(), proposal.id());
-        String resultHash =
-            sha256(
-                JsonUtils.toCanonicalJson(
-                    Map.of("title", saved.title(), "content", saved.content())));
-        yield OperationReceipt.builder()
-            .action(ProposalKind.DOCUMENT_CREATE.getCode())
-            .targetId(saved.id())
-            .operationId(create.operationId())
-            .revision(saved.revision())
-            .resultHash(resultHash)
-            .changedBlockIds(
-                saved.content().editor().children().stream().map(n -> n.blockId()).toList())
-            .build();
-      }
+      case DocumentCreateContent createContent ->
+          applyDocumentCreateWrite(session.ownerId(), proposal.id(), createContent.payload());
       case DocumentEditContent editContent -> {
         // 既有文章编辑严格复核基准修订，修订漂移时标记 CONFLICTED 并阻塞任务，不覆盖他人修改。
         if (!edits.currentRevision(
@@ -410,19 +473,8 @@ public class ProposalDecisions {
               session.ownerId(), proposal, ProposalStatus.CONFLICTED, REASON_REVISION_CONFLICT);
           yield null;
         }
-        EditProposalContent edit = editContent.payload();
-        CommitContentEdit command =
-            new CommitContentEdit(edit.plan(), edit.prepared().preview().digest());
-        EditReceipt saved = edits.commit(session.ownerId(), editContent.documentId(), command);
-        documentArtifacts.bind(session.ownerId(), proposal.id());
-        yield OperationReceipt.builder()
-            .action(ProposalKind.DOCUMENT_EDIT.getCode())
-            .targetId(saved.documentId())
-            .operationId(saved.operationId())
-            .revision(saved.revision())
-            .resultHash(saved.resultHash())
-            .changedBlockIds(saved.changedBlockIds())
-            .build();
+        yield applyDocumentEditWrite(
+            session.ownerId(), proposal.id(), editContent.documentId(), editContent.payload());
       }
       case CaptureNoteContent captureContent ->
           applyCaptureWrite(session.ownerId(), proposal.id(), captureContent.note());
@@ -433,6 +485,42 @@ public class ProposalDecisions {
       case UserInputProposalContent ignored ->
           throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
     };
+  }
+
+  private OperationReceipt applyDocumentCreateWrite(
+      String ownerId, String proposalId, CreateProposalContent create) {
+    DocumentSnapshot saved =
+        knowledge.createDocument(
+            ownerId, create.operationId(), create.title(), create.content(), null, null);
+    documentArtifacts.bind(ownerId, proposalId);
+    String resultHash =
+        sha256(
+            JsonUtils.toCanonicalJson(Map.of("title", saved.title(), "content", saved.content())));
+    return OperationReceipt.builder()
+        .action(ProposalKind.DOCUMENT_CREATE.getCode())
+        .targetId(saved.id())
+        .operationId(create.operationId())
+        .revision(saved.revision())
+        .resultHash(resultHash)
+        .changedBlockIds(
+            saved.content().editor().children().stream().map(n -> n.blockId()).toList())
+        .build();
+  }
+
+  private OperationReceipt applyDocumentEditWrite(
+      String ownerId, String proposalId, String documentId, EditProposalContent edit) {
+    CommitContentEdit command =
+        new CommitContentEdit(edit.plan(), edit.prepared().preview().digest());
+    EditReceipt saved = edits.commit(ownerId, documentId, command);
+    documentArtifacts.bind(ownerId, proposalId);
+    return OperationReceipt.builder()
+        .action(ProposalKind.DOCUMENT_EDIT.getCode())
+        .targetId(saved.documentId())
+        .operationId(saved.operationId())
+        .revision(saved.revision())
+        .resultHash(saved.resultHash())
+        .changedBlockIds(saved.changedBlockIds())
+        .build();
   }
 
   private OperationReceipt applyCaptureWrite(String ownerId, String proposalId, Note note) {

@@ -25,6 +25,7 @@ import lombok.Builder;
  * @param inputOutputs 用户选中并已核验的产物版本列表
  * @param documentDraft 用户选定的文章草稿交付
  * @param expectedSelectionRevision 调用方确认的会话模型选择修订，可为空
+ * @param expectedApprovalMode 调用方确认的会话审批模式，可为空
  * @param workflow 显式文档工作流源，普通对话任务为 null
  * @param skillIds 用户显式钉选的技能标识列表
  * @param triggerMessageId 触发本任务的会话消息标识，可为空
@@ -46,6 +47,7 @@ public record EnqueueTaskCommand(
     List<OutputRef> inputOutputs,
     DocumentDraftRequest documentDraft,
     Long expectedSelectionRevision,
+    String expectedApprovalMode,
     DocumentWorkflowSource workflow,
     List<String> skillIds,
     String triggerMessageId,

@@ -2,6 +2,7 @@ package com.donts.backend.agent.application.capability.port;
 
 import com.donts.backend.agent.application.conversation.dto.DocumentDraftRequest;
 import com.donts.backend.agent.application.sandbox.dto.ExecutionInputs;
+import com.donts.backend.agent.domain.task.model.ApprovalMode;
 import com.donts.backend.agent.domain.task.model.OutputRef;
 import com.donts.backend.identity.api.ExecutionIdentity.SessionReference;
 import java.util.List;
@@ -33,6 +34,30 @@ public interface TaskCapabilityAdmission {
    * @param documentDraft 用户明确指定的文章草稿交付
    * @param scheduled 是否由定时计划触发
    */
+  default void freeze(
+      SessionReference session,
+      String taskId,
+      ExecutionInputs inputs,
+      String template,
+      List<String> requestedSkillIds,
+      List<OutputRef> inputOutputs,
+      DocumentDraftRequest documentDraft,
+      boolean scheduled) {
+    freeze(
+        session,
+        taskId,
+        inputs,
+        template,
+        requestedSkillIds,
+        inputOutputs,
+        documentDraft,
+        scheduled,
+        ApprovalMode.DEFAULT);
+  }
+
+  /**
+   * 冻结任务可执行能力快照，同步记录可用工具、审批边界、审批模式、MCP 授权、沙箱与技能清单。
+   */
   void freeze(
       SessionReference session,
       String taskId,
@@ -41,7 +66,8 @@ public interface TaskCapabilityAdmission {
       List<String> requestedSkillIds,
       List<OutputRef> inputOutputs,
       DocumentDraftRequest documentDraft,
-      boolean scheduled);
+      boolean scheduled,
+      ApprovalMode approvalMode);
 
   /**
    * 返回任务准入时显式指定的技能标识（按字典序排序），用于幂等操作核对。

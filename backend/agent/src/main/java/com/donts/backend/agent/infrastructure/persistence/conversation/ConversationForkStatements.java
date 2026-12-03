@@ -9,8 +9,8 @@ import org.apache.ibatis.annotations.Select;
 public interface ConversationForkStatements {
   @Insert(
       """
-      INSERT INTO agent_conversations(id,owner_id,operation_id,title,title_manually_set,fork_origin)
-      SELECT #{id},owner_id,#{operation},left(title,75) || ' · 分支',true,CAST(#{origin} AS jsonb)
+      INSERT INTO agent_conversations(id,owner_id,operation_id,title,title_manually_set,approval_mode,fork_origin)
+      SELECT #{id},owner_id,#{operation},left(title,75) || ' · 分支',true,approval_mode,CAST(#{origin} AS jsonb)
       FROM agent_conversations WHERE id=#{source} AND owner_id=#{owner}
       ON CONFLICT (owner_id,operation_id) DO NOTHING
       """)

@@ -1,5 +1,7 @@
 package com.donts.backend.agent.infrastructure.engine;
 
+import com.donts.backend.agent.application.approval.ApprovalService;
+import com.donts.backend.agent.application.approval.dto.AutoApplyDocumentResult;
 import com.donts.backend.agent.application.approval.dto.ProposalSummary;
 import com.donts.backend.agent.application.capability.TaskToolCatalog;
 import com.donts.backend.agent.application.content.DocumentCandidates;
@@ -14,6 +16,7 @@ import com.donts.backend.agent.application.execution.port.RunControl;
 import com.donts.backend.agent.application.execution.tool.ToolDispatcher;
 import com.donts.backend.agent.application.material.dto.MaterialView;
 import com.donts.backend.agent.application.material.port.TaskMaterialStore;
+import com.donts.backend.agent.application.mcp.port.ExternalActionStore;
 import com.donts.backend.agent.application.memory.port.PersonalMemoryStore;
 import com.donts.backend.agent.application.model.TaskModelSelections;
 import com.donts.backend.agent.application.model.dto.ModelExecutionOptions;
@@ -29,6 +32,7 @@ import com.donts.backend.agent.application.task.port.TaskBudgetStore;
 import com.donts.backend.agent.application.task.port.TaskFence;
 import com.donts.backend.agent.application.task.port.TaskStreamStore;
 import com.donts.backend.agent.domain.task.model.AgentToolNames;
+import com.donts.backend.agent.domain.task.model.ApprovalMode;
 import com.donts.backend.agent.domain.task.model.ConversationExchange;
 import com.donts.backend.agent.domain.task.model.CreateDocumentRequirement;
 import com.donts.backend.agent.domain.task.model.DeliveryRequirement;
@@ -108,6 +112,7 @@ import java.util.function.Consumer;
 import java.util.function.Function;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
@@ -208,6 +213,22 @@ public class AgentScopeEngine implements AgentEngine {
 
   /** 按父运行权限与预算装配原生子 Agent。 */
   private final DelegateTasksTool delegateTasks;
+
+  /** Bypass 模式下自动应用文档提案的可选服务。 */
+  private ApprovalService approvalService;
+
+  /** Bypass 模式下标记可自动入队的 MCP 操作的可选存储端口。 */
+  private ExternalActionStore externalActions;
+
+  @Autowired(required = false)
+  public void setApprovalService(ApprovalService approvalService) {
+    this.approvalService = approvalService;
+  }
+
+  @Autowired(required = false)
+  public void setExternalActions(ExternalActionStore externalActions) {
+    this.externalActions = externalActions;
+  }
 
   @Override
   public EngineRunResult execute(
@@ -345,10 +366,8 @@ public class AgentScopeEngine implements AgentEngine {
         if (phase.stopped() != null) {
           return phase.stopped();
         }
+        externalPhases = advanceExternalPhases(externalPhases, phase);
         if (phase.external()) {
-          if (++externalPhases >= 3) {
-            throw new IllegalStateException("Native external resolution did not settle");
-          }
           continue;
         }
 
@@ -384,16 +403,33 @@ public class AgentScopeEngine implements AgentEngine {
     }
   }
 
+  private static int advanceExternalPhases(int current, StreamResult phase) {
+    int baseline = phase.modelCalled() ? 0 : current;
+    if (!phase.external()) {
+      return baseline;
+    }
+    int next = baseline + 1;
+    if (next >= 3) {
+      throw new IllegalStateException("Native external resolution did not settle");
+    }
+    return next;
+  }
+
   /**
    * 一次 SDK 订阅结束时的快照。异常流也可能已写入产品提案或记录外部操作结果未知。
    *
    * @param answer 本阶段完整候选答复
    * @param stopped 已观察到的产品挂起或未知结果
    * @param external 本阶段有可由权威回执接续的工具调用
+   * @param modelCalled 本阶段是否发起过模型调用，用于跨轮重置连续外部调用上限
    * @param failure SDK 订阅异常，正常结束时为空
    */
   private record StreamResult(
-      String answer, EngineRunResult stopped, boolean external, RuntimeException failure) {}
+      String answer,
+      EngineRunResult stopped,
+      boolean external,
+      boolean modelCalled,
+      RuntimeException failure) {}
 
   /** 同一租约下的 SDK 流执行环境。桥接工具的停机信号单向写入，任一阶段观察到后立即交回调用者。 */
   @RequiredArgsConstructor
@@ -476,12 +512,17 @@ public class AgentScopeEngine implements AgentEngine {
                 lease, () -> approvalResumption.input(lease, guarded, messages, systemDecisions));
       } catch (ApprovalRequiredException stillPending) {
         return new StreamResult(
-            null, new EngineRunResult.PausedForDecision(null, null, "等待用户确认挂起提案。"), false, null);
+            null,
+            new EngineRunResult.PausedForDecision(null, null, "等待用户确认挂起提案。"),
+            false,
+            false,
+            null);
       }
       context.put(TrustedAskResumption.class, TrustedAskResumption.from(nextInput));
       AtomicReference<String> answer = new AtomicReference<>();
-      AtomicReference<EngineRunResult.PausedForDecision> paused = new AtomicReference<>();
+      AtomicReference<EngineRunResult> stoppedSignal = new AtomicReference<>();
       AtomicBoolean external = new AtomicBoolean();
+      AtomicBoolean modelCalled = new AtomicBoolean();
       Mono<Object> cancellation =
           Flux.interval(Duration.ofSeconds(1))
               .publishOn(agentBlockingScheduler, 1)
@@ -512,7 +553,8 @@ public class AgentScopeEngine implements AgentEngine {
                     session.throwIfFailed();
                   }
                   recovery.observe(event);
-                  consume(event, input, control, stream, answer, paused, external);
+                  consume(
+                      event, input, control, stream, answer, stoppedSignal, external, modelCalled);
                 })
             .contextWrite(Context.of("reactor.onErrorDropped.local", droppedErrorHandler))
             .blockLast(budgets.remaining(lease).phaseDeadline());
@@ -523,13 +565,13 @@ public class AgentScopeEngine implements AgentEngine {
         failure = error;
       }
       EngineRunResult stopped =
-          stoppedForToolOutcome(paused.get(), bridgedPending.get(), bridgedUnknown.get());
-      return new StreamResult(answer.get(), stopped, external.get(), failure);
+          stoppedForToolOutcome(stoppedSignal.get(), bridgedPending.get(), bridgedUnknown.get());
+      return new StreamResult(answer.get(), stopped, external.get(), modelCalled.get(), failure);
     }
   }
 
   private static EngineRunResult stoppedForToolOutcome(
-      EngineRunResult.PausedForDecision paused,
+      EngineRunResult paused,
       ToolOutcome.AwaitingDecision<?> pending,
       ToolOutcome.OutcomeUnknown<?> unknown) {
     if (unknown != null) {
@@ -1057,6 +1099,7 @@ public class AgentScopeEngine implements AgentEngine {
     return toolkit;
   }
 
+  @SuppressWarnings("unused")
   private void consume(
       AgentEvent event,
       RunInput runInput,
@@ -1065,12 +1108,29 @@ public class AgentScopeEngine implements AgentEngine {
       AtomicReference<String> result,
       AtomicReference<EngineRunResult.PausedForDecision> paused,
       AtomicBoolean external) {
+    AtomicReference<EngineRunResult> stopped = new AtomicReference<>(paused.get());
+    consume(event, runInput, control, stream, result, stopped, external, new AtomicBoolean());
+    if (stopped.get() instanceof EngineRunResult.PausedForDecision decision) {
+      paused.compareAndSet(null, decision);
+    }
+  }
+
+  private void consume(
+      AgentEvent event,
+      RunInput runInput,
+      RunControl control,
+      StreamSink stream,
+      AtomicReference<String> result,
+      AtomicReference<EngineRunResult> paused,
+      AtomicBoolean external,
+      AtomicBoolean modelCalled) {
     RunLease lease = runInput.lease();
     // 1. 非增量控制事件前先刷新流式输出边界，保证事件时序严格有序。
     if (!(event instanceof TextBlockDeltaEvent) && !(event instanceof ThinkingBlockDeltaEvent)) {
       stream.boundary();
     }
     if (event instanceof ModelCallStartEvent) {
+      modelCalled.set(true);
       history.progress(lease, "model");
     } else if (event instanceof ToolCallStartEvent tool
         && TaskToolCatalog.allows(tool.getToolCallName())) {
@@ -1116,22 +1176,28 @@ public class AgentScopeEngine implements AgentEngine {
       RequireUserConfirmEvent pending,
       RunInput runInput,
       RunControl control,
-      AtomicReference<EngineRunResult.PausedForDecision> paused,
+      AtomicReference<EngineRunResult> paused,
       AtomicBoolean external) {
     RunLease lease = runInput.lease();
+    ApprovalMode mode =
+        runInput.capabilities() == null
+            ? ApprovalMode.DEFAULT
+            : runInput.capabilities().approvalMode();
     for (ToolUseBlock call : pending.getToolCalls()) {
       if (call.getName().equals(McpActionTools.PREPARE)
           || call.getName().equals(McpActionTools.REQUEST_ACCESS)) {
+        boolean isPrepare = call.getName().equals(McpActionTools.PREPARE);
         ProposalSummary proposal =
-            call.getName().equals(McpActionTools.PREPARE)
-                ? actionTools.prepare(lease, call)
-                : actionTools.requestAccess(lease, call);
+            isPrepare ? actionTools.prepare(lease, call) : actionTools.requestAccess(lease, call);
+        if (isPrepare && mode == ApprovalMode.BYPASS && externalActions != null) {
+          externalActions.markAutoApproved(lease, proposal.id());
+        }
         paused.compareAndSet(
             null,
             new EngineRunResult.PausedForDecision(
                 proposal.id(), proposal.kind(), proposal.summary()));
       } else if (call.getName().equals(CaptureTools.CREATE)) {
-        Optional<ProposalSummary> waiting = captureTools.prepareForDecision(lease, call);
+        Optional<ProposalSummary> waiting = captureTools.prepareForDecision(lease, call, mode);
         if (waiting.isEmpty()) {
           external.set(true);
         } else {
@@ -1142,7 +1208,10 @@ public class AgentScopeEngine implements AgentEngine {
                   proposal.id(), proposal.kind(), proposal.summary()));
         }
       } else if (DocumentTool.REQUEST.getCode().equals(call.getName())) {
-        prepareCandidateApproval(runInput, control, call, paused, external);
+        prepareCandidateApproval(runInput, control, call, mode, paused, external);
+        if (paused.get() instanceof EngineRunResult.Failed) {
+          break;
+        }
       } else {
         throw new IllegalStateException("Tool ACL denied");
       }
@@ -1153,7 +1222,8 @@ public class AgentScopeEngine implements AgentEngine {
       RunInput runInput,
       RunControl control,
       ToolUseBlock call,
-      AtomicReference<EngineRunResult.PausedForDecision> paused,
+      ApprovalMode mode,
+      AtomicReference<EngineRunResult> paused,
       AtomicBoolean external) {
     ToolOutcome<?> outcome =
         toolDispatcher.dispatch(
@@ -1165,11 +1235,23 @@ public class AgentScopeEngine implements AgentEngine {
             control,
             false);
     switch (outcome) {
-      case ToolOutcome.AwaitingDecision<?> waiting ->
+      case ToolOutcome.AwaitingDecision<?> waiting -> {
+        if (mode == ApprovalMode.BYPASS && approvalService != null) {
+          AutoApplyDocumentResult autoResult =
+              approvalService.tryAutoApplyDocument(runInput.lease(), waiting.proposalId());
+          if (autoResult == AutoApplyDocumentResult.APPLIED) {
+            external.set(true);
+          } else {
+            paused.compareAndSet(
+                null, new EngineRunResult.Failed("revision_conflict", "文章已发生变化，未自动覆盖。", null));
+          }
+        } else {
           paused.compareAndSet(
               null,
               new EngineRunResult.PausedForDecision(
                   waiting.proposalId(), waiting.proposalKind(), waiting.summary()));
+        }
+      }
       case ToolOutcome.NeedsCorrection<?> correction -> external.set(true);
       case ToolOutcome.Failed<?> failure
           when failure.category() == ToolFailureCategory.BUDGET_EXHAUSTED ->
@@ -1181,7 +1263,7 @@ public class AgentScopeEngine implements AgentEngine {
   private void handleExternalExecution(
       RequireExternalExecutionEvent pending,
       RunLease lease,
-      AtomicReference<EngineRunResult.PausedForDecision> paused,
+      AtomicReference<EngineRunResult> paused,
       AtomicBoolean external) {
     boolean waitingUserInput = false;
     boolean hasOtherExternal = false;

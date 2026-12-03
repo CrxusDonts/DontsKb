@@ -1829,6 +1829,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/agent/approval-settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 读取本人新对话默认审批模式 */
+        get: operations["getAgentApprovalSettings"];
+        /** 幂等更新本人新对话默认审批模式（不影响已有对话） */
+        put: operations["updateAgentApprovalSettings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/agent/execution-settings": {
         parameters: {
             query?: never;
@@ -2061,6 +2079,23 @@ export interface paths {
         get?: never;
         /** 修改本人会话的标题 */
         put: operations["renameAgentConversation"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agent/conversations/{id}/approval-mode": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** 切换本人会话当前审批模式（default | bypass）并推送 SSE 事件 */
+        put: operations["updateAgentConversationApprovalMode"];
         post?: never;
         delete?: never;
         options?: never;
@@ -4784,6 +4819,11 @@ export interface components {
             createdAt: string;
             /** Format: date-time */
             updatedAt: string;
+            /**
+             * @description 会话当前审批模式（default | bypass）
+             * @enum {string}
+             */
+            approvalMode?: "default" | "bypass";
             /** @description 归属当前用户的排队/运行/停止任务，以及当前目标修订下未过期待确认提案；executing/unknown 不代表等待用户确认。 */
             attention: components["schemas"]["AgentConversationAttention"][];
         };
@@ -4796,6 +4836,33 @@ export interface components {
             title: string;
             /** @enum {string} */
             status: "queued" | "running" | "stopping" | "pending";
+        };
+        AgentApprovalSettings: {
+            /** @enum {string} */
+            defaultMode: "default" | "bypass";
+            /** Format: int64 */
+            revision: number;
+            /** Format: date-time */
+            updatedAt?: string | null;
+        };
+        AgentApprovalSettingsMutation: {
+            /** Format: uuid */
+            operationId: string;
+            /** Format: int64 */
+            baseRevision: number;
+            /** @enum {string} */
+            defaultMode: "default" | "bypass";
+        };
+        AgentApprovalSettingsResponse: {
+            /** @constant */
+            code: "success";
+            /** @constant */
+            desc: "成功";
+            data: components["schemas"]["AgentApprovalSettings"];
+        };
+        AgentUpdateApprovalModeRequest: {
+            /** @enum {string} */
+            approvalMode: "default" | "bypass";
         };
         AgentExecutionSettingsValues: {
             /** Format: int64 */
@@ -5525,6 +5592,11 @@ export interface components {
             message?: components["schemas"]["AgentConversationMessage"];
             deliveries?: components["schemas"]["AgentDeliveryItem"][];
             reference?: components["schemas"]["AgentWorkRefSummary"];
+            /**
+             * @description approval_mode_changed 事件携带的最新审批模式
+             * @enum {string}
+             */
+            approvalMode?: "default" | "bypass";
         };
         AgentEvent: {
             /** @constant */
@@ -5538,7 +5610,7 @@ export interface components {
             /** Format: date-time */
             occurredAt: string;
             /** @enum {string} */
-            kind: "message" | "delivery" | "task" | "message_delta" | "message_closed" | "schedule_changed" | "result" | "error" | "activity" | "approval" | "thinking_delta" | "sandbox_state" | "workspace_checkpointed" | "workspace_output" | "sandbox_command";
+            kind: "message" | "delivery" | "task" | "message_delta" | "message_closed" | "schedule_changed" | "approval_mode_changed" | "result" | "error" | "activity" | "approval" | "thinking_delta" | "sandbox_state" | "workspace_checkpointed" | "workspace_output" | "sandbox_command";
             payload: components["schemas"]["AgentEventPayload"];
         };
         AgentCreateConversation: {
@@ -5546,6 +5618,11 @@ export interface components {
             operationId: string;
             /** @description 可选用户确认的初始选择，与会话创建及操作回执原子提交 */
             initialModelSelection?: components["schemas"]["AgentModelSelection"];
+            /**
+             * @description 可选新建对话显式指定的初始审批模式，缺省继承账号默认设置
+             * @enum {string}
+             */
+            initialApprovalMode?: "default" | "bypass";
         };
         AgentRenameConversation: {
             /** @description 去除首尾空白后须为 1 到 80 个 Unicode 字符，手动标题优先于自动标题 */
@@ -5631,6 +5708,11 @@ export interface components {
             skillIds?: string[];
             /** @description 可选提交时确认的会话选择修订；过期时拒绝且不改变草稿 */
             expectedSelectionRevision?: number;
+            /**
+             * @description 可选前端发消息时看到的审批模式期望，与会话当前模式不一致时拒绝返回 409 OPERATION_CONFLICT
+             * @enum {string}
+             */
+            expectedApprovalMode?: "default" | "bypass";
             documentDraft?: components["schemas"]["AgentDocumentDraftRequest"];
             workflow?: components["schemas"]["AgentDocumentWorkflowInput"];
         };
@@ -5820,6 +5902,13 @@ export interface components {
              * @description 可选绑定的逐项交付标识，用于回执归属核实
              */
             deliveryId?: string | null;
+            /** @description 是否在 Bypass 模式下由服务端自动批准执行 */
+            autoApproved?: boolean;
+            /**
+             * Format: date-time
+             * @description 提案最近状态更新时间
+             */
+            updatedAt?: string | null;
         };
         AgentProposalDetail: {
             mcpAccess?: components["schemas"]["AgentMcpAccess"] | null;
@@ -10944,6 +11033,54 @@ export interface operations {
             default: components["responses"]["Failure"];
         };
     };
+    getAgentApprovalSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 当前默认审批模式设置 */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentApprovalSettingsResponse"];
+                };
+            };
+            default: components["responses"]["Failure"];
+        };
+    };
+    updateAgentApprovalSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgentApprovalSettingsMutation"];
+            };
+        };
+        responses: {
+            /** @description 已保存或操作重放 */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentApprovalSettingsResponse"];
+                };
+            };
+            default: components["responses"]["Failure"];
+        };
+    };
     getAgentExecutionSettings: {
         parameters: {
             query?: never;
@@ -11413,6 +11550,34 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["AgentRenameConversation"];
+            };
+        };
+        responses: {
+            /** @description 更新后的会话 */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentConversationResponse"];
+                };
+            };
+            default: components["responses"]["Failure"];
+        };
+    };
+    updateAgentConversationApprovalMode: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgentUpdateApprovalModeRequest"];
             };
         };
         responses: {

@@ -18,6 +18,7 @@ import com.donts.backend.agent.application.conversation.port.ConversationWorking
 import com.donts.backend.agent.application.conversation.port.TaskContextFreezer;
 import com.donts.backend.agent.application.material.dto.MaterialCard;
 import com.donts.backend.agent.application.material.dto.MaterialContent;
+import com.donts.backend.agent.application.mcp.port.ExternalActionStore;
 import com.donts.backend.agent.application.mcp.port.McpConnectionStore;
 import com.donts.backend.agent.application.model.dto.ModelExecutionOptions;
 import com.donts.backend.agent.application.model.dto.ModelView;
@@ -43,6 +44,7 @@ import com.donts.backend.agent.application.task.port.TaskStore;
 import com.donts.backend.agent.domain.task.model.ActionRequirement;
 import com.donts.backend.agent.domain.task.model.AgentTask;
 import com.donts.backend.agent.domain.task.model.AnswerRequirement;
+import com.donts.backend.agent.domain.task.model.ApprovalMode;
 import com.donts.backend.agent.domain.task.model.CaptureRequirement;
 import com.donts.backend.agent.domain.task.model.CreateDocumentRequirement;
 import com.donts.backend.agent.domain.task.model.DeliveryAssessment;
@@ -177,6 +179,14 @@ public class MybatisTaskStore implements TaskStore {
   /** 提交后唤醒本进程后台调度器的信号器。 */
   private TaskQueueSignal queueSignal;
 
+  /** 可选注入的外部 MCP 操作入队端口（用于 Bypass 自动入队）。 */
+  private ExternalActionStore externalActions;
+
+  @Autowired(required = false)
+  public void setExternalActions(ExternalActionStore externalActions) {
+    this.externalActions = externalActions;
+  }
+
   @Autowired
   public MybatisTaskStore(
       TaskMapper tasks,
@@ -254,6 +264,7 @@ public class MybatisTaskStore implements TaskStore {
     if (!sandboxes.options(query.ownerId(), row.getId()).equals(query.executionInputs())
         || !row.getOriginalGoal().equals(query.goal())
         || !Objects.equals(row.getExpectedSelectionRevision(), query.expectedSelectionRevision())
+        || !Objects.equals(row.getExpectedApprovalMode(), query.expectedApprovalMode())
         || !Objects.equals(existingWorkflowDigest, query.workflowDigest())
         || !existingSkills.equals(requestedSkills)
         || !Objects.equals(row.getParentTaskId(), query.parentTaskId())
@@ -292,6 +303,7 @@ public class MybatisTaskStore implements TaskStore {
             .contextIds(contextIds)
             .executionInputs(command.executionInputs())
             .expectedSelectionRevision(command.expectedSelectionRevision())
+            .expectedApprovalMode(command.expectedApprovalMode())
             .workflowDigest(command.workflow() == null ? null : command.workflow().digest())
             .skillIds(command.skillIds())
             .parentTaskId(command.parentTaskId())
@@ -301,7 +313,14 @@ public class MybatisTaskStore implements TaskStore {
     if (duplicate.isPresent()) {
       return duplicate.get();
     }
-    // 2. 校验会话模型选择修订、可用模型与单会话任务数量预算。
+    // 2. 校验会话模型选择修订、审批模式一致性、可用模型与单会话任务数量预算。
+    ApprovalMode approvalMode =
+        ApprovalMode.fromCodeOrDefault(
+            conversations.approvalMode(session.ownerId(), command.conversationId()));
+    if (command.expectedApprovalMode() != null
+        && !approvalMode.getCode().equals(command.expectedApprovalMode())) {
+      throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
+    }
     SessionModelAdmission selections = modelSelections.getObject();
     selections.requireSelectionRevision(
         session.ownerId(), command.conversationId(), command.expectedSelectionRevision());
@@ -322,7 +341,10 @@ public class MybatisTaskStore implements TaskStore {
     }
     tasks.expectedSelectionRevision(
         session.ownerId(), row.getId(), command.expectedSelectionRevision());
-    freezeTaskDependencies(command, row.getId(), model, selections);
+    if (command.expectedApprovalMode() != null) {
+      tasks.expectedApprovalMode(session.ownerId(), row.getId(), command.expectedApprovalMode());
+    }
+    freezeTaskDependencies(command, row.getId(), model, selections, approvalMode);
     persistInitialMaterials(session.ownerId(), row.getId(), command.contextMaterials());
     declareInitialDeliveries(
         session.ownerId(),
@@ -773,6 +795,10 @@ public class MybatisTaskStore implements TaskStore {
     }
     tasks.cancelRunningDelegations(lease.ownerId(), lease.taskId());
     tasks.finishRun(lease.runId(), toRunTerminalStatus(next.status()));
+    if (next.status() == TaskStatus.WAITING_CONFIRMATION && externalActions != null) {
+      externalActions.enqueueAutoApproved(
+          lease.ownerId(), lease.taskId(), next.goalRevision(), next.sessionDigest());
+    }
     upsertTaskReference(
         lease.ownerId(),
         lease.conversationId(),
@@ -992,7 +1018,8 @@ public class MybatisTaskStore implements TaskStore {
       EnqueueTaskCommand command,
       String taskId,
       ModelView model,
-      SessionModelAdmission selections) {
+      SessionModelAdmission selections,
+      ApprovalMode approvalMode) {
     SessionReference session = command.session();
     ExecutionInputs options = command.executionInputs();
     ModelExecutionOptions initialOptions =
@@ -1013,7 +1040,8 @@ public class MybatisTaskStore implements TaskStore {
         command.skillIds(),
         command.inputOutputs(),
         command.documentDraft(),
-        command.scheduleTrigger() != null);
+        command.scheduleTrigger() != null,
+        approvalMode);
   }
 
   private void persistInitialMaterials(

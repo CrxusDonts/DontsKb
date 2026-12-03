@@ -62,7 +62,10 @@ public enum ConversationEventKind {
   /**
    * 任务阻塞或观察流需要重同步的错误事件。
    */
-  ERROR("error", "任务错误事件");
+  ERROR("error", "任务错误事件"),
+
+  /** 会话审批模式已切换。 */
+  APPROVAL_MODE_CHANGED("approval_mode_changed", "审批模式变更事件");
 
   /**
    * 数据库事件表与 SSE 事件名称沿用的稳定小写编码。

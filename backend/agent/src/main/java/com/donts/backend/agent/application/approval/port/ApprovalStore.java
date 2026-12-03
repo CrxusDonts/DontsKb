@@ -158,6 +158,16 @@ public interface ApprovalStore {
       UserInputResponse response);
 
   /**
+   * 在当前事务内标记提案由 Bypass 模式自动批准并持久化已应用回执。
+   *
+   * @param proposalId 提案标识
+   * @param receipt 权威操作回执
+   */
+  default void markAutoApplied(String proposalId, OperationReceipt receipt) {
+    markResolved(proposalId, ProposalStatus.APPLIED, receipt, null);
+  }
+
+  /**
    * 记录自动收集应用所消费的设备授权标识。
    *
    * @param proposalId 已应用的提案标识

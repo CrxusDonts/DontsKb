@@ -18,6 +18,7 @@ import com.donts.backend.agent.interfaces.http.conversation.dto.ForkConversation
 import com.donts.backend.agent.interfaces.http.conversation.dto.PostMessageRequest;
 import com.donts.backend.agent.interfaces.http.conversation.dto.RenameConversationRequest;
 import com.donts.backend.agent.interfaces.http.conversation.dto.TaskActionRequest;
+import com.donts.backend.agent.interfaces.http.conversation.dto.UpdateApprovalModeRequest;
 import com.donts.backend.common.dto.ApiResponse;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
@@ -48,7 +49,8 @@ public class AgentController {
   @ResponseStatus(HttpStatus.CREATED)
   public ApiResponse<ConversationView> create(@RequestBody CreateConversationRequest request) {
     ConversationView conversation =
-        agent.create(request.operationId(), request.initialModelSelection());
+        agent.create(
+            request.operationId(), request.initialModelSelection(), request.initialApprovalMode());
     return ApiResponse.success(conversation);
   }
 
@@ -77,6 +79,15 @@ public class AgentController {
   public ApiResponse<ConversationView> rename(
       @PathVariable String id, @RequestBody RenameConversationRequest request) {
     ConversationView conversation = agent.renameConversation(id, request.title());
+    return ApiResponse.success(conversation);
+  }
+
+  /** 切换本人会话审批模式（default | bypass）并推送 SSE 同步事件。 */
+  @PutMapping("/conversations/{id}/approval-mode")
+  public ApiResponse<ConversationView> updateApprovalMode(
+      @PathVariable String id, @RequestBody UpdateApprovalModeRequest request) {
+    ConversationView conversation =
+        agent.updateApprovalMode(id, request == null ? null : request.approvalMode());
     return ApiResponse.success(conversation);
   }
 
@@ -121,6 +132,7 @@ public class AgentController {
             .executionInputs(request.executionInputs())
             .skillIds(request.skillIds())
             .expectedSelectionRevision(request.expectedSelectionRevision())
+            .expectedApprovalMode(request.expectedApprovalMode())
             .workflow(request.workflow())
             .documentDraft(request.documentDraft())
             .build();
