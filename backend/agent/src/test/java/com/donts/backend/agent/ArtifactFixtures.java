@@ -18,7 +18,7 @@ final class ArtifactFixtures {
     for (ArtifactTool tool : ArtifactTool.values()) {
       toolkit.registerTool(
           new SchemaOnlyTool(
-              tool.getCode(), tool.getDesc(), Map.of("type", "object", "properties", Map.of())));
+              tool.getCode(), tool.getCode(), Map.of("type", "object", "properties", Map.of())));
     }
     toolkit.registerTool(
         new SchemaOnlyTool(

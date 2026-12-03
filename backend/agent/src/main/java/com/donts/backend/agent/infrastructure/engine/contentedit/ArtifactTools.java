@@ -296,11 +296,17 @@ public class ArtifactTools {
     String description =
         switch (name) {
           case AgentToolNames.PREPARE_DOCUMENT_ARTIFACT ->
-              "准备知识库文章中的作品。read_block_source 回执有 editableArtifactKind 时，传匹配的 kind、sourceMaterialId 和 edits 批量修改冻结源码；oldText 在原文中须唯一，newText 可为空。新建或整份替换可用 source 或 sandboxPath，图片仅用 sandboxPath。仅交付或视觉检查沙箱图片用 publish_workspace_output 或 inspect_sandbox_image。";
+              "准备一份文章作品。局部修改传 sourceMaterialId 和 edits，kind 取 read_block_source 返回的 editableArtifactKind；同一原件的多个 oldText 须唯一且不重叠，newText 可为空。新建或整份重写文本作品才传完整 source。";
           case AgentToolNames.REVISE_DOCUMENT_ARTIFACT ->
-              "按当前任务的精确作品引用 artifactRef 修正作品。若该版本有可读的文本源码，传 edits 批量替换唯一原始片段；也可用 source 或 sandboxPath 提供新源码或图片。";
+              "修正同一份候选作品。传精确版本的 artifactRef；局部修改文本源码用 edits，整份重写才传 source。";
           default -> "按当前任务的精确作品引用 artifactRef 检查受控文档作品的摘要、源码或渲染预览。";
         };
+    if (fields.containsKey(FIELD_SANDBOX_PATH)) {
+      description += " 从已有工作区文件取源用 sandboxPath。";
+      if (kinds.contains(ArtifactKind.IMAGE.getCode())) {
+        description += " 位图仅接受此路径。";
+      }
+    }
     ToolBase.Builder definition =
         ToolBase.builder()
             .name(name)

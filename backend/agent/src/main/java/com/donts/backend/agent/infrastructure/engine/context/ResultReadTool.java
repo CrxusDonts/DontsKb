@@ -43,7 +43,8 @@ public class ResultReadTool {
     ToolBase.Builder definition =
         ToolBase.builder()
             .name(NAME)
-            .description("按原始UTF-8字节偏移读取已保存的只读工具结果，每页最多16384字节；引用过期不会重新执行原查询。")
+            .description(
+                "需要执行结果原文时，用 resultRef 读取。按返回的 nextOffset（UTF-8 字节）续页，每页最多 16384 字节。过期或不可用时不能作为已读证据；只在仍有授权且确有需要时重查原只读操作。")
             .readOnly(true)
             .concurrencySafe(false)
             .inputSchema(

@@ -166,7 +166,10 @@ final class CandidateToolProtocol {
     fields.put(FIELD_FORMAT, ToolSchemas.stringEnum(FORMAT_ENUM));
     fields.put(FIELD_BODY, Map.of(FIELD_TYPE, List.of(TYPE_STRING, TYPE_OBJECT)));
     if (hasSandbox) {
-      fields.put(FIELD_MARKDOWN_SANDBOX_PATH, ToolSchemas.string());
+      fields.put(
+          FIELD_MARKDOWN_SANDBOX_PATH,
+          ToolSchemas.described(
+              ToolSchemas.string(), "读取沙箱中的 Markdown 正文，仅用于 format=markdown，与 body 二选一。"));
     }
     List<String> required =
         hasSandbox
@@ -192,7 +195,10 @@ final class CandidateToolProtocol {
     fields.put(FIELD_FORMAT, ToolSchemas.stringEnum(FORMAT_ENUM));
     fields.put(FIELD_BODY, Map.of(FIELD_TYPE, List.of(TYPE_STRING, TYPE_OBJECT)));
     if (hasSandbox) {
-      fields.put(FIELD_MARKDOWN_SANDBOX_PATH, ToolSchemas.string());
+      fields.put(
+          FIELD_MARKDOWN_SANDBOX_PATH,
+          ToolSchemas.described(
+              ToolSchemas.string(), "读取沙箱中的 Markdown 正文，仅用于 format=markdown，与 body 二选一。"));
     }
     fields.put(FIELD_OPERATIONS, ToolSchemas.array(operationSchema(hasSandbox), 100));
     return ToolSchemas.object(fields, List.of(FIELD_CANDIDATE_REF));

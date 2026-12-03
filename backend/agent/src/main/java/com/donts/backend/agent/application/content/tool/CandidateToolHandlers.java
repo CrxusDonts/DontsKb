@@ -35,7 +35,7 @@ public class CandidateToolHandlers {
   public ToolHandler<?, ?> prepareDocumentCreate() {
     return new Handler(
         AgentToolNames.PREPARE_DOCUMENT_CREATE,
-        "准备新文章，不保存；标题与格式必填，正文通过 body 或 markdownSandboxPath（仅 format=markdown 时，直接读取沙箱文件并支持 ![alt](dontskb-artifact:<ref>) 嵌入图表/图片/HTML）恰选其一。dontskb-material引用只用于聊天，不能写入文章正文。",
+        "准备新文章候选。正文按所选格式提交，文内引用来源请用原链接。",
         ToolAccessMode.DRAFT_MUTATION,
         CandidateToolProtocol::createSchema,
         operations::create);

@@ -6,6 +6,7 @@ import static org.mockito.Mockito.*;
 import com.donts.backend.agent.application.memory.port.PersonalMemoryStore;
 import com.donts.backend.agent.application.task.dto.CapabilitySnapshot;
 import com.donts.backend.agent.infrastructure.engine.*;
+import com.donts.backend.agent.infrastructure.engine.prompt.AgentPrompt;
 import com.donts.backend.agent.infrastructure.engine.prompt.AgentPromptComposer;
 import com.donts.backend.agent.infrastructure.sandbox.FencedSandbox;
 import com.donts.backend.agent.infrastructure.sandbox.workspace.WorkspaceFiles;
@@ -40,7 +41,9 @@ class PromptSnapshotHarnessTest {
               assertThat(messages.getLast().getRole()).isEqualTo(MsgRole.SYSTEM);
               assertThat(messages.getLast().getTextContent()).contains("简体中文", "过程说明");
               assertThat(messages)
-                  .filteredOn(message -> message.getTextContent().startsWith("交互语言要求："))
+                  .filteredOn(
+                      message ->
+                          message.getTextContent().equals(AgentPrompt.RESPONSE_LANGUAGE.text()))
                   .hasSize(1);
               return fixture.text();
             });
@@ -108,16 +111,28 @@ class PromptSnapshotHarnessTest {
               requests.incrementAndGet();
               assertThat(messages.getFirst().getTextContent())
                   .startsWith(AgentPromptComposer.compose(snapshot))
-                  .contains("## HTML 作品", "## 结果恢复")
-                  .doesNotContain("## 图形检查", "## 可用技能（Agent Skills）", "query_connection");
+                  .contains("## 文章中的作品", "get_document_capabilities")
+                  .doesNotContain(
+                      "## 图形检查", "## 可用技能（Agent Skills）", "query_connection", "horizontal-bar");
               assertThat(tools)
                   .extracting(ToolSchema::getName)
                   .containsExactlyInAnyOrderElementsOf(snapshot.toolNames());
+              ToolSchema create =
+                  tools.stream()
+                      .filter(tool -> "prepare_document_create".equals(tool.getName()))
+                      .findFirst()
+                      .orElseThrow();
+              assertThat(create.getDescription() + JsonUtils.toJson(create.getParameters()))
+                  .contains("body")
+                  .doesNotContain("markdownSandboxPath");
               ToolSchema prepare =
                   tools.stream()
                       .filter(tool -> "prepare_document_artifact".equals(tool.getName()))
                       .findFirst()
                       .orElseThrow();
+              assertThat(prepare.getDescription())
+                  .contains("sourceMaterialId", "edits", "新建或整份重写")
+                  .doesNotContain("sandboxPath");
               assertThat(JsonUtils.toJson(prepare.getParameters()))
                   .contains("html")
                   .doesNotContain("mermaid", "drawio");

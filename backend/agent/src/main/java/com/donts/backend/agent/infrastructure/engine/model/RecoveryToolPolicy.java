@@ -5,16 +5,11 @@ import com.donts.backend.agent.application.execution.dto.IncompleteModelOutputEx
 import com.donts.backend.agent.application.sandbox.dto.SandboxFailure;
 import com.donts.backend.agent.domain.task.model.AgentToolNames;
 import com.donts.backend.agent.infrastructure.sandbox.shared.WorkspacePaths;
-import io.agentscope.core.agent.accumulator.ToolCallsAccumulator;
-import io.agentscope.core.message.ContentBlock;
 import io.agentscope.core.message.ToolUseBlock;
-import io.agentscope.core.model.ChatResponse;
 import io.agentscope.core.model.ToolChoice;
 import io.agentscope.core.model.ToolSchema;
 import java.util.List;
 import java.util.Map;
-import reactor.core.publisher.Flux;
-import reactor.core.publisher.Mono;
 
 /**
  * 对已确认检查点的下一次恢复请求声明并验证临时工具范围。
@@ -24,6 +19,14 @@ import reactor.core.publisher.Mono;
  * @param kind 作品回执标明的可编辑类型
  */
 public record RecoveryToolPolicy(String preferredTool, String target, String kind) {
+  /** 日志只记录策略名，不携带目标路径、源码或材料标识。 */
+  public String mode() {
+    if (AgentToolNames.EDIT_FILE.equals(preferredTool)) {
+      return "workspace_edit";
+    }
+    return target == null ? "artifact_choice" : "artifact_edit";
+  }
+
   public List<ToolSchema> schemas(List<ToolSchema> original) {
     List<ToolSchema> available = original == null ? List.of() : original;
     List<ToolSchema> local = available.stream().filter(this::isPreferred).toList();
@@ -59,35 +62,17 @@ public record RecoveryToolPolicy(String preferredTool, String target, String kin
     return target != null && schemas.size() == 1 && isPreferred(schemas.getFirst());
   }
 
-  public Flux<ChatResponse> validate(Flux<ChatResponse> provider, List<ToolSchema> schemas) {
+  void validate(List<ToolUseBlock> calls, List<ToolSchema> schemas) {
     boolean local = bound(schemas);
-    ToolCallsAccumulator calls = new ToolCallsAccumulator();
-    return provider
-        .doOnNext(
-            part -> {
-              if (part.getContent() != null) {
-                for (ContentBlock block : part.getContent()) {
-                  if (block instanceof ToolUseBlock call) {
-                    calls.add(call);
-                  }
-                }
-              }
-            })
-        .concatWith(
-            Mono.fromRunnable(
-                () -> {
-                  List<ToolUseBlock> completed = calls.buildAllToolCalls();
-                  if (local && completed.isEmpty()) {
-                    throw new IncompleteModelOutputException(Reason.UNEXPECTED_TOOL_CALL);
-                  }
-                  for (ToolUseBlock call : completed) {
-                    if (schemas.stream()
-                            .noneMatch(schema -> schema.getName().equals(call.getName()))
-                        || (local && !targetsBoundSource(call))) {
-                      throw new IncompleteModelOutputException(Reason.UNEXPECTED_TOOL_CALL, true);
-                    }
-                  }
-                }));
+    if (local && calls.isEmpty()) {
+      throw new IncompleteModelOutputException(Reason.UNEXPECTED_TOOL_CALL);
+    }
+    for (ToolUseBlock call : calls) {
+      if (schemas.stream().noneMatch(schema -> schema.getName().equals(call.getName()))
+          || (local && !targetsBoundSource(call))) {
+        throw new IncompleteModelOutputException(Reason.UNEXPECTED_TOOL_CALL, true);
+      }
+    }
   }
 
   private boolean targetsBoundSource(ToolUseBlock call) {

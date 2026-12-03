@@ -1,1 +1,1 @@
-本次恢复请求已停用 write_file。若当前目标是修改已读取的文章作品，使用 prepare_document_artifact，复用成功回执中与目标块对应的 sourceMaterialId 和 kind，用 edits 中的 oldText、newText 提交必要的精确局部替换。后续按正常作品校验、候选和审批流程处理。若该源码只是参考资料，继续原交付目标，使用工作区脚本从小输入生成新文件或用其他已声明的合适工具。
+若用户要改已有作品，用 prepare_document_artifact，对目标块回执中的 sourceMaterialId 和 editableArtifactKind 传 kind、edits（oldText、newText）。有多份就先对一份做局部替换。若源码仅供参考，沿原目标作答或生成新文件。

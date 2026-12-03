@@ -83,7 +83,7 @@ class EditHarnessTest {
                         message.getContentBlocks(ToolResultBlock.class).stream()
                             .anyMatch(block -> block.getId().equals("propose")))) {
               assertThat(messages.getFirst().getTextContent())
-                  .contains("批准前只说已准备", "status=applied", "正式回执", "不再等待确认");
+                  .contains("批准前只说已准备", "status=applied", "正式回执后继续剩余目标");
               return Flux.just(
                   ChatResponse.builder()
                       .content(List.of(TextBlock.builder().text("检查剩余目标后交付").build()))

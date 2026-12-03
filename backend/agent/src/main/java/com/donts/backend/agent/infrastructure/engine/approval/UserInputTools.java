@@ -146,7 +146,7 @@ public class UserInputTools {
     ToolBase.Builder definition =
         ToolBase.builder()
             .name(ASK_USER)
-            .description("向用户发起1到4个结构化确认问题（支持单选/多选推荐项与补充说明）并暂停等待答复；不得用于替代写入审批。")
+            .description("仅在缺少关键信息或目标有歧义时，用 1 到 4 个结构化问题暂停并等待答复，优先给推荐选项。写入审批另走对应工具。")
             .externalTool(false)
             .readOnly(false)
             .concurrencySafe(true)

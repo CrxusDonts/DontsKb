@@ -1,5 +1,6 @@
 package com.donts.backend.agent.application.execution.tool;
 
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import lombok.AccessLevel;
@@ -99,6 +100,13 @@ public final class ToolSchemas {
    */
   public static Map<String, Object> string() {
     return Map.of(PROP_TYPE, TYPE_STRING);
+  }
+
+  /** 在已有字段约束上补充模型填写该参数所需的业务含义。 */
+  public static Map<String, Object> described(Map<String, Object> schema, String description) {
+    Map<String, Object> field = new HashMap<>(schema);
+    field.put("description", description);
+    return Map.copyOf(field);
   }
 
   /**

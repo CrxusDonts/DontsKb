@@ -1,6 +1,5 @@
 package com.donts.backend.agent.infrastructure.engine;
 
-import com.donts.backend.agent.application.capability.TaskToolCatalog;
 import com.donts.backend.agent.application.model.dto.ModelExecutionOptions;
 import com.donts.backend.agent.application.task.dto.CapabilitySnapshot;
 import com.donts.backend.agent.application.task.dto.ExecutionBudgetRemaining;
@@ -123,8 +122,8 @@ public final class HarnessFactory {
       CapabilitySnapshot snapshot) {
     Objects.requireNonNull(snapshot, "CapabilitySnapshot is required");
     // 1. 校验能力快照目录合法性并组合对应系统提示词。
-    Set<String> expected = TaskToolCatalog.expected(snapshot);
     String prompt = AgentPromptComposer.compose(snapshot);
+    Set<String> expected = snapshot.toolNames();
     HarnessSkillMiddleware skills =
         repositories == null || repositories.isEmpty()
             ? null
@@ -176,8 +175,8 @@ public final class HarnessFactory {
       CapabilitySnapshot snapshot) {
     Objects.requireNonNull(snapshot, "CapabilitySnapshot is required");
     // 1. 校验能力快照并确认预装业务工具集与 7 个远端文件系统工具严格互补，无多余或缺失。
-    Set<String> expected = TaskToolCatalog.expected(snapshot);
     String prompt = AgentPromptComposer.compose(snapshot);
+    Set<String> expected = snapshot.toolNames();
     HarnessSkillMiddleware skills =
         repositories == null || repositories.isEmpty()
             ? null

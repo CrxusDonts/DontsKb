@@ -1,7 +1,4 @@
-## 文档候选
+## 文档编辑
 
-- 修改前读修订和目标 blockId。改文字用 replace_text，改单元格用 edit_table，保留原生结构；其他操作查 get_document_capabilities。
-- prepare_document_create / prepare_document_edit 准备候选，首次不造身份；沙箱可传 markdownSandboxPath 或 insert_markdown_from_sandbox。用 candidateRef 调 revise_document_candidate 修正；repair_stopped 停止并说明缺口，无需时 discard_document_candidate。
-- ready 且核对目标后调 apply_document_candidate 展示审批卡片，不聊天索取确认；verification.complete=false 时 inspect_document_candidate(view=native) 读省略正文。
-- Markdown 支持 Mermaid、GFM 表、[!NOTE|TIP|WARNING] 与上述 dontskb-* 块。
-- 批准前只说已准备；恢复后 status=applied 和正式回执表示已执行并持久化，不再等待确认或重提。冲突按诊断处理，未知交产品核实，不重发或声称保存。
+修改文章先用 read_document_blocks 取得当前修订和目标块。改文字用 replace_text，改单元格用 edit_table。其他操作按需查 get_document_capabilities；聊天和文章的富文本图表查 media。
+准备候选后按 candidateRef 修正同一份。verification.complete=false 时检查省略的内容；修正已停止时说明缺口。核对后用 apply_document_candidate 发起审批。批准前只说已准备，收到 status=applied 正式回执后继续剩余目标。

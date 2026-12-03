@@ -10,6 +10,7 @@ import com.donts.backend.agent.application.model.port.ModelProfileStore;
 import com.donts.backend.agent.infrastructure.engine.capture.CaptureWebLookup.ActiveLookup;
 import com.donts.backend.agent.infrastructure.engine.model.AgentModelFactory;
 import com.donts.backend.agent.infrastructure.engine.model.StructuredModelOutput;
+import com.donts.backend.agent.infrastructure.engine.prompt.AgentPrompt;
 import com.donts.backend.capture.api.CaptureAiEnricher.EnrichmentRequest;
 import com.donts.backend.capture.api.CaptureAiEnricher.ImageSample;
 import com.donts.backend.common.net.OutboundProxyResolver;
@@ -452,7 +453,10 @@ final class CaptureModelRunner {
     try (ReActAgent agent =
         ReActAgent.builder()
             .name(AGENT_NAME)
-            .sysPrompt(parser.systemInstruction(true))
+            .sysPrompt(
+                AgentPrompt.CAPTURE_ENRICHMENT.text()
+                    + "\n\n"
+                    + AgentPrompt.CAPTURE_ENRICHMENT_WEB.text())
             .model(guardedModel)
             .toolkit(toolkit)
             .permissionContext(permissionContext)
@@ -485,7 +489,10 @@ final class CaptureModelRunner {
 
   private List<Msg> buildMessages(EnrichmentRequest request, boolean includeImages) {
     Msg systemMessage =
-        Msg.builder().role(MsgRole.SYSTEM).textContent(parser.systemInstruction(false)).build();
+        Msg.builder()
+            .role(MsgRole.SYSTEM)
+            .textContent(AgentPrompt.CAPTURE_ENRICHMENT.text())
+            .build();
     Msg userMessage = buildUserMessage(request, includeImages);
     return List.of(systemMessage, userMessage);
   }

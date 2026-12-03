@@ -163,11 +163,21 @@ class LayeredMemoryHarnessTest {
                       .toList()
                       .toString();
               return switch (step) {
-                case 0 ->
-                    call(
-                        "memory_save",
-                        Map.of(
-                            "topic", "周报", "scope", "周报", "assertion", "先列风险", "quote", saveQuote));
+                case 0 -> {
+                  ToolSchema save =
+                      tools.stream()
+                          .filter(tool -> "memory_save".equals(tool.getName()))
+                          .findFirst()
+                          .orElseThrow();
+                  Map<?, ?> fields = (Map<?, ?>) save.getParameters().get("properties");
+                  Map<?, ?> quote = (Map<?, ?>) fields.get("quote");
+                  assertThat(String.valueOf(quote.get("description"))).contains("本轮用户本人", "完整原话");
+                  assertThat(quote.get("maxLength")).isEqualTo(1024);
+                  yield call(
+                      "memory_save",
+                      Map.of(
+                          "topic", "周报", "scope", "周报", "assertion", "先列风险", "quote", saveQuote));
+                }
                 case 1 -> {
                   assertThat(outputs).contains("SAVED");
                   assertThat(messages)

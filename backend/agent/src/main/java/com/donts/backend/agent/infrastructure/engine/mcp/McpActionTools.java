@@ -110,7 +110,7 @@ public class McpActionTools {
     ToolBase.Builder listDefinition =
         ToolBase.builder()
             .name(LIST)
-            .description("按写入意图或确切工具名查找可提请批准的 MCP 工具，返回最多五个原始 schema。")
+            .description("按操作意图或工具名查找本任务可提请审批的外部写入，返回原生参数定义。")
             .readOnly(true)
             .inputSchema(McpToolDiscovery.schema());
     kit.registerTool(
@@ -138,7 +138,7 @@ public class McpActionTools {
     kit.registerTool(
         new SchemaOnlyTool(
             PREPARE,
-            "按原始工具 schema 准备一步不可变外部操作。args 为完整原生参数，交用户确认后才会提交。",
+            "按 list_connection_actions 的定义准备一次外部写入。用户批准完整参数后才执行。恢复时先读回执，结果未知请用户到外部服务核实，禁止重发。",
             ToolSchemas.object(
                 Map.of(
                     CONNECTION_ID,
@@ -151,7 +151,7 @@ public class McpActionTools {
     kit.registerTool(
         new SchemaOnlyTool(
             REQUEST_ACCESS,
-            "请求用户选择一个服务连接并授权当前任务业务范围。说明服务用途和所需资源，发出申请后等待用户。",
+            "任务需要外部服务且缺少权限时，说明所需资源和用途，请用户选择连接。授权后重查工具目录，写入仍需单独审批。",
             ToolSchemas.object(
                 Map.of(
                     SERVICE, ToolSchemas.stringRange(1, 80),

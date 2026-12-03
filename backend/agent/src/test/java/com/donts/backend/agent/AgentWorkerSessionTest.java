@@ -144,6 +144,7 @@ class AgentWorkerSessionTest {
   @ParameterizedTest
   @CsvSource({
     "MAX_TOKENS, model_output_limit",
+    "RECOVERY_NO_PROGRESS, no_progress_stopped",
     "MALFORMED_FUNCTION_CALL, model_output_incomplete",
     "UNEXPECTED_TOOL_CALL, model_output_incomplete"
   })

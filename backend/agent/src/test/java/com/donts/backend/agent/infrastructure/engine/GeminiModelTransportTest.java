@@ -387,7 +387,8 @@ class GeminiModelTransportTest {
                           .parameters(Map.of("type", "object"))
                           .build())
               .toList();
-      model.restrictNextRequest(new RecoveryToolPolicy("edit_file", "report.html", null));
+      model.recoverNextRequest(
+          new RecoveryToolPolicy("edit_file", "report.html", null), "只编辑已读文件。", java.util.Set.of());
       boolean missingSchema = "missing-schema".equals(returnedPath);
       List<ToolSchema> exposed = missingSchema ? List.of(schemas.getFirst()) : schemas;
       var recovery = model.stream(List.of(user()), exposed, null);

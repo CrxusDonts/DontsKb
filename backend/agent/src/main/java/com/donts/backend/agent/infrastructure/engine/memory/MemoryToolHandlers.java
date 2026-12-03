@@ -1,5 +1,6 @@
 package com.donts.backend.agent.infrastructure.engine.memory;
 
+import static com.donts.backend.agent.application.execution.tool.ToolSchemas.described;
 import static com.donts.backend.agent.application.execution.tool.ToolSchemas.integerMin;
 import static com.donts.backend.agent.application.execution.tool.ToolSchemas.object;
 import static com.donts.backend.agent.application.execution.tool.ToolSchemas.stringRange;
@@ -69,6 +70,22 @@ public class MemoryToolHandlers {
   /** 情景查询长度上限。 */
   private static final int QUERY_LIMIT = 256;
 
+  /** 保存与更正共用的偏好证据字段。 */
+  private static final Map<String, Object> TOPIC_FIELD =
+      described(stringRange(MIN_TOPIC_LENGTH, TOPIC_LIMIT), "用户原话中稳定的主题词");
+
+  /** 保留偏好的适用范围，避免将局部偏好扩为全局。 */
+  private static final Map<String, Object> SCOPE_FIELD =
+      described(stringRange(1, SCOPE_LIMIT), "原话中的适用范围，如「周报」。仅在明确适用于所有任务时省略");
+
+  /** 同一主题下可比较的具体偏好。 */
+  private static final Map<String, Object> ASSERTION_FIELD =
+      described(stringRange(1, ASSERTION_LIMIT), "该主题下偏好的方向或具体值");
+
+  /** 三个变更工具均需核验的用户原话。 */
+  private static final Map<String, Object> QUOTE_FIELD =
+      described(stringRange(1, QUOTE_LIMIT), "本轮用户本人发送的一句完整原话，保留原有标点");
+
   /** 负责验证用户原话与提交偏好。 */
   private final PersonalMemoryStore preferences;
 
@@ -82,15 +99,15 @@ public class MemoryToolHandlers {
   public ToolHandler<?, ?> observePersonalPreference() {
     return new Handler<>(
         AgentToolNames.MEMORY_SAVE,
-        "从本轮用户原话观察稳定偏好。topic 是原话中的主题词，scope 是适用范围，" + "assertion 表示偏好的值或方向，quote 是用户本轮发送的完整原句。",
+        "用户提出新的长期要求或表达一般偏好时，提交一条偏好证据。",
         ToolAccessMode.MEMORY_MUTATION,
         new Input<>(
             object(
                 Map.of(
-                    TOPIC, stringRange(MIN_TOPIC_LENGTH, TOPIC_LIMIT),
-                    SCOPE, stringRange(1, SCOPE_LIMIT),
-                    ASSERTION, stringRange(1, ASSERTION_LIMIT),
-                    QUOTE, stringRange(1, QUOTE_LIMIT)),
+                    TOPIC, TOPIC_FIELD,
+                    SCOPE, SCOPE_FIELD,
+                    ASSERTION, ASSERTION_FIELD,
+                    QUOTE, QUOTE_FIELD),
                 List.of(TOPIC, ASSERTION, QUOTE)),
             MemoryToolHandlers::evidence),
         (input, call) -> preference(nativeSave.observe(call.lease(), input)));
@@ -100,17 +117,17 @@ public class MemoryToolHandlers {
   public ToolHandler<?, ?> correctPersonalPreference() {
     return new Handler<>(
         AgentToolNames.MEMORY_CORRECT,
-        "按本轮用户原话更改实时记忆上下文中的偏好。id 与 revision 必须来自同一个条目，" + "其余字段用法与 memory_save 一致。",
+        "按用户本轮更正更新既有偏好。",
         ToolAccessMode.MEMORY_MUTATION,
         new Input<>(
             object(
                 Map.of(
                     ID, stringRange(36, 36),
                     REVISION, integerMin(1),
-                    TOPIC, stringRange(MIN_TOPIC_LENGTH, TOPIC_LIMIT),
-                    SCOPE, stringRange(1, SCOPE_LIMIT),
-                    ASSERTION, stringRange(1, ASSERTION_LIMIT),
-                    QUOTE, stringRange(1, QUOTE_LIMIT)),
+                    TOPIC, TOPIC_FIELD,
+                    SCOPE, SCOPE_FIELD,
+                    ASSERTION, ASSERTION_FIELD,
+                    QUOTE, QUOTE_FIELD),
                 List.of(ID, REVISION, TOPIC, ASSERTION, QUOTE)),
             raw -> new Correction(target(raw), evidence(raw))),
         (input, call) ->
@@ -126,14 +143,14 @@ public class MemoryToolHandlers {
   public ToolHandler<?, ?> forgetPersonalPreference() {
     return new Handler<>(
         AgentToolNames.MEMORY_FORGET,
-        "仅按本轮用户原话中的明确撤回请求遗忘指定偏好。id 与 revision 必须来自实时记忆中的同一条目。",
+        "用户明确撤回已存偏好时移除该条目。",
         ToolAccessMode.MEMORY_MUTATION,
         new Input<>(
             object(
                 Map.of(
                     ID, stringRange(36, 36),
                     REVISION, integerMin(1),
-                    QUOTE, stringRange(1, QUOTE_LIMIT)),
+                    QUOTE, QUOTE_FIELD),
                 List.of(ID, REVISION, QUOTE)),
             raw -> new Withdrawal(target(raw), text(raw, QUOTE, QUOTE_LIMIT))),
         (input, call) ->

@@ -73,16 +73,16 @@ class PromptContextTest {
 
   @Test
   void approvalInstructionsDistinguishPendingFromAppliedReceipt() {
-    assertThat(AgentPrompt.DOCUMENT.text()).contains("status=applied", "已执行并持久化", "不再等待确认");
+    assertThat(AgentPrompt.DOCUMENT.text()).contains("批准前只说已准备", "status=applied", "正式回执后继续");
     assertThat(AgentPrompt.SANDBOX.text()).doesNotContain("正文或MCP正式写入依旧只准备提案");
   }
 
   @Test
   void personalAgentExplainsUserResultsWithoutTurningTheReplyIntoAnAuditLog() {
     assertThat(AgentPrompt.PERSONAL_AGENT_V2.text())
-        .contains("## 用户沟通", "用户目标和实际结果", "candidateRef", "工具详情", "用户明确要求排查")
-        .contains("未完成时说明缺口、已完成部分和下一步", "不把待确认或未知说成成功")
-        .contains("用户要求的代码、图表源码和技术解释");
+        .contains("结果与入口", "内部引用和操作流水留在工具详情", "技术细节按用户需要")
+        .contains("未完成时说清已完成什么、还差什么", "保存以正式回执为准", "结果未知先核实")
+        .doesNotContain("candidateRef", "artifactRef");
   }
 
   private static void set(Object target, String name, Object value) throws Exception {

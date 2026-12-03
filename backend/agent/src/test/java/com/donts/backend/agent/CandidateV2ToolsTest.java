@@ -579,13 +579,14 @@ class CandidateV2ToolsTest {
                 com.donts.backend.agent.application.content.artifact.ModelArtifactReferences.class),
             mock(com.donts.backend.agent.application.task.CorrectionProgress.class),
             ModelToolCallFixtures.memory());
+    Map<String, Object> query = Map.of("family", "media");
     var call =
-        ToolUseBlock.builder().id("cap").name("get_document_capabilities").input(Map.of()).build();
+        ToolUseBlock.builder().id("cap").name("get_document_capabilities").input(query).build();
     var result =
         tools
             .toolkit(lease, () -> true)
             .getTool("get_document_capabilities")
-            .callAsync(ToolCallParam.builder().toolUseBlock(call).input(Map.of()).build())
+            .callAsync(ToolCallParam.builder().toolUseBlock(call).input(query).build())
             .block();
     assertThat(result.getOutput().toString())
         .contains("artifactRef", "revise_document_candidate")

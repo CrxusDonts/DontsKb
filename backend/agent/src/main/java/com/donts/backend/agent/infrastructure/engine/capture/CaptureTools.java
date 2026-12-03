@@ -133,7 +133,7 @@ public class CaptureTools {
     toolkit.registerTool(
         new SchemaOnlyTool(
             CREATE,
-            "新建未发布纯文字收集条目。只能创建新条目，不能覆盖、归档、发布或添加附件。无当前设备会话授权时暂停等待用户检查完整文字。",
+            "新建未发布纯文字收集条目。只能创建新条目，不能覆盖、归档、发布或添加附件。沿用当前设备会话授权，无授权时暂停供用户审阅。收到正式回执才算已收集。",
             ToolSchemas.object(
                 Map.of(TITLE, ToolSchemas.string(), TEXT, ToolSchemas.string()), List.of(TEXT))));
     return toolkit;

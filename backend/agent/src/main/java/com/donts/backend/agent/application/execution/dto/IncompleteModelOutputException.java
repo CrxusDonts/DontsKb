@@ -13,6 +13,8 @@ public final class IncompleteModelOutputException extends IllegalStateException 
     MALFORMED_FUNCTION_CALL,
     /** 模型生成了本次请求不接受的函数调用。 */
     UNEXPECTED_TOOL_CALL,
+    /** 截断恢复只重复了已有成功回执且内容不会改变的查询。 */
+    RECOVERY_NO_PROGRESS,
     /** 流结束时提供方尚未确认完成。 */
     MISSING_TERMINAL,
     /** 模型请求在传输过程中断。 */

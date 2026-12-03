@@ -112,9 +112,9 @@ public class DelegateTasksTool {
         ToolSchemas.object(
             Map.of(
                 GOAL,
-                ToolSchemas.stringRange(1, MAX_GOAL),
+                ToolSchemas.described(ToolSchemas.stringRange(1, MAX_GOAL), "独立目标和期望回传的依据或草稿"),
                 CONTEXT,
-                ToolSchemas.stringMax(MAX_CONTEXT)),
+                ToolSchemas.described(ToolSchemas.stringMax(MAX_CONTEXT), "为完成该目标所需的背景材料")),
             List.of(GOAL));
     Map<String, Object> schema =
         ToolSchemas.object(
@@ -122,7 +122,7 @@ public class DelegateTasksTool {
     ToolBase.Builder definition =
         ToolBase.builder()
             .name(AgentToolNames.DELEGATE_TASKS)
-            .description("将可独立推进的任务并行交给最多三个子 Agent，返回与输入同序的摘要。")
+            .description("并行委派互不依赖的分析或草拟工作。子 Agent 只能读取本人知识库，无外网、执行、写入、连接或再委派权限。核对每项状态与依据，缺口由你处理。")
             .inputSchema(schema);
     return new ToolBase(definition) {
       @Override

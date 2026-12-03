@@ -25,7 +25,7 @@ TEXT_GOAL = '用简短一句话说明审阅的目的。'
 TEXT_ANSWER = '审阅是为了及时发现问题并提高内容质量。'
 TEXT_FRAGMENT = '这句未写完的片段不可在重答中沿用'
 TEXT_RECOVERY_GUIDANCE = '上一轮文字答复因输出长度限制未完成'
-RECOVERY_GUIDANCE = '上一轮工具调用因输出长度限制被截断，尚未执行'
+RECOVERY_GUIDANCE = '先前的工具调用因输出长度限制被截断，尚未执行'
 
 
 def tool_call(name, args):

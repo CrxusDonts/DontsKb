@@ -9,6 +9,7 @@ import com.donts.backend.agent.application.execution.tool.ToolSchemas;
 import com.donts.backend.agent.application.task.dto.RunLease;
 import com.donts.backend.agent.application.task.port.TaskFence;
 import com.donts.backend.agent.domain.task.model.AgentToolNames;
+import com.donts.backend.agent.infrastructure.engine.prompt.AgentPrompt;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
 import com.donts.backend.common.json.JsonUtils;
@@ -79,18 +80,6 @@ public class DocumentReadTools {
   /** 游标字段诊断指针。 */
   private static final String POINTER_CURSOR = pointer(FIELD_CURSOR);
 
-  /** 原生根节点类型编码。 */
-  private static final String TYPE_DOC = "doc";
-
-  /** 原生作品节点类型编码。 */
-  private static final String TYPE_ARTIFACT = "artifact";
-
-  /** 作品引用字段名。 */
-  private static final String FIELD_ARTIFACT_REF = "artifactRef";
-
-  /** 节点子内容字段名。 */
-  private static final String FIELD_CONTENT = "content";
-
   /** 原生节点载体字段名。 */
   private static final String FIELD_NODE = "node";
 
@@ -123,24 +112,42 @@ public class DocumentReadTools {
   /** 装配统一文章读取工具箱（能力查询与正文块读取）。 */
   public Toolkit toolkit(RunLease lease, BooleanSupplier active) {
     Toolkit toolkit = new Toolkit();
-    for (DocumentTool tool : List.of(DocumentTool.CAPABILITIES, DocumentTool.READ)) {
-      ToolBase.Builder definition =
-          ToolBase.builder()
-              .name(tool.getCode())
-              .description(tool.getDesc())
-              .readOnly(true)
-              .concurrencySafe(false)
-              .inputSchema(schema(tool));
-      toolkit.registerTool(
-          new ToolBase(definition) {
-            @Override
-            public Mono<ToolResultBlock> callAsync(ToolCallParam parameter) {
-              return Mono.fromCallable(() -> invoke(lease, tool, parameter, active))
-                  .subscribeOn(agentBlockingScheduler);
-            }
-          });
-    }
+    registerRead(
+        toolkit,
+        lease,
+        active,
+        DocumentTool.CAPABILITIES,
+        "按 family 查询文章操作、字段和示例。media 含聊天及文章的富文本图表格式。");
+    registerRead(
+        toolkit,
+        lease,
+        active,
+        DocumentTool.READ,
+        "读取文章当前修订和块 ID。用 outline 定位块，按 cursor 续页；用 native 读取目标子树，过大时选择子块。");
     return toolkit;
+  }
+
+  private void registerRead(
+      Toolkit toolkit,
+      RunLease lease,
+      BooleanSupplier active,
+      DocumentTool tool,
+      String description) {
+    ToolBase.Builder definition =
+        ToolBase.builder()
+            .name(tool.getCode())
+            .description(description)
+            .readOnly(true)
+            .concurrencySafe(false)
+            .inputSchema(schema(tool));
+    toolkit.registerTool(
+        new ToolBase(definition) {
+          @Override
+          public Mono<ToolResultBlock> callAsync(ToolCallParam parameter) {
+            return Mono.fromCallable(() -> invoke(lease, tool, parameter, active))
+                .subscribeOn(agentBlockingScheduler);
+          }
+        });
   }
 
   private ToolResultBlock invoke(
@@ -190,34 +197,21 @@ public class DocumentReadTools {
           "请选择summary/all/text/list/table/layout/media。");
     }
     Map<String, Object> directory = new LinkedHashMap<>(candidates.capabilities(family));
+    if (CapabilityFamily.MEDIA.getCode().equals(family)
+        || CapabilityFamily.ALL.getCode().equals(family)) {
+      directory.put("richMarkdown", AgentPrompt.RICH_BLOCK_FORMATS.text());
+      directory.put(
+          "nativeBodyExample",
+          Map.of(
+              "type",
+              "doc",
+              "content",
+              List.of(Map.of("type", "artifact", "artifactRef", "<READY artifactRef>"))));
+    }
     Set<String> names = new TreeSet<>(DocumentTool.NAMES);
     names.add(AgentToolNames.REVISE_DOCUMENT_CANDIDATE);
+    names.add(AgentToolNames.DISCARD_DOCUMENT_CANDIDATE);
     directory.put("candidateTools", names);
-    directory.put(
-        "nativeBodyExample",
-        Map.of(
-            ToolSchemas.PROP_TYPE,
-            TYPE_DOC,
-            FIELD_CONTENT,
-            List.of(
-                Map.of(
-                    ToolSchemas.PROP_TYPE,
-                    TYPE_ARTIFACT,
-                    FIELD_ARTIFACT_REF,
-                    "<READY artifactRef>"))));
-    directory.put(
-        "artifactPreparation",
-        Map.of(
-            "html",
-            "structure_only",
-            "graphics",
-            "requires_fixed_renderer_image",
-            "reference",
-            Map.of(
-                ToolSchemas.PROP_TYPE,
-                TYPE_ARTIFACT,
-                FIELD_ARTIFACT_REF,
-                "READY version reference")));
     return directory;
   }
 

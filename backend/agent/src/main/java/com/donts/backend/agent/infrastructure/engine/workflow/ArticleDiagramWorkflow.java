@@ -7,6 +7,7 @@ import com.donts.backend.agent.application.content.artifact.dto.*;
 import com.donts.backend.agent.application.content.dto.*;
 import com.donts.backend.agent.application.task.dto.*;
 import com.donts.backend.agent.infrastructure.engine.contentedit.ArtifactVisuals;
+import com.donts.backend.agent.infrastructure.engine.prompt.AgentPrompt;
 import com.donts.backend.agent.infrastructure.persistence.task.DocumentWorkflowProgress;
 import com.donts.backend.common.json.JsonUtils;
 import io.agentscope.core.message.*;
@@ -25,6 +26,9 @@ class ArticleDiagramWorkflow implements DocumentWorkflow {
 
   /** 图源字段。 */
   private static final String SOURCE = "source";
+
+  /** 渲染或视觉复核指出的具体问题。 */
+  private static final String ISSUES = "issues";
 
   /** JSON 字符串类型。 */
   private static final String STRING = "string";
@@ -119,10 +123,10 @@ class ArticleDiagramWorkflow implements DocumentWorkflow {
                   Map.of(
                       "verdict",
                       Map.of(TYPE, STRING, "enum", List.of(PASS, "revise")),
-                      "issues",
+                      ISSUES,
                       Map.of(TYPE, "array", "items", Map.of(TYPE, STRING))),
                   "required",
-                  List.of("verdict", "issues"),
+                  List.of("verdict", ISSUES),
                   "additionalProperties",
                   false))
           .build();
@@ -146,13 +150,13 @@ class ArticleDiagramWorkflow implements DocumentWorkflow {
     progress.step(lease, "read_source");
     OriginalDiagram original = readSource(lease, target);
     DocumentArtifact previous = null;
-    String feedback = "";
+    List<?> feedback = List.of();
     int limit = input.policy() == null ? 3 : input.policy().limits().candidateRepairs() + 1;
     for (int attempt = 0; attempt < limit; attempt++) {
       Draft draft = draft(input, source, original, feedback, attempt, active);
       DocumentArtifact artifact = render(input, kind, draft, previous, attempt);
       if (artifact.state() == ArtifactState.INVALID) {
-        feedback = JsonUtils.toJson(artifact.issues());
+        feedback = artifact.issues();
         previous = artifact;
         continue;
       }
@@ -161,7 +165,7 @@ class ArticleDiagramWorkflow implements DocumentWorkflow {
           || artifact.sourceHash() == null) {
         throw new WorkflowBlocked(PREVIEW_FAILURE);
       }
-      String reviewFeedback = review(input, original.source(), artifact, attempt, active);
+      List<String> reviewFeedback = review(input, original.source(), artifact, attempt, active);
       if (reviewFeedback != null) {
         feedback = reviewFeedback;
         previous = artifact;
@@ -202,7 +206,7 @@ class ArticleDiagramWorkflow implements DocumentWorkflow {
       RunInput input,
       DocumentWorkflowSource source,
       OriginalDiagram original,
-      String feedback,
+      List<?> feedback,
       int attempt,
       BooleanSupplier active) {
     RunLease lease = input.lease();
@@ -212,23 +216,20 @@ class ArticleDiagramWorkflow implements DocumentWorkflow {
       return draft;
     }
     progress.step(lease, DRAFT_STEP);
-    String text =
-        "按用户要求重做完整 "
-            + source.sourceKind()
-            + " 图，保持原图信息。用户要求：\n"
-            + input.goal()
-            + "\n文章上下文：\n"
-            + original.articleContext()
-            + "\n原图源码：\n"
-            + original.source()
-            + "\n上次问题：\n"
-            + feedback;
+    Map<String, Object> request = new LinkedHashMap<>();
+    request.put("goal", input.goal());
+    request.put("diagramKind", source.sourceKind());
+    request.put("original", original);
+    if (!feedback.isEmpty()) {
+      request.put(ISSUES, feedback);
+    }
     Msg instructions =
         Msg.builder()
             .role(MsgRole.SYSTEM)
-            .textContent("按用户要求生成一张完整的新图。原图及相邻文字是参考资料。使用简洁标签和紧凑布局，使图在文章正文宽度下可读。")
+            .textContent(AgentPrompt.ARTICLE_DIAGRAM_DRAFT.text())
             .build();
-    draft = model.generate(lease, List.of(instructions, message(text)), DRAFT, Draft.class, active);
+    Msg user = Msg.builder().role(MsgRole.USER).textContent(JsonUtils.toJson(request)).build();
+    draft = model.generate(lease, List.of(instructions, user), DRAFT, Draft.class, active);
     if (draft == null || draft.source() == null || draft.source().isBlank()) {
       throw new WorkflowBlocked(PREVIEW_FAILURE);
     }
@@ -259,7 +260,7 @@ class ArticleDiagramWorkflow implements DocumentWorkflow {
     return result;
   }
 
-  private String review(
+  private List<String> review(
       RunInput input,
       String original,
       DocumentArtifact artifact,
@@ -277,7 +278,7 @@ class ArticleDiagramWorkflow implements DocumentWorkflow {
         progress.save(lease, REVIEW_STEP, key, proof);
       }
       if (!PASS.equals(proof.review().verdict())) {
-        return JsonUtils.toJson(proof.review().issues());
+        return proof.review().issues();
       }
     }
     return null;
@@ -291,19 +292,27 @@ class ArticleDiagramWorkflow implements DocumentWorkflow {
       BooleanSupplier active) {
     RunLease lease = input.lease();
     progress.step(lease, REVIEW_STEP);
+    List<ContentBlock> images =
+        visuals.images(lease, ArtifactReport.of(artifact), page).stream()
+            .filter(ImageBlock.class::isInstance)
+            .toList();
+    if (images.size() != Math.min(4, artifact.pages().size() - page + 1)) {
+      throw new WorkflowBlocked(REVIEW_FAILURE);
+    }
+    Map<String, Object> request =
+        Map.of("goal", input.goal(), "originalSource", original, "firstPage", page);
     List<ContentBlock> content = new ArrayList<>();
-    TextBlock prompt =
-        TextBlock.builder()
-            .text(
-                "请对照用户要求和原图检查附图。只根据实际图片判断；文字、布局、连线或信息有问题必须返回 revise。\n要求："
-                    + input.goal()
-                    + "\n原图：\n"
-                    + original)
+    TextBlock evidence = TextBlock.builder().text(JsonUtils.toJson(request)).build();
+    content.add(evidence);
+    content.addAll(images);
+    Msg instructions =
+        Msg.builder()
+            .role(MsgRole.SYSTEM)
+            .textContent(AgentPrompt.ARTICLE_DIAGRAM_REVIEW.text())
             .build();
-    content.add(prompt);
-    content.addAll(visuals.images(lease, ArtifactReport.of(artifact), page));
     Msg userMessage = Msg.builder().role(MsgRole.USER).content(content).build();
-    Review review = model.generate(lease, List.of(userMessage), REVIEW, Review.class, active);
+    Review review =
+        model.generate(lease, List.of(instructions, userMessage), REVIEW, Review.class, active);
     if (review == null
         || review.issues() == null
         || !(PASS.equals(review.verdict()) || "revise".equals(review.verdict()))) {
@@ -330,9 +339,5 @@ class ArticleDiagramWorkflow implements DocumentWorkflow {
       cursor = (String) page.get("cursor");
     } while (cursor != null);
     return new OriginalDiagram(result.toString(), context);
-  }
-
-  private static Msg message(String text) {
-    return Msg.builder().role(MsgRole.USER).textContent(text).build();
   }
 }

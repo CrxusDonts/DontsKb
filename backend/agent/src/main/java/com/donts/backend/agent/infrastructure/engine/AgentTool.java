@@ -7,6 +7,7 @@ import com.donts.backend.agent.infrastructure.engine.contentedit.ArtifactTool;
 import com.donts.backend.agent.infrastructure.engine.contentedit.DocumentTool;
 import com.donts.backend.agent.infrastructure.engine.mcp.McpActionTools;
 import com.donts.backend.agent.infrastructure.engine.mcp.McpTools;
+import com.donts.backend.agent.infrastructure.engine.prompt.AgentPrompt;
 import com.donts.backend.agent.infrastructure.engine.research.KnowledgeTools;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
@@ -56,7 +57,8 @@ public enum AgentTool {
   /**
    * 作品准备。
    */
-  PREPARE_DOCUMENT_ARTIFACT(ArtifactTool.PREPARE.getCode(), "准备受控作品"),
+  PREPARE_DOCUMENT_ARTIFACT(
+      ArtifactTool.PREPARE.getCode(), "准备受控作品", AgentPrompt.DOCUMENT_ARTIFACT),
   /**
    * 作品核对。
    */
@@ -72,7 +74,7 @@ public enum AgentTool {
   /**
    * 读取冻结知识材料。
    */
-  READ_DOCUMENT(KnowledgeTools.READ, "读取知识材料"),
+  READ_DOCUMENT(KnowledgeTools.READ, "读取知识材料", AgentPrompt.KNOWLEDGE),
   /**
    * 读取收集上下文。
    */
@@ -104,7 +106,7 @@ public enum AgentTool {
   REQUEST_MCP_ACCESS(AgentToolNames.REQUEST_MCP_ACCESS, "申请连接业务授权"),
 
   /** 管理本会话的定时任务。 */
-  MANAGE_SCHEDULE(AgentToolNames.MANAGE_SCHEDULE, "管理定时任务"),
+  MANAGE_SCHEDULE(AgentToolNames.MANAGE_SCHEDULE, "管理定时任务", AgentPrompt.SCHEDULE),
 
   /** 按独立任务分工的单层子 Agent。 */
   DELEGATE_TASKS(AgentToolNames.DELEGATE_TASKS, "委派并行子任务"),
@@ -127,7 +129,7 @@ public enum AgentTool {
   /**
    * 准备原生修改候选；历史编辑任务沿用相同协议名。
    */
-  PREPARE_DOCUMENT_EDIT(DocumentTool.EDIT.getCode(), "准备文章修改候选"),
+  PREPARE_DOCUMENT_EDIT(DocumentTool.EDIT.getCode(), "准备文章修改候选", AgentPrompt.DOCUMENT),
   /**
    * 检查已保存的候选。
    */
@@ -139,7 +141,7 @@ public enum AgentTool {
   /**
    * Tavily有界搜索。
    */
-  TAVILY_SEARCH(TavilyOperation.SEARCH.getCode(), "搜索互联网"),
+  TAVILY_SEARCH(TavilyOperation.SEARCH.getCode(), "搜索互联网", AgentPrompt.TAVILY),
   /**
    * Tavily网页提取。
    */
@@ -159,11 +161,11 @@ public enum AgentTool {
   /**
    * 加载受信任的固定个人技能。
    */
-  LOAD_SKILL(AgentToolNames.LOAD_SKILL_THROUGH_PATH, "加载可信技能"),
+  LOAD_SKILL(AgentToolNames.LOAD_SKILL_THROUGH_PATH, "加载可信技能", AgentPrompt.AGENT_SKILLS),
   /**
    * 主动推送工作区文件至右侧工作台产物区。
    */
-  PUBLISH_WORKSPACE_OUTPUT(AgentToolNames.PUBLISH_WORKSPACE_OUTPUT, "发布工作区产物"),
+  PUBLISH_WORKSPACE_OUTPUT(AgentToolNames.PUBLISH_WORKSPACE_OUTPUT, "发布工作区产物", AgentPrompt.SANDBOX),
   /**
    * 按需将新读取的文章和收集材料同步进沙箱 inputs/。
    */
@@ -184,7 +186,7 @@ public enum AgentTool {
   ASK_USER(AgentToolNames.ASK_USER, "向用户确认"),
 
   /** 观察长期个人偏好。 */
-  MEMORY_SAVE(AgentToolNames.MEMORY_SAVE, "记住个人偏好"),
+  MEMORY_SAVE(AgentToolNames.MEMORY_SAVE, "记住个人偏好", AgentPrompt.LAYERED_MEMORY),
 
   /** 修正长期个人偏好。 */
   MEMORY_CORRECT(AgentToolNames.MEMORY_CORRECT, "修正个人偏好"),
@@ -204,6 +206,13 @@ public enum AgentTool {
    * 固定身份的中文含义；详细工具描述仍由所属能力维护。
    */
   private final String desc;
+
+  /** 只有需要跨工具做选择时才向主角色贡献指引。 */
+  private final AgentPrompt guidance;
+
+  AgentTool(String code, String desc) {
+    this(code, desc, null);
+  }
 
   /**
    * 按稳定协议编码解析工具枚举，未匹配时按非法输入拒绝。

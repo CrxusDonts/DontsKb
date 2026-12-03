@@ -167,7 +167,6 @@ class WorkspaceSandboxImageInspectTest {
 
     String prompt = AgentPromptComposer.compose(current);
     assertThat(prompt)
-        .contains(
-            "inspect_sandbox_image", "publish_workspace_output", "不要调用 prepare_document_artifact");
+        .contains("inspect_sandbox_image", "publish_workspace_output", "独立文件", "用户要求写入文章时走文章候选与审批");
   }
 }

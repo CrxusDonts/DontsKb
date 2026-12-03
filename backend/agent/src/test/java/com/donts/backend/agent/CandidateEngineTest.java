@@ -182,7 +182,8 @@ class CandidateEngineTest {
                             .map(Msg::getTextContent)
                             .reduce("", (a, b) -> a + b);
                     assertThat(systemPrompt)
-                        .contains("candidateRef", "artifactRef", "verification.complete")
+                        .contains(
+                            "candidateRef", "verification.complete", "apply_document_candidate")
                         .doesNotContain("candidateId", "expectedVersion");
                     return CandidateHarnessTest.response(
                         "first-v2",

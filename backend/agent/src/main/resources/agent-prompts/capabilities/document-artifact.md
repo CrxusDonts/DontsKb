@@ -1,3 +1,4 @@
-## 文档作品
+## 文章中的作品
 
-文章作品（{{artifact_kinds}}）：先 read_block_source；可编辑时用 prepare_document_artifact(kind,sourceMaterialId,edits) 替换唯一片段，修正用 revise_document_artifact(artifactRef,edits)。新建可传源码或 sandboxPath。inspect_document_artifact 核查，replace_artifact 换原块，插入用 {"type":"artifact","artifactRef":"..."}，废弃用 discard_document_artifact。
+局部修改文本作品先用 read_block_source 取得原件，交给 prepare_document_artifact；每份原件分别准备，同一份可合并多处改动。核对后用 replace_artifact 替换原块，多块可一起送审。新文章的 Markdown 用 ![说明](dontskb-artifact:<ref>) 嵌入就绪作品。
+有可读预览就检查实际画面；仅通过结构校验就说明视觉效果尚未核实。

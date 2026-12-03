@@ -103,7 +103,7 @@ public class McpTools {
     ToolBase.Builder listDefinition =
         ToolBase.builder()
             .name(LIST)
-            .description("按查询意图或确切工具名查找本任务已授权的只读工具，返回最多五个原始 schema。")
+            .description("按查询意图或工具名查找本任务已授权的外部只读工具，返回原生参数定义。")
             .readOnly(true)
             .concurrencySafe(false)
             .inputSchema(McpToolDiscovery.schema());
@@ -121,7 +121,7 @@ public class McpTools {
     ToolBase.Builder queryDefinition =
         ToolBase.builder()
             .name(QUERY)
-            .description("调用已授权只读MCP工具，args为原生对象；目录来自list_connection_tools。")
+            .description("按 list_connection_tools 的参数定义查询外部服务。引用返回的材料作为证据。")
             .readOnly(true)
             .concurrencySafe(false)
             .inputSchema(

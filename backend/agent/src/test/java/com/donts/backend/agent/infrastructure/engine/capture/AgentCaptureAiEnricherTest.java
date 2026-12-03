@@ -786,7 +786,7 @@ class AgentCaptureAiEnricherTest {
       assertThat(sentRequests.get(0).get("store")).isEqualTo(false);
       assertThat(((Number) sentRequests.get(0).get("temperature")).doubleValue()).isEqualTo(0.2);
       String req1Json = JsonUtils.toJson(sentRequests.get(0));
-      assertThat(req1Json).contains("tavily_extract", "tavily_search");
+      assertThat(req1Json).contains("tavily_extract", "tavily_search", "禁止上传私有笔记或敏感信息");
       String req3Json = JsonUtils.toJson(sentRequests.get(2));
       assertThat(req3Json)
           .contains(
@@ -896,7 +896,7 @@ class AgentCaptureAiEnricherTest {
       assertThat(sentRequests.getFirst().containsKey("tools")).isFalse();
       String reqJson = JsonUtils.toJson(sentRequests.getFirst());
       assertThat(reqJson).doesNotContain("tavily_extract");
-      assertThat(reqJson).contains("严禁写");
+      assertThat(reqJson).contains("不拿素材缺失的说明充当摘要");
       sentRequests.clear();
       EnrichmentRequest metadataOnly =
           EnrichmentRequest.builder()

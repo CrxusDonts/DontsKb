@@ -61,7 +61,11 @@ public final class SandboxToolBindings {
       ToolBase.Builder definition =
           ToolBase.builder()
               .name(name)
-              .description(original.getDescription())
+              .description(
+                  name.equals(EXECUTE.getCode())
+                      ? original.getDescription()
+                          + "\n沙箱无宿主凭据，联网取决于本次授权。预装 /opt/dontskb-python、Playwright+Chromium（NODE_PATH=/opt/dontskb-render/node_modules node）、fonts-noto-cjk、jq、poppler-utils、zip。超时默认 60 秒，上限 180 秒。"
+                      : original.getDescription())
               .inputSchema(schema)
               .readOnly(original.isReadOnly())
               .concurrencySafe(false);

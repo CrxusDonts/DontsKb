@@ -87,7 +87,8 @@ public class BlockSourceTool {
     ToolBase.Builder definition =
         ToolBase.builder()
             .name(ArtifactTool.SOURCE.getCode())
-            .description(ArtifactTool.SOURCE.getDesc())
+            .description(
+                "按文章修订和块 ID 读取源码，按 cursor 续页。回执给出 sourceMaterialId；可局部编辑的文本另有 editableArtifactKind。")
             .readOnly(true)
             .concurrencySafe(false)
             .inputSchema(ToolSchemas.object(properties, required));

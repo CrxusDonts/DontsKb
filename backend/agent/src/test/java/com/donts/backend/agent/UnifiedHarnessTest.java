@@ -13,6 +13,7 @@ import com.donts.backend.agent.application.content.artifact.BlockSources;
 import com.donts.backend.agent.application.content.artifact.DocumentArtifacts;
 import com.donts.backend.agent.application.content.artifact.dto.*;
 import com.donts.backend.agent.application.execution.dto.EngineRunResult;
+import com.donts.backend.agent.application.execution.dto.IncompleteModelOutputException;
 import com.donts.backend.agent.application.execution.port.ExecutionHistoryStore;
 import com.donts.backend.agent.application.execution.tool.OpenReferenceToolHandler;
 import com.donts.backend.agent.application.execution.tool.SearchReferencesToolHandler;
@@ -35,7 +36,9 @@ import com.donts.backend.agent.application.task.port.TaskStore;
 import com.donts.backend.agent.application.task.port.TaskStreamStore;
 import com.donts.backend.agent.application.tavily.dto.TavilyOperation;
 import com.donts.backend.agent.domain.task.model.AgentToolNames;
+import com.donts.backend.agent.domain.task.model.AnswerRequirement;
 import com.donts.backend.agent.domain.task.model.DeliveryAssessment;
+import com.donts.backend.agent.domain.task.model.DeliveryRequirement;
 import com.donts.backend.agent.domain.task.model.DeliveryVerdict;
 import com.donts.backend.agent.domain.task.model.EditRequirement;
 import com.donts.backend.agent.domain.task.model.HistoryWindow;
@@ -57,6 +60,7 @@ import com.donts.backend.agent.infrastructure.sandbox.E2bSessionBridge;
 import com.donts.backend.agent.infrastructure.sandbox.workspace.SandboxSkillProjector;
 import com.donts.backend.agent.infrastructure.sandbox.workspace.WorkspaceFiles;
 import com.donts.backend.capture.api.CaptureAgentApi;
+import com.donts.backend.common.json.JsonUtils;
 import com.donts.backend.knowledge.api.*;
 import io.agentscope.core.agent.RuntimeContext;
 import io.agentscope.core.event.*;
@@ -893,20 +897,117 @@ class UnifiedHarnessTest {
     "implicit,ignored-schema",
     "new-file,answer",
     "multiple-blocks,answer",
+    "five-sources,lookup-edit",
+    "five-sources,lookup-answer",
+    "five-sources,lookup-repeat",
+    "five-sources,lookup-truncated",
+    "five-sources,lookup-twice-edit",
+    "unknown-tool,lookup-answer",
+    "unknown-tool,lookup-write",
+    "unrelated-document,answer",
     "known-different-path,answer"
   })
-  void terminalOnlyWriteTruncationUsesBoundSourceForOneRecoveryRequest(
+  void writeTruncationKeepsTheLocalEditAvailableThroughReadOnlyLookups(
       String target, String recoveryAction) throws Exception {
+    boolean genericTool = target.equals("unknown-tool");
+    boolean newFile = recoveryAction.equals("lookup-write");
+    boolean afterLookup = genericTool || target.equals("five-sources");
     boolean multipleBlocks = "multiple-blocks".equals(target);
     boolean knownDifferentPath = "known-different-path".equals(target);
     boolean exclusive = "bound".equals(target);
-    boolean documentEdit = exclusive || multipleBlocks || knownDifferentPath;
+    boolean unrelatedDocument = "unrelated-document".equals(target);
     boolean newOutput = "new-file".equals(target);
-    boolean reject = Set.of("ignored-schema", "wrong-source", "text").contains(recoveryAction);
+    IncompleteModelOutputException.Reason expectedFailure =
+        switch (recoveryAction) {
+          case "ignored-schema", "wrong-source", "text" ->
+              IncompleteModelOutputException.Reason.UNEXPECTED_TOOL_CALL;
+          case "lookup-repeat" -> IncompleteModelOutputException.Reason.RECOVERY_NO_PROGRESS;
+          case "lookup-truncated" -> IncompleteModelOutputException.Reason.MAX_TOKENS;
+          default -> null;
+        };
     String original = "<h1>Old</h1>";
     String document = "11111111-1111-4111-8111-111111111111";
     String block = "22222222-2222-4222-8222-222222222222";
     String anotherBlock = "33333333-3333-4333-8333-333333333333";
+    List<String> blocks =
+        afterLookup
+            ? List.of(
+                block,
+                anotherBlock,
+                "44444444-4444-4444-8444-444444444444",
+                "55555555-5555-4555-8555-555555555555",
+                "66666666-6666-4666-8666-666666666666")
+            : multipleBlocks ? List.of(block, anotherBlock) : List.of(block);
+    String lookup = "{\"functionCall\":{\"name\":\"list_files\",\"args\":{\"path\":\".\"}}}";
+    String answer = "{\"text\":\"恢复完成\"}";
+    List<String> replies = new ArrayList<>();
+    replies.add(
+        blocks.stream()
+            .map(
+                id ->
+                    JsonUtils.toJson(
+                        Map.of(
+                            "functionCall",
+                            Map.of(
+                                "name",
+                                "read_block_source",
+                                "args",
+                                Map.of(
+                                    "documentId",
+                                    document,
+                                    "blockId",
+                                    id,
+                                    "expectedRevision",
+                                    3)))))
+            .collect(java.util.stream.Collectors.joining(",")));
+    String partialWrite = "{\"functionCall\":{\"name\":\"write_file\"}}";
+    if (genericTool) {
+      // With two partial calls the runtime cannot bind either as the intended target.
+      replies.add(partialWrite + ",{\"functionCall\":{\"name\":\"ask_user\"}}");
+    } else {
+      replies.add(
+          knownDifferentPath
+              ? "{\"functionCall\":{\"name\":\"write_file\",\"args\":{\"path\":\"new-file.html\"}}}"
+              : partialWrite);
+    }
+    if (afterLookup) {
+      replies.add(lookup);
+    }
+    if (genericTool) {
+      replies.add("{\"functionCall\":{\"name\":\"glob_files\",\"args\":{\"pattern\":\"*.md\"}}}");
+    } else if ("lookup-twice-edit".equals(recoveryAction)) {
+      replies.add("{\"functionCall\":{\"name\":\"list_files\",\"args\":{\"path\":\"outputs\"}}}");
+    }
+    replies.add(
+        switch (recoveryAction) {
+          case "lookup-write" ->
+              "{\"functionCall\":{\"name\":\"write_file\",\"args\":{\"path\":\"summary.md\",\"content\":\"New summary\"}}}";
+          case "lookup-repeat" -> lookup;
+          case "lookup-truncated", "ignored-schema" ->
+              "{\"functionCall\":{\"name\":\"write_file\",\"args\":{\"path\":\"report.html\",\"content\":\"replayed\"}}}";
+          case "patch", "lookup-edit", "lookup-twice-edit", "wrong-source" ->
+              JsonUtils.toJson(
+                  Map.of(
+                      "functionCall",
+                      Map.of(
+                          "name",
+                          "prepare_document_artifact",
+                          "args",
+                          Map.of(
+                              "kind",
+                              "html",
+                              "sourceMaterialId",
+                              "wrong-source".equals(recoveryAction)
+                                  ? "wrong-source"
+                                  : "stored-source",
+                              "edits",
+                              List.of(Map.of("oldText", "Old", "newText", "New"))))));
+          default -> answer;
+        });
+    boolean edits = Set.of("patch", "lookup-edit", "lookup-twice-edit").contains(recoveryAction);
+    if (edits || newFile) {
+      replies.add(answer);
+    }
     var requests = new java.util.concurrent.CopyOnWriteArrayList<String>();
     var server =
         com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1", 0), 0);
@@ -918,38 +1019,11 @@ class UnifiedHarnessTest {
                   exchange.getRequestBody().readAllBytes(),
                   java.nio.charset.StandardCharsets.UTF_8));
           int count = requests.size();
-          String part =
-              switch (count) {
-                case 1 ->
-                    "{\"functionCall\":{\"name\":\"read_block_source\",\"args\":{\"documentId\":\""
-                        + document
-                        + "\",\"blockId\":\""
-                        + block
-                        + "\",\"expectedRevision\":3}}}"
-                        + (multipleBlocks
-                            ? ",{\"functionCall\":{\"name\":\"read_block_source\",\"args\":{\"documentId\":\""
-                                + document
-                                + "\",\"blockId\":\""
-                                + anotherBlock
-                                + "\",\"expectedRevision\":3}}}"
-                            : "");
-                case 2 ->
-                    knownDifferentPath
-                        ? "{\"functionCall\":{\"name\":\"write_file\",\"args\":{\"path\":\"new-file.html\"}}}"
-                        : "{\"functionCall\":{\"name\":\"write_file\"}}";
-                case 3 ->
-                    switch (recoveryAction) {
-                      case "ignored-schema" ->
-                          "{\"functionCall\":{\"name\":\"write_file\",\"args\":{\"path\":\"report.html\",\"content\":\"replayed\"}}}";
-                      case "patch", "wrong-source" ->
-                          "{\"functionCall\":{\"name\":\"prepare_document_artifact\",\"args\":{\"kind\":\"html\",\"sourceMaterialId\":\""
-                              + ("patch".equals(recoveryAction) ? "stored-source" : "wrong-source")
-                              + "\",\"edits\":[{\"oldText\":\"Old\",\"newText\":\"New\"}]}}}";
-                      default -> "{\"text\":\"恢复完成\"}";
-                    };
-                default -> "{\"text\":\"恢复完成\"}";
-              };
-          String finish = count == 2 ? "MAX_TOKENS" : "STOP";
+          String part = count <= replies.size() ? replies.get(count - 1) : answer;
+          String finish =
+              count == 2 || (count == 4 && "lookup-truncated".equals(recoveryAction))
+                  ? "MAX_TOKENS"
+                  : "STOP";
           byte[] body =
               ("data: {\"candidates\":[{\"content\":{\"role\":\"model\",\"parts\":["
                       + part
@@ -998,12 +1072,12 @@ class UnifiedHarnessTest {
                   original,
                   "editableArtifactKind",
                   "html"));
-      if (multipleBlocks) {
-        when(sources.read(eq(lease), eq(document), eq(anotherBlock), eq(3L), isNull()))
+      for (String other : blocks.subList(1, blocks.size())) {
+        when(sources.read(eq(lease), eq(document), eq(other), eq(3L), isNull()))
             .thenReturn(
                 Map.of(
                     "sourceMaterialId",
-                    "another-source",
+                    "source-" + other,
                     "source",
                     "<h1>Other</h1>",
                     "editableArtifactKind",
@@ -1055,6 +1129,17 @@ class UnifiedHarnessTest {
       when(refs.issue(lease, "artifact", "artifact", 1, ready.sourceHash()))
           .thenReturn(artifactRef);
       var bridge = mock(E2bSessionBridge.class);
+      if (afterLookup) {
+        var session =
+            mock(
+                com.donts.backend.agent.infrastructure.sandbox.E2bRunSession.class,
+                RETURNS_DEEP_STUBS);
+        when(bridge.open(lease)).thenReturn(session);
+        when(session.sandbox().getState().getWorkspaceSpec().getRoot())
+            .thenReturn("/home/user/workspace");
+        when(session.sandbox().exec(any(), anyString(), nullable(Integer.class)))
+            .thenReturn(new io.agentscope.harness.agent.sandbox.ExecResult(0, "[]", "", false));
+      }
       var files = mock(WorkspaceFiles.class);
       when(files.inputs(lease)).thenReturn(ExecutionInputs.empty());
       var sandbox =
@@ -1075,16 +1160,24 @@ class UnifiedHarnessTest {
       Set<String> enabled = currentNames();
       enabled.addAll(AgentToolNames.SANDBOX_NAMES);
       var snapshot = currentSnapshot().toBuilder().sandboxEnabled(true).toolNames(enabled).build();
-      var input =
-          runInput(snapshot).toBuilder()
-              .deliveryRequirements(
-                  documentEdit
-                      ? List.of(new EditRequirement("edit", 1L, "修改已有作品", document, 3L, true))
-                      : newOutput
-                          ? List.of(
-                              new OutputRequirement("new", 1L, "report.html", "report.html", true))
-                          : List.of())
-              .build();
+      List<DeliveryRequirement> requirements =
+          switch (target) {
+            case "five-sources", "unknown-tool" ->
+                List.of(new AnswerRequirement("answer", 1L, "回答", true));
+            case "new-file" ->
+                List.of(new OutputRequirement("new", 1L, "report.html", "report.html", true));
+            case "implicit" -> List.of();
+            default ->
+                List.of(
+                    new EditRequirement(
+                        "edit",
+                        1L,
+                        "修改已有作品",
+                        unrelatedDocument ? "different-document" : document,
+                        3L,
+                        true));
+          };
+      var input = runInput(snapshot).toBuilder().deliveryRequirements(requirements).build();
       Supplier<EngineRunResult> execute =
           () ->
               engine.execute(
@@ -1092,30 +1185,54 @@ class UnifiedHarnessTest {
                   textOnlySink(ignored -> {}),
                   () -> true,
                   CurrentEngineFixtures.completeDelivery());
-      if (reject) {
+      if (expectedFailure != null) {
         assertThatThrownBy(execute::get)
             .isInstanceOfSatisfying(
-                com.donts.backend.agent.application.execution.dto.IncompleteModelOutputException
-                    .class,
-                error ->
-                    assertThat(error.getReason())
-                        .isEqualTo(
-                            com.donts.backend.agent.application.execution.dto
-                                .IncompleteModelOutputException.Reason.UNEXPECTED_TOOL_CALL));
+                IncompleteModelOutputException.class,
+                error -> assertThat(error.getReason()).isEqualTo(expectedFailure));
       } else {
         assertThat(execute.get())
             .isInstanceOfSatisfying(
                 EngineRunResult.Completed.class,
                 result -> assertThat(result.candidateAnswer()).isEqualTo("恢复完成"));
       }
-      assertThat(requests).hasSize("patch".equals(recoveryAction) ? 4 : 3);
+      assertThat(requests).hasSameSizeAs(replies);
+      if (genericTool) {
+        Map<?, ?> originalRequest = JsonUtils.fromJson(requests.getFirst(), Map.class);
+        for (String request : requests.subList(2, 5)) {
+          assertThat(request).contains(AgentPrompt.TRUNCATED_TOOL_RECOVERY.text());
+          Map<?, ?> recoveredRequest = JsonUtils.fromJson(request, Map.class);
+          for (String key : List.of("tools", "toolConfig", "generationConfig")) {
+            assertThat((Object) recoveredRequest.get(key)).isEqualTo(originalRequest.get(key));
+          }
+        }
+        if (newFile) {
+          assertThat(requests.getLast())
+              .contains("Written to", "summary.md")
+              .doesNotContain(AgentPrompt.TRUNCATED_TOOL_RECOVERY.text());
+        }
+      } else if (afterLookup) {
+        String decision = requests.get(3);
+        assertThat(decision).contains("局部替换", "source-" + anotherBlock);
+        Map<?, ?> json = JsonUtils.fromJson(decision, Map.class);
+        assertThat(JsonUtils.toJson(json.get("tools")))
+            .contains(
+                "prepare_document_artifact",
+                "ask_user",
+                "apply_document_candidate",
+                "\"name\":\"list_files\"")
+            .doesNotContain("\"name\":\"write_file\"");
+        if ("lookup-twice-edit".equals(recoveryAction)) {
+          assertThat(requests.get(4)).contains("局部替换").doesNotContain("\"name\":\"write_file\"");
+        }
+      }
       assertThat(requests.get(1)).contains("\"name\":\"write_file\"");
       String recovered = requests.get(2);
       assertThat(recovered).contains("stored-source");
-      if (newOutput || knownDifferentPath) {
+      if (genericTool || newOutput || knownDifferentPath || unrelatedDocument) {
         assertThat(recovered)
             .contains("\"name\":\"write_file\"", "\"name\":\"search_knowledge\"")
-            .doesNotContain("本次恢复请求已停用");
+            .doesNotContain(AgentPrompt.TRUNCATED_ARTIFACT_EDIT_RECOVERY.text());
       } else {
         assertThat(recovered)
             .contains("局部替换", "oldText", "newText")
@@ -1126,7 +1243,7 @@ class UnifiedHarnessTest {
           assertThat(recovered).contains("\"name\":\"search_knowledge\"", "\"name\":\"execute\"");
         }
       }
-      if ("patch".equals(recoveryAction)) {
+      if (edits) {
         var command = org.mockito.ArgumentCaptor.forClass(ArtifactCommand.class);
         verify(artifacts).prepare(eq(lease), anyString(), command.capture());
         assertThat(command.getValue().source()).isEqualTo("<h1>New</h1>");
@@ -1135,10 +1252,13 @@ class UnifiedHarnessTest {
       } else {
         verifyNoInteractions(artifacts);
       }
-      verifyNoInteractions(bridge);
-      verify(sources).read(eq(lease), eq(document), eq(block), eq(3L), isNull());
-      if (multipleBlocks) {
-        verify(sources).read(eq(lease), eq(document), eq(anotherBlock), eq(3L), isNull());
+      if (afterLookup) {
+        verify(bridge).open(lease);
+      } else {
+        verifyNoInteractions(bridge);
+      }
+      for (String id : blocks) {
+        verify(sources).read(eq(lease), eq(document), eq(id), eq(3L), isNull());
       }
     } finally {
       server.stop(0);
@@ -1318,7 +1438,7 @@ class UnifiedHarnessTest {
       List<Msg> recovery = requests.getLast();
       assertThat(recovery)
           .extracting(Msg::getTextContent)
-          .anySatisfy(text -> assertThat(text).contains("上一轮工具调用因输出长度限制被截断，尚未执行"));
+          .anySatisfy(text -> assertThat(text).contains("先前的工具调用因输出长度限制被截断，尚未执行"));
       assertThat(recovery.stream().flatMap(msg -> msg.getContent().stream()))
           .filteredOn(ToolResultBlock.class::isInstance)
           .singleElement()

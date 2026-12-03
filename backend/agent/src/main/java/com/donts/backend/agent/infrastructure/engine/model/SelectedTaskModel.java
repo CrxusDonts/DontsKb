@@ -7,24 +7,32 @@ import com.donts.backend.agent.application.model.dto.ModelExecutionOptions;
 import com.donts.backend.agent.application.model.dto.ModelRequestBinding;
 import com.donts.backend.agent.application.model.dto.ModelTokenUsage;
 import com.donts.backend.agent.application.task.dto.RunLease;
+import com.donts.backend.agent.domain.task.model.AgentToolNames;
+import com.donts.backend.agent.domain.task.service.ContentDigests;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
+import com.donts.backend.common.json.JsonUtils;
 import io.agentscope.core.agent.accumulator.ToolCallsAccumulator;
 import io.agentscope.core.message.ContentBlock;
 import io.agentscope.core.message.DataBlock;
 import io.agentscope.core.message.ImageBlock;
 import io.agentscope.core.message.Msg;
+import io.agentscope.core.message.MsgRole;
+import io.agentscope.core.message.TextBlock;
 import io.agentscope.core.message.ThinkingBlock;
 import io.agentscope.core.message.ToolResultBlock;
+import io.agentscope.core.message.ToolResultState;
 import io.agentscope.core.message.ToolUseBlock;
 import io.agentscope.core.model.*;
 import io.agentscope.extensions.model.gemini.GeminiChatModel;
 import io.agentscope.extensions.model.openaiofficial.OpenAIResponsesChatModel;
 import java.io.IOException;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.TimeoutException;
@@ -61,11 +69,83 @@ public class SelectedTaskModel implements Model {
   /** 子模型仅计费，不改写父模型在途状态。 */
   private final boolean delegated;
 
-  /** 本轮截断恢复约束，只影响下一次模型请求。 */
-  private final AtomicReference<RecoveryToolPolicy> recovery = new AtomicReference<>();
+  /** 仅在当前运行内保存恢复指令和只读调用指纹。 */
+  private final AtomicReference<RecoveryRequest> recovery = new AtomicReference<>();
 
-  public void restrictNextRequest(RecoveryToolPolicy policy) {
-    recovery.set(policy);
+  /**
+   * 只读工具返回后，下一次请求仍可复用同一编辑目标和指令。
+   *
+   * @param policy 已核实的目标与工具范围，通用恢复时为空
+   * @param instruction 本次出站请求使用的临时反馈
+   * @param readOnlyTools 当前工具实例实际声明为只读的工具名
+   * @param lookupsById 稳定查询的调用 ID 与参数指纹，用来核对成功回执
+   */
+  private record RecoveryRequest(
+      RecoveryToolPolicy policy,
+      String instruction,
+      Set<String> readOnlyTools,
+      Map<String, String> lookupsById) {
+    /** 纯查询之间工作区文件和冻结材料保持稳定；外部查询可随时间变化。 */
+    private static final Set<String> STABLE_READS =
+        Set.of(
+            AgentToolNames.LIST_FILES,
+            AgentToolNames.GLOB_FILES,
+            AgentToolNames.GREP_FILES,
+            AgentToolNames.READ_FILE,
+            AgentToolNames.READ_BLOCK_SOURCE,
+            AgentToolNames.READ_EXECUTION_RESULT);
+
+    List<Msg> withInstruction(List<Msg> history) {
+      List<Msg> messages = new ArrayList<>(history);
+      Msg feedback = Msg.builder().role(MsgRole.SYSTEM).textContent(instruction).build();
+      messages.add(feedback);
+      return messages;
+    }
+
+    RecoveryRequest afterLookups(List<ToolUseBlock> calls, List<Msg> history) {
+      if (calls.isEmpty()
+          || calls.stream().anyMatch(call -> !readOnlyTools.contains(call.getName()))) {
+        return null;
+      }
+      Map<String, String> next = new HashMap<>(lookupsById);
+      Set<String> prior = new java.util.HashSet<>();
+      for (Msg message : history) {
+        for (ToolResultBlock result : message.getContentBlocks(ToolResultBlock.class)) {
+          String key = result.getId() == null ? null : lookupsById.get(result.getId());
+          if (key != null
+              && result.getState() == ToolResultState.SUCCESS
+              && result.getOutput().stream()
+                  .noneMatch(
+                      block ->
+                          block instanceof TextBlock text && text.getText().startsWith("Error:"))) {
+            prior.add(key);
+          }
+        }
+      }
+      boolean allRepeated = true;
+      for (ToolUseBlock call : calls) {
+        if (!STABLE_READS.contains(call.getName())
+            || call.getId() == null
+            || call.getInput() == null) {
+          allRepeated = false;
+          continue;
+        }
+        String key =
+            ContentDigests.sha256(
+                JsonUtils.toCanonicalJson(List.of(call.getName(), call.getInput())));
+        next.put(call.getId(), key);
+        allRepeated &= prior.contains(key);
+      }
+      if (allRepeated) {
+        throw new IncompleteModelOutputException(Reason.RECOVERY_NO_PROGRESS, true);
+      }
+      return new RecoveryRequest(policy, instruction, readOnlyTools, Map.copyOf(next));
+    }
+  }
+
+  public void recoverNextRequest(
+      RecoveryToolPolicy policy, String instruction, Set<String> readOnlyTools) {
+    recovery.set(new RecoveryRequest(policy, instruction, Set.copyOf(readOnlyTools), Map.of()));
   }
 
   /** 应用共享的模型请求准入。 */
@@ -102,8 +182,9 @@ public class SelectedTaskModel implements Model {
     Flux<ChatResponse> request =
         Flux.defer(
             () -> {
-              RecoveryToolPolicy retry = recovery.getAndSet(null);
-              List<ToolSchema> schemas = retry == null ? tools : retry.schemas(tools);
+              RecoveryRequest retry = recovery.getAndSet(null);
+              List<ToolSchema> schemas =
+                  retry == null || retry.policy() == null ? tools : retry.policy().schemas(tools);
               boolean canRead =
                   readerAuthorized
                       && projection != null
@@ -115,8 +196,10 @@ public class SelectedTaskModel implements Model {
                                       .ResultReadTool.NAME
                                       .equals(tool.getName()));
               List<Msg> projected = canRead ? projection.project(lease, messages, true) : messages;
+              List<Msg> requestMessages =
+                  retry == null ? projected : retry.withInstruction(projected);
               boolean images =
-                  projected.stream()
+                  requestMessages.stream()
                       .flatMap(message -> message.getContent().stream())
                       .anyMatch(this::containsImage);
               String requestId = UUID.randomUUID().toString();
@@ -128,7 +211,7 @@ public class SelectedTaskModel implements Model {
                 return Flux.error(new IllegalStateException("Model request already dispatched"));
               }
               Flux<ChatResponse> execution =
-                  Flux.defer(() -> dispatch(binding, projected, schemas, options, retry))
+                  Flux.defer(() -> dispatch(binding, requestMessages, schemas, options, retry))
                       .doOnError(error -> recordStreamFailure(binding, error))
                       .onErrorMap(this::classifyContextError);
               return delegated
@@ -168,7 +251,7 @@ public class SelectedTaskModel implements Model {
       List<Msg> messages,
       List<ToolSchema> tools,
       GenerateOptions options,
-      RecoveryToolPolicy retry) {
+      RecoveryRequest retry) {
     if (binding.options() == null || binding.remaining() == null) {
       throw new IllegalStateException("Current request policy binding is required");
     }
@@ -201,16 +284,17 @@ public class SelectedTaskModel implements Model {
     ModelExecutionOptions selected = binding.options();
     Duration total = selected.requestDeadline(binding.remaining().activeMillis());
     Duration idle = selected.idleDeadline(binding.remaining().activeMillis());
+    RecoveryToolPolicy policy = retry == null ? null : retry.policy();
     GenerateOptions effective =
-        requestOptions(options, binding, total, retry == null ? null : retry.toolChoice(tools));
+        requestOptions(options, binding, total, policy == null ? null : policy.toolChoice(tools));
     Flux<ChatResponse> provider =
         model.stream(safeHistory, tools, effective).doOnNext(observation::acceptResponse);
     boolean gemini = model instanceof GeminiChatModel;
     if (gemini || model instanceof OpenAIResponsesChatModel) {
       provider = requireProviderTerminal(provider, gemini);
     }
-    if (retry != null) {
-      provider = retry.validate(provider, tools);
+    if (retry != null && (policy != null || !retry.readOnlyTools().isEmpty())) {
+      provider = trackRecovery(provider, retry, tools, messages, binding.requestId());
     }
     Flux<ChatResponse> response =
         provider
@@ -227,6 +311,44 @@ public class SelectedTaskModel implements Model {
         .doOnComplete(observation::complete)
         .doOnError(observation::fail)
         .doOnCancel(observation::cancel);
+  }
+
+  private Flux<ChatResponse> trackRecovery(
+      Flux<ChatResponse> provider,
+      RecoveryRequest retry,
+      List<ToolSchema> tools,
+      List<Msg> messages,
+      String requestId) {
+    ToolCallsAccumulator calls = new ToolCallsAccumulator();
+    return provider
+        .doOnNext(
+            part -> {
+              if (part.getContent() != null) {
+                for (ContentBlock block : part.getContent()) {
+                  if (block instanceof ToolUseBlock call) {
+                    calls.add(call);
+                  }
+                }
+              }
+            })
+        .concatWith(
+            Mono.fromRunnable(
+                () -> {
+                  List<ToolUseBlock> completed = calls.buildAllToolCalls();
+                  if (retry.policy() != null) {
+                    retry.policy().validate(completed, tools);
+                  }
+                  RecoveryRequest retained = retry.afterLookups(completed, messages);
+                  if (retained != null) {
+                    recovery.set(retained);
+                    log.info(
+                        "Agent 截断恢复保留至查询后：taskId={}, runId={}, requestId={}, mode={}",
+                        lease.taskId(),
+                        lease.runId(),
+                        requestId,
+                        retry.policy() == null ? "tool_replan" : retry.policy().mode());
+                  }
+                }));
   }
 
   private Flux<ChatResponse> requireProviderTerminal(Flux<ChatResponse> provider, boolean gemini) {

@@ -1,37 +1,54 @@
-# Agent 提示词维护
+# Agent 的提示词与工具选择
 
-产品提示词统一在 [`agent/src/main/resources/agent-prompts/`](../../agent/src/main/resources/agent-prompts/README.md) 维护，使用版本控制中的 UTF-8 Markdown；不用在 `HarnessFactory`、完成检查或记忆适配器中编辑长字符串。
+DontsKb 主助手处理知识问答、编辑和业务操作。一次调用的信息分工如下。
 
-## 加载与生效
+| 位置 | 回答的问题 | 实现 |
+| --- | --- | --- |
+| 公共角色 | 用户在咨询、举例还是要求执行？什么才算交付？ | 一份短角色，约束目标、依据、权限、回执和用户沟通 |
+| 工具目录与跨工具指引 | 这次有哪些工具，哪种修改走哪条路？ | `AgentTool.guidance` 关联需要配套说明的工具。`AgentPromptComposer` 校验冻结目录后确定性去重。Harness 在装配后再核验实际注册的工具名 |
+| 工具定义与参考资料 | 参数怎样填、特殊格式如何写？ | 单工具的语义就近放在描述和字段 schema 中。作品类型随 schema 裁剪；图表、指标卡、时间线及标签页的格式从 `get_document_capabilities` 的 media/all 视图获取 |
+| 动态上下文 | 哪些原文读过、对象是哪个版本、用户这一轮要什么？ | 历史、材料、输入、记忆按来源传入。材料目录解释读取位置。显式技能只指明名称，清单与说明由 AgentScope 提供 |
+| 当轮反馈 | 现在为什么需要改变策略？ | 语言由临时指令约束。结算只在有具体交付缺口时发反馈。截断通过当前运行的独立恢复状态复用已完成的结果 |
+| 专用角色 | 子任务、收集理解、文章整理、图稿复核等需要返回什么？ | 角色单独装配，输入与指令分开。专用整图替换由产品入口显式触发；视觉复核必须有对应页面的原生图像 |
 
-`AgentPrompt` 是资源路径和模板参数的类型化目录。新增文件必须登记到该目录，未登记的 Markdown 不会被自动扫描或作为系统规则加载。`AgentPrompts` 在应用启动时读取完整目录并创建不可变文本集合，`AgentPromptConfiguration` 将该集合注册为非懒加载 Bean；即使 Agent 入口关闭，也不会等到第一个请求才发现资源漏包。静态工厂和 Spring 执行入口使用同一份集合，不逐请求读磁盘。
+Pi 的公开实现把简短角色和当前工具贡献的指引组合起来，去掉重复规则，并让 edit 和 write 各自解释适用场景。DontsKb 借鉴了这种分工。产品审批、所有者校验、任务预算和最终回执仍由后端执行。[Pi 的系统提示组装](https://github.com/earendil-works/pi/blob/5b9dd6c955b9b2d49e2884aa6cdebc44a42b16e2/packages/coding-agent/src/core/system-prompt.ts#L88-L161)、[edit](https://github.com/earendil-works/pi/blob/5b9dd6c955b9b2d49e2884aa6cdebc44a42b16e2/packages/coding-agent/src/core/tools/edit.ts)、[write](https://github.com/earendil-works/pi/blob/5b9dd6c955b9b2d49e2884aa6cdebc44a42b16e2/packages/coding-agent/src/core/tools/write.ts)。
 
-Markdown 随模块打包到 JAR；修改后运行 `./mvnw verify` 并重启匹配的新构建。当前不提供外置目录覆盖、热更新或设置页编辑，不从用户附件、工作区目录或任务材料加载系统规则。现有运行进程不会因为修改源码中的 Markdown 而改变提示词。
+## 修改与交付
 
-缺件、空白、非法 UTF-8、读取失败、未知或缺失的具名参数均明确失败，没有隐藏的旧提示词回退。文件末尾空白会移除，其余内容保留，包括 Markdown 标题和列表。
+- 咨询编辑方法可以直接回答。仅当对象或授权含糊且确实要写入时再请求澄清。
+- 文章段落、表格由原生文档操作修改。文章里的文本作品沿用读到的版本和原文，逐份提交必要差异，可将多个已核验的替换合为一次文章审批。
+- 已读到的可写文件使用 `edit_file` 做局部替换。沙箱 write_file 只创建新路径，完整重写可另存新文件；重复结构可由程序生成；现有结构和已完成工作可继续使用。
+- 只准备候选、收到审批请求、正式回执已经落库是三个不同状态。独立文件以工作台发布为交付，文章和外部业务写入沿各自的正式入口。
+- 模型输出截断时，该响应内的工具调用全部作废，恢复需要安全检查点和剩余预算。局部编辑恢复允许先查目录、定位文件或按页取证。只有稳定只读调用同名同参数且已成功返回、整批都会重复时，才按无进展暂停。答复、澄清、申请审批及指定新文件按各自的任务和权限处理。未知写入结果沿原操作核实。
 
-## 内容职责
+## 维护与验证
 
-正式统一任务由 `AgentPromptComposer.compose(CapabilitySnapshot)` 从已冻结、已校验的目录组合主规则和能力模块，随后交给 `HarnessFactory`。不重新读取当前连接/技能配置补权限。`personal-agent-v2.md` 只维护角色、推进、证据和沟通原则；`capabilities/` 维护知识、候选、作品、收集、连接、Tavily、个人技能和结果恢复的跨工具流程。顺序固定，片段各出现一次，作品类型固定排序。
+[资源目录](../../agent/src/main/resources/agent-prompts/README.md)随 JAR 打包。启动时 `AgentPromptConfiguration` 校验登记的全部模板并缓存纯文本。任务输入、凭据、回执与程序状态按请求处理。新增工具时同步更新工具描述与 schema；只有选择多种工具才需要的规则才进入系统前缀。
 
-当前 v2 必须具备收集读写、候选放弃与结果恢复；不支持只读收集半组。作品开启时放弃工具必选。HTML 只注入结构校验说明，图形才注入相应图片检查；无个人技能时不注入技能加载指导。`sandbox.md` 只在冻结的执行能力存在时加入，不激活环境或授予权限；普通问题仍可零实例完成。组合预算为无执行 3000、含执行 3800 Unicode 码点，测试防止增长，不截断规则。SDK 技能目录、工具 schema 和动态消息另行计量。
+确定性回归走实际 Harness、传输及产品入口，分别回答以下问题。
 
-`context/` 由 `PromptContextData` 以 `contextKind`/`data` JSON 编码工作集、未完输出、选定材料、执行输入和实时记忆；字符串正确转义，对象不二次编码。固定来源类型不是授权或防注入保证。初始消息顺序不变；恢复不重复注入历史，记忆仍在每次请求临时读取。无材料不加空消息。
+| 场景 | 核对内容 |
+| --- | --- |
+| 普通问答、不同能力组合 | 请求中只有已准入的工具及其指引；相同目录重排后前缀一致 |
+| 修改文章、可写文件或新建 | 对象、版本、编辑协议与工具一致，未开放的沙箱参数同时从说明和 schema 消失 |
+| 审批、修订变更、恢复 | 精确候选展示在 Web 审批卡，旧版本冲突保留历史，确认后正式回执可核对 |
+| 多个源码回执后截断 | 残缺调用无副作用，已完成读取可复用，后续核实不消耗改策指引，重复查询及再次截断有界停止 |
+| 外部材料、偏好、专用角色 | 控制指令与原文数据分开，外发与写入必须有权限，视觉复核与图像证据对应 |
 
-`completion/response-language.md` 由原生 `ResponseLanguage` 中间件在每次模型请求末尾临时重申中文过程、审批引导和答复；原文引用、代码及用户要求的外语作品保留。它不翻译/改写模型输出，不进入用户目标或持久原生历史。模型仍须通过真实用例验证遵循情况。
+在仓库根运行 `python3 backend/scripts/test_agent.py --scenario rich-content`。该脚本使用专用 PostgreSQL、Redis、对象存储、Java、Web 和合成模型，包含 JDBC 回归。对已验证的同一构建，可用 `--scenario gemini-stream --skip-jdbc` 检查流式中断、恢复和后续消息，再用 `--scenario history --skip-jdbc` 检查历史与工作集。
 
-`completion/settlement-feedback.md` 在现有结算重试触发时，作为语言指令之后的末尾临时 SYSTEM 消息使用；一次性消费，不保存为用户消息，不重排工具调用与结果。指导模型处理已有精确引用，不能泛化为作品有独立 apply 工具。统一 AGENT 仍不调用旧 `CompletionReviewer`；产品结算和主模型目标核对不等于独立语义审查。旧受限角色与复核文件仅供现有隔离入口使用，已不存在的 v1 文件不作为维护入口。
+真实模型评估须固定模型版本、工具、来源、任务预算和请求入口，记录模型第一次选择、最终回执、重复读取、截断、延时和结算用量。确定性模型回包验证调用链，单次独立模型抽样只能说明所观察的选择。静态字符数、工具数和模型 token 计量应分别报告。
 
-模板变量写作 `{{name}}`，必须与枚举声明和 Java 调用的参数集合一致。替换只进行一次，动态材料中的同形标记、反斜线和 `$` 都按数据保留。任务目标、上下文 JSON、回执、owner 和当前设备会话仍由 Java 按原边界传递，不缓存到共享提示词中。
+### 本次对照
 
-工具参数描述与 schema 属于公开工具契约，继续留在对应类型及工具实现旁。工具 ACL、租约、预算、取消和正式审批不能通过修改 Markdown 绕过。可信 Skills 仍由既有 `agent-skills/` 分发。
+在相同的 AgentScope 2.0.5 和受理快照上，基线 `994fa723` 与本次组装结果如下。数字是 Unicode 码点，只计算产品静态前缀。
 
-## 验证
+| 测试快照 | 旧版 | 本次 |
+| --- | ---: | ---: |
+| 17 个工具，文档与知识库 | 2,577 | 731 |
+| 30 个工具，增加联网、连接和作品 | 3,556 | 1,031 |
+| 41 个工具，再加沙箱与技能 | 4,380 | 1,518 |
 
-`./mvnw -pl agent,backend-app -am -Dtest='AgentPromptComposerTest,PromptContextDataTest,SettlementFeedbackTest,PromptRequestTransportTest,PromptResourceContractTest,AgentPromptsTest,PromptContextTest,UnifiedHarnessTest,PersonalMemoryTest,ArchitectureTest,OpenApiContractTest' -Dsurefire.failIfNoSpecifiedTests=false test` 检查资源打包、缓存、失败分支、一次性参数替换、Spring 启动和真实 Harness 装配；无需模型密钥。
+另从正式 Harness 入口截取同一组 31 个工具、含沙箱和 HTML 的 SDK 请求。两次系统消息合计从 3,653 降至 1,248 字符，序列化工具定义从 14,472 变为 14,522 字符。两项合计从 18,125 降至 15,770。该计数不含用户原文和历史。
 
-v2主规则的沟通说明也须遵守v2工具契约：内部元数据用语义名称说明，不把废弃字段名重新列入主规则。`CandidateEngineTest`保留旧字段排除断言，并实际运行准备、校验拒绝、审批恢复和回执链路。
-
-提示词内容有意修改时，应结合相应 Harness 用例检查影响。确定性传输验证只能证明协议、工具及业务链路，不能冒充真实模型输出质量验收。
-
-真实模型对照按产品设计中的 28 场景另行执行；合成 HTTP 传输不证明模型质量、成本或缓存改善。
+分别给两个独立 Codex 子 Agent 旧版和新版请求内容，以及相同的五个合成场景。两版首步均能区分咨询、五个嵌入作品的局部替换、已有清单的局部修改、新建 CSV 和目标不明确时的澄清。该实验只观察下一步选择，尚无真实 Gemini 成功率对照。

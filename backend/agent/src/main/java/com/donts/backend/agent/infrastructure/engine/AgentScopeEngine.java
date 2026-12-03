@@ -324,10 +324,22 @@ public class AgentScopeEngine implements AgentEngine {
           recovery.disable();
           stream.boundary();
           recovery.closePartialAnswer(streams);
-          selected.restrictNextRequest(plan.tools());
-          feedback.request(plan.instruction());
+          Toolkit toolkit = harness.getToolkit();
+          Set<String> readOnlyTools =
+              !incomplete.isToolOutput() || (plan.tools() != null && plan.tools().target() != null)
+                  ? Set.of()
+                  : toolkit.getToolNames().stream()
+                      .filter(name -> toolkit.getTool(name).isReadOnly())
+                      .collect(java.util.stream.Collectors.toUnmodifiableSet());
+          selected.recoverNextRequest(plan.tools(), plan.instruction(), readOnlyTools);
           messages = List.of();
-          log.info("Agent 输出截断后重新规划：taskId={}, runId={}", lease.taskId(), lease.runId());
+          log.info(
+              "Agent 输出截断后重新规划：taskId={}, runId={}, mode={}",
+              lease.taskId(),
+              lease.runId(),
+              plan.tools() != null
+                  ? plan.tools().mode()
+                  : incomplete.isToolOutput() ? "tool_replan" : "answer");
           continue;
         }
 
@@ -740,6 +752,10 @@ public class AgentScopeEngine implements AgentEngine {
       }
       List<EditableSource> matches =
           sources.entrySet().stream().filter(Map.Entry::getValue).map(Map.Entry::getKey).toList();
+      if (matches.isEmpty()
+          && input.deliveryRequirements().stream().anyMatch(EditRequirement.class::isInstance)) {
+        return null;
+      }
       EditableSource bound = matches.size() == 1 ? matches.getFirst() : null;
       RecoveryToolPolicy policy =
           bound == null
@@ -869,14 +885,8 @@ public class AgentScopeEngine implements AgentEngine {
               .build();
       input.add(executionInputs);
     }
-    List<Map<String, Object>> pinnedSkills =
-        snapshot.skills().stream()
-            .filter(FrozenSkill::pinned)
-            .map(
-                skill ->
-                    Map.<String, Object>of(
-                        "name", skill.name(), "description", skill.description()))
-            .toList();
+    List<String> pinnedSkills =
+        snapshot.skills().stream().filter(FrozenSkill::pinned).map(FrozenSkill::name).toList();
     if (!pinnedSkills.isEmpty()) {
       Msg pinned =
           Msg.builder()

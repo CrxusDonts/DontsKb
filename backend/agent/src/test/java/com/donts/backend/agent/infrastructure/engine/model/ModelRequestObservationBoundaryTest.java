@@ -46,6 +46,15 @@ class ModelRequestObservationBoundaryTest {
     assertThat(abort.isUsageSettlementFailed()).isFalse();
   }
 
+  @Test
+  void settlesTerminalUsageWhenRecoveryRejectsARepeatedReadLocally() {
+    Consumer<ModelTokenUsage> settlement = mock();
+    var observation = observation(settlement);
+    observation.acceptGemini(terminalUsage(), "STOP");
+    observation.fail(new IncompleteModelOutputException(Reason.RECOVERY_NO_PROGRESS, true));
+    verify(settlement).accept(new ModelTokenUsage(10, 14, 0));
+  }
+
   @ParameterizedTest
   @ValueSource(
       strings = {

@@ -226,10 +226,32 @@ class CandidateReadTest {
   }
 
   @Test
+  void richMarkdownFormatsAreAvailableOnDemandForChatAndDocuments() {
+    for (String family : List.of("media", "all")) {
+      var formats =
+          data(call("get_document_capabilities", Map.of("family", family))).get("richMarkdown");
+      assertThat((String) formats)
+          .contains(
+              "dontskb-chart",
+              "horizontal-bar",
+              "dontskb-metrics",
+              "dontskb-timeline",
+              "dontskb-tabs",
+              "[!NOTE|TIP|WARNING]");
+    }
+    assertThat(data(call("get_document_capabilities", Map.of())).get("richMarkdown")).isNull();
+    assertThat(
+            data(call("get_document_capabilities", Map.of("family", "table"))).get("richMarkdown"))
+        .isNull();
+  }
+
+  @Test
   void canDiscoverOnlyTheRequestedNativeContentFamily() {
     var result = call("get_document_capabilities", Map.of("family", "table"));
     assertThat(result.getState()).isNotEqualTo(ToolResultState.ERROR);
     assertThat((List<?>) data(result).get("details")).hasSize(4);
+    assertThat(data(result).containsKey("artifactPreparation")).isFalse();
+    assertThat(data(result).containsKey("richMarkdown")).isFalse();
     assertThat(store.repairs).isZero();
   }
 }

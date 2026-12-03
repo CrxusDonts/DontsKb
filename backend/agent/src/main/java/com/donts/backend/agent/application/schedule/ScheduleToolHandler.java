@@ -66,19 +66,19 @@ public class ScheduleToolHandler implements ToolHandler<ScheduleToolHandler.Inpu
           ACTION,
           ToolSchemas.stringEnum(ACTIONS),
           ID,
-          ToolSchemas.string(),
+          ToolSchemas.described(ToolSchemas.string(), "修改已有计划时取 list 返回的 id"),
           VERSION,
-          ToolSchemas.integerMin(1),
+          ToolSchemas.described(ToolSchemas.integerMin(1), "同一计划在 list 中的最新 version"),
           TYPE,
           ToolSchemas.stringEnum(List.of("once", CRON)),
           INSTRUCTION,
-          ToolSchemas.string(),
+          ToolSchemas.described(ToolSchemas.string(), "到点执行的工作，保留届时需要的上下文"),
           ZONE,
-          ToolSchemas.string(),
+          ToolSchemas.described(ToolSchemas.string(), "解释计划时间的 IANA 时区"),
           RUN_AT,
-          ToolSchemas.string(),
+          ToolSchemas.described(ToolSchemas.string(), "仅用于 once，含 UTC 偏移的 ISO 8601 完整时刻"),
           CRON,
-          ToolSchemas.string());
+          ToolSchemas.described(ToolSchemas.string(), "仅用于 cron，五段依次为分、时、日、月、周"));
 
   /** 无状态参数解码器。 */
   private static final ScheduleInputSchema SCHEMA = new ScheduleInputSchema();
@@ -96,8 +96,7 @@ public class ScheduleToolHandler implements ToolHandler<ScheduleToolHandler.Inpu
 
   @Override
   public String description() {
-    return "列出或管理当前会话的计划。list 返回计划及当前服务端时间。create/edit 提交完整 instruction、type、timeZone 和 runAt 或五段 cron。"
-        + "edit/pause/resume/cancel 必须带 list 返回的 scheduleId（对应 id）和 expectedVersion（对应 version）。";
+    return "用户要在未来执行工作或管理当前会话的计划时使用。list 返回计划和当前时间。变更已有计划先 list，新建和编辑均提交完整定义。";
   }
 
   @Override

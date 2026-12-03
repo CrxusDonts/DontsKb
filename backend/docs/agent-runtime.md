@@ -346,7 +346,7 @@ Web 保留标题搜索、最近活动排序及今天/昨天/过去 7 天/更早�
 
 ## 提示词资源
 
-固定角色、沙箱附加规则、完成检查和上下文说明在 `agent/src/main/resources/agent-prompts/` 的 Markdown 中维护。`AgentPromptConfiguration` 在启动时校验并缓存完整类型化目录，缺失/空白/非法模板不回退。动态目标、材料、记忆和回执由 Java 按原权限边界组装，不进入共享文本缓存；修改资源后需要重新构建并重启，不热加载。路径、具名参数和验证命令见[提示词维护](features/agent-prompts.md)。
+主助手由已准入工具贡献跨工具指引，参数随工具 schema 提供，复杂格式按需读取。固定角色、恢复反馈和上下文说明在 `agent/src/main/resources/agent-prompts/` 的 Markdown 中维护。`AgentPromptConfiguration` 在启动时校验并缓存完整类型化目录，缺失/空白/非法模板不回退。动态目标、材料、记忆和回执由 Java 按原权限边界组装，不进入共享文本缓存；修改资源后需要重新构建并重启，不热加载。路径、具名参数和验证命令见[提示词维护](features/agent-prompts.md)。
 
 ## 2.0.4 接入修复：流式、恢复与资源边界
 
