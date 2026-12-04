@@ -61,7 +61,12 @@ public interface ApprovalMapper {
       "UPDATE agent_proposals SET status=#{status},updated_at=now() WHERE task_id=#{task} AND status='pending'")
   void invalidate(String task, String status);
 
-  @Select("SELECT * FROM agent_proposals WHERE task_id=#{task} ORDER BY created_at,id")
+  @Select(
+      """
+      SELECT id,task_id,kind,target_id,base_revision,goal_revision,summary,digest,status,expires_at,
+             receipt,delivery_id,auto_approved,updated_at,call_id,response
+        FROM agent_proposals WHERE task_id=#{task} ORDER BY created_at,id
+      """)
   List<ProposalRow> list(String task);
 
   @Select(
@@ -81,8 +86,16 @@ public interface ApprovalMapper {
       """)
   String mcpAccessResponse(String owner, String task, long revision, String grant);
 
-  @Select("SELECT count(*) FROM agent_proposals WHERE task_id=#{task}")
-  int count(String task);
+  /** 已有正式写入回执的编辑段释放名额；未决、失败和其他类型的提案保留原任务限额。 */
+  @Select(
+      """
+      SELECT count(*) >= 10 FROM agent_proposals
+       WHERE task_id=#{task}
+         AND (kind='document_edit' AND status='applied'
+              AND receipt->>'action'=kind AND receipt->>'targetId'=target_id
+              AND jsonb_typeof(receipt->'segment')='object') IS NOT TRUE
+      """)
+  boolean proposalQuotaReached(String task);
 
   @Select(
       "SELECT EXISTS(SELECT 1 FROM agent_proposals WHERE task_id=#{task} AND goal_revision=#{revision} AND status IN ('pending','executing','unknown'))")

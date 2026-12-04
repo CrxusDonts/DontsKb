@@ -207,6 +207,7 @@ public class TaskRunner {
       return switch (incomplete.getReason()) {
         case RECOVERY_NO_PROGRESS -> TaskBlockerCode.NO_PROGRESS_STOPPED.getCode();
         case MAX_TOKENS -> TaskBlockerCode.MODEL_OUTPUT_LIMIT.getCode();
+        case REQUEST_TIMEOUT -> TaskBlockerCode.MODEL_REQUEST_TIMEOUT.getCode();
         case MISSING_TERMINAL, TRANSPORT_INTERRUPTED ->
             TaskBlockerCode.MODEL_STREAM_INTERRUPTED.getCode();
         case CONTENT_FILTERED, PROVIDER_INCOMPLETE ->

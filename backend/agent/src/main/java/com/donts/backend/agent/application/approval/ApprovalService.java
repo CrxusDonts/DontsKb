@@ -173,13 +173,18 @@ public class ApprovalService {
    */
   public ProposalSummary freezeEdit(
       RunLease lease, String call, String document, EditProposalContent content) {
+    String article = "修改文章：" + content.prepared().before().title();
+    String summary =
+        content.segment() == null
+            ? article
+            : excerpt(article, 125) + " · " + content.segment().label();
     PrepareProposalCommand command =
         PrepareProposalCommand.builder()
             .lease(lease)
             .callId(call)
             .targetId(document)
             .baseRevision(content.plan().baseRevision())
-            .summary("修改文章：" + content.prepared().before().title())
+            .summary(summary)
             .content(new DocumentEditContent(document, content))
             .build();
     return approvals.prepare(command);
@@ -483,6 +488,15 @@ public class ApprovalService {
                     && !ProposalKind.USER_INPUT.getCode().equals(p.kind())
                     && !ProposalKind.MCP_ACCESS.getCode().equals(p.kind()))
         .map(p -> completionEvidence(lease.ownerId(), p))
+        .toList();
+  }
+
+  public List<ProposalSummary> editProposals(RunLease lease) {
+    return approvals.listForTask(lease.ownerId(), lease.taskId()).stream()
+        .filter(
+            p ->
+                p.goalRevision() == lease.goalRevision()
+                    && ProposalKind.DOCUMENT_EDIT.getCode().equals(p.kind()))
         .toList();
   }
 

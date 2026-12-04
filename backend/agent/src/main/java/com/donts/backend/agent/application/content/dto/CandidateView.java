@@ -1,7 +1,9 @@
 package com.donts.backend.agent.application.content.dto;
 
+import com.donts.backend.agent.application.approval.dto.EditSegment;
 import com.donts.backend.knowledge.api.draft.DraftIssue;
 import com.donts.backend.knowledge.api.edit.MarkdownWarning;
+import com.fasterxml.jackson.annotation.JsonInclude;
 import java.util.List;
 import lombok.Builder;
 
@@ -18,6 +20,7 @@ import lombok.Builder;
  * @param repairAttemptsRemaining 本候选尚可自动修正次数
  * @param documentChanged         准备阶段固定为false
  * @param approvalCreated         准备阶段固定为false
+ * @param segment 本段编辑及剩余工作；单次编辑为空
  */
 @Builder(toBuilder = true)
 public record CandidateView(
@@ -30,7 +33,8 @@ public record CandidateView(
     List<MarkdownWarning> warnings,
     int repairAttemptsRemaining,
     boolean documentChanged,
-    boolean approvalCreated) {
+    boolean approvalCreated,
+    @JsonInclude(JsonInclude.Include.NON_NULL) EditSegment segment) {
   public CandidateView {
     issues = List.copyOf(issues);
     warnings = List.copyOf(warnings);

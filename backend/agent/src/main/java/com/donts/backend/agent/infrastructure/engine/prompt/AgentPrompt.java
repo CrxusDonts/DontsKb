@@ -59,6 +59,8 @@ public enum AgentPrompt {
   RESPONSE_LANGUAGE("completion/response-language.md"),
   /** context/previous-output.md。 */
   PREVIOUS_OUTPUT("context/previous-output.md", "previous_output"),
+  /** 正式编辑回执和可接续的候选引用。 */
+  EDIT_CHECKPOINT("context/edit-checkpoint.md", "edit_checkpoint"),
   /** context/materials.md。 */
   MATERIAL_CONTEXT("context/materials.md", "materials"),
   /** context/execution-inputs.md。 */

@@ -572,6 +572,7 @@ export const TaskMessage = memo(function TaskMessage({
           status={task.status}
           blocker={task.blocker}
           deliveries={deliveries}
+          editProgress={task.editProgress}
           busy={busy}
           cancel={cancel ?? NOOP}
           resume={task.canResume ? resume : undefined}

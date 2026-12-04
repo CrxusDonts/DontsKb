@@ -3,6 +3,10 @@ package com.donts.backend.integration;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.donts.backend.agent.application.approval.EditSegments;
+import com.donts.backend.agent.application.approval.dto.CreateProposalContent;
+import com.donts.backend.agent.application.approval.dto.EditSegment;
+import com.donts.backend.agent.application.content.ModelReferences;
 import com.donts.backend.agent.application.content.dto.CandidateCommand;
 import com.donts.backend.agent.application.content.dto.CandidateMode;
 import com.donts.backend.agent.application.conversation.dto.AgentEventView;
@@ -90,6 +94,7 @@ class AgentPersistenceAcceptanceIT {
   @Autowired TaskStreamStore streams;
   @Autowired ExecutionHistoryStore history;
   @Autowired TaskMaterialStore taskMaterials;
+  @Autowired ModelReferences modelReferences;
   @Autowired TaskDelivery taskDelivery;
   @Autowired WorkspaceOutputStore workspaceOutputs;
   @Autowired com.donts.backend.agent.application.model.ModelProfiles modelProfiles;
@@ -2454,6 +2459,223 @@ class AgentPersistenceAcceptanceIT {
     String proposalId = proposal.id();
     assertThatThrownBy(() -> approvals.inspect("outsider", proposalId))
         .isInstanceOf(BusinessException.class);
+  }
+
+  @Test
+  void interruptedArticleEditResumesFromCommittedSegmentAndReusesThePreparedNextCandidate() {
+    liveSession();
+    var doc =
+        knowledge.createDocument(
+            owner,
+            UUID.randomUUID().toString(),
+            "编辑断点",
+            knowledge.parseMarkdown("第一段旧稿\n\n第二段旧稿", List.of()).content(),
+            null,
+            null);
+    var blocks = doc.content().editor().children();
+    String firstId = blocks.getFirst().blockId();
+    String lastId = blocks.getLast().blockId();
+    String conversationId = conversation();
+    submit(conversationId, UUID.randomUUID().toString(), "依次改写两个段落");
+    var reading = tasks.claim().orElseThrow();
+    var snapshot = knowledge.readSnapshot(owner, doc.id());
+    documentReads.record(reading, snapshot.id(), snapshot.title(), snapshot.revision());
+    tasks.finish(reading, null, "model_request_timeout");
+    var readProgress = tasks.findView(owner, reading.taskId()).orElseThrow().editProgress();
+    assertThat(readProgress.readBeforeSave()).isTrue();
+    assertThat(readProgress.savedSegments()).isZero();
+    assertThat(readProgress.lastSavedRevision()).isNull();
+    tasks.resume(session, reading.taskId(), UUID.randomUUID().toString(), reading.goalRevision());
+    var lease = tasks.claim().orElseThrow();
+    var firstCommand =
+        articleSegment(
+            doc.id(), doc.revision(), firstId, "第一段旧稿", "第一段定稿", new EditSegment(1, "第一节", "第二节"));
+    var first = documentCandidates.prepare(lease, "part-1", firstCommand);
+    var proposal =
+        documentCandidates
+            .request(
+                lease, "approve-1", first.candidateId(), first.candidateVersion(), first.digest())
+            .proposal();
+    assertThat(EditSegments.saved(approvals.editProposals(lease), lease.goalRevision())).isEmpty();
+    assertThat(
+            documentCandidates
+                .prepare(lease, "pending-retry", firstCommand)
+                .issues()
+                .getFirst()
+                .code())
+        .isEqualTo("edit_awaiting_decision");
+    tasks.finish(lease, null, "approval_required");
+    var start = new CompletableFuture<Void>();
+    java.util.function.Supplier<com.donts.backend.agent.application.approval.dto.OperationReceipt>
+        confirm =
+            () ->
+                approvals
+                    .confirm(
+                        session, proposal.id(), UUID.randomUUID().toString(), proposal.digest())
+                    .receipt();
+    var left = start.thenApplyAsync(ignored -> confirm.get());
+    var right = start.thenApplyAsync(ignored -> confirm.get());
+    start.complete(null);
+    var receipt = left.orTimeout(10, TimeUnit.SECONDS).join();
+    assertThat(right.orTimeout(10, TimeUnit.SECONDS).join()).isEqualTo(receipt);
+    assertThat(receipt.segment()).isEqualTo(firstCommand.segment());
+    assertThat(receipt.revision()).isEqualTo(doc.revision() + 1);
+
+    var running = tasks.claim().orElseThrow();
+    tasks.finish(running, null, "model_request_timeout");
+    var progress = tasks.findView(owner, running.taskId()).orElseThrow().editProgress();
+    assertThat(progress.savedSegments()).isOne();
+    assertThat(progress.readBeforeSave()).isFalse();
+    assertThat(progress.lastSavedRevision()).isEqualTo(receipt.revision());
+    assertThat(progress.lastSavedLabel()).isEqualTo("第一节");
+    assertThat(progress.nextSegmentLabel()).isEqualTo("第二节");
+    assertThat(progress.nextDocumentId()).isEqualTo(doc.id());
+    assertThat(conversations.snapshot(owner, conversationId).tasks().getFirst().editProgress())
+        .isEqualTo(progress);
+    tasks.resume(session, lease.taskId(), UUID.randomUUID().toString(), lease.goalRevision());
+    var resumed = tasks.claim().orElseThrow();
+    assertThat(documentCandidates.editCheckpoint(resumed).saved().toString())
+        .contains("第一节", "第二节", receipt.operationId());
+    assertThat(
+            documentCandidates
+                .prepare(resumed, "replay-part-1", firstCommand)
+                .issues()
+                .getFirst()
+                .code())
+        .isEqualTo("edit_segment_conflict");
+    assertThat(documentCandidates.editCheckpoint(resumed).resumeRevision(doc.id(), doc.revision()))
+        .isEqualTo(receipt.revision());
+    var secondCommand =
+        articleSegment(
+            doc.id(),
+            receipt.revision(),
+            lastId,
+            "第二段旧稿",
+            "第二段定稿",
+            new EditSegment(2, "第二节", null));
+    var second = documentCandidates.prepare(resumed, "part-2", secondCommand);
+    var ref =
+        modelReferences.issue(
+            resumed, "candidate", second.candidateId(), second.candidateVersion(), second.digest());
+    tasks.finish(resumed, null, "model_request_timeout");
+    tasks.resume(session, lease.taskId(), UUID.randomUUID().toString(), lease.goalRevision());
+    var last = tasks.claim().orElseThrow();
+    assertThat(documentCandidates.editCheckpoint(last).prepared().toString())
+        .contains(ref.ref(), "第二节");
+    assertThat(documentCandidates.prepare(last, "part-2-new-call", secondCommand))
+        .isEqualTo(second);
+    var next =
+        documentCandidates
+            .request(
+                last, "approve-2", second.candidateId(), second.candidateVersion(), second.digest())
+            .proposal();
+    tasks.finish(last, null, "approval_required");
+    var finalReceipt =
+        approvals
+            .confirm(session, next.id(), UUID.randomUUID().toString(), next.digest())
+            .receipt();
+    assertThat(finalReceipt.revision()).isEqualTo(doc.revision() + 2);
+    assertThat(finalReceipt.changedBlockIds()).contains(lastId);
+    assertThat(
+            com.donts.backend.common.json.JsonUtils.toJson(
+                knowledge.readSnapshot(owner, doc.id()).content()))
+        .contains("第一段定稿", "第二段定稿")
+        .doesNotContain("旧稿");
+    assertThat(EditSegments.saved(approvals.editProposals(last), last.goalRevision())).hasSize(2);
+    assertThat(EditSegments.saved(approvals.editProposals(last), last.goalRevision() + 1))
+        .isEmpty();
+  }
+
+  private CandidateCommand articleSegment(
+      String doc, long revision, String block, String before, String after, EditSegment segment) {
+    return CandidateCommand.builder()
+        .mode(CandidateMode.EDIT)
+        .documentId(doc)
+        .baseRevision(revision)
+        .segment(segment)
+        .operations(
+            List.of(
+                Map.of(
+                    "type",
+                    "replace_text",
+                    "blockId",
+                    block,
+                    "text",
+                    before,
+                    "replacement",
+                    after)))
+        .build();
+  }
+
+  @Test
+  void elevenConfirmedArticleSegmentsSurviveResumeWithoutConsumingPendingApprovalSlots() {
+    liveSession();
+    var initial =
+        java.util.stream.IntStream.rangeClosed(1, 11)
+            .mapToObj(i -> "第" + i + "节旧稿")
+            .collect(java.util.stream.Collectors.joining("\n\n"));
+    var doc =
+        knowledge.createDocument(
+            owner,
+            UUID.randomUUID().toString(),
+            "十一节",
+            knowledge.parseMarkdown(initial, List.of()).content(),
+            null,
+            null);
+    var blocks = doc.content().editor().children();
+    submit(conversation(), UUID.randomUUID().toString(), "按节改写十一段");
+    long revision = doc.revision();
+    for (int i = 1; i <= 11; i++) {
+      var lease = tasks.claim().orElseThrow();
+      if (i == 11) {
+        tasks.finish(lease, null, "model_request_timeout");
+        tasks.resume(session, lease.taskId(), UUID.randomUUID().toString(), lease.goalRevision());
+        lease = tasks.claim().orElseThrow();
+      }
+      String label = "第" + i + "节";
+      String next = i < 11 ? "第" + (i + 1) + "节" : null;
+      var command =
+          articleSegment(
+              doc.id(),
+              revision,
+              blocks.get(i - 1).blockId(),
+              label + "旧稿",
+              label + "定稿",
+              new EditSegment(i, label, next));
+      var candidate = documentCandidates.prepare(lease, "edit-" + i, command);
+      var proposal =
+          documentCandidates
+              .request(
+                  lease,
+                  "apply-" + i,
+                  candidate.candidateId(),
+                  candidate.candidateVersion(),
+                  candidate.digest())
+              .proposal();
+      tasks.finish(lease, null, "approval_required");
+      var applied =
+          approvals.confirm(
+              session, proposal.id(), UUID.randomUUID().toString(), proposal.digest());
+      assertThat(applied.receipt().revision()).isEqualTo(++revision);
+    }
+    var lease = tasks.claim().orElseThrow();
+    assertThat(EditSegments.saved(approvals.editProposals(lease), lease.goalRevision()))
+        .hasSize(11);
+    assertThat(knowledge.readSnapshot(owner, doc.id()).revision()).isEqualTo(doc.revision() + 11);
+    var ordinary = new CreateProposalContent(UUID.randomUUID().toString(), "独立交付", "正文");
+    var proposal = approvals.freezeCreate(lease, "ordinary-create", ordinary);
+    tasks.finish(lease, null, "approval_required");
+    approvals.confirm(session, proposal.id(), UUID.randomUUID().toString(), proposal.digest());
+    var remaining = tasks.claim().orElseThrow();
+    for (int i = 0; i < 9; i++) {
+      var draft = new CreateProposalContent(UUID.randomUUID().toString(), "暂存待批", "正文");
+      approvals.freezeCreate(remaining, "pending-" + i, draft);
+    }
+    var overQuota = new CreateProposalContent(UUID.randomUUID().toString(), "待批", "内容");
+    assertThatThrownBy(() -> approvals.freezeCreate(remaining, "over-quota", overQuota))
+        .isInstanceOfSatisfying(
+            BusinessException.class,
+            e -> assertThat(e.getCode()).isEqualTo(ErrorCode.PAYLOAD_TOO_LARGE));
   }
 
   @Test

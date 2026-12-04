@@ -35,7 +35,12 @@ class ModelRequestObservationBoundaryTest {
   @ParameterizedTest
   @EnumSource(
       value = Reason.class,
-      names = {"TRANSPORT_INTERRUPTED", "MISSING_TERMINAL", "PROVIDER_INCOMPLETE"})
+      names = {
+        "TRANSPORT_INTERRUPTED",
+        "REQUEST_TIMEOUT",
+        "MISSING_TERMINAL",
+        "PROVIDER_INCOMPLETE"
+      })
   void stopUsageStaysReservedWhenTheFlowDoesNotComplete(Reason reason) {
     Consumer<ModelTokenUsage> settlement = mock();
     var observation = observation(settlement);

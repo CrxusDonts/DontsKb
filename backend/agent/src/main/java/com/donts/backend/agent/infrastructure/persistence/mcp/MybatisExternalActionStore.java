@@ -154,7 +154,7 @@ public class MybatisExternalActionStore implements ExternalActionStore {
               invalid();
             }
           }
-          if (approvals.list(l.taskId()).size() >= 10) {
+          if (approvals.proposalQuotaReached(l.taskId())) {
             throw new BusinessException(ErrorCode.PAYLOAD_TOO_LARGE);
           }
           // 只保存待确认提案；真实派发由持久队列领取后执行。

@@ -72,28 +72,36 @@ public record EditRequirement(
 
   @Override
   public DeliveryItem evaluate(List<DeliveryEvidence> evidence) {
-    // 1. 先检查是否存在经知识模块确认提交的权威编辑回执。
-    PreparedEditEvidence prepared = null;
-    if (evidence != null) {
-      for (DeliveryEvidence item : evidence) {
-        if (item instanceof SavedEditEvidence saved && fulfilledBy(saved)) {
-          DocumentRef savedDoc = new DocumentRef(documentId, saved.savedRevision());
-          return DeliveryItem.builder()
-              .deliveryId(deliveryId)
-              .kind(DeliveryKind.DOCUMENT_EDIT.getCode())
-              .label(label)
-              .required(required)
-              .status(DeliveryStatus.DELIVERED.getCode())
-              .ref(savedDoc)
-              .receiptOperationId(saved.operationId())
-              .build();
-        }
-        if (item instanceof PreparedEditEvidence candidate
-            && deliveryId.equals(candidate.deliveryId())
-            && documentId.equals(candidate.documentId())) {
-          prepared = candidate;
-        }
-      }
+    List<DeliveryEvidence> facts = evidence == null ? List.of() : evidence;
+    PreparedEditEvidence prepared =
+        facts.stream()
+            .filter(PreparedEditEvidence.class::isInstance)
+            .map(PreparedEditEvidence.class::cast)
+            .filter(
+                item ->
+                    deliveryId.equals(item.deliveryId()) && documentId.equals(item.documentId()))
+            .max(java.util.Comparator.comparingInt(EditRequirement::decisionPriority))
+            .orElse(null);
+    if (prepared != null && decisionPriority(prepared) > 0) {
+      return evaluatePrepared(prepared);
+    }
+    SavedEditEvidence saved =
+        facts.stream()
+            .filter(this::fulfilledBy)
+            .map(SavedEditEvidence.class::cast)
+            .max(java.util.Comparator.comparingLong(SavedEditEvidence::savedRevision))
+            .orElse(null);
+    if (saved != null) {
+      DocumentRef savedDoc = new DocumentRef(documentId, saved.savedRevision());
+      return DeliveryItem.builder()
+          .deliveryId(deliveryId)
+          .kind(DeliveryKind.DOCUMENT_EDIT.getCode())
+          .label(label)
+          .required(required)
+          .status(DeliveryStatus.DELIVERED.getCode())
+          .ref(savedDoc)
+          .receiptOperationId(saved.operationId())
+          .build();
     }
     // 2. 若已提交提案待批或结果未知，按提案权威状态返回对应交付态；候选未提交审批只记为草稿。
     if (prepared != null) {
@@ -110,6 +118,14 @@ public record EditRequirement(
         .reason(TaskBlockerCode.EDIT_CHECK_FAILED.getCode())
         .nextAction(AgentToolNames.APPLY_DOCUMENT_CANDIDATE)
         .build();
+  }
+
+  private static int decisionPriority(PreparedEditEvidence item) {
+    if (STATUS_UNKNOWN.equals(item.proposalStatus())
+        || STATUS_EXECUTING.equals(item.proposalStatus())) {
+      return 2;
+    }
+    return STATUS_PENDING.equals(item.proposalStatus()) ? 1 : 0;
   }
 
   private DeliveryItem evaluatePrepared(PreparedEditEvidence prepared) {

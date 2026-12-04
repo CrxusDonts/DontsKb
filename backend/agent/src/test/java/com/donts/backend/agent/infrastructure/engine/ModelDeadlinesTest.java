@@ -2,6 +2,8 @@ package com.donts.backend.agent.infrastructure.engine;
 
 import static org.assertj.core.api.Assertions.*;
 
+import com.donts.backend.agent.application.execution.dto.IncompleteModelOutputException;
+import com.donts.backend.agent.application.execution.dto.IncompleteModelOutputException.Reason;
 import io.agentscope.core.event.ModelCallStartEvent;
 import java.time.Duration;
 import org.junit.jupiter.api.Test;
@@ -30,7 +32,9 @@ class ModelDeadlinesTest {
                 ModelDeadlines.enforce(stream, Duration.ofSeconds(2), Duration.ofMillis(50))
                     .collectList()
                     .block(Duration.ofSeconds(1)))
-        .hasRootCauseInstanceOf(java.util.concurrent.TimeoutException.class);
+        .isInstanceOfSatisfying(
+            IncompleteModelOutputException.class,
+            error -> assertThat(error.getReason()).isEqualTo(Reason.REQUEST_TIMEOUT));
   }
 
   @Test
@@ -41,6 +45,8 @@ class ModelDeadlinesTest {
                 ModelDeadlines.enforce(stream, Duration.ofMillis(100), Duration.ofMillis(50))
                     .collectList()
                     .block(Duration.ofSeconds(2)))
-        .hasRootCauseInstanceOf(java.util.concurrent.TimeoutException.class);
+        .isInstanceOfSatisfying(
+            IncompleteModelOutputException.class,
+            error -> assertThat(error.getReason()).isEqualTo(Reason.REQUEST_TIMEOUT));
   }
 }

@@ -58,6 +58,9 @@ public enum TaskBlockerCode {
   /** 提供方明确报告达到了单次模型请求的输出上限。 */
   MODEL_OUTPUT_LIMIT("model_output_limit", "模型已达到单次输出上限"),
 
+  /** 本次模型请求超时，可在当前任务继续。 */
+  MODEL_REQUEST_TIMEOUT("model_request_timeout", "模型请求超时"),
+
   /** 流在提供方确认完成前结束，或模型传输被中断。 */
   MODEL_STREAM_INTERRUPTED("model_stream_interrupted", "模型连接已中断"),
 
@@ -105,6 +108,7 @@ public enum TaskBlockerCode {
   public static boolean isModelFailure(String code) {
     return MODEL_OUTPUT_INCOMPLETE.code.equals(code)
         || MODEL_OUTPUT_LIMIT.code.equals(code)
+        || MODEL_REQUEST_TIMEOUT.code.equals(code)
         || MODEL_STREAM_INTERRUPTED.code.equals(code)
         || MODEL_EXECUTION_FAILED.code.equals(code);
   }

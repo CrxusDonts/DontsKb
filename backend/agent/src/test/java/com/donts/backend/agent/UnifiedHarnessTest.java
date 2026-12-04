@@ -1783,12 +1783,14 @@ class UnifiedHarnessTest {
     "gemini,max,MAX_TOKENS",
     "gemini,eof,MISSING_TERMINAL",
     "gemini,io,TRANSPORT_INTERRUPTED",
+    "gemini,socket_timeout,REQUEST_TIMEOUT",
     "gemini,filter,CONTENT_FILTERED",
     "gemini,late,PROVIDER_INCOMPLETE",
     "gemini,duplicate,PROVIDER_INCOMPLETE",
     "responses,max,MAX_TOKENS",
     "responses,eof,MISSING_TERMINAL",
     "responses,io,TRANSPORT_INTERRUPTED",
+    "responses,request_timeout,REQUEST_TIMEOUT",
     "responses,filter,CONTENT_FILTERED",
     "responses,late,PROVIDER_INCOMPLETE",
     "responses,duplicate,PROVIDER_INCOMPLETE"
@@ -1825,6 +1827,11 @@ class UnifiedHarnessTest {
               Flux.just(normal, new ChatResponse(null, List.of(second), null, null, null));
           case "duplicate" -> Flux.just(normal, normal);
           case "eof" -> Flux.<ChatResponse>empty();
+          case "socket_timeout" ->
+              Flux.<ChatResponse>error(
+                  new java.io.IOException("wrapper", new java.net.SocketTimeoutException()));
+          case "request_timeout" ->
+              Flux.<ChatResponse>error(new java.net.http.HttpTimeoutException("timed out"));
           case "io" -> Flux.<ChatResponse>error(new java.io.EOFException("socket closed"));
           case "max", "filter" -> {
             String geminiFinish = "max".equals(ending) ? "MAX_TOKENS" : "SAFETY";

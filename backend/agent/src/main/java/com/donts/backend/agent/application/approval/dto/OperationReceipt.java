@@ -15,6 +15,7 @@ import lombok.Builder;
  * @param resultHash      权威操作结果的 SHA-256 摘要
  * @param changedBlockIds 已变更正文块的稳定标识列表
  * @param externalResult 通用 MCP 操作的标准返回投影，可为空
+ * @param segment 本段编辑及剩余工作；单次编辑为空
  */
 @Builder
 public record OperationReceipt(
@@ -24,7 +25,8 @@ public record OperationReceipt(
     long revision,
     String resultHash,
     List<String> changedBlockIds,
-    @JsonInclude(JsonInclude.Include.NON_NULL) McpToolResult externalResult) {
+    @JsonInclude(JsonInclude.Include.NON_NULL) McpToolResult externalResult,
+    @JsonInclude(JsonInclude.Include.NON_NULL) EditSegment segment) {
   public OperationReceipt {
     changedBlockIds = List.copyOf(changedBlockIds);
   }

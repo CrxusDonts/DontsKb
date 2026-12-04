@@ -1,6 +1,7 @@
 package com.donts.backend.agent.application.content;
 
 import com.donts.backend.agent.application.approval.ApprovalService;
+import com.donts.backend.agent.application.approval.EditSegments;
 import com.donts.backend.agent.application.approval.dto.*;
 import com.donts.backend.agent.application.capability.port.CapabilityStore;
 import com.donts.backend.agent.application.content.artifact.ArtifactReferences;
@@ -273,6 +274,7 @@ public class DocumentCandidates {
                   .format(replacement.format())
                   .body(replacement.body())
                   .operations(replacement.operations())
+                  .segment(old.view().segment())
                   .candidateId(old.id())
                   .expectedVersion(old.version())
                   .build();
@@ -319,7 +321,18 @@ public class DocumentCandidates {
             .find(lease.ownerId(), lease.taskId())
             .map(CapabilitySnapshot::documentDraft)
             .orElse(null);
-    requireDraftTarget(draft, command);
+    SegmentBoundary boundary = editBoundary(lease, command);
+    if (boundary.issue() != null) {
+      CandidateView result =
+          CandidateView.builder()
+              .status(CandidateState.INVALID.getCode())
+              .issues(List.of(boundary.issue()))
+              .warnings(List.of())
+              .build();
+      record(lease, call, hash, result);
+      return result;
+    }
+    requireDraftTarget(draft, command, boundary.savedRevision());
     String target = target(command);
     Optional<DocumentCandidate> previous =
         command.candidateId() == null
@@ -329,6 +342,10 @@ public class DocumentCandidates {
       throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
     }
     DocumentCandidate old = previous.orElse(null);
+    if (old != null && old.state() == CandidateState.READY && old.inputHash().equals(hash)) {
+      record(lease, call, hash, old.view());
+      return old.view();
+    }
     if (old != null && !canRevise(old, command)) {
       CandidateView stopped =
           diagnostic(old, CandidateIssueCode.CANDIDATE_CONFLICT, "使用已有候选的当前版本；已提交或停止的候选不可原地更改。");
@@ -377,6 +394,7 @@ public class DocumentCandidates {
     CandidateView view =
         CandidateView.builder()
             .status(state.getCode())
+            .segment(command.segment())
             .candidateId(seed.id())
             .candidateVersion(seed.version())
             .baseRevision(command.baseRevision() == null ? 0 : command.baseRevision())
@@ -420,7 +438,50 @@ public class DocumentCandidates {
     return Optional.of(JsonUtils.fromJson(replay.get().result(), CandidateView.class));
   }
 
-  private static void requireDraftTarget(DocumentDraftRequest draft, CandidateCommand command) {
+  /** 当前候选可使用的正式修订及阻止重复写入的原因。
+   * @param savedRevision 同篇前段已提交的修订
+   * @param issue 阻止本段提交的原因
+   */
+  private record SegmentBoundary(Long savedRevision, DraftIssue issue) {}
+
+  private SegmentBoundary editBoundary(RunLease lease, CandidateCommand command) {
+    if (command.mode() != CandidateMode.EDIT) {
+      return new SegmentBoundary(null, null);
+    }
+    List<ProposalSummary> proposals =
+        approvals.editProposals(lease).stream()
+            .filter(p -> Objects.equals(command.documentId(), p.targetId()))
+            .toList();
+    if (proposals.stream().anyMatch(p -> ProposalStatus.fromCode(p.status()).isUnresolved())) {
+      return new SegmentBoundary(
+          null,
+          new DraftIssue(
+              "edit_awaiting_decision", "/documentId", "已有待确认的编辑，须先核对原审批结果。", null, Map.of()));
+    }
+    OperationReceipt previous =
+        EditSegments.saved(proposals, lease.goalRevision()).stream()
+            .map(ProposalSummary::receipt)
+            .filter(r -> r.segment() != null)
+            .max(Comparator.comparingLong(OperationReceipt::revision))
+            .orElse(null);
+    EditSegment segment = command.segment();
+    int expected = previous == null ? 1 : previous.segment().ordinal() + 1;
+    if (previous != null && (segment == null || previous.segment().next() == null)
+        || segment != null && segment.ordinal() != expected) {
+      return new SegmentBoundary(
+          null,
+          new DraftIssue(
+              "edit_segment_conflict",
+              "/segment",
+              "核对已保存段的回执。已保存的段不可重复编辑，后续段须按顺序提交。",
+              null,
+              Map.of("nextOrdinal", expected)));
+    }
+    return new SegmentBoundary(previous == null ? null : previous.revision(), null);
+  }
+
+  private static void requireDraftTarget(
+      DocumentDraftRequest draft, CandidateCommand command, Long authorizedRevision) {
     if (draft == null) {
       return;
     }
@@ -432,7 +493,9 @@ public class DocumentCandidates {
     }
     if (command.mode() != CandidateMode.EDIT
         || !draft.documentId().equals(command.documentId())
-        || !draft.baseRevision().equals(command.baseRevision())
+        || !Objects.equals(
+            authorizedRevision == null ? draft.baseRevision() : authorizedRevision,
+            command.baseRevision())
         || command.title() != null) {
       throw new BusinessException(ErrorCode.AGENT_DOCUMENT_DRAFT_SCOPE);
     }
@@ -507,7 +570,7 @@ public class DocumentCandidates {
       if (!artifactIssues.isEmpty()) {
         return new Prepared(null, artifactIssues, prepared.preview().warnings());
       }
-      EditProposalContent edit = new EditProposalContent(plan, prepared);
+      EditProposalContent edit = new EditProposalContent(plan, prepared, command.segment());
       CandidatePayload payload =
           new CandidatePayload(prepared.candidate().content(), null, edit, proofs);
       return new Prepared(JsonUtils.toJson(payload), List.of(), prepared.preview().warnings());
@@ -968,6 +1031,28 @@ public class DocumentCandidates {
   /** 按节点家族返回知识正文草稿能力描述。 */
   public Map<String, Object> capabilities(String family) {
     return drafts.capabilities(family);
+  }
+
+  /** 模型会话可能在工具回包前中断，以本目标的已提交修订和可审批候选重新定位。 */
+  public EditCheckpoint editCheckpoint(RunLease lease) {
+    return tasks.fenced(
+        lease,
+        () -> {
+          List<ProposalSummary> editsForGoal = approvals.editProposals(lease);
+          Map<String, EditCheckpoint.Saved> latest = new LinkedHashMap<>();
+          for (ProposalSummary proposal : EditSegments.saved(editsForGoal, lease.goalRevision())) {
+            OperationReceipt receipt = proposal.receipt();
+            latest.put(
+                receipt.targetId(),
+                new EditCheckpoint.Saved(
+                    receipt.targetId(),
+                    receipt.revision(),
+                    receipt.operationId(),
+                    receipt.changedBlockIds().stream().limit(8).toList(),
+                    receipt.segment()));
+          }
+          return new EditCheckpoint(List.copyOf(latest.values()), store.reviewableEdits(lease));
+        });
   }
 
   /** 在围栏内列出当前目标修订的全部文档候选，供交付评估按权威证据判定。 */

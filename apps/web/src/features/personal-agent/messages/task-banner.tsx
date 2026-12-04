@@ -30,6 +30,7 @@ export const blockerReasons: Record<string, string> = {
   model_output_incomplete: '模型未能完整返回，本次处理已暂停。',
   model_stream_interrupted: '模型连接在回复完成前中断。已完成的工作已保留。',
   model_output_limit: '模型已达到单次输出上限。你可以继续任务，也可以直接发送新问题。',
+  model_request_timeout: '等待模型响应超时，任务已暂停。',
   document_candidate_pending: '文章或作品尚未完成，当前结果已保留。',
   model_execution_failed: '模型未能完成回答。',
   edit_check_failed: '尚未完整覆盖修改目标，正式回执已保留。',
@@ -66,10 +67,26 @@ function formatDeliveryReason(reason: string | null | undefined) {
   return reason && Object.hasOwn(blockerReasons, reason) ? blockerReasons[reason] : undefined;
 }
 
+function editProgressSummary(progress: NonNullable<PersonalTask['editProgress']>) {
+  const { savedSegments, lastSavedLabel, lastSavedRevision, nextSegmentLabel } = progress;
+  if (!Number.isSafeInteger(savedSegments) || savedSegments < 0) return null;
+  let summary = progress.readBeforeSave ? '本次已读取文章，尚无文章修改的保存回执' : '当前编辑目标尚无分段保存回执';
+  if (savedSegments > 0) {
+    summary = `已保存 ${savedSegments} 段`;
+    if (lastSavedLabel) summary += `，最近保存「${lastSavedLabel}」`;
+    if (lastSavedRevision != null) summary += `（版本 ${lastSavedRevision}）`;
+  }
+  if (!nextSegmentLabel) return summary + '。';
+  const anotherDocument =
+    progress.nextDocumentId && progress.documentId && progress.nextDocumentId !== progress.documentId;
+  return `${summary}。${anotherDocument ? '另一篇文章的下一段' : '下一段'}是「${nextSegmentLabel}」。`;
+}
+
 export function TaskBanner({
   status,
   blocker,
   deliveries,
+  editProgress,
   busy,
   onEdit,
   cancel,
@@ -81,6 +98,7 @@ export function TaskBanner({
   status: PersonalTask['status'];
   blocker?: string | undefined;
   deliveries?: DeliveryItem[] | undefined;
+  editProgress?: PersonalTask['editProgress'];
   busy: boolean;
   onEdit: () => void;
   cancel: () => void;
@@ -102,6 +120,8 @@ export function TaskBanner({
   const requiresVerification =
     blocker === 'external_outcome_unknown' || (deliveries ?? []).some(item => item.status === 'unknown');
   const reason = formatDeliveryReason(resolveTaskBlocker(blocker, deliveries));
+  const saved =
+    blocked && blocker === 'model_request_timeout' && editProgress ? editProgressSummary(editProgress) : null;
   const gapHeadline = requiresVerification ? blockerReasons.external_outcome_unknown : '还有以下交付项尚未完成。';
 
   const limit = blocked && (blocker === 'agent_budget_exhausted' || blocker === 'payload_too_large');
@@ -180,7 +200,10 @@ export function TaskBanner({
     >
       <div className="flex flex-wrap items-center gap-2">
         <Icon aria-hidden className="size-4 shrink-0" />
-        <span className="min-w-0 flex-1">{headline}</span>
+        <span className="min-w-0 flex-1 break-words">
+          {headline}
+          {saved && <span className="mt-1 block leading-relaxed">{saved}</span>}
+        </span>
         {blocked && !requiresVerification && resume && (
           <Button
             size="sm"

@@ -17,6 +17,8 @@ public final class IncompleteModelOutputException extends IllegalStateException 
     RECOVERY_NO_PROGRESS,
     /** 流结束时提供方尚未确认完成。 */
     MISSING_TERMINAL,
+    /** 本次模型请求达到本地期限或提供方报告请求超时。 */
+    REQUEST_TIMEOUT,
     /** 模型请求在传输过程中断。 */
     TRANSPORT_INTERRUPTED,
     /** 提供方的内容策略阻止了本次响应。 */

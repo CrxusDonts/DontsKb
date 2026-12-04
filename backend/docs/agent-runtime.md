@@ -183,7 +183,7 @@ AgentScope Java 的 MCP 客户端通过有界传输访问服务器，解析地�
 
 ## 数据、安全与协议
 
-普通 Agent 任务对 Gemini 和 Responses 的结束原因分别处理。长度截断（`model_output_limit`）丢弃该响应的整批调用，包括 JSON 看似完整的前项。流提前结束（`model_stream_interrupted`）保留已有进度。畸形函数调用沿用 `model_output_incomplete`。写入结果未知时先核对原操作，有待审批操作时先处理审批。
+普通 Agent 任务对 Gemini 和 Responses 的结束原因分别处理。长度截断（`model_output_limit`）丢弃该响应的整批调用，包括 JSON 看似完整的前项。模型请求达到总期限或空闲期限、网络报告请求超时，或上游返回 HTTP 408、504、524 时，任务以 `model_request_timeout` 暂停，用户可以继续同一任务。流提前结束（`model_stream_interrupted`）保留已有进度。畸形函数调用沿用 `model_output_incomplete`。写入结果未知时先核对原操作，有待审批操作时先处理审批。
 
 普通任务遇到长度截断，若框架检查点仍是当前首轮原问题，或包含本次运行的已完成工具回执，且无挂起调用、租约与预算允许，可在同一运行内恢复一次。纯推理、文字、工具参数都可能用尽额度。恢复沿用检查点中的结果；问答可压缩重答，创作取一个仍缺的单元保存，已有文件或作品继续局部修改。当截断的是 `write_file` 且已读回执与目标明确匹配时，恢复调用强制绑定同一文件或作品的局部编辑工具。目标有歧义时保留选择。恢复最多连续三批只读定位；写入只接受单个调用，并拦截已成功的相同操作和对已保存路径的整文件重写。完成这一步后恢复正常工具使用。再次截断、预算不足或缺少安全检查点时，等待用户选择继续或发起新问题。
 
@@ -315,6 +315,8 @@ V35 将历史 `kind_resolved` 转为 `activity`，保留原序号与载荷。
 `ToolDispatcher` 调度 `prepare_document_create`、`prepare_document_edit`、`inspect_document_candidate`、`revise_document_candidate`、`discard_document_candidate` 和 `apply_document_candidate`。准备与修订执行真实 Markdown 或原生正文校验，返回候选引用、状态和可定位的诊断。`apply_document_candidate` 通过 AgentScope 原生 ASK 触发提案准备，首次发起时扣减一次工具额度。确认后的恢复记录同一调用的一次尝试，并按框架断点回注正式回执。
 
 新建正文复用正式CommonMark解析器；native和结构化operations保留原生节点、marks、blockId及baseRevision。候选与调用结果通过V37保存，按owner/task/goalRevision隔离；同call精确重放，版本CAS、旧轮次初次加最多两次修正和目标累计六次修正跨恢复有效；新策略轮次由冻结额度决定单候选16次及目标累计64次修正。错误修正不创建正式审批；模型结束时仍有未提交/无效候选会阻塞。只读参数错误不消耗内容修复预算。
+
+每个任务保留十个提案名额，有正式回执的分段文章编辑在保存后释放名额。待决分段和其他类型的提案仍计入限额，模型和工具调用继续使用任务执行预算。
 
 request只冻结当前READY版本和digest；旧版本、错抄或不属于当前目标的候选返回不泄漏内容的系统拒绝，通过已持久的系统决议恢复为模型可读诊断。系统拒绝不是用户拒绝。实际确认仍走原审批、知识库事务与正式回执；新建与修改冻结真实原生正文，确认不重新解释候选。大提案S3上传在fenced数据库事务外执行。
 

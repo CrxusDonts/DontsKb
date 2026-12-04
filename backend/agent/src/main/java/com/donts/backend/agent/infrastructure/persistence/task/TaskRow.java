@@ -10,6 +10,7 @@ import com.donts.backend.agent.application.sandbox.dto.WorkspaceInputNaming;
 import com.donts.backend.agent.application.sandbox.dto.WorkspaceOutputView;
 import com.donts.backend.agent.application.schedule.dto.ScheduleTrigger;
 import com.donts.backend.agent.application.task.dto.DelegatedTaskView;
+import com.donts.backend.agent.application.task.dto.DocumentEditProgress;
 import com.donts.backend.agent.application.task.dto.DocumentWorkflowSource;
 import com.donts.backend.agent.application.task.dto.DocumentWorkflowView;
 import com.donts.backend.agent.application.task.dto.ExecutionPolicySnapshot;
@@ -136,6 +137,12 @@ public class TaskRow {
 
   /** 审批提案摘要的 JSON 投影。 */
   private String proposalsJson;
+
+  /** 超时前本目标已涉及文章，允许明确显示尚无写入回执。 */
+  private boolean timeoutDocumentContext;
+
+  /** 本次超时前读取过文章正文。 */
+  private boolean timeoutDocumentRead;
 
   /** 当前目标修订下逐项交付状态的 JSON 投影。 */
   private String deliveriesJson;
@@ -366,6 +373,9 @@ public class TaskRow {
         .materials(materials)
         .usedSources(usedSources)
         .proposals(proposals)
+        .editProgress(
+            DocumentEditProgress.from(
+                proposals, goalRevision, deliveries, timeoutDocumentContext, timeoutDocumentRead))
         .deliveries(deliveries)
         .delegatedTasks(delegatedTasks)
         .sandbox(sandbox)

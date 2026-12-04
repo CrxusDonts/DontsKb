@@ -1,8 +1,10 @@
 package com.donts.backend.agent.application.content.tool;
 
+import com.donts.backend.agent.application.approval.dto.EditSegment;
 import com.donts.backend.agent.application.content.artifact.dto.ArtifactSourceException;
 import com.donts.backend.agent.application.execution.dto.ToolOutcome;
 import com.donts.backend.agent.application.execution.tool.ToolSchemas;
+import com.donts.backend.common.error.BusinessException;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -11,6 +13,18 @@ import java.util.Set;
 
 /** 文档候选工具对模型公开的参数定义、输入校验和结构化诊断。 */
 final class CandidateToolProtocol {
+  /** 编辑分段参数。 */
+  private static final String FIELD_SEGMENT = "segment";
+
+  /** 文档内连续段号。 */
+  private static final String FIELD_ORDINAL = "ordinal";
+
+  /** 本段改动说明。 */
+  private static final String FIELD_LABEL = "label";
+
+  /** 后续尚待处理的内容。 */
+  private static final String FIELD_NEXT = "next";
+
   /** 诊断根路径指针。 */
   static final String POINTER_ROOT = "/";
 
@@ -137,7 +151,7 @@ final class CandidateToolProtocol {
 
   /** 新建候选编辑计划允许的字段。 */
   private static final Set<String> EDIT_FIELDS =
-      Set.of(FIELD_DOCUMENT_ID, FIELD_BASE_REVISION, FIELD_TITLE, FIELD_OPERATIONS);
+      Set.of(FIELD_DOCUMENT_ID, FIELD_BASE_REVISION, FIELD_TITLE, FIELD_OPERATIONS, FIELD_SEGMENT);
 
   /** 修订候选允许的字段。 */
   private static final Set<String> REVISE_FIELDS =
@@ -181,6 +195,19 @@ final class CandidateToolProtocol {
   static Map<String, Object> editSchema(boolean hasSandbox) {
     Map<String, Object> fields = new LinkedHashMap<>();
     fields.put(FIELD_DOCUMENT_ID, ToolSchemas.string());
+    fields.put(
+        FIELD_SEGMENT,
+        ToolSchemas.described(
+            ToolSchemas.object(
+                Map.of(
+                    FIELD_ORDINAL,
+                    ToolSchemas.integerMin(1),
+                    FIELD_LABEL,
+                    ToolSchemas.string(),
+                    FIELD_NEXT,
+                    ToolSchemas.string()),
+                List.of(FIELD_ORDINAL, FIELD_LABEL)),
+            "多段编辑每次提交一段。ordinal 从 1 连续递增，label 写本段位置和改动，next 写剩余工作，最后一段省略 next。"));
     fields.put(FIELD_BASE_REVISION, ToolSchemas.integerMin(1));
     fields.put(FIELD_TITLE, ToolSchemas.string());
     fields.put(FIELD_OPERATIONS, ToolSchemas.array(operationSchema(hasSandbox), 100));
@@ -326,10 +353,30 @@ final class CandidateToolProtocol {
     if (input == null || !EDIT_FIELDS.containsAll(input.keySet())) {
       return error(UNEXPECTED_FIELD, POINTER_ROOT, "仅填写文档、修订、标题和操作。");
     }
+    if (input.containsKey(FIELD_SEGMENT) && segment(input.get(FIELD_SEGMENT)) == null) {
+      return error(
+          INVALID_ARGUMENT, "/segment", "提供从 1 开始的整数 ordinal、本段 label 和可选的 next。描述各限 160 字。");
+    }
     if (!isValidEditPayload(input)) {
       return error(INVALID_ARGUMENT, POINTER_ROOT, "提供已读文档、修订及操作数组。");
     }
     return null;
+  }
+
+  static EditSegment segment(Object value) {
+    if (!(value instanceof Map<?, ?> raw)
+        || !Set.of(FIELD_ORDINAL, FIELD_LABEL, FIELD_NEXT).containsAll(raw.keySet())
+        || !(raw.get(FIELD_ORDINAL) instanceof Number number)
+        || number.intValue() != number.doubleValue()
+        || !(raw.get(FIELD_LABEL) instanceof String label)
+        || (raw.containsKey(FIELD_NEXT) && !(raw.get(FIELD_NEXT) instanceof String))) {
+      return null;
+    }
+    try {
+      return new EditSegment(number.intValue(), label, (String) raw.get(FIELD_NEXT));
+    } catch (BusinessException invalid) {
+      return null;
+    }
   }
 
   private static boolean isValidEditPayload(Map<String, Object> input) {

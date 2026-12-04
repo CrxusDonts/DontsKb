@@ -152,6 +152,7 @@ public class CandidateToolOperations {
                     .mode(CandidateMode.EDIT)
                     .documentId(id)
                     .baseRevision(revision.longValue())
+                    .segment(segment(input.get("segment")))
                     .title((String) input.get(FIELD_TITLE))
                     .operations(artifactReferences.resolve(lease, expandedOps))
                     .build();
@@ -313,6 +314,9 @@ public class CandidateToolOperations {
   private ToolOutcome<Object> output(RunLease lease, Invocation call, CandidateView view) {
     Map<String, Object> result = new LinkedHashMap<>();
     result.put(FIELD_STATUS, view.status());
+    if (view.segment() != null) {
+      result.put("segment", view.segment());
+    }
     result.put(FIELD_ISSUES, view.issues());
     result.put("warnings", view.warnings());
     result.put(FIELD_REPAIR_ATTEMPTS, view.repairAttemptsRemaining());

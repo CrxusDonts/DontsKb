@@ -96,8 +96,9 @@ export function TaskProgress({
       : active ||
         task.status === 'waiting_confirmation' ||
         (task.status === 'blocked' &&
-          task.blocker !== 'model_output_limit' &&
-          resolveTaskBlocker(task.blocker, task.deliveries) !== 'answer_citations_unverified');
+          !['model_output_limit', 'model_request_timeout', 'answer_citations_unverified'].includes(
+            resolveTaskBlocker(task.blocker, task.deliveries) ?? '',
+          ));
   const inlineTrace = useRef<HTMLDivElement>(null);
   const [inlineHeight, setInlineHeight] = useState(0);
   const [recordOpen, setRecordOpen] = useState(false);

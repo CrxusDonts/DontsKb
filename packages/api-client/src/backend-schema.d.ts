@@ -5433,6 +5433,21 @@ export interface components {
             /** @description 子 Agent 返回的结果或本次未完成的原因 */
             summary?: string | null;
         };
+        AgentDocumentEditProgress: {
+            /** @description 当前目标修订已取得正式保存回执的编辑次数，跨文档累计。 */
+            savedSegments: number;
+            /** @description 该目标读取过文章且没有文章写入回执。 */
+            readBeforeSave?: boolean;
+            lastSavedLabel?: string | null;
+            /** Format: int64 */
+            lastSavedRevision?: number | null;
+            /** @description 仍有待改内容的文章在保存时指定的下一段。 */
+            nextSegmentLabel?: string | null;
+            /** @description 下一段所属文章。 */
+            nextDocumentId?: string | null;
+            /** @description 最近一次保存的文章。 */
+            documentId?: string | null;
+        };
         AgentTask: {
             /** @description 由投递账本关联到本次任务的定时触发。普通任务及无关联历史为空。 */
             scheduleTrigger?: components["schemas"]["AgentScheduleTrigger"] | null;
@@ -5451,7 +5466,7 @@ export interface components {
             /** @description 当前打开消息的稳定标识；消息间及关闭后可为空 */
             currentMessageId?: string;
             messageHistory?: components["schemas"]["AgentStreamMessagePage"];
-            /** @description 任务暂停原因。model_output_limit 表示提供方明确报告达到单次生成上限，model_stream_interrupted 表示模型连接提前结束，external_outcome_unknown 表示写入结果待核对，model_output_incomplete 表示其他不完整输出。 */
+            /** @description 任务暂停原因。model_request_timeout 表示模型请求或中转网关超时，model_output_limit 表示提供方明确报告达到单次生成上限，model_stream_interrupted 表示模型连接提前结束，external_outcome_unknown 表示写入结果待核对，model_output_incomplete 表示其他不完整输出。 */
             blocker?: string;
             modelRequests: number;
             /** Format: int64 */
@@ -5477,6 +5492,7 @@ export interface components {
             /** @description 当前回答中明确引用且同一目标修订有阅读记录的材料。 */
             usedSources?: components["schemas"]["AgentUsedSource"][];
             materials: components["schemas"]["AgentMaterial"][];
+            editProgress?: components["schemas"]["AgentDocumentEditProgress"] | null;
             proposals: components["schemas"]["AgentProposal"][];
             /** @description 本轮目标修订的逐项交付核验清单，独立说明已交付项与仍待完成项 */
             deliveries: components["schemas"]["AgentDeliveryItem"][];
@@ -5876,6 +5892,11 @@ export interface components {
                     title?: string | null;
                 }[];
                 structuredContent?: unknown;
+            } | null;
+            segment?: {
+                ordinal: number;
+                label: string;
+                next?: string | null;
             } | null;
             changedBlockIds: string[];
         };

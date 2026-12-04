@@ -194,6 +194,37 @@ void main() {
     expect(state.gapMessage, contains('回答用户问题（未完成）'));
     expect(state.gapMessage, isNot(contains('模型输出不完整')));
   });
+  test('timeout distinguishes missing evidence, zero saves, and a saved segment without labels', () {
+    String? message([Map<String, dynamic>? progress]) =>
+        AgentTaskDeliveries.fromTask({
+          'status': 'blocked',
+          'blocker': 'model_request_timeout',
+          'editProgress': progress,
+        }).gapMessage;
+    expect(message(), '等待模型响应超时，任务已暂停。');
+    expect(
+      message({'savedSegments': 0, 'readBeforeSave': true}),
+      '等待模型响应超时，任务已暂停。\n本次已读取文章，尚无文章修改的保存回执。',
+    );
+    expect(
+      message({'savedSegments': 0, 'nextSegmentLabel': '概览'}),
+      endsWith('当前编辑目标尚无分段保存回执。下一段是「概览」。'),
+    );
+    expect(message({'savedSegments': 1}), endsWith('已保存 1 段。'));
+    const saved = {
+      'savedSegments': 2,
+      'documentId': 'article-a',
+      'nextSegmentLabel': '异常恢复',
+    };
+    expect(
+      message({...saved, 'nextDocumentId': 'article-b'}),
+      endsWith('另一篇文章的下一段是「异常恢复」。'),
+    );
+    expect(
+      message({...saved, 'nextDocumentId': 'article-a'}),
+      isNot(contains('另一篇文章')),
+    );
+  });
   for (final status in [
     'queued',
     'running',

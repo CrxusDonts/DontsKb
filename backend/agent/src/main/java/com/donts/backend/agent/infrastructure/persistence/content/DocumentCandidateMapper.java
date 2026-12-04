@@ -27,6 +27,20 @@ public interface DocumentCandidateMapper {
       "SELECT snapshot::text FROM agent_document_candidates WHERE owner_id=#{ownerId} AND task_id=#{taskId} AND goal_revision=#{goalRevision} ORDER BY created_at,id")
   List<String> list(RunLease lease);
 
+  @Select(
+      """
+      SELECT c.target_key AS document_id, (c.snapshot->'view'->>'baseRevision')::bigint AS base_revision,
+             r.ref AS candidate_ref, c.snapshot->'view'->>'status' AS status,
+             c.snapshot->'view'->'segment'->>'label' AS label
+        FROM agent_document_candidates c JOIN agent_model_references r
+          ON r.owner_id=c.owner_id AND r.task_id=c.task_id AND r.goal_revision=c.goal_revision
+         AND r.kind='candidate' AND r.object_id=c.id AND r.version=c.version
+       WHERE c.owner_id=#{ownerId} AND c.task_id=#{taskId} AND c.goal_revision=#{goalRevision}
+         AND c.target_key!='new' AND c.state IN ('READY','INVALID')
+       ORDER BY c.created_at, c.id
+      """)
+  List<ReviewableEdit> reviewableEdits(RunLease lease);
+
   @Insert(
       "INSERT INTO agent_document_candidates(id,owner_id,task_id,goal_revision,target_key,version,state,snapshot) VALUES(#{c.id},#{c.ownerId},#{c.taskId},#{c.goalRevision},#{c.targetKey},#{c.version},#{c.state},CAST(#{json} AS jsonb)) ON CONFLICT(id) DO UPDATE SET version=excluded.version,state=excluded.state,snapshot=excluded.snapshot,updated_at=now() WHERE agent_document_candidates.owner_id=excluded.owner_id AND agent_document_candidates.task_id=excluded.task_id AND agent_document_candidates.goal_revision=excluded.goal_revision AND ((agent_document_candidates.version=excluded.version-1 AND agent_document_candidates.state IN ('INVALID','READY')) OR (agent_document_candidates.version=excluded.version AND agent_document_candidates.state='READY' AND excluded.state='SUBMITTED') OR (agent_document_candidates.version=excluded.version AND agent_document_candidates.state='INVALID' AND excluded.state='STOPPED') OR (agent_document_candidates.version=excluded.version AND agent_document_candidates.state IN ('INVALID','READY','STOPPED') AND excluded.state='ABANDONED'))")
   int save(@Param("c") DocumentCandidate candidate, @Param("json") String json);

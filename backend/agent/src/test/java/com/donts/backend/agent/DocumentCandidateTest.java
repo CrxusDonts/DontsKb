@@ -377,6 +377,10 @@ class DocumentCandidateTest {
       return data.values().stream().filter(v -> find(l, v.id()).isPresent()).toList();
     }
 
+    public List<ReviewableEdit> reviewableEdits(RunLease lease) {
+      return List.of();
+    }
+
     public void save(DocumentCandidate v) {
       data.put(v.id(), v);
       versions.putIfAbsent(v.id() + ":" + v.version(), v);

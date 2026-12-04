@@ -49,7 +49,8 @@ class TaskViewResumeTest {
 
   @Test
   void onlyBlockedTasksWithSettledExternalActionsCanResume() {
-    TaskView blocked = TaskView.builder().status("blocked").build();
+    TaskView blocked =
+        TaskView.builder().status("blocked").blocker("model_request_timeout").build();
     assertThat(blocked.canResume()).isTrue();
     assertThat(blocked.toBuilder().status("cancelled").build().canResume()).isFalse();
     assertThat(blocked.toBuilder().blocker("external_outcome_unknown").build().canResume())

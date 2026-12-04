@@ -3,6 +3,8 @@ package com.donts.backend.agent;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.*;
 
+import com.donts.backend.agent.application.content.DocumentCandidates;
+import com.donts.backend.agent.application.content.dto.EditCheckpoint;
 import com.donts.backend.agent.application.material.port.TaskMaterialStore;
 import com.donts.backend.agent.application.task.dto.RunInput;
 import com.donts.backend.agent.application.task.dto.RunLease;
@@ -94,6 +96,9 @@ class PromptContextTest {
   private static AgentScopeEngine engine(TaskMaterialStore materials) throws Exception {
     AgentScopeEngine engine = mock(AgentScopeEngine.class, CALLS_REAL_METHODS);
     set(engine, "materialStore", materials);
+    var edits = mock(DocumentCandidates.class);
+    when(edits.editCheckpoint(any())).thenReturn(new EditCheckpoint(List.of(), List.of()));
+    set(engine, "documentCandidates", edits);
     set(engine, "agentStateStore", new InMemoryAgentStateStore());
     set(engine, "outputInputs", mock(OutputInputMessages.class));
     return engine;

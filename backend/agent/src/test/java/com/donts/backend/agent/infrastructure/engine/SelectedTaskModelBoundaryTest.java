@@ -210,6 +210,19 @@ class SelectedTaskModelBoundaryTest {
   }
 
   @Test
+  void cancellationWrappedAsTransportIoRemainsAnExecutionStop() {
+    var raw = mock(Model.class);
+    var cancelled = new java.util.concurrent.CancellationException();
+    var wrapper = new java.io.IOException("cancelled", cancelled);
+    when(raw.stream(anyList(), any(), any())).thenReturn(Flux.error(wrapper));
+    var failure =
+        assertThrows(
+            RuntimeException.class,
+            () -> selected(raw).stream(List.of(), List.of(), null).blockLast());
+    assertThat(failure).hasRootCause(cancelled);
+  }
+
+  @Test
   void firstResponseUsesTheBoundTotalDeadlineInsteadOfTheIdleWindow() {
     var selections = mock(TaskModelSelections.class);
     var factory = mock(AgentModelFactory.class);

@@ -49,6 +49,11 @@ public class MybatisDocumentCandidateStore implements DocumentCandidateStore {
   }
 
   @Override
+  public List<ReviewableEdit> reviewableEdits(RunLease lease) {
+    return mapper.reviewableEdits(lease);
+  }
+
+  @Override
   public void save(DocumentCandidate candidate) {
     String json = JsonUtils.toJson(candidate);
     if (mapper.save(candidate, json) != 1) {

@@ -171,6 +171,9 @@ class AgentTaskDeliveries {
             gapDeliveries,
             status == 'completed' ? null : blockerCode,
             requiresVerification,
+            status == 'blocked' && blockerCode == 'model_request_timeout'
+                ? _editProgressSummary(agentMap(task['editProgress']))
+                : null,
           )
         : null;
     return AgentTaskDeliveries._(
@@ -196,10 +199,47 @@ class AgentTaskDeliveries {
   bool get hasOpenable =>
       files.isNotEmpty || primaryFile != null || workRefs.isNotEmpty;
 
+  static String? _editProgressSummary(Map<String, dynamic> progress) {
+    final saved = progress['savedSegments'];
+    if (saved is! int || saved < 0) return null;
+    final summary = StringBuffer();
+    if (saved == 0) {
+      summary.write(
+        progress['readBeforeSave'] == true
+            ? '本次已读取文章，尚无文章修改的保存回执'
+            : '当前编辑目标尚无分段保存回执',
+      );
+    } else {
+      summary.write('已保存 $saved 段');
+      if (progress['lastSavedLabel'] case final String label
+          when label.isNotEmpty) {
+        summary.write('，最近保存「$label」');
+      }
+      if (progress['lastSavedRevision'] case final int revision) {
+        summary.write('（版本 $revision）');
+      }
+    }
+    summary.write('。');
+    if (progress['nextSegmentLabel'] case final String next
+        when next.isNotEmpty) {
+      final lastDocument = progress['documentId'];
+      final nextDocument = progress['nextDocumentId'];
+      final anotherDocument =
+          lastDocument is String &&
+          lastDocument.isNotEmpty &&
+          nextDocument is String &&
+          nextDocument.isNotEmpty &&
+          nextDocument != lastDocument;
+      summary.write('${anotherDocument ? '另一篇文章的下一段' : '下一段'}是「$next」。');
+    }
+    return summary.toString();
+  }
+
   static String? _buildGapBannerMessage(
     List<Map<String, dynamic>> gapDeliveries,
     String? blockerCode,
     bool requiresVerification,
+    String? editProgress,
   ) {
     if (gapDeliveries.isEmpty && blockerCode == null) return null;
     final headline = blockerCode != null
@@ -209,6 +249,7 @@ class AgentTaskDeliveries {
         : null;
     final lines = [
       ?headline,
+      ?editProgress,
       for (final item in gapDeliveries)
         () {
           final label = '${item['label'] ?? '交付项'}';

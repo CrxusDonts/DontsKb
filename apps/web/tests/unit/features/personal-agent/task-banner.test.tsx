@@ -27,6 +27,7 @@ it.each([
   ['model_output_incomplete', '模型未能完整返回，本次处理已暂停。'],
   ['model_stream_interrupted', '模型连接在回复完成前中断。已完成的工作已保留。'],
   ['model_output_limit', '模型已达到单次输出上限。你可以继续任务，也可以直接发送新问题。'],
+  ['model_request_timeout', '等待模型响应超时，任务已暂停。'],
   ['document_candidate_pending', '文章或作品尚未完成，当前结果已保留。'],
   ['budget_exhausted_before_dispatch', '本次处理已达到执行上限，这项操作尚未执行。'],
   ['payload_too_large', '生成内容已达到本次长度上限，当前结果已保留。'],
@@ -42,6 +43,25 @@ it('shows stopped content retention and no decision buttons', () => {
   render(<TaskBanner {...props} status="cancelled" />);
   expect(screen.getByRole('status')).toHaveTextContent('已停止');
   expect(screen.queryByRole('button')).not.toBeInTheDocument();
+});
+it('reports only confirmed edit progress after a timeout', () => {
+  const timeout = { ...props, status: 'blocked' as const, blocker: 'model_request_timeout' };
+  const view = render(<TaskBanner {...timeout} />);
+  const banner = screen.getByRole('status');
+  expect(banner).not.toHaveTextContent(/保存|下一段/);
+  view.rerender(<TaskBanner {...timeout} editProgress={{ savedSegments: 0, readBeforeSave: true }} />);
+  expect(banner).toHaveTextContent('本次已读取文章，尚无文章修改的保存回执。');
+  expect(banner).not.toHaveTextContent('编辑目标');
+  view.rerender(<TaskBanner {...timeout} editProgress={{ savedSegments: 0, nextSegmentLabel: '概览' }} />);
+  expect(banner).toHaveTextContent('当前编辑目标尚无分段保存回执。下一段是「概览」。');
+  view.rerender(<TaskBanner {...timeout} editProgress={{ savedSegments: 1 }} />);
+  expect(banner).toHaveTextContent('已保存 1 段。');
+  expect(banner).not.toHaveTextContent(/版本|最近保存|下一段/);
+  const saved = { savedSegments: 2, documentId: 'article-a', nextSegmentLabel: '异常恢复' };
+  view.rerender(<TaskBanner {...timeout} editProgress={{ ...saved, nextDocumentId: 'article-b' }} />);
+  expect(banner).toHaveTextContent('另一篇文章的下一段是「异常恢复」。');
+  view.rerender(<TaskBanner {...timeout} editProgress={{ ...saved, nextDocumentId: 'article-a' }} />);
+  expect(banner).not.toHaveTextContent('另一篇文章');
 });
 it('disables actions while busy and renders nothing for completed tasks', () => {
   const view = render(<TaskBanner {...props} status="queued" busy />);

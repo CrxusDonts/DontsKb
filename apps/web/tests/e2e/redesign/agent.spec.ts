@@ -1490,6 +1490,51 @@ test('live reading has an inline spinner and keeps the timeline closed when paus
   }
 });
 
+test('an edit timeout reopens at its saved segment and continues the original task', async ({ page }) => {
+  const { conversations, task, submissions } = await fixture(page);
+  const paused = {
+    ...task(firstId),
+    goal: '分段修改文章',
+    answer: '',
+    status: 'blocked',
+    blocker: 'model_request_timeout',
+    canResume: true,
+    toolCalls: 4,
+    editProgress: {
+      savedSegments: 2,
+      lastSavedLabel: '工作原理',
+      lastSavedRevision: 8,
+      nextSegmentLabel: '异常恢复',
+    },
+  };
+  await page.route('**/conversations/*/snapshot', route =>
+    route.fulfill({
+      json: {
+        code: 'success',
+        desc: '',
+        data: { conversation: conversations[0], tasks: [paused], messages: [], references: [], sequence: 0 },
+      },
+    }),
+  );
+  await agentPage(page);
+  const banner = page.locator('[data-slot="task-banner"]');
+  await expect(banner).toContainText('等待模型响应超时，任务已暂停。');
+  await page.reload();
+  await expect(banner).toContainText('已保存 2 段，最近保存「工作原理」（版本 8）。下一段是「异常恢复」。');
+  await expect(page.locator('[data-slot="chain-of-thought-trigger"]').first()).toHaveAttribute(
+    'aria-expanded',
+    'false',
+  );
+  await banner.getByRole('button', { name: '继续任务' }).click();
+  await expect
+    .poll(() => submissions[0])
+    .toMatchObject({
+      action: 'resume',
+      targetTaskId: paused.id,
+      expectedGoalRevision: paused.goalRevision,
+    });
+});
+
 test('05-05 proposal cards: comparison focus, draft adjustment, original approval replay, parameters and capture', async ({
   page,
 }) => {

@@ -4,6 +4,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
+import com.donts.backend.agent.application.approval.dto.EditSegment;
+import com.donts.backend.agent.application.content.dto.EditCheckpoint;
+import com.donts.backend.agent.application.conversation.dto.DocumentDraftRequest;
 import com.donts.backend.agent.application.conversation.dto.VisibleWorkRef;
 import com.donts.backend.agent.application.material.dto.MaterialView;
 import com.donts.backend.agent.application.memory.port.PersonalMemoryStore;
@@ -167,6 +170,30 @@ class ContextInjectionTest {
     assertThat(input)
         .extracting(Msg::getTextContent)
         .anySatisfy(text -> assertThat(text).contains("省略", "3"));
+  }
+
+  @Test
+  void resumedDraftReceivesTheCommittedRevisionAndNextSectionForItsOwnDocument() throws Exception {
+    var fixture = new UnifiedHarnessTest();
+    String document = java.util.UUID.randomUUID().toString();
+    var next = new EditSegment(1, "目录介绍", "配置示例");
+    var checkpoint =
+        new EditCheckpoint(
+            List.of(
+                new EditCheckpoint.Saved(document, 5, "operation", List.of("block"), next),
+                new EditCheckpoint.Saved("other", 9, "another", List.of("elsewhere"), next)),
+            List.of());
+    when(fixture.documentCandidates.editCheckpoint(fixture.lease)).thenReturn(checkpoint);
+    var draft = new DocumentDraftRequest(DocumentDraftRequest.INSERT, document, 4L);
+    var snapshot = fixture.currentSnapshot().toBuilder().documentDraft(draft).build();
+    var state = mock(AgentStateStore.class);
+    when(state.exists(anyString(), anyString())).thenReturn(true);
+    var messages = initialInput(engine(fixture, state), fixture.runInput(snapshot));
+    assertThat(messages)
+        .extracting(Msg::getTextContent)
+        .anySatisfy(text -> assertThat(text).contains("edit_checkpoint", "配置示例", "operation"))
+        .anySatisfy(
+            text -> assertThat(text).contains(document + " 的 r5").doesNotContain(" 的 r4", " 的 r9"));
   }
 
   @Test

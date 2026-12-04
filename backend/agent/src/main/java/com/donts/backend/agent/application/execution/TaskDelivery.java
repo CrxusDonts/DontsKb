@@ -1,5 +1,6 @@
 package com.donts.backend.agent.application.execution;
 
+import com.donts.backend.agent.application.approval.EditSegments;
 import com.donts.backend.agent.application.approval.dto.OperationReceipt;
 import com.donts.backend.agent.application.approval.dto.ProposalKind;
 import com.donts.backend.agent.application.approval.dto.ProposalStatus;
@@ -236,6 +237,16 @@ public class TaskDelivery {
     if (draftInstruction != null) {
       return draftInstruction;
     }
+    if (facts.nextEdit().isPresent()) {
+      OperationReceipt receipt = facts.nextEdit().get().receipt();
+      return "文章 "
+          + receipt.targetId()
+          + " 已保存到修订 "
+          + receipt.revision()
+          + "。继续下一段："
+          + receipt.segment().next()
+          + "。";
+    }
     // 4. 检查除最终回答外的其他必选交付项是否仍欠缺。
     List<String> missingLabels = new ArrayList<>();
     for (DeliveryItem item : items) {
@@ -306,7 +317,14 @@ public class TaskDelivery {
       AuthoritativeFacts facts, List<DeliveryItem> items) {
     boolean researchUnknown =
         facts.researchJob().filter(job -> job.state() == TavilyResearchState.UNKNOWN).isPresent();
+    boolean unresolvedWrite =
+        facts.proposals().stream()
+            .anyMatch(
+                p ->
+                    ProposalStatus.UNKNOWN.getCode().equals(p.status())
+                        || ProposalStatus.EXECUTING.getCode().equals(p.status()));
     if (researchUnknown
+        || unresolvedWrite
         || items.stream().anyMatch(item -> item.statusEnum() == DeliveryStatus.UNKNOWN)) {
       return unknownAssessment(items, hasSubstantiveDelivery(items));
     }
@@ -380,7 +398,7 @@ public class TaskDelivery {
                         hasDelivered
                             ? TaskBlockerCode.PARTIAL_DELIVERY.getCode()
                             : TaskBlockerCode.COMPLETION_CHECK_FAILED.getCode());
-    String preservedAnswer = hasDelivered ? candidateAnswer : null;
+    String preservedAnswer = hasDelivered && facts.nextEdit().isEmpty() ? candidateAnswer : null;
     return new DeliveryAssessment(verdict, items, preservedAnswer, null, blocker);
   }
 
@@ -406,8 +424,10 @@ public class TaskDelivery {
     }
     Set<String> readMaterialIds =
         materials.readMaterialIds(lease.ownerId(), lease.taskId(), lease.goalRevision());
+    Optional<ProposalSummary> nextEdit =
+        EditSegments.nextOpen(EditSegments.saved(goalProposals, lease.goalRevision()));
     return new AuthoritativeFacts(
-        goalProposals, outputs, goalCandidates, goalArtifacts, research, readMaterialIds);
+        nextEdit, goalProposals, outputs, goalCandidates, goalArtifacts, research, readMaterialIds);
   }
 
   private RequirementBundle collectRequirementsAndEvidence(
@@ -806,7 +826,7 @@ public class TaskDelivery {
     if (hasUnresolvedArtifact) {
       return TaskBlockerCode.DOCUMENT_CANDIDATE_PENDING.getCode();
     }
-    return null;
+    return facts.nextEdit().isPresent() ? TaskBlockerCode.PARTIAL_DELIVERY.getCode() : null;
   }
 
   private static Optional<String> firstUnmetReason(List<DeliveryItem> items) {
@@ -843,6 +863,7 @@ public class TaskDelivery {
   /**
    * 评估阶段从持久化存储聚合的当前目标修订权威事实集合。
    *
+   * @param nextEdit 当前目标中尚有下一段的正式编辑回执
    * @param proposals 本目标修订下的审批及交互提案列表
    * @param outputs 本目标修订下已记录的工作区产物列表
    * @param candidates 本目标修订下的文档候选列表
@@ -851,6 +872,7 @@ public class TaskDelivery {
    * @param readMaterialIds 具备阅读证据的全部材料标识集合（含跨任务溯源）
    */
   private record AuthoritativeFacts(
+      Optional<ProposalSummary> nextEdit,
       List<ProposalSummary> proposals,
       List<WorkspaceOutputView> outputs,
       List<DocumentCandidate> candidates,

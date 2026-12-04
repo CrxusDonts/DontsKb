@@ -13209,6 +13209,32 @@ components:
         summary:
           type: [string, 'null']
           description: 子 Agent 返回的结果或本次未完成的原因
+    AgentDocumentEditProgress:
+      type: object
+      additionalProperties: false
+      required: [savedSegments]
+      properties:
+        savedSegments:
+          type: integer
+          minimum: 0
+          description: 当前目标修订已取得正式保存回执的编辑次数，跨文档累计。
+        readBeforeSave:
+          type: boolean
+          description: 该目标读取过文章且没有文章写入回执。
+        lastSavedLabel:
+          type: [string, 'null']
+        lastSavedRevision:
+          type: [integer, 'null']
+          format: int64
+        nextSegmentLabel:
+          type: [string, 'null']
+          description: 仍有待改内容的文章在保存时指定的下一段。
+        nextDocumentId:
+          type: [string, 'null']
+          description: 下一段所属文章。
+        documentId:
+          type: [string, 'null']
+          description: 最近一次保存的文章。
     AgentTask:
       type: object
       additionalProperties: false
@@ -13273,7 +13299,7 @@ components:
           $ref: '#/components/schemas/AgentStreamMessagePage'
         blocker:
           type: string
-          description: 任务暂停原因。model_output_limit 表示提供方明确报告达到单次生成上限，model_stream_interrupted 表示模型连接提前结束，external_outcome_unknown 表示写入结果待核对，model_output_incomplete 表示其他不完整输出。
+          description: 任务暂停原因。model_request_timeout 表示模型请求或中转网关超时，model_output_limit 表示提供方明确报告达到单次生成上限，model_stream_interrupted 表示模型连接提前结束，external_outcome_unknown 表示写入结果待核对，model_output_incomplete 表示其他不完整输出。
         modelRequests:
           type: integer
         activeMillis:
@@ -13321,6 +13347,10 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/AgentMaterial'
+        editProgress:
+          anyOf:
+            - $ref: '#/components/schemas/AgentDocumentEditProgress'
+            - type: 'null'
         proposals:
           type: array
           items:
@@ -14133,6 +14163,14 @@ components:
                   name: { type: [string, 'null'] }
                   title: { type: [string, 'null'] }
             structuredContent: {}
+        segment:
+          type: [object, 'null']
+          additionalProperties: false
+          required: [ordinal, label]
+          properties:
+            ordinal: {type: integer, minimum: 1}
+            label: {type: string}
+            next: {type: [string, 'null']}
         changedBlockIds:
           type: array
           items:

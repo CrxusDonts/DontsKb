@@ -1,5 +1,7 @@
 package com.donts.backend.agent.application.content.dto;
 
+import com.donts.backend.agent.application.approval.dto.EditSegment;
+import com.fasterxml.jackson.annotation.JsonInclude;
 import lombok.Builder;
 
 /**
@@ -14,6 +16,7 @@ import lombok.Builder;
  * @param operations      结构化原生操作数组
  * @param candidateId     现有候选身份，首次缺省
  * @param expectedVersion 修改候选前必须匹配的版本
+ * @param segment 本段编辑及剩余工作；单次编辑为空
  */
 @Builder
 public record CandidateCommand(
@@ -25,4 +28,5 @@ public record CandidateCommand(
     Object body,
     Object operations,
     String candidateId,
-    Integer expectedVersion) {}
+    Integer expectedVersion,
+    @JsonInclude(JsonInclude.Include.NON_NULL) EditSegment segment) {}

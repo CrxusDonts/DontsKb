@@ -40,6 +40,7 @@ import lombok.Builder;
  * @param usedSources 此修订的回答引用且有阅读记录的冻结材料
  * @param materials 当前任务冻结并记录读取进度的材料列表
  * @param proposals 任务关联的审批提案列表
+ * @param editProgress 当前目标中已保存的编辑进度，来自正式文章写入回执
  * @param deliveries 当前目标修订的逐项交付状态列表
  * @param sandbox 显式代码任务的安全快照，普通任务为 null
  * @param inputAssets 任务挂载的本地上传输入资产元数据
@@ -85,6 +86,7 @@ public record TaskView(
     List<UsedSource> usedSources,
     List<ProposalSummary> proposals,
     List<DeliveryItem> deliveries,
+    DocumentEditProgress editProgress,
     SandboxTaskView sandbox,
     List<WorkspaceInputAssetView> inputAssets,
     List<WorkspaceOutputView> workspaceOutputs,

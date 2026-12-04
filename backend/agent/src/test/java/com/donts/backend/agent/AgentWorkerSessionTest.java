@@ -97,7 +97,8 @@ class AgentWorkerSessionTest {
   }
 
   @Test
-  void activeDeviceKeepsOrdinaryModelFailureClassification() throws Exception {
+  void socketTimeoutOutsideTheModelTransportKeepsGenericClassificationAndSafeLogs()
+      throws Exception {
     var tasks = mock(TaskStore.class);
     var budgets = mock(TaskBudgetStore.class);
     var streams = mock(TaskStreamStore.class);
@@ -143,6 +144,7 @@ class AgentWorkerSessionTest {
 
   @ParameterizedTest
   @CsvSource({
+    "REQUEST_TIMEOUT, model_request_timeout",
     "MAX_TOKENS, model_output_limit",
     "RECOVERY_NO_PROGRESS, no_progress_stopped",
     "MALFORMED_FUNCTION_CALL, model_output_incomplete",

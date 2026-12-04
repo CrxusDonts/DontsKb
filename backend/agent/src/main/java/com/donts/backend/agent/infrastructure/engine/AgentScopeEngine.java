@@ -5,6 +5,7 @@ import com.donts.backend.agent.application.approval.dto.AutoApplyDocumentResult;
 import com.donts.backend.agent.application.approval.dto.ProposalSummary;
 import com.donts.backend.agent.application.capability.TaskToolCatalog;
 import com.donts.backend.agent.application.content.DocumentCandidates;
+import com.donts.backend.agent.application.content.dto.EditCheckpoint;
 import com.donts.backend.agent.application.conversation.dto.DocumentDraftRequest;
 import com.donts.backend.agent.application.execution.dto.DeliveryProgress;
 import com.donts.backend.agent.application.execution.dto.EngineRunResult;
@@ -901,6 +902,18 @@ public class AgentScopeEngine implements AgentEngine {
               .build();
       input.add(previousOutput);
     }
+    EditCheckpoint editCheckpoint = null;
+    if (snapshot.toolNames().contains(AgentToolNames.PREPARE_DOCUMENT_EDIT)) {
+      editCheckpoint = documentCandidates.editCheckpoint(lease);
+      if (editCheckpoint != null && editCheckpoint.hasEdits()) {
+        Msg checkpointMessage =
+            Msg.builder()
+                .role(MsgRole.USER)
+                .textContent(PromptContextData.render(AgentPrompt.EDIT_CHECKPOINT, editCheckpoint))
+                .build();
+        input.add(checkpointMessage);
+      }
+    }
     List<MaterialView> materials = materialStore.materialViews(lease);
     if (!materials.isEmpty()) {
       Msg context =
@@ -932,7 +945,7 @@ public class AgentScopeEngine implements AgentEngine {
       input.add(pinned);
     }
     addRequestedFiles(input, runInput.deliveryRequirements());
-    addRequestedDraft(input, snapshot.documentDraft());
+    addRequestedDraft(input, snapshot.documentDraft(), editCheckpoint);
     Msg goal = Msg.builder().role(MsgRole.USER).textContent(runInput.goal()).build();
     input.add(goal);
     return input;
@@ -992,7 +1005,8 @@ public class AgentScopeEngine implements AgentEngine {
     }
   }
 
-  private static void addRequestedDraft(List<Msg> input, DocumentDraftRequest draft) {
+  private static void addRequestedDraft(
+      List<Msg> input, DocumentDraftRequest draft, EditCheckpoint checkpoint) {
     if (draft == null) {
       return;
     }
@@ -1002,7 +1016,9 @@ public class AgentScopeEngine implements AgentEngine {
             : "本轮需要增补已选文章 "
                 + draft.documentId()
                 + " 的 r"
-                + draft.baseRevision()
+                + (checkpoint == null
+                    ? draft.baseRevision()
+                    : checkpoint.resumeRevision(draft.documentId(), draft.baseRevision()))
                 + "。保留原正文，用 prepare_document_edit 准备插入操作，再用 apply_document_candidate 提交用户审阅。";
     Msg request = Msg.builder().role(MsgRole.USER).textContent(instruction).build();
     input.add(request);

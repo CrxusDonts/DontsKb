@@ -289,6 +289,44 @@ class GeminiModelTransportTest {
     }
   }
 
+  @ParameterizedTest
+  @CsvSource({
+    "gemini,524",
+    "gemini,504",
+    "gemini,408",
+    "responses,524",
+    "responses,504",
+    "responses,408"
+  })
+  void gatewayTimeoutIsRecognizedAcrossBothProviderSdks(String transport, int status)
+      throws Exception {
+    var server = AgentModelFactoryTest.server();
+    server.createContext(
+        "/",
+        exchange -> {
+          exchange.getRequestBody().readAllBytes();
+          exchange.sendResponseHeaders(status, -1);
+          exchange.close();
+        });
+    server.start();
+    try {
+      var model =
+          "gemini".equals(transport)
+              ? selectedGeminiModel(server)
+              : SelectedTaskModelBoundaryTest.selected(
+                  ModelTestFactory.create(
+                      ModelTestFactory.factory(AgentModelFactoryTest.base(server))));
+      assertThatThrownBy(
+              () ->
+                  model.stream(List.of(user()), List.of(), null).blockLast(Duration.ofSeconds(10)))
+          .isInstanceOfSatisfying(
+              IncompleteModelOutputException.class,
+              failure -> assertThat(failure.getReason().name()).isEqualTo("REQUEST_TIMEOUT"));
+    } finally {
+      server.stop(0);
+    }
+  }
+
   @Test
   void logsNumericProviderFailureWithoutResponseBody() throws Exception {
     var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);

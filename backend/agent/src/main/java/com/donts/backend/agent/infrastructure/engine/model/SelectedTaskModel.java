@@ -9,6 +9,7 @@ import com.donts.backend.agent.application.model.dto.ModelTokenUsage;
 import com.donts.backend.agent.application.task.dto.RunLease;
 import com.donts.backend.agent.domain.task.model.AgentToolNames;
 import com.donts.backend.agent.domain.task.service.ContentDigests;
+import com.donts.backend.agent.infrastructure.engine.ModelDeadlines;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
 import com.donts.backend.common.json.JsonUtils;
@@ -25,6 +26,8 @@ import io.agentscope.core.model.*;
 import io.agentscope.extensions.model.gemini.GeminiChatModel;
 import io.agentscope.extensions.model.openaiofficial.OpenAIResponsesChatModel;
 import java.io.IOException;
+import java.net.SocketTimeoutException;
+import java.net.http.HttpTimeoutException;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -255,7 +258,6 @@ public class SelectedTaskModel implements Model {
               }
               Flux<ChatResponse> execution =
                   Flux.defer(() -> dispatch(binding, requestMessages, schemas, options, retry))
-                      .doOnError(error -> recordStreamFailure(binding, error))
                       .onErrorMap(this::classifyContextError);
               return delegated
                   ? execution
@@ -331,7 +333,8 @@ public class SelectedTaskModel implements Model {
     GenerateOptions effective =
         requestOptions(options, binding, total, policy == null ? null : policy.toolChoice(tools));
     Flux<ChatResponse> provider =
-        model.stream(safeHistory, tools, effective).doOnNext(observation::acceptResponse);
+        Flux.defer(() -> model.stream(safeHistory, tools, effective))
+            .doOnNext(observation::acceptResponse);
     boolean gemini = model instanceof GeminiChatModel;
     if (gemini || model instanceof OpenAIResponsesChatModel) {
       provider = requireProviderTerminal(provider, gemini);
@@ -339,18 +342,11 @@ public class SelectedTaskModel implements Model {
     if (retry != null) {
       provider = trackRecovery(provider, retry, tools, messages, binding.requestId());
     }
-    Flux<ChatResponse> response =
-        provider
-            .map(part -> tagReasoningSource(binding, part))
-            .doOnNext(part -> observe(binding, part, responseIds, reasoningItems, model));
-    Mono<Object> end =
-        Mono.delay(total)
-            .flatMap(
-                ignored -> Mono.error(new TimeoutException("Model request deadline exceeded")));
-    return response
-        .timeout(Mono.delay(total), part -> Mono.delay(idle))
-        .takeUntilOther(end)
+    return ModelDeadlines.enforce(provider, total, idle)
+        .doOnError(error -> recordStreamFailure(binding, error))
         .onErrorMap(this::classifyTransportError)
+        .map(part -> tagReasoningSource(binding, part))
+        .doOnNext(part -> observe(binding, part, responseIds, reasoningItems, model))
         .doOnComplete(observation::complete)
         .doOnError(observation::fail)
         .doOnCancel(observation::cancel);
@@ -461,15 +457,35 @@ public class SelectedTaskModel implements Model {
   }
 
   private Throwable classifyTransportError(Throwable error) {
-    for (Throwable cause = error; cause != null; cause = cause.getCause()) {
+    Reason reason = null;
+    Throwable cause = error;
+    for (int depth = 0; cause != null && depth < 16; depth++, cause = cause.getCause()) {
+      if (cause instanceof InterruptedException || cause instanceof CancellationException) {
+        return error;
+      }
+      Integer status = providerStatus(cause);
       if (cause instanceof TimeoutException
-          || cause instanceof IOException
-          || cause instanceof com.google.genai.errors.GenAiIOException
-          || cause instanceof com.openai.errors.OpenAIIoException) {
-        return new IncompleteModelOutputException(Reason.TRANSPORT_INTERRUPTED);
+          || cause instanceof SocketTimeoutException
+          || cause instanceof HttpTimeoutException
+          || (status != null && (status == 408 || status == 504 || status == 524))) {
+        reason = Reason.REQUEST_TIMEOUT;
+      } else if (reason == null
+          && (cause instanceof IOException
+              || cause instanceof com.google.genai.errors.GenAiIOException
+              || cause instanceof com.openai.errors.OpenAIIoException)) {
+        reason = Reason.TRANSPORT_INTERRUPTED;
       }
     }
-    return error;
+    return reason == null ? error : new IncompleteModelOutputException(reason);
+  }
+
+  private static Integer providerStatus(Throwable error) {
+    return switch (error) {
+      case com.google.genai.errors.ApiException google -> google.code();
+      case com.openai.errors.OpenAIServiceException openai -> openai.statusCode();
+      case ModelHttpException model -> model.getStatusCode();
+      default -> null;
+    };
   }
 
   private void recordStreamFailure(ModelRequestBinding binding, Throwable failure) {
@@ -484,10 +500,8 @@ public class SelectedTaskModel implements Model {
     for (int depth = 0; cause != null && depth < 8; depth++, cause = cause.getCause()) {
       if (cause instanceof IncompleteModelOutputException incomplete) {
         termination = incomplete.getReason();
-      } else if (cause instanceof com.google.genai.errors.ApiException google) {
-        httpStatus = google.code();
-      } else if (cause instanceof com.openai.errors.OpenAIServiceException openai) {
-        httpStatus = openai.statusCode();
+      } else if (httpStatus == null) {
+        httpStatus = providerStatus(cause);
       }
       if (cause.getCause() == cause) {
         break;

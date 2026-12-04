@@ -58,9 +58,6 @@ import org.springframework.transaction.annotation.Transactional;
 @Repository
 @RequiredArgsConstructor
 public class MybatisApprovalStore implements ApprovalStore {
-  /** 单任务允许创建的提案数量上限。 */
-  private static final int MAX_PROPOSALS_PER_TASK = 10;
-
   /** 提案正文 UTF-8 字节上限（4 MiB）。 */
   private static final int MAX_BODY_BYTES = 4 * 1024 * 1024;
 
@@ -178,7 +175,7 @@ public class MybatisApprovalStore implements ApprovalStore {
       verifyMatchingPrevious(previous, kind, targetId, digest);
       return previous.view();
     }
-    if (mapper.count(lease.taskId()) >= MAX_PROPOSALS_PER_TASK) {
+    if (mapper.proposalQuotaReached(lease.taskId())) {
       throw new BusinessException(ErrorCode.PAYLOAD_TOO_LARGE);
     }
     // 3. 写入不可变提案行（附带可选 deliveryId 与附件卸载引用）。

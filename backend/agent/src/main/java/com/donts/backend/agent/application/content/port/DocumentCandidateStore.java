@@ -16,6 +16,8 @@ public interface DocumentCandidateStore {
 
   List<DocumentCandidate> list(RunLease lease);
 
+  List<ReviewableEdit> reviewableEdits(RunLease lease);
+
   void save(DocumentCandidate candidate);
 
   void renewExpiredProposal(

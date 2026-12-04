@@ -520,6 +520,7 @@ public class ProposalDecisions {
         .revision(saved.revision())
         .resultHash(saved.resultHash())
         .changedBlockIds(saved.changedBlockIds())
+        .segment(edit.segment())
         .build();
   }
 

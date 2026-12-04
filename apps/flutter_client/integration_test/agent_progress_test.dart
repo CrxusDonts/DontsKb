@@ -308,18 +308,35 @@ void main() {
   for (final (reason, message) in [
     ('model_output_limit', '模型已达到单次输出上限。你可以继续任务，也可以直接发送新问题。'),
     ('model_stream_interrupted', '模型连接在回复完成前中断。已完成的工作已保留。'),
+    ('model_request_timeout', '等待模型响应超时，任务已暂停。'),
   ]) {
     testWidgets('Native Agent answers a new question before resuming $reason', (
       tester,
     ) async {
       final api = _ProgressApi();
       await _openAgent(tester, api);
-      api.pauseForModel(reason);
+      api.pauseForModel(
+        reason,
+        editProgress: reason == 'model_request_timeout'
+            ? {
+                'savedSegments': 2,
+                'lastSavedLabel': '工作原理',
+                'lastSavedRevision': 8,
+                'nextSegmentLabel': '异常恢复',
+              }
+            : null,
+      );
       await _renderUpdates(tester);
       final limit = find.textContaining(message);
       expect(limit, findsOneWidget);
       expect(find.text(reason), findsNothing);
-      if (reason == 'model_output_limit') {
+      if (reason == 'model_request_timeout') {
+        expect(
+          find.textContaining('已保存 2 段，最近保存「工作原理」（版本 8）。下一段是「异常恢复」。'),
+          findsOneWidget,
+        );
+      }
+      if (reason == 'model_output_limit' || reason == 'model_request_timeout') {
         final tool = find.byKey(const ValueKey('agent-tool-trigger-step-27'));
         expect(tool, findsNothing);
         final toggle = find.byKey(const ValueKey('agent-execution-toggle'));
@@ -576,10 +593,11 @@ class _ProgressApi implements HttpClientAdapter {
     });
   }
 
-  void pauseForModel(String reason) {
+  void pauseForModel(String reason, {Map<String, dynamic>? editProgress}) {
     _update('task', {
       'status': 'blocked',
       'blocker': reason,
+      'editProgress': ?editProgress,
       'closedMessages': [
         {'id': 'partial', 'text': '中断前返回的半句'},
       ],

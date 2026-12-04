@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.Mockito.*;
 
+import com.donts.backend.agent.application.approval.dto.EditSegment;
+import com.donts.backend.agent.application.approval.dto.OperationReceipt;
 import com.donts.backend.agent.application.approval.dto.ProposalStatus;
 import com.donts.backend.agent.application.approval.dto.ProposalSummary;
 import com.donts.backend.agent.application.approval.port.ApprovalStore;
@@ -15,6 +17,7 @@ import com.donts.backend.agent.application.material.port.TaskMaterialStore;
 import com.donts.backend.agent.application.sandbox.WorkspaceOutputs;
 import com.donts.backend.agent.application.sandbox.dto.WorkspaceOutputView;
 import com.donts.backend.agent.application.sandbox.port.WorkspaceOutputStore;
+import com.donts.backend.agent.application.task.dto.DocumentEditProgress;
 import com.donts.backend.agent.application.task.dto.RunInput;
 import com.donts.backend.agent.application.task.dto.RunLease;
 import com.donts.backend.agent.application.task.port.TaskFence;
@@ -32,6 +35,7 @@ import java.util.function.Supplier;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 class FileDeliveryTest {
@@ -60,8 +64,12 @@ class FileDeliveryTest {
         .thenAnswer(call -> call.getArgument(1, Supplier.class).get());
   }
 
-  @Test
-  void interruptedModelPreservesPendingApprovalAndUnknownOperationTakesPriority() {
+  @ParameterizedTest
+  @EnumSource(
+      value = TaskBlockerCode.class,
+      names = {"MODEL_STREAM_INTERRUPTED", "MODEL_REQUEST_TIMEOUT"})
+  void interruptedModelPreservesPendingApprovalAndUnknownOperationTakesPriority(
+      TaskBlockerCode code) {
     var run = run("请调研后回答。");
     var unrelated =
         ProposalSummary.builder()
@@ -72,8 +80,7 @@ class FileDeliveryTest {
             .status(ProposalStatus.PENDING.getCode())
             .build();
     when(approvals.listForTask("owner", "task")).thenReturn(List.of(unrelated));
-    var interrupted =
-        new EngineRunResult.Failed(TaskBlockerCode.MODEL_STREAM_INTERRUPTED.getCode(), null, null);
+    var interrupted = new EngineRunResult.Failed(code.getCode(), null, null);
 
     assertThat(delivery.assessProgress(run, null).verdict())
         .isEqualTo(DeliveryVerdict.AWAITING_DECISION);
@@ -268,6 +275,77 @@ class FileDeliveryTest {
     requirements.add(new OutputRequirement("additional", 1L, "脚本", "extras/script.py", true));
     assertThat(RequestedOutputs.carryForward("task", 1L, requirements)).containsExactly(declared);
     assertThat(RequestedOutputs.carryForward("task", 2L, requirements)).isEmpty();
+  }
+
+  @Test
+  void checksEachEditedDocumentBeforeAcceptingTheFinalAnswer() {
+    var input = run("分段修改两篇测试文章");
+    var intro = savedEdit("first", "article-a", 1, "引言", "实验");
+    var other = savedEdit("other", "article-b", 1, "背景", null);
+    var done = savedEdit("last", "article-a", 2, "实验", null);
+    var firstPass = List.of(intro, other);
+    when(approvals.listForTask("owner", "task")).thenReturn(firstPass);
+    var progress = DocumentEditProgress.from(firstPass, 1, List.of(), true, false);
+    assertThat(progress.savedSegments()).isEqualTo(2);
+    assertThat(progress.nextSegmentLabel()).isEqualTo("实验");
+    assertThat(progress.nextDocumentId()).isEqualTo("article-a");
+    assertThat(progress.documentId()).isEqualTo("article-b");
+    assertThat(delivery.assessProgress(input, "全部已保存").retryInstruction()).contains("实验");
+    var premature = delivery.assess(input, answer);
+    assertThat(premature.verdict()).isNotEqualTo(DeliveryVerdict.COMPLETE);
+    assertThat(premature.answer()).isNull();
+
+    when(approvals.listForTask("owner", "task")).thenReturn(List.of(intro, other, done));
+    assertThat(delivery.assess(input, answer).verdict()).isEqualTo(DeliveryVerdict.COMPLETE);
+    assertThat(DocumentEditProgress.from(firstPass, 2, List.of(), false, true).readBeforeSave())
+        .isTrue();
+    assertThat(DocumentEditProgress.from(firstPass, 2, List.of(), false, false)).isNull();
+    assertThat(DocumentEditProgress.from(firstPass, 2, List.of(), true, false).savedSegments())
+        .isZero();
+  }
+
+  @Test
+  void aSavedSectionCannotMaskAnUnresolvedWriteOnTheSameDocument() {
+    var input = run("分段编辑文章");
+    var first = savedEdit("intro", "doc", 1, "引言", "实验");
+    var next = savedEdit("next", "doc", 2, "实验", null).toBuilder().receipt(null);
+    var timeout = new EngineRunResult.Failed("model_request_timeout", null, null);
+    for (String status : List.of("unknown", "executing")) {
+      when(approvals.listForTask("owner", "task"))
+          .thenReturn(List.of(first, next.status(status).build()));
+      assertThat(delivery.assess(input, timeout).blockerCode())
+          .isEqualTo("external_outcome_unknown");
+      assertThat(delivery.assess(input, answer).blockerCode())
+          .isEqualTo("external_outcome_unknown");
+    }
+    when(approvals.listForTask("owner", "task"))
+        .thenReturn(List.of(first, next.status("pending").build()));
+    assertThat(delivery.assess(input, timeout).verdict())
+        .isEqualTo(DeliveryVerdict.AWAITING_DECISION);
+  }
+
+  private static ProposalSummary savedEdit(
+      String id, String doc, int ordinal, String label, String next) {
+    var receipt =
+        OperationReceipt.builder()
+            .action("document_edit")
+            .targetId(doc)
+            .operationId(id)
+            .revision(ordinal + 1L)
+            .changedBlockIds(List.of(id))
+            .segment(new EditSegment(ordinal, label, next))
+            .build();
+    return ProposalSummary.builder()
+        .id(id)
+        .kind("document_edit")
+        .status("applied")
+        .targetId(doc)
+        .baseRevision(ordinal)
+        .goalRevision(1L)
+        .summary(label)
+        .updatedAt(java.time.Instant.ofEpochSecond(ordinal))
+        .receipt(receipt)
+        .build();
   }
 
   private RunInput run(String goal) {

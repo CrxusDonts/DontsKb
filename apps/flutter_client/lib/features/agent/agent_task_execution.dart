@@ -48,6 +48,7 @@ class _AgentTaskExecutionState extends State<AgentTaskExecution> {
           (task['status'] == 'blocked' &&
               !const {
                 'model_output_limit',
+                'model_request_timeout',
                 'answer_citations_unverified',
               }.contains(agentTaskBlockerCode(task))));
   bool get _expanded => _expandedFor(widget.task);
