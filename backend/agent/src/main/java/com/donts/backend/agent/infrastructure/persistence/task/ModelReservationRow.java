@@ -1,5 +1,7 @@
 package com.donts.backend.agent.infrastructure.persistence.task;
 
+import lombok.Builder;
+
 /**
  * 当前执行策略使用的不可变数据。
  * @param ownerId ownerId 的值
@@ -11,6 +13,7 @@ package com.donts.backend.agent.infrastructure.persistence.task;
  * @param cachedTokens cachedTokens 的值
  * @param settled settled 的值
  */
+@Builder
 public record ModelReservationRow(
     String ownerId,
     String taskId,

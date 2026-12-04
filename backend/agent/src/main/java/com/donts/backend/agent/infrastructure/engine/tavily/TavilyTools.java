@@ -18,14 +18,12 @@ import com.donts.backend.agent.application.tavily.dto.TavilyResearchState;
 import com.donts.backend.agent.application.tavily.dto.TavilyResponse;
 import com.donts.backend.agent.application.tavily.dto.TavilyTimeRange;
 import com.donts.backend.agent.application.tavily.port.TavilyGateway;
+import com.donts.backend.agent.domain.task.service.ContentDigests;
 import com.donts.backend.agent.infrastructure.engine.trace.ToolExecutionTrace;
 import com.donts.backend.common.json.JsonUtils;
 import io.agentscope.core.message.ToolResultBlock;
 import io.agentscope.core.message.ToolUseBlock;
 import io.agentscope.core.tool.*;
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.util.*;
 import java.util.concurrent.CancellationException;
 import java.util.function.BooleanSupplier;
@@ -94,13 +92,7 @@ public class TavilyTools {
   private final Scheduler agentBlockingScheduler;
 
   private static String hash(String value) {
-    try {
-      return HexFormat.of()
-          .formatHex(
-              MessageDigest.getInstance("SHA-256").digest(value.getBytes(StandardCharsets.UTF_8)));
-    } catch (NoSuchAlgorithmException error) {
-      throw new IllegalStateException(error);
-    }
+    return ContentDigests.sha256(value);
   }
 
   private static String title(TavilyOperation operation) {
@@ -174,10 +166,6 @@ public class TavilyTools {
           });
     }
     return toolkit;
-  }
-
-  public void requireSettled(RunLease lease) {
-    research.requireSettled(lease);
   }
 
   /** 读取工作流已冻结的单个 URL；成功材料以稳定来源身份复用。 */

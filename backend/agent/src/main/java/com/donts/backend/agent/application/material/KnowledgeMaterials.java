@@ -15,6 +15,7 @@ import com.donts.backend.agent.domain.task.model.CaptureRef;
 import com.donts.backend.agent.domain.task.model.DocumentRef;
 import com.donts.backend.agent.domain.task.model.MaterialRef;
 import com.donts.backend.agent.domain.task.model.WorkRef;
+import com.donts.backend.agent.domain.task.service.ContentDigests;
 import com.donts.backend.agent.domain.task.service.ResearchPolicy;
 import com.donts.backend.asset.api.AssetApi.AssetView;
 import com.donts.backend.asset.api.AssetUploadApi;
@@ -29,10 +30,7 @@ import com.donts.backend.knowledge.domain.content.editor.model.media.DiagramNode
 import com.donts.backend.knowledge.domain.content.editor.model.text.CodeBlockNode;
 import com.donts.backend.knowledge.domain.content.model.DocumentContent;
 import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
-import java.util.HexFormat;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -356,14 +354,7 @@ public class KnowledgeMaterials {
       MaterialCard card) {
     byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
     ResearchPolicy.materialBytes(body);
-    String digest;
-    try {
-      digest =
-          HexFormat.of()
-              .formatHex(MessageDigest.getInstance(MaterialContentReader.SHA256).digest(bytes));
-    } catch (NoSuchAlgorithmException error) {
-      throw new IllegalStateException(error);
-    }
+    String digest = ContentDigests.sha256(bytes);
     MaterialView metadata =
         MaterialView.builder()
             .id(UUID.randomUUID().toString())
@@ -460,56 +451,50 @@ public class KnowledgeMaterials {
       MaterialCard card,
       Runnable beforeCommit) {
     // 1. 先保存不可变材料身份，存储端统一检查全任务累计预算。
-    try {
-      byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
-      String digest =
-          HexFormat.of()
-              .formatHex(MessageDigest.getInstance(MaterialContentReader.SHA256).digest(bytes));
-      MaterialView metadata =
-          MaterialView.builder()
-              .id(id)
-              .documentId(null)
-              .title(title)
-              .revision(1)
-              .sha256(digest)
-              .characters(body.length())
-              .readCharacters(0)
-              .byteSize(bytes.length)
-              .captureId(null)
-              .externalSource(source)
-              .card(card)
-              .build();
-      MaterialContent candidate = new MaterialContent(metadata, body, null);
-      MaterialContent saved =
-          beforeCommit == null
-              ? tasks.saveMaterial(lease, candidate)
-              : fence.fenced(
-                  lease,
-                  () -> {
-                    beforeCommit.run();
-                    return tasks.saveMaterial(lease, candidate);
-                  });
-      // 2. 大正文使用该材料身份稳定上传；租约关联成功后才记录读取证据。
-      if (bytes.length > 16384) {
-        AssetUploadApi api = uploads.getIfAvailable();
-        if (api == null) {
-          throw new BusinessException(ErrorCode.DEPENDENCY_UNAVAILABLE);
-        }
-        AssetView asset =
-            api.uploadOnce(
-                lease.ownerId(),
-                saved.metadata().id(),
-                "agent-mcp-material.txt",
-                MediaType.TEXT_PLAIN_VALUE,
-                bytes);
-        saved = tasks.materialBlob(lease, saved.metadata().sourceId(), asset.id());
+    byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
+    String digest = ContentDigests.sha256(bytes);
+    MaterialView metadata =
+        MaterialView.builder()
+            .id(id)
+            .documentId(null)
+            .title(title)
+            .revision(1)
+            .sha256(digest)
+            .characters(body.length())
+            .readCharacters(0)
+            .byteSize(bytes.length)
+            .captureId(null)
+            .externalSource(source)
+            .card(card)
+            .build();
+    MaterialContent candidate = new MaterialContent(metadata, body, null);
+    MaterialContent saved =
+        beforeCommit == null
+            ? tasks.saveMaterial(lease, candidate)
+            : fence.fenced(
+                lease,
+                () -> {
+                  beforeCommit.run();
+                  return tasks.saveMaterial(lease, candidate);
+                });
+    // 2. 大正文使用该材料身份稳定上传；租约关联成功后才记录读取证据。
+    if (bytes.length > 16384) {
+      AssetUploadApi api = uploads.getIfAvailable();
+      if (api == null) {
+        throw new BusinessException(ErrorCode.DEPENDENCY_UNAVAILABLE);
       }
-      tasks.recordRead(lease, saved.metadata().id(), 0, saved.metadata().characters());
-      Optional<MaterialContent> stored = tasks.material(lease, saved.metadata().sourceId());
-      return stored.orElseThrow();
-    } catch (NoSuchAlgorithmException e) {
-      throw new IllegalStateException(e);
+      AssetView asset =
+          api.uploadOnce(
+              lease.ownerId(),
+              saved.metadata().id(),
+              "agent-mcp-material.txt",
+              MediaType.TEXT_PLAIN_VALUE,
+              bytes);
+      saved = tasks.materialBlob(lease, saved.metadata().sourceId(), asset.id());
     }
+    tasks.recordRead(lease, saved.metadata().id(), 0, saved.metadata().characters());
+    Optional<MaterialContent> stored = tasks.material(lease, saved.metadata().sourceId());
+    return stored.orElseThrow();
   }
 
   public String content(String owner, MaterialContent material) {

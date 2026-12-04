@@ -1,5 +1,6 @@
 package com.donts.backend.agent.infrastructure.engine.contentedit;
 
+import com.donts.backend.agent.application.content.artifact.dto.ArtifactPage;
 import com.donts.backend.agent.application.content.artifact.dto.ArtifactReport;
 import com.donts.backend.agent.application.model.TaskModelSelections;
 import com.donts.backend.agent.application.task.dto.RunLease;
@@ -74,8 +75,7 @@ public class ArtifactVisuals {
     List<ContentBlock> result = new ArrayList<>();
     for (int index = page - 1; index < end; index++) {
       tasks.fenced(lease, () -> true);
-      com.donts.backend.agent.application.content.artifact.dto.ArtifactPage item =
-          report.pages().get(index);
+      ArtifactPage item = report.pages().get(index);
       AssetApi.AssetView metadata = api.get(lease.ownerId(), item.assetId());
       if (!SUPPORTED_IMAGE_TYPES.contains(metadata.contentType())
           || metadata.size() < 4

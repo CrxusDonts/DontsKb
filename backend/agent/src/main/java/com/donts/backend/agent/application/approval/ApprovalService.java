@@ -22,9 +22,10 @@ import com.donts.backend.agent.application.approval.dto.UserInputProtocol;
 import com.donts.backend.agent.application.approval.port.ApprovalStore;
 import com.donts.backend.agent.application.mcp.dto.McpActionContent;
 import com.donts.backend.agent.application.mcp.port.ExternalActionStore;
-import com.donts.backend.agent.application.task.dto.DocumentWorkflowInput;
 import com.donts.backend.agent.application.task.dto.RunLease;
 import com.donts.backend.agent.application.task.port.TaskFence;
+import com.donts.backend.agent.domain.task.service.ContentDigests;
+import com.donts.backend.agent.domain.task.service.UuidStrings;
 import com.donts.backend.asset.api.AssetApi.AssetView;
 import com.donts.backend.asset.api.AssetUploadApi;
 import com.donts.backend.capture.api.CaptureAgentApi;
@@ -39,7 +40,6 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.http.MediaType;
@@ -91,11 +91,7 @@ public class ApprovalService {
   }
 
   private static String uuid(String value) {
-    try {
-      return UUID.fromString(value).toString();
-    } catch (RuntimeException error) {
-      throw new BusinessException(ErrorCode.INVALID_INPUT);
-    }
+    return UuidStrings.require(value);
   }
 
   private static String encodePayload(ProposalContent content) {
@@ -233,7 +229,7 @@ public class ApprovalService {
                   bytes)
               .id();
     }
-    return new PreparedProposalBody(id, DocumentWorkflowInput.sha256(json), assetId);
+    return new PreparedProposalBody(id, ContentDigests.sha256(json), assetId);
   }
 
   /**
@@ -332,17 +328,6 @@ public class ApprovalService {
             .content(new UserInputProposalContent(normalized))
             .build();
     return approvals.prepare(command);
-  }
-
-  /**
-   * 尝试依据当前设备有效收集授权自动应用收集提案。
-   *
-   * @param lease 当前运行租约
-   * @param id 收集提案标识
-   * @return 自动应用成功返回 true
-   */
-  public boolean tryAutoCapture(RunLease lease, String id) {
-    return tryAutoCapture(lease, id, false);
   }
 
   /**

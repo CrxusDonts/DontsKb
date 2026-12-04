@@ -20,6 +20,7 @@ import java.util.UUID;
 import java.util.function.Supplier;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 /** 用户会话和模型工具共享的定时计划管理。工具操作与原始回执同事务写入。 */
@@ -41,17 +42,13 @@ public class AgentSchedules {
   /** 持久计划。 */
   private final ScheduleStore store;
 
-  @Transactional(
-      readOnly = true,
-      isolation = org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
+  @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
   public PageResult<AccountSchedule> accountSchedules(int page, int pageSize) {
     validatePage(page, pageSize);
     return store.accountSchedules(identity.capture().ownerId(), page, pageSize);
   }
 
-  @Transactional(
-      readOnly = true,
-      isolation = org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
+  @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
   public PageResult<ScheduleRun> runs(String scheduleId, int page, int pageSize) {
     validatePage(page, pageSize);
     return store.runs(identity.capture().ownerId(), scheduleId, page, pageSize);

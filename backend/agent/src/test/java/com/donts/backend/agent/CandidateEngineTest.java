@@ -399,6 +399,8 @@ class CandidateEngineTest {
             dispatcher,
             new AgentScopeToolBridge(dispatcher, Schedulers.immediate()),
             mock(com.donts.backend.agent.infrastructure.engine.context.OutputInputMessages.class),
+            null,
+            null,
             null);
     if ("cancel".equals(invalidMode)) {
       assertThatThrownBy(

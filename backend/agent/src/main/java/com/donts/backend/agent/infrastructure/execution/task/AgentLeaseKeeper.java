@@ -12,10 +12,12 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 /** 与阻塞模型和工具隔离的租约、预算及会话撤销控制通道。 */
 @Component
+@RequiredArgsConstructor
 public class AgentLeaseKeeper implements AutoCloseable {
   /** 租约心跳与任务状态持久化端口。 */
   private final TaskStore tasks;
@@ -30,19 +32,6 @@ public class AgentLeaseKeeper implements AutoCloseable {
   private final ScheduledExecutorService control =
       Executors.newScheduledThreadPool(
           2, Thread.ofVirtual().name("dontskb-agent-control-", 0).factory());
-
-  /**
-   * 构造独立的后台租约守护通道。
-   *
-   * @param tasks 任务与租约心跳端口
-   * @param budgets 预算检查端口
-   * @param identity 会话实时有效性校验接口
-   */
-  public AgentLeaseKeeper(TaskStore tasks, TaskBudgetStore budgets, ExecutionIdentity identity) {
-    this.tasks = tasks;
-    this.budgets = budgets;
-    this.identity = identity;
-  }
 
   /**
    * 每秒核对设备会话与预算围栏，每八秒续期租约；仅在首次检测到失活时触发一次停止回调。

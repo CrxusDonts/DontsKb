@@ -161,7 +161,7 @@ class ModelProfilesPersistenceTest {
       assertThat(store.lock(unselectedOwner)).isZero();
       assertThat(store.head(unselectedOwner)).isEqualTo(new ModelCatalogHead(null, null));
       assertThat(
-              new ModelProfiles(store, cipher, new ModelDefaults() {})
+              new ModelProfiles(store, cipher, new ModelDefaults() {}, null)
                   .defaultSelection(unselectedOwner))
           .isEmpty();
       assertThat(store.head(OWNER)).isEqualTo(new ModelCatalogHead("personal", OLD2));
@@ -180,7 +180,7 @@ class ModelProfilesPersistenceTest {
       var unset = choices.current(unselectedOwner, conversation).orElseThrow();
       assertThat(unset.revision()).isEqualTo(1);
       assertThat(unset.selection()).isNull();
-      var profiles = new ModelProfiles(store, cipher, new ModelDefaults() {});
+      var profiles = new ModelProfiles(store, cipher, new ModelDefaults() {}, null);
       String providerId = UUID.randomUUID().toString();
       store.insertProvider(
           ModelProviderRecord.builder()
@@ -266,7 +266,7 @@ class ModelProfilesPersistenceTest {
       }
       var profilesStore = new MybatisModelProfileStore(session.getMapper(ModelProfileMapper.class));
       ModelDefaults defaults = new ModelDefaults() {};
-      var profiles = new ModelProfiles(profilesStore, cipher, defaults);
+      var profiles = new ModelProfiles(profilesStore, cipher, defaults, null);
       var first = profilesStore.configuration(OWNER, OLD1).orElseThrow();
       assertThat(cipher.decrypt(OWNER, OLD1, first.credential())).isEqualTo("synthetic-first-key");
       var retained = profilesStore.configuration(OWNER, OLD2).orElseThrow();
@@ -347,7 +347,7 @@ class ModelProfilesPersistenceTest {
           new com.donts.backend.identity.api.ExecutionIdentity.SessionReference(OWNER, "test");
       org.mockito.Mockito.when(identity.isActive(reference)).thenReturn(true);
       var providers = new ModelProviders(store, cipher, new ModelDefaults() {}, identity);
-      var profiles = new ModelProfiles(store, cipher, new ModelDefaults() {});
+      var profiles = new ModelProfiles(store, cipher, new ModelDefaults() {}, null);
       var create =
           ModelProviderCommand.builder()
               .operationId(UUID.randomUUID().toString())
@@ -449,7 +449,7 @@ class ModelProfilesPersistenceTest {
           new com.donts.backend.identity.api.ExecutionIdentity.SessionReference(OWNER, "test");
       org.mockito.Mockito.when(identity.isActive(reference)).thenReturn(true);
       var providers = new ModelProviders(store, cipher, new ModelDefaults() {}, identity);
-      var profiles = new ModelProfiles(store, cipher, new ModelDefaults() {});
+      var profiles = new ModelProfiles(store, cipher, new ModelDefaults() {}, null);
       var provider =
           providers.create(
               reference,
@@ -555,7 +555,8 @@ class ModelProfilesPersistenceTest {
           new ModelProfiles(
               new MybatisModelProfileStore(session.getMapper(ModelProfileMapper.class)),
               cipher,
-              new ModelDefaults() {});
+              new ModelDefaults() {},
+              null);
       var budgets =
           org.mockito.Mockito.mock(
               com.donts.backend.agent.application.task.port.TaskBudgetStore.class);

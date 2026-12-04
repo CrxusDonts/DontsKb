@@ -125,9 +125,6 @@ public final class ToolTracePreview {
   /** 收集条目标识字段 captureId。 */
   private static final String FIELD_CAPTURE_ID = "captureId";
 
-  /** 草稿标识字段 draftId。 */
-  private static final String FIELD_DRAFT_ID = "draftId";
-
   /** 异步研究标识字段 researchId。 */
   private static final String FIELD_RESEARCH_ID = "researchId";
 
@@ -173,7 +170,6 @@ public final class ToolTracePreview {
           FIELD_ARTIFACT_ID,
           FIELD_NAME,
           FIELD_CAPTURE_ID,
-          FIELD_DRAFT_ID,
           FIELD_RESEARCH_ID,
           FIELD_CANDIDATE_REF,
           FIELD_ARTIFACT_REF,

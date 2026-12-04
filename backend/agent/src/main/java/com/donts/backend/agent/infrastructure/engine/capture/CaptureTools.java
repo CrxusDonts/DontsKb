@@ -22,6 +22,8 @@ import io.agentscope.core.tool.ToolCallParam;
 import io.agentscope.core.tool.Toolkit;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.function.Function;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import reactor.core.publisher.Mono;
@@ -97,7 +99,7 @@ public class CaptureTools {
                 OFFSET,
                 ToolSchemas.integerRange(0, Integer.MAX_VALUE)),
             List.of(CAPTURE_ID),
-            java.util.function.Function.identity());
+            Function.identity());
     ToolBase.Builder readDefinition =
         ToolBase.builder()
             .name(READ)
@@ -140,13 +142,8 @@ public class CaptureTools {
     return toolkit;
   }
 
-  /** 准备收集提案并尝试命中当前设备会话授权自动应用；需要人工审批时返回待批提案摘要。 */
-  public java.util.Optional<ProposalSummary> prepareForDecision(RunLease l, ToolUseBlock call) {
-    return prepareForDecision(l, call, ApprovalMode.DEFAULT);
-  }
-
   /** 准备收集提案并按审批模式尝试自动应用；Bypass 模式下自动应用（核验设备有效），否则需命中设备收集授权。 */
-  public java.util.Optional<ProposalSummary> prepareForDecision(
+  public Optional<ProposalSummary> prepareForDecision(
       RunLease l, ToolUseBlock call, ApprovalMode mode) {
     if (!CREATE.equals(call.getName())) {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
@@ -159,11 +156,7 @@ public class CaptureTools {
         approvals.prepareCapture(
             l, call.getId(), captures.validateNote((String) title, text(call.getInput(), TEXT)));
     return approvals.tryAutoCapture(l, p.id(), mode == ApprovalMode.BYPASS)
-        ? java.util.Optional.empty()
-        : java.util.Optional.of(p);
-  }
-
-  public boolean prepare(RunLease l, ToolUseBlock call) {
-    return prepareForDecision(l, call).isEmpty();
+        ? Optional.empty()
+        : Optional.of(p);
   }
 }

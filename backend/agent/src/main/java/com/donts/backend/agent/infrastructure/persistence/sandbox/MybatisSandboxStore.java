@@ -3,6 +3,7 @@ package com.donts.backend.agent.infrastructure.persistence.sandbox;
 import com.donts.backend.agent.application.conversation.dto.EventPayload;
 import com.donts.backend.agent.application.sandbox.dto.*;
 import com.donts.backend.agent.application.sandbox.port.SandboxStore;
+import com.donts.backend.agent.application.task.dto.TaskView;
 import com.donts.backend.agent.infrastructure.persistence.conversation.ConversationEvents;
 import com.donts.backend.agent.infrastructure.persistence.conversation.ConversationMapper;
 import com.donts.backend.agent.infrastructure.persistence.task.TaskMapper;
@@ -144,8 +145,7 @@ public class MybatisSandboxStore implements SandboxStore {
   }
 
   @Override
-  public Optional<com.donts.backend.agent.application.task.dto.TaskView> task(
-      String owner, String task) {
+  public Optional<TaskView> task(String owner, String task) {
     return Optional.ofNullable(tasks.task(owner, task)).map(TaskRow::view);
   }
 

@@ -22,8 +22,8 @@ import com.donts.backend.common.json.JsonUtils;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -31,6 +31,7 @@ import org.springframework.transaction.annotation.Transactional;
  * 任务冻结材料及跨任务材料回读溯源的 1-to-1 MyBatis 持久化适配器。
  */
 @Repository
+@RequiredArgsConstructor
 public class MybatisTaskMaterialStore implements TaskMaterialStore {
   /** 材料与跨任务阅读溯源专属 Mapper。 */
   private final TaskMaterialMapper materials;
@@ -49,22 +50,6 @@ public class MybatisTaskMaterialStore implements TaskMaterialStore {
 
   /** 可选注入的私有资产查询边界。 */
   private final ObjectProvider<AssetApi> ownedAssets;
-
-  @Autowired
-  public MybatisTaskMaterialStore(
-      TaskMaterialMapper materials,
-      TaskMapper tasks,
-      TaskFence fence,
-      ConversationEvents events,
-      ObjectProvider<AssetMaintenanceApi> temporaryAssets,
-      ObjectProvider<AssetApi> ownedAssets) {
-    this.materials = materials;
-    this.tasks = tasks;
-    this.fence = fence;
-    this.events = events;
-    this.temporaryAssets = temporaryAssets;
-    this.ownedAssets = ownedAssets;
-  }
 
   @Override
   @Transactional

@@ -8,6 +8,7 @@ import com.donts.backend.common.dto.ApiResponse;
 import com.donts.backend.common.error.ErrorCode;
 import com.donts.backend.identity.api.ExecutionIdentity;
 import jakarta.servlet.http.HttpServletResponse;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.*;
 
@@ -48,7 +49,7 @@ public class ExecutionSettingsController {
     String description =
         error.fields().entrySet().stream()
             .map(entry -> entry.getKey() + ": " + entry.getValue())
-            .collect(java.util.stream.Collectors.joining("；"));
+            .collect(Collectors.joining("；"));
     return new ApiResponse<>(ErrorCode.INVALID_INPUT.getCode(), description, null);
   }
 }

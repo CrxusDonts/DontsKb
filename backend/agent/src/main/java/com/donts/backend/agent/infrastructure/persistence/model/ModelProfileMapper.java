@@ -1,7 +1,10 @@
 package com.donts.backend.agent.infrastructure.persistence.model;
 
+import com.donts.backend.agent.application.model.dto.ModelCatalogCursor;
+import com.donts.backend.agent.application.model.dto.ModelCatalogHead;
 import com.donts.backend.agent.application.model.dto.ModelConfiguration;
 import com.donts.backend.agent.application.model.dto.ModelProfileView;
+import com.donts.backend.agent.application.model.dto.ModelProviderRecord;
 import java.util.List;
 import org.apache.ibatis.annotations.*;
 
@@ -29,12 +32,11 @@ public interface ModelProfileMapper {
 
   @Select(
       "SELECT default_source AS source,default_profile_id AS profile_id FROM agent_model_catalogs WHERE owner_id=#{owner}")
-  com.donts.backend.agent.application.model.dto.ModelCatalogHead head(String owner);
+  ModelCatalogHead head(String owner);
 
   @Select(
       "SELECT revision,after_profile_id FROM agent_model_catalog_cursors WHERE owner_id=#{owner} AND id=#{cursor} AND expires_at>clock_timestamp()")
-  com.donts.backend.agent.application.model.dto.ModelCatalogCursor cursor(
-      String owner, String cursor);
+  ModelCatalogCursor cursor(String owner, String cursor);
 
   @Insert(
       "INSERT INTO agent_model_catalog_cursors(id,owner_id,revision,after_profile_id) VALUES(#{cursor},#{owner},#{revision},#{after})")
@@ -98,8 +100,7 @@ public interface ModelProfileMapper {
 
   @Select(
       "SELECT p.id,p.owner_id,p.name,v.api_style,v.base_url,v.credential,v.credential_binding,p.current_version_id,p.revision,v.use_proxy,p.archived FROM agent_model_providers p JOIN agent_model_provider_versions v ON v.id=p.current_version_id AND v.owner_id=p.owner_id WHERE p.owner_id=#{owner} AND p.id=#{id}")
-  com.donts.backend.agent.application.model.dto.ModelProviderRecord provider(
-      String owner, String id);
+  ModelProviderRecord provider(String owner, String id);
 
   @Select(
       "SELECT id FROM agent_model_providers WHERE owner_id=#{owner} AND NOT archived ORDER BY id")
@@ -111,16 +112,15 @@ public interface ModelProfileMapper {
 
   @Insert(
       "INSERT INTO agent_model_provider_versions(id,owner_id,provider_id,api_style,base_url,credential,credential_binding,use_proxy) VALUES(#{currentVersionId},#{ownerId},#{id},#{apiStyle},#{baseUrl},#{credential},#{credentialBinding},#{useProxy})")
-  void insertProviderVersion(
-      com.donts.backend.agent.application.model.dto.ModelProviderRecord provider);
+  void insertProviderVersion(ModelProviderRecord provider);
 
   @Insert(
       "INSERT INTO agent_model_providers(id,owner_id,name,current_version_id,revision,archived) VALUES(#{id},#{ownerId},#{name},#{currentVersionId},#{revision},#{archived})")
-  void insertProvider(com.donts.backend.agent.application.model.dto.ModelProviderRecord provider);
+  void insertProvider(ModelProviderRecord provider);
 
   @Update(
       "UPDATE agent_model_providers SET name=#{name},current_version_id=#{currentVersionId},revision=#{revision},archived=#{archived} WHERE owner_id=#{ownerId} AND id=#{id} AND revision=#{revision}-1 AND NOT archived")
-  int updateProvider(com.donts.backend.agent.application.model.dto.ModelProviderRecord provider);
+  int updateProvider(ModelProviderRecord provider);
 
   @Select(
       "SELECT request_hash FROM agent_model_provider_operations WHERE owner_id=#{owner} AND operation_id=#{operation}")

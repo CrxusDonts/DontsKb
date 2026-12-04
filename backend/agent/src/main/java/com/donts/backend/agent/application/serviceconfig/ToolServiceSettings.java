@@ -11,41 +11,33 @@ import com.donts.backend.agent.application.serviceconfig.port.ToolServiceConnect
 import com.donts.backend.agent.application.serviceconfig.port.ToolServiceCredentials;
 import com.donts.backend.agent.application.serviceconfig.port.ToolServiceSettingsStore;
 import com.donts.backend.agent.domain.task.service.ContentDigests;
+import com.donts.backend.agent.domain.task.service.UuidStrings;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
 import com.donts.backend.common.json.JsonUtils;
 import com.donts.backend.identity.api.ExecutionIdentity;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import lombok.NonNull;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 /** 本人服务配置、不可变凭据版本与任务绑定。 */
 @Component
+@RequiredArgsConstructor
 public class ToolServiceSettings implements ToolServiceConnections {
   /** 配置仓储。 */
-  private final ToolServiceSettingsStore store;
+  @NonNull private final ToolServiceSettingsStore store;
 
   /** 服务凭据加解密。 */
-  private final ToolServiceCredentials credentials;
+  @NonNull private final ToolServiceCredentials credentials;
 
   /** 认证会话校验。 */
-  private final ExecutionIdentity identity;
+  @NonNull private final ExecutionIdentity identity;
 
   /** 出站代理端点校验策略（必需，不再允许回退弱校验）。 */
-  private final OutboundProxyEndpointPolicy endpointPolicy;
-
-  public ToolServiceSettings(
-      ToolServiceSettingsStore store,
-      ToolServiceCredentials credentials,
-      ExecutionIdentity identity,
-      OutboundProxyEndpointPolicy endpointPolicy) {
-    this.store = Objects.requireNonNull(store, "store");
-    this.credentials = Objects.requireNonNull(credentials, "credentials");
-    this.identity = Objects.requireNonNull(identity, "identity");
-    this.endpointPolicy = Objects.requireNonNull(endpointPolicy, "endpointPolicy");
-  }
+  @NonNull private final OutboundProxyEndpointPolicy endpointPolicy;
 
   @Transactional
   public ToolServiceSettingsView read(ExecutionIdentity.SessionReference session, String code) {
@@ -62,12 +54,7 @@ public class ToolServiceSettings implements ToolServiceConnections {
     if (command == null) {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
     }
-    String operation;
-    try {
-      operation = UUID.fromString(command.operationId()).toString();
-    } catch (RuntimeException invalid) {
-      throw new BusinessException(ErrorCode.INVALID_INPUT);
-    }
+    String operation = UuidStrings.require(command.operationId());
     String owner = session.ownerId();
     long revision = verify(session, provider);
     String hash =

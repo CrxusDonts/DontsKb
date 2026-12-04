@@ -1,5 +1,7 @@
 package com.donts.backend.agent.infrastructure.persistence.task;
 
+import lombok.Builder;
+
 /**
  * Identity and digest of an already committed stream batch.
  *
@@ -10,6 +12,7 @@ package com.donts.backend.agent.infrastructure.persistence.task;
  * @param ordinal ordered position within the run
  * @param inputSha256 digest of the accepted input
  */
+@Builder
 public record StreamBatchRow(
     String taskId,
     String ownerId,

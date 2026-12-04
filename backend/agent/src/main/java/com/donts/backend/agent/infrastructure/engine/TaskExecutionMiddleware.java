@@ -28,6 +28,7 @@ import io.agentscope.core.middleware.ReasoningInput;
 import io.agentscope.core.model.ChatUsage;
 import io.agentscope.core.model.ExecutionConfig;
 import io.agentscope.core.model.GenerateOptions;
+import io.agentscope.extensions.model.gemini.GeminiChatModel;
 import io.agentscope.extensions.model.openaiofficial.OpenAIResponsesChatModel;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -184,8 +185,7 @@ public class TaskExecutionMiddleware implements MiddlewareBase {
                       : new ModelCallInput(messages, input.tools(), options, input.model());
               Flux<AgentEvent> events = next.apply(request).publishOn(blocking, 1);
               if (!(input.model() instanceof OpenAIResponsesChatModel)
-                  && !(input.model()
-                      instanceof io.agentscope.extensions.model.gemini.GeminiChatModel)) {
+                  && !(input.model() instanceof GeminiChatModel)) {
                 events =
                     events.doOnNext(
                         event -> {

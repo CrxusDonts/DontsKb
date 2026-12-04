@@ -2,12 +2,15 @@ package com.donts.backend.agent.application.model;
 
 import com.donts.backend.agent.application.model.dto.*;
 import com.donts.backend.agent.application.model.port.*;
+import com.donts.backend.agent.domain.task.service.ContentDigests;
+import com.donts.backend.agent.domain.task.service.UuidStrings;
 import com.donts.backend.common.error.*;
 import com.donts.backend.common.json.JsonUtils;
-import java.nio.charset.StandardCharsets;
-import java.security.*;
+import com.donts.backend.identity.api.ExecutionIdentity;
+import com.donts.backend.identity.api.ExecutionIdentity.SessionReference;
 import java.util.*;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
@@ -29,72 +32,55 @@ public class ModelProfiles {
   private final ModelDefaults defaults;
 
   /** 设备撤销校验入口。 */
-  private com.donts.backend.identity.api.ExecutionIdentity identity;
+  private final ObjectProvider<ExecutionIdentity> identity;
 
-  @org.springframework.beans.factory.annotation.Autowired
-  public void setExecutionIdentity(com.donts.backend.identity.api.ExecutionIdentity value) {
-    this.identity = value;
-  }
-
-  private void lockAndVerify(
-      com.donts.backend.identity.api.ExecutionIdentity.SessionReference session) {
+  private void lockAndVerify(SessionReference session) {
     store.lock(session.ownerId());
-    if (!identity.isActive(session)) {
+    ExecutionIdentity executionIdentity = identity == null ? null : identity.getIfAvailable();
+    if (executionIdentity == null) {
+      throw new BusinessException(ErrorCode.DEPENDENCY_UNAVAILABLE);
+    }
+    if (!executionIdentity.isActive(session)) {
       throw new BusinessException(ErrorCode.UNAUTHENTICATED);
     }
   }
 
   @Transactional
-  public ModelCatalogView listForSession(
-      com.donts.backend.identity.api.ExecutionIdentity.SessionReference session,
-      String cursor,
-      int limit) {
+  public ModelCatalogView listForSession(SessionReference session, String cursor, int limit) {
     lockAndVerify(session);
     return list(session.ownerId(), cursor, limit);
   }
 
   @Transactional
-  public ModelProfileView createForSession(
-      com.donts.backend.identity.api.ExecutionIdentity.SessionReference session,
-      ModelProfileCommand command) {
+  public ModelProfileView createForSession(SessionReference session, ModelProfileCommand command) {
     lockAndVerify(session);
     return create(session.ownerId(), command);
   }
 
   @Transactional
   public ModelProfileView updateForSession(
-      com.donts.backend.identity.api.ExecutionIdentity.SessionReference session,
-      String profileId,
-      ModelProfileCommand command) {
+      SessionReference session, String profileId, ModelProfileCommand command) {
     lockAndVerify(session);
     return update(session.ownerId(), profileId, command);
   }
 
   @Transactional
   public ModelCatalogHead selectDefaultForSession(
-      com.donts.backend.identity.api.ExecutionIdentity.SessionReference session,
-      ModelDefaultCommand command) {
+      SessionReference session, ModelDefaultCommand command) {
     lockAndVerify(session);
     return selectDefault(session.ownerId(), command);
   }
 
   @Transactional
   public ModelProfileView archiveForSession(
-      com.donts.backend.identity.api.ExecutionIdentity.SessionReference session,
-      String profileId,
-      ModelArchiveCommand command) {
+      SessionReference session, String profileId, ModelArchiveCommand command) {
     lockAndVerify(session);
     return archive(session.ownerId(), profileId, command);
   }
 
   @Transactional
   public ModelProfileView create(String owner, ModelProfileCommand command) {
-    String operation;
-    try {
-      operation = UUID.fromString(command.operationId()).toString();
-    } catch (RuntimeException invalid) {
-      throw new BusinessException(ErrorCode.INVALID_INPUT);
-    }
+    String operation = UuidStrings.require(command.operationId());
     String hash = hash(owner + ":" + operation + ":" + JsonUtils.toCanonicalJson(command));
     long catalogRevision = store.lock(owner);
     if (store.providerOperationHash(owner, operation).isPresent()) {
@@ -165,11 +151,7 @@ public class ModelProfiles {
     long revision = store.lock(owner);
     String after = null;
     if (cursor != null) {
-      try {
-        UUID.fromString(cursor);
-      } catch (RuntimeException invalid) {
-        throw new BusinessException(ErrorCode.INVALID_INPUT);
-      }
+      UuidStrings.require(cursor);
       ModelCatalogCursor position =
           store
               .cursor(owner, cursor)
@@ -201,13 +183,8 @@ public class ModelProfiles {
   /** 更新单个命名配置；空密钥只能保留该配置自身凭据。 */
   @Transactional
   public ModelProfileView update(String owner, String profileId, ModelProfileCommand command) {
-    String operation;
-    try {
-      operation = UUID.fromString(command.operationId()).toString();
-      UUID.fromString(profileId);
-    } catch (RuntimeException invalid) {
-      throw new BusinessException(ErrorCode.INVALID_INPUT);
-    }
+    String operation = UuidStrings.require(command.operationId());
+    UuidStrings.require(profileId);
     String fingerprint =
         hash(
             owner
@@ -454,11 +431,7 @@ public class ModelProfiles {
   }
 
   private static String operationId(String value) {
-    try {
-      return UUID.fromString(value).toString();
-    } catch (RuntimeException invalid) {
-      throw new BusinessException(ErrorCode.INVALID_INPUT);
-    }
+    return UuidStrings.require(value);
   }
 
   private ModelExecutionOptions options(
@@ -538,12 +511,6 @@ public class ModelProfiles {
   }
 
   private static String hash(String input) {
-    try {
-      return HexFormat.of()
-          .formatHex(
-              MessageDigest.getInstance("SHA-256").digest(input.getBytes(StandardCharsets.UTF_8)));
-    } catch (NoSuchAlgorithmException impossible) {
-      throw new IllegalStateException(impossible);
-    }
+    return ContentDigests.sha256(input);
   }
 }

@@ -66,7 +66,7 @@ class AgentStreamPerformanceIT {
     String[] conversationIds = new String[2];
     for (int i = 0; i < 2; i++) {
       conversationIds[i] =
-          conversations.createConversation(owner, UUID.randomUUID().toString()).id();
+          conversations.createConversation(session, UUID.randomUUID().toString(), null, null).id();
       tasks.enqueue(
           EnqueueTaskCommand.builder()
               .session(session)

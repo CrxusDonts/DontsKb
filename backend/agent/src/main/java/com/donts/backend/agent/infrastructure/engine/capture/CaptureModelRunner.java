@@ -9,7 +9,7 @@ import com.donts.backend.agent.application.model.port.ModelCredentials;
 import com.donts.backend.agent.application.model.port.ModelProfileStore;
 import com.donts.backend.agent.infrastructure.engine.capture.CaptureWebLookup.ActiveLookup;
 import com.donts.backend.agent.infrastructure.engine.model.AgentModelFactory;
-import com.donts.backend.agent.infrastructure.engine.model.StructuredModelOutput;
+import com.donts.backend.agent.infrastructure.engine.model.ModelStreamSupport;
 import com.donts.backend.agent.infrastructure.engine.prompt.AgentPrompt;
 import com.donts.backend.capture.api.CaptureAiEnricher.EnrichmentRequest;
 import com.donts.backend.capture.api.CaptureAiEnricher.ImageSample;
@@ -23,7 +23,6 @@ import io.agentscope.core.message.ImageBlock;
 import io.agentscope.core.message.Msg;
 import io.agentscope.core.message.MsgRole;
 import io.agentscope.core.message.TextBlock;
-import io.agentscope.core.message.ThinkingBlock;
 import io.agentscope.core.model.ChatResponse;
 import io.agentscope.core.model.ExecutionConfig;
 import io.agentscope.core.model.GenerateOptions;
@@ -32,6 +31,8 @@ import io.agentscope.core.model.ModelHttpException;
 import io.agentscope.core.model.ToolSchema;
 import io.agentscope.core.permission.PermissionContextState;
 import io.agentscope.core.tool.Toolkit;
+import io.agentscope.extensions.model.gemini.GeminiChatModel;
+import io.agentscope.extensions.model.openaiofficial.OpenAIResponsesChatModel;
 import java.net.SocketTimeoutException;
 import java.net.http.HttpTimeoutException;
 import java.nio.channels.ClosedByInterruptException;
@@ -108,11 +109,6 @@ final class CaptureModelRunner {
    * ReActAgent 运行标识名称。
    */
   private static final String AGENT_NAME = "capture-enricher";
-
-  /**
-   * 可安全回放 OpenAI Responses 推理项所需的加密元数据键名。
-   */
-  private static final String MD_REASONING_ENCRYPTED_CONTENT = "openai.reasoning.encrypted_content";
 
   /**
    * Reactor 阻塞读超时异常消息片段。
@@ -397,8 +393,8 @@ final class CaptureModelRunner {
     }
     Duration attemptTimeout = Duration.ofMillis(Math.min(REQUEST_TIMEOUT.toMillis(), remainingMs));
     Model model = createModel(readyModel, plan, attemptTimeout);
-    if (model instanceof io.agentscope.extensions.model.gemini.GeminiChatModel) {
-      model = wrapGeminiCompletion(model);
+    if (model instanceof GeminiChatModel) {
+      model = ModelStreamSupport.wrapGeminiCompletion(model);
     }
     long blockMs =
         plan.webLookup() != null
@@ -516,49 +512,14 @@ final class CaptureModelRunner {
     return Msg.builder().role(MsgRole.USER).content(userBlocks).build();
   }
 
-  private static Model wrapGeminiCompletion(Model delegate) {
-    return new Model() {
-      @Override
-      public Flux<ChatResponse> stream(
-          List<Msg> messages, List<ToolSchema> tools, GenerateOptions options) {
-        return delegate.stream(messages, tools, options).map(StructuredModelOutput::geminiResponse);
-      }
-
-      @Override
-      public String getModelName() {
-        return delegate.getModelName();
-      }
-
-      @Override
-      public boolean supportsNativeStructuredOutput() {
-        return delegate.supportsNativeStructuredOutput();
-      }
-
-      @Override
-      public boolean supportsNativeStructuredOutputWithTools() {
-        return delegate.supportsNativeStructuredOutputWithTools();
-      }
-
-      @Override
-      public int getContextWindowSize() {
-        return delegate.getContextWindowSize();
-      }
-
-      @Override
-      public boolean supportsToolChoiceSpecific() {
-        return delegate.supportsToolChoiceSpecific();
-      }
-    };
-  }
-
   private static Model observeLookupInput(Model delegate, AtomicBoolean receivedWebContent) {
-    boolean stripThinking =
-        delegate instanceof io.agentscope.extensions.model.openaiofficial.OpenAIResponsesChatModel;
+    boolean stripThinking = delegate instanceof OpenAIResponsesChatModel;
     return new Model() {
       @Override
       public Flux<ChatResponse> stream(
           List<Msg> messages, List<ToolSchema> tools, GenerateOptions options) {
-        List<Msg> input = stripThinking ? stripUnreplayableThinking(messages) : messages;
+        List<Msg> input =
+            stripThinking ? ModelStreamSupport.stripUnreplayableThinking(messages) : messages;
         receivedWebContent.set(CaptureWebLookup.containsSuppliedContent(input));
         return delegate.stream(input, tools, options);
       }
@@ -588,37 +549,6 @@ final class CaptureModelRunner {
         return delegate.getContextWindowSize();
       }
     };
-  }
-
-  private static List<Msg> stripUnreplayableThinking(List<Msg> messages) {
-    if (messages == null || messages.isEmpty()) {
-      return List.of();
-    }
-    List<Msg> filteredMessages = new ArrayList<>(messages.size());
-    for (Msg message : messages) {
-      if (message == null || message.getContent() == null) {
-        continue;
-      }
-      List<ContentBlock> kept = new ArrayList<>(message.getContent().size());
-      boolean changed = false;
-      for (ContentBlock block : message.getContent()) {
-        if (block instanceof ThinkingBlock thinking && !isReplayableThinking(thinking)) {
-          changed = true;
-          continue;
-        }
-        kept.add(block);
-      }
-      if (!kept.isEmpty()) {
-        filteredMessages.add(changed ? message.withContent(kept) : message);
-      }
-    }
-    return filteredMessages;
-  }
-
-  private static boolean isReplayableThinking(ThinkingBlock block) {
-    return block.getMetadata() != null
-        && block.getMetadata().get(MD_REASONING_ENCRYPTED_CONTENT) instanceof String encrypted
-        && !encrypted.isBlank();
   }
 
   private static String collectResponseText(List<ChatResponse> responses) {

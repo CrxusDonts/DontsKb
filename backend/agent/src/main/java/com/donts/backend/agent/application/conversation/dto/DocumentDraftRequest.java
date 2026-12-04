@@ -4,6 +4,7 @@ import com.donts.backend.agent.domain.task.model.CreateDocumentRequirement;
 import com.donts.backend.agent.domain.task.model.DeliveryRequirement;
 import com.donts.backend.agent.domain.task.model.DocumentRef;
 import com.donts.backend.agent.domain.task.model.EditRequirement;
+import com.donts.backend.agent.domain.task.service.UuidStrings;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
 import java.util.List;
@@ -32,11 +33,7 @@ public record DocumentDraftRequest(String kind, String documentId, Long baseRevi
       if (!INSERT.equals(kind) || documentId == null || baseRevision == null || baseRevision < 1) {
         throw new BusinessException(ErrorCode.INVALID_INPUT);
       }
-      try {
-        documentId = UUID.fromString(documentId).toString();
-      } catch (IllegalArgumentException invalid) {
-        throw new BusinessException(ErrorCode.INVALID_INPUT);
-      }
+      documentId = UuidStrings.require(documentId);
     }
   }
 

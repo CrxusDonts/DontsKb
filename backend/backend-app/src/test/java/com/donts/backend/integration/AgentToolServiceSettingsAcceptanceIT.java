@@ -99,7 +99,15 @@ class AgentToolServiceSettingsAcceptanceIT {
     assertThat(data(request("GET", path, otherToken, null)).get("revision")).isEqualTo(0);
     PersonalModelFixture.select(modelProviders, profiles, owner);
     String conversation =
-        conversations.createConversation(owner, UUID.randomUUID().toString()).id();
+        conversations
+            .createConversation(
+                new com.donts.backend.identity.api.ExecutionIdentity.SessionReference(
+                    owner,
+                    com.donts.backend.agent.domain.task.service.ContentDigests.sha256(token)),
+                UUID.randomUUID().toString(),
+                null,
+                null)
+            .id();
     var admitted =
         request(
             "POST",

@@ -22,7 +22,7 @@ import com.donts.backend.identity.api.ExecutionIdentity.SessionReference;
 import java.util.List;
 import java.util.function.BooleanSupplier;
 import lombok.RequiredArgsConstructor;
-import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
 
 /**
@@ -54,20 +54,12 @@ public class DocumentWorkflowExecutor implements DocumentWorkflowRunner {
   private final ExecutionIdentity identity;
 
   /** Bypass 模式下直接自动应用文档提案。 */
-  private ApprovalService approvals;
-
-  @Autowired(required = false)
-  public void setApprovals(ApprovalService approvals) {
-    this.approvals = approvals;
-  }
+  private final ObjectProvider<ApprovalService> approvals;
 
   @Override
   public EngineRunResult run(RunInput input, RunControl control) {
     RunLease lease = input.lease();
     DocumentWorkflowSource source = input.workflow();
-    if (source == null) {
-      source = progress.source(lease);
-    }
     if (source == null) {
       return new EngineRunResult.Failed(
           TaskBlockerCode.COMPLETION_CHECK_FAILED.getCode(), "缺失冻结文档工作流配置。", null);
@@ -86,10 +78,12 @@ public class DocumentWorkflowExecutor implements DocumentWorkflowRunner {
       ProposalSummary proposal =
           fence.fenced(
               lease, () -> candidates.publishWorkflowReview(lease, resolvedSource, staged));
-      if (approvals != null
+      ApprovalService approvalService = approvals == null ? null : approvals.getIfAvailable();
+      if (approvalService != null
           && input.capabilities() != null
           && input.capabilities().approvalMode() == ApprovalMode.BYPASS) {
-        AutoApplyDocumentResult autoResult = approvals.tryAutoApplyDocument(lease, proposal.id());
+        AutoApplyDocumentResult autoResult =
+            approvalService.tryAutoApplyDocument(lease, proposal.id());
         if (autoResult == AutoApplyDocumentResult.APPLIED) {
           String answer =
               ProposalKind.DOCUMENT_CREATE.getCode().equals(proposal.kind()) ? "文章已创建。" : "图表已更新。";

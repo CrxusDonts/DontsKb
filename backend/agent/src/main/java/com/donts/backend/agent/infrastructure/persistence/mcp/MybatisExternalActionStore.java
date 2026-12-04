@@ -21,6 +21,7 @@ import com.donts.backend.agent.domain.mcp.model.ExternalReceiptStatus;
 import com.donts.backend.agent.domain.mcp.service.McpActionPolicy;
 import com.donts.backend.agent.domain.mcp.service.McpBusinessResource;
 import com.donts.backend.agent.domain.task.model.TaskStatus;
+import com.donts.backend.agent.infrastructure.execution.task.TaskQueueSignal;
 import com.donts.backend.agent.infrastructure.mcp.McpGateway;
 import com.donts.backend.agent.infrastructure.persistence.approval.ApprovalMapper;
 import com.donts.backend.agent.infrastructure.persistence.approval.ProposalRow;
@@ -36,6 +37,7 @@ import com.donts.backend.identity.api.ExecutionIdentity.SessionReference;
 import java.time.Instant;
 import java.util.*;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -45,15 +47,6 @@ import org.springframework.transaction.annotation.Transactional;
 @Repository
 @RequiredArgsConstructor
 public class MybatisExternalActionStore implements ExternalActionStore {
-  /** 外部动作完成后通知本进程调度器。 */
-  private com.donts.backend.agent.infrastructure.execution.task.TaskQueueSignal queueSignal;
-
-  @org.springframework.beans.factory.annotation.Autowired(required = false)
-  public void setTaskQueueSignal(
-      com.donts.backend.agent.infrastructure.execution.task.TaskQueueSignal signal) {
-    this.queueSignal = signal;
-  }
-
   /**
    * 外部操作队列、隔离令牌与核实预算的持久化入口。
    */
@@ -106,6 +99,9 @@ public class MybatisExternalActionStore implements ExternalActionStore {
 
   /** 发送前按原提案参数复核业务范围。 */
   private final McpBusinessAccessStore businessAccess;
+
+  /** 外部动作完成后通知本进程调度器。 */
+  private final ObjectProvider<TaskQueueSignal> queueSignal;
 
   private static void invalid() {
     throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
@@ -437,8 +433,9 @@ public class MybatisExternalActionStore implements ExternalActionStore {
             t.getId(), TaskStatus.BLOCKED.getCode(), null, "external_action_rejected");
       } else if (!approvals.pending(t.getId(), t.getGoalRevision())) {
         taskMapper.requeue(t.getId());
-        if (queueSignal != null) {
-          queueSignal.afterCommitWake();
+        TaskQueueSignal signal = queueSignal == null ? null : queueSignal.getIfAvailable();
+        if (signal != null) {
+          signal.afterCommitWake();
         }
       }
     }

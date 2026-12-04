@@ -38,14 +38,15 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 /** 会话生命周期、会话消息、一致性快照、增量事件与会话级工作引用索引的 1-to-1 MyBatis 持久化适配器。 */
 @Repository
+@RequiredArgsConstructor
 public class MybatisConversationStore implements ConversationStore {
   /** 会话消息正文 UTF-8 字节上限（与数据库约束一致）。 */
   private static final int MAX_MESSAGE_BYTES = 65536;
@@ -75,38 +76,7 @@ public class MybatisConversationStore implements ConversationStore {
   private final ObjectProvider<AssetApi> ownedAssets;
 
   /** 可选注入的账号默认审批设置存储端口。 */
-  private ApprovalSettingsStore approvalSettings;
-
-  @Autowired(required = false)
-  public void setApprovalSettings(ApprovalSettingsStore approvalSettings) {
-    this.approvalSettings = approvalSettings;
-  }
-
-  @Autowired
-  public MybatisConversationStore(
-      ConversationMapper conversations,
-      TaskMapper tasks,
-      TaskStreamMapper streams,
-      ConversationEvents events,
-      ObjectProvider<SessionModelAdmission> modelSelections,
-      ObjectProvider<AssetMaintenanceApi> temporaryAssets,
-      ObjectProvider<AssetApi> ownedAssets) {
-    this.conversations = conversations;
-    this.tasks = tasks;
-    this.streams = streams;
-    this.events = events;
-    this.modelSelections = modelSelections;
-    this.temporaryAssets = temporaryAssets;
-    this.ownedAssets = ownedAssets;
-  }
-
-  @Override
-  @Transactional
-  public ConversationView createConversation(String ownerId, String operationId) {
-    // 同一账号与操作键仅创建一个会话，并发冲突时返回已存在记录。
-    conversations.createConversation(UUID.randomUUID().toString(), ownerId, operationId);
-    return ordinaryCreation(ownerId, operationId);
-  }
+  private final ObjectProvider<ApprovalSettingsStore> approvalSettings;
 
   @Override
   @Transactional
@@ -118,12 +88,14 @@ public class MybatisConversationStore implements ConversationStore {
     // 1. 幂等插入会话行并附带初始模型选择与审批模式指纹。
     String encoded = initialSelection == null ? null : JsonUtils.toJson(initialSelection);
     String explicitMode = initialApprovalMode == null ? null : initialApprovalMode.getCode();
+    ApprovalSettingsStore settings =
+        approvalSettings == null ? null : approvalSettings.getIfAvailable();
     ApprovalMode resolvedMode =
         initialApprovalMode != null
             ? initialApprovalMode
-            : (approvalSettings == null
+            : (settings == null
                 ? ApprovalMode.DEFAULT
-                : approvalSettings
+                : settings
                     .find(session.ownerId())
                     .map(v -> ApprovalMode.fromCodeOrDefault(v.defaultMode()))
                     .orElse(ApprovalMode.DEFAULT));

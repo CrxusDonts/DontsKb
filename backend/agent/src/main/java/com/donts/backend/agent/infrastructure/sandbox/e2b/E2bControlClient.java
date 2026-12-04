@@ -13,7 +13,9 @@ import java.io.IOException;
 import java.io.InterruptedIOException;
 import java.net.Proxy;
 import java.nio.charset.StandardCharsets;
+import java.time.DateTimeException;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.*;
 import okhttp3.*;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -219,14 +221,13 @@ public class E2bControlClient implements SandboxControl {
 
   /** 调整现有实例的期限，并以该实例的 GET endAt 确认实际生效。 */
   @Override
-  public java.time.Instant renew(
-      String owner, String credentialVersion, String remote, int timeoutSeconds) {
+  public Instant renew(String owner, String credentialVersion, String remote, int timeoutSeconds) {
     connections.pinned(owner, ToolServiceProvider.E2B, credentialVersion);
     if (!valid(remote) || timeoutSeconds < 1 || timeoutSeconds > 600) {
       throw new SandboxFailure(SandboxFailureCode.SANDBOX_OPERATION_INVALID);
     }
-    java.time.Instant threshold =
-        java.time.Instant.now().plusSeconds(timeoutSeconds - Math.min(30, timeoutSeconds / 10));
+    Instant threshold =
+        Instant.now().plusSeconds(timeoutSeconds - Math.min(30, timeoutSeconds / 10));
     RequestBody body =
         RequestBody.create(
             JsonUtils.toJson(Map.of("timeout", timeoutSeconds)), MediaType.get("application/json"));
@@ -243,7 +244,7 @@ public class E2bControlClient implements SandboxControl {
     } catch (IOException | RuntimeException unknown) {
       // GET 继续核对已知实例。
     }
-    java.time.Instant end = inspect(owner, credentialVersion, remote);
+    Instant end = inspect(owner, credentialVersion, remote);
     if (end.isBefore(threshold)) {
       throw new SandboxFailure(SandboxFailureCode.SANDBOX_VERIFICATION_UNAVAILABLE);
     }
@@ -251,7 +252,7 @@ public class E2bControlClient implements SandboxControl {
   }
 
   /** 核验连接后的同一运行实例及其实际 endAt。 */
-  public java.time.Instant inspect(String owner, String credentialVersion, String remote) {
+  public Instant inspect(String owner, String credentialVersion, String remote) {
     connections.pinned(owner, ToolServiceProvider.E2B, credentialVersion);
     if (!valid(remote)) {
       throw new SandboxFailure(SandboxFailureCode.SANDBOX_ID_INVALID);
@@ -277,12 +278,12 @@ public class E2bControlClient implements SandboxControl {
           || !(data.get("endAt") instanceof String text)) {
         throw new SandboxFailure(SandboxFailureCode.SANDBOX_VERIFICATION_UNAVAILABLE);
       }
-      java.time.Instant end = java.time.Instant.parse(text);
-      if (!end.isAfter(java.time.Instant.now())) {
+      Instant end = Instant.parse(text);
+      if (!end.isAfter(Instant.now())) {
         throw new SandboxFailure(SandboxFailureCode.SANDBOX_VERIFICATION_UNAVAILABLE);
       }
       return end;
-    } catch (IOException | java.time.DateTimeException error) {
+    } catch (IOException | DateTimeException error) {
       throw new SandboxFailure(SandboxFailureCode.SANDBOX_VERIFICATION_UNAVAILABLE);
     }
   }

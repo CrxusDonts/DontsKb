@@ -34,6 +34,7 @@ import com.donts.backend.common.error.ErrorCode;
 import io.agentscope.core.model.Model;
 import io.agentscope.core.skill.repository.AgentSkillRepository;
 import io.agentscope.core.state.AgentStateStore;
+import io.agentscope.core.tool.ToolCallParam;
 import io.agentscope.core.tool.Toolkit;
 import io.agentscope.harness.agent.HarnessAgent;
 import java.util.List;
@@ -44,9 +45,11 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
+import reactor.core.scheduler.Schedulers;
 
 /**
  * 单任务沙箱装配与checkpoint时机；框架状态、业务回执和远端生命周期独立。
@@ -111,46 +114,6 @@ public class SandboxExecution {
     this.workspaceTools = workspaceTools;
     this.fence = fence;
     this.history = history;
-  }
-
-  public SandboxExecution(
-      E2bSessionBridge bridge,
-      WorkspaceFiles workspace,
-      WorkspaceCheckpoints checkpoints,
-      SandboxRuns runs,
-      SandboxSkillProjector skillProjector,
-      SandboxRunArchives runArchives) {
-    this(
-        bridge,
-        workspace,
-        checkpoints,
-        runs,
-        skillProjector,
-        runArchives,
-        null,
-        null,
-        null,
-        null,
-        null);
-  }
-
-  public DemandSandbox demand(RunLease lease) {
-    AtomicReference<DemandSandbox> ref = new AtomicReference<>();
-    Set<String> mountedSkills = ConcurrentHashMap.newKeySet();
-    DemandSandbox demand =
-        new DemandSandbox(
-            () ->
-                open(
-                    lease,
-                    List.of(),
-                    ref.get() == null ? null : ref.get().projectedMaterialIds(),
-                    ref.get() == null ? Set.of() : ref.get().activatedSkillNames(),
-                    mountedSkills),
-            null,
-            workspace.inputs(lease));
-    ref.set(demand);
-    demand.configureRecovery(session -> recover(lease, session));
-    return demand;
   }
 
   public DemandSandbox demand(RunLease lease, CapabilitySnapshot snapshot) {
@@ -226,10 +189,6 @@ public class SandboxExecution {
     } catch (Exception failed) {
       throw new SandboxFailure(SandboxFailureCode.WORKSPACE_CHECKPOINT_FAILED);
     }
-  }
-
-  public E2bRunSession open(RunLease lease) {
-    return open(lease, List.of(), null, Set.of(), null);
   }
 
   private E2bRunSession open(
@@ -318,14 +277,14 @@ public class SandboxExecution {
     if (workspaceOutputs == null && history == null) {
       return;
     }
-    java.util.function.Consumer<byte[]> afterArchive =
+    Consumer<byte[]> afterArchive =
         archive -> {
           if (workspaceOutputs != null && archives != null && archive != null) {
             workspaceOutputs.syncFromArchive(
                 lease, session.getRun().id(), archives.unpack(archive));
           }
         };
-    java.util.function.Consumer<SandboxCommand> onCommand =
+    Consumer<SandboxCommand> onCommand =
         cmd -> {
           if (history != null && fence != null && cmd != null) {
             fence.fenced(
@@ -372,13 +331,12 @@ public class SandboxExecution {
             || snapshot.toolNames().contains(AgentTool.SYNC_MATERIALS_TO_SANDBOX.getCode())
             || snapshot.toolNames().contains(AgentTool.INSPECT_SANDBOX_IMAGE.getCode()))) {
       effectiveWorkspaceTools =
-          new WorkspaceSandboxTools(
-              workspaceOutputs, workspace, reactor.core.scheduler.Schedulers.boundedElastic());
+          new WorkspaceSandboxTools(workspaceOutputs, workspace, Schedulers.boundedElastic());
     }
     if (effectiveWorkspaceTools != null) {
       effectiveWorkspaceTools.attach(toolkit, lease, session, active, snapshot.toolNames());
     }
-    java.util.function.Consumer<io.agentscope.core.tool.ToolCallParam> beforeMutation =
+    Consumer<ToolCallParam> beforeMutation =
         call -> {
           if (!active.getAsBoolean()) {
             throw new CancellationException();

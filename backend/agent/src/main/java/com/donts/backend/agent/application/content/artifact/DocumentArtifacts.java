@@ -2,22 +2,22 @@ package com.donts.backend.agent.application.content.artifact;
 
 import com.donts.backend.agent.application.content.artifact.dto.*;
 import com.donts.backend.agent.application.content.artifact.port.*;
-import com.donts.backend.agent.application.content.dto.CandidatePendingException;
 import com.donts.backend.agent.application.content.dto.ModelReference;
 import com.donts.backend.agent.application.content.port.DocumentCandidateStore;
 import com.donts.backend.agent.application.task.dto.RunLease;
 import com.donts.backend.agent.application.task.port.TaskFence;
 import com.donts.backend.agent.domain.task.model.ExecutionLimits;
+import com.donts.backend.agent.domain.task.service.ContentDigests;
 import com.donts.backend.asset.api.*;
 import com.donts.backend.common.error.*;
 import com.donts.backend.common.json.JsonUtils;
 import com.donts.backend.knowledge.api.content.TiptapAttributes;
 import com.donts.backend.knowledge.api.draft.DraftIssue;
+import com.donts.backend.knowledge.api.edit.MarkdownWarning;
 import com.donts.backend.knowledge.domain.content.editor.model.EditorNodeType;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
-import java.security.*;
 import java.util.*;
 import java.util.concurrent.CancellationException;
 import javax.imageio.ImageIO;
@@ -132,14 +132,6 @@ public class DocumentArtifacts {
         + (command.kind() == ArtifactKind.HTML ? 10 * 1024 * 1024 : 20 * 1024 * 1024);
   }
 
-  private static String hashBytes(byte[] bytes) {
-    try {
-      return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes));
-    } catch (NoSuchAlgorithmException impossible) {
-      throw new IllegalStateException(impossible);
-    }
-  }
-
   private static String key(DocumentArtifact artifact, String part) {
     return UUID.nameUUIDFromBytes(
             (artifact.id() + KEY_DELIMITER + artifact.version() + KEY_DELIMITER + part)
@@ -149,13 +141,7 @@ public class DocumentArtifacts {
 
   /** 计算源码文本的 SHA-256 十六进制摘要。 */
   public static String hash(String source) {
-    try {
-      return HexFormat.of()
-          .formatHex(
-              MessageDigest.getInstance("SHA-256").digest(source.getBytes(StandardCharsets.UTF_8)));
-    } catch (NoSuchAlgorithmException impossible) {
-      throw new IllegalStateException(impossible);
-    }
+    return ContentDigests.sha256(source);
   }
 
   private static ArtifactSourceException problem(ArtifactIssueCode code, String message) {
@@ -347,7 +333,7 @@ public class DocumentArtifacts {
     if (total > work.reservedBytes()) {
       throw problem(ArtifactIssueCode.ARTIFACT_BUDGET_EXHAUSTED, "作品实际字节超过已保留预算。");
     }
-    List<com.donts.backend.knowledge.api.edit.MarkdownWarning> warnings =
+    List<MarkdownWarning> warnings =
         renderHtml
             ? source.warnings().stream()
                 .filter(w -> !HtmlWarningCode.HTML_STRUCTURE_ONLY.getCode().equals(w.code()))
@@ -403,7 +389,7 @@ public class DocumentArtifacts {
     return uploading.toBuilder()
         .state(ArtifactState.READY)
         .sourceAssetId(asset.id())
-        .sourceHash(hashBytes(bytes))
+        .sourceHash(ContentDigests.sha256(bytes))
         .pages(pages)
         .node(node)
         .warnings(List.of())
@@ -679,25 +665,6 @@ public class DocumentArtifacts {
             store
                 .findVersion(lease, id, version)
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND)));
-  }
-
-  /** 在围栏内列出当前目标修订的全部作品，供交付评估按证据统计。 */
-  public List<DocumentArtifact> listForGoal(RunLease lease) {
-    return tasks.fenced(lease, () -> store.list(lease));
-  }
-
-  /** 校验当前目标下不存在未就绪或未绑定的悬空作品。 */
-  public void requireSettled(RunLease lease) {
-    tasks.fenced(
-        lease,
-        () -> {
-          if (store.list(lease).stream()
-              .anyMatch(
-                  a -> a.state() != ArtifactState.READY && a.state() != ArtifactState.BOUND)) {
-            throw new CandidatePendingException();
-          }
-          return true;
-        });
   }
 
   /** 列出当前目标下处于 READY 状态可供文章候选引用的作品。 */

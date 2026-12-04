@@ -85,7 +85,7 @@ class AgentExecutionResultsAcceptanceIT {
                     .digest(token.getBytes(StandardCharsets.UTF_8)));
     var session = new SessionReference(owner, digest);
     String conversation =
-        conversations.createConversation(owner, UUID.randomUUID().toString()).id();
+        conversations.createConversation(session, UUID.randomUUID().toString(), null, null).id();
     var task =
         tasks.enqueue(
             EnqueueTaskCommand.builder()

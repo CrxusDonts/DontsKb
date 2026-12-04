@@ -310,8 +310,8 @@ class DocumentCandidateTest {
         new com.donts.backend.knowledge.api.draft.DraftIssue(
             "INVALID_ARGUMENT", "/body", "body required", null, Map.of());
     candidates.invalidInput(lease, "malformed", Map.of("format", "native"), issue);
-    assertThatThrownBy(() -> candidates.requireSettled(lease))
-        .isInstanceOf(CandidatePendingException.class);
+    assertThat(store.data).isEmpty();
+    assertThat(store.repairs).isEqualTo(1);
   }
 
   @Test
@@ -335,8 +335,8 @@ class DocumentCandidateTest {
   void aRequestForANonexistentCandidateCannotBeMistakenForCompletedWriting() {
     var decision = candidates.request(lease, "missing-request", "missing", 1, "a".repeat(64));
     assertThat(decision.proposal()).isNull();
-    assertThatThrownBy(() -> candidates.requireSettled(lease))
-        .isInstanceOf(CandidatePendingException.class);
+    assertThat(decision.diagnostic().issues()).isNotEmpty();
+    assertThat(store.data).isEmpty();
     assertThat(store.repairs).isEqualTo(1);
   }
 

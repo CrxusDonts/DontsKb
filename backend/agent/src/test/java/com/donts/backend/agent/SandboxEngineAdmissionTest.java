@@ -98,6 +98,8 @@ class SandboxEngineAdmissionTest {
         dispatcher,
         bridge,
         mock(com.donts.backend.agent.infrastructure.engine.context.OutputInputMessages.class),
+        null,
+        null,
         null);
   }
 
@@ -134,7 +136,12 @@ class SandboxEngineAdmissionTest {
             mock(WorkspaceCheckpoints.class),
             mock(SandboxRuns.class),
             projector,
-            mock(SandboxRunArchives.class));
+            mock(SandboxRunArchives.class),
+            null,
+            null,
+            null,
+            null,
+            null);
     Set<String> frozenNames = new HashSet<>(UnifiedHarnessTest.EXPECTED);
     frozenNames.add(com.donts.backend.agent.domain.task.model.AgentToolNames.REQUEST_MCP_ACCESS);
     frozenNames.addAll(AgentToolNames.SANDBOX_NAMES);
@@ -248,7 +255,12 @@ class SandboxEngineAdmissionTest {
             mock(WorkspaceCheckpoints.class),
             mock(SandboxRuns.class),
             mock(SandboxSkillProjector.class),
-            mock(SandboxRunArchives.class));
+            mock(SandboxRunArchives.class),
+            null,
+            null,
+            null,
+            null,
+            null);
     var modelCalls = new java.util.concurrent.atomic.AtomicInteger();
     var models = mock(AgentModelFactory.class);
     when(models.createBound(any(), any()))

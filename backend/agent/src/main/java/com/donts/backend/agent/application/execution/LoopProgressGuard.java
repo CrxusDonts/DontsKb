@@ -2,13 +2,9 @@ package com.donts.backend.agent.application.execution;
 
 import com.donts.backend.agent.application.execution.dto.ToolFailureCategory;
 import com.donts.backend.agent.application.task.dto.RunLease;
+import com.donts.backend.agent.domain.task.service.ContentDigests;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
-import java.util.HexFormat;
-import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import org.springframework.stereotype.Component;
 
@@ -54,7 +50,7 @@ public class LoopProgressGuard {
             normalizeTarget(targetKey),
             inputHash == null ? "" : inputHash.strip(),
             category,
-            sha256(diagnostic == null ? "" : diagnostic.strip()));
+            ContentDigests.sha256(diagnostic == null ? "" : diagnostic.strip()));
     ConcurrentHashMap<FailureSignature, Integer> counters =
         runs.computeIfAbsent(runKey, ignored -> new ConcurrentHashMap<>());
     // 2. 原子递增连续相同失败签名计数，达到阈值时向调度器返回停止信号。
@@ -83,22 +79,6 @@ public class LoopProgressGuard {
   }
 
   /**
-   * 当本轮收到新材料、目标版本变化或依赖恢复时显式清空该目标修订的失败记录。
-   *
-   * @param lease 当前运行租约
-   */
-  public void resetForNewEvidence(RunLease lease) {
-    if (lease == null) {
-      return;
-    }
-    RunKey runKey = new RunKey(lease.taskId(), lease.goalRevision());
-    Map<FailureSignature, Integer> counters = runs.get(runKey);
-    if (counters != null) {
-      counters.clear();
-    }
-  }
-
-  /**
    * 在运行收尾的 finally 块中清理内存状态，防止长驻进程泄漏。
    *
    * @param taskId 任务标识
@@ -113,16 +93,6 @@ public class LoopProgressGuard {
 
   private static String normalizeTarget(String targetKey) {
     return targetKey == null || targetKey.isBlank() ? "-" : targetKey.strip();
-  }
-
-  private static String sha256(String value) {
-    try {
-      byte[] digest =
-          MessageDigest.getInstance("SHA-256").digest(value.getBytes(StandardCharsets.UTF_8));
-      return HexFormat.of().formatHex(digest);
-    } catch (NoSuchAlgorithmException impossible) {
-      throw new IllegalStateException(impossible);
-    }
   }
 
   /**

@@ -76,6 +76,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.test.util.ReflectionTestUtils;
 
 class BypassApprovalTest {
@@ -321,8 +322,14 @@ class BypassApprovalTest {
     ReflectionTestUtils.setField(engine, "actionTools", actionTools);
     ReflectionTestUtils.setField(engine, "captureTools", captureTools);
     ReflectionTestUtils.setField(engine, "toolDispatcher", dispatcher);
-    engine.setApprovalService(approvalService);
-    engine.setExternalActions(externalActions);
+    @SuppressWarnings("unchecked")
+    ObjectProvider<ApprovalService> approvalProvider = mock(ObjectProvider.class);
+    when(approvalProvider.getIfAvailable()).thenReturn(approvalService);
+    @SuppressWarnings("unchecked")
+    ObjectProvider<ExternalActionStore> actionProvider = mock(ObjectProvider.class);
+    when(actionProvider.getIfAvailable()).thenReturn(externalActions);
+    ReflectionTestUtils.setField(engine, "approvalService", approvalProvider);
+    ReflectionTestUtils.setField(engine, "externalActions", actionProvider);
 
     Method prepareApproval =
         AgentScopeEngine.class.getDeclaredMethod(

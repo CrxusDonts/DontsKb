@@ -7,7 +7,7 @@ import com.donts.backend.agent.application.conversation.dto.ForkAnchor;
 import com.donts.backend.agent.application.conversation.dto.WorkRefSummary;
 import com.donts.backend.agent.application.conversation.port.ConversationStore;
 import com.donts.backend.agent.application.material.KnowledgeMaterials;
-import com.donts.backend.agent.application.material.dto.DocumentCandidate;
+import com.donts.backend.agent.application.material.dto.ContextDocumentItem;
 import com.donts.backend.agent.application.material.dto.MaterialContent;
 import com.donts.backend.agent.application.material.dto.MaterialPage;
 import com.donts.backend.agent.application.material.port.TaskMaterialStore;
@@ -20,6 +20,7 @@ import com.donts.backend.agent.application.task.port.TaskStreamStore;
 import com.donts.backend.agent.domain.task.model.ApprovalMode;
 import com.donts.backend.agent.domain.task.model.WorkRefType;
 import com.donts.backend.agent.domain.task.service.TaskPolicy;
+import com.donts.backend.agent.domain.task.service.UuidStrings;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
 import com.donts.backend.identity.api.ExecutionIdentity;
@@ -28,7 +29,6 @@ import com.donts.backend.knowledge.api.KnowledgeSearchApi;
 import com.donts.backend.knowledge.api.KnowledgeSearchApi.Query;
 import com.donts.backend.knowledge.api.KnowledgeSearchApi.SearchHit;
 import java.util.List;
-import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
@@ -80,11 +80,7 @@ public class AgentService {
   private final KnowledgeSearchApi search;
 
   private static String operation(String id) {
-    try {
-      return UUID.fromString(id).toString();
-    } catch (RuntimeException error) {
-      throw new BusinessException(ErrorCode.INVALID_INPUT);
-    }
+    return UuidStrings.require(id);
   }
 
   /**
@@ -221,7 +217,7 @@ public class AgentService {
    * @param query 搜索关键词（1..200 字符）
    * @return 有界文章候选列表
    */
-  public List<DocumentCandidate> contextDocuments(String query) {
+  public List<ContextDocumentItem> contextDocuments(String query) {
     String owner = identity.capture().ownerId();
     // 查询只提供有界候选；知识模块仍按可信 owner 过滤文档。
     if (query == null || query.isBlank() || query.codePointCount(0, query.length()) > 200) {
@@ -238,7 +234,7 @@ public class AgentService {
             .build();
     List<SearchHit> matches = search.search(owner, searchQuery);
     return matches.stream()
-        .map(hit -> new DocumentCandidate(hit.documentId(), hit.title(), hit.snippet()))
+        .map(hit -> new ContextDocumentItem(hit.documentId(), hit.title(), hit.snippet()))
         .toList();
   }
 

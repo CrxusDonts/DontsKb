@@ -75,7 +75,7 @@ class SandboxSafetyPersistenceTest {
     var session = SandboxDatabase.liveSession(owner);
     SandboxDatabase.configureDefaultModel(modelProviders, modelProfiles, owner);
     String conversation =
-        conversations.createConversation(owner, UUID.randomUUID().toString()).id();
+        conversations.createConversation(session, UUID.randomUUID().toString(), null, null).id();
     var task =
         tasks.enqueue(
             EnqueueTaskCommand.builder()
@@ -233,7 +233,8 @@ class SandboxSafetyPersistenceTest {
     byte[] bytes = archive();
     var old = checkpoints.save(value.lease(), value.run().id(), "write:one", bytes);
     var alias =
-        checkpoints.saveBefore(value.lease(), value.run().id(), "before:call", bytes, bytes);
+        checkpoints.saveBeforeWithFingerprint(
+            value.lease(), value.run().id(), "before:call", old.contentFingerprint(), () -> bytes);
     assertThat(alias.id()).isNotEqualTo(old.id());
     assertThat(alias.temporaryObjectId()).isEqualTo(old.temporaryObjectId());
     jdbc.update(

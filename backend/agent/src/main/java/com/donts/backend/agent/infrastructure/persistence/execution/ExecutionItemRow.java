@@ -4,6 +4,9 @@ import com.donts.backend.agent.application.approval.dto.ProposalStatus;
 import com.donts.backend.agent.application.execution.dto.*;
 import com.donts.backend.agent.domain.task.model.TaskBlockerCode;
 import com.donts.backend.common.json.JsonUtils;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import lombok.Builder;
 
 /**
  * 执行记录的内部投影，结合当前运行租约判断状态。
@@ -14,6 +17,7 @@ import com.donts.backend.common.json.JsonUtils;
  * @param receipt 产品正式回执，可空
  * @param autoApproved 是否为 Bypass 自动批准，可空
  */
+@Builder
 public record ExecutionItemRow(
     String summary,
     String payload,
@@ -88,7 +92,7 @@ public record ExecutionItemRow(
   public ExecutionItemDetail detail() {
     ExecutionItemDetail value = JsonUtils.fromJson(payload, ExecutionItemDetail.class);
     if (proposalStatus != null && isProposalTool(value.item().name())) {
-      java.util.Map<String, Object> result = new java.util.LinkedHashMap<>();
+      Map<String, Object> result = new LinkedHashMap<>();
       result.put("proposalStatus", proposalStatus);
       if (Boolean.TRUE.equals(autoApproved)) {
         result.put("autoApproved", true);

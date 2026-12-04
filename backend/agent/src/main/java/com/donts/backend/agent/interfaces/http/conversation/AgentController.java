@@ -7,7 +7,7 @@ import com.donts.backend.agent.application.conversation.dto.ConversationView;
 import com.donts.backend.agent.application.conversation.dto.MessageAcceptedView;
 import com.donts.backend.agent.application.conversation.dto.PostMessageCommand;
 import com.donts.backend.agent.application.conversation.dto.WorkRefSummary;
-import com.donts.backend.agent.application.material.dto.DocumentCandidate;
+import com.donts.backend.agent.application.material.dto.ContextDocumentItem;
 import com.donts.backend.agent.application.material.dto.MaterialPage;
 import com.donts.backend.agent.application.task.AgentService;
 import com.donts.backend.agent.application.task.dto.QueueAction;
@@ -187,8 +187,8 @@ public class AgentController {
    * @return 文章候选列表
    */
   @GetMapping("/context-documents")
-  public ApiResponse<List<DocumentCandidate>> context(@RequestParam String q) {
-    List<DocumentCandidate> documents = agent.contextDocuments(q);
+  public ApiResponse<List<ContextDocumentItem>> context(@RequestParam String q) {
+    List<ContextDocumentItem> documents = agent.contextDocuments(q);
     return ApiResponse.success(documents);
   }
 

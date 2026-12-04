@@ -1,5 +1,7 @@
 package com.donts.backend.agent.interfaces.http.conversation.dto;
 
+import com.donts.backend.agent.application.model.dto.ModelSelection;
+
 /**
  * 创建会话的幂等输入。
  *
@@ -8,6 +10,4 @@ package com.donts.backend.agent.interfaces.http.conversation.dto;
  * @param initialApprovalMode 可选初始审批模式（default | bypass），空时继承账号默认设置
  */
 public record CreateConversationRequest(
-    String operationId,
-    com.donts.backend.agent.application.model.dto.ModelSelection initialModelSelection,
-    String initialApprovalMode) {}
+    String operationId, ModelSelection initialModelSelection, String initialApprovalMode) {}

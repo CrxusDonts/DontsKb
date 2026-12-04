@@ -506,6 +506,8 @@ class UserInputHitlTest {
             dispatcher,
             bridge,
             mock(com.donts.backend.agent.infrastructure.engine.context.OutputInputMessages.class),
+            null,
+            null,
             null);
 
     // Run 1: suspends cleanly with PausedForDecision and records waiting_confirmation trace
@@ -587,10 +589,18 @@ class UserInputHitlTest {
           public void assertActive(RunLease lease) {}
         };
 
+    @SuppressWarnings("unchecked")
+    ObjectProvider<TaskQueueSignal> signalProvider = mock(ObjectProvider.class);
+    when(signalProvider.getIfAvailable()).thenReturn(queueSignal);
     MybatisApprovalStore store =
         new MybatisApprovalStore(
-            mapper, tasks, conversations, events, fence, mock(ObjectProvider.class));
-    store.setTaskQueueSignal(queueSignal);
+            mapper,
+            tasks,
+            conversations,
+            events,
+            fence,
+            mock(ObjectProvider.class),
+            signalProvider);
 
     ProposalDecisions decisions =
         new ProposalDecisions(

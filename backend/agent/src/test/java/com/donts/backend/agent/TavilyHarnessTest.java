@@ -170,6 +170,8 @@ class TavilyHarnessTest {
         CurrentEngineFixtures.emptyDispatcher(),
         CurrentEngineFixtures.emptyBridge(),
         mock(com.donts.backend.agent.infrastructure.engine.context.OutputInputMessages.class),
+        null,
+        null,
         null);
   }
 
@@ -226,7 +228,7 @@ class TavilyHarnessTest {
                         mock(StreamSink.class),
                         () -> true,
                         answer -> {
-                          tavily.requireSettled(lease);
+                          research.requireSettled(lease);
                           return CurrentEngineFixtures.completeDelivery().apply(answer);
                         }))
         .isInstanceOf(TavilyResearchIncompleteException.class);

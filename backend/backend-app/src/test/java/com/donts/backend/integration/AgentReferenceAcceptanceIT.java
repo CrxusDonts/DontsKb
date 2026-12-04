@@ -110,7 +110,7 @@ class AgentReferenceAcceptanceIT {
     session = AgentPersistenceAcceptanceIT.activeSession(owner);
     doReturn(session).when(executionIdentity).capture();
     PersonalModelFixture.select(modelProviders, profiles, owner);
-    conversation = conversations.createConversation(owner, id()).id();
+    conversation = conversations.createConversation(session, id(), null, null).id();
   }
 
   @Test
@@ -294,7 +294,7 @@ class AgentReferenceAcceptanceIT {
           references.search(lease, article.title(), WorkRefType.DOCUMENT, 10).getFirst();
       assertThat(references.open(lease, articleMatch.handle(), 0, 1000).content())
           .contains("旧文仍可读");
-      String otherConversation = conversations.createConversation(owner, id()).id();
+      String otherConversation = conversations.createConversation(session, id(), null, null).id();
       var otherLease = lease.toBuilder().taskId(id()).conversationId(otherConversation).build();
       assertThatThrownBy(() -> references.open(otherLease, articleMatch.handle(), 0, 1000))
           .isInstanceOfSatisfying(

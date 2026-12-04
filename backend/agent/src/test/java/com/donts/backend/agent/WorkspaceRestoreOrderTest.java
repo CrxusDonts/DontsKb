@@ -159,8 +159,28 @@ class WorkspaceRestoreOrderTest {
             checkpoints,
             runs,
             mock(SandboxSkillProjector.class),
-            mock(SandboxRunArchives.class));
-    try (var opened = execution.open(lease)) {
+            mock(SandboxRunArchives.class),
+            null,
+            null,
+            null,
+            null,
+            null);
+    var snapshot =
+        com.donts.backend.agent.application.task.dto.CapabilitySnapshot.builder()
+            .schemaVersion(
+                com.donts.backend.agent.application.task.dto.CapabilitySnapshot
+                    .CURRENT_SCHEMA_VERSION)
+            .taskId(lease.taskId())
+            .admissionGoalRevision(lease.goalRevision())
+            .toolNames(Set.of())
+            .askToolNames(Set.of())
+            .artifactKinds(Set.of())
+            .mcpScopes(List.of())
+            .skills(List.of())
+            .executionInputs(workspace.inputs(lease))
+            .build();
+    try (var demand = execution.demand(lease, snapshot)) {
+      demand.session();
       assertThat(actual).hasSize(empty ? 0 : 1);
       if (!empty) {
         assertThat(actual.get("main.py")).containsExactly(7);
@@ -269,9 +289,29 @@ class WorkspaceRestoreOrderTest {
             checkpoints,
             runs,
             mock(SandboxSkillProjector.class),
-            mock(SandboxRunArchives.class));
+            mock(SandboxRunArchives.class),
+            null,
+            null,
+            null,
+            null,
+            null);
 
-    try (var opened = execution.open(lease)) {
+    var snapshot =
+        com.donts.backend.agent.application.task.dto.CapabilitySnapshot.builder()
+            .schemaVersion(
+                com.donts.backend.agent.application.task.dto.CapabilitySnapshot
+                    .CURRENT_SCHEMA_VERSION)
+            .taskId(lease.taskId())
+            .admissionGoalRevision(lease.goalRevision())
+            .toolNames(Set.of())
+            .askToolNames(Set.of())
+            .artifactKinds(Set.of())
+            .mcpScopes(List.of())
+            .skills(List.of())
+            .executionInputs(workspace.inputs(lease))
+            .build();
+    try (var demand = execution.demand(lease, snapshot)) {
+      demand.session();
       if (presignerAvailable) {
         verify(remote).restoreArchive(new ArchiveRestoreTarget(presignedUrl, tar.length, sha256));
         verify(maintenance, never()).readTemporary(any(), any());
@@ -328,9 +368,34 @@ class WorkspaceRestoreOrderTest {
             checkpoints,
             mock(SandboxRuns.class),
             mock(SandboxSkillProjector.class),
-            mock(SandboxRunArchives.class));
+            mock(SandboxRunArchives.class),
+            null,
+            null,
+            null,
+            null,
+            null);
 
-    assertThatThrownBy(() -> execution.open(lease))
+    var snapshot =
+        com.donts.backend.agent.application.task.dto.CapabilitySnapshot.builder()
+            .schemaVersion(
+                com.donts.backend.agent.application.task.dto.CapabilitySnapshot
+                    .CURRENT_SCHEMA_VERSION)
+            .taskId(lease.taskId())
+            .admissionGoalRevision(lease.goalRevision())
+            .toolNames(Set.of())
+            .askToolNames(Set.of())
+            .artifactKinds(Set.of())
+            .mcpScopes(List.of())
+            .skills(List.of())
+            .executionInputs(
+                com.donts.backend.agent.application.sandbox.dto.ExecutionInputs.empty())
+            .build();
+    assertThatThrownBy(
+            () -> {
+              try (var demand = execution.demand(lease, snapshot)) {
+                demand.session();
+              }
+            })
         .isInstanceOfSatisfying(
             SandboxFailure.class,
             failure -> assertThat(failure.getCode()).isEqualTo("sandbox_command_unknown"));

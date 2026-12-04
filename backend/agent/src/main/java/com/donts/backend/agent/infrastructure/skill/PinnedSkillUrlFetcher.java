@@ -21,6 +21,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import lombok.Builder;
 import lombok.RequiredArgsConstructor;
 import org.apache.hc.client5.http.classic.methods.HttpGet;
 import org.apache.hc.client5.http.config.RequestConfig;
@@ -478,6 +479,7 @@ public class PinnedSkillUrlFetcher implements SkillUrlFetcher {
    * @param subpathFilter 子目录过滤路径（无过滤为 ""）
    * @param archive 是否按 ZIP 归档下载并扫描
    */
+  @Builder
   public record ResolvedUrlTarget(
       String sourceType,
       String canonicalUrl,

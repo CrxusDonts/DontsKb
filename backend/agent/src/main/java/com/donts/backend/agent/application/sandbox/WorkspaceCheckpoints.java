@@ -12,6 +12,7 @@ import com.donts.backend.common.error.*;
 import java.nio.charset.StandardCharsets;
 import java.time.*;
 import java.util.*;
+import java.util.function.Supplier;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
@@ -81,7 +82,7 @@ public class WorkspaceCheckpoints {
       String runId,
       String operation,
       String fingerprint,
-      java.util.function.Supplier<byte[]> snapshot) {
+      Supplier<byte[]> snapshot) {
     return saveWithFingerprint(lease, runId, operation, fingerprint, snapshot);
   }
 
@@ -91,7 +92,7 @@ public class WorkspaceCheckpoints {
       String runId,
       String operation,
       String fingerprint,
-      java.util.function.Supplier<byte[]> snapshot) {
+      Supplier<byte[]> snapshot) {
     if (fingerprint == null || !fingerprint.matches("[0-9a-f]{64}")) {
       return save(lease, runId, operation, snapshot.get());
     }
@@ -105,24 +106,6 @@ public class WorkspaceCheckpoints {
     Optional<CheckpointView> reused =
         fence.fenced(lease, () -> reuse(lease, runId, operation, prior, activeCallId));
     return reused.orElseGet(() -> save(lease, runId, operation, snapshot.get()));
-  }
-
-  /** 两次稳定扫描一致且内容指纹命中最近有效检查点时，仅复用物理字节，仍新增独立 before 事实。 */
-  public CheckpointView saveBefore(
-      RunLease lease, String runId, String operation, byte[] first, byte[] second) {
-    String firstHash = WorkspaceFingerprint.of(archives.unpack(first));
-    String secondHash = WorkspaceFingerprint.of(archives.unpack(second));
-    if (!firstHash.equals(secondHash)) {
-      return save(lease, runId, operation, second);
-    }
-    Optional<CheckpointView> candidate = fence.fenced(lease, () -> reusable(lease, runId, null));
-    if (candidate.isEmpty() || !secondHash.equals(candidate.get().contentFingerprint())) {
-      return save(lease, runId, operation, second);
-    }
-    CheckpointView prior = candidate.get();
-    Optional<CheckpointView> reused =
-        fence.fenced(lease, () -> reuse(lease, runId, operation, prior, null));
-    return reused.orElseGet(() -> save(lease, runId, operation, second));
   }
 
   private static String activeCallIdFor(String operation) {

@@ -1,11 +1,11 @@
 package com.donts.backend.agent.domain.task.model;
 
 import com.donts.backend.agent.domain.task.service.TaskPolicy;
+import com.donts.backend.agent.domain.task.service.UuidStrings;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.UUID;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;
@@ -62,10 +62,6 @@ public final class TaskSubmission {
   }
 
   private static String operation(String id) {
-    try {
-      return UUID.fromString(id).toString();
-    } catch (RuntimeException error) {
-      throw new BusinessException(ErrorCode.INVALID_INPUT);
-    }
+    return UuidStrings.require(id);
   }
 }

@@ -97,7 +97,8 @@ class CaptureConfirmReplayTest {
                 taskMapper,
                 new com.donts.backend.agent.infrastructure.events.EventSignal()),
             mock(TaskFence.class),
-            mock(ObjectProvider.class));
+            mock(ObjectProvider.class),
+            null);
     var decisions =
         new ProposalDecisions(
             store,

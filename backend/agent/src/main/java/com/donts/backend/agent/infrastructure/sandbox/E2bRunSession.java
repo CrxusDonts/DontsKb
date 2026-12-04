@@ -3,8 +3,11 @@ package com.donts.backend.agent.infrastructure.sandbox;
 import com.donts.backend.agent.application.sandbox.SandboxRuns;
 import com.donts.backend.agent.application.sandbox.dto.SandboxFailureCode;
 import com.donts.backend.agent.application.sandbox.dto.SandboxRun;
+import com.donts.backend.agent.application.task.dto.RunLease;
 import com.donts.backend.agent.infrastructure.sandbox.e2b.E2bExecutionSession;
 import io.agentscope.harness.agent.sandbox.SandboxContext;
+import java.time.Duration;
+import java.util.concurrent.Executors;
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 
@@ -48,17 +51,17 @@ public final class E2bRunSession implements AutoCloseable {
   }
 
   /** 即使模型请求长时间没有工具I/O，仍按原任务围栏检查实例期限。 */
-  void startRenewal(com.donts.backend.agent.application.task.dto.RunLease lease) {
+  void startRenewal(RunLease lease) {
     if (run.taskDeadline() == null) {
       return;
     }
     renewal =
         new SandboxLeaseRenewal(
-            java.util.concurrent.Executors.newSingleThreadScheduledExecutor(
+            Executors.newSingleThreadScheduledExecutor(
                 Thread.ofVirtual().name("agent-sandbox-renewal").factory()),
             () -> sandbox.checkRenewal(() -> runs.renewIfNeeded(lease, run.id())),
             sandbox::renewalFailed,
-            java.time.Duration.ofSeconds(30));
+            Duration.ofSeconds(30));
     renewal.start();
   }
 
@@ -71,8 +74,7 @@ public final class E2bRunSession implements AutoCloseable {
   }
 
   /** 若本次运行干净结束且符合热保持条件，释放本地网络句柄而不终止远端实例。 */
-  public boolean detachForIdle(
-      com.donts.backend.agent.application.task.dto.RunLease lease, java.time.Duration idleTtl) {
+  public boolean detachForIdle(RunLease lease, Duration idleTtl) {
     try {
       sandbox.throwIfFailed();
     } catch (RuntimeException failed) {

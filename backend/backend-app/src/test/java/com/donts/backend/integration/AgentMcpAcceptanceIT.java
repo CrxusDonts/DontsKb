@@ -333,7 +333,7 @@ class AgentMcpAcceptanceIT {
   }
 
   private RunLease lease() {
-    String c = conversations.createConversation(owner, op()).id();
+    String c = conversations.createConversation(session, op(), null, null).id();
     tasks.enqueue(
         EnqueueTaskCommand.builder()
             .session(session)

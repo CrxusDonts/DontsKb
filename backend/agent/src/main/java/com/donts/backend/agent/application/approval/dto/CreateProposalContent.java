@@ -1,5 +1,6 @@
 package com.donts.backend.agent.application.approval.dto;
 
+import com.donts.backend.agent.domain.task.service.UuidStrings;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
 import com.donts.backend.knowledge.domain.content.editor.model.EditorNode;
@@ -38,11 +39,7 @@ public record CreateProposalContent(
       throw new BusinessException(ErrorCode.INVALID_INPUT);
     }
     title = title.strip();
-    try {
-      UUID.fromString(operationId);
-    } catch (RuntimeException e) {
-      throw new BusinessException(ErrorCode.INVALID_INPUT);
-    }
+    UuidStrings.require(operationId);
   }
 
   /**

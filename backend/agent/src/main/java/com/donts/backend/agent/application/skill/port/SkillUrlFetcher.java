@@ -2,6 +2,7 @@ package com.donts.backend.agent.application.skill.port;
 
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
+import lombok.Builder;
 
 /** 受 SSRF 防护与体积上限约束的公开 HTTPS SKILL.md、.zip 与 GitHub 仓库抓取端口。 */
 public interface SkillUrlFetcher {
@@ -81,6 +82,7 @@ public interface SkillUrlFetcher {
      * @param subpathFilter 可选子目录过滤路径（无过滤为 ""）
      * @param zipBytes 归档原始 ZIP 字节
      */
+    @Builder
     record Archive(
         String sourceType,
         String canonicalUrl,

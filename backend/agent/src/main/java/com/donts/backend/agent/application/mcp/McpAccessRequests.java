@@ -17,6 +17,7 @@ import com.donts.backend.agent.application.task.dto.RunLease;
 import com.donts.backend.agent.domain.mcp.service.McpBusinessResource;
 import com.donts.backend.agent.domain.task.model.TaskStatus;
 import com.donts.backend.agent.domain.task.service.ContentDigests;
+import com.donts.backend.agent.domain.task.service.UuidStrings;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
 import com.donts.backend.common.json.JsonUtils;
@@ -25,7 +26,6 @@ import com.donts.backend.identity.api.ExecutionIdentity.SessionReference;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
-import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -141,10 +141,6 @@ public class McpAccessRequests {
   }
 
   private static String uuid(String value) {
-    try {
-      return UUID.fromString(value).toString();
-    } catch (RuntimeException failure) {
-      throw new BusinessException(ErrorCode.INVALID_INPUT);
-    }
+    return UuidStrings.require(value);
   }
 }

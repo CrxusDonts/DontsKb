@@ -9,18 +9,15 @@ import com.donts.backend.agent.application.skill.AgentSkills;
 import com.donts.backend.agent.application.task.dto.DocumentWorkflowInput;
 import com.donts.backend.agent.domain.task.model.ApprovalMode;
 import com.donts.backend.agent.domain.task.model.WorkRef;
+import com.donts.backend.agent.domain.task.service.ContentDigests;
 import com.donts.backend.agent.domain.task.service.TaskPolicy;
+import com.donts.backend.agent.domain.task.service.UuidStrings;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
 import com.donts.backend.common.json.JsonUtils;
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
-import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.UUID;
 import lombok.Builder;
 
 /**
@@ -80,7 +77,7 @@ record ConversationMessageRequest(
     if (raw == null || raw.conversationId() == null || raw.conversationId().isBlank()) {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
     }
-    String operationId = requireUuid(raw.operationId());
+    String operationId = UuidStrings.require(raw.operationId());
     ConversationMessageAction action =
         raw.action() == null ? ConversationMessageAction.AUTO : raw.action();
     String targetTaskId = optionalUuid(raw.targetTaskId());
@@ -145,7 +142,7 @@ record ConversationMessageRequest(
     if (rawId == null || rawId.isBlank()) {
       return null;
     }
-    return requireUuid(rawId);
+    return UuidStrings.require(rawId);
   }
 
   private static void validateActionTarget(
@@ -220,24 +217,6 @@ record ConversationMessageRequest(
     if (raw.documentDraft() != null) {
       payload.put("documentDraft", raw.documentDraft());
     }
-    return sha256(JsonUtils.toCanonicalJson(payload));
-  }
-
-  private static String requireUuid(String id) {
-    try {
-      return UUID.fromString(id).toString();
-    } catch (RuntimeException error) {
-      throw new BusinessException(ErrorCode.INVALID_INPUT);
-    }
-  }
-
-  private static String sha256(String raw) {
-    try {
-      byte[] digest =
-          MessageDigest.getInstance("SHA-256").digest(raw.getBytes(StandardCharsets.UTF_8));
-      return HexFormat.of().formatHex(digest);
-    } catch (NoSuchAlgorithmException error) {
-      throw new IllegalStateException(error);
-    }
+    return ContentDigests.sha256(JsonUtils.toCanonicalJson(payload));
   }
 }

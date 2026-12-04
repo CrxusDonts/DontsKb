@@ -9,6 +9,7 @@ import com.donts.backend.agent.application.task.dto.TaskView;
 import com.donts.backend.agent.application.task.policy.port.ExecutionPolicyAccess;
 import com.donts.backend.agent.application.task.port.TaskBudgetStore;
 import com.donts.backend.agent.application.task.port.TaskFence;
+import com.donts.backend.agent.domain.task.service.UuidStrings;
 import com.donts.backend.agent.infrastructure.persistence.conversation.ConversationEvents;
 import com.donts.backend.asset.api.AssetApi;
 import com.donts.backend.asset.api.AssetMaintenanceApi;
@@ -16,8 +17,8 @@ import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
 import java.util.Objects;
 import java.util.UUID;
+import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -25,6 +26,7 @@ import org.springframework.transaction.annotation.Transactional;
  * 任务执行预算（活跃时间、模型请求、输出 token、工具调用）的 1-to-1 MyBatis 持久化适配器。
  */
 @Repository
+@RequiredArgsConstructor
 public class MybatisTaskBudgetStore implements TaskBudgetStore {
   /** 模型调用活动标签。 */
   private static final String MODEL_ACTIVITY = "model";
@@ -55,26 +57,6 @@ public class MybatisTaskBudgetStore implements TaskBudgetStore {
 
   /** 可选注入的私有资产查询边界。 */
   private final ObjectProvider<AssetApi> ownedAssets;
-
-  @Autowired
-  public MybatisTaskBudgetStore(
-      TaskBudgetMapper budgets,
-      TaskMapper tasks,
-      TaskStreamMapper streams,
-      ExecutionPolicyAccess executionPolicies,
-      TaskFence fence,
-      ConversationEvents events,
-      ObjectProvider<AssetMaintenanceApi> temporaryAssets,
-      ObjectProvider<AssetApi> ownedAssets) {
-    this.budgets = budgets;
-    this.tasks = tasks;
-    this.streams = streams;
-    this.executionPolicies = executionPolicies;
-    this.fence = fence;
-    this.events = events;
-    this.temporaryAssets = temporaryAssets;
-    this.ownedAssets = ownedAssets;
-  }
 
   @Override
   @Transactional
@@ -118,7 +100,7 @@ public class MybatisTaskBudgetStore implements TaskBudgetStore {
       RunLease lease, String operationId, int maxOutput, boolean parentModel) {
     // 1. 锁定会话并校验租约，验证幂等操作键与正整数输出预留上限。
     fence.assertActive(lease);
-    validateUuid(operationId);
+    UuidStrings.require(operationId);
     if (maxOutput < 1) {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
     }
@@ -239,13 +221,5 @@ public class MybatisTaskBudgetStore implements TaskBudgetStore {
       throw new BusinessException(ErrorCode.NOT_FOUND);
     }
     return row;
-  }
-
-  private static void validateUuid(String value) {
-    try {
-      UUID.fromString(value);
-    } catch (RuntimeException invalid) {
-      throw new BusinessException(ErrorCode.INVALID_INPUT);
-    }
   }
 }

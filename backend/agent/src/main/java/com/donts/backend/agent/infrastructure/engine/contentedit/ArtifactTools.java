@@ -248,11 +248,6 @@ public class ArtifactTools {
     return toolkit;
   }
 
-  /** 校验当前任务下全部作品均已妥善结算。 */
-  public void requireSettled(RunLease lease) {
-    artifacts.requireSettled(lease);
-  }
-
   private static Map<String, Object> createSchemaFields(Set<String> kinds, boolean hasSandbox) {
     Map<String, Object> fields = new LinkedHashMap<>();
     fields.put(FIELD_KIND, ToolSchemas.stringEnum(kinds.stream().sorted().toList()));

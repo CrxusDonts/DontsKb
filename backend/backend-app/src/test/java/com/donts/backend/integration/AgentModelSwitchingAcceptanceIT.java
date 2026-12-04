@@ -78,7 +78,9 @@ class AgentModelSwitchingAcceptanceIT {
     var selectionB =
         new ModelSelection("personal", b.id(), b.configurationVersionId(), b.revision(), revision);
     String conversation =
-        conversations.createConversation(owner, UUID.randomUUID().toString()).id();
+        conversations
+            .createConversation(liveSession(owner), UUID.randomUUID().toString(), null, null)
+            .id();
     selections.change(
         owner,
         conversation,
@@ -151,7 +153,9 @@ class AgentModelSwitchingAcceptanceIT {
     var choiceB =
         new ModelSelection("personal", b.id(), b.configurationVersionId(), b.revision(), catalog);
     String conversation =
-        conversations.createConversation(owner, UUID.randomUUID().toString()).id();
+        conversations
+            .createConversation(liveSession(owner), UUID.randomUUID().toString(), null, null)
+            .id();
     selections.change(
         owner, conversation, new ModelSelectionCommand(UUID.randomUUID().toString(), 0L, choiceA));
     var task =
@@ -212,7 +216,9 @@ class AgentModelSwitchingAcceptanceIT {
                 "isolated-missing-password-2026")
             .id();
     String conversation =
-        conversations.createConversation(owner, UUID.randomUUID().toString()).id();
+        conversations
+            .createConversation(liveSession(owner), UUID.randomUUID().toString(), null, null)
+            .id();
     assertThatThrownBy(
             () ->
                 tasks.enqueue(
@@ -242,7 +248,9 @@ class AgentModelSwitchingAcceptanceIT {
     var choiceB =
         new ModelSelection("personal", b.id(), b.configurationVersionId(), b.revision(), catalog);
     String conversation =
-        conversations.createConversation(owner, UUID.randomUUID().toString()).id();
+        conversations
+            .createConversation(liveSession(owner), UUID.randomUUID().toString(), null, null)
+            .id();
     selections.change(
         owner, conversation, new ModelSelectionCommand(UUID.randomUUID().toString(), 0L, choiceA));
     String runToken = cn.dev33.satoken.stp.StpUtil.getStpLogic().createLoginSession(owner);
@@ -549,7 +557,9 @@ class AgentModelSwitchingAcceptanceIT {
     var choiceB =
         new ModelSelection("personal", b.id(), b.configurationVersionId(), b.revision(), catalog);
     String conversation =
-        conversations.createConversation(owner, UUID.randomUUID().toString()).id();
+        conversations
+            .createConversation(liveSession(owner), UUID.randomUUID().toString(), null, null)
+            .id();
     selections.change(
         owner, conversation, new ModelSelectionCommand(UUID.randomUUID().toString(), 0L, choiceA));
     var original =
@@ -659,7 +669,9 @@ class AgentModelSwitchingAcceptanceIT {
       var choiceB =
           new ModelSelection("personal", b.id(), b.configurationVersionId(), b.revision(), catalog);
       String conversation =
-          conversations.createConversation(owner, UUID.randomUUID().toString()).id();
+          conversations
+              .createConversation(liveSession(owner), UUID.randomUUID().toString(), null, null)
+              .id();
       selections.change(
           owner,
           conversation,

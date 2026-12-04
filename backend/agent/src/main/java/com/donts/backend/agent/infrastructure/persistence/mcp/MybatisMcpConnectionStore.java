@@ -9,6 +9,8 @@ import com.donts.backend.agent.application.mcp.dto.McpToolView;
 import com.donts.backend.agent.application.mcp.port.McpBusinessAccessStore;
 import com.donts.backend.agent.application.mcp.port.McpConnectionStore;
 import com.donts.backend.agent.application.task.dto.RunLease;
+import com.donts.backend.agent.domain.task.service.ContentDigests;
+import com.donts.backend.agent.domain.task.service.UuidStrings;
 import com.donts.backend.agent.infrastructure.mcp.McpGateway;
 import com.donts.backend.agent.infrastructure.mcp.McpProperties;
 import com.donts.backend.agent.infrastructure.mcp.McpProperties.Profile;
@@ -23,11 +25,8 @@ import com.donts.backend.identity.api.ExecutionIdentity;
 import com.donts.backend.identity.api.ExecutionIdentity.SessionReference;
 import com.donts.backend.identity.api.OwnerLockApi;
 import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.time.Instant;
 import java.util.Arrays;
-import java.util.HexFormat;
 import java.util.List;
 import java.util.UUID;
 import java.util.stream.Stream;
@@ -91,21 +90,11 @@ public class MybatisMcpConnectionStore implements McpConnectionStore {
   }
 
   private static String uuid(String value) {
-    try {
-      return UUID.fromString(value).toString();
-    } catch (RuntimeException e) {
-      throw new BusinessException(ErrorCode.INVALID_INPUT);
-    }
+    return UuidStrings.require(value);
   }
 
   public static String hash(String value) {
-    try {
-      return HexFormat.of()
-          .formatHex(
-              MessageDigest.getInstance("SHA-256").digest(value.getBytes(StandardCharsets.UTF_8)));
-    } catch (NoSuchAlgorithmException e) {
-      throw new IllegalStateException(e);
-    }
+    return ContentDigests.sha256(value);
   }
 
   private List<String> profiles() {

@@ -589,10 +589,7 @@ class ToolDispatcherAndLoopGuardTest {
     loopGuard.recordSuccess(lease, "open_reference", "m2");
     assertThat(recordStaleFailure(lease, HASH_ONE, DIAG_V1)).isFalse();
     assertThat(recordStaleFailure(lease, HASH_ONE, DIAG_V1)).isFalse();
-
-    // 新证据到达时显式调用 resetForNewEvidence 再次清空计数，允许继续重试。
-    loopGuard.resetForNewEvidence(lease);
-    assertThat(recordStaleFailure(lease, HASH_ONE, DIAG_V1)).isFalse();
+    assertThat(recordStaleFailure(lease, HASH_ONE, DIAG_V1)).isTrue();
 
     loopGuard.clearRun(TASK_ID, 1L);
     assertThat(recordStaleFailure(lease, HASH_ONE, DIAG_V1)).isFalse();

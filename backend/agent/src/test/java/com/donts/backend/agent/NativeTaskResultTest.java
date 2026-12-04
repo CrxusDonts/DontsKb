@@ -7,7 +7,7 @@ import com.donts.backend.agent.application.execution.dto.EngineRunResult;
 import com.donts.backend.agent.application.execution.port.RunControl;
 import com.donts.backend.agent.application.task.dto.RunInput;
 import com.donts.backend.agent.application.task.port.StreamSink;
-import com.donts.backend.agent.infrastructure.engine.AgentScopeEngine;
+import com.donts.backend.agent.infrastructure.engine.LeaseStream;
 import io.agentscope.core.event.AgentResultEvent;
 import io.agentscope.core.message.Msg;
 import java.util.Map;
@@ -19,7 +19,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 class NativeTaskResultTest {
   @Test
   void explicitIncompleteProviderResultCannotCompleteProductTask() {
-    var engine = mock(AgentScopeEngine.class, CALLS_REAL_METHODS);
+    var stream = mock(LeaseStream.class, CALLS_REAL_METHODS);
     var output = new AtomicReference<String>();
     var event =
         new AgentResultEvent(
@@ -30,14 +30,15 @@ class NativeTaskResultTest {
     assertThatThrownBy(
             () ->
                 ReflectionTestUtils.invokeMethod(
-                    engine,
+                    stream,
                     "consume",
                     event,
                     mock(RunInput.class),
                     mock(RunControl.class),
                     mock(StreamSink.class),
                     output,
-                    new AtomicReference<EngineRunResult.PausedForDecision>(),
+                    new AtomicReference<EngineRunResult>(),
+                    new AtomicBoolean(),
                     new AtomicBoolean()))
         .isInstanceOf(IllegalStateException.class)
         .hasMessage("Provider result is not completed");
@@ -46,7 +47,7 @@ class NativeTaskResultTest {
 
   @Test
   void officialCompletedResultIsAcceptedWithoutFinishReasonTranslation() {
-    var engine = mock(AgentScopeEngine.class, CALLS_REAL_METHODS);
+    var stream = mock(LeaseStream.class, CALLS_REAL_METHODS);
     var output = new AtomicReference<String>();
     var event =
         new AgentResultEvent(
@@ -55,14 +56,15 @@ class NativeTaskResultTest {
                 .metadata(Map.of("openai.response.status", "completed"))
                 .build());
     ReflectionTestUtils.invokeMethod(
-        engine,
+        stream,
         "consume",
         event,
         mock(RunInput.class),
         mock(RunControl.class),
         mock(StreamSink.class),
         output,
-        new AtomicReference<EngineRunResult.PausedForDecision>(),
+        new AtomicReference<EngineRunResult>(),
+        new AtomicBoolean(),
         new AtomicBoolean());
     assertThat(output).hasValue("complete");
   }

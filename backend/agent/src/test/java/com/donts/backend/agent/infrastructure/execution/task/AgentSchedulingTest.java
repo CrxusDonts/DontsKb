@@ -25,6 +25,13 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 
 class AgentSchedulingTest {
   @SuppressWarnings("unchecked")
+  private static ObjectProvider<AgentLeaseKeeper> providerOf(AgentLeaseKeeper keeper) {
+    ObjectProvider<AgentLeaseKeeper> provider = mock(ObjectProvider.class);
+    when(provider.getIfAvailable()).thenReturn(keeper);
+    return provider;
+  }
+
+  @SuppressWarnings("unchecked")
   private static TaskRunner runner(
       TaskStore tasks, AgentEngine engine, ExecutionIdentity identity) {
     TaskDelivery delivery = mock(TaskDelivery.class);
@@ -256,8 +263,14 @@ class AgentSchedulingTest {
     when(engine.execute(argThat(in -> in != null && lease.equals(in.lease())), any(), any(), any()))
         .thenThrow(new IllegalStateException("model failure"));
     AgentWorker worker =
-        new AgentWorker(tasks, budgets, streams, runner(tasks, engine, identity), identity);
-    worker.setLeaseKeeper(keeper);
+        new AgentWorker(
+            tasks,
+            budgets,
+            streams,
+            runner(tasks, engine, identity),
+            identity,
+            null,
+            providerOf(keeper));
     worker.start();
     try {
       verify(tasks, timeout(2000)).finish(lease, null, "model_execution_failed");
@@ -300,8 +313,14 @@ class AgentSchedulingTest {
             });
     try (AgentLeaseKeeper keeper = new AgentLeaseKeeper(tasks, budgets, identity)) {
       AgentWorker worker =
-          new AgentWorker(tasks, budgets, streams, runner(tasks, engine, identity), identity);
-      worker.setLeaseKeeper(keeper);
+          new AgentWorker(
+              tasks,
+              budgets,
+              streams,
+              runner(tasks, engine, identity),
+              identity,
+              null,
+              providerOf(keeper));
       worker.start();
       try {
         assertThat(firstTwo.await(4, TimeUnit.SECONDS)).isTrue();
@@ -351,8 +370,14 @@ class AgentSchedulingTest {
         .finish(eq(lease), isNull(), anyString());
     try (AgentLeaseKeeper keeper = new AgentLeaseKeeper(tasks, budgets, identity)) {
       AgentWorker worker =
-          new AgentWorker(tasks, budgets, streams, runner(tasks, engine, identity), identity);
-      worker.setLeaseKeeper(keeper);
+          new AgentWorker(
+              tasks,
+              budgets,
+              streams,
+              runner(tasks, engine, identity),
+              identity,
+              null,
+              providerOf(keeper));
       worker.start();
       try {
         assertThat(entered.await(3, TimeUnit.SECONDS)).isTrue();
@@ -448,8 +473,14 @@ class AgentSchedulingTest {
         .finish(eq(lease), isNull(), anyString());
     try (AgentLeaseKeeper keeper = new AgentLeaseKeeper(tasks, budgets, identity)) {
       AgentWorker worker =
-          new AgentWorker(tasks, budgets, streams, runner(tasks, engine, identity), identity);
-      worker.setLeaseKeeper(keeper);
+          new AgentWorker(
+              tasks,
+              budgets,
+              streams,
+              runner(tasks, engine, identity),
+              identity,
+              null,
+              providerOf(keeper));
       worker.start();
       try {
         assertThat(entered.await(3, TimeUnit.SECONDS)).isTrue();
@@ -500,7 +531,8 @@ class AgentSchedulingTest {
               return null;
             });
     AgentWorker worker =
-        new AgentWorker(tasks, budgets, streams, runner(tasks, engine, identity), identity);
+        new AgentWorker(
+            tasks, budgets, streams, runner(tasks, engine, identity), identity, null, null);
     worker.start();
     try {
       assertThat(claiming.await(2, TimeUnit.SECONDS)).isTrue();
@@ -533,8 +565,14 @@ class AgentSchedulingTest {
     when(keeper.start(any(), any()))
         .thenThrow(new java.util.concurrent.RejectedExecutionException());
     AgentWorker worker =
-        new AgentWorker(tasks, budgets, streams, runner(tasks, engine, identity), identity);
-    worker.setLeaseKeeper(keeper);
+        new AgentWorker(
+            tasks,
+            budgets,
+            streams,
+            runner(tasks, engine, identity),
+            identity,
+            null,
+            providerOf(keeper));
     worker.start();
     try {
       verify(tasks, timeout(4000).atLeast(3)).claim();

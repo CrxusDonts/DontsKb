@@ -42,8 +42,7 @@ public class McpActionTools {
   public static final String PREPARE = AgentToolNames.PREPARE_CONNECTION_ACTION;
 
   /** 请求用户选择连接并授予本任务业务范围。 */
-  public static final String REQUEST_ACCESS =
-      com.donts.backend.agent.domain.task.model.AgentToolNames.REQUEST_MCP_ACCESS;
+  public static final String REQUEST_ACCESS = AgentToolNames.REQUEST_MCP_ACCESS;
 
   /**
    * 工具输入中的连接标识字段名。

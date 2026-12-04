@@ -6,6 +6,7 @@ import com.donts.backend.agent.application.content.artifact.DocumentArtifacts;
 import com.donts.backend.agent.application.content.artifact.dto.*;
 import com.donts.backend.agent.application.content.dto.*;
 import com.donts.backend.agent.application.task.dto.*;
+import com.donts.backend.agent.domain.task.model.ExecutionLimits;
 import com.donts.backend.agent.infrastructure.engine.contentedit.ArtifactVisuals;
 import com.donts.backend.agent.infrastructure.engine.prompt.AgentPrompt;
 import com.donts.backend.agent.infrastructure.persistence.task.DocumentWorkflowProgress;
@@ -249,8 +250,7 @@ class ArticleDiagramWorkflow implements DocumentWorkflow {
             .build();
     progress.step(lease, "render");
     String call = "diagram_render_" + attempt;
-    com.donts.backend.agent.domain.task.model.ExecutionLimits limits =
-        input.policy() == null ? null : input.policy().limits();
+    ExecutionLimits limits = input.policy() == null ? null : input.policy().limits();
     DocumentArtifact result = artifacts.prepare(lease, call, command, limits);
     if (result.state() == ArtifactState.UNAVAILABLE) {
       ArtifactCommand retry =

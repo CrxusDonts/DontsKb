@@ -3,6 +3,7 @@ package com.donts.backend.agent.infrastructure.persistence.capture;
 import com.donts.backend.agent.application.capture.dto.CaptureGrantView;
 import com.donts.backend.agent.application.capture.port.CaptureGrantStore;
 import com.donts.backend.agent.application.task.dto.RunLease;
+import com.donts.backend.agent.domain.task.service.UuidStrings;
 import com.donts.backend.agent.infrastructure.persistence.conversation.ConversationMapper;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
@@ -10,7 +11,6 @@ import com.donts.backend.identity.api.ExecutionIdentity;
 import com.donts.backend.identity.api.ExecutionIdentity.SessionReference;
 import java.util.List;
 import java.util.Optional;
-import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
@@ -54,12 +54,7 @@ public class MybatisCaptureGrantStore implements CaptureGrantStore {
     if (seconds < 60 || seconds > 3600) {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
     }
-    String id;
-    try {
-      id = UUID.fromString(operation).toString();
-    } catch (RuntimeException e) {
-      throw new BusinessException(ErrorCode.INVALID_INPUT);
-    }
+    String id = UuidStrings.require(operation);
     // 2. 在所属会话锁内新增或读取原授权，再核对设备范围和有效期。
     if (conversations.lockConversation(s.ownerId(), c) == null) {
       throw new BusinessException(ErrorCode.NOT_FOUND);

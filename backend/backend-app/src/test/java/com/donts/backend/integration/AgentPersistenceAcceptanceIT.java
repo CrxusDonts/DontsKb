@@ -156,7 +156,7 @@ class AgentPersistenceAcceptanceIT {
   }
 
   String conversation() {
-    return conversations.createConversation(owner, UUID.randomUUID().toString()).id();
+    return conversations.createConversation(session, UUID.randomUUID().toString(), null, null).id();
   }
 
   void finishAssessed(RunLease lease, String answer) {
@@ -2816,11 +2816,11 @@ class AgentPersistenceAcceptanceIT {
     var lease = tasks.claim().orElseThrow();
     var note = captures.validateNote("想法", "未发布条目原文");
     var proposal = approvals.prepareCapture(lease, "capture-one", note);
-    assertThat(approvals.tryAutoCapture(lease, proposal.id())).isTrue();
+    assertThat(approvals.tryAutoCapture(lease, proposal.id(), false)).isTrue();
     var applied = approvals.inspect(owner, proposal.id());
     assertThat(applied.status()).isEqualTo("applied");
     assertThat(captures.read(owner, applied.receipt().targetId()).text()).isEqualTo(note.text());
-    assertThat(approvals.tryAutoCapture(lease, proposal.id())).isTrue();
+    assertThat(approvals.tryAutoCapture(lease, proposal.id(), false)).isTrue();
     assertThat(
             jdbc.queryForObject(
                 "SELECT count(*) FROM captures WHERE owner_id=? AND kind='note'",
@@ -2829,7 +2829,7 @@ class AgentPersistenceAcceptanceIT {
         .isEqualTo(1);
     captureGrants.revoke(session, grant);
     var next = approvals.prepareCapture(lease, "capture-two", note);
-    assertThat(approvals.tryAutoCapture(lease, next.id())).isFalse();
+    assertThat(approvals.tryAutoCapture(lease, next.id(), false)).isFalse();
     tasks.finish(lease, null, "approval_required");
     assertThat(conversations.snapshot(owner, c).tasks().getFirst().status())
         .isEqualTo("waiting_confirmation");
@@ -2855,11 +2855,11 @@ class AgentPersistenceAcceptanceIT {
     captureGrants.grant(session, c, UUID.randomUUID().toString(), 600);
     var lease = tasks.claim().orElseThrow();
     var proposal = approvals.prepareCapture(lease, "late-grant", captures.validateNote(null, "内容"));
-    assertThat(approvals.tryAutoCapture(lease, proposal.id())).isFalse();
+    assertThat(approvals.tryAutoCapture(lease, proposal.id(), false)).isFalse();
     jdbc.update(
         "UPDATE agent_runs SET lease_until=now()-interval '1 second' WHERE id=?", lease.runId());
     String proposalId = proposal.id();
-    assertThatThrownBy(() -> approvals.tryAutoCapture(lease, proposalId))
+    assertThatThrownBy(() -> approvals.tryAutoCapture(lease, proposalId, false))
         .isInstanceOf(BusinessException.class);
     assertThat(
             jdbc.queryForObject(

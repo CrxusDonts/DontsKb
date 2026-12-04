@@ -1,6 +1,7 @@
 package com.donts.backend.agent.application.sandbox.port;
 
 import com.donts.backend.agent.application.sandbox.dto.*;
+import com.donts.backend.agent.application.task.dto.TaskView;
 import java.util.*;
 
 /**
@@ -33,8 +34,7 @@ public interface SandboxStore {
 
   List<SandboxRun> cleanupCandidates();
 
-  default Optional<com.donts.backend.agent.application.task.dto.TaskView> task(
-      String owner, String task) {
+  default Optional<TaskView> task(String owner, String task) {
     return Optional.empty();
   }
 }

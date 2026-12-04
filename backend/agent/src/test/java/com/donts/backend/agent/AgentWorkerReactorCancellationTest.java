@@ -217,6 +217,8 @@ class AgentWorkerReactorCancellationTest {
                 mock(
                     com.donts.backend.agent.infrastructure.engine.context.OutputInputMessages
                         .class),
+                null,
+                null,
                 null);
         var delivery = mock(TaskDelivery.class);
         when(delivery.ensureRequirements(any())).thenReturn(List.of());
@@ -224,8 +226,11 @@ class AgentWorkerReactorCancellationTest {
         ObjectProvider<DocumentWorkflowRunner> workflows = mock(ObjectProvider.class);
         TaskRunner runner =
             new TaskRunner(tasks, delivery, engine, workflows, identity, new LoopProgressGuard());
-        AgentWorker worker = new AgentWorker(tasks, budgets, streams, runner, identity);
-        worker.setLeaseKeeper(keeper);
+        @SuppressWarnings("unchecked")
+        ObjectProvider<AgentLeaseKeeper> keeperProvider = mock(ObjectProvider.class);
+        when(keeperProvider.getIfAvailable()).thenReturn(keeper);
+        AgentWorker worker =
+            new AgentWorker(tasks, budgets, streams, runner, identity, null, keeperProvider);
         worker.start();
         try {
           assertThat(sqlEntered.await(5, TimeUnit.SECONDS)).isTrue();

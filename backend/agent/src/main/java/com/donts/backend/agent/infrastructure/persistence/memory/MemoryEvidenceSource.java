@@ -2,6 +2,7 @@ package com.donts.backend.agent.infrastructure.persistence.memory;
 
 import com.donts.backend.agent.application.memory.dto.MemoryReviewSource;
 import java.time.Instant;
+import lombok.Builder;
 
 /**
  * 当前租约绑定的可信用户消息。
@@ -16,6 +17,7 @@ import java.time.Instant;
  * @param userAuthored 来源是否为用户提交的原话
  * @param resumedGoal 默认恢复已存在任务时供范围召回使用的目标
  */
+@Builder
 public record MemoryEvidenceSource(
     String id,
     String content,

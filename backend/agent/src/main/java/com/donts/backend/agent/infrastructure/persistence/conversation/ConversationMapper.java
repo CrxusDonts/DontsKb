@@ -46,12 +46,6 @@ public interface ConversationMapper extends ConversationForkStatements {
           + "FROM agent_conversation_references ";
 
   @Insert(
-      "INSERT INTO agent_conversations(id,owner_id,operation_id,title)"
-          + " VALUES(#{id},#{owner},#{operation},'新对话') ON CONFLICT (owner_id,operation_id) DO"
-          + " NOTHING")
-  int createConversation(String id, String owner, String operation);
-
-  @Insert(
       "INSERT INTO agent_conversations(id,owner_id,operation_id,title,initial_model_selection,approval_mode,initial_approval_mode)"
           + " VALUES(#{id},#{owner},#{operation},'新对话',CAST(#{selection} AS jsonb),#{approvalMode},#{initialApprovalMode}) ON CONFLICT"
           + " (owner_id,operation_id) DO NOTHING")

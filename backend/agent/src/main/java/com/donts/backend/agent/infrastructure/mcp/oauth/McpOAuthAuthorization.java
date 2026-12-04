@@ -27,10 +27,12 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.Base64;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /** Authorization-code + S256 PKCE using operator-registered OAuth applications. */
 @Service
@@ -58,8 +60,7 @@ public class McpOAuthAuthorization implements McpOAuth {
   private static final String RESOURCE = "resource";
 
   /** Unpredictable state and verifier generation. */
-  private static final java.util.List<String> AUTH_METHODS =
-      java.util.List.of(AUTH_NONE, AUTH_BASIC, AUTH_POST);
+  private static final List<String> AUTH_METHODS = List.of(AUTH_NONE, AUTH_BASIC, AUTH_POST);
 
   /** Entropy for authorization state and verifier. */
   private static final SecureRandom RANDOM = new SecureRandom();
@@ -168,8 +169,7 @@ public class McpOAuthAuthorization implements McpOAuth {
     if (!needsRefresh(connection)) {
       return connection;
     }
-    if (org.springframework.transaction.support.TransactionSynchronizationManager
-        .isActualTransactionActive()) {
+    if (TransactionSynchronizationManager.isActualTransactionActive()) {
       throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
     }
     String nonce = UUID.randomUUID().toString();

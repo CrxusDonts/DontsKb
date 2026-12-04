@@ -10,27 +10,37 @@ import com.donts.backend.agent.application.task.dto.RunLease;
 import com.donts.backend.agent.domain.task.model.AgentToolNames;
 import com.donts.backend.agent.domain.task.service.ContentDigests;
 import com.donts.backend.agent.infrastructure.engine.ModelDeadlines;
+import com.donts.backend.agent.infrastructure.engine.context.ResultReadTool;
+import com.donts.backend.agent.infrastructure.engine.context.ToolResultProjection;
+import com.donts.backend.agent.infrastructure.execution.task.AgentModelGate;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
 import com.donts.backend.common.json.JsonUtils;
+import com.google.genai.errors.ApiException;
+import com.google.genai.errors.GenAiIOException;
+import com.openai.errors.OpenAIIoException;
+import com.openai.errors.OpenAIServiceException;
 import io.agentscope.core.agent.accumulator.ToolCallsAccumulator;
 import io.agentscope.core.message.ContentBlock;
 import io.agentscope.core.message.DataBlock;
 import io.agentscope.core.message.ImageBlock;
 import io.agentscope.core.message.Msg;
 import io.agentscope.core.message.MsgRole;
+import io.agentscope.core.message.TextBlock;
 import io.agentscope.core.message.ThinkingBlock;
 import io.agentscope.core.message.ToolResultBlock;
 import io.agentscope.core.message.ToolUseBlock;
 import io.agentscope.core.model.*;
 import io.agentscope.extensions.model.gemini.GeminiChatModel;
 import io.agentscope.extensions.model.openaiofficial.OpenAIResponsesChatModel;
+import io.agentscope.harness.agent.memory.compaction.TokenCounterUtil;
 import java.io.IOException;
 import java.net.SocketTimeoutException;
 import java.net.http.HttpTimeoutException;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -64,8 +74,7 @@ public class SelectedTaskModel implements Model {
   private final RunLease lease;
 
   /** 只投影允许恢复的旧只读结果。 */
-  private final com.donts.backend.agent.infrastructure.engine.context.ToolResultProjection
-      projection;
+  private final ToolResultProjection projection;
 
   /** 此次任务受理快照是否包含结果读取工具。 */
   private final boolean readerAuthorized;
@@ -125,7 +134,7 @@ public class SelectedTaskModel implements Model {
         throw new IncompleteModelOutputException(Reason.RECOVERY_NO_PROGRESS, true);
       }
       Map<String, String> next = new HashMap<>(lookupsById);
-      Set<String> prior = new java.util.HashSet<>();
+      Set<String> prior = new HashSet<>();
       for (Msg message : history) {
         for (ToolResultBlock result : message.getContentBlocks(ToolResultBlock.class)) {
           String key = result.getId() == null ? null : lookupsById.get(result.getId());
@@ -156,7 +165,7 @@ public class SelectedTaskModel implements Model {
     }
 
     private static boolean repeatsConfirmedAction(ToolUseBlock next, List<Msg> history) {
-      Set<String> matchingCalls = new java.util.HashSet<>();
+      Set<String> matchingCalls = new HashSet<>();
       for (Msg message : history) {
         for (ToolUseBlock previous : message.getContentBlocks(ToolUseBlock.class)) {
           if (previous.getId() != null && repeatsAction(next, previous)) {
@@ -195,10 +204,9 @@ public class SelectedTaskModel implements Model {
   }
 
   /** 应用共享的模型请求准入。 */
-  private com.donts.backend.agent.infrastructure.execution.task.AgentModelGate modelGate;
+  private AgentModelGate modelGate;
 
-  public void setModelGate(
-      com.donts.backend.agent.infrastructure.execution.task.AgentModelGate modelGate) {
+  public void setModelGate(AgentModelGate modelGate) {
     this.modelGate = modelGate;
   }
 
@@ -211,7 +219,7 @@ public class SelectedTaskModel implements Model {
       TaskModelSelections selections,
       AgentModelFactory factory,
       RunLease lease,
-      com.donts.backend.agent.infrastructure.engine.context.ToolResultProjection projection,
+      ToolResultProjection projection,
       boolean readerAuthorized) {
     this(selections, factory, lease, projection, readerAuthorized, false);
   }
@@ -236,11 +244,7 @@ public class SelectedTaskModel implements Model {
                       && projection != null
                       && schemas != null
                       && schemas.stream()
-                          .anyMatch(
-                              tool ->
-                                  com.donts.backend.agent.infrastructure.engine.context
-                                      .ResultReadTool.NAME
-                                      .equals(tool.getName()));
+                          .anyMatch(tool -> ResultReadTool.NAME.equals(tool.getName()));
               List<Msg> projected = canRead ? projection.project(lease, messages, true) : messages;
               List<Msg> requestMessages =
                   retry == null ? projected : retry.withInstruction(projected);
@@ -304,8 +308,8 @@ public class SelectedTaskModel implements Model {
         new ModelRequestObservation(
             binding, usage -> selections.settle(lease, binding.requestId(), usage));
     Model model = factory.createBound(binding, observation);
-    java.util.Set<String> responseIds = new java.util.HashSet<>();
-    java.util.Set<Object> reasoningItems = new java.util.HashSet<>();
+    Set<String> responseIds = new HashSet<>();
+    Set<Object> reasoningItems = new HashSet<>();
     List<Msg> safeHistory = safeHistory(messages, binding);
     int window = model.getContextWindowSize();
     if (window > 0
@@ -313,17 +317,9 @@ public class SelectedTaskModel implements Model {
             .flatMap(message -> message.getContent().stream())
             .allMatch(this::textEstimable)) {
       int schemaEstimate =
-          tools == null
-              ? 0
-              : (int)
-                  Math.ceil(com.donts.backend.common.json.JsonUtils.toJson(tools).length() / 2.5);
-      if ((long)
-                  io.agentscope.harness.agent.memory.compaction.TokenCounterUtil.calculateToken(
-                      safeHistory)
-              + schemaEstimate
-          > window) {
-        throw new com.donts.backend.common.error.BusinessException(
-            com.donts.backend.common.error.ErrorCode.AGENT_SCOPE_REQUIRED);
+          tools == null ? 0 : (int) Math.ceil(JsonUtils.toJson(tools).length() / 2.5);
+      if ((long) TokenCounterUtil.calculateToken(safeHistory) + schemaEstimate > window) {
+        throw new BusinessException(ErrorCode.AGENT_SCOPE_REQUIRED);
       }
     }
     ModelExecutionOptions selected = binding.options();
@@ -471,8 +467,8 @@ public class SelectedTaskModel implements Model {
         reason = Reason.REQUEST_TIMEOUT;
       } else if (reason == null
           && (cause instanceof IOException
-              || cause instanceof com.google.genai.errors.GenAiIOException
-              || cause instanceof com.openai.errors.OpenAIIoException)) {
+              || cause instanceof GenAiIOException
+              || cause instanceof OpenAIIoException)) {
         reason = Reason.TRANSPORT_INTERRUPTED;
       }
     }
@@ -481,8 +477,8 @@ public class SelectedTaskModel implements Model {
 
   private static Integer providerStatus(Throwable error) {
     return switch (error) {
-      case com.google.genai.errors.ApiException google -> google.code();
-      case com.openai.errors.OpenAIServiceException openai -> openai.statusCode();
+      case ApiException google -> google.code();
+      case OpenAIServiceException openai -> openai.statusCode();
       case ModelHttpException model -> model.getStatusCode();
       default -> null;
     };
@@ -521,20 +517,19 @@ public class SelectedTaskModel implements Model {
 
   private Throwable classifyContextError(Throwable error) {
     for (Throwable cause = error; cause != null; cause = cause.getCause()) {
-      if (cause instanceof com.openai.errors.OpenAIServiceException service
+      if (cause instanceof OpenAIServiceException service
           && (service.statusCode() == 413
               || service.code().filter("context_length_exceeded"::equals).isPresent())) {
-        return new com.donts.backend.common.error.BusinessException(
-            com.donts.backend.common.error.ErrorCode.AGENT_SCOPE_REQUIRED);
+        return new BusinessException(ErrorCode.AGENT_SCOPE_REQUIRED);
       }
     }
     return error;
   }
 
   private boolean textEstimable(ContentBlock block) {
-    if (block instanceof io.agentscope.core.message.TextBlock
+    if (block instanceof TextBlock
         || block instanceof ThinkingBlock
-        || block instanceof io.agentscope.core.message.ToolUseBlock) {
+        || block instanceof ToolUseBlock) {
       return true;
     }
     if (block instanceof ToolResultBlock result) {
@@ -551,11 +546,11 @@ public class SelectedTaskModel implements Model {
   }
 
   private Msg safeMessage(Msg message, ModelRequestBinding binding) {
-    List<ContentBlock> content = new java.util.ArrayList<>();
+    List<ContentBlock> content = new ArrayList<>();
     boolean changed = false;
     for (ContentBlock block : message.getContent()) {
       if (block instanceof ThinkingBlock thinking
-          && !(replayableReasoning(thinking)
+          && !(ModelStreamSupport.isReplayableThinking(thinking)
               && (sameSource(binding, thinking)
                   || selections.allowsPrivateContext(
                       lease, binding, PRIVATE_REASONING, privateReasoning(thinking))))) {
@@ -630,12 +625,6 @@ public class SelectedTaskModel implements Model {
         .build();
   }
 
-  private boolean replayableReasoning(ThinkingBlock block) {
-    return block.getMetadata() != null
-        && block.getMetadata().get("openai.reasoning.encrypted_content") instanceof String encrypted
-        && !encrypted.isBlank();
-  }
-
   private boolean sameSource(ModelRequestBinding binding, ThinkingBlock block) {
     return binding.contextSource() != null
         && block.getMetadata() != null
@@ -671,7 +660,7 @@ public class SelectedTaskModel implements Model {
 
   private Object privateReasoning(ThinkingBlock block) {
     if (block.getMetadata() != null) {
-      Object encrypted = block.getMetadata().get("openai.reasoning.encrypted_content");
+      Object encrypted = block.getMetadata().get(ModelStreamSupport.MD_REASONING_ENCRYPTED_CONTENT);
       if (encrypted != null) {
         return encrypted;
       }
@@ -682,8 +671,8 @@ public class SelectedTaskModel implements Model {
   private void observe(
       ModelRequestBinding binding,
       ChatResponse part,
-      java.util.Set<String> responseIds,
-      java.util.Set<Object> reasoningItems,
+      Set<String> responseIds,
+      Set<Object> reasoningItems,
       Model model) {
     if (!(model instanceof GeminiChatModel) && !(model instanceof OpenAIResponsesChatModel)) {
       selections.settle(lease, binding.requestId(), toModelUsage(part.getUsage()));

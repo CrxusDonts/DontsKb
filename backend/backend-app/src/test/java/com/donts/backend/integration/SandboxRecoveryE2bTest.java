@@ -78,7 +78,7 @@ class SandboxRecoveryE2bTest {
             .build();
     serviceSettings.save(session, "e2b", service);
     String conversation =
-        conversations.createConversation(owner, UUID.randomUUID().toString()).id();
+        conversations.createConversation(session, UUID.randomUUID().toString(), null, null).id();
     var task =
         tasks.enqueue(
             EnqueueTaskCommand.builder()
@@ -95,7 +95,18 @@ class SandboxRecoveryE2bTest {
     var runs = new SandboxRuns(fence, store, executionIdentity, availability, control, clock);
     var bridge = new E2bSessionBridge(runtime, runs, store, vault, commands);
     var execution =
-        new SandboxExecution(bridge, files, checkpoints, runs, skillProjector, archives);
+        new SandboxExecution(
+            bridge,
+            files,
+            checkpoints,
+            runs,
+            skillProjector,
+            archives,
+            null,
+            null,
+            null,
+            null,
+            null);
     var snapshot =
         CapabilitySnapshot.builder()
             .schemaVersion(CapabilitySnapshot.CURRENT_SCHEMA_VERSION)

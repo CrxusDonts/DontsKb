@@ -259,7 +259,12 @@ class SandboxCommandWorkspaceConsistencyTest {
             fixture.checkpoints,
             fixture.runs,
             mock(SandboxSkillProjector.class),
-            mock(SandboxRunArchives.class));
+            mock(SandboxRunArchives.class),
+            null,
+            null,
+            null,
+            null,
+            null);
     var demand =
         execution.demand(
             fixture.lease,
@@ -619,8 +624,30 @@ class SandboxCommandWorkspaceConsistencyTest {
               checkpoints,
               runs,
               mock(SandboxSkillProjector.class),
-              mock(SandboxRunArchives.class));
-      execution.open(lease);
+              mock(SandboxRunArchives.class),
+              null,
+              null,
+              null,
+              null,
+              null);
+      var snapshot =
+          com.donts.backend.agent.application.task.dto.CapabilitySnapshot.builder()
+              .schemaVersion(
+                  com.donts.backend.agent.application.task.dto.CapabilitySnapshot
+                      .CURRENT_SCHEMA_VERSION)
+              .taskId(lease.taskId())
+              .admissionGoalRevision(lease.goalRevision())
+              .toolNames(Set.of())
+              .askToolNames(Set.of())
+              .artifactKinds(Set.of())
+              .mcpScopes(List.of())
+              .skills(List.of())
+              .executionInputs(
+                  com.donts.backend.agent.application.sandbox.dto.ExecutionInputs.empty())
+              .build();
+      try (var demand = execution.demand(lease, snapshot)) {
+        demand.session();
+      }
     }
   }
 }

@@ -16,7 +16,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.locks.LockSupport;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
 import org.springframework.context.SmartLifecycle;
@@ -56,36 +56,28 @@ public class AgentWorker implements SmartLifecycle {
   /** 正在持久收尾的线程仍占任务槽，但不再接收停止中断。 */
   private final Set<Thread> finishing = ConcurrentHashMap.newKeySet();
 
+  /** 本进程提交后唤醒信号（无 Spring 注入时使用的本地默认信号）。 */
+  private final TaskQueueSignal fallbackQueueSignal = new TaskQueueSignal();
+
   /** 本调度器的生命周期运行标志。 */
   private volatile boolean running;
 
   /** 本调度器的虚拟线程轮询器。 */
   private Thread poller;
 
-  /** 本进程提交后唤醒信号，持久队列仍提供跨进程兜底。 */
-  private TaskQueueSignal queueSignal = new TaskQueueSignal();
+  /** 可选注入的同进程队列唤醒信号。 */
+  private final ObjectProvider<TaskQueueSignal> queueSignal;
 
-  /** 独立于工具和模型执行器的租约控制通道。 */
-  private AgentLeaseKeeper leaseKeeper;
+  /** 可选注入的独立租约控制通道。 */
+  private final ObjectProvider<AgentLeaseKeeper> leaseKeeper;
 
-  /**
-   * 注入租约守护控制通道。
-   *
-   * @param keeper 租约守护器
-   */
-  @Autowired
-  public void setLeaseKeeper(AgentLeaseKeeper keeper) {
-    this.leaseKeeper = keeper;
+  private TaskQueueSignal resolvedQueueSignal() {
+    TaskQueueSignal signal = queueSignal == null ? null : queueSignal.getIfAvailable();
+    return signal != null ? signal : fallbackQueueSignal;
   }
 
-  /**
-   * 注入同进程队列唤醒信号。
-   *
-   * @param signal 唤醒信号
-   */
-  @Autowired
-  public void setQueueSignal(TaskQueueSignal signal) {
-    this.queueSignal = signal;
+  private AgentLeaseKeeper resolvedLeaseKeeper() {
+    return leaseKeeper == null ? null : leaseKeeper.getIfAvailable();
   }
 
   @Override
@@ -105,7 +97,7 @@ public class AgentWorker implements SmartLifecycle {
         if (executions.size() < MAX_CONCURRENCY) {
           tasks.claim().ifPresent(this::dispatch);
         }
-        queueSignal.await(Duration.ofSeconds(1));
+        resolvedQueueSignal().await(Duration.ofSeconds(1));
       } catch (InterruptedException error) {
         Thread.currentThread().interrupt();
       } catch (Exception error) {
@@ -129,12 +121,13 @@ public class AgentWorker implements SmartLifecycle {
     AtomicReference<String> stopReason = new AtomicReference<>();
     Thread taskThread = Thread.currentThread();
     // 1. 启动独立于模型与工具线程的租约/撤销守护通道，失活时中断工作线程。
+    AgentLeaseKeeper keeper = resolvedLeaseKeeper();
     AutoCloseable controlHandle;
     try {
       controlHandle =
-          leaseKeeper == null
+          keeper == null
               ? () -> {}
-              : leaseKeeper.start(
+              : keeper.start(
                   lease,
                   stopped -> {
                     stopReason.compareAndSet(null, stopped);
@@ -145,7 +138,7 @@ public class AgentWorker implements SmartLifecycle {
       synchronized (this) {
         executions.remove(taskThread);
       }
-      queueSignal.afterCommitWake();
+      resolvedQueueSignal().afterCommitWake();
       return;
     }
     // 2. 装配本次运行的有序流汇聚器与运行控制句柄，完整委托给应用层 TaskRunner。
@@ -171,7 +164,7 @@ public class AgentWorker implements SmartLifecycle {
         finishing.remove(taskThread);
         executions.remove(taskThread);
       }
-      queueSignal.afterCommitWake();
+      resolvedQueueSignal().afterCommitWake();
     }
   }
 
@@ -197,7 +190,7 @@ public class AgentWorker implements SmartLifecycle {
       return false;
     }
     boolean active;
-    if (leaseKeeper == null) {
+    if (resolvedLeaseKeeper() == null) {
       active = tasks.heartbeat(lease);
     } else {
       try {

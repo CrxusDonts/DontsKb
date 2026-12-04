@@ -6,12 +6,18 @@ import com.donts.backend.agent.application.task.dto.*;
 import com.donts.backend.agent.application.task.policy.port.ExecutionPolicyAccess;
 import com.donts.backend.agent.application.task.policy.port.ExecutionPolicyStore;
 import com.donts.backend.agent.domain.task.model.ExecutionLimits;
+import com.donts.backend.agent.domain.task.service.UuidStrings;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
 import com.donts.backend.common.json.JsonUtils;
-import java.util.UUID;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Component
@@ -26,9 +32,7 @@ public class ExecutionPolicies implements ExecutionPolicyAccess {
   /** deployment 的可信配置或持久化入口。 */
   private final ExecutionPolicyBounds deployment;
 
-  @Transactional(
-      readOnly = true,
-      isolation = org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
+  @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
   public ExecutionSettingsView get(String owner) {
     ExecutionLimits requested = store.requested(owner).orElseGet(ExecutionLimits::defaults);
     return view(store.revision(owner), requested);
@@ -36,21 +40,16 @@ public class ExecutionPolicies implements ExecutionPolicyAccess {
 
   @Transactional
   public ExecutionSettingsView save(String owner, ExecutionSettingsCommand command) {
-    String operation;
-    try {
-      operation = UUID.fromString(command.operationId()).toString();
-      if (command.baseRevision() == null || command.baseRevision() < 0) {
-        throw new IllegalArgumentException();
-      }
-      if (command.requested() == null) {
-        throw new IllegalArgumentException();
-      }
-    } catch (RuntimeException invalid) {
+    if (command == null
+        || command.baseRevision() == null
+        || command.baseRevision() < 0
+        || command.requested() == null) {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
     }
+    String operation = UuidStrings.require(command.operationId());
     String request = JsonUtils.toCanonicalJson(command);
     long revision = store.lock(owner);
-    java.util.Optional<ExecutionSettingsReceipt> previous = store.operation(owner, operation);
+    Optional<ExecutionSettingsReceipt> previous = store.operation(owner, operation);
     if (previous.isPresent()) {
       if (!previous.get().request().equals(request)) {
         throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
@@ -62,7 +61,7 @@ public class ExecutionPolicies implements ExecutionPolicyAccess {
     }
     ExecutionLimits bounds = deployment.limits();
     ExecutionSettingsValues values = command.requested();
-    java.util.Map<String, String> errors = new java.util.LinkedHashMap<>();
+    Map<String, String> errors = new LinkedHashMap<>();
     if (values.activeMillis() < 60_000 || values.activeMillis() > bounds.activeMillis()) {
       errors.put("activeMillis", "需在 60000 至 " + bounds.activeMillis() + " 毫秒之间");
     }
@@ -95,8 +94,8 @@ public class ExecutionPolicies implements ExecutionPolicyAccess {
         limitedFields(requested, bounds));
   }
 
-  private java.util.List<String> limitedFields(ExecutionLimits requested, ExecutionLimits bounds) {
-    java.util.ArrayList<String> fields = new java.util.ArrayList<>();
+  private List<String> limitedFields(ExecutionLimits requested, ExecutionLimits bounds) {
+    ArrayList<String> fields = new ArrayList<>();
     if (requested.activeMillis() > bounds.activeMillis()) {
       fields.add("activeMillis");
     }
@@ -109,10 +108,10 @@ public class ExecutionPolicies implements ExecutionPolicyAccess {
     if (requested.outputTokens() > bounds.outputTokens()) {
       fields.add("outputTokens");
     }
-    return java.util.List.copyOf(fields);
+    return List.copyOf(fields);
   }
 
-  public java.util.Optional<ExecutionPolicySnapshot> find(String owner, String task, int epoch) {
+  public Optional<ExecutionPolicySnapshot> find(String owner, String task, int epoch) {
     return store.find(owner, task, epoch);
   }
 

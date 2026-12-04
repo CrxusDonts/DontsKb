@@ -36,10 +36,6 @@ public class ApprovalResumption {
    */
   private final ApprovalStore approvals;
 
-  public List<Msg> input(RunLease lease, AgentStateStore state, List<Msg> fallback) {
-    return input(lease, state, fallback, Map.of());
-  }
-
   public List<Msg> input(
       RunLease lease,
       AgentStateStore state,

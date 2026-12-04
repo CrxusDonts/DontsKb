@@ -311,15 +311,6 @@ public class WorkspaceOutputs {
         .build();
   }
 
-  /**
-   * 按 OutputRef 读取已发布产物的原始不可变字节，供后续任务恢复到新沙箱工作区继续迭代修改。
-   */
-  public byte[] readBytes(String ownerId, OutputRef ref) {
-    WorkspaceOutputView output =
-        findByRef(ownerId, ref).orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
-    return readOwnedAssetBytes(ownerId, output);
-  }
-
   /** 读取单任务右侧工作台完整快照（输入、产物、文件树与终端命令）。 */
   public TaskWorkspaceView readWorkspace(String ownerId, String taskId) {
     TaskView task =

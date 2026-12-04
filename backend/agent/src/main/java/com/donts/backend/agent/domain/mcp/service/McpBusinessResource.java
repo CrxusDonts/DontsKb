@@ -2,6 +2,7 @@ package com.donts.backend.agent.domain.mcp.service;
 
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
+import java.util.Arrays;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
@@ -135,7 +136,7 @@ public final class McpBusinessResource {
         || text.chars().anyMatch(Character::isISOControl)) {
       return false;
     }
-    return java.util.Arrays.stream(text.split("/", -1))
+    return Arrays.stream(text.split("/", -1))
         .noneMatch(segment -> segment.equals(".") || segment.equals(".."));
   }
 }

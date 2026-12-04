@@ -1,5 +1,7 @@
 package com.donts.backend.agent.interfaces.http.mcp.dto;
 
+import lombok.Builder;
+
 /**
  * 基于部署端允许的连接配置建立个人 MCP 连接。
  *
@@ -10,6 +12,7 @@ package com.donts.backend.agent.interfaces.http.mcp.dto;
  * @param authMode authentication mode
  * @param credential  可空的连接凭据；仅用于加密保存，不进入诊断字符串
  */
+@Builder
 public record McpCreateRequest(
     String operationId,
     String name,
@@ -26,5 +29,19 @@ public record McpCreateRequest(
         + ", profile="
         + profile
         + ", credential=<redacted>]";
+  }
+
+  /** 构建中的连接凭据同样不得通过日志暴露。 */
+  public static class McpCreateRequestBuilder {
+    @Override
+    public String toString() {
+      return "McpCreateRequest.McpCreateRequestBuilder[operationId="
+          + operationId
+          + ", name="
+          + name
+          + ", profile="
+          + profile
+          + ", credential=<redacted>]";
+    }
   }
 }

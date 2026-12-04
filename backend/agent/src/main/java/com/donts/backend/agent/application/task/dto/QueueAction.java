@@ -1,8 +1,8 @@
 package com.donts.backend.agent.application.task.dto;
 
+import com.donts.backend.agent.domain.task.service.UuidStrings;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
-import java.util.UUID;
 
 /**
  * 对仍在首次等待的任务执行原子撤回或补充操作。
@@ -39,14 +39,6 @@ public record QueueAction(
   }
 
   private static String uuid(String value) {
-    try {
-      String normalized = UUID.fromString(value).toString();
-      if (!normalized.equalsIgnoreCase(value)) {
-        throw new IllegalArgumentException();
-      }
-      return normalized;
-    } catch (RuntimeException error) {
-      throw new BusinessException(ErrorCode.INVALID_INPUT);
-    }
+    return UuidStrings.requireCanonical(value);
   }
 }

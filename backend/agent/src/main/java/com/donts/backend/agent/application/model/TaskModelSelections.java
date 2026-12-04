@@ -5,49 +5,40 @@ import com.donts.backend.agent.application.model.dto.*;
 import com.donts.backend.agent.application.model.port.SessionModelAdmission;
 import com.donts.backend.agent.application.model.port.TaskModelSelectionStore;
 import com.donts.backend.agent.application.task.dto.ExecutionBudgetRemaining;
+import com.donts.backend.agent.application.task.dto.InFlightModelRequest;
 import com.donts.backend.agent.application.task.dto.RunLease;
+import com.donts.backend.agent.application.task.dto.SafeModelIdentity;
 import com.donts.backend.agent.application.task.port.TaskBudgetStore;
 import com.donts.backend.agent.domain.task.service.ContentDigests;
+import com.donts.backend.agent.domain.task.service.UuidStrings;
 import com.donts.backend.common.error.*;
 import com.donts.backend.common.json.JsonUtils;
-import java.nio.charset.StandardCharsets;
-import java.security.*;
+import com.donts.backend.identity.api.ExecutionIdentity;
+import com.donts.backend.identity.api.ExecutionIdentity.SessionReference;
 import java.util.*;
-import org.springframework.beans.factory.annotation.Autowired;
+import lombok.NonNull;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 /** 会话模型选择按操作回执和修订原子更新。 */
 @Component
+@RequiredArgsConstructor
 public class TaskModelSelections implements SessionModelAdmission {
   /** 会话选择持久化入口。 */
-  private final TaskModelSelectionStore store;
+  @NonNull private final TaskModelSelectionStore store;
 
   /** 个人模型版本校验入口。 */
-  private final ModelProfiles profiles;
+  @NonNull private final ModelProfiles profiles;
 
   /** 预算预留与结算的事务存储。 */
-  private final TaskBudgetStore budgets;
+  @NonNull private final TaskBudgetStore budgets;
 
   /** 执行活动进展更新端口。 */
-  private final ExecutionHistoryStore history;
+  @NonNull private final ExecutionHistoryStore history;
 
   /** 会话撤销状态的权威入口。 */
-  private final com.donts.backend.identity.api.ExecutionIdentity identity;
-
-  @Autowired
-  public TaskModelSelections(
-      TaskModelSelectionStore store,
-      ModelProfiles profiles,
-      TaskBudgetStore budgets,
-      ExecutionHistoryStore history,
-      com.donts.backend.identity.api.ExecutionIdentity identity) {
-    this.store = Objects.requireNonNull(store);
-    this.profiles = Objects.requireNonNull(profiles);
-    this.budgets = Objects.requireNonNull(budgets);
-    this.history = Objects.requireNonNull(history);
-    this.identity = Objects.requireNonNull(identity);
-  }
+  @NonNull private final ExecutionIdentity identity;
 
   /** 在锁内固定本次选择并预留预算；重复请求只能读取回执。 */
   @Transactional
@@ -69,15 +60,9 @@ public class TaskModelSelections implements SessionModelAdmission {
 
   private ModelRequestBinding beginRequest(
       RunLease lease, String requestId, boolean hasImages, boolean delegated) {
-    try {
-      UUID.fromString(requestId);
-    } catch (RuntimeException invalid) {
-      throw new BusinessException(ErrorCode.INVALID_INPUT);
-    }
+    UuidStrings.require(requestId);
     ExecutionBudgetRemaining remaining = budgets.remaining(lease);
-    if (!identity.isActive(
-        new com.donts.backend.identity.api.ExecutionIdentity.SessionReference(
-            lease.ownerId(), lease.sessionDigest()))) {
+    if (!identity.isActive(new SessionReference(lease.ownerId(), lease.sessionDigest()))) {
       throw new BusinessException(ErrorCode.UNAUTHENTICATED);
     }
     Optional<ModelRequestBinding> existing = store.binding(requestId);
@@ -123,12 +108,9 @@ public class TaskModelSelections implements SessionModelAdmission {
       budgets.reserveDelegatedModel(lease, requestId, options.maxOutputTokens());
       return binding;
     }
-    com.donts.backend.agent.application.task.dto.SafeModelIdentity safeModel =
-        new com.donts.backend.agent.application.task.dto.SafeModelIdentity(
-            model.id(), model.name(), model.version());
-    com.donts.backend.agent.application.task.dto.InFlightModelRequest inFlight =
-        new com.donts.backend.agent.application.task.dto.InFlightModelRequest(
-            requestId, selectionRevision, safeModel);
+    SafeModelIdentity safeModel = new SafeModelIdentity(model.id(), model.name(), model.version());
+    InFlightModelRequest inFlight =
+        new InFlightModelRequest(requestId, selectionRevision, safeModel);
     store.setInFlight(lease.ownerId(), lease.taskId(), requestId, JsonUtils.toJson(inFlight));
     budgets.reserveModel(lease, requestId, options.maxOutputTokens());
     return binding;
@@ -155,9 +137,7 @@ public class TaskModelSelections implements SessionModelAdmission {
   /** 会话锁之后复验设备，撤销期间不得提交选择。 */
   @Transactional
   public ConversationModelSelection changeForSession(
-      com.donts.backend.identity.api.ExecutionIdentity.SessionReference session,
-      String conversation,
-      ModelSelectionCommand command) {
+      SessionReference session, String conversation, ModelSelectionCommand command) {
     if (!store.lock(session.ownerId(), conversation)) {
       throw new BusinessException(ErrorCode.NOT_FOUND);
     }
@@ -169,9 +149,7 @@ public class TaskModelSelections implements SessionModelAdmission {
 
   /** 读取前在会话锁后复验设备。 */
   @Transactional
-  public ConversationModelSelection getForSession(
-      com.donts.backend.identity.api.ExecutionIdentity.SessionReference session,
-      String conversation) {
+  public ConversationModelSelection getForSession(SessionReference session, String conversation) {
     if (!store.lock(session.ownerId(), conversation)) {
       throw new BusinessException(ErrorCode.NOT_FOUND);
     }
@@ -184,12 +162,7 @@ public class TaskModelSelections implements SessionModelAdmission {
   @Transactional
   public ConversationModelSelection change(
       String owner, String conversation, ModelSelectionCommand command) {
-    String operation;
-    try {
-      operation = UUID.fromString(command.operationId()).toString();
-    } catch (RuntimeException invalid) {
-      throw new BusinessException(ErrorCode.INVALID_INPUT);
-    }
+    String operation = UuidStrings.require(command.operationId());
     if (!store.lock(owner, conversation)) {
       throw new BusinessException(ErrorCode.NOT_FOUND);
     }
@@ -217,9 +190,7 @@ public class TaskModelSelections implements SessionModelAdmission {
   /** 会话创建时在同一事务中冻结用户明确选择。 */
   @Transactional
   public void initializeForSession(
-      com.donts.backend.identity.api.ExecutionIdentity.SessionReference session,
-      String conversation,
-      ModelSelection initial) {
+      SessionReference session, String conversation, ModelSelection initial) {
     if (!store.lock(session.ownerId(), conversation)) {
       throw new BusinessException(ErrorCode.NOT_FOUND);
     }
@@ -236,9 +207,7 @@ public class TaskModelSelections implements SessionModelAdmission {
   @Override
   @Transactional
   public void initializeForkForSession(
-      com.donts.backend.identity.api.ExecutionIdentity.SessionReference session,
-      String destination,
-      ConversationModelSelection sourceSelection) {
+      SessionReference session, String destination, ConversationModelSelection sourceSelection) {
     getForSession(session, destination);
     if (sourceSelection != null) {
       ConversationModelSelection initial =
@@ -261,9 +230,7 @@ public class TaskModelSelections implements SessionModelAdmission {
 
   /** 受理写入在持有会话锁后重新确认设备授权。 */
   @Transactional
-  public ModelView admitForSession(
-      com.donts.backend.identity.api.ExecutionIdentity.SessionReference session,
-      String conversation) {
+  public ModelView admitForSession(SessionReference session, String conversation) {
     if (!store.lock(session.ownerId(), conversation)) {
       throw new BusinessException(ErrorCode.NOT_FOUND);
     }
@@ -288,9 +255,7 @@ public class TaskModelSelections implements SessionModelAdmission {
 
   /** 恢复任务时重新校验设备及已保存的选择。 */
   @Transactional
-  public ModelView existingBindingForSession(
-      com.donts.backend.identity.api.ExecutionIdentity.SessionReference session,
-      String conversation) {
+  public ModelView existingBindingForSession(SessionReference session, String conversation) {
     if (!identity.isActive(session)) {
       throw new BusinessException(ErrorCode.UNAUTHENTICATED);
     }
@@ -371,11 +336,6 @@ public class TaskModelSelections implements SessionModelAdmission {
   }
 
   private String fingerprint(ModelSelectionCommand command) {
-    try {
-      byte[] bytes = JsonUtils.toCanonicalJson(command).getBytes(StandardCharsets.UTF_8);
-      return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes));
-    } catch (NoSuchAlgorithmException impossible) {
-      throw new IllegalStateException(impossible);
-    }
+    return ContentDigests.sha256(JsonUtils.toCanonicalJson(command));
   }
 }

@@ -27,6 +27,7 @@ final class ArtifactFixtures {
         new SchemaOnlyTool(
             "discard_document_artifact", "放弃作品", Map.of("type", "object", "properties", Map.of())));
     when(tools.toolkit(any(), any(), anySet())).thenReturn(toolkit);
+    when(tools.toolkit(any(), any(), anySet(), any())).thenReturn(toolkit);
     return tools;
   }
 

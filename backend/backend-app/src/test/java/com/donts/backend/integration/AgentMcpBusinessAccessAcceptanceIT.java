@@ -157,7 +157,7 @@ class AgentMcpBusinessAccessAcceptanceIT {
   }
 
   private RunLease enqueueAndClaim(SessionReference session) {
-    String conversation = conversations.createConversation(session.ownerId(), operation()).id();
+    String conversation = conversations.createConversation(session, operation(), null, null).id();
     EnqueueTaskCommand command =
         EnqueueTaskCommand.builder()
             .session(session)

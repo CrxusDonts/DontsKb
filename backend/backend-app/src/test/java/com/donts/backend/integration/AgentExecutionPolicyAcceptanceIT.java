@@ -68,7 +68,7 @@ class AgentExecutionPolicyAcceptanceIT {
     PersonalModelFixture.select(modelProviders, modelProfiles, owner);
     var session = AgentPersistenceAcceptanceIT.activeSession(owner);
     String conversation =
-        conversations.createConversation(owner, UUID.randomUUID().toString()).id();
+        conversations.createConversation(session, UUID.randomUUID().toString(), null, null).id();
     var task =
         tasks.enqueue(
             EnqueueTaskCommand.builder()
@@ -104,7 +104,7 @@ class AgentExecutionPolicyAcceptanceIT {
     PersonalModelFixture.select(modelProviders, modelProfiles, owner);
     var session = AgentPersistenceAcceptanceIT.activeSession(owner);
     String conversation =
-        conversations.createConversation(owner, UUID.randomUUID().toString()).id();
+        conversations.createConversation(session, UUID.randomUUID().toString(), null, null).id();
     var task =
         tasks.enqueue(
             EnqueueTaskCommand.builder()
@@ -166,7 +166,7 @@ class AgentExecutionPolicyAcceptanceIT {
     PersonalModelFixture.select(modelProviders, modelProfiles, owner);
     var session = AgentPersistenceAcceptanceIT.activeSession(owner);
     String conversation =
-        conversations.createConversation(owner, UUID.randomUUID().toString()).id();
+        conversations.createConversation(session, UUID.randomUUID().toString(), null, null).id();
     var task =
         tasks.enqueue(
             EnqueueTaskCommand.builder()
@@ -239,7 +239,7 @@ class AgentExecutionPolicyAcceptanceIT {
     PersonalModelFixture.select(modelProviders, modelProfiles, owner);
     var session = AgentPersistenceAcceptanceIT.activeSession(owner);
     String conversation =
-        conversations.createConversation(owner, UUID.randomUUID().toString()).id();
+        conversations.createConversation(session, UUID.randomUUID().toString(), null, null).id();
     var task =
         tasks.enqueue(
             EnqueueTaskCommand.builder()
@@ -313,7 +313,7 @@ class AgentExecutionPolicyAcceptanceIT {
     PersonalModelFixture.select(modelProviders, modelProfiles, owner);
     var session = AgentPersistenceAcceptanceIT.activeSession(owner);
     String conversation =
-        conversations.createConversation(owner, UUID.randomUUID().toString()).id();
+        conversations.createConversation(session, UUID.randomUUID().toString(), null, null).id();
     var task =
         tasks.enqueue(
             EnqueueTaskCommand.builder()
@@ -375,7 +375,7 @@ class AgentExecutionPolicyAcceptanceIT {
     PersonalModelFixture.select(modelProviders, modelProfiles, owner);
     var session = AgentPersistenceAcceptanceIT.activeSession(owner);
     String conversation =
-        conversations.createConversation(owner, UUID.randomUUID().toString()).id();
+        conversations.createConversation(session, UUID.randomUUID().toString(), null, null).id();
     var task =
         tasks.enqueue(
             EnqueueTaskCommand.builder()
@@ -427,7 +427,7 @@ class AgentExecutionPolicyAcceptanceIT {
     PersonalModelFixture.select(modelProviders, modelProfiles, owner);
     var session = AgentPersistenceAcceptanceIT.activeSession(owner);
     String conversation =
-        conversations.createConversation(owner, UUID.randomUUID().toString()).id();
+        conversations.createConversation(session, UUID.randomUUID().toString(), null, null).id();
     var task =
         tasks.enqueue(
             EnqueueTaskCommand.builder()
@@ -462,7 +462,7 @@ class AgentExecutionPolicyAcceptanceIT {
     PersonalModelFixture.select(modelProviders, modelProfiles, owner);
     var session = AgentPersistenceAcceptanceIT.activeSession(owner);
     String conversation =
-        conversations.createConversation(owner, UUID.randomUUID().toString()).id();
+        conversations.createConversation(session, UUID.randomUUID().toString(), null, null).id();
     var task =
         tasks.enqueue(
             EnqueueTaskCommand.builder()
@@ -497,7 +497,7 @@ class AgentExecutionPolicyAcceptanceIT {
     PersonalModelFixture.select(modelProviders, modelProfiles, owner);
     var session = AgentPersistenceAcceptanceIT.activeSession(owner);
     String conversation =
-        conversations.createConversation(owner, UUID.randomUUID().toString()).id();
+        conversations.createConversation(session, UUID.randomUUID().toString(), null, null).id();
     var task =
         tasks.enqueue(
             EnqueueTaskCommand.builder()

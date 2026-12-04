@@ -3,6 +3,7 @@ package com.donts.backend.agent.infrastructure.engine.model;
 import com.donts.backend.agent.application.execution.dto.IncompleteModelOutputException;
 import com.donts.backend.agent.application.model.dto.ModelRequestBinding;
 import com.donts.backend.agent.application.model.dto.ModelTokenUsage;
+import com.donts.backend.agent.domain.task.service.ContentDigests;
 import com.donts.backend.common.json.JsonUtils;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.google.genai.types.FinishReason;
@@ -10,11 +11,7 @@ import com.google.genai.types.GenerateContentResponse;
 import com.google.genai.types.GenerateContentResponseUsageMetadata;
 import io.agentscope.core.model.ChatResponse;
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.util.Arrays;
-import java.util.HexFormat;
 import java.util.Set;
 import java.util.function.Consumer;
 import java.util.stream.Collectors;
@@ -279,13 +276,7 @@ public final class ModelRequestObservation {
     if (value == null || value.isBlank()) {
       return null;
     }
-    try {
-      byte[] bytes =
-          MessageDigest.getInstance("SHA-256").digest(value.getBytes(StandardCharsets.UTF_8));
-      return HexFormat.of().formatHex(bytes, 0, 12);
-    } catch (NoSuchAlgorithmException impossible) {
-      throw new IllegalStateException("Missing SHA-256", impossible);
-    }
+    return ContentDigests.sha256(value).substring(0, 24);
   }
 
   /**

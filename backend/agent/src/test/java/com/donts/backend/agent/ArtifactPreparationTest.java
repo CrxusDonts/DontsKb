@@ -227,9 +227,24 @@ class ArtifactPreparationTest {
     var command =
         ArtifactCommand.builder().kind(ArtifactKind.HTML).source("<h1>fragment</h1>").build();
     var invalid = artifacts.prepare(lease, "bad", command);
-    assertThatThrownBy(() -> artifacts.requireSettled(lease))
-        .isInstanceOf(
-            com.donts.backend.agent.application.content.dto.CandidatePendingException.class);
+    assertThat(invalid.state()).isEqualTo(ArtifactState.INVALID);
+    var delivery =
+        new com.donts.backend.agent.application.execution.TaskDelivery(
+            mock(com.donts.backend.agent.application.task.port.TaskStore.class),
+            mock(com.donts.backend.agent.application.approval.port.ApprovalStore.class),
+            mock(com.donts.backend.agent.application.sandbox.port.WorkspaceOutputStore.class),
+            mock(com.donts.backend.agent.application.content.port.DocumentCandidateStore.class),
+            store,
+            mock(com.donts.backend.agent.application.tavily.port.TavilyResearchStore.class),
+            mock(com.donts.backend.agent.application.material.port.TaskMaterialStore.class),
+            tasks);
+    var runInput =
+        com.donts.backend.agent.application.task.dto.RunInput.builder()
+            .lease(lease)
+            .goal("生成网页")
+            .build();
+    assertThat(delivery.assessProgress(runInput, "完成").verdict())
+        .isEqualTo(com.donts.backend.agent.domain.task.model.DeliveryVerdict.NEEDS_WORK);
     var repeated =
         artifacts.prepare(
             lease,

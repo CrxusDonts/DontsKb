@@ -5,6 +5,7 @@ import com.donts.backend.agent.application.sandbox.port.SandboxCommandStore;
 import com.donts.backend.agent.application.task.dto.RunLease;
 import com.donts.backend.agent.application.task.port.TaskFence;
 import com.donts.backend.common.error.*;
+import java.time.Instant;
 import java.util.*;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -39,7 +40,7 @@ public class SandboxCommands {
       String call,
       String hash,
       String command,
-      java.time.Instant startedAt,
+      Instant startedAt,
       Runnable beforeDispatch) {
     Optional<SandboxCommand> existing =
         tasks.fenced(
@@ -55,12 +56,7 @@ public class SandboxCommands {
   }
 
   public SandboxCommand begin(
-      RunLease lease,
-      String sandbox,
-      String call,
-      String hash,
-      String command,
-      java.time.Instant startedAt) {
+      RunLease lease, String sandbox, String call, String hash, String command, Instant startedAt) {
     if (call == null || call.isBlank() || call.length() > 200) {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
     }

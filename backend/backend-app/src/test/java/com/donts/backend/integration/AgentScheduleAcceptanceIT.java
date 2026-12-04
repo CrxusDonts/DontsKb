@@ -73,7 +73,7 @@ class AgentScheduleAcceptanceIT {
     String token = login(owner);
     SessionReference session = session(owner, token);
     PersonalModelFixture.select(providers, profiles, owner);
-    String conversation = conversations.createConversation(owner, uuid()).id();
+    String conversation = conversations.createConversation(session, uuid(), null, null).id();
     String path = "/api/v1/agent/conversations/" + conversation + "/schedules";
     var admitted =
         tasks.enqueue(
@@ -188,7 +188,7 @@ class AgentScheduleAcceptanceIT {
         .isInstanceOf(BusinessException.class);
     var note = captures.validateNote("定时检查", "本次检查已完成");
     var proposal = approvals.prepareCapture(child, "capture", note);
-    assertThat(approvals.tryAutoCapture(child, proposal.id())).isFalse();
+    assertThat(approvals.tryAutoCapture(child, proposal.id(), false)).isFalse();
     tasks.finish(child, null, "approval_required");
     assertThat(tasks.findView(owner, child.taskId()).orElseThrow().status())
         .isEqualTo("waiting_confirmation");
@@ -220,7 +220,8 @@ class AgentScheduleAcceptanceIT {
     String owner = account();
     String token = login(owner);
     PersonalModelFixture.select(providers, profiles, owner);
-    String conversation = conversations.createConversation(owner, uuid()).id();
+    String conversation =
+        conversations.createConversation(session(owner, token), uuid(), null, null).id();
     tasks.enqueue(
         EnqueueTaskCommand.builder()
             .session(session(owner, token))
@@ -271,7 +272,8 @@ class AgentScheduleAcceptanceIT {
     String owner = account();
     String token = login(owner);
     PersonalModelFixture.select(providers, profiles, owner);
-    String conversation = conversations.createConversation(owner, uuid()).id();
+    String conversation =
+        conversations.createConversation(session(owner, token), uuid(), null, null).id();
     tasks.enqueue(
         EnqueueTaskCommand.builder()
             .session(session(owner, token))
@@ -345,7 +347,8 @@ class AgentScheduleAcceptanceIT {
     String owner = account();
     String token = login(owner);
     PersonalModelFixture.select(providers, profiles, owner);
-    String conversation = conversations.createConversation(owner, uuid()).id();
+    String conversation =
+        conversations.createConversation(session(owner, token), uuid(), null, null).id();
     tasks.enqueue(
         EnqueueTaskCommand.builder()
             .session(session(owner, token))

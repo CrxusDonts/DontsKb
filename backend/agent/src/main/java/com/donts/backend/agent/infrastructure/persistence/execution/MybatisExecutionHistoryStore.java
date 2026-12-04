@@ -23,8 +23,8 @@ import com.donts.backend.common.json.JsonUtils;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Objects;
+import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -32,6 +32,7 @@ import org.springframework.transaction.annotation.Transactional;
  * 工具执行轨迹、沙箱事件、阶段进展与任务计划的 1-to-1 MyBatis 持久化适配器。
  */
 @Repository
+@RequiredArgsConstructor
 public class MybatisExecutionHistoryStore implements ExecutionHistoryStore {
   /** 执行记录列表单页上限。 */
   private static final int PAGE_LIMIT = 20;
@@ -59,22 +60,6 @@ public class MybatisExecutionHistoryStore implements ExecutionHistoryStore {
 
   /** 可选注入的私有资产查询边界。 */
   private final ObjectProvider<AssetApi> ownedAssets;
-
-  @Autowired
-  public MybatisExecutionHistoryStore(
-      ExecutionHistoryMapper mapper,
-      TaskMapper tasks,
-      TaskFence fence,
-      ConversationEvents events,
-      ObjectProvider<AssetMaintenanceApi> temporaryAssets,
-      ObjectProvider<AssetApi> ownedAssets) {
-    this.mapper = mapper;
-    this.tasks = tasks;
-    this.fence = fence;
-    this.events = events;
-    this.temporaryAssets = temporaryAssets;
-    this.ownedAssets = ownedAssets;
-  }
 
   @Override
   @Transactional

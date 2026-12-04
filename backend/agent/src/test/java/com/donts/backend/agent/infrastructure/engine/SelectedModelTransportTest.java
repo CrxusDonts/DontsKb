@@ -661,7 +661,7 @@ class SelectedModelTransportTest {
                       "call-receipt", 1, "applied", receipt)));
       var returned =
           new com.donts.backend.agent.infrastructure.engine.checkpoint.ApprovalResumption(approvals)
-              .input(lease, stateStore, List.of());
+              .input(lease, stateStore, List.of(), java.util.Map.of());
       var settings = mock(ModelVersions.class);
       var config =
           ModelConfiguration.builder()

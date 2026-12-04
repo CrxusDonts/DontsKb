@@ -14,6 +14,7 @@ import com.google.genai.types.HttpRetryOptions;
 import io.agentscope.core.model.*;
 import io.agentscope.extensions.model.gemini.GeminiChatModel;
 import io.agentscope.extensions.model.openaiofficial.OpenAIResponsesChatModel;
+import java.io.IOException;
 import java.net.Proxy;
 import java.time.Duration;
 import java.util.Map;
@@ -180,7 +181,7 @@ public class AgentModelFactory {
           chain -> {
             Request request = chain.request();
             if (!request.url().isHttps()) {
-              throw new java.io.IOException("Model proxy requires HTTPS target");
+              throw new IOException("Model proxy requires HTTPS target");
             }
             Request relayed =
                 request

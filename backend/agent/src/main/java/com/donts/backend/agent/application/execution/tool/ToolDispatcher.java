@@ -23,20 +23,18 @@ import com.donts.backend.agent.application.task.dto.RunLease;
 import com.donts.backend.agent.application.task.port.TaskBudgetStore;
 import com.donts.backend.agent.domain.task.model.ProposalRef;
 import com.donts.backend.agent.domain.task.model.TaskBlockerCode;
+import com.donts.backend.agent.domain.task.service.ContentDigests;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
 import com.donts.backend.common.json.JsonUtils;
 import com.donts.backend.identity.api.ExecutionIdentity;
 import com.donts.backend.identity.api.ExecutionIdentity.SessionReference;
 import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -223,7 +221,7 @@ public class ToolDispatcher {
     // 2. 规范化参数并计算稳定 SHA-256 指纹，供幂等预算、审批重放和防空转共用。
     Map<String, Object> safeArgs = rawArguments == null ? Map.of() : rawArguments;
     String canonicalInput = JsonUtils.toCanonicalJson(safeArgs);
-    String inputHash = sha256(canonicalInput);
+    String inputHash = ContentDigests.sha256(canonicalInput);
     String normalizedCallId =
         callId == null || callId.isBlank() ? UUID.randomUUID().toString() : callId.strip();
 
@@ -528,16 +526,6 @@ public class ToolDispatcher {
   private static String deterministicItemId(RunLease lease, String callId) {
     String seed = lease.taskId() + ":" + lease.runId() + ":" + callId;
     return UUID.nameUUIDFromBytes(seed.getBytes(StandardCharsets.UTF_8)).toString();
-  }
-
-  private static String sha256(String value) {
-    try {
-      byte[] digest =
-          MessageDigest.getInstance("SHA-256").digest(value.getBytes(StandardCharsets.UTF_8));
-      return HexFormat.of().formatHex(digest);
-    } catch (NoSuchAlgorithmException impossible) {
-      throw new IllegalStateException(impossible);
-    }
   }
 
   private static String safeMessage(Exception failure) {

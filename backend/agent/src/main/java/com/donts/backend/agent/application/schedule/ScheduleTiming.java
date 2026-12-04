@@ -8,6 +8,7 @@ import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.util.List;
+import java.util.Objects;
 import org.springframework.scheduling.support.CronExpression;
 
 /**
@@ -60,7 +61,7 @@ public record ScheduleTiming(Instant runAt, ZoneId zone, List<CronExpression> al
     ZonedDateTime base = now.atZone(zone);
     return alternatives.stream()
         .map(expr -> expr.next(base))
-        .filter(java.util.Objects::nonNull)
+        .filter(Objects::nonNull)
         .map(ZonedDateTime::toInstant)
         .min(Instant::compareTo)
         .orElseThrow(ScheduleTiming::invalid);

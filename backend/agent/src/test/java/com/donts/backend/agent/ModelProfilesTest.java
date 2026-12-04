@@ -31,7 +31,7 @@ class ModelProfilesTest {
             .currentVersionId("version")
             .build();
     when(store.provider("owner", id)).thenReturn(Optional.of(provider));
-    var service = new ModelProfiles(store, credentials, mock(ModelDefaults.class));
+    var service = new ModelProfiles(store, credentials, mock(ModelDefaults.class), null);
     var command =
         ModelProfileCommand.builder()
             .operationId(UUID.randomUUID().toString())
@@ -70,7 +70,7 @@ class ModelProfilesTest {
                 ModelProfileView.builder().id("00000000-0000-4000-8000-000000000002").build()));
     when(store.head("owner"))
         .thenReturn(new com.donts.backend.agent.application.model.dto.ModelCatalogHead(null, null));
-    var service = new ModelProfiles(store, credentials, defaults);
+    var service = new ModelProfiles(store, credentials, defaults, null);
     var page = service.list("owner", null, 1);
     assertThat(page.items()).hasSize(1);
     assertThat(page.revision()).isEqualTo(7);
@@ -116,7 +116,7 @@ class ModelProfilesTest {
         .thenReturn(
             new com.donts.backend.agent.application.model.dto.ModelCatalogHead(
                 "personal", first.id()));
-    var service = new ModelProfiles(store, credentials, defaults);
+    var service = new ModelProfiles(store, credentials, defaults, null);
     var missing =
         new com.donts.backend.agent.application.model.dto.ModelArchiveCommand(
             UUID.randomUUID().toString(), 1L, 3L, null);
@@ -138,7 +138,7 @@ class ModelProfilesTest {
     var store = mock(ModelProfileStore.class);
     var credentials = mock(ModelCredentials.class);
     var defaults = mock(ModelDefaults.class);
-    var service = new ModelProfiles(store, credentials, defaults);
+    var service = new ModelProfiles(store, credentials, defaults, null);
     when(store.lock("owner")).thenReturn(2L);
     var profile =
         ModelProfileView.builder()
@@ -163,7 +163,8 @@ class ModelProfilesTest {
   @Test
   void dispatchKeepsSelectionWhenOnlyCatalogRevisionChanges() throws Exception {
     var store = mock(ModelProfileStore.class);
-    var service = new ModelProfiles(store, mock(ModelCredentials.class), mock(ModelDefaults.class));
+    var service =
+        new ModelProfiles(store, mock(ModelCredentials.class), mock(ModelDefaults.class), null);
     when(store.lock("owner")).thenReturn(8L);
     var profile =
         ModelProfileView.builder()
@@ -202,7 +203,7 @@ class ModelProfilesTest {
     when(store.head("owner"))
         .thenReturn(new com.donts.backend.agent.application.model.dto.ModelCatalogHead(null, null));
     var profiles =
-        new ModelProfiles(store, mock(ModelCredentials.class), mock(ModelDefaults.class));
+        new ModelProfiles(store, mock(ModelCredentials.class), mock(ModelDefaults.class), null);
     assertThat(profiles.defaultSelection("owner")).isEmpty();
     verify(store, never()).find(anyString(), anyString());
   }

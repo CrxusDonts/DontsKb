@@ -23,6 +23,7 @@ import com.donts.backend.knowledge.domain.content.editor.model.EditorNode;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
 
@@ -85,7 +86,7 @@ public class WorkspaceFiles {
   /** 知识公开快照（用于同步挂载文档中的内嵌图片）。 */
   private final ObjectProvider<KnowledgeApi> knowledge;
 
-  @org.springframework.beans.factory.annotation.Autowired
+  @Autowired
   public WorkspaceFiles(
       SandboxStore options,
       ObjectProvider<AssetApi> assets,

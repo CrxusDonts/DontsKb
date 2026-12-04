@@ -75,7 +75,7 @@ class AgentCapabilityStoreIT {
     PersonalModelFixture.select(modelProviders, modelProfiles, owner);
     SessionReference session = AgentPersistenceAcceptanceIT.activeSession(owner);
     String conversation =
-        conversations.createConversation(owner, UUID.randomUUID().toString()).id();
+        conversations.createConversation(session, UUID.randomUUID().toString(), null, null).id();
     String operation = UUID.randomUUID().toString();
     EnqueueTaskCommand command =
         EnqueueTaskCommand.builder()
@@ -117,7 +117,7 @@ class AgentCapabilityStoreIT {
     assertThat(tasks.enqueue(command).id()).isEqualTo(task.id());
 
     String otherConversation =
-        conversations.createConversation(owner, UUID.randomUUID().toString()).id();
+        conversations.createConversation(session, UUID.randomUUID().toString(), null, null).id();
     String[] rolledBack = new String[1];
     new TransactionTemplate(transactionManager)
         .executeWithoutResult(

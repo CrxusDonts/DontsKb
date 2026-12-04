@@ -93,7 +93,7 @@ class AgentQueueSignalIT {
                     .digest(token.getBytes(StandardCharsets.UTF_8)));
     SessionReference session = new SessionReference(owner, digest);
     String conversation =
-        conversations.createConversation(owner, UUID.randomUUID().toString()).id();
+        conversations.createConversation(session, UUID.randomUUID().toString(), null, null).id();
     TransactionTemplate tx = new TransactionTemplate(transactionManager);
     tx.executeWithoutResult(
         status -> {

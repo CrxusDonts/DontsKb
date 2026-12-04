@@ -345,6 +345,8 @@ class UnifiedHarnessTest {
         dispatcher,
         bridge,
         mock(com.donts.backend.agent.infrastructure.engine.context.OutputInputMessages.class),
+        null,
+        null,
         null);
   }
 
@@ -1267,7 +1269,12 @@ class UnifiedHarnessTest {
               mock(WorkspaceCheckpoints.class),
               mock(SandboxRuns.class),
               mock(SandboxSkillProjector.class),
-              mock(SandboxRunArchives.class));
+              mock(SandboxRunArchives.class),
+              null,
+              null,
+              null,
+              null,
+              null);
       var engine =
           engine(
               factory,

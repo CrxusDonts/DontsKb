@@ -9,13 +9,14 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 /** 从任务的正式审批回执重建文章保存进度，兼容分段能力上线前的单次编辑。 */
 public final class EditSegments {
   private EditSegments() {}
 
   public static List<ProposalSummary> saved(List<ProposalSummary> proposals, long goalRevision) {
-    java.util.Set<String> seen = new HashSet<>();
+    Set<String> seen = new HashSet<>();
     return proposals.stream()
         .filter(p -> p.goalRevision() == goalRevision && isSavedEdit(p))
         .sorted(

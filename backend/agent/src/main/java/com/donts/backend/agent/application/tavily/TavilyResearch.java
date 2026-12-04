@@ -4,12 +4,10 @@ import com.donts.backend.agent.application.task.dto.RunLease;
 import com.donts.backend.agent.application.task.port.TaskFence;
 import com.donts.backend.agent.application.tavily.dto.*;
 import com.donts.backend.agent.application.tavily.port.*;
+import com.donts.backend.agent.domain.task.service.ContentDigests;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
 import com.donts.backend.common.json.JsonUtils;
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.util.*;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -39,16 +37,7 @@ public class TavilyResearch {
   private final TaskFence tasks;
 
   public static String fingerprint(TavilyRequest request) {
-    try {
-      return HexFormat.of()
-          .formatHex(
-              MessageDigest.getInstance("SHA-256")
-                  .digest(
-                      JsonUtils.toCanonicalJson(request.parameters())
-                          .getBytes(StandardCharsets.UTF_8)));
-    } catch (NoSuchAlgorithmException error) {
-      throw new IllegalStateException(error);
-    }
+    return ContentDigests.sha256(JsonUtils.toCanonicalJson(request.parameters()));
   }
 
   public TavilyResearchJob start(RunLease lease, TavilyRequest request, BooleanSupplier active) {
@@ -155,11 +144,6 @@ public class TavilyResearch {
           store.completed(job.id());
           return true;
         });
-  }
-
-  /** 在围栏内读取当前目标修订的研究任务权威记录，供交付评估检查状态。 */
-  public Optional<TavilyResearchJob> findForGoal(RunLease lease) {
-    return tasks.fenced(lease, () -> store.find(lease));
   }
 
   public void requireSettled(RunLease lease) {

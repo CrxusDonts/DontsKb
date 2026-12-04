@@ -23,6 +23,7 @@ import io.agentscope.core.tool.Toolkit;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import reactor.core.publisher.Mono;
@@ -163,7 +164,7 @@ public class UserInputTools {
   }
 
   /** 按调用标识查找本目标修订下已准备的用户澄清提案摘要。 */
-  public java.util.Optional<ProposalSummary> findProposal(RunLease lease, String callId) {
+  public Optional<ProposalSummary> findProposal(RunLease lease, String callId) {
     return approvalStore.byCall(lease.ownerId(), lease.taskId(), lease.goalRevision(), callId);
   }
 

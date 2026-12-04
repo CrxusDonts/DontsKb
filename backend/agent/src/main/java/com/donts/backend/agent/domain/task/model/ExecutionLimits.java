@@ -1,5 +1,7 @@
 package com.donts.backend.agent.domain.task.model;
 
+import lombok.Builder;
+
 /**
  * 每个预算轮次冻结的总额度。
  * @param activeMillis activeMillis 的值
@@ -9,6 +11,7 @@ package com.donts.backend.agent.domain.task.model;
  * @param targetRepairs targetRepairs 的值
  * @param toolCalls toolCalls 的值
  */
+@Builder
 public record ExecutionLimits(
     long activeMillis,
     int modelRequests,

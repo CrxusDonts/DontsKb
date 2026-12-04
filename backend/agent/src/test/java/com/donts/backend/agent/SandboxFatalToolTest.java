@@ -202,6 +202,8 @@ class SandboxFatalToolTest {
             CurrentEngineFixtures.emptyDispatcher(),
             CurrentEngineFixtures.emptyBridge(),
             mock(com.donts.backend.agent.infrastructure.engine.context.OutputInputMessages.class),
+            null,
+            null,
             null);
     StreamSink sink =
         new StreamSink() {

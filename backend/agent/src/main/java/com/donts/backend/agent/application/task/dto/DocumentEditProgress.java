@@ -9,6 +9,7 @@ import com.donts.backend.agent.domain.task.model.DeliveryItem;
 import com.donts.backend.agent.domain.task.model.DeliveryKind;
 import java.util.List;
 import java.util.Optional;
+import lombok.Builder;
 
 /**
  * 当前任务目标的文章保存与续改位置。
@@ -21,6 +22,7 @@ import java.util.Optional;
  * @param nextDocumentId 下一段所属的文章标识
  * @param documentId 最近一次正式保存的文章标识
  */
+@Builder
 public record DocumentEditProgress(
     int savedSegments,
     boolean readBeforeSave,

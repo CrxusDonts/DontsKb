@@ -57,15 +57,6 @@ public final class ToolSchemas {
   private static final String TYPE_ARRAY = "array";
 
   /**
-   * 构造无参数对象 Schema（保留空 properties 以兼容现有无参目录工具契约）。
-   *
-   * @return 无参对象 Schema
-   */
-  public static Map<String, Object> emptyObject() {
-    return Map.of(PROP_TYPE, TYPE_OBJECT, PROP_PROPERTIES, Map.of());
-  }
-
-  /**
    * 构造禁止额外未声明字段的严格对象 Schema。
    *
    * @param properties 字段名到属性 Schema 的映射

@@ -96,7 +96,7 @@ class AgentExternalActionAcceptanceIT {
     connection = c.id();
     connections.probe(session, connection);
     McpBusinessFixtures.authorize(jdbc, owner, connection, "publish_note");
-    String conversation = conversations.createConversation(owner, op()).id();
+    String conversation = conversations.createConversation(session, op(), null, null).id();
     tasks.enqueue(
         EnqueueTaskCommand.builder()
             .session(session)

@@ -29,6 +29,7 @@ import com.donts.backend.agent.application.task.dto.RunLease;
 import com.donts.backend.agent.application.task.port.TaskFence;
 import com.donts.backend.agent.domain.task.model.TaskBlockerCode;
 import com.donts.backend.agent.domain.task.model.TaskStatus;
+import com.donts.backend.agent.domain.task.service.ContentDigests;
 import com.donts.backend.capture.api.CaptureAgentApi;
 import com.donts.backend.capture.api.CaptureAgentApi.Note;
 import com.donts.backend.capture.api.CaptureAgentApi.Snapshot;
@@ -42,12 +43,8 @@ import com.donts.backend.knowledge.api.KnowledgeApi.DocumentSnapshot;
 import com.donts.backend.knowledge.api.KnowledgeEditApi;
 import com.donts.backend.knowledge.api.KnowledgeEditApi.EditReceipt;
 import com.donts.backend.knowledge.api.edit.CommitContentEdit;
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.time.Instant;
 import java.util.EnumSet;
-import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -187,18 +184,6 @@ public class ProposalDecisions {
           ConversationEventKind.RESULT);
     }
     return approvals.inspect(session.ownerId(), proposalId);
-  }
-
-  /**
-   * 尝试消费本设备有效收集授权在运行租约内自动应用收集提案；未命中授权返回 false 等待用户确认。
-   *
-   * @param lease 当前运行租约
-   * @param proposalId 收集提案标识
-   * @return 自动应用成功返回 true
-   */
-  @Transactional
-  public boolean autoCapture(RunLease lease, String proposalId) {
-    return autoCapture(lease, proposalId, false);
   }
 
   /**
@@ -409,7 +394,7 @@ public class ProposalDecisions {
     String canonicalPayload =
         JsonUtils.toJson(
             Map.of("skipped", normalizedNoTs.skipped(), "answers", normalizedNoTs.answers()));
-    String submissionDigest = sha256(digest + ":" + canonicalPayload);
+    String submissionDigest = ContentDigests.sha256(digest + ":" + canonicalPayload);
     approvals.checkOperation(
         session.ownerId(),
         operationId,
@@ -443,7 +428,7 @@ public class ProposalDecisions {
             .targetId(proposal.id())
             .operationId(operationId)
             .revision(1L)
-            .resultHash(sha256(canonicalPayload))
+            .resultHash(ContentDigests.sha256(canonicalPayload))
             .changedBlockIds(List.of())
             .build();
     approvals.markResolved(proposalId, ProposalStatus.APPLIED, receipt, finalResponse);
@@ -494,7 +479,7 @@ public class ProposalDecisions {
             ownerId, create.operationId(), create.title(), create.content(), null, null);
     documentArtifacts.bind(ownerId, proposalId);
     String resultHash =
-        sha256(
+        ContentDigests.sha256(
             JsonUtils.toCanonicalJson(Map.of("title", saved.title(), "content", saved.content())));
     return OperationReceipt.builder()
         .action(ProposalKind.DOCUMENT_CREATE.getCode())
@@ -532,7 +517,7 @@ public class ProposalDecisions {
         .targetId(saved.id())
         .operationId(proposalId)
         .revision(saved.revision())
-        .resultHash(sha256(JsonUtils.toJson(saved)))
+        .resultHash(ContentDigests.sha256(JsonUtils.toJson(saved)))
         .changedBlockIds(List.of())
         .build();
   }
@@ -556,15 +541,5 @@ public class ProposalDecisions {
     approvals.invalidatePending(proposal.taskId(), ProposalStatus.CANCELLED);
     approvals.blockTask(ownerId, proposal.taskId(), reason, ConversationEventKind.APPROVAL);
     return approvals.inspect(ownerId, proposal.id());
-  }
-
-  private static String sha256(String data) {
-    try {
-      return HexFormat.of()
-          .formatHex(
-              MessageDigest.getInstance("SHA-256").digest(data.getBytes(StandardCharsets.UTF_8)));
-    } catch (NoSuchAlgorithmException error) {
-      throw new IllegalStateException(error);
-    }
   }
 }

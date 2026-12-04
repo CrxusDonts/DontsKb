@@ -1,6 +1,5 @@
 package com.donts.backend.agent.application.execution;
 
-import com.donts.backend.agent.application.content.dto.CandidatePendingException;
 import com.donts.backend.agent.application.execution.dto.EngineRunResult;
 import com.donts.backend.agent.application.execution.dto.IncompleteModelOutputException;
 import com.donts.backend.agent.application.execution.port.DocumentWorkflowRunner;
@@ -189,9 +188,6 @@ public class TaskRunner {
     }
     if (error instanceof TavilyResearchIncompleteException research) {
       return research.code();
-    }
-    if (error instanceof CandidatePendingException) {
-      return TaskBlockerCode.DOCUMENT_CANDIDATE_PENDING.getCode();
     }
     if (error instanceof SandboxFailure sandbox) {
       return sandbox.getCode();

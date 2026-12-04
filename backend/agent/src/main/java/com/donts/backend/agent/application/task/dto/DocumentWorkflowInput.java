@@ -1,13 +1,10 @@
 package com.donts.backend.agent.application.task.dto;
 
+import com.donts.backend.agent.domain.task.service.ContentDigests;
+import com.donts.backend.agent.domain.task.service.UuidStrings;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
 import com.donts.backend.common.json.JsonUtils;
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
-import java.util.HexFormat;
-import java.util.UUID;
 import lombok.Builder;
 
 /**
@@ -103,25 +100,11 @@ public record DocumentWorkflowInput(
   }
 
   public String digest() {
-    return sha256(JsonUtils.toCanonicalJson(this));
-  }
-
-  public static String sha256(String value) {
-    try {
-      byte[] bytes =
-          MessageDigest.getInstance("SHA-256").digest(value.getBytes(StandardCharsets.UTF_8));
-      return HexFormat.of().formatHex(bytes);
-    } catch (NoSuchAlgorithmException impossible) {
-      throw new IllegalStateException(impossible);
-    }
+    return ContentDigests.sha256(JsonUtils.toCanonicalJson(this));
   }
 
   private static String uuid(String input) {
-    try {
-      return UUID.fromString(input).toString();
-    } catch (RuntimeException ignored) {
-      throw invalid();
-    }
+    return UuidStrings.require(input);
   }
 
   private static BusinessException invalid() {

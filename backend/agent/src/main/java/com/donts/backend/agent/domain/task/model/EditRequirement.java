@@ -2,6 +2,7 @@ package com.donts.backend.agent.domain.task.model;
 
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
+import java.util.Comparator;
 import java.util.List;
 import lombok.Builder;
 
@@ -80,7 +81,7 @@ public record EditRequirement(
             .filter(
                 item ->
                     deliveryId.equals(item.deliveryId()) && documentId.equals(item.documentId()))
-            .max(java.util.Comparator.comparingInt(EditRequirement::decisionPriority))
+            .max(Comparator.comparingInt(EditRequirement::decisionPriority))
             .orElse(null);
     if (prepared != null && decisionPriority(prepared) > 0) {
       return evaluatePrepared(prepared);
@@ -89,7 +90,7 @@ public record EditRequirement(
         facts.stream()
             .filter(this::fulfilledBy)
             .map(SavedEditEvidence.class::cast)
-            .max(java.util.Comparator.comparingLong(SavedEditEvidence::savedRevision))
+            .max(Comparator.comparingLong(SavedEditEvidence::savedRevision))
             .orElse(null);
     if (saved != null) {
       DocumentRef savedDoc = new DocumentRef(documentId, saved.savedRevision());

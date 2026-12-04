@@ -1,14 +1,11 @@
 package com.donts.backend.agent.infrastructure.engine;
 
+import com.donts.backend.agent.domain.task.service.ContentDigests;
 import com.donts.backend.common.json.JsonUtils;
 import io.agentscope.core.event.ConfirmResult;
 import io.agentscope.core.message.Msg;
 import io.agentscope.core.message.ToolUseBlock;
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.util.HashMap;
-import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 
@@ -42,14 +39,6 @@ record TrustedAskResumption(Map<String, String> calls) {
   }
 
   static String hash(ToolUseBlock call) {
-    String canonical = JsonUtils.toCanonicalJson(call.getInput());
-    try {
-      return HexFormat.of()
-          .formatHex(
-              MessageDigest.getInstance("SHA-256")
-                  .digest(canonical.getBytes(StandardCharsets.UTF_8)));
-    } catch (NoSuchAlgorithmException impossible) {
-      throw new IllegalStateException(impossible);
-    }
+    return ContentDigests.sha256(JsonUtils.toCanonicalJson(call.getInput()));
   }
 }

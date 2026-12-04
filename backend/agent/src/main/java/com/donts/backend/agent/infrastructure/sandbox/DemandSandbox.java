@@ -1,12 +1,15 @@
 package com.donts.backend.agent.infrastructure.sandbox;
 
 import com.donts.backend.agent.application.sandbox.dto.ExecutionInputs;
+import com.donts.backend.agent.application.sandbox.dto.SandboxFailure;
+import com.donts.backend.agent.application.task.dto.RunLease;
 import com.donts.backend.agent.infrastructure.sandbox.shared.WorkspacePaths;
 import io.agentscope.core.agent.RuntimeContext;
 import io.agentscope.core.skill.repository.AgentSkillRepository;
 import io.agentscope.extensions.sandbox.e2b.E2bSandboxState;
 import io.agentscope.harness.agent.sandbox.*;
 import java.io.InputStream;
+import java.time.Duration;
 import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
@@ -14,7 +17,10 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.BiConsumer;
+import java.util.function.Consumer;
 import java.util.function.Supplier;
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;
@@ -40,12 +46,10 @@ public final class DemandSandbox implements ManagedSandbox {
   @Getter private final ExecutionInputs inputs;
 
   /** 避免恢复与门面 I/O 交错，等待可响应取消。 */
-  private final java.util.concurrent.locks.ReentrantLock ioGate =
-      new java.util.concurrent.locks.ReentrantLock();
+  private final ReentrantLock ioGate = new ReentrantLock();
 
   /** 串行化慢创建与异常恢复，不持状态锁跨越远端 E2B 调用。 */
-  private final java.util.concurrent.locks.ReentrantLock sessionCreateGate =
-      new java.util.concurrent.locks.ReentrantLock();
+  private final ReentrantLock sessionCreateGate = new ReentrantLock();
 
   /** 仅保护内存状态读写与切换，确保 close 不被远端创建阻塞。 */
   private final Object stateLock = new Object();
@@ -58,8 +62,7 @@ public final class DemandSandbox implements ManagedSandbox {
   /**
    * 首次启动失败不可隐式重试。
    */
-  private final java.util.concurrent.atomic.AtomicReference<RuntimeException> failure =
-      new java.util.concurrent.atomic.AtomicReference<>();
+  private final AtomicReference<RuntimeException> failure = new AtomicReference<>();
 
   /**
    * 生命周期关闭标记，避免框架与产品重复回收。
@@ -67,13 +70,12 @@ public final class DemandSandbox implements ManagedSandbox {
   private volatile boolean closed;
 
   /** 当前运行会话已投影进 inputs/ 的冻结材料 ID 集合（用于中途增量同步）。 */
-  private final java.util.Set<String> projectedMaterialIds =
-      java.util.concurrent.ConcurrentHashMap.newKeySet();
+  private final Set<String> projectedMaterialIds = ConcurrentHashMap.newKeySet();
 
   /** 当前会话通过技能读取工具实际触发过的技能名称集合。 */
   private final Set<String> activatedSkillNames = ConcurrentHashMap.newKeySet();
 
-  public java.util.Set<String> projectedMaterialIds() {
+  public Set<String> projectedMaterialIds() {
     return projectedMaterialIds;
   }
 
@@ -87,7 +89,7 @@ public final class DemandSandbox implements ManagedSandbox {
   }
 
   /** 只有产品完成原实例检查点和关闭后才允许更换。 */
-  private java.util.function.Consumer<E2bRunSession> recovery;
+  private Consumer<E2bRunSession> recovery;
 
   /** 活跃沙箱会话产生新访问技能时的按需挂载回调。 */
   private volatile BiConsumer<E2bRunSession, String> skillActivation;
@@ -97,8 +99,8 @@ public final class DemandSandbox implements ManagedSandbox {
    *
    * @param handler 恢复时处理原会话
    */
-  public void configureRecovery(java.util.function.Consumer<E2bRunSession> handler) {
-    recovery = java.util.Objects.requireNonNull(handler);
+  public void configureRecovery(Consumer<E2bRunSession> handler) {
+    recovery = Objects.requireNonNull(handler);
   }
 
   /**
@@ -197,7 +199,7 @@ public final class DemandSandbox implements ManagedSandbox {
     try {
       current.sandbox().throwIfFailed();
       return current;
-    } catch (com.donts.backend.agent.application.sandbox.dto.SandboxFailure failed) {
+    } catch (SandboxFailure failed) {
       if (!current.sandbox().hasRenewalFailure()) {
         throw failed;
       }
@@ -310,8 +312,7 @@ public final class DemandSandbox implements ManagedSandbox {
   }
 
   /** 正常结束时将活跃沙箱转入会话热保持，跳过关闭时的远端终止。 */
-  public boolean parkIdle(
-      com.donts.backend.agent.application.task.dto.RunLease lease, java.time.Duration idleTtl) {
+  public boolean parkIdle(RunLease lease, Duration idleTtl) {
     E2bRunSession target;
     synchronized (stateLock) {
       if (closed || session == null || failure.get() != null) {
@@ -441,7 +442,7 @@ public final class DemandSandbox implements ManagedSandbox {
     if (session != null) {
       try {
         session.sandbox().throwIfFailed();
-      } catch (com.donts.backend.agent.application.sandbox.dto.SandboxFailure failed) {
+      } catch (SandboxFailure failed) {
         if (recovery == null || !session.sandbox().hasRenewalFailure()) {
           throw failed;
         }

@@ -30,6 +30,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.function.Supplier;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.ObjectProvider;
 
 class BypassWorkflowExecutorTest {
   @Test
@@ -81,11 +82,13 @@ class BypassWorkflowExecutorTest {
     ExecutionIdentity identity = mock(ExecutionIdentity.class);
     when(identity.isActive(new SessionReference("owner-1", "sess-1"))).thenReturn(true);
     ApprovalService approvalService = mock(ApprovalService.class);
+    @SuppressWarnings("unchecked")
+    ObjectProvider<ApprovalService> approvalProvider = mock(ObjectProvider.class);
+    when(approvalProvider.getIfAvailable()).thenReturn(approvalService);
 
     DocumentWorkflowExecutor executor =
         new DocumentWorkflowExecutor(
-            List.of(workflow), progress, candidates, directFence, identity);
-    executor.setApprovals(approvalService);
+            List.of(workflow), progress, candidates, directFence, identity, approvalProvider);
 
     CapabilitySnapshot bypassCaps =
         CapabilitySnapshot.builder()

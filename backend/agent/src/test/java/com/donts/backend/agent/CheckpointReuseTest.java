@@ -134,27 +134,34 @@ class CheckpointReuseTest {
                   now.plusSeconds(100));
             });
     byte[] changed = {7, 8, 9};
-    when(archives.unpack(changed)).thenReturn(List.of(new WorkspaceFile("a.txt", new byte[] {9})));
-    service.saveBefore(lease, "sandbox-run", "before:changed", fresh, changed);
+    var changedFiles = List.of(new WorkspaceFile("a.txt", new byte[] {9}));
+    when(archives.unpack(changed)).thenReturn(changedFiles);
+    var changedFp =
+        com.donts.backend.agent.application.sandbox.WorkspaceFingerprint.of(changedFiles);
+    service.saveBeforeWithFingerprint(
+        lease, "sandbox-run", "before:changed", changedFp, () -> changed);
     verify(api, times(1))
         .putTemporary(anyString(), anyString(), any(), anyString(), anyString(), any());
 
     when(commands.run("owner", "sandbox-run"))
         .thenReturn(List.of(SandboxCommand.builder().state("unknown").build()));
-    service.saveBefore(lease, "sandbox-run", "before:unknown", fresh, fresh);
+    service.saveBeforeWithFingerprint(
+        lease, "sandbox-run", "before:unknown", fingerprint, () -> fresh);
     verify(api, times(2))
         .putTemporary(anyString(), anyString(), any(), anyString(), anyString(), any());
 
     when(commands.run("owner", "sandbox-run")).thenReturn(List.of());
     when(store.latest("owner", "11111111-1111-1111-1111-111111111111", 1))
         .thenReturn(Optional.of(old.toBuilder().sandboxRunId("other-instance").build()));
-    service.saveBefore(lease, "sandbox-run", "before:other", fresh, fresh);
+    service.saveBeforeWithFingerprint(
+        lease, "sandbox-run", "before:other", fingerprint, () -> fresh);
     verify(api, times(3))
         .putTemporary(anyString(), anyString(), any(), anyString(), anyString(), any());
 
     when(store.latest("owner", "11111111-1111-1111-1111-111111111111", 1))
         .thenReturn(Optional.of(old.toBuilder().expiresAt(now).build()));
-    service.saveBefore(lease, "sandbox-run", "before:expired", fresh, fresh);
+    service.saveBeforeWithFingerprint(
+        lease, "sandbox-run", "before:expired", fingerprint, () -> fresh);
     verify(api, times(4))
         .putTemporary(anyString(), anyString(), any(), anyString(), anyString(), any());
 

@@ -26,6 +26,7 @@ import io.agentscope.core.event.RequireUserConfirmEvent;
 import io.agentscope.core.message.*;
 import io.agentscope.core.model.*;
 import io.agentscope.core.state.AgentState;
+import io.agentscope.core.state.AgentStateStore;
 import io.agentscope.core.state.InMemoryAgentStateStore;
 import io.agentscope.core.tool.*;
 import io.agentscope.core.util.MessageUtils;
@@ -68,6 +69,10 @@ class ApprovalResumptionAuditTest {
   private final ApprovalStore approvals = mock(ApprovalStore.class);
   private final ApprovalResumption resumption = new ApprovalResumption(approvals);
   private final List<Msg> fallback = List.of(new UserMessage("user", "继续原任务"));
+
+  private List<Msg> resumeInput(RunLease runLease, AgentStateStore state, List<Msg> fallbackMsgs) {
+    return resumption.input(runLease, state, fallbackMsgs, Map.of());
+  }
 
   @Test
   void actualBudgetFailurePersistsUndispatchedPendingAndResumesReadExactlyOnce() {
@@ -135,7 +140,7 @@ class ApprovalResumptionAuditTest {
           .singleElement()
           .extracting(ToolUseBlock::getState)
           .isEqualTo(ToolCallState.PENDING);
-      var input = resumption.input(lease, store, fallback);
+      var input = resumeInput(lease, store, fallback);
       assertThat(input).isEmpty();
       var events = agent.streamEvents(input, context).collectList().block(Duration.ofSeconds(5));
       assertThat(events).anyMatch(AgentResultEvent.class::isInstance);
@@ -195,7 +200,7 @@ class ApprovalResumptionAuditTest {
             .toolkit(toolkit)
             .stateStore(store)
             .build()) {
-      var input = resumption.input(lease, store, fallback);
+      var input = resumeInput(lease, store, fallback);
       assertThat(input).isEmpty();
       var events = agent.streamEvents(input, context).collectList().block(Duration.ofSeconds(5));
       assertThat(events).anyMatch(RequireUserConfirmEvent.class::isInstance);
@@ -282,7 +287,7 @@ class ApprovalResumptionAuditTest {
           .containsExactly(ToolCallState.ALLOWED, ToolCallState.ASKING);
       when(approvals.resolutions(lease))
           .thenReturn(List.of(resolution("call-audit", 1, "applied", receipt())));
-      var input = resumption.input(lease, store, fallback);
+      var input = resumeInput(lease, store, fallback);
       var resumed = agent.streamEvents(input, context).collectList().block(Duration.ofSeconds(5));
       assertThat(resumed).anyMatch(AgentResultEvent.class::isInstance);
       assertThat(reads).hasValue(1);
@@ -298,9 +303,7 @@ class ApprovalResumptionAuditTest {
     when(approvals.resolutions(lease))
         .thenReturn(List.of(resolution("call-audit", 1, "applied", receipt())));
     assertThatThrownBy(
-            () ->
-                resumption.input(
-                    lease, saved(call(DocumentTool.REQUEST.getCode(), state)), fallback))
+            () -> resumeInput(lease, saved(call(DocumentTool.REQUEST.getCode(), state)), fallback))
         .isInstanceOf(BusinessException.class);
   }
 
@@ -311,7 +314,7 @@ class ApprovalResumptionAuditTest {
         .thenReturn(List.of(resolution("call-audit", 1, status, null)));
     assertThatThrownBy(
             () ->
-                resumption.input(
+                resumeInput(
                     lease,
                     saved(call(DocumentTool.REQUEST.getCode(), ToolCallState.ASKING)),
                     fallback))
@@ -329,9 +332,7 @@ class ApprovalResumptionAuditTest {
                 resolution("call-audit", 0, "applied", receipt()),
                 resolution("another-call", 1, "applied", receipt())));
     assertThatThrownBy(
-            () ->
-                resumption.input(
-                    lease, saved(call(DocumentTool.REQUEST.getCode(), state)), fallback))
+            () -> resumeInput(lease, saved(call(DocumentTool.REQUEST.getCode(), state)), fallback))
         .isInstanceOf(BusinessException.class);
   }
 
@@ -340,7 +341,7 @@ class ApprovalResumptionAuditTest {
     when(approvals.resolutions(lease))
         .thenReturn(List.of(resolution("call-audit", 1, "applied", receipt())));
     var input =
-        resumption.input(
+        resumeInput(
             lease, saved(call(DocumentTool.REQUEST.getCode(), ToolCallState.ASKING)), fallback);
     @SuppressWarnings("unchecked")
     var confirmations =
@@ -369,7 +370,7 @@ class ApprovalResumptionAuditTest {
             .build();
     when(approvals.resolutions(lease))
         .thenReturn(List.of(resolution("call-audit", 1, "applied", receipt())));
-    var input = resumption.input(lease, saved(asking), fallback);
+    var input = resumeInput(lease, saved(asking), fallback);
     @SuppressWarnings("unchecked")
     var confirmations =
         (List<ConfirmResult>) input.getFirst().getMetadata().get(Msg.METADATA_CONFIRM_RESULTS);
@@ -388,7 +389,7 @@ class ApprovalResumptionAuditTest {
     when(approvals.resolutions(lease))
         .thenReturn(List.of(resolution("call-audit", 1, "applied", receipt())));
     var input =
-        resumption.input(
+        resumeInput(
             lease, saved(call(DocumentTool.REQUEST.getCode(), ToolCallState.SUBMITTED)), fallback);
     assertThat(input)
         .singleElement()
@@ -446,11 +447,11 @@ class ApprovalResumptionAuditTest {
           .isNotBlank();
       when(approvals.resolutions(lease))
           .thenReturn(List.of(resolution("call-audit", 1, "unknown", null)));
-      assertThatThrownBy(() -> resumption.input(lease, store, fallback))
+      assertThatThrownBy(() -> resumeInput(lease, store, fallback))
           .isInstanceOf(BusinessException.class);
       when(approvals.resolutions(lease))
           .thenReturn(List.of(resolution("call-audit", 1, "applied", receipt())));
-      var input = resumption.input(lease, store, fallback);
+      var input = resumeInput(lease, store, fallback);
       assertThat(input)
           .singleElement()
           .satisfies(
@@ -489,7 +490,7 @@ class ApprovalResumptionAuditTest {
             List.of(
                 resolution("call-audit", 1, "applied", receipt()),
                 resolution("external-already-submitted", 1, "applied", receipt())));
-    assertThatThrownBy(() -> resumption.input(lease, store, fallback))
+    assertThatThrownBy(() -> resumeInput(lease, store, fallback))
         .isInstanceOf(BusinessException.class);
   }
 
@@ -524,7 +525,7 @@ class ApprovalResumptionAuditTest {
             List.of(
                 resolution("call-audit", 1, "applied", receipt()),
                 resolution("external-already-submitted", 1, "applied", receipt())));
-    assertThatThrownBy(() -> resumption.input(lease, store, fallback))
+    assertThatThrownBy(() -> resumeInput(lease, store, fallback))
         .isInstanceOf(BusinessException.class);
   }
 
@@ -534,7 +535,7 @@ class ApprovalResumptionAuditTest {
         .thenReturn(List.of(resolution("call-audit", 1, "unknown", null)));
     assertThatThrownBy(
             () ->
-                resumption.input(
+                resumeInput(
                     lease,
                     saved(call(DocumentTool.REQUEST.getCode(), ToolCallState.SUBMITTED)),
                     fallback))
@@ -543,7 +544,7 @@ class ApprovalResumptionAuditTest {
 
   @Test
   void missingCheckpointUsesOriginalInput() {
-    assertThat(resumption.input(lease, new InMemoryAgentStateStore(), fallback)).isSameAs(fallback);
+    assertThat(resumeInput(lease, new InMemoryAgentStateStore(), fallback)).isSameAs(fallback);
   }
 
   private InMemoryAgentStateStore saved(ToolUseBlock call) {
@@ -701,13 +702,13 @@ class ApprovalResumptionAuditTest {
       assertThat(writes).hasValue(0);
       when(approvals.resolutions(lease))
           .thenReturn(List.of(resolution("call-audit", 1, "applied", receipt())));
-      var input = resumption.input(lease, state, fallback);
+      var input = resumeInput(lease, state, fallback);
       var pendingExternal =
           agent.streamEvents(input, context).collectList().block(Duration.ofSeconds(5));
       assertThat(pendingExternal)
           .anyMatch(io.agentscope.core.event.RequireExternalExecutionEvent.class::isInstance);
       assertThat(writes).hasValue(0);
-      var officialReceipt = resumption.input(lease, state, fallback);
+      var officialReceipt = resumeInput(lease, state, fallback);
       var resumed =
           agent.streamEvents(officialReceipt, context).collectList().block(Duration.ofSeconds(5));
       assertThat(resumed).anyMatch(AgentResultEvent.class::isInstance);

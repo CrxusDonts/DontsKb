@@ -564,20 +564,6 @@ public class AgentSkills {
     return List.copyOf(unique);
   }
 
-  /** 校验用户提交的显式 skillIds 全部存在且归属当前账号。 */
-  public void validateTaskSkillIds(String ownerId, List<String> skillIds) {
-    List<String> normalized = normalizeTaskSkillIds(skillIds);
-    for (String skillId : normalized) {
-      if (BuiltInSkillCatalog.isBuiltInId(skillId)) {
-        if (builtIns.findById(skillId).isEmpty()) {
-          throw new BusinessException(ErrorCode.NOT_FOUND);
-        }
-      } else if (store.findById(ownerId, skillId).isEmpty()) {
-        throw new BusinessException(ErrorCode.NOT_FOUND);
-      }
-    }
-  }
-
   /**
    * 为任务准入冻结可用技能集合：合并当前账号所有已启用技能 + 本次显式指定技能（pinned=true，允许显式挂载已停用技能）。
    */
@@ -631,27 +617,6 @@ public class AgentSkills {
       }
     }
     return List.copyOf(merged.values());
-  }
-
-  /** 运行时按冻结记录读取完整技能内容（内置或本人自定义）。 */
-  public Optional<AgentSkillDetail> resolveForRuntime(String ownerId, FrozenSkill frozen) {
-    if (frozen == null) {
-      return Optional.empty();
-    }
-    if (isBuiltIn(frozen)) {
-      return builtIns.findById(frozen.id());
-    }
-    Optional<StoredAgentSkill> storedOpt = store.findById(ownerId, frozen.id());
-    if (storedOpt.isEmpty()) {
-      return Optional.empty();
-    }
-    StoredAgentSkill stored = storedOpt.get();
-    if (stored.fileManifest().isEmpty()) {
-      return Optional.of(stored.detail(List.of()));
-    }
-    byte[] zipBytes = bundles.read(ownerId, stored.bundleAssetId(), stored.bundleSha256());
-    List<AgentSkillFile> files = SkillBundleArchive.unpackAttachedFiles(zipBytes);
-    return Optional.of(stored.detail(files));
   }
 
   /** 运行时按需读取单个技能文件；读取 SKILL.md 或缺席附带路径均不访问对象存储。 */

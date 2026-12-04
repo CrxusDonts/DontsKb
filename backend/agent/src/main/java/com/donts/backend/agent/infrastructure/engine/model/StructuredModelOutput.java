@@ -7,6 +7,8 @@ import io.agentscope.core.message.ContentBlock;
 import io.agentscope.core.message.ToolUseBlock;
 import io.agentscope.core.model.ChatResponse;
 import io.agentscope.core.model.ChatUsage;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.function.Supplier;
 import lombok.Getter;
 import lombok.extern.slf4j.Slf4j;
@@ -65,10 +67,8 @@ public final class StructuredModelOutput {
     if (failure != null) {
       throw new IncompleteModelOutputException(failure, toolOutput);
     }
-    java.util.Map<String, Object> metadata =
-        response.getMetadata() == null
-            ? new java.util.HashMap<>()
-            : new java.util.HashMap<>(response.getMetadata());
+    Map<String, Object> metadata =
+        response.getMetadata() == null ? new HashMap<>() : new HashMap<>(response.getMetadata());
     metadata.put(MODEL_API_STYLE, "gemini");
     return new ChatResponse(
         response.getId(), response.getContent(), response.getUsage(), metadata, finish);

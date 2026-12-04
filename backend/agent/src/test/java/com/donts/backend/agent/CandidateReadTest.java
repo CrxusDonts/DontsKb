@@ -146,7 +146,7 @@ class CandidateReadTest {
             data(call("read_document_blocks", Map.of("documentId", doc, "view", "native")))
                 .toString())
         .contains("只读正文");
-    assertThatCode(() -> candidates.requireSettled(lease)).doesNotThrowAnyException();
+    assertThat(store.data).isEmpty();
     assertThat(store.repairs).isZero();
   }
 

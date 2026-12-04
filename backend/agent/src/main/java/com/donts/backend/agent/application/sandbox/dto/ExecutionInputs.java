@@ -1,12 +1,10 @@
 package com.donts.backend.agent.application.sandbox.dto;
 
-import com.donts.backend.common.error.BusinessException;
-import com.donts.backend.common.error.ErrorCode;
+import com.donts.backend.agent.domain.task.service.UuidStrings;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import java.time.ZoneId;
 import java.util.List;
 import java.util.Set;
-import java.util.UUID;
 
 /**
  * 随本次提交冻结的上传资产及设备时区。
@@ -26,18 +24,10 @@ public record ExecutionInputs(
 
   public ExecutionInputs {
     timeZone = timeZone != null && KNOWN_ZONES.contains(timeZone) ? timeZone : null;
-    try {
-      inputAssetIds =
-          inputAssetIds == null
-              ? List.of()
-              : inputAssetIds.stream()
-                  .map(id -> UUID.fromString(id).toString())
-                  .distinct()
-                  .sorted()
-                  .toList();
-    } catch (RuntimeException invalid) {
-      throw new BusinessException(ErrorCode.INVALID_INPUT);
-    }
+    inputAssetIds =
+        inputAssetIds == null
+            ? List.of()
+            : inputAssetIds.stream().map(UuidStrings::require).distinct().sorted().toList();
   }
 
   public static ExecutionInputs empty() {

@@ -70,7 +70,15 @@ class AgentModelHttpAcceptanceIT {
     assertThat(data.containsKey("deployment")).isFalse();
     assertThat((List<?>) data.get("items")).isEmpty();
     String conversation =
-        conversations.createConversation(owner, UUID.randomUUID().toString()).id();
+        conversations
+            .createConversation(
+                new com.donts.backend.identity.api.ExecutionIdentity.SessionReference(
+                    owner,
+                    com.donts.backend.agent.domain.task.service.ContentDigests.sha256(token)),
+                UUID.randomUUID().toString(),
+                null,
+                null)
+            .id();
     var refused =
         request(
             "POST",
@@ -180,7 +188,15 @@ class AgentModelHttpAcceptanceIT {
     Map<?, ?> page =
         (Map<?, ?>) ((Map<?, ?>) JsonUtils.fromJson(catalog.body(), Map.class)).get("data");
     String conversation =
-        conversations.createConversation(owner, UUID.randomUUID().toString()).id();
+        conversations
+            .createConversation(
+                new com.donts.backend.identity.api.ExecutionIdentity.SessionReference(
+                    owner,
+                    com.donts.backend.agent.domain.task.service.ContentDigests.sha256(token)),
+                UUID.randomUUID().toString(),
+                null,
+                null)
+            .id();
     var selection =
         Map.of(
             "source",
@@ -416,7 +432,15 @@ class AgentModelHttpAcceptanceIT {
     String token = login.createLoginSession(owner);
     String otherToken = login.createLoginSession(other);
     String conversation =
-        conversations.createConversation(owner, UUID.randomUUID().toString()).id();
+        conversations
+            .createConversation(
+                new com.donts.backend.identity.api.ExecutionIdentity.SessionReference(
+                    owner,
+                    com.donts.backend.agent.domain.task.service.ContentDigests.sha256(token)),
+                UUID.randomUUID().toString(),
+                null,
+                null)
+            .id();
     String path = "/api/v1/agent/conversations/" + conversation;
     for (String malformed :
         List.of(

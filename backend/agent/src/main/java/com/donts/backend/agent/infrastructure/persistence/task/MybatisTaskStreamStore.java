@@ -19,8 +19,8 @@ import com.donts.backend.common.error.ErrorCode;
 import com.donts.backend.common.json.JsonUtils;
 import java.nio.charset.StandardCharsets;
 import java.util.UUID;
+import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
@@ -29,6 +29,7 @@ import org.springframework.transaction.annotation.Transactional;
  * 任务流式文本、思考片段、消息闭合及有界分页读取的 1-to-1 MyBatis 持久化适配器。
  */
 @Repository
+@RequiredArgsConstructor
 public class MybatisTaskStreamStore implements TaskStreamStore {
   /** 流正文片段类型常量。 */
   private static final String PART_TEXT = "text";
@@ -65,24 +66,6 @@ public class MybatisTaskStreamStore implements TaskStreamStore {
 
   /** 可选注入的私有资产只读查询边界。 */
   private final ObjectProvider<AssetApi> ownedAssets;
-
-  @Autowired
-  public MybatisTaskStreamStore(
-      TaskStreamMapper streams,
-      ConversationMapper conversations,
-      TaskMapper tasks,
-      TaskFence fence,
-      ConversationEvents events,
-      ObjectProvider<AssetMaintenanceApi> temporaryAssets,
-      ObjectProvider<AssetApi> ownedAssets) {
-    this.streams = streams;
-    this.conversations = conversations;
-    this.tasks = tasks;
-    this.fence = fence;
-    this.events = events;
-    this.temporaryAssets = temporaryAssets;
-    this.ownedAssets = ownedAssets;
-  }
 
   @Override
   @Transactional

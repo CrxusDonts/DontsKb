@@ -4,15 +4,23 @@ import com.donts.backend.agent.application.material.dto.ExecutionResultPage;
 import com.donts.backend.agent.application.material.dto.StoredExecutionResult;
 import com.donts.backend.agent.application.material.port.ExecutionResultStore;
 import com.donts.backend.agent.application.task.dto.RunLease;
+import com.donts.backend.agent.domain.task.service.ContentDigests;
 import com.donts.backend.asset.api.AssetMaintenanceApi;
+import com.donts.backend.asset.api.TemporaryAssetView;
 import com.donts.backend.asset.api.placement.TaskFileArea;
 import com.donts.backend.asset.api.placement.TaskFilePlacement;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
+import com.donts.backend.common.json.JsonUtils;
+import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Duration;
-import java.util.HexFormat;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -45,7 +53,7 @@ public class ExecutionResults {
     if (bytes.length > 20 * 1024 * 1024) {
       throw new BusinessException(ErrorCode.PAYLOAD_TOO_LARGE);
     }
-    String digest = hash(bytes);
+    String digest = ContentDigests.sha256(bytes);
     Optional<StoredExecutionResult> prior = store.byCall(lease, callId);
     if (prior.isPresent()) {
       StoredExecutionResult existing = prior.get();
@@ -57,7 +65,7 @@ public class ExecutionResults {
     }
     String ref = UUID.randomUUID().toString();
     String temporary = null;
-    java.time.Instant expires = clock.instant().plus(Duration.ofDays(7));
+    Instant expires = clock.instant().plus(Duration.ofDays(7));
     byte[] inline = bytes;
     if (bytes.length > 65536) {
       AssetMaintenanceApi api = assets.getIfAvailable();
@@ -82,7 +90,7 @@ public class ExecutionResults {
               TaskFileArea.RUNS,
               lease.runId(),
               "result-" + operation + ".txt");
-      com.donts.backend.asset.api.TemporaryAssetView uploaded;
+      TemporaryAssetView uploaded;
       try {
         uploaded =
             api.recoverTemporary(lease.ownerId(), operation)
@@ -149,7 +157,8 @@ public class ExecutionResults {
       }
       bytes = api.readTemporary(lease.ownerId(), value.temporaryId()).bytes();
     }
-    if (bytes.length != value.byteLength() || !hash(bytes).equals(value.sha256())) {
+    if (bytes.length != value.byteLength()
+        || !ContentDigests.sha256(bytes).equals(value.sha256())) {
       throw new BusinessException(ErrorCode.DEPENDENCY_UNAVAILABLE);
     }
     if (value.inlineBytes() == null && value.chunkHashes() == null) {
@@ -159,12 +168,13 @@ public class ExecutionResults {
   }
 
   private static String chunkHashes(byte[] bytes) {
-    java.util.List<String> hashes = new java.util.ArrayList<>();
+    List<String> hashes = new ArrayList<>();
     for (int start = 0; start < bytes.length; start += 16384) {
       hashes.add(
-          hash(java.util.Arrays.copyOfRange(bytes, start, Math.min(bytes.length, start + 16384))));
+          ContentDigests.sha256(
+              Arrays.copyOfRange(bytes, start, Math.min(bytes.length, start + 16384))));
     }
-    return com.donts.backend.common.json.JsonUtils.toJson(hashes);
+    return JsonUtils.toJson(hashes);
   }
 
   private ExecutionResultPage readChunks(
@@ -175,17 +185,18 @@ public class ExecutionResults {
     if (offset == value.byteLength()) {
       return new ExecutionResultPage("", offset, true, offset);
     }
-    java.util.List<?> hashes =
-        com.donts.backend.common.json.JsonUtils.fromJson(value.chunkHashes(), java.util.List.class);
+    List<?> hashes = JsonUtils.fromJson(value.chunkHashes(), List.class);
     int first = offset / 16384;
     int end = Math.min(value.byteLength(), offset + limit);
     int last = Math.min((value.byteLength() - 1) / 16384, end / 16384);
-    java.io.ByteArrayOutputStream joined = new java.io.ByteArrayOutputStream();
+    ByteArrayOutputStream joined = new ByteArrayOutputStream();
     for (int chunk = first; chunk <= last; chunk++) {
       int start = chunk * 16384;
       int size = Math.min(16384, value.byteLength() - start);
       byte[] part = api.readTemporaryRange(lease.ownerId(), value.temporaryId(), start, size);
-      if (part.length != size || chunk >= hashes.size() || !hash(part).equals(hashes.get(chunk))) {
+      if (part.length != size
+          || chunk >= hashes.size()
+          || !ContentDigests.sha256(part).equals(hashes.get(chunk))) {
         throw new BusinessException(ErrorCode.DEPENDENCY_UNAVAILABLE);
       }
       joined.writeBytes(part);
@@ -198,22 +209,13 @@ public class ExecutionResults {
   }
 
   private void validate(RunLease lease, StoredExecutionResult value) {
-    if (!java.util.Objects.equals(value.ownerId(), lease.ownerId())
-        || !java.util.Objects.equals(value.taskId(), lease.taskId())
+    if (!Objects.equals(value.ownerId(), lease.ownerId())
+        || !Objects.equals(value.taskId(), lease.taskId())
         || value.goalRevision() != lease.goalRevision()) {
       throw new BusinessException(ErrorCode.NOT_FOUND);
     }
     if (!value.expiresAt().isAfter(clock.instant())) {
       throw new BusinessException(ErrorCode.AGENT_RESULT_EXPIRED);
-    }
-  }
-
-  private static String hash(byte[] bytes) {
-    try {
-      return HexFormat.of()
-          .formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(bytes));
-    } catch (java.security.NoSuchAlgorithmException impossible) {
-      throw new IllegalStateException(impossible);
     }
   }
 

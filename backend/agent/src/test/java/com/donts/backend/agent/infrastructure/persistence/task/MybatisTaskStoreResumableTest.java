@@ -81,7 +81,8 @@ class MybatisTaskStoreResumableTest {
         .thenReturn(Set.of("tmp-stored"));
 
     MybatisConversationStore store =
-        new MybatisConversationStore(conversations, tasks, streams, events, null, provider, null);
+        new MybatisConversationStore(
+            conversations, tasks, streams, events, null, provider, null, null);
     ConversationSnapshot snapshot = store.snapshot("owner-1", "conv-1");
 
     assertThat(snapshot.tasks()).hasSize(3);
@@ -107,7 +108,8 @@ class MybatisTaskStoreResumableTest {
     when(tasks.tasks("conv-1")).thenReturn(List.of(task));
 
     MybatisConversationStore store =
-        new MybatisConversationStore(conversations, tasks, streams, events, null, provider, null);
+        new MybatisConversationStore(
+            conversations, tasks, streams, events, null, provider, null, null);
     ConversationSnapshot snapshot = store.snapshot("owner-1", "conv-1");
 
     assertThat(snapshot.tasks().getFirst().sandbox().resumable()).isFalse();
@@ -147,7 +149,7 @@ class MybatisTaskStoreResumableTest {
     when(streams.streamMessageFirstPages("owner-1", List.of("t1", "t2"), 12)).thenReturn(batched);
 
     MybatisConversationStore store =
-        new MybatisConversationStore(conversations, tasks, streams, events, null, null, null);
+        new MybatisConversationStore(conversations, tasks, streams, events, null, null, null, null);
     ConversationSnapshot snapshot = store.snapshot("owner-1", "conv-1");
 
     assertThat(snapshot.tasks()).hasSize(2);
@@ -181,7 +183,7 @@ class MybatisTaskStoreResumableTest {
     TaskStreamMapper streams = mock(TaskStreamMapper.class);
     ConversationEvents events = mock(ConversationEvents.class);
     MybatisConversationStore conversationStore =
-        new MybatisConversationStore(conversations, tasks, streams, events, null, null, null);
+        new MybatisConversationStore(conversations, tasks, streams, events, null, null, null, null);
     MybatisTaskStreamStore streamStore =
         new MybatisTaskStreamStore(
             streams, conversations, tasks, mock(TaskFence.class), events, null, null);
@@ -207,7 +209,9 @@ class MybatisTaskStoreResumableTest {
             null,
             null,
             null,
-            conversationStore);
+            conversationStore,
+            null,
+            null);
 
     when(conversations.conversationSequence("owner-1", "conv-1")).thenReturn(5L);
     when(conversations.firstSequence("conv-1")).thenReturn(1L);

@@ -21,15 +21,6 @@ public interface ConversationStore {
   void lockForMessage(String ownerId, String conversationId);
 
   /**
-   * 幂等创建会话（不指定初始模型选择）。
-   *
-   * @param ownerId 可信账号标识
-   * @param operationId 幂等操作标识
-   * @return 创建或重放命中的会话视图
-   */
-  ConversationView createConversation(String ownerId, String operationId);
-
-  /**
    * 幂等创建会话并在同一事务内初始化会话模型选择。
    *
    * @param session 可信设备会话引用

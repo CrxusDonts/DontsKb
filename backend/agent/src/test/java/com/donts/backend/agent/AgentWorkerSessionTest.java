@@ -46,7 +46,7 @@ class AgentWorkerSessionTest {
     ObjectProvider<DocumentWorkflowRunner> workflows = mock(ObjectProvider.class);
     TaskRunner runner =
         new TaskRunner(tasks, delivery, engine, workflows, identity, new LoopProgressGuard());
-    return new AgentWorker(tasks, budgets, streams, runner, identity);
+    return new AgentWorker(tasks, budgets, streams, runner, identity, null, null);
   }
 
   private static RunLease lease() {

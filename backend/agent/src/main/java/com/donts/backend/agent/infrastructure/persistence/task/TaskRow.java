@@ -27,6 +27,7 @@ import com.donts.backend.asset.api.AssetMaintenanceApi;
 import com.donts.backend.common.json.JsonUtils;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -325,7 +326,7 @@ public class TaskRow {
     List<UsedSource> usedSources =
         readSourcesJson == null || cited.isEmpty()
             ? List.of()
-            : java.util.Arrays.stream(JsonUtils.fromJson(readSourcesJson, UsedSource[].class))
+            : Arrays.stream(JsonUtils.fromJson(readSourcesJson, UsedSource[].class))
                 .filter(source -> cited.contains(source.material().id()))
                 .toList();
     List<ProposalSummary> proposals =
@@ -436,16 +437,6 @@ public class TaskRow {
   }
 
   /**
-   * 结合跨模块核验后的有效临时对象集合投影任务视图。
-   *
-   * @param storedTemporaryIds 经 AssetMaintenanceApi 确认仍处于 stored 状态的临时对象集合
-   * @return 带准确 sandbox.resumable 标志的任务视图
-   */
-  public TaskView view(Set<String> storedTemporaryIds) {
-    return view(storedTemporaryIds, Map.of());
-  }
-
-  /**
    * 结合跨模块核验后的临时对象与输入资产元数据投影任务视图。
    *
    * @param storedTemporaryIds 经 AssetMaintenanceApi 确认仍处于 stored 状态的临时对象集合
@@ -472,19 +463,6 @@ public class TaskRow {
       builder.inputAssets(resolvedInputs);
     }
     return builder.build();
-  }
-
-  /**
-   * 批量通过可选 AssetMaintenanceApi 核验并映射同一账号下的任务集合。
-   *
-   * @param owner 可信账号标识
-   * @param rows 待映射的任务行列表
-   * @param temporaryAssets 可选的临时对象维护边界
-   * @return 与输入顺序一致的任务视图列表
-   */
-  public static List<TaskView> resolveViews(
-      String owner, List<TaskRow> rows, ObjectProvider<AssetMaintenanceApi> temporaryAssets) {
-    return resolveViews(owner, rows, temporaryAssets, null);
   }
 
   /**
@@ -537,18 +515,6 @@ public class TaskRow {
     Set<String> resolved = stored;
     Map<String, AssetView> resolvedAssets = byId;
     return rows.stream().map(row -> row.view(resolved, resolvedAssets)).toList();
-  }
-
-  /**
-   * 通过可选 AssetMaintenanceApi 核验并映射单个任务视图。
-   *
-   * @param row 待映射的任务行
-   * @param temporaryAssets 可选的临时对象维护边界
-   * @return 映射后的任务视图；输入为 null 时返回 null
-   */
-  public static TaskView resolveView(
-      TaskRow row, ObjectProvider<AssetMaintenanceApi> temporaryAssets) {
-    return resolveView(row, temporaryAssets, null);
   }
 
   /**

@@ -5,6 +5,7 @@ import com.donts.backend.agent.application.execution.tool.ToolSchemas;
 import com.donts.backend.agent.application.material.KnowledgeMaterials;
 import com.donts.backend.agent.application.task.dto.RunLease;
 import com.donts.backend.agent.domain.task.model.AgentToolNames;
+import com.donts.backend.agent.domain.task.service.UuidStrings;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
 import com.donts.backend.common.json.JsonUtils;
@@ -16,7 +17,6 @@ import io.agentscope.core.tool.ToolCallParam;
 import io.agentscope.core.tool.Toolkit;
 import java.util.List;
 import java.util.Map;
-import java.util.UUID;
 import java.util.function.Function;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -108,12 +108,7 @@ public class KnowledgeTools {
                 ToolSchemas.integerRange(0, Integer.MAX_VALUE)),
             List.of(DOCUMENT_ID),
             input -> {
-              String id = text(input, DOCUMENT_ID);
-              try {
-                UUID.fromString(id);
-              } catch (RuntimeException e) {
-                throw new BusinessException(ErrorCode.INVALID_INPUT);
-              }
+              String id = UuidStrings.require(text(input, DOCUMENT_ID));
               int offset = ToolInputSchema.integer(input, OFFSET, 0, 0, Integer.MAX_VALUE);
               return materials.read(lease, id, offset);
             }));

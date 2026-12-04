@@ -22,6 +22,9 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.concurrent.locks.ReentrantLock;
+import java.util.function.Consumer;
+import java.util.function.Supplier;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
@@ -91,17 +94,16 @@ public final class FencedSandbox implements ManagedSandbox {
   private record FailureState(RuntimeException error, boolean renewal) {}
 
   /** 沙箱 I/O 与续期共享可中断门控。 */
-  private final java.util.concurrent.locks.ReentrantLock ioGate =
-      new java.util.concurrent.locks.ReentrantLock();
+  private final ReentrantLock ioGate = new ReentrantLock();
 
   /** 命令后快照先于完成账本；恢复与投影结束后由产品装配绑定。 */
   private WorkspaceCheckpoints checkpoints;
 
   /** 命令后自动工作区产物同步回调（零额外远端扫描）。 */
-  private java.util.function.Consumer<byte[]> afterArchiveListener;
+  private Consumer<byte[]> afterArchiveListener;
 
   /** 命令执行完成后用于追加终端事件的可选回调。 */
-  private java.util.function.Consumer<SandboxCommand> commandListener;
+  private Consumer<SandboxCommand> commandListener;
 
   /** 当前活跃沙箱最近一次已确认持久化检查点的工作区内容指纹。 */
   private volatile String lastSavedFingerprint;
@@ -113,9 +115,7 @@ public final class FencedSandbox implements ManagedSandbox {
     this.checkpoints = Objects.requireNonNull(checkpoints);
   }
 
-  public void bindOutputSync(
-      java.util.function.Consumer<byte[]> afterArchive,
-      java.util.function.Consumer<SandboxCommand> onCommand) {
+  public void bindOutputSync(Consumer<byte[]> afterArchive, Consumer<SandboxCommand> onCommand) {
     this.afterArchiveListener = afterArchive;
     this.commandListener = onCommand;
   }
@@ -657,7 +657,7 @@ public final class FencedSandbox implements ManagedSandbox {
 
   private CheckpointView saveReusedCheckpoint(
       String operation, boolean isBefore, String fingerprint) {
-    java.util.function.Supplier<byte[]> snapshotSupplier =
+    Supplier<byte[]> snapshotSupplier =
         () -> {
           try {
             return checkpoint();

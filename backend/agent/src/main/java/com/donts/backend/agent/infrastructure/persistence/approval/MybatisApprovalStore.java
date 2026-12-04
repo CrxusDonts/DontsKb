@@ -28,6 +28,7 @@ import com.donts.backend.agent.application.mcp.dto.McpActionContent;
 import com.donts.backend.agent.application.task.dto.RunLease;
 import com.donts.backend.agent.application.task.port.TaskFence;
 import com.donts.backend.agent.domain.task.model.TaskStatus;
+import com.donts.backend.agent.domain.task.service.ContentDigests;
 import com.donts.backend.agent.infrastructure.execution.task.TaskQueueSignal;
 import com.donts.backend.agent.infrastructure.persistence.conversation.ConversationEvents;
 import com.donts.backend.agent.infrastructure.persistence.conversation.ConversationMapper;
@@ -39,15 +40,11 @@ import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
 import com.donts.backend.common.json.JsonUtils;
 import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
-import java.util.HexFormat;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -80,17 +77,7 @@ public class MybatisApprovalStore implements ApprovalStore {
   private final ObjectProvider<AssetApi> assets;
 
   /** 提案解决后唤醒本进程后台任务调度器的信号器。 */
-  private TaskQueueSignal queueSignal;
-
-  /**
-   * 注入可选的任务队列唤醒信号器。
-   *
-   * @param signal 队列唤醒信号组件
-   */
-  @Autowired(required = false)
-  public void setTaskQueueSignal(TaskQueueSignal signal) {
-    this.queueSignal = signal;
-  }
+  private final ObjectProvider<TaskQueueSignal> queueSignal;
 
   /**
    * 在存储边界编码强类型提案内容的底层载荷 JSON，与外部派发和断点回放保持同一线格式与 SHA-256 摘要。
@@ -129,13 +116,7 @@ public class MybatisApprovalStore implements ApprovalStore {
   }
 
   private static String sha256(String data) {
-    try {
-      return HexFormat.of()
-          .formatHex(
-              MessageDigest.getInstance("SHA-256").digest(data.getBytes(StandardCharsets.UTF_8)));
-    } catch (NoSuchAlgorithmException error) {
-      throw new IllegalStateException(error);
-    }
+    return ContentDigests.sha256(data);
   }
 
   @Override
@@ -446,8 +427,9 @@ public class MybatisApprovalStore implements ApprovalStore {
       String ownerId, String taskId, long goalRevision, ConversationEventKind eventKind) {
     if (!mapper.pending(taskId, goalRevision)) {
       tasks.requeue(taskId);
-      if (queueSignal != null) {
-        queueSignal.afterCommitWake();
+      TaskQueueSignal signal = queueSignal == null ? null : queueSignal.getIfAvailable();
+      if (signal != null) {
+        signal.afterCommitWake();
       }
     }
     TaskRow saved = tasks.task(ownerId, taskId);

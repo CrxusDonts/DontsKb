@@ -4,16 +4,13 @@ import com.donts.backend.agent.application.approval.dto.ApprovalSettingsCommand;
 import com.donts.backend.agent.application.approval.dto.ApprovalSettingsView;
 import com.donts.backend.agent.application.approval.port.ApprovalSettingsStore;
 import com.donts.backend.agent.domain.task.model.ApprovalMode;
+import com.donts.backend.agent.domain.task.service.ContentDigests;
+import com.donts.backend.agent.domain.task.service.UuidStrings;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
 import com.donts.backend.common.json.JsonUtils;
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
-import java.util.HexFormat;
 import java.util.Map;
 import java.util.Optional;
-import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
@@ -64,10 +61,10 @@ public class ApprovalSettingsService {
     if (command == null || command.baseRevision() == null || command.baseRevision() < 0) {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
     }
-    String operationId = requireUuid(command.operationId());
+    String operationId = UuidStrings.require(command.operationId());
     ApprovalMode mode = ApprovalMode.fromCode(command.defaultMode());
     String fingerprint =
-        sha256(
+        ContentDigests.sha256(
             JsonUtils.toCanonicalJson(
                 Map.of("baseRevision", command.baseRevision(), "defaultMode", mode.getCode())));
     long currentRevision = store.lock(ownerId);
@@ -81,23 +78,5 @@ public class ApprovalSettingsService {
     ApprovalSettingsView saved = store.save(ownerId, currentRevision, mode);
     store.recordOperation(ownerId, operationId, fingerprint, saved);
     return saved;
-  }
-
-  private static String requireUuid(String raw) {
-    try {
-      return UUID.fromString(raw).toString();
-    } catch (RuntimeException invalid) {
-      throw new BusinessException(ErrorCode.INVALID_INPUT);
-    }
-  }
-
-  private static String sha256(String data) {
-    try {
-      return HexFormat.of()
-          .formatHex(
-              MessageDigest.getInstance("SHA-256").digest(data.getBytes(StandardCharsets.UTF_8)));
-    } catch (NoSuchAlgorithmException impossible) {
-      throw new IllegalStateException(impossible);
-    }
   }
 }

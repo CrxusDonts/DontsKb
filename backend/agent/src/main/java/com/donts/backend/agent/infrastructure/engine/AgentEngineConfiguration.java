@@ -1,5 +1,6 @@
 package com.donts.backend.agent.infrastructure.engine;
 
+import com.donts.backend.agent.infrastructure.execution.task.BoundedAgentIo;
 import io.agentscope.core.state.AgentStateStore;
 import io.agentscope.extensions.jdbc.dialect.AbstractJdbcDialect;
 import io.agentscope.extensions.jdbc.state.JdbcAgentStateStore;
@@ -38,13 +39,12 @@ public class AgentEngineConfiguration {
   }
 
   @Bean(destroyMethod = "close")
-  com.donts.backend.agent.infrastructure.execution.task.BoundedAgentIo agentIoExecutor() {
-    return new com.donts.backend.agent.infrastructure.execution.task.BoundedAgentIo();
+  BoundedAgentIo agentIoExecutor() {
+    return new BoundedAgentIo();
   }
 
   @Bean(destroyMethod = "dispose")
-  Scheduler agentBlockingScheduler(
-      com.donts.backend.agent.infrastructure.execution.task.BoundedAgentIo executor) {
+  Scheduler agentBlockingScheduler(BoundedAgentIo executor) {
     return Schedulers.fromExecutorService(executor);
   }
 

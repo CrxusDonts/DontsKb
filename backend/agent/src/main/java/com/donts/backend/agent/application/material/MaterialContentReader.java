@@ -5,13 +5,11 @@ import com.donts.backend.agent.application.material.dto.MaterialPage;
 import com.donts.backend.agent.application.material.port.TaskMaterialStore;
 import com.donts.backend.agent.application.task.dto.RunLease;
 import com.donts.backend.agent.domain.task.model.MaterialRef;
+import com.donts.backend.agent.domain.task.service.ContentDigests;
 import com.donts.backend.asset.api.AssetApi;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
 import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
-import java.util.HexFormat;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
@@ -21,14 +19,7 @@ import org.springframework.stereotype.Service;
  */
 @Service
 public class MaterialContentReader {
-  /**
-   * 固定内容摘要算法，与材料冻结时记录的摘要一致。
-   */
-  static final String SHA256 = "SHA-256";
-
-  /**
-   * 单页最大返回 UTF-16 代码单元数。
-   */
+  /** 单页最大返回 UTF-16 代码单元数。 */
   public static final int MAX_PAGE_CHARS = 12000;
 
   /**
@@ -82,18 +73,12 @@ public class MaterialContentReader {
     }
 
     // 2. 无论来源都复核 UTF-8 字节数与摘要，损坏内容不能成为模型证据。
-    try {
-      byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
-      if (bytes.length != material.metadata().byteSize()
-          || !HexFormat.of()
-              .formatHex(MessageDigest.getInstance(SHA256).digest(bytes))
-              .equals(material.metadata().sha256())) {
-        throw new BusinessException(ErrorCode.DEPENDENCY_UNAVAILABLE);
-      }
-      return body;
-    } catch (NoSuchAlgorithmException error) {
-      throw new IllegalStateException(error);
+    byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
+    if (bytes.length != material.metadata().byteSize()
+        || !ContentDigests.sha256(bytes).equals(material.metadata().sha256())) {
+      throw new BusinessException(ErrorCode.DEPENDENCY_UNAVAILABLE);
     }
+    return body;
   }
 
   /**

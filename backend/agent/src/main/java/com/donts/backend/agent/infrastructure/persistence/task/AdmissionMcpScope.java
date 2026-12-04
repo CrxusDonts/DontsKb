@@ -1,6 +1,7 @@
 package com.donts.backend.agent.infrastructure.persistence.task;
 
 import com.donts.backend.agent.application.mcp.dto.McpScope;
+import lombok.Builder;
 
 /** 准入已冻结的连接授权及其用途。
  * @param connectionId 连接标识
@@ -10,6 +11,7 @@ import com.donts.backend.agent.application.mcp.dto.McpScope;
  * @param grantId 授权标识
  * @param resourceScope 授权类型
  */
+@Builder
 public record AdmissionMcpScope(
     String connectionId,
     String connectionName,
