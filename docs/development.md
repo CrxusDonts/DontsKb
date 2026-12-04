@@ -71,6 +71,13 @@ corepack pnpm test:agent
 
 前两项为包级快速筛选；verify 不依赖模型或数据库。test:e2e/test:integration 委托后端隔离 Java 客户端验收，test:agent 委托 Agent 隔离验收。前提与证据边界见 [测试说明](testing-and-environments.md)。没有旧 Node 数据库测试或迁移入口。
 
+## 发布日志与 Release 规范
+
+四条发布产线（`flutter-macos-v*`、`android-v*`、`v*` CLI、`browser-extension-v*`）统一通过 [generate-release-notes.mjs](../scripts/generate-release-notes.mjs) 生成中文 Release 日志。脚本只与同一产线的上一个正式 tag 对比并按产线路径过滤提交，依据[中文提交规范](commit-convention.md)自动分组（破坏性变更、新增功能、问题修复、优化改进），跳过 `chore(release)`、`test`、`ci`、`docs` 噪音，并附加安装与校验信息。
+
+- GitHub 仓库首页 `Latest` 标记由 `flutter-macos-v*` 正式版持有；预发布包、Android、CLI 与浏览器扩展均使用 `--latest=false`，保持各端自动更新与安装脚本的 tag 契约不变。
+- 日常小版本直接打 tag 即可由 CI 自动生成结构化日志；大版本如需在顶部补充面向用户的「本次亮点」或升级指引，可在发版前运行 `corepack pnpm release:notes -- --tag <tag> --write` 生成 `docs/releases/<tag>.md` 润色后随发版提交，CI 会自动将其置顶渲染。
+
 ## 工作树清理
 
 开始时记录 git status 和相关差异，保留其他工作树和未提交修改。不将 git clean、reset、目录递归删除或 Docker prune 当作实现步骤。退役文件仅按明确清单删除受 Git 跟踪的源码与配置；目录内忽略的 node_modules、dist、本地数据、截图与私有配置保留。清理既有进程、工作树或数据仍需核实归属和当前授权；不自动删除 .env、附件、数据库、容器或卷。

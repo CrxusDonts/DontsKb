@@ -25,7 +25,8 @@ test('CLI release workflow is tag-only and publishes checksummed installer asset
   assert.match(builder, /SHA256SUMS/);
   assert.match(builder, /scripts\/install-cli\.sh/);
   assert.match(workflow, /gh release create/);
-  assert.match(workflow, /--latest\s+\\/);
+  assert.match(workflow, /--latest=false\s+\\/);
+  assert.match(workflow, /scripts\/generate-release-notes\.mjs/);
 });
 
 test('CLI package and executable report the same release version', async () => {

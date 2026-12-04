@@ -27,7 +27,8 @@
     "test:artifact:built": "corepack pnpm --filter @dontskb/sdk test:artifact",
     "test:agent": "node scripts/test-backend.mjs agent",
     "test:e2e:fixtures": "corepack pnpm --filter @dontskb/web test:e2e",
-    "check:docs": "node scripts/check-docs.mjs"
+    "check:docs": "node scripts/check-docs.mjs",
+    "release:notes": "node scripts/generate-release-notes.mjs"
   },
   "devDependencies": {
     "@biomejs/biome": "2.5.13",

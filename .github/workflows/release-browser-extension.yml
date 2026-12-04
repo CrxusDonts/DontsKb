@@ -18,6 +18,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
+          fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
@@ -41,6 +42,13 @@ jobs:
         run: corepack pnpm exec turbo run build --filter=@dontskb/browser-extension
       - name: Create the versioned ZIP and checksum
         run: node apps/browser-extension/scripts/build-release.mjs --out-dir "$RUNNER_TEMP/browser-extension-release"
+      - name: Generate release notes
+        run: |
+          node scripts/generate-release-notes.mjs \
+            --tag "browser-extension-v${{ steps.metadata.outputs.version }}" \
+            --ref "$GITHUB_SHA" \
+            --repo "$GITHUB_REPOSITORY" \
+            --output "$RUNNER_TEMP/browser-extension-release/release-notes.md"
       - name: Upload the installable extension artifact
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
@@ -48,6 +56,7 @@ jobs:
           path: |
             ${{ runner.temp }}/browser-extension-release/*.zip
             ${{ runner.temp }}/browser-extension-release/*.sha256
+            ${{ runner.temp }}/browser-extension-release/release-notes.md
           if-no-files-found: error
           compression-level: 0
           retention-days: 30
@@ -78,5 +87,5 @@ jobs:
             --repo "$GITHUB_REPOSITORY" \
             --verify-tag \
             --latest=false \
-            --generate-notes \
+            --notes-file ./release-notes.md \
             --title "DontsKb 浏览器扩展 v${{ needs.package.outputs.version }}"

@@ -28,6 +28,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
+          fetch-depth: 0
           persist-credentials: false
       - name: Validate release request and version
         env:
@@ -172,13 +173,20 @@ jobs:
             fi
             release_target=(--target "$GITHUB_SHA")
           fi
+          node scripts/generate-release-notes.mjs \
+            --tag "$release_ref" \
+            --ref "$GITHUB_SHA" \
+            --repo "$GITHUB_REPOSITORY" \
+            --api-origin "$DONTSKB_MOBILE_API_ORIGIN" \
+            --output "$RUNNER_TEMP/android-release-notes.md"
           if gh release view "$release_ref" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             test "$(gh release view "$release_ref" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)" = true
             if [ "$tag_exists" = false ]; then
-              gh release edit "$release_ref" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA"
+              gh release edit "$release_ref" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --notes-file "$RUNNER_TEMP/android-release-notes.md"
+            else
+              gh release edit "$release_ref" --repo "$GITHUB_REPOSITORY" --notes-file "$RUNNER_TEMP/android-release-notes.md"
             fi
           else
-            printf 'Android arm64 Flutter 正式版。请下载 APK 安装；后续使用相同签名覆盖升级。\n\n本次为 CI 签名构建；真机验收需另行执行。\n' > "$RUNNER_TEMP/android-release-notes.md"
             gh release create "$release_ref" --repo "$GITHUB_REPOSITORY" --draft "${release_target[@]}" --latest=false --title "DontsKb Android $version" --notes-file "$RUNNER_TEMP/android-release-notes.md"
           fi
           gh release upload "$release_ref" --repo "$GITHUB_REPOSITORY" --clobber "$release_dir/$apk" "$release_dir/SHA256SUMS" "$release_dir/manifest.json"

@@ -30,6 +30,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
+          fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
@@ -288,18 +289,23 @@ jobs:
           if [[ "$GITHUB_REF_FULL" == refs/tags/flutter-macos-v* ]]; then
             tag="$RELEASE_REF"
             prerelease_flag=()
+            latest_flag="--latest"
+            is_signed="true"
             title="DontsKb Flutter macOS $VERSION"
           else
             tag="flutter-macos-v${VERSION}-${short_sha}"
             prerelease_flag=(--prerelease)
+            latest_flag="--latest=false"
+            is_signed="${{ inputs.signed }}"
             title="DontsKb Flutter macOS $VERSION ($short_sha)"
           fi
-          cat > "$RUNNER_TEMP/flutter-release-notes.md" <<EOF
-          DontsKb Flutter macOS 客户端 ${VERSION}（最低 macOS 14.4），连接 ${DONTSKB_DESKTOP_API_ORIGIN}。
-
-          - 含签名公证安装包 \`.dmg\` 与应用归档 \`.zip\`（详见 \`SHA256SUMS\`）。
-          - 源代码：${GITHUB_REPOSITORY}，提交 ${GITHUB_SHA}。
-          EOF
+          node scripts/generate-release-notes.mjs \
+            --tag "$tag" \
+            --ref "$GITHUB_SHA" \
+            --repo "$GITHUB_REPOSITORY" \
+            --api-origin "$DONTSKB_DESKTOP_API_ORIGIN" \
+            --signed "$is_signed" \
+            --output "$RUNNER_TEMP/flutter-release-notes.md"
           draft=true
           if draft_status="$(gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)"; then
             if [[ "$draft_status" = true ]]; then
@@ -309,7 +315,7 @@ jobs:
               draft=false
             fi
           else
-            gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft --latest=false ${prerelease_flag[@]+"${prerelease_flag[@]}"} --title "$title" --notes-file "$RUNNER_TEMP/flutter-release-notes.md"
+            gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft "$latest_flag" ${prerelease_flag[@]+"${prerelease_flag[@]}"} --title "$title" --notes-file "$RUNNER_TEMP/flutter-release-notes.md"
           fi
           if [[ "$draft" = true ]]; then
             gh release upload "$tag" --repo "$GITHUB_REPOSITORY" --clobber "$out_dir"/*
@@ -321,7 +327,7 @@ jobs:
           (cd "$check_dir" && shasum -a 256 -c SHA256SUMS)
           if [[ "$draft" = true ]]; then
             cmp "$out_dir/SHA256SUMS" "$check_dir/SHA256SUMS"
-            gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --draft=false --latest=false
+            gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --draft=false "$latest_flag"
           fi
       - name: Publish the stable Sparkle feed
         if: ${{ startsWith(github.ref, 'refs/tags/flutter-macos-v') }}
