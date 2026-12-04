@@ -12,8 +12,7 @@ COPY packages/editor/package.json packages/editor/package.json
 COPY packages/api-client/package.json packages/api-client/package.json
 RUN --mount=type=cache,id=dontskb-pnpm,target=/pnpm/store corepack pnpm install --frozen-lockfile --store-dir=/pnpm/store
 COPY backend/blog/frontend backend/blog/frontend
-COPY packages/editor/src/rich-blocks.ts packages/editor/src/rich-blocks.ts
-COPY packages/editor/src/browser/rich-block-renderer.ts packages/editor/src/browser/rich-block-renderer.ts
+COPY packages/editor/src packages/editor/src
 COPY packages/api-client packages/api-client
 RUN corepack pnpm --filter @dontskb/blog build \
     && test -s backend/blog/frontend/dist-assets/.vite/manifest.json

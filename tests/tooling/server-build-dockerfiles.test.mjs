@@ -8,6 +8,7 @@ const web = readFileSync('apps/web/Dockerfile', 'utf8');
 test('backend image builds blog browser assets from the root workspace', () => {
   assert.match(backend, /FROM node:22\.23\.1-bookworm-slim AS blog-build/);
   assert.match(backend, /COPY backend\/blog\/frontend backend\/blog\/frontend/);
+  assert.match(backend, /COPY packages\/editor\/src packages\/editor\/src/);
   assert.match(backend, /corepack pnpm --filter @dontskb\/blog build/);
   assert.match(
     backend,
