@@ -254,11 +254,7 @@ class AgentTaskDeliveries {
         () {
           final label = '${item['label'] ?? '交付项'}';
           final status = agentDeliveryStatusMeta(item['status']).label;
-          final code =
-              item['kind'] == 'answer' &&
-                  item['reason'] == 'research_check_failed'
-              ? 'answer_citations_unverified'
-              : item['reason'];
+          final code = item['reason'];
           final reason =
               item['kind'] == 'answer' && code == 'model_output_incomplete'
               ? null

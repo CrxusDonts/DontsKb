@@ -68,9 +68,25 @@ class DocumentTreeController extends ChangeNotifier {
     try {
       final result = query.isEmpty
           ? await api.get('/api/v1/document-tree')
-          : await api.get('/api/v1/documents/search', query: {'q': query});
+          : await api.get(
+              '/api/v1/search',
+              query: {'q': query, 'scope': 'documents', 'limit': 100},
+            );
       if (!isCurrent() || !_isCurrent(api, account)) return;
-      _nodes = result as List<dynamic>;
+      if (query.isEmpty) {
+        _nodes = result as List<dynamic>;
+      } else {
+        if (result is! Map || result['items'] is! List) {
+          throw const FormatException('无效的搜索结果。');
+        }
+        _nodes = [
+          for (final item in (result['items'] as List).whereType<Map>())
+            if (item['type'] == 'document' &&
+                item['documentId'] is String &&
+                item['title'] is String)
+              {...item, 'id': item['documentId'], 'parentId': null},
+        ];
+      }
       _loadedQuery = query;
       if (query.isEmpty) {
         _revealSelection();

@@ -2,9 +2,11 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:dontskb_client/platform/editor_asset_transfers.dart';
 import 'package:dontskb_client/platform/editor_view.dart';
+import 'package:dontskb_client/data/api_client.dart';
 import 'package:dontskb_client/data/session.dart';
 import 'package:dontskb_client/data/asset_service.dart';
 
@@ -156,4 +158,58 @@ void main() {
       expect(outbound.last['requestId'], 1);
     },
   );
+  test('link picker uses global search for non-empty queries', () async {
+    final calls = <Map<String, Object?>>[];
+    final api = _LinkSearchApi(calls);
+    final recent = await findEditorLinkDocuments(api, '  ');
+    expect(recent, [
+      {'documentId': 'recent-1', 'label': '最近文档'},
+    ]);
+    final matched = await findEditorLinkDocuments(api, '关键词');
+    expect(matched, [
+      {'documentId': 'hit-1', 'label': '命中文档'},
+      {'documentId': 'hit-2', 'label': '无标题'},
+    ]);
+    expect(calls, [
+      {
+        'path': '/api/v1/documents',
+        'query': {'limit': 12},
+      },
+      {
+        'path': '/api/v1/search',
+        'query': {'q': '关键词', 'scope': 'documents', 'limit': 12},
+      },
+    ]);
+  });
+}
+
+class _LinkSearchApi extends ApiClient {
+  _LinkSearchApi(this.calls) : super(origin: Uri.parse('https://kb.example'));
+
+  final List<Map<String, Object?>> calls;
+
+  @override
+  Future<Object?> get(
+    String path, {
+    Map<String, dynamic>? query,
+    CancelToken? cancelToken,
+  }) async {
+    calls.add({'path': path, 'query': query});
+    if (path == '/api/v1/documents') {
+      return [
+        {'id': 'recent-1', 'title': '最近文档'},
+      ];
+    }
+    if (path == '/api/v1/search') {
+      return {
+        'items': [
+          {'type': 'document', 'documentId': 'hit-1', 'title': '命中文档'},
+          {'type': 'capture', 'captureId': 'cap-1', 'title': '忽略收集'},
+          {'type': 'document', 'documentId': 'hit-2', 'title': ''},
+        ],
+        'nextCursor': null,
+      };
+    }
+    throw StateError(path);
+  }
 }

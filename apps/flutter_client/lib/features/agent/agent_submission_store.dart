@@ -5,8 +5,6 @@ import 'dart:io';
 import 'package:crypto/crypto.dart';
 import 'package:path_provider/path_provider.dart';
 
-import 'legacy_agent_submissions.dart';
-
 abstract interface class AgentSubmissionStore {
   Future<void> write(
     String origin,
@@ -138,58 +136,12 @@ class LocalAgentSubmissionStore implements AgentSubmissionStore {
     final scope = _scope(origin, owner, conversation);
     final file = File('${root.path}/$scope.json');
     final records = await _read(file);
-    await _importLegacy(
-      File('${root.path}/legacy-keys.json'),
-      scope,
-      file,
-      records,
-    );
     return records.values.toList()..sort(
       (a, b) => '${a['_localCreatedAt'] ?? ''}'.compareTo(
         '${b['_localCreatedAt'] ?? ''}',
       ),
     );
   });
-
-  Future<void> _importLegacy(
-    File index,
-    String scope,
-    File file,
-    Map<String, Map<String, dynamic>> records,
-  ) async {
-    // Discover old key names once per installation. Only read the active scope's payloads.
-    final List<String> keys;
-    if (await index.exists()) {
-      keys = List<String>.from(jsonDecode(await index.readAsString()) as List);
-    } else {
-      keys = await LegacyAgentSubmissions.keys();
-      await _replace(index, keys);
-    }
-    final prefix = '${LegacyAgentSubmissions.prefix}$scope:';
-    final matched = keys.where((key) => key.startsWith(prefix)).toSet();
-    if (matched.isEmpty) return;
-
-    final copied = <String>[];
-    for (final key in matched) {
-      final raw = await LegacyAgentSubmissions.read(key);
-      if (raw == null) continue;
-      final id = key.substring(prefix.length);
-      final record = _record(id, jsonDecode(raw));
-      final existing = records[id];
-      if (existing != null && jsonEncode(existing) != jsonEncode(record)) {
-        throw const FormatException('同一待发送操作的本地记录不一致');
-      }
-      records[id] = record;
-      copied.add(key);
-    }
-    if (copied.isNotEmpty) {
-      await _replace(file, records);
-      for (final key in copied) {
-        await LegacyAgentSubmissions.remove(key);
-      }
-    }
-    await _replace(index, keys.where((key) => !matched.contains(key)).toList());
-  }
 
   @override
   Future<void> remove(

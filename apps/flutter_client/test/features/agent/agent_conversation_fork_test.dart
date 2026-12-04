@@ -13,8 +13,6 @@ import 'package:dontskb_client/features/agent/agent_submission_store.dart';
 import 'package:dontskb_client/ui/core/ui_core.dart';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 const _source = '11111111-1111-4111-8111-111111111111';
@@ -242,9 +240,6 @@ void registerForkInteraction([Size? size]) {
           'dontskb-fork-device-',
         );
         addTearDown(() => temp.delete(recursive: true));
-        final outbox = await Directory('${temp.path}/agent-outbox-v1').create();
-        // This isolated installation has no legacy messages to migrate.
-        await File('${outbox.path}/legacy-keys.json').writeAsString('[]');
         store = LocalAgentSubmissionStore(supportDirectory: () async => temp);
       }
       await _open(tester, api, store: store);
@@ -308,12 +303,6 @@ void registerForkInteraction([Size? size]) {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   test('a lost fork response is retried across client restarts, then a new fork gets a new ID', () async {
-    FlutterSecureStorage.setMockInitialValues({});
-    const legacy = MethodChannel('dontskb/legacy-agent-submissions');
-    final messenger =
-        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
-    messenger.setMockMethodCallHandler(legacy, (_) async => <String>[]);
-    addTearDown(() => messenger.setMockMethodCallHandler(legacy, null));
     final directory = await Directory.systemTemp.createTemp(
       'dontskb-fork-test-',
     );

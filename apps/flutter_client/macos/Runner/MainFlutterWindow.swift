@@ -46,7 +46,6 @@ class MainFlutterWindow: NSWindow, NSWindowDelegate {
     registrar.register(SvgPreviewHost(messenger: registrar.messenger), withId: "dontskb/svg-preview")
     registrar.register(BlogPreviewHost(messenger: registrar.messenger), withId: "dontskb/blog-preview")
     registrar.register(DrawioHost(messenger: registrar.messenger), withId: "dontskb/drawio")
-    LegacyAgentSubmissions.register(messenger: registrar.messenger)
     mermaidRenderer.register(messenger: registrar.messenger)
     FlutterMethodChannel(name: "dontskb/device_time", binaryMessenger: registrar.messenger)
       .setMethodCallHandler { call, result in

@@ -165,17 +165,23 @@ void main() {
   );
 
   test(
-    'explains a citation gap only when the answer has missing reading evidence',
+    'keeps research_check_failed distinct from answer_citations_unverified',
     () {
-      AgentTaskDeliveries state(List<Map<String, dynamic>> items) =>
-          AgentTaskDeliveries.fromTask({
-            'status': 'blocked',
-            'blocker': 'research_check_failed',
-            'deliveries': items,
-          });
-      expect(state([]).gapMessage, '研究结果尚未核实。');
-      final citation = state([
+      AgentTaskDeliveries state(
+        String blocker,
+        List<Map<String, dynamic>> items,
+      ) => AgentTaskDeliveries.fromTask({
+        'status': 'blocked',
+        'blocker': blocker,
+        'deliveries': items,
+      });
+      final research = state('research_check_failed', [
         {...unfinished, 'reason': 'research_check_failed'},
+      ]);
+      expect(research.gapMessage, startsWith('研究结果尚未核实。'));
+      expect(research.gapMessage, isNot(contains('回答中的引用缺少阅读记录')));
+      final citation = state('answer_citations_unverified', [
+        {...unfinished, 'reason': 'answer_citations_unverified'},
       ]);
       expect(citation.gapMessage, startsWith('回答中的引用缺少阅读记录。'));
       expect(citation.gapMessage, isNot(contains('研究结果尚未核实')));

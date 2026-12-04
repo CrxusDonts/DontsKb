@@ -648,15 +648,5 @@ void _appendThinkingSummary(Map<String, dynamic> task, String text) {
 
 String? agentTaskBlockerCode(Map<String, dynamic> task) {
   final blocker = task['blocker'];
-  // Older snapshots shared a blocker between missing reading evidence and unfinished research.
-  if (blocker == 'research_check_failed' &&
-      agentList(task['deliveries']).any(
-        (item) =>
-            item['kind'] == 'answer' &&
-            item['status'] == 'incomplete' &&
-            item['reason'] == blocker,
-      )) {
-    return 'answer_citations_unverified';
-  }
   return blocker is String && blocker.trim().isNotEmpty ? blocker.trim() : null;
 }

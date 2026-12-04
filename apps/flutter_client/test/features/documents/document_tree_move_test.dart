@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:dio/dio.dart';
 import 'package:dontskb_client/data/api_client.dart';
+import 'package:dontskb_client/features/documents/document_tree_controller.dart';
 import 'package:dontskb_client/features/documents/documents_screen.dart';
 import 'package:dontskb_client/features/documents/document_tree_move.dart';
 import 'package:dontskb_client/features/documents/document_tree_drop_row.dart';
@@ -454,4 +455,60 @@ void main() {
     expect(find.text('页面甲'), findsOneWidget);
     expect(find.textContaining('移动结果未确认'), findsOneWidget);
   });
+  test('sidebar search queries global search with documents scope', () async {
+    final calls = <Map<String, Object?>>[];
+    final api = _SidebarSearchApi(calls);
+    final controller = DocumentTreeController(
+      api: api,
+      authenticatedScope: () => 'account',
+      onError: (message) {
+        if (message != null) fail(message);
+      },
+      onMoveUnavailable: () {},
+    );
+    addTearDown(controller.dispose);
+    controller.search.text = '搜索';
+    await controller.refresh();
+    expect(calls, [
+      {
+        'path': '/api/v1/search',
+        'query': {'q': '搜索', 'scope': 'documents', 'limit': 100},
+      },
+    ]);
+    expect(controller.visibleItems.map((item) => (item.id, item.title)), [
+      ('doc-1', '搜索命中'),
+      ('doc-2', '无标题'),
+    ]);
+    controller.confirmTitle('doc-2', '更新后');
+    expect(controller.visibleItems[1].title, '更新后');
+  });
+}
+
+class _SidebarSearchApi extends ApiClient {
+  _SidebarSearchApi(this.calls)
+    : super(origin: Uri.parse('https://api.example.test'));
+
+  final List<Map<String, Object?>> calls;
+
+  @override
+  Future<Object?> get(
+    String path, {
+    Map<String, dynamic>? query,
+    CancelToken? cancelToken,
+  }) async {
+    calls.add({'path': path, 'query': query});
+    return {
+      'items': [
+        {
+          'type': 'document',
+          'documentId': 'doc-1',
+          'title': '搜索命中',
+          'snippet': '摘要',
+        },
+        {'type': 'capture', 'captureId': 'cap-1', 'title': '忽略收集'},
+        {'type': 'document', 'documentId': 'doc-2', 'title': '', 'snippet': ''},
+      ],
+      'nextCursor': null,
+    };
+  }
 }

@@ -169,6 +169,37 @@ Map<String, Object?> editorClipboardScope(SessionController? session) {
   return {'workspaceId': account.id, 'origin': session.api.origin};
 }
 
+@visibleForTesting
+Future<List<Map<String, String>>> findEditorLinkDocuments(
+  ApiClient api,
+  String query,
+) async {
+  final term = query.trim();
+  final result = term.isEmpty
+      ? await api.get('/api/v1/documents', query: {'limit': 12})
+      : await api.get(
+          '/api/v1/search',
+          query: {'q': term, 'scope': 'documents', 'limit': 12},
+        );
+  final rows = term.isEmpty
+      ? (result is List ? result : const <Object?>[])
+      : (result is Map && result['items'] is List
+            ? result['items'] as List
+            : const <Object?>[]);
+  return [
+    for (final item in rows.whereType<Map>().take(12))
+      if ((term.isEmpty ? item['id'] : item['documentId']) case final String id
+          when id.isNotEmpty && (term.isEmpty || item['type'] == 'document'))
+        {
+          'documentId': id,
+          'label':
+              item['title'] is String && (item['title'] as String).isNotEmpty
+              ? item['title'] as String
+              : '无标题',
+        },
+  ];
+}
+
 class _EditorViewState extends State<EditorView> {
   static final _messages = _EditorMessages();
   static final _host = EditorPlatformApi();
@@ -741,24 +772,7 @@ class _EditorViewState extends State<EditorView> {
     final session = _session;
     var items = <Map<String, String>>[];
     try {
-      final term = query.trim();
-      final result = term.isEmpty
-          ? await api.get('/api/v1/documents', query: {'limit': 12})
-          : await api.get('/api/v1/documents/search', query: {'q': term});
-      if (result is List) {
-        items = [
-          for (final item in result.whereType<Map>().take(12))
-            if (item['id'] case final String id)
-              {
-                'documentId': id,
-                'label':
-                    item['title'] is String &&
-                        (item['title'] as String).isNotEmpty
-                    ? item['title'] as String
-                    : '无标题',
-              },
-        ];
-      }
+      items = await findEditorLinkDocuments(api, query);
     } on Exception {
       // Keep the link picker open so a changed query can retry.
     }
