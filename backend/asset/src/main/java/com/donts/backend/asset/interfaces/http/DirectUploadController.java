@@ -5,6 +5,8 @@ import com.donts.backend.asset.application.upload.DirectUploadService;
 import com.donts.backend.asset.application.upload.dto.AssetUploadInput;
 import com.donts.backend.asset.application.upload.dto.AssetUploadTicket;
 import com.donts.backend.common.dto.ApiResponse;
+import com.donts.backend.common.error.BusinessException;
+import com.donts.backend.common.error.ErrorCode;
 import com.donts.backend.common.http.SecurityHttpHeaders;
 import com.donts.backend.identity.api.CurrentActor;
 import jakarta.servlet.http.HttpServletResponse;
@@ -32,6 +34,9 @@ public class DirectUploadController {
   @PostMapping(consumes = MediaType.APPLICATION_JSON_VALUE)
   public ApiResponse<AssetUploadTicket> prepare(
       @RequestBody AssetUploadInput input, HttpServletResponse response) {
+    if (input == null) {
+      throw new BusinessException(ErrorCode.INVALID_INPUT);
+    }
     AssetUploadTicket ticket = uploads.prepare(actor.requireUserId(), input);
     response.setStatus(HttpServletResponse.SC_CREATED);
     response.setHeader(HttpHeaders.LOCATION, "/api/v1/assets/uploads/" + ticket.asset().id());

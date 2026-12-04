@@ -7,9 +7,10 @@ import com.donts.backend.capture.domain.model.CaptureValidation;
 import com.donts.backend.common.dto.SearchAfter;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
+import com.donts.backend.common.search.SearchQueryText;
+import com.donts.backend.common.sql.SqlPatterns;
 import java.net.URI;
 import java.net.URISyntaxException;
-import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -25,11 +26,6 @@ import org.springframework.transaction.annotation.Transactional;
 @Component
 @RequiredArgsConstructor
 public class CaptureSearchAdapter implements CaptureSearchApi {
-  /**
-   * 允许的单字面搜索查询最大码点数。
-   */
-  private static final int MAX_QUERY_CODE_POINTS = 200;
-
   /**
    * 返回标题的最大码点数。
    */
@@ -57,8 +53,8 @@ public class CaptureSearchAdapter implements CaptureSearchApi {
     if (ownerId == null || ownerId.isBlank() || limit < 1 || limit > MAX_LIMIT) {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
     }
-    String normalizedQuery = normalizeQuery(q);
-    String pattern = containsPattern(normalizedQuery);
+    String normalizedQuery = SearchQueryText.normalize(q);
+    String pattern = SqlPatterns.containsLike(normalizedQuery);
     List<CaptureSearchRow> rows =
         mapper.search(
             ownerId,
@@ -88,26 +84,6 @@ public class CaptureSearchAdapter implements CaptureSearchApi {
       hits.add(hit);
     }
     return List.copyOf(hits);
-  }
-
-  private static String normalizeQuery(String q) {
-    if (q == null) {
-      throw new BusinessException(ErrorCode.INVALID_INPUT);
-    }
-    String stripped = q.strip();
-    if (stripped.isEmpty()
-        || stripped.codePointCount(0, stripped.length()) > MAX_QUERY_CODE_POINTS
-        || stripped.codePoints().anyMatch(Character::isISOControl)
-        || !StandardCharsets.UTF_8.newEncoder().canEncode(stripped)) {
-      throw new BusinessException(ErrorCode.INVALID_INPUT);
-    }
-    return stripped;
-  }
-
-  private static String containsPattern(String q) {
-    String escaped =
-        q.toLowerCase(Locale.ROOT).replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
-    return "%" + escaped + "%";
   }
 
   private static String resolveDisplayTitle(CaptureSearchRow row) {

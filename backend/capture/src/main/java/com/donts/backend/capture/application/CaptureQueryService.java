@@ -19,20 +19,19 @@ import com.donts.backend.capture.domain.model.CaptureWithEntries;
 import com.donts.backend.capture.domain.repository.CaptureRepository;
 import com.donts.backend.capture.domain.snapshot.model.CaptureSnapshot;
 import com.donts.backend.capture.domain.snapshot.repository.CaptureSnapshotRepository;
+import com.donts.backend.common.digest.DigestUtils;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
 import com.donts.backend.common.json.JsonUtils;
+import com.donts.backend.common.sql.SqlPatterns;
+import com.donts.backend.common.validation.UuidValidator;
 import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.time.Instant;
 import java.util.Base64;
 import java.util.HashMap;
-import java.util.HexFormat;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
@@ -91,7 +90,7 @@ public class CaptureQueryService {
     // 1. 先计算查询条件指纹并校验游标合法性，random 视图固定返回无游标随机页。
     String filterHash = fingerprint(ownerId, query);
     CapturePageCursor cursor = decodeCursor(query.cursor(), filterHash, query.view());
-    String pattern = query.q().isEmpty() ? null : containsPattern(query.q());
+    String pattern = query.q().isEmpty() ? null : SqlPatterns.containsLike(query.q());
     int fetchLimit = query.view() == CaptureViewType.RANDOM ? query.limit() : query.limit() + 1;
 
     // 2. 批量查询主卡，再分别批量装配快照摘要、AI 理解与追记，避免 N+1 查询。
@@ -147,16 +146,6 @@ public class CaptureQueryService {
     return new CaptureStatsView(stats.total(), stats.pinned(), stats.archived(), stats.trashed());
   }
 
-  private static String containsPattern(String query) {
-    String escaped =
-        query
-            .toLowerCase(Locale.ROOT)
-            .replace("\\", "\\\\")
-            .replace("%", "\\%")
-            .replace("_", "\\_");
-    return "%" + escaped + "%";
-  }
-
   private static String fingerprint(String ownerId, CaptureListQuery query) {
     QueryFingerprint filter =
         new QueryFingerprint(
@@ -165,14 +154,7 @@ public class CaptureQueryService {
             query.kind() == null ? null : query.kind().getCode(),
             query.tag() == null ? null : query.tag().toLowerCase(Locale.ROOT),
             query.q());
-    try {
-      MessageDigest digest = MessageDigest.getInstance(SHA_256);
-      String json = JsonUtils.toCanonicalJson(filter);
-      byte[] hashed = digest.digest(json.getBytes(StandardCharsets.UTF_8));
-      return HexFormat.of().formatHex(hashed);
-    } catch (NoSuchAlgorithmException unavailable) {
-      throw new IllegalStateException("JDK SHA-256 unavailable", unavailable);
-    }
+    return DigestUtils.sha256Hex(JsonUtils.toCanonicalJson(filter));
   }
 
   private static CapturePageCursor decodeCursor(
@@ -189,8 +171,7 @@ public class CaptureQueryService {
       EncodedCursor payload = JsonUtils.fromJson(json, EncodedCursor.class);
       if (payload == null
           || !expectedHash.equals(payload.filterHash())
-          || payload.id() == null
-          || !UUID.fromString(payload.id()).toString().equalsIgnoreCase(payload.id())) {
+          || !UuidValidator.isCanonical(payload.id())) {
         throw new BusinessException(ErrorCode.INVALID_INPUT);
       }
       if (view == CaptureViewType.TRASHED) {

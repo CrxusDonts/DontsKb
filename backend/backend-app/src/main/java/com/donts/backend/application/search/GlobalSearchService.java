@@ -5,15 +5,16 @@ import com.donts.backend.application.search.dto.SearchPage;
 import com.donts.backend.application.search.dto.SearchQuery;
 import com.donts.backend.application.search.dto.SearchScope;
 import com.donts.backend.capture.api.CaptureSearchApi;
+import com.donts.backend.common.digest.DigestUtils;
 import com.donts.backend.common.dto.SearchAfter;
 import com.donts.backend.common.dto.SearchResourceType;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
 import com.donts.backend.common.json.JsonUtils;
+import com.donts.backend.common.search.SearchQueryText;
+import com.donts.backend.common.validation.UuidValidator;
 import com.donts.backend.knowledge.api.KnowledgeSearchApi;
 import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.time.Instant;
 import java.util.*;
 import lombok.RequiredArgsConstructor;
@@ -22,14 +23,6 @@ import org.springframework.stereotype.Service;
 @Service
 @RequiredArgsConstructor
 public class GlobalSearchService {
-  /**
-   * 用于绑定游标与查询条件的摘要算法名称。
-   */
-  private static final String SHA_256 = "SHA-256";
-
-  /**
-   * 模块内与跨模块合并必须保持相同顺序，最后以真实类型打破同UUID平局。
-   */
   private static final Comparator<SearchItem> ORDER =
       Comparator.comparingInt(SearchItem::score)
           .reversed()
@@ -143,24 +136,11 @@ public class GlobalSearchService {
       String rootDocumentId,
       Instant updatedAfter,
       int limit) {
-    if (q == null || limit < 1 || limit > 100) {
+    if (limit < 1 || limit > 100) {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
     }
-    String query = q.strip();
-    if (query.isEmpty()
-        || query.codePointCount(0, query.length()) > 200
-        || query.codePoints().anyMatch(Character::isISOControl)
-        || !StandardCharsets.UTF_8.newEncoder().canEncode(query)) {
-      throw new BusinessException(ErrorCode.INVALID_INPUT);
-    }
-    String selectedTag = tag == null ? null : tag.strip();
-    if (selectedTag != null
-        && (selectedTag.isEmpty()
-            || selectedTag.codePointCount(0, selectedTag.length()) > 50
-            || selectedTag.codePoints().anyMatch(Character::isISOControl)
-            || !StandardCharsets.UTF_8.newEncoder().canEncode(selectedTag))) {
-      throw new BusinessException(ErrorCode.INVALID_INPUT);
-    }
+    String query = SearchQueryText.normalize(q);
+    String selectedTag = tag == null ? null : SearchQueryText.normalize(tag, 50);
     if (scope == SearchScope.CAPTURES && (selectedTag != null || rootDocumentId != null)) {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
     }
@@ -184,9 +164,7 @@ public class GlobalSearchService {
           || after.updatedAt() == null
           || after.score() < 1
           || after.score() > 3
-          || after.id() == null
-          || after.id().length() != 36
-          || !UUID.fromString(after.id()).toString().equalsIgnoreCase(after.id())
+          || !UuidValidator.isCanonical(after.id())
           || SearchResourceType.findByCode(after.type()).isEmpty()) {
         throw new IllegalArgumentException("Invalid search cursor");
       }
@@ -197,16 +175,7 @@ public class GlobalSearchService {
   }
 
   private String fingerprint(Filter filter) {
-    try {
-      HexFormat hex = HexFormat.of();
-      MessageDigest digest = MessageDigest.getInstance(SHA_256);
-      String filterJson = JsonUtils.toCanonicalJson(filter);
-      byte[] filterBytes = filterJson.getBytes(StandardCharsets.UTF_8);
-      byte[] fingerprint = digest.digest(filterBytes);
-      return hex.formatHex(fingerprint);
-    } catch (NoSuchAlgorithmException unavailable) {
-      throw new IllegalStateException("JDK SHA-256 unavailable", unavailable);
-    }
+    return DigestUtils.sha256Hex(JsonUtils.toCanonicalJson(filter));
   }
 
   /**

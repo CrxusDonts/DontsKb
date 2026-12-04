@@ -26,7 +26,6 @@ import org.commonmark.ext.task.list.items.TaskListItemsExtension;
 import org.commonmark.node.*;
 import org.commonmark.parser.Parser;
 import org.commonmark.renderer.markdown.MarkdownRenderer;
-import org.jsoup.Jsoup;
 import org.jsoup.nodes.Document;
 
 /**
@@ -106,7 +105,7 @@ final class FileImportPlanner {
       throw ExchangeLimits.tooLarge();
     }
     String input = ExchangeLimits.utf8(html);
-    Document parsed = Jsoup.parse(input, "", org.jsoup.parser.Parser.htmlParser().setMaxDepth(100));
+    Document parsed = ImportPlanner.parseHtml(input);
     if (!parsed.title().isBlank()) {
       title = ImportPlanner.boundedTitle(parsed.title());
     }

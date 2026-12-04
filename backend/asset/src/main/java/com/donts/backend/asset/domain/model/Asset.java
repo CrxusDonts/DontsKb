@@ -1,13 +1,11 @@
 package com.donts.backend.asset.domain.model;
 
 import com.donts.backend.asset.api.placement.AssetPlacement;
+import com.donts.backend.common.digest.DigestUtils;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
-import java.util.HexFormat;
 import java.util.Locale;
 import java.util.UUID;
 
@@ -143,11 +141,7 @@ public record Asset(
   }
 
   public static String sha256(byte[] bytes) {
-    try {
-      return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes));
-    } catch (NoSuchAlgorithmException error) {
-      throw new IllegalStateException("JDK SHA-256 不可用", error);
-    }
+    return DigestUtils.sha256Hex(bytes);
   }
 
   @Override

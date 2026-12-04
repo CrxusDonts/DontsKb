@@ -7,14 +7,12 @@ import com.donts.backend.asset.domain.storage.ObjectStorage;
 import com.donts.backend.asset.domain.storage.PresignedReadStorage;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
-import java.net.URI;
 import java.time.Clock;
 import java.time.Duration;
-import java.time.Instant;
 import java.util.*;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
@@ -22,6 +20,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 @Slf4j
+@RequiredArgsConstructor
 @ConditionalOnProperty(prefix = "backend.asset", name = "enabled", havingValue = "true")
 public class AssetService implements AssetApi {
   /**
@@ -43,22 +42,6 @@ public class AssetService implements AssetApi {
    * 可选注入的短时只读预签名存储边界；未启用预签名存储时回退为空。
    */
   private final ObjectProvider<PresignedReadStorage> presignedReads;
-
-  @Autowired
-  public AssetService(
-      AssetRepository assets,
-      ObjectStorage storage,
-      Clock clock,
-      ObjectProvider<PresignedReadStorage> presignedReads) {
-    this.assets = assets;
-    this.storage = storage;
-    this.clock = clock;
-    this.presignedReads = presignedReads;
-  }
-
-  public AssetService(AssetRepository assets, ObjectStorage storage, Clock clock) {
-    this(assets, storage, clock, null);
-  }
 
   @Override
   @Transactional(propagation = Propagation.NOT_SUPPORTED)
@@ -108,12 +91,7 @@ public class AssetService implements AssetApi {
         assets
             .findOwned(ownerId, assetId)
             .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
-    byte[] bytes = storage.read(owned.objectKey(), owned.size());
-    if (bytes == null
-        || bytes.length != owned.size()
-        || !Asset.sha256(bytes).equals(owned.sha256())) {
-      throw new BusinessException(ErrorCode.INTERNAL_ERROR);
-    }
+    byte[] bytes = AssetReads.verifyBytes(owned, storage.read(owned.objectKey(), owned.size()));
     return new AssetDownload(AssetViews.from(owned), bytes);
   }
 
@@ -130,13 +108,7 @@ public class AssetService implements AssetApi {
             .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
 
     // 3. 预签名存储不可用时回退为空，否则仅对服务端对象键签发短时只读地址。
-    PresignedReadStorage signer = presignedReads == null ? null : presignedReads.getIfAvailable();
-    if (signer == null) {
-      return Optional.empty();
-    }
-    Instant expiresAt = clock.instant().plus(validity);
-    URI url = signer.presignGet(owned.objectKey(), validity);
-    return Optional.of(new PresignedDownload(url, owned.size(), owned.sha256(), expiresAt));
+    return AssetReads.presign(owned, presignedReads, clock, validity);
   }
 
   @Override

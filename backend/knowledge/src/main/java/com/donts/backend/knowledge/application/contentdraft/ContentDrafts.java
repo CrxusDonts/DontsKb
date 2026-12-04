@@ -2,6 +2,7 @@ package com.donts.backend.knowledge.application.contentdraft;
 
 import com.donts.backend.common.error.*;
 import com.donts.backend.common.json.JsonUtils;
+import com.donts.backend.common.validation.UuidValidator;
 import com.donts.backend.knowledge.api.KnowledgeDraftApi;
 import com.donts.backend.knowledge.api.content.TiptapAttributes;
 import com.donts.backend.knowledge.api.content.TiptapNodes;
@@ -11,6 +12,7 @@ import com.donts.backend.knowledge.api.edit.ContentEditOperation;
 import com.donts.backend.knowledge.api.edit.ContentEditOperationType;
 import com.donts.backend.knowledge.api.edit.MarkdownWarning;
 import com.donts.backend.knowledge.application.content.DocumentAssetValidator;
+import com.donts.backend.knowledge.application.content.TypedNodeBlockIds;
 import com.donts.backend.knowledge.application.contentdraft.semantic.SemanticOperations;
 import com.donts.backend.knowledge.application.exchange.dto.MarkdownImportResult;
 import com.donts.backend.knowledge.application.exchange.markdown.MarkdownExchangeService;
@@ -91,7 +93,7 @@ public class ContentDrafts implements KnowledgeDraftApi {
   private DraftResult prepareBounded(
       String owner, String operation, String format, Object body, int maxBytes) {
     try {
-      UUID.fromString(operation);
+      UuidValidator.requireCanonical(operation);
       String encoded = JsonUtils.toJson(body);
       if (encoded.getBytes(StandardCharsets.UTF_8).length > maxBytes) {
         throw problem(
@@ -102,7 +104,7 @@ public class ContentDrafts implements KnowledgeDraftApi {
             Map.of("maxBytes", maxBytes));
       }
       List<MarkdownWarning> warnings = List.of();
-      Object nativeBody = body;
+      EditorNode editor;
       DraftFormat parsedFormat = DraftFormat.findByCode(format).orElse(null);
       if (parsedFormat == DraftFormat.MARKDOWN) {
         if (!(body instanceof String text) || text.isBlank()) {
@@ -113,12 +115,12 @@ public class ContentDrafts implements KnowledgeDraftApi {
               null,
               Map.of(TiptapWireKeys.TYPE, "string"));
         }
-        MarkdownImportResult imported = markdown.preview(owner, (String) body);
-        nativeBody =
-            JsonUtils.fromJson(JsonUtils.toJson(imported.content().editor()), Object.class);
+        MarkdownImportResult imported = markdown.preview(owner, text);
         warnings = imported.warnings();
-        nativeBody = withoutIds(nativeBody);
-      } else if (parsedFormat != DraftFormat.NATIVE) {
+        editor = assignBlockIds(imported.content().editor(), BODY_PATH, operation);
+      } else if (parsedFormat == DraftFormat.NATIVE) {
+        editor = node(body, BODY_PATH, operation, 0);
+      } else {
         throw problem(
             DraftIssueCode.UNSUPPORTED_FORMAT,
             "/format",
@@ -128,7 +130,6 @@ public class ContentDrafts implements KnowledgeDraftApi {
                 EXPECTED_ALLOWED_KEY,
                 List.of(DraftFormat.MARKDOWN.getCode(), DraftFormat.NATIVE.getCode())));
       }
-      EditorNode editor = node(nativeBody, BODY_PATH, operation, 0);
       DocumentContent content = new DocumentContent(4, editor);
       assets.validateOwned(owner, content);
       return new DraftResult(content, List.of(), warnings);
@@ -148,11 +149,6 @@ public class ContentDrafts implements KnowledgeDraftApi {
               Map.of(TiptapWireKeys.SCHEMA_VERSION, 4));
       return new DraftResult(null, List.of(issue), List.of());
     }
-  }
-
-  @Override
-  public DraftOperations operations(String operation, Object input) {
-    return operationsBounded(operation, input, 65536);
   }
 
   private DraftOperations operationsBounded(String operation, Object input, int maxBytes) {
@@ -268,8 +264,7 @@ public class ContentDrafts implements KnowledgeDraftApi {
     return adapted;
   }
 
-  @Override
-  public Map<String, Object> capabilities() {
+  private Map<String, Object> summaryCapabilities() {
     List<Map<String, String>> nodes =
         Arrays.stream(EditorNodeType.values())
             .map(type -> Map.of(TiptapWireKeys.TYPE, type.getCode(), "description", type.getDesc()))
@@ -295,7 +290,7 @@ public class ContentDrafts implements KnowledgeDraftApi {
 
   @Override
   public Map<String, Object> capabilities(String family) {
-    Map<String, Object> result = new LinkedHashMap<>(capabilities());
+    Map<String, Object> result = new LinkedHashMap<>(summaryCapabilities());
     if (family != null && !CapabilityFamily.SUMMARY.getCode().equals(family)) {
       result.put("details", ContentCapabilities.details(family));
     }
@@ -489,20 +484,21 @@ public class ContentDrafts implements KnowledgeDraftApi {
     }
   }
 
-  private static Object withoutIds(Object raw) {
-    if (raw instanceof Map<?, ?> values) {
-      Map<String, Object> copy = new LinkedHashMap<>();
-      for (Map.Entry<?, ?> entry : values.entrySet()) {
-        if (!entry.getKey().equals(TiptapAttributes.BLOCK_ID)) {
-          copy.put((String) entry.getKey(), withoutIds(entry.getValue()));
-        }
+  private static EditorNode assignBlockIds(EditorNode node, String path, String operation) {
+    String nextId =
+        INLINE.contains(node.type())
+            ? null
+            : UUID.nameUUIDFromBytes((operation + ":" + path).getBytes(StandardCharsets.UTF_8))
+                .toString();
+    List<EditorNode> children = null;
+    if (node.content() != null) {
+      children = new ArrayList<>(node.content().size());
+      for (int index = 0; index < node.content().size(); index++) {
+        children.add(
+            assignBlockIds(node.content().get(index), path + "/content/" + index, operation));
       }
-      return copy;
     }
-    if (raw instanceof List<?> values) {
-      return values.stream().map(ContentDrafts::withoutIds).toList();
-    }
-    return raw;
+    return TypedNodeBlockIds.withBlockId(node, nextId, children);
   }
 
   private static String escape(String field) {

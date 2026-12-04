@@ -10,6 +10,7 @@ import com.donts.backend.asset.application.TemporaryAssets;
 import com.donts.backend.asset.domain.model.*;
 import com.donts.backend.asset.domain.repository.*;
 import com.donts.backend.asset.domain.storage.ObjectStorage;
+import com.donts.backend.asset.domain.storage.PresignedReadStorage;
 import com.donts.backend.common.error.*;
 import com.donts.backend.identity.api.IdentityApi;
 import java.time.*;
@@ -20,6 +21,7 @@ import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.*;
@@ -266,7 +268,13 @@ class AssetSafetyPersistenceTest {
         .when(unavailable)
         .putNew(any(), any(), any());
     when(unavailable.read(any(), anyLong())).thenThrow(new BusinessException(ErrorCode.NOT_FOUND));
-    var failed = new TemporaryAssets(ledger, requests, unavailable, Clock.systemUTC());
+    var failed =
+        new TemporaryAssets(
+            ledger,
+            requests,
+            unavailable,
+            Clock.systemUTC(),
+            new StaticListableBeanFactory().getBeanProvider(PresignedReadStorage.class));
     assertThatThrownBy(
             () ->
                 failed.putTemporary(
@@ -296,7 +304,8 @@ class AssetSafetyPersistenceTest {
             ledger,
             requests,
             unavailable,
-            Clock.fixed(Instant.now().minus(Duration.ofDays(8)), ZoneOffset.UTC));
+            Clock.fixed(Instant.now().minus(Duration.ofDays(8)), ZoneOffset.UTC),
+            new StaticListableBeanFactory().getBeanProvider(PresignedReadStorage.class));
     catchThrowable(
         () ->
             old.putTemporary(
@@ -324,7 +333,8 @@ class AssetSafetyPersistenceTest {
             failing,
             requests,
             storage,
-            Clock.fixed(Instant.now().minus(Duration.ofDays(8)), ZoneOffset.UTC));
+            Clock.fixed(Instant.now().minus(Duration.ofDays(8)), ZoneOffset.UTC),
+            new StaticListableBeanFactory().getBeanProvider(PresignedReadStorage.class));
     assertThatThrownBy(
             () ->
                 old.putTemporary(

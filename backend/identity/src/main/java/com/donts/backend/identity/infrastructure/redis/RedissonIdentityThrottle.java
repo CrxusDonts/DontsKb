@@ -1,15 +1,12 @@
 package com.donts.backend.identity.infrastructure.redis;
 
+import com.donts.backend.common.digest.DigestUtils;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
 import com.donts.backend.identity.application.device.port.DeviceThrottleOperation;
 import com.donts.backend.identity.application.device.port.IdentityRequestThrottle;
 import com.donts.backend.identity.application.port.LoginThrottle;
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.time.Duration;
-import java.util.HexFormat;
 import lombok.RequiredArgsConstructor;
 import org.redisson.api.RRateLimiter;
 import org.redisson.api.RateType;
@@ -62,16 +59,7 @@ public class RedissonIdentityThrottle implements LoginThrottle, IdentityRequestT
   }
 
   private void acquire(String keyPrefix, String subject, int limit) {
-    String hash;
-    try {
-      HexFormat hex = HexFormat.of();
-      MessageDigest hasher = MessageDigest.getInstance("SHA-256");
-      byte[] bytes = subject.getBytes(StandardCharsets.UTF_8);
-      byte[] digest = hasher.digest(bytes);
-      hash = hex.formatHex(digest);
-    } catch (NoSuchAlgorithmException unavailable) {
-      throw new IllegalStateException("JDK SHA-256 unavailable", unavailable);
-    }
+    String hash = DigestUtils.sha256Hex(subject);
     RRateLimiter limiter = redis.getRateLimiter(keyPrefix + hash);
     limiter.trySetRate(RateType.OVERALL, limit, INTERVAL, KEEP_ALIVE);
     if (!limiter.tryAcquire()) {

@@ -1,6 +1,8 @@
 package com.donts.backend.knowledge.interfaces.http.contentedit;
 
 import com.donts.backend.common.dto.ApiResponse;
+import com.donts.backend.common.error.BusinessException;
+import com.donts.backend.common.error.ErrorCode;
 import com.donts.backend.identity.api.CurrentActor;
 import com.donts.backend.knowledge.api.edit.CommitContentEdit;
 import com.donts.backend.knowledge.api.edit.ContentEditPlan;
@@ -27,12 +29,18 @@ public class ContentEditController {
   @PostMapping("/preview")
   public ApiResponse<ContentEditPreview> preview(
       @PathVariable String id, @RequestBody ContentEditPlan plan) {
+    if (plan == null) {
+      throw new BusinessException(ErrorCode.INVALID_INPUT);
+    }
     return ApiResponse.success(edits.preview(actor.requireUserId(), id, plan));
   }
 
   @PostMapping("/commit")
   public ApiResponse<ContentEditResult> commit(
       @PathVariable String id, @RequestBody CommitContentEdit request) {
+    if (request == null) {
+      throw new BusinessException(ErrorCode.INVALID_INPUT);
+    }
     return ApiResponse.success(edits.commit(actor.requireUserId(), id, request));
   }
 }

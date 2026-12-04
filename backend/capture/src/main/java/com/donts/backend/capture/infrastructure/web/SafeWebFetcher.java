@@ -15,8 +15,8 @@ import java.time.Instant;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
+import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 /**
@@ -25,6 +25,7 @@ import org.springframework.stereotype.Component;
  * 当账号启用出站代理时，{@code https://} 目标通过 Cloudflare Worker {@code /fetch} 转发。
  */
 @Component
+@RequiredArgsConstructor
 public class SafeWebFetcher implements WebPageFetcher {
   /**
    * 网页 HTML 正文最大抓取预算（2 MiB）。
@@ -68,64 +69,9 @@ public class SafeWebFetcher implements WebPageFetcher {
   private final WebTransport transport;
 
   /**
-   * DNS 解析器，允许测试替换以注入私有地址或混合解析场景。
-   */
-  private final DnsLookup dnsLookup;
-
-  /**
-   * 整次多跳抓取共享的绝对截止预算。
-   */
-  private final Duration totalTimeout;
-
-  /**
    * 可选按账号解析 Cloudflare 出站代理配置。
    */
-  private final OutboundProxyResolver proxyResolver;
-
-  /**
-   * 直连构造（不含出站代理解析器，保留给单参测试或调用方）。
-   */
-  public SafeWebFetcher(WebTransport transport) {
-    this(
-        transport,
-        host -> Arrays.asList(InetAddress.getAllByName(host)),
-        DEFAULT_TOTAL_TIMEOUT,
-        null);
-  }
-
-  /**
-   * Spring 默认注入构造函数。
-   */
-  @Autowired
-  public SafeWebFetcher(
-      WebTransport transport, ObjectProvider<OutboundProxyResolver> proxyResolverProvider) {
-    this(
-        transport,
-        host -> Arrays.asList(InetAddress.getAllByName(host)),
-        DEFAULT_TOTAL_TIMEOUT,
-        proxyResolverProvider == null ? null : proxyResolverProvider.getIfAvailable());
-  }
-
-  /**
-   * 测试用可定制 DNS 与总超时预算的构造函数。
-   */
-  SafeWebFetcher(WebTransport transport, DnsLookup dnsLookup, Duration totalTimeout) {
-    this(transport, dnsLookup, totalTimeout, null);
-  }
-
-  /**
-   * 测试用可定制 DNS、总超时预算与出站代理的构造函数。
-   */
-  SafeWebFetcher(
-      WebTransport transport,
-      DnsLookup dnsLookup,
-      Duration totalTimeout,
-      OutboundProxyResolver proxyResolver) {
-    this.transport = transport;
-    this.dnsLookup = dnsLookup;
-    this.totalTimeout = totalTimeout;
-    this.proxyResolver = proxyResolver;
-  }
+  private final ObjectProvider<OutboundProxyResolver> proxyResolverProvider;
 
   @Override
   public FetchedPage fetch(String source) {
@@ -156,6 +102,7 @@ public class SafeWebFetcher implements WebPageFetcher {
   private HopOutcome fetchWithOptionalProxy(
       String ownerId, String source, WebTransport.FetchSpec spec) {
     URI target = PublicWebTarget.parse(source);
+    OutboundProxyResolver proxyResolver = proxyResolverProvider.getIfAvailable();
     Optional<OutboundProxyConfig> resolved =
         ownerId != null && "https".equalsIgnoreCase(target.getScheme()) && proxyResolver != null
             ? proxyResolver.resolve(ownerId)
@@ -168,7 +115,7 @@ public class SafeWebFetcher implements WebPageFetcher {
       throw new SnapshotFailure(SnapshotError.BLOCKED_TARGET);
     }
     List<InetAddress> proxyAddresses = resolvePublicAddresses(proxy.endpointUri());
-    Instant deadline = Instant.now().plus(totalTimeout);
+    Instant deadline = Instant.now().plus(totalTimeout());
     if (!Instant.now().isBefore(deadline)) {
       throw new SnapshotFailure(SnapshotError.NETWORK_ERROR);
     }
@@ -186,7 +133,7 @@ public class SafeWebFetcher implements WebPageFetcher {
   }
 
   private HopOutcome executeWithRedirects(URI current, WebTransport.FetchSpec spec) {
-    Instant deadline = Instant.now().plus(totalTimeout);
+    Instant deadline = Instant.now().plus(totalTimeout());
     for (int hop = 0; hop <= MAX_REDIRECTS; hop++) {
       if (!Instant.now().isBefore(deadline)) {
         throw new SnapshotFailure(SnapshotError.NETWORK_ERROR);
@@ -210,7 +157,7 @@ public class SafeWebFetcher implements WebPageFetcher {
   private List<InetAddress> resolvePublicAddresses(URI target) {
     List<InetAddress> addresses;
     try {
-      addresses = dnsLookup.resolve(PublicWebTarget.host(target));
+      addresses = resolveHost(PublicWebTarget.host(target));
     } catch (UnknownHostException _) {
       throw new SnapshotFailure(SnapshotError.NETWORK_ERROR);
     }
@@ -264,15 +211,12 @@ public class SafeWebFetcher implements WebPageFetcher {
     throw new SnapshotFailure(SnapshotError.HTTP_4XX);
   }
 
-  /**
-   * 域名解析策略函数式接口。
-   */
-  @FunctionalInterface
-  interface DnsLookup {
-    /**
-     * 解析目标域名全部关联 IP 地址。
-     */
-    List<InetAddress> resolve(String host) throws UnknownHostException;
+  List<InetAddress> resolveHost(String host) throws UnknownHostException {
+    return Arrays.asList(InetAddress.getAllByName(host));
+  }
+
+  Duration totalTimeout() {
+    return DEFAULT_TOTAL_TIMEOUT;
   }
 
   private record HopOutcome(URI finalUri, WebTransport.Response response) {}

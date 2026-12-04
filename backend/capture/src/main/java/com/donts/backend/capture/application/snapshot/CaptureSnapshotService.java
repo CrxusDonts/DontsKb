@@ -3,6 +3,7 @@ package com.donts.backend.capture.application.snapshot;
 import com.donts.backend.asset.api.AssetApi;
 import com.donts.backend.asset.api.AssetApi.AssetView;
 import com.donts.backend.capture.application.CaptureQueryService;
+import com.donts.backend.capture.application.CaptureWorkerInterrupts;
 import com.donts.backend.capture.application.dto.CaptureDetailView;
 import com.donts.backend.capture.application.port.CaptureAssetInspector;
 import com.donts.backend.capture.application.port.CaptureWorkerSignal;
@@ -12,7 +13,6 @@ import com.donts.backend.capture.application.snapshot.port.WebPageFetcher;
 import com.donts.backend.capture.application.snapshot.port.WebPageFetcher.FetchedImage;
 import com.donts.backend.capture.application.snapshot.port.WebPageFetcher.FetchedPage;
 import com.donts.backend.capture.domain.model.Capture;
-import com.donts.backend.capture.domain.model.CaptureValidation;
 import com.donts.backend.capture.domain.repository.CaptureRepository;
 import com.donts.backend.capture.domain.snapshot.model.CaptureSnapshot;
 import com.donts.backend.capture.domain.snapshot.model.ExtractedWebPage;
@@ -102,23 +102,16 @@ public class CaptureSnapshotService implements CaptureSnapshotWorkerPort {
 
   @Transactional
   public CaptureDetailView refreshSnapshot(String ownerId, String captureId) {
-    String id = CaptureValidation.id(captureId);
-    if (!captures.lockOwner(ownerId)) {
-      throw new BusinessException(ErrorCode.NOT_FOUND);
-    }
-    Capture capture =
-        captures
-            .findOwned(ownerId, id)
-            .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
+    Capture capture = CaptureWorkerInterrupts.lockAndRequireOwned(captures, ownerId, captureId);
     if (capture.trashedAt() != null || capture.sourceUrl() == null) {
       throw new BusinessException(ErrorCode.NOT_FOUND);
     }
     Instant now = clock.instant().truncatedTo(ChronoUnit.MICROS);
-    if (!snapshots.scheduleRefresh(ownerId, id, now)) {
+    if (!snapshots.scheduleRefresh(ownerId, capture.id(), now)) {
       throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
     }
     workerSignal.signalSnapshotAfterCommit();
-    return queries.get(ownerId, id);
+    return queries.get(ownerId, capture.id());
   }
 
   @Override
@@ -151,13 +144,13 @@ public class CaptureSnapshotService implements CaptureSnapshotWorkerPort {
         workerSignal.signalEnrichment();
       }
     } catch (SnapshotFailure failure) {
-      if (isInterrupted(failure)) {
+      if (CaptureWorkerInterrupts.isInterrupted(failure)) {
         releaseLeaseOnInterrupt(job);
         return false;
       }
       handleFailure(job, failure.getReason());
     } catch (RuntimeException unexpected) {
-      if (isInterrupted(unexpected)) {
+      if (CaptureWorkerInterrupts.isInterrupted(unexpected)) {
         releaseLeaseOnInterrupt(job);
         return false;
       }
@@ -173,12 +166,12 @@ public class CaptureSnapshotService implements CaptureSnapshotWorkerPort {
   }
 
   private CaptureSnapshot executeJob(SnapshotJob job, String[] uploadedCoverAssetId) {
-    Instant finishedAt = clock.instant().truncatedTo(ChronoUnit.MICROS);
     if (job.origin() == SnapshotOrigin.EXTENSION
         && job.readableMarkdown() != null
         && !job.readableMarkdown().isBlank()) {
       CoverResult cover = fetchAndStoreCover(job.ownerId(), job.coverImageUrl());
       uploadedCoverAssetId[0] = cover.assetId();
+      Instant completedAt = clock.instant().truncatedTo(ChronoUnit.MICROS);
       return CaptureSnapshot.builder()
           .captureId(job.captureId())
           .ownerId(job.ownerId())
@@ -195,8 +188,8 @@ public class CaptureSnapshotService implements CaptureSnapshotWorkerPort {
           .readableMarkdown(job.readableMarkdown())
           .errorCode(null)
           .attempts(job.attempts())
-          .fetchedAt(finishedAt)
-          .updatedAt(finishedAt)
+          .fetchedAt(completedAt)
+          .updatedAt(completedAt)
           .build();
     }
 
@@ -206,6 +199,7 @@ public class CaptureSnapshotService implements CaptureSnapshotWorkerPort {
         extracted.coverImageUrl() != null ? extracted.coverImageUrl() : job.coverImageUrl();
     CoverResult cover = fetchAndStoreCover(job.ownerId(), coverUrl);
     uploadedCoverAssetId[0] = cover.assetId();
+    Instant completedAt = clock.instant().truncatedTo(ChronoUnit.MICROS);
 
     return CaptureSnapshot.builder()
         .captureId(job.captureId())
@@ -223,8 +217,8 @@ public class CaptureSnapshotService implements CaptureSnapshotWorkerPort {
         .readableMarkdown(extracted.readableMarkdown())
         .errorCode(null)
         .attempts(job.attempts())
-        .fetchedAt(clock.instant().truncatedTo(ChronoUnit.MICROS))
-        .updatedAt(clock.instant().truncatedTo(ChronoUnit.MICROS))
+        .fetchedAt(completedAt)
+        .updatedAt(completedAt)
         .build();
   }
 
@@ -233,51 +227,23 @@ public class CaptureSnapshotService implements CaptureSnapshotWorkerPort {
     if (api == null) {
       return;
     }
-    boolean wasInterrupted = Thread.interrupted();
-    try {
-      api.discardUnreferenced(ownerId, coverAssetId);
-    } catch (RuntimeException cleanupFailed) {
-      log.warn(
-          "快照未落库补偿清理封面附件失败，assetId={}，异常={}",
-          coverAssetId,
-          cleanupFailed.getClass().getSimpleName());
-    } finally {
-      if (wasInterrupted) {
-        Thread.currentThread().interrupt();
-      }
-    }
+    CaptureWorkerInterrupts.runUninterrupted(
+        () -> api.discardUnreferenced(ownerId, coverAssetId),
+        cleanupFailed ->
+            log.warn(
+                "快照未落库补偿清理封面附件失败，assetId={}，异常={}",
+                coverAssetId,
+                cleanupFailed.getClass().getSimpleName()));
   }
 
   private void releaseLeaseOnInterrupt(SnapshotJob job) {
-    boolean wasInterrupted = Thread.interrupted();
-    try {
-      Instant now = clock.instant().truncatedTo(ChronoUnit.MICROS);
-      snapshots.releaseLease(job, now);
-    } catch (RuntimeException cleanupFailed) {
-      log.debug(
-          "停机释放快照租约失败，captureId={}，异常={}",
-          job.captureId(),
-          cleanupFailed.getClass().getSimpleName());
-    } finally {
-      if (wasInterrupted) {
-        Thread.currentThread().interrupt();
-      }
-    }
-  }
-
-  private static boolean isInterrupted(Throwable error) {
-    if (Thread.currentThread().isInterrupted()) {
-      return true;
-    }
-    Throwable cursor = error;
-    while (cursor != null) {
-      if (cursor instanceof InterruptedException
-          || cursor instanceof java.nio.channels.ClosedByInterruptException) {
-        return true;
-      }
-      cursor = cursor.getCause();
-    }
-    return false;
+    CaptureWorkerInterrupts.runUninterrupted(
+        () -> snapshots.releaseLease(job, clock.instant().truncatedTo(ChronoUnit.MICROS)),
+        cleanupFailed ->
+            log.debug(
+                "停机释放快照租约失败，captureId={}，异常={}",
+                job.captureId(),
+                cleanupFailed.getClass().getSimpleName()));
   }
 
   private CoverResult fetchAndStoreCover(String ownerId, String coverUrl) {

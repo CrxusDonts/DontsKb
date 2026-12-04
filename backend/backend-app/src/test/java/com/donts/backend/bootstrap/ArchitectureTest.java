@@ -322,6 +322,27 @@ class ArchitectureTest {
           .resideInAPackage("..infrastructure..");
 
   /**
+   * 非 Agent 应用层只通过领域/应用端口协作，禁止直接依赖基础设施实现（搜索只读查询与离线归档工具除外）。
+   */
+  @ArchTest
+  static final ArchRule applicationMustNotDependOnInfrastructure =
+      noClasses()
+          .that()
+          .resideInAnyPackage(
+              "com.donts.backend.identity.application..",
+              "com.donts.backend.asset.application..",
+              "com.donts.backend.knowledge.application..",
+              "com.donts.backend.capture.application..",
+              "com.donts.backend.blog.application..")
+          .and()
+          .resideOutsideOfPackages(
+              "com.donts.backend.knowledge.application.search..",
+              "com.donts.backend.knowledge.application.exchange.workspace..")
+          .should()
+          .dependOnClassesThat()
+          .resideInAPackage("..infrastructure..");
+
+  /**
    * Agent 应用层禁止反向依赖本模块基础设施实现或直接依赖 AgentScope SDK。
    */
   @ArchTest

@@ -1,5 +1,7 @@
 package com.donts.backend.capture.interfaces.http;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
@@ -200,6 +202,26 @@ class CaptureHttpTest {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"title\": \"冲突\", \"clearTitle\": true}"))
         .andExpect(status().isBadRequest());
+  }
+
+  @Test
+  void rejectsNullRequestBodiesWithInvalidInput() {
+    String id = "00000000-0000-4000-8000-000000000501";
+    String entryId = "00000000-0000-4000-8000-000000000502";
+    org.springframework.mock.web.MockHttpServletResponse response =
+        new org.springframework.mock.web.MockHttpServletResponse();
+    assertInvalidInput(() -> harness.controller.create(null, response));
+    assertInvalidInput(() -> harness.controller.patch(id, null));
+    assertInvalidInput(() -> harness.controller.addTag(id, null));
+    assertInvalidInput(() -> harness.controller.addEntry(id, null));
+    assertInvalidInput(() -> harness.controller.updateEntry(id, entryId, null));
+  }
+
+  private static void assertInvalidInput(Runnable call) {
+    assertThatThrownBy(call::run)
+        .isInstanceOfSatisfying(
+            BusinessException.class,
+            error -> assertThat(error.getCode()).isEqualTo(ErrorCode.INVALID_INPUT));
   }
 
   @RestControllerAdvice

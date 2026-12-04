@@ -14,6 +14,7 @@ import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 import lombok.experimental.Accessors;
 import org.jsoup.Jsoup;
+import org.jsoup.nodes.Document;
 import org.w3c.dom.Element;
 
 /** HTML 作品保留作者的 SVG、CSS 和脚本，只在独立、无网络权限的文档中运行。 */
@@ -68,7 +69,7 @@ public final class BlogHtmlEmbed {
   }
 
   // 仅用于作者预览中的转换提示。请求与导航限制始终由浏览器策略执行。
-  private static boolean requiresNetwork(org.jsoup.nodes.Document document) {
+  private static boolean requiresNetwork(Document document) {
     for (var element :
         document.select(
             "script, link[rel~=^(?i:stylesheet|alternate stylesheet|icon)$], img, image, use, feImage, video, audio, source, track")) {

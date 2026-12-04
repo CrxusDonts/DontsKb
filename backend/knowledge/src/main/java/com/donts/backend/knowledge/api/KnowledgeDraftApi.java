@@ -18,11 +18,7 @@ public interface KnowledgeDraftApi {
   DraftOperations operationsExpanded(
       String owner, String operation, Object input, DocumentContent base);
 
-  DraftOperations operations(String operation, Object input);
-
   DraftOperations operations(String owner, String operation, Object input, DocumentContent base);
-
-  Map<String, Object> capabilities();
 
   Map<String, Object> capabilities(String family);
 }

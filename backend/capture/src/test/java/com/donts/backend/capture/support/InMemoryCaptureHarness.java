@@ -123,7 +123,9 @@ public final class InMemoryCaptureHarness {
             assetProvider,
             imageInspector,
             workerSignal,
-            clock);
+            clock,
+            beanFactory.getBeanProvider(
+                org.springframework.transaction.PlatformTransactionManager.class));
     this.snapshots =
         new CaptureSnapshotService(
             captureRepo,

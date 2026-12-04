@@ -38,7 +38,8 @@ class ContentDraftTest {
     var expanded = drafts.prepareExpanded("owner", operation, "native", body);
     assertThat(expanded.issues()).isEmpty();
     var edits = List.of(Map.of("type", "insert_blocks", "nodes", List.of(node, node)));
-    assertThat(drafts.operations(operation, edits).issues()).isNotEmpty();
+    assertThat(drafts.operations("owner", operation, edits, expanded.content()).issues())
+        .isNotEmpty();
     assertThat(drafts.operationsExpanded("owner", operation, edits, expanded.content()).issues())
         .isEmpty();
   }
@@ -117,7 +118,10 @@ class ContentDraftTest {
     Object columnsNode = ((List<?>) columns(List.of(70, 50)).get("content")).getFirst();
     var invalid =
         drafts.operations(
-            operation, List.of(Map.of("type", "insert_blocks", "nodes", List.of(columnsNode))));
+            "owner",
+            operation,
+            List.of(Map.of("type", "insert_blocks", "nodes", List.of(columnsNode))),
+            null);
     assertThat(invalid.issues())
         .singleElement()
         .satisfies(
@@ -125,7 +129,10 @@ class ContentDraftTest {
     Object validNode = ((List<?>) columns(List.of(60, 40)).get("content")).getFirst();
     var valid =
         drafts.operations(
-            operation, List.of(Map.of("type", "insert_blocks", "nodes", List.of(validNode))));
+            "owner",
+            operation,
+            List.of(Map.of("type", "insert_blocks", "nodes", List.of(validNode))),
+            null);
     assertThat(valid.issues()).isEmpty();
     assertThat(valid.operations()).hasSize(1);
     assertThat(JsonUtils.toJson(valid.operations())).contains("blockId", "保留的文字");

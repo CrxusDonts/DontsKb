@@ -1,8 +1,10 @@
 package com.donts.backend.identity.application.device;
 
+import com.donts.backend.common.digest.DigestUtils;
 import com.donts.backend.common.dto.PageResult;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
+import com.donts.backend.common.validation.UuidValidator;
 import com.donts.backend.identity.api.IdentityApi.LoginResult;
 import com.donts.backend.identity.api.IdentityApi.UserView;
 import com.donts.backend.identity.application.device.dto.*;
@@ -18,8 +20,6 @@ import com.donts.backend.identity.domain.device.repository.DeviceAuthorizationRe
 import com.donts.backend.identity.domain.model.Account;
 import com.donts.backend.identity.domain.repository.AccountRepository;
 import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
 import java.time.Clock;
 import java.time.Duration;
@@ -269,15 +269,7 @@ public class DeviceAuthorizationService {
 
   @Transactional
   public void revoke(String ownerId, String deviceId) {
-    String id;
-    try {
-      if (deviceId == null || deviceId.length() != 36) {
-        throw new IllegalArgumentException("Invalid UUID");
-      }
-      id = UUID.fromString(deviceId).toString();
-    } catch (IllegalArgumentException _) {
-      throw new BusinessException(ErrorCode.INVALID_INPUT);
-    }
+    String id = UuidValidator.requireCanonical(deviceId);
     DeviceSession session =
         store
             .lockOwnedSession(ownerId, id)
@@ -311,15 +303,7 @@ public class DeviceAuthorizationService {
   }
 
   private String digest(String value) {
-    try {
-      HexFormat hex = HexFormat.of();
-      MessageDigest hasher = MessageDigest.getInstance("SHA-256");
-      byte[] bytes = value.getBytes(StandardCharsets.UTF_8);
-      byte[] digest = hasher.digest(bytes);
-      return hex.formatHex(digest);
-    } catch (NoSuchAlgorithmException unavailable) {
-      throw new IllegalStateException("JDK SHA-256 unavailable", unavailable);
-    }
+    return DigestUtils.sha256Hex(value);
   }
 
   private void revokeUnconfirmed(String owner, String id) {

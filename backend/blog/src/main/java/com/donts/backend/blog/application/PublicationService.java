@@ -5,14 +5,12 @@ import com.donts.backend.blog.application.dto.*;
 import com.donts.backend.blog.domain.model.*;
 import com.donts.backend.blog.domain.repository.PublishingRepository;
 import com.donts.backend.blog.domain.repository.PublishingRepository.Operation;
+import com.donts.backend.common.digest.DigestUtils;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
 import com.donts.backend.common.json.JsonUtils;
 import com.donts.backend.knowledge.api.KnowledgeApi;
 import com.donts.backend.knowledge.api.KnowledgeApi.DocumentSnapshot;
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.*;
@@ -224,15 +222,6 @@ public class PublicationService {
   }
 
   private static String hash(String... values) {
-    try {
-      HexFormat hex = HexFormat.of();
-      MessageDigest hasher = MessageDigest.getInstance("SHA-256");
-      String json = JsonUtils.toJson(List.of(values));
-      byte[] bytes = json.getBytes(StandardCharsets.UTF_8);
-      byte[] digest = hasher.digest(bytes);
-      return hex.formatHex(digest);
-    } catch (NoSuchAlgorithmException _) {
-      throw new BusinessException(ErrorCode.INTERNAL_ERROR);
-    }
+    return DigestUtils.sha256Hex(JsonUtils.toJson(List.of(values)));
   }
 }

@@ -2,6 +2,7 @@ package com.donts.backend.knowledge.domain.document.model;
 
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
+import com.donts.backend.common.validation.UuidValidator;
 import com.donts.backend.knowledge.domain.content.model.DocumentContent;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
@@ -50,14 +51,8 @@ public record Document(
    */
   public static Document createWithId(
       String id, String ownerId, String title, DocumentContent content, Instant now) {
-    try {
-      if (id == null || !UUID.fromString(id).toString().equalsIgnoreCase(id)) {
-        throw new BusinessException(ErrorCode.INVALID_INPUT);
-      }
-    } catch (IllegalArgumentException failure) {
-      throw new BusinessException(ErrorCode.INVALID_INPUT);
-    }
-    return new Document(id, ownerId, title == null ? "" : title, content, 1, now, now);
+    String canonicalId = UuidValidator.requireCanonical(id);
+    return new Document(canonicalId, ownerId, title == null ? "" : title, content, 1, now, now);
   }
 
   private static String normalizeTitle(String title) {

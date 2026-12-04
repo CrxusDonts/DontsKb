@@ -2,12 +2,12 @@ package com.donts.backend.knowledge.domain.exchange.model;
 
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
+import com.donts.backend.common.validation.UuidValidator;
 import java.nio.ByteBuffer;
 import java.nio.charset.CharacterCodingException;
 import java.nio.charset.CodingErrorAction;
 import java.nio.charset.StandardCharsets;
 import java.text.Normalizer;
-import java.util.UUID;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 
@@ -93,14 +93,7 @@ public final class ExchangeLimits {
   }
 
   public static String uuid(String input) {
-    try {
-      if (input == null || !UUID.fromString(input).toString().equalsIgnoreCase(input)) {
-        throw invalid();
-      }
-      return input;
-    } catch (IllegalArgumentException failure) {
-      throw invalid();
-    }
+    return UuidValidator.requireCanonical(input);
   }
 
   public static BusinessException invalid() {

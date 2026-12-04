@@ -2,6 +2,7 @@ package com.donts.backend.capture.domain.model;
 
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
+import com.donts.backend.common.validation.UuidValidator;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.nio.charset.StandardCharsets;
@@ -10,7 +11,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.UUID;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 
@@ -65,12 +65,7 @@ public final class CaptureValidation {
   private static final List<String> ALLOWED_SCHEMES = List.of("http", "https");
 
   public static String id(String value) {
-    if (value == null
-        || !value.matches(
-            "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")) {
-      throw new BusinessException(ErrorCode.INVALID_INPUT);
-    }
-    return UUID.fromString(value).toString();
+    return UuidValidator.requireCanonical(value);
   }
 
   public static void text(String value, int maximumCodePoints) {

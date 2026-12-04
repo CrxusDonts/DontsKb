@@ -9,10 +9,12 @@ import com.donts.backend.asset.application.TemporaryAssets;
 import com.donts.backend.asset.domain.model.*;
 import com.donts.backend.asset.domain.repository.*;
 import com.donts.backend.asset.domain.storage.ObjectStorage;
+import com.donts.backend.asset.domain.storage.PresignedReadStorage;
 import com.donts.backend.common.error.BusinessException;
 import java.time.*;
 import java.util.*;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.support.StaticListableBeanFactory;
 
 class TemporaryAssetLifecycleTest {
   @Test
@@ -64,7 +66,13 @@ class TemporaryAssetLifecycleTest {
             return bytes.containsKey(key);
           }
         };
-    TemporaryAssets service = new TemporaryAssets(repository, requests, storage, Clock.systemUTC());
+    TemporaryAssets service =
+        new TemporaryAssets(
+            repository,
+            requests,
+            storage,
+            Clock.systemUTC(),
+            new StaticListableBeanFactory().getBeanProvider(PresignedReadStorage.class));
     var placement =
         new TaskFilePlacement(
             AgentAssetPlacementTest.CONVERSATION,

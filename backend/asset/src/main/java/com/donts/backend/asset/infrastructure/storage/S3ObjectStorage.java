@@ -5,6 +5,7 @@ import com.donts.backend.asset.domain.storage.ObjectStorage;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
 import java.io.IOException;
+import java.util.Objects;
 import lombok.RequiredArgsConstructor;
 import software.amazon.awssdk.core.ResponseInputStream;
 import software.amazon.awssdk.core.exception.SdkException;
@@ -88,8 +89,8 @@ public class S3ObjectStorage implements ObjectStorage {
             .range("bytes=" + offset + "-" + end)
             .build();
     try (ResponseInputStream<GetObjectResponse> stream = client.getObject(request)) {
-      if (!java.util.Objects.equals(stream.response().contentLength(), (long) length)
-          || !java.util.Objects.equals(
+      if (!Objects.equals(stream.response().contentLength(), (long) length)
+          || !Objects.equals(
               stream.response().contentRange(),
               "bytes " + offset + "-" + end + "/" + expectedSize)) {
         stream.abort();

@@ -4,31 +4,12 @@ import com.donts.backend.common.dto.SearchAfter;
 import com.donts.backend.knowledge.api.KnowledgeSearchApi.SearchHit;
 import java.time.Instant;
 import java.util.List;
-import java.util.Locale;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
 
 @Mapper
 public interface SearchMapper {
-  /**
-   * 将归一化后的字面查询词转换为可命中 {@code pg_trgm} GIN 索引的小写 {@code LIKE} 包含模式。
-   *
-   * <p>先按 {@link Locale#ROOT} 转小写，再依次转义 {@code \}、{@code %}、{@code _} 并包裹通配符，
-   * 与 SQL 中的 {@code ESCAPE '\'} 语义严格一致。
-   *
-   * @param query 已去除首尾空白的非空查询词
-   * @return 转义后的小写包含模式，例如 {@code %a\\b\%c\_d%}
-   */
-  static String containsPattern(String query) {
-    String escaped =
-        query
-            .toLowerCase(Locale.ROOT)
-            .replace("\\", "\\\\")
-            .replace("%", "\\%")
-            .replace("_", "\\_");
-    return "%" + escaped + "%";
-  }
 
   @Select(
       """

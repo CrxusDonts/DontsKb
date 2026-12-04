@@ -315,6 +315,21 @@ class ContentEditFlowTest {
     return document;
   }
 
+  @Test
+  void controllerRejectsNullRequestBodiesWithInvalidInput() {
+    var controller =
+        new com.donts.backend.knowledge.interfaces.http.contentedit.ContentEditController(
+            service, () -> "alice");
+    assertThatThrownBy(() -> controller.preview("doc-1", null))
+        .isInstanceOfSatisfying(
+            BusinessException.class,
+            error -> assertThat(error.getCode()).isEqualTo(ErrorCode.INVALID_INPUT));
+    assertThatThrownBy(() -> controller.commit("doc-1", null))
+        .isInstanceOfSatisfying(
+            BusinessException.class,
+            error -> assertThat(error.getCode()).isEqualTo(ErrorCode.INVALID_INPUT));
+  }
+
   private ContentEditPlan textPlan() {
     return new ContentEditPlan(
         UUID.randomUUID().toString(),

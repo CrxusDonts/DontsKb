@@ -42,6 +42,12 @@ public class PreviewService {
   @Transactional
   public PublicationSnapshot preparePost(
       String owner, String postId, long baseRevision, long sourceRevision) {
+    return preparePostView(owner, postId, baseRevision, sourceRevision).preview();
+  }
+
+  @Transactional
+  public RenderedPreview preparePostView(
+      String owner, String postId, long baseRevision, long sourceRevision) {
     store.lockOwner(owner);
     SiteRecord site = access.requiredSite(owner);
     PostRecord post = access.requiredPost(owner, postId);
@@ -62,12 +68,12 @@ public class PreviewService {
             false);
     List<String> targets = renderer.internalTargets(source.content());
     DocumentContent content = source.content();
-    String prefix = PublicationMedia.mediaPrefix(site.draft().siteKey(), id);
+    String publicPrefix = PublicationMedia.mediaPrefix(site.draft().siteKey(), id);
     List<PostRecord> publishedTargets = store.publishedTargets(owner, targets);
     Map<String, BlogHtmlEmbed> inlineHtml = this.media.inlineHtml(owner, content, media);
     ContentProjection projection =
         renderer.render(
-            content, prefix, media, publishedTargets, site.draft().siteKey(), inlineHtml);
+            content, publicPrefix, media, publishedTargets, site.draft().siteKey(), inlineHtml);
     PublicationSnapshot.PublicationSnapshotBuilder builder =
         PublicationSnapshot.builder()
             .id(id)
@@ -86,11 +92,26 @@ public class PreviewService {
     Instant expiresAt = clock.instant().plus(Duration.ofMinutes(10));
     PublicationSnapshot preview = builder.version(version).expiresAt(expiresAt).build();
     store.savePreview(preview);
-    return preview;
+    String previewHtml =
+        renderer
+            .render(
+                content,
+                previewMediaPrefix(id),
+                media,
+                publishedTargets,
+                site.draft().siteKey(),
+                inlineHtml)
+            .html();
+    return new RenderedPreview(preview, previewHtml);
   }
 
   @Transactional
   public PublicationSnapshot prepareSite(String owner, long baseRevision) {
+    return prepareSiteView(owner, baseRevision).preview();
+  }
+
+  @Transactional
+  public RenderedPreview prepareSiteView(String owner, long baseRevision) {
     store.lockOwner(owner);
     SiteRecord site = access.requiredSite(owner);
     if (site.revision() != baseRevision) {
@@ -101,13 +122,13 @@ public class PreviewService {
         this.media.manifest(
             owner, site.draft().about(), site.draft().avatarAssetId(), List.of(), true);
     DocumentContent content = site.draft().about();
-    String prefix = PublicationMedia.mediaPrefix(site.draft().siteKey(), id);
+    String publicPrefix = PublicationMedia.mediaPrefix(site.draft().siteKey(), id);
     List<String> targets = renderer.internalTargets(site.draft().about());
     List<PostRecord> publishedTargets = store.publishedTargets(owner, targets);
     Map<String, BlogHtmlEmbed> inlineHtml = this.media.inlineHtml(owner, content, media);
     ContentProjection projection =
         renderer.render(
-            content, prefix, media, publishedTargets, site.draft().siteKey(), inlineHtml);
+            content, publicPrefix, media, publishedTargets, site.draft().siteKey(), inlineHtml);
     PublicationSnapshot.PublicationSnapshotBuilder builder =
         PublicationSnapshot.builder()
             .id(id)
@@ -126,11 +147,50 @@ public class PreviewService {
     Instant expiresAt = clock.instant().plus(Duration.ofMinutes(10));
     PublicationSnapshot preview = builder.version(version).expiresAt(expiresAt).build();
     store.savePreview(preview);
-    return preview;
+    String previewHtml =
+        renderer
+            .render(
+                content,
+                previewMediaPrefix(id),
+                media,
+                publishedTargets,
+                site.draft().siteKey(),
+                inlineHtml)
+            .html();
+    return new RenderedPreview(preview, previewHtml);
   }
 
   @Transactional(readOnly = true)
   public PublicationSnapshot preview(String owner, String id) {
     return access.requiredPreview(owner, id);
+  }
+
+  @Transactional(readOnly = true)
+  public RenderedPreview previewView(String owner, String id) {
+    PublicationSnapshot preview = access.requiredPreview(owner, id);
+    SiteRecord site = access.requiredSite(owner);
+    DocumentContent content =
+        preview.kindEnum() == PublicationKind.POST
+            ? preview.source().content()
+            : preview.site().about();
+    List<MediaBinding> resources = preview.resources();
+    List<String> targets = renderer.internalTargets(content);
+    List<PostRecord> publishedTargets = store.publishedTargets(owner, targets);
+    Map<String, BlogHtmlEmbed> inlineHtml = this.media.inlineHtml(owner, content, resources);
+    String previewHtml =
+        renderer
+            .render(
+                content,
+                previewMediaPrefix(preview.id()),
+                resources,
+                publishedTargets,
+                site.draft().siteKey(),
+                inlineHtml)
+            .html();
+    return new RenderedPreview(preview, previewHtml);
+  }
+
+  private static String previewMediaPrefix(String previewId) {
+    return "/api/v1/publishing/previews/" + previewId + "/media/";
   }
 }

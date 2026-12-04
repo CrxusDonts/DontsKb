@@ -11,6 +11,7 @@ import com.donts.backend.asset.application.AssetService;
 import com.donts.backend.asset.domain.model.Asset;
 import com.donts.backend.asset.domain.repository.AssetRepository;
 import com.donts.backend.asset.domain.storage.ObjectStorage;
+import com.donts.backend.asset.domain.storage.PresignedReadStorage;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
 import java.nio.charset.StandardCharsets;
@@ -25,6 +26,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.springframework.beans.factory.support.StaticListableBeanFactory;
 
 class AssetFlowTest {
   /**
@@ -45,7 +47,12 @@ class AssetFlowTest {
   /**
    * 被测附件服务。
    */
-  private final AssetService service = new AssetService(repository, storage, clock);
+  private final AssetService service =
+      new AssetService(
+          repository,
+          storage,
+          clock,
+          new StaticListableBeanFactory().getBeanProvider(PresignedReadStorage.class));
 
   @Test
   void uploadsImmutableOwnedBytesAndReturnsOnlyPublicMetadata() {

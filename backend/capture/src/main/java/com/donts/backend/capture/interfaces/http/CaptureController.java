@@ -87,6 +87,9 @@ public class CaptureController {
   @ResponseStatus(HttpStatus.CREATED)
   public ApiResponse<CaptureCreateResult> create(
       @RequestBody CreateCaptureRequest request, HttpServletResponse response) {
+    if (request == null) {
+      throw new BusinessException(ErrorCode.INVALID_INPUT);
+    }
     ClientSnapshotDraft snapshotDraft = toSnapshotDraft(request.getClientSnapshot());
     CaptureCreationInput.CaptureCreationInputBuilder inputBuilder = CaptureCreationInput.builder();
     inputBuilder.clientOperationId(request.getClientOperationId());
@@ -137,6 +140,9 @@ public class CaptureController {
   @PatchMapping(CARD_PATH)
   public ApiResponse<CaptureDetailView> patch(
       @PathVariable("id") String id, @RequestBody PatchCaptureRequest request) {
+    if (request == null) {
+      throw new BusinessException(ErrorCode.INVALID_INPUT);
+    }
     boolean clearTitle = Boolean.TRUE.equals(request.getClearTitle());
     if (clearTitle && request.getTitle() != null) {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
@@ -156,6 +162,9 @@ public class CaptureController {
   @PostMapping("/{id}/tags")
   public ApiResponse<CaptureDetailView> addTag(
       @PathVariable("id") String id, @RequestBody AddTagRequest request) {
+    if (request == null) {
+      throw new BusinessException(ErrorCode.INVALID_INPUT);
+    }
     return ApiResponse.success(commands.addTag(actor.requireUserId(), id, request.getName()));
   }
 
@@ -169,6 +178,9 @@ public class CaptureController {
   @ResponseStatus(HttpStatus.CREATED)
   public ApiResponse<CaptureDetailView> addEntry(
       @PathVariable("id") String id, @RequestBody CaptureEntryRequest request) {
+    if (request == null) {
+      throw new BusinessException(ErrorCode.INVALID_INPUT);
+    }
     return ApiResponse.success(commands.addEntry(actor.requireUserId(), id, request.getBody()));
   }
 
@@ -177,6 +189,9 @@ public class CaptureController {
       @PathVariable("id") String id,
       @PathVariable("entryId") String entryId,
       @RequestBody CaptureEntryRequest request) {
+    if (request == null) {
+      throw new BusinessException(ErrorCode.INVALID_INPUT);
+    }
     return ApiResponse.success(
         commands.updateEntry(actor.requireUserId(), id, entryId, request.getBody()));
   }

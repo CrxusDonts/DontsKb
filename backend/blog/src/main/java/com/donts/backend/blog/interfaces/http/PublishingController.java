@@ -3,15 +3,16 @@ package com.donts.backend.blog.interfaces.http;
 import com.donts.backend.blog.api.PublishingMetadataSuggestions;
 import com.donts.backend.blog.application.*;
 import com.donts.backend.blog.application.dto.PublicMedia;
+import com.donts.backend.blog.application.dto.RenderedPreview;
 import com.donts.backend.blog.application.dto.SourceView;
 import com.donts.backend.blog.domain.model.PostRecord;
 import com.donts.backend.blog.domain.model.PublicationReceipt;
-import com.donts.backend.blog.domain.model.PublicationSnapshot;
-import com.donts.backend.blog.domain.model.PublishingRules;
 import com.donts.backend.blog.domain.model.SiteRecord;
 import com.donts.backend.blog.interfaces.http.dto.*;
 import com.donts.backend.common.dto.ApiResponse;
 import com.donts.backend.common.dto.PageResult;
+import com.donts.backend.common.error.BusinessException;
+import com.donts.backend.common.error.ErrorCode;
 import com.donts.backend.common.http.SecurityHttpHeaders;
 import com.donts.backend.identity.api.CurrentActor;
 import jakarta.servlet.http.HttpServletResponse;
@@ -50,6 +51,9 @@ public class PublishingController {
 
   @PutMapping("/site")
   public ApiResponse<SiteRecord> saveSite(@RequestBody SiteInput input) {
+    if (input == null) {
+      throw new BusinessException(ErrorCode.INVALID_INPUT);
+    }
     SiteRecord site =
         siteService.saveSite(actor.requireUserId(), input.baseRevision(), input.draft());
     return ApiResponse.success(site);
@@ -57,6 +61,9 @@ public class PublishingController {
 
   @PostMapping("/site/withdrawals")
   public ApiResponse<PublicationReceipt> closeSite(@RequestBody WithdrawInput input) {
+    if (input == null) {
+      throw new BusinessException(ErrorCode.INVALID_INPUT);
+    }
     PublicationReceipt receipt =
         publicationService.withdrawSite(
             actor.requireUserId(), input.baseRevision(), input.operationId());
@@ -65,10 +72,12 @@ public class PublishingController {
 
   @PostMapping("/site/previews")
   public ApiResponse<PreviewView> prepareSite(@RequestBody RevisionInput input) {
+    if (input == null) {
+      throw new BusinessException(ErrorCode.INVALID_INPUT);
+    }
     String owner = actor.requireUserId();
-    PublicationSnapshot preview = previewService.prepareSite(owner, input.baseRevision());
-    PreviewView previewView = view(owner, preview);
-    return ApiResponse.success(previewView);
+    RenderedPreview rendered = previewService.prepareSiteView(owner, input.baseRevision());
+    return ApiResponse.success(new PreviewView(rendered.preview(), rendered.html()));
   }
 
   @GetMapping("/sources/{id}")
@@ -92,11 +101,17 @@ public class PublishingController {
   @PostMapping("/metadata-suggestions")
   public ApiResponse<PublishingMetadataSuggestions.Suggestion> suggestMetadata(
       @RequestBody PublishingMetadataSuggestions.Article article) {
+    if (article == null) {
+      throw new BusinessException(ErrorCode.INVALID_INPUT);
+    }
     return ApiResponse.success(metadataSuggestions.suggest(actor.requireUserId(), article));
   }
 
   @PostMapping("/posts/drafts")
   public ApiResponse<PostRecord> draft(@RequestBody DraftInput input) {
+    if (input == null) {
+      throw new BusinessException(ErrorCode.INVALID_INPUT);
+    }
     PostRecord post =
         draftService.saveDraft(
             actor.requireUserId(),
@@ -108,24 +123,28 @@ public class PublishingController {
 
   @PostMapping("/previews")
   public ApiResponse<PreviewView> prepare(@RequestBody PrepareInput input) {
+    if (input == null) {
+      throw new BusinessException(ErrorCode.INVALID_INPUT);
+    }
     String owner = actor.requireUserId();
-    PublicationSnapshot preview =
-        previewService.preparePost(
+    RenderedPreview rendered =
+        previewService.preparePostView(
             owner, input.postId(), input.baseRevision(), input.sourceRevision());
-    PreviewView view = view(owner, preview);
-    return ApiResponse.success(view);
+    return ApiResponse.success(new PreviewView(rendered.preview(), rendered.html()));
   }
 
   @GetMapping("/previews/{id}")
   public ApiResponse<PreviewView> preview(@PathVariable String id) {
     String owner = actor.requireUserId();
-    PublicationSnapshot preview = previewService.preview(owner, id);
-    PreviewView view = view(owner, preview);
-    return ApiResponse.success(view);
+    RenderedPreview rendered = previewService.previewView(owner, id);
+    return ApiResponse.success(new PreviewView(rendered.preview(), rendered.html()));
   }
 
   @PostMapping("/publications")
   public ApiResponse<PublicationReceipt> publish(@RequestBody PublishInput input) {
+    if (input == null) {
+      throw new BusinessException(ErrorCode.INVALID_INPUT);
+    }
     PublicationReceipt receipt =
         publicationService.publish(actor.requireUserId(), input.previewId(), input.operationId());
     return ApiResponse.success(receipt);
@@ -134,6 +153,9 @@ public class PublishingController {
   @PostMapping("/posts/{id}/withdrawals")
   public ApiResponse<PublicationReceipt> withdraw(
       @PathVariable String id, @RequestBody WithdrawInput input) {
+    if (input == null) {
+      throw new BusinessException(ErrorCode.INVALID_INPUT);
+    }
     PublicationReceipt receipt =
         publicationService.withdraw(
             actor.requireUserId(), id, input.baseRevision(), input.operationId());
@@ -145,21 +167,5 @@ public class PublishingController {
       throws IOException {
     PublicMedia media = this.media.previewMedia(actor.requireUserId(), id, key);
     PublicBlogController.writeMedia(media, response);
-  }
-
-  private PreviewView view(String owner, PublicationSnapshot preview) {
-    SiteRecord site = siteService.site(owner);
-    String prefix =
-        PublishingRules.PUBLIC_BLOG_API_PREFIX
-            + site.draft().siteKey()
-            + "/media/"
-            + preview.id()
-            + "/";
-    String html =
-        preview
-            .projection()
-            .html()
-            .replace(prefix, "/api/v1/publishing/previews/" + preview.id() + "/media/");
-    return new PreviewView(preview, html);
   }
 }

@@ -1,5 +1,6 @@
 package com.donts.backend.knowledge.application.exchange.workspace.planning;
 
+import com.donts.backend.common.digest.DigestUtils;
 import com.donts.backend.knowledge.domain.exchange.model.ExchangeLimits;
 import com.donts.backend.knowledge.domain.exchange.model.ExchangeWarningCode;
 import com.donts.backend.knowledge.domain.exchange.model.ImportPlan.Warning;
@@ -25,7 +26,7 @@ final class ImportSourceCollector {
     // 1. 原始字节摘要绑定预览与确认；不会将随机新ID纳入摘要。
     Map<String, byte[]> entries = new LinkedHashMap<>();
     long size = 0;
-    MessageDigest digest = ImportPlanner.sha();
+    MessageDigest digest = DigestUtils.newSha256();
     for (SourceFile file :
         source.stream().sorted(Comparator.comparing(SourceFile::filename)).toList()) {
       byte[] bytes = file.bytes();
@@ -44,7 +45,7 @@ final class ImportSourceCollector {
         throw ExchangeLimits.invalid();
       }
     }
-    String hash = HexFormat.of().formatHex(digest.digest());
+    String hash = DigestUtils.hex(digest);
     if (source.size() == 1
         && source.getFirst().filename().toLowerCase(Locale.ROOT).endsWith(".zip")) {
       entries = ZipArchives.read(source.getFirst().bytes());

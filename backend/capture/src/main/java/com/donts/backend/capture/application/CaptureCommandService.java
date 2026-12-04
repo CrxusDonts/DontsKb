@@ -24,25 +24,21 @@ import com.donts.backend.capture.domain.snapshot.model.ImageMetadata;
 import com.donts.backend.capture.domain.snapshot.model.SnapshotOrigin;
 import com.donts.backend.capture.domain.snapshot.model.SnapshotStatus;
 import com.donts.backend.capture.domain.snapshot.repository.CaptureSnapshotRepository;
+import com.donts.backend.common.digest.DigestUtils;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
 import com.donts.backend.common.json.JsonUtils;
 import com.donts.backend.knowledge.domain.content.editor.model.EditorMediaTypes;
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
-import java.util.HexFormat;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
@@ -113,56 +109,8 @@ public class CaptureCommandService {
       ObjectProvider<AssetApi> assets,
       CaptureAssetInspector imageInspector,
       CaptureWorkerSignal workerSignal,
-      Clock clock) {
-    this(
-        captures,
-        snapshots,
-        enrichments,
-        queries,
-        promoter,
-        assets,
-        imageInspector,
-        workerSignal,
-        clock,
-        (TransactionOperations) null);
-  }
-
-  @Autowired
-  public CaptureCommandService(
-      CaptureRepository captures,
-      CaptureSnapshotRepository snapshots,
-      CaptureEnrichmentRepository enrichments,
-      CaptureQueryService queries,
-      CaptureDocumentPromoter promoter,
-      ObjectProvider<AssetApi> assets,
-      CaptureAssetInspector imageInspector,
-      CaptureWorkerSignal workerSignal,
       Clock clock,
       ObjectProvider<PlatformTransactionManager> transactionManagerProvider) {
-    this(
-        captures,
-        snapshots,
-        enrichments,
-        queries,
-        promoter,
-        assets,
-        imageInspector,
-        workerSignal,
-        clock,
-        toTransactionOperations(transactionManagerProvider));
-  }
-
-  private CaptureCommandService(
-      CaptureRepository captures,
-      CaptureSnapshotRepository snapshots,
-      CaptureEnrichmentRepository enrichments,
-      CaptureQueryService queries,
-      CaptureDocumentPromoter promoter,
-      ObjectProvider<AssetApi> assets,
-      CaptureAssetInspector imageInspector,
-      CaptureWorkerSignal workerSignal,
-      Clock clock,
-      TransactionOperations transactions) {
     this.captures = captures;
     this.snapshots = snapshots;
     this.enrichments = enrichments;
@@ -172,13 +120,12 @@ public class CaptureCommandService {
     this.imageInspector = imageInspector;
     this.workerSignal = workerSignal;
     this.clock = clock;
-    this.transactions =
-        transactions == null ? TransactionOperations.withoutTransaction() : transactions;
+    this.transactions = toTransactionOperations(transactionManagerProvider);
   }
 
   private static TransactionOperations toTransactionOperations(
       ObjectProvider<PlatformTransactionManager> provider) {
-    PlatformTransactionManager manager = provider == null ? null : provider.getIfAvailable();
+    PlatformTransactionManager manager = provider.getIfAvailable();
     if (manager == null) {
       return TransactionOperations.withoutTransaction();
     }
@@ -462,14 +409,8 @@ public class CaptureCommandService {
             normalizedTags,
             input.assetIds(),
             input.clientSnapshot());
-    try {
-      MessageDigest digest = MessageDigest.getInstance("SHA-256");
-      String json = JsonUtils.toCanonicalJson(fingerprint);
-      byte[] hashed = digest.digest(json.getBytes(StandardCharsets.UTF_8));
-      return HexFormat.of().formatHex(hashed);
-    } catch (NoSuchAlgorithmException unavailable) {
-      throw new IllegalStateException("Required SHA-256 digest unavailable", unavailable);
-    }
+    String json = JsonUtils.toCanonicalJson(fingerprint);
+    return DigestUtils.sha256Hex(json);
   }
 
   /**

@@ -9,6 +9,7 @@ import com.donts.backend.capture.api.CaptureAiEnricher.EnrichmentRequest;
 import com.donts.backend.capture.api.CaptureAiEnricher.EnrichmentResult;
 import com.donts.backend.capture.api.CaptureAiEnricher.ImageSample;
 import com.donts.backend.capture.application.CaptureQueryService;
+import com.donts.backend.capture.application.CaptureWorkerInterrupts;
 import com.donts.backend.capture.application.dto.CaptureDetailView;
 import com.donts.backend.capture.application.enrichment.port.CaptureEnrichmentWorkerPort;
 import com.donts.backend.capture.application.port.CaptureAssetInspector;
@@ -147,21 +148,14 @@ public class CaptureEnrichmentService implements CaptureEnrichmentWorkerPort {
 
   @Transactional
   public CaptureDetailView reEnrich(String ownerId, String captureId) {
-    String id = CaptureValidation.id(captureId);
-    if (!captures.lockOwner(ownerId)) {
-      throw new BusinessException(ErrorCode.NOT_FOUND);
-    }
-    Capture capture =
-        captures
-            .findOwned(ownerId, id)
-            .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
+    Capture capture = CaptureWorkerInterrupts.lockAndRequireOwned(captures, ownerId, captureId);
     capture.requireNotTrashed();
     Instant now = clock.instant().truncatedTo(ChronoUnit.MICROS);
-    if (!enrichments.scheduleReEnrich(ownerId, id, now)) {
+    if (!enrichments.scheduleReEnrich(ownerId, capture.id(), now)) {
       throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
     }
     workerSignal.signalEnrichmentAfterCommit();
-    return queries.get(ownerId, id);
+    return queries.get(ownerId, capture.id());
   }
 
   @Override
@@ -211,7 +205,7 @@ public class CaptureEnrichmentService implements CaptureEnrichmentWorkerPort {
       }
       applyOutcome(job, result);
     } catch (RuntimeException failure) {
-      if (isInterrupted(failure)) {
+      if (CaptureWorkerInterrupts.isInterrupted(failure)) {
         releaseLeaseOnInterrupt(job);
         return false;
       }
@@ -223,35 +217,13 @@ public class CaptureEnrichmentService implements CaptureEnrichmentWorkerPort {
   }
 
   private void releaseLeaseOnInterrupt(EnrichmentJob job) {
-    boolean wasInterrupted = Thread.interrupted();
-    try {
-      Instant now = clock.instant().truncatedTo(ChronoUnit.MICROS);
-      enrichments.releaseLease(job, now);
-    } catch (RuntimeException cleanupFailed) {
-      log.debug(
-          "停机释放 AI 理解租约失败，captureId={}，异常={}",
-          job.captureId(),
-          cleanupFailed.getClass().getSimpleName());
-    } finally {
-      if (wasInterrupted) {
-        Thread.currentThread().interrupt();
-      }
-    }
-  }
-
-  private static boolean isInterrupted(Throwable error) {
-    if (Thread.currentThread().isInterrupted()) {
-      return true;
-    }
-    Throwable cursor = error;
-    while (cursor != null) {
-      if (cursor instanceof InterruptedException
-          || cursor instanceof java.nio.channels.ClosedByInterruptException) {
-        return true;
-      }
-      cursor = cursor.getCause();
-    }
-    return false;
+    CaptureWorkerInterrupts.runUninterrupted(
+        () -> enrichments.releaseLease(job, clock.instant().truncatedTo(ChronoUnit.MICROS)),
+        cleanupFailed ->
+            log.debug(
+                "停机释放 AI 理解租约失败，captureId={}，异常={}",
+                job.captureId(),
+                cleanupFailed.getClass().getSimpleName()));
   }
 
   private void applyOutcome(EnrichmentJob job, EnrichmentResult result) {

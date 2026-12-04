@@ -14,12 +14,12 @@ import com.donts.backend.asset.domain.storage.DirectUploadStorage;
 import com.donts.backend.asset.domain.storage.ObjectStorage;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
+import com.donts.backend.common.validation.UuidValidator;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Map;
 import java.util.Optional;
-import java.util.UUID;
 import java.util.concurrent.Semaphore;
 import lombok.RequiredArgsConstructor;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -60,17 +60,10 @@ public class DirectUploadService {
 
   public AssetUploadTicket prepare(String ownerId, AssetUploadInput input) {
     // 1. 身份来自调用方可信上下文，客户端只能声明输入内容，不能选择资源键。
-    if (input == null || input.size() == null || input.operationId() == null) {
+    if (input == null || input.size() == null) {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
     }
-    try {
-      UUID operation = UUID.fromString(input.operationId());
-      if (!operation.toString().equals(input.operationId())) {
-        throw new BusinessException(ErrorCode.INVALID_INPUT);
-      }
-    } catch (IllegalArgumentException _) {
-      throw new BusinessException(ErrorCode.INVALID_INPUT);
-    }
+    UuidValidator.requireCanonicalLowercase(input.operationId());
     Instant now = clock.instant();
     Asset candidate =
         Asset.prepare(

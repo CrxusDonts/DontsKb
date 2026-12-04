@@ -4,6 +4,7 @@ import com.donts.backend.asset.api.AssetApi;
 import com.donts.backend.asset.api.AssetApi.AssetView;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
+import com.donts.backend.common.validation.UuidValidator;
 import com.donts.backend.knowledge.application.document.DocumentService;
 import com.donts.backend.knowledge.domain.attachment.model.DocumentAttachment;
 import com.donts.backend.knowledge.domain.attachment.repository.DocumentAttachmentRepository;
@@ -82,18 +83,12 @@ public class DocumentAttachmentService {
       List<String> existing = listIds(ownerId, entry.getKey());
       Set<String> merged = new HashSet<>(existing);
       for (String id : ids) {
-        try {
-          if (id == null || !UUID.fromString(id).toString().equalsIgnoreCase(id)) {
-            throw new BusinessException(ErrorCode.INVALID_INPUT);
-          }
-        } catch (IllegalArgumentException invalid) {
-          throw new BusinessException(ErrorCode.INVALID_INPUT);
-        }
-        uniqueAssets.add(id);
-        if (merged.add(id)) {
+        String canonicalId = UuidValidator.requireCanonical(id);
+        uniqueAssets.add(canonicalId);
+        if (merged.add(canonicalId)) {
           additions.add(
               new DocumentAttachment(
-                  ownerId, entry.getKey(), id, now.plusNanos(additions.size() * 1000L)));
+                  ownerId, entry.getKey(), canonicalId, now.plusNanos(additions.size() * 1000L)));
         }
       }
       if (merged.size() > DocumentAttachment.MAX_ATTACHMENTS) {

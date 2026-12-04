@@ -1,5 +1,6 @@
 package com.donts.backend.knowledge.application.contentedit;
 
+import com.donts.backend.common.digest.DigestUtils;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
 import com.donts.backend.common.json.JsonUtils;
@@ -9,6 +10,7 @@ import com.donts.backend.knowledge.api.edit.ContentEditOperation;
 import com.donts.backend.knowledge.api.edit.ContentEditPlan;
 import com.donts.backend.knowledge.api.edit.ContentEditPreview;
 import com.donts.backend.knowledge.api.edit.MarkdownWarning;
+import com.donts.backend.knowledge.application.content.TypedNodeBlockIds;
 import com.donts.backend.knowledge.application.contentedit.dto.CompiledContentEdit;
 import com.donts.backend.knowledge.application.exchange.dto.MarkdownImportResult;
 import com.donts.backend.knowledge.application.exchange.markdown.MarkdownExchangeService;
@@ -19,8 +21,6 @@ import com.donts.backend.knowledge.domain.content.editor.service.EditorContent;
 import com.donts.backend.knowledge.domain.content.model.DocumentContent;
 import com.donts.backend.knowledge.domain.document.model.Document;
 import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.util.*;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -37,13 +37,7 @@ public class ContentEditCompiler {
   private final MarkdownExchangeService markdown;
 
   private static String sha256(String value) {
-    try {
-      return HexFormat.of()
-          .formatHex(
-              MessageDigest.getInstance("SHA-256").digest(value.getBytes(StandardCharsets.UTF_8)));
-    } catch (NoSuchAlgorithmException failure) {
-      throw new IllegalStateException("JDK SHA-256 unavailable", failure);
-    }
+    return DigestUtils.sha256Hex(value);
   }
 
   public String requestHash(ContentEditPlan plan) {
@@ -230,14 +224,10 @@ public class ContentEditCompiler {
 
   private EditorNode markdownIdentities(
       EditorNode node, String operationId, int index, int[] sequence) {
-    Map<String, Object> originalAttributes = TiptapNodes.attributes(node);
-    Map<String, Object> attributes =
-        new LinkedHashMap<>(originalAttributes == null ? Map.of() : originalAttributes);
+    String nextBlockId = null;
     if (node.blockId() != null) {
       String seed = "content-edit-v1:" + operationId + ":" + index + ":" + sequence[0]++;
-      attributes.put(
-          TiptapAttributes.BLOCK_ID,
-          UUID.nameUUIDFromBytes(seed.getBytes(StandardCharsets.UTF_8)).toString());
+      nextBlockId = UUID.nameUUIDFromBytes(seed.getBytes(StandardCharsets.UTF_8)).toString();
     }
     List<EditorNode> children = null;
     if (node.content() != null) {
@@ -246,8 +236,7 @@ public class ContentEditCompiler {
         children.add(markdownIdentities(child, operationId, index, sequence));
       }
     }
-    return TiptapNodes.node(
-        node.type(), attributes.isEmpty() ? null : attributes, node.text(), children, node.marks());
+    return TypedNodeBlockIds.withBlockId(node, nextBlockId, children);
   }
 
   private Map<String, BlockState> blocks(EditorNode root) {

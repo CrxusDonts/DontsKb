@@ -1,6 +1,7 @@
 package com.donts.backend.asset;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
@@ -18,6 +19,8 @@ import com.donts.backend.asset.domain.storage.DirectUploadStorage;
 import com.donts.backend.asset.domain.storage.ObjectStorage;
 import com.donts.backend.asset.interfaces.http.DirectUploadController;
 import com.donts.backend.common.dto.ApiResponse;
+import com.donts.backend.common.error.BusinessException;
+import com.donts.backend.common.error.ErrorCode;
 import com.donts.backend.common.json.JsonUtils;
 import com.donts.backend.identity.api.CurrentActor;
 import java.net.URI;
@@ -104,5 +107,16 @@ class DirectUploadProtocolTest {
     assertThat(completedJson.get("method").isNull()).isTrue();
     assertThat(completedJson.get("url").isNull()).isTrue();
     verifyNoInteractions(storage);
+  }
+
+  @Test
+  void rejectsNullRequestBodyWithInvalidInput() {
+    DirectUploadService uploads = mock(DirectUploadService.class);
+    DirectUploadController controller = new DirectUploadController(uploads, () -> "alice");
+    assertThatThrownBy(() -> controller.prepare(null, new MockHttpServletResponse()))
+        .isInstanceOfSatisfying(
+            BusinessException.class,
+            error -> assertThat(error.getCode()).isEqualTo(ErrorCode.INVALID_INPUT));
+    verifyNoInteractions(uploads);
   }
 }

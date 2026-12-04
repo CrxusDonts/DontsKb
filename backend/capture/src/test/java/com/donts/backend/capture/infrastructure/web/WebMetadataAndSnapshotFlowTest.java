@@ -33,6 +33,7 @@ import com.donts.backend.capture.infrastructure.media.ImageInspector;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
 import com.donts.backend.common.net.OutboundProxyConfig;
+import com.donts.backend.common.net.OutboundProxyResolver;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
 import java.net.InetAddress;
@@ -98,8 +99,22 @@ class WebMetadataAndSnapshotFlowTest {
         InetAddress.getByAddress("example.com", new byte[] {93, (byte) 184, (byte) 216, 34});
     InetAddress privIp = InetAddress.getByAddress("example.com", new byte[] {10, 0, 0, 1});
 
+    ObjectProvider<OutboundProxyResolver> emptyProxy =
+        new org.springframework.beans.factory.support.StaticListableBeanFactory()
+            .getBeanProvider(OutboundProxyResolver.class);
+
     SafeWebFetcher mixedDnsFetcher =
-        new SafeWebFetcher(transport, _ -> List.of(pubIp, privIp), Duration.ofSeconds(5));
+        new SafeWebFetcher(transport, emptyProxy) {
+          @Override
+          List<InetAddress> resolveHost(String host) {
+            return List.of(pubIp, privIp);
+          }
+
+          @Override
+          Duration totalTimeout() {
+            return Duration.ofSeconds(5);
+          }
+        };
     assertThatThrownBy(() -> mixedDnsFetcher.fetch("https://example.com/article"))
         .isInstanceOfSatisfying(
             SnapshotFailure.class,
@@ -107,7 +122,17 @@ class WebMetadataAndSnapshotFlowTest {
     verify(transport, never()).send(any(), any(), any(), any());
 
     SafeWebFetcher redirectToLoopback =
-        new SafeWebFetcher(transport, _ -> List.of(pubIp), Duration.ofSeconds(5));
+        new SafeWebFetcher(transport, emptyProxy) {
+          @Override
+          List<InetAddress> resolveHost(String host) {
+            return List.of(pubIp);
+          }
+
+          @Override
+          Duration totalTimeout() {
+            return Duration.ofSeconds(5);
+          }
+        };
     when(transport.send(eq(URI.create("https://example.com/start")), any(), any(), any()))
         .thenReturn(new WebTransport.Response(302, null, "http://127.0.0.1/secret", new byte[0]));
     assertThatThrownBy(() -> redirectToLoopback.fetch("https://example.com/start"))
@@ -120,8 +145,17 @@ class WebMetadataAndSnapshotFlowTest {
         new SafeWebFetcher(
             (uri, addrs, deadline, spec) ->
                 new WebTransport.Response(302, null, "/hop-" + hops.incrementAndGet(), new byte[0]),
-            _ -> List.of(pubIp),
-            Duration.ofSeconds(5));
+            emptyProxy) {
+          @Override
+          List<InetAddress> resolveHost(String host) {
+            return List.of(pubIp);
+          }
+
+          @Override
+          Duration totalTimeout() {
+            return Duration.ofSeconds(5);
+          }
+        };
     assertThatThrownBy(() -> tooManyRedirects.fetch("https://example.com/start"))
         .isInstanceOfSatisfying(
             SnapshotFailure.class,
@@ -505,19 +539,28 @@ class WebMetadataAndSnapshotFlowTest {
         InetAddress.getByAddress("plain.example.com", new byte[] {93, (byte) 184, (byte) 216, 34});
     List<String> resolvedHosts = new java.util.ArrayList<>();
     WebTransport transport = mock(WebTransport.class);
-    SafeWebFetcher fetcher =
-        new SafeWebFetcher(
-            transport,
-            host -> {
-              resolvedHosts.add(host);
-              return "proxy.example.com".equals(host) ? List.of(proxyIp) : List.of(originIp);
-            },
-            Duration.ofSeconds(5),
+    var proxyFactory = new org.springframework.beans.factory.support.StaticListableBeanFactory();
+    proxyFactory.addBean(
+        "proxyResolver",
+        (OutboundProxyResolver)
             owner ->
                 "owner-proxy".equals(owner)
                     ? Optional.of(
                         new OutboundProxyConfig("https://proxy.example.com", "secret-proxy-tok"))
                     : Optional.empty());
+    SafeWebFetcher fetcher =
+        new SafeWebFetcher(transport, proxyFactory.getBeanProvider(OutboundProxyResolver.class)) {
+          @Override
+          List<InetAddress> resolveHost(String host) {
+            resolvedHosts.add(host);
+            return "proxy.example.com".equals(host) ? List.of(proxyIp) : List.of(originIp);
+          }
+
+          @Override
+          Duration totalTimeout() {
+            return Duration.ofSeconds(5);
+          }
+        };
 
     when(transport.send(
             eq(

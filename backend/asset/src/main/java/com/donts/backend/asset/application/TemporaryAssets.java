@@ -7,7 +7,7 @@ import com.donts.backend.asset.domain.repository.*;
 import com.donts.backend.asset.domain.storage.ObjectStorage;
 import com.donts.backend.asset.domain.storage.PresignedReadStorage;
 import com.donts.backend.common.error.*;
-import java.net.URI;
+import com.donts.backend.common.validation.UuidValidator;
 import java.nio.charset.StandardCharsets;
 import java.time.*;
 import java.util.Collection;
@@ -15,9 +15,9 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.*;
@@ -25,6 +25,7 @@ import org.springframework.transaction.annotation.*;
 /** 临时字节事务外写入/删除，短事务只保存原操作及审计。 */
 @Service
 @Slf4j
+@RequiredArgsConstructor
 @ConditionalOnProperty(prefix = "backend.asset", name = "enabled", havingValue = "true")
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 public class TemporaryAssets implements AssetMaintenanceApi {
@@ -42,25 +43,6 @@ public class TemporaryAssets implements AssetMaintenanceApi {
 
   /** 可选注入的短时只读预签名存储边界；未启用预签名存储时回退为空。 */
   private final ObjectProvider<PresignedReadStorage> presignedReads;
-
-  @Autowired
-  public TemporaryAssets(
-      EphemeralObjects objects,
-      AssetUploadRequests requests,
-      ObjectStorage storage,
-      Clock clock,
-      ObjectProvider<PresignedReadStorage> presignedReads) {
-    this.objects = objects;
-    this.requests = requests;
-    this.storage = storage;
-    this.clock = clock;
-    this.presignedReads = presignedReads;
-  }
-
-  public TemporaryAssets(
-      EphemeralObjects objects, AssetUploadRequests requests, ObjectStorage storage, Clock clock) {
-    this(objects, requests, storage, clock, null);
-  }
 
   @Override
   public void expireDue() {
@@ -214,11 +196,8 @@ public class TemporaryAssets implements AssetMaintenanceApi {
       }
       throw missing;
     }
-    if (bytes.length != a.size() || !Asset.sha256(bytes).equals(a.sha256())) {
-      throw new BusinessException(ErrorCode.INTERNAL_ERROR);
-    }
     AssetApi.AssetView metadata = AssetViews.from(a);
-    return new AssetApi.AssetDownload(metadata, bytes);
+    return new AssetApi.AssetDownload(metadata, AssetReads.verifyBytes(a, bytes));
   }
 
   @Override
@@ -234,15 +213,7 @@ public class TemporaryAssets implements AssetMaintenanceApi {
     }
 
     // 3. 预签名存储不可用时回退为空，否则仅对服务端对象键签发短时只读地址。
-    PresignedReadStorage signer = presignedReads == null ? null : presignedReads.getIfAvailable();
-    if (signer == null) {
-      return Optional.empty();
-    }
-    Asset asset = row.asset();
-    Instant expiresAt = clock.instant().plus(validity);
-    URI url = signer.presignGet(asset.objectKey(), validity);
-    return Optional.of(
-        new AssetApi.PresignedDownload(url, asset.size(), asset.sha256(), expiresAt));
+    return AssetReads.presign(row.asset(), presignedReads, clock, validity);
   }
 
   @Override
@@ -281,11 +252,7 @@ public class TemporaryAssets implements AssetMaintenanceApi {
   }
 
   private static void operation(String operation) {
-    try {
-      UUID.fromString(operation);
-    } catch (RuntimeException invalid) {
-      throw new BusinessException(ErrorCode.INVALID_INPUT);
-    }
+    UuidValidator.requireCanonical(operation);
   }
 
   private static String expiration(String id) {

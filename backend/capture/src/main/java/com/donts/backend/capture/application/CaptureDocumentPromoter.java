@@ -248,7 +248,12 @@ public class CaptureDocumentPromoter {
           blocks.add(child);
         }
       }
-    } catch (RuntimeException _) {
+    } catch (BusinessException failure) {
+      if (failure.getCode() != ErrorCode.INVALID_INPUT
+          && failure.getCode() != ErrorCode.PAYLOAD_TOO_LARGE
+          && failure.getCode() != ErrorCode.NOT_FOUND) {
+        throw failure;
+      }
       blocks.add(literalParagraph(snapshot.readableMarkdown()));
     }
   }

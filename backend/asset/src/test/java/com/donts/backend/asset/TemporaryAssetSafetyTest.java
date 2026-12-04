@@ -10,10 +10,12 @@ import com.donts.backend.asset.application.*;
 import com.donts.backend.asset.domain.model.*;
 import com.donts.backend.asset.domain.repository.*;
 import com.donts.backend.asset.domain.storage.ObjectStorage;
+import com.donts.backend.asset.domain.storage.PresignedReadStorage;
 import com.donts.backend.common.error.*;
 import java.time.*;
 import java.util.*;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.support.StaticListableBeanFactory;
 
 class TemporaryAssetSafetyTest {
   @Test
@@ -49,7 +51,13 @@ class TemporaryAssetSafetyTest {
         .when(storage)
         .discardNew(rows.getFirst().asset().objectKey());
     when(storage.exists(rows.getFirst().asset().objectKey())).thenReturn(true);
-    var temporary = new TemporaryAssets(repo, requests, storage, Clock.systemUTC());
+    var temporary =
+        new TemporaryAssets(
+            repo,
+            requests,
+            storage,
+            Clock.systemUTC(),
+            new StaticListableBeanFactory().getBeanProvider(PresignedReadStorage.class));
     assertThatCode(temporary::expireDue).doesNotThrowAnyException();
     verify(repo).expired(eq(owner), eq(rows.getLast().asset().id()), anyString(), any());
   }
@@ -81,7 +89,12 @@ class TemporaryAssetSafetyTest {
             BusinessException.class,
             e -> assertThat(e.getCode()).isEqualTo(ErrorCode.INTERNAL_ERROR));
     var temporary =
-        new TemporaryAssets(mock(EphemeralObjects.class), requests, storage, Clock.systemUTC());
+        new TemporaryAssets(
+            mock(EphemeralObjects.class),
+            requests,
+            storage,
+            Clock.systemUTC(),
+            new StaticListableBeanFactory().getBeanProvider(PresignedReadStorage.class));
     var place =
         new TaskFilePlacement(
             UUID.randomUUID().toString(),
@@ -126,7 +139,12 @@ class TemporaryAssetSafetyTest {
             .build();
     when(repo.find(owner, asset.id())).thenReturn(Optional.of(row));
     var service =
-        new TemporaryAssets(repo, mock(AssetUploadRequests.class), storage, Clock.systemUTC());
+        new TemporaryAssets(
+            repo,
+            mock(AssetUploadRequests.class),
+            storage,
+            Clock.systemUTC(),
+            new StaticListableBeanFactory().getBeanProvider(PresignedReadStorage.class));
     var range =
         TemporaryAssets.class.getMethod(
             "readTemporaryRange", String.class, String.class, long.class, int.class);

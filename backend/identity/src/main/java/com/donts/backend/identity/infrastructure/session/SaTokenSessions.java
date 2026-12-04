@@ -5,13 +5,10 @@ import cn.dev33.satoken.context.SaTokenContext;
 import cn.dev33.satoken.context.model.SaStorage;
 import cn.dev33.satoken.exception.SaTokenException;
 import cn.dev33.satoken.stp.StpUtil;
+import com.donts.backend.common.digest.DigestUtils;
 import com.donts.backend.identity.api.CurrentActor;
 import com.donts.backend.identity.api.ExecutionIdentity.SessionReference;
 import com.donts.backend.identity.application.port.SessionGateway;
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
-import java.util.HexFormat;
 import org.redisson.client.RedisException;
 import org.springframework.stereotype.Component;
 
@@ -152,15 +149,7 @@ public class SaTokenSessions implements SessionGateway, CurrentActor {
   }
 
   static String sha256(String value) {
-    try {
-      HexFormat hex = HexFormat.of();
-      MessageDigest hasher = MessageDigest.getInstance("SHA-256");
-      byte[] bytes = value.getBytes(StandardCharsets.UTF_8);
-      byte[] digest = hasher.digest(bytes);
-      return hex.formatHex(digest);
-    } catch (NoSuchAlgorithmException error) {
-      throw new IllegalStateException(error);
-    }
+    return DigestUtils.sha256Hex(value);
   }
 
   private static SaStorage currentStorage() {

@@ -1,17 +1,19 @@
 package com.donts.backend.knowledge.application.exchange.workspace.planning;
 
 import com.donts.backend.asset.api.AssetApi.AssetView;
+import com.donts.backend.common.digest.DigestUtils;
 import com.donts.backend.knowledge.api.KnowledgeApi;
 import com.donts.backend.knowledge.domain.exchange.model.ExchangeLimits;
 import com.donts.backend.knowledge.domain.exchange.model.ImportPlan;
 import com.donts.backend.knowledge.domain.exchange.model.ImportPlan.PlannedAsset;
 import com.donts.backend.knowledge.domain.exchange.model.SourceFile;
 import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.time.Instant;
 import java.util.*;
 import lombok.RequiredArgsConstructor;
+import org.jsoup.Jsoup;
+import org.jsoup.nodes.Document;
+import org.jsoup.parser.Parser;
 import org.springframework.stereotype.Component;
 
 /**
@@ -104,16 +106,12 @@ public class ImportPlanner {
     return title;
   }
 
-  static MessageDigest sha() {
-    try {
-      return MessageDigest.getInstance("SHA-256");
-    } catch (NoSuchAlgorithmException failure) {
-      throw new IllegalStateException("JDK SHA-256 unavailable", failure);
-    }
+  public static String sha256(byte[] bytes) {
+    return DigestUtils.sha256Hex(bytes);
   }
 
-  public static String sha256(byte[] bytes) {
-    return HexFormat.of().formatHex(sha().digest(bytes));
+  static Document parseHtml(String input) {
+    return Jsoup.parse(input, "", Parser.htmlParser().setMaxDepth(100));
   }
 
   public ImportPlan plan(List<SourceFile> source) {

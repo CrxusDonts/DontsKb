@@ -2,12 +2,13 @@ package com.donts.backend.knowledge.application.search;
 
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
+import com.donts.backend.common.search.SearchQueryText;
+import com.donts.backend.common.sql.SqlPatterns;
+import com.donts.backend.common.validation.UuidValidator;
 import com.donts.backend.knowledge.api.KnowledgeSearchApi;
 import com.donts.backend.knowledge.domain.tag.model.Tag;
 import com.donts.backend.knowledge.infrastructure.persistence.search.SearchMapper;
-import java.nio.charset.StandardCharsets;
 import java.util.List;
-import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
@@ -21,32 +22,19 @@ public class AdvancedDocumentSearch implements KnowledgeSearchApi {
 
   @Override
   public List<SearchHit> search(String ownerId, Query query) {
-    if (query == null || query.q() == null || query.limit() < 1 || query.limit() > 101) {
+    if (query == null || query.limit() < 1 || query.limit() > 101) {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
     }
-    String q = query.q().strip();
-    if (q.isEmpty()
-        || q.codePointCount(0, q.length()) > 200
-        || q.codePoints().anyMatch(Character::isISOControl)
-        || !StandardCharsets.UTF_8.newEncoder().canEncode(q)) {
-      throw new BusinessException(ErrorCode.INVALID_INPUT);
-    }
+    String q = SearchQueryText.normalize(query.q());
     String tag = query.tag() == null ? null : Tag.normalizeName(query.tag());
     String root = query.rootDocumentId();
     if (root != null) {
-      try {
-        if (root.length() != 36 || !UUID.fromString(root).toString().equalsIgnoreCase(root)) {
-          throw new IllegalArgumentException("Invalid UUID");
-        }
-        root = UUID.fromString(root).toString();
-      } catch (IllegalArgumentException invalid) {
-        throw new BusinessException(ErrorCode.INVALID_INPUT);
-      }
+      root = UuidValidator.requireCanonical(root);
       if (!mapper.activeOwnedRoot(ownerId, root)) {
         throw new BusinessException(ErrorCode.NOT_FOUND);
       }
     }
-    String pattern = SearchMapper.containsPattern(q);
+    String pattern = SqlPatterns.containsLike(q);
     return mapper.detailed(
         ownerId, q, pattern, tag, root, query.updatedAfter(), query.after(), query.limit());
   }

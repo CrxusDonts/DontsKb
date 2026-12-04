@@ -1,5 +1,6 @@
 package com.donts.backend.knowledge.domain.reference.service;
 
+import com.donts.backend.common.validation.UuidValidator;
 import com.donts.backend.knowledge.domain.content.editor.model.EditorMark;
 import com.donts.backend.knowledge.domain.content.editor.model.EditorMarkType;
 import com.donts.backend.knowledge.domain.content.editor.model.EditorNode;
@@ -65,7 +66,7 @@ public final class ContentProjection {
       String block = TEXT_BLOCKS.contains(node.type()) ? node.blockId() : frame.blockId();
       if (node instanceof InternalLinkNode link && block != null) {
         String targetDocumentId =
-            UUID.fromString(link.attributes().targetDocumentId().value()).toString();
+            UuidValidator.requireCanonical(link.attributes().targetDocumentId().value());
         DocumentLink reference =
             new DocumentLink(
                 block,
@@ -105,7 +106,11 @@ public final class ContentProjection {
       if (!path.matches("/documents/[0-9a-fA-F-]{36}")) {
         return;
       }
-      String target = UUID.fromString(path.substring("/documents/".length())).toString();
+      String rawTarget = path.substring("/documents/".length());
+      if (!UuidValidator.isCanonical(rawTarget)) {
+        return;
+      }
+      String target = UuidValidator.requireCanonical(rawTarget);
       String targetBlock = null;
       if (uri.getRawQuery() != null) {
         if (!uri.getRawQuery().startsWith("block=") || uri.getRawQuery().contains("&")) {

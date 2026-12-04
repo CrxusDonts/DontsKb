@@ -4,6 +4,7 @@ import static com.donts.backend.knowledge.application.contentdraft.semantic.Sema
 
 import com.donts.backend.common.error.*;
 import com.donts.backend.common.json.JsonUtils;
+import com.donts.backend.common.validation.UuidValidator;
 import com.donts.backend.knowledge.api.content.TiptapAttributes;
 import com.donts.backend.knowledge.api.content.TiptapNodes;
 import com.donts.backend.knowledge.api.content.TiptapWireKeys;
@@ -45,7 +46,7 @@ public final class SemanticOperations {
       String operation,
       DocumentContent base,
       BiFunction<Integer, Map<String, Object>, DraftOperations> nativeOperations) {
-    this.operation = UUID.fromString(operation).toString();
+    this.operation = UuidValidator.requireCanonical(operation);
     this.tree = new EditableContent(base.editor());
     this.nativeOperations = nativeOperations;
   }

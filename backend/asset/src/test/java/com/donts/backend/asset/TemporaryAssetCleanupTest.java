@@ -14,6 +14,7 @@ import com.donts.backend.asset.application.TemporaryAssets;
 import com.donts.backend.asset.domain.model.*;
 import com.donts.backend.asset.domain.repository.*;
 import com.donts.backend.asset.domain.storage.ObjectStorage;
+import com.donts.backend.asset.domain.storage.PresignedReadStorage;
 import com.donts.backend.asset.infrastructure.persistence.ephemeral.EphemeralMapper;
 import com.donts.backend.asset.infrastructure.persistence.ephemeral.MybatisEphemeralObjects;
 import com.donts.backend.asset.infrastructure.persistence.uploadrequest.AssetUploadMapper;
@@ -22,6 +23,7 @@ import java.time.*;
 import java.util.*;
 import org.apache.ibatis.session.Configuration;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.scheduling.annotation.EnableScheduling;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -56,7 +58,13 @@ class TemporaryAssetCleanupTest {
             .build();
     when(repo.expiredDue(any(), eq(32))).thenReturn(List.of(row));
     when(repo.find(asset.ownerId(), asset.id())).thenReturn(Optional.of(row));
-    var service = new TemporaryAssets(repo, requests, storage, Clock.systemUTC());
+    var service =
+        new TemporaryAssets(
+            repo,
+            requests,
+            storage,
+            Clock.systemUTC(),
+            new StaticListableBeanFactory().getBeanProvider(PresignedReadStorage.class));
     service.expireDue();
     verify(storage).discardNew(asset.objectKey());
     verify(repo).expired(eq(asset.ownerId()), eq(asset.id()), anyString(), any());
@@ -72,7 +80,12 @@ class TemporaryAssetCleanupTest {
     var storage = mock(ObjectStorage.class);
     Instant now = Instant.parse("2026-11-18T00:00:00Z");
     var service =
-        new TemporaryAssets(repository, requests, storage, Clock.fixed(now, ZoneOffset.UTC));
+        new TemporaryAssets(
+            repository,
+            requests,
+            storage,
+            Clock.fixed(now, ZoneOffset.UTC),
+            new StaticListableBeanFactory().getBeanProvider(PresignedReadStorage.class));
 
     assertThat(service.filterStoredTemporaryIds("owner-1", null)).isEmpty();
     assertThat(service.filterStoredTemporaryIds("owner-1", List.of())).isEmpty();
@@ -155,7 +168,13 @@ class TemporaryAssetCleanupTest {
     when(storage.read(snapshotAsset.objectKey(), snapshotAsset.size())).thenReturn(payload);
     when(repo.expiredDue(now, 32)).thenReturn(List.of());
 
-    var service = new TemporaryAssets(repo, requests, storage, Clock.fixed(now, ZoneOffset.UTC));
+    var service =
+        new TemporaryAssets(
+            repo,
+            requests,
+            storage,
+            Clock.fixed(now, ZoneOffset.UTC),
+            new StaticListableBeanFactory().getBeanProvider(PresignedReadStorage.class));
     service.expireDue();
 
     verify(repo).publish(argThat(obj -> obj.asset().id().equals(snapshotAsset.id())));

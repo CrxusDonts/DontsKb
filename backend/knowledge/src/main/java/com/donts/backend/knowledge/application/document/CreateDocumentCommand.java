@@ -2,9 +2,8 @@ package com.donts.backend.knowledge.application.document;
 
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
+import com.donts.backend.common.validation.UuidValidator;
 import com.donts.backend.knowledge.domain.content.model.DocumentContent;
-import java.util.Locale;
-import java.util.UUID;
 
 /**
  * 创建正文、父子关系及幂等回执的单次输入，归属只来自服务端认证。
@@ -27,16 +26,6 @@ public record CreateDocumentCommand(
   }
 
   private static String normalizedId(String value) {
-    if (value == null) {
-      return null;
-    }
-    try {
-      if (value.length() != 36 || !UUID.fromString(value).toString().equalsIgnoreCase(value)) {
-        throw new IllegalArgumentException("Invalid UUID");
-      }
-      return value.toLowerCase(Locale.ROOT);
-    } catch (IllegalArgumentException invalid) {
-      throw new BusinessException(ErrorCode.INVALID_INPUT);
-    }
+    return value == null ? null : UuidValidator.requireCanonical(value);
   }
 }

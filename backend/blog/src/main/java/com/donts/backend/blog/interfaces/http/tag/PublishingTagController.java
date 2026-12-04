@@ -7,6 +7,8 @@ import com.donts.backend.blog.domain.tag.model.TagChange;
 import com.donts.backend.blog.interfaces.http.tag.dto.ChangeInput;
 import com.donts.backend.common.dto.ApiResponse;
 import com.donts.backend.common.dto.PageResult;
+import com.donts.backend.common.error.BusinessException;
+import com.donts.backend.common.error.ErrorCode;
 import com.donts.backend.common.http.SecurityHttpHeaders;
 import com.donts.backend.identity.api.CurrentActor;
 import jakarta.servlet.http.HttpServletResponse;
@@ -46,6 +48,9 @@ public class PublishingTagController {
 
   @PostMapping("/changes")
   public ApiResponse<List<PostRecord>> change(@RequestBody ChangeInput input) {
+    if (input == null) {
+      throw new BusinessException(ErrorCode.INVALID_INPUT);
+    }
     String owner = actor.requireUserId();
     TagChange change = new TagChange(input.slug(), input.replacement(), input.posts());
     List<PostRecord> posts = service.change(owner, change);

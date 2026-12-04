@@ -41,7 +41,7 @@ class ContentCapabilitiesTest {
 
   @Test
   void summaryRemainsCompactAndUnknownFamiliesAreAnExplicitInputError() {
-    assertThat(DRAFTS.capabilities()).doesNotContainKey("details");
+    assertThat(DRAFTS.capabilities(null)).doesNotContainKey("details");
     assertThatThrownBy(() -> DRAFTS.capabilities("made-up"))
         .isInstanceOf(com.donts.backend.common.error.BusinessException.class);
   }

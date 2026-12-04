@@ -8,24 +8,28 @@ import com.donts.backend.blog.domain.repository.PublishingRepository.TagCount;
 import com.donts.backend.common.dto.PageResult;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
+import com.donts.backend.common.http.SecurityHttpHeaders;
 import com.donts.backend.common.json.JsonUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.net.URI;
+import java.time.Year;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import org.springframework.beans.TypeMismatchException;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpHeaders;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
+import org.springframework.web.ErrorResponse;
 import org.springframework.web.bind.annotation.*;
 
 @Controller
 public class BlogHtmlController {
-  private static final String NO_STORE = "no-store";
   private static final String PAGE = "page";
   private static final String ARCHIVE = "archive";
   private static final String STATUS = "status";
@@ -71,7 +75,7 @@ public class BlogHtmlController {
         || uri.getUserInfo() != null
         || uri.getHost().contains("*")
         || uri.getPort() > 65535
-        || !uri.getHost().equals(uri.getHost().toLowerCase(java.util.Locale.ROOT))
+        || !uri.getHost().equals(uri.getHost().toLowerCase(Locale.ROOT))
         || (uri.getPort() == 80 && "http".equals(uri.getScheme()))
         || (uri.getPort() == 443 && "https".equals(uri.getScheme()))
         || uri.getRawQuery() != null
@@ -87,8 +91,8 @@ public class BlogHtmlController {
       Model model,
       HttpServletRequest request,
       HttpServletResponse response) {
-    response.setHeader(HttpHeaders.CACHE_CONTROL, NO_STORE);
-    response.setHeader("X-Content-Type-Options", "nosniff");
+    response.setHeader(HttpHeaders.CACHE_CONTROL, SecurityHttpHeaders.CACHE_CONTROL_NO_STORE);
+    response.setHeader(SecurityHttpHeaders.X_CONTENT_TYPE_OPTIONS, SecurityHttpHeaders.NOSNIFF);
     PublicBlogSite site = service.publicSite(key);
     model.addAttribute("blogAssets", assets);
     model.addAttribute("site", site);
@@ -96,7 +100,7 @@ public class BlogHtmlController {
     model.addAttribute("sitePath", "/blog/" + key);
     model.addAttribute("kind", kind);
     model.addAttribute("origin", publicOrigin);
-    model.addAttribute("year", java.time.Year.now().getValue());
+    model.addAttribute("year", Year.now().getValue());
     return "blog/page";
   }
 
@@ -195,7 +199,7 @@ public class BlogHtmlController {
   @GetMapping({"/blog", "/blog/", "/blog/{siteKey}/**"})
   public String missing(Model model, HttpServletRequest request, HttpServletResponse response) {
     response.setStatus(404);
-    response.setHeader(HttpHeaders.CACHE_CONTROL, NO_STORE);
+    response.setHeader(HttpHeaders.CACHE_CONTROL, SecurityHttpHeaders.CACHE_CONTROL_NO_STORE);
     model.addAttribute(STATUS, 404);
     model.addAttribute(HOME, errorHome(request));
     return ERROR_VIEW;
@@ -203,15 +207,15 @@ public class BlogHtmlController {
 
   @GetMapping({"/blog-preview", "/blog-preview/"})
   public String preview(Model model, HttpServletResponse response) {
-    response.setHeader(HttpHeaders.CACHE_CONTROL, NO_STORE);
-    response.setHeader("X-Content-Type-Options", "nosniff");
+    response.setHeader(HttpHeaders.CACHE_CONTROL, SecurityHttpHeaders.CACHE_CONTROL_NO_STORE);
+    response.setHeader(SecurityHttpHeaders.X_CONTENT_TYPE_OPTIONS, SecurityHttpHeaders.NOSNIFF);
     model.addAttribute("blogAssets", assets);
     response.setHeader(
         "Content-Security-Policy",
         "frame-src 'none'; frame-ancestors "
             + String.join(" ", JsonUtils.fromJson(origins, String[].class)));
     model.addAttribute("origins", origins);
-    model.addAttribute("year", java.time.Year.now().getValue());
+    model.addAttribute("year", Year.now().getValue());
     return "blog/preview";
   }
 
@@ -219,7 +223,7 @@ public class BlogHtmlController {
   @ResponseBody
   public String rss(
       @PathVariable String siteKey, HttpServletRequest request, HttpServletResponse response) {
-    response.setHeader(HttpHeaders.CACHE_CONTROL, NO_STORE);
+    response.setHeader(HttpHeaders.CACHE_CONTROL, SecurityHttpHeaders.CACHE_CONTROL_NO_STORE);
     return syndication.feed(siteKey, publicOrigin);
   }
 
@@ -230,7 +234,7 @@ public class BlogHtmlController {
       @RequestParam(required = false) String page,
       HttpServletRequest request,
       HttpServletResponse response) {
-    response.setHeader(HttpHeaders.CACHE_CONTROL, NO_STORE);
+    response.setHeader(HttpHeaders.CACHE_CONTROL, SecurityHttpHeaders.CACHE_CONTROL_NO_STORE);
     if (page == null) return syndication.publicSitemapIndex(siteKey, publicOrigin);
     if (!page.matches("[1-9][0-9]*")) throw new BusinessException(ErrorCode.NOT_FOUND);
     try {
@@ -254,7 +258,7 @@ public class BlogHtmlController {
       HttpServletResponse response) {
     int status = failure.getCode() == ErrorCode.NOT_FOUND ? 404 : failure.getCode().getStatus();
     response.setStatus(status);
-    response.setHeader(HttpHeaders.CACHE_CONTROL, NO_STORE);
+    response.setHeader(HttpHeaders.CACHE_CONTROL, SecurityHttpHeaders.CACHE_CONTROL_NO_STORE);
     model.addAttribute(STATUS, status);
     model.addAttribute(HOME, errorHome(request));
     return ERROR_VIEW;
@@ -264,11 +268,11 @@ public class BlogHtmlController {
   public String unavailable(
       Exception failure, Model model, HttpServletRequest request, HttpServletResponse response) {
     int status =
-        failure instanceof org.springframework.web.ErrorResponse error
+        failure instanceof ErrorResponse error
             ? error.getStatusCode().value()
-            : failure instanceof org.springframework.beans.TypeMismatchException ? 400 : 503;
+            : failure instanceof TypeMismatchException ? 400 : 503;
     response.setStatus(status);
-    response.setHeader(HttpHeaders.CACHE_CONTROL, NO_STORE);
+    response.setHeader(HttpHeaders.CACHE_CONTROL, SecurityHttpHeaders.CACHE_CONTROL_NO_STORE);
     model.addAttribute(STATUS, status);
     model.addAttribute(HOME, errorHome(request));
     return ERROR_VIEW;

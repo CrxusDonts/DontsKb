@@ -10,6 +10,7 @@ import com.donts.backend.asset.application.AssetService;
 import com.donts.backend.asset.domain.model.Asset;
 import com.donts.backend.asset.domain.repository.AssetRepository;
 import com.donts.backend.asset.domain.storage.ObjectStorage;
+import com.donts.backend.asset.domain.storage.PresignedReadStorage;
 import com.donts.backend.asset.interfaces.http.AssetController;
 import com.donts.backend.common.dto.ApiResponse;
 import com.donts.backend.common.json.JsonUtils;
@@ -19,6 +20,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.http.ContentDisposition;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockMultipartFile;
@@ -46,7 +48,13 @@ class AssetProtocolTest {
    * 组合附件服务和 HTTP 控制器。
    */
   private final AssetController controller =
-      new AssetController(new AssetService(repository, storage, Clock.systemUTC()), actor);
+      new AssetController(
+          new AssetService(
+              repository,
+              storage,
+              Clock.systemUTC(),
+              new StaticListableBeanFactory().getBeanProvider(PresignedReadStorage.class)),
+          actor);
 
   @Test
   void metadataReturnsOnlyPublicFieldsAndDownloadsAsSafeUtf8Attachment() throws Exception {

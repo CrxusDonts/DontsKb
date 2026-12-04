@@ -10,9 +10,9 @@ import com.donts.backend.asset.domain.repository.AssetUploadRequests;
 import com.donts.backend.asset.domain.storage.ObjectStorage;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
+import com.donts.backend.common.validation.UuidValidator;
 import java.time.Clock;
 import java.util.Optional;
-import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Service;
@@ -60,11 +60,7 @@ public class IdempotentAssetUploads implements AssetUploadApi {
       String fileName,
       String mediaType,
       byte[] input) {
-    try {
-      UUID.fromString(operation);
-    } catch (RuntimeException _) {
-      throw new BusinessException(ErrorCode.INVALID_INPUT);
-    }
+    UuidValidator.requireCanonical(operation);
     if (input == null) throw new BusinessException(ErrorCode.INVALID_INPUT);
     byte[] bytes = input.clone();
     Asset candidate =

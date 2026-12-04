@@ -16,8 +16,8 @@ import com.donts.backend.knowledge.application.tag.TagService;
 import com.donts.backend.knowledge.domain.content.model.DocumentContent;
 import com.donts.backend.knowledge.domain.document.model.Document;
 import com.donts.backend.knowledge.domain.history.model.DocumentVersion;
+import com.donts.backend.knowledge.domain.reference.repository.DocumentReferenceLookup;
 import com.donts.backend.knowledge.domain.tag.model.Tag;
-import com.donts.backend.knowledge.infrastructure.persistence.reference.KnowledgeReferences;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -33,7 +33,7 @@ public class KnowledgeFacade implements KnowledgeApi {
   /**
    * 对外批量页面关联的归属查询与行锁。
    */
-  private final KnowledgeReferences references;
+  private final DocumentReferenceLookup references;
 
   /**
    * 当前正文完整读取与CAS保存入口。

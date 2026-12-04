@@ -236,24 +236,20 @@ class PresignedReadFlowTest {
     Asset owned = Asset.create("alice", "input.txt", "text/plain", new byte[] {1, 2}, now);
     when(repository.findOwned("alice", owned.id())).thenReturn(Optional.of(owned));
 
-    AssetService legacyConstructorService = new AssetService(repository, objectStorage, clock);
     AssetService emptyProviderService =
         new AssetService(
             repository, objectStorage, clock, emptyProvider(PresignedReadStorage.class));
 
-    assertThat(legacyConstructorService.presignRead("alice", owned.id(), Duration.ofSeconds(60)))
-        .isEmpty();
     assertThat(emptyProviderService.presignRead("alice", owned.id(), Duration.ofSeconds(60)))
         .isEmpty();
 
     assertThatThrownBy(
-            () -> legacyConstructorService.presignRead("alice", "missing", Duration.ofSeconds(60)))
+            () -> emptyProviderService.presignRead("alice", "missing", Duration.ofSeconds(60)))
         .isInstanceOfSatisfying(
             BusinessException.class,
             error -> assertThat(error.getCode()).isEqualTo(ErrorCode.NOT_FOUND));
     assertThatThrownBy(
-            () ->
-                legacyConstructorService.presignRead("alice", owned.id(), Duration.ofSeconds(121)))
+            () -> emptyProviderService.presignRead("alice", owned.id(), Duration.ofSeconds(121)))
         .isInstanceOfSatisfying(
             BusinessException.class,
             error -> assertThat(error.getCode()).isEqualTo(ErrorCode.INVALID_INPUT));
@@ -374,25 +370,20 @@ class PresignedReadFlowTest {
             .build();
     when(objects.find(owner, storedAsset.id())).thenReturn(Optional.of(active));
 
-    TemporaryAssets legacyConstructor =
-        new TemporaryAssets(objects, requests, objectStorage, clock);
     TemporaryAssets emptyProvider =
         new TemporaryAssets(
             objects, requests, objectStorage, clock, emptyProvider(PresignedReadStorage.class));
 
-    assertThat(
-            legacyConstructor.presignTemporaryRead(owner, storedAsset.id(), Duration.ofSeconds(60)))
-        .isEmpty();
     assertThat(emptyProvider.presignTemporaryRead(owner, storedAsset.id(), Duration.ofSeconds(60)))
         .isEmpty();
 
     assertThatThrownBy(
-            () -> legacyConstructor.presignTemporaryRead(owner, "missing", Duration.ofSeconds(60)))
+            () -> emptyProvider.presignTemporaryRead(owner, "missing", Duration.ofSeconds(60)))
         .isInstanceOfSatisfying(
             BusinessException.class,
             error -> assertThat(error.getCode()).isEqualTo(ErrorCode.NOT_FOUND));
     assertThatThrownBy(
-            () -> legacyConstructor.presignTemporaryRead(owner, storedAsset.id(), Duration.ZERO))
+            () -> emptyProvider.presignTemporaryRead(owner, storedAsset.id(), Duration.ZERO))
         .isInstanceOfSatisfying(
             BusinessException.class,
             error -> assertThat(error.getCode()).isEqualTo(ErrorCode.INVALID_INPUT));

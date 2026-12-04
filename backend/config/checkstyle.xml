@@ -5,7 +5,8 @@
   <module name="TreeWalker">
     <module name="CyclomaticComplexity">
       <property name="max" value="20"/>
-      <property name="switchBlockAsSingleDecisionPoint" value="true"/>
+      <property name="tokens"
+                value="LITERAL_WHILE,LITERAL_DO,LITERAL_FOR,LITERAL_IF,LITERAL_SWITCH,LITERAL_CATCH,QUESTION,LAND,LOR,LITERAL_WHEN"/>
     </module>
     <module name="MultipleStringLiterals">
       <property name="allowedDuplicates" value="2"/>

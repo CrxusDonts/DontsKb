@@ -1,5 +1,6 @@
 package com.donts.backend.knowledge.application.document;
 
+import com.donts.backend.common.digest.DigestUtils;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
 import com.donts.backend.common.json.JsonUtils;
@@ -10,10 +11,6 @@ import com.donts.backend.knowledge.domain.tree.model.NavigationEntry;
 import com.donts.backend.knowledge.domain.tree.model.NavigationNode;
 import com.donts.backend.knowledge.domain.tree.repository.NavigationRepository;
 import com.donts.backend.knowledge.domain.tree.service.DocumentTree;
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
-import java.util.HexFormat;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -89,13 +86,6 @@ public class DocumentCreationService {
     CreateDocumentCommand input =
         new CreateDocumentCommand(
             request.title(), request.content(), null, request.parentId(), request.position());
-    try {
-      byte[] digest =
-          MessageDigest.getInstance("SHA-256")
-              .digest(JsonUtils.toCanonicalJson(input).getBytes(StandardCharsets.UTF_8));
-      return HexFormat.of().formatHex(digest);
-    } catch (NoSuchAlgorithmException unavailable) {
-      throw new IllegalStateException("JDK SHA-256 unavailable", unavailable);
-    }
+    return DigestUtils.sha256Hex(JsonUtils.toCanonicalJson(input));
   }
 }

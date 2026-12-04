@@ -8,6 +8,7 @@ import com.donts.backend.asset.api.placement.*;
 import com.donts.backend.asset.application.*;
 import com.donts.backend.asset.domain.model.*;
 import com.donts.backend.asset.domain.repository.EphemeralObjects;
+import com.donts.backend.asset.domain.storage.PresignedReadStorage;
 import com.donts.backend.asset.infrastructure.persistence.ephemeral.*;
 import com.donts.backend.asset.infrastructure.persistence.metadata.*;
 import com.donts.backend.asset.infrastructure.persistence.uploadrequest.*;
@@ -23,6 +24,7 @@ import org.apache.ibatis.transaction.jdbc.JdbcTransactionFactory;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
+import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import software.amazon.awssdk.auth.credentials.*;
 import software.amazon.awssdk.regions.Region;
@@ -113,7 +115,11 @@ class ManagedAssetPersistenceTest {
               "execution.json");
       var beforeCrash =
           new TemporaryAssets(
-              failingLedger, requests, storage, Clock.fixed(created, ZoneOffset.UTC));
+              failingLedger,
+              requests,
+              storage,
+              Clock.fixed(created, ZoneOffset.UTC),
+              new StaticListableBeanFactory().getBeanProvider(PresignedReadStorage.class));
       assertThatThrownBy(
               () ->
                   beforeCrash.putTemporary(
@@ -132,7 +138,8 @@ class ManagedAssetPersistenceTest {
               ledger,
               requests,
               storage,
-              Clock.fixed(created.plus(Duration.ofDays(8)), ZoneOffset.UTC));
+              Clock.fixed(created.plus(Duration.ofDays(8)), ZoneOffset.UTC),
+              new StaticListableBeanFactory().getBeanProvider(PresignedReadStorage.class));
       restarted.expireDue();
       assertThat(storage.exists(original.objectKey())).isFalse();
       assertThat(ledger.find(owner, original.id()).orElseThrow().state())
@@ -213,7 +220,13 @@ class ManagedAssetPersistenceTest {
                     .asByteArray())
             .isEqualTo(bytes);
         var ephemeral = new MybatisEphemeralObjects(session.getMapper(EphemeralMapper.class));
-        var temporary = new TemporaryAssets(ephemeral, requests, storage, Clock.systemUTC());
+        var temporary =
+            new TemporaryAssets(
+                ephemeral,
+                requests,
+                storage,
+                Clock.systemUTC(),
+                new StaticListableBeanFactory().getBeanProvider(PresignedReadStorage.class));
         var tempPlace =
             new TaskFilePlacement(
                 UUID.randomUUID().toString(),

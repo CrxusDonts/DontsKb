@@ -1,5 +1,6 @@
 package com.donts.backend.maintenance;
 
+import com.donts.backend.common.digest.DigestUtils;
 import com.donts.backend.common.json.JsonUtils;
 import com.donts.backend.maintenance.archive.model.BackupFileDigest;
 import com.donts.backend.maintenance.archive.model.BackupManifest;
@@ -15,7 +16,6 @@ import java.nio.file.StandardOpenOption;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.security.DigestOutputStream;
 import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.time.Instant;
 import java.util.*;
 import lombok.RequiredArgsConstructor;
@@ -254,8 +254,8 @@ final class BackupArchive {
 
   private static MessageDigest sha256() {
     try {
-      return MessageDigest.getInstance(SHA_256);
-    } catch (NoSuchAlgorithmException _) {
+      return DigestUtils.newSha256();
+    } catch (IllegalStateException _) {
       throw MaintenanceFailureCode.SHA256_UNAVAILABLE.exception();
     }
   }
@@ -299,8 +299,14 @@ final class BackupArchive {
     } while (continuation != null);
     validateMetadata(objects, expected);
     BackupManifest manifest =
-        new BackupManifest(
-            1, APPLICATION_NAME, Instant.now(), bucket, database, List.copyOf(objects));
+        BackupManifest.builder()
+            .version(1)
+            .application(APPLICATION_NAME)
+            .createdAt(Instant.now())
+            .sourceBucket(bucket)
+            .database(database)
+            .objects(List.copyOf(objects))
+            .build();
     Path manifestFile = root.resolve(MANIFEST_FILE);
     createPrivateFile(manifestFile);
     String manifestJson = JsonUtils.toJson(manifest) + "\n";
