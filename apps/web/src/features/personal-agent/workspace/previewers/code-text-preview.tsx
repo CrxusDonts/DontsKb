@@ -4,29 +4,26 @@ import { codeLowlight, syntaxLanguageForFile, syntaxLanguageLabel } from '@donts
 import '../../../editor/editor-content.css';
 import { truncatePreviewText } from './file-loader';
 
-type HastNode = {
-  type: string;
-  value?: string;
-  tagName?: string;
-  properties?: { className?: string[] | string };
-  children?: HastNode[];
-};
+type HastNode = ReturnType<typeof codeLowlight.highlight>['children'][number];
 
-function renderHast(nodes: HastNode[], keyPrefix = ''): ReactNode[] {
+function renderHast(nodes: readonly HastNode[], keyPrefix = ''): ReactNode[] {
   return nodes.map((node, index) => {
     const key = `${keyPrefix}${index}`;
-    if (node.type === 'text') return node.value ?? '';
+    if (node.type === 'text') return node.value;
     if (node.type === 'element' && node.tagName === 'span') {
-      const cls = Array.isArray(node.properties?.className)
-        ? node.properties.className.join(' ')
-        : node.properties?.className;
+      const className = node.properties?.className;
+      const cls = Array.isArray(className)
+        ? className.map(String).join(' ')
+        : typeof className === 'string'
+          ? className
+          : undefined;
       return (
         <span key={key} className={cls}>
-          {node.children ? renderHast(node.children, `${key}-`) : null}
+          {renderHast(node.children, `${key}-`)}
         </span>
       );
     }
-    if (node.children) return <span key={key}>{renderHast(node.children, `${key}-`)}</span>;
+    if (node.type === 'element') return <span key={key}>{renderHast(node.children, `${key}-`)}</span>;
     return null;
   });
 }
@@ -47,8 +44,8 @@ export function CodeTextPreview({
   const highlighted = useMemo(() => {
     if (!language || !codeLowlight.registered(language) || slice.length > 120_000) return null;
     try {
-      const root = codeLowlight.highlight(language, slice) as unknown as { children?: HastNode[] };
-      return root.children ? renderHast(root.children) : null;
+      const root = codeLowlight.highlight(language, slice);
+      return root.children.length > 0 ? renderHast(root.children) : null;
     } catch {
       return null;
     }

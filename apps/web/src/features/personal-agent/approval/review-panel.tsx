@@ -10,7 +10,7 @@ import { Button } from '../cuelark/button';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../cuelark/tabs';
 import { ArtifactReports } from '../proposals/artifact-reports';
 import { NativeProposalContent, parseNativeProposal } from '../proposals/native-proposal-content';
-import { proposalDiffStats } from '../proposals/proposal-diff';
+import { buildProposalArticleDiff } from '../proposals/proposal-diff';
 import { DiffStatPills, ProposalDiffView } from '../proposals/proposal-diff-view';
 
 type Detail = BackendComponents['schemas']['AgentProposalDetail'];
@@ -128,12 +128,10 @@ export function ReviewPanel({
   }, [attachments, attachmentsKey, attachmentAttempt]);
 
   const create = proposal.kind === 'document_create';
-  const diffStats = useMemo(() => {
-    if (!detail || diagramBlockId) return null;
-    const before = create ? '' : `# ${detail.beforeTitle}\n\n${detail.beforeMarkdown}`;
-    const after = `# ${detail.afterTitle}\n\n${detail.afterMarkdown}`;
-    return proposalDiffStats(before, after);
-  }, [detail, create, diagramBlockId]);
+  const diffStats = useMemo(
+    () => (diagramBlockId ? null : buildProposalArticleDiff(detail, create)),
+    [detail, create, diagramBlockId],
+  );
   const title = detail
     ? `${create ? '新建' : '修改'}《${create ? detail.afterTitle : detail.beforeTitle}》`
     : proposal.summary;

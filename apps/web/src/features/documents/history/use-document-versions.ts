@@ -1,4 +1,4 @@
-import { backendData, createBackendClient } from '@dontskb/api-client';
+import { type BackendComponents, backendData, createBackendClient } from '@dontskb/api-client';
 import { type EditorDocument, parseEditorDocument } from '@dontskb/editor';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { useEffect, useMemo, useState } from 'react';
@@ -7,28 +7,10 @@ import { queryKeys } from '../../../app/query-keys';
 import { type DocumentSnapshot, toDocumentSnapshot } from '../document-contract';
 import { DocumentConflictError } from '../editing/save-controller';
 
-export type DocumentVersionReason =
-  | 'initial'
-  | 'interval'
-  | 'checkpoint'
-  | 'before-restore'
-  | 'restore'
-  | 'before-change'
-  | 'change';
-export interface DocumentVersionMetadata {
-  revision: number;
-  title: string;
-  contentSchemaVersion: number;
-  savedAt?: string;
-  checkpointedAt?: string;
-  summary?: string;
-  /** 旧界面测试夹具可能提供此 ID；Java 响应不包含它。 */
-  id?: string;
+export type HistoryEntry = BackendComponents['schemas']['HistoryEntry'];
+
+export interface DocumentVersionMetadata extends HistoryEntry {
   documentId: string;
-  actorId?: string;
-  source?: 'web' | 'cli' | 'agent' | 'import';
-  reason?: DocumentVersionReason | undefined;
-  createdAt?: string;
 }
 export interface DocumentVersionSnapshot extends DocumentVersionMetadata {
   documentId: string;
@@ -44,7 +26,7 @@ export interface DocumentVersionApi {
   restore(documentId: string, revision: string, baseRevision: number): Promise<DocumentSnapshot>;
 }
 export function documentVersionKey(version: DocumentVersionMetadata): string {
-  return version.id ?? String(version.revision);
+  return String(version.revision);
 }
 function revisionNumber(value: string): number {
   if (!/^[1-9][0-9]*$/.test(value) || !Number.isSafeInteger(Number(value))) throw new Error('历史修订号无效。');

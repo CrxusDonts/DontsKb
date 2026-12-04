@@ -29,18 +29,15 @@ function reviewContent(markdown: string) {
   };
 }
 const target: DocumentVersionSnapshot = {
-  id: 'v1',
   documentId: 'doc',
   revision: 12,
-  contentSchemaVersion: CURRENT_CONTENT_SCHEMA_VERSION,
+  contentSchemaVersion: 4,
   title: '让知识进入后续的工作',
-  actorId: 'fixture',
-  source: 'web',
-  reason: 'checkpoint',
+  savedAt: '2026-10-10T04:00:00Z',
+  checkpointedAt: '2026-10-10T04:00:00Z',
   summary: new URLSearchParams(location.search).has('long-version')
     ? '保留完整版本摘要以识别历史内容，核对长标题和长段落在手机菜单中的换行与选择行为'
     : '补充知识整理的流程',
-  createdAt: '2026-10-10T04:00:00Z',
   content: reviewContent('## 从材料开始\n\n先保存来源，再写下判断。\n\n## 保留线索\n\n为后续工作留下可查证的记录。'),
 };
 let versionReads = 0;

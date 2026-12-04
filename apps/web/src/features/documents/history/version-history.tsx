@@ -31,16 +31,6 @@ interface VersionHistoryProps {
   restoreDisabledReason?: string | undefined;
 }
 
-const reasonLabels = {
-  initial: '初始版本',
-  interval: '自动保存',
-  checkpoint: '手动版本',
-  'before-restore': '恢复前',
-  restore: '已恢复',
-  'before-change': '外部修改前',
-  change: '外部修改',
-} as const;
-
 const ignorePreviewChanges = () => undefined;
 
 export function VersionHistory({
@@ -265,7 +255,7 @@ export function VersionHistory({
                         key={documentVersionKey(version)}
                         value={documentVersionKey(version)}
                       >
-                        {formatShortDateTime(version.savedAt ?? version.createdAt) ?? ''} · 修订 {version.revision} ·{' '}
+                        {formatShortDateTime(version.savedAt) ?? ''} · 修订 {version.revision} ·{' '}
                         {version.summary || version.title}
                       </SelectItem>
                     ))}
@@ -289,18 +279,11 @@ export function VersionHistory({
                     onClick={() => history.select(documentVersionKey(version))}
                   >
                     <span className="grid min-w-0 gap-1.5">
-                      <time className="text-[13px]" dateTime={version.savedAt ?? version.createdAt}>
-                        {formatShortDateTime(version.savedAt ?? version.createdAt) ?? ''}
+                      <time className="text-[13px]" dateTime={version.savedAt}>
+                        {formatShortDateTime(version.savedAt) ?? ''}
                       </time>
                       <span className="flex flex-wrap items-center gap-2 text-xs text-kb-fg-muted">
-                        <Badge>
-                          {version.reason
-                            ? reasonLabels[version.reason]
-                            : version.checkpointedAt
-                              ? '手动版本'
-                              : '自动保存'}
-                        </Badge>
-                        {version.source === 'agent' ? <Badge>Agent</Badge> : null}
+                        <Badge>{version.checkpointedAt ? '手动版本' : '自动保存'}</Badge>
                         <span>修订 {version.revision}</span>
                       </span>
                     </span>

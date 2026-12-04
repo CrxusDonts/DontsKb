@@ -17,6 +17,7 @@ import { queryKeys } from '../../app/query-keys';
 import { isImeComposing } from '@dontskb/editor/browser/ime';
 import { InlineSidePanel } from '../../ui/inline-side-panel';
 import { InlineNotice } from '../../ui/inline-notice';
+import { useMediaQuery } from '../../ui/use-media-query';
 import { ContextAgentSidebar } from '../personal-agent/agent-panel';
 import {
   type CaptureApi,
@@ -58,18 +59,7 @@ function readInitialLayout(): CaptureLayoutMode {
 }
 
 function useWideSplitBreakpoint(): boolean {
-  const [wide, setWide] = useState(() =>
-    typeof window !== 'undefined' ? (window.matchMedia?.('(min-width: 1024px)')?.matches ?? true) : true,
-  );
-  useEffect(() => {
-    const query = window.matchMedia?.('(min-width: 1024px)');
-    if (!query) return;
-    const update = () => setWide(query.matches);
-    update();
-    query.addEventListener('change', update);
-    return () => query.removeEventListener('change', update);
-  }, []);
-  return wide;
+  return useMediaQuery('(min-width: 1024px)', true);
 }
 
 export function CaptureWorkbench({

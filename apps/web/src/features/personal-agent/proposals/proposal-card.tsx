@@ -17,7 +17,7 @@ import { Badge } from '../cuelark/badge';
 import { Confirmation } from '../cuelark/confirmation';
 import { ArtifactReports } from './artifact-reports';
 import { NativeProposalContent, parseNativeProposal } from './native-proposal-content';
-import { proposalDiffStats } from './proposal-diff';
+import { buildProposalArticleDiff } from './proposal-diff';
 import { DiffStatPills, ProposalDiffView } from './proposal-diff-view';
 
 type Detail = BackendComponents['schemas']['AgentProposalDetail'];
@@ -142,12 +142,10 @@ export function ProposalCard({
   const create = proposal.kind === 'document_create';
   const document = proposal.kind === 'document_edit' || create;
   const service = proposal.kind === 'mcp_action';
-  const diffStats = useMemo(() => {
-    if (!detail || !document) return null;
-    const before = create ? '' : `# ${detail.beforeTitle}\n\n${detail.beforeMarkdown}`;
-    const after = `# ${detail.afterTitle}\n\n${detail.afterMarkdown}`;
-    return proposalDiffStats(before, after);
-  }, [detail, document, create]);
+  const diffStats = useMemo(
+    () => (document ? buildProposalArticleDiff(detail, create) : null),
+    [detail, document, create],
+  );
   const risk = detail?.beforeMarkdown.match(/^风险：[ \t]*(\w+)[ \t]*$/m)?.[1];
   const riskLabel =
     risk === 'low' || risk === 'read' ? '低风险' : risk === 'content' ? '中风险' : risk === 'high' ? '高风险' : null;

@@ -1,28 +1,22 @@
 import { type RefObject, useLayoutEffect, useRef } from 'react';
+import { usePrefersReducedMotion } from '../../../ui/use-media-query';
 
 /** FLIP only visible row contents, so dnd-kit and reveal retain the real row geometry. */
 export function usePageTreeMotion(root: RefObject<HTMLDivElement | null>, membership: string, dragging: boolean) {
   const previous = useRef(new Map<string, number>());
   const active = useRef(new Map<HTMLElement, Animation>());
+  const reducedMotion = usePrefersReducedMotion();
   useLayoutEffect(() => {
-    const preference = window.matchMedia?.('(prefers-reduced-motion: reduce)');
     const stop = () => {
       for (const animation of active.current.values()) animation.cancel();
       active.current.clear();
     };
-    const change = () => {
-      if (preference?.matches) stop();
-    };
-    preference?.addEventListener?.('change', change);
-    return () => {
-      stop();
-      preference?.removeEventListener?.('change', change);
-    };
-  }, []);
+    if (reducedMotion) stop();
+    return stop;
+  }, [reducedMotion]);
   useLayoutEffect(() => {
     const rows = Array.from(root.current?.querySelectorAll<HTMLElement>('[data-page-id]') ?? []);
     const next = new Map<string, number>();
-    const preference = window.matchMedia?.('(prefers-reduced-motion: reduce)');
     const scroll = root.current?.closest<HTMLElement>('.page-tree-scroll');
     const viewport = scroll?.getBoundingClientRect();
     // Batch reads once per membership change; there is no per-frame measurement.
@@ -39,7 +33,7 @@ export function usePageTreeMotion(root: RefObject<HTMLDivElement | null>, member
     for (const animation of active.current.values()) animation.cancel();
     active.current.clear();
     for (const { row, content, top, bounds, offset } of samples) {
-      if (!changed || dragging || preference?.matches || !content.animate || previous.current.size === 0) continue;
+      if (!changed || dragging || reducedMotion || !content.animate || previous.current.size === 0) continue;
       if (viewport && (bounds.bottom < viewport.top || bounds.top > viewport.bottom)) continue;
       const old = previous.current.get(row.dataset.pageId!);
       const delta = old === undefined ? 0 : old - top + offset;

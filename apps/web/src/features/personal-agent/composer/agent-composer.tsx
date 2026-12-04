@@ -1,87 +1,27 @@
-import type { BackendComponents } from '@dontskb/api-client';
 import { isImeComposing } from '@dontskb/editor/browser/ime';
-import { cn } from '@dontskb/ui/kit/cn';
-import { QueryClient, QueryClientContext, skipToken, useQuery } from '@tanstack/react-query';
-import { FileText, Inbox, Layers, Paperclip, Plus, RotateCcw, Sparkles, TextQuote, X } from 'lucide-react';
-import { useContext, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { notify } from '../../../ui/notifications';
+import { matchesMediaQuery } from '../../../ui/use-media-query';
 import type { AssetApi } from '../../assets/asset-api';
-import type { AgentDocumentWorkflow } from '../conversation/agent-selection';
-import { Button } from '../cuelark/button';
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '../cuelark/dropdown-menu';
 import { PromptInput } from '../cuelark/prompt-input';
-import { Tooltip, TooltipContent, TooltipTrigger } from '../cuelark/tooltip';
-import { type AgentSkillsApi, agentSkillsQueryKey } from '../skills/agent-skills-api';
+import type { AgentSkillsApi } from '../skills/agent-skills-api';
 import { MAX_SELECTED_SKILLS } from '../skills/skill-frontmatter';
-import { AgentApprovalControl, type ApprovalMode } from './agent-approval-control';
-import {
-  type AgentDraft,
-  type ArticleAction,
-  type DocumentDraftRequest,
-  type DocumentDraftSelection,
-  type OutputContext,
-  readAgentDraft,
-  resolveModelSettingsHref,
-  type SendOptions,
-  type TargetRefMeta,
-  writeAgentDraft,
-} from './agent-draft-storage';
-import { type AgentModelChoice, AgentModelControl } from './agent-model-control';
+import type { ApprovalMode } from './agent-approval-control';
+import { type AgentDraft, readAgentDraft, type SendOptions } from './agent-draft-storage';
+import type { AgentModelChoice } from './agent-model-control';
 import { type Attachment, AttachmentPicker, type SearchAttachments } from './attachment-picker';
+import { ComposerContextArea, ComposerStatusNotices } from './composer-context-chips';
+import { ComposerQuickMenu } from './composer-quick-menu';
+import { ComposerToolbar } from './composer-toolbar';
+import { ComposerDropOverlay } from './file-upload-bar';
+import { useComposerAttachments } from './use-composer-attachments';
+import { useComposerDraft } from './use-composer-draft';
+import { useComposerQuickMenuController } from './use-composer-quick-menu-controller';
+import { articleDraftPrompt, type ComposerStarter, useComposerStarter } from './use-composer-starter';
 
 export type { SendOptions } from './agent-draft-storage';
-
-import {
-  ComposerQuickMenu,
-  detectQuickMenuTrigger,
-  type QuickMenuItem,
-  removeQuickMenuToken,
-  useComposerQuickMenu,
-} from './composer-quick-menu';
-import { ComposerDropOverlay, ComposerFileChips } from './file-upload-bar';
-import { useComposerAttachments } from './use-composer-attachments';
-
 export { DONTSKB_DOCUMENT_DRAG_MIME } from './use-composer-attachments';
 
-function articleDraftPrompt(kind: DocumentDraftRequest['kind'] | undefined, mode?: ApprovalMode): string {
-  const bypass = mode === 'bypass';
-  if (kind === 'create') {
-    return bypass ? '请根据所附产物直接撰写并写入一篇新文章。' : '请根据所附产物撰写一篇新文章草稿，供我确认。';
-  }
-  if (kind === 'insert') {
-    return bypass ? '请将所附产物整理后直接插入选定文章。' : '请将所附产物插入选定文章，并生成修改提案供我确认。';
-  }
-  return '';
-}
-
-function parseScopeParts(scope: string): { prefix: string; conversationKey: string } {
-  try {
-    const parsed: unknown = JSON.parse(scope);
-    if (Array.isArray(parsed) && parsed.length >= 2 && parsed.every(item => typeof item === 'string')) {
-      return {
-        prefix: JSON.stringify(parsed.slice(0, -1)),
-        conversationKey: parsed[parsed.length - 1] as string,
-      };
-    }
-  } catch {
-    /* Non-JSON scope string. */
-  }
-  const colonIndex = scope.lastIndexOf(':');
-  if (colonIndex !== -1) {
-    return {
-      prefix: scope.slice(0, colonIndex),
-      conversationKey: scope.slice(colonIndex + 1),
-    };
-  }
-  return { prefix: '', conversationKey: scope };
-}
-
-function isNewScopeTransition(fromScope: string, toScope: string): boolean {
-  if (fromScope === toScope) return false;
-  const from = parseScopeParts(fromScope);
-  const to = parseScopeParts(toScope);
-  return from.prefix === to.prefix && from.conversationKey === '__new__' && to.conversationKey !== '__new__';
-}
 export function AgentComposer({
   scope,
   focusEntry,
@@ -149,59 +89,35 @@ export function AgentComposer({
   onStop?: (() => void) | undefined;
   stopLabel?: string | undefined;
   onSelectionTaskSubmitted?: ((operationId: string, documentId: string) => void) | undefined;
-  starter?:
-    | {
-        id: string;
-        text: string;
-        prompt?: string | undefined;
-        append?: boolean;
-        selection?: boolean;
-        document?: Attachment | undefined;
-        captures?: Attachment[] | undefined;
-        workflow?: AgentDocumentWorkflow | undefined;
-        workflowTitle?: string | undefined;
-        articleAction?: ArticleAction | undefined;
-        targetRef?: BackendComponents['schemas']['AgentWorkRef'] | undefined;
-        targetRefMeta?: TargetRefMeta | undefined;
-        rework?: boolean | undefined;
-        autoSend?: boolean | undefined;
-      }
-    | undefined;
+  starter?: ComposerStarter | undefined;
   onStarterConsumed?: (() => void) | undefined;
 }) {
-  const [draft, setDraft] = useState<AgentDraft>(() => readAgentDraft(scope));
-  const scopeRef = useRef(scope);
-  scopeRef.current = scope;
-  const draftRef = useRef(draft);
-  draftRef.current = draft;
-  const [adjustmentTooLong, setAdjustmentTooLong] = useState(false);
-  const [storageError, setStorageError] = useState(false);
-  const [selectionError, setSelectionError] = useState(false);
   const [sending, setSending] = useState(false);
   const sendingNow = useRef(0);
   const composing = useRef(false);
   const [isComposingState, setIsComposingState] = useState(false);
   const input = useRef<HTMLTextAreaElement>(null);
   useEffect(() => {
-    if (focusEntry && window.matchMedia?.('(hover: hover) and (pointer: fine)').matches) {
+    if (focusEntry && matchesMediaQuery('(hover: hover) and (pointer: fine)')) {
       input.current?.focus({ preventScroll: true });
     }
   }, [focusEntry]);
-  const quickMenuId = useId();
-  const [caret, setCaret] = useState(() => draft.text.length);
-  const [dismissedTrigger, setDismissedTrigger] = useState<string | null>(null);
-  const consumedStarter = useRef<string | undefined>(undefined);
-  const autoSendStarter = useRef<{
-    text: string;
-    workflow?: AgentDocumentWorkflow | undefined;
-    selectionId?: string | undefined;
-    articleDraft?: boolean | undefined;
-  } | null>(null);
+
   const [picker, setPicker] = useState<'page' | 'capture' | null>(null);
-  const [articleTargetSource, setArticleTargetSource] = useState<
-    { source: OutputContext; autoSend?: boolean | undefined } | undefined
-  >();
-  const appliedInitialCaptures = useRef<string | null>(null);
+  const draftCallbacksRef = useRef({
+    onPersist: () => {},
+    onScopeReset: (_restoredText: string) => {},
+    onNewScopeTransition: (_previousScope: string, _nextScope: string, _nextText?: string) => {},
+  });
+  const { draft, setDraft, draftRef, scopeRef, storageError, persist } = useComposerDraft({
+    scope,
+    draftSyncSeq,
+    onPersist: () => draftCallbacksRef.current.onPersist(),
+    onScopeReset: restoredText => draftCallbacksRef.current.onScopeReset(restoredText),
+    onNewScopeTransition: (previousScope, nextScope, nextText) =>
+      draftCallbacksRef.current.onNewScopeTransition(previousScope, nextScope, nextText),
+  });
+
   const frozenInput = !!draft.operationId || (!onStage && sending);
   const contexts = draft.options?.contexts ?? [];
   const captures = draft.options?.captures ?? [];
@@ -210,6 +126,7 @@ export function AgentComposer({
   const full = contexts.length + captures.length >= 5;
   const executionInputs = draft.options?.executionInputs;
   const workflow = draft.options?.workflow;
+
   const {
     attachmentError,
     setAttachmentError,
@@ -239,55 +156,89 @@ export function AgentComposer({
     maxInputAssets,
     maxFileBytes,
   });
-  const prevScope = useRef(scope);
-  const prevSyncSeq = useRef(draftSyncSeq);
-  useEffect(() => {
-    const scopeChanged = prevScope.current !== scope;
-    const syncSeqChanged = prevSyncSeq.current !== draftSyncSeq;
-    if (!scopeChanged && !syncSeqChanged) return;
-    const previousScope = prevScope.current;
-    prevScope.current = scope;
-    prevSyncSeq.current = draftSyncSeq;
-    const restored = readAgentDraft(scope);
-    const prevDraft = draftRef.current;
-    const draftChanged = JSON.stringify(restored) !== JSON.stringify(prevDraft);
-    if (scopeChanged) {
-      const newToCreated = isNewScopeTransition(previousScope, scope);
-      if (!newToCreated) {
-        setAdjustmentTooLong(false);
-        setStorageError(false);
-        setSelectionError(false);
-        setDismissedTrigger(null);
-        setPicker(null);
-        setArticleTargetSource(undefined);
-        consumedStarter.current = undefined;
-        autoSendStarter.current = null;
-        appliedInitialCaptures.current = null;
-        resetAttachments();
-        setCaret(restored.text.length);
-      } else {
-        if (appliedInitialCaptures.current?.startsWith(`${previousScope}:`)) {
-          appliedInitialCaptures.current = `${scope}${appliedInitialCaptures.current.slice(previousScope.length)}`;
-        }
-        if (restored.text !== prevDraft.text) {
-          setCaret(current => Math.min(current, restored.text.length));
-        }
+
+  const hasPendingUploads = pendingUploads.length > 0;
+  const {
+    adjustmentTooLong,
+    setAdjustmentTooLong,
+    selectionError,
+    articleTargetSource,
+    setArticleTargetSource,
+    articlePrompt,
+    bypassApproval,
+    selectArticleDraft,
+    clearAutoSendStarter,
+    resetStarterState,
+    migrateInitialCapturesScope,
+    queueArticleDraftAutoSend,
+  } = useComposerStarter({
+    scope,
+    draft,
+    draftRef,
+    persist,
+    frozenInput,
+    full,
+    storageError,
+    available,
+    busy,
+    sending,
+    hasPendingUploads,
+    approvalMode: approvalControl?.mode,
+    selectionRevision,
+    currentDocument,
+    currentCapture,
+    initialCaptures,
+    starter,
+    onStarterConsumed,
+    onSearch,
+    onLoadTargetDocument,
+    inputRef: input,
+  });
+
+  const {
+    quickMenuId,
+    setCaret,
+    setDismissedTrigger,
+    quickTrigger,
+    quickMenu,
+    selectQuickMenuItem,
+  } = useComposerQuickMenuController({
+    draft,
+    frozenInput,
+    isComposingState,
+    full,
+    skillsApi,
+    skillsScope,
+    onSearch,
+    onSearchCaptures,
+    persist,
+    setAttachmentError,
+    inputRef: input,
+  });
+
+  draftCallbacksRef.current = {
+    onPersist: clearAutoSendStarter,
+    onScopeReset: restoredText => {
+      resetStarterState();
+      setDismissedTrigger(null);
+      setPicker(null);
+      resetAttachments();
+      setCaret(restoredText.length);
+    },
+    onNewScopeTransition: (previousScope, nextScope, nextText) => {
+      migrateInitialCapturesScope(previousScope, nextScope);
+      if (nextText !== undefined) {
+        setCaret(current => Math.min(current, nextText.length));
       }
-    }
-    if (draftChanged) {
-      draftRef.current = restored;
-      setDraft(restored);
-    }
-  }, [draftSyncSeq, scope, resetAttachments]);
+    },
+  };
+
   const filesFull = inputAssets.length + pendingUploads.length >= maxInputAssets;
   const targetRef = draft.options?.targetRef;
   const targetRefMeta = draft.options?.targetRefMeta;
   const outputContext = draft.options?.outputContext;
   const documentDraft = draft.options?.documentDraft;
-  const articlePrompt = articleDraftPrompt(documentDraft?.request.kind, approvalControl?.mode);
-  const bypassApproval = approvalControl?.mode === 'bypass';
   const isRework = Boolean(draft.options?.rework);
-  const hasPendingUploads = pendingUploads.length > 0;
   const canSupplement =
     !!activeTask &&
     !frozenInput &&
@@ -302,36 +253,7 @@ export function AgentComposer({
     !outputContext &&
     !documentDraft &&
     !isRework;
-  function persist(nextOrUpdater: AgentDraft | ((prev: AgentDraft) => AgentDraft)): boolean {
-    const next = typeof nextOrUpdater === 'function' ? nextOrUpdater(draftRef.current) : nextOrUpdater;
-    draftRef.current = next;
-    autoSendStarter.current = null;
-    setDraft(next);
-    try {
-      writeAgentDraft(scopeRef.current, next);
-      setStorageError(false);
-      return true;
-    } catch {
-      setStorageError(true);
-      return false;
-    }
-  }
-  function selectArticleDraft(source: OutputContext, target: DocumentDraftSelection) {
-    if (frozenInput) return false;
-    return persist(prev => {
-      const {
-        targetRef: _target,
-        targetRefMeta: _meta,
-        rework: _rework,
-        workflow: _workflow,
-        ...options
-      } = prev.options ?? {};
-      return {
-        ...prev,
-        options: { ...options, steer: undefined, outputContext: source, documentDraft: target },
-      };
-    });
-  }
+
   function removeSelectedSkill(id: string) {
     if (frozenInput) return;
     persist(prev => {
@@ -347,228 +269,7 @@ export function AgentComposer({
       };
     });
   }
-  const initialCapturesKey = initialCaptures?.length ? initialCaptures.map(item => item.id).join(',') : '';
-  useEffect(() => {
-    if (!initialCaptures?.length || !initialCapturesKey) return;
-    if (appliedInitialCaptures.current === `${scope}:${initialCapturesKey}`) return;
-    const latest = draftRef.current;
-    if (
-      latest.operationId ||
-      latest.text ||
-      (latest.options?.captures?.length ?? 0) > 0 ||
-      (latest.options?.contexts?.length ?? 0) > 0 ||
-      latest.options?.workflow
-    )
-      return;
-    appliedInitialCaptures.current = `${scope}:${initialCapturesKey}`;
-    persist(prev => {
-      if (
-        prev.operationId ||
-        prev.text ||
-        (prev.options?.captures?.length ?? 0) > 0 ||
-        (prev.options?.contexts?.length ?? 0) > 0 ||
-        prev.options?.workflow
-      ) {
-        return prev;
-      }
-      return {
-        ...prev,
-        options: {
-          ...prev.options,
-          captures: initialCaptures.slice(0, 5),
-        },
-      };
-    });
-  }, [scope, initialCapturesKey]);
-  useEffect(() => {
-    if (!starter || consumedStarter.current === starter.id || frozenInput || storageError) return;
-    const latest = draftRef.current;
-    if (starter.workflow) {
-      const latestContexts = latest.options?.contexts ?? [];
-      const latestCaptures = latest.options?.captures ?? [];
-      const latestInputAssets = latest.inputAssets ?? [];
-      const latestSkills = latest.selectedSkills ?? [];
-      if (
-        latestContexts.length ||
-        latestCaptures.length ||
-        latestInputAssets.length ||
-        latestSkills.length ||
-        hasPendingUploads ||
-        latest.options?.executionInputs ||
-        latest.options?.outputContext ||
-        latest.selection
-      ) {
-        setSelectionError(true);
-        return;
-      }
-      if (
-        !persist(prev => ({
-          ...prev,
-          text: prev.text || starter.text,
-          options: {
-            workflow: starter.workflow,
-            workflowTitle:
-              starter.workflowTitle ??
-              (starter.workflow?.type === 'organize_capture'
-                ? currentCapture?.id === starter.workflow.captureId
-                  ? currentCapture.title
-                  : undefined
-                : currentDocument?.id === starter.workflow?.documentId
-                  ? currentDocument?.title
-                  : undefined),
-          },
-        }))
-      )
-        return;
-      if ((!latest.text || latest.text === starter.text) && starter.autoSend) {
-        autoSendStarter.current = { text: starter.text, workflow: starter.workflow };
-      }
-      setSelectionError(false);
-      input.current?.focus({ preventScroll: true });
-    } else if (starter.articleAction) {
-      const { kind, source, autoSend } = starter.articleAction;
-      const hadText = Boolean(latest.text.trim());
-      const canAutoSubmitNow = available && !busy && !sending && !hasPendingUploads;
-      if (kind === 'create') {
-        if (!selectArticleDraft(source, { request: { kind: 'create' } })) return;
-        if (autoSend && !hadText && canAutoSubmitNow) {
-          autoSendStarter.current = { text: '', articleDraft: true };
-          notify({
-            topic: 'agent-article-write',
-            message: bypassApproval ? '已开始自动生成新文章…' : '已开始生成新文章…',
-            tone: 'success',
-          });
-        } else {
-          input.current?.focus({ preventScroll: true });
-          if (autoSend) {
-            notify({
-              topic: 'agent-article-write',
-              message: hadText
-                ? `已附带《${source.title}》，确认补充要求后即可发送`
-                : `已附带《${source.title}》，当前任务结束后可点击发送`,
-              tone: 'success',
-            });
-          }
-        }
-      } else if (onSearch && onLoadTargetDocument) {
-        autoSendStarter.current = null;
-        setArticleTargetSource({ source, autoSend });
-      }
-      setSelectionError(false);
-    } else if (starter.targetRef) {
-      if (
-        !persist(prev => ({
-          ...prev,
-          text: starter.text
-            ? starter.append && prev.text
-              ? `${prev.text}\n\n${starter.text}`
-              : prev.text || starter.text
-            : prev.text,
-          options: {
-            ...prev.options,
-            steer: undefined,
-            targetRef: starter.targetRef,
-            targetRefMeta: starter.targetRefMeta,
-            rework: starter.rework ?? false,
-            outputContext: undefined,
-            documentDraft: undefined,
-          },
-        }))
-      )
-        return;
-      setSelectionError(false);
-      input.current?.focus({ preventScroll: true });
-    } else if (starter.selection) {
-      const source = starter.document ?? currentDocument;
-      if (!source) return;
-      const latestContexts = latest.options?.contexts ?? [];
-      const latestCaptures = latest.options?.captures ?? [];
-      const attached = latestContexts.some(item => item.id === source.id);
-      if (!attached && latestContexts.length + latestCaptures.length >= 5) {
-        setSelectionError(true);
-        return;
-      }
-      const presetPrompt = starter.prompt?.trim();
-      const hasSelectionText = starter.text.trim().length > 0;
-      const canFillPrompt = Boolean(presetPrompt) && (!latest.text.trim() || latest.text === presetPrompt);
-      const nextText = canFillPrompt && presetPrompt ? presetPrompt : latest.text;
-      const shouldAutoSend = Boolean(starter.autoSend && canFillPrompt && presetPrompt);
-      if (
-        !persist(prev => {
-          const prevContexts = prev.options?.contexts ?? [];
-          const prevAttached = prevContexts.some(item => item.id === source.id);
-          const prevCanFillPrompt = Boolean(presetPrompt) && (!prev.text.trim() || prev.text === presetPrompt);
-          return {
-            ...prev,
-            text: prevCanFillPrompt && presetPrompt ? presetPrompt : prev.text,
-            selection: hasSelectionText ? { id: starter.id, text: starter.text, documentId: source.id } : undefined,
-            options: {
-              ...prev.options,
-              contexts: prevAttached
-                ? prevContexts
-                : [
-                    ...prevContexts,
-                    {
-                      id: source.id,
-                      title: source.title,
-                      ...(source.revision !== undefined ? { revision: source.revision } : {}),
-                    },
-                  ],
-            },
-          };
-        })
-      )
-        return;
-      if (shouldAutoSend && presetPrompt && nextText === presetPrompt) {
-        autoSendStarter.current = {
-          text: presetPrompt,
-          ...(hasSelectionText ? { selectionId: starter.id } : {}),
-        };
-      }
-      setSelectionError(false);
-      input.current?.focus({ preventScroll: true });
-    } else if (!latest.text || starter.append) {
-      const text = starter.append && latest.text ? `${latest.text}\n\n${starter.text}` : starter.text;
-      if (text.length > 18000) {
-        consumedStarter.current = starter.id;
-        onStarterConsumed?.();
-        setAdjustmentTooLong(true);
-        return;
-      }
-      setAdjustmentTooLong(false);
-      const hadText = Boolean(latest.text);
-      if (
-        !persist(prev => {
-          const prevCaptures = prev.options?.captures ?? [];
-          const mergedCaptures = starter.captures?.length
-            ? [
-                ...prevCaptures,
-                ...starter.captures.filter(item => !prevCaptures.some(existing => existing.id === item.id)),
-              ].slice(0, 5)
-            : undefined;
-          return {
-            ...prev,
-            text: starter.append && prev.text ? `${prev.text}\n\n${starter.text}` : starter.text,
-            ...(mergedCaptures
-              ? {
-                  options: {
-                    ...prev.options,
-                    captures: mergedCaptures,
-                  },
-                }
-              : {}),
-          };
-        })
-      )
-        return;
-      if (!hadText && starter.autoSend && text.trim()) {
-        autoSendStarter.current = { text };
-      }
-      input.current?.focus({ preventScroll: true });
-    }
-    consumedStarter.current = starter.id;
-    onStarterConsumed?.();
-  }, [starter?.id, frozenInput, full, currentDocument?.id, draft.options, draft.text, storageError]);
+
   // 现代浏览器由 Textarea 的 field-sizing: content 原生自适应高度，仅在不支持时回退到 JS 测量。
   useEffect(() => {
     if (!input.current) return;
@@ -579,6 +280,7 @@ export function AgentComposer({
     input.current.style.height = 'auto';
     input.current.style.height = `${Math.min(input.current.scrollHeight, 184)}px`;
   }, [draft.text]);
+
   function add(kind: 'page' | 'capture', item: Attachment) {
     if (frozenInput || full) return;
     const field = kind === 'page' ? 'contexts' : 'captures';
@@ -591,6 +293,7 @@ export function AgentComposer({
     setPicker(null);
     input.current?.focus({ preventScroll: true });
   }
+
   async function send(supplement = false, refocusInput = false) {
     if (composing.current || (supplement && !canSupplement)) return;
     const currentDraft = draftRef.current;
@@ -666,6 +369,7 @@ export function AgentComposer({
       setSending(sendingNow.current > 0);
     }
   }
+
   const sendLabel = draft.operationId ? '核实并重试' : running ? '排队为新任务' : '发送';
   const hasSendTarget = !!draft.text.trim() || !!articlePrompt;
   const sendDisabled =
@@ -676,737 +380,271 @@ export function AgentComposer({
     storageError ||
     !!articleTargetSource ||
     hasPendingUploads;
-  useEffect(() => {
-    if (
-      !autoSendStarter.current ||
-      !available ||
-      busy ||
-      sending ||
-      storageError ||
-      !(draft.text.trim() || (autoSendStarter.current.articleDraft && articlePrompt)) ||
-      draft.operationId ||
-      hasPendingUploads
-    )
-      return;
-    const initial = autoSendStarter.current;
-    autoSendStarter.current = null;
-    if (initial.articleDraft) {
-      if (!documentDraft || !articlePrompt) return;
-      input.current?.form?.requestSubmit();
-      return;
-    }
-    if (
-      draft.text !== initial.text ||
-      (initial.workflow !== undefined && workflow !== initial.workflow) ||
-      (initial.selectionId !== undefined && draft.selection?.id !== initial.selectionId)
-    )
-      return;
-    input.current?.form?.requestSubmit();
-  }, [
-    available,
-    busy,
-    sending,
-    storageError,
-    draft.text,
-    draft.operationId,
-    draft.options,
-    draft.selection?.id,
-    documentDraft,
-    articlePrompt,
-    selectionRevision,
-    hasPendingUploads,
-  ]);
-  const attachedPageIds = useMemo(() => new Set(contexts.map(item => item.id)), [contexts]);
-  const attachedCaptureIds = useMemo(() => new Set(captures.map(item => item.id)), [captures]);
-  const attachedSkillIds = useMemo(() => new Set(selectedSkills.map(item => item.id)), [selectedSkills]);
-  const rawQuickTrigger =
-    frozenInput || !!workflow || isComposingState
-      ? null
-      : detectQuickMenuTrigger(draft.text, caret, {
-          mention: Boolean(onSearch || onSearchCaptures),
-          skill: Boolean(skillsApi),
-        });
-  const rawTriggerKey = rawQuickTrigger ? `${rawQuickTrigger.mode}:${rawQuickTrigger.start}` : null;
-  const quickTrigger = rawTriggerKey && rawTriggerKey === dismissedTrigger ? null : rawQuickTrigger;
-  useEffect(() => {
-    if (dismissedTrigger && rawTriggerKey !== dismissedTrigger) {
-      setDismissedTrigger(null);
-    }
-  }, [dismissedTrigger, rawTriggerKey]);
-  const appQueryClient = useContext(QueryClientContext);
-  const [queryClient] = useState(() => appQueryClient ?? new QueryClient());
-  const skillCatalog = useQuery(
-    {
-      queryKey: [...agentSkillsQueryKey, skillsScope],
-      queryFn: skillsApi ? ({ signal }) => skillsApi.list(undefined, signal) : skipToken,
-      staleTime: 60_000,
-      retry: false,
-    },
-    queryClient,
-  );
-  const quickMenu = useComposerQuickMenu({
-    trigger: quickTrigger,
-    onSearch,
-    onSearchCaptures,
-    skills: skillCatalog.data,
-    skillsLoading: skillCatalog.isLoading,
-    skillsError: skillCatalog.isError && !skillCatalog.data,
-    attachedPageIds,
-    attachedCaptureIds,
-    attachedSkillIds,
-  });
-  function selectQuickMenuItem(item: QuickMenuItem) {
-    if (frozenInput || !quickTrigger) return;
-    if ((item.kind === 'page' || item.kind === 'capture') && !item.attached && full) {
-      setAttachmentError('最多挂载 5 个页面或收集卡片。');
-      setDismissedTrigger(`${quickTrigger.mode}:${quickTrigger.start}`);
-      input.current?.focus({ preventScroll: true });
-      return;
-    }
-    if (item.kind === 'skill' && !item.attached && selectedSkills.length >= MAX_SELECTED_SKILLS) {
-      setAttachmentError(`最多挂载 ${MAX_SELECTED_SKILLS} 个技能。`);
-      setDismissedTrigger(`${quickTrigger.mode}:${quickTrigger.start}`);
-      input.current?.focus({ preventScroll: true });
-      return;
-    }
-    let nextCaret = caret;
-    persist(prev => {
-      const removed = removeQuickMenuToken(prev.text, quickTrigger);
-      nextCaret = removed.caret;
-      if (item.kind === 'page' || item.kind === 'capture') {
-        const field = item.kind === 'page' ? 'contexts' : 'captures';
-        const existing = prev.options?.[field] ?? [];
-        const total = (prev.options?.contexts?.length ?? 0) + (prev.options?.captures?.length ?? 0);
-        if (!item.attached && total >= 5) return { ...prev, text: removed.text };
-        const nextList = existing.some(entry => entry.id === item.id)
-          ? existing
-          : [...existing, { id: item.id, title: item.title }];
-        return {
-          ...prev,
-          text: removed.text,
-          options: { ...prev.options, [field]: nextList },
-        };
-      }
-      const prevSkills = prev.selectedSkills ?? [];
-      if (!item.attached && prevSkills.length >= MAX_SELECTED_SKILLS) return { ...prev, text: removed.text };
-      const nextSkills = prevSkills.some(entry => entry.id === item.id)
-        ? prevSkills
-        : [...prevSkills, { id: item.id, name: item.name, builtin: item.builtin }].slice(0, MAX_SELECTED_SKILLS);
-      const nextSkillIds = nextSkills.map(entry => entry.id);
-      const nextOptions: SendOptions = { ...prev.options };
-      if (nextSkillIds.length) nextOptions.skillIds = nextSkillIds;
-      else delete nextOptions.skillIds;
-      return {
-        ...prev,
-        text: removed.text,
-        selectedSkills: nextSkills,
-        options: nextOptions,
-      };
-    });
-    setCaret(nextCaret);
-    setDismissedTrigger(null);
-    requestAnimationFrame(() => {
-      input.current?.focus({ preventScroll: true });
-      input.current?.setSelectionRange(nextCaret, nextCaret);
-    });
-  }
-  function chip(item: Attachment, kind: 'page' | 'capture') {
-    const Icon = kind === 'page' ? FileText : Inbox;
-    return (
-      <span
-        key={`${kind}:${item.id}`}
-        className="inline-flex h-7 max-w-full items-center gap-1.5 rounded-kb-menu-item bg-kb-subtle pl-2 pr-1 text-xs text-kb-fg"
-      >
-        <Icon aria-hidden className="size-3.5 shrink-0 text-kb-fg-muted" />
-        <a
-          className="max-w-44 truncate text-kb-fg no-underline hover:underline"
-          href={`/${kind === 'page' ? 'documents' : 'captures'}/${encodeURIComponent(item.id)}`}
-          aria-label={`查看当前${kind === 'page' ? '文章' : '收集项'} ${item.title}`}
-        >
-          {item.title}
-        </a>
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <Button
-              size="icon-sm"
-              variant="ghost"
-              aria-label={`${kind === 'page' ? '移除上下文' : '移除卡片'} ${item.title}`}
-              className="size-5 rounded-md text-kb-fg-muted hover:text-kb-fg [&_svg]:size-3"
-              disabled={frozenInput}
-              onClick={() =>
-                persist(prev => {
-                  const prevItems = prev.options?.[kind === 'page' ? 'contexts' : 'captures'] ?? [];
-                  return {
-                    ...prev,
-                    selection: kind === 'page' && prev.selection?.documentId === item.id ? undefined : prev.selection,
-                    options: {
-                      ...prev.options,
-                      [kind === 'page' ? 'contexts' : 'captures']: prevItems.filter(value => value.id !== item.id),
-                    },
-                  };
-                })
-              }
-            >
-              <X aria-hidden />
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent>移除附件</TooltipContent>
-        </Tooltip>
-      </span>
-    );
-  }
-  const hasQuickAttach =
-    !workflow &&
-    ((currentDocument && !contexts.some(item => item.id === currentDocument.id)) ||
-      (currentCapture && !captures.some(item => item.id === currentCapture.id)));
-  const hasAttachedContext =
-    !!targetRef ||
-    !!outputContext ||
-    contexts.length > 0 ||
-    captures.length > 0 ||
-    inputAssets.length > 0 ||
-    pendingUploads.length > 0 ||
-    selectedSkills.length > 0 ||
-    !!draft.selection;
+
   return (
-    <>
-      <div className="@container shrink-0 px-3 pb-3 pt-1 sm:px-4">
-        <PromptInput
-          onDragEnter={handleDragEnter}
-          onDragOver={handleDragOver}
-          onDragLeave={handleDragLeave}
-          onDrop={handleDrop}
-          data-over={dragMode ? true : undefined}
-          onSubmit={refocus => void send(false, refocus)}
-          busy={running}
-          stopLabel={stopLabel}
-          onStop={onStop}
-          stopDisabled={busy}
-          showSend={!running || hasSendTarget}
-          canSend={!sendDisabled}
-          sendLabel={sendLabel}
-          textarea={{
-            'ref': input,
-            'aria-label': '给 Agent 发送消息',
-            'aria-expanded': quickTrigger ? true : undefined,
-            'aria-controls': quickTrigger ? quickMenuId : undefined,
-            'rows': 1,
-            'maxLength': 18000,
-            'value': draft.text,
-            'readOnly': frozenInput,
-            'placeholder':
-              articlePrompt ||
-              (workflow?.type === 'replace_article_diagram'
-                ? '描述你想怎样修改这张图…'
-                : running
-                  ? '输入新的任务…'
-                  : '输入消息…（@ 引用，/ 技能）'),
-            'onPaste': handlePaste,
-            'onChange': event => {
-              const nextValue = event.target.value;
-              const nextCaret = event.target.selectionStart ?? nextValue.length;
-              setCaret(nextCaret);
-              persist(prev => ({ ...prev, text: nextValue }));
-              setAdjustmentTooLong(false);
-            },
-            'onSelect': event => {
-              setCaret(event.currentTarget.selectionStart ?? event.currentTarget.value.length);
-            },
-            'onClick': event => {
-              setCaret(event.currentTarget.selectionStart ?? event.currentTarget.value.length);
-            },
-            'onCompositionStart': () => {
-              composing.current = true;
-              setIsComposingState(true);
-            },
-            'onCompositionEnd': event => {
-              composing.current = false;
-              setIsComposingState(false);
-              setCaret(event.currentTarget.selectionStart ?? event.currentTarget.value.length);
-            },
-            'onKeyDown': event => {
-              if (isImeComposing(event) || composing.current) {
-                event.stopPropagation();
-                return;
-              }
-              if (event.key === 'Enter' && (event.metaKey || event.ctrlKey || event.altKey)) {
+    <div className="@container shrink-0 px-3 pb-3 pt-1 sm:px-4">
+      <PromptInput
+        onDragEnter={handleDragEnter}
+        onDragOver={handleDragOver}
+        onDragLeave={handleDragLeave}
+        onDrop={handleDrop}
+        data-over={dragMode ? true : undefined}
+        onSubmit={refocus => void send(false, refocus)}
+        busy={running}
+        stopLabel={stopLabel}
+        onStop={onStop}
+        stopDisabled={busy}
+        showSend={!running || hasSendTarget}
+        canSend={!sendDisabled}
+        sendLabel={sendLabel}
+        textarea={{
+          'ref': input,
+          'aria-label': '给 Agent 发送消息',
+          'aria-expanded': quickTrigger ? true : undefined,
+          'aria-controls': quickTrigger ? quickMenuId : undefined,
+          'rows': 1,
+          'maxLength': 18000,
+          'value': draft.text,
+          'readOnly': frozenInput,
+          'placeholder':
+            articlePrompt ||
+            (workflow?.type === 'replace_article_diagram'
+              ? '描述你想怎样修改这张图…'
+              : running
+                ? '输入新的任务…'
+                : '输入消息…（@ 引用，/ 技能）'),
+          'onPaste': handlePaste,
+          'onChange': event => {
+            const nextValue = event.target.value;
+            const nextCaret = event.target.selectionStart ?? nextValue.length;
+            setCaret(nextCaret);
+            persist(prev => ({ ...prev, text: nextValue }));
+            setAdjustmentTooLong(false);
+          },
+          'onSelect': event => {
+            setCaret(event.currentTarget.selectionStart ?? event.currentTarget.value.length);
+          },
+          'onClick': event => {
+            setCaret(event.currentTarget.selectionStart ?? event.currentTarget.value.length);
+          },
+          'onCompositionStart': () => {
+            composing.current = true;
+            setIsComposingState(true);
+          },
+          'onCompositionEnd': event => {
+            composing.current = false;
+            setIsComposingState(false);
+            setCaret(event.currentTarget.selectionStart ?? event.currentTarget.value.length);
+          },
+          'onKeyDown': event => {
+            if (isImeComposing(event) || composing.current) {
+              event.stopPropagation();
+              return;
+            }
+            if (event.key === 'Enter' && (event.metaKey || event.ctrlKey || event.altKey)) {
+              event.preventDefault();
+              return;
+            }
+            if (quickTrigger) {
+              if (event.key === 'ArrowDown') {
                 event.preventDefault();
+                quickMenu.moveActive(1);
                 return;
               }
-              if (quickTrigger) {
-                if (event.key === 'ArrowDown') {
-                  event.preventDefault();
-                  quickMenu.moveActive(1);
-                  return;
-                }
-                if (event.key === 'ArrowUp') {
-                  event.preventDefault();
-                  quickMenu.moveActive(-1);
-                  return;
-                }
-                if (event.key === 'Escape') {
-                  event.preventDefault();
-                  event.stopPropagation();
-                  setDismissedTrigger(`${quickTrigger.mode}:${quickTrigger.start}`);
-                  return;
-                }
-                if (((event.key === 'Enter' && !event.shiftKey) || event.key === 'Tab') && quickMenu.activeItem) {
-                  event.preventDefault();
-                  selectQuickMenuItem(quickMenu.activeItem);
-                  return;
-                }
+              if (event.key === 'ArrowUp') {
+                event.preventDefault();
+                quickMenu.moveActive(-1);
+                return;
               }
-            },
+              if (event.key === 'Escape') {
+                event.preventDefault();
+                event.stopPropagation();
+                setDismissedTrigger(`${quickTrigger.mode}:${quickTrigger.start}`);
+                return;
+              }
+              if (((event.key === 'Enter' && !event.shiftKey) || event.key === 'Tab') && quickMenu.activeItem) {
+                event.preventDefault();
+                selectQuickMenuItem(quickMenu.activeItem);
+                return;
+              }
+            }
+          },
+        }}
+        toolbar={
+          <ComposerToolbar
+            frozenInput={frozenInput}
+            hasWorkflow={!!workflow}
+            filesFull={filesFull}
+            canUpload={canUpload}
+            maxInputAssets={maxInputAssets}
+            full={full}
+            canSearchPages={!!onSearch}
+            canSearchCaptures={!!onSearchCaptures}
+            pickerOpen={!!picker}
+            canSupplement={canSupplement}
+            sendDisabled={sendDisabled}
+            running={running}
+            hasSendTarget={hasSendTarget}
+            approvalControl={approvalControl}
+            modelChoice={modelChoice}
+            modelName={modelName}
+            onSelectLocalFiles={() => fileInput.current?.click()}
+            onOpenPicker={kind => setPicker(kind)}
+            onSupplement={() => void send(true)}
+          />
+        }
+      >
+        <input
+          ref={fileInput}
+          type="file"
+          multiple
+          aria-label="选择本地文件"
+          className="hidden"
+          onChange={event => {
+            if (event.target.files?.length) startFileUploads(event.target.files);
+            event.target.value = '';
           }}
-          toolbar={
-            <>
-              <div className="flex min-w-0 items-center gap-1">
-                <DropdownMenu>
-                  <Tooltip>
-                    <TooltipTrigger asChild>
-                      <DropdownMenuTrigger asChild>
-                        <Button
-                          size="icon-sm"
-                          variant="ghost"
-                          aria-label="添加附件"
-                          className="size-7 rounded-full border-0 bg-kb-subtle/80 text-kb-fg-muted hover:bg-kb-subtle hover:text-kb-fg"
-                          disabled={frozenInput}
-                        >
-                          <Plus aria-hidden />
-                        </Button>
-                      </DropdownMenuTrigger>
-                    </TooltipTrigger>
-                    <TooltipContent>添加附件</TooltipContent>
-                  </Tooltip>
-                  <DropdownMenuContent
-                    align="start"
-                    onCloseAutoFocus={event => {
-                      if (picker) event.preventDefault();
-                    }}
-                  >
-                    <DropdownMenuItem
-                      disabled={!!workflow || filesFull || !canUpload}
-                      onSelect={() => fileInput.current?.click()}
-                    >
-                      <Paperclip aria-hidden />
-                      上传本地文件
-                      {filesFull && <small className="ml-auto text-kb-fg-muted">最多 {maxInputAssets} 个</small>}
-                    </DropdownMenuItem>
-                    <DropdownMenuItem disabled={!!workflow || full || !onSearch} onSelect={() => setPicker('page')}>
-                      <FileText aria-hidden />
-                      添加页面{full && <small className="ml-auto text-kb-fg-muted">最多 5 个</small>}
-                    </DropdownMenuItem>
-                    <DropdownMenuItem
-                      disabled={!!workflow || full || !onSearchCaptures}
-                      onSelect={() => setPicker('capture')}
-                    >
-                      <Inbox aria-hidden />
-                      添加收集卡片{full && <small className="ml-auto text-kb-fg-muted">最多 5 个</small>}
-                    </DropdownMenuItem>
-                  </DropdownMenuContent>
-                </DropdownMenu>
-              </div>
-              <div className="ml-auto flex min-w-0 max-w-full flex-wrap items-center justify-end gap-1.5">
-                {canSupplement && (
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    aria-label="补充到当前任务"
-                    disabled={sendDisabled}
-                    onClick={() => void send(true)}
-                  >
-                    <span className="@min-[420px]:hidden" aria-hidden>
-                      补充当前
-                    </span>
-                    <span className="hidden @min-[420px]:inline" aria-hidden>
-                      补充到当前任务
-                    </span>
-                  </Button>
-                )}
-                {approvalControl && (
-                  <AgentApprovalControl
-                    mode={approvalControl.mode}
-                    onChange={approvalControl.onChange}
-                    disabled={frozenInput}
-                    busy={approvalControl.busy}
-                    error={approvalControl.error}
-                    compact={running && hasSendTarget}
-                  />
-                )}
-                {modelChoice ? (
-                  <AgentModelControl
-                    choice={modelChoice}
-                    disabled={frozenInput}
-                    align="end"
-                    compact={running && hasSendTarget}
-                  />
-                ) : (
-                  modelName && (
-                    <Tooltip>
-                      <TooltipTrigger asChild>
-                        <a
-                          href={resolveModelSettingsHref()}
-                          aria-label="配置模型服务"
-                          title="配置模型服务"
-                          className={cn(
-                            'inline-flex h-7 max-w-36 items-center truncate rounded-full bg-kb-subtle/80 px-2.5 text-xs text-kb-fg-muted no-underline transition-colors hover:bg-kb-subtle hover:text-kb-fg',
-                            running && hasSendTarget && '@max-[420px]:max-w-20',
-                          )}
-                        >
-                          {modelName}
-                        </a>
-                      </TooltipTrigger>
-                      <TooltipContent>配置模型服务</TooltipContent>
-                    </Tooltip>
-                  )
-                )}
-              </div>
-            </>
+        />
+        <ComposerDropOverlay visible={dragMode !== null} mode={dragMode ?? 'file'} />
+        {quickTrigger && (
+          <ComposerQuickMenu
+            id={quickMenuId}
+            mode={quickTrigger.mode}
+            query={quickTrigger.query}
+            items={quickMenu.items}
+            loading={quickMenu.loading}
+            error={quickMenu.error}
+            activeIndex={quickMenu.activeIndex}
+            contextLimitReached={full}
+            skillLimitReached={selectedSkills.length >= MAX_SELECTED_SKILLS}
+            onHoverIndex={quickMenu.setActiveIndex}
+            onSelect={selectQuickMenuItem}
+          />
+        )}
+        <ComposerContextArea
+          workflow={workflow}
+          currentDocument={currentDocument}
+          currentCapture={currentCapture}
+          contexts={contexts}
+          captures={captures}
+          inputAssets={inputAssets}
+          pendingUploads={pendingUploads}
+          selectedSkills={selectedSkills}
+          outputContext={outputContext}
+          documentDraft={documentDraft}
+          targetRef={targetRef}
+          targetRefMeta={targetRefMeta}
+          isRework={isRework}
+          selection={draft.selection}
+          frozenInput={frozenInput}
+          full={full}
+          canSelectArticleTarget={!!(onSearch && onLoadTargetDocument)}
+          onQuickAttach={add}
+          onClearWorkflow={() => persist(prev => ({ ...prev, options: undefined }))}
+          onClearOutputContext={() =>
+            persist(prev => ({
+              ...prev,
+              options: { ...prev.options, outputContext: undefined, documentDraft: undefined },
+            }))
           }
-        >
-          <input
-            ref={fileInput}
-            type="file"
-            multiple
-            aria-label="选择本地文件"
-            className="hidden"
-            onChange={event => {
-              if (event.target.files?.length) startFileUploads(event.target.files);
-              event.target.value = '';
-            }}
-          />
-          <ComposerDropOverlay visible={dragMode !== null} mode={dragMode ?? 'file'} />
-          {quickTrigger && (
-            <ComposerQuickMenu
-              id={quickMenuId}
-              mode={quickTrigger.mode}
-              query={quickTrigger.query}
-              items={quickMenu.items}
-              loading={quickMenu.loading}
-              error={quickMenu.error}
-              activeIndex={quickMenu.activeIndex}
-              contextLimitReached={full}
-              skillLimitReached={selectedSkills.length >= MAX_SELECTED_SKILLS}
-              onHoverIndex={quickMenu.setActiveIndex}
-              onSelect={selectQuickMenuItem}
-            />
-          )}
-          {(workflow || hasQuickAttach) && (
-            <div className="flex flex-wrap items-center gap-1.5 px-3.5 pt-2.5 pb-0.5 text-xs text-kb-fg-muted">
-              {workflow && (
-                <>
-                  <span className="inline-flex items-center gap-1.5 font-medium text-kb-fg">
-                    <Sparkles aria-hidden className="size-3.5 text-kb-accent" />
-                    {workflow.type === 'organize_capture' ? '按卡片生成文章' : '修改选定图表'}
-                  </span>
-                  <Button
-                    size="icon-sm"
-                    variant="ghost"
-                    aria-label="移除任务目标"
-                    className="size-5 rounded-md text-kb-fg-muted hover:text-kb-fg [&_svg]:size-3"
-                    disabled={frozenInput}
-                    onClick={() => persist(prev => ({ ...prev, options: undefined }))}
-                  >
-                    <X aria-hidden />
-                  </Button>
-                </>
-              )}
-              {!workflow && currentDocument && !contexts.some(item => item.id === currentDocument.id) && (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  className="h-6 max-w-full gap-1.5 rounded-full border-0 bg-kb-subtle/80 px-2.5 text-[11.5px] font-normal text-kb-fg-muted hover:bg-kb-subtle hover:text-kb-fg"
-                  disabled={frozenInput || full}
-                  onClick={() => add('page', currentDocument)}
-                >
-                  <FileText aria-hidden className="size-3 shrink-0 text-kb-accent" />
-                  附加当前文章
-                </Button>
-              )}
-              {!workflow && currentCapture && !captures.some(item => item.id === currentCapture.id) && (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  className="h-6 max-w-full gap-1.5 rounded-full border-0 bg-kb-subtle/80 px-2.5 text-[11.5px] font-normal text-kb-fg-muted hover:bg-kb-subtle hover:text-kb-fg"
-                  disabled={frozenInput || full}
-                  onClick={() => add('capture', currentCapture)}
-                >
-                  <Inbox aria-hidden className="size-3 shrink-0 text-kb-accent" />
-                  附加当前卡片
-                </Button>
-              )}
-            </div>
-          )}
-          {hasAttachedContext && (
-            <div aria-label="已附加上下文" className="flex flex-wrap gap-1.5 px-3.5 pt-2.5 pb-0.5">
-              {outputContext && (
-                <span className="inline-flex h-7 max-w-full items-center gap-1.5 rounded-kb-menu-item bg-kb-subtle pl-2 pr-1 text-xs text-kb-fg">
-                  <Layers aria-hidden className="size-3.5 shrink-0 text-kb-fg-muted" />
-                  <span
-                    className="min-w-0 max-w-44 truncate"
-                    title={outputContext.ref.relativePath ?? outputContext.title}
-                  >
-                    {outputContext.title}
-                  </span>
-                  <span className="shrink-0 text-kb-fg-muted"> · v{outputContext.ref.version}</span>
-                  <Tooltip>
-                    <TooltipTrigger asChild>
-                      <Button
-                        size="icon-sm"
-                        variant="ghost"
-                        aria-label={`移除源文件 ${outputContext.title}`}
-                        className="size-5 rounded-md text-kb-fg-muted hover:text-kb-fg [&_svg]:size-3"
-                        disabled={frozenInput}
-                        onClick={() =>
-                          persist(prev => ({
-                            ...prev,
-                            options: { ...prev.options, outputContext: undefined, documentDraft: undefined },
-                          }))
-                        }
-                      >
-                        <X aria-hidden />
-                      </Button>
-                    </TooltipTrigger>
-                    <TooltipContent>{documentDraft ? '移除源文件和文章目标' : '移除源文件'}</TooltipContent>
-                  </Tooltip>
-                </span>
-              )}
-              {documentDraft && (
-                <span className="inline-flex h-7 max-w-full items-center gap-1.5 rounded-kb-menu-item bg-kb-tint pl-2 pr-1 text-xs font-medium text-kb-tint-fg">
-                  <FileText aria-hidden className="size-3.5 shrink-0" />
-                  {documentDraft.request.kind === 'insert' ? (
-                    <>
-                      <button
-                        type="button"
-                        aria-label={`重新选择目标文章 ${documentDraft.title}`}
-                        title={documentDraft.title}
-                        className="min-w-0 max-w-44 cursor-pointer truncate hover:underline disabled:cursor-default"
-                        disabled={frozenInput || !outputContext || !onSearch || !onLoadTargetDocument}
-                        onClick={() => {
-                          if (outputContext) setArticleTargetSource({ source: outputContext, autoSend: false });
-                        }}
-                      >
-                        插入《{documentDraft.title}》
-                      </button>
-                      <span className="shrink-0 text-kb-fg-muted">第 {documentDraft.request.baseRevision} 版</span>
-                    </>
-                  ) : (
-                    <span>新建文章</span>
-                  )}
-                  <Tooltip>
-                    <TooltipTrigger asChild>
-                      <Button
-                        size="icon-sm"
-                        variant="ghost"
-                        aria-label="移除文章目标"
-                        className="size-5 rounded-md text-kb-tint-fg/80 hover:text-kb-tint-fg [&_svg]:size-3"
-                        disabled={frozenInput}
-                        onClick={() =>
-                          persist(prev => ({ ...prev, options: { ...prev.options, documentDraft: undefined } }))
-                        }
-                      >
-                        <X aria-hidden />
-                      </Button>
-                    </TooltipTrigger>
-                    <TooltipContent>移除文章目标</TooltipContent>
-                  </Tooltip>
-                </span>
-              )}
-              {targetRef && (
-                <span
-                  data-slot="composer-target-ref-chip"
-                  className="inline-flex h-7 max-w-full items-center gap-1.5 rounded-kb-menu-item bg-kb-tint pl-2 pr-1 text-xs font-medium text-kb-tint-fg"
-                >
-                  {isRework ? (
-                    <RotateCcw aria-hidden className="size-3.5 shrink-0" />
-                  ) : (
-                    <Layers aria-hidden className="size-3.5 shrink-0" />
-                  )}
-                  <span className="min-w-0 max-w-56 truncate">
-                    {isRework ? '返工' : '正在修改'}《{targetRefMeta?.title || '已选成果'}》
-                    {targetRefMeta?.versionLabel ?? ''}
-                  </span>
-                  <button
-                    type="button"
-                    disabled={frozenInput}
-                    aria-pressed={isRework}
-                    onClick={() =>
-                      persist(prev => ({
-                        ...prev,
-                        options: { ...prev.options, rework: !prev.options?.rework },
-                      }))
-                    }
-                    className="shrink-0 cursor-pointer rounded border-0 bg-kb-surface/85 px-1.5 py-0.5 text-[10.5px] font-medium text-kb-tint-fg shadow-kb-card transition-colors hover:bg-kb-surface disabled:pointer-events-none disabled:opacity-50"
-                  >
-                    {isRework ? '改为修改' : '标记返工'}
-                  </button>
-                  <Tooltip>
-                    <TooltipTrigger asChild>
-                      <Button
-                        size="icon-sm"
-                        variant="ghost"
-                        aria-label="取消修改目标"
-                        className="size-5 rounded-md text-kb-tint-fg/80 hover:text-kb-tint-fg [&_svg]:size-3"
-                        disabled={frozenInput}
-                        onClick={() =>
-                          persist(prev => {
-                            const { targetRef: _r, targetRefMeta: _m, rework: _w, ...rest } = prev.options ?? {};
-                            return { ...prev, options: rest };
-                          })
-                        }
-                      >
-                        <X aria-hidden />
-                      </Button>
-                    </TooltipTrigger>
-                    <TooltipContent>取消修改目标</TooltipContent>
-                  </Tooltip>
-                </span>
-              )}
-              {contexts.map(item => chip(item, 'page'))}
-              {draft.selection && (
-                <span className="inline-flex h-7 max-w-full items-center gap-1.5 rounded-kb-menu-item bg-kb-subtle pl-2 pr-1 text-xs text-kb-fg">
-                  <TextQuote aria-hidden className="size-3.5 shrink-0 text-kb-fg-muted" />
-                  <span className="min-w-0 truncate">
-                    选区 · {Array.from(draft.selection.text).slice(0, 40).join('')}
-                    {Array.from(draft.selection.text).length > 40 ? '…' : ''}
-                  </span>
-                  <Tooltip>
-                    <TooltipTrigger asChild>
-                      <Button
-                        size="icon-sm"
-                        variant="ghost"
-                        aria-label="移除选区"
-                        className="size-5 rounded-md text-kb-fg-muted hover:text-kb-fg [&_svg]:size-3"
-                        disabled={frozenInput}
-                        onClick={() => persist(prev => ({ ...prev, selection: undefined }))}
-                      >
-                        <X aria-hidden />
-                      </Button>
-                    </TooltipTrigger>
-                    <TooltipContent>移除选区</TooltipContent>
-                  </Tooltip>
-                </span>
-              )}
-              {captures.map(item => chip(item, 'capture'))}
-              {selectedSkills.map(skill => (
-                <span
-                  key={`skill:${skill.id}`}
-                  className="inline-flex h-7 max-w-full items-center gap-1.5 rounded-kb-menu-item bg-kb-tint pl-2 pr-1 text-xs font-medium text-kb-tint-fg"
-                >
-                  <Sparkles aria-hidden className="size-3.5 shrink-0" />
-                  <span className="min-w-0 max-w-44 truncate">{skill.name}</span>
-                  <Tooltip>
-                    <TooltipTrigger asChild>
-                      <Button
-                        size="icon-sm"
-                        variant="ghost"
-                        aria-label={`移除技能 ${skill.name}`}
-                        className="size-5 rounded-md text-kb-tint-fg/80 hover:text-kb-tint-fg [&_svg]:size-3"
-                        disabled={frozenInput}
-                        onClick={() => removeSelectedSkill(skill.id)}
-                      >
-                        <X aria-hidden />
-                      </Button>
-                    </TooltipTrigger>
-                    <TooltipContent>移除技能</TooltipContent>
-                  </Tooltip>
-                </span>
-              ))}
-              <ComposerFileChips
-                uploaded={inputAssets}
-                pending={pendingUploads}
-                disabled={frozenInput}
-                onRemoveUploaded={removeUploadedFile}
-                onRetryPending={retryPendingUpload}
-                onRemovePending={removePendingUpload}
-              />
-            </div>
-          )}
-        </PromptInput>
-        {attachmentError && (
-          <p role="alert" className="mt-2 text-xs text-kb-danger">
-            {attachmentError}
-          </p>
-        )}
-        {adjustmentTooLong && (
-          <p role="alert" className="mt-2 text-xs text-kb-warning">
-            调整要求会超过 18,000 字符上限，请缩短草稿。原稿已保留。
-          </p>
-        )}
-        {selectionError && (
-          <p role="alert" className="mt-2 text-xs text-kb-warning">
-            {starter?.workflow
-              ? '请先移除其他材料，再开始处理当前目标。'
-              : '最多 5 个页面或收集卡片，请移除一个后再附加选区。'}
-          </p>
-        )}
-        {storageError && (
-          <div role="alert" className="mt-2 text-xs text-kb-danger">
-            草稿尚未保存到本机。
-            <Button size="sm" onClick={() => persist(prev => prev)}>
-              重试保存草稿
-            </Button>
-          </div>
-        )}
-        {picker && (
-          <AttachmentPicker
-            key={picker}
-            kind={picker}
-            search={(picker === 'page' ? onSearch : onSearchCaptures)!}
-            onAdd={item => add(picker, item)}
-            onClose={() => setPicker(null)}
-            onRestoreFocus={() => input.current?.focus({ preventScroll: true })}
-          />
-        )}
-        {articleTargetSource && onSearch && onLoadTargetDocument && (
-          <AttachmentPicker
-            kind="article-target"
-            search={onSearch}
-            loadSelection={async (id, signal) => {
-              const target = await onLoadTargetDocument(id, signal);
-              if (target.id !== id || !Number.isSafeInteger(target.revision) || target.revision < 1) {
-                throw new Error('目标文章修订无效。');
-              }
-              return target;
-            }}
-            onAdd={item => {
-              if (item.revision === undefined) return;
-              const hadText = Boolean(draftRef.current.text.trim());
-              const canAutoSubmitNow = available && !busy && !sending && !hasPendingUploads;
-              const targetTitle = item.title || '未命名文章';
-              const inserted = selectArticleDraft(articleTargetSource.source, {
-                request: { kind: 'insert', documentId: item.id, baseRevision: item.revision },
-                title: targetTitle,
+          onOpenArticleTargetPicker={source => setArticleTargetSource({ source, autoSend: false })}
+          onClearDocumentDraft={() =>
+            persist(prev => ({ ...prev, options: { ...prev.options, documentDraft: undefined } }))
+          }
+          onToggleRework={() =>
+            persist(prev => ({
+              ...prev,
+              options: { ...prev.options, rework: !prev.options?.rework },
+            }))
+          }
+          onClearTargetRef={() =>
+            persist(prev => {
+              const { targetRef: _r, targetRefMeta: _m, rework: _w, ...rest } = prev.options ?? {};
+              return { ...prev, options: rest };
+            })
+          }
+          onRemoveAttachment={(item, kind) =>
+            persist(prev => {
+              const field = kind === 'page' ? 'contexts' : 'captures';
+              const prevItems = prev.options?.[field] ?? [];
+              return {
+                ...prev,
+                selection: kind === 'page' && prev.selection?.documentId === item.id ? undefined : prev.selection,
+                options: {
+                  ...prev.options,
+                  [field]: prevItems.filter(value => value.id !== item.id),
+                },
+              };
+            })
+          }
+          onClearSelection={() => persist(prev => ({ ...prev, selection: undefined }))}
+          onRemoveSkill={removeSelectedSkill}
+          onRemoveUploadedFile={removeUploadedFile}
+          onRetryPendingUpload={retryPendingUpload}
+          onRemovePendingUpload={removePendingUpload}
+        />
+      </PromptInput>
+      <ComposerStatusNotices
+        attachmentError={attachmentError}
+        adjustmentTooLong={adjustmentTooLong}
+        selectionError={selectionError}
+        hasWorkflowStarter={!!starter?.workflow}
+        storageError={storageError}
+        onRetrySaveDraft={() => persist(prev => prev)}
+      />
+      {picker && (
+        <AttachmentPicker
+          key={picker}
+          kind={picker}
+          search={(picker === 'page' ? onSearch : onSearchCaptures)!}
+          onAdd={item => add(picker, item)}
+          onClose={() => setPicker(null)}
+          onRestoreFocus={() => input.current?.focus({ preventScroll: true })}
+        />
+      )}
+      {articleTargetSource && onSearch && onLoadTargetDocument && (
+        <AttachmentPicker
+          kind="article-target"
+          search={onSearch}
+          loadSelection={async (id, signal) => {
+            const target = await onLoadTargetDocument(id, signal);
+            if (target.id !== id || !Number.isSafeInteger(target.revision) || target.revision < 1) {
+              throw new Error('目标文章修订无效。');
+            }
+            return target;
+          }}
+          onAdd={item => {
+            if (item.revision === undefined) return;
+            const hadText = Boolean(draftRef.current.text.trim());
+            const canAutoSubmitNow = available && !busy && !sending && !hasPendingUploads;
+            const targetTitle = item.title || '未命名文章';
+            const inserted = selectArticleDraft(articleTargetSource.source, {
+              request: { kind: 'insert', documentId: item.id, baseRevision: item.revision },
+              title: targetTitle,
+            });
+            if (inserted && articleTargetSource.autoSend && !hadText && canAutoSubmitNow) {
+              queueArticleDraftAutoSend();
+              notify({
+                topic: 'agent-article-write',
+                message: bypassApproval ? `已开始自动写入《${targetTitle}》…` : `已开始整理写入《${targetTitle}》…`,
+                tone: 'success',
               });
-              if (inserted && articleTargetSource.autoSend && !hadText && canAutoSubmitNow) {
-                autoSendStarter.current = { text: '', articleDraft: true };
-                notify({
-                  topic: 'agent-article-write',
-                  message: bypassApproval
-                    ? `已开始自动写入《${targetTitle}》…`
-                    : `已开始整理写入《${targetTitle}》…`,
-                  tone: 'success',
-                });
-              } else if (inserted && articleTargetSource.autoSend) {
-                input.current?.focus({ preventScroll: true });
-                notify({
-                  topic: 'agent-article-write',
-                  message: hadText
-                    ? `已附带《${articleTargetSource.source.title}》，确认补充要求后即可发送`
-                    : `已附带《${articleTargetSource.source.title}》，当前任务结束后可点击发送`,
-                  tone: 'success',
-                });
-              }
-              setArticleTargetSource(undefined);
-            }}
-            onClose={() => setArticleTargetSource(undefined)}
-            onRestoreFocus={() => input.current?.focus({ preventScroll: true })}
-          />
-        )}
-      </div>
-    </>
+            } else if (inserted && articleTargetSource.autoSend) {
+              input.current?.focus({ preventScroll: true });
+              notify({
+                topic: 'agent-article-write',
+                message: hadText
+                  ? `已附带《${articleTargetSource.source.title}》，确认补充要求后即可发送`
+                  : `已附带《${articleTargetSource.source.title}》，当前任务结束后可点击发送`,
+                tone: 'success',
+              });
+            }
+            setArticleTargetSource(undefined);
+          }}
+          onClose={() => setArticleTargetSource(undefined)}
+          onRestoreFocus={() => input.current?.focus({ preventScroll: true })}
+        />
+      )}
+    </div>
   );
 }

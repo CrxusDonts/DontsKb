@@ -119,3 +119,62 @@ it('follows relative and same-origin block links in the current preview', async 
   ]);
   expect(screen.getByRole('link', { name: '外部链接' })).toHaveAttribute('target', '_blank');
 });
+
+it('renders canonical assetImage, attachment, diagram, and htmlEmbed blocks in read-only view', () => {
+  const content: EditorDocument = {
+    type: 'doc',
+    content: [
+      {
+        type: 'assetImage',
+        attrs: {
+          blockId: 'img-1',
+          assetId: '11111111-1111-4111-8111-111111111111',
+          alt: '架构图',
+          filename: 'arch.png',
+          mimeType: 'image/png',
+          size: 100,
+        },
+      },
+      {
+        type: 'attachment',
+        attrs: {
+          blockId: 'att-1',
+          assetId: '22222222-2222-4222-8222-222222222222',
+          filename: 'spec.pdf',
+          mimeType: 'application/pdf',
+          size: 200,
+        },
+      },
+      {
+        type: 'diagram',
+        attrs: {
+          blockId: 'dia-1',
+          title: '系统流程图',
+          sourceAssetId: null,
+          previewAssetId: null,
+        },
+      },
+      {
+        type: 'htmlEmbed',
+        attrs: {
+          blockId: 'html-1',
+          assetId: '33333333-3333-4333-8333-333333333333',
+          filename: 'demo.html',
+          mimeType: 'text/html',
+          size: 300,
+          title: '交互原型',
+          caption: null,
+          height: 420,
+          externalResources: false,
+        },
+      },
+    ],
+  };
+
+  const { container } = render(<ReadOnlyDocumentContent content={content} onNavigateInternal={vi.fn()} />);
+
+  expect(container.querySelector('[data-blockid="img-1"]')).toHaveTextContent('架构图');
+  expect(container.querySelector('[data-blockid="att-1"]')).toHaveTextContent('spec.pdf');
+  expect(container.querySelector('[data-blockid="dia-1"]')).toHaveTextContent('系统流程图');
+  expect(container.querySelector('[data-blockid="html-1"]')).toHaveTextContent('交互原型');
+});

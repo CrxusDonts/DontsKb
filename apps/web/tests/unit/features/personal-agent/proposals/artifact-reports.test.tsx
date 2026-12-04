@@ -224,3 +224,62 @@ it('collapses healthy compact reports by default, auto-expands on failure, and s
   fireEvent.click(screen.getByRole('button', { name: '收起源码' }));
   expect(screen.queryByText('<html>hi</html>')).not.toBeInTheDocument();
 });
+
+it('treats HTML_EXTERNAL_RESOURCES_BLOCKED as informational while flagging HTML_EXTERNAL_RESOURCES_DECLARED', () => {
+  const { rerender } = render(
+    <ArtifactReports
+      compact
+      reports={[
+        {
+          artifactId: 'html-blocked',
+          artifactVersion: 1,
+          kind: 'html',
+          status: 'ready',
+          sourceAssetId: 'src-blocked',
+          sourceHash: 'hash-blocked',
+          pages: [],
+          warnings: [
+            {
+              code: 'HTML_EXTERNAL_RESOURCES_BLOCKED',
+              desc: '该作品声明禁用外部资源，隔离预览会阻止网络依赖。',
+            },
+          ],
+          issues: [],
+          rendererVersion: 'fixed',
+          repairAttemptsRemaining: 2,
+        },
+      ]}
+      onAvailabilityChange={() => {}}
+    />,
+  );
+  expect(screen.getByText('全部就绪')).toBeInTheDocument();
+
+  rerender(
+    <ArtifactReports
+      compact
+      reports={[
+        {
+          artifactId: 'html-declared',
+          artifactVersion: 1,
+          kind: 'html',
+          status: 'ready',
+          sourceAssetId: 'src-declared',
+          sourceHash: 'hash-declared',
+          pages: [],
+          warnings: [
+            {
+              code: 'HTML_EXTERNAL_RESOURCES_DECLARED',
+              desc: '作品显式允许经客户端隔离规则检查的外部资源，批准前需核对该声明。',
+            },
+          ],
+          issues: [],
+          rendererVersion: 'fixed',
+          repairAttemptsRemaining: 2,
+        },
+      ]}
+      onAvailabilityChange={() => {}}
+    />,
+  );
+  expect(screen.getByText('需处理')).toBeInTheDocument();
+  expect(screen.getByText('作品显式允许经客户端隔离规则检查的外部资源，批准前需核对该声明。')).toBeVisible();
+});

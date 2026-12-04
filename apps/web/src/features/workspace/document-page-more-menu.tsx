@@ -14,8 +14,9 @@ import {
   Search,
   Undo2,
 } from 'lucide-react';
-import { type ReactNode, useEffect, useState } from 'react';
+import { type ReactNode, useState } from 'react';
 import { notify } from '../../ui/notifications';
+import { useMediaQuery } from '../../ui/use-media-query';
 import type { DocumentApi } from '../documents/use-document';
 import type { ToolbarBinding } from '../editor/toolbars/format-toolbar';
 import { documentPageMenuItemClass } from '../shell/page-action-slot';
@@ -52,19 +53,12 @@ export function DocumentPageMoreMenu({
   const client = useQueryClient();
   const [choosingDestination, setChoosingDestination] = useState(false);
   const [moving, setMoving] = useState(false);
-  const [desktop, setDesktop] = useState(() => window.matchMedia?.('(min-width: 768px)').matches ?? true);
+  const desktop = useMediaQuery('(min-width: 768px)', true);
   const tree = useQuery({ queryKey: documentTreeQueryKey, queryFn: () => api.listDocumentTree(), staleTime: 30_000 });
   const items = (tree.data ?? []).filter(
     item => workspaceId === undefined || item.ownerId === undefined || item.ownerId === workspaceId,
   );
   const current = items.find(item => item.id === documentId);
-  useEffect(() => {
-    const media = window.matchMedia?.('(min-width: 768px)');
-    if (!media) return;
-    const update = () => setDesktop(media.matches);
-    media.addEventListener('change', update);
-    return () => media.removeEventListener('change', update);
-  }, []);
   const run = (action: () => void, transferFocus = false) => {
     if (binding?.isComposing()) return;
     close(transferFocus);

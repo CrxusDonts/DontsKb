@@ -11,10 +11,11 @@ import {
 import { Spinner } from '@dontskb/ui/kit/spinner';
 import { useQueryClient } from '@tanstack/react-query';
 import { FilePenLine, FileText, MoreHorizontal } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { queryKeys } from '../../../app/query-keys';
 import { getPlatform } from '../../../platform/runtime';
+import { useMediaQuery } from '../../../ui/use-media-query';
 import { useAccountId } from '../../auth/account-scope';
 import { DraftStore } from '../../documents/editing/draft-store';
 import { type ApprovalDecision, decisionRecord } from '../approval/approval-decision';
@@ -27,7 +28,7 @@ import type { PersonalAgentApi } from '../personal-agent-api';
 import { articleReceipt } from './document-receipt';
 import { McpAccessCard } from './mcp-access-card';
 import { ProposalCard } from './proposal-card';
-import { proposalDiffStats } from './proposal-diff';
+import { buildProposalArticleDiff } from './proposal-diff';
 import { DiffStatPills } from './proposal-diff-view';
 import { UserInputCard } from './user-input-card';
 
@@ -77,6 +78,37 @@ export function ProposalViewer(props: ProposalViewerProps) {
     />
   );
 }
+function ProposalReviewPortal({
+  open,
+  reviewHost,
+  review,
+  onClose,
+}: {
+  open: boolean;
+  reviewHost: ReturnType<typeof useReviewHost>;
+  review: ReactNode;
+  onClose: () => void;
+}) {
+  return (
+    <>
+      {open && reviewHost?.target && createPortal(review, reviewHost.target)}
+      {!reviewHost && (
+        <Dialog
+          open={open}
+          onOpenChange={value => {
+            if (!value) onClose();
+          }}
+        >
+          <DialogContent size="xl" aria-describedby={undefined} className="cuelark-agent p-0">
+            <DialogTitle className="sr-only">审阅文章</DialogTitle>
+            {review}
+          </DialogContent>
+        </Dialog>
+      )}
+    </>
+  );
+}
+
 function ProposalViewerInstance({
   proposal,
   api,
@@ -93,18 +125,13 @@ function ProposalViewerInstance({
   const cache = useQueryClient();
   const reviewHost = useReviewHost();
   const [localReview, setLocalReview] = useState(false);
+  const [restoring, setRestoring] = useState(false);
+  const [restored, setRestored] = useState(false);
+  const [restoreError, setRestoreError] = useState<string | null>(null);
   const reviewTrigger = useRef<HTMLButtonElement>(null);
   const reviewFromMenu = useRef(false);
   const document = proposal.kind === 'document_edit' || proposal.kind === 'document_create';
-  const wide = useSyncExternalStore(
-    listen => {
-      const query = window.matchMedia?.('(min-width: 768px)');
-      query?.addEventListener('change', listen);
-      return () => query?.removeEventListener('change', listen);
-    },
-    () => window.matchMedia?.('(min-width: 768px)').matches ?? false,
-    () => false,
-  );
+  const wide = useMediaQuery('(min-width: 768px)', false);
   const inline = presentation === 'inline' || (presentation === 'responsive' && wide);
   const label =
     proposal.kind === 'mcp_access'
@@ -347,18 +374,12 @@ function ProposalViewerInstance({
       : current.status === 'pending' && Date.parse(current.expiresAt) <= now
         ? 'expired'
         : current.status;
-  const inlineDiffStats = useMemo(() => {
-    if (!document || !detail) return null;
-    const isCreate = current.kind === 'document_create';
-    const before = isCreate ? '' : `# ${detail.beforeTitle}\n\n${detail.beforeMarkdown}`;
-    const after = `# ${detail.afterTitle}\n\n${detail.afterMarkdown}`;
-    return proposalDiffStats(before, after);
-  }, [document, detail, current.kind]);
+  const inlineDiffStats = useMemo(
+    () => (document ? buildProposalArticleDiff(detail, current.kind === 'document_create') : null),
+    [document, detail, current.kind],
+  );
 
   if (document && inline) {
-    const [restoring, setRestoring] = useState(false);
-    const [restored, setRestored] = useState(false);
-    const [restoreError, setRestoreError] = useState<string | null>(null);
     const open = reviewHost ? reviewHost.selected === proposal.id : localReview;
     const closeReview = (restoreFocus = true) => {
       if (reviewHost) reviewHost.close(restoreFocus);
@@ -445,221 +466,192 @@ function ProposalViewerInstance({
         onReload={() => void reload()}
       />
     );
-    if (isAutoAppliedCheckpoint) {
-      return (
-        <>
-          <section
-            data-proposal-id={proposal.id}
-            data-location-ready={detail !== null || error !== null}
-            tabIndex={-1}
-            aria-label={label}
-            role="region"
-            data-state={status}
-            data-reviewing={open ? 'true' : undefined}
-            className="cuelark-agent my-2.5 min-w-0 max-w-[580px] outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          >
-            <Checkpoint
-              label={`已自动编辑《${detail?.afterTitle || detail?.beforeTitle || current.summary}》`}
-              time={formattedCheckpointTime}
-              restoring={restoring}
-              restored={restored}
-              error={restoreError}
-              onInspect={() => {
-                if (reviewHost) reviewHost.open(proposal.id, reviewTrigger.current ?? undefined);
-                else setLocalReview(true);
-              }}
-              onRestore={() => void handleRestoreCheckpoint()}
-            />
-          </section>
-          {open && reviewHost?.target && createPortal(review, reviewHost.target)}
-          {!reviewHost && (
-            <Dialog
-              open={open}
-              onOpenChange={value => {
-                if (!value) closeReview();
-              }}
-            >
-              <DialogContent size="xl" aria-describedby={undefined} className="cuelark-agent p-0">
-                <DialogTitle className="sr-only">审阅文章</DialogTitle>
-                {review}
-              </DialogContent>
-            </Dialog>
-          )}
-        </>
-      );
-    }
-    return (
-      <>
-        <section
-          data-proposal-id={proposal.id}
-          data-location-ready={detail !== null || error !== null}
-          tabIndex={-1}
-          aria-label={label}
-          role="region"
-          data-state={status}
-          data-reviewing={open ? 'true' : undefined}
-          onBlur={event => {
-            delete event.currentTarget.dataset.locationFocus;
+    const inlineCard = isAutoAppliedCheckpoint ? (
+      <section
+        data-proposal-id={proposal.id}
+        data-location-ready={detail !== null || error !== null}
+        tabIndex={-1}
+        aria-label={label}
+        role="region"
+        data-state={status}
+        data-reviewing={open ? 'true' : undefined}
+        className="cuelark-agent my-2.5 min-w-0 max-w-[580px] outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      >
+        <Checkpoint
+          label={`已自动编辑《${detail?.afterTitle || detail?.beforeTitle || current.summary}》`}
+          time={formattedCheckpointTime}
+          restoring={restoring}
+          restored={restored}
+          error={restoreError}
+          onInspect={() => {
+            if (reviewHost) reviewHost.open(proposal.id, reviewTrigger.current ?? undefined);
+            else setLocalReview(true);
           }}
-          className={cn(
-            'my-3 min-w-0 max-w-[580px] overflow-hidden rounded-[16px] bg-kb-surface text-sm text-kb-fg outline-none transition-all duration-(--kb-dur-fast) focus-visible:ring-2 focus-visible:ring-kb-ring data-[location-focus=true]:focus:ring-2',
-            open ? 'shadow-kb-surface ring-1 ring-kb-primary/30' : 'shadow-kb-card hover:shadow-kb-surface',
-          )}
-        >
-          {articleReceipt(current) && current.receipt ? (
-            <div className="flex items-center gap-2 p-3.5">
-              <a
-                href={`/documents/${encodeURIComponent(current.receipt.targetId)}`}
-                aria-label={detail?.afterTitle || current.summary}
-                className="group flex min-w-0 flex-1 items-center gap-3 rounded-kb-control text-kb-fg no-underline outline-none focus-visible:ring-2 focus-visible:ring-kb-ring"
+          onRestore={() => void handleRestoreCheckpoint()}
+        />
+      </section>
+    ) : (
+      <section
+        data-proposal-id={proposal.id}
+        data-location-ready={detail !== null || error !== null}
+        tabIndex={-1}
+        aria-label={label}
+        role="region"
+        data-state={status}
+        data-reviewing={open ? 'true' : undefined}
+        onBlur={event => {
+          delete event.currentTarget.dataset.locationFocus;
+        }}
+        className={cn(
+          'my-3 min-w-0 max-w-[580px] overflow-hidden rounded-[16px] bg-kb-surface text-sm text-kb-fg outline-none transition-all duration-(--kb-dur-fast) focus-visible:ring-2 focus-visible:ring-kb-ring data-[location-focus=true]:focus:ring-2',
+          open ? 'shadow-kb-surface ring-1 ring-kb-primary/30' : 'shadow-kb-card hover:shadow-kb-surface',
+        )}
+      >
+        {articleReceipt(current) && current.receipt ? (
+          <div className="flex items-center gap-2 p-3.5">
+            <a
+              href={`/documents/${encodeURIComponent(current.receipt.targetId)}`}
+              aria-label={detail?.afterTitle || current.summary}
+              className="group flex min-w-0 flex-1 items-center gap-3 rounded-kb-control text-kb-fg no-underline outline-none focus-visible:ring-2 focus-visible:ring-kb-ring"
+            >
+              <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-kb-control bg-kb-subtle text-kb-fg-muted">
+                <FileText aria-hidden className="size-4" />
+              </span>
+              <div className="min-w-0">
+                <h3 className="m-0 truncate text-sm font-medium group-hover:text-kb-accent">
+                  {detail?.afterTitle || current.summary}
+                </h3>
+                <p className="m-0 mt-0.5 text-xs text-kb-fg-muted">
+                  {current.kind === 'document_create' ? '已创建文章' : '已保存修改'}
+                </p>
+              </div>
+            </a>
+            {current.autoApproved ? (
+              <Badge variant="warning" size="sm" className="shrink-0">
+                Bypass
+              </Badge>
+            ) : null}
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <IconButton ref={reviewTrigger} label="文章操作" icon={<MoreHorizontal aria-hidden />} />
+              </DropdownMenuTrigger>
+              <DropdownMenuContent
+                align="end"
+                onCloseAutoFocus={event => {
+                  if (!reviewFromMenu.current) return;
+                  reviewFromMenu.current = false;
+                  event.preventDefault();
+                  reviewTrigger.current?.focus({ preventScroll: true });
+                  if (reviewHost) reviewHost.open(proposal.id);
+                  else setLocalReview(true);
+                }}
               >
-                <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-kb-control bg-kb-subtle text-kb-fg-muted">
-                  <FileText aria-hidden className="size-4" />
-                </span>
-                <div className="min-w-0">
-                  <h3 className="m-0 truncate text-sm font-medium group-hover:text-kb-accent">
-                    {detail?.afterTitle || current.summary}
-                  </h3>
-                  <p className="m-0 mt-0.5 text-xs text-kb-fg-muted">
-                    {current.kind === 'document_create' ? '已创建文章' : '已保存修改'}
-                  </p>
-                </div>
-              </a>
-              {current.autoApproved ? (
-                <Badge variant="warning" size="sm" className="shrink-0">
-                  Bypass
-                </Badge>
-              ) : null}
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <IconButton ref={reviewTrigger} label="文章操作" icon={<MoreHorizontal aria-hidden />} />
-                </DropdownMenuTrigger>
-                <DropdownMenuContent
-                  align="end"
-                  onCloseAutoFocus={event => {
-                    if (!reviewFromMenu.current) return;
-                    reviewFromMenu.current = false;
-                    event.preventDefault();
-                    reviewTrigger.current?.focus({ preventScroll: true });
-                    if (reviewHost) reviewHost.open(proposal.id);
-                    else setLocalReview(true);
+                <DropdownMenuItem
+                  onSelect={() => {
+                    reviewFromMenu.current = true;
                   }}
                 >
-                  <DropdownMenuItem
-                    onSelect={() => {
-                      reviewFromMenu.current = true;
-                    }}
-                  >
-                    查看本次变更
-                  </DropdownMenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
-            </div>
-          ) : (
-            <div>
-              <header className="flex flex-wrap items-center gap-2 border-b border-kb-line/60 px-4 py-3 text-[13px]">
-                <FilePenLine aria-hidden className="size-4 shrink-0 text-kb-accent" />
-                <h3 className="m-0 min-w-0 flex-1 break-words text-[13.5px] font-semibold text-kb-fg">
-                  {detail
-                    ? `${current.kind === 'document_create' ? '新建' : '修改'}《${current.kind === 'document_create' ? detail.afterTitle : detail.beforeTitle}》`
-                    : current.summary}
-                </h3>
-                <DiffStatPills stats={inlineDiffStats} />
-                {status === 'pending' && (
-                  <span className="rounded-full bg-kb-warning-tint px-2 py-0.5 text-[11px] font-medium text-kb-warning">
-                    待确认
+                  查看本次变更
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </div>
+        ) : (
+          <div>
+            <header className="flex flex-wrap items-center gap-2 border-b border-kb-line/60 px-4 py-3 text-[13px]">
+              <FilePenLine aria-hidden className="size-4 shrink-0 text-kb-accent" />
+              <h3 className="m-0 min-w-0 flex-1 break-words text-[13.5px] font-semibold text-kb-fg">
+                {detail
+                  ? `${current.kind === 'document_create' ? '新建' : '修改'}《${current.kind === 'document_create' ? detail.afterTitle : detail.beforeTitle}》`
+                  : current.summary}
+              </h3>
+              <DiffStatPills stats={inlineDiffStats} />
+              {status === 'pending' && (
+                <span className="rounded-full bg-kb-warning-tint px-2 py-0.5 text-[11px] font-medium text-kb-warning">
+                  待确认
+                </span>
+              )}
+            </header>
+            <div className="space-y-2.5 px-4 py-3 text-[13px]">
+              <div className="flex flex-wrap items-baseline justify-between gap-2">
+                <p className="m-0 min-w-0 flex-1 text-kb-fg-muted">{current.summary}</p>
+                {current.kind === 'document_edit' && (
+                  <span className="shrink-0 text-[11px] tabular-nums text-kb-fg-faint">
+                    基于第 {current.baseRevision} 版
                   </span>
                 )}
-              </header>
-              <div className="space-y-2.5 px-4 py-3 text-[13px]">
-                <div className="flex flex-wrap items-baseline justify-between gap-2">
-                  <p className="m-0 min-w-0 flex-1 text-kb-fg-muted">{current.summary}</p>
-                  {current.kind === 'document_edit' && (
-                    <span className="shrink-0 text-[11px] tabular-nums text-kb-fg-faint">
-                      基于第 {current.baseRevision} 版
-                    </span>
-                  )}
-                </div>
-                {status === 'conflicted' && (
-                  <p role="alert" className="m-0 text-xs text-kb-warning">
-                    文章已更新，此次修改尚未保存。
-                  </p>
-                )}
-                {status === 'unknown' && (
-                  <p role="status" className="m-0 text-xs text-kb-danger">
-                    结果尚未确认，原操作已保留。
-                  </p>
-                )}
-                {status !== 'pending' && status !== 'unknown' && status !== 'conflicted' && (
-                  <p role="status" className="m-0 text-xs text-kb-fg-muted">
-                    {status === 'executing' && <Spinner className="me-1.5 align-middle" />}
-                    {status === 'expired'
-                      ? '提案已过期'
-                      : status === 'rejected' || status === 'cancelled'
-                        ? '提案已拒绝'
-                        : '正在处理'}
-                  </p>
-                )}
-                <div className="flex flex-wrap items-center gap-2 pt-0.5">
-                  <Button
-                    ref={reviewTrigger}
-                    size="sm"
-                    variant={
-                      open ? 'secondary' : status === 'pending' && requiresSplitVerification ? 'primary' : 'secondary'
-                    }
-                    aria-pressed={open}
-                    className={cn(open && 'border-kb-primary/40 bg-kb-tint text-kb-tint-fg hover:bg-kb-tint')}
-                    onClick={event =>
-                      reviewHost ? reviewHost.open(proposal.id, event.currentTarget) : setLocalReview(true)
-                    }
-                  >
-                    {open ? (
-                      <>
-                        <span
-                          aria-hidden
-                          className="inline-block size-1.5 rounded-full bg-kb-accent motion-safe:animate-pulse"
-                        />
-                        正在右侧审阅
-                      </>
-                    ) : status === 'pending' ? (
-                      workflow?.type === 'replace_article_diagram' ? (
-                        '审阅图表'
-                      ) : (
-                        '查看差异'
-                      )
+              </div>
+              {status === 'conflicted' && (
+                <p role="alert" className="m-0 text-xs text-kb-warning">
+                  文章已更新，此次修改尚未保存。
+                </p>
+              )}
+              {status === 'unknown' && (
+                <p role="status" className="m-0 text-xs text-kb-danger">
+                  结果尚未确认，原操作已保留。
+                </p>
+              )}
+              {status !== 'pending' && status !== 'unknown' && status !== 'conflicted' && (
+                <p role="status" className="m-0 text-xs text-kb-fg-muted">
+                  {status === 'executing' && <Spinner className="me-1.5 align-middle" />}
+                  {status === 'expired'
+                    ? '提案已过期'
+                    : status === 'rejected' || status === 'cancelled'
+                      ? '提案已拒绝'
+                      : '正在处理'}
+                </p>
+              )}
+              <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                <Button
+                  ref={reviewTrigger}
+                  size="sm"
+                  variant={
+                    open ? 'secondary' : status === 'pending' && requiresSplitVerification ? 'primary' : 'secondary'
+                  }
+                  aria-pressed={open}
+                  className={cn(open && 'border-kb-primary/40 bg-kb-tint text-kb-tint-fg hover:bg-kb-tint')}
+                  onClick={event =>
+                    reviewHost ? reviewHost.open(proposal.id, event.currentTarget) : setLocalReview(true)
+                  }
+                >
+                  {open ? (
+                    <>
+                      <span
+                        aria-hidden
+                        className="inline-block size-1.5 rounded-full bg-kb-accent motion-safe:animate-pulse"
+                      />
+                      正在右侧审阅
+                    </>
+                  ) : status === 'pending' ? (
+                    workflow?.type === 'replace_article_diagram' ? (
+                      '审阅图表'
                     ) : (
-                      '查看原提案'
-                    )}
-                  </Button>
-                  {status === 'pending' && !open && !requiresSplitVerification && (
-                    <Button size="sm" variant="primary" disabled={busy} onClick={() => void decide('confirm')}>
-                      确认保存
-                    </Button>
+                      '查看差异'
+                    )
+                  ) : (
+                    '查看原提案'
                   )}
-                </div>
+                </Button>
+                {status === 'pending' && !open && !requiresSplitVerification && (
+                  <Button size="sm" variant="primary" disabled={busy} onClick={() => void decide('confirm')}>
+                    确认保存
+                  </Button>
+                )}
               </div>
             </div>
-          )}
-          {error && !open && (
-            <p role="alert" className="m-0 px-3.5 pb-3 text-xs text-kb-danger">
-              {error}
-            </p>
-          )}
-        </section>
-        {open && reviewHost?.target && createPortal(review, reviewHost.target)}
-        {!reviewHost && (
-          <Dialog
-            open={open}
-            onOpenChange={value => {
-              if (!value) closeReview();
-            }}
-          >
-            <DialogContent size="xl" aria-describedby={undefined} className="cuelark-agent p-0">
-              <DialogTitle className="sr-only">审阅文章</DialogTitle>
-              {review}
-            </DialogContent>
-          </Dialog>
+          </div>
         )}
+        {error && !open && (
+          <p role="alert" className="m-0 px-3.5 pb-3 text-xs text-kb-danger">
+            {error}
+          </p>
+        )}
+      </section>
+    );
+    return (
+      <>
+        {inlineCard}
+        <ProposalReviewPortal open={open} reviewHost={reviewHost} review={review} onClose={() => closeReview()} />
       </>
     );
   }

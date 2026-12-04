@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { matchesMediaQuery } from '../../../ui/use-media-query';
 import type { CaptureCard } from '../capture-api';
 import { type CaptureCardActions, CaptureCardView, clampedAspectRatio } from './capture-card';
 import { captureTimeGroupLabel } from './capture-copy';
@@ -11,7 +12,7 @@ function columnCountForWidth(width: number): number {
 }
 
 function defaultColumnCount(): number {
-  if (typeof window !== 'undefined' && window.matchMedia?.('(max-width: 639px)').matches) return 1;
+  if (typeof window !== 'undefined' && matchesMediaQuery('(max-width: 639px)')) return 1;
   return 3;
 }
 

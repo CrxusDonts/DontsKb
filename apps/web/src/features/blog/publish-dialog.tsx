@@ -610,16 +610,6 @@ export function PublishAction({
                       <div className="overflow-hidden rounded-[16px] border-0 bg-kb-surface shadow-kb-card [&_iframe]:block [&_iframe]:h-[min(430px,54dvh)] [&_iframe]:w-full [&_iframe]:rounded-none [&_iframe]:border-0 [&>p[role=alert]]:m-0 [&>p[role=alert]]:p-3 [&>p[role=alert]]:text-kb-danger">
                         <PreviewFrame key={preview.id} origin={origin} preview={preview} onReady={setPreviewReady} />
                       </div>
-                      {preview.previousHtml && (
-                        <details className="rounded-kb-card border border-kb-line bg-kb-panel px-4 py-3">
-                          <summary className="cursor-pointer text-xs font-medium text-kb-fg-muted">
-                            查看当前公开版本
-                          </summary>
-                          <div className="mt-3 whitespace-pre-wrap rounded-kb-control border border-kb-line bg-kb-surface p-4 text-sm">
-                            {new DOMParser().parseFromString(preview.previousHtml, 'text/html').body.textContent}
-                          </div>
-                        </details>
-                      )}
                     </section>
                   )}
                 </>

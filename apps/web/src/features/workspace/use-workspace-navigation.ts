@@ -4,6 +4,7 @@ import { type RefObject, useCallback, useEffect, useLayoutEffect, useMemo, useRe
 import { documentNavigationTarget } from '../../app/document-navigation';
 import { queryKeys } from '../../app/query-keys';
 import { getPlatform } from '../../platform/runtime';
+import { matchesMediaQuery } from '../../ui/use-media-query';
 import type { DocumentApi } from '../documents/use-document';
 import type { ShellLayoutAction } from '../shell/shell-layout-state';
 import {
@@ -169,7 +170,7 @@ export function useWorkspaceNavigation({
       : async (id: string, blockId?: string) => {
           await onOpenDocument(id, blockId);
           dispatch({ type: 'setDrawer', open: false });
-          if (!(window.matchMedia?.('(min-width: 1180px)').matches ?? true)) closePanel();
+          if (!matchesMediaQuery('(min-width: 1180px)', true)) closePanel();
         };
 
   const createPageWithTitle =

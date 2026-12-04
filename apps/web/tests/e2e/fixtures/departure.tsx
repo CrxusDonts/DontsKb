@@ -177,17 +177,15 @@ const versions: DocumentVersionApi = {
       await new Promise<void>(resolve => {
         releaseCheckpoint = resolve;
       });
+    const now = new Date().toISOString();
     return {
-      id: crypto.randomUUID(),
       documentId,
       revision,
-      contentSchemaVersion: 10,
+      contentSchemaVersion: 4,
       title: documents.get(documentId)!.title,
-      actorId: 'fixture',
-      source: 'web',
-      reason: 'checkpoint',
+      savedAt: now,
+      checkpointedAt: now,
       summary: '',
-      createdAt: new Date().toISOString(),
     };
   },
 };

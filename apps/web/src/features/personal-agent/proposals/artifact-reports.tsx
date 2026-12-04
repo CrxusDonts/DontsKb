@@ -10,13 +10,8 @@ import { Badge } from '../cuelark/badge';
 type Report = BackendComponents['schemas']['AgentArtifactReport'];
 type Page = BackendComponents['schemas']['AgentArtifactPage'];
 
-function isInformationalWarning(warning: { code: string; desc: string }): boolean {
-  return (
-    warning.code === 'HTML_EXTERNAL_RESOURCES_DISABLED' ||
-    warning.code === 'HTML_STRUCTURE_ONLY' ||
-    warning.desc === '该作品声明禁用外部资源，隔离预览会阻止网络依赖。' ||
-    warning.desc === '仅校验结构，未执行脚本'
-  );
+function isInformationalWarning(warning: { code: string }): boolean {
+  return warning.code === 'HTML_EXTERNAL_RESOURCES_BLOCKED' || warning.code === 'HTML_STRUCTURE_ONLY';
 }
 
 function reportHasBlockingIssue(report: Report): boolean {

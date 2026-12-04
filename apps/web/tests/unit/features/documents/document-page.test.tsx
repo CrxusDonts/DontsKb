@@ -319,16 +319,13 @@ class RevisionCheckingDocumentApi extends TestDocumentApi {
 
 class TestVersionApi implements DocumentVersionApi {
   readonly metadata: DocumentVersionMetadata = {
-    id: 'version-1',
     documentId: 'doc-1',
     revision: 1,
-    contentSchemaVersion: 10,
+    contentSchemaVersion: 4,
     title: 'Historical title',
-    actorId: 'user-1',
-    source: 'web',
-    reason: 'checkpoint',
+    savedAt: '2026-09-05T00:00:00.000Z',
+    checkpointedAt: '2026-09-05T00:00:00.000Z',
     summary: 'Historical title',
-    createdAt: '2026-09-05T00:00:00.000Z',
   };
   content: EditorDocument = {
     type: 'doc',
@@ -748,7 +745,7 @@ describe('DocumentPage', () => {
 
     const restoredFeedback = vi.fn();
     window.addEventListener('dontskb:document-restored', restoredFeedback, { once: true });
-    await waitFor(() => expect(versionApi.restores).toEqual([{ versionId: 'version-1', revision: 3 }]));
+    await waitFor(() => expect(versionApi.restores).toEqual([{ versionId: '1', revision: 3 }]));
     expect(screen.getAllByRole('textbox', { name: '正文编辑器', hidden: true }).at(-1)).toHaveAttribute(
       'contenteditable',
       'false',

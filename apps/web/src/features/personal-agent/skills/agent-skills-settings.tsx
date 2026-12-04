@@ -1,4 +1,3 @@
-import { BackendApiError } from '@dontskb/api-client';
 import { Badge } from '@dontskb/ui/kit/badge';
 import { Button } from '@dontskb/ui/kit/button';
 import {
@@ -14,6 +13,7 @@ import { QueryClientContext } from '@tanstack/react-query';
 import { Plus, Upload } from 'lucide-react';
 import { useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { isImeComposing } from '@dontskb/editor/browser/ime';
+import { getErrorMessage } from '../../../ui/error-message';
 import { SettingsListSkeleton } from '../../../ui/settings-list-skeleton';
 import { SettingsGroup, SettingsRow } from '../../settings/settings-layout';
 import { type AgentSkillSummary, type AgentSkillsApi, agentSkillsQueryKey } from './agent-skills-api';
@@ -25,11 +25,6 @@ type EditorState =
   | { kind: 'create' }
   | { kind: 'edit'; skill: AgentSkillSummary }
   | { kind: 'view'; skill: AgentSkillSummary };
-
-function errorText(failure: unknown, fallback: string): string {
-  if (failure instanceof BackendApiError && failure.desc) return failure.desc;
-  return fallback;
-}
 
 export function AgentSkillsSettings({ api, scope }: { api: AgentSkillsApi; scope: string }) {
   const queryClient = useContext(QueryClientContext);
@@ -91,7 +86,7 @@ export function AgentSkillsSettings({ api, scope }: { api: AgentSkillsApi; scope
       invalidateSkills();
     } catch (failure) {
       if (!mounted.current) return;
-      setActionError(errorText(failure, `切换「${skill.name}」状态失败，请重试。`));
+      setActionError(getErrorMessage(failure, `切换「${skill.name}」状态失败，请重试。`, { backendOnly: true }));
     } finally {
       if (mounted.current) {
         setTogglingIds(prev => {
@@ -115,7 +110,7 @@ export function AgentSkillsSettings({ api, scope }: { api: AgentSkillsApi; scope
       invalidateSkills();
     } catch (failure) {
       if (!mounted.current) return;
-      setDeleteError(errorText(failure, '删除技能失败，请重试。'));
+      setDeleteError(getErrorMessage(failure, '删除技能失败，请重试。', { backendOnly: true }));
     } finally {
       if (mounted.current) setDeleting(false);
     }

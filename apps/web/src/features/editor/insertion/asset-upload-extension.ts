@@ -15,6 +15,12 @@ interface AssetUploadStorage {
   unsubscribe: (() => void) | null;
 }
 
+declare module '@tiptap/react' {
+  interface Storage {
+    assetUploadPlaceholders: AssetUploadStorage;
+  }
+}
+
 function ensureSubscribed(editor: Editor, controller: AssetUploadController, storage: AssetUploadStorage): void {
   storage.unsubscribe ??= controller.subscribe(() => {
     if (!editor.isDestroyed) {
@@ -24,7 +30,7 @@ function ensureSubscribed(editor: Editor, controller: AssetUploadController, sto
 }
 
 function uploadStorage(editor: Editor): AssetUploadStorage {
-  return (editor.storage as unknown as Record<string, AssetUploadStorage>)[extensionName]!;
+  return editor.storage.assetUploadPlaceholders;
 }
 
 function topLevelBoundary(editor: Editor, requestedPosition?: number): number {

@@ -444,19 +444,19 @@ function renderBlock(
           {children}
         </div>
       );
-    case 'image':
-    case 'fileAttachment':
+    case 'assetImage':
+    case 'attachment':
     case 'diagram':
-    case 'htmlBlock': {
+    case 'htmlEmbed': {
       const label =
         (typeof node.attrs?.title === 'string' && node.attrs.title) ||
         (typeof node.attrs?.alt === 'string' && node.attrs.alt) ||
         (typeof node.attrs?.filename === 'string' && node.attrs.filename) ||
-        (node.type === 'image'
+        (node.type === 'assetImage'
           ? '图片'
           : node.type === 'diagram'
             ? '图表'
-            : node.type === 'htmlBlock'
+            : node.type === 'htmlEmbed'
               ? '嵌入 HTML'
               : '附件');
       return (

@@ -7,6 +7,7 @@ import { createContext, useContext, useEffect, useMemo, useRef, useState } from 
 import { useBackendClient } from '../../app/providers';
 import { invalidateDocumentMutationQueries, queryKeys } from '../../app/query-keys';
 import { EmptyState } from '../../ui/empty-state';
+import { getErrorMessage } from '../../ui/error-message';
 import { LoadingPlaceholder } from '../../ui/loading-placeholder';
 import { type CaptureApi, type CaptureCard, createCaptureApi } from '../captures/capture-api';
 import { captureCardCopy } from '../captures/listing/capture-copy';
@@ -36,10 +37,6 @@ const capturePageSize = 50;
 function initialLoadStates(): Record<TrashKind, KindLoadState> {
   const empty = (): KindLoadState => ({ loaded: false, loading: false, error: null, errorMode: 'replace' });
   return { pages: empty(), captures: empty() };
-}
-
-function errorMessage(error: unknown, fallback: string): string {
-  return error instanceof Error && error.message.length > 0 ? error.message : fallback;
 }
 
 function mergeCaptures(current: readonly CaptureCard[], next: readonly CaptureCard[]): readonly CaptureCard[] {
@@ -128,7 +125,7 @@ export function TrashBrowser({ api, captureApi, onRestored }: TrashBrowserProps)
       if (!signal.aborted) {
         updateLoadState(selectedKind, {
           errorMode: mode,
-          error: errorMessage(
+          error: getErrorMessage(
             caught,
             selectedKind === 'pages' ? '无法加载页面回收站，请重试。' : '无法加载收集回收站，请重试。',
           ),
@@ -188,7 +185,7 @@ export function TrashBrowser({ api, captureApi, onRestored }: TrashBrowserProps)
       onRestored?.(item);
       await reload('pages');
     } catch (caught) {
-      updateLoadState('pages', { errorMode: 'replace', error: errorMessage(caught, '无法恢复页面，请重试。') });
+      updateLoadState('pages', { errorMode: 'replace', error: getErrorMessage(caught, '无法恢复页面，请重试。') });
     } finally {
       restoringRef.current = null;
       setRestoringId(null);
@@ -215,7 +212,7 @@ export function TrashBrowser({ api, captureApi, onRestored }: TrashBrowserProps)
     } catch (caught) {
       updateLoadState('captures', {
         errorMode: 'replace',
-        error: errorMessage(caught, '无法恢复收集，请重试。'),
+        error: getErrorMessage(caught, '无法恢复收集，请重试。'),
       });
     } finally {
       restoringRef.current = null;

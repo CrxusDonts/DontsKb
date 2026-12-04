@@ -9,6 +9,7 @@ import { type CSSProperties, type KeyboardEvent, useEffect, useLayoutEffect, use
 import { useBackendClient } from '../../app/providers';
 import { queryKeys } from '../../app/query-keys';
 import { getPlatform } from '../../platform/runtime';
+import { useMediaQuery } from '../../ui/use-media-query';
 import { authSession } from '../auth/auth-client';
 import { type ActivityClock, activityDateLabel, activityDateNumber, activityIsoDate } from './workspace-activity-date';
 import { WorkspaceActivityDay } from './workspace-activity-day';
@@ -42,16 +43,7 @@ const fill = {
 };
 
 function useWideActivityCalendar() {
-  const [wide, setWide] = useState(() => window.matchMedia?.(breakpoint).matches ?? true);
-  useEffect(() => {
-    const media = window.matchMedia?.(breakpoint);
-    if (!media) return;
-    const update = () => setWide(media.matches);
-    update();
-    media.addEventListener('change', update);
-    return () => media.removeEventListener('change', update);
-  }, []);
-  return wide;
+  return useMediaQuery(breakpoint, true);
 }
 
 function windowDateLabel(date: string, currentYear: string) {

@@ -2,6 +2,7 @@ import { createBlockId, type HtmlEmbedAttributes, parseHtmlEmbedAttributes } fro
 import { type ClipboardEvent, useEffect, useRef, useState } from 'react';
 import type { AssetApi } from '../assets/asset-api';
 import { authSession } from '../auth/auth-client';
+import { getErrorMessage } from '../../ui/error-message';
 import { restoreFocus, takeTrigger } from './html-dialog-focus';
 import { type HtmlDraft, type HtmlDraftRepository, htmlDraftStore } from './html-draft-store';
 import {
@@ -12,9 +13,6 @@ import {
   unwrapHtmlCode,
 } from '@dontskb/editor/browser/html-input';
 
-function message(error: unknown, fallback: string): string {
-  return error instanceof Error && error.message ? error.message : fallback;
-}
 function newDraft(key: string, mode: HtmlDraftSessionOptions['mode']): HtmlDraft {
   return {
     key,
@@ -78,6 +76,7 @@ export function useHtmlDraftSession({
   const committed = useRef(false);
   const callbacks = useRef({ onSubmit, onClose, onPending });
   callbacks.current = { onSubmit, onClose, onPending };
+  const sessionConfig = useRef({ initial, mode });
   const [draft, setDraft] = useState(() => newDraft(draftKey, mode));
   const latest = useRef(draft);
   const isTitleEdited = () => latest.current.titleEdited ?? !!latest.current.title.trim();
@@ -140,7 +139,7 @@ export function useHtmlDraftSession({
     setDraft(value);
     setError(null);
     void put(value).catch(caught => {
-      if (alive.current && !stopped.current) setError(message(caught, 'HTML 草稿暂存失败，请重试后再离开。'));
+      if (alive.current && !stopped.current) setError(getErrorMessage(caught, 'HTML 草稿暂存失败，请重试后再离开。'));
     });
   };
   const cancelOperations = () => {
@@ -172,7 +171,7 @@ export function useHtmlDraftSession({
       }
       if (alive.current) finishClose();
     } catch (caught) {
-      if (alive.current) setError(message(caught, 'HTML 草稿暂存失败，请重试后再离开。'));
+      if (alive.current) setError(getErrorMessage(caught, 'HTML 草稿暂存失败，请重试后再离开。'));
     } finally {
       closingRef.current = false;
       if (alive.current && !stopped.current) setClosing(false);
@@ -191,14 +190,15 @@ export function useHtmlDraftSession({
         if (!alive.current || stopped.current || lifecycle !== generation.current) return;
         storedRevision.current = stored?.revision ?? null;
         if (stored && stored.version !== 1) throw new Error('HTML 草稿使用了较新版本，请升级后重试；原内容已保留。');
-        const incoming = initial ? { ...initial, key: draftKey } : undefined;
+        const { initial: initialDraft, mode: sessionMode } = sessionConfig.current;
+        const incoming = initialDraft ? { ...initialDraft, key: draftKey } : undefined;
         const choice =
-          mode === 'insert' && stored && incoming && !equalBytes(stored.bytes, incoming.bytes)
+          sessionMode === 'insert' && stored && incoming && !equalBytes(stored.bytes, incoming.bytes)
             ? { stored, incoming }
             : null;
         const restored = stored ?? incoming ?? latest.current;
         if (restored.version !== 1) throw new Error('HTML 草稿使用了较新版本，请升级后重试；原内容已保留。');
-        if (mode === 'insert' && incoming && !stored) {
+        if (sessionMode === 'insert' && incoming && !stored) {
           await put(restored);
           if (!alive.current || stopped.current || lifecycle !== generation.current) return;
         }
@@ -222,7 +222,7 @@ export function useHtmlDraftSession({
       .catch(caught => {
         if (alive.current && !stopped.current && lifecycle === generation.current) {
           setLoadState('failed');
-          setError(message(caught, '无法读取 HTML 草稿；原内容未修改，请重试。'));
+          setError(getErrorMessage(caught, '无法读取 HTML 草稿；原内容未修改，请重试。'));
         }
       });
     const unsubscribe = authSession.subscribe(event => {
@@ -248,8 +248,6 @@ export function useHtmlDraftSession({
         if (!alive.current) restoreFocus(returnFocus.current);
       });
     };
-    // Identity, repository and initial input are fixed for this keyed session.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [draftKey, store]);
 
   const chooseFile = async (file: File | undefined) => {
@@ -286,7 +284,7 @@ export function useHtmlDraftSession({
       });
     } catch (caught) {
       if (alive.current && !stopped.current && selection === fileGeneration.current)
-        setInputError(message(caught, '无法读取 HTML 文件，请重试。'));
+        setInputError(getErrorMessage(caught, '无法读取 HTML 文件，请重试。'));
     } finally {
       if (alive.current && selection === fileGeneration.current) setReading(false);
     }
@@ -423,7 +421,7 @@ export function useHtmlDraftSession({
       }
       if (active())
         setError(
-          message(
+          getErrorMessage(
             failure,
             committed.current ? '内容已提交，但草稿清理失败，请重试关闭窗口。' : 'HTML 保存失败，请重试。',
           ),
@@ -461,7 +459,7 @@ export function useHtmlDraftSession({
           : null,
       );
     } catch (caught) {
-      if (alive.current && !stopped.current) setError(message(caught, '草稿替换失败，原草稿已保留。'));
+      if (alive.current && !stopped.current) setError(getErrorMessage(caught, '草稿替换失败，原草稿已保留。'));
     } finally {
       busyRef.current = false;
       if (alive.current && !stopped.current) setBusy(null);

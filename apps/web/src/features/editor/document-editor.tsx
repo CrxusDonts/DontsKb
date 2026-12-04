@@ -43,6 +43,12 @@ import { AskAgentContext } from './selection/ask-agent-context';
 import { BlockControls } from './selection/block-controls';
 import { EDITOR_AI_INTENTS, type EditorAiIntent } from '@dontskb/editor/browser/editor-ai-intents';
 import { EditorToolbarHost } from './toolbars/format-toolbar';
+
+declare module '@tiptap/react' {
+  interface Storage {
+    blockTarget: BlockTargetStorage;
+  }
+}
 import { LinkHoverCard } from './toolbars/link-hover-card';
 import { SelectionToolbar } from './toolbars/selection-toolbar';
 import { TableToolbar } from './toolbars/table-toolbar';
@@ -465,7 +471,7 @@ export function DocumentEditor({
   }, [content, editor, resetMenuSessions]);
 
   useEffect(() => {
-    const storage = (editor.storage as unknown as Record<string, BlockTargetStorage>)[BlockTarget.name]!;
+    const storage = editor.storage.blockTarget;
     const clearTarget = () => {
       if (storage.targetBlockId === targetBlockId) {
         storage.targetBlockId = null;

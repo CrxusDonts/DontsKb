@@ -60,13 +60,11 @@ type NativeMessage =
 declare global {
   interface Window {
     dontsToolPlugin?: { request: (request: unknown) => Promise<object> };
+    webkit?: { messageHandlers?: { dontsTool?: { postMessage: (message: NativeMessage) => void } } };
   }
 }
 export function postToolMessage(message: NativeMessage): boolean {
-  const host = window as unknown as {
-    webkit?: { messageHandlers?: { dontsTool?: { postMessage: (message: NativeMessage) => void } } };
-  };
-  const bridge = host.webkit?.messageHandlers?.dontsTool;
+  const bridge = window.webkit?.messageHandlers?.dontsTool;
   if (!bridge) return false;
   bridge.postMessage(message);
   return true;

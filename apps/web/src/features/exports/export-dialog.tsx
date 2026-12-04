@@ -8,6 +8,7 @@ import { type CSSProperties, useEffect, useMemo, useRef, useState } from 'react'
 import { useBackendClient } from '../../app/providers';
 import { getPlatform } from '../../platform/runtime';
 import { EmptyState } from '../../ui/empty-state';
+import { getErrorMessage } from '../../ui/error-message';
 import { isImeComposing } from '@dontskb/editor/browser/ime';
 import { LoadingPlaceholder } from '../../ui/loading-placeholder';
 import { detachNotificationRetry, dismissNotification, notify } from '../../ui/notifications';
@@ -79,10 +80,6 @@ function effectiveSelection(
     }
   }
   return effective;
-}
-
-function errorMessage(error: unknown): string {
-  return error instanceof Error && error.message.length > 0 ? error.message : '导出失败，请重试。';
 }
 
 export function ExportDialog({
@@ -272,7 +269,7 @@ export function ExportDialog({
       if (!controller.signal.aborted && mounted.current) {
         const message = preparedArchive.current?.delivered
           ? '导出文件已交付，界面更新未完成。重试只会更新界面。'
-          : errorMessage(caught);
+          : getErrorMessage(caught, '导出失败，请重试。');
         setError(message);
         errorNotification.current = notify({
           topic: 'workspace-export',

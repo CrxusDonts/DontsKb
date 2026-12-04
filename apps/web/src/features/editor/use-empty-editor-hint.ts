@@ -1,5 +1,6 @@
 import type { Editor } from '@tiptap/react';
 import { useEffect } from 'react';
+import { prefersReducedMotion, REDUCED_MOTION_QUERY, subscribeMediaQuery } from '../../ui/use-media-query';
 
 const hints = ['开始写作，输入 / 插入内容…', '输入 [[ 链接到其他页面…'] as const;
 const interval = 8_000;
@@ -7,7 +8,6 @@ const interval = 8_000;
 /** Change only placeholder presentation: no document transaction, selection change or React render. */
 export function watchEmptyEditorHint(editor: Editor): () => void {
   const element = editor.view.dom;
-  const motion = window.matchMedia?.('(prefers-reduced-motion: reduce)');
   let timer: ReturnType<typeof setTimeout> | undefined;
   let composing = editor.view.composing;
   let index = 0;
@@ -16,11 +16,16 @@ export function watchEmptyEditorHint(editor: Editor): () => void {
     timer = undefined;
   };
   const eligible = () =>
-    !editor.isDestroyed && editor.isEditable && editor.isEmpty && !editor.isFocused && !composing && !motion?.matches;
+    !editor.isDestroyed &&
+    editor.isEditable &&
+    editor.isEmpty &&
+    !editor.isFocused &&
+    !composing &&
+    !prefersReducedMotion();
   const present = () => element.style.setProperty('--empty-editor-hint', JSON.stringify(hints[index]));
   const sync = () => {
     clear();
-    if (motion?.matches || !editor.isEmpty || !editor.isEditable) {
+    if (prefersReducedMotion() || !editor.isEmpty || !editor.isEditable) {
       element.style.removeProperty('--empty-editor-hint');
       index = 0;
     } else if (!element.style.getPropertyValue('--empty-editor-hint')) {
@@ -47,7 +52,7 @@ export function watchEmptyEditorHint(editor: Editor): () => void {
   editor.on('transaction', sync);
   element.addEventListener('compositionstart', compositionStart);
   element.addEventListener('compositionend', compositionEnd);
-  motion?.addEventListener('change', sync);
+  const unsubscribeMotion = subscribeMediaQuery(REDUCED_MOTION_QUERY, sync);
   sync();
   return () => {
     clear();
@@ -56,7 +61,7 @@ export function watchEmptyEditorHint(editor: Editor): () => void {
     editor.off('transaction', sync);
     element.removeEventListener('compositionstart', compositionStart);
     element.removeEventListener('compositionend', compositionEnd);
-    motion?.removeEventListener('change', sync);
+    unsubscribeMotion();
     element.style.removeProperty('--empty-editor-hint');
   };
 }

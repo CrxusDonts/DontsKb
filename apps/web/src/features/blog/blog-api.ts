@@ -16,19 +16,12 @@ export type BlogPostRecord = Omit<Schemas['PublishingPostRecord'], 'metadata' | 
   publishedAt: string | null;
 };
 export type BlogPreview = Schemas['PublishingPreview'] & {
-  id: string;
+  id: Schemas['PublishingSnapshot']['id'];
   warnings: { message: string }[];
-  resources: Schemas['PublishingMediaBinding'][];
-  previousHtml?: string | null;
+  resources: Schemas['PublishingSnapshot']['resources'];
 };
-export type BlogTagChange = {
-  slug: string;
-  replacement: { name: string; slug: string } | null;
-  posts: { id: string; baseRevision: number }[];
-};
-export type BlogTagPage = {
-  items: { name: string; slug: string; count: number; names: string[] }[];
-  total: number;
+export type BlogTagChange = Schemas['PublishingTagChangeInput'];
+export type BlogTagPage = Pick<Schemas['PublishingManagementTagsPage'], 'items' | 'total'> & {
   nextCursor: string | null;
 };
 export class BlogApiError extends Error {

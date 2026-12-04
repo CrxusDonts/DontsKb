@@ -196,4 +196,66 @@ describe('block menu AI actions', () => {
     expect(extractBlockAiText(editor, { node: hrNode, pos: hrPos })).toBe('');
     expect(extractBlockAiText(editor, { node: emptyNode, pos: emptyPos })).toBe('');
   });
+
+  it('treats canonical non-text blocks (assetImage, attachment, htmlEmbed, diagram, horizontalRule) as non-AI-text', () => {
+    const doc: EditorDocument = {
+      type: 'doc',
+      content: [
+        {
+          type: 'assetImage',
+          attrs: {
+            blockId: 'img-1',
+            assetId: '11111111-1111-4111-8111-111111111111',
+            filename: 'photo.png',
+            mimeType: 'image/png',
+            size: 100,
+            alt: '配图',
+          },
+        },
+        {
+          type: 'attachment',
+          attrs: {
+            blockId: 'att-1',
+            assetId: '22222222-2222-4222-8222-222222222222',
+            filename: 'doc.pdf',
+            mimeType: 'application/pdf',
+            size: 200,
+          },
+        },
+        {
+          type: 'htmlEmbed',
+          attrs: {
+            blockId: 'html-1',
+            assetId: '33333333-3333-4333-8333-333333333333',
+            filename: 'demo.html',
+            mimeType: 'text/html',
+            size: 300,
+            title: '互动演示',
+            caption: null,
+            height: 420,
+            externalResources: false,
+          },
+        },
+        {
+          type: 'diagram',
+          attrs: {
+            blockId: 'dia-1',
+            title: '流程图',
+            sourceAssetId: null,
+            previewAssetId: null,
+          },
+        },
+      ],
+    };
+    editor = new Editor({
+      extensions: createEditorExtensions(),
+      content: doc,
+    });
+    let pos = 0;
+    for (let index = 0; index < editor.state.doc.childCount; index += 1) {
+      const node = editor.state.doc.child(index);
+      expect(extractBlockAiText(editor, { node, pos })).toBe('');
+      pos += node.nodeSize;
+    }
+  });
 });

@@ -25,6 +25,7 @@ import { InlineNotice } from '../../ui/inline-notice';
 import { InlineSidePanel } from '../../ui/inline-side-panel';
 import { LoadingPlaceholder } from '../../ui/loading-placeholder';
 import { notify } from '../../ui/notifications';
+import { useMediaQuery } from '../../ui/use-media-query';
 import { createCaptureApi } from '../captures/capture-api';
 import { createDocumentApi } from '../documents/use-document';
 import { WorkspaceShell } from '../workspace/workspace-shell';
@@ -57,18 +58,7 @@ const AgentConversation = lazy(() =>
 );
 
 function useIsSplitViewport() {
-  const [matches, setMatches] = useState(() =>
-    typeof window !== 'undefined' ? (window.matchMedia?.('(min-width: 1024px)').matches ?? true) : true,
-  );
-  useEffect(() => {
-    const query = window.matchMedia?.('(min-width: 1024px)');
-    if (!query) return;
-    const update = () => setMatches(query.matches);
-    update();
-    query.addEventListener('change', update);
-    return () => query.removeEventListener('change', update);
-  }, []);
-  return matches;
+  return useMediaQuery('(min-width: 1024px)', true);
 }
 
 export default function AgentPage(search: AgentSearch) {

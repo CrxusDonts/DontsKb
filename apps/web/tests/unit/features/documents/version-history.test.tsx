@@ -15,16 +15,13 @@ import { deferred } from '../../../support/deferred';
 afterEach(() => act(clearNotifications));
 
 const version: DocumentVersionMetadata = {
-  id: 'version-1',
   documentId: 'doc-1',
   revision: 2,
-  contentSchemaVersion: 10,
+  contentSchemaVersion: 4,
   title: 'Version A',
-  actorId: 'user-1',
-  source: 'web',
-  reason: 'checkpoint',
+  savedAt: '2026-09-05T00:00:00.000Z',
+  checkpointedAt: '2026-09-05T00:00:00.000Z',
   summary: 'Version A',
-  createdAt: '2026-09-05T00:00:00.000Z',
 };
 
 const structuredVersionContent = {
@@ -59,14 +56,24 @@ function renderHistory(
     onCheckpoint?: () => Promise<void>;
     onRestore?: (versionId: string) => Promise<void>;
     getVersion?: (documentId: string, versionId: string) => Promise<DocumentVersionSnapshot>;
-    reason?: DocumentVersionMetadata['reason'];
+    checkpointedAt?: string | undefined;
     versions?: DocumentVersionMetadata[];
     currentContent?: DocumentVersionSnapshot['content'];
   } = {},
 ) {
+  const entry: DocumentVersionMetadata = (() => {
+    if ('checkpointedAt' in options && options.checkpointedAt === undefined) {
+      const { checkpointedAt: _, ...rest } = version;
+      return rest;
+    }
+    return {
+      ...version,
+      ...(options.checkpointedAt !== undefined ? { checkpointedAt: options.checkpointedAt } : {}),
+    };
+  })();
   const api: DocumentVersionApi = {
     list: async () => ({
-      items: options.versions ?? [{ ...version, reason: options.reason ?? version.reason }],
+      items: options.versions ?? [entry],
       nextCursor: null,
     }),
     get: options.getVersion ?? (async () => ({ ...version, content: structuredVersionContent })),
@@ -117,7 +124,7 @@ describe('VersionHistory', () => {
     expect(screen.getByLabelText('恢复变更对比')).toHaveTextContent('Version A');
     await user.click(screen.getByRole('button', { name: '确认恢复' }));
 
-    await waitFor(() => expect(onRestore).toHaveBeenCalledWith('version-1'));
+    await waitFor(() => expect(onRestore).toHaveBeenCalledWith('2'));
   });
 
   it('creates a checkpoint from an explicit action', async () => {
@@ -158,7 +165,7 @@ describe('VersionHistory', () => {
 
 it('keeps confirmation bound to the previewed version and traps keyboard focus', async () => {
   const user = userEvent.setup();
-  const { onRestore } = renderHistory({ versions: [version, { ...version, id: 'version-2', summary: 'Version B' }] });
+  const { onRestore } = renderHistory({ versions: [version, { ...version, revision: 3, summary: 'Version B' }] });
   const restore = await screen.findByRole('button', { name: '恢复此版本' });
   await user.click(restore);
   const confirm = screen.getByRole('button', { name: '确认恢复' });
@@ -170,7 +177,7 @@ it('keeps confirmation bound to the previewed version and traps keyboard focus',
   expect(screen.getByRole('button', { name: /Version B/, hidden: true })).toBeDisabled();
   fireEvent.click(screen.getByRole('button', { name: /Version B/, hidden: true }));
   await user.click(confirm);
-  await waitFor(() => expect(onRestore).toHaveBeenCalledWith('version-1'));
+  await waitFor(() => expect(onRestore).toHaveBeenCalledWith('2'));
 });
 
 it('cancels confirmation on Escape and restores focus without restoring content', async () => {
@@ -212,11 +219,11 @@ it('shows formatting differences as a read-only preview even when text is unchan
 });
 
 it.each([
-  ['before-change', '外部修改前'],
-  ['change', '外部修改'],
-] as const)('labels API history reason %s', async (reason, label) => {
-  renderHistory({ reason });
-  expect(await screen.findByText(new RegExp(label))).toBeVisible();
+  ['2026-09-05T00:00:00.000Z', '手动版本'],
+  [undefined, '自动保存'],
+] as const)('labels checkpointedAt %s as %s', async (checkpointedAt, label) => {
+  renderHistory({ checkpointedAt });
+  expect(await screen.findByText(label)).toBeVisible();
 });
 
 it('reports a confirmed checkpoint result', async () => {

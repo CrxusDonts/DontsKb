@@ -29,3 +29,21 @@ export function proposalDiffStats(before: string, after: string): ProposalDiffSt
   }
   return { added, removed };
 }
+
+export interface ProposalArticleDiffSource {
+  beforeTitle?: string | null;
+  beforeMarkdown?: string | null;
+  afterTitle?: string | null;
+  afterMarkdown?: string | null;
+}
+
+/** Build normalized Markdown diff stats for an article create/edit proposal detail. */
+export function buildProposalArticleDiff(
+  detail: ProposalArticleDiffSource | null | undefined,
+  isCreate: boolean,
+): ProposalDiffStats | null {
+  if (!detail) return null;
+  const before = isCreate ? '' : `# ${detail.beforeTitle ?? ''}\n\n${detail.beforeMarkdown ?? ''}`;
+  const after = `# ${detail.afterTitle ?? ''}\n\n${detail.afterMarkdown ?? ''}`;
+  return proposalDiffStats(before, after);
+}

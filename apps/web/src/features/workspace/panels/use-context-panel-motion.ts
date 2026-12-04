@@ -1,13 +1,14 @@
 import { type RefObject, useLayoutEffect, useRef, useState } from 'react';
+import { usePrefersReducedMotion } from '../../../ui/use-media-query';
 
 /** Presence is visual only: callers release layout and interaction as soon as open is false. */
 export function useContextPanelMotion(open: boolean, root: RefObject<HTMLElement | null>) {
   const [present, setPresent] = useState(open);
   const active = useRef<Animation | null>(null);
+  const reducedMotion = usePrefersReducedMotion();
   useLayoutEffect(() => {
     const element = root.current;
     if (!element) return;
-    const preference = window.matchMedia?.('(prefers-reduced-motion: reduce)');
     const previous = active.current;
     const style = previous ? getComputedStyle(element) : null;
     const from = style
@@ -18,7 +19,7 @@ export function useContextPanelMotion(open: boolean, root: RefObject<HTMLElement
     previous?.cancel();
     active.current = null;
     if (open) setPresent(true);
-    if (preference?.matches || !element.animate) {
+    if (reducedMotion || !element.animate) {
       if (!open) setPresent(false);
       return;
     }
@@ -34,15 +35,10 @@ export function useContextPanelMotion(open: boolean, root: RefObject<HTMLElement
       if (!open) setPresent(false);
     };
     animation.onfinish = finish;
-    const change = () => {
-      if (preference?.matches) finish();
-    };
-    preference?.addEventListener?.('change', change);
     return () => {
       animation.onfinish = null;
-      preference?.removeEventListener?.('change', change);
     };
-  }, [open, root]);
+  }, [open, root, reducedMotion]);
   useLayoutEffect(() => () => active.current?.cancel(), []);
   return open || present;
 }

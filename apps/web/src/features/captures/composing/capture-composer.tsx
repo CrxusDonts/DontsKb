@@ -18,6 +18,7 @@ import { type RefObject, useEffect, useLayoutEffect, useMemo, useRef, useState }
 import { useBackendClient } from '../../../app/providers';
 import { registerDesktopDeparture } from '../../../platform/desktop-lifecycle';
 import { platformStorageName } from '../../../platform/storage-scope';
+import { prefersReducedMotion, usePrefersReducedMotion } from '../../../ui/use-media-query';
 import { isImeComposing } from '@dontskb/editor/browser/ime';
 import { type AssetApi, createAssetApi } from '../../assets/asset-api';
 import { authSession } from '../../auth/auth-client';
@@ -54,7 +55,7 @@ type ComposerSurface = {
 };
 
 function animateComposer(dialog: HTMLDivElement | null, close: boolean) {
-  if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches || !dialog?.animate) return undefined;
+  if (prefersReducedMotion() || !dialog?.animate) return undefined;
   return dialog.animate(
     close
       ? [
@@ -74,24 +75,18 @@ export function CaptureComposer(props: CaptureComposerProps) {
   const requestClose = useRef<(() => Promise<void>) | null>(null);
   const opener = useRef<HTMLElement | null>(null);
   const wasOpen = useRef(false);
+  const reducedMotion = usePrefersReducedMotion();
   if (props.open && !wasOpen.current)
     opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
   wasOpen.current = props.open;
 
   useLayoutEffect(() => {
-    if (!props.open || !dialog.current) return;
-    const element = dialog.current;
-    const animation = animateComposer(element, false);
-    const preference = window.matchMedia?.('(prefers-reduced-motion: reduce)');
-    const reduce = () => {
-      if (preference?.matches) animation?.cancel();
-    };
-    preference?.addEventListener('change', reduce);
+    if (!props.open || !dialog.current || reducedMotion) return;
+    const animation = animateComposer(dialog.current, false);
     return () => {
       animation?.cancel();
-      preference?.removeEventListener('change', reduce);
     };
-  }, [props.open]);
+  }, [props.open, reducedMotion]);
 
   function close() {
     if (requestClose.current) void requestClose.current();
@@ -235,6 +230,7 @@ function OwnedCaptureComposer({
   );
 
   const router = useRouter({ warn: false });
+  const reducedMotion = usePrefersReducedMotion();
   const client = useBackendClient();
   const api = useMemo(() => override ?? createCaptureWriterApi(client), [client, override]);
   const assets = useMemo(() => assetOverride ?? createAssetApi(client), [client, assetOverride]);
@@ -346,16 +342,11 @@ function OwnedCaptureComposer({
   useEffect(() => {
     if (!open) return;
     closing.current = false;
-    const preference = window.matchMedia?.('(prefers-reduced-motion: reduce)');
-    const reduce = () => {
-      if (preference?.matches) animation.current?.cancel();
-    };
-    preference?.addEventListener('change', reduce);
+    if (reducedMotion) animation.current?.cancel();
     return () => {
       animation.current?.cancel();
-      preference?.removeEventListener('change', reduce);
     };
-  }, [open, store]);
+  }, [open, store, reducedMotion]);
 
   useEffect(() => {
     if (draft && open) input.current?.focus({ preventScroll: true });
@@ -414,7 +405,7 @@ function OwnedCaptureComposer({
       try {
         await motion(true)?.finished;
       } catch {
-        if (!ownsClose() || !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+        if (!ownsClose() || !prefersReducedMotion()) return;
       }
       if (!ownsClose()) return;
       onClose();

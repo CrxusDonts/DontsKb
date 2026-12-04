@@ -15,6 +15,7 @@ import {
 import { isImeComposing } from '@dontskb/editor/browser/ime';
 import { InlineSidePanel } from '../../ui/inline-side-panel';
 import { useContentArrival } from '../../ui/use-content-arrival';
+import { useMediaQuery } from '../../ui/use-media-query';
 import {
   clampRightPanelWidth,
   DEFAULT_RIGHT_PANEL_WIDTH,
@@ -45,34 +46,10 @@ export interface AppShellProps {
 }
 
 function useShellBreakpoints() {
-  const [queries] = useState(() => ({
-    desktop: globalThis.matchMedia?.('(min-width: 768px)'),
-    wide: globalThis.matchMedia?.('(min-width: 1180px)'),
-    readingWide: globalThis.matchMedia?.('(min-width: 1024px)'),
-  }));
-  const [size, setSize] = useState(() => ({
-    desktop: queries.desktop?.matches ?? true,
-    wide: queries.wide?.matches ?? true,
-    readingWide: queries.readingWide?.matches ?? true,
-  }));
-  useEffect(() => {
-    const update = () =>
-      setSize({
-        desktop: queries.desktop?.matches ?? true,
-        wide: queries.wide?.matches ?? true,
-        readingWide: queries.readingWide?.matches ?? true,
-      });
-    update();
-    queries.desktop?.addEventListener('change', update);
-    queries.wide?.addEventListener('change', update);
-    queries.readingWide?.addEventListener('change', update);
-    return () => {
-      queries.desktop?.removeEventListener('change', update);
-      queries.wide?.removeEventListener('change', update);
-      queries.readingWide?.removeEventListener('change', update);
-    };
-  }, [queries]);
-  return size;
+  const desktop = useMediaQuery('(min-width: 768px)', true);
+  const wide = useMediaQuery('(min-width: 1180px)', true);
+  const readingWide = useMediaQuery('(min-width: 1024px)', true);
+  return { desktop, wide, readingWide };
 }
 
 const widthTransition =

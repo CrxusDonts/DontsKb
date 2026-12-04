@@ -224,11 +224,7 @@ export function TaskBanner({
             const itemReason =
               item.kind === 'answer' && item.reason === 'model_output_incomplete'
                 ? undefined
-                : formatDeliveryReason(
-                    item.kind === 'answer' && item.reason === 'research_check_failed'
-                      ? 'answer_citations_unverified'
-                      : item.reason,
-                  );
+                : formatDeliveryReason(resolveTaskBlocker(item.reason ?? undefined, [item]));
             return (
               <li key={item.deliveryId} className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 leading-5">
                 <span className="font-medium text-kb-fg">{item.label}</span>

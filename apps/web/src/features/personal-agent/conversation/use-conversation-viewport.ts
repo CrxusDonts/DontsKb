@@ -1,4 +1,5 @@
 import { type ComponentPropsWithRef, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { usePrefersReducedMotion } from '../../../ui/use-media-query';
 import type { TaskSnapshot } from '../runtime/task-stream';
 import type { ConversationFocusTarget } from './conversation-location';
 
@@ -22,6 +23,7 @@ export function useConversationViewport({
   timelineSize,
 }: ViewportOptions) {
   const hasTimelineContent = timelineSize > 0;
+  const reducedMotion = usePrefersReducedMotion();
   const scroll = useRef<HTMLDivElement>(null);
   const follow = useRef(true);
   const returning = useRef(false);
@@ -176,9 +178,9 @@ export function useConversationViewport({
     setAway(true);
     row.scrollIntoView?.({
       block: 'start',
-      behavior: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
+      behavior: reducedMotion ? 'instant' : 'smooth',
     });
-  }, [scrollToTaskRequest, snapshot?.tasks, findTaskRow]);
+  }, [scrollToTaskRequest, snapshot?.tasks, findTaskRow, reducedMotion]);
 
   function interruptScrolling() {
     alignedTarget.current = null;
@@ -192,7 +194,7 @@ export function useConversationViewport({
     setAway(false);
     scroll.current?.scrollTo({
       top: scroll.current.scrollHeight,
-      behavior: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
+      behavior: reducedMotion ? 'instant' : 'smooth',
     });
   }
   const viewportProps = {

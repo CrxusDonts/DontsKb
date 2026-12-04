@@ -169,16 +169,12 @@ function deferredAssetApi() {
 function recordingVersionApi() {
   const checkpoints: Array<{ documentId: string; baseRevision: number }> = [];
   const metadata = (documentId: string): DocumentVersionMetadata => ({
-    id: `version-${documentId}`,
     documentId,
     revision: 1,
-    contentSchemaVersion: 1,
+    contentSchemaVersion: 4,
     title: `Version ${documentId}`,
-    actorId: 'user-1',
-    source: 'web',
-    reason: 'initial',
+    savedAt: '2026-09-05T00:00:00.000Z',
     summary: `Version ${documentId}`,
-    createdAt: '2026-09-05T00:00:00.000Z',
   });
   const api: DocumentVersionApi = {
     list: async () => ({ items: [], nextCursor: null }),

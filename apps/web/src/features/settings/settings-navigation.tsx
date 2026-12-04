@@ -4,8 +4,9 @@ import { Input } from '@dontskb/ui/kit/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@dontskb/ui/kit/select';
 import { Tooltip, TooltipProvider } from '@dontskb/ui/kit/tooltip';
 import { Search, X } from 'lucide-react';
-import { type KeyboardEvent, useEffect, useRef, useState } from 'react';
+import { type KeyboardEvent, useRef, useState } from 'react';
 import { isImeComposing } from '@dontskb/editor/browser/ime';
+import { useMediaQuery } from '../../ui/use-media-query';
 import { type SettingsSection, type SettingsSlug, settingsCategories } from './settings-categories';
 
 export type { SettingsSection } from './settings-categories';
@@ -48,15 +49,9 @@ export function SettingsNavigation({
   value: SettingsSection;
   onChange: (value: SettingsSection) => void;
 }) {
-  const [query] = useState(() => globalThis.matchMedia?.('(max-width: 840px)'));
-  const [compact, setCompact] = useState(query?.matches ?? false);
+  const compact = useMediaQuery('(max-width: 840px)', false);
   const [filter, setFilter] = useState('');
   const composing = useRef(false);
-  useEffect(() => {
-    const update = () => setCompact(query?.matches ?? false);
-    query?.addEventListener('change', update);
-    return () => query?.removeEventListener('change', update);
-  }, [query]);
   const categories = navigationCategories;
   const trimmedFilter = filter.trim();
   const filteredCategories = trimmedFilter

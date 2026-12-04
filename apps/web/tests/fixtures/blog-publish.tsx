@@ -208,7 +208,6 @@ const client = createBackendClient(location.origin, async (input, init) => {
         rendererVersion: 1,
       },
       site: null,
-      previousHtml: mode === 'updated' ? '<p>上一版公开正文</p>' : null,
       warnings: [{ blockId: 'private', code: 'private-attachment', message: '这份附件不会公开' }],
       resources: [],
     });

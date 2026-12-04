@@ -47,7 +47,7 @@ function fixture(post: unknown = null, sourceError?: Error, knownPosts: unknown[
       id: 'post',
       revision: 1,
     })),
-    prepare: vi.fn(async () => ({ id: 'preview', warnings: [], previousHtml: null as string | null })),
+    prepare: vi.fn(async () => ({ id: 'preview', warnings: [] })),
     publish: vi.fn(async (_request: { previewId: string; operationId: string }) => ({
       ownerId: 'post',
       revision: 2,
@@ -356,17 +356,15 @@ it('a known rejection explains the error and allows metadata correction instead 
   expect(screen.getByRole('button', { name: '关闭' })).toBeEnabled();
   expect(screen.getByRole('button', { name: '保存文章并预览' })).toBeEnabled();
 });
-it('displays publication warnings and the previous public version before confirmation', async () => {
+it('displays publication warnings before confirmation', async () => {
   const { api } = fixture();
   api.prepare.mockResolvedValueOnce({
     id: 'preview',
     warnings: [{ blockId: 'p', message: '这份附件不会公开', code: 'private-asset' }] as never,
-    previousHtml: '<p>上一版正文</p>',
   });
   await toPreview();
   expect(screen.getByText('这份附件不会公开')).toBeInTheDocument();
-  expect(screen.getByText('查看当前公开版本')).toBeInTheDocument();
-  expect(screen.getByText('上一版正文')).toBeInTheDocument();
+  expect(screen.queryByText('查看当前公开版本')).not.toBeInTheDocument();
   expect(api.publish).not.toHaveBeenCalled();
 });
 

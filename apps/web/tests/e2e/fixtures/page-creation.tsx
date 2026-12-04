@@ -217,21 +217,19 @@ const versions: DocumentVersionApi = {
   restore: async () => {
     throw new Error('Not used by this fixture');
   },
-  checkpoint: async (documentId, revision) =>
-    outlineMode
-      ? new Promise<never>(() => undefined)
-      : {
-          id: crypto.randomUUID(),
-          documentId,
-          revision,
-          contentSchemaVersion: 10,
-          title: documents.get(documentId)!.title,
-          actorId: 'fixture',
-          source: 'web',
-          reason: 'checkpoint',
-          summary: '',
-          createdAt: new Date().toISOString(),
-        },
+  checkpoint: async (documentId, revision) => {
+    if (outlineMode) return new Promise<never>(() => undefined);
+    const now = new Date().toISOString();
+    return {
+      documentId,
+      revision,
+      contentSchemaVersion: 4,
+      title: documents.get(documentId)!.title,
+      savedAt: now,
+      checkpointedAt: now,
+      summary: '',
+    };
+  },
 };
 const router = createAppRouter({
   history: createMemoryHistory({

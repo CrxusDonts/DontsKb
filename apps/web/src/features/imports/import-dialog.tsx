@@ -5,6 +5,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useBackendClient } from '../../app/providers';
 import { invalidateDocumentMutationQueries } from '../../app/query-keys';
 import { isImeComposing } from '@dontskb/editor/browser/ime';
+import { getErrorMessage } from '../../ui/error-message';
 import { detachNotificationRetry, dismissNotification, notify } from '../../ui/notifications';
 import {
   createWorkspaceImportApi,
@@ -31,10 +32,6 @@ function selectedFilesError(files: readonly File[]): string | null {
   if (!markdownOnly && !(files.length === 1 && zipFiles.length === 1))
     return '请选择一份 ZIP，或多份 Markdown / HTML 文件。';
   return null;
-}
-
-function errorMessage(error: unknown, fallback: string): string {
-  return error instanceof Error && error.message.length > 0 ? error.message : fallback;
 }
 
 export function ImportDialog({
@@ -144,7 +141,7 @@ export function ImportDialog({
       }
     } catch (caught) {
       if (mounted.current && !controller.signal.aborted && previewGeneration.current === generation) {
-        const message = errorMessage(caught, '无法预览导入内容，请重试。');
+        const message = getErrorMessage(caught, '无法预览导入内容，请重试。');
         setError(message);
         errorNotification.current = notify({
           topic: 'workspace-import',
@@ -190,7 +187,7 @@ export function ImportDialog({
       const message =
         confirmedImport.current !== null
           ? `已导入 ${confirmedImport.current.documents.length} 个页面，界面更新未完成。重试只会刷新结果，不会重复导入。`
-          : errorMessage(caught, '导入失败，请检查文件后重试。');
+          : getErrorMessage(caught, '导入失败，请检查文件后重试。');
       setError(message);
       errorNotification.current = notify({
         topic: 'workspace-import',
@@ -224,7 +221,7 @@ export function ImportDialog({
         await commit();
       }
     } catch (caught) {
-      setError(errorMessage(caught, '无法核对导入状态，请重试。'));
+      setError(getErrorMessage(caught, '无法核对导入状态，请重试。'));
       setPending(Boolean(importApi.pendingOperation?.()));
       setPreview(null);
     } finally {

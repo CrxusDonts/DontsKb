@@ -373,14 +373,17 @@ function mergeActivityEvents(
   return values;
 }
 
-function shallowEqualTask(a: PersonalTask, b: PersonalTask): boolean {
-  const left = a as unknown as Record<string, unknown>;
-  const right = b as unknown as Record<string, unknown>;
-  const leftKeys = Object.keys(left);
-  const rightKeys = Object.keys(right);
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null;
+}
+
+function shallowEqualTask(a: unknown, b: unknown): boolean {
+  if (!isRecord(a) || !isRecord(b)) return Object.is(a, b);
+  const leftKeys = Object.keys(a);
+  const rightKeys = Object.keys(b);
   if (leftKeys.length !== rightKeys.length) return false;
   for (const key of leftKeys) {
-    if (!Object.hasOwn(right, key) || !Object.is(left[key], right[key])) return false;
+    if (!Object.hasOwn(b, key) || !Object.is(a[key], b[key])) return false;
   }
   return true;
 }

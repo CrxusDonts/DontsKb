@@ -19,10 +19,10 @@ import {
   useLayoutEffect,
   useRef,
   useState,
-  useSyncExternalStore,
 } from 'react';
 import { createPortal } from 'react-dom';
 import { getPlatform } from '../../../platform/runtime';
+import { useMediaQuery } from '../../../ui/use-media-query';
 import { isImeComposing } from '@dontskb/editor/browser/ime';
 import { blockMenuIndex } from '../menus/block-menu-keyboard';
 import { AskAgentContext } from './ask-agent-context';
@@ -61,7 +61,7 @@ function targetControlGutter(editor: Editor, pos: number): number {
 
 export type BlockAiAction = EditorAiIntentId | 'attach';
 
-const NON_TEXT_AI_BLOCKS = new Set(['diagram', 'image', 'horizontalRule', 'asset']);
+const NON_TEXT_AI_BLOCKS = new Set(['diagram', 'assetImage', 'attachment', 'htmlEmbed', 'horizontalRule']);
 
 export function extractBlockAiText(editor: Editor, target: BlockTarget | null): string {
   if (!target || NON_TEXT_AI_BLOCKS.has(target.node.type.name)) return '';
@@ -322,15 +322,7 @@ export function BlockControls({ editor, documentId, isComposing }: BlockControls
   const [menuOpen, setMenuOpen] = useState(false);
   const [menuTarget, setMenuTarget] = useState<BlockTarget | null>(null);
   const [controlGutter, setControlGutter] = useState(minimumControlGutter);
-  const mobile = useSyncExternalStore(
-    listen => {
-      const query = window.matchMedia?.('(max-width: 767px)');
-      query?.addEventListener('change', listen);
-      return () => query?.removeEventListener('change', listen);
-    },
-    () => window.matchMedia?.('(max-width: 767px)').matches ?? false,
-    () => false,
-  );
+  const mobile = useMediaQuery('(max-width: 767px)', false);
   const [mobileTarget, setMobileTarget] = useState<HTMLElement | null>(null);
   const mobileControls = useRef<HTMLDivElement>(null);
 
