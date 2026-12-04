@@ -81,6 +81,13 @@ public class MybatisConversationStore implements ConversationStore {
   @Override
   @Transactional
   public ConversationView createConversation(
+      SessionReference session, String operationId, ModelSelection initialSelection) {
+    return createConversation(session, operationId, initialSelection, null);
+  }
+
+  @Override
+  @Transactional
+  public ConversationView createConversation(
       SessionReference session,
       String operationId,
       ModelSelection initialSelection,
