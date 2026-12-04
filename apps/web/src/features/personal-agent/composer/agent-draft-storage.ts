@@ -17,6 +17,7 @@ export interface OutputContext {
 export interface ArticleAction {
   kind: DocumentDraftRequest['kind'];
   source: OutputContext;
+  autoSend?: boolean | undefined;
 }
 
 export interface DocumentDraftSelection {

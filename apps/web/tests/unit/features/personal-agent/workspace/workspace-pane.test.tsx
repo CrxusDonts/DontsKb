@@ -577,4 +577,47 @@ describe('WorkspacePane v2 canvas and external ReviewHost', () => {
       expect(onModifyOutput).toHaveBeenCalledWith(expect.objectContaining({ id: 'out-draft', version: 2 }), true),
     );
   });
+
+  it('adapts article action copy dynamically between default approval and bypass mode without hardcoded approval suffixes', async () => {
+    const view = render(
+      <WorkspacePane
+        tasks={[sampleTask]}
+        selectedTaskId="task-1"
+        onSelectTask={() => {}}
+        activeTab="outputs"
+        onTabChange={() => {}}
+        selection={{ kind: 'output', id: 'out-html', taskId: sampleTask.taskId, version: 2 }}
+        onSelectItem={() => {}}
+        activeReviewProposalId={null}
+        reviewPortalRef={() => {}}
+        onClose={() => {}}
+        approvalMode="default"
+        onArticleAction={() => {}}
+      />,
+    );
+
+    fireEvent.pointerDown(screen.getByRole('button', { name: '写入文章' }), { button: 0, ctrlKey: false });
+    expect(await screen.findByRole('menuitem', { name: /生成新文章/ })).toHaveTextContent('生成后审阅确认');
+    expect(screen.getByRole('menuitem', { name: /插入到已有文章/ })).toHaveTextContent('选择目标 · 生成后确认');
+    expect(document.body.textContent).not.toContain('（进入审批）');
+
+    view.rerender(
+      <WorkspacePane
+        tasks={[sampleTask]}
+        selectedTaskId="task-1"
+        onSelectTask={() => {}}
+        activeTab="outputs"
+        onTabChange={() => {}}
+        selection={{ kind: 'output', id: 'out-html', taskId: sampleTask.taskId, version: 2 }}
+        onSelectItem={() => {}}
+        activeReviewProposalId={null}
+        reviewPortalRef={() => {}}
+        onClose={() => {}}
+        approvalMode="bypass"
+        onArticleAction={() => {}}
+      />,
+    );
+    expect(screen.getByRole('menuitem', { name: /生成新文章/ })).toHaveTextContent('Bypass 模式 · 自动写入');
+    expect(screen.getByRole('menuitem', { name: /插入到已有文章/ })).toHaveTextContent('选择目标 · Bypass 自动写入');
+  });
 });

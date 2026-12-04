@@ -4,6 +4,7 @@ import { cn } from '@dontskb/ui/kit/cn';
 import { QueryClient, QueryClientContext, skipToken, useQuery } from '@tanstack/react-query';
 import { FileText, Inbox, Layers, Paperclip, Plus, RotateCcw, Sparkles, TextQuote, X } from 'lucide-react';
 import { useContext, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { notify } from '../../../ui/notifications';
 import type { AssetApi } from '../../assets/asset-api';
 import type { AgentDocumentWorkflow } from '../conversation/agent-selection';
 import { Button } from '../cuelark/button';
@@ -42,9 +43,14 @@ import { useComposerAttachments } from './use-composer-attachments';
 
 export { DONTSKB_DOCUMENT_DRAG_MIME } from './use-composer-attachments';
 
-function articleDraftPrompt(kind: DocumentDraftRequest['kind'] | undefined): string {
-  if (kind === 'create') return '请根据所附产物撰写一篇新文章草稿，供我确认。';
-  if (kind === 'insert') return '请将所附产物插入选定文章，并生成修改提案供我确认。';
+function articleDraftPrompt(kind: DocumentDraftRequest['kind'] | undefined, mode?: ApprovalMode): string {
+  const bypass = mode === 'bypass';
+  if (kind === 'create') {
+    return bypass ? '请根据所附产物直接撰写并写入一篇新文章。' : '请根据所附产物撰写一篇新文章草稿，供我确认。';
+  }
+  if (kind === 'insert') {
+    return bypass ? '请将所附产物整理后直接插入选定文章。' : '请将所附产物插入选定文章，并生成修改提案供我确认。';
+  }
   return '';
 }
 
@@ -189,9 +195,12 @@ export function AgentComposer({
     text: string;
     workflow?: AgentDocumentWorkflow | undefined;
     selectionId?: string | undefined;
+    articleDraft?: boolean | undefined;
   } | null>(null);
   const [picker, setPicker] = useState<'page' | 'capture' | null>(null);
-  const [articleTargetSource, setArticleTargetSource] = useState<OutputContext>();
+  const [articleTargetSource, setArticleTargetSource] = useState<
+    { source: OutputContext; autoSend?: boolean | undefined } | undefined
+  >();
   const appliedInitialCaptures = useRef<string | null>(null);
   const frozenInput = !!draft.operationId || (!onStage && sending);
   const contexts = draft.options?.contexts ?? [];
@@ -275,7 +284,8 @@ export function AgentComposer({
   const targetRefMeta = draft.options?.targetRefMeta;
   const outputContext = draft.options?.outputContext;
   const documentDraft = draft.options?.documentDraft;
-  const articlePrompt = articleDraftPrompt(documentDraft?.request.kind);
+  const articlePrompt = articleDraftPrompt(documentDraft?.request.kind, approvalControl?.mode);
+  const bypassApproval = approvalControl?.mode === 'bypass';
   const isRework = Boolean(draft.options?.rework);
   const hasPendingUploads = pendingUploads.length > 0;
   const canSupplement =
@@ -416,13 +426,33 @@ export function AgentComposer({
       setSelectionError(false);
       input.current?.focus({ preventScroll: true });
     } else if (starter.articleAction) {
-      const { kind, source } = starter.articleAction;
+      const { kind, source, autoSend } = starter.articleAction;
+      const hadText = Boolean(latest.text.trim());
+      const canAutoSubmitNow = available && !busy && !sending && !hasPendingUploads;
       if (kind === 'create') {
         if (!selectArticleDraft(source, { request: { kind: 'create' } })) return;
-        input.current?.focus({ preventScroll: true });
+        if (autoSend && !hadText && canAutoSubmitNow) {
+          autoSendStarter.current = { text: '', articleDraft: true };
+          notify({
+            topic: 'agent-article-write',
+            message: bypassApproval ? '已开始自动生成新文章…' : '已开始生成新文章…',
+            tone: 'success',
+          });
+        } else {
+          input.current?.focus({ preventScroll: true });
+          if (autoSend) {
+            notify({
+              topic: 'agent-article-write',
+              message: hadText
+                ? `已附带《${source.title}》，确认补充要求后即可发送`
+                : `已附带《${source.title}》，当前任务结束后可点击发送`,
+              tone: 'success',
+            });
+          }
+        }
       } else if (onSearch && onLoadTargetDocument) {
         autoSendStarter.current = null;
-        setArticleTargetSource(source);
+        setArticleTargetSource({ source, autoSend });
       }
       setSelectionError(false);
     } else if (starter.targetRef) {
@@ -566,7 +596,7 @@ export function AgentComposer({
     const currentDraft = draftRef.current;
     const text = currentDraft.text.trim()
       ? currentDraft.text
-      : articleDraftPrompt(currentDraft.options?.documentDraft?.request.kind);
+      : articleDraftPrompt(currentDraft.options?.documentDraft?.request.kind, approvalControl?.mode);
     if (
       (sendingNow.current > 0 && !concurrentSend) ||
       (busy && !concurrentSend) ||
@@ -653,13 +683,18 @@ export function AgentComposer({
       busy ||
       sending ||
       storageError ||
-      !draft.text.trim() ||
+      !(draft.text.trim() || (autoSendStarter.current.articleDraft && articlePrompt)) ||
       draft.operationId ||
       hasPendingUploads
     )
       return;
     const initial = autoSendStarter.current;
     autoSendStarter.current = null;
+    if (initial.articleDraft) {
+      if (!documentDraft || !articlePrompt) return;
+      input.current?.form?.requestSubmit();
+      return;
+    }
     if (
       draft.text !== initial.text ||
       (initial.workflow !== undefined && workflow !== initial.workflow) ||
@@ -676,6 +711,8 @@ export function AgentComposer({
     draft.operationId,
     draft.options,
     draft.selection?.id,
+    documentDraft,
+    articlePrompt,
     selectionRevision,
     hasPendingUploads,
   ]);
@@ -1148,7 +1185,9 @@ export function AgentComposer({
                         title={documentDraft.title}
                         className="min-w-0 max-w-44 cursor-pointer truncate hover:underline disabled:cursor-default"
                         disabled={frozenInput || !outputContext || !onSearch || !onLoadTargetDocument}
-                        onClick={() => setArticleTargetSource(outputContext)}
+                        onClick={() => {
+                          if (outputContext) setArticleTargetSource({ source: outputContext, autoSend: false });
+                        }}
                       >
                         插入《{documentDraft.title}》
                       </button>
@@ -1335,10 +1374,32 @@ export function AgentComposer({
             }}
             onAdd={item => {
               if (item.revision === undefined) return;
-              selectArticleDraft(articleTargetSource, {
+              const hadText = Boolean(draftRef.current.text.trim());
+              const canAutoSubmitNow = available && !busy && !sending && !hasPendingUploads;
+              const targetTitle = item.title || '未命名文章';
+              const inserted = selectArticleDraft(articleTargetSource.source, {
                 request: { kind: 'insert', documentId: item.id, baseRevision: item.revision },
-                title: item.title || '未命名文章',
+                title: targetTitle,
               });
+              if (inserted && articleTargetSource.autoSend && !hadText && canAutoSubmitNow) {
+                autoSendStarter.current = { text: '', articleDraft: true };
+                notify({
+                  topic: 'agent-article-write',
+                  message: bypassApproval
+                    ? `已开始自动写入《${targetTitle}》…`
+                    : `已开始整理写入《${targetTitle}》…`,
+                  tone: 'success',
+                });
+              } else if (inserted && articleTargetSource.autoSend) {
+                input.current?.focus({ preventScroll: true });
+                notify({
+                  topic: 'agent-article-write',
+                  message: hadText
+                    ? `已附带《${articleTargetSource.source.title}》，确认补充要求后即可发送`
+                    : `已附带《${articleTargetSource.source.title}》，当前任务结束后可点击发送`,
+                  tone: 'success',
+                });
+              }
               setArticleTargetSource(undefined);
             }}
             onClose={() => setArticleTargetSource(undefined)}

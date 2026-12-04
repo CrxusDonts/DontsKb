@@ -136,3 +136,91 @@ it('keeps every draw.io page available while suppressing only the page already i
   await waitFor(() => expect(available).toHaveBeenLastCalledWith(true));
   expect(screen.queryByText('校验记录')).not.toBeInTheDocument();
 });
+
+it('collapses healthy compact reports by default, auto-expands on failure, and supports collapsing and copying source', async () => {
+  const writeText = vi.fn(async () => {});
+  Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+  load.mockReset();
+  load.mockResolvedValue(new Blob(['<html>hi</html>'], { type: 'text/html' }));
+  const available = vi.fn();
+
+  const healthyReports = [
+    {
+      artifactId: 'art-1',
+      artifactVersion: 1,
+      kind: 'html' as const,
+      status: 'ready' as const,
+      sourceAssetId: 'src-1',
+      sourceHash: 'hash-1',
+      pages: [],
+      warnings: [{ code: 'HTML_STRUCTURE_ONLY', desc: '仅校验结构，未执行脚本' }],
+      issues: [],
+      rendererVersion: 'fixed',
+      repairAttemptsRemaining: 2,
+    },
+    {
+      artifactId: 'art-2',
+      artifactVersion: 1,
+      kind: 'mermaid' as const,
+      status: 'ready' as const,
+      sourceAssetId: 'src-2',
+      sourceHash: 'hash-2',
+      pages: [{ name: '图一', assetId: 'img-1', width: 100, height: 80 }],
+      warnings: [],
+      issues: [],
+      rendererVersion: 'fixed',
+      repairAttemptsRemaining: 2,
+    },
+  ];
+
+  const { container, rerender } = render(
+    <ArtifactReports
+      compact
+      previewInBody
+      reports={healthyReports}
+      onAvailabilityChange={available}
+    />,
+  );
+
+  const details = container.querySelector('details')!;
+  expect(details.open).toBe(false);
+  expect(screen.getByText('附带作品 (2)')).toBeInTheDocument();
+  expect(screen.getByText('全部就绪')).toBeInTheDocument();
+
+  // Hidden image probe inside collapsed healthy mermaid report still drives availability.
+  const hiddenImg = container.querySelector('img[alt="图一"]')!;
+  fireEvent.load(hiddenImg);
+  await waitFor(() => expect(available).toHaveBeenLastCalledWith(true));
+
+  // If that hidden image fails, accordion auto-expands and flips badge to 需处理.
+  fireEvent.error(container.querySelector('img[alt="图一"]')!);
+  await waitFor(() => expect(details.open).toBe(true));
+  expect(screen.getByText('需处理')).toBeInTheDocument();
+
+  // Recovery load flips it back to healthy; applied state shows 已附带, numbered headings & source toggle/copy.
+  fireEvent.load(container.querySelector('img[alt="图一"]')!);
+  rerender(
+    <ArtifactReports
+      compact
+      proposalStatus="applied"
+      reports={healthyReports}
+      onAvailabilityChange={available}
+    />,
+  );
+  expect(screen.getByText('已附带')).toBeInTheDocument();
+  expect(screen.getByText('#1 HTML 作品')).toBeVisible();
+  expect(screen.getByText('#2 Mermaid 图形')).toBeVisible();
+
+  const viewButtons = screen.getAllByRole('button', { name: '查看完整源码' });
+  fireEvent.click(viewButtons[0]!);
+  expect(await screen.findByText('<html>hi</html>')).toBeVisible();
+  expect(load).toHaveBeenCalledWith('src-1', expect.any(AbortSignal));
+  expect(screen.getByRole('button', { name: '收起源码' })).toBeVisible();
+
+  fireEvent.click(screen.getByRole('button', { name: '复制源码' }));
+  await waitFor(() => expect(writeText).toHaveBeenCalledWith('<html>hi</html>'));
+  expect(await screen.findByRole('button', { name: '已复制' })).toBeVisible();
+
+  fireEvent.click(screen.getByRole('button', { name: '收起源码' }));
+  expect(screen.queryByText('<html>hi</html>')).not.toBeInTheDocument();
+});

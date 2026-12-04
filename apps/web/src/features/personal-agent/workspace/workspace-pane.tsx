@@ -87,6 +87,7 @@ export interface WorkspacePaneProps {
   loadingWorkspace?: boolean | undefined;
   retryWorkspace?: (() => void) | undefined;
   internetEnabled?: boolean | undefined;
+  approvalMode?: 'default' | 'bypass' | undefined;
   readMaterial?: PersonalAgentApi['material'] | undefined;
   onArticleAction?: ((mode: 'create' | 'insert', output: WorkspaceOutputItem) => void) | undefined;
   onModifyOutput?: ((output: WorkspaceOutputItem, rework?: boolean) => void) | undefined;
@@ -109,6 +110,7 @@ export function WorkspacePane({
   loadingWorkspace,
   retryWorkspace,
   internetEnabled,
+  approvalMode = 'default',
   readMaterial,
   onArticleAction,
   onModifyOutput,
@@ -304,8 +306,12 @@ export function WorkspacePane({
           if (value === 'preview' || value === 'source') setViewMode(value);
         }}
       >
-        <ToggleGroupItem value="preview">预览</ToggleGroupItem>
-        <ToggleGroupItem value="source">源码</ToggleGroupItem>
+        <ToggleGroupItem value="preview" className="whitespace-nowrap">
+          预览
+        </ToggleGroupItem>
+        <ToggleGroupItem value="source" className="whitespace-nowrap">
+          源码
+        </ToggleGroupItem>
       </ToggleGroup>
     </div>
   );
@@ -393,7 +399,7 @@ export function WorkspacePane({
                     <TabsTrigger
                       key={tab.value}
                       value={tab.value}
-                      className="min-h-6 h-6 px-1.5 text-[11px] font-medium"
+                      className="min-h-6 h-6 whitespace-nowrap px-1.5 text-[11px] font-medium"
                     >
                       {tab.label}
                     </TabsTrigger>
@@ -405,6 +411,7 @@ export function WorkspacePane({
                 {!showingReview && effectiveTab === 'outputs' && selectedOutput && (
                   <OutputActionBar
                     compact={compact}
+                    approvalMode={approvalMode}
                     output={selectedOutput}
                     loaded={loadedOutput.assetId === selectedOutput.assetId ? loadedOutput.payload : null}
                     onArticleAction={onArticleAction}

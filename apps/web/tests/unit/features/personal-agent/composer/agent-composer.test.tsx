@@ -551,3 +551,78 @@ it('offers Stop as the only task action while the running composer is empty', ()
   expect(screen.queryByRole('button', { name: '排队为新任务' })).not.toBeInTheDocument();
   expect(screen.queryByRole('button', { name: '补充到当前任务' })).not.toBeInTheDocument();
 });
+
+it('auto-submits immediately when composer is empty on create articleAction and preserves existing draft text otherwise', async () => {
+  localStorage.clear();
+  const onSend = vi.fn().mockResolvedValue(true);
+  const starterBase = {
+    id: 'starter-create-1',
+    text: '',
+    articleAction: {
+      kind: 'create' as const,
+      autoSend: true,
+      source: {
+        ref: {
+          refType: 'output' as const,
+          sourceTaskId: 'task-1',
+          outputId: 'out-1',
+          version: 1,
+          sha256: 'a'.repeat(64),
+          relativePath: 'outputs/report.md',
+        },
+        title: 'report.md',
+      },
+    },
+  };
+
+  // Bypass mode + empty composer -> sends immediately with direct-write prompt
+  const view = render(
+    <AgentComposer
+      scope="auto-article-empty"
+      running={false}
+      available
+      busy={false}
+      starter={starterBase}
+      approvalControl={{ mode: 'bypass', onChange: vi.fn() }}
+      onSend={onSend}
+    />,
+  );
+  await waitFor(() => expect(onSend).toHaveBeenCalledTimes(1));
+  expect(onSend).toHaveBeenCalledWith(
+    expect.any(String),
+    '请根据所附产物直接撰写并写入一篇新文章。',
+    expect.objectContaining({
+      documentDraft: { request: { kind: 'create' } },
+      outputContext: expect.objectContaining({
+        ref: expect.objectContaining({ outputId: 'out-1' }),
+      }),
+    }),
+  );
+
+  // Non-empty composer -> stages draft without auto-sending and keeps user text intact
+  const onSendDraft = vi.fn().mockResolvedValue(true);
+  view.rerender(
+    <AgentComposer
+      scope="auto-article-nonempty"
+      running={false}
+      available
+      busy={false}
+      onSend={onSendDraft}
+    />,
+  );
+  const input = screen.getByRole('textbox', { name: '给 Agent 发送消息' });
+  fireEvent.change(input, { target: { value: '请重点写结论部分。' } });
+  view.rerender(
+    <AgentComposer
+      scope="auto-article-nonempty"
+      running={false}
+      available
+      busy={false}
+      starter={{ ...starterBase, id: 'starter-create-2' }}
+      onSend={onSendDraft}
+    />,
+  );
+  expect(screen.getByRole('textbox', { name: '给 Agent 发送消息' })).toHaveValue('请重点写结论部分。');
+  expect(await screen.findByText('新建文章')).toBeVisible();
+  expect(onSendDraft).not.toHaveBeenCalled();
+});

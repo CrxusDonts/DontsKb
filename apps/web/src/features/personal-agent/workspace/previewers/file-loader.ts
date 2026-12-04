@@ -1,8 +1,62 @@
+import { getPlatform } from '../../../../platform/runtime';
 import { assetAccess } from '../../../assets/asset-access';
 import type { LoadedWorkspaceAsset } from '../workspace-types';
 
 export const MAX_ASSET_PREVIEW_BYTES = 6 * 1024 * 1024;
 export const MAX_TEXT_PREVIEW_CHARS = 262_144;
+const CACHE_MAX_ENTRIES = 20;
+const CACHE_MAX_BYTES = 24 * 1024 * 1024;
+
+const verifiedAssetCache = new Map<string, Uint8Array>();
+let verifiedAssetCacheBytes = 0;
+
+function cacheOrigin(): string {
+  try {
+    return getPlatform().apiOrigin || '';
+  } catch {
+    return '';
+  }
+}
+
+function assetCacheKey(asset: Pick<LoadedWorkspaceAsset, 'assetId' | 'size' | 'sha256'>): string {
+  return `${cacheOrigin()}:${asset.assetId}:${asset.size}:${asset.sha256?.toLowerCase() ?? ''}`;
+}
+
+export function getCachedVerifiedAssetBytes(
+  asset: Pick<LoadedWorkspaceAsset, 'assetId' | 'size' | 'sha256'>,
+): Uint8Array | null {
+  const key = assetCacheKey(asset);
+  const existing = verifiedAssetCache.get(key);
+  if (!existing) return null;
+  verifiedAssetCache.delete(key);
+  verifiedAssetCache.set(key, existing);
+  return existing;
+}
+
+export function putCachedVerifiedAssetBytes(
+  asset: Pick<LoadedWorkspaceAsset, 'assetId' | 'size' | 'sha256'>,
+  bytes: Uint8Array,
+): void {
+  if (bytes.byteLength > CACHE_MAX_BYTES) return;
+  const key = assetCacheKey(asset);
+  const prev = verifiedAssetCache.get(key);
+  if (prev) verifiedAssetCacheBytes -= prev.byteLength;
+  verifiedAssetCache.delete(key);
+  verifiedAssetCache.set(key, bytes);
+  verifiedAssetCacheBytes += bytes.byteLength;
+  while (verifiedAssetCache.size > CACHE_MAX_ENTRIES || verifiedAssetCacheBytes > CACHE_MAX_BYTES) {
+    const oldestKey = verifiedAssetCache.keys().next().value;
+    if (oldestKey === undefined) break;
+    const removed = verifiedAssetCache.get(oldestKey);
+    verifiedAssetCache.delete(oldestKey);
+    if (removed) verifiedAssetCacheBytes -= removed.byteLength;
+  }
+}
+
+export function clearVerifiedAssetCache(): void {
+  verifiedAssetCache.clear();
+  verifiedAssetCacheBytes = 0;
+}
 
 export type PreviewKind = 'html' | 'image' | 'svg' | 'markdown' | 'csv' | 'code' | 'binary';
 
@@ -146,6 +200,8 @@ export async function loadVerifiedAssetBytes(
   asset: LoadedWorkspaceAsset,
   signal?: AbortSignal,
 ): Promise<Uint8Array> {
+  const cached = getCachedVerifiedAssetBytes(asset);
+  if (cached) return cached;
   const scoped = assetAccess.scope(signal);
   const blob = await assetAccess.load(asset.assetId, scoped);
   if (blob.size > MAX_ASSET_PREVIEW_BYTES) {
@@ -164,7 +220,9 @@ export async function loadVerifiedAssetBytes(
     }
   }
   scoped.throwIfAborted();
-  return new Uint8Array(buffer);
+  const bytes = new Uint8Array(buffer);
+  putCachedVerifiedAssetBytes(asset, bytes);
+  return bytes;
 }
 
 export function triggerBytesDownload(bytes: Uint8Array, fileName: string) {

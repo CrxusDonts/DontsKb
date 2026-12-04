@@ -99,13 +99,16 @@ export function HtmlArtifactPreview({
         </div>
       )}
 
-      {mode === 'preview' ? (
-        <div className="flex min-h-[380px] min-w-0 flex-1 flex-col overflow-hidden rounded-kb-surface bg-kb-surface shadow-kb-card">
-          <HtmlPreview source={source} externalResources={allowExternal} title={title || fileName} height="100%" />
-        </div>
-      ) : (
-        <CodeTextPreview text={source} fileName={fileName} languageHint="html" />
-      )}
+      <div
+        className={
+          mode === 'preview'
+            ? 'flex min-h-[380px] min-w-0 flex-1 flex-col overflow-hidden rounded-kb-surface bg-kb-surface shadow-kb-card'
+            : 'hidden'
+        }
+      >
+        <HtmlPreview source={source} externalResources={allowExternal} title={title || fileName} height="100%" />
+      </div>
+      {mode === 'source' && <CodeTextPreview text={source} fileName={fileName} languageHint="html" />}
     </div>
   );
 }

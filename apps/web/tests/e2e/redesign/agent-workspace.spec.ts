@@ -630,7 +630,7 @@ test('article creation preserves the draft and freezes the exact output referenc
   const attached = page.getByLabel('已附加上下文');
   const prepareNewArticle = async () => {
     await page.getByRole('button', { name: '写入文章' }).click();
-    await page.getByRole('menuitem', { name: /作为新文章草稿/ }).click();
+    await page.getByRole('menuitem', { name: /生成新文章/ }).click();
   };
   await input.fill('保留我的要求，按季度整理。');
   await prepareNewArticle();
@@ -709,12 +709,13 @@ test('insertion chooses a current article revision and keeps the original input 
   expect(targetReads()).toBe(0);
   expect(submissions).toHaveLength(0);
 
-  await input.fill('');
+  await input.fill('请整理重点。');
   await openTargetPicker();
   await picker.getByRole('combobox').fill('Q3');
   await picker.getByRole('option', { name: 'Q3 复盘' }).click();
   await expect(attached).toContainText('_preview.png · v3');
   await expect(attached).toContainText('插入《Q3 复盘》');
+  await expect(input).toHaveValue('请整理重点。');
   await expect(input).toBeFocused();
   expect(targetReads()).toBe(1);
   expect(submissions).toHaveLength(0);
@@ -724,11 +725,10 @@ test('insertion chooses a current article revision and keeps the original input 
   await attached.getByRole('button', { name: '移除源文件 _preview.png' }).click();
   await expect(attached).toHaveCount(0);
 
+  await input.fill('');
   await openTargetPicker();
   await picker.getByRole('combobox').fill('Q3');
   await picker.getByRole('option', { name: 'Q3 复盘' }).click();
-  await expect(attached).toContainText('插入《Q3 复盘》');
-  await input.press('Enter');
   await expect.poll(() => submissions.length).toBe(1);
   expect(submissions[0]).toMatchObject({
     content: '请将所附产物插入选定文章，并生成修改提案供我确认。',

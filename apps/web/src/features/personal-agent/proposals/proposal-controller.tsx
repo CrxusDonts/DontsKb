@@ -418,11 +418,13 @@ function ProposalViewerInstance({
     );
     const review = (
       <ReviewPanel
+        key={current.id}
         proposal={current}
         diagramBlockId={workflow?.type === 'replace_article_diagram' ? (workflow.blockId ?? undefined) : undefined}
         detail={detail}
         status={status}
         busy={busy}
+        embeddedInWorkspace={Boolean(reviewHost?.isExternal)}
         onConfirm={() => void decide('confirm')}
         onReject={() => void decide('reject')}
         onAdjust={

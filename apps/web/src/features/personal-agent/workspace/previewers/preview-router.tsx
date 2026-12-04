@@ -11,6 +11,7 @@ import {
   detectImageMimeFromBytes,
   detectPreviewKind,
   downloadAssetById,
+  getCachedVerifiedAssetBytes,
   loadVerifiedAssetBytes,
   triggerBytesDownload,
 } from './file-loader';
@@ -38,13 +39,21 @@ export function PreviewRouter({
   onViewModeChange?: ((mode: ArtifactViewMode) => void) | undefined;
   onLoaded?: ((payload: PreviewLoadedPayload | null) => void) | undefined;
 }) {
-  const [bytes, setBytes] = useState<Uint8Array | null>(null);
+  const [bytes, setBytes] = useState<Uint8Array | null>(() => getCachedVerifiedAssetBytes?.(asset) ?? null);
   const [error, setError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(() => !(getCachedVerifiedAssetBytes?.(asset) ?? null));
   const [retry, setRetry] = useState(0);
   const [downloading, setDownloading] = useState(false);
 
   useEffect(() => {
+    const cached = retry === 0 ? (getCachedVerifiedAssetBytes?.(asset) ?? null) : null;
+    if (cached) {
+      setBytes(cached);
+      setError(null);
+      setLoading(false);
+      onLoaded?.({ bytes: cached, text: decodeUtf8Text(cached) });
+      return;
+    }
     const controller = new AbortController();
     setLoading(true);
     setError(null);

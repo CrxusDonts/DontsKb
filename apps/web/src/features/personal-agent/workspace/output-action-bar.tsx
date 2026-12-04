@@ -20,12 +20,14 @@ export interface DownloadableCanvasItem {
 
 export function OutputActionBar({
   compact = false,
+  approvalMode = 'default',
   output,
   loaded,
   onArticleAction,
   onModifyOutput,
 }: {
   compact?: boolean;
+  approvalMode?: 'default' | 'bypass' | undefined;
   output: WorkspaceOutputItem | DownloadableCanvasItem;
   loaded: PreviewLoadedPayload | null;
   onArticleAction?: ((mode: 'create' | 'insert', output: WorkspaceOutputItem) => void) | undefined;
@@ -116,6 +118,7 @@ export function OutputActionBar({
       </DropdownMenuItem>
     </>
   );
+  const bypass = approvalMode === 'bypass';
   const articleItems = canWriteArticle && onArticleAction && 'taskId' in output && (
     <>
       <DropdownMenuItem
@@ -123,16 +126,26 @@ export function OutputActionBar({
           afterMenu.current = () => onArticleAction('create', output);
         }}
       >
-        <FilePlus2 aria-hidden />
-        作为新文章草稿（进入审批）
+        <FilePlus2 aria-hidden className="mt-0.5 self-start" />
+        <span className="flex flex-col">
+          <span>生成新文章</span>
+          <span className="text-[11px] text-kb-fg-muted">
+            {bypass ? 'Bypass 模式 · 自动写入' : '生成后审阅确认'}
+          </span>
+        </span>
       </DropdownMenuItem>
       <DropdownMenuItem
         onSelect={() => {
           afterMenu.current = () => onArticleAction('insert', output);
         }}
       >
-        <FileUp aria-hidden />
-        插入到已有文章（进入审批）
+        <FileUp aria-hidden className="mt-0.5 self-start" />
+        <span className="flex flex-col">
+          <span>插入到已有文章…</span>
+          <span className="text-[11px] text-kb-fg-muted">
+            {bypass ? '选择目标 · Bypass 自动写入' : '选择目标 · 生成后确认'}
+          </span>
+        </span>
       </DropdownMenuItem>
     </>
   );

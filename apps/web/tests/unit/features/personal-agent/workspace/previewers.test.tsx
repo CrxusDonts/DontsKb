@@ -1,14 +1,19 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { assetAccess } from '../../../../../src/features/assets/asset-access';
 import { CodeTextPreview } from '../../../../../src/features/personal-agent/workspace/previewers/code-text-preview';
 import {
   CsvTablePreview,
   parseDelimitedTable,
 } from '../../../../../src/features/personal-agent/workspace/previewers/csv-table-preview';
-import { detectPreviewKind } from '../../../../../src/features/personal-agent/workspace/previewers/file-loader';
+import {
+  clearVerifiedAssetCache,
+  detectPreviewKind,
+} from '../../../../../src/features/personal-agent/workspace/previewers/file-loader';
 import { HtmlArtifactPreview } from '../../../../../src/features/personal-agent/workspace/previewers/html-artifact-preview';
 import { ImageArtifactPreview } from '../../../../../src/features/personal-agent/workspace/previewers/image-artifact-preview';
 import { MarkdownArtifactPreview } from '../../../../../src/features/personal-agent/workspace/previewers/markdown-artifact-preview';
+import { PreviewRouter } from '../../../../../src/features/personal-agent/workspace/previewers/preview-router';
 
 beforeEach(() => {
   if (!URL.createObjectURL) {
@@ -118,5 +123,49 @@ describe('workspace previewers', () => {
     expect(screen.getByText('Python')).toBeVisible();
     expect(screen.getByLabelText('代码预览 solve.py')).toHaveTextContent('def solve(x):');
     expect(detectPreviewKind('photo.avif', 'image/avif')).toBe('binary');
+  });
+
+  it('reuses LRU verified bytes in PreviewRouter across output switches without showing loading skeleton', async () => {
+    clearVerifiedAssetCache();
+    const bytesA = new TextEncoder().encode('# Hello Cached');
+    const bytesB = new TextEncoder().encode('print(123)');
+    async function shaHex(bytes: Uint8Array) {
+      const digest = await crypto.subtle.digest('SHA-256', bytes as Uint8Array<ArrayBuffer>);
+      return [...new Uint8Array(digest)].map(b => b.toString(16).padStart(2, '0')).join('');
+    }
+    const shaA = await shaHex(bytesA);
+    const shaB = await shaHex(bytesB);
+    const loadSpy = vi.spyOn(assetAccess, 'load').mockImplementation(async id => {
+      return id === 'a-cached' ? new Blob([bytesA]) : new Blob([bytesB]);
+    });
+
+    const assetA = {
+      assetId: 'a-cached',
+      fileName: 'a.md',
+      contentType: 'text/markdown',
+      size: bytesA.byteLength,
+      sha256: shaA,
+    };
+    const assetB = {
+      assetId: 'b-other',
+      fileName: 'b.py',
+      contentType: 'text/x-python',
+      size: bytesB.byteLength,
+      sha256: shaB,
+    };
+
+    const view = render(<PreviewRouter asset={assetA} />);
+    await screen.findByRole('heading', { name: 'Hello Cached' });
+    expect(loadSpy).toHaveBeenCalledTimes(1);
+
+    view.rerender(<PreviewRouter asset={assetB} />);
+    await screen.findByLabelText('代码预览 b.py');
+    expect(loadSpy).toHaveBeenCalledTimes(2);
+
+    // Switching back to A hits LRU cache synchronously: no network fetch and no skeleton flash.
+    view.rerender(<PreviewRouter asset={assetA} />);
+    expect(screen.queryByRole('status', { name: '正在加载预览' })).not.toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Hello Cached' })).toBeVisible();
+    expect(loadSpy).toHaveBeenCalledTimes(2);
   });
 });

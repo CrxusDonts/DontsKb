@@ -372,6 +372,7 @@ function ConversationPage({ c, view, task, proposal, captureId, docId }: AgentSe
         text: '',
         articleAction: {
           kind: mode,
+          autoSend: true,
           source: {
             ref: {
               refType: 'output',
@@ -482,6 +483,7 @@ function ConversationPage({ c, view, task, proposal, captureId, docId }: AgentSe
           : undefined
       }
       readMaterial={agent.material}
+      approvalMode={agent.approvalMode}
       onArticleAction={handleArticleAction}
       onModifyOutput={handleModifyWorkspaceOutput}
     />

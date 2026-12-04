@@ -15,6 +15,7 @@ interface ReviewContextValue {
   open: (id: string, opener?: HTMLElement) => void;
   close: (restoreFocus?: boolean) => void;
   target: HTMLElement | null;
+  isExternal: boolean;
   session: number;
   closeIfCurrent: (id: string, session: number) => boolean;
 }
@@ -115,7 +116,9 @@ export function ReviewHost({
   }, [embedded, usesExternal, selected]);
 
   return (
-    <ReviewContext.Provider value={{ selected, open, close, closeIfCurrent, session, target }}>
+    <ReviewContext.Provider
+      value={{ selected, open, close, closeIfCurrent, session, target, isExternal: usesExternal }}
+    >
       <div className={embedded && selected ? 'hidden' : 'flex min-h-0 min-w-0 flex-1 flex-col'}>{children}</div>
       {usesExternal ? null : embedded ? (
         <div ref={setInternalTarget} className={selected ? 'flex min-h-0 min-w-0 flex-1 flex-col' : 'hidden'} />
