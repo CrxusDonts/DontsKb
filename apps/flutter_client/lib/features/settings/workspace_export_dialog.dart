@@ -290,9 +290,9 @@ class _WorkspaceExportDialogState extends State<WorkspaceExportDialog> {
         .toList();
     final canExport = _canExport(effective);
 
-    return ensureSettingsShadTheme(
+    return ensureKbShadTheme(
       context,
-      ShadDialog(
+      child: ShadDialog(
         constraints: const BoxConstraints(maxWidth: 580),
         closeIcon: const SizedBox.shrink(),
         title: const Text('导出页面'),

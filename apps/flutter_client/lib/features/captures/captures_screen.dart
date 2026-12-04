@@ -55,7 +55,7 @@ class CapturesScreen extends StatefulWidget {
   final AssetService? assetService;
   final Future<Uint8List?> Function()? clipboardImage;
   final void Function(String) onOpenDocument;
-  final void Function(String) onOpenAgent;
+  final void Function(List<String> captureIds) onOpenAgent;
   final String? initialCaptureId;
   final Object? Function()? authenticatedScope;
   final bool Function()? agentOpen;
@@ -214,7 +214,7 @@ class CapturesScreenState extends State<CapturesScreen> {
           current != null &&
           current['trashedAt'] == null &&
           !busy) {
-        widget.onOpenAgent(current['id'] as String);
+        widget.onOpenAgent([current['id'] as String]);
         return KeyEventResult.handled;
       }
       return KeyEventResult.ignored;
@@ -372,7 +372,16 @@ class CapturesScreenState extends State<CapturesScreen> {
                     ),
                     if (failure case final message?) ...[
                       const SizedBox(height: 10),
-                      CaptureInlineAlert(message: message),
+                      KbBanner(
+                        message: message,
+                        tone: KbStatusTone.danger,
+                        rounded: true,
+                        bordered: true,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 8,
+                        ),
+                      ),
                     ],
                   ],
                 ),
@@ -764,11 +773,10 @@ class CapturesScreenState extends State<CapturesScreen> {
   }
 
   void _organizeSelectedWithAgent() {
-    final selected = _inbox.selectedIds;
+    final selected = _inbox.selectedIds.toList(growable: false);
     if (selected.isEmpty || selected.length > 5) return;
-    final firstId = selected.first;
     _inbox.clearSelection();
-    widget.onOpenAgent(firstId);
+    widget.onOpenAgent(selected);
   }
 
   Future<void> _removeCaptureTag(String id, String name) => action(
@@ -956,7 +964,16 @@ class CapturesScreenState extends State<CapturesScreen> {
                   ),
                   if (problem != null) ...[
                     const SizedBox(height: 10),
-                    CaptureInlineAlert(message: problem!),
+                    KbBanner(
+                      message: problem!,
+                      tone: KbStatusTone.danger,
+                      rounded: true,
+                      bordered: true,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 8,
+                      ),
+                    ),
                   ],
                 ],
               ),
@@ -1172,9 +1189,13 @@ class CapturesScreenState extends State<CapturesScreen> {
         if (error != null)
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-            child: CaptureInlineAlert(
+            child: KbBanner(
               message: error!,
               onDismiss: () => setState(() => error = null),
+              tone: KbStatusTone.danger,
+              rounded: true,
+              bordered: true,
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
             ),
           ),
         Expanded(
@@ -1278,16 +1299,16 @@ class CapturesScreenState extends State<CapturesScreen> {
                         : () => _inbox.setFilters(view: 'random'),
                   ),
                 const SizedBox(width: 8),
-                CaptureSegmentedControl<bool>(
+                KbSegmentedControl<bool>(
                   value: _masonry,
                   semanticLabel: '布局视图',
                   options: [
-                    (
+                    KbSegmentedOption(
                       value: true,
                       label: '瀑布流',
                       icon: compact ? null : LucideIcons.layoutGrid,
                     ),
-                    (
+                    KbSegmentedOption(
                       value: false,
                       label: '时间流',
                       icon: compact ? null : LucideIcons.list,
@@ -1444,7 +1465,6 @@ class CapturesScreenState extends State<CapturesScreen> {
       onToggleSelect: () => _inbox.toggleSelection(id),
       onAction: (action) => _runCardAction(card, action),
       onOpenLink: _openCaptureLink,
-      onOpenDocument: widget.onOpenDocument,
       onFilterTag: _inbox.toggleTagFilter,
       onRemoveTag: (name) => _removeCaptureTag(id, name),
     );
@@ -1535,8 +1555,7 @@ class CapturesScreenState extends State<CapturesScreen> {
       onSaveTitle: _detailEditor.saveTitle,
       onReadLatestTitle: _detailEditor.readLatestTitle,
       onOpenLink: _openCaptureLink,
-      onOpenDocument: widget.onOpenDocument,
-      onOpenAgent: () => widget.onOpenAgent(card['id'] as String),
+      onOpenAgent: () => widget.onOpenAgent([card['id'] as String]),
       onPromote: promote,
       onCardAction: (selection) => _runCardAction(card, selection),
       onRefreshSnapshot: () => action(

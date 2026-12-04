@@ -394,7 +394,7 @@ class _AgentSkillEditorState extends State<AgentSkillEditor> {
 
   @override
   Widget build(BuildContext context) {
-    return ensureAgentShadTheme(
+    return ensureKbShadTheme(
       context,
       child: PopScope(
         canPop: !_saving,
@@ -462,10 +462,15 @@ class _AgentSkillEditorState extends State<AgentSkillEditor> {
                     ...(_showFiles ? _filesTab() : _mainTab()),
                   ],
                   if (_error case final message?)
-                    AgentStatusBanner(
+                    KbBanner(
                       message: message,
                       tone: KbStatusTone.danger,
                       margin: const EdgeInsets.only(top: 10),
+                      rounded: true,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 9,
+                      ),
                     ),
                 ],
               ),

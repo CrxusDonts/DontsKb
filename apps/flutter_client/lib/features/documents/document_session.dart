@@ -5,6 +5,7 @@ import 'package:uuid/uuid.dart';
 
 import '../../data/api_client.dart';
 import '../../platform/editor_view.dart';
+import 'document_content.dart';
 
 Map<String, dynamic> _freezeMap(Map<dynamic, dynamic> value) =>
     Map.unmodifiable({
@@ -63,8 +64,7 @@ class DocumentSession extends ChangeNotifier {
         content: Map<String, dynamic>.from(document['content'] as Map),
       ) {
     confirmed = current;
-    if (current.content['schemaVersion'] != 4 ||
-        current.content['editor'] is! Map) {
+    if (!isSupportedDocumentContent(current.content)) {
       throw const FormatException('不支持的正文版本');
     }
   }
@@ -82,7 +82,6 @@ class DocumentSession extends ChangeNotifier {
   int? _uncertainBase;
   Timer? _timer;
   Future<void>? _saving;
-  Future<Map<String, dynamic>?> Function()? requestSnapshot;
   Future<EditorSnapshot?> Function()? requestDocumentSnapshot;
   bool composing = false;
   bool _disposed = false;
@@ -194,19 +193,6 @@ class DocumentSession extends ChangeNotifier {
         title: snapshot.title,
         editor: snapshot.content,
       );
-    } else if (requestSnapshot != null) {
-      Map<String, dynamic>? editor;
-      try {
-        editor = await requestSnapshot!();
-      } catch (_) {
-        editor = null;
-      }
-      if (editor == null) {
-        status = SaveStatus.error;
-        _notify();
-        return;
-      }
-      current = current.updated(editor: editor);
     }
     if (_uncertain == null && _isConfirmed(current)) {
       if (status != SaveStatus.conflict && status != SaveStatus.unknown) {

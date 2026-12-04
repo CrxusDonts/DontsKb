@@ -316,6 +316,7 @@ class AgentWorkspaceRepository {
     _webOriginRequest = request;
     return request;
   }
+
   Future<AgentWorkspaceData> load(
     Map<String, dynamic> task,
   ) async => AgentWorkspaceData.fromJson(

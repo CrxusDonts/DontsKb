@@ -88,7 +88,7 @@ class _AgentQueuedGoalEditorState extends State<AgentQueuedGoalEditor> {
 
   @override
   Widget build(BuildContext context) {
-    return ensureAgentShadTheme(
+    return ensureKbShadTheme(
       context,
       child: PopScope(
         canPop: !_saving,
@@ -114,22 +114,28 @@ class _AgentQueuedGoalEditorState extends State<AgentQueuedGoalEditor> {
                   onChanged: (_) => setState(() {}),
                 ),
                 if (_frozen)
-                  const AgentStatusBanner(
+                  const KbBanner(
                     message: '上次编辑尚未确认。重试将使用原目标版本和操作标识。',
                     tone: KbStatusTone.warning,
                     margin: EdgeInsets.only(top: 10),
+                    rounded: true,
+                    padding: EdgeInsets.symmetric(horizontal: 12, vertical: 9),
                   ),
                 if (_rejected)
-                  const AgentStatusBanner(
+                  const KbBanner(
                     message: '未能更新排队目标。已保留输入，请检查任务状态和目标版本。',
                     tone: KbStatusTone.danger,
                     margin: EdgeInsets.only(top: 10),
+                    rounded: true,
+                    padding: EdgeInsets.symmetric(horizontal: 12, vertical: 9),
                   ),
                 if (!_validLength)
-                  const AgentStatusBanner(
+                  const KbBanner(
                     message: '排队目标最多 18000 个字符。',
                     tone: KbStatusTone.danger,
                     margin: EdgeInsets.only(top: 10),
+                    rounded: true,
+                    padding: EdgeInsets.symmetric(horizontal: 12, vertical: 9),
                   ),
               ],
             ),

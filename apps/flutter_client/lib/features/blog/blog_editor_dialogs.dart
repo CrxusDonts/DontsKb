@@ -2,17 +2,11 @@
 import 'package:flutter/material.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
-import '../../app/workspace_theme.dart';
+import '../../app/workspace_theme.dart' show ensureKbShadTheme;
 import '../../ui/core/ui_core.dart';
 import 'blog_editor_fields.dart';
 
-Widget wrapBlogShad(BuildContext context, Widget child) {
-  if (ShadTheme.maybeOf(context) != null) return child;
-  return ShadTheme(
-    data: workspaceShadTheme(Theme.of(context).brightness),
-    child: child,
-  );
-}
+export '../../app/workspace_theme.dart' show ensureKbShadTheme;
 
 Future<Map<String, String>?> showBlogSiteLinkDialog(
   BuildContext context,
@@ -25,9 +19,9 @@ Future<Map<String, String>?> showBlogSiteLinkDialog(
     context: context,
     barrierColor: kb.scrim,
     builder: (dialogContext) => StatefulBuilder(
-      builder: (dialogContext, setDialogState) => wrapBlogShad(
+      builder: (dialogContext, setDialogState) => ensureKbShadTheme(
         dialogContext,
-        ShadDialog(
+        child: ShadDialog(
           constraints: const BoxConstraints(maxWidth: 420),
           title: const Text('添加站点链接'),
           actions: <Widget>[
@@ -117,9 +111,9 @@ Future<Map<String, String>?> showExistingBlogTagDialog(
   return showDialog<Map<String, String>>(
     context: context,
     barrierColor: kb.scrim,
-    builder: (dialogContext) => wrapBlogShad(
+    builder: (dialogContext) => ensureKbShadTheme(
       dialogContext,
-      ShadDialog(
+      child: ShadDialog(
         constraints: const BoxConstraints(maxWidth: 400, maxHeight: 460),
         title: const Text('选择已有标签'),
         actions: <Widget>[
@@ -208,9 +202,9 @@ Future<Map<String, String>?> showNewBlogTagDialog(
           }
         }
 
-        return wrapBlogShad(
+        return ensureKbShadTheme(
           dialogContext,
-          ShadDialog(
+          child: ShadDialog(
             constraints: const BoxConstraints(maxWidth: 420),
             title: const Text('添加文章标签'),
             actions: <Widget>[

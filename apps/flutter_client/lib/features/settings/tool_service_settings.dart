@@ -13,9 +13,9 @@ class ToolServiceSettings extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ensureSettingsShadTheme(
+    return ensureKbShadTheme(
       context,
-      SettingsGroup(
+      child: SettingsGroup(
         title: '工具服务',
         footer: '服务密钥加密保存在服务器；配置完整不代表远端连通。',
         children: <Widget>[

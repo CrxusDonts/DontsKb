@@ -51,7 +51,6 @@ class CaptureDetailPane extends StatefulWidget {
     required this.onSaveTitle,
     required this.onReadLatestTitle,
     required this.onOpenLink,
-    required this.onOpenDocument,
     required this.onOpenAgent,
     required this.onPromote,
     required this.onCardAction,
@@ -91,7 +90,6 @@ class CaptureDetailPane extends StatefulWidget {
   final VoidCallback onSaveTitle;
   final VoidCallback onReadLatestTitle;
   final ValueChanged<Uri> onOpenLink;
-  final ValueChanged<String> onOpenDocument;
   final VoidCallback onOpenAgent;
   final VoidCallback onPromote;
   final ValueChanged<CaptureCardAction> onCardAction;
@@ -169,7 +167,6 @@ class _CaptureDetailPaneState extends State<CaptureDetailPane> {
     final showOriginal = (isLink || hasReadable) && !widget.linkReader;
     final isBookmark = isLink && !hasReadable;
     final titleSection = _titleSection(context, d, trashed: trashed);
-    final linkedDocs = captureLinkedDocuments(d);
     final entries = (d['entries'] as List? ?? []).whereType<Map>().toList();
 
     return ensureKbShadTheme(
@@ -190,18 +187,18 @@ class _CaptureDetailPaneState extends State<CaptureDetailPane> {
                   if (isLink || hasReadable) ...[
                     Align(
                       alignment: Alignment.centerLeft,
-                      child: CaptureSegmentedControl<bool>(
+                      child: KbSegmentedControl<bool>(
                         value: widget.linkReader,
                         semanticLabel: '阅读模式',
                         options: [
-                          (
+                          KbSegmentedOption(
                             value: true,
                             label: hasReadable ? '站内阅读' : '书签',
                             icon: hasReadable
                                 ? LucideIcons.bookOpen
                                 : LucideIcons.bookmark,
                           ),
-                          const (
+                          const KbSegmentedOption(
                             value: false,
                             label: '原始输入 / 快照',
                             icon: LucideIcons.fileText,
@@ -283,10 +280,6 @@ class _CaptureDetailPaneState extends State<CaptureDetailPane> {
                       imageTitle: imageTitle,
                       enrichment: enrichment,
                     ),
-                    const SizedBox(height: 20),
-                  ],
-                  if (linkedDocs.isNotEmpty) ...[
-                    _linkedDocsSection(context, linkedDocs),
                     const SizedBox(height: 20),
                   ],
                   _tagsSection(context, d, trashed: trashed),
@@ -424,12 +417,12 @@ class _CaptureDetailPaneState extends State<CaptureDetailPane> {
         ),
         if (widget.titleProblem case final problem?) ...[
           const SizedBox(height: 8),
-          CaptureInlineAlert(
+          KbBanner(
             message: problem,
             tone: widget.titleConflict
                 ? KbStatusTone.warning
                 : KbStatusTone.danger,
-            action: !trashed
+            trailing: !trashed
                 ? CaptureEditorialButton(
                     label: widget.titleConflict ? '读取最新版本' : '重试保存标题',
                     compact: true,
@@ -440,6 +433,9 @@ class _CaptureDetailPaneState extends State<CaptureDetailPane> {
                         : widget.onSaveTitle,
                   )
                 : null,
+            rounded: true,
+            bordered: true,
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
           ),
         ] else if (widget.titleSaved || widget.titleSaving) ...[
           const SizedBox(height: 4),
@@ -894,32 +890,6 @@ class _CaptureDetailPaneState extends State<CaptureDetailPane> {
             ),
         ],
       ),
-    );
-  }
-
-  Widget _linkedDocsSection(
-    BuildContext context,
-    List<({String id, String title})> docs,
-  ) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        _sectionHeader(context, '关联页面', LucideIcons.fileText),
-        const SizedBox(height: 8),
-        Wrap(
-          spacing: 6,
-          runSpacing: 6,
-          children: [
-            for (final doc in docs)
-              CaptureTagChip(
-                label: doc.title,
-                prefix: '',
-                active: true,
-                onTap: () => widget.onOpenDocument(doc.id),
-              ),
-          ],
-        ),
-      ],
     );
   }
 
@@ -1425,12 +1395,8 @@ class _CaptureDetailPaneState extends State<CaptureDetailPane> {
 String _captureBackendStatusLabel(Object? raw) => switch (raw) {
   'ready' => '已就绪',
   'pending' => '处理中',
-  'queued' => '排队中',
-  'processing' || 'running' => '处理中',
-  'succeeded' || 'completed' => '已完成',
-  'failed' || 'error' => '失败',
+  'failed' => '失败',
   'skipped' => '已跳过',
-  'unavailable' => '不可用',
   _ => '未知',
 };
 

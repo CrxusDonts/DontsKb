@@ -3641,7 +3641,8 @@ void main() {
                 completedAnswerActions: const Text('复制回答'),
                 onOpenWorkspace: () {},
                 onOpenWorkspaceFile: (path) => openedFile = path,
-                onOpenWorkspaceOutput: (item) => openedOutput = item['id'] as String,
+                onOpenWorkspaceOutput: (item) =>
+                    openedOutput = item['id'] as String,
                 onLoadHistory: () {},
                 onEditQueuedGoal: () {},
                 onCancelTask: () {},
@@ -3787,7 +3788,8 @@ void main() {
               completedAnswerActions: null,
               onOpenWorkspace: () {},
               onOpenWorkspaceFile: (_) {},
-              onOpenWorkspaceOutput: (item) => unitOpenedOutput = item['id'] as String,
+              onOpenWorkspaceOutput: (item) =>
+                  unitOpenedOutput = item['id'] as String,
               onLoadHistory: () {},
               onEditQueuedGoal: () {},
               onCancelTask: () {},
@@ -3868,6 +3870,50 @@ void main() {
       expect(find.text('来源 · research.md · v3'), findsNothing);
       expect(find.text('目标 · 页面甲 · r7'), findsNothing);
       expect(api.taskBodies, isEmpty);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await api.events.close();
+      await tester.pump(const Duration(seconds: 31));
+    },
+  );
+
+  testWidgets(
+    'AgentScreen attaches all selected captureIds and submits them together',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(600, 820));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final api = QuickApi();
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: AgentScreen(
+              api: api,
+              onClose: () {},
+              authenticatedScope: () => 'owner-a',
+              captureIds: const ['cap-1', 'cap-2'],
+              submissionStore: _TestSubmissionStore(),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('收集卡片'), findsNWidgets(2));
+      final composerInput = find.byWidgetPredicate(
+        (widget) =>
+            widget is TextField &&
+            (widget.decoration?.hintText?.startsWith('向 Agent 提问') ?? false),
+      );
+      await tester.enterText(composerInput, '请一起整理这两张卡片');
+      await tester.tap(find.byTooltip('发送'));
+      await tester.pumpAndSettle();
+
+      expect(api.taskBodies, hasLength(1));
+      final body = api.taskBodies.single as Map;
+      expect(body['contextRefs'], [
+        {'refType': 'capture', 'captureId': 'cap-1', 'revision': 0},
+        {'refType': 'capture', 'captureId': 'cap-2', 'revision': 0},
+      ]);
 
       await tester.pumpWidget(const SizedBox.shrink());
       await api.events.close();

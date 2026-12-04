@@ -82,6 +82,8 @@ class _AgentThreadViewState extends State<AgentThreadView> {
   bool _holdingReadingPosition = false;
   bool _showJumpToBottom = false;
   bool _jumpVisibilityScheduled = false;
+  AgentSnapshot? _indexedSnapshot;
+  _WorkRefIndex? _workRefIndex;
 
   @override
   void initState() {
@@ -315,102 +317,18 @@ class _AgentThreadViewState extends State<AgentThreadView> {
     );
   }
 
+  _WorkRefIndex get _refIndex {
+    final snap = widget.snapshot;
+    if (!identical(_indexedSnapshot, snap) || _workRefIndex == null) {
+      _indexedSnapshot = snap;
+      _workRefIndex = _WorkRefIndex.fromSnapshot(snap);
+    }
+    return _workRefIndex!;
+  }
+
   ({String title, String? versionLabel}) _describeWorkRef(
     Map<String, dynamic> ref,
-  ) {
-    final type = ref['refType'];
-    final version = switch (type) {
-      'output' when ref['version'] is int => 'v${ref['version']}',
-      'document' || 'capture'
-          when ref['revision'] is int && (ref['revision'] as int) > 0 =>
-        'r${ref['revision']}',
-      _ => null,
-    };
-    final key = agentWorkRefKey(ref);
-    if (key != null) {
-      for (final summary in widget.snapshot.visibleRefs) {
-        if (agentWorkRefKey(agentMap(summary['ref'])) == key) {
-          final title = '${summary['title'] ?? ''}'.trim();
-          if (title.isNotEmpty) {
-            return (
-              title: title,
-              versionLabel: (summary['versionLabel'] as String?) ?? version,
-            );
-          }
-        }
-      }
-    }
-    if (type == 'output') {
-      for (final task in widget.snapshot.tasks) {
-        if (task['id'] != ref['sourceTaskId']) continue;
-        for (final output in agentList(task['workspaceOutputs'])) {
-          if (output['id'] == ref['outputId'] &&
-              (output['version'] ?? 1) == ref['version']) {
-            final name = '${output['fileName'] ?? ''}'.trim();
-            if (name.isNotEmpty) return (title: name, versionLabel: version);
-          }
-        }
-      }
-      final path = ref['relativePath'];
-      if (path is String && path.isNotEmpty) {
-        return (title: path.split('/').last, versionLabel: version);
-      }
-      return (title: '产物文件', versionLabel: version);
-    }
-    if (type == 'material') {
-      for (final task in widget.snapshot.tasks) {
-        for (final material in agentList(task['materials'])) {
-          if (material['id'] == ref['materialId']) {
-            final title = '${material['title'] ?? ''}'.trim();
-            if (title.isNotEmpty) {
-              final rev = material['revision'] is int
-                  ? 'r${material['revision']}'
-                  : null;
-              return (title: title, versionLabel: rev);
-            }
-          }
-        }
-      }
-      return (title: '参考材料', versionLabel: null);
-    }
-    if (type == 'proposal') {
-      for (final task in widget.snapshot.tasks) {
-        for (final proposal in agentList(task['proposals'])) {
-          if (proposal['id'] == ref['proposalId']) {
-            final summary = '${proposal['summary'] ?? ''}'.trim();
-            if (summary.isNotEmpty) {
-              return (title: summary, versionLabel: null);
-            }
-          }
-        }
-      }
-      return (title: '待确认提案', versionLabel: null);
-    }
-    if (type == 'document') {
-      return (title: '知识库文章', versionLabel: version);
-    }
-    if (type == 'capture') {
-      return (title: '收集卡片', versionLabel: version);
-    }
-    if (type == 'task') {
-      for (final task in widget.snapshot.tasks) {
-        if (task['id'] == ref['taskId']) {
-          final goal = '${task['goal'] ?? ''}'.trim();
-          if (goal.isNotEmpty) {
-            final preview = goal.length > 24
-                ? '${goal.substring(0, 24)}…'
-                : goal;
-            return (
-              title: preview,
-              versionLabel: 'r${ref['goalRevision'] ?? 1}',
-            );
-          }
-        }
-      }
-      return (title: '关联任务', versionLabel: null);
-    }
-    return (title: '引用对象', versionLabel: null);
-  }
+  ) => _refIndex.describe(ref);
 
   Widget? _messageMenu(BuildContext context, AgentForkAnchor? anchor) {
     final kb = context.kb;
@@ -1137,5 +1055,141 @@ class _JumpToLatestPillState extends State<_JumpToLatestPill> {
         ),
       ),
     );
+  }
+}
+
+class _WorkRefIndex {
+  _WorkRefIndex({
+    required this.visibleRefs,
+    required this.outputs,
+    required this.materials,
+    required this.proposals,
+    required this.taskGoals,
+  });
+
+  factory _WorkRefIndex.fromSnapshot(AgentSnapshot snapshot) {
+    final visibleRefs = <String, ({String title, String? versionLabel})>{};
+    for (final summary in snapshot.visibleRefs) {
+      final key = agentWorkRefKey(agentMap(summary['ref']));
+      if (key == null) continue;
+      final title = '${summary['title'] ?? ''}'.trim();
+      if (title.isNotEmpty) {
+        visibleRefs.putIfAbsent(
+          key,
+          () =>
+              (title: title, versionLabel: summary['versionLabel'] as String?),
+        );
+      }
+    }
+
+    final outputs = <(Object?, Object?, Object?), String>{};
+    final materials = <Object?, ({String title, String? versionLabel})>{};
+    final proposals = <Object?, String>{};
+    final taskGoals = <Object?, String>{};
+
+    for (final task in snapshot.tasks) {
+      final taskId = task['id'];
+      if (taskId != null) {
+        final goal = '${task['goal'] ?? ''}'.trim();
+        if (goal.isNotEmpty) taskGoals.putIfAbsent(taskId, () => goal);
+      }
+      for (final output in agentList(task['workspaceOutputs'])) {
+        final name = '${output['fileName'] ?? ''}'.trim();
+        if (name.isNotEmpty) {
+          outputs.putIfAbsent((
+            taskId,
+            output['id'],
+            output['version'] ?? 1,
+          ), () => name);
+        }
+      }
+      for (final material in agentList(task['materials'])) {
+        final id = material['id'];
+        final title = '${material['title'] ?? ''}'.trim();
+        if (id != null && title.isNotEmpty) {
+          final rev = material['revision'] is int
+              ? 'r${material['revision']}'
+              : null;
+          materials.putIfAbsent(id, () => (title: title, versionLabel: rev));
+        }
+      }
+      for (final proposal in agentList(task['proposals'])) {
+        final id = proposal['id'];
+        final summary = '${proposal['summary'] ?? ''}'.trim();
+        if (id != null && summary.isNotEmpty) {
+          proposals.putIfAbsent(id, () => summary);
+        }
+      }
+    }
+
+    return _WorkRefIndex(
+      visibleRefs: visibleRefs,
+      outputs: outputs,
+      materials: materials,
+      proposals: proposals,
+      taskGoals: taskGoals,
+    );
+  }
+
+  final Map<String, ({String title, String? versionLabel})> visibleRefs;
+  final Map<(Object?, Object?, Object?), String> outputs;
+  final Map<Object?, ({String title, String? versionLabel})> materials;
+  final Map<Object?, String> proposals;
+  final Map<Object?, String> taskGoals;
+
+  ({String title, String? versionLabel}) describe(Map<String, dynamic> ref) {
+    final type = ref['refType'];
+    final version = switch (type) {
+      'output' when ref['version'] is int => 'v${ref['version']}',
+      'document' || 'capture'
+          when ref['revision'] is int && (ref['revision'] as int) > 0 =>
+        'r${ref['revision']}',
+      _ => null,
+    };
+    final key = agentWorkRefKey(ref);
+    if (key != null) {
+      if (visibleRefs[key] case final summary?) {
+        return (
+          title: summary.title,
+          versionLabel: summary.versionLabel ?? version,
+        );
+      }
+    }
+    if (type == 'output') {
+      final name =
+          outputs[(ref['sourceTaskId'], ref['outputId'], ref['version'])];
+      if (name != null) return (title: name, versionLabel: version);
+      final path = ref['relativePath'];
+      if (path is String && path.isNotEmpty) {
+        return (title: path.split('/').last, versionLabel: version);
+      }
+      return (title: '产物文件', versionLabel: version);
+    }
+    if (type == 'material') {
+      if (materials[ref['materialId']] case final material?) {
+        return material;
+      }
+      return (title: '参考材料', versionLabel: null);
+    }
+    if (type == 'proposal') {
+      if (proposals[ref['proposalId']] case final summary?) {
+        return (title: summary, versionLabel: null);
+      }
+      return (title: '待确认提案', versionLabel: null);
+    }
+    if (type == 'document') {
+      return (title: '知识库文章', versionLabel: version);
+    }
+    if (type == 'capture') {
+      return (title: '收集卡片', versionLabel: version);
+    }
+    if (type == 'task') {
+      if (taskGoals[ref['taskId']] case final goal?) {
+        final preview = goal.length > 24 ? '${goal.substring(0, 24)}…' : goal;
+        return (title: preview, versionLabel: 'r${ref['goalRevision'] ?? 1}');
+      }
+      return (title: '关联任务', versionLabel: null);
+    }
+    return (title: '引用对象', versionLabel: null);
   }
 }

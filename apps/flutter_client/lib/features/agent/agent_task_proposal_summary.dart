@@ -351,12 +351,12 @@ class _AgentTaskProposalSummaryState extends State<AgentTaskProposalSummary> {
                                   ),
                                 ),
                               if (diffStats != null && diffStats.added > 0)
-                                _DiffCountPill(
+                                KbDiffStatPill(
                                   label: '+${diffStats.added}',
                                   added: true,
                                 ),
                               if (diffStats != null && diffStats.removed > 0)
-                                _DiffCountPill(
+                                KbDiffStatPill(
                                   label: '-${diffStats.removed}',
                                   added: false,
                                 ),
@@ -419,47 +419,9 @@ class _AgentTaskProposalSummaryState extends State<AgentTaskProposalSummary> {
   }
 }
 
-class _DiffCountPill extends StatelessWidget {
-  const _DiffCountPill({required this.label, required this.added});
-
-  final String label;
-  final bool added;
-
-  @override
-  Widget build(BuildContext context) {
-    final kb = context.kb;
-    final bg = added ? kb.successTint : kb.dangerTint;
-    final fg = added ? kb.success : kb.danger;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
-      decoration: BoxDecoration(
-        color: bg,
-        borderRadius: BorderRadius.circular(5),
-      ),
-      child: Text(
-        label,
-        style: kb.monoTextStyle(
-          fontSize: 11,
-          fontWeight: FontWeight.w600,
-          height: 1.2,
-          color: fg,
-        ),
-      ),
-    );
-  }
-}
-
 ({int added, int removed})? _extractProposalDiffCounts(
   Map<String, dynamic> proposal,
 ) {
-  final stats = agentMap(proposal['diffStats']);
-  final explicitAdded = proposal['addedLines'] ?? stats['added'];
-  final explicitRemoved = proposal['removedLines'] ?? stats['removed'];
-  if (explicitAdded is int || explicitRemoved is int) {
-    final added = explicitAdded is int ? explicitAdded : 0;
-    final removed = explicitRemoved is int ? explicitRemoved : 0;
-    if (added > 0 || removed > 0) return (added: added, removed: removed);
-  }
   final preview = proposal['preview'];
   if (preview is String && preview.isNotEmpty) {
     var added = 0;

@@ -70,7 +70,7 @@ class _ConversationTitleDialogState extends State<_ConversationTitleDialog> {
   }
 
   @override
-  Widget build(BuildContext context) => ensureAgentShadTheme(
+  Widget build(BuildContext context) => ensureKbShadTheme(
     context,
     child: PopScope(
       canPop: !_saving,
@@ -95,10 +95,12 @@ class _ConversationTitleDialogState extends State<_ConversationTitleDialog> {
                 onSubmitted: (_) => _save(),
               ),
               if (_failed)
-                const AgentStatusBanner(
+                const KbBanner(
                   message: '保存标题失败，请重试。',
                   tone: KbStatusTone.danger,
                   margin: EdgeInsets.only(top: 10),
+                  rounded: true,
+                  padding: EdgeInsets.symmetric(horizontal: 12, vertical: 9),
                 ),
             ],
           ),

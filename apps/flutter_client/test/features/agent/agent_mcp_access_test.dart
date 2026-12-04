@@ -98,7 +98,7 @@ Future<void> showCard(WidgetTester tester, McpApi api) async {
     MaterialApp(
       home: Scaffold(
         body: Builder(
-          builder: (context) => ensureAgentShadTheme(
+          builder: (context) => ensureKbShadTheme(
             context,
             child: AgentMcpAccessCard(
               controller: controller,

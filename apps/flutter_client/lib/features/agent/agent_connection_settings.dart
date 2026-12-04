@@ -42,7 +42,7 @@ class AgentConnectionSettings extends AgentSettingsSection {
   Future<void> _revoke(BuildContext context, String title, String path) async {
     final confirmed = await showKbDialog<bool>(
       context: context,
-      builder: (dialog) => ensureAgentShadTheme(
+      builder: (dialog) => ensureKbShadTheme(
         dialog,
         child: AlertDialog(
           title: Text(title),

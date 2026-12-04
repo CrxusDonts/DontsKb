@@ -27,8 +27,7 @@ String richBlockKindLabel(String? lang) => switch (_normalizeLanguage(lang)) {
 
 /// Returns the v1 JSON schema hint for [lang].
 String richBlockFormatHint(String? lang) => switch (_normalizeLanguage(lang)) {
-  'dontskb-chart' =>
-    '需要 JSON 对象：包含 type ("bar" | "horizontal-bar" | "line" | "pie")，以及 data（1-24 项）或 categories + series（1-6 组）。',
+  'dontskb-chart' => '需要 JSON 对象：包含 type ("bar" | "horizontal-bar" | "line" | "pie")，以及 data（1-24 项）或 categories + series（1-6 组）。',
   'dontskb-metrics' => '需要 JSON 对象：包含 items 数组（1-12 项），每项至少包含 label 与 value。',
   'dontskb-timeline' => '需要 JSON 对象：包含 items 数组（1-20 项），每项至少包含 title。',
   'dontskb-tabs' => '需要 JSON 对象：包含 tabs 数组（1-8 项），每项至少包含 label。',

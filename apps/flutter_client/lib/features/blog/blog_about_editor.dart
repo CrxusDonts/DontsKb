@@ -19,14 +19,6 @@ class _BlogAboutEditorState extends State<BlogAboutEditor> {
   bool dirty = false, composing = false, finishing = false;
   String? error;
 
-  Widget _wrapShad(BuildContext context, Widget child) {
-    if (ShadTheme.maybeOf(context) != null) return child;
-    return ShadTheme(
-      data: workspaceShadTheme(Theme.of(context).brightness),
-      child: child,
-    );
-  }
-
   Future<void> _finish() async {
     if (finishing || composing || controller.operationInProgress) {
       setState(() => error = '请先完成输入或附件上传。');
@@ -37,13 +29,13 @@ class _BlogAboutEditorState extends State<BlogAboutEditor> {
       error = null;
     });
     try {
-      final snapshot = await controller.requestSnapshot(freeze: true);
+      final snapshot = await controller.requestDocumentSnapshot(freeze: true);
       if (!mounted) return;
       if (snapshot == null) {
         setState(() => error = '编辑器尚未就绪或输入尚未完成。');
         return;
       }
-      Navigator.pop(context, snapshot);
+      Navigator.pop(context, snapshot.content);
     } catch (_) {
       if (mounted) setState(() => error = '无法读取 About 内容，请重试。');
     } finally {
@@ -65,12 +57,12 @@ class _BlogAboutEditorState extends State<BlogAboutEditor> {
     });
     try {
       if (controller.isOpen) {
-        final snapshot = await controller.requestSnapshot(freeze: true);
+        final snapshot = await controller.requestDocumentSnapshot(freeze: true);
         if (snapshot == null) {
           if (mounted) setState(() => error = '无法读取最新正文，请先完成输入后重试。');
           return;
         }
-        dirty = dirty || !blogValuesEqual(snapshot, widget.content);
+        dirty = dirty || !blogValuesEqual(snapshot.content, widget.content);
       }
       if (!mounted) return;
       if (dirty) {
@@ -78,9 +70,9 @@ class _BlogAboutEditorState extends State<BlogAboutEditor> {
         final discard = await showDialog<bool>(
           context: context,
           barrierColor: kb.scrim,
-          builder: (dialogContext) => _wrapShad(
+          builder: (dialogContext) => ensureKbShadTheme(
             dialogContext,
-            ShadDialog.alert(
+            child: ShadDialog.alert(
               title: const Text('放弃 About 修改？'),
               description: const Text('放弃后，本次对 About 正文的编辑不会写入站点草稿。'),
               actions: <Widget>[
@@ -114,9 +106,9 @@ class _BlogAboutEditorState extends State<BlogAboutEditor> {
   @override
   Widget build(BuildContext context) {
     final kb = context.kb;
-    return _wrapShad(
+    return ensureKbShadTheme(
       context,
-      PopScope(
+      child: PopScope(
         canPop: false,
         child: ShadDialog(
           constraints: const BoxConstraints(maxWidth: 820),

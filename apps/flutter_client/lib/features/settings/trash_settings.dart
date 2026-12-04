@@ -145,9 +145,9 @@ class _TrashSettingsState extends State<TrashSettings> {
     final kb = context.kb;
     final hasMore = captures ? cursor != null : page * 50 < total;
 
-    return ensureSettingsShadTheme(
+    return ensureKbShadTheme(
       context,
-      Column(
+      child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
           SettingsSectionHeader(
@@ -155,10 +155,18 @@ class _TrashSettingsState extends State<TrashSettings> {
             description: captures
                 ? '恢复后的卡片会回到收集箱，保留来源、标签与追记。'
                 : '恢复后的页面位于工作区顶层，子页面不会重新挂回。已发布博客需单独撤回。',
-            trailing: SettingsSegmentedControl<bool>(
+            trailing: KbSegmentedControl<bool>(
               value: captures,
               enabled: !restoring,
-              options: const <bool, String>{false: '页面', true: '收集'},
+              fontSize: 12.5,
+              itemPadding: const EdgeInsets.symmetric(
+                horizontal: 10,
+                vertical: 4.5,
+              ),
+              options: const [
+                KbSegmentedOption(value: false, label: '页面'),
+                KbSegmentedOption(value: true, label: '收集'),
+              ],
               onChanged: select,
             ),
           ),

@@ -53,15 +53,17 @@ class AgentModelSettings extends AgentSettingsSection {
         ],
       ),
       if (_modelPending != null)
-        AgentStatusBanner(
+        KbBanner(
           message: '模型操作尚未确认，重试会沿用原操作。',
           tone: KbStatusTone.warning,
           margin: const EdgeInsets.only(bottom: 12),
-          action: ShadButton.outline(
+          trailing: ShadButton.outline(
             size: ShadButtonSize.sm,
             onPressed: loading ? null : _sendModelMutation,
             child: const Text('重试原操作'),
           ),
+          rounded: true,
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
         ),
       if (catalog != null) ...<Widget>[
         SettingsGroup(
@@ -319,7 +321,7 @@ class AgentModelSettings extends AgentSettingsSection {
     Map<String, dynamic>? replacement;
     final confirmed = await showKbDialog<bool>(
       context: context,
-      builder: (context) => ensureAgentShadTheme(
+      builder: (context) => ensureKbShadTheme(
         context,
         child: StatefulBuilder(
           builder: (context, change) => AlertDialog(

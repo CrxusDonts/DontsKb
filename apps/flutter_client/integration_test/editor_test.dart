@@ -137,7 +137,9 @@ void main() {
     while (snapshot == null && DateTime.now().isBefore(deadline)) {
       await tester.pump(const Duration(milliseconds: 150));
       snapshot = await tester.runAsync(
-        () async => (await controller.requestSnapshot()) ?? <String, dynamic>{},
+        () async =>
+            (await controller.requestDocumentSnapshot())?.content ??
+            <String, dynamic>{},
       );
       if (snapshot?.isEmpty == true) snapshot = null;
     }
@@ -198,9 +200,9 @@ void main() {
     expect(await tester.runAsync(controller.focusBody), isTrue);
     await tester.runAsync(() => controller.focusBlock('native-integration'));
     final frozen = await tester.runAsync(
-      () => controller.requestSnapshot(freeze: true),
+      () => controller.requestDocumentSnapshot(freeze: true),
     );
-    expect(frozen, snapshot);
+    expect(frozen?.content, snapshot);
     expect(await tester.runAsync(controller.focusTitle), isFalse);
     expect(await tester.runAsync(controller.focusBody), isFalse);
     expect(await tester.runAsync(controller.openFindReplace), isFalse);
@@ -215,7 +217,10 @@ void main() {
       AgentInsertResult.unavailable,
     );
     await tester.runAsync(controller.resumeEditing);
-    expect(await tester.runAsync(controller.requestSnapshot), snapshot);
+    expect(
+      (await tester.runAsync(controller.requestDocumentSnapshot))?.content,
+      snapshot,
+    );
     expect(
       await tester.runAsync(
         () => controller.insertAgentAnswer(
@@ -241,7 +246,9 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.state(find.byType(EditorView)), same(editorState));
     final updated =
-        (await tester.runAsync(controller.requestSnapshot))!['content'] as List;
+        (await tester.runAsync(controller.requestDocumentSnapshot))!
+                .content['content']
+            as List;
     expect(updated.first, paragraph);
     expect(updated[1]['type'], 'heading');
     expect(updated[1]['content'].single['text'], '来自 Agent');

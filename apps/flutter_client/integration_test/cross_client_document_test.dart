@@ -149,8 +149,9 @@ void main() {
         expect(opened?.title, title);
       }
 
-      Future<Map<String, dynamic>> snapshot() async =>
-          (await tester.runAsync(screen().editorController.requestSnapshot))!;
+      Future<Map<String, dynamic>> snapshot() async => (await tester.runAsync(
+        screen().editorController.requestDocumentSnapshot,
+      ))!.content;
       void checkImage(Map editor, Map expected) {
         final images = (editor['content'] as List).whereType<Map>().where(
           (node) => node['type'] == 'assetImage',

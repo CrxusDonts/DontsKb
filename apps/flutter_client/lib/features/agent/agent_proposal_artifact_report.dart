@@ -27,12 +27,10 @@ Future<void> verifyArtifactPage(Uint8List bytes) async {
 }
 
 bool isArtifactReportInformationalWarning(Map<String, dynamic> warning) {
-  final code = warning['code'];
-  final desc = '${warning['desc'] ?? ''}'.trim();
-  return code == 'HTML_EXTERNAL_RESOURCES_DISABLED' ||
-      code == 'HTML_STRUCTURE_ONLY' ||
-      desc == '该作品声明禁用外部资源，隔离预览会阻止网络依赖。' ||
-      desc == '仅校验结构，未执行脚本';
+  return switch (warning['code']) {
+    'HTML_EXTERNAL_RESOURCES_BLOCKED' || 'HTML_STRUCTURE_ONLY' => true,
+    _ => false,
+  };
 }
 
 bool artifactReportHasBlockingAlert(Map<String, dynamic> report) {
@@ -397,7 +395,9 @@ class _AgentProposalArtifactReportState
                             vertical: 4,
                           ),
                           decoration: BoxDecoration(
-                            color: page == pageId ? kb.subtle : Colors.transparent,
+                            color: page == pageId
+                                ? kb.subtle
+                                : Colors.transparent,
                             borderRadius: kb.borderRadiusMenuItem,
                             border: Border.all(
                               color: page == pageId ? kb.lineStrong : kb.line,

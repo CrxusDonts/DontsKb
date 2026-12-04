@@ -1592,4 +1592,24 @@ void main() {
     expect(api.calls.any((path) => path.contains('/operations/')), isTrue);
     vm.dispose();
   });
+  test(
+    'dispose completes queued submissions with false without sending',
+    () async {
+      final api = OrderedMessageApi();
+      final vm = AgentController(api);
+      await vm.select('c');
+      final first = vm.submit('第一条');
+      await Future<void>.delayed(Duration.zero);
+      final queued = vm.submit('第二条');
+      await Future<void>.delayed(Duration.zero);
+      expect(api.sent, hasLength(1));
+
+      vm.dispose();
+      expect(await queued, isFalse);
+      expect(api.sent, hasLength(1));
+
+      api.gates.first.completeError(const ApiException(message: 'offline'));
+      expect(await first, isFalse);
+    },
+  );
 }

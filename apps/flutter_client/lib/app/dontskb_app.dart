@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:dio/dio.dart' show CancelToken;
+import 'package:flutter/foundation.dart' show listEquals;
 // Shares Flutter Material types with MaterialApp.router and existing features.
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
@@ -74,6 +75,7 @@ class _DontsKbAppState extends State<DontsKbApp> {
         ({
           String path,
           String id,
+          List<String> captureIds,
           AgentExcerpt? excerpt,
           AgentWorkflow? workflow,
         })?
@@ -168,6 +170,7 @@ class _DontsKbAppState extends State<DontsKbApp> {
                     onOpenAgent: (id) => _agentContext.value = (
                       path: '/documents',
                       id: id,
+                      captureIds: const [],
                       excerpt: null,
                       workflow: null,
                     ),
@@ -175,12 +178,14 @@ class _DontsKbAppState extends State<DontsKbApp> {
                         _agentContext.value = (
                           path: '/documents',
                           id: id,
+                          captureIds: const [],
                           excerpt: excerpt,
                           workflow: null,
                         ),
                     onAskAgentDiagram: (workflow) => _agentContext.value = (
                       path: '/documents',
                       id: workflow.documentId,
+                      captureIds: const [],
                       excerpt: null,
                       workflow: workflow,
                     ),
@@ -217,14 +222,17 @@ class _DontsKbAppState extends State<DontsKbApp> {
                     initialCaptureId: state.uri.queryParameters['id'],
                     onOpenDocument: (id) =>
                         _navigate(_location('/documents', {'id': id})),
-                    onOpenAgent: (id) {
+                    onOpenAgent: (ids) {
+                      if (ids.isEmpty) return;
                       final panel = _agentContext.value;
                       _agentContext.value =
-                          panel?.path == '/captures' && panel?.id == id
+                          panel?.path == '/captures' &&
+                              listEquals(panel?.captureIds, ids)
                           ? null
                           : (
                               path: '/captures',
-                              id: id,
+                              id: ids.join(','),
+                              captureIds: List.unmodifiable(ids),
                               excerpt: null,
                               workflow: null,
                             );
@@ -280,7 +288,13 @@ class _DontsKbAppState extends State<DontsKbApp> {
                     authenticatedScope: _authenticatedAccount,
                     onOpenSettings: _openAgentSettings,
                     documentId: state.uri.queryParameters['document'],
-                    captureId: state.uri.queryParameters['capture'],
+                    captureId:
+                        switch (state.uri.queryParametersAll['capture']) {
+                          [final single] => single,
+                          _ => null,
+                        },
+                    captureIds:
+                        state.uri.queryParametersAll['capture'] ?? const [],
                     onReviewWorkflowDocument: _reviewWorkflowDocument,
                     onOpenDocument: (id) =>
                         _navigate(_location('/documents', {'id': id})),
@@ -716,8 +730,15 @@ class _DontsKbAppState extends State<DontsKbApp> {
                     ),
                     onOpenDocumentAgent: (id) =>
                         _navigate(_location('/agent', {'document': id})),
-                    onOpenCaptureAgent: (id) =>
-                        _navigate(_location('/agent', {'capture': id})),
+                    onOpenCaptureAgent: (ids) {
+                      if (ids.isEmpty) return;
+                      _navigate(
+                        Uri(
+                          path: '/agent',
+                          queryParameters: {'capture': ids},
+                        ).toString(),
+                      );
+                    },
                     onLocationChanged: (location) {
                       final current =
                           _router.routeInformationProvider.value.uri;
@@ -940,7 +961,10 @@ class _DontsKbAppState extends State<DontsKbApp> {
             authenticatedScope: _authenticatedAccount,
             onOpenSettings: _openContextAgentSettings,
             documentId: document ? target : null,
-            captureId: document ? null : target,
+            captureId: document || selection.captureIds.length != 1
+                ? null
+                : selection.captureIds.single,
+            captureIds: document ? const [] : selection.captureIds,
             excerpt: selection.excerpt,
             workflow: selection.workflow,
             onReviewWorkflowDocument: _reviewWorkflowDocument,

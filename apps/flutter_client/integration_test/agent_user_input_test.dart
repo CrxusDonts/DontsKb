@@ -14,10 +14,10 @@ import 'package:dontskb_client/features/agent/agent_proposal_review.dart';
 import 'package:dontskb_client/features/agent/agent_screen.dart';
 import 'package:dontskb_client/features/agent/agent_task_execution.dart';
 import 'package:dontskb_client/features/agent/agent_run_turn.dart';
-import 'package:dontskb_client/features/agent/agent_ui_kit.dart';
 import 'package:dontskb_client/features/agent/agent_workflow.dart';
 import 'package:dontskb_client/features/captures/capture_repository.dart';
 import 'package:dontskb_client/features/settings/settings_screen.dart';
+import 'package:dontskb_client/ui/core/ui_core.dart';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -736,7 +736,9 @@ Future<void> _exerciseWorkspaceOutput(
         .first;
     if (sourceOutput.evaluate().isEmpty) {
       final folder = find.descendant(
-        of: find.byWidgetPredicate((w) => w is AgentRunView && w.task['id'] == outputRef['sourceTaskId']),
+        of: find.byWidgetPredicate(
+          (w) => w is AgentRunView && w.task['id'] == outputRef['sourceTaskId'],
+        ),
         matching: find.textContaining('任务文件（'),
       );
       await tester.scrollUntilVisible(
@@ -804,9 +806,7 @@ Future<void> _exerciseWorkspaceOutput(
       );
       expect(agentList(snapshot['tasks']), hasLength(taskCount - 1));
     });
-    final status = tester.widgetList<AgentStatusBanner>(
-      find.byType(AgentStatusBanner),
-    );
+    final status = tester.widgetList<KbBanner>(find.byType(KbBanner));
     expect(
       tester.widget<AgentComposerCard>(find.byType(AgentComposerCard)).canSend,
       isTrue,

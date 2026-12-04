@@ -1,6 +1,7 @@
 import 'package:dio/dio.dart';
 
 import '../../data/api_client.dart';
+import 'document_content.dart';
 
 typedef DocumentReference = ({String documentId, String? blockId});
 
@@ -52,17 +53,16 @@ class DocumentReferenceSnapshot {
     );
     if (raw case {
       'title': final String title,
-      'content': {
-        'schemaVersion': 4,
-        'editor': final Map<String, dynamic> editor,
-      },
+      'content': final Object? content,
     }) {
-      final updated = raw['updatedAt'];
-      return DocumentReferenceSnapshot(
-        title.isEmpty ? '无标题' : title,
-        editor,
-        updated is String ? DateTime.tryParse(updated)?.toLocal() : null,
-      );
+      if (extractEditorMap(content) case final editor?) {
+        final updated = raw['updatedAt'];
+        return DocumentReferenceSnapshot(
+          title.isEmpty ? '无标题' : title,
+          editor,
+          updated is String ? DateTime.tryParse(updated)?.toLocal() : null,
+        );
+      }
     }
     throw const FormatException('无法读取页面预览');
   }

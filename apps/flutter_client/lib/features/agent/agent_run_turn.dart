@@ -152,7 +152,7 @@ class AgentRunView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ensureAgentShadTheme(context, child: Builder(builder: _buildBody));
+    return ensureKbShadTheme(context, child: Builder(builder: _buildBody));
   }
 
   Widget _buildBody(BuildContext context) {
@@ -204,14 +204,17 @@ class AgentRunView extends StatelessWidget {
     final children = <Widget>[
       if (task['id'] case final String taskId)
         for (final issue in controller.taskRequests.failuresFor(taskId))
-          AgentStatusBanner(
+          KbBanner(
             message: issue.message,
             tone: KbStatusTone.danger,
-            action: ShadButton.ghost(
+            trailing: ShadButton.ghost(
               size: ShadButtonSize.sm,
               onPressed: issue.retry,
               child: const Text('重试'),
             ),
+            rounded: true,
+            margin: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
           ),
       if (showInlineControlBar)
         Padding(
@@ -391,7 +394,13 @@ class AgentRunView extends StatelessWidget {
             proposal: proposal,
             articleTitle: articleTitle(proposal),
             loadDetail: controller.proposal,
-            restoreVersion: controller.restoreDocumentVersion,
+            restoreVersion: (documentId, revision, baseRevision) =>
+                restoreDocumentVersionApi(
+                  controller.api,
+                  documentId,
+                  revision,
+                  baseRevision,
+                ),
             onInspect: () => onShowProposal(proposal),
             onRestored: onBusinessApplied,
           )

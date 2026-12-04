@@ -13,7 +13,8 @@ import 'package:dontskb_client/features/agent/agent_protocol.dart';
 import 'package:dontskb_client/features/agent/agent_workspace.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:dontskb_client/features/agent/agent_workspace_data.dart';
-import 'package:dontskb_client/features/agent/agent_workspace_selection.dart' show agentWorkspaceView;
+import 'package:dontskb_client/features/agent/agent_workspace_selection.dart'
+    show agentWorkspaceView;
 
 class WorkspaceApi extends ApiClient {
   WorkspaceApi() : super(origin: Uri.parse('http://localhost'));
@@ -836,21 +837,26 @@ void main() {
       'sha256': 'newHash',
     };
     final data = AgentWorkspaceData.fromJson(
-      {'id': 'task', 'goalRevision': 1, 'workspaceOutputs': [old]},
-      {'taskId': 'task', 'goalRevision': 1, 'outputs': [latest]},
+      {
+        'id': 'task',
+        'goalRevision': 1,
+        'workspaceOutputs': [old],
+      },
+      {
+        'taskId': 'task',
+        'goalRevision': 1,
+        'outputs': [latest],
+      },
     );
-    Map<String, dynamic>? resolve(int version, String sha) => agentWorkspaceView(
-      data,
-      (
-        taskId: 'task',
-        tab: AgentWorkspaceTab.outputs,
-        outputId: 'o',
-        outputVersion: (version: version, sha256: sha),
-        filePath: null,
-        proposalId: null,
-      ),
-      canReviewProposal: true,
-    ).active.item;
+    Map<String, dynamic>? resolve(int version, String sha) =>
+        agentWorkspaceView(data, (
+          taskId: 'task',
+          tab: AgentWorkspaceTab.outputs,
+          outputId: 'o',
+          outputVersion: (version: version, sha256: sha),
+          filePath: null,
+          proposalId: null,
+        ), canReviewProposal: true).active.item;
     expect(data.outputs.single['assetId'], 'new');
     expect(resolve(1, 'oldHash')?['assetId'], 'old');
     expect(resolve(2, 'newHash')?['assetId'], 'new');

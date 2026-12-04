@@ -17,7 +17,7 @@ Future<AgentHistorySelection?> showAgentConversationHistory(
 ) => Navigator.of(context).push(
   MaterialPageRoute<AgentHistorySelection>(
     fullscreenDialog: true,
-    builder: (context) => ensureAgentShadTheme(
+    builder: (context) => ensureKbShadTheme(
       context,
       child: _AgentConversationHistory(controller: controller),
     ),

@@ -154,7 +154,7 @@ class _ContextPickerState extends State<_ContextPicker> {
     }
 
     final viewport = MediaQuery.sizeOf(context);
-    return ensureAgentShadTheme(
+    return ensureKbShadTheme(
       context,
       child: AlertDialog(
         title: Text(widget.title ?? (isCapture ? '添加收集卡片' : '添加页面')),
@@ -189,10 +189,15 @@ class _ContextPickerState extends State<_ContextPicker> {
               const SizedBox(height: 10),
               if (loading) const AgentLoadingPlaceholder(lines: 3),
               if (error != null)
-                AgentStatusBanner(
+                KbBanner(
                   message: error!,
                   tone: KbStatusTone.danger,
                   margin: const EdgeInsets.only(bottom: 8),
+                  rounded: true,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 9,
+                  ),
                 ),
               Expanded(
                 child: ListView(

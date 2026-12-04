@@ -350,7 +350,7 @@ class _AgentWorkspaceState extends State<AgentWorkspace> {
 
   @override
   Widget build(BuildContext context) {
-    return ensureAgentShadTheme(context, child: Builder(builder: _buildBody));
+    return ensureKbShadTheme(context, child: Builder(builder: _buildBody));
   }
 
   Widget _buildBody(BuildContext context) {
@@ -396,15 +396,17 @@ class _AgentWorkspaceState extends State<AgentWorkspace> {
           ),
           Divider(height: 1, thickness: 1, color: kb.line),
           if (error != null)
-            AgentStatusBanner(
+            KbBanner(
               message: error!,
               tone: KbStatusTone.danger,
               margin: const EdgeInsets.fromLTRB(12, 8, 12, 4),
-              action: ShadButton.outline(
+              trailing: ShadButton.outline(
                 size: ShadButtonSize.sm,
                 onPressed: loading ? null : () => _load(reloadAsset: true),
                 child: const Text('重试'),
               ),
+              rounded: true,
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
             ),
           Expanded(
             child: view == null

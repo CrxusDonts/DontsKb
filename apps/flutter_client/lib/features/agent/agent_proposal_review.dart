@@ -9,6 +9,8 @@ import 'package:shadcn_ui/shadcn_ui.dart';
 import '../../data/asset_service.dart';
 import '../../platform/editor_view.dart';
 import '../../ui/core/ui_core.dart';
+import '../documents/document_block_diff_card.dart';
+import '../documents/document_content.dart';
 import '../documents/document_version_comparison.dart';
 import 'agent_controller.dart';
 import 'agent_proposal_artifact_report.dart';
@@ -311,7 +313,7 @@ class _AgentProposalReviewState extends State<AgentProposalReview> {
 
   @override
   Widget build(BuildContext context) {
-    return ensureAgentShadTheme(context, child: Builder(builder: _buildBody));
+    return ensureKbShadTheme(context, child: Builder(builder: _buildBody));
   }
 
   Widget _buildBody(BuildContext context) {
@@ -363,15 +365,17 @@ class _AgentProposalReviewState extends State<AgentProposalReview> {
             Divider(height: 1, color: kb.line),
           ],
           if (_error case final message?)
-            AgentStatusBanner(
+            KbBanner(
               message: message,
               tone: KbStatusTone.danger,
               margin: const EdgeInsets.fromLTRB(12, 8, 12, 4),
-              action: ShadButton.outline(
+              trailing: ShadButton.outline(
                 size: ShadButtonSize.sm,
                 onPressed: _reading || _busy ? null : _read,
                 child: const Text('重新读取'),
               ),
+              rounded: true,
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
             ),
           if (edit && detail != null)
             _buildInlineViewBar(kb, diagram: diagram, diffStats: diffStats),
@@ -480,11 +484,19 @@ class _AgentProposalReviewState extends State<AgentProposalReview> {
                 ],
                 if (diffStats != null && diffStats.added > 0) ...<Widget>[
                   const SizedBox(width: 6),
-                  _ReviewStatPill(label: '+${diffStats.added}', added: true),
+                  KbDiffStatPill(
+                    label: '+${diffStats.added}',
+                    added: true,
+                    horizontalPadding: 5.5,
+                  ),
                 ],
                 if (diffStats != null && diffStats.removed > 0) ...<Widget>[
                   const SizedBox(width: 4),
-                  _ReviewStatPill(label: '-${diffStats.removed}', added: false),
+                  KbDiffStatPill(
+                    label: '-${diffStats.removed}',
+                    added: false,
+                    horizontalPadding: 5.5,
+                  ),
                 ],
               ],
             ),
@@ -513,25 +525,47 @@ class _AgentProposalReviewState extends State<AgentProposalReview> {
       ),
       child: Row(
         children: [
-          _CompactSegmentedControl<_ReviewSection>(
+          KbSegmentedControl<_ReviewSection>(
             value: _section,
+            compact: true,
+            selectedFontWeight: FontWeight.w600,
             onChanged: (next) => setState(() => _section = next),
-            items: diagram != null
+            options: diagram != null
                 ? const [
-                    (_ReviewSection.preview, '修改后'),
-                    (_ReviewSection.difference, '原图'),
+                    KbSegmentedOption(
+                      value: _ReviewSection.preview,
+                      label: '修改后',
+                    ),
+                    KbSegmentedOption(
+                      value: _ReviewSection.difference,
+                      label: '原图',
+                    ),
                   ]
                 : const [
-                    (_ReviewSection.preview, '全文预览'),
-                    (_ReviewSection.difference, '差异对比'),
+                    KbSegmentedOption(
+                      value: _ReviewSection.preview,
+                      label: '全文预览',
+                    ),
+                    KbSegmentedOption(
+                      value: _ReviewSection.difference,
+                      label: '差异对比',
+                    ),
                   ],
           ),
           const Spacer(),
           if (diffStats != null && diffStats.added > 0)
-            _ReviewStatPill(label: '+${diffStats.added}', added: true),
+            KbDiffStatPill(
+              label: '+${diffStats.added}',
+              added: true,
+              horizontalPadding: 5.5,
+            ),
           if (diffStats != null && diffStats.removed > 0) ...[
             const SizedBox(width: 4),
-            _ReviewStatPill(label: '-${diffStats.removed}', added: false),
+            KbDiffStatPill(
+              label: '-${diffStats.removed}',
+              added: false,
+              horizontalPadding: 5.5,
+            ),
           ],
         ],
       ),
@@ -801,8 +835,7 @@ class _AgentProposalReviewState extends State<AgentProposalReview> {
       );
     }
 
-    final waitingPreview =
-        native != null && !_previewReady && !_previewFailed;
+    final waitingPreview = native != null && !_previewReady && !_previewFailed;
     final canConfirm =
         enabled &&
         !_verifyRequired &&
@@ -909,17 +942,13 @@ class _AgentProposalReviewState extends State<AgentProposalReview> {
                       child: const Text('重新读取'),
                     ),
                   ?openDocumentButton,
-                  if (unknown ||
-                      status == 'unknown' ||
-                      status == 'executing')
+                  if (unknown || status == 'unknown' || status == 'executing')
                     ShadButton.outline(
                       size: ShadButtonSize.sm,
                       onPressed: enabled ? () => _decide('check') : null,
                       child: const Text('核实结果'),
                     ),
-                  if (pending &&
-                      unknown &&
-                      proposal['kind'] != 'mcp_action')
+                  if (pending && unknown && proposal['kind'] != 'mcp_action')
                     ShadButton.outline(
                       size: ShadButtonSize.sm,
                       onPressed: enabled
@@ -996,18 +1025,22 @@ class _AgentProposalReviewState extends State<AgentProposalReview> {
       padding: const EdgeInsets.all(14),
       children: <Widget>[
         if (detail['afterContent'] != null)
-          const AgentStatusBanner(
+          const KbBanner(
             message: '完整正文无法显示，请重新生成提案后再确认。',
             tone: KbStatusTone.warning,
             margin: EdgeInsets.only(bottom: 8),
+            rounded: true,
+            padding: EdgeInsets.symmetric(horizontal: 12, vertical: 9),
           ),
         SelectableText('${detail['afterMarkdown'] ?? ''}'),
         for (final warning in agentList(detail['warnings']))
           if (warning['desc'] case final String message)
-            AgentStatusBanner(
+            KbBanner(
               message: message,
               tone: KbStatusTone.warning,
               margin: const EdgeInsets.only(top: 8),
+              rounded: true,
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
             ),
       ],
     );
@@ -1016,10 +1049,7 @@ class _AgentProposalReviewState extends State<AgentProposalReview> {
   Widget _originalDiagram(Map<String, dynamic> detail, String blockId) {
     final document = _diagramDocument(detail['beforeContent'], blockId);
     return document == null
-        ? const KbEmptyState(
-            icon: LucideIcons.imageOff,
-            title: '原图暂时无法读取',
-          )
+        ? const KbEmptyState(icon: LucideIcons.imageOff, title: '原图暂时无法读取')
         : _readOnlyPreview(document, candidate: false);
   }
 
@@ -1084,7 +1114,9 @@ class _AgentProposalReviewState extends State<AgentProposalReview> {
     final kb = context.kb;
     final before = _editor(detail['beforeContent']);
     final after = _editor(detail['afterContent']);
-    final changes = before == null || after == null ? null : _cachedBlockChanges;
+    final changes = before == null || after == null
+        ? null
+        : _cachedBlockChanges;
 
     return ListView(
       padding: const EdgeInsets.all(14),
@@ -1108,8 +1140,7 @@ class _AgentProposalReviewState extends State<AgentProposalReview> {
             ),
           ),
         if (changes == null) ...<Widget>[
-          _diffBlock(
-            kb,
+          DocumentDiffBlockLine(
             marker: '-',
             text: '${detail['beforeMarkdown'] ?? ''}',
             bg: kb.dangerTint,
@@ -1117,8 +1148,7 @@ class _AgentProposalReviewState extends State<AgentProposalReview> {
             strike: true,
           ),
           const SizedBox(height: 8),
-          _diffBlock(
-            kb,
+          DocumentDiffBlockLine(
             marker: '+',
             text: '${detail['afterMarkdown'] ?? ''}',
             bg: kb.successTint,
@@ -1128,196 +1158,15 @@ class _AgentProposalReviewState extends State<AgentProposalReview> {
           const KbEmptyState(icon: LucideIcons.check, title: '正文没有变化')
         else
           for (final change in changes)
-            Container(
-              margin: const EdgeInsets.only(bottom: 10),
-              decoration: BoxDecoration(
-                color: kb.paper,
-                borderRadius: kb.borderRadiusCard,
-                boxShadow: kb.shadowCard,
-              ),
-              padding: const EdgeInsets.all(12),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: <Widget>[
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: KbStatusPill(
-                      label: change.kind,
-                      tone:
-                          change.kind.contains('删') ||
-                              change.kind.contains('移除')
-                          ? KbStatusTone.danger
-                          : change.kind.contains('增')
-                          ? KbStatusTone.success
-                          : KbStatusTone.primary,
-                    ),
-                  ),
-                  if (change.before case final node?) ...<Widget>[
-                    const SizedBox(height: 8),
-                    _diffBlock(
-                      kb,
-                      marker: '-',
-                      text: versionBlockText(node),
-                      bg: kb.dangerTint,
-                      accent: kb.danger,
-                      strike: true,
-                    ),
-                  ],
-                  if (change.after case final node?) ...<Widget>[
-                    const SizedBox(height: 6),
-                    _diffBlock(
-                      kb,
-                      marker: '+',
-                      text: versionBlockText(node),
-                      bg: kb.successTint,
-                      accent: kb.success,
-                    ),
-                  ],
-                ],
-              ),
+            DocumentBlockDiffCard(
+              change: change,
+              badgeTone: change.kind.contains('删') || change.kind.contains('移除')
+                  ? KbStatusTone.danger
+                  : change.kind.contains('增')
+                  ? KbStatusTone.success
+                  : KbStatusTone.primary,
             ),
       ],
-    );
-  }
-
-  Widget _diffBlock(
-    KbTokens kb, {
-    required String marker,
-    required String text,
-    required Color bg,
-    required Color accent,
-    bool strike = false,
-  }) {
-    return Container(
-      decoration: BoxDecoration(
-        color: bg,
-        borderRadius: kb.borderRadiusMenuItem,
-        border: Border(left: BorderSide(color: accent, width: 3)),
-      ),
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          SizedBox(
-            width: 14,
-            child: Text(
-              marker,
-              style: kb.monoTextStyle(
-                fontSize: 12.5,
-                fontWeight: FontWeight.w700,
-                height: 1.55,
-                color: accent,
-              ),
-            ),
-          ),
-          const SizedBox(width: 4),
-          Expanded(
-            child: SelectableText(
-              text,
-              style: kb
-                  .uiTextStyle(fontSize: 13, height: 1.55, color: kb.fg)
-                  .copyWith(
-                    decoration: strike ? TextDecoration.lineThrough : null,
-                    decorationColor: accent,
-                  ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _CompactSegmentedControl<T> extends StatelessWidget {
-  const _CompactSegmentedControl({
-    required this.value,
-    required this.onChanged,
-    required this.items,
-  });
-
-  final T value;
-  final ValueChanged<T> onChanged;
-  final List<(T, String)> items;
-
-  @override
-  Widget build(BuildContext context) {
-    final kb = context.kb;
-    return Container(
-      padding: const EdgeInsets.all(2),
-      decoration: BoxDecoration(
-        color: kb.subtle,
-        borderRadius: kb.borderRadiusControl,
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          for (final (itemValue, label) in items)
-            Semantics(
-              button: true,
-              selected: itemValue == value,
-              child: MouseRegion(
-                cursor: SystemMouseCursors.click,
-                child: GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTap: () => onChanged(itemValue),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 3.5,
-                    ),
-                    decoration: BoxDecoration(
-                      color: itemValue == value
-                          ? kb.surface
-                          : Colors.transparent,
-                      borderRadius: kb.borderRadiusMenuItem,
-                      boxShadow: itemValue == value ? kb.shadowCard : null,
-                    ),
-                    child: Text(
-                      label,
-                      style: kb.uiTextStyle(
-                        fontSize: 12,
-                        fontWeight: itemValue == value
-                            ? FontWeight.w600
-                            : FontWeight.w400,
-                        color: itemValue == value ? kb.fg : kb.fgMuted,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-        ],
-      ),
-    );
-  }
-}
-
-class _ReviewStatPill extends StatelessWidget {
-  const _ReviewStatPill({required this.label, required this.added});
-
-  final String label;
-  final bool added;
-
-  @override
-  Widget build(BuildContext context) {
-    final kb = context.kb;
-    final bg = added ? kb.successTint : kb.dangerTint;
-    final fg = added ? kb.success : kb.danger;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 5.5, vertical: 1.5),
-      decoration: BoxDecoration(
-        color: bg,
-        borderRadius: BorderRadius.circular(5),
-      ),
-      child: Text(
-        label,
-        style: kb.monoTextStyle(
-          fontSize: 11,
-          fontWeight: FontWeight.w600,
-          height: 1.2,
-          color: fg,
-        ),
-      ),
     );
   }
 }
@@ -1362,8 +1211,7 @@ Map<String, dynamic>? _editor(Object? value) {
 }
 
 Map<String, dynamic>? _diagramDocument(Object? value, String blockId) {
-  if (agentMap(value)['schemaVersion'] != 4) return null;
-  final document = _editor(value);
+  final document = extractEditorDoc(value);
   if (document == null) return null;
   Map<String, dynamic>? find(Map<String, dynamic> node) {
     if (node['type'] == 'diagram' &&

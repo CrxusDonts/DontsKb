@@ -15,7 +15,8 @@ import '../data/asset_service.dart';
 import '../data/session.dart';
 import '../features/agent/agent_excerpt.dart';
 import '../features/documents/document_reference.dart';
-import '../ui/core/ui_core.dart' show KbMotion, KbSkeleton, KbTokensBuildContext;
+import '../ui/core/ui_core.dart'
+    show KbMotion, KbSkeleton, KbTokensBuildContext;
 import 'drawio_dialog.dart';
 import 'editor_asset_transfers.dart';
 import 'editor_attachment_actions.dart';
@@ -62,8 +63,6 @@ class EditorController {
   Future<EditorSnapshot?> requestDocumentSnapshot({
     bool freeze = false,
   }) async => _snapshot?.call(freeze: freeze);
-  Future<Map<String, dynamic>?> requestSnapshot({bool freeze = false}) async =>
-      (await requestDocumentSnapshot(freeze: freeze))?.content;
   Future<void> resumeEditing() async => _resume?.call();
   Future<bool> openFindReplace() async =>
       await _focusEditor?.call(EditorFocusTarget.findReplace) ?? false;
@@ -1198,7 +1197,9 @@ class _EditorViewState extends State<EditorView> {
           color: kb.paper,
           child: buildEmbeddedWebView(
             viewType: 'dontskb/editor',
-            creationParams: <String, Object>{'theme': isDark ? 'dark' : 'light'},
+            creationParams: <String, Object>{
+              'theme': isDark ? 'dark' : 'light',
+            },
             onPlatformViewCreated: _onPlatformViewCreated,
             interactive: true,
           ),

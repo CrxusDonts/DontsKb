@@ -34,9 +34,32 @@ class HtmlRuntimePreview extends StatefulWidget {
 
 class _HtmlRuntimePreviewState extends State<HtmlRuntimePreview> {
   static const _channel = MethodChannel('dontskb/html-preview-events');
-  static final _listeners = <int, void Function(_HtmlPreviewReport)>{};
-  static final _early = <int, _HtmlPreviewReport>{};
-  static bool _installed = false;
+  static final _registry = PlatformViewEventRegistry<_HtmlPreviewReport>(
+    channel: _channel,
+    decode: (call) {
+      final args = call.arguments;
+      if (call.method != 'status' ||
+          args is! Map ||
+          args['viewId'] is! int ||
+          args['externalOriginCount'] is! int ||
+          (args['externalOriginCount'] as int) < 0 ||
+          !const {
+            'ready',
+            'blocked',
+            'error',
+            'timeout',
+          }.contains(args['status'])) {
+        return null;
+      }
+      return (
+        viewId: args['viewId'] as int,
+        event: (
+          status: args['status'] as String,
+          externalOriginCount: args['externalOriginCount'] as int,
+        ),
+      );
+    },
+  );
   int? _viewId;
   Brightness? _brightness;
   String _status = 'loading';
@@ -46,37 +69,7 @@ class _HtmlRuntimePreviewState extends State<HtmlRuntimePreview> {
   @override
   void initState() {
     super.initState();
-    if (!_installed) {
-      _installed = true;
-      _channel.setMethodCallHandler((call) async {
-        final args = call.arguments;
-        if (call.method != 'status' ||
-            args is! Map ||
-            args['viewId'] is! int ||
-            args['externalOriginCount'] is! int ||
-            (args['externalOriginCount'] as int) < 0 ||
-            !const {
-              'ready',
-              'blocked',
-              'error',
-              'timeout',
-            }.contains(args['status'])) {
-          return;
-        }
-        final id = args['viewId'] as int;
-        final report = (
-          status: args['status'] as String,
-          externalOriginCount: args['externalOriginCount'] as int,
-        );
-        final listener = _listeners[id];
-        if (listener != null) {
-          listener(report);
-        } else {
-          _early[id] = report;
-          if (_early.length > 20) _early.remove(_early.keys.first);
-        }
-      });
-    }
+    _registry.ensureInitialized();
     _startTimeout();
   }
 
@@ -109,10 +102,7 @@ class _HtmlRuntimePreviewState extends State<HtmlRuntimePreview> {
 
   void _forgetView() {
     final id = _viewId;
-    if (id != null) {
-      _listeners.remove(id);
-      _early.remove(id);
-    }
+    if (id != null) _registry.detach(id);
     _viewId = null;
   }
 
@@ -148,9 +138,7 @@ class _HtmlRuntimePreviewState extends State<HtmlRuntimePreview> {
       widget.onExternalOriginCount?.call(report.externalOriginCount);
     }
 
-    _listeners[id] = apply;
-    final early = _early.remove(id);
-    if (early != null) apply(early);
+    _registry.attach(id, apply);
   }
 
   @override
@@ -256,10 +244,7 @@ class _HtmlRuntimePreviewState extends State<HtmlRuntimePreview> {
                     Expanded(
                       child: Text(
                         statusText,
-                        style: kb.uiTextStyle(
-                          fontSize: 12.5,
-                          color: kb.fg,
-                        ),
+                        style: kb.uiTextStyle(fontSize: 12.5, color: kb.fg),
                       ),
                     ),
                     ShadButton.outline(

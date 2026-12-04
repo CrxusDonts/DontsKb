@@ -8,7 +8,6 @@ import '../../data/api_client.dart';
 import '../../ui/core/ui_core.dart';
 import 'agent_protocol.dart';
 import 'agent_settings_section.dart';
-import 'agent_ui_kit.dart';
 
 /// Account-level default approval strategy settings replicating Cuelark's
 /// segmented toggle control.
@@ -135,10 +134,12 @@ class AgentApprovalSettings extends AgentSettingsSection {
           ],
         ),
       if (_statusMessage case final message?)
-        AgentStatusBanner(
+        KbBanner(
           message: message,
           tone: _statusIsError ? KbStatusTone.danger : KbStatusTone.neutral,
           margin: const EdgeInsets.only(bottom: 10),
+          rounded: true,
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
         ),
       if (_saving)
         Padding(

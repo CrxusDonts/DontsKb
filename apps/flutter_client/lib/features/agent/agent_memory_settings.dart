@@ -102,11 +102,11 @@ class AgentMemorySettings extends AgentSettingsSection {
           ],
         ),
       if (_memoryError case final message?)
-        AgentStatusBanner(
+        KbBanner(
           message: message,
           tone: KbStatusTone.danger,
           margin: const EdgeInsets.only(bottom: 12),
-          action: _memoryPending != null
+          trailing: _memoryPending != null
               ? ShadButton.outline(
                   size: ShadButtonSize.sm,
                   onPressed: loading
@@ -121,6 +121,8 @@ class AgentMemorySettings extends AgentSettingsSection {
                   child: Text(_memoryConflict ? '载入最新内容' : '重试'),
                 )
               : null,
+          rounded: true,
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
         ),
       if (_memoryEditing && missing)
         SettingsGroup(
@@ -360,7 +362,7 @@ class AgentMemorySettings extends AgentSettingsSection {
   }) async =>
       await showKbDialog<bool>(
         context: context,
-        builder: (context) => ensureAgentShadTheme(
+        builder: (context) => ensureKbShadTheme(
           context,
           child: AlertDialog(
             title: Text(title),

@@ -161,7 +161,7 @@ class AgentSkillSettings extends AgentSettingsSection {
   ) async {
     final confirmed = await showKbDialog<bool>(
       context: context,
-      builder: (context) => ensureAgentShadTheme(
+      builder: (context) => ensureKbShadTheme(
         context,
         child: AlertDialog(
           title: const Text('删除技能？'),

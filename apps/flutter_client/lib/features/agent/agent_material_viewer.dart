@@ -190,7 +190,7 @@ class _MaterialViewerState extends State<_MaterialViewer> {
 
   @override
   Widget build(BuildContext context) {
-    return ensureAgentShadTheme(context, child: Builder(builder: _buildBody));
+    return ensureKbShadTheme(context, child: Builder(builder: _buildBody));
   }
 
   Widget _buildBody(BuildContext context) {
@@ -413,10 +413,15 @@ class _MaterialViewerState extends State<_MaterialViewer> {
                     if (_failed)
                       Semantics(
                         liveRegion: true,
-                        child: AgentStatusBanner(
+                        child: KbBanner(
                           message: source == null ? '无法加载这份材料' : '剩余内容未能加载',
                           tone: KbStatusTone.danger,
                           margin: EdgeInsets.zero,
+                          rounded: true,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 9,
+                          ),
                         ),
                       ),
                   ],

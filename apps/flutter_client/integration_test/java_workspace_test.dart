@@ -9,7 +9,6 @@ import 'package:dontskb_client/data/session.dart';
 import 'package:dontskb_client/features/agent/agent_controller.dart';
 import 'package:dontskb_client/features/agent/agent_protocol.dart';
 import 'package:dontskb_client/features/settings/settings_screen.dart';
-import 'package:dontskb_client/features/settings/settings_ui_helpers.dart';
 import 'package:dontskb_client/features/agent/agent_skill_import.dart';
 import 'package:dontskb_client/features/agent/agent_workflow.dart';
 import 'package:dontskb_client/features/blog/blog_api.dart';
@@ -986,8 +985,7 @@ void main() {
         of: appearanceRow,
         matching: find.byWidgetPredicate(
           (widget) =>
-              widget is SettingsSegmentedControl<String> &&
-              widget.value == theme,
+              widget is KbSegmentedControl<String> && widget.value == theme,
           description: 'appearance control selected $theme',
         ),
       );
@@ -1498,8 +1496,8 @@ void main() {
       await tester.pump(const Duration(milliseconds: 150));
     }
     expect(page.editorController.isOpen, isTrue);
-    final reopened = await page.editorController.requestSnapshot();
-    final image = agentList(reopened?['content']).singleWhere(
+    final reopened = await page.editorController.requestDocumentSnapshot();
+    final image = agentList(reopened?.content['content']).singleWhere(
       (block) => agentMap(block['attrs'])['blockId'] == replacementBlockId,
     );
     expect(image['type'], 'assetImage');
@@ -1621,9 +1619,9 @@ void main() {
     expect(htmlPage.session?.id, savedHtmlPage);
     expect(htmlPage.editorController.isOpen, isTrue);
     final htmlSnapshot = await tester.runAsync(
-      htmlPage.editorController.requestSnapshot,
+      htmlPage.editorController.requestDocumentSnapshot,
     );
-    final htmlBlock = agentList(htmlSnapshot?['content'])
+    final htmlBlock = agentList(htmlSnapshot?.content['content'])
         .singleWhere((block) => block['type'] == 'htmlEmbed');
     expect(agentMap(htmlBlock['attrs'])['assetId'], savedHtmlAsset);
 

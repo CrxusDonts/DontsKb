@@ -182,7 +182,7 @@ class _AgentUserInputCardState extends State<AgentUserInputCard> {
 
   @override
   Widget build(BuildContext context) {
-    return ensureAgentShadTheme(context, child: Builder(builder: _buildBody));
+    return ensureKbShadTheme(context, child: Builder(builder: _buildBody));
   }
 
   Widget _buildBody(BuildContext context) {
@@ -417,7 +417,7 @@ class _AgentUserInputCardState extends State<AgentUserInputCard> {
                           ),
                         ),
                       if (_decision.loadError case final error?)
-                        AgentStatusBanner(
+                        KbBanner(
                           message: error,
                           tone: KbStatusTone.danger,
                           margin: EdgeInsets.only(
@@ -425,10 +425,15 @@ class _AgentUserInputCardState extends State<AgentUserInputCard> {
                                 ? 8
                                 : 0,
                           ),
-                          action: ShadButton.outline(
+                          trailing: ShadButton.outline(
                             size: ShadButtonSize.sm,
                             onPressed: _decision.busy ? null : _decision.load,
                             child: const Text('重新读取'),
+                          ),
+                          rounded: true,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 9,
                           ),
                         ),
                       if (response.isNotEmpty)
@@ -467,10 +472,15 @@ class _AgentUserInputCardState extends State<AgentUserInputCard> {
                         if (_validationError case final error?)
                           Semantics(
                             liveRegion: true,
-                            child: AgentStatusBanner(
+                            child: KbBanner(
                               message: error,
                               tone: KbStatusTone.danger,
                               margin: const EdgeInsets.only(top: 10),
+                              rounded: true,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 9,
+                              ),
                             ),
                           ),
                         _footer(
@@ -483,10 +493,15 @@ class _AgentUserInputCardState extends State<AgentUserInputCard> {
                       if (_decision.actionError case final error?)
                         Semantics(
                           liveRegion: true,
-                          child: AgentStatusBanner(
+                          child: KbBanner(
                             message: error,
                             tone: KbStatusTone.danger,
                             margin: const EdgeInsets.only(top: 10),
+                            rounded: true,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 9,
+                            ),
                           ),
                         ),
                       if (_decision.pending ||

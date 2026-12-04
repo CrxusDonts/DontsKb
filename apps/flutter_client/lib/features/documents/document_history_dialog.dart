@@ -6,6 +6,8 @@ import '../../data/api_client.dart';
 import '../../platform/editor_view.dart';
 import '../../ui/core/ui_core.dart';
 import '../settings/settings_ui_helpers.dart';
+import 'document_block_diff_card.dart';
+import 'document_content.dart';
 import 'document_ui_helpers.dart';
 import 'document_version_comparison.dart';
 
@@ -112,51 +114,6 @@ class _DocumentHistoryDialogState extends State<DocumentHistoryDialog> {
         ? '$beforePosition → $afterPosition'
         : '$beforePosition$afterPosition';
 
-    Widget side({
-      required String label,
-      required Map<String, dynamic> node,
-      required Color background,
-      required Color accent,
-      bool strikethrough = false,
-    }) {
-      final text = versionBlockText(node);
-      return Container(
-        width: double.infinity,
-        margin: const EdgeInsets.only(top: 6),
-        padding: const EdgeInsets.fromLTRB(12, 8, 12, 9),
-        decoration: BoxDecoration(
-          color: background,
-          borderRadius: kb.borderRadiusCard,
-          border: Border(left: BorderSide(color: accent, width: 3)),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              label,
-              style: kb.uiTextStyle(
-                fontSize: 11,
-                fontWeight: FontWeight.w500,
-                color: accent,
-              ),
-            ),
-            const SizedBox(height: 3),
-            SelectableText(
-              text.isEmpty ? '空块' : text,
-              style: kb
-                  .uiTextStyle(fontSize: 13, height: 1.55, color: kb.fg)
-                  .copyWith(
-                    decoration: strikethrough
-                        ? TextDecoration.lineThrough
-                        : TextDecoration.none,
-                    decorationColor: accent,
-                  ),
-            ),
-          ],
-        ),
-      );
-    }
-
     Widget richBlock(String label, Map<String, dynamic> node, String suffix) =>
         Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -198,48 +155,20 @@ class _DocumentHistoryDialogState extends State<DocumentHistoryDialog> {
           ],
         );
 
-    return Padding(
-      padding: const EdgeInsets.only(top: 14),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              KbStatusPill(
-                label:
-                    '${change.kind}${change.moved && change.kind != '移动' ? '并移动' : ''}',
-                tone: _kindTone(change.kind),
-              ),
-              if (positions.isNotEmpty) ...[
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    positions,
-                    style: kb.uiTextStyle(fontSize: 12, color: kb.fgMuted),
-                  ),
-                ),
-              ],
-            ],
-          ),
-          if (change.before != null)
-            side(
-              label: '当前',
-              node: change.before!,
-              background: kb.dangerTint,
-              accent: kb.danger,
-              strikethrough: change.kind == '移除',
-            ),
-          if (change.after != null)
-            side(
-              label: '恢复后',
-              node: change.after!,
-              background: kb.successTint,
-              accent: kb.success,
-            ),
-          if (change.kind == '修改' &&
-              change.before != null &&
-              change.after != null)
-            Theme(
+    return DocumentBlockDiffCard(
+      change: change,
+      badgeLabel:
+          '${change.kind}${change.moved && change.kind != '移动' ? '并移动' : ''}',
+      badgeTone: _kindTone(change.kind),
+      positionsLabel: positions,
+      beforeLabel: '当前',
+      afterLabel: '恢复后',
+      strikeModifiedBefore: false,
+      framed: false,
+      margin: const EdgeInsets.only(top: 14),
+      footer:
+          change.kind == '修改' && change.before != null && change.after != null
+          ? Theme(
               data: Theme.of(context)
                   .copyWith(dividerColor: Colors.transparent),
               child: ExpansionTile(
@@ -259,9 +188,8 @@ class _DocumentHistoryDialogState extends State<DocumentHistoryDialog> {
                   richBlock('恢复后格式与结构', change.after!, 'after'),
                 ],
               ),
-            ),
-        ],
-      ),
+            )
+          : null,
     );
   }
 
@@ -275,15 +203,9 @@ class _DocumentHistoryDialogState extends State<DocumentHistoryDialog> {
   Widget build(BuildContext context) {
     final kb = context.kb;
     final target = version;
-    final raw = target?['content'];
-    final supported =
-        raw is Map &&
-        raw['schemaVersion'] == 4 &&
-        raw['editor'] is Map &&
-        (raw['editor'] as Map)['type'] == 'doc';
-    final editor = supported
-        ? Map<String, dynamic>.from(raw['editor'] as Map)
-        : <String, dynamic>{};
+    final parsedEditor = extractEditorDoc(target?['content']);
+    final supported = parsedEditor != null;
+    final editor = parsedEditor ?? <String, dynamic>{};
     final changes = target == null
         ? <VersionBlockChange>[]
         : compareDocumentBlocks(widget.currentContent, editor);

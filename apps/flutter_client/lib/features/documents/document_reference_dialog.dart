@@ -142,7 +142,8 @@ class _DocumentReferenceDialogState extends State<DocumentReferenceDialog> {
     final document = _authorized ? _document : null;
     final updated = document?.updatedAt;
 
-    return EnsureDocumentShadTheme(
+    return ensureKbShadTheme(
+      context,
       child: Dialog(
         backgroundColor: Colors.transparent,
         surfaceTintColor: Colors.transparent,

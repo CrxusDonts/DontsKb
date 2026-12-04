@@ -128,7 +128,8 @@ void main() {
       expect(assets.reads, [_assetId]);
       expect(assets.sizeLimit, 5 * 1024 * 1024);
       expect(
-        (await tester.runAsync(controller.requestSnapshot))?['content'],
+        (await tester.runAsync(controller.requestDocumentSnapshot))
+            ?.content['content'],
         hasLength(2),
       );
       // Optional observation window for accessibility or WebView inspection on a device.

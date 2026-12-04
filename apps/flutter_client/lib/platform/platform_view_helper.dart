@@ -9,6 +9,57 @@ import 'package:flutter/widgets.dart';
 /// Whether the current host supports native embedded WebView platform views.
 bool get supportsEmbeddedWebViews => Platform.isMacOS || Platform.isAndroid;
 
+/// Routes `MethodChannel` events keyed by `viewId` to active platform-view
+/// listeners and buffers a bounded set of early events arriving before attach.
+class PlatformViewEventRegistry<T> {
+  PlatformViewEventRegistry({
+    required this.channel,
+    required this.decode,
+    this.maxEarlyEvents = 20,
+  });
+
+  final MethodChannel channel;
+  final ({int viewId, T event})? Function(MethodCall call) decode;
+  final int maxEarlyEvents;
+
+  final Map<int, void Function(T)> _listeners = {};
+  final Map<int, T> _early = {};
+  bool _installed = false;
+
+  /// Installs the shared channel handler once before any view is created.
+  void ensureInitialized() {
+    if (_installed) return;
+    _installed = true;
+    channel.setMethodCallHandler((call) async {
+      final decoded = decode(call);
+      if (decoded == null) return;
+      final listener = _listeners[decoded.viewId];
+      if (listener != null) {
+        listener(decoded.event);
+      } else {
+        _early[decoded.viewId] = decoded.event;
+        if (_early.length > maxEarlyEvents) {
+          _early.remove(_early.keys.first);
+        }
+      }
+    });
+  }
+
+  /// Registers [listener] for [viewId] and delivers any buffered early event.
+  void attach(int viewId, void Function(T) listener) {
+    ensureInitialized();
+    _listeners[viewId] = listener;
+    final early = _early.remove(viewId);
+    if (early != null) listener(early);
+  }
+
+  /// Removes listener and any buffered early event for [viewId].
+  void detach(int viewId) {
+    _listeners.remove(viewId);
+    _early.remove(viewId);
+  }
+}
+
 /// Builds a platform-native embedded WebView backed by `AppKitView` on macOS
 /// and Hybrid Composition `AndroidViewSurface` on Android.
 Widget buildEmbeddedWebView({

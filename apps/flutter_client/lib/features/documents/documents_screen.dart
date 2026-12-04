@@ -12,7 +12,6 @@ import '../../app/responsive_layout.dart';
 import '../../app/workspace_shell.dart';
 import '../../data/api_client.dart';
 import '../../platform/editor_view.dart';
-import '../../platform/window_chrome.dart';
 import '../../ui/core/ui_core.dart';
 import '../agent/agent_excerpt.dart';
 import '../agent/agent_workflow.dart';
@@ -21,6 +20,8 @@ import '../settings/trash_settings.dart';
 import '../settings/workspace_export_dialog.dart';
 import 'all_documents_view.dart';
 import 'document_attachments.dart';
+import 'document_backlinks_dialog.dart';
+import 'document_content.dart';
 import 'document_editor_session.dart';
 import 'document_favorite.dart';
 import 'document_history_dialog.dart';
@@ -28,6 +29,7 @@ import 'document_outline_panel.dart';
 import 'document_reference.dart';
 import 'document_reference_dialog.dart';
 import 'document_session.dart';
+import 'document_top_bar.dart';
 import 'document_transfers.dart';
 import 'document_tree_controller.dart';
 import 'document_tree_move_dialog.dart';
@@ -323,113 +325,13 @@ class DocumentsScreenState extends State<DocumentsScreen> {
     final id = widget.documentId;
     final account = widget.authenticatedScope?.call();
     if (id == null || !_isWorkspaceScope(api, account)) return;
-    await showDocumentListDialog<void>(
+    await showDocumentBacklinksDialog(
       context: context,
-      title: '反向链接',
-      listLabel: '反向链接',
-      load: () async {
-        if (!_isWorkspaceScope(api, account) || widget.documentId != id) {
-          throw StateError('当前页面已变化。');
-        }
-        final links = await api.get('/api/v1/documents/$id/backlinks') as List;
-        if (!_isWorkspaceScope(api, account) || widget.documentId != id) {
-          throw StateError('当前页面已变化。');
-        }
-        return links;
-      },
-      builder: (context, links) {
-        final kb = context.kb;
-        return DocumentDialogFrame(
-          title: '反向链接',
-          subtitle: links.isEmpty ? null : '共 ${links.length} 篇页面引用了此页',
-          width: 480,
-          height: 380,
-          body: links.isEmpty
-              ? const KbEmptyState(
-                  icon: LucideIcons.arrowLeftRight,
-                  title: '暂无反向链接',
-                  description: '其他页面引用此文档后，会显示在这里。',
-                )
-              : ListView.separated(
-                  padding: const EdgeInsets.all(12),
-                  itemCount: links.length,
-                  separatorBuilder: (_, _) => const SizedBox(height: 6),
-                  itemBuilder: (context, index) {
-                    final item = links[index] as Map;
-                    return Material(
-                      color: kb.surface,
-                      borderRadius: kb.borderRadiusCard,
-                      child: Container(
-                        decoration: BoxDecoration(
-                          borderRadius: kb.borderRadiusCard,
-                          boxShadow: kb.shadowCard,
-                        ),
-                        child: InkWell(
-                          borderRadius: kb.borderRadiusCard,
-                          hoverColor: kb.hover,
-                          splashFactory: NoSplash.splashFactory,
-                          onTap: () {
-                            Navigator.pop(context);
-                            _navigate(item['sourceDocumentId'] as String);
-                          },
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 12,
-                              vertical: 10,
-                            ),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Row(
-                                  children: [
-                                    Icon(
-                                      LucideIcons.fileText,
-                                      size: 14,
-                                      color: kb.fgMuted,
-                                    ),
-                                    const SizedBox(width: 7),
-                                    Expanded(
-                                      child: Text(
-                                        '${item['sourceTitle'] ?? '无标题'}',
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: kb.uiTextStyle(
-                                          fontSize: 13,
-                                          fontWeight: FontWeight.w500,
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                                if ('${item['sourceExcerpt'] ?? ''}'
-                                    .isNotEmpty) ...[
-                                  const SizedBox(height: 4),
-                                  Text(
-                                    '${item['sourceExcerpt']}',
-                                    maxLines: 2,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: kb.uiTextStyle(
-                                      fontSize: 12,
-                                      color: kb.fgMuted,
-                                    ),
-                                  ),
-                                ],
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
-                    );
-                  },
-                ),
-          actions: [
-            ShadButton.outline(
-              onPressed: () => Navigator.pop(context),
-              child: const Text('关闭'),
-            ),
-          ],
-        );
-      },
+      api: api,
+      documentId: id,
+      isScopeCurrent: () =>
+          _isWorkspaceScope(api, account) && widget.documentId == id,
+      onOpenDocument: _navigate,
     );
   }
 
@@ -622,18 +524,7 @@ class DocumentsScreenState extends State<DocumentsScreen> {
             'operationId': operationId,
             'title': title,
             'parentId': ?parentId,
-            'content': {
-              'schemaVersion': 4,
-              'editor': {
-                'type': 'doc',
-                'content': [
-                  {
-                    'type': 'paragraph',
-                    'attrs': {'blockId': operationId},
-                  },
-                ],
-              },
-            },
+            'content': createEmptyDocumentContent(blockId: operationId),
           },
         ) as Map,
       );
@@ -751,398 +642,6 @@ class DocumentsScreenState extends State<DocumentsScreen> {
     if (target != null && _isWorkspaceScope(api, account)) {
       await _navigate(target.documentId, blockId: target.blockId);
     }
-  }
-
-  Widget _buildSaveStatusIndicator(DocumentSession s, {bool compact = false}) {
-    final kb = context.kb;
-    const labels = {
-      SaveStatus.saved: '已保存',
-      SaveStatus.dirty: '未保存',
-      SaveStatus.saving: '保存中',
-      SaveStatus.conflict: '版本冲突',
-      SaveStatus.unknown: '保存结果未知',
-      SaveStatus.error: '保存失败',
-    };
-    final label = labels[s.status]!;
-    final tone = switch (s.status) {
-      SaveStatus.saved => KbStatusTone.neutral,
-      SaveStatus.dirty => KbStatusTone.warning,
-      SaveStatus.saving => KbStatusTone.primary,
-      SaveStatus.conflict ||
-      SaveStatus.unknown ||
-      SaveStatus.error => KbStatusTone.danger,
-    };
-    final Widget indicator = switch (s.status) {
-      SaveStatus.saved => Icon(
-        LucideIcons.check,
-        key: const ValueKey(SaveStatus.saved),
-        size: 13,
-        color: kb.fgFaint.withValues(alpha: 0.75),
-      ),
-      SaveStatus.dirty => KbBreathingDot(
-        key: const ValueKey(SaveStatus.dirty),
-        color: kb.fgFaint,
-        size: 6,
-        breathing: false,
-      ),
-      SaveStatus.saving => KbSpinner(
-        key: const ValueKey(SaveStatus.saving),
-        color: kb.accent,
-      ),
-      SaveStatus.conflict ||
-      SaveStatus.unknown ||
-      SaveStatus.error => KbStatusPill(
-        key: ValueKey(s.status),
-        label: label,
-        tone: tone,
-        icon: null,
-        showDot: true,
-        breathing: false,
-        padding: compact
-            ? const EdgeInsets.symmetric(horizontal: 6, vertical: 2.5)
-            : const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-      ),
-    };
-    VoidCallback? onTap = switch (s.status) {
-      SaveStatus.dirty || SaveStatus.error || SaveStatus.unknown => s.save,
-      SaveStatus.conflict => () => _editor.resolveConflict(s),
-      _ => null,
-    };
-    final tooltip = switch (s.status) {
-      SaveStatus.saved => '修改已保存到服务器',
-      SaveStatus.dirty => '点击立即保存（⌘S）',
-      SaveStatus.saving => '正在自动保存…',
-      SaveStatus.conflict => '点击查看并解决冲突',
-      _ => label,
-    };
-
-    return Semantics(
-      container: true,
-      excludeSemantics: true,
-      label: '保存状态：$label',
-      button: onTap != null,
-      child: Tooltip(
-        message: tooltip,
-        child: MouseRegion(
-          cursor: onTap != null
-              ? SystemMouseCursors.click
-              : SystemMouseCursors.basic,
-          child: GestureDetector(
-            onTap: onTap,
-            child: AnimatedSwitcher(
-              duration: KbMotion.fastOf(context),
-              switchInCurve: KbMotion.curve,
-              switchOutCurve: KbMotion.curve,
-              child: indicator,
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildMoreMenu(
-    DocumentSession s, {
-    double buttonSize = 30,
-    double iconSize = 16,
-  }) {
-    final kb = context.kb;
-    void runAction(VoidCallback action) {
-      _moreMenuController.hide();
-      action();
-    }
-
-    return ShadPopover(
-      controller: _moreMenuController,
-      padding: const EdgeInsets.all(6),
-      decoration: ShadDecoration(
-        color: kb.surface,
-        shadows: kb.shadowOverlay,
-        border: ShadBorder.all(radius: kb.borderRadiusCard, width: 0),
-      ),
-      popover: (_) => SizedBox(
-        width: 224,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            DocumentMenuItem(
-              icon: LucideIcons.history,
-              label: '历史版本',
-              onPressed: () => runAction(_history),
-            ),
-            DocumentMenuItem(
-              icon: LucideIcons.download,
-              label: '导出此页',
-              onPressed: () => runAction(() => _exportPage(s)),
-            ),
-            DocumentMenuItem(
-              icon: LucideIcons.fileCode,
-              label: '导出 Markdown',
-              onPressed: () => runAction(_exportMarkdown),
-            ),
-            DocumentMenuItem(
-              icon: LucideIcons.folderInput,
-              label: '移动页面',
-              onPressed: () => runAction(() => _move(s.id)),
-            ),
-            DocumentMenuItem(
-              icon: LucideIcons.link2,
-              label: '复制页面链接',
-              onPressed: () => runAction(() => _copyPageLink(s.id)),
-            ),
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 4),
-              child: Divider(height: 1, thickness: 1, color: kb.line),
-            ),
-            DocumentMenuItem(
-              icon: LucideIcons.search,
-              label: '查找与替换',
-              shortcut: '⌘F',
-              enabled: _canFindReplace,
-              onPressed: () => runAction(() {
-                if (session == s) unawaited(openFindReplace());
-              }),
-            ),
-            DocumentMenuItem(
-              icon: LucideIcons.keyboard,
-              label: '键盘快捷键',
-              enabled: !s.composing,
-              onPressed: () => runAction(() {
-                if (session == s && !s.composing) {
-                  unawaited(showKeyboardShortcuts(context));
-                }
-              }),
-            ),
-            DocumentMenuItem(
-              icon: LucideIcons.paperclip,
-              label: '文档附件',
-              onPressed: () => runAction(_attachments),
-            ),
-            DocumentMenuItem(
-              icon: LucideIcons.arrowLeftRight,
-              label: '反向链接',
-              onPressed: () => runAction(_backlinks),
-            ),
-            if (widget.onOpenBlog != null)
-              DocumentMenuItem(
-                icon: LucideIcons.globe,
-                label: '发布到博客',
-                onPressed: () => runAction(() async {
-                  if (await canLeave(keepLocked: true) && mounted) {
-                    widget.onOpenBlog?.call(widget.documentId!);
-                  }
-                }),
-              ),
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 4),
-              child: Divider(height: 1, thickness: 1, color: kb.line),
-            ),
-            DocumentMenuItem(
-              icon: LucideIcons.trash2,
-              label: '移到回收站',
-              danger: true,
-              onPressed: () => runAction(_trashCurrent),
-            ),
-          ],
-        ),
-      ),
-      child: DocumentIconButton(
-        tooltip: '更多操作',
-        icon: LucideIcons.ellipsis,
-        size: buttonSize,
-        iconSize: iconSize,
-        onPressed: _moreMenuController.toggle,
-      ),
-    );
-  }
-
-  Widget _buildDocumentTopbar(
-    DocumentSession s,
-    List<Map<String, dynamic>> visibleAncestors,
-  ) {
-    final kb = context.kb;
-    if (_focusMode) {
-      return WindowDragArea(
-        child: Container(
-          height: kMacTitlebarHeight,
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: Row(
-            children: [
-              const Spacer(),
-              ShadButton.secondary(
-                size: ShadButtonSize.sm,
-                decoration: ShadDecoration(
-                  shadows: kb.shadowCard,
-                  border: ShadBorder.all(
-                    radius: kb.borderRadiusControl,
-                    width: 0,
-                  ),
-                ),
-                onPressed: () => setState(() => _focusMode = false),
-                leading: Icon(
-                  LucideIcons.minimize2,
-                  size: 13.5,
-                  color: kb.fgMuted,
-                ),
-                child: const Text('退出专注'),
-              ),
-            ],
-          ),
-        ),
-      );
-    }
-
-    return WindowDragArea(
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          final compact = constraints.maxWidth < 360;
-          final horizontalPadding = compact ? 8.0 : 16.0;
-          final beforeStatusGap = compact ? 4.0 : 12.0;
-          final afterStatusGap = compact ? 4.0 : 8.0;
-          final buttonGap = compact ? 0.0 : 2.0;
-          final buttonSize = compact ? 26.0 : 30.0;
-          final iconSize = compact ? 15.0 : 16.0;
-          final shownAncestors = compact
-              ? const <Map<String, dynamic>>[]
-              : visibleAncestors;
-
-          return Container(
-            height: kMacTitlebarHeight,
-            padding: EdgeInsets.symmetric(horizontal: horizontalPadding),
-            decoration: BoxDecoration(
-              color: kb.paper,
-              border: Border(
-                bottom: BorderSide(color: kb.line.withValues(alpha: 0.55)),
-              ),
-            ),
-            child: Row(
-              children: [
-                const WorkspaceMobileDrawerButton(),
-                if (widget.hideSidebar &&
-                    widget.sidebarHeader != null) ...const [
-                  MacTrafficLightSpacer(),
-                  SizedBox(width: 44),
-                ],
-                Expanded(
-                  child: Row(
-                    children: [
-                      for (final ancestor in shownAncestors) ...[
-                        Flexible(
-                          child: Tooltip(
-                            message: (ancestor['title'] as String).isEmpty
-                                ? '无标题'
-                                : ancestor['title'] as String,
-                            child: InkWell(
-                              borderRadius: kb.borderRadiusMenuItem,
-                              hoverColor: kb.hover,
-                              splashFactory: NoSplash.splashFactory,
-                              onTap: () => _navigate(ancestor['id'] as String),
-                              child: Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 5,
-                                  vertical: 4,
-                                ),
-                                child: Text(
-                                  (ancestor['title'] as String).isEmpty
-                                      ? '无标题'
-                                      : ancestor['title'] as String,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: kb.uiTextStyle(
-                                    fontSize: 13,
-                                    color: kb.fgMuted,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                        Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 2),
-                          child: Text(
-                            '/',
-                            style: kb.uiTextStyle(
-                              fontSize: 13,
-                              color: kb.fgFaint,
-                            ),
-                          ),
-                        ),
-                      ],
-                      Flexible(
-                        child: Padding(
-                          padding: EdgeInsets.symmetric(
-                            horizontal: compact ? 2 : 4,
-                          ),
-                          child: Text(
-                            s.current.title.isEmpty ? '无标题' : s.current.title,
-                            key: const ValueKey('document-breadcrumb-title'),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: kb.uiTextStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w500,
-                              color: kb.fg,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                SizedBox(width: beforeStatusGap),
-                _buildSaveStatusIndicator(s, compact: compact),
-                SizedBox(width: afterStatusGap),
-                DocumentIconButton(
-                  tooltip: '专注模式',
-                  icon: LucideIcons.maximize2,
-                  size: buttonSize,
-                  iconSize: iconSize,
-                  onPressed: () {
-                    _moreMenuController.hide();
-                    setState(() => _focusMode = true);
-                  },
-                ),
-                if (buttonGap > 0) SizedBox(width: buttonGap),
-                DocumentIconButton(
-                  tooltip: '页面目录',
-                  icon: LucideIcons.listTree,
-                  active: _outlineOpen,
-                  size: buttonSize,
-                  iconSize: iconSize,
-                  onPressed: () => setState(() => _outlineOpen = !_outlineOpen),
-                ),
-                if (buttonGap > 0) SizedBox(width: buttonGap),
-                ListenableBuilder(
-                  listenable: _favorite,
-                  builder: (context, _) => DocumentIconButton(
-                    tooltip: _favorite.value == null && !_favorite.busy
-                        ? '重新读取收藏状态'
-                        : '收藏',
-                    icon: LucideIcons.star,
-                    active: _favorite.value == true,
-                    activeColor: kb.warning,
-                    size: buttonSize,
-                    iconSize: iconSize,
-                    onPressed: _favorite.busy ? null : _favorite.activate,
-                  ),
-                ),
-                if (buttonGap > 0) SizedBox(width: buttonGap),
-                DocumentIconButton(
-                  tooltip: '询问助手',
-                  icon: LucideIcons.sparkles,
-                  size: buttonSize,
-                  iconSize: iconSize,
-                  onPressed: () => widget.onOpenAgent(widget.documentId!),
-                ),
-                if (buttonGap > 0) SizedBox(width: buttonGap),
-                _buildMoreMenu(s, buttonSize: buttonSize, iconSize: iconSize),
-              ],
-            ),
-          );
-        },
-      ),
-    );
   }
 
   Widget _buildInlineAlert({
@@ -1294,7 +793,46 @@ class DocumentsScreenState extends State<DocumentsScreen> {
               ),
             )
           else ...[
-            _buildDocumentTopbar(s, visibleAncestors),
+            DocumentTopBar(
+              session: s,
+              visibleAncestors: visibleAncestors,
+              focusMode: _focusMode,
+              showTrafficLightSpacer:
+                  widget.hideSidebar && widget.sidebarHeader != null,
+              outlineOpen: _outlineOpen,
+              favorite: _favorite,
+              moreMenuController: _moreMenuController,
+              canFindReplace: _canFindReplace,
+              onToggleFocusMode: (value) => setState(() => _focusMode = value),
+              onToggleOutline: () =>
+                  setState(() => _outlineOpen = !_outlineOpen),
+              onNavigate: _navigate,
+              onResolveConflict: () => _editor.resolveConflict(s),
+              onOpenAgent: () => widget.onOpenAgent(widget.documentId!),
+              onHistory: _history,
+              onExportPage: () => _exportPage(s),
+              onExportMarkdown: _exportMarkdown,
+              onMove: () => _move(s.id),
+              onCopyPageLink: () => _copyPageLink(s.id),
+              onOpenFindReplace: () {
+                if (session == s) unawaited(openFindReplace());
+              },
+              onShowShortcuts: () {
+                if (session == s && !s.composing) {
+                  unawaited(showKeyboardShortcuts(context));
+                }
+              },
+              onAttachments: _attachments,
+              onBacklinks: _backlinks,
+              onOpenBlog: widget.onOpenBlog == null
+                  ? null
+                  : () async {
+                      if (await canLeave(keepLocked: true) && mounted) {
+                        widget.onOpenBlog?.call(widget.documentId!);
+                      }
+                    },
+              onTrashCurrent: _trashCurrent,
+            ),
             if (s.status == SaveStatus.conflict ||
                 s.status == SaveStatus.unknown ||
                 s.status == SaveStatus.error)
@@ -1407,7 +945,8 @@ class DocumentsScreenState extends State<DocumentsScreen> {
             ),
     );
 
-    return EnsureDocumentShadTheme(
+    return ensureKbShadTheme(
+      context,
       child: CallbackShortcuts(
         bindings: {
           const SingleActivator(

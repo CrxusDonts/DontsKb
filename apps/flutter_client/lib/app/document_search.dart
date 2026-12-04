@@ -200,28 +200,29 @@ class _DocumentSearchDialogState extends State<DocumentSearchDialog> {
   }
 
   Widget _scopeSegmented(KbTokens kb) {
-    const segments = [('all', '全部'), ('documents', '页面'), ('captures', '收集')];
-    return Container(
-      padding: const EdgeInsets.all(2),
-      decoration: BoxDecoration(
-        color: kb.sidebar,
-        borderRadius: kb.borderRadiusControl,
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: <Widget>[
-          for (final (value, label) in segments)
-            _ScopePill(
-              key: ValueKey('search-scope-$value'),
-              label: label,
-              selected: _search.scope == value,
-              onTap: () {
-                if (_search.scope == value) return;
-                _resetSearch(scope: value);
-              },
-            ),
-        ],
-      ),
+    return KbSegmentedControl<String>(
+      value: _search.scope,
+      trackColor: kb.sidebar,
+      trackPadding: const EdgeInsets.all(2),
+      selectedFontWeight: FontWeight.w500,
+      options: const [
+        KbSegmentedOption(
+          key: ValueKey('search-scope-all'),
+          value: 'all',
+          label: '全部',
+        ),
+        KbSegmentedOption(
+          key: ValueKey('search-scope-documents'),
+          value: 'documents',
+          label: '页面',
+        ),
+        KbSegmentedOption(
+          key: ValueKey('search-scope-captures'),
+          value: 'captures',
+          label: '收集',
+        ),
+      ],
+      onChanged: (value) => _resetSearch(scope: value),
     );
   }
 
@@ -702,63 +703,6 @@ class _DocumentSearchDialogState extends State<DocumentSearchDialog> {
     _input.dispose();
     _scroll.dispose();
     super.dispose();
-  }
-}
-
-class _ScopePill extends StatefulWidget {
-  const _ScopePill({
-    super.key,
-    required this.label,
-    required this.selected,
-    required this.onTap,
-  });
-
-  final String label;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  State<_ScopePill> createState() => _ScopePillState();
-}
-
-class _ScopePillState extends State<_ScopePill> {
-  bool _hovered = false;
-
-  @override
-  Widget build(BuildContext context) {
-    final kb = context.kb;
-    return MouseRegion(
-      cursor: SystemMouseCursors.click,
-      onEnter: (_) => setState(() => _hovered = true),
-      onExit: (_) => setState(() => _hovered = false),
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: widget.onTap,
-        child: AnimatedContainer(
-          duration: KbMotion.fastOf(context),
-          curve: KbMotion.curve,
-          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
-          decoration: BoxDecoration(
-            color: widget.selected
-                ? kb.surface
-                : _hovered
-                ? kb.hover
-                : Colors.transparent,
-            borderRadius: kb.borderRadiusMenuItem,
-            boxShadow: widget.selected ? kb.shadowCard : const <BoxShadow>[],
-          ),
-          child: Text(
-            widget.label,
-            style: kb.uiTextStyle(
-              fontSize: 12,
-              fontWeight: widget.selected ? FontWeight.w500 : FontWeight.w400,
-              height: 1.2,
-              color: widget.selected ? kb.fg : kb.fgMuted,
-            ),
-          ),
-        ),
-      ),
-    );
   }
 }
 

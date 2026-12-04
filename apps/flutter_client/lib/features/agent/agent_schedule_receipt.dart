@@ -46,9 +46,8 @@ class AgentScheduleReceipt extends StatelessWidget {
       await store.change(record, action);
     } catch (error) {
       if (context.mounted && store.isCurrent()) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text('更新定时任务失败：$error')));
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('更新定时任务失败：$error')));
       }
     }
   }

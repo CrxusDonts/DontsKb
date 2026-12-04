@@ -76,28 +76,23 @@ class _RichChartBlockState extends State<RichChartBlock> {
                   ),
               ],
             ),
-            Container(
-              padding: const EdgeInsets.all(2),
-              decoration: BoxDecoration(
-                color: kb.sidebar,
-                borderRadius: kb.borderRadiusMenuItem,
-                border: Border.all(color: kb.line),
+            KbSegmentedControl<bool>(
+              value: _showTable,
+              trackColor: kb.sidebar,
+              trackRadius: kb.borderRadiusMenuItem,
+              trackBorder: Border.all(color: kb.line),
+              trackPadding: const EdgeInsets.all(2),
+              itemPadding: const EdgeInsets.symmetric(
+                horizontal: 10,
+                vertical: 4,
               ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: <Widget>[
-                  _SubTabButton(
-                    label: '图表',
-                    selected: !_showTable,
-                    onTap: () => setState(() => _showTable = false),
-                  ),
-                  _SubTabButton(
-                    label: '数据表',
-                    selected: _showTable,
-                    onTap: () => setState(() => _showTable = true),
-                  ),
-                ],
-              ),
+              fontSize: 11.5,
+              selectedFontWeight: FontWeight.w600,
+              options: const [
+                KbSegmentedOption(value: false, label: '图表'),
+                KbSegmentedOption(value: true, label: '数据表'),
+              ],
+              onChanged: (next) => setState(() => _showTable = next),
             ),
           ],
         ),
@@ -599,43 +594,6 @@ class _RichChartBlockState extends State<RichChartBlock> {
                 ],
               ),
           ],
-        ),
-      ),
-    );
-  }
-}
-
-class _SubTabButton extends StatelessWidget {
-  const _SubTabButton({
-    required this.label,
-    required this.selected,
-    required this.onTap,
-  });
-
-  final String label;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final kb = context.kb;
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-        decoration: BoxDecoration(
-          color: selected ? kb.surface : Colors.transparent,
-          borderRadius: BorderRadius.circular(6),
-          boxShadow: selected ? kb.shadowCard : null,
-        ),
-        child: Text(
-          label,
-          style: kb.uiTextStyle(
-            fontSize: 11.5,
-            fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
-            color: selected ? kb.fg : kb.fgMuted,
-          ),
         ),
       ),
     );

@@ -1,6 +1,6 @@
 import 'package:flutter/widgets.dart';
-import 'package:uuid/uuid.dart';
 
+import '../documents/document_content.dart';
 import 'blog_metadata.dart';
 
 class BlogSiteDraft {
@@ -31,18 +31,7 @@ class BlogSiteDraft {
         .toList();
   }
 
-  static Map<String, dynamic> emptyAbout() => {
-    'schemaVersion': 4,
-    'editor': {
-      'type': 'doc',
-      'content': [
-        {
-          'type': 'paragraph',
-          'attrs': {'blockId': const Uuid().v4()},
-        },
-      ],
-    },
-  };
+  static Map<String, dynamic> emptyAbout() => createEmptyDocumentContent();
 
   Map<String, dynamic> payload(Map<String, dynamic>? site) => {
     ...Map<String, dynamic>.from(

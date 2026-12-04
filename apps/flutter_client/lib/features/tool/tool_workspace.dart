@@ -13,6 +13,7 @@ import '../../data/session.dart';
 import '../../platform/window_chrome.dart';
 import '../../ui/core/ui_core.dart';
 import '../captures/captures_screen.dart';
+import '../documents/document_content.dart';
 import '../documents/documents_screen.dart';
 
 enum ToolMode { search, editor, inbox, capture }
@@ -43,7 +44,8 @@ class ToolWorkspace extends StatefulWidget {
   final ApiClient api;
   final Object? Function()? authenticatedScope;
   final ToolLocation initialLocation;
-  final ValueChanged<String> onOpenDocumentAgent, onOpenCaptureAgent;
+  final ValueChanged<String> onOpenDocumentAgent;
+  final ValueChanged<List<String>> onOpenCaptureAgent;
   final ValueChanged<ToolLocation>? onLocationChanged;
   final void Function(String documentId, String? blockId)? onOpenDocumentWindow;
   @override
@@ -76,14 +78,6 @@ class ToolWorkspaceState extends State<ToolWorkspace> {
   bool _wasComposing = false;
   Timer? _debounce;
   CancelToken? _request;
-
-  Widget _wrapShad(BuildContext context, Widget child) {
-    if (ShadTheme.maybeOf(context) != null) return child;
-    return ShadTheme(
-      data: workspaceShadTheme(Theme.of(context).brightness),
-      child: child,
-    );
-  }
 
   @override
   void initState() {
@@ -301,9 +295,9 @@ class ToolWorkspaceState extends State<ToolWorkspace> {
               await showDialog<bool>(
                 context: context,
                 barrierColor: kb.scrim,
-                builder: (dialogContext) => _wrapShad(
+                builder: (dialogContext) => ensureKbShadTheme(
                   dialogContext,
-                  ShadDialog.alert(
+                  child: ShadDialog.alert(
                     title: const Text('待收集内容尚未加入'),
                     description: const Text('离开会放弃待收集内容。'),
                     actions: <Widget>[
@@ -533,18 +527,7 @@ class ToolWorkspaceState extends State<ToolWorkspace> {
           data: {
             'operationId': operation,
             'title': '',
-            'content': {
-              'schemaVersion': 4,
-              'editor': {
-                'type': 'doc',
-                'content': [
-                  {
-                    'type': 'paragraph',
-                    'attrs': {'blockId': operation},
-                  },
-                ],
-              },
-            },
+            'content': createEmptyDocumentContent(blockId: operation),
           },
         ) as Map;
         if (!mounted) return;
@@ -678,66 +661,35 @@ class ToolWorkspaceState extends State<ToolWorkspace> {
   }
 
   Widget _buildPendingCaptureBanner(BuildContext context) {
-    final kb = context.kb;
-    return Container(
-      decoration: BoxDecoration(
-        color: kb.warningTint,
-        border: Border(
-          bottom: BorderSide(color: kb.warning.withValues(alpha: 0.28)),
-        ),
-      ),
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-      child: Row(
-        children: <Widget>[
-          Icon(LucideIcons.inbox, size: 15, color: kb.warning),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              '有待收集内容，加入草稿前不会覆盖现有输入。',
-              style: kb.uiTextStyle(fontSize: 12.5, color: kb.warning),
-            ),
-          ),
-          const SizedBox(width: 10),
-          ShadButton(
-            size: ShadButtonSize.sm,
-            onPressed: _applyPendingCapture,
-            child: const Text('加入收集'),
-          ),
-        ],
+    return KbBanner(
+      message: '有待收集内容，加入草稿前不会覆盖现有输入。',
+      tone: KbStatusTone.warning,
+      icon: LucideIcons.inbox,
+      trailing: ShadButton(
+        size: ShadButtonSize.sm,
+        onPressed: _applyPendingCapture,
+        child: const Text('加入收集'),
       ),
     );
   }
 
   Widget _buildErrorBanner(BuildContext context, {bool showRetry = false}) {
     final kb = context.kb;
-    return Container(
+    return KbBanner(
+      message: error!,
+      tone: KbStatusTone.danger,
+      rounded: true,
+      bordered: true,
+      borderRadius: kb.borderRadiusSurface,
       margin: const EdgeInsets.fromLTRB(16, 10, 16, 0),
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
-      decoration: BoxDecoration(
-        color: kb.dangerTint,
-        borderRadius: kb.borderRadiusSurface,
-        border: Border.all(color: kb.danger.withValues(alpha: 0.28)),
-      ),
-      child: Row(
-        children: <Widget>[
-          Icon(LucideIcons.circleAlert, size: 15, color: kb.danger),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              error!,
-              style: kb.uiTextStyle(fontSize: 12.5, color: kb.danger),
-            ),
-          ),
-          if (showRetry) ...<Widget>[
-            const SizedBox(width: 8),
-            ShadButton.outline(
+      trailing: showRetry
+          ? ShadButton.outline(
               size: ShadButtonSize.sm,
               onPressed: _loadSearch,
               child: const Text('重试'),
-            ),
-          ],
-        ],
-      ),
+            )
+          : null,
     );
   }
 
@@ -746,9 +698,9 @@ class ToolWorkspaceState extends State<ToolWorkspace> {
     final kb = context.kb;
     final mode = location.mode;
 
-    return _wrapShad(
+    return ensureKbShadTheme(
       context,
-      AbsorbPointer(
+      child: AbsorbPointer(
         key: const ValueKey('tool-interaction-lock'),
         absorbing: _closeChecking || _closeLocked,
         child: ExcludeFocus(

@@ -125,7 +125,7 @@ class _AgentModelProviderEditorState extends State<AgentModelProviderEditor> {
   @override
   Widget build(BuildContext context) {
     final editable = !busy && !conflict && pending == null;
-    return ensureAgentShadTheme(
+    return ensureKbShadTheme(
       context,
       child: AlertDialog(
         title: Text(widget.provider == null ? '添加服务商' : '编辑服务商'),

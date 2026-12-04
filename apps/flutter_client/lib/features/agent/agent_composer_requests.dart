@@ -185,7 +185,7 @@ class _CaptureSourceDialogState extends State<_CaptureSourceDialog> {
 
   @override
   Widget build(BuildContext context) {
-    return ensureAgentShadTheme(
+    return ensureKbShadTheme(
       context,
       child: AlertDialog(
         title: const Text('补充正文'),

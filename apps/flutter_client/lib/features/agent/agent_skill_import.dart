@@ -386,7 +386,7 @@ class _AgentSkillImportState extends State<AgentSkillImport> {
 
   @override
   Widget build(BuildContext context) {
-    return ensureAgentShadTheme(
+    return ensureKbShadTheme(
       context,
       child: PopScope(
         canPop: !_busy,
@@ -427,10 +427,15 @@ class _AgentSkillImportState extends State<AgentSkillImport> {
                       child: _busy ? KbLoadingStatus(progress) : Text(progress),
                     ),
                   if (_error case final error?)
-                    AgentStatusBanner(
+                    KbBanner(
                       message: error,
                       tone: KbStatusTone.danger,
                       margin: const EdgeInsets.only(top: 10),
+                      rounded: true,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 9,
+                      ),
                     ),
                 ],
               ),

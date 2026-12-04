@@ -6,7 +6,6 @@ import 'package:shadcn_ui/shadcn_ui.dart';
 import '../../ui/core/ui_core.dart';
 import 'agent_policy.dart';
 import 'agent_protocol.dart';
-import 'agent_ui_kit.dart';
 import 'agent_settings_section.dart';
 
 class AgentBudgetSettings extends AgentSettingsSection {
@@ -79,10 +78,12 @@ class AgentBudgetSettings extends AgentSettingsSection {
           ],
         ),
         if (policy.error != null)
-          AgentStatusBanner(
+          KbBanner(
             message: policy.error!,
             tone: KbStatusTone.danger,
             margin: const EdgeInsets.only(bottom: 10),
+            rounded: true,
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
           ),
         Wrap(
           spacing: 8,

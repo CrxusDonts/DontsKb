@@ -7,6 +7,19 @@ import '../../data/api_client.dart';
 import '../../ui/core/ui_core.dart';
 import 'agent_protocol.dart';
 
+/// Restores a document revision against [baseRevision] via the documents API.
+Future<Map<String, dynamic>> restoreDocumentVersionApi(
+  ApiClient api,
+  String documentId,
+  int revision,
+  int baseRevision,
+) async => agentMap(
+  await api.post(
+    '/api/v1/documents/${Uri.encodeComponent(documentId)}/versions/$revision/restore',
+    data: {'baseRevision': baseRevision},
+  ),
+);
+
 /// Native replication of Cuelark `Checkpoint` for Bypass auto-applied
 /// `document_edit` proposals with "查看变更" and one-click "恢复改前".
 class AgentCheckpoint extends StatefulWidget {

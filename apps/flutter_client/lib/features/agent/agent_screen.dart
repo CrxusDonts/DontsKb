@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show listEquals;
 // Shares Flutter Material primitives with workspace screens.
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
@@ -53,6 +54,7 @@ class AgentScreen extends StatefulWidget {
     required this.api,
     this.documentId,
     this.captureId,
+    this.captureIds = const [],
     this.location,
     this.onLocationChanged,
     this.draftBook,
@@ -77,6 +79,7 @@ class AgentScreen extends StatefulWidget {
 
   final ApiClient api;
   final String? documentId, captureId;
+  final List<String> captureIds;
   final AgentLocation? location;
   final ValueChanged<AgentLocation>? onLocationChanged;
   final AgentDraftBook? draftBook;
@@ -219,7 +222,7 @@ class _AgentScreenState extends State<AgentScreen> {
       workspaceArticle: _workspaceArticle,
       model: _model,
       contextIds: () =>
-          (documentId: widget.documentId, captureId: widget.captureId),
+          (documentId: widget.documentId, captureId: _singleCaptureId),
       beforeSend: () => widget.beforeSend,
       onChanged: _refresh,
       onNotice: _showNotice,
@@ -274,6 +277,7 @@ class _AgentScreenState extends State<AgentScreen> {
       unawaited(_openInitialConversation(id));
     } else if (_composesNew) {
       _navigation.activateDraft();
+      _seedInitialCaptures();
       _focusNewComposer();
     }
     _scheduleExcerpt();
@@ -303,6 +307,59 @@ class _AgentScreenState extends State<AgentScreen> {
     }
     if (!identical(oldWidget.excerpt, widget.excerpt)) _scheduleExcerpt();
     if (!identical(oldWidget.workflow, widget.workflow)) _scheduleWorkflow();
+    if (!listEquals(oldWidget.captureIds, widget.captureIds) &&
+        _composesNew &&
+        vm.id == null) {
+      _seedInitialCaptures();
+    }
+  }
+
+  List<String> get _effectiveCaptureIds {
+    final seen = <String>{};
+    return [
+      if (widget.captureId case final id? when id.isNotEmpty)
+        if (seen.add(id)) id,
+      for (final id in widget.captureIds)
+        if (id.isNotEmpty && seen.add(id)) id,
+    ];
+  }
+
+  String? get _singleCaptureId {
+    final ids = _effectiveCaptureIds;
+    return ids.length == 1 ? ids.single : null;
+  }
+
+  void _seedInitialCaptures() {
+    final ids = _effectiveCaptureIds;
+    if (ids.length <= 1) return;
+    final owner = _navigation.account();
+    for (final id in ids.take(5)) {
+      _draft.captures.putIfAbsent(id, () => '收集卡片');
+      unawaited(_loadInitialCaptureTitle(id, owner));
+    }
+  }
+
+  Future<void> _loadInitialCaptureTitle(String id, Object? owner) async {
+    try {
+      final raw = await widget.api.get(
+        '/api/v1/captures/${Uri.encodeComponent(id)}',
+      );
+      if (!mounted ||
+          _navigation.account() != owner ||
+          vm.id != null ||
+          !_draft.captures.containsKey(id)) {
+        return;
+      }
+      final card = agentMap(raw);
+      if (card.isEmpty) return;
+      final title =
+          '${card['displayTitle'] ?? card['title'] ?? card['rawText'] ?? ''}'
+              .trim();
+      if (title.isEmpty || _draft.captures[id] == title) return;
+      setState(() => _draft.captures[id] = title);
+    } catch (_) {
+      // Keep fallback label when capture metadata fetch fails.
+    }
   }
 
   void _setLocation(AgentLocation location) {
@@ -480,10 +537,7 @@ class _AgentScreenState extends State<AgentScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return ensureAgentShadTheme(
-      context,
-      child: Builder(builder: _buildWorkspace),
-    );
+    return ensureKbShadTheme(context, child: Builder(builder: _buildWorkspace));
   }
 
   Widget _buildWorkspace(BuildContext context) {
@@ -630,16 +684,22 @@ class _AgentScreenState extends State<AgentScreen> {
                     if (!heroEmpty || widget.onClose != null)
                       Divider(height: 1, thickness: 1, color: kb.line),
                     for (final notice in vm.feedback.notices)
-                      AgentStatusBanner(
+                      KbBanner(
                         message: notice.message,
                         tone: KbStatusTone.danger,
-                        action: notice.retry == null
+                        trailing: notice.retry == null
                             ? null
                             : ShadButton.ghost(
                                 size: ShadButtonSize.sm,
                                 onPressed: notice.retry,
                                 child: const Text('重试'),
                               ),
+                        rounded: true,
+                        margin: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 9,
+                        ),
                       ),
                     Expanded(
                       child: AnimatedSwitcher(
@@ -946,10 +1006,10 @@ class _AgentScreenState extends State<AgentScreen> {
     }
     final router = GoRouter.maybeOf(context);
     if (router == null) return;
-    final query = <String, String>{
+    final query = <String, dynamic>{
       if (vm.id != null) 'conversation': vm.id! else 'view': 'new',
       if (widget.documentId != null) 'document': widget.documentId!,
-      if (widget.captureId != null) 'capture': widget.captureId!,
+      if (_effectiveCaptureIds.isNotEmpty) 'capture': _effectiveCaptureIds,
     };
     widget.onClose?.call();
     router.go(
@@ -978,18 +1038,18 @@ class _AgentScreenState extends State<AgentScreen> {
     showHeading: showHeading,
     fill: _composer.fillPrompt,
     document: widget.documentId != null,
-    capture: widget.captureId != null,
-    organize: widget.captureId == null
+    capture: _singleCaptureId != null,
+    organize: _singleCaptureId == null
         ? null
-        : () => _composerRequests.organizeCapture(context, widget.captureId!),
+        : () => _composerRequests.organizeCapture(context, _singleCaptureId!),
     organizing: _composerRequests.loadingCaptureSource,
   );
 
   Widget _buildComposer() => _composer.build(
     context: context,
-    onOrganizeCapture: widget.captureId == null
+    onOrganizeCapture: _singleCaptureId == null
         ? null
-        : () => _composerRequests.organizeCapture(context, widget.captureId!),
+        : () => _composerRequests.organizeCapture(context, _singleCaptureId!),
   );
 
   void _closeWorkspace({bool restoreComposer = false}) {

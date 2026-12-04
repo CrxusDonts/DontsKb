@@ -58,13 +58,11 @@ class _AgentExecutionStepState extends State<AgentExecutionStep> {
       setState(() => _open = !_open);
     }
 
-    final detail = _ExecutionDetail(
-      key: ValueKey((item['id'], item['revision'], widget.historyVersion)),
-      api: widget.api,
-      taskId: widget.taskId,
-      item: item,
-      onOpenFile: widget.onOpenFile,
-    );
+    final detailKey = ValueKey((
+      item['id'],
+      item['revision'],
+      widget.historyVersion,
+    ));
     if (!tool) {
       return DecoratedBox(
         decoration: BoxDecoration(
@@ -76,7 +74,13 @@ class _AgentExecutionStepState extends State<AgentExecutionStep> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               if (_open)
-                detail
+                _ExecutionDetail(
+                  key: detailKey,
+                  api: widget.api,
+                  taskId: widget.taskId,
+                  item: item,
+                  onOpenFile: widget.onOpenFile,
+                )
               else
                 Text(
                   preview,
@@ -232,7 +236,7 @@ class _AgentExecutionStepState extends State<AgentExecutionStep> {
                         ),
                       ),
                     _ExecutionDetail(
-                      key: detail.key,
+                      key: detailKey,
                       api: widget.api,
                       taskId: widget.taskId,
                       item: item,

@@ -1934,14 +1934,14 @@ void main() {
     final api = FakeApi()
       ..created = true
       ..twoCaptures = true;
-    String? openedAgentId;
+    List<String>? openedAgentIds;
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
           body: CapturesScreen(
             api: api,
             onOpenDocument: (_) {},
-            onOpenAgent: (id) => openedAgentId = id,
+            onOpenAgent: (ids) => openedAgentIds = ids,
           ),
         ),
       ),
@@ -1972,7 +1972,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(openedAgentId, _captureId);
+    expect(openedAgentIds, [_captureId, 'other']);
     expect(find.byKey(const ValueKey('capture-batch-bar')), findsNothing);
   });
 
@@ -1985,14 +1985,14 @@ void main() {
         ..created = true
         ..captureKind = 'link'
         ..source = 'https://docs.example.com/guide';
-      String? agentCaptureId;
+      List<String>? agentCaptureIds;
       await tester.pumpWidget(
         MaterialApp(
           home: Scaffold(
             body: CapturesScreen(
               api: api,
               onOpenDocument: (_) {},
-              onOpenAgent: (id) => agentCaptureId = id,
+              onOpenAgent: (ids) => agentCaptureIds = ids,
             ),
           ),
         ),
@@ -2003,7 +2003,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('用 Agent 整理'));
       await tester.pumpAndSettle();
-      expect(agentCaptureId, _captureId);
+      expect(agentCaptureIds, [_captureId]);
     },
   );
 

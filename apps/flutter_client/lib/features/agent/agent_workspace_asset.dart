@@ -157,8 +157,7 @@ class AgentWorkspaceAsset extends ChangeNotifier {
     final assetId = item['assetId'] as String?;
     final sha = item['sha256'] as String?;
     final cachedBytes =
-        bytes ??
-        (assetId != null ? _cache.get(assetId, sha256: sha) : null);
+        bytes ?? (assetId != null ? _cache.get(assetId, sha256: sha) : null);
     downloading = true;
     notifyListeners();
     try {

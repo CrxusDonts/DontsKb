@@ -59,7 +59,8 @@ Future<BlogPublicationPreview> prepareBlogPublicationPreview(
           'private_link_as_text' => '私有链接将作为文字公开',
           'resource_not_public' => '部分私有资源不会公开',
           'html_download_only' => 'HTML 仅作为下载文件提供',
-          'html_external_resources_blocked' => '部分 HTML 作品引用了外部资源。请将所需脚本、样式或图片嵌入作品后再发布。',
+          'html_external_resources_blocked' =>
+            '部分 HTML 作品引用了外部资源。请将所需脚本、样式或图片嵌入作品后再发布。',
           _ => '$warning',
         },
       )

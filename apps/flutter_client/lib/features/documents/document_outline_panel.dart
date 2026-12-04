@@ -22,7 +22,8 @@ class DocumentOutlinePanel extends StatelessWidget {
   Widget build(BuildContext context) {
     final entries = deriveDocumentOutline(content);
     final kb = context.kb;
-    return EnsureDocumentShadTheme(
+    return ensureKbShadTheme(
+      context,
       child: ColoredBox(
         color: kb.paper,
         child: Column(

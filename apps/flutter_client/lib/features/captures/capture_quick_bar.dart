@@ -272,7 +272,16 @@ class _CaptureQuickBarState extends State<CaptureQuickBar> {
               ),
               if (widget.error != null) ...[
                 const SizedBox(height: 6),
-                CaptureInlineAlert(message: widget.error!),
+                KbBanner(
+                  message: widget.error!,
+                  tone: KbStatusTone.danger,
+                  rounded: true,
+                  bordered: true,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 8,
+                  ),
+                ),
               ],
               Padding(
                 padding: const EdgeInsets.only(top: 6),

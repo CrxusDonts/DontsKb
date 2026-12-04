@@ -15,6 +15,7 @@ import '../../data/api_client.dart';
 import '../../data/asset_service.dart';
 import '../../platform/window_chrome.dart';
 import '../../ui/core/ui_core.dart';
+import '../documents/document_content.dart';
 import 'blog_about_editor.dart';
 import 'blog_api.dart';
 import 'blog_drafts.dart';
@@ -313,9 +314,9 @@ class BlogScreenState extends State<BlogScreen> {
     return await showDialog<bool>(
           context: context,
           barrierColor: kb.scrim,
-          builder: (dialogContext) => wrapBlogShad(
+          builder: (dialogContext) => ensureKbShadTheme(
             dialogContext,
-            ShadDialog.alert(
+            child: ShadDialog.alert(
               title: Text(_sourceId == null ? '离开博客管理？' : '离开文章发布？'),
               description: Text(
                 hasUncertain ? '上次操作结果未知；离开后将失去本窗口的重试标识，请先重试核对。' : '当前表单尚未保存。',
@@ -343,9 +344,9 @@ class BlogScreenState extends State<BlogScreen> {
     return await showDialog<bool>(
           context: context,
           barrierColor: kb.scrim,
-          builder: (dialogContext) => wrapBlogShad(
+          builder: (dialogContext) => ensureKbShadTheme(
             dialogContext,
-            ShadDialog.alert(
+            child: ShadDialog.alert(
               title: const Text('确认操作'),
               description: Text(prompt),
               actions: <Widget>[
@@ -404,7 +405,8 @@ class BlogScreenState extends State<BlogScreen> {
       return;
     }
     final current = _siteDraft.about ?? BlogSiteDraft.emptyAbout();
-    if (current['schemaVersion'] != 4 || current['editor'] is! Map) {
+    final currentEditor = extractEditorMap(current);
+    if (currentEditor == null) {
       setState(() => _error = '此 About 正文版本不受支持，原内容已保留。');
       return;
     }
@@ -415,13 +417,11 @@ class BlogScreenState extends State<BlogScreen> {
         context: context,
         barrierDismissible: false,
         barrierColor: kb.scrim,
-        builder: (context) => BlogAboutEditor(
-          content: Map<String, dynamic>.from(current['editor'] as Map),
-        ),
+        builder: (context) => BlogAboutEditor(content: currentEditor),
       );
       if (editor != null && mounted) {
         setState(() {
-          _siteDraft.about = {'schemaVersion': 4, 'editor': editor};
+          _siteDraft.about = wrapDocumentContent(editor);
           _siteDraft.dirty = true;
         });
       }
@@ -708,9 +708,9 @@ class BlogScreenState extends State<BlogScreen> {
       final prepared = await showDialog<BlogPublicationPreview>(
         context: context,
         barrierColor: context.kb.scrim,
-        builder: (dialogContext) => wrapBlogShad(
+        builder: (dialogContext) => ensureKbShadTheme(
           dialogContext,
-          KbAsyncView<BlogPublicationPreview>(
+          child: KbAsyncView<BlogPublicationPreview>(
             loadingLabel: '正在准备发布预览…',
             errorLabel: '无法准备发布预览',
             load: () async {
@@ -837,9 +837,9 @@ class BlogScreenState extends State<BlogScreen> {
     await showDialog<void>(
       context: context,
       barrierColor: kb.scrim,
-      builder: (dialogContext) => wrapBlogShad(
+      builder: (dialogContext) => ensureKbShadTheme(
         dialogContext,
-        ShadDialog(
+        child: ShadDialog(
           constraints: const BoxConstraints(maxWidth: 460),
           title: Row(
             children: <Widget>[
@@ -1024,52 +1024,33 @@ class BlogScreenState extends State<BlogScreen> {
   Widget _buildErrorBanner(BuildContext context) {
     final kb = context.kb;
     final hasPending = _hasPending;
-    final bg = hasPending ? kb.warningTint : kb.dangerTint;
-    final fg = hasPending ? kb.warning : kb.danger;
-
-    return Container(
+    return KbBanner(
+      message: _error!,
+      tone: hasPending ? KbStatusTone.warning : KbStatusTone.danger,
+      rounded: true,
+      bordered: true,
+      borderRadius: kb.borderRadiusSurface,
       margin: const EdgeInsets.fromLTRB(28, 12, 28, 0),
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-      decoration: BoxDecoration(
-        color: bg,
-        borderRadius: kb.borderRadiusSurface,
-        border: Border.all(color: fg.withValues(alpha: 0.28)),
-      ),
-      child: Row(
-        children: <Widget>[
-          Icon(
-            hasPending ? LucideIcons.triangleAlert : LucideIcons.circleAlert,
-            size: 15,
-            color: fg,
-          ),
-          const SizedBox(width: 9),
-          Expanded(
-            child: Text(
-              _error!,
-              style: kb.uiTextStyle(fontSize: 12.5, height: 1.45, color: fg),
-            ),
-          ),
-          const SizedBox(width: 10),
-          if (_publication.hasPending)
-            ShadButton.outline(
+      trailing: _publication.hasPending
+          ? ShadButton.outline(
               size: ShadButtonSize.sm,
               onPressed: _retry,
               child: const Text('重试原操作'),
             )
-          else if (_pendingDraft != null)
-            ShadButton.outline(
+          : _pendingDraft != null
+          ? ShadButton.outline(
               size: ShadButtonSize.sm,
               onPressed: _retryDraft,
               child: const Text('核对并重试草稿'),
             )
-          else if (_pendingUpload != null)
-            ShadButton.outline(
+          : _pendingUpload != null
+          ? ShadButton.outline(
               size: ShadButtonSize.sm,
               onPressed: _retryUpload,
               child: const Text('重试图片上传'),
             )
-          else
-            ShadButton.outline(
+          : ShadButton.outline(
               size: ShadButtonSize.sm,
               onPressed: () async {
                 if (await canLeave()) {
@@ -1080,8 +1061,6 @@ class BlogScreenState extends State<BlogScreen> {
               },
               child: const Text('重新加载'),
             ),
-        ],
-      ),
     );
   }
 
@@ -1195,9 +1174,9 @@ class BlogScreenState extends State<BlogScreen> {
   Widget build(BuildContext context) {
     final kb = context.kb;
     final publishedSite = _publishedSitePath;
-    return wrapBlogShad(
+    return ensureKbShadTheme(
       context,
-      ColoredBox(
+      child: ColoredBox(
         color: kb.paper,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,

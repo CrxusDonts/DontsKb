@@ -281,7 +281,7 @@ class _AgentMcpConnectionFormState extends State<AgentMcpConnectionForm> {
   @override
   Widget build(BuildContext context) {
     final disabled = _busy || _created != null;
-    return ensureAgentShadTheme(
+    return ensureKbShadTheme(
       context,
       child: AlertDialog(
         title: Text(_created == null ? '添加服务连接' : '完成服务连接'),

@@ -108,15 +108,17 @@ class _AgentSettingsState extends State<AgentSettings> {
         : AgentSettingsLayout.inlineTabs;
     return [
       if (section.error case final message?)
-        AgentStatusBanner(
+        KbBanner(
           message: message,
           tone: KbStatusTone.danger,
           margin: const EdgeInsets.only(bottom: 12),
-          action: ShadButton.ghost(
+          trailing: ShadButton.ghost(
             size: ShadButtonSize.sm,
             onPressed: loading ? null : section.load,
             child: const Text('重试'),
           ),
+          rounded: true,
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
         ),
       if (loading) const AgentLoadingPlaceholder(lines: 2),
       ...section.content(context, layout),
@@ -125,7 +127,7 @@ class _AgentSettingsState extends State<AgentSettings> {
 
   @override
   Widget build(BuildContext context) {
-    return ensureAgentShadTheme(context, child: Builder(builder: _buildBody));
+    return ensureKbShadTheme(context, child: Builder(builder: _buildBody));
   }
 
   Widget _buildBody(BuildContext context) {

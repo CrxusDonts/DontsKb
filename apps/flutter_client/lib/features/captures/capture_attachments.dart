@@ -183,13 +183,17 @@ class CaptureAttachmentView extends StatelessWidget {
           );
         }
         if (snapshot.hasError) {
-          return CaptureInlineAlert(
+          return KbBanner(
             message: '附件加载失败',
-            action: CaptureEditorialButton(
+            trailing: CaptureEditorialButton(
               label: '点击重试',
               compact: true,
               onPressed: () => onRetryAsset(id),
             ),
+            tone: KbStatusTone.danger,
+            rounded: true,
+            bordered: true,
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
           );
         }
         final bytes = snapshot.data;

@@ -209,9 +209,9 @@ class SettingsScreenState extends State<SettingsScreen> {
     final accepted = await showDialog<bool>(
       context: context,
       barrierColor: kb.scrim,
-      builder: (dialogContext) => ensureSettingsShadTheme(
+      builder: (dialogContext) => ensureKbShadTheme(
         dialogContext,
-        ShadDialog.alert(
+        child: ShadDialog.alert(
           title: const Text('撤销设备授权？'),
           description: Text('撤销后，${device['clientName']} 需要重新登录。'),
           actions: <Widget>[
@@ -257,9 +257,14 @@ class SettingsScreenState extends State<SettingsScreen> {
   }) => SettingsRow(
     title: label,
     description: description,
-    trailing: SettingsSegmentedControl<String>(
+    trailing: KbSegmentedControl<String>(
       value: preferences[field] as String,
-      options: choices,
+      fontSize: 12.5,
+      itemPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4.5),
+      options: [
+        for (final entry in choices.entries)
+          KbSegmentedOption(value: entry.key, label: entry.value),
+      ],
       onChanged: (value) => _preferences.update(field, value),
     ),
   );
@@ -900,9 +905,9 @@ class SettingsScreenState extends State<SettingsScreen> {
   @override
   Widget build(BuildContext context) {
     final kb = context.kb;
-    return ensureSettingsShadTheme(
+    return ensureKbShadTheme(
       context,
-      ColoredBox(
+      child: ColoredBox(
         color: kb.paper,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,

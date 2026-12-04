@@ -68,14 +68,6 @@ class _BlogTagManagerState extends State<BlogTagManager>
     }
   }
 
-  Widget _wrapShad(BuildContext context, Widget child) {
-    if (ShadTheme.maybeOf(context) != null) return child;
-    return ShadTheme(
-      data: workspaceShadTheme(Theme.of(context).brightness),
-      child: child,
-    );
-  }
-
   Future<void> _loadCatalog() async {
     if (busy && reading != _TagRead.catalog) return;
     final token = ++generation;
@@ -269,9 +261,9 @@ class _BlogTagManagerState extends State<BlogTagManager>
     final confirmed = await showDialog<bool>(
       context: context,
       barrierColor: kb.scrim,
-      builder: (dialogContext) => _wrapShad(
+      builder: (dialogContext) => ensureKbShadTheme(
         dialogContext,
-        ShadDialog.alert(
+        child: ShadDialog.alert(
           title: const Text('确认修改标签？'),
           description: Text('将修改本批 ${posts.length} 篇文章的发布草稿，已公开版本需重新发布后才会改变。'),
           actions: <Widget>[
@@ -426,9 +418,9 @@ class _BlogTagManagerState extends State<BlogTagManager>
         .where((tag) => tag['slug'] != selectedSlug)
         .toList();
 
-    return _wrapShad(
+    return ensureKbShadTheme(
       context,
-      SingleChildScrollView(
+      child: SingleChildScrollView(
         padding: const EdgeInsets.symmetric(horizontal: 36, vertical: 28),
         child: Center(
           child: ConstrainedBox(

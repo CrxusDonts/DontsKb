@@ -96,41 +96,44 @@ void main() {
     expect(repo.fetchCount, 3);
   });
 
-  testWidgets('copy() sets copiedRecently and auto-clears actionStatus after 2 seconds', (tester) async {
-    String? copiedText;
-    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
-      SystemChannels.platform,
-      (call) async {
-        if (call.method == 'Clipboard.setData') {
-          copiedText = (call.arguments as Map?)?['text'] as String?;
-        }
-        return null;
-      },
-    );
-    addTearDown(
-      () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+  testWidgets(
+    'copy() sets copiedRecently and auto-clears actionStatus after 2 seconds',
+    (tester) async {
+      String? copiedText;
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
         SystemChannels.platform,
-        null,
-      ),
-    );
+        (call) async {
+          if (call.method == 'Clipboard.setData') {
+            copiedText = (call.arguments as Map?)?['text'] as String?;
+          }
+          return null;
+        },
+      );
+      addTearDown(
+        () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          SystemChannels.platform,
+          null,
+        ),
+      );
 
-    final asset = AgentWorkspaceAsset(_AssetRepository());
-    addTearDown(asset.dispose);
-    asset.select(
-      {'assetId': 'hello', 'fileName': 'hello.txt', 'size': 5},
-      taskId: 'task',
-      goalRevision: 1,
-    );
-    await tester.pump();
-    expect(asset.text, 'hello');
+      final asset = AgentWorkspaceAsset(_AssetRepository());
+      addTearDown(asset.dispose);
+      asset.select(
+        {'assetId': 'hello', 'fileName': 'hello.txt', 'size': 5},
+        taskId: 'task',
+        goalRevision: 1,
+      );
+      await tester.pump();
+      expect(asset.text, 'hello');
 
-    await asset.copy('outputs/hello.txt');
-    expect(copiedText, 'hello');
-    expect(asset.copiedRecently, isTrue);
-    expect(asset.actionStatus, isNotNull);
+      await asset.copy('outputs/hello.txt');
+      expect(copiedText, 'hello');
+      expect(asset.copiedRecently, isTrue);
+      expect(asset.actionStatus, isNotNull);
 
-    await tester.pump(const Duration(seconds: 2));
-    expect(asset.copiedRecently, isFalse);
-    expect(asset.actionStatus, isNull);
-  });
+      await tester.pump(const Duration(seconds: 2));
+      expect(asset.copiedRecently, isFalse);
+      expect(asset.actionStatus, isNull);
+    },
+  );
 }

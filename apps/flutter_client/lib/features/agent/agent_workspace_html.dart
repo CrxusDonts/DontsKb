@@ -68,8 +68,9 @@ class _AgentWorkspaceHtmlState extends State<AgentWorkspaceHtml> {
   Future<void> _loadOrigins() async {
     setState(() => _loadingOrigins = true);
     try {
-      final web = await (widget.repository?.readWebOrigin() ??
-          widget.api.readWebOrigin());
+      final web =
+          await (widget.repository?.readWebOrigin() ??
+              widget.api.readWebOrigin());
       if (!mounted) return;
       _excluded = {widget.api.origin, web.origin}.toList();
       _originsVerified = true;

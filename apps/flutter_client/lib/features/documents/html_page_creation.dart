@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import '../../data/api_client.dart';
+import 'document_content.dart';
 
 /// Keeps the original request available for idempotent retries after a lost reply.
 class HtmlPageCreation {
@@ -28,18 +29,15 @@ class HtmlPageCreation {
       'operationId': operationId,
       'title': title.trim(),
       'parentId': parentId,
-      'content': {
-        'schemaVersion': 4,
-        'editor': {
-          'type': 'doc',
-          'content': [
-            {
-              'type': 'htmlEmbed',
-              'attrs': {...attributes, 'blockId': operationId},
-            },
-          ],
-        },
-      },
+      'content': wrapDocumentContent({
+        'type': 'doc',
+        'content': [
+          {
+            'type': 'htmlEmbed',
+            'attrs': {...attributes, 'blockId': operationId},
+          },
+        ],
+      }),
     });
     if (_body != null && _body != body) {
       throw StateError('上次创建结果尚未确认，请重试原内容。');

@@ -26,8 +26,18 @@ class DrawioDialog extends StatefulWidget {
 }
 
 class _DrawioDialogState extends State<DrawioDialog> {
-  static const _channel = MethodChannel('dontskb/drawio-events');
-  static final _listeners = <int, void Function(String)>{};
+  static final _registry = PlatformViewEventRegistry<String>(
+    channel: const MethodChannel('dontskb/drawio-events'),
+    decode: (call) {
+      final args = call.arguments;
+      if (call.method == 'event' && args is Map) {
+        final id = args['viewId'];
+        final raw = args['json'];
+        if (id is int && raw is String) return (viewId: id, event: raw);
+      }
+      return null;
+    },
+  );
   static const _sourceLimit = 2 * 1024 * 1024;
   static const _pngPrefix = 'data:image/png;base64,';
   static const _signature = [137, 80, 78, 71, 13, 10, 26, 10];
@@ -54,14 +64,7 @@ class _DrawioDialogState extends State<DrawioDialog> {
   @override
   void initState() {
     super.initState();
-    _channel.setMethodCallHandler((call) async {
-      final args = call.arguments;
-      if (call.method == 'event' && args is Map) {
-        final id = args['viewId'];
-        final raw = args['json'];
-        if (id is int && raw is String) _listeners[id]?.call(raw);
-      }
-    });
+    _registry.ensureInitialized();
     unawaited(_load());
   }
 
@@ -78,9 +81,9 @@ class _DrawioDialogState extends State<DrawioDialog> {
   }
 
   void _created(int view) {
-    if (_view case final previous?) _listeners.remove(previous);
+    if (_view case final previous?) _registry.detach(previous);
     _view = view;
-    _listeners[view] = _onEvent;
+    _registry.attach(view, _onEvent);
     _timeout?.cancel();
     _timeout = Timer(const Duration(seconds: 35), () {
       if (mounted && !_ready) setState(() => _error = '图表画布未能加载，请重试。');
@@ -252,7 +255,7 @@ class _DrawioDialogState extends State<DrawioDialog> {
   @override
   void dispose() {
     _timeout?.cancel();
-    if (_view case final view?) _listeners.remove(view);
+    if (_view case final view?) _registry.detach(view);
     super.dispose();
   }
 

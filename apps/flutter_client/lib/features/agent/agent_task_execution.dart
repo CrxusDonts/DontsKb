@@ -141,7 +141,7 @@ class _AgentTaskExecutionState extends State<AgentTaskExecution> {
 
   @override
   Widget build(BuildContext context) {
-    return ensureAgentShadTheme(context, child: Builder(builder: _buildBody));
+    return ensureKbShadTheme(context, child: Builder(builder: _buildBody));
   }
 
   List<Map<String, dynamic>> _orderedItems() {

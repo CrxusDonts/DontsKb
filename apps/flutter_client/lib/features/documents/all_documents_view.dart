@@ -429,7 +429,8 @@ class _AllDocumentsViewState extends State<AllDocumentsView> {
     }
 
     final sidebarCollapsed = WorkspaceSidebarChromeScope.isCollapsedOf(context);
-    return EnsureDocumentShadTheme(
+    return ensureKbShadTheme(
+      context,
       child: Column(
         children: [
           WindowDragArea(

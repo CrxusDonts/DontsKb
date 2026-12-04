@@ -191,3 +191,43 @@ class KbStatusPill extends StatelessWidget {
     );
   }
 }
+
+/// Compact monospace diff line-count pill (`+N` / `-N`).
+class KbDiffStatPill extends StatelessWidget {
+  const KbDiffStatPill({
+    super.key,
+    required this.label,
+    required this.added,
+    this.horizontalPadding = 6,
+  });
+
+  final String label;
+  final bool added;
+  final double horizontalPadding;
+
+  @override
+  Widget build(BuildContext context) {
+    final kb = context.kb;
+    final bg = added ? kb.successTint : kb.dangerTint;
+    final fg = added ? kb.success : kb.danger;
+    return Container(
+      padding: EdgeInsets.symmetric(
+        horizontal: horizontalPadding,
+        vertical: 1.5,
+      ),
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(5),
+      ),
+      child: Text(
+        label,
+        style: kb.monoTextStyle(
+          fontSize: 11,
+          fontWeight: FontWeight.w600,
+          height: 1.2,
+          color: fg,
+        ),
+      ),
+    );
+  }
+}

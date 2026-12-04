@@ -3,25 +3,10 @@
 import 'package:flutter/material.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
-import '../../app/workspace_theme.dart';
+import '../../app/workspace_theme.dart' show ensureKbShadTheme;
 import '../../ui/core/ui_core.dart';
 
-/// Ensures a Warm Editorial [ShadTheme] is available even when a feature widget
-/// is mounted standalone in a `MaterialApp`-only test harness.
-class EnsureDocumentShadTheme extends StatelessWidget {
-  const EnsureDocumentShadTheme({super.key, required this.child});
-
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    if (ShadTheme.maybeOf(context) != null) return child;
-    return ShadTheme(
-      data: workspaceShadTheme(Theme.of(context).brightness),
-      child: child,
-    );
-  }
-}
+export '../../app/workspace_theme.dart' show ensureKbShadTheme;
 
 /// Quiet 28–30px Warm Editorial icon button with 6px radius, subtle hover tint,
 /// zero Material splash, and accessible [Tooltip].
@@ -252,7 +237,8 @@ class DocumentDialogFrame extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final kb = context.kb;
-    return EnsureDocumentShadTheme(
+    return ensureKbShadTheme(
+      context,
       child: Dialog(
         backgroundColor: Colors.transparent,
         surfaceTintColor: Colors.transparent,

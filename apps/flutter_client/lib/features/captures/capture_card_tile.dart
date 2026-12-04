@@ -25,7 +25,6 @@ class CaptureCardTile extends StatefulWidget {
     required this.onToggleSelect,
     required this.onAction,
     required this.onOpenLink,
-    required this.onOpenDocument,
     required this.onFilterTag,
     required this.onRemoveTag,
   });
@@ -40,7 +39,6 @@ class CaptureCardTile extends StatefulWidget {
   final VoidCallback onToggleSelect;
   final ValueChanged<CaptureCardAction> onAction;
   final ValueChanged<Uri> onOpenLink;
-  final ValueChanged<String> onOpenDocument;
   final ValueChanged<String> onFilterTag;
   final ValueChanged<String> onRemoveTag;
 
@@ -76,7 +74,6 @@ class _CaptureCardTileState extends State<CaptureCardTile> {
         ((item['latestEntry'] as Map?)?['body'] as String? ?? '').trim();
     final entryCount = item['entryCount'] as int? ?? 0;
     final tags = (item['tags'] as List? ?? []).whereType<Map>().toList();
-    final linkedDocs = captureLinkedDocuments(item);
 
     final summary = captureEnrichmentSummary(item);
     final excerpts = switch (kind) {
@@ -242,22 +239,6 @@ class _CaptureCardTileState extends State<CaptureCardTile> {
                           ],
                         ],
                       ),
-                    ),
-                  ],
-                  if (linkedDocs.isNotEmpty) ...[
-                    const SizedBox(height: 8),
-                    Wrap(
-                      spacing: 6,
-                      runSpacing: 4,
-                      children: [
-                        for (final doc in linkedDocs.take(3))
-                          CaptureTagChip(
-                            label: doc.title,
-                            prefix: '',
-                            active: true,
-                            onTap: () => widget.onOpenDocument(doc.id),
-                          ),
-                      ],
                     ),
                   ],
                   if (tags.isNotEmpty) ...[

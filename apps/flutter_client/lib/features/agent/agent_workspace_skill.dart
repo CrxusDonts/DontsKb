@@ -47,7 +47,7 @@ Future<void> previewWorkspaceSkill(
 
     final confirmed = await showKbDialog<bool>(
       context: context,
-      builder: (dialogContext) => ensureAgentShadTheme(
+      builder: (dialogContext) => ensureKbShadTheme(
         dialogContext,
         child: AlertDialog(
           title: const Text('保存为个人技能'),

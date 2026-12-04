@@ -11,7 +11,7 @@ import 'package:dontskb_client/data/session.dart';
 import 'package:dontskb_client/features/agent/agent_draft_start.dart';
 import 'package:dontskb_client/features/agent/agent_protocol.dart';
 import 'package:dontskb_client/features/agent/agent_screen.dart';
-import 'package:dontskb_client/features/agent/agent_ui_kit.dart';
+import 'package:dontskb_client/ui/core/ui_core.dart';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -502,7 +502,7 @@ Future<void> _wait(
                 widget is MaterialBanner ||
                 widget is AlertDialog ||
                 widget is ShadAlert ||
-                widget is AgentStatusBanner,
+                widget is KbBanner,
           ),
           matching: find.byType(Text),
         ),

@@ -187,7 +187,7 @@ void main() {
   test('unavailable editor snapshot blocks a write', () async {
     final api = FakeApi();
     final s = DocumentSession(api, 'id', doc(1, 'a'));
-    s.requestSnapshot = () async => null;
+    s.requestDocumentSnapshot = () async => null;
     s.change(title: 'local');
     await s.save();
     expect(s.status, SaveStatus.error);
@@ -199,15 +199,18 @@ void main() {
     final api = FakeApi();
     api.write = (_) async => doc(2, 'b');
     final s = DocumentSession(api, 'id', doc(1, 'a'));
-    s.requestSnapshot = () async => {
-      'type': 'doc',
-      'content': [
-        {
-          'type': 'paragraph',
-          'attrs': {'blockId': 'one'},
-        },
-      ],
-    };
+    s.requestDocumentSnapshot = () async => const EditorSnapshot(
+      title: 'b',
+      content: {
+        'type': 'doc',
+        'content': [
+          {
+            'type': 'paragraph',
+            'attrs': {'blockId': 'one'},
+          },
+        ],
+      },
+    );
     s.change(title: 'b');
     await s.save();
     final body = api.writes.single;

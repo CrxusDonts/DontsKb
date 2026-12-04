@@ -10,9 +10,9 @@ Future<void> showKeyboardShortcuts(BuildContext context) {
   return showDialog<void>(
     context: context,
     barrierColor: kb.scrim,
-    builder: (dialogContext) => ensureSettingsShadTheme(
+    builder: (dialogContext) => ensureKbShadTheme(
       dialogContext,
-      ShadDialog(
+      child: ShadDialog(
         constraints: const BoxConstraints(maxWidth: 540, maxHeight: 620),
         title: const Text('快捷键'),
         description: const Text('快捷键按所在页面或编辑器生效。'),
@@ -229,9 +229,9 @@ class ShortcutsSettings extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ensureSettingsShadTheme(
+    return ensureKbShadTheme(
       context,
-      Column(
+      child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
           if (showHeader)

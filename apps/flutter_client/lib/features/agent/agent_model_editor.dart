@@ -102,7 +102,7 @@ class _AgentModelEditorState extends State<AgentModelEditor> {
       _closing = true;
       final confirmed = await showDialog<bool>(
         context: context,
-        builder: (context) => ensureAgentShadTheme(
+        builder: (context) => ensureKbShadTheme(
           context,
           child: AlertDialog(
             title: Text(_pending == null ? '放弃本次编辑？' : '保存尚未确认'),
@@ -266,7 +266,7 @@ class _AgentModelEditorState extends State<AgentModelEditor> {
 
   @override
   Widget build(BuildContext context) {
-    return ensureAgentShadTheme(
+    return ensureKbShadTheme(
       context,
       child: PopScope(
         canPop: false,
@@ -357,10 +357,15 @@ class _AgentModelEditorState extends State<AgentModelEditor> {
                   ),
                   if (_busy) const AgentLoadingPlaceholder(lines: 1),
                   if (_error case final message?)
-                    AgentStatusBanner(
+                    KbBanner(
                       message: message,
                       tone: KbStatusTone.danger,
                       margin: const EdgeInsets.only(top: 10),
+                      rounded: true,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 9,
+                      ),
                     ),
                 ],
               ),

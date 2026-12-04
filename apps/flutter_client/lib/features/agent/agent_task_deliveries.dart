@@ -475,11 +475,11 @@ class AgentTaskDeliveryGap extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final kb = context.kb;
-    return AgentStatusBanner(
+    return KbBanner(
       message: deliveries.gapMessage!,
       tone: deliveries.gapIsDanger ? KbStatusTone.danger : KbStatusTone.warning,
       margin: const EdgeInsets.only(top: 10),
-      action: deliveries.canResume
+      trailing: deliveries.canResume
           ? ShadButton.outline(
               size: ShadButtonSize.sm,
               onPressed: onResumeTask,
@@ -487,6 +487,8 @@ class AgentTaskDeliveryGap extends StatelessWidget {
               child: const Text('继续'),
             )
           : null,
+      rounded: true,
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
     );
   }
 }

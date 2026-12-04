@@ -114,7 +114,8 @@ class _WorkspaceHomeState extends State<WorkspaceHome> {
     final drawer = WorkspaceMobileDrawerScope.maybeOf(context);
     final compactDrawerAvailable =
         drawer != null && drawer.isCompact && drawer.hasDrawer;
-    return EnsureDocumentShadTheme(
+    return ensureKbShadTheme(
+      context,
       child: Column(
         children: [
           if (compactDrawerAvailable)

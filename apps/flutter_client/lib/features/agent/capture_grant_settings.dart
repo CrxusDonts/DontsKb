@@ -113,7 +113,7 @@ class _CaptureGrantSettingsState extends State<CaptureGrantSettings> {
 
   @override
   Widget build(BuildContext context) {
-    return ensureAgentShadTheme(context, child: Builder(builder: _buildBody));
+    return ensureKbShadTheme(context, child: Builder(builder: _buildBody));
   }
 
   Widget _buildBody(BuildContext context) {
@@ -232,16 +232,26 @@ class _CaptureGrantSettingsState extends State<CaptureGrantSettings> {
                 children: <Widget>[
                   if (reading) const AgentLoadingPlaceholder(lines: 2),
                   if (failed)
-                    const AgentStatusBanner(
+                    const KbBanner(
                       message: '授权未能读取，请重试。',
                       tone: KbStatusTone.danger,
                       margin: EdgeInsets.only(bottom: 10),
+                      rounded: true,
+                      padding: EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 9,
+                      ),
                     ),
                   if (policy.error case final error?)
-                    AgentStatusBanner(
+                    KbBanner(
                       message: error,
                       tone: KbStatusTone.danger,
                       margin: const EdgeInsets.only(bottom: 10),
+                      rounded: true,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 9,
+                      ),
                     ),
                   if (!reading && !failed && policy.grants.isEmpty)
                     const SettingsGroup(

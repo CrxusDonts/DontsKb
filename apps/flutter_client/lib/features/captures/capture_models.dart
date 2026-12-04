@@ -158,23 +158,3 @@ String? captureFormatTimestamp(Object? iso) {
   }
   return '${parsed.year}-${two(parsed.month)}-${two(parsed.day)} $hhmm';
 }
-
-List<({String id, String title})> captureLinkedDocuments(
-  Map<String, dynamic> card,
-) {
-  final results = <({String id, String title})>[];
-  final raw = card['linkedDocuments'] ?? card['documents'];
-  if (raw is List) {
-    for (final entry in raw.whereType<Map>()) {
-      final id = entry['id'] ?? entry['documentId'];
-      if (id is String && id.isNotEmpty) {
-        final title = (entry['title'] as String?)?.trim();
-        results.add((
-          id: id,
-          title: title != null && title.isNotEmpty ? title : '关联页面',
-        ));
-      }
-    }
-  }
-  return results;
-}

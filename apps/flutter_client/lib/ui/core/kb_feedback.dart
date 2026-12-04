@@ -71,7 +71,7 @@ void showKbToast(
 }
 
 /// Compact single-row Warm Editorial notice banner replacing multi-padded
-/// Material alert wrappers at the top of workspaces.
+/// Material alert wrappers and feature-local alert/error banners.
 class KbBanner extends StatelessWidget {
   const KbBanner({
     super.key,
@@ -79,6 +79,11 @@ class KbBanner extends StatelessWidget {
     this.tone = KbStatusTone.warning,
     this.icon,
     this.trailing,
+    this.onDismiss,
+    this.margin,
+    this.rounded = false,
+    this.bordered = false,
+    this.borderRadius,
     this.padding = const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
   });
 
@@ -86,6 +91,11 @@ class KbBanner extends StatelessWidget {
   final KbStatusTone tone;
   final IconData? icon;
   final Widget? trailing;
+  final VoidCallback? onDismiss;
+  final EdgeInsetsGeometry? margin;
+  final bool rounded;
+  final bool bordered;
+  final BorderRadiusGeometry? borderRadius;
   final EdgeInsetsGeometry padding;
 
   @override
@@ -111,35 +121,53 @@ class KbBanner extends StatelessWidget {
       KbStatusTone.neutral => (kb.subtle, kb.fgMuted, LucideIcons.info),
     };
 
-    return Container(
-      width: double.infinity,
-      padding: padding,
-      decoration: BoxDecoration(
-        color: bg,
-        border: Border(
-          bottom: BorderSide(color: kb.line.withValues(alpha: 0.7)),
+    return Semantics(
+      liveRegion: true,
+      child: Container(
+        width: rounded ? null : double.infinity,
+        margin: margin,
+        padding: padding,
+        decoration: BoxDecoration(
+          color: bg,
+          borderRadius: rounded ? (borderRadius ?? kb.borderRadiusCard) : null,
+          border: rounded
+              ? (bordered
+                    ? Border.all(color: fg.withValues(alpha: 0.25))
+                    : null)
+              : Border(
+                  bottom: BorderSide(color: kb.line.withValues(alpha: 0.7)),
+                ),
         ),
-      ),
-      child: Row(
-        children: <Widget>[
-          Icon(icon ?? fallbackIcon, size: 15, color: fg),
-          const SizedBox(width: 9),
-          Expanded(
-            child: Text(
-              message,
-              style: kb.uiTextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.w500,
-                height: 1.35,
-                color: fg,
+        child: Row(
+          children: <Widget>[
+            Icon(icon ?? fallbackIcon, size: 15, color: fg),
+            const SizedBox(width: 9),
+            Expanded(
+              child: Text(
+                message,
+                style: kb.uiTextStyle(
+                  fontSize: rounded ? 12.5 : 13,
+                  fontWeight: rounded ? FontWeight.w400 : FontWeight.w500,
+                  height: rounded ? 1.4 : 1.35,
+                  color: fg,
+                ),
               ),
             ),
-          ),
-          if (trailing != null) ...<Widget>[
-            const SizedBox(width: 12),
-            trailing!,
+            if (trailing != null) ...<Widget>[
+              const SizedBox(width: 10),
+              trailing!,
+            ],
+            if (onDismiss != null)
+              IconButton(
+                onPressed: onDismiss,
+                icon: Icon(LucideIcons.x, size: 14, color: fg),
+                tooltip: '关闭提示',
+                visualDensity: VisualDensity.compact,
+                constraints: const BoxConstraints(minWidth: 26, minHeight: 26),
+                padding: EdgeInsets.zero,
+              ),
           ],
-        ],
+        ),
       ),
     );
   }

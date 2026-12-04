@@ -652,7 +652,16 @@ class _CaptureCreateFormState extends State<_CaptureCreateForm> {
             ),
             if (_problem != null) ...[
               const SizedBox(height: 10),
-              CaptureInlineAlert(message: _problem!),
+              KbBanner(
+                message: _problem!,
+                tone: KbStatusTone.danger,
+                rounded: true,
+                bordered: true,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 8,
+                ),
+              ),
             ],
           ],
         ),

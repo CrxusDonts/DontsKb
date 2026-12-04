@@ -36,9 +36,9 @@ class _DataSettingsState extends State<DataSettings> {
   @override
   Widget build(BuildContext context) {
     final kb = context.kb;
-    return ensureSettingsShadTheme(
+    return ensureKbShadTheme(
       context,
-      Column(
+      child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
           const SettingsSectionHeader(
@@ -267,9 +267,9 @@ class _ImportDialogState extends State<_ImportDialog> {
     final kb = context.kb;
     final pending = widget.exchange.pendingOperation;
 
-    return ensureSettingsShadTheme(
+    return ensureKbShadTheme(
       context,
-      PopScope(
+      child: PopScope(
         canPop: !busy,
         child: ShadDialog(
           constraints: const BoxConstraints(maxWidth: 580, maxHeight: 680),

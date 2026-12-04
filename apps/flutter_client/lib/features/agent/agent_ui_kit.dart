@@ -9,17 +9,7 @@ import '../../app/workspace_theme.dart';
 import '../../ui/core/ui_core.dart';
 import 'rich_blocks/rich_blocks.dart';
 
-/// Ensures [ShadTheme] is present in the widget tree even when a feature screen
-/// or dialog is pumped in isolation inside a bare [MaterialApp] in tests.
-Widget ensureAgentShadTheme(BuildContext context, {required Widget child}) {
-  if (ShadTheme.maybeOf(context) != null) {
-    return child;
-  }
-  return ShadTheme(
-    data: workspaceShadTheme(Theme.of(context).brightness),
-    child: child,
-  );
-}
+export '../../app/workspace_theme.dart' show ensureKbShadTheme;
 
 /// Validates and launches an external HTTP(S) (or optional `mailto:`) link.
 Future<bool> launchSafeExternalLink(
@@ -130,68 +120,6 @@ class AgentMarkdownView extends StatelessWidget {
         const SizedBox(height: 6),
         KbSpinner(color: kb.accent, label: '正在生成回答'),
       ],
-    );
-  }
-}
-
-/// Editorial semantic banner replacing heavy Material [MaterialBanner]s.
-class AgentStatusBanner extends StatelessWidget {
-  const AgentStatusBanner({
-    super.key,
-    required this.message,
-    this.tone = KbStatusTone.danger,
-    this.action,
-    this.margin = const EdgeInsets.fromLTRB(16, 8, 16, 4),
-  });
-
-  final String message;
-  final KbStatusTone tone;
-  final Widget? action;
-  final EdgeInsetsGeometry margin;
-
-  @override
-  Widget build(BuildContext context) {
-    final kb = context.kb;
-    final (bg, fg, icon) = switch (tone) {
-      KbStatusTone.danger => (
-        kb.dangerTint,
-        kb.danger,
-        LucideIcons.circleAlert,
-      ),
-      KbStatusTone.warning => (
-        kb.warningTint,
-        kb.warning,
-        LucideIcons.triangleAlert,
-      ),
-      KbStatusTone.success => (
-        kb.successTint,
-        kb.success,
-        LucideIcons.circleCheck,
-      ),
-      KbStatusTone.primary => (kb.accentSoft, kb.accentFg, LucideIcons.info),
-      KbStatusTone.neutral => (kb.subtle, kb.fgMuted, LucideIcons.info),
-    };
-
-    return Container(
-      margin: margin,
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
-      decoration: BoxDecoration(color: bg, borderRadius: kb.borderRadiusCard),
-      child: Row(
-        children: <Widget>[
-          Icon(icon, size: 15, color: fg),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              message,
-              style: kb.uiTextStyle(fontSize: 12.5, height: 1.45, color: fg),
-            ),
-          ),
-          if (action case final trailing?) ...<Widget>[
-            const SizedBox(width: 8),
-            trailing,
-          ],
-        ],
-      ),
     );
   }
 }

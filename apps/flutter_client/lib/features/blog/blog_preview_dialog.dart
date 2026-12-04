@@ -27,10 +27,18 @@ class BlogPreviewDialog extends StatefulWidget {
 }
 
 class _BlogPreviewDialogState extends State<BlogPreviewDialog> {
-  static const _channel = MethodChannel('dontskb/blog-preview-events');
-  static final _listeners = <int, void Function(bool)>{};
-  static final _early = <int, bool>{};
-  static bool _installed = false;
+  static final _registry = PlatformViewEventRegistry<bool>(
+    channel: const MethodChannel('dontskb/blog-preview-events'),
+    decode: (call) {
+      final args = call.arguments;
+      if (args is! Map ||
+          args['viewId'] is! int ||
+          !{'ready', 'failed'}.contains(call.method)) {
+        return null;
+      }
+      return (viewId: args['viewId'] as int, event: call.method == 'ready');
+    },
+  );
   int? _viewId;
   bool ready = false;
   bool failed = false;
@@ -39,26 +47,7 @@ class _BlogPreviewDialogState extends State<BlogPreviewDialog> {
   @override
   void initState() {
     super.initState();
-    if (!_installed) {
-      _installed = true;
-      _channel.setMethodCallHandler((call) async {
-        final args = call.arguments;
-        if (args is! Map ||
-            args['viewId'] is! int ||
-            !{'ready', 'failed'}.contains(call.method)) {
-          return;
-        }
-        final id = args['viewId'] as int;
-        final success = call.method == 'ready';
-        final listener = _listeners[id];
-        if (listener == null) {
-          _early[id] = success;
-          if (_early.length > 20) _early.remove(_early.keys.first);
-        } else {
-          listener(success);
-        }
-      });
-    }
+    _registry.ensureInitialized();
     timeout = Timer(const Duration(seconds: 15), () {
       if (mounted && !ready) setState(() => failed = true);
     });
@@ -66,7 +55,7 @@ class _BlogPreviewDialogState extends State<BlogPreviewDialog> {
 
   void _created(int id) {
     _viewId = id;
-    void apply(bool success) {
+    _registry.attach(id, (success) {
       if (!mounted) return;
       setState(() {
         if (!success) {
@@ -77,29 +66,14 @@ class _BlogPreviewDialogState extends State<BlogPreviewDialog> {
           timeout?.cancel();
         }
       });
-    }
-
-    _listeners[id] = apply;
-    final early = _early.remove(id);
-    if (early != null) apply(early);
+    });
   }
 
   @override
   void dispose() {
     timeout?.cancel();
-    if (_viewId != null) {
-      _listeners.remove(_viewId);
-      _early.remove(_viewId);
-    }
+    if (_viewId case final id?) _registry.detach(id);
     super.dispose();
-  }
-
-  Widget _wrapShad(BuildContext context, Widget child) {
-    if (ShadTheme.maybeOf(context) != null) return child;
-    return ShadTheme(
-      data: workspaceShadTheme(Theme.of(context).brightness),
-      child: child,
-    );
   }
 
   @override
@@ -107,9 +81,9 @@ class _BlogPreviewDialogState extends State<BlogPreviewDialog> {
     final kb = context.kb;
     final canConfirm = ready && !failed;
 
-    return _wrapShad(
+    return ensureKbShadTheme(
       context,
-      ShadDialog(
+      child: ShadDialog(
         constraints: const BoxConstraints(maxWidth: 860),
         closeIcon: const SizedBox.shrink(),
         title: Row(

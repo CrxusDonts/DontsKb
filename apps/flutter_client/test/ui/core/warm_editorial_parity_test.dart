@@ -164,7 +164,6 @@ void main() {
                 onSaveTitle: () {},
                 onReadLatestTitle: () {},
                 onOpenLink: (_) {},
-                onOpenDocument: (_) {},
                 onOpenAgent: () {},
                 onPromote: () {},
                 onCardAction: (_) {},

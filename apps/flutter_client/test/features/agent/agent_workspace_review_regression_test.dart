@@ -4,6 +4,7 @@ import 'package:dio/dio.dart';
 import 'package:dontskb_client/data/api_client.dart';
 import 'package:dontskb_client/features/agent/agent_controller.dart';
 import 'package:dontskb_client/features/agent/agent_conversation_draft.dart';
+import 'package:dontskb_client/features/agent/agent_proposal_artifact_report.dart';
 import 'package:dontskb_client/features/agent/agent_proposal_review.dart';
 import 'package:dontskb_client/features/agent/agent_workspace_article_flow.dart';
 import 'package:dontskb_client/features/agent/agent_workspace_data.dart';
@@ -98,10 +99,7 @@ class _ReviewRegressionApi extends ApiClient {
               },
             ],
             'warnings': const [
-              {
-                'code': 'HTML_STRUCTURE_ONLY',
-                'desc': '仅校验结构，未执行脚本',
-              },
+              {'code': 'HTML_STRUCTURE_ONLY', 'desc': '仅校验结构，未执行脚本'},
             ],
             'issues': includeBlockingIssue
                 ? const [
@@ -119,13 +117,10 @@ class _ReviewRegressionApi extends ApiClient {
       };
     }
     if (path == '/api/v1/assets/art-src-html') {
-      return {
-        'id': 'art-src-html',
-        'size': 28,
-        'mimeType': 'text/html',
-      };
+      return {'id': 'art-src-html', 'size': 28, 'mimeType': 'text/html'};
     }
-    if (path == '/api/v1/assets/art-page-1' || path == '/api/v1/assets/att-img-1') {
+    if (path == '/api/v1/assets/art-page-1' ||
+        path == '/api/v1/assets/att-img-1') {
       return {
         'id': path.split('/').last,
         'size': _validPng1x1.length,
@@ -242,7 +237,10 @@ void main() {
       for (var i = 0; i < 4; i++) {
         await tester.pump(const Duration(milliseconds: 20));
       }
-      expect(find.textContaining('<html><body>ok</body></html>'), findsOneWidget);
+      expect(
+        find.textContaining('<html><body>ok</body></html>'),
+        findsOneWidget,
+      );
       expect(find.text('收起源码'), findsOneWidget);
       await tester.tap(find.text('复制'));
       await tester.pump();
@@ -350,7 +348,10 @@ void main() {
 
       // Article flow auto-submits when composer input is empty and preserves non-empty draft text.
       final api = _ReviewRegressionApi();
-      final draft = AgentConversationDraft(accountScoped: true, owner: 'owner-1');
+      final draft = AgentConversationDraft(
+        accountScoped: true,
+        owner: 'owner-1',
+      );
       addTearDown(draft.dispose);
       var autoSubmitted = 0;
       String? lastNotice;
@@ -409,4 +410,65 @@ void main() {
       expect(lastNotice, contains('确认补充要求后点击发送'));
     },
   );
+
+  test('isArtifactReportInformationalWarning only treats backend informational codes as non-blocking', () {
+    expect(
+      isArtifactReportInformationalWarning(const {
+        'code': 'HTML_EXTERNAL_RESOURCES_BLOCKED',
+        'desc': '任意文案',
+      }),
+      isTrue,
+    );
+    expect(
+      isArtifactReportInformationalWarning(const {
+        'code': 'HTML_STRUCTURE_ONLY',
+        'desc': '仅核实源码结构与声明，服务端未执行作品脚本或验证运行效果。',
+      }),
+      isTrue,
+    );
+    expect(
+      isArtifactReportInformationalWarning(const {
+        'code': 'HTML_EXTERNAL_RESOURCES_DECLARED',
+        'desc': '仅校验结构，未执行脚本',
+      }),
+      isFalse,
+    );
+    expect(
+      isArtifactReportInformationalWarning(const {
+        'code': 'UNKNOWN_WARNING',
+        'desc': '该作品声明禁用外部资源，隔离预览会阻止网络依赖。',
+      }),
+      isFalse,
+    );
+
+    expect(
+      artifactReportHasBlockingAlert(const {
+        'status': 'ready',
+        'sourceAssetId': 'art-src-html',
+        'issues': [],
+        'warnings': [
+          {
+            'code': 'HTML_EXTERNAL_RESOURCES_BLOCKED',
+            'desc': '该作品声明禁用外部资源，隔离预览会阻止网络依赖。',
+          },
+          {
+            'code': 'HTML_STRUCTURE_ONLY',
+            'desc': '仅核实源码结构与声明，服务端未执行作品脚本或验证运行效果。',
+          },
+        ],
+      }),
+      isFalse,
+    );
+    expect(
+      artifactReportHasBlockingAlert(const {
+        'status': 'ready',
+        'sourceAssetId': 'art-src-html',
+        'issues': [],
+        'warnings': [
+          {'code': 'HTML_EXTERNAL_RESOURCES_DECLARED', 'desc': '需要确认'},
+        ],
+      }),
+      isTrue,
+    );
+  });
 }
