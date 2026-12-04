@@ -78,18 +78,4 @@ public interface SearchMapper {
       @Param("updatedAfter") Instant updatedAfter,
       @Param("after") SearchAfter after,
       @Param("limit") int limit);
-
-  @Select(
-      """
-      SELECT id, title, revision, updated_at FROM knowledge_documents
-      WHERE owner_id = #{ownerId} AND trashed_at IS NULL
-        AND (lower(title) LIKE #{pattern} ESCAPE '\\'
-          OR lower(search_text) LIKE #{pattern} ESCAPE '\\')
-      ORDER BY updated_at DESC, id ASC LIMIT #{limit}
-      """)
-  List<SearchRow> searchOwned(
-      @Param("ownerId") String ownerId,
-      @Param("query") String query,
-      @Param("pattern") String pattern,
-      @Param("limit") int limit);
 }

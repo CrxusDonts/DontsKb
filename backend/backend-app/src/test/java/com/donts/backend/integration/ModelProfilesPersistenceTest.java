@@ -316,12 +316,14 @@ class ModelProfilesPersistenceTest {
                   .name("Retained profile")
                   .build());
       assertThat(updatedOld.configurationVersionId()).isNotEqualTo(OLD2);
-      try (var q = connection.createStatement();
-          var r =
-              q.executeQuery(
-                  "SELECT revision FROM agent_model_settings WHERE owner_id='" + OWNER + "'")) {
-        assertThat(r.next()).isTrue();
-        assertThat(r.getLong(1)).isEqualTo(2);
+      assertThat(oldProfile.options().outputCapSource()).isEqualTo("explicit");
+      for (String dropped :
+          List.of("configured_models", "model_connections", "agent_model_settings")) {
+        try (var q = connection.createStatement();
+            var r = q.executeQuery("SELECT to_regclass('public." + dropped + "')")) {
+          assertThat(r.next()).isTrue();
+          assertThat(r.getString(1)).isNull();
+        }
       }
       assertThat(profilesStore.find(OWNER, b.id()).orElseThrow().name()).isEqualTo("B2");
       try (var q = connection.createStatement();

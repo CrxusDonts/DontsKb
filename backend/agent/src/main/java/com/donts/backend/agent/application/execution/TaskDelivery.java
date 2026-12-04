@@ -198,7 +198,7 @@ public class TaskDelivery {
     List<DeliveryItem> items = evaluateAll(bundle.requirements(), bundle.evidence());
 
     // 1. 已派发且结果未知的操作与待确认提案先行收口，禁止向模型继续发起补做。
-    DeliveryAssessment committed = committedStop(facts, items);
+    DeliveryAssessment committed = committedStop(facts, items, bundle.requirements());
     if (committed != null) {
       return new DeliveryProgress(
           committed.verdict(), null, committed.blockerCode(), !bundle.missingCitations().isEmpty());
@@ -285,7 +285,8 @@ public class TaskDelivery {
             : List.of();
     RequirementBundle bundle =
         collectRequirementsAndEvidence(input, facts, candidateAnswer, extraEvidence);
-    List<DeliveryItem> items = evaluateAll(bundle.requirements(), bundle.evidence());
+    List<DeliveryRequirement> requirements = bundle.requirements();
+    List<DeliveryItem> items = evaluateAll(requirements, bundle.evidence());
 
     // 仅将实质性交付（工作区正式产物、已落地文档/摘录/外部动作回执）计为“部分已交付”，
     // 防止模型在后续阻塞或遗留未决作品时仅凭说明性文字误判为 PARTIAL_DELIVERED。
@@ -294,27 +295,35 @@ public class TaskDelivery {
 
     // 2. 分支一：明确等待用户审批或澄清回复。
     if (engineResult instanceof EngineRunResult.PausedForDecision) {
-      return new DeliveryAssessment(DeliveryVerdict.AWAITING_DECISION, items, null, null, null);
+      return new DeliveryAssessment(
+          DeliveryVerdict.AWAITING_DECISION, items, requirements, null, null, null);
     }
     // 3. 分支二：外部操作结果未知，保留所有已完成交付项并阻止自动重放。
     if (engineResult instanceof EngineRunResult.OutcomeUnknown) {
-      return unknownAssessment(items, hasDelivered);
+      return unknownAssessment(items, requirements, hasDelivered);
     }
     // 4. 分支三：后续执行失败；若有已交付产物或回执则进入 PARTIAL_DELIVERED，绝不抹除已完成成果。
     if (engineResult instanceof EngineRunResult.Failed failed) {
       DeliveryAssessment committed =
-          TaskBlockerCode.isModelFailure(failed.blockerCode()) ? committedStop(facts, items) : null;
+          TaskBlockerCode.isModelFailure(failed.blockerCode())
+              ? committedStop(facts, items, requirements)
+              : null;
       return committed != null
           ? committed
-          : failedAssessment(failed, items, verifiedAnswer, hasDelivered);
+          : failedAssessment(failed, items, requirements, verifiedAnswer, hasDelivered);
     }
     // 5. 分支四：执行循环正常结束，按全部权威交付项与挂起约束做最终裁决。
     return completedAssessment(
-        facts, items, verifiedAnswer, hasDelivered, !bundle.missingCitations().isEmpty());
+        facts,
+        items,
+        requirements,
+        verifiedAnswer,
+        hasDelivered,
+        !bundle.missingCitations().isEmpty());
   }
 
   private static DeliveryAssessment committedStop(
-      AuthoritativeFacts facts, List<DeliveryItem> items) {
+      AuthoritativeFacts facts, List<DeliveryItem> items, List<DeliveryRequirement> requirements) {
     boolean researchUnknown =
         facts.researchJob().filter(job -> job.state() == TavilyResearchState.UNKNOWN).isPresent();
     boolean unresolvedWrite =
@@ -326,13 +335,14 @@ public class TaskDelivery {
     if (researchUnknown
         || unresolvedWrite
         || items.stream().anyMatch(item -> item.statusEnum() == DeliveryStatus.UNKNOWN)) {
-      return unknownAssessment(items, hasSubstantiveDelivery(items));
+      return unknownAssessment(items, requirements, hasSubstantiveDelivery(items));
     }
     boolean pending =
         facts.proposals().stream()
             .anyMatch(proposal -> ProposalStatus.PENDING.getCode().equals(proposal.status()));
     if (pending || items.stream().anyMatch(DeliveryItem::isPendingApproval)) {
-      return new DeliveryAssessment(DeliveryVerdict.AWAITING_DECISION, items, null, null, null);
+      return new DeliveryAssessment(
+          DeliveryVerdict.AWAITING_DECISION, items, requirements, null, null, null);
     }
     return null;
   }
@@ -343,16 +353,22 @@ public class TaskDelivery {
   }
 
   private static DeliveryAssessment unknownAssessment(
-      List<DeliveryItem> items, boolean hasDelivered) {
+      List<DeliveryItem> items, List<DeliveryRequirement> requirements, boolean hasDelivered) {
     DeliveryVerdict verdict =
         hasDelivered ? DeliveryVerdict.PARTIAL_DELIVERED : DeliveryVerdict.BLOCKED;
     return new DeliveryAssessment(
-        verdict, items, null, null, TaskBlockerCode.EXTERNAL_OUTCOME_UNKNOWN.getCode());
+        verdict,
+        items,
+        requirements,
+        null,
+        null,
+        TaskBlockerCode.EXTERNAL_OUTCOME_UNKNOWN.getCode());
   }
 
   private static DeliveryAssessment failedAssessment(
       EngineRunResult.Failed failed,
       List<DeliveryItem> items,
+      List<DeliveryRequirement> requirements,
       String candidateAnswer,
       boolean hasDelivered) {
     DeliveryVerdict verdict =
@@ -367,16 +383,17 @@ public class TaskDelivery {
             : (hasDelivered
                 ? TaskBlockerCode.PARTIAL_DELIVERY.getCode()
                 : TaskBlockerCode.MODEL_EXECUTION_FAILED.getCode());
-    return new DeliveryAssessment(verdict, items, safePartial, null, blocker);
+    return new DeliveryAssessment(verdict, items, requirements, safePartial, null, blocker);
   }
 
   private static DeliveryAssessment completedAssessment(
       AuthoritativeFacts facts,
       List<DeliveryItem> items,
+      List<DeliveryRequirement> requirements,
       String candidateAnswer,
       boolean hasDelivered,
       boolean invalidCitations) {
-    DeliveryAssessment committed = committedStop(facts, items);
+    DeliveryAssessment committed = committedStop(facts, items, requirements);
     if (committed != null) {
       return committed;
     }
@@ -384,7 +401,8 @@ public class TaskDelivery {
     boolean allRequiredDelivered =
         items.stream().filter(DeliveryItem::required).allMatch(DeliveryItem::isDelivered);
     if (allRequiredDelivered && trailingBlocker == null && !invalidCitations) {
-      return new DeliveryAssessment(DeliveryVerdict.COMPLETE, items, candidateAnswer, null, null);
+      return new DeliveryAssessment(
+          DeliveryVerdict.COMPLETE, items, requirements, candidateAnswer, null, null);
     }
     DeliveryVerdict verdict =
         hasDelivered ? DeliveryVerdict.PARTIAL_DELIVERED : DeliveryVerdict.BLOCKED;
@@ -399,7 +417,7 @@ public class TaskDelivery {
                             ? TaskBlockerCode.PARTIAL_DELIVERY.getCode()
                             : TaskBlockerCode.COMPLETION_CHECK_FAILED.getCode());
     String preservedAnswer = hasDelivered && facts.nextEdit().isEmpty() ? candidateAnswer : null;
-    return new DeliveryAssessment(verdict, items, preservedAnswer, null, blocker);
+    return new DeliveryAssessment(verdict, items, requirements, preservedAnswer, null, blocker);
   }
 
   private AuthoritativeFacts loadFacts(RunLease lease) {

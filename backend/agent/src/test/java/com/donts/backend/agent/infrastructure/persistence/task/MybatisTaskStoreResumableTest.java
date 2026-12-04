@@ -208,7 +208,6 @@ class MybatisTaskStoreResumableTest {
             null,
             null,
             null,
-            null,
             conversationStore,
             null,
             null);

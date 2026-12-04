@@ -213,7 +213,7 @@ class ExecutionResultReadTest {
 
   @SuppressWarnings("unchecked")
   @Test
-  void legacyResultIsVerifiedOnceThenUsesBoundedRanges() throws Exception {
+  void missingChunkHashesOnRemoteResultIsRejectedWithoutFullDownload() throws Exception {
     var provider =
         (org.springframework.beans.factory.ObjectProvider<
                 com.donts.backend.asset.api.AssetMaintenanceApi>)
@@ -244,29 +244,18 @@ class ExecutionResultReadTest {
             .expiresAt(java.time.Instant.now().plusSeconds(3600))
             .build();
     store.insert(lease, value);
-    org.mockito.Mockito.when(api.readTemporary("owner", "temp"))
-        .thenReturn(new com.donts.backend.asset.api.AssetApi.AssetDownload(null, bytes));
-    org.mockito.Mockito.when(
-            api.readTemporaryRange(
-                org.mockito.ArgumentMatchers.anyString(),
-                org.mockito.ArgumentMatchers.anyString(),
-                org.mockito.ArgumentMatchers.anyLong(),
-                org.mockito.ArgumentMatchers.anyInt()))
-        .thenAnswer(
-            invocation ->
-                java.util.Arrays.copyOfRange(
-                    bytes,
-                    Math.toIntExact(invocation.getArgument(2)),
-                    Math.toIntExact((long) invocation.getArgument(2))
-                        + (int) invocation.getArgument(3)));
     var service =
         new com.donts.backend.agent.application.material.ExecutionResults(
             store, provider, java.time.Clock.systemUTC());
-    assertThat(service.read(lease, "ref", 0, 100).content()).isEqualTo("x".repeat(100));
-    assertThat(service.read(lease, "ref", 100, 100).content()).isEqualTo("x".repeat(100));
-    org.mockito.Mockito.verify(api, org.mockito.Mockito.times(1)).readTemporary("owner", "temp");
-    org.mockito.Mockito.verify(api, org.mockito.Mockito.times(1))
-        .readTemporaryRange("owner", "temp", 0, 16384);
+    assertThatThrownBy(() -> service.read(lease, "ref", 0, 100))
+        .isInstanceOfSatisfying(
+            com.donts.backend.common.error.BusinessException.class,
+            failure ->
+                assertThat(failure.getCode())
+                    .isEqualTo(com.donts.backend.common.error.ErrorCode.DEPENDENCY_UNAVAILABLE));
+    org.mockito.Mockito.verify(api, org.mockito.Mockito.never())
+        .readTemporary(
+            org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.anyString());
   }
 
   @SuppressWarnings("unchecked")
@@ -335,16 +324,6 @@ class ExecutionResultReadTest {
             com.donts.backend.agent.application.material.dto.StoredExecutionResult>
         find(com.donts.backend.agent.application.task.dto.RunLease lease, String ref) {
       return java.util.Optional.ofNullable(values.get(ref));
-    }
-
-    public com.donts.backend.agent.application.material.dto.StoredExecutionResult
-        initializeChunkHashes(
-            com.donts.backend.agent.application.task.dto.RunLease lease,
-            com.donts.backend.agent.application.material.dto.StoredExecutionResult value,
-            String hashes) {
-      var updated = value.toBuilder().chunkHashes(hashes).build();
-      values.put(updated.ref(), updated);
-      return updated;
     }
 
     public com.donts.backend.agent.application.material.dto.StoredExecutionResult insert(

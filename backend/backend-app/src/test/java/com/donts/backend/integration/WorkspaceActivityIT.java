@@ -107,16 +107,6 @@ class WorkspaceActivityIT {
       capture(sql, owner, midnight, false);
       capture(sql, owner, midnight, true);
       capture(sql, foreignOwner, midnight, false);
-      sql.update(
-          """
-          INSERT INTO model_connections(id,provider,endpoint,credential_ref)
-          VALUES ('workspace','openai-compatible','https://example.test','server-primary')
-          """);
-      sql.update(
-          """
-          INSERT INTO configured_models(id,connection_id,model_name,config_version)
-          VALUES ('workspace','workspace','never-dispatched','v')
-          """);
       conversation = conversation(sql, owner);
       String task = task(sql, owner, conversation, midnight.minusDays(40));
       model(sql, owner, task, midnight.minusDays(3), "Alpha", true, 1);

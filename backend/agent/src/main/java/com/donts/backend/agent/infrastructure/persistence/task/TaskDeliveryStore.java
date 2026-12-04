@@ -5,18 +5,10 @@ import com.donts.backend.agent.application.conversation.dto.EventPayload;
 import com.donts.backend.agent.application.task.dto.RunLease;
 import com.donts.backend.agent.application.task.dto.TaskView;
 import com.donts.backend.agent.application.task.port.TaskFence;
-import com.donts.backend.agent.domain.task.model.ActionRequirement;
 import com.donts.backend.agent.domain.task.model.AnswerRequirement;
-import com.donts.backend.agent.domain.task.model.CaptureRequirement;
-import com.donts.backend.agent.domain.task.model.CreateDocumentRequirement;
 import com.donts.backend.agent.domain.task.model.DeliveryItem;
 import com.donts.backend.agent.domain.task.model.DeliveryRequirement;
 import com.donts.backend.agent.domain.task.model.DeliveryStatus;
-import com.donts.backend.agent.domain.task.model.DocumentRef;
-import com.donts.backend.agent.domain.task.model.EditRequirement;
-import com.donts.backend.agent.domain.task.model.OutputRef;
-import com.donts.backend.agent.domain.task.model.OutputRequirement;
-import com.donts.backend.agent.domain.task.model.ProposalRef;
 import com.donts.backend.agent.domain.task.model.RequestedOutput;
 import com.donts.backend.agent.domain.task.service.RequestedOutputs;
 import com.donts.backend.agent.infrastructure.persistence.conversation.ConversationEvents;
@@ -154,11 +146,20 @@ class TaskDeliveryStore {
   }
 
   void upsertDeliveryItemsInternal(
-      String ownerId, String taskId, long goalRevision, List<DeliveryItem> items) {
+      String ownerId,
+      String taskId,
+      long goalRevision,
+      List<DeliveryRequirement> requirements,
+      List<DeliveryItem> items) {
     List<TaskDeliveryRow> existingRows = tasks.listDeliveries(ownerId, taskId, goalRevision);
     Map<String, DeliveryRequirement> requirementById = new LinkedHashMap<>();
     for (TaskDeliveryRow row : existingRows) {
       requirementById.put(row.id(), row.requirement());
+    }
+    if (requirements != null) {
+      for (DeliveryRequirement requirement : requirements) {
+        requirementById.put(requirement.deliveryId(), requirement);
+      }
     }
     for (int i = 0; i < items.size(); i++) {
       DeliveryItem item = items.get(i);
@@ -183,8 +184,9 @@ class TaskDeliveryStore {
       int ordinal,
       DeliveryRequirement requirement,
       DeliveryItem item) {
-    DeliveryRequirement resolvedRequirement =
-        requirement != null ? requirement : fallbackRequirement(goalRevision, item);
+    if (requirement == null) {
+      throw new BusinessException(ErrorCode.INVALID_INPUT);
+    }
     String workRefJson = item.ref() == null ? null : JsonUtils.toJson(item.ref());
     return TaskDeliveryRow.builder()
         .id(item.deliveryId())
@@ -196,67 +198,11 @@ class TaskDeliveryStore {
         .label(item.label())
         .required(item.required())
         .status(item.status())
-        .requirementJson(JsonUtils.toJson(resolvedRequirement))
+        .requirementJson(JsonUtils.toJson(requirement))
         .workRefJson(workRefJson)
         .reason(item.reason())
         .nextAction(item.nextAction())
         .receiptOperationId(item.receiptOperationId())
         .build();
-  }
-
-  private static DeliveryRequirement fallbackRequirement(long goalRevision, DeliveryItem item) {
-    return switch (item.kindEnum()) {
-      case ANSWER ->
-          new AnswerRequirement(item.deliveryId(), goalRevision, item.label(), item.required());
-      case OUTPUT ->
-          new OutputRequirement(
-              item.deliveryId(),
-              goalRevision,
-              item.label(),
-              item.ref() instanceof OutputRef output ? output.relativePath() : null,
-              item.required());
-      case DOCUMENT_EDIT -> {
-        // 优先从正式文档引用或提案目标提取真实文档 ID；已交付项的基准修订需低于已保存修订，避免重评失败。
-        String documentId = resolveEditDocumentId(item);
-        long baseRevision = resolveEditBaseRevision(item);
-        yield EditRequirement.builder()
-            .deliveryId(item.deliveryId())
-            .goalRevision(goalRevision)
-            .label(item.label())
-            .documentId(documentId)
-            .baseRevision(baseRevision)
-            .required(item.required())
-            .build();
-      }
-      case DOCUMENT_CREATE ->
-          new CreateDocumentRequirement(
-              item.deliveryId(), goalRevision, item.label(), item.required());
-      case CAPTURE_NOTE ->
-          new CaptureRequirement(item.deliveryId(), goalRevision, item.label(), item.required());
-      case MCP_ACTION ->
-          ActionRequirement.builder()
-              .deliveryId(item.deliveryId())
-              .goalRevision(goalRevision)
-              .label(item.label())
-              .required(item.required())
-              .build();
-    };
-  }
-
-  private static String resolveEditDocumentId(DeliveryItem item) {
-    if (item.ref() instanceof DocumentRef doc) {
-      return doc.documentId();
-    }
-    if (item.ref() instanceof ProposalRef proposal && proposal.targetId() != null) {
-      return proposal.targetId();
-    }
-    return item.deliveryId();
-  }
-
-  private static long resolveEditBaseRevision(DeliveryItem item) {
-    if (item.ref() instanceof DocumentRef doc) {
-      return item.isDelivered() ? Math.max(0L, doc.revision() - 1L) : doc.revision();
-    }
-    return 0L;
   }
 }

@@ -149,20 +149,14 @@ public class ExecutionResults {
     byte[] bytes = value.inlineBytes();
     if (bytes == null) {
       AssetMaintenanceApi api = assets.getIfAvailable();
-      if (api == null) {
+      if (api == null || value.chunkHashes() == null) {
         throw new BusinessException(ErrorCode.DEPENDENCY_UNAVAILABLE);
       }
-      if (value.chunkHashes() != null) {
-        return readChunks(api, lease, value, offset, limitBytes);
-      }
-      bytes = api.readTemporary(lease.ownerId(), value.temporaryId()).bytes();
+      return readChunks(api, lease, value, offset, limitBytes);
     }
     if (bytes.length != value.byteLength()
         || !ContentDigests.sha256(bytes).equals(value.sha256())) {
       throw new BusinessException(ErrorCode.DEPENDENCY_UNAVAILABLE);
-    }
-    if (value.inlineBytes() == null && value.chunkHashes() == null) {
-      store.initializeChunkHashes(lease, value, chunkHashes(bytes));
     }
     return utf8Page(bytes, offset, limitBytes);
   }

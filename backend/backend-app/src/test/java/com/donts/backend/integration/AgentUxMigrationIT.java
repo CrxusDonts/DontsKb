@@ -101,6 +101,33 @@ class AgentUxMigrationIT {
       sql.execute(
           "INSERT INTO agent_fork_messages(conversation_id,owner_id,ordinal,role,content,created_at)"
               + " VALUES('conversation','owner',2,'system','已核实的定时指令',now())");
+
+      // 插入 V17 前无 basis 的 ready link 收集记录，验证 V27 增量迁移自动订正与表下线。
+      sql.execute(
+          "INSERT INTO captures(id,owner_id,kind,raw_text,source_url,source_hostname,created_at,updated_at)"
+              + " VALUES('legacy-link','owner','link','https://legacy.example','https://legacy.example','legacy.example',now(),now())");
+      sql.execute(
+          "INSERT INTO capture_enrichments(capture_id,owner_id,status,summary,model_name,basis)"
+              + " VALUES('legacy-link','owner','ready','幻觉摘要','legacy-model',NULL)");
+      var latest = migrations.target(org.flywaydb.core.api.MigrationVersion.LATEST).load();
+      assertThat(latest.migrate().migrationsExecuted).isEqualTo(2);
+      latest.validate();
+      assertThat(latest.migrate().migrationsExecuted).isZero();
+      assertThat(
+              value(
+                  connection,
+                  "SELECT status FROM capture_enrichments WHERE capture_id='legacy-link'"))
+          .isEqualTo("skipped");
+      assertThat(
+              value(
+                  connection,
+                  "SELECT error_code FROM capture_enrichments WHERE capture_id='legacy-link'"))
+          .isEqualTo("insufficient_material");
+      assertThat(
+              value(
+                  connection,
+                  "SELECT to_regclass('public.configured_models') IS NULL AND to_regclass('public.model_connections') IS NULL AND to_regclass('public.agent_model_settings') IS NULL AND to_regclass('public.agent_task_mcp_tools') IS NULL AND to_regclass('public.agent_mcp_grants') IS NULL"))
+          .isEqualTo("t");
     }
   }
 

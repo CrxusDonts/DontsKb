@@ -205,7 +205,11 @@ class TaskLeaseCoordinator {
         && aggregate.status() != TaskStatus.STOPPING
         && aggregate.goalRevision() == lease.goalRevision()) {
       deliveryStore.upsertDeliveryItemsInternal(
-          lease.ownerId(), lease.taskId(), lease.goalRevision(), assessment.items());
+          lease.ownerId(),
+          lease.taskId(),
+          lease.goalRevision(),
+          assessment.requirements(),
+          assessment.items());
     }
     // 3. 闭合流、执行任务 CAS 更新、保存完成结果、推进运行终态并追加会话事件。
     StreamMessageSupport streamSupport = new StreamMessageSupport(streams, events);

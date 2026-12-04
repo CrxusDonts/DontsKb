@@ -61,10 +61,6 @@ class DocumentCandidatePersistenceTest {
               + OWNER
               + "','rich_content_test_owner','fixture-unused')");
       s.execute(
-          "INSERT INTO model_connections(id,provider,endpoint,credential_ref) VALUES('test-model','openai-compatible','https://example.invalid','server-primary')");
-      s.execute(
-          "INSERT INTO configured_models(id,connection_id,model_name,config_version) VALUES('test-model','test-model','fixture','v')");
-      s.execute(
           "INSERT INTO agent_conversations(id,owner_id,operation_id,title) VALUES('00000000-0000-4000-8000-000000000013','"
               + OWNER
               + "','00000000-0000-4000-8000-000000000014','Tavily test')");

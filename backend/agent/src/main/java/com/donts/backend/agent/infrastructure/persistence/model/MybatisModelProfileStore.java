@@ -16,8 +16,6 @@ public class MybatisModelProfileStore implements ModelProfileStore {
   private final ModelProfileMapper mapper;
 
   public long lock(String owner) {
-    mapper.initializeSettings(owner);
-    mapper.lockSettings(owner);
     mapper.initializeCatalog(owner);
     return mapper.lockCatalog(owner);
   }
@@ -129,8 +127,6 @@ public class MybatisModelProfileStore implements ModelProfileStore {
       long catalogRevision,
       ModelProfileView profile,
       ModelConfiguration configuration) {
-    mapper.connection(configuration);
-    mapper.model(configuration);
     mapper.version(configuration);
     if (profile.revision() == 1) {
       mapper.profile(owner, profile);

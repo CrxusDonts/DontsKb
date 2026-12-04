@@ -51,10 +51,6 @@ class SandboxPersistenceTest {
               + other
               + "','sandbox_other','fixture')");
       s.execute(
-          "INSERT INTO model_connections(id,provider,endpoint,credential_ref) VALUES('sandbox','openai-compatible','http://unused','server-primary')");
-      s.execute(
-          "INSERT INTO configured_models(id,connection_id,model_name,config_version) VALUES('sandbox','sandbox','unused','sandbox')");
-      s.execute(
           "INSERT INTO agent_conversations(id,owner_id,operation_id,title) VALUES('"
               + conv
               + "','"
@@ -329,10 +325,6 @@ class SandboxPersistenceTest {
               + "','v6_other_"
               + other.substring(0, 8)
               + "','fixture')");
-      s.execute(
-          "INSERT INTO model_connections(id,provider,endpoint,credential_ref) VALUES('v6-model','openai-compatible','http://unused','server-primary') ON CONFLICT DO NOTHING");
-      s.execute(
-          "INSERT INTO configured_models(id,connection_id,model_name,config_version) VALUES('v6-model','v6-model','unused','v6') ON CONFLICT DO NOTHING");
       s.execute(
           "INSERT INTO agent_conversations(id,owner_id,operation_id,title) VALUES('"
               + conv

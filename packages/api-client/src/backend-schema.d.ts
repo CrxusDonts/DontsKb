@@ -236,26 +236,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/documents/search": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * 搜索自己的标题与当前正文投影
-         * @description SQL 绑定参数并始终限定 owner。使用 strpos(lower(...), lower(q)) 字面子串匹配；中文可匹配、英文忽略大小写，% _ 和反斜杠无通配含义。按 updatedAt DESC, id ASC 返回摘要。无分词、模糊搜索、排名、历史搜索或分页。 只搜索活动文档。
-         */
-        get: operations["searchDocuments"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/documents/{id}/versions": {
         parameters: {
             query?: never;
@@ -1104,23 +1084,6 @@ export interface paths {
         put?: never;
         /** 一步将收集卡片沉淀为知识库正式 schemaVersion=4 页面 */
         post: operations["promoteCaptureToDocument"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/blog/{siteKey}/-/search/results.json": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** 旧公开搜索地址的原始分页 JSON */
-        get: operations["publicBlogSearchResults"];
-        put?: never;
-        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -2959,7 +2922,7 @@ export interface components {
              * @description 稳定错误编码；客户端据此分支
              * @enum {string}
              */
-            code: "authorization_pending" | "slow_down" | "device_authorization_denied" | "device_authorization_expired" | "device_authorization_consumed" | "device_authorization_decided" | "tag_exists" | "method_not_allowed" | "unsupported_media_type" | "invalid_input" | "unauthenticated" | "invalid_credentials" | "not_found" | "document_revision_conflict" | "revision_conflict" | "operation_conflict" | "account_exists" | "rate_limited" | "payload_too_large" | "dependency_unavailable" | "internal_error" | "preview_mismatch" | "agent_document_draft_scope" | "agent_vision_required" | "publishing_suggestion_failed" | "agent_model_unavailable" | "agent_sandbox_unavailable" | "agent_budget_exhausted" | "agent_lease_lost" | "scope_required" | "agent_result_expired" | "agent_resync_required";
+            code: "authorization_pending" | "slow_down" | "device_authorization_denied" | "device_authorization_expired" | "device_authorization_consumed" | "device_authorization_decided" | "tag_exists" | "method_not_allowed" | "unsupported_media_type" | "invalid_input" | "unauthenticated" | "invalid_credentials" | "not_found" | "document_revision_conflict" | "revision_conflict" | "operation_conflict" | "account_exists" | "rate_limited" | "payload_too_large" | "dependency_unavailable" | "internal_error" | "preview_mismatch" | "agent_document_draft_scope" | "agent_vision_required" | "publishing_suggestion_failed" | "agent_model_unavailable" | "agent_budget_exhausted" | "agent_lease_lost" | "scope_required" | "agent_result_expired" | "agent_resync_required";
             /** @description 中文错误含义，不用作客户端分支判断 */
             desc: string;
             /** @description 所有错误显式为 null，不省略 */
@@ -4952,7 +4915,7 @@ export interface components {
             reasoningEffort?: string | null;
             maxOutputTokens: number;
             /** @enum {string} */
-            outputCapSource?: "explicit" | "model_default" | "legacy";
+            outputCapSource?: "explicit" | "model_default";
             requestTimeoutSeconds: number;
         };
         AgentModelProvider: {
@@ -5274,7 +5237,7 @@ export interface components {
                 reasoningEffort?: string | null;
                 maxOutputTokens: number;
                 /** @enum {string} */
-                outputCapSource?: "explicit" | "model_default" | "legacy";
+                outputCapSource?: "explicit" | "model_default";
                 requestTimeoutSeconds: number;
             };
         };
@@ -6940,35 +6903,6 @@ export interface operations {
             };
         };
     };
-    searchDocuments: {
-        parameters: {
-            query: {
-                /** @description String.strip 后 1–200 Unicode 码点；拒绝剩余 ISO 控制字符、U+0000 和孤立 UTF-16 surrogate */
-                q: string;
-                /** @description 返回上限；不代表分页 */
-                limit?: number;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description 匹配的摘要数组，无结果为 data: [] */
-            200: {
-                headers: {
-                    "Cache-Control": components["headers"]["NoStore"];
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["DocumentListResponse"];
-                };
-            };
-            400: components["responses"]["InvalidInput"];
-            401: components["responses"]["Unauthenticated"];
-            default: components["responses"]["Failure"];
-        };
-    };
     listDocumentVersions: {
         parameters: {
             query?: {
@@ -8595,44 +8529,6 @@ export interface operations {
                 };
             };
             default: components["responses"]["Failure"];
-        };
-    };
-    publicBlogSearchResults: {
-        parameters: {
-            query?: {
-                q?: string;
-                page?: string;
-            };
-            header?: never;
-            path: {
-                siteKey: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description 原始分页结果，无 API 响应包装 */
-            200: {
-                headers: {
-                    "Cache-Control"?: "no-store";
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PublicBlogPostsPage"];
-                };
-            };
-            /** @description 博客无法读取 */
-            503: {
-                headers: {
-                    "Cache-Control"?: "no-store";
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        message: string;
-                    };
-                };
-            };
         };
     };
     publishingSite: {
@@ -10962,8 +10858,10 @@ export interface operations {
                     "application/json": components["schemas"]["ContentReadResultResponse"];
                 };
             };
+            400: components["responses"]["InvalidInput"];
             401: components["responses"]["Unauthenticated"];
             404: components["responses"]["NotFound"];
+            409: components["responses"]["RevisionConflict"];
             default: components["responses"]["Failure"];
         };
     };
@@ -10989,6 +10887,7 @@ export interface operations {
                     "application/json": components["schemas"]["ContentBlockResultResponse"];
                 };
             };
+            400: components["responses"]["InvalidInput"];
             401: components["responses"]["Unauthenticated"];
             404: components["responses"]["NotFound"];
             default: components["responses"]["Failure"];
@@ -11019,8 +10918,11 @@ export interface operations {
                     "application/json": components["schemas"]["ContentEditPreviewResponse"];
                 };
             };
+            400: components["responses"]["InvalidInput"];
             401: components["responses"]["Unauthenticated"];
             404: components["responses"]["NotFound"];
+            409: components["responses"]["RevisionConflict"];
+            413: components["responses"]["PayloadTooLarge"];
             default: components["responses"]["Failure"];
         };
     };
@@ -11049,8 +10951,19 @@ export interface operations {
                     "application/json": components["schemas"]["ContentEditResultResponse"];
                 };
             };
+            400: components["responses"]["InvalidInput"];
             401: components["responses"]["Unauthenticated"];
             404: components["responses"]["NotFound"];
+            /** @description revision_conflict、operation_conflict 或 preview_mismatch */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            413: components["responses"]["PayloadTooLarge"];
             default: components["responses"]["Failure"];
         };
     };

@@ -119,7 +119,12 @@ class AgentExecutionResultsAcceptanceIT {
         .isEqualTo(small.getBytes(StandardCharsets.UTF_8));
     assertThat(readAll(lease, remoteRef).getBytes(StandardCharsets.UTF_8))
         .isEqualTo(large.getBytes(StandardCharsets.UTF_8));
-    jdbc.update("UPDATE agent_execution_results SET chunk_hashes=NULL WHERE ref=?", remoteRef);
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT chunk_hashes IS NOT NULL FROM agent_execution_results WHERE ref=?",
+                Boolean.class,
+                remoteRef))
+        .isTrue();
     try (var executor = java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor()) {
       var start = new java.util.concurrent.CountDownLatch(1);
       var first =
@@ -138,12 +143,6 @@ class AgentExecutionResultsAcceptanceIT {
       assertThat(first.get(10, java.util.concurrent.TimeUnit.SECONDS).content()).isNotEmpty();
       assertThat(second.get(10, java.util.concurrent.TimeUnit.SECONDS).content()).isNotEmpty();
     }
-    assertThat(
-            jdbc.queryForObject(
-                "SELECT chunk_hashes IS NOT NULL FROM agent_execution_results WHERE ref=?",
-                Boolean.class,
-                remoteRef))
-        .isTrue();
     assertThat(readAll(lease, remoteRef).getBytes(StandardCharsets.UTF_8))
         .isEqualTo(large.getBytes(StandardCharsets.UTF_8));
     assertThatThrownBy(

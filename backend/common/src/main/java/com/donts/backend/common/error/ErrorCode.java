@@ -7,10 +7,6 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public enum ErrorCode {
   /**
-   * 显式代码任务缺少执行服务配置，不误导为模型故障。
-   */
-  AGENT_SANDBOX_UNAVAILABLE("agent_sandbox_unavailable", "代码沙箱暂不可用，请检查执行服务配置", 503),
-  /**
    * 个人与部署默认模型服务均未完成可用配置。
    */
   AGENT_DOCUMENT_DRAFT_SCOPE("agent_document_draft_scope", "请按选定的文章草稿类型、目标和修订准备候选", 409),

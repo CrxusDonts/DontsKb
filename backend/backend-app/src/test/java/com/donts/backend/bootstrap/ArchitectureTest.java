@@ -528,9 +528,7 @@ class ArchitectureTest {
     if (table.startsWith("publishing_") || table.startsWith("blog_")) {
       return "blog";
     }
-    if (table.startsWith("agent_")
-        || table.equals("configured_models")
-        || table.equals("model_connections")) {
+    if (table.startsWith("agent_")) {
       return "agent";
     }
     return null;

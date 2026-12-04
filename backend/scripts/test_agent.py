@@ -707,8 +707,8 @@ class AgentRuntime(ClientRuntime):
         assert 'kind' not in waiting and 'outcome' not in waiting and isinstance(waiting.get('deliveries'), list) and not waiting.get('answer')
         proposal, = waiting['proposals']
         assert proposal['kind'] == 'document_create' and proposal['status'] == 'pending'
-        search_path = '/api/v1/documents/search?' + urllib.parse.urlencode({'q': title})
-        assert self.call('GET', search_path, token) == [], 'Preparing a proposal must not create a document'
+        search_path = '/api/v1/search?' + urllib.parse.urlencode({'scope': 'documents', 'q': title})
+        assert self.call('GET', search_path, token)['items'] == [], 'Preparing a proposal must not create a document'
         assert [doc['id'] for doc in self.call('GET', '/api/v1/documents', token)] == [source['id']]
         preview = self.call('GET', '/api/v1/agent/proposals/' + proposal['id'], token)
         assert preview['afterTitle'] == title

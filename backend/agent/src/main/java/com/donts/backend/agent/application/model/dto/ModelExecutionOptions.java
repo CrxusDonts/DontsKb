@@ -5,7 +5,7 @@ import java.util.Set;
 
 /**
  * 一次模型请求的输出与期限选项；空推理强度表示不发送该选项。
- * @param outputCapSource 额度来源。旧绑定缺少来源时保留原数值。
+ * @param outputCapSource 额度来源（explicit 或 model_default）。
  * @param maxOutputTokens maxOutputTokens 的值
  * @param reasoningEffort reasoningEffort 的值
  * @param requestTimeoutSeconds requestTimeoutSeconds 的值
@@ -19,10 +19,7 @@ public record ModelExecutionOptions(
   public static final long MIN_ACTIVE_MILLIS = 30_000;
 
   public ModelExecutionOptions {
-    if (outputCapSource == null) {
-      outputCapSource = "legacy";
-    }
-    if (!Set.of("explicit", "model_default", "legacy").contains(outputCapSource)) {
+    if (outputCapSource == null || !Set.of("explicit", "model_default").contains(outputCapSource)) {
       throw new IllegalArgumentException("Invalid output cap source");
     }
     if (maxOutputTokens < 1 || requestTimeoutSeconds < 30 || requestTimeoutSeconds > 600) {

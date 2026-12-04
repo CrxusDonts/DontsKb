@@ -108,7 +108,7 @@ public class ModelProfiles {
     String profileId = UUID.randomUUID().toString();
     String versionId = UUID.randomUUID().toString();
     long revision = store.nextConfigurationRevision(owner);
-    ModelExecutionOptions options = options(command, null);
+    ModelExecutionOptions options = options(command);
     ModelConfiguration configuration =
         ModelConfiguration.builder()
             .id(versionId)
@@ -244,7 +244,7 @@ public class ModelProfiles {
             .enabled(configuration.enabled())
             .archived(false)
             .reasoningSummary(configuration.reasoningSummary())
-            .options(options(command, previous.options()))
+            .options(options(command))
             .supportedEfforts(command.supportedEfforts())
             .supportsVision(command.supportsVision())
             .build();
@@ -434,18 +434,11 @@ public class ModelProfiles {
     return UuidStrings.require(value);
   }
 
-  private ModelExecutionOptions options(
-      ModelProfileCommand command, ModelExecutionOptions previous) {
+  private ModelExecutionOptions options(ModelProfileCommand command) {
     ModelExecutionOptions defaults = ModelExecutionOptions.defaults();
     Integer requested = command.maxOutputTokens();
     int output = requested == null ? defaults.maxOutputTokens() : requested;
     String source = requested == null ? defaults.outputCapSource() : "explicit";
-    if (previous != null
-        && "legacy".equals(previous.outputCapSource())
-        && requested != null
-        && requested == previous.maxOutputTokens()) {
-      source = "legacy";
-    }
     int timeout =
         command.requestTimeoutSeconds() == null
             ? defaults.requestTimeoutSeconds()

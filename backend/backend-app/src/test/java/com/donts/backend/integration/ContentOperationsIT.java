@@ -257,9 +257,10 @@ class ContentOperationsIT extends BackendTestSupport {
                 responseData(
                         request(
                             "GET",
-                            "/api/v1/documents/search?q=ContentEditRollbackNeedle",
+                            "/api/v1/search?scope=documents&q=ContentEditRollbackNeedle",
                             token,
                             null))
+                    .get("items")
                     .size())
             .isZero();
       } finally {

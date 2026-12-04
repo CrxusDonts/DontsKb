@@ -32,7 +32,6 @@ import com.donts.backend.agent.infrastructure.persistence.approval.ApprovalMappe
 import com.donts.backend.agent.infrastructure.persistence.conversation.ConversationEvents;
 import com.donts.backend.agent.infrastructure.persistence.conversation.ConversationMapper;
 import com.donts.backend.agent.infrastructure.persistence.material.TaskMaterialMapper;
-import com.donts.backend.agent.infrastructure.persistence.model.ModelBindingMapper;
 import com.donts.backend.asset.api.AssetApi;
 import com.donts.backend.asset.api.AssetMaintenanceApi;
 import com.donts.backend.identity.api.ExecutionIdentity.SessionReference;
@@ -72,9 +71,6 @@ public class MybatisTaskStore implements TaskStore {
 
   /** MCP 连接授权冻结存储端口。 */
   private final McpConnectionStore connections;
-
-  /** 模型元数据持久化入口。 */
-  private final ModelBindingMapper models;
 
   /** 工具服务配置冻结端口。 */
   private final ToolServiceConnections toolServices;
@@ -145,7 +141,6 @@ public class MybatisTaskStore implements TaskStore {
         conversations,
         materials,
         events,
-        models,
         toolServices,
         sandboxes,
         sandboxAdmissions,

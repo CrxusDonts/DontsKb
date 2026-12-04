@@ -83,4 +83,4 @@ Java 基于已确认的公开快照和存储的正文 HTML 渲染页面、分页
 
 发布、更新、文章撤回和站点撤回在事务提交后统一清空这20页缓存，回滚不清理。缓存使用本地标记隔离清理前的在途响应，没有额外数据库或Redis版本查询。当前按单Java实例运行，没有新增跨实例失效协议。预览、搜索、JSON/XML、错误、非GET及携带Authorization/Cookie的直接请求不缓存；HTML继续no-store。
 
-既有 `/blog/{siteKey}/-/search/results.json` 是公开的原始分页 JSON，复用公开搜索服务；正式业务 API 继续使用统一包络。
+公开搜索统一使用 `GET /api/v1/public/blog/{siteKey}/search`，使用统一 `ApiResponse` 包络返回分页结果。

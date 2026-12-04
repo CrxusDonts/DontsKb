@@ -473,46 +473,6 @@ paths:
             application/json:
               schema:
                 "$ref": "#/components/schemas/Health"
-  "/api/v1/documents/search":
-    get:
-      tags:
-        - Search
-      operationId: searchDocuments
-      summary: 搜索自己的标题与当前正文投影
-      description: SQL 绑定参数并始终限定 owner。使用 strpos(lower(...), lower(q)) 字面子串匹配；中文可匹配、英文忽略大小写，%
-        _ 和反斜杠无通配含义。按 updatedAt DESC, id ASC 返回摘要。无分词、模糊搜索、排名、历史搜索或分页。 只搜索活动文档。
-      parameters:
-        - name: q
-          in: query
-          required: true
-          description: String.strip 后 1–200 Unicode 码点；拒绝剩余 ISO 控制字符、U+0000 和孤立 UTF-16
-            surrogate
-          schema:
-            type: string
-        - name: limit
-          in: query
-          description: 返回上限；不代表分页
-          schema:
-            type: integer
-            minimum: 1
-            maximum: 100
-            default: 50
-      responses:
-        '200':
-          description: '匹配的摘要数组，无结果为 data: []'
-          headers:
-            Cache-Control:
-              "$ref": "#/components/headers/NoStore"
-          content:
-            application/json:
-              schema:
-                "$ref": "#/components/schemas/DocumentListResponse"
-        '400':
-          "$ref": "#/components/responses/InvalidInput"
-        '401':
-          "$ref": "#/components/responses/Unauthenticated"
-        default:
-          "$ref": "#/components/responses/Failure"
   "/api/v1/documents/{id}/versions":
     parameters:
       - name: id
@@ -2403,41 +2363,6 @@ paths:
                 "$ref": "#/components/schemas/Error"
         default:
           "$ref": "#/components/responses/Failure"
-  "/blog/{siteKey}/-/search/results.json":
-    get:
-      operationId: publicBlogSearchResults
-      security: []
-      tags: [public-blog]
-      summary: 旧公开搜索地址的原始分页 JSON
-      parameters:
-        - name: siteKey
-          in: path
-          required: true
-          schema: {type: string}
-        - name: q
-          in: query
-          required: false
-          schema: {type: string}
-        - name: page
-          in: query
-          required: false
-          schema: {type: string}
-      responses:
-        '200':
-          description: 原始分页结果，无 API 响应包装
-          headers: {Cache-Control: {schema: {type: string, const: no-store}}}
-          content: {application/json: {schema: {$ref: '#/components/schemas/PublicBlogPostsPage'}}}
-        '503':
-          description: 博客无法读取
-          headers: {Cache-Control: {schema: {type: string, const: no-store}}}
-          content:
-            application/json:
-              schema:
-                type: object
-                additionalProperties: false
-                required: [message]
-                properties:
-                  message: {type: string}
   "/api/v1/publishing/site":
     get:
       operationId: publishingSite
@@ -4739,10 +4664,14 @@ paths:
             application/json:
               schema:
                 "$ref": "#/components/schemas/ContentReadResultResponse"
+        '400':
+          "$ref": "#/components/responses/InvalidInput"
         '401':
           "$ref": "#/components/responses/Unauthenticated"
         '404':
           "$ref": "#/components/responses/NotFound"
+        '409':
+          "$ref": "#/components/responses/RevisionConflict"
         default:
           "$ref": "#/components/responses/Failure"
       parameters:
@@ -4803,6 +4732,8 @@ paths:
             application/json:
               schema:
                 "$ref": "#/components/schemas/ContentBlockResultResponse"
+        '400':
+          "$ref": "#/components/responses/InvalidInput"
         '401':
           "$ref": "#/components/responses/Unauthenticated"
         '404':
@@ -4832,10 +4763,16 @@ paths:
             application/json:
               schema:
                 "$ref": "#/components/schemas/ContentEditPreviewResponse"
+        '400':
+          "$ref": "#/components/responses/InvalidInput"
         '401':
           "$ref": "#/components/responses/Unauthenticated"
         '404':
           "$ref": "#/components/responses/NotFound"
+        '409':
+          "$ref": "#/components/responses/RevisionConflict"
+        '413':
+          "$ref": "#/components/responses/PayloadTooLarge"
         default:
           "$ref": "#/components/responses/Failure"
       requestBody:
@@ -4867,10 +4804,20 @@ paths:
             application/json:
               schema:
                 "$ref": "#/components/schemas/ContentEditResultResponse"
+        '400':
+          "$ref": "#/components/responses/InvalidInput"
         '401':
           "$ref": "#/components/responses/Unauthenticated"
         '404':
           "$ref": "#/components/responses/NotFound"
+        '409':
+          description: revision_conflict、operation_conflict 或 preview_mismatch
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Error"
+        '413':
+          "$ref": "#/components/responses/PayloadTooLarge"
         default:
           "$ref": "#/components/responses/Failure"
       requestBody:
@@ -7003,7 +6950,6 @@ components:
             - agent_vision_required
             - publishing_suggestion_failed
             - agent_model_unavailable
-            - agent_sandbox_unavailable
             - agent_budget_exhausted
             - agent_lease_lost
             - scope_required
@@ -12330,7 +12276,7 @@ components:
       properties:
         reasoningEffort: {type: [string, 'null']}
         maxOutputTokens: {type: integer, minimum: 1}
-        outputCapSource: {type: string, enum: [explicit, model_default, legacy]}
+        outputCapSource: {type: string, enum: [explicit, model_default]}
         requestTimeoutSeconds: {type: integer, minimum: 30, maximum: 600}
     AgentModelProvider:
       type: object
@@ -12949,7 +12895,7 @@ components:
           properties:
             reasoningEffort: {type: [string, 'null']}
             maxOutputTokens: {type: integer}
-            outputCapSource: {type: string, enum: [explicit, model_default, legacy]}
+            outputCapSource: {type: string, enum: [explicit, model_default]}
             requestTimeoutSeconds: {type: integer}
     AgentExecutionUsage:
       type: object

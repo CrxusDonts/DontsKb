@@ -308,37 +308,50 @@ class BackendHttpIT extends BackendTestSupport {
 
     JsonNode found =
         responseData(
-            request(
-                "GET",
-                "/api/v1/documents/search?q=" + URLEncoder.encode("隔离检索", StandardCharsets.UTF_8),
-                token,
-                null));
+                request(
+                    "GET",
+                    "/api/v1/search?scope=documents&q="
+                        + URLEncoder.encode("隔离检索", StandardCharsets.UTF_8),
+                    token,
+                    null))
+            .get("items");
     List<String> ids = new ArrayList<>();
     for (JsonNode summary : found) {
-      ids.add(summary.get("id").asString());
+      ids.add(summary.get("documentId").asString());
       Instant.parse(summary.get("updatedAt").asString());
     }
     assertThat(ids).containsExactlyInAnyOrder(titleId, bodyId);
     JsonNode literal =
         responseData(
-            request(
-                "GET",
-                "/api/v1/documents/search?q=" + URLEncoder.encode("%_\\", StandardCharsets.UTF_8),
-                token,
-                null));
+                request(
+                    "GET",
+                    "/api/v1/search?scope=documents&q="
+                        + URLEncoder.encode("%_\\", StandardCharsets.UTF_8),
+                    token,
+                    null))
+            .get("items");
     assertThat(literal.size()).isEqualTo(1);
-    assertThat(literal.get(0).get("id").asString()).isEqualTo(titleId);
+    assertThat(literal.get(0).get("documentId").asString()).isEqualTo(titleId);
     JsonNode folded =
-        responseData(request("GET", "/api/v1/documents/search?q=searchneedle", token, null));
+        responseData(request("GET", "/api/v1/search?scope=documents&q=searchneedle", token, null))
+            .get("items");
     assertThat(folded.size()).isEqualTo(1);
-    assertThat(folded.get(0).get("id").asString()).isEqualTo(titleId);
+    assertThat(folded.get(0).get("documentId").asString()).isEqualTo(titleId);
     assertThat(
             responseData(
-                    request("GET", "/api/v1/documents/search?q=no-such-search-needle", token, null))
+                    request(
+                        "GET",
+                        "/api/v1/search?scope=documents&q=no-such-search-needle",
+                        token,
+                        null))
+                .get("items")
                 .size())
         .isZero();
-    assertThat(request("GET", "/api/v1/documents/search", token, null).statusCode()).isEqualTo(400);
-    assertThat(request("GET", "/api/v1/documents/search?q=ok&limit=101", token, null).statusCode())
+    assertThat(request("GET", "/api/v1/search?scope=documents", token, null).statusCode())
+        .isEqualTo(400);
+    assertThat(
+            request("GET", "/api/v1/search?scope=documents&q=ok&limit=101", token, null)
+                .statusCode())
         .isEqualTo(400);
   }
 

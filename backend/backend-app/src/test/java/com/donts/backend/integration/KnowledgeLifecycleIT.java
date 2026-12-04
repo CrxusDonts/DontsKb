@@ -197,7 +197,9 @@ class KnowledgeLifecycleIT extends BackendTestSupport {
                 .statusCode())
         .isEqualTo(404);
     assertThat(
-            responseData(request("GET", "/api/v1/documents/search?q=RecycleNeedle", token, null))
+            responseData(
+                    request("GET", "/api/v1/search?scope=documents&q=RecycleNeedle", token, null))
+                .get("items")
                 .size())
         .isZero();
     assertThat(

@@ -67,16 +67,20 @@ class RichContentIT extends BackendTestSupport {
     for (String word : List.of("嵌套列表检索词", "标签检索词", "代码保留")) {
       JsonNode results =
           responseData(
-              request(
-                  "GET",
-                  "/api/v1/documents/search?q=" + URLEncoder.encode(word, StandardCharsets.UTF_8),
-                  token,
-                  null));
+                  request(
+                      "GET",
+                      "/api/v1/search?scope=documents&q="
+                          + URLEncoder.encode(word, StandardCharsets.UTF_8),
+                      token,
+                      null))
+              .get("items");
       assertThat(results.toString()).contains(id);
     }
     assertThat(
             responseData(
-                    request("GET", "/api/v1/documents/search?q=UrlMustNotBeIndexed", token, null))
+                    request(
+                        "GET", "/api/v1/search?scope=documents&q=UrlMustNotBeIndexed", token, null))
+                .get("items")
                 .size())
         .isZero();
     try (Connection connection = database();

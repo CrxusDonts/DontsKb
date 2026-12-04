@@ -25,17 +25,6 @@ public interface ExecutionResultStore {
   Optional<StoredExecutionResult> find(RunLease lease, String ref);
 
   /**
-   * 仅对相同摘要和长度的旧记录填充分块摘要。
-   *
-   * @param lease 当前运行租约
-   * @param result 原结果记录
-   * @param hashes 分块 SHA-256 JSON 数组
-   * @return 填充后的结果记录
-   */
-  StoredExecutionResult initializeChunkHashes(
-      RunLease lease, StoredExecutionResult result, String hashes);
-
-  /**
    * 在租约围栏内幂等插入不可变执行结果记录。
    *
    * @param lease 当前运行租约

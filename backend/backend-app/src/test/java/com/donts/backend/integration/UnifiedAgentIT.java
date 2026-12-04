@@ -1472,8 +1472,13 @@ class UnifiedAgentIT extends BackendTestSupport {
               "agent_code_versions",
               "agent_completion_checks",
               "agent_completion_checks_history",
+              "agent_model_settings",
               "agent_model_settings_operations",
-              "blog_static_builds")) {
+              "agent_mcp_grants",
+              "agent_task_mcp_tools",
+              "blog_static_builds",
+              "configured_models",
+              "model_connections")) {
         try (var checkTable =
             sql.executeQuery("SELECT to_regclass('public." + droppedTable + "')")) {
           assertThat(checkTable.next()).isTrue();
@@ -1493,8 +1498,6 @@ class UnifiedAgentIT extends BackendTestSupport {
       }
       for (String[] droppedColumn :
           List.of(
-              new String[] {"agent_model_settings", "legacy_profile_id"},
-              new String[] {"agent_model_settings", "current_id"},
               new String[] {"agent_task_capabilities", "legacy"},
               new String[] {"agent_tasks", "rubric"},
               new String[] {"agent_tasks", "requested_kind"},
@@ -1518,10 +1521,6 @@ class UnifiedAgentIT extends BackendTestSupport {
           "INSERT INTO identity_accounts(id,username,password_hash) VALUES ('migration-owner','migration-owner','not-a-login-password')");
       sql.execute(
           "INSERT INTO agent_conversations(id,owner_id,operation_id,title) VALUES ('c','migration-owner','c','迁移')");
-      sql.execute(
-          "INSERT INTO model_connections(id,provider,endpoint,credential_ref) VALUES ('m','openai-compatible','https://example.invalid','server-primary')");
-      sql.execute(
-          "INSERT INTO configured_models(id,connection_id,model_name,config_version) VALUES ('m','m','test','v')");
       sql.execute(
           "INSERT INTO agent_tasks(id,conversation_id,owner_id,operation_id,session_digest,goal,original_goal,status,model_id,model_version,kind) VALUES ('agent','c','migration-owner','agent','digest','目标','目标','queued','m','v','agent')");
       sql.execute(

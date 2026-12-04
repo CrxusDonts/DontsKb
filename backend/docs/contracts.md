@@ -27,7 +27,7 @@ ZIP 导出通过 void HttpServletResponse 返回二进制，公开 feed/sitemap 
 | `PUT /api/v1/documents/{id}`                              | 200       | 按 `baseRevision` 保存整篇标题与正文                                       |
 | `POST /api/v1/documents/markdown/preview`                 | 200       | Markdown转原生v4正文及告警，仅批量读取归属资源元数据，不写文档             |
 | `GET /api/v1/documents/{id}/markdown`                     | 200       | 导出活动文档当前修订，JSON包含标题、Markdown与告警                         |
-| `GET /api/v1/documents/search?q=...&limit=50`             | 200       | 搜索自己的标题与当前正文投影，返回摘要数组                                 |
+| `GET /api/v1/search?q=...&scope=all&limit=20`             | 200       | 跨文档与收集的有界搜索，支持 `scope=documents`、`tag`、`rootDocumentId` 与游标分页 |
 | `GET /api/v1/documents/{id}/versions?limit=20&cursor=...` | 200       | data为items/nextCursor，真实修订倒序分页                                   |
 | `POST /api/v1/documents/{id}/versions`                    | 201       | 对当前修订建立独立手工检查点；不增加正文修订，返回 Location                |
 | `GET /api/v1/documents/{id}/versions/{revision}`          | 200       | 读取指定修订快照                                                           |
@@ -130,13 +130,9 @@ CAS 保护，没有保存幂等键；超时后应读取当前状态核对。每�
 
 ## 搜索
 
-`GET /api/v1/documents/search` 的 `q` 必填，先按 Java `String.strip()` 去除首尾空白，余下为 1–200 个 Unicode 码点；拒绝剩余
-ISO 控制字符、U+0000 与孤立 UTF-16 surrogate。`limit` 默认 50，范围 1–100。
-
-标题或当前正文纯文本投影任一包含查询词即匹配。使用 PostgreSQL `strpos(lower(...), lower(q))` 做字面子串匹配，中文可以匹配，英文忽略大小写；
-`%`、`_`、反斜杠没有通配含义。按 `updatedAt DESC, id ASC` 返回摘要，不返回正文；归属与活动状态条件始终参与 SQL，无结果为
-`data: []`
-。没有分词、模糊搜索、排名或历史正文搜索；当前扫描成本随个人文档集合增加，未声称高容量性能。详见[基础搜索](features/search.md)。
+统一使用 `GET /api/v1/search?q=...&scope=all|documents|captures&limit=20`（`q` 必填，先按 Java `String.strip()`
+去除首尾空白，余下为 1–200 个 Unicode 码点；拒绝剩余 ISO 控制字符、U+0000 与孤立 UTF-16 surrogate）。`limit` 默认 20，范围
+1–100，返回 `ApiResponse<{items,nextCursor}>`。详见[知识与收集搜索](features/search.md)。
 
 ## 历史与恢复
 

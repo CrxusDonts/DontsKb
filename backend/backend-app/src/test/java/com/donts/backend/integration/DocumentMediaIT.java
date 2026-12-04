@@ -128,10 +128,11 @@ class DocumentMediaIT extends BackendTestSupport {
             responseData(
                     request(
                         "GET",
-                        "/api/v1/documents/search?q="
+                        "/api/v1/search?scope=documents&q="
                             + URLEncoder.encode("图片检索词", StandardCharsets.UTF_8),
                         token,
                         null))
+                .get("items")
                 .toString())
         .contains(id);
 
@@ -315,7 +316,11 @@ class DocumentMediaIT extends BackendTestSupport {
         assertThat(
                 responseData(
                         request(
-                            "GET", "/api/v1/documents/search?q=RollbackMediaNeedle", token, null))
+                            "GET",
+                            "/api/v1/search?scope=documents&q=RollbackMediaNeedle",
+                            token,
+                            null))
+                    .get("items")
                     .size())
             .isZero();
       } finally {

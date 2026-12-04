@@ -7,7 +7,6 @@ import com.donts.backend.agent.application.task.port.TaskFence;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
 import com.donts.backend.identity.api.ExecutionIdentity;
-import java.time.Clock;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Repository;
@@ -27,9 +26,6 @@ public class MybatisExecutionResultStore implements ExecutionResultStore {
 
   /** 设备会话撤销状态权威查询入口。 */
   private final ExecutionIdentity identity;
-
-  /** 有效期校验使用的可信时钟。 */
-  private final Clock clock;
 
   private void assertFencedSession(RunLease lease) {
     // 1. 先取得会话锁并校验当前运行租约与目标修订仍有效。
@@ -54,23 +50,6 @@ public class MybatisExecutionResultStore implements ExecutionResultStore {
   public Optional<StoredExecutionResult> find(RunLease lease, String ref) {
     assertFencedSession(lease);
     return Optional.ofNullable(mapper.find(lease, ref));
-  }
-
-  @Override
-  @Transactional
-  public StoredExecutionResult initializeChunkHashes(
-      RunLease lease, StoredExecutionResult result, String hashes) {
-    assertFencedSession(lease);
-    mapper.initializeChunkHashes(lease, result, hashes);
-    StoredExecutionResult saved = mapper.find(lease, result.ref());
-    if (saved == null
-        || !result.sha256().equals(saved.sha256())
-        || result.byteLength() != saved.byteLength()
-        || !hashes.equals(saved.chunkHashes())
-        || !saved.expiresAt().isAfter(clock.instant())) {
-      throw new BusinessException(ErrorCode.DEPENDENCY_UNAVAILABLE);
-    }
-    return saved;
   }
 
   @Override

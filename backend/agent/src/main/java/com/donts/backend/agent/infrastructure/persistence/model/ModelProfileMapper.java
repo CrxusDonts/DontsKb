@@ -10,13 +10,6 @@ import org.apache.ibatis.annotations.*;
 
 @Mapper
 public interface ModelProfileMapper {
-  @Insert(
-      "INSERT INTO agent_model_settings(owner_id,revision) VALUES(#{owner},0) ON CONFLICT DO NOTHING")
-  void initializeSettings(String owner);
-
-  @Select("SELECT revision FROM agent_model_settings WHERE owner_id=#{owner} FOR UPDATE")
-  long lockSettings(String owner);
-
   @Insert("INSERT INTO agent_model_catalogs(owner_id) VALUES(#{owner}) ON CONFLICT DO NOTHING")
   void initializeCatalog(String owner);
 
@@ -57,14 +50,6 @@ public interface ModelProfileMapper {
   @Select(
       "SELECT receipt::text FROM agent_model_profile_operations WHERE owner_id=#{owner} AND operation_id=#{operation}")
   String operation(String owner, String operation);
-
-  @Insert(
-      "INSERT INTO model_connections(id,provider,endpoint,credential_ref) VALUES(#{id},CASE WHEN #{apiStyle}='gemini' THEN 'gemini' ELSE 'openai-compatible' END,#{baseUrl},'user-model:' || #{id})")
-  void connection(ModelConfiguration configuration);
-
-  @Insert(
-      "INSERT INTO configured_models(id,connection_id,model_name,config_version) VALUES(#{id},#{id},#{modelName},#{id})")
-  void model(ModelConfiguration configuration);
 
   @Insert(
       "INSERT INTO agent_model_configuration_versions(id,owner_id,revision,model_name,enabled,reasoning_summary,provider_version_id) VALUES(#{id},#{ownerId},#{revision},#{modelName},#{enabled},#{reasoningSummary},#{providerVersionId})")

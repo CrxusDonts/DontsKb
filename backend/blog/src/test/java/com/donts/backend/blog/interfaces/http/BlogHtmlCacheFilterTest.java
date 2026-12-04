@@ -124,7 +124,6 @@ class BlogHtmlCacheFilterTest {
           "/api/v1/public/blog/site/posts",
           "/blog-assets/assets/blog.js",
           "/blog/site/-/search",
-          "/blog/site/-/search/results.json",
           "/blog/site/-/rss.xml",
           "/blog/site/-/sitemap.xml",
           "/robots.txt"

@@ -30,7 +30,7 @@ class CaptureSearchIT extends BackendTestSupport {
           connection,
           owner,
           unsupported,
-          "ready",
+          "skipped",
           null,
           "old-summary-token original-user-material",
           "old-caption-token");
@@ -83,7 +83,7 @@ class CaptureSearchIT extends BackendTestSupport {
       sql.setString(1, unsupported);
       try (ResultSet row = sql.executeQuery()) {
         assertThat(row.next()).isTrue();
-        assertThat(row.getString("status")).isEqualTo("ready");
+        assertThat(row.getString("status")).isEqualTo("skipped");
         assertThat(row.getString("basis")).isNull();
         assertThat(row.getString("summary")).isEqualTo("old-summary-token original-user-material");
       }

@@ -51,19 +51,6 @@ class AgentMemoryReviewQueueAcceptanceIT {
         conversation,
         owner,
         id());
-    jdbc.update(
-        """
-        INSERT INTO model_connections(id,provider,endpoint,credential_ref)
-        VALUES (?,'openai-compatible','https://example.invalid/v1','server-primary') ON CONFLICT DO NOTHING
-        """,
-        MODEL);
-    jdbc.update(
-        """
-        INSERT INTO configured_models(id,connection_id,model_name,config_version)
-        VALUES (?,?,'queue','test') ON CONFLICT DO NOTHING
-        """,
-        MODEL,
-        MODEL);
   }
 
   @Test

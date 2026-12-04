@@ -47,16 +47,6 @@ class AgentEpisodeMemoryAcceptanceIT {
 
   @Test
   void recallsRelevantEarlierTaskWithSourcesOnlyWhileEnabled() {
-    jdbc.update(
-        """
-        INSERT INTO model_connections(id, provider, endpoint, credential_ref)
-        VALUES ('episode-test', 'openai-compatible', 'https://provider.example/v1', 'server-primary')
-        """);
-    jdbc.update(
-        """
-        INSERT INTO configured_models(id, connection_id, model_name, config_version)
-        VALUES ('episode-test', 'episode-test', 'synthetic', 'test')
-        """);
     UUID owner = owner();
     UUID other = owner();
     UUID current = conversation(owner, "当前会话");

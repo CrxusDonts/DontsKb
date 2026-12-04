@@ -30,7 +30,6 @@ http.search；只组合知识与收集的公开查询API，不导入其他模块
 与 [CaptureSearchMapper](../../capture/src/main/java/com/donts/backend/capture/infrastructure/search/CaptureSearchMapper.java)
 均先按 `Locale.ROOT` 转小写并依次转义 `\`、`%`、`_` 构造 `pattern`，在 `WHERE` 与 lateral 过滤中使用 `lower(...) LIKE #{pattern} ESCAPE '\'`（仅评分与片段偏移保留 `strpos`），知识库部分由 `V1__initial_schema.sql` 启用 `pg_trgm` 并为 `knowledge_documents`（`lower(title)`、`lower(search_text)`，`WHERE trashed_at IS NULL`）、`knowledge_document_blocks`（`lower(text)`）、`knowledge_tags`（`lower((name)::text)`）建立 `gin_trgm_ops` 索引；收集引擎 v2 由 `V12__capture_engine_v2.sql` 为 `captures`（`lower(raw_text)`、`lower(COALESCE(title, ''))`、`lower(COALESCE(source_hostname, ''))`，`WHERE trashed_at IS NULL`）、`capture_snapshots`（`title`/`description`/`readable_markdown`）、`capture_enrichments`（`summary`/`image_caption`）、`capture_tags`（`name`）与 `capture_entries`（`body`）建立匹配的 `gin_trgm_ops` 索引。当前个人规模仍基于字面子串过滤，没有中文分词或高容量性能验收声明。
 
-保留的 `GET /api/v1/documents/search?q=...&limit=50`
-是仅返回有界文档摘要的基础查询；完整工作区使用上述统一入口。功能回归见[合并与游标测试](../../backend-app/src/test/java/com/donts/backend/application/search/GlobalSearchFlowTest.java)
+统一工作区与独立文档检索均使用上述 `GET /api/v1/search` 入口（可传 `scope=documents`）。功能回归见[合并与游标测试](../../backend-app/src/test/java/com/donts/backend/application/search/GlobalSearchFlowTest.java)
 ，真实SQL/HTTP、块定位、筛选和回滚见[知识流程集成场景](../../backend-app/src/test/java/com/donts/backend/integration/KnowledgeWorkflowIT.java)
 。是否通过以当次执行报告为准。

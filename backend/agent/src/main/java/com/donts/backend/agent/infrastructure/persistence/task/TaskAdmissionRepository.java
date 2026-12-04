@@ -27,7 +27,6 @@ import com.donts.backend.agent.infrastructure.persistence.conversation.Conversat
 import com.donts.backend.agent.infrastructure.persistence.conversation.ConversationMapper;
 import com.donts.backend.agent.infrastructure.persistence.conversation.ConversationMessageRow;
 import com.donts.backend.agent.infrastructure.persistence.material.TaskMaterialMapper;
-import com.donts.backend.agent.infrastructure.persistence.model.ModelBindingMapper;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
 import com.donts.backend.common.json.JsonUtils;
@@ -57,9 +56,6 @@ class TaskAdmissionRepository {
 
   /** 同事务会话事件追加器。 */
   private final ConversationEvents events;
-
-  /** 模型元数据持久化入口。 */
-  private final ModelBindingMapper models;
 
   /** 工具服务配置冻结端口。 */
   private final ToolServiceConnections toolServices;
@@ -170,7 +166,6 @@ class TaskAdmissionRepository {
       throw new BusinessException(ErrorCode.PAYLOAD_TOO_LARGE);
     }
     // 3. 写入任务主表并冻结策略、工具服务、沙箱、MCP 连接、能力快照、初始材料与初始交付要求。
-    models.model(model.id(), model.version(), model.name(), model.version());
     TaskRow row = buildNewTaskRow(command, model, contextIds);
     tasks.insertTask(row);
     ScheduleTrigger trigger = command.scheduleTrigger();

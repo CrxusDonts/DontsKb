@@ -207,7 +207,7 @@ class CaptureSnapshotIT extends BackendTestSupport {
   }
 
   @Test
-  void hidesUnsupportedLegacyEnrichmentButPreservesOriginalDirectorySnapshot() throws Exception {
+  void skippedEnrichmentPreservesOriginalDirectorySnapshot() throws Exception {
     String token = login("features");
     String title = "Legacy Motion Directory";
     String navigation =
@@ -222,19 +222,6 @@ class CaptureSnapshotIT extends BackendTestSupport {
     String id = createLink(token, "https://directory.example.test/motion", title, navigation);
     awaitSnapshotSettled(token, id);
     awaitEnrichmentSkipped(token, id);
-    try (Connection connection = database();
-        PreparedStatement statement =
-            connection.prepareStatement(
-                """
-                UPDATE capture_enrichments
-                SET status = 'ready', summary = 'Unsupported legacy summary',
-                    image_caption = 'Unsupported legacy caption', model_name = 'legacy-fixture',
-                    error_code = NULL, enriched_at = now()
-                WHERE capture_id = ?
-                """)) {
-      statement.setString(1, id);
-      assertThat(statement.executeUpdate()).isEqualTo(1);
-    }
 
     JsonNode detail = responseData(request("GET", "/api/v1/captures/" + id, token, null));
     JsonNode detailSnapshot = detail.get("snapshot");
@@ -281,19 +268,6 @@ class CaptureSnapshotIT extends BackendTestSupport {
     assertThat(card.get("snapshot").get("hasReadableContent").asBoolean()).isTrue();
     assertThat(card.get("snapshot").has("readableMarkdown")).isFalse();
     assertReadySummary(card, summary);
-
-    try (Connection connection = database();
-        PreparedStatement statement =
-            connection.prepareStatement(
-                "UPDATE capture_enrichments SET basis = NULL WHERE capture_id = ?")) {
-      statement.setString(1, id);
-      assertThat(statement.executeUpdate()).isEqualTo(1);
-    }
-    JsonNode unverified = responseData(request("GET", "/api/v1/captures/" + id, token, null));
-    assertThat(unverified.get("snapshot").get("hasReadableContent").asBoolean()).isTrue();
-    assertUnsupportedEnrichment(unverified.get("enrichment"));
-    assertUnsupportedEnrichment(
-        findCard(token, "Reliable%20Project%20README", id).get("enrichment"));
 
     JsonNode rerun =
         responseData(request("POST", "/api/v1/captures/" + id + "/re-enrich", token, null));

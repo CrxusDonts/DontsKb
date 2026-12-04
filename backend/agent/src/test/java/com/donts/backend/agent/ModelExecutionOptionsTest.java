@@ -9,12 +9,22 @@ import org.junit.jupiter.api.Test;
 
 class ModelExecutionOptionsTest {
   @Test
-  void historicalOptionsRetainTheirCapWithoutInventingItsSource() {
-    var options =
+  void rejectsMissingOrLegacyOutputCapSourceAndAcceptsExplicitOrModelDefault() {
+    assertThatThrownBy(
+            () ->
+                JsonUtils.fromJson(
+                    "{\"maxOutputTokens\":7777,\"requestTimeoutSeconds\":90}",
+                    ModelExecutionOptions.class))
+        .isInstanceOf(RuntimeException.class);
+    assertThatThrownBy(() -> new ModelExecutionOptions(null, 7777, 90, "legacy"))
+        .isInstanceOf(IllegalArgumentException.class);
+    var explicit =
         JsonUtils.fromJson(
-            "{\"maxOutputTokens\":7777,\"requestTimeoutSeconds\":90}", ModelExecutionOptions.class);
-    assertThat(options.outputCapSource()).isEqualTo("legacy");
-    assertThat(options.maxOutputTokens()).isEqualTo(7777);
+            "{\"maxOutputTokens\":7777,\"requestTimeoutSeconds\":90,\"outputCapSource\":\"explicit\"}",
+            ModelExecutionOptions.class);
+    assertThat(explicit.outputCapSource()).isEqualTo("explicit");
+    assertThat(explicit.maxOutputTokens()).isEqualTo(7777);
+    assertThat(ModelExecutionOptions.defaults().outputCapSource()).isEqualTo("model_default");
   }
 
   @Test
