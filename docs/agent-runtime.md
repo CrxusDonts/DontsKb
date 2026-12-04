@@ -120,7 +120,7 @@ V21保存会话、任务、执行、事件、结果和非秘密模型绑定；V2
 | GET/POST `/conversations` | 最近50个本人会话、幂等创建（支持可选 `initialApprovalMode`）；返回 `approvalMode` 与本人具体任务/待确认提案的 attention 入口，不赋予会话完成状态 |
 | PUT `/conversations/{id}/approval-mode` | 切换会话审批模式（`default` \| `bypass`），写入会话事件流 `approval_mode_changed`（仅影响之后新提交或定时触发的任务，不改变已在途任务） |
 | GET/PUT `/approval-settings` | 读取与乐观锁更新（`operationId`、`baseRevision`）账号级新会话默认审批模式（`default` \| `bypass`） |
-| GET `/conversations/{id}/snapshot` | 一致快照：会话元数据（含 `approvalMode`）、`messages`、`references`（可见 `WorkRefSummary`）、`tasks`（含 `deliveries`、`sourceRef`、`triggerMessageId`/`parentTaskId`/`reworkOfTaskId`）、计划、材料元数据、结果和 `sequence` |
+| GET `/conversations/{id}/snapshot` | 一致快照：会话元数据（含 `approvalMode`）、`messages`、`references`（可见 `WorkRefSummary`）、`tasks`（含 `deliveries`、`sourceRef`、`triggerMessageId`/`parentTaskId`/`reworkOfTaskId`）、计划、材料元数据、结果、`contextUsage`（服务端计算的上下文占用、分项明细、窗口阈值与权威 `canCompact` 状态）和 `sequence` |
 | POST `/conversations/{id}/messages` | 统一幂等消息入口（`operationId`）：按 `action`（`auto`/`new_task`/`steer`/`resume`/`status_query`）统一承载新建任务、显式引导、续跑授权、状态查询与修改澄清；支持 `expectedApprovalMode` 并发一致性校验（不匹配返回 409 `operation_conflict`）、类型化 `contextRefs`、版本化 `targetRef` + `rework`、本地文件（`executionInputs.inputAssetIds`）、`skillIds`（最多 5 项）、固定 `workflow` 与 `expectedSelectionRevision` |
 | POST `/conversations/{id}/compactions` | 幂等手动会话上下文压缩（`operationId` + 可选 `instruction`，最多 500 字符）：会话无活动任务且存在新增终态历史时，在锁外调用会话绑定模型生成结构化交接摘要，原子落库压缩锚点并插入一条可见 `system/compaction_summary` 分割消息（经既有 SSE `message` 事件推送）；后续新任务历史窗口自动从该锚点截断 |
 | GET `/conversations/{id}/references` | 归属隔离的会话工作引用列表（文档/收集/材料/产物/提案/消息 `WorkRefSummary`），供定位引用版本与定向修改/返工 |
@@ -388,3 +388,13 @@ Composer 支持 `+` 菜单与拖拽上传本地文件（单文件上限 6 MiB、
 ## 对话与文档中的富视觉表达
 
 个人助手内置提示词（`personal-agent-v2.md` 与 `capabilities/document.md`）约定在对话回复及 `prepare_document_create` / `prepare_document_edit` 编写 Markdown 时保持克制：仅当结构化展示确实提升可读性时按需使用 `Mermaid` 代码块、GFM 表格、`> [!NOTE|TIP|WARNING]`（导入为原生 `callout` 块）以及严格合法 JSON 的 4 种受控 `dontskb-*` 代码块（`dontskb-chart`、`dontskb-metrics`、`dontskb-timeline`、`dontskb-tabs`，具体 schema 见[内容契约](content-contracts.md#受控可视化块与-github-提示块导入)）。
+
+## 超时分层、热路径隔离与权威语义投影
+
+- **分层递增超时护栏**：
+  - **大模型调用**：`AgentModelGate`（4 槽）常规任务排队上限 `45s`；可配 `requestTimeoutSeconds` 为 `30..600s`（默认 `180s`）；`idleDeadline` 随配置缩放至 `min(requestDeadline, clamp(requestTimeoutSeconds, 90s, 240s))` 以兼容深度推理模型；Gemini HTTP 客户端将 `connectTimeout`（≤ `15s`）与 `writeTimeout`（≤ `30s`）与长读取解耦，避免网络黑洞长时间锁死门禁槽位。
+  - **手动会话压缩**：内部门禁 `15s` + 模型上限 `min(72s, requestTimeoutSeconds)`（最坏 `87s`）< Spring `DeferredResult` `92s`（超时即 `future.cancel(true)` 防孤儿提交，含在途 `operationId` 去重与异步提交）< Cloudflare 100s 回源上限 < 客户端 `105s` 超时。
+  - **沙箱与渲染**：主沙箱 `E2bSessionBridge` 使用 `readTimeout = 195s` / `callTimeout = 200s`（`SandboxSessionSpec` 上限 `210s`），完整覆盖 `execute` 命令上限 `180s`；离线图表渲染 `E2bArtifactRenderer` 保持紧凑 `35s` 命令 / `40s` read / `45s` call / `90s` 总 deadline。
+  - **执行并发与租约容错**：`BoundedAgentIo` 采用无池化有界虚拟线程执行器（最大并发 `32`、队列 `256`）避免嵌套流饥饿；`AgentLeaseKeeper` 在 `30s` 租约与 `8s` 续租周期内允许最多 `2` 次连续瞬时异常重试（明确失租/撤销/预算耗尽立即中止）；`AgentEventsController` 建连仅单查事件、保证信号量许可零泄漏并记录异常日志。
+- **热路径 SQL 与轻量事件**：心跳续租、工具启停与进度更新统一使用单表 `TaskMapper.findTaskMeta`（不再触发 20 表 `TASK_SELECT`），`progress()` 仅发射轻量 `ACTIVITY` 事件（`EventPayload.currentAction`）；领取任务冻结上下文使用批量 `latestStreamTexts` 消除 N+1；`AgentService.snapshot` 在 `REPEATABLE_READ` 只读事务内统一装配快照与实时 `contextUsage`。
+- **服务端权威展示契约与统一防空转**：`AgentToolCatalog` 与 `TaskBlockerCatalog` 作为单一真相源，向 `AgentExecutionItem` 投影 `displayLabel`、`category`、`batchable`、`workspacePath`、`exitCode`，向 `AgentTask` 投影 `blockerMessage`，向 `AgentProposalDetail` 投影结构化 `mcpAction`，并在压缩事件 `EventPayload.contextUsage` 中随 SSE 推送最新上下文占用；`LoopProgressGuard` 统一覆盖 `ToolDispatcher` 与原生工具路径且对已派发工具零重复计数。
