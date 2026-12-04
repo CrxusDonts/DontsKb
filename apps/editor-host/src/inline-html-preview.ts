@@ -1,7 +1,14 @@
 import { buildHtmlRuntime } from '@dontskb/editor/browser/html-runtime';
+import { type HtmlMetrics, parseHtmlMetrics } from '@dontskb/editor/browser/html-embed-fit';
 
 type Reply = { source?: string; origin?: string };
-type Attributes = { assetId: string; externalResources: boolean; title: string };
+type Attributes = {
+  assetId: string;
+  externalResources: boolean;
+  title: string;
+  autoHeight?: boolean;
+  onMetrics?: (metrics: HtmlMetrics) => void;
+};
 
 export class InlineHtmlPreviews {
   private nextRequest = 0;
@@ -106,6 +113,7 @@ export class InlineHtmlPreviews {
                 instanceId,
                 srcdoc: runtime.srcdoc,
                 title: attributes().title,
+                autoHeight: Boolean(attributes().autoHeight),
               },
               '*',
             );
@@ -117,6 +125,8 @@ export class InlineHtmlPreviews {
               feedback('部分资源受到限制。');
             else if (event.data.status === 'error') fail();
           }
+          const metrics = parseHtmlMetrics(event.data, instanceId);
+          if (metrics) attributes().onMetrics?.(metrics);
         };
         window.addEventListener('message', receive);
         detach = () => {

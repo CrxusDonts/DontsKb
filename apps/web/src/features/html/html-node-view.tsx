@@ -376,6 +376,7 @@ export function HtmlNodeView({ node, editor, getPos }: NodeViewProps) {
           title={attrs.title}
           externalResources={attrs.externalResources}
           active={!paused && !editTarget}
+          autoHeight={!expanded && attrs.blockHeight == null}
           height={
             expanded
               ? 720

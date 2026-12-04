@@ -118,3 +118,101 @@ test('first script and later media events see the embedding page appearance', as
   await expect(frame.locator('output')).toHaveText(String(systemDark));
   await expect(frame.getByRole('textbox')).toHaveValue('未提交内容');
 });
+
+test('scales fixed-width 920px SVG diagrams proportionally to fit narrow viewports without horizontal clipping', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 480, height: 640 });
+  const figure1Html = `<!doctype html>
+  <html lang="zh-CN"><head><style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body { width: 100%; min-height: 100%; display: flex; align-items: center; justify-content: center; padding: 16px; }
+    .diagram-container { width: 100%; max-width: 920px; overflow-x: auto; }
+    svg { width: 100%; min-width: 920px; height: auto; display: block; }
+  </style></head><body>
+    <div class="diagram-container">
+      <svg viewBox="0 0 920 520" xmlns="http://www.w3.org/2000/svg">
+        <rect x="28" y="80" width="212" height="364" />
+        <rect x="616" y="364" width="260" height="64" />
+        <text id="rightmost" x="746" y="400">pi-durable</text>
+        <text id="legend" x="490" y="505">跨进程中断边界（需持久 Harness）</text>
+      </svg>
+    </div>
+  </body></html>`;
+
+  await page.addInitScript(() => {
+    const win = window as unknown as { __fitMetricsCount?: number };
+    win.__fitMetricsCount = 0;
+    window.addEventListener('message', event => {
+      if (event.data && event.data.type === 'dontskb-html-metrics') {
+        win.__fitMetricsCount = (win.__fitMetricsCount ?? 0) + 1;
+      }
+    });
+  });
+
+  const frame = await preview(page, figure1Html, false);
+  const rightmost = frame.locator('#rightmost');
+  const legend = frame.locator('#legend');
+  await expect(rightmost).toBeVisible();
+  await expect(legend).toBeVisible();
+
+  await expect
+    .poll(async () => page.locator('iframe').evaluate(el => getComputedStyle(el).transform))
+    .not.toBe('none');
+
+  const iframeBox = await page.locator('iframe').boundingBox();
+  expect(iframeBox).not.toBeNull();
+  expect(iframeBox!.width).toBeLessThanOrEqual(481);
+
+  const rightBox = await rightmost.boundingBox();
+  const legendBox = await legend.boundingBox();
+  expect(rightBox).not.toBeNull();
+  expect(legendBox).not.toBeNull();
+  expect(rightBox!.x + rightBox!.width).toBeLessThanOrEqual(481);
+  expect(legendBox!.y + legendBox!.height).toBeLessThanOrEqual(640);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+
+  const containerFit = await frame.locator('.diagram-container').evaluate(el => ({
+    scrollWidth: el.scrollWidth,
+    clientWidth: el.clientWidth,
+    docScrollH: document.documentElement.scrollHeight,
+    innerH: window.innerHeight,
+  }));
+  expect(containerFit.scrollWidth).toBeLessThanOrEqual(containerFit.clientWidth + 1);
+  expect(containerFit.docScrollH).toBeLessThanOrEqual(containerFit.innerH + 1);
+
+  const countBeforeSettle = await page.evaluate(
+    () => (window as unknown as { __fitMetricsCount?: number }).__fitMetricsCount ?? 0,
+  );
+  await page.waitForTimeout(350);
+  const countAfterSettle = await page.evaluate(
+    () => (window as unknown as { __fitMetricsCount?: number }).__fitMetricsCount ?? 0,
+  );
+  expect(countAfterSettle).toBe(countBeforeSettle);
+});
+
+test('keeps responsive HTML unscaled without horizontal clipping when viewport narrows from 900px to 480px', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 900, height: 640 });
+  const responsiveHtml = `<!doctype html>
+  <html lang="zh-CN"><head><style>
+    * { box-sizing: border-box; }
+    body { margin: 0; padding: 16px; font-family: sans-serif; }
+    .card { width: 100%; border: 1px solid #ccc; padding: 16px; }
+  </style></head><body>
+    <div class="card">
+      <p id="copy">Responsive HTML layout should reflow cleanly instead of scaling down when the viewport narrows.</p>
+    </div>
+  </body></html>`;
+
+  const frame = await preview(page, responsiveHtml, false);
+  await expect(frame.locator('#copy')).toBeVisible();
+  await page.waitForTimeout(200);
+  await page.setViewportSize({ width: 480, height: 640 });
+  await page.waitForTimeout(250);
+
+  const transform = await page.locator('iframe').evaluate(el => getComputedStyle(el).transform);
+  expect(transform).toBe('none');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+});

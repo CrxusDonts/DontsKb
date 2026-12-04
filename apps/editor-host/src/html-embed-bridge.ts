@@ -195,15 +195,28 @@ export class HtmlEmbedBridge {
           const viewport = document.createElement('div');
           viewport.className = 'html-card-viewport';
           dom.append(header, viewport, detail);
+          let measuredHeight: number | undefined;
+          let lastAssetId: string | undefined = node.attrs.assetId;
           const inline = bridge.inline.attach(viewport, () => ({
             assetId: node.attrs.assetId,
             title: node.attrs.title,
             externalResources: node.attrs.externalResources,
+            autoHeight: node.attrs.blockHeight == null,
+            onMetrics: metrics => {
+              const nextHeight = metrics.scaledHeight ?? metrics.height;
+              if (measuredHeight === nextHeight) return;
+              measuredHeight = nextHeight;
+              if (node.attrs.blockHeight == null) viewport.style.height = `${nextHeight}px`;
+            },
           }));
 
           function refresh() {
             const { blockId, title, filename, caption, widthPercent, alignment, assetId, externalResources } =
               node.attrs;
+            if (lastAssetId !== assetId) {
+              lastAssetId = assetId;
+              measuredHeight = undefined;
+            }
             dom.dataset.blockid = blockId;
             dom.style.width = `${widthPercent ?? 100}%`;
             dom.style.marginLeft = alignment === 'center' || alignment === 'right' ? 'auto' : '';
@@ -214,7 +227,7 @@ export class HtmlEmbedBridge {
               .join(' · ');
             preview.disabled = !assetId;
             edit.hidden = !editor.isEditable;
-            viewport.style.height = `${node.attrs.blockHeight ?? node.attrs.height}px`;
+            viewport.style.height = `${node.attrs.blockHeight ?? measuredHeight ?? node.attrs.height}px`;
             inline.refresh();
           }
           refresh();

@@ -1,5 +1,6 @@
 import { type CopyCode, codeBlockLanguage, enhanceCodeBlock, transferMediaPresentation } from './code-block';
 import { createFigureIcon } from './figure-icon';
+import { enhanceHtmlWork } from './html-work-fit';
 import { closeMediaViewer, makeWorkZoomable, makeZoomable, refreshMediaViewer } from './media-viewer';
 import { type ReaderTheme, readerTheme, renderDiagram } from './mermaid';
 import { enhanceMotion } from './motion';
@@ -18,6 +19,7 @@ type Diagram = {
   pending?: Promise<void>;
 };
 const diagrams = new Set<Diagram>();
+const htmlWorkCleanups = new Set<() => void>();
 let highlighter: Promise<typeof import('highlight.js/lib/common')> | undefined;
 let initialized = false;
 
@@ -152,6 +154,7 @@ export async function enhanceContent(root: ParentNode = document, copyCode?: Cop
     tasks.push(waitForImage(image));
   }
   for (const work of root.querySelectorAll<HTMLIFrameElement>('.prose figure > iframe[srcdoc][sandbox="allow-scripts"]')) {
+    htmlWorkCleanups.add(enhanceHtmlWork(work));
     makeWorkZoomable(work);
   }
   enhanceMotion(root);
@@ -182,6 +185,8 @@ export function initializeReader() {
     if (event.persisted) return;
     observer.disconnect();
     system.removeEventListener('change', refresh);
+    for (const cleanup of htmlWorkCleanups) cleanup();
+    htmlWorkCleanups.clear();
     for (const state of diagrams) {
       state.generation++;
       if (state.url) URL.revokeObjectURL(state.url);

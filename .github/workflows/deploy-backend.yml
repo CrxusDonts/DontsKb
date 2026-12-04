@@ -10,6 +10,7 @@ on:
       - 'packages/editor/package.json'
       - 'packages/editor/src/rich-blocks.ts'
       - 'packages/editor/src/browser/rich-block-renderer.ts'
+      - 'packages/editor/src/browser/html-embed-fit.ts'
       - 'deploy/release.py'
       - 'package.json'
       - 'pnpm-lock.yaml'

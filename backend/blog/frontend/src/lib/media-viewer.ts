@@ -1,4 +1,5 @@
 import { createFigureIcon } from './figure-icon';
+import { getRawHtmlWorkSrcdoc } from './html-work-fit';
 import { connectMediaGestures } from './media-gestures';
 
 let viewer: HTMLDialogElement | undefined;
@@ -32,7 +33,10 @@ export function makeZoomable(image: HTMLImageElement, label = '放大图片') {
 }
 
 export function makeWorkZoomable(frame: HTMLIFrameElement) {
-  const figure = frame.parentElement!;
+  const stageOrParent = frame.parentElement!;
+  const figure = stageOrParent.classList.contains('html-work-stage')
+    ? stageOrParent.parentElement!
+    : stageOrParent;
   if (figure.classList.contains('zoomable-html-work')) return;
   const button = document.createElement('button');
   button.type = 'button';
@@ -42,7 +46,11 @@ export function makeWorkZoomable(frame: HTMLIFrameElement) {
   button.setAttribute('aria-label', frame.title ? `放大图表：${frame.title}` : '放大图表');
   button.setAttribute('aria-haspopup', 'dialog');
   figure.classList.add('zoomable-html-work');
-  frame.before(button);
+  if (stageOrParent === figure) {
+    frame.before(button);
+  } else {
+    stageOrParent.before(button);
+  }
   connectMediaViewer(button, frame);
 }
 
@@ -80,7 +88,7 @@ function connectMediaViewer(button: HTMLButtonElement, source: HTMLImageElement 
       work.tabIndex = -1;
       work.setAttribute('sandbox', 'allow-scripts');
       work.referrerPolicy = 'no-referrer';
-      work.srcdoc = source.srcdoc;
+      work.srcdoc = getRawHtmlWorkSrcdoc(source as HTMLIFrameElement) ?? source.srcdoc;
       content.append(work);
     } else if (image) {
       image.alt = title;
@@ -111,11 +119,17 @@ function connectMediaViewer(button: HTMLButtonElement, source: HTMLImageElement 
       // 滚动条在放大后出现时，HTML 子文档的布局尺寸仍按阅读区域的外框计算。
       const availableWidth = (work ? stage.offsetWidth : stage.clientWidth) - 32;
       const availableHeight = (work ? stage.offsetHeight : stage.clientHeight) - 32;
+      const measuredWidth = Number(source.dataset.naturalWidth);
+      const measuredHeight = Number(source.dataset.naturalHeight);
       const naturalWidth = embedded
-        ? Math.max(origin.width, availableWidth, 1)
+        ? Number.isFinite(measuredWidth) && measuredWidth >= 48
+          ? measuredWidth
+          : Math.max(origin.width, availableWidth, 1)
         : image?.naturalWidth || source.naturalWidth || 1;
       const naturalHeight = embedded
-        ? Math.max(origin.height, availableHeight, 1)
+        ? Number.isFinite(measuredHeight) && measuredHeight >= 48
+          ? measuredHeight
+          : Math.max(origin.height, availableHeight, 1)
         : image?.naturalHeight || source.naturalHeight || 1;
       const scale = Math.max(
         0,

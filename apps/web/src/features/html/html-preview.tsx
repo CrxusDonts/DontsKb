@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { getPlatform } from '../../platform/runtime';
 import { useAssetContent } from '../assets/asset-content';
 import { buildHtmlRuntime } from '@dontskb/editor/browser/html-runtime';
+import { parseHtmlMetrics } from '@dontskb/editor/browser/html-embed-fit';
 
 export interface HtmlPreviewProps {
   source: string;
@@ -12,6 +13,7 @@ export interface HtmlPreviewProps {
   active?: boolean;
   excludedOrigins?: readonly string[];
   height?: number | string;
+  autoHeight?: boolean | undefined;
 }
 const noOrigins: readonly string[] = [];
 export function HtmlPreview({
@@ -21,6 +23,7 @@ export function HtmlPreview({
   active = true,
   excludedOrigins = noOrigins,
   height = 420,
+  autoHeight = false,
 }: HtmlPreviewProps) {
   const container = useRef<HTMLDivElement>(null);
   const frame = useRef<HTMLIFrameElement>(null);
@@ -30,6 +33,7 @@ export function HtmlPreview({
   const [attempt, setAttempt] = useState(0);
   const [ended, setEnded] = useState(false);
   const [status, setStatus] = useState<'loading' | 'ready' | 'error' | 'blocked' | 'timeout'>('loading');
+  const [measuredHeight, setMeasuredHeight] = useState<number | null>(null);
   const client = useAssetContent();
   const originsKey = JSON.stringify([...excludedOrigins, location.origin, getPlatform().apiOrigin]);
   const instanceId = useMemo(() => crypto.randomUUID(), [source, externalResources, attempt, originsKey]);
@@ -65,14 +69,16 @@ export function HtmlPreview({
     return () => observer.disconnect();
   }, []);
   useEffect(() => {
+    setMeasuredHeight(null);
     if (!running) return;
     setStatus('loading');
+    let growthCount = 0;
     const timeout = window.setTimeout(() => setStatus(current => (current === 'loading' ? 'timeout' : current)), 12000);
     const receive = (event: MessageEvent) => {
       if (event.source !== frame.current?.contentWindow || event.data?.instanceId !== instanceId) return;
       if (event.data.type === 'dontskb-html-host-ready') {
         frame.current?.contentWindow?.postMessage(
-          { type: 'dontskb-html-init', instanceId, srcdoc: runtime.srcdoc, title: titleRef.current },
+          { type: 'dontskb-html-init', instanceId, srcdoc: runtime.srcdoc, title: titleRef.current, autoHeight },
           '*',
         );
       } else if (
@@ -80,6 +86,21 @@ export function HtmlPreview({
         ['ready', 'error', 'blocked'].includes(event.data.status)
       ) {
         setStatus(current => (current === 'blocked' || current === 'error' ? current : event.data.status));
+      } else if (autoHeight) {
+        const metrics = parseHtmlMetrics(event.data, instanceId);
+        if (metrics) {
+          const next = metrics.scaledHeight ?? metrics.height;
+          setMeasuredHeight(current => {
+            if (current !== null && Math.abs(next - current) <= 1) return current;
+            if (current !== null && next > current && next - current <= 64) {
+              growthCount += 1;
+              if (growthCount > 6) return current;
+            } else {
+              growthCount = 0;
+            }
+            return next;
+          });
+        }
       }
     };
     window.addEventListener('message', receive);
@@ -87,12 +108,12 @@ export function HtmlPreview({
       window.clearTimeout(timeout);
       window.removeEventListener('message', receive);
     };
-  }, [running, instanceId, runtime]);
+  }, [running, instanceId, runtime, autoHeight]);
   return (
     <div
       ref={container}
       className="html-preview relative overflow-hidden rounded-kb-card border border-kb-line bg-kb-surface"
-      style={{ height }}
+      style={{ height: autoHeight && measuredHeight !== null ? measuredHeight : height }}
     >
       {running ? (
         <iframe

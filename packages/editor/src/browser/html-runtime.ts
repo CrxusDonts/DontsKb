@@ -1,3 +1,5 @@
+import { buildHtmlMeasureScript } from './html-embed-fit';
+
 export interface HtmlRuntimeOptions {
   externalResources: boolean;
   excludedOrigins: readonly string[];
@@ -201,6 +203,7 @@ function statusScript(instanceId: string): string {
         if (!href.startsWith('#')) event.preventDefault();
       }
     }, true);
+    ${buildHtmlMeasureScript(instanceId)}
   })();`;
 }
 

@@ -3,32 +3,80 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' https:; style-src 'unsafe-inline' https:; img-src https: data: blob:; font-src https: data:; media-src https: data: blob:; connect-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <style>
-  html,body,iframe{margin:0;width:100%;height:100%;border:0;display:block;overflow:hidden}
+  html,body{margin:0;padding:0;width:100%;height:100%;overflow-x:hidden;overflow-y:auto}
+  #stage{position:relative;width:100%;height:100%;overflow:hidden}
+  iframe{position:absolute;inset:0 auto auto 0;margin:0;width:100%;height:100%;border:0;display:block;transform-origin:top left}
   iframe{color-scheme:light}
   @media(prefers-color-scheme:dark){iframe{color-scheme:dark}}
-</style></head><body><script>
+</style></head><body><div id="stage"></div><script>
 (() => {
   const instanceId = location.hash.slice(1);
+  const stage = document.getElementById('stage') || document.body;
   let frame;
+  let autoHeight = false;
+  let lastMetrics = null;
+  let lastHostW = 0;
+  let lastEmittedH = 0;
+  let growthCount = 0;
   const sent = new Set();
   const send = status => {
     if (sent.has(status) || sent.size >= 3) return;
     sent.add(status);
     parent.postMessage({ type: 'dontskb-html-status', instanceId, status }, '*');
   };
+  const validDim = (value, min, max) => typeof value === 'number' && Number.isFinite(value) && value >= min && value <= max;
+  const applyFit = forward => {
+    if (!frame || !lastMetrics) return;
+    const hostW = Math.max(1, document.documentElement.clientWidth || stage.clientWidth || window.innerWidth || 1);
+    if (Math.abs(hostW - lastHostW) > 1) {
+      lastHostW = hostW;
+      growthCount = 0;
+    }
+    const natW = Math.max(1, Math.min(2400, Math.ceil(lastMetrics.width)));
+    const natH = Math.max(48, Math.min(4000, Math.ceil(lastMetrics.height)));
+    const needsScale = natW > hostW + 1;
+    const scale = needsScale ? hostW / natW : 1;
+    const scaledH = Math.max(48, Math.min(4000, Math.ceil(natH * scale)));
+    const viewH = window.innerHeight || document.documentElement.clientHeight || 0;
+    const stageH = autoHeight ? scaledH : Math.max(scaledH, viewH);
+    const frameH = autoHeight || needsScale ? natH : Math.max(natH, viewH);
+    stage.style.height = stageH + 'px';
+    frame.style.width = (needsScale ? natW : hostW) + 'px';
+    frame.style.height = frameH + 'px';
+    frame.style.transform = needsScale ? 'scale(' + scale + ')' : '';
+    if (forward && autoHeight) {
+      if (lastEmittedH > 0 && scaledH > lastEmittedH && scaledH - lastEmittedH <= 64) {
+        growthCount += 1;
+        if (growthCount > 6) return;
+      } else {
+        growthCount = 0;
+      }
+      if (Math.abs(scaledH - lastEmittedH) > 1) {
+        lastEmittedH = scaledH;
+        parent.postMessage({ type: 'dontskb-html-metrics', instanceId, width: natW, height: natH, scaledHeight: scaledH }, '*');
+      }
+    }
+  };
+  addEventListener('resize', () => applyFit(true));
   addEventListener('securitypolicyviolation', event => {
     if (frame && event.effectiveDirective === 'frame-src') send('blocked');
   });
   addEventListener('message', event => {
     if (event.source === parent && event.data?.type === 'dontskb-html-init' && event.data.instanceId === instanceId && typeof event.data.srcdoc === 'string' && !frame) {
+      autoHeight = event.data.autoHeight === true;
       frame = document.createElement('iframe');
       frame.sandbox = 'allow-scripts';
       frame.referrerPolicy = 'no-referrer';
       frame.title = typeof event.data.title === 'string' ? event.data.title : 'HTML 内容';
       frame.srcdoc = event.data.srcdoc;
-      document.body.append(frame);
-    } else if (frame && event.source === frame.contentWindow && event.data?.type === 'dontskb-html-status' && event.data.instanceId === instanceId && ['ready', 'blocked', 'error'].includes(event.data.status)) {
-      send(event.data.status);
+      stage.append(frame);
+    } else if (frame && event.source === frame.contentWindow && event.data?.instanceId === instanceId) {
+      if (event.data.type === 'dontskb-html-status' && ['ready', 'blocked', 'error'].includes(event.data.status)) {
+        send(event.data.status);
+      } else if (event.data.type === 'dontskb-html-metrics' && validDim(event.data.width, 1, 2400) && validDim(event.data.height, 48, 4000)) {
+        lastMetrics = { width: event.data.width, height: event.data.height };
+        applyFit(true);
+      }
     }
   });
   parent.postMessage({ type: 'dontskb-html-host-ready', instanceId }, '*');

@@ -850,8 +850,28 @@ footer {
 }
 /* WebKit 需要在 iframe 本身声明主题，才能通知已打开作品的媒体查询。 */
 .prose figure > iframe[srcdoc],
+.prose .html-work-stage > iframe[srcdoc],
 .media-html-work > iframe {
   color-scheme: var(--blog-color-scheme);
+}
+.prose .html-work-stage {
+  position: relative;
+  width: 100%;
+  overflow: hidden;
+  border-radius: 12px;
+}
+.prose figure[style*="height"] .html-work-stage {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+.prose .html-work-stage > iframe {
+  position: absolute;
+  inset: 0 auto auto 0;
+  display: block;
+  border: 0;
+  transform-origin: top left;
 }
 .prose .zoomable-html-work {
   position: relative;
