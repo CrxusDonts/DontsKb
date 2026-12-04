@@ -191,9 +191,10 @@ test('nearby HTML runs inline, keeps edits local to its sandbox and drops obsole
   await expect(wrapper).toHaveAttribute('sandbox', 'allow-scripts');
   await expect(guest.getByRole('button', { name: '1' })).toBeVisible();
   const systemDark = await page.evaluate(() => matchMedia('(prefers-color-scheme: dark)').matches);
+  const nextTheme: 'light' | 'dark' = systemDark ? 'light' : 'dark';
   await page.evaluate(theme => {
     window.dontskbReceive({ type: 'appearance', theme, serif: false, wide: false });
-  }, systemDark ? 'light' : 'dark');
+  }, nextTheme);
   await expect.poll(() => guest.locator('body').evaluate(() => matchMedia('(prefers-color-scheme: dark)').matches))
     .toBe(!systemDark);
   await guest.getByRole('button').click();

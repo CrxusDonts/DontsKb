@@ -8,7 +8,7 @@ type Layout = {
   alignment: Alignment;
   editable: boolean;
 };
-export type ImageSizePatch = { widthPercent?: number; blockHeight?: number | null };
+type ImageSizePatch = { widthPercent?: number; blockHeight?: number | null };
 
 export const clampWidth = (value: number) => Math.max(20, Math.min(100, Math.round(value)));
 export const clampHeight = (value: number) => Math.max(160, Math.min(1600, Math.round(value)));

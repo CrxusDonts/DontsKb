@@ -1,4 +1,6 @@
-export type CliErrorCode =
+import { normalizeBaseUrl as normalizeSdkBaseUrl } from '@dontskb/sdk';
+
+type CliErrorCode =
   | 'usage'
   | 'auth_required'
   | 'access_denied'
@@ -45,3 +47,11 @@ export const EXIT_CODES: Record<CliErrorCode, number> = {
   local_io: 1,
   internal: 1,
 };
+
+export function normalizeBaseUrl(value: string): string {
+  try {
+    return normalizeSdkBaseUrl(value);
+  } catch {
+    throw new CliError('usage', `Invalid server URL: ${value}`);
+  }
+}

@@ -19,7 +19,7 @@ interface QueueState {
   epoch: number;
   jobs: CaptureJob[];
 }
-export type QueueSender = {
+type QueueSender = {
   server: string;
   identity: Identity;
   isCurrent?(): boolean;

@@ -1,4 +1,5 @@
 import '../styles/site.css';
+import { toggleReaderTheme } from '../lib/mermaid';
 import { initializeMotion } from '../lib/motion';
 import { initializeReader } from '../lib/reader';
 import { initializeSearch } from '../lib/search-dialog';
@@ -11,10 +12,7 @@ initializeStaticSearch();
 initializeMotion();
 initializeReader();
 document.querySelector('#theme-toggle')?.addEventListener('click', () => {
-  const current = document.documentElement.dataset.theme;
-  const dark = current === 'dark' || (current !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches);
-  const next = dark ? 'light' : 'dark';
-  document.documentElement.dataset.theme = next;
+  const next = toggleReaderTheme();
   try {
     localStorage.setItem('blog-theme', next);
   } catch {

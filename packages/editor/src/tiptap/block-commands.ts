@@ -108,7 +108,7 @@ export function moveSelectedBlocksTo(state: EditorState, destination: number): T
   return finish(tr).setMeta(blockMoveTargetKey, content);
 }
 
-export function transformSelectedBlocks(state: EditorState, operation: BlockOperation): Transaction | null {
+function transformSelectedBlocks(state: EditorState, operation: BlockOperation): Transaction | null {
   const range = selectedBlockRange(state);
   if (!range) return null;
   if (operation.kind === 'convert' || operation.kind === 'duplicate') {

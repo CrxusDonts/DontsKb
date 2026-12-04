@@ -64,7 +64,7 @@ function validClientSnapshot(value: unknown): boolean {
   return true;
 }
 
-export function validCapture(value: unknown): value is CaptureInput {
+function validCapture(value: unknown): value is CaptureInput {
   if (
     !object(value) ||
     !keys(value, [

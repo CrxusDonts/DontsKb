@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseVersionedDocument } from '../../src/content-version';
-import { validateContentAttributes } from '../../src/content-validation';
+import { parseVersionedDocument, validateContentAttributes } from '../../src/content-validation';
 import { toMarkdown, fromMarkdown } from '../../src/markdown/markdown-codec';
 
 const html = {

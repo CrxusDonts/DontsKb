@@ -1,6 +1,6 @@
 import { renderMermaid } from '@dontskb/editor/browser/mermaid-renderer';
 
-export interface MermaidPngResult {
+interface MermaidPngResult {
   pngBase64: string;
   width: number;
   height: number;

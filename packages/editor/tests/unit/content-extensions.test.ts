@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { createContentExtensions } from '../../src/tiptap/create-content-extensions';
 import { createEditorExtensions } from '../../src/tiptap/create-editor-extensions';
 import { SUPPORTED_CONTENT_SCHEMA_VERSIONS } from '../../src/content-schema-version';
-import { parseVersionedDocument } from '../../src/content-version';
+import { parseVersionedDocument } from '../../src/content-validation';
 import { extractInternalDocumentLinks, extractSearchBlocks } from '../../src/projections';
 import { extractAssetReferences } from '../../src/asset-references';
 import { Diagram } from '../../src/tiptap/diagram';

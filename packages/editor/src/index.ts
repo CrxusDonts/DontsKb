@@ -15,6 +15,7 @@ export {
   ContentValidationError,
   type ContentValidationIssue,
   getContentCapabilities,
+  parseVersionedDocument,
   validateContentAttributes,
   validateContentNode,
   validateDocumentContent,
@@ -22,9 +23,8 @@ export {
 export {
   type ContentSchemaVersion,
   CURRENT_CONTENT_SCHEMA_VERSION,
-  parseVersionedDocument,
   SUPPORTED_CONTENT_SCHEMA_VERSIONS,
-} from './content-version';
+} from './content-schema-version';
 export {
   type ConversionWarning,
   fromMarkdown,

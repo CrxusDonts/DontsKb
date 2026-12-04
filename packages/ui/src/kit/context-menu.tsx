@@ -93,13 +93,3 @@ export function ContextMenuSeparator({ className, ...props }: React.ComponentPro
     />
   );
 }
-
-export function ContextMenuLabel({ className, ...props }: React.ComponentProps<typeof MenuPrimitive.Label>) {
-  return (
-    <MenuPrimitive.Label
-      data-slot="context-menu-label"
-      className={cn('px-2.5 py-1.5 text-[12px] font-medium text-kb-fg-muted', className)}
-      {...props}
-    />
-  );
-}

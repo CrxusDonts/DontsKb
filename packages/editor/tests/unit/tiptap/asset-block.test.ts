@@ -57,4 +57,26 @@ describe('asset block nodes', () => {
     expect(node.type.spec.selectable).toBe(true);
     expect(node.type.spec.toDOM?.(node)).toEqual(dom);
   });
+
+  it('rejects image presentation attributes when rendering attachment nodes', () => {
+    const schema = getSchema(createEditorExtensions());
+    const node = schema.nodeFromJSON({
+      type: 'attachment',
+      attrs: {
+        blockId: 'attachment-block',
+        assetId,
+        filename: 'architecture.pdf',
+        mimeType: 'application/pdf',
+        size: 256,
+      },
+    });
+    const fakeNodeWithImageAttrs = {
+      attrs: {
+        ...node.attrs,
+        widthPercent: 50,
+      },
+    } as unknown as typeof node;
+
+    expect(() => node.type.spec.toDOM?.(fakeNodeWithImageAttrs)).toThrow();
+  });
 });

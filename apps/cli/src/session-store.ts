@@ -2,7 +2,7 @@ import { dirname } from 'node:path';
 import lockfile from 'proper-lockfile';
 import { ensureDir } from './files.js';
 
-export type LockOptions = { stale: number; update: number; waitMs: number };
+type LockOptions = { stale: number; update: number; waitMs: number };
 
 export const SESSION_LOCK_OPTIONS: LockOptions = { stale: 15_000, update: 5_000, waitMs: 10_000 };
 

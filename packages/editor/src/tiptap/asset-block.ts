@@ -13,7 +13,7 @@ export const assetBlockAttributesSchema = z
   })
   .strict();
 
-export const imageAssetBlockAttributesSchema = assetBlockAttributesSchema.extend({
+const imageAssetBlockAttributesSchema = assetBlockAttributesSchema.extend({
   blockHeight: blockHeightSchema,
   widthPercent: z.number().int().min(20).max(100).optional(),
   alignment: z.enum(['left', 'center', 'right']).optional(),
@@ -72,7 +72,7 @@ export const Attachment = Node.create({
   },
 
   renderHTML({ node }) {
-    const { blockId, assetId, filename } = parseAssetBlockAttributes(node.attrs);
+    const { blockId, assetId, filename } = assetBlockAttributesSchema.parse(node.attrs);
     return [
       'a',
       {

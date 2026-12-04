@@ -4,7 +4,7 @@ export type BlogPostSummary = Omit<BackendComponents['schemas']['PublicBlogSumma
   cover: string | null;
 };
 
-export type BlogSearchPage = {
+type BlogSearchPage = {
   items: BlogPostSummary[];
   total: number;
   page: number;

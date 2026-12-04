@@ -3,7 +3,7 @@ import type { CaptureBinding } from './messages';
 import { normalizeServer, serverPermission, verificationUrl } from './server';
 import type { ExtensionSessionStore } from './session-store';
 import { type ExclusiveLock, type StorageArea, TrustedStorage } from './storage';
-export type AuthClient = {
+type AuthClient = {
   auth: { device: Pick<Client['auth']['device'], 'start' | 'pollOnce'>; logout(): Promise<void> };
   captures: {
     create(

@@ -4,10 +4,8 @@ import duplicateBlockIdsFixture from '../fixtures/content-v1/duplicate-block-ids
 import version1Fixture from '../fixtures/content-v1/representative.json';
 import version2CalloutFixture from '../fixtures/content-v2/callout-highlight.json';
 import { parseEditorDocument } from '../../src/content-schema';
-import {
-  CURRENT_CONTENT_SCHEMA_VERSION,
-  parseVersionedDocument,
-} from '../../src/content-version';
+import { CURRENT_CONTENT_SCHEMA_VERSION } from '../../src/content-schema-version';
+import { parseVersionedDocument } from '../../src/content-validation';
 
 describe('versioned editor content', () => {
   it('canonicalizes current content without accepting invalid current snapshots', () => {

@@ -1,5 +1,5 @@
 import { projectNodeText } from './content-definitions';
-import { parseVersionedDocument } from './content-version';
+import { parseVersionedDocument } from './content-validation';
 import { CURRENT_CONTENT_SCHEMA_VERSION } from './content-schema-version';
 
 export type EditorBlock = {

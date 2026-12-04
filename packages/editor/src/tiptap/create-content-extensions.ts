@@ -63,7 +63,6 @@ export function createContentExtensions(options: ContentExtensionOptions = {}): 
     options.columns ?? Columns,
     Column,
     ImagePresentation.configure({
-      blockHeight: true,
       types: ['assetImage', 'diagram', 'codeBlock', 'htmlEmbed'],
     }),
     options.htmlEmbed ?? HtmlEmbed,

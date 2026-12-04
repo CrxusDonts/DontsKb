@@ -7,7 +7,7 @@ export const blockHeightSchema = z.number().int().min(160).max(1600).nullable().
 export const ImagePresentation = Extension.create({
   name: 'imagePresentation',
   addOptions() {
-    return { types: ['assetImage'], blockHeight: false };
+    return { types: ['assetImage'] };
   },
   addGlobalAttributes() {
     return [
@@ -16,15 +16,11 @@ export const ImagePresentation = Extension.create({
         attributes: {
           widthPercent: { default: 100, renderHTML: attrs => ({ 'data-width-percent': attrs.widthPercent }) },
           alignment: { default: 'left', renderHTML: attrs => ({ 'data-alignment': attrs.alignment }) },
-          ...(this.options.blockHeight
-            ? {
-                blockHeight: {
-                  default: null,
-                  renderHTML: (attrs: Record<string, unknown>) =>
-                    attrs.blockHeight == null ? {} : { 'data-block-height': attrs.blockHeight },
-                },
-              }
-            : {}),
+          blockHeight: {
+            default: null,
+            renderHTML: (attrs: Record<string, unknown>) =>
+              attrs.blockHeight == null ? {} : { 'data-block-height': attrs.blockHeight },
+          },
         },
       },
     ];

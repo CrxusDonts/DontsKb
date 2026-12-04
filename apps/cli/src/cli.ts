@@ -5,9 +5,8 @@ import { type ApiSchemas, createClient, SdkError, type SessionRecord, type Sessi
 import { uploadAsset } from './asset-upload.js';
 import { openBrowser } from './browser.js';
 import { parseCliArguments } from './cli-arguments.js';
-import { normalizeBaseUrl } from './config.js';
 import { editSchema, loadPrepared, makePrepared, prepareMedia, validatePlan, verifyBinding } from './content.js';
-import { CliError, EXIT_CODES } from './errors.js';
+import { CliError, EXIT_CODES, normalizeBaseUrl } from './errors.js';
 import { ensureOutputDir, readJsonFile, writeAtomic, writeJsonAtomic } from './files.js';
 import { readTextInput } from './input.js';
 import { isValidProfileName } from './paths.js';
@@ -685,7 +684,7 @@ export async function main(argv: string[], deps: Dependencies = {}): Promise<num
         return result(await client.call(api => api.PATCH('/api/v1/settings/preferences', { body })));
       }
       default:
-        throw new Error('该命令暂未迁移。');
+        throw new CliError('internal', `未知命令：${key}`);
     }
   } catch (error) {
     const failure = resolveCliFailure(error, uploadRecovery, recovery);

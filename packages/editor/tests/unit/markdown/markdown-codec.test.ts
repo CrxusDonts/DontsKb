@@ -5,7 +5,7 @@ import {
   extractPlainText,
   parseEditorDocument,
 } from '../../../src/content-schema';
-import { CURRENT_CONTENT_SCHEMA_VERSION } from '../../../src/content-version';
+import { CURRENT_CONTENT_SCHEMA_VERSION } from '../../../src/content-schema-version';
 import { fromMarkdown, toMarkdown } from '../../../src/markdown/markdown-codec';
 import { repairMissingBlockIds } from '../../../src/tiptap/block-id';
 import {

@@ -115,6 +115,39 @@ export function detectComposedMenuTrigger(
   return null;
 }
 
+export type MenuTriggerMatch =
+  | { kind: 'slash'; session: SlashSession; query: string }
+  | { kind: 'internalLink'; session: InternalLinkSession; query: string };
+
+/** 检测当前选区前方的 Slash（`/`、`／`、`、`）或内部链接（`[[`、`【【`）触发会话与查询词。 */
+export function menuTriggerAtSelection(editor: Editor): MenuTriggerMatch | null {
+  const { selection } = editor.state;
+  const { $from } = selection;
+  if (!editor.isEditable || !selection.empty || !$from.parent.isTextblock || $from.parent.type.spec.code) {
+    return null;
+  }
+  const before = $from.parent.textBetween(0, $from.parentOffset, '', '\ufffc');
+  const linkOffset = Math.max(before.lastIndexOf('[['), before.lastIndexOf('【【'));
+  if (linkOffset !== -1) {
+    const rawQuery = before.slice(linkOffset + 2);
+    if (rawQuery.length <= 80 && !/[\[\]【】\n]/.test(rawQuery)) {
+      const session: InternalLinkSession = {
+        from: selection.from - (before.length - linkOffset),
+        to: selection.from,
+      };
+      const query = internalLinkQuery(editor, session);
+      if (query !== null) return { kind: 'internalLink', session, query };
+    }
+  }
+  const slashMatch = /(?:^|\s)([\/／][^\s\/／]{0,40}|、[^\s]{0,40})$/.exec(before);
+  if (slashMatch?.[1]) {
+    const session: SlashSession = { from: selection.from - slashMatch[1].length, to: selection.from };
+    const query = slashQuery(editor, session);
+    if (query !== null) return { kind: 'slash', session, query };
+  }
+  return null;
+}
+
 const RICH_BLOCK_TEMPLATES: Record<
   'rich-chart' | 'rich-metrics' | 'rich-timeline' | 'rich-tabs',
   { language: string; source: string }

@@ -1,11 +1,11 @@
 import { createHash } from 'node:crypto';
 import type { Client, ApiSchemas } from '@dontskb/sdk';
-import { normalizeBaseUrl } from './config.js';
 import { contentEditComponents } from './content-schema.generated.js';
+import { normalizeBaseUrl } from './errors.js';
 
-export type ContentPlan = ApiSchemas['ContentEditPlan'];
+type ContentPlan = ApiSchemas['ContentEditPlan'];
 type Preview = ApiSchemas['ContentEditPreview'];
-export interface PreparedEdit {
+interface PreparedEdit {
   protocol: 'java-content-edits-v1';
   version: 1;
   origin: string;

@@ -1,5 +1,6 @@
 import '../styles/site.css';
 import type { CopyCode } from '../lib/code-block';
+import { toggleReaderTheme } from '../lib/mermaid';
 import { initializeMotion } from '../lib/motion';
 import { type PreviewContent, initializePreviewNavigation, renderPreviewContent } from '../lib/preview-content';
 import { initializeReader } from '../lib/reader';
@@ -21,9 +22,7 @@ initializeMotion();
 initializeReader();
 initializePreviewNavigation();
 document.querySelector('#theme-toggle')?.addEventListener('click', () => {
-  const theme = document.documentElement.dataset.theme;
-  const dark = theme === 'dark' || (theme !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches);
-  document.documentElement.dataset.theme = dark ? 'light' : 'dark';
+  toggleReaderTheme();
 });
 // Installed only in the macOS preview's isolated content world.
 Object.assign(globalThis, {

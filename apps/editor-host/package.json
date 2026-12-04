@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "build": "vite build && DONTSKB_EDITOR_FEATURE=syntax vite build --config vite.optional.config.ts && DONTSKB_EDITOR_FEATURE=mermaid vite build --config vite.optional.config.ts && DONTSKB_EDITOR_FEATURE=drawio vite build --config vite.optional.config.ts && DONTSKB_EDITOR_FEATURE=html-preview vite build --config vite.optional.config.ts",
-    "check": "tsc --noEmit --target es2022 --module esnext --moduleResolution bundler --strict --skipLibCheck src/editor.ts src/syntax-entry.ts src/mermaid-entry.ts src/drawio-entry.ts src/html-preview-entry.ts",
+    "check": "tsc --noEmit",
     "test": "playwright test --workers=1 tests"
   },
   "dependencies": {
@@ -17,6 +17,7 @@
   },
   "devDependencies": {
     "@playwright/test": "1.62.1",
+    "@types/node": "22.20.1",
     "typescript": "5.9.3",
     "vite": "8.2.2"
   }

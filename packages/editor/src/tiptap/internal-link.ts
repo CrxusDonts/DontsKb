@@ -1,7 +1,7 @@
 import { Node } from '@tiptap/core';
 import { z } from 'zod';
 
-export const internalLinkAttributesSchema = z
+const internalLinkAttributesSchema = z
   .object({
     targetDocumentId: z.uuid(),
     targetBlockId: z.string().nullable(),

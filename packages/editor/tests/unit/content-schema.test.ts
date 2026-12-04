@@ -7,7 +7,7 @@ import {
   parseEditorDocument,
   type EditorDocument,
 } from '../../src/content-schema';
-import { parseVersionedDocument } from '../../src/content-version';
+import { parseVersionedDocument } from '../../src/content-validation';
 import { createEditorExtensions } from '../../src/tiptap/create-editor-extensions';
 
 const targetDocumentId = '00000000-0000-4000-8000-000000000002';

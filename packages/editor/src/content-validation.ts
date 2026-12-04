@@ -12,7 +12,6 @@ import { validateColorMark } from './tiptap/text-color';
 import {
   CURRENT_CONTENT_SCHEMA_VERSION,
   requireSupportedContentSchemaVersion,
-  type ContentSchemaVersion,
 } from './content-schema-version';
 
 export type ContentValidationCode =
@@ -38,16 +37,12 @@ export class ContentValidationError extends Error {
     this.name = 'ContentValidationError';
   }
 }
-const schemas = new Map<ContentSchemaVersion, Schema>();
+let cachedSchema: Schema | undefined;
 const addressable = new Set<string>(BLOCK_ID_NODE_TYPES);
 function schemaFor(version: number): Schema {
   const supported = requireSupportedContentSchemaVersion(version);
-  let schema = schemas.get(supported);
-  if (!schema) {
-    schema = getSchema(createContentExtensions({ contentSchemaVersion: supported }));
-    schemas.set(supported, schema);
-  }
-  return schema;
+  cachedSchema ??= getSchema(createContentExtensions({ contentSchemaVersion: supported }));
+  return cachedSchema;
 }
 function issue(
   code: ContentValidationCode,
@@ -218,7 +213,7 @@ export function validateDocumentContent(
 ): ContentValidationIssue[] {
   return validateTree(input, version, true);
 }
-export function parseValidatedDocument(input: unknown, version: number): EditorDocument {
+export function parseVersionedDocument(input: unknown, version: number): EditorDocument {
   // 保留专用的版本错误，方便调用方识别并恢复较新版本的文档。
   requireSupportedContentSchemaVersion(version);
   const issues = validateDocumentContent(input, version);

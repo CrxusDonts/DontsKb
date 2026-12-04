@@ -1,16 +1,12 @@
+import { normalizeBaseUrl } from '@dontskb/sdk';
+
 export function normalizeServer(value: string): string {
   try {
-    const url = new URL(value.trim());
+    const normalized = normalizeBaseUrl(value);
+    const url = new URL(normalized);
     const loopback =
       url.hostname === 'localhost' || url.hostname === '[::1]' || /^127\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(url.hostname);
-    if (
-      (url.protocol !== 'https:' && !(url.protocol === 'http:' && loopback)) ||
-      url.username ||
-      url.password ||
-      url.search ||
-      url.hash ||
-      url.pathname !== '/'
-    )
+    if ((url.protocol !== 'https:' && !(url.protocol === 'http:' && loopback)) || normalized !== url.origin)
       throw new Error();
     return url.origin;
   } catch {

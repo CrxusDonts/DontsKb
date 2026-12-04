@@ -3,28 +3,24 @@ import {
   type BlockTargetStorage,
   ContentValidationError,
   CURRENT_CONTENT_SCHEMA_VERSION,
-  documentLinkTarget,
-  filterSlashItems,
-  insertInternalLink,
-  runSlashCommand,
-  type SlashItem,
   createEditorExtensions,
+  documentLinkTarget,
   type EditorDocument,
   parseEditorDocument,
   repairMissingBlockIds,
 } from '@dontskb/editor';
+import { revealDetails } from '@dontskb/editor/browser/reveal-details';
 import { Editor } from '@tiptap/core';
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model';
 import { Selection } from '@tiptap/pm/state';
-import { revealDetails } from '@dontskb/editor/browser/reveal-details';
-import { EDITOR_AI_INTENTS, type EditorAiIntent } from '@dontskb/editor/browser/editor-ai-intents';
-import { isImeComposing } from '@dontskb/editor/browser/ime';
-import { AgentAnswerBridge, type AgentInsertMode } from './agent-answer';
+import { AgentAnswerBridge } from './agent-answer';
 import { createNativeAssets } from './asset-node-view';
 import { createAssetPreview } from './asset-preview';
 import { bindBlockToolbar } from './block-toolbar';
 import { NativeCodeBlock } from './code-block';
+import { createCommandMenu } from './command-menu';
 import { DiagramBridge } from './diagram-block';
+import { type HostMessage, registerEditorMessageHandler } from './editor-messages';
 import { bindFindReplace } from './find-replace';
 import { HtmlEmbedBridge } from './html-embed-bridge';
 import { ImagePasteBridge } from './image-paste';
@@ -32,52 +28,7 @@ import { bindInternalReferencePreview } from './internal-reference-preview';
 import { bindLinkCard, externalEditorLink } from './link-card';
 import { bindSelectionToolbar } from './selection-toolbar';
 import { bindTableToolbar } from './table-toolbar';
-
-interface Message {
-  type: string;
-  session?: string;
-  requestId?: number;
-  content?: unknown;
-  attributes?: unknown;
-  readOnly?: boolean;
-  agentEnabled?: boolean;
-  inlineHtmlEnabled?: boolean;
-  blockLinksEnabled?: boolean;
-  documentLinksEnabled?: boolean;
-  referencePreviewEnabled?: boolean;
-  highlight?: boolean;
-  excerptId?: number;
-  markdown?: string;
-  message?: string;
-  mode?: AgentInsertMode;
-  freeze?: boolean;
-  theme?: 'light' | 'dark';
-  serif?: boolean;
-  wide?: boolean;
-  bytes?: string;
-  source?: string;
-  assetId?: string;
-  blockId?: string;
-  sourceAssetId?: string | null;
-  previewAssetId?: string | null;
-  filename?: string;
-  mimeType?: string;
-  size?: number;
-  image?: boolean;
-  workspaceId?: string;
-  origin?: string;
-  items?: unknown;
-  title?: string;
-  showTitle?: boolean;
-  excerpt?: string;
-}
-
-declare global {
-  interface Window {
-    dontskbReceive: (message: Message) => boolean | void;
-    webkit?: { messageHandlers: { editor?: { postMessage: (message: string) => void } } };
-  }
-}
+import { createTitleField } from './title-field';
 
 const element = document.getElementById('editor');
 const titleElement = document.getElementById('doc-title');
@@ -85,13 +36,11 @@ const bodyElement = document.getElementById('editor-body');
 if (!element || !(titleElement instanceof HTMLTextAreaElement) || !bodyElement) {
   throw new Error('Editor host is missing.');
 }
-const titleInput: HTMLTextAreaElement = titleElement;
 
 let editor: Editor | undefined;
 let session: string | undefined;
 let sequence = 0;
 let bodyComposing = false;
-let titleComposing = false;
 let isComposing = false;
 let readOnly = false;
 let agentEnabled = false;
@@ -102,11 +51,13 @@ let referencePreviewEnabled = false;
 let blockHighlight: ReturnType<typeof setTimeout> | undefined;
 let pendingUpdate: ReturnType<typeof setTimeout> | undefined;
 let baselineDoc: ProseMirrorNode | undefined;
-let baselineTitle = '';
 let lastPublishedDoc: ProseMirrorNode | undefined;
 let hasPublishedEdit = false;
-let lastEmittedTitle = '';
-const TITLE_LINE_BREAKS = /[\r\n]+/g;
+
+function emit(type: string, fields: Record<string, unknown> = {}): void {
+  window.webkit?.messageHandlers.editor?.postMessage(JSON.stringify({ version: 1, type, session, ...fields }));
+}
+
 const assetPreview = createAssetPreview(emit);
 const agentAnswer = new AgentAnswerBridge();
 const htmlBridge = new HtmlEmbedBridge(emit, () => isComposing);
@@ -151,10 +102,38 @@ const referencePreview = bindInternalReferencePreview(
   () => referencePreviewEnabled && !!editor?.isEditable && !isComposing && !editor.view.composing,
   emit,
 );
+const nativeAssets = createNativeAssets(assetPreview.renderImage, emit, imagePaste);
+const diagramBridge = new DiagramBridge(emit, assetPreview.renderImage);
+const NativeDiagram = diagramBridge.extension();
 
-function emit(type: string, fields: Record<string, unknown> = {}): void {
-  window.webkit?.messageHandlers.editor?.postMessage(JSON.stringify({ version: 1, type, session, ...fields }));
-}
+const commandMenu = createCommandMenu({
+  rootElement: element,
+  getEditor: () => editor,
+  isComposing: () => isComposing,
+  isAgentEnabled: () => agentEnabled,
+  emit,
+  onPickAsset: (currentEditor, kind, slash) => imagePaste.startPicker(currentEditor, kind, slash),
+  onOpenHtml: (currentEditor, slash) => htmlBridge.open(currentEditor, { slash }),
+  onAskAgent: askAgent,
+});
+
+const titleField = createTitleField({
+  titleInput: titleElement,
+  rootElement: element,
+  bodyElement,
+  getEditor: () => editor,
+  isComposing: () => isComposing,
+  isReadOnly: () => readOnly,
+  isMenuOpen: () => commandMenu.isOpen(),
+  onComposingChange: syncComposing,
+  onFocus: () => {
+    commandMenu.close();
+    linkCard.close();
+    referencePreview.close();
+  },
+  onTitleChanged: title => emit('titleChanged', { title }),
+  focusBodyStart,
+});
 
 function openDocumentOrExternalLink(value: string): void {
   const local = documentLinksEnabled && documentLinkTarget(value, appOrigin);
@@ -192,12 +171,9 @@ function parseOpenDocument(raw: unknown): EditorDocument {
   }
 }
 
-function isDocumentDirty(): boolean {
-  return Boolean(editor && baselineDoc && !editor.state.doc.eq(baselineDoc));
-}
-
 function isDirty(): boolean {
-  return isDocumentDirty() || titleInput.value !== baselineTitle;
+  const documentDirty = Boolean(editor && baselineDoc && !editor.state.doc.eq(baselineDoc));
+  return documentDirty || titleField.isDirty();
 }
 
 function publishDocument(): void {
@@ -209,8 +185,7 @@ function publishDocument(): void {
   if (!hasPublishedEdit && baselineDoc && currentDoc.eq(baselineDoc)) return;
   lastPublishedDoc = currentDoc;
   hasPublishedEdit = true;
-  const content = editor.getJSON();
-  emit('changed', { content, sequence: ++sequence });
+  emit('changed', { content: editor.getJSON(), sequence: ++sequence });
 }
 
 function scheduleDocument(): void {
@@ -223,65 +198,10 @@ function scheduleDocument(): void {
 }
 
 function syncComposing(): void {
-  const next = bodyComposing || titleComposing;
+  const next = bodyComposing || titleField.isComposing();
   if (next === isComposing) return;
   isComposing = next;
   emit('composing', { active: next });
-}
-
-function normalizeTitleValue(value: string): string {
-  return value.replace(TITLE_LINE_BREAKS, ' ');
-}
-
-function resizeTitle(): void {
-  if (titleInput.hidden) return;
-  const scrollX = window.scrollX;
-  const scrollY = window.scrollY;
-  titleInput.style.height = 'auto';
-  if (titleInput.scrollHeight > 0) {
-    titleInput.style.height = `${titleInput.scrollHeight}px`;
-  }
-  if (window.scrollX !== scrollX || window.scrollY !== scrollY) {
-    window.scrollTo(scrollX, scrollY);
-  }
-}
-
-function normalizeTitleInput(): void {
-  if (titleComposing) return;
-  const raw = titleInput.value;
-  if (!/[\r\n]/.test(raw)) return;
-  const start = titleInput.selectionStart ?? raw.length;
-  const end = titleInput.selectionEnd ?? raw.length;
-  const direction = titleInput.selectionDirection ?? 'none';
-  const next = normalizeTitleValue(raw);
-  const nextStart = normalizeTitleValue(raw.slice(0, start)).length;
-  const nextEnd = normalizeTitleValue(raw.slice(0, end)).length;
-  titleInput.value = next;
-  titleInput.setSelectionRange(nextStart, nextEnd, direction);
-}
-
-function emitTitleIfChanged(): void {
-  if (titleComposing || titleInput.readOnly || !editor?.isEditable) return;
-  const next = titleInput.value;
-  if (next === lastEmittedTitle) return;
-  lastEmittedTitle = next;
-  emit('titleChanged', { title: next });
-}
-
-function syncTitleEditability(): void {
-  const locked = readOnly || !editor?.isEditable;
-  titleInput.readOnly = locked;
-  titleInput.setAttribute('aria-readonly', String(locked));
-}
-
-function focusTitleField(position: 'start' | 'end' = 'end'): boolean {
-  if (!editor?.isEditable || isComposing || editor.view.composing || titleInput.hidden || titleInput.readOnly) {
-    return false;
-  }
-  titleInput.focus({ preventScroll: true });
-  const offset = position === 'start' ? 0 : titleInput.value.length;
-  titleInput.setSelectionRange(offset, offset);
-  return document.activeElement === titleInput;
 }
 
 function focusBodyStart(): boolean {
@@ -310,109 +230,10 @@ bodyElement.addEventListener('compositionend', () => {
     bodyComposing = false;
     syncComposing();
     scheduleDocument();
-    updateMenu();
+    commandMenu.update();
   });
 });
 
-titleInput.addEventListener('compositionstart', () => {
-  titleComposing = true;
-  linkCard.close();
-  referencePreview.close();
-  syncComposing();
-});
-titleInput.addEventListener('compositionend', () => {
-  titleComposing = false;
-  normalizeTitleInput();
-  resizeTitle();
-  syncComposing();
-  emitTitleIfChanged();
-});
-titleInput.addEventListener('focus', () => {
-  closeMenu();
-  linkCard.close();
-  referencePreview.close();
-});
-titleInput.addEventListener('paste', event => {
-  if (titleInput.readOnly || titleComposing) return;
-  const text = event.clipboardData?.getData('text/plain');
-  if (typeof text !== 'string' || !/[\r\n]/.test(text)) return;
-  event.preventDefault();
-  const normalized = normalizeTitleValue(text);
-  const start = titleInput.selectionStart ?? titleInput.value.length;
-  const end = titleInput.selectionEnd ?? titleInput.value.length;
-  titleInput.setRangeText(normalized, start, end, 'end');
-  resizeTitle();
-  emitTitleIfChanged();
-});
-titleInput.addEventListener('input', () => {
-  if (titleInput.readOnly) return;
-  if (!titleComposing) normalizeTitleInput();
-  resizeTitle();
-  emitTitleIfChanged();
-});
-titleInput.addEventListener('keydown', event => {
-  if (titleComposing || isImeComposing(event)) return;
-  if (event.key === 'Enter') {
-    event.preventDefault();
-    if (!event.metaKey && !event.ctrlKey && !event.altKey) {
-      focusBodyStart();
-    }
-    return;
-  }
-  if (
-    event.key === 'ArrowDown' &&
-    !event.shiftKey &&
-    !event.metaKey &&
-    !event.ctrlKey &&
-    !event.altKey &&
-    titleInput.selectionStart === titleInput.value.length &&
-    titleInput.selectionEnd === titleInput.value.length
-  ) {
-    event.preventDefault();
-    focusBodyStart();
-  }
-});
-
-bodyElement.addEventListener(
-  'keydown',
-  event => {
-    if (
-      event.defaultPrevented ||
-      event.key !== 'ArrowUp' ||
-      event.shiftKey ||
-      event.metaKey ||
-      event.ctrlKey ||
-      event.altKey ||
-      !editor?.isEditable ||
-      isComposing ||
-      editor.view.composing ||
-      isImeComposing(event) ||
-      titleInput.hidden ||
-      titleInput.readOnly ||
-      (menuState && !menu.hidden)
-    ) {
-      return;
-    }
-    if (
-      !(event.target instanceof Node) ||
-      !editor.view.dom.contains(event.target) ||
-      event.target instanceof HTMLInputElement ||
-      event.target instanceof HTMLTextAreaElement ||
-      event.target instanceof HTMLSelectElement
-    ) {
-      return;
-    }
-    const { selection, doc } = editor.state;
-    const docStart = Selection.atStart(doc);
-    const atVeryStart =
-      (selection.empty && selection.from === docStart.from) ||
-      (selection.from === 0 && docStart.from === 0 && selection.to === docStart.to);
-    if (!atVeryStart) return;
-    event.preventDefault();
-    focusTitleField('end');
-  },
-  true,
-);
 element.addEventListener('keydown', event => {
   if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 's') {
     event.preventDefault();
@@ -444,215 +265,10 @@ element.addEventListener('click', event => {
   }
 });
 
-type MenuState = { kind: 'slash' | 'link'; from: number; to: number; query: string };
-type LinkItem = { documentId: string; label: string };
-let menuState: MenuState | undefined;
-let selectedIndex = 0;
-let linkResults: LinkItem[] = [];
-let linkRequest = 0;
-let lastLinkQuery: string | undefined;
-let suppressedMenu: string | undefined;
-const menu = document.createElement('div');
-menu.id = 'command-menu';
-menu.hidden = true;
-menu.setAttribute('role', 'listbox');
-document.body.append(menu);
-
-function closeMenu(): void {
-  menu.hidden = true;
-  menuState = undefined;
-  linkResults = [];
-  lastLinkQuery = undefined;
-}
-
-function menuAtCursor(): MenuState | undefined {
-  if (!editor?.isEditable || isComposing || editor.view.composing) return undefined;
-  const { selection } = editor.state;
-  const { $from } = selection;
-  if (!selection.empty || !$from.parent.isTextblock || $from.parent.type.spec.code) return undefined;
-  const before = $from.parent.textBetween(0, $from.parentOffset, '', '\ufffc');
-  const link = /(?:\[\[|【【)([^\[\]【】\n]{0,80})$/.exec(before);
-  if (link) return { kind: 'link', from: selection.from - link[0].length, to: selection.from, query: link[1] };
-  const slash = /(?:^|\s)([\/／]([^\s\/／]{0,40})|、([^\s]{0,40}))$/.exec(before);
-  if (!slash || (slash[1].startsWith('、') && slash.index !== 0)) return undefined;
-  return {
-    kind: 'slash',
-    from: selection.from - slash[1].length,
-    to: selection.from,
-    query: slash[2] ?? slash[3] ?? '',
-  };
-}
-
-function currentSlashItems(state: MenuState): SlashItem[] {
-  return filterSlashItems(state.query, agentEnabled);
-}
-
-function updateMenu(): void {
-  const next = menuAtCursor();
-  if (!next) {
-    closeMenu();
-    suppressedMenu = undefined;
-    return;
-  }
-  const identity = `${next.kind}:${next.from}:${next.to}:${next.query}`;
-  if (identity === suppressedMenu) return;
-  const changed =
-    !menuState || menuState.kind !== next.kind || menuState.from !== next.from || menuState.query !== next.query;
-  menuState = next;
-  if (changed) selectedIndex = 0;
-  if (next.kind === 'link' && lastLinkQuery !== next.query) {
-    linkResults = [];
-    lastLinkQuery = next.query;
-    const requestId = ++linkRequest;
-    emit('searchDocuments', { requestId, query: next.query });
-  }
-  if (changed) renderMenu();
-  else placeMenu();
-}
-
-function renderMenu(): void {
-  const state = menuState;
-  if (!state || !editor) return;
-  const options = state.kind === 'slash' ? currentSlashItems(state) : linkResults;
-  selectedIndex = Math.max(0, Math.min(selectedIndex, options.length - 1));
-  menu.replaceChildren();
-  const heading = document.createElement('div');
-  heading.className = 'command-heading';
-  heading.textContent = state.kind === 'slash' ? '插入区块' : '链接到页面';
-  menu.append(heading);
-  if (options.length === 0) {
-    const empty = document.createElement('div');
-    empty.className = 'command-empty';
-    empty.textContent = state.kind === 'link' ? '搜索页面…' : '没有匹配的区块';
-    menu.append(empty);
-  }
-  options.forEach((option, index) => {
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.setAttribute('role', 'option');
-    button.setAttribute('aria-selected', String(index === selectedIndex));
-    const title = document.createElement('span');
-    title.className = 'command-label';
-    title.textContent = option.label;
-    button.append(title);
-    if ('description' in option) {
-      const description = document.createElement('span');
-      description.className = 'command-description';
-      description.textContent = option.description;
-      button.append(description);
-    }
-    button.addEventListener('mousedown', event => event.preventDefault());
-    button.addEventListener('click', () => chooseMenu(index));
-    menu.append(button);
-    if ('id' in option && option.id === 'ask-ai') {
-      const intents = document.createElement('div');
-      intents.className = 'command-ai-intents';
-      intents.setAttribute('role', 'group');
-      intents.setAttribute('aria-label', '快捷 AI 意图');
-      for (const intent of EDITOR_AI_INTENTS) {
-        const preset = document.createElement('button');
-        preset.type = 'button';
-        preset.textContent = intent.label;
-        preset.addEventListener('mousedown', event => event.preventDefault());
-        preset.addEventListener('click', () => chooseMenu(index, intent));
-        intents.append(preset);
-      }
-      menu.append(intents);
-    }
-  });
-  menu.hidden = false;
-  placeMenu();
-  menu.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' });
-}
-
-function placeMenu(): void {
-  const state = menuState;
-  if (!state || !editor) return;
-  const caret = editor.view.coordsAtPos(state.from);
-  const left = Math.max(8, Math.min(caret.left, window.innerWidth - 310));
-  const below = window.innerHeight - caret.bottom >= 220;
-  menu.style.left = `${left}px`;
-  menu.style.top = below
-    ? `${caret.bottom + 6}px`
-    : `${Math.max(8, caret.top - Math.min(menu.offsetHeight, 320) - 6)}px`;
-}
-
-function chooseMenu(index: number, intent?: EditorAiIntent): void {
-  const state = menuState;
-  if (!state || !editor || !editor.isEditable) return;
-  const current = menuAtCursor();
-  if (
-    !current ||
-    current.kind !== state.kind ||
-    current.from !== state.from ||
-    current.to !== state.to ||
-    current.query !== state.query
-  ) {
-    closeMenu();
-    return;
-  }
-  if (state.kind === 'link') {
-    const item = linkResults[index];
-    if (!item) return;
-    closeMenu();
-    insertInternalLink(editor, item, state);
-    return;
-  }
-  const item = currentSlashItems(state)[index];
-  if (!item) return;
-  const currentEditor = editor;
-  closeMenu();
-  runSlashCommand(
-    currentEditor,
-    item.id,
-    state,
-    (kind, slash) => imagePaste.startPicker(currentEditor, kind, slash),
-    slash => htmlBridge.open(currentEditor, { slash }),
-    agentEnabled
-      ? () => {
-          const { $from } = currentEditor.state.selection;
-          askAgent($from.parent.textContent.trim(), $from.start(), $from.end(), intent?.prompt, true);
-        }
-      : undefined,
-  );
-}
-
-element.addEventListener(
-  'keydown',
-  event => {
-    if (!menuState || menu.hidden || isComposing || isImeComposing(event)) return;
-    const options = menu.querySelectorAll<HTMLButtonElement>('[role="option"]');
-    if (event.key === 'Escape') {
-      event.preventDefault();
-      suppressedMenu = `${menuState.kind}:${menuState.from}:${menuState.to}:${menuState.query}`;
-      closeMenu();
-    } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-      event.preventDefault();
-      if (!options.length) return;
-      options[selectedIndex].setAttribute('aria-selected', 'false');
-      selectedIndex = (selectedIndex + (event.key === 'ArrowDown' ? 1 : -1) + options.length) % options.length;
-      options[selectedIndex].setAttribute('aria-selected', 'true');
-      options[selectedIndex].scrollIntoView({ block: 'nearest' });
-    } else if (event.key === 'Enter' && options.length) {
-      event.preventDefault();
-      chooseMenu(selectedIndex);
-    }
-  },
-  true,
-);
-if (typeof ResizeObserver !== 'undefined') {
-  new ResizeObserver(() => resizeTitle()).observe(element);
-}
 window.addEventListener('resize', () => {
-  resizeTitle();
-  placeMenu();
+  titleField.resize();
+  commandMenu.place();
 });
-window.addEventListener('scroll', placeMenu, true);
-
-const nativeAssets = createNativeAssets(assetPreview.renderImage, emit, imagePaste);
-
-const diagramBridge = new DiagramBridge(emit, assetPreview.renderImage);
-const NativeDiagram = diagramBridge.extension();
 
 format?.addEventListener('mousedown', event => event.preventDefault());
 format?.addEventListener('click', event => {
@@ -716,305 +332,152 @@ function revealBlock(current: Editor, blockId: string, highlight: boolean) {
   blockHighlight = setTimeout(clear, 1600);
 }
 
-window.dontskbReceive = message => {
-  if (message.type === 'probe') {
-    emit('ready', { schema: CURRENT_CONTENT_SCHEMA_VERSION });
-    return;
-  }
-  if (message.type === 'appearance') {
-    document.documentElement.dataset.theme = message.theme;
-    document.documentElement.dataset.font = message.serif ? 'serif' : 'sans';
-    document.documentElement.dataset.width = message.wide ? 'wide' : 'standard';
-    resizeTitle();
-    return;
-  }
-  if (message.type === 'open') {
-    try {
-      const content = parseOpenDocument(message.content);
-      clearTimeout(pendingUpdate);
-      pendingUpdate = undefined;
-      clearTimeout(blockHighlight);
-      findReplace.close();
-      blockToolbar.close();
-      selectionToolbar.close();
-      linkCard.close();
-      referencePreview.close();
-      diagramBridge.reset();
-      htmlBridge.reset();
-      editor?.destroy();
-      editor = undefined;
-      imagePaste.reset();
-      agentAnswer.reset();
-      closeMenu();
-      assetPreview.reset();
-      const openedSession = message.session;
-      session = openedSession;
-      htmlBridge.inline.setEnabled(message.inlineHtmlEnabled !== false);
-      imagePaste.setScope(message.workspaceId, message.origin);
-      sequence = 0;
-      baselineDoc = undefined;
-      lastPublishedDoc = undefined;
-      hasPublishedEdit = false;
-      bodyComposing = false;
-      titleComposing = false;
-      isComposing = false;
-      readOnly = !!message.readOnly;
-      const showTitle = typeof message.showTitle === 'boolean' ? message.showTitle : !readOnly;
-      const initialTitle = typeof message.title === 'string' ? normalizeTitleValue(message.title) : '';
-      titleInput.value = initialTitle;
-      baselineTitle = initialTitle;
-      lastEmittedTitle = initialTitle;
-      titleInput.hidden = !showTitle;
-      agentEnabled = message.agentEnabled === true && !readOnly;
-      documentLinksEnabled = message.documentLinksEnabled === true;
-      appOrigin = message.origin;
-      blockLinksEnabled = message.blockLinksEnabled === true && !readOnly;
-      referencePreviewEnabled = message.referencePreviewEnabled === true && !readOnly;
-      editor = new Editor({
-        element: bodyElement,
-        content,
-        extensions: [
-          ...createEditorExtensions({ diagram: NativeDiagram, codeBlock: NativeCodeBlock }).map(extension =>
-            extension.name === 'assetImage'
-              ? nativeAssets.image
-              : extension.name === 'attachment'
-                ? nativeAssets.attachment
-                : extension.name === 'htmlEmbed'
-                  ? NativeHtml
-                  : extension,
-          ),
-          tableToolbar.extension,
-          BlockTarget,
-          selectionToolbar.extension,
-          imagePaste.extension(),
-          htmlBridge.dropExtension(),
-        ],
-        editable: !readOnly,
-        onUpdate: ({ transaction, appendedTransactions }) => {
-          const docChanged = transaction.docChanged || appendedTransactions.some(tr => tr.docChanged);
-          if (docChanged) scheduleDocument();
-          updateMenu();
-        },
-        onSelectionUpdate: updateMenu,
-        onTransaction: ({ transaction }) => {
-          agentAnswer.map(transaction);
-          htmlBridge.map(transaction);
-          findReplace.refresh();
-          tableToolbar.refresh();
-          selectionToolbar.refresh(transaction);
-          linkCard.refresh(transaction);
-          referencePreview.refresh();
-        },
-      });
+function closeTransientOverlays(): void {
+  commandMenu.close();
+  findReplace.close();
+  blockToolbar.close();
+  selectionToolbar.close();
+  linkCard.close();
+  referencePreview.close();
+}
+
+function openDocument(message: HostMessage): void {
+  try {
+    const content = parseOpenDocument(message.content);
+    clearTimeout(pendingUpdate);
+    pendingUpdate = undefined;
+    clearTimeout(blockHighlight);
+    closeTransientOverlays();
+    commandMenu.reset();
+    diagramBridge.reset();
+    htmlBridge.reset();
+    editor?.destroy();
+    editor = undefined;
+    imagePaste.reset();
+    agentAnswer.reset();
+    assetPreview.reset();
+    const openedSession = message.session;
+    session = openedSession;
+    htmlBridge.inline.setEnabled(message.inlineHtmlEnabled !== false);
+    imagePaste.setScope(message.workspaceId, message.origin);
+    sequence = 0;
+    baselineDoc = undefined;
+    lastPublishedDoc = undefined;
+    hasPublishedEdit = false;
+    bodyComposing = false;
+    isComposing = false;
+    readOnly = !!message.readOnly;
+    const showTitle = typeof message.showTitle === 'boolean' ? message.showTitle : !readOnly;
+    titleField.reset(typeof message.title === 'string' ? message.title : '', showTitle);
+    agentEnabled = message.agentEnabled === true && !readOnly;
+    documentLinksEnabled = message.documentLinksEnabled === true;
+    appOrigin = message.origin;
+    blockLinksEnabled = message.blockLinksEnabled === true && !readOnly;
+    referencePreviewEnabled = message.referencePreviewEnabled === true && !readOnly;
+    editor = new Editor({
+      element: bodyElement,
+      content,
+      extensions: [
+        ...createEditorExtensions({ diagram: NativeDiagram, codeBlock: NativeCodeBlock }).map(extension =>
+          extension.name === 'assetImage'
+            ? nativeAssets.image
+            : extension.name === 'attachment'
+              ? nativeAssets.attachment
+              : extension.name === 'htmlEmbed'
+                ? NativeHtml
+                : extension,
+        ),
+        tableToolbar.extension,
+        BlockTarget,
+        selectionToolbar.extension,
+        imagePaste.extension(),
+        htmlBridge.dropExtension(),
+      ],
+      editable: !readOnly,
+      onUpdate: ({ transaction, appendedTransactions }) => {
+        const docChanged = transaction.docChanged || appendedTransactions.some(tr => tr.docChanged);
+        if (docChanged) scheduleDocument();
+        commandMenu.update();
+      },
+      onSelectionUpdate: () => commandMenu.update(),
+      onTransaction: ({ transaction }) => {
+        agentAnswer.map(transaction);
+        htmlBridge.map(transaction);
+        findReplace.refresh();
+        tableToolbar.refresh();
+        selectionToolbar.refresh(transaction);
+        linkCard.refresh(transaction);
+        referencePreview.refresh();
+      },
+    });
+    baselineDoc = editor.state.doc;
+    lastPublishedDoc = editor.state.doc;
+    titleField.syncEditability();
+    titleField.resize();
+    if (format) format.hidden = readOnly;
+    let finished = false;
+    const finishOpen = () => {
+      if (finished || session !== openedSession || !editor) return;
+      finished = true;
       baselineDoc = editor.state.doc;
       lastPublishedDoc = editor.state.doc;
-      syncTitleEditability();
-      resizeTitle();
-      if (format) format.hidden = readOnly;
-      let finished = false;
-      const finishOpen = () => {
-        if (finished || session !== openedSession || !editor) return;
-        finished = true;
-        baselineDoc = editor.state.doc;
-        lastPublishedDoc = editor.state.doc;
-        baselineTitle = titleInput.value;
-        lastEmittedTitle = titleInput.value;
-        hasPublishedEdit = false;
-        emit('opened', {
-          content: editor.getJSON(),
-          title: titleInput.value,
-        });
-      };
-      if (editor.isInitialized) {
-        finishOpen();
-      } else {
-        editor.on('create', finishOpen);
-      }
-    } catch {
-      clearTimeout(pendingUpdate);
-      pendingUpdate = undefined;
-      editor?.destroy();
-      editor = undefined;
-      baselineDoc = undefined;
-      lastPublishedDoc = undefined;
+      titleField.syncBaseline();
       hasPublishedEdit = false;
-      session = message.session;
-      titleInput.hidden = true;
-      emit('error', { message: '无法加载这篇文章的正文。' });
+      emit('opened', {
+        content: editor.getJSON(),
+        title: titleField.value(),
+      });
+    };
+    if (editor.isInitialized) {
+      finishOpen();
+    } else {
+      editor.on('create', finishOpen);
     }
-    return;
+  } catch {
+    clearTimeout(pendingUpdate);
+    pendingUpdate = undefined;
+    editor?.destroy();
+    editor = undefined;
+    baselineDoc = undefined;
+    lastPublishedDoc = undefined;
+    hasPublishedEdit = false;
+    session = message.session;
+    titleField.hide();
+    emit('error', { message: '无法加载这篇文章的正文。' });
   }
-  if (message.session !== session || !editor) return;
-  if (message.type === 'focusBody') {
-    return focusBodyStart();
-  }
-  if (message.type === 'focusTitle') {
-    return focusTitleField('end');
-  }
-  if (message.type === 'setTitle' && typeof message.title === 'string') {
-    if (titleComposing) return false;
-    const next = normalizeTitleValue(message.title);
-    if (titleInput.value !== next) {
-      const focused = document.activeElement === titleInput;
-      const start = titleInput.selectionStart ?? next.length;
-      const end = titleInput.selectionEnd ?? next.length;
-      titleInput.value = next;
-      if (focused) {
-        titleInput.setSelectionRange(Math.min(start, next.length), Math.min(end, next.length));
-      }
-      resizeTitle();
-    }
-    baselineTitle = next;
-    lastEmittedTitle = next;
-    return true;
-  }
-  if (message.type === 'htmlApply' && typeof message.requestId === 'number') {
-    htmlBridge.apply(editor, message.requestId, message.attributes);
-    return;
-  }
-  if (message.type === 'htmlCancel') {
-    htmlBridge.cancel(message.requestId);
-    return;
-  }
-  if (message.type === 'diagramUpdate') {
-    diagramBridge.apply(message);
-    return;
-  }
-  if (message.type === 'diagramCancel') {
-    diagramBridge.cancel(message.requestId);
-    return;
-  }
-  if (message.type === 'inlineHtml' && typeof message.requestId === 'number') {
-    htmlBridge.inline.receive(message.requestId, message);
-    return;
-  }
-  if (message.type === 'invalidateInlineHtml' || message.type === 'resumeInlineHtml') {
-    htmlBridge.inline.setEnabled(message.type === 'resumeInlineHtml');
-    return;
-  }
-  if (message.type === 'clipboardScope') {
-    appOrigin = message.origin;
-    imagePaste.setScope(message.workspaceId, message.origin);
-    return;
-  }
-  if (message.type === 'insertAgentAnswer' && typeof message.requestId === 'number') {
-    const { requestId, mode, markdown, excerptId } = message;
-    let result = 'unavailable';
-    if (
-      agentEnabled &&
-      !isComposing &&
-      editor.isEditable &&
-      markdown?.trim() &&
-      markdown.length <= 131072 &&
-      (mode === 'cursor' || mode === 'append' || mode === 'replace')
-    ) {
-      try {
-        result = agentAnswer.insert(editor, { id: requestId, mode, markdown: markdown.trim(), excerptId });
-        if (result === 'inserted') publishDocument();
-      } catch {
-        result = 'invalid';
-      }
-    }
-    emit('agentAnswerInserted', { requestId, result });
-    return;
-  }
-  if (message.type === 'openFindReplace') {
-    return findReplace.open();
-  }
-  if (message.type === 'documentPreview' && typeof message.requestId === 'number') {
-    referencePreview.receive(message.requestId, message.title, message.excerpt);
-    return;
-  }
-  if (message.type === 'closeDocumentPreview') {
-    referencePreview.close();
-    return;
-  }
-  if (message.type === 'focusBlock' && typeof message.blockId === 'string') {
-    revealBlock(editor, message.blockId, message.highlight === true);
-    return;
-  }
-  if (
-    message.type === 'documentResults' &&
-    message.requestId === linkRequest &&
-    menuState?.kind === 'link' &&
-    Array.isArray(message.items)
-  ) {
-    linkResults = message.items
-      .filter(
-        (item): item is LinkItem =>
-          typeof item === 'object' &&
-          item !== null &&
-          typeof item.documentId === 'string' &&
-          /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(item.documentId) &&
-          typeof item.label === 'string' &&
-          item.label.trim().length > 0,
-      )
-      .slice(0, 50);
-    renderMenu();
-    return;
-  }
-  if (message.type === 'cancelAssetTransfer' && typeof message.requestId === 'number') {
-    imagePaste.cancel(editor, message.requestId);
-    return;
-  }
-  if (message.type === 'assetTransferUploading' && typeof message.requestId === 'number') {
-    imagePaste.uploading(editor, message.requestId);
-    return;
-  }
-  if (message.type === 'assetTransferFailed' && typeof message.requestId === 'number') {
-    imagePaste.failed(editor, message.requestId, message.message);
-    return;
-  }
-  if (
-    message.type === 'insertTransferredAsset' &&
-    editor.isEditable &&
-    !isComposing &&
-    !editor.view.composing &&
-    typeof message.requestId === 'number' &&
-    message.assetId &&
-    message.filename &&
-    message.mimeType &&
-    Number.isInteger(message.size)
-  ) {
-    imagePaste.insert(editor, {
-      requestId: message.requestId,
-      assetId: message.assetId,
-      filename: message.filename,
-      mimeType: message.mimeType,
-      size: message.size!,
-      image: message.image === true,
-    });
-    return;
-  }
-  if (message.type === 'asset' && typeof message.requestId === 'number') {
-    assetPreview.receive(message.requestId, message.bytes);
-    return;
-  }
-  if (message.type === 'snapshot') {
-    if (!isComposing && message.freeze && editor.isEditable) {
-      editor.setEditable(false, false);
-      syncTitleEditability();
-      nativeAssets.syncEditability();
-      closeMenu();
-      findReplace.close();
-      blockToolbar.close();
-      selectionToolbar.close();
-      linkCard.close();
-      referencePreview.close();
-    }
-    emit('snapshot', {
-      requestId: message.requestId,
-      content: isComposing ? null : editor.getJSON(),
-      title: isComposing ? null : titleInput.value,
-      dirty: isComposing ? null : isDirty(),
-    });
-  }
-  if (message.type === 'resume' && !readOnly && !editor.isEditable) {
-    editor.setEditable(true, false);
-    syncTitleEditability();
+}
+
+registerEditorMessageHandler({
+  getEditor: () => editor,
+  getSession: () => session,
+  isComposing: () => isComposing,
+  isReadOnly: () => readOnly,
+  isAgentEnabled: () => agentEnabled,
+  setAppOrigin: origin => {
+    appOrigin = origin;
+  },
+  openDocument,
+  focusBodyStart,
+  publishDocument,
+  isDirty,
+  revealBlock,
+  syncEditableState(currentEditor, editable) {
+    currentEditor.setEditable(editable, false);
+    titleField.syncEditability();
     nativeAssets.syncEditability();
-    updateMenu();
-  }
-};
+  },
+  openFindReplace: () => findReplace.open(),
+  receivePreview: (requestId, title, excerpt) => referencePreview.receive(requestId, title, excerpt),
+  closePreview: () => referencePreview.close(),
+  closeTransientOverlays,
+  emit,
+  titleField,
+  commandMenu,
+  htmlBridge,
+  diagramBridge,
+  imagePaste,
+  agentAnswer,
+  assetPreview,
+});
 
 emit('ready', { schema: CURRENT_CONTENT_SCHEMA_VERSION });

@@ -11,7 +11,7 @@ export interface PageMetadata {
   selection: string | null;
 }
 
-export interface CaptureInputOptions {
+interface CaptureInputOptions {
   entry?: string;
   tags?: string[];
   title?: string;
@@ -641,7 +641,7 @@ export function readPageMetadata(doc: Document = document): PageMetadata {
   };
 }
 
-export function normalizeTagToken(raw: string): string | null {
+function normalizeTagToken(raw: string): string | null {
   const trimmed = raw.trim();
   if (!trimmed) return null;
   const tag = trimmed.replace(/^#+/u, '').trim();

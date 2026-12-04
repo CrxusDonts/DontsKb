@@ -232,18 +232,6 @@ test('block actions preserve identity when converting or moving an existing bloc
   await expect(body.locator('[data-blockid="paragraph-1"]')).toHaveCount(1);
 });
 
-declare global {
-  interface Window {
-    dontskbReceive(message: {
-      type: string;
-      session: string;
-      readOnly?: boolean;
-      content?: unknown;
-      blockId?: string;
-    }): void;
-  }
-}
-
 for (const [query, label, language] of [
   ['chart', '数据图表', 'dontskb-chart'],
   ['metrics', '指标卡', 'dontskb-metrics'],
