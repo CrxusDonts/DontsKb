@@ -5,11 +5,11 @@ import { Spinner } from '@dontskb/ui/kit/spinner';
 import { ChevronDownIcon } from 'lucide-react';
 import * as React from 'react';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from './collapsible';
-import { enterChildren, gsap, motionScale } from './motion';
+import { EASE_CUE, enterChildren, motionScale, pop, waapiAnimate } from './motion';
 import { TextShimmer } from './text-shimmer';
 import { cn } from './utils';
 
-type Status = 'complete' | 'active' | 'pending' | 'recorded';
+type Status = 'complete' | 'active' | 'pending' | 'recorded' | 'error';
 
 /**
  * The steps an agent takes, on a rail that fills as it goes. Each finished step pops its marker and draws its
@@ -48,7 +48,7 @@ type StepProps = Omit<React.ComponentProps<'li'>, 'title'> & {
 function ChainOfThoughtStep({ status = 'complete', label, icon, className, children, ...props }: StepProps) {
   const ref = React.useRef<HTMLLIElement>(null);
   const prev = React.useRef<Status | null>(null);
-  const breathe = React.useRef<gsap.core.Tween | null>(null);
+  const breathe = React.useRef<Animation | null>(null);
 
   React.useLayoutEffect(() => {
     const li = ref.current;
@@ -56,50 +56,39 @@ function ChainOfThoughtStep({ status = 'complete', label, icon, className, child
     const s = motionScale(li);
     const marker = li.querySelector<HTMLElement>('[data-part="marker"]');
     const check = li.querySelector<SVGPathElement>('[data-part="check"]');
-    const fill = li.querySelector<HTMLElement>('[data-part="fill"]');
     const first = prev.current === null;
     const was = prev.current;
     prev.current = status;
 
-    // Rail below this step: filled once the step is complete.
-    if (fill)
-      gsap.to(fill, {
-        scaleY: status === 'complete' ? 1 : 0,
-        duration: s && !first ? 0.5 : 0,
-        ease: 'cue',
-        delay: s && !first ? 0.15 : 0,
-      });
-
     // The active marker breathes a signal ring drawn as its own box-shadow, so it can never drift off-center.
-    breathe.current?.kill();
-    if (marker) {
-      if (status === 'active' && s)
-        breathe.current = gsap.fromTo(
-          marker,
+    breathe.current?.cancel();
+    breathe.current = null;
+    if (marker && status === 'active' && s) {
+      breathe.current = waapiAnimate(
+        marker,
+        [
           { boxShadow: '0 0 0 0px color-mix(in oklch, var(--signal) 45%, transparent)' },
-          {
-            boxShadow: '0 0 0 7px color-mix(in oklch, var(--signal) 0%, transparent)',
-            duration: 1.4,
-            ease: 'power1.out',
-            repeat: -1,
-          },
-        );
-      else gsap.set(marker, { clearProps: 'boxShadow' });
+          { boxShadow: '0 0 0 7px color-mix(in oklch, var(--signal) 0%, transparent)' },
+        ],
+        { duration: 1400, easing: 'ease-out', iterations: Number.POSITIVE_INFINITY },
+        s,
+      );
     }
 
     if (!s) return;
     if (first) {
-      gsap.fromTo(li, { opacity: 0 }, { opacity: 1, duration: 0.35, ease: 'cue', clearProps: 'opacity' });
+      waapiAnimate(li, [{ opacity: 0 }, { opacity: 1 }], { duration: 350, easing: EASE_CUE }, s);
     }
     if (status === 'complete' && (was === 'active' || was === 'pending')) {
-      if (marker)
-        gsap.fromTo(
-          marker,
-          { scale: 0.6 },
-          { scale: 1, duration: 0.5, ease: 'elastic.out(1.2, 0.5)', clearProps: 'transform' },
+      if (marker) pop(marker, 0.6);
+      if (check) {
+        waapiAnimate(
+          check,
+          [{ strokeDashoffset: 14 }, { strokeDashoffset: 0 }],
+          { duration: 350, delay: 80, easing: EASE_CUE, fill: 'backwards' },
+          s,
         );
-      if (check)
-        gsap.fromTo(check, { strokeDashoffset: 14 }, { strokeDashoffset: 0, duration: 0.35, ease: 'cue', delay: 0.08 });
+      }
     }
   }, [status]);
 
@@ -109,20 +98,15 @@ function ChainOfThoughtStep({ status = 'complete', label, icon, className, child
     const inner = detail?.firstElementChild;
     if (!detail || !inner || detail.dataset.shown !== undefined || !motionScale(detail)) return;
     detail.dataset.shown = '';
-    // Grow the space smoothly so the steps below glide down instead of jumping, then stagger the content in.
-    gsap.fromTo(
-      detail,
-      { height: 0, opacity: 0 },
-      { height: 'auto', opacity: 1, duration: 0.35, ease: 'cue', clearProps: 'height,opacity' },
-    );
+    waapiAnimate(detail, [{ opacity: 0 }, { opacity: 1 }], { duration: 300, easing: EASE_CUE });
     enterChildren(
       inner.children.length ? inner.children : [inner],
       { opacity: 0, y: 4, scale: 0.96 },
       { stagger: 0.05, duration: 0.3, delay: 0.1 },
     );
-  });
+  }, [children]);
 
-  React.useEffect(() => () => void breathe.current?.kill(), []);
+  React.useEffect(() => () => void breathe.current?.cancel(), []);
 
   return (
     <li
@@ -137,7 +121,13 @@ function ChainOfThoughtStep({ status = 'complete', label, icon, className, child
         aria-hidden="true"
         className="absolute top-3 -bottom-3 left-[0.5625rem] w-px bg-border group-last/step:hidden"
       >
-        <span data-part="fill" className="absolute inset-0 origin-top scale-y-0 bg-signal" />
+        <span
+          data-part="fill"
+          className={cn(
+            'absolute inset-0 origin-top bg-signal transition-transform duration-500 delay-150 ease-cue motion-reduce:transition-none',
+            status === 'complete' ? 'scale-y-100' : 'scale-y-0',
+          )}
+        />
       </span>
       <span className="relative z-10 mt-0.5 grid size-5 place-items-center">
         <span
@@ -146,6 +136,7 @@ function ChainOfThoughtStep({ status = 'complete', label, icon, className, child
             'relative grid size-5 place-items-center rounded-full border text-[0.625rem] transition-colors duration-200 [&_svg]:size-3',
             status === 'complete' && 'border-foreground bg-foreground text-background',
             status === 'active' && 'border-signal bg-background text-foreground',
+            status === 'error' && 'border-destructive/60 bg-destructive/12 text-destructive',
             (status === 'pending' || status === 'recorded') &&
               'border-dashed border-input bg-background text-muted-foreground',
           )}
@@ -164,6 +155,8 @@ function ChainOfThoughtStep({ status = 'complete', label, icon, className, child
             </svg>
           ) : status === 'active' ? (
             <span className="size-1.5 rounded-full bg-signal" />
+          ) : status === 'error' ? (
+            <span className="size-1.5 rounded-full bg-destructive" />
           ) : (
             icon
           )}
@@ -180,9 +173,11 @@ function ChainOfThoughtStep({ status = 'complete', label, icon, className, child
                 ? '（完成）'
                 : status === 'active'
                   ? '（进行中）'
-                  : status === 'pending'
-                    ? '（等待）'
-                    : ''}
+                  : status === 'error'
+                    ? '（失败）'
+                    : status === 'pending'
+                      ? '（等待）'
+                      : ''}
             </span>
           </span>
         )}

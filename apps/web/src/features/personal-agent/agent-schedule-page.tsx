@@ -5,7 +5,7 @@ import { useBackendClient } from '../../app/providers';
 import { getPlatform } from '../../platform/runtime';
 import { useAccountId } from '../auth/account-scope';
 import { authenticatedFetch } from '../auth/auth-client';
-import { WorkspaceShell } from '../workspace/workspace-shell';
+import { WorkspaceContent } from '../workspace/workspace-content';
 import { AgentHistory } from './conversation/agent-history';
 import { AgentHistoryDialog } from './conversation/agent-history-dialog';
 import type { AgentSearch } from './conversation/conversation-location';
@@ -37,15 +37,15 @@ export function AgentSchedulePage({ search }: { search: AgentSearch }) {
     schedulesActive: true,
   };
   return (
-    <WorkspaceShell
+    <WorkspaceContent
       contentLayout="agent"
       sidebarContext={
-        <div className="hidden min-h-0 flex-1 flex-col md:flex">
+        <div className="flex min-h-0 flex-1 flex-col">
           <AgentHistory {...history} />
         </div>
       }
       pageTopBar={
-        <header className="cuelark-agent flex h-11 shrink-0 items-center gap-2 border-b border-kb-line/70 bg-kb-paper px-4 text-[13px] text-kb-fg-muted">
+        <header className="cuelark-agent flex h-[46px] shrink-0 items-center gap-2 border-b border-kb-line/70 bg-kb-paper px-4 text-[13px] text-kb-fg-muted">
           <AgentHistoryDialog
             history={history}
             trigger={

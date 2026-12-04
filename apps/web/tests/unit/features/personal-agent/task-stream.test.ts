@@ -687,3 +687,128 @@ it('overlays manual compaction receipt without advancing sequence and deduplicat
   expect(afterSse.messages).toHaveLength(1);
   expect(afterSse.messages[0]?.id).toBe('msg-comp-1');
 });
+
+it('preserves snapshot.contextUsage across incremental SSE events and retainActivity', () => {
+  const usage = {
+    usedTokens: 48_000,
+    meterMaxTokens: 100_000,
+    hardWindowTokens: 128_000,
+    triggerTokens: 80_000,
+    reservedOutputTokens: 8_000,
+    windowSource: 'configured' as const,
+    estimationMode: 'exact' as const,
+    modelName: 'gpt-5',
+    historyTurns: 5,
+    historyOmitted: 0,
+    compactableTurns: 5,
+    canCompact: true,
+    compactDisabledReason: null,
+    breakdown: {
+      systemAndTools: 8_000,
+      compactionSummary: 0,
+      history: 36_000,
+      workingSet: 4_000,
+      currentTask: 0,
+    },
+    lastCompaction: null,
+  };
+  const withUsage = { ...snapshot, contextUsage: usage };
+  const afterEvent = applyTaskEvent(withUsage, {
+    ...event,
+    sequence: 3,
+    kind: 'message_delta',
+    payload: { messageId: 'm1', text: '增量回复' },
+  });
+  expect(afterEvent.contextUsage).toEqual(usage);
+
+  const retained = retainActivity({ ...snapshot, sequence: 4 } as TaskSnapshot, afterEvent);
+  expect(retained.contextUsage).toEqual(usage);
+
+  const updatedUsage = { ...usage, usedTokens: 12_000 };
+  const replaced = retainActivity({ ...snapshot, sequence: 5, contextUsage: updatedUsage }, afterEvent);
+  expect(replaced.contextUsage).toEqual(updatedUsage);
+});
+
+it('applies lightweight activity currentAction updates (set and clear) without triggering resync', () => {
+  const running = applyTaskEvent(snapshot, {
+    ...event,
+    eventId: 'act-set',
+    sequence: 3,
+    kind: 'activity',
+    payload: { currentAction: 'search_knowledge' },
+  });
+  expect(running.sequence).toBe(3);
+  expect(running.tasks[0]?.currentAction).toBe('search_knowledge');
+
+  const cleared = applyTaskEvent(running, {
+    ...event,
+    eventId: 'act-clear',
+    sequence: 4,
+    kind: 'activity',
+    payload: { currentAction: '' },
+  });
+  expect(cleared.sequence).toBe(4);
+  expect(cleared.tasks[0]?.currentAction).toBeUndefined();
+});
+
+it('updates snapshot.contextUsage in-place when an SSE message event carries contextUsage', () => {
+  const postCompactUsage = {
+    usedTokens: 9_200,
+    meterMaxTokens: 100_000,
+    hardWindowTokens: 128_000,
+    triggerTokens: 80_000,
+    reservedOutputTokens: 8_000,
+    windowSource: 'configured' as const,
+    estimationMode: 'exact' as const,
+    modelName: 'gpt-5',
+    historyTurns: 1,
+    historyOmitted: 0,
+    compactableTurns: 1,
+    canCompact: false,
+    compactDisabledReason: 'nothing_to_compact',
+    breakdown: {
+      systemAndTools: 5_000,
+      compactionSummary: 1_200,
+      history: 2_000,
+      workingSet: 1_000,
+      currentTask: 0,
+    },
+    lastCompaction: null,
+  };
+  const next = applyTaskEvent(snapshot, {
+    ...event,
+    eventId: 'msg-usage',
+    taskId: null,
+    sequence: 3,
+    kind: 'message',
+    payload: {
+      message: {
+        id: 'm-compact',
+        conversationId: 'c',
+        role: 'system',
+        kind: 'compaction_summary',
+        content: '已压缩上下文',
+        references: [],
+        createdAt: '2026-04-06T00:01:00Z',
+      },
+      contextUsage: postCompactUsage,
+    },
+  });
+  expect(next.contextUsage).toEqual(postCompactUsage);
+  expect(next.messages).toHaveLength(1);
+});
+
+it('updates conversation.approvalMode and updatedAt on approval_mode_changed events', () => {
+  const next = applyTaskEvent(snapshot, {
+    ...event,
+    eventId: 'mode-1',
+    taskId: null,
+    sequence: 3,
+    occurredAt: '2026-04-06T00:02:00Z',
+    kind: 'approval_mode_changed',
+    payload: { approvalMode: 'bypass' },
+  });
+  expect(next.conversation.approvalMode).toBe('bypass');
+  expect(next.conversation.updatedAt).toBe('2026-04-06T00:02:00Z');
+  expect(next.sequence).toBe(3);
+});

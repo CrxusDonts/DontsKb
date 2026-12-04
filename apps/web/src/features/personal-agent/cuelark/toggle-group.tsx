@@ -1,18 +1,18 @@
 'use client';
 
-import * as React from 'react';
-import { ToggleGroup as ToggleGroupPrimitive } from 'radix-ui';
+import { SelectionIndicator } from '@dontskb/ui/kit/selection-indicator';
 import { cva, type VariantProps } from 'class-variance-authority';
+import { ToggleGroup as ToggleGroupPrimitive } from 'radix-ui';
+import * as React from 'react';
 
-import { gsap, motionScale, useMergedRef } from './motion';
 import { cn } from './utils';
 
-const groupVariants = cva('relative inline-flex w-fit items-center', {
+const groupVariants = cva('relative isolate inline-flex w-fit items-center', {
   variants: {
     variant: {
-      /** One raised chip glides to the pressed item (single selection). */
-      segmented: 'gap-0 rounded-lg bg-muted p-[3px] shadow-well',
-      outline: 'gap-0 rounded-md border border-input shadow-control',
+      /** One raised chip glides to the pressed item via `@dontskb/ui/kit/selection-indicator`. */
+      segmented: 'gap-0 rounded-kb-control border border-kb-line/60 bg-kb-sidebar p-[3px]',
+      outline: 'gap-0 rounded-kb-control border border-kb-line/85 bg-kb-surface shadow-kb-card',
       ghost: 'gap-1',
     },
     size: { sm: 'h-ctl-sm', md: 'h-ctl-md', lg: 'h-ctl-lg' },
@@ -21,20 +21,20 @@ const groupVariants = cva('relative inline-flex w-fit items-center', {
 });
 
 const itemVariants = cva(
-  "relative z-10 inline-flex h-full items-center justify-center gap-1.5 text-sm font-medium whitespace-nowrap text-muted-foreground outline-none transition-colors duration-150 hover:text-foreground focus-visible:z-20 focus-visible:ring-3 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50 data-[state=on]:text-foreground [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+  "relative z-10 inline-flex h-full cursor-pointer items-center justify-center gap-1.5 text-[13px] font-medium whitespace-nowrap text-kb-fg-muted outline-none transition-colors duration-(--kb-dur-fast) hover:text-kb-fg focus-visible:z-20 focus-visible:ring-[3px] focus-visible:ring-kb-ring disabled:pointer-events-none disabled:opacity-50 pointer-coarse:min-h-11 data-[state=on]:font-semibold data-[state=on]:text-kb-fg [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
   {
     variants: {
       variant: {
         segmented:
-          'rounded-md [[data-slot=toggle-group]:not([data-ready])_&]:data-[state=on]:bg-card [[data-slot=toggle-group]:not([data-ready])_&]:data-[state=on]:shadow-control',
+          'rounded-kb-menu-item data-[state=on]:bg-kb-surface data-[state=on]:shadow-kb-card forced-colors:data-[state=on]:outline-solid forced-colors:data-[state=on]:outline-2 forced-colors:data-[state=on]:outline-current',
         outline:
-          'border-s border-input first:border-s-0 data-[state=on]:bg-accent data-[state=on]:text-accent-foreground first:rounded-s-[calc(var(--radius)-3px)] last:rounded-e-[calc(var(--radius)-3px)]',
-        ghost: 'rounded-md hover:bg-muted data-[state=on]:bg-accent data-[state=on]:text-accent-foreground',
+          'border-s border-kb-line first:border-s-0 data-[state=on]:bg-kb-tint data-[state=on]:text-kb-tint-fg first:rounded-s-[calc(var(--kb-radius-control)-1px)] last:rounded-e-[calc(var(--kb-radius-control)-1px)]',
+        ghost: 'rounded-kb-menu-item hover:bg-kb-hover data-[state=on]:bg-kb-tint data-[state=on]:text-kb-tint-fg',
       },
       size: {
-        sm: 'px-2.5 text-[0.8125rem]',
+        sm: 'px-2.5 text-[12px]',
         md: 'px-3',
-        lg: 'px-3.5',
+        lg: 'px-3.5 text-[13.5px]',
       },
     },
     defaultVariants: { variant: 'segmented', size: 'md' },
@@ -49,13 +49,8 @@ function ToggleGroup({
   variant = 'segmented',
   size = 'md',
   children,
-  ref,
   ...props
 }: React.ComponentProps<typeof ToggleGroupPrimitive.Root> & VariantProps<typeof groupVariants>) {
-  const rootRef = React.useRef<HTMLDivElement>(null);
-  const chipRef = React.useRef<HTMLSpanElement>(null);
-  const mergedRef = useMergedRef(rootRef, ref);
-
   // A segmented control always has a selection: pressing the active item again keeps it selected.
   const single = props.type === 'single' ? (props as Extract<typeof props, { type: 'single' }>) : null;
   const [kept, setKept] = React.useState(single?.defaultValue ?? '');
@@ -72,52 +67,14 @@ function ToggleGroup({
     });
   }
 
-  React.useLayoutEffect(() => {
-    const root = rootRef.current;
-    const chip = chipRef.current;
-    if (variant !== 'segmented' || !root || !chip) return;
-    let placed = false;
-    const place = (animate: boolean) => {
-      const on = root.querySelector<HTMLElement>(':scope > [data-slot="toggle-group-item"][data-state="on"]');
-      if (!on) return gsap.to(chip, { opacity: 0, duration: 0.15 });
-      const box = {
-        left: on.offsetLeft,
-        top: on.offsetTop,
-        width: on.offsetWidth,
-        height: on.offsetHeight,
-        opacity: 1,
-      };
-      if (!animate || !placed || !motionScale(root)) gsap.set(chip, box);
-      else gsap.to(chip, { ...box, duration: 0.4, ease: 'cue-snap', overwrite: true });
-      placed = true;
-      root.dataset.ready = '';
-    };
-    place(false);
-    const mutations = new MutationObserver(() => place(true));
-    mutations.observe(root, { subtree: true, attributes: true, attributeFilter: ['data-state'] });
-    const resize = new ResizeObserver(() => place(false));
-    resize.observe(root);
-    return () => {
-      mutations.disconnect();
-      resize.disconnect();
-    };
-  }, [variant]);
-
   return (
     <ToggleGroupPrimitive.Root
-      ref={mergedRef}
-      data-slot="toggle-group"
+      data-slot={variant === 'segmented' ? 'segmented' : 'toggle-group'}
       data-variant={variant}
       className={cn(groupVariants({ variant, size }), className)}
       {...props}
     >
-      {variant === 'segmented' && (
-        <span
-          ref={chipRef}
-          aria-hidden="true"
-          className="pointer-events-none absolute rounded-md border border-border/60 bg-card opacity-0 shadow-control"
-        />
-      )}
+      {variant === 'segmented' && <SelectionIndicator />}
       <ToggleGroupContext.Provider value={{ variant, size }}>{children}</ToggleGroupContext.Provider>
     </ToggleGroupPrimitive.Root>
   );

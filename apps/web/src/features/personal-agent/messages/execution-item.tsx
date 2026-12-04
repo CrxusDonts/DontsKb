@@ -1,12 +1,13 @@
-import { Spinner } from '@dontskb/ui/kit/spinner';
 import type { BackendComponents } from '@dontskb/api-client';
 import { Button } from '@dontskb/ui/kit/button';
+import { cn } from '@dontskb/ui/kit/cn';
 import { Skeleton } from '@dontskb/ui/kit/skeleton';
+import { Spinner } from '@dontskb/ui/kit/spinner';
+import { QueryClient, QueryClientContext, useQuery } from '@tanstack/react-query';
 import { ArrowUpRight, ChevronDown, FileCode2, Globe, Minimize2, Search } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useContext, useEffect, useMemo, useState } from 'react';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '../cuelark/collapsible';
 import { Terminal } from '../cuelark/terminal';
-import { Tool } from '../cuelark/tool';
 import type { PersonalAgentApi } from '../personal-agent-api';
 import {
   cleanPreview,
@@ -20,6 +21,18 @@ import {
   safeHttpUrl,
 } from './execution-semantics';
 import { InterimMarkdown } from './message-history';
+
+const apiIds = new WeakMap<object, number>();
+let nextApiId = 1;
+function executionApiKey(api?: ExecutionApi): number {
+  if (!api) return 0;
+  let id = apiIds.get(api);
+  if (!id) {
+    id = nextApiId++;
+    apiIds.set(api, id);
+  }
+  return id;
+}
 
 export type ExecutionItem = BackendComponents['schemas']['AgentExecutionItem'];
 export type ExecutionApi = Pick<PersonalAgentApi, 'executionItems' | 'executionItem'> &
@@ -36,6 +49,80 @@ export const executionStatusLabels: Record<ExecutionItem['status'], string> = {
   unknown: '结果待核实',
   final_candidate: '',
 };
+
+export const BATCHABLE_READ_TOOLS = new Set([
+  'read_document_blocks',
+  'read_block_source',
+  'read_document',
+  'search_knowledge',
+  'read_capture',
+  'search_references',
+  'open_reference',
+  'read_execution_result',
+  'read_file',
+  'list_files',
+  'glob_files',
+  'grep_files',
+  'tavily_search',
+  'tavily_extract',
+  'tavily_crawl',
+  'list_connection_tools',
+  'list_connection_actions',
+  'query_connection',
+  'get_document_capabilities',
+  'inspect_document_artifact',
+  'inspect_document_candidate',
+]);
+
+export type ExecutionTimelineEntry =
+  | { kind: 'single'; id: string; item: ExecutionItem }
+  | { kind: 'batch'; id: string; toolName: string; items: ExecutionItem[]; totalDurationMillis: number };
+
+export function isBatchableReadTool(item: ExecutionItem): boolean {
+  if (item.kind !== 'tool' || item.status !== 'completed') return false;
+  if (typeof item.batchable === 'boolean') return item.batchable;
+  return BATCHABLE_READ_TOOLS.has(item.name);
+}
+
+/** Merge 2+ consecutive completed read-only calls of the exact same tool name into one collapsible batch. */
+export function groupExecutionItems(items: readonly ExecutionItem[]): ExecutionTimelineEntry[] {
+  const entries: ExecutionTimelineEntry[] = [];
+  let index = 0;
+  while (index < items.length) {
+    const current = items[index]!;
+    if (isBatchableReadTool(current)) {
+      let end = index + 1;
+      while (end < items.length && isBatchableReadTool(items[end]!) && items[end]!.name === current.name) {
+        end++;
+      }
+      if (end - index >= 2) {
+        const run = items.slice(index, end);
+        const totalDurationMillis = run.reduce(
+          (sum, entry) => sum + (entry.durationMillis > 0 ? entry.durationMillis : 0),
+          0,
+        );
+        entries.push({
+          kind: 'batch',
+          id: `batch:${current.id}:${run.at(-1)!.id}`,
+          toolName: current.name,
+          items: run,
+          totalDurationMillis,
+        });
+        index = end;
+        continue;
+      }
+    }
+    entries.push({ kind: 'single', id: current.id, item: current });
+    index++;
+  }
+  return entries;
+}
+
+export function formatExecutionDuration(durationMillis: number): string | null {
+  if (!Number.isFinite(durationMillis) || durationMillis <= 0) return null;
+  if (durationMillis < 100) return `${Math.round(durationMillis)}ms`;
+  return `${(durationMillis / 1000).toFixed(1)}s`;
+}
 
 export function isExecutionFailure(status: ExecutionItem['status']) {
   return status === 'failed' || status === 'needs_correction' || status === 'rejected';
@@ -266,57 +353,135 @@ function SemanticDetailBody({
   return <DiagnosticsBlock entries={parsed.diagnostics} />;
 }
 
+function RawPayloadSections({
+  input,
+  output,
+  failed,
+}: {
+  input: string | undefined;
+  output: string | undefined;
+  failed: boolean;
+}) {
+  if (input === undefined && output === undefined) return null;
+  return (
+    <div data-slot="execution-raw-detail" className="grid gap-2.5">
+      {input !== undefined && (
+        <section className="grid gap-1">
+          <h4 className="cue-label m-0">参数</h4>
+          <pre className="m-0 max-h-48 overflow-auto rounded-lg bg-muted/50 p-2.5 font-mono text-[11.5px] leading-5 text-foreground">
+            {input}
+          </pre>
+        </section>
+      )}
+      {output !== undefined && (
+        <section className="grid gap-1">
+          <h4 className={cn('cue-label m-0', failed && 'text-destructive')}>{failed ? '错误' : '结果'}</h4>
+          <pre
+            className={cn(
+              'm-0 max-h-48 overflow-auto rounded-lg bg-muted/50 p-2.5 font-mono text-[11.5px] leading-5 text-foreground',
+              failed && 'bg-kb-danger-tint/40 text-destructive',
+            )}
+          >
+            {output}
+          </pre>
+        </section>
+      )}
+    </div>
+  );
+}
+
 export function ExecutionItemView({
   item,
   api,
   label,
+  scope,
   visible = true,
   showHistoryMetadata = false,
   sandboxExitCode,
+  compactBatchChild = false,
+  batchIndex,
+  inTimelineRail = false,
+  controlledOpen,
+  onControlledOpenChange,
   onOpenWorkspaceFile,
 }: {
   item: ExecutionItem;
   api?: ExecutionApi | undefined;
   label: string;
+  scope?: string | undefined;
   visible?: boolean;
   showHistoryMetadata?: boolean;
   sandboxExitCode?: number | null | undefined;
+  compactBatchChild?: boolean | undefined;
+  batchIndex?: number | undefined;
+  inTimelineRail?: boolean | undefined;
+  controlledOpen?: boolean | undefined;
+  onControlledOpenChange?: ((open: boolean) => void) | undefined;
   onOpenWorkspaceFile?: ((filePath: string) => void) | undefined;
 }) {
+  const outerQueryClient = useContext(QueryClientContext);
+  const [fallbackQueryClient] = useState(
+    () => new QueryClient({ defaultOptions: { queries: { retry: false } } }),
+  );
+  const queryClient = outerQueryClient ?? fallbackQueryClient;
+
   const failed = item.kind === 'tool' && isExecutionFailure(item.status);
   const failureRevision = failed ? item.revision : 0;
   const [choice, setChoice] = useState<{ failureRevision: number; open: boolean }>();
-  const open = choice?.failureRevision === failureRevision ? choice.open : failed;
+  const open =
+    controlledOpen !== undefined
+      ? controlledOpen
+      : choice?.failureRevision === failureRevision
+        ? choice.open
+        : failed;
   function setOpen(value: boolean) {
+    if (onControlledOpenChange) {
+      onControlledOpenChange(value);
+      return;
+    }
     setChoice({ failureRevision, open: value });
   }
-  const [loaded, setLoaded] = useState<{
-    taskId: string;
-    id: string;
-    revision: number;
-    value: BackendComponents['schemas']['AgentExecutionItemDetail'];
-  }>();
-  const detail =
-    loaded?.taskId === item.taskId && loaded.id === item.id && loaded.revision === item.revision
-      ? loaded.value
-      : undefined;
-  const [error, setError] = useState(false);
-  const [retry, setRetry] = useState(0);
 
+  const queryKey = useMemo(
+    () => ['personal-agent', 'execution-item', scope ?? '', executionApiKey(api), item.taskId, item.id, item.revision] as const,
+    [scope, api, item.taskId, item.id, item.revision],
+  );
+  const queryEnabled = open && visible && Boolean(api?.executionItem);
+  const detailQuery = useQuery<BackendComponents['schemas']['AgentExecutionItemDetail']>(
+    {
+      queryKey,
+      queryFn: async ({ signal }) => {
+        try {
+          const value = await api!.executionItem(item.taskId, item.id, signal);
+          if (signal.aborted) throw new DOMException('Aborted', 'AbortError');
+          return value;
+        } catch (caught) {
+          if (signal.aborted) throw new DOMException('Aborted', 'AbortError');
+          throw caught;
+        }
+      },
+      enabled: queryEnabled,
+      staleTime: Number.POSITIVE_INFINITY,
+      retry: false,
+    },
+    queryClient,
+  );
   useEffect(() => {
-    if (!open || !visible || !api?.executionItem || detail) return;
-    const abort = new AbortController();
-    setError(false);
-    void api
-      .executionItem(item.taskId, item.id, abort.signal)
-      .then(value => {
-        if (!abort.signal.aborted) setLoaded({ taskId: item.taskId, id: item.id, revision: item.revision, value });
-      })
-      .catch(() => {
-        if (!abort.signal.aborted) setError(true);
-      });
-    return () => abort.abort();
-  }, [open, visible, api, item.taskId, item.id, item.revision, retry]);
+    if (!queryEnabled) return;
+    return () => {
+      const state = queryClient.getQueryState(queryKey);
+      if (state?.fetchStatus === 'fetching') {
+        void queryClient.cancelQueries({ queryKey, exact: true });
+      }
+    };
+  }, [queryClient, queryEnabled, queryKey]);
+  const detail = detailQuery.data;
+  const error = detailQuery.isError;
+  const retryDetail = () => {
+    void detailQuery.refetch();
+  };
+
+  const resolvedLabel = item.displayLabel?.trim() || label;
 
   if (item.kind === 'message') {
     const body = open && detail ? detail.output : item.preview;
@@ -329,7 +494,7 @@ export function ExecutionItemView({
           </Button>
         )}
         {error && (
-          <Button size="sm" variant="ghost" className="h-6 px-1.5 text-xs" onClick={() => setRetry(value => value + 1)}>
+          <Button size="sm" variant="ghost" className="h-6 px-1.5 text-xs" onClick={retryDetail}>
             重新加载说明
           </Button>
         )}
@@ -348,39 +513,42 @@ export function ExecutionItemView({
         onOpenChange={setOpen}
         data-slot="execution-compaction"
         data-status={item.status}
-        className="group/compaction overflow-hidden rounded-lg border border-dashed border-kb-line/80 bg-kb-subtle/35 text-xs text-kb-fg-muted"
+        className="group/compaction min-w-0 text-xs text-muted-foreground"
       >
         <CollapsibleTrigger
           type="button"
           data-slot="execution-compaction-trigger"
-          className="flex w-full cursor-pointer items-center gap-2 px-2.5 py-1.5 text-left text-xs text-kb-fg-muted outline-none transition-colors hover:bg-kb-subtle/70 hover:text-kb-fg focus-visible:ring-2 focus-visible:ring-kb-ring focus-visible:ring-inset"
+          className="flex min-h-7 w-full min-w-0 cursor-pointer items-center gap-2 rounded-md border-0 bg-transparent px-1.5 py-0.5 text-left text-[13px] text-muted-foreground outline-none transition-colors hover:bg-muted/60 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/60"
         >
-          {isRunning ? (
+          {isRunning && !inTimelineRail ? (
             <Spinner size="sm" className="shrink-0" label="正在压缩上下文" />
           ) : (
-            <Minimize2 aria-hidden className="size-3.5! shrink-0 text-kb-fg-faint" />
+            <Minimize2
+              aria-hidden
+              className={cn('size-3.5! shrink-0', isRunning ? 'text-kb-accent' : 'text-muted-foreground/80')}
+            />
           )}
-          <span className="shrink-0 font-medium text-kb-fg-muted">
+          <span className="shrink-0 font-medium text-foreground/85">
             {isRunning ? '正在自动压缩较早上下文' : '已自动压缩较早上下文'}
           </span>
-          {metricPreview && <span className="min-w-0 truncate text-kb-fg-faint">· {metricPreview}</span>}
+          {metricPreview && <span className="min-w-0 truncate text-xs text-muted-foreground">· {metricPreview}</span>}
           <ChevronDown
             aria-hidden
-            className="ms-auto size-3.5! shrink-0 text-kb-fg-faint transition-transform duration-200 group-data-[state=open]/compaction:rotate-180"
+            className="ms-auto size-3.5! shrink-0 text-muted-foreground/75 transition-transform duration-200 ease-cue group-data-[state=open]/compaction:rotate-180"
           />
         </CollapsibleTrigger>
         <CollapsibleContent>
-          <div className="space-y-2 border-t border-dashed border-kb-line/70 bg-kb-surface/60 px-3 py-2.5">
+          <div className="mt-1 ms-1 space-y-2 border-s border-dashed border-border ps-3 py-1.5">
             {error ? (
-              <div role="alert" className="flex items-center gap-2 text-xs text-kb-fg-muted">
+              <div role="alert" className="flex items-center gap-2 text-xs text-muted-foreground">
                 摘要暂时无法加载。
-                <Button size="sm" variant="ghost" onClick={() => setRetry(value => value + 1)}>
+                <Button size="sm" variant="ghost" onClick={retryDetail}>
                   重试
                 </Button>
               </div>
             ) : !detail ? (
               api?.executionItem ? (
-                <div role="status" className="space-y-1.5 text-xs text-kb-fg-muted">
+                <div role="status" className="space-y-1.5 text-xs text-muted-foreground">
                   <Skeleton className="h-3 w-44" />
                   <p className="m-0 flex items-center gap-1.5">
                     <Spinner />
@@ -390,16 +558,16 @@ export function ExecutionItemView({
               ) : item.outputPreview.trim() ? (
                 <InterimMarkdown text={item.outputPreview} />
               ) : (
-                <p className="m-0 text-xs text-kb-fg-faint">详情暂不可用</p>
+                <p className="m-0 text-xs text-muted-foreground">详情暂不可用</p>
               )
             ) : summaryText ? (
               <InterimMarkdown text={summaryText} />
             ) : (
-              <p className="m-0 text-xs text-kb-fg-faint">未记录压缩摘要。</p>
+              <p className="m-0 text-xs text-muted-foreground">未记录压缩摘要。</p>
             )}
-            {detail?.outputTruncated && <p className="m-0 text-[11px] text-kb-fg-faint">摘要较长，显示部分内容。</p>}
+            {detail?.outputTruncated && <p className="m-0 text-[11px] text-muted-foreground">摘要较长，显示部分内容。</p>}
             {showHistoryMetadata && Number.isFinite(startedAt.getTime()) && (
-              <time dateTime={item.startedAt} className="block text-[11px] text-kb-fg-faint">
+              <time dateTime={item.startedAt} className="block text-[11px] text-muted-foreground">
                 {startedAt.toLocaleString('zh-CN', { hour12: false })}
               </time>
             )}
@@ -410,101 +578,277 @@ export function ExecutionItemView({
   }
 
   const isRunning = item.status === 'running';
-  const { category: iconCategory, Icon: SemanticIcon } = resolveToolIcon(item.name);
-  const preview = !detail?.input && cleanPreview(item.preview);
+  const toolStatus = failed ? 'error' : isRunning ? 'running' : item.status === 'completed' ? 'success' : 'pending';
+  const { category: iconCategory, Icon: SemanticIcon } = resolveToolIcon(item.name, item.category);
+  const inlinePreview = cleanPreview(item.preview);
+  const previewFallback = !detail?.input && inlinePreview;
   const resultPreview = !detail?.output && cleanPreview(item.outputPreview);
-  const file = extractWorkspaceFilePreview(item.name, item.preview);
-  const exitCode = item.name === 'execute' ? (sandboxExitCode ?? extractInlineExitCode(item.outputPreview)) : null;
+  const file = extractWorkspaceFilePreview(item.name, item.preview, item.workspacePath);
+  const exitCode =
+    item.name === 'execute' || item.category === 'terminal'
+      ? (item.exitCode ?? sandboxExitCode ?? extractInlineExitCode(item.outputPreview))
+      : null;
   const startedAt = new Date(item.startedAt);
-  const parsed = detail ? parseExecutionDetail(item.name, detail.input, detail.output, item.preview) : null;
-  const detailLabel =
-    parsed?.kind === 'terminal'
-      ? '终端输出'
-      : parsed?.kind === 'file'
-        ? '文件详情'
-        : parsed?.kind === 'search'
-          ? '搜索结果'
-          : '诊断详情';
+  const parsed = detail
+    ? parseExecutionDetail(item.name, detail.input, detail.output, item.preview, {
+        category: item.category,
+        workspacePath: item.workspacePath,
+        exitCode: item.exitCode,
+      })
+    : null;
+  const hasRichSemantic = Boolean(parsed && parsed.kind !== 'generic');
   const statusLabel = executionStatusLabels[item.status] || '已返回';
-  const description = label === item.name ? statusLabel : label + ' · ' + statusLabel;
-  const specificStatus = !['running', 'completed', 'failed'].includes(item.status);
-  const fileAction = !!file && !!onOpenWorkspaceFile;
+  const visibleStatusPill = executionStatusLabels[item.status] || '';
+  const description = resolvedLabel === item.name ? statusLabel : `${resolvedLabel} · ${statusLabel}`;
+  const durationText = !isRunning ? formatExecutionDuration(item.durationMillis) : null;
+  const formattedInput = detail?.input ? formatRawJson(detail.input) : undefined;
+  const formattedOutput = detail?.output ? formatRawJson(detail.output) : undefined;
+  const primaryText = compactBatchChild
+    ? inlinePreview || `${resolvedLabel} #${(batchIndex ?? 0) + 1}`
+    : resolvedLabel;
 
   return (
-    <Tool
-      name={item.name}
-      description={description}
-      icon={<SemanticIcon aria-hidden data-tool-icon={iconCategory} />}
+    <Collapsible
       open={open}
       onOpenChange={setOpen}
-      status={failed ? 'error' : isRunning ? 'running' : item.status === 'completed' ? 'success' : 'pending'}
-      duration={item.durationMillis > 0 ? item.durationMillis / 1000 : undefined}
-      input={detail?.input ? formatRawJson(detail.input) : undefined}
-      output={detail?.output ? formatRawJson(detail.output) : undefined}
+      data-slot="execution-step"
+      data-tool-name={item.name}
+      data-status={toolStatus}
+      className="group/step-row min-w-0"
     >
-      {(preview || resultPreview) && (
-        <div className="grid gap-1 text-xs text-muted-foreground [overflow-wrap:anywhere]">
-          {preview && <p>调用摘要 · {preview}</p>}
-          {resultPreview && <p className={failed ? 'text-destructive' : undefined}>返回摘要 · {resultPreview}</p>}
-        </div>
-      )}
-      {error ? (
-        <div role="alert" className="flex items-center gap-2 text-xs text-muted-foreground">
-          详情暂时无法加载。
-          <Button size="sm" variant="ghost" onClick={() => setRetry(value => value + 1)}>
-            重试
-          </Button>
-        </div>
-      ) : !detail ? (
-        <div role="status" className="space-y-1.5 text-xs text-muted-foreground">
-          {api?.executionItem ? (
-            <>
-              <Skeleton className="h-3 w-44" />
-              <p className="flex items-center gap-1.5">
-                <Spinner />
-                正在读取详情…
-              </p>
-            </>
-          ) : (
-            '详情暂不可用'
+      <CollapsibleTrigger
+        type="button"
+        data-slot="execution-step-trigger"
+        aria-description={description}
+        className={cn(
+          'flex w-full min-w-0 cursor-pointer items-center gap-2 rounded-md border-0 bg-transparent px-1.5 text-left outline-none transition-colors hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring/60',
+          compactBatchChild ? 'min-h-6 py-0.5 text-xs text-muted-foreground hover:text-foreground' : 'min-h-7 py-0.5 text-[13px] text-foreground',
+        )}
+      >
+        {!compactBatchChild && (
+          <span
+            className={cn(
+              'inline-flex shrink-0 items-center [&_svg]:size-3.5',
+              isRunning ? 'text-kb-accent' : 'text-muted-foreground',
+            )}
+          >
+            {isRunning && !inTimelineRail ? (
+              <Spinner size="sm" className="text-foreground" label="执行中" />
+            ) : (
+              <SemanticIcon aria-hidden data-tool-icon={iconCategory} />
+            )}
+          </span>
+        )}
+        <span
+          className={cn(
+            compactBatchChild ? 'min-w-0 flex-1 truncate' : 'shrink-0 font-medium',
+            failed ? 'text-destructive' : compactBatchChild ? 'text-muted-foreground' : 'text-foreground',
           )}
-        </div>
-      ) : !detail.input && !detail.output ? (
-        <p className="text-xs text-muted-foreground">{isRunning ? '尚未返回结果…' : '未记录参数或文本返回。'}</p>
-      ) : null}
-      {detail?.inputTruncated && <p className="text-xs text-muted-foreground">输入较长，显示部分内容。</p>}
-      {detail?.outputTruncated && <p className="text-xs text-muted-foreground">返回较长，显示部分内容。</p>}
-      {parsed && (parsed.kind !== 'generic' || parsed.diagnostics.length > 0) && (
-        <details className="group/detail text-xs text-muted-foreground">
-          <summary className="w-fit cursor-pointer rounded-sm focus-visible:ring-2 focus-visible:ring-ring">
-            {detailLabel}
-          </summary>
-          <div className="pt-2">
-            <SemanticDetailBody parsed={parsed} item={item} failed={failed} onOpenWorkspaceFile={onOpenWorkspaceFile} />
-          </div>
-        </details>
-      )}
-      {(showHistoryMetadata || specificStatus || item.errorCode || exitCode != null || item.retryOf || fileAction) && (
-        <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-xs text-muted-foreground">
-          {(specificStatus || showHistoryMetadata) && <span>{description}</span>}
-          {showHistoryMetadata && Number.isFinite(startedAt.getTime()) && (
-            <time dateTime={item.startedAt}>{startedAt.toLocaleString('zh-CN', { hour12: false })}</time>
+        >
+          {primaryText}
+        </span>
+        {!compactBatchChild && inlinePreview && (
+          <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">{inlinePreview}</span>
+        )}
+        <span
+          className={cn(
+            'flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground',
+            !compactBatchChild && !inlinePreview && 'ms-auto',
           )}
-          {item.errorCode && <code className="break-all">{item.errorCode}</code>}
-          {exitCode != null && <code data-slot="command-exit-badge">exit {exitCode}</code>}
-          {item.retryOf && <span>再次执行 · 前次调用 {item.retryOf}</span>}
-          {file && onOpenWorkspaceFile && (
-            <Button
-              size="sm"
-              variant="ghost"
-              className="h-auto max-w-full break-all"
-              onClick={() => onOpenWorkspaceFile(file.filePath)}
+        >
+          {!isRunning && visibleStatusPill && (
+            <span className={cn('text-[11px] font-medium', failed ? 'text-destructive' : 'text-muted-foreground')}>
+              {visibleStatusPill}
+            </span>
+          )}
+          {durationText && <span className="font-mono text-[11.5px] tabular-nums">{durationText}</span>}
+          <ChevronDown
+            aria-hidden
+            className="size-3.5! shrink-0 text-muted-foreground/75 transition-transform duration-200 ease-cue group-data-[state=open]/step-row:rotate-180"
+          />
+        </span>
+      </CollapsibleTrigger>
+      <CollapsibleContent>
+        <div className="mt-1 ms-1 space-y-2.5 border-s border-border/75 ps-3 py-1.5 text-xs">
+          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11px] text-muted-foreground">
+            <code
+              data-slot="tool-raw-name"
+              className="rounded bg-muted px-1.5 py-0.5 font-mono text-[11px] text-muted-foreground"
             >
-              查看文件 {file.filePath}
-            </Button>
+              {item.name}
+            </code>
+            {exitCode != null && (
+              <code
+                data-slot="command-exit-badge"
+                className={cn(
+                  'rounded bg-muted px-1.5 py-0.5 font-mono text-[11px]',
+                  exitCode !== 0 && 'bg-kb-danger-tint/60 text-destructive',
+                )}
+              >
+                exit {exitCode}
+              </code>
+            )}
+            {item.errorCode && <code className="break-all font-mono text-[11px] text-destructive">{item.errorCode}</code>}
+            {item.retryOf && <span>再次执行 · 前次调用 {item.retryOf}</span>}
+            {showHistoryMetadata && Number.isFinite(startedAt.getTime()) && (
+              <time dateTime={item.startedAt}>{startedAt.toLocaleString('zh-CN', { hour12: false })}</time>
+            )}
+            {file && onOpenWorkspaceFile && (
+              <Button
+                size="sm"
+                variant="ghost"
+                className="h-auto max-w-full px-1 py-0 text-[11px] break-all"
+                onClick={() => onOpenWorkspaceFile(file.filePath)}
+              >
+                查看文件 {file.filePath}
+              </Button>
+            )}
+          </div>
+
+          {(previewFallback || resultPreview) && (
+            <div className="grid gap-1 text-xs text-muted-foreground [overflow-wrap:anywhere]">
+              {previewFallback && <p className="m-0">调用摘要 · {previewFallback}</p>}
+              {resultPreview && (
+                <p className={cn('m-0', failed && 'text-destructive')}>返回摘要 · {resultPreview}</p>
+              )}
+            </div>
           )}
+
+          {error ? (
+            <div role="alert" className="flex items-center gap-2 text-xs text-muted-foreground">
+              详情暂时无法加载。
+              <Button size="sm" variant="ghost" onClick={retryDetail}>
+                重试
+              </Button>
+            </div>
+          ) : !detail ? (
+            <div role="status" className="space-y-1.5 text-xs text-muted-foreground">
+              {api?.executionItem ? (
+                <>
+                  <Skeleton className="h-3 w-44" />
+                  <p className="m-0 flex items-center gap-1.5">
+                    <Spinner />
+                    正在读取详情…
+                  </p>
+                </>
+              ) : (
+                '详情暂不可用'
+              )}
+            </div>
+          ) : !detail.input && !detail.output ? (
+            <p className="m-0 text-xs text-muted-foreground">{isRunning ? '尚未返回结果…' : '未记录参数或文本返回。'}</p>
+          ) : null}
+
+          {parsed && (parsed.kind !== 'generic' || parsed.diagnostics.length > 0) && (
+            <SemanticDetailBody
+              parsed={parsed}
+              item={item}
+              failed={failed}
+              onOpenWorkspaceFile={onOpenWorkspaceFile}
+            />
+          )}
+
+          {(formattedInput !== undefined || formattedOutput !== undefined) &&
+            (hasRichSemantic && !failed ? (
+              <details className="group/raw text-xs text-muted-foreground">
+                <summary className="w-fit cursor-pointer rounded-sm text-[11.5px] text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring">
+                  原始参数与返回
+                </summary>
+                <div className="pt-2">
+                  <RawPayloadSections input={formattedInput} output={formattedOutput} failed={failed} />
+                </div>
+              </details>
+            ) : (
+              <RawPayloadSections input={formattedInput} output={formattedOutput} failed={failed} />
+            ))}
+
+          {detail?.inputTruncated && <p className="m-0 text-[11px] text-muted-foreground">输入较长，显示部分内容。</p>}
+          {detail?.outputTruncated && <p className="m-0 text-[11px] text-muted-foreground">返回较长，显示部分内容。</p>}
         </div>
-      )}
-    </Tool>
+      </CollapsibleContent>
+    </Collapsible>
+  );
+}
+
+export function ExecutionBatchView({
+  toolName,
+  label,
+  items,
+  totalDurationMillis,
+  api,
+  scope,
+  visible = true,
+  showHistoryMetadata = false,
+  controlledOpen,
+  onControlledOpenChange,
+  onOpenWorkspaceFile,
+}: {
+  toolName: string;
+  label: string;
+  items: readonly ExecutionItem[];
+  totalDurationMillis: number;
+  api?: ExecutionApi | undefined;
+  scope?: string | undefined;
+  visible?: boolean;
+  showHistoryMetadata?: boolean;
+  controlledOpen?: boolean | undefined;
+  onControlledOpenChange?: ((open: boolean) => void) | undefined;
+  onOpenWorkspaceFile?: ((filePath: string) => void) | undefined;
+}) {
+  const [localOpen, setLocalOpen] = useState(false);
+  const open = controlledOpen !== undefined ? controlledOpen : localOpen;
+  const setOpen = onControlledOpenChange ?? setLocalOpen;
+  const resolvedLabel = items[0]?.displayLabel?.trim() || label;
+  const { category: iconCategory, Icon: SemanticIcon } = resolveToolIcon(toolName, items[0]?.category);
+  const durationText = formatExecutionDuration(totalDurationMillis);
+
+  return (
+    <Collapsible
+      open={open}
+      onOpenChange={setOpen}
+      data-slot="execution-batch"
+      data-tool-name={toolName}
+      data-status="success"
+      className="group/batch min-w-0"
+    >
+      <CollapsibleTrigger
+        type="button"
+        data-slot="execution-batch-trigger"
+        className="flex min-h-7 w-full min-w-0 cursor-pointer items-center gap-2 rounded-md border-0 bg-transparent px-1.5 py-0.5 text-left text-[13px] text-foreground outline-none transition-colors hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring/60"
+      >
+        <span className="inline-flex shrink-0 items-center text-muted-foreground [&_svg]:size-3.5">
+          <SemanticIcon aria-hidden data-tool-icon={iconCategory} />
+        </span>
+        <span className="min-w-0 truncate font-medium text-foreground">
+          {resolvedLabel} · {items.length} 次
+        </span>
+        <span className="ms-auto flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground">
+          {durationText && <span className="font-mono text-[11.5px] tabular-nums">{durationText}</span>}
+          <ChevronDown
+            aria-hidden
+            className="size-3.5! shrink-0 text-muted-foreground/75 transition-transform duration-200 ease-cue group-data-[state=open]/batch:rotate-180"
+          />
+        </span>
+      </CollapsibleTrigger>
+      <CollapsibleContent>
+        <ul className="m-0 mt-1 ms-1 list-none space-y-0.5 border-s border-border/75 ps-2.5 p-0">
+          {items.map((child, idx) => (
+            <li key={child.id} data-execution-record={child.id} data-execution-kind={child.kind}>
+              <ExecutionItemView
+                item={child}
+                api={api}
+                scope={scope}
+                label={resolvedLabel}
+                visible={visible && open}
+                showHistoryMetadata={showHistoryMetadata}
+                compactBatchChild
+                batchIndex={idx}
+                onOpenWorkspaceFile={onOpenWorkspaceFile}
+              />
+            </li>
+          ))}
+        </ul>
+      </CollapsibleContent>
+    </Collapsible>
   );
 }

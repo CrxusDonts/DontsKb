@@ -382,7 +382,7 @@ export function AgentComposer({
     hasPendingUploads;
 
   return (
-    <div className="@container shrink-0 px-3 pb-3 pt-1 sm:px-4">
+    <div className="@container shrink-0 px-3 pb-3 pt-1 @min-[420px]:px-4">
       <PromptInput
         onDragEnter={handleDragEnter}
         onDragOver={handleDragOver}

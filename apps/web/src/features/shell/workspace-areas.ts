@@ -15,3 +15,11 @@ export function workspaceAreas() {
     { area: 'agent' as const, href: '/agent', label: 'Agent', icon: Sparkles },
   ];
 }
+
+export function mobileWorkspaceAreas() {
+  return [
+    { area: 'captures' as const, href: '/captures', label: '收集箱', icon: Inbox },
+    { area: 'agent' as const, href: '/agent', label: 'Agent', icon: Sparkles },
+    { area: 'knowledge' as const, href: '/?home=knowledge', label: '首页', icon: House },
+  ];
+}

@@ -12,16 +12,17 @@ import {
   Plus,
   X,
 } from 'lucide-react';
-import { lazy, type ReactNode, Suspense, useEffect, useState } from 'react';
+import { lazy, type ReactNode, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import type { AgentConversationProps, ExternalStarterPayload } from './conversation/agent-conversation';
 import { AgentHistoryDialog } from './conversation/agent-history-dialog';
 import { AgentRenameDialog } from './conversation/agent-rename-dialog';
 import { AgentRouteLoading } from './conversation/agent-route-loading';
+import { type ConversationAttention, conversationAttention } from './conversation/conversation-attention';
 import { ConversationCompactionPopover } from './conversation/conversation-compaction-popover';
 import { Button } from './cuelark/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from './cuelark/dropdown-menu';
 import { Sheet, SheetContent, SheetTitle } from './cuelark/sheet';
-import { Tooltip, TooltipContent, TooltipTrigger } from './cuelark/tooltip';
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from './cuelark/tooltip';
 import { delegatedRoleLabel } from './messages/delegated-task-meta';
 import { MaterialViewer } from './messages/material-viewer';
 import { usePersonalAgent } from './runtime/use-personal-agent';
@@ -78,34 +79,86 @@ export function AgentPanel({
     : 0;
   const showingSubagent = Boolean(activeSubagent && selectedSubagent);
 
-  const fullPageSearch: { c?: string; task?: string; captureId?: string; docId?: string; view?: 'new' } =
-    agent.conversationId
-      ? {
-          c: agent.conversationId,
-          ...(showingSubagent && activeSubagent ? { task: activeSubagent.taskId } : {}),
-        }
-      : props.currentCapture
+  const buildFullPageSearch = useCallback(
+    (
+      overrideTaskId?: string,
+      overrideProposalId?: string,
+      overrideConversationId?: string,
+    ): { c?: string; task?: string; proposal?: string; captureId?: string; docId?: string; view?: 'new' } => {
+      const targetConversationId = overrideConversationId ?? agent.conversationId;
+      if (targetConversationId) {
+        const targetTask = overrideTaskId ?? (showingSubagent && activeSubagent ? activeSubagent.taskId : undefined);
+        return {
+          c: targetConversationId,
+          ...(targetTask ? { task: targetTask } : {}),
+          ...(overrideProposalId ? { proposal: overrideProposalId } : {}),
+        };
+      }
+      return props.currentCapture
         ? { captureId: props.currentCapture.id }
         : props.currentDocument
           ? { docId: props.currentDocument.id }
           : { view: 'new' };
+    },
+    [agent.conversationId, showingSubagent, activeSubagent, props.currentCapture, props.currentDocument],
+  );
 
-  function openFullPage() {
-    if (onOpenFullPage) {
-      const query = new URLSearchParams(
-        Object.entries(fullPageSearch).filter((entry): entry is [string, string] => Boolean(entry[1])),
-      ).toString();
-      onOpenFullPage('/agent' + (query ? '?' + query : ''));
-      return;
-    }
-    onClose();
-    void navigate({ to: '/agent', search: fullPageSearch });
-  }
+  const openFullPage = useCallback(
+    (overrideTaskId?: string, overrideProposalId?: string, overrideConversationId?: string) => {
+      const targetSearch = buildFullPageSearch(overrideTaskId, overrideProposalId, overrideConversationId);
+      if (onOpenFullPage) {
+        const query = new URLSearchParams(
+          Object.entries(targetSearch).filter((entry): entry is [string, string] => Boolean(entry[1])),
+        ).toString();
+        onOpenFullPage('/agent' + (query ? '?' + query : ''));
+        return;
+      }
+      onClose();
+      void navigate({ to: '/agent', search: targetSearch });
+    },
+    [buildFullPageSearch, onOpenFullPage, onClose, navigate],
+  );
+
+  const handleOpenWorkspaceOutput = useCallback(
+    (selection: { taskId: string }) => {
+      openFullPage(selection.taskId);
+    },
+    [openFullPage],
+  );
+
+  const handleOpenWorkspaceFiles = useCallback(
+    (taskId: string) => {
+      openFullPage(taskId);
+    },
+    [openFullPage],
+  );
+
+  const handleOpenWorkspaceFile = useCallback(
+    (taskId: string) => {
+      openFullPage(taskId);
+    },
+    [openFullPage],
+  );
+
+  const historyConversations = useMemo(
+    () =>
+      (agent.list.data ?? []).map(item =>
+        item.id === agent.snapshot?.conversation.id ? { ...item, attention: conversationAttention(tasks) } : item,
+      ),
+    [agent.list.data, agent.snapshot?.conversation.id, tasks],
+  );
+
+  const handleLocateFromHistory = useCallback(
+    (id: string, target: ConversationAttention) => {
+      openFullPage(target.taskId, target.proposalId ?? undefined, id);
+    },
+    [openFullPage],
+  );
 
   const panelScope = JSON.stringify([agent.origin, agent.owner, agent.conversationId ?? '__new__']);
 
   return (
-    <>
+    <TooltipProvider>
       <section
         aria-label="Agent 面板"
         data-agent-panel
@@ -185,7 +238,7 @@ export function AgentPanel({
                     variant="ghost"
                     aria-label="在完整页打开"
                     className="pointer-coarse:min-h-11 pointer-coarse:min-w-11"
-                    onClick={openFullPage}
+                    onClick={() => openFullPage()}
                   >
                     <ExternalLink aria-hidden />
                   </Button>
@@ -209,9 +262,10 @@ export function AgentPanel({
                   </Button>
                 }
                 history={{
-                  conversations: agent.list.data ?? [],
+                  conversations: historyConversations,
                   selectedId: agent.conversationId,
                   onSelect: agent.select,
+                  onLocate: handleLocateFromHistory,
                   onCreate: () => agent.select(null),
                   onSchedules: () => void navigate({ to: '/agent', search: { view: 'schedules' } }),
                   busy: agent.busy,
@@ -236,6 +290,7 @@ export function AgentPanel({
                 messages={messages}
                 hasSnapshot={Boolean(agent.snapshot)}
                 compacting={Boolean(agent.compacting)}
+                contextUsage={agent.snapshot?.contextUsage}
                 onCompact={agent.compactConversation}
                 buttonSize="icon-sm"
               />
@@ -256,7 +311,7 @@ export function AgentPanel({
             </Tooltip>
             <Tooltip>
               <TooltipTrigger asChild>
-                <Button size="icon-sm" variant="ghost" aria-label="展开为完整页" onClick={openFullPage}>
+                <Button size="icon-sm" variant="ghost" aria-label="展开为完整页" onClick={() => openFullPage()}>
                   <Maximize2 aria-hidden />
                 </Button>
               </TooltipTrigger>
@@ -304,6 +359,9 @@ export function AgentPanel({
               agent={agent}
               {...props}
               embeddedReview
+              onOpenWorkspaceOutput={props.onOpenWorkspaceOutput ?? handleOpenWorkspaceOutput}
+              onOpenWorkspaceFiles={props.onOpenWorkspaceFiles ?? handleOpenWorkspaceFiles}
+              onOpenWorkspaceFile={props.onOpenWorkspaceFile ?? handleOpenWorkspaceFile}
               onOpenDelegatedTask={(taskId, childId) => setActiveSubagent({ taskId, childId })}
               activeDelegatedTask={showingSubagent ? activeSubagent : null}
               externalStarter={panelStarter ?? props.externalStarter}
@@ -325,7 +383,7 @@ export function AgentPanel({
           />
         )}
       </section>
-    </>
+    </TooltipProvider>
   );
 }
 
@@ -359,7 +417,9 @@ export function ContextAgentSidebar({
           .map(item => item.id)
           .sort()
           .join(',')
-      : undefined);
+      : document?.id
+        ? `doc:${document.id}`
+        : undefined);
   const content = (
     <AgentPanel
       key={panelKey}

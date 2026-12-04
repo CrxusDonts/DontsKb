@@ -1,7 +1,8 @@
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import AgentPage from '../../../../src/features/personal-agent/agent-page';
 import { OutputActionBar } from '../../../../src/features/personal-agent/workspace/output-action-bar';
+import { matchMediaStub } from '../../../support/match-media';
 
 const { navigate, hook, state, conversationProps } = vi.hoisted(() => ({
   navigate: vi.fn(),
@@ -47,7 +48,12 @@ vi.mock('../../../../src/features/personal-agent/runtime/use-personal-agent', ()
 vi.mock('../../../../src/features/personal-agent/conversation/agent-conversation', () => ({
   AgentConversation: (props: Record<string, any>) => {
     conversationProps.current = props;
-    return <div>共享对话</div>;
+    return (
+      <div>
+        <span>共享对话</span>
+        {props.recentConversations}
+      </div>
+    );
   },
 }));
 vi.mock('../../../../src/features/workspace/workspace-shell', () => ({
@@ -61,6 +67,13 @@ vi.mock('../../../../src/features/workspace/workspace-shell', () => ({
 }));
 beforeEach(() => {
   vi.clearAllMocks();
+  Object.defineProperty(window, 'matchMedia', {
+    configurable: true,
+    value: matchMediaStub(() => true),
+  });
+  state.conversationId = 'url-id';
+  state.conversation = { id: 'url-id', title: '当前会话' };
+  state.list.data = [];
   state.workspaceApi = undefined;
   state.delegatedTaskDetail = undefined;
   state.cancelDelegatedTask = undefined;
@@ -88,12 +101,14 @@ it('a new draft has no selected conversation and never redirects to a saved sele
   expect(navigate).not.toHaveBeenCalled();
 });
 
-it('sums real task usage in the information popover', () => {
+it('sums real task usage in the unified ContextMeter popover and removes the separate Info trigger', () => {
   render(<AgentPage c="url-id" />);
-  fireEvent.click(screen.getByRole('button', { name: '会话用量' }));
+  expect(screen.queryByRole('button', { name: '会话用量' })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: /上下文占用/ }));
   expect(screen.getByText('模型请求 3 次')).toBeVisible();
   expect(screen.getByText('工具调用 5 次')).toBeVisible();
   expect(screen.getByText('用时 01:03')).toBeVisible();
+  expect(screen.getByText('2 次任务')).toBeVisible();
 });
 
 it('hides the right-pane toggle completely for pure Q&A tasks and never shows 工作台', () => {
@@ -400,13 +415,84 @@ it('exposes conversation compaction popover in top bar and forwards optional foc
     },
   ];
   render(<AgentPage c="url-id" />);
-  const trigger = screen.getByRole('button', { name: '压缩上下文' });
+  const trigger = screen.getByRole('button', { name: /上下文占用/ });
   expect(trigger).toBeEnabled();
   fireEvent.click(trigger);
   fireEvent.change(screen.getByLabelText('保留重点（可选）'), { target: { value: '保留接口决策' } });
-  fireEvent.click(screen.getByRole('button', { name: '开始压缩' }));
+  fireEvent.click(screen.getByRole('button', { name: '压缩上下文' }));
   await act(async () => {
     await Promise.resolve();
   });
   expect(compactConversation).toHaveBeenCalledWith('保留接口决策');
+});
+
+it('renders calm home header and trims resume rows to 2 on desktop (prioritizing approvals) and 3 on mobile', () => {
+  state.conversationId = null as unknown as string;
+  state.conversation = null as unknown as { id: string; title: string };
+  state.snapshot.tasks = [];
+  state.snapshot.messages = [];
+  state.list.data = [
+    {
+      id: 'c-latest',
+      title: '最新普通会话',
+      updatedAt: '2026-12-04T12:00:00Z',
+      createdAt: '2026-12-04T11:00:00Z',
+      sequence: 1,
+      attention: [],
+    },
+    {
+      id: 'c-second',
+      title: '第二条普通会话',
+      updatedAt: '2026-12-04T11:00:00Z',
+      createdAt: '2026-12-04T10:00:00Z',
+      sequence: 1,
+      attention: [],
+    },
+    {
+      id: 'c-third',
+      title: '第三条普通会话',
+      updatedAt: '2026-12-04T10:00:00Z',
+      createdAt: '2026-12-04T09:00:00Z',
+      sequence: 1,
+      attention: [],
+    },
+    {
+      id: 'c-approval',
+      title: '有待确认提案的会话',
+      updatedAt: '2026-12-01T08:00:00Z',
+      createdAt: '2026-12-01T07:00:00Z',
+      sequence: 1,
+      attention: [{ kind: 'approval', taskId: 't-1', proposalId: 'p-1', title: '更新笔记', status: 'pending' }],
+    },
+  ] as never[];
+
+  const view = render(<AgentPage />);
+  const banner = screen.getByRole('banner');
+  expect(within(banner).getByRole('heading', { name: '新对话' })).toBeVisible();
+  expect(within(banner).getByRole('button', { name: '定时任务' })).toBeVisible();
+  fireEvent.click(within(banner).getByRole('button', { name: 'Agent 设置' }));
+  expect(navigate).toHaveBeenCalledWith({
+    to: '/settings',
+    search: { section: 'agent', returnTo: '/agent' },
+  });
+
+  const resumeRegion = screen.getByRole('region', { name: '继续最近对话' });
+  const desktopRows = within(resumeRegion).getAllByRole('button');
+  expect(desktopRows).toHaveLength(2);
+  expect(desktopRows[0]).toHaveTextContent('有待确认提案的会话');
+  expect(desktopRows[0]).toHaveTextContent('待确认');
+  expect(desktopRows[1]).toHaveTextContent('最新普通会话');
+  expect(within(resumeRegion).queryByText('第二条普通会话')).not.toBeInTheDocument();
+
+  view.unmount();
+  Object.defineProperty(window, 'matchMedia', {
+    configurable: true,
+    value: matchMediaStub(() => false),
+  });
+  render(<AgentPage />);
+  const mobileRegion = screen.getByRole('region', { name: '继续最近对话' });
+  const mobileRows = within(mobileRegion).getAllByRole('button');
+  expect(mobileRows).toHaveLength(3);
+  expect(mobileRows[0]).toHaveTextContent('有待确认提案的会话');
+  expect(mobileRows[0]).toHaveTextContent('待确认');
 });

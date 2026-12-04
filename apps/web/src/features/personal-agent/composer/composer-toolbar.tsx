@@ -3,6 +3,7 @@ import { FileText, Inbox, Paperclip, Plus } from 'lucide-react';
 import { Button } from '../cuelark/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '../cuelark/dropdown-menu';
 import { Tooltip, TooltipContent, TooltipTrigger } from '../cuelark/tooltip';
+import { AgentInternalLink } from '../navigation';
 import { AgentApprovalControl, type ApprovalMode } from './agent-approval-control';
 import { resolveModelSettingsHref } from './agent-draft-storage';
 import { type AgentModelChoice, AgentModelControl } from './agent-model-control';
@@ -100,7 +101,7 @@ export function ComposerToolbar({
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
-      <div className="ml-auto flex min-w-0 max-w-full flex-wrap items-center justify-end gap-1.5">
+      <div className="ml-auto flex min-w-0 max-w-full flex-wrap items-center justify-end gap-1.5 @max-[380px]:gap-1">
         {canSupplement && (
           <Button
             type="button"
@@ -139,7 +140,7 @@ export function ComposerToolbar({
           modelName && (
             <Tooltip>
               <TooltipTrigger asChild>
-                <a
+                <AgentInternalLink
                   href={resolveModelSettingsHref()}
                   aria-label="配置模型服务"
                   title="配置模型服务"
@@ -149,7 +150,7 @@ export function ComposerToolbar({
                   )}
                 >
                   {modelName}
-                </a>
+                </AgentInternalLink>
               </TooltipTrigger>
               <TooltipContent>配置模型服务</TooltipContent>
             </Tooltip>

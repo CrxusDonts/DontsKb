@@ -3,7 +3,7 @@
 import * as React from 'react';
 import { ArrowUpIcon, SquareIcon } from 'lucide-react';
 
-import { gsap, motionScale } from './motion';
+import { EASE_CUE, waapiAnimate } from './motion';
 import { cn } from './utils';
 
 type PromptInputProps = Omit<React.ComponentProps<'form'>, 'onSubmit'> & {
@@ -39,12 +39,17 @@ function PromptInput({
     if (!canSend) return;
     onSubmit(refocus);
     const line = form.current?.querySelector('[data-slot="prompt-sweep"]');
-    if (line && form.current && motionScale(form.current))
-      gsap.fromTo(
+    if (line && form.current) {
+      waapiAnimate(
         line,
-        { scaleX: 0, opacity: 1, transformOrigin: 'left' },
-        { scaleX: 1, duration: 0.5, ease: 'cue', onComplete: () => void gsap.to(line, { opacity: 0, duration: 0.3 }) },
+        [
+          { transform: 'scaleX(0)', transformOrigin: 'left', opacity: 1, offset: 0 },
+          { transform: 'scaleX(1)', transformOrigin: 'left', opacity: 1, offset: 0.625 },
+          { transform: 'scaleX(1)', transformOrigin: 'left', opacity: 0, offset: 1 },
+        ],
+        { duration: 800, easing: EASE_CUE },
       );
+    }
   }
 
   return (
@@ -97,7 +102,7 @@ function PromptInput({
             aria-label={stopLabel}
             title={stopLabel}
             disabled={stopDisabled}
-            className="relative grid size-8 place-items-center rounded-full bg-primary text-primary-foreground outline-none focus-visible:ring-3 focus-visible:ring-ring/50 active:scale-95"
+            className="relative grid size-8 place-items-center rounded-full bg-primary text-primary-foreground outline-none focus-visible:ring-3 focus-visible:ring-ring/50 active:scale-95 pointer-coarse:min-h-11 pointer-coarse:min-w-11"
           >
             <span
               aria-hidden="true"
@@ -112,7 +117,7 @@ function PromptInput({
             disabled={!canSend}
             aria-label={sendLabel}
             title={sendLabel}
-            className="grid size-8 place-items-center rounded-full bg-primary text-primary-foreground outline-none transition-[opacity,scale] duration-150 focus-visible:ring-3 focus-visible:ring-ring/50 active:scale-95 disabled:opacity-30"
+            className="grid size-8 place-items-center rounded-full bg-primary text-primary-foreground outline-none transition-[opacity,scale] duration-150 focus-visible:ring-3 focus-visible:ring-ring/50 active:scale-95 disabled:opacity-30 pointer-coarse:min-h-11 pointer-coarse:min-w-11"
           >
             <ArrowUpIcon className="size-4" />
           </button>

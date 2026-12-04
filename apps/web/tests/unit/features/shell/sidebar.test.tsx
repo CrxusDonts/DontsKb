@@ -134,10 +134,17 @@ it('offers all account actions, danger logout and restores focus after Escape', 
   expect(await screen.findByText('已退出登录。')).toBeInTheDocument();
   expect(session.logout).toHaveBeenCalledOnce();
 });
-it('renders bottom dock utility links outside main nav and highlights active dock entry', async () => {
+it('renders bottom dock utility links outside main nav, theme toggle, quick capture action, and highlights active dock entry', async () => {
   const navigate = vi.fn();
+  const quickCapture = vi.fn();
   const view = render(
-    <Sidebar active="blog" onNavigate={navigate} onOpenCommandPalette={vi.fn()} account={<p>账户</p>} />,
+    <Sidebar
+      active="blog"
+      onNavigate={navigate}
+      onOpenCommandPalette={vi.fn()}
+      onQuickCapture={quickCapture}
+      account={<p>账户</p>}
+    />,
     { wrapper: QueryWrapper },
   );
   const mainNav = screen.getByRole('navigation', { name: '主导航' });
@@ -150,6 +157,10 @@ it('renders bottom dock utility links outside main nav and highlights active doc
   expect(screen.getByRole('link', { name: '博客管理' })).toHaveAttribute('aria-current', 'page');
   expect(screen.getByRole('link', { name: '设置' })).toHaveAttribute('href', '/settings');
   expect(screen.getByRole('button', { name: /切换主题/ })).toBeInTheDocument();
+  const quickCaptureBtn = screen.getByRole('button', { name: '快速收集' });
+  expect(quickCaptureBtn).toBeInTheDocument();
+  await userEvent.click(quickCaptureBtn);
+  expect(quickCapture).toHaveBeenCalledOnce();
   await userEvent.click(screen.getByRole('link', { name: '设置' }));
   expect(navigate).toHaveBeenCalledWith('/settings');
   view.rerender(
@@ -163,6 +174,8 @@ it('renders bottom dock utility links outside main nav and highlights active doc
   );
   expect(screen.getByRole('link', { name: '设置' })).toHaveAttribute('aria-current', 'page');
   expect(screen.getByRole('link', { name: '设置' })).toHaveAttribute('href', '/settings?returnTo=%2F');
+  await userEvent.click(screen.getByRole('button', { name: '快速收集' }));
+  expect(navigate).toHaveBeenCalledWith('/captures');
 });
 
 it('renders favorites and pages without duplicating Home and forwards creation errors and busy state', async () => {

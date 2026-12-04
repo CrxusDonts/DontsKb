@@ -3,7 +3,7 @@ import { cn } from '@dontskb/ui/kit/cn';
 import { Kbd } from '@dontskb/ui/kit/kbd';
 import { Tooltip, TooltipProvider } from '@dontskb/ui/kit/tooltip';
 import { useRouter } from '@tanstack/react-router';
-import { Globe, Monitor, Moon, PanelLeft, Search, Settings, Sun } from 'lucide-react';
+import { Globe, Monitor, Moon, PanelLeft, Plus, Search, Settings, Sun } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { type ThemePreference, useThemePreference } from '../../app/theme';
 import { AreaNav, navigateFromLink, sidebarLinkClass } from './area-nav';
@@ -48,6 +48,7 @@ export interface SidebarProps {
   settingsHref?: string | undefined;
   onNavigate: (href: string) => void;
   onOpenCommandPalette: () => void;
+  onQuickCapture?: (() => void) | undefined;
   onToggleCollapsed?: () => void;
   context?: ReactNode;
   account: ReactNode;
@@ -59,6 +60,7 @@ export function Sidebar({
   settingsHref = '/settings',
   onNavigate,
   onOpenCommandPalette,
+  onQuickCapture,
   onToggleCollapsed,
   context,
   account,
@@ -128,7 +130,7 @@ export function Sidebar({
             </div>
           </>
         )}
-        <div className="mt-auto grid shrink-0 gap-1 pt-2">
+        <div className="mt-auto grid shrink-0 gap-1 border-t border-kb-line/55 pt-2">
           <div className="grid gap-0.5">
             <a
               href="/publishing"
@@ -166,6 +168,25 @@ export function Sidebar({
           <div className="flex items-center gap-1 pt-0.5">
             <div className="min-w-0 flex-1">{account}</div>
             <SidebarThemeToggle />
+            <Tooltip content="快速收集">
+              <Button
+                variant="ghost"
+                size="sm"
+                type="button"
+                aria-label="快速收集"
+                title="快速收集"
+                className="size-7 shrink-0 rounded-kb-menu-item px-0 text-kb-fg-muted hover:bg-kb-hover hover:text-kb-fg pointer-coarse:min-h-11 pointer-coarse:min-w-11"
+                onMouseEnter={() => preloadDock('captures')}
+                onPointerDown={() => preloadDock('captures')}
+                onFocus={() => preloadDock('captures')}
+                onClick={() => {
+                  if (onQuickCapture) onQuickCapture();
+                  else onNavigate('/captures');
+                }}
+              >
+                <Plus size={15} aria-hidden="true" />
+              </Button>
+            </Tooltip>
           </div>
         </div>
       </div>

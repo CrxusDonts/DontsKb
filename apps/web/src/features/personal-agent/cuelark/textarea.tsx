@@ -1,5 +1,6 @@
 'use client';
 
+import { Textarea as KitTextarea } from '@dontskb/ui/kit/textarea';
 import * as React from 'react';
 
 import { cn } from './utils';
@@ -26,8 +27,7 @@ function Textarea({
   const near = maxLength ? current / maxLength >= 0.9 : false;
 
   const textarea = (
-    <textarea
-      data-slot="textarea"
+    <KitTextarea
       maxLength={maxLength}
       value={value}
       defaultValue={defaultValue}
@@ -36,8 +36,8 @@ function Textarea({
         onChange?.(e);
       }}
       className={cn(
-        'flex min-h-20 w-full min-w-0 rounded-md border border-input bg-card px-3 py-2 text-sm text-foreground shadow-well transition-[border-color,box-shadow] duration-150 ease-cue outline-none placeholder:text-muted-foreground/80 focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/20 disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-destructive/20',
-        autoGrow && '[field-sizing:content] resize-none',
+        'min-h-20 text-sm',
+        autoGrow ? '[field-sizing:content] resize-none' : '[field-sizing:fixed]',
         showCount && 'pb-7',
         !showCount && className,
       )}

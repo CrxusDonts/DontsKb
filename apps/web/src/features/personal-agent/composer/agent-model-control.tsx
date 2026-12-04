@@ -70,7 +70,11 @@ export function AgentModelControl({
       disabled={disabled || !!choice.loading}
       unavailable={!!choice.unresolved}
       pending={choice.pending}
-      className={compact ? 'max-w-32 shrink @max-[420px]:max-w-24' : 'max-w-44 shrink'}
+      className={
+        compact
+          ? 'max-w-32 shrink @max-[420px]:max-w-24 @max-[360px]:max-w-20'
+          : 'max-w-44 shrink @max-[420px]:max-w-28'
+      }
       onValueChange={id => void choice.onChoose(id)}
       notice={
         choice.error && (

@@ -4,7 +4,7 @@ import * as React from 'react';
 import { Slot } from 'radix-ui';
 import { cva, type VariantProps } from 'class-variance-authority';
 
-import { gsap, useMergedRef } from './motion';
+import { useMergedRef } from './motion';
 import { cn } from './utils';
 
 const cardVariants = cva('relative flex flex-col gap-card rounded-xl border py-card text-card-foreground', {
@@ -30,7 +30,7 @@ const cardVariants = cva('relative flex flex-col gap-card rounded-xl border py-c
 
 type CardProps = React.ComponentProps<'div'> & VariantProps<typeof cardVariants>;
 
-/** `spotlight` adds a soft accent glow that trails the pointer (GSAP, eased with the house curve). */
+/** `spotlight` adds a soft accent glow that trails the pointer via CSS custom properties. */
 function Card({
   className,
   variant = 'outline',
@@ -53,13 +53,8 @@ function Card({
         onPointerMove?.(e);
         if (!spotlight) return;
         const rect = e.currentTarget.getBoundingClientRect();
-        gsap.to(e.currentTarget, {
-          '--spot-x': `${e.clientX - rect.left}px`,
-          '--spot-y': `${e.clientY - rect.top}px`,
-          duration: 0.4,
-          ease: 'cue',
-          overwrite: 'auto',
-        });
+        e.currentTarget.style.setProperty('--spot-x', `${e.clientX - rect.left}px`);
+        e.currentTarget.style.setProperty('--spot-y', `${e.clientY - rect.top}px`);
       }}
       {...props}
     />

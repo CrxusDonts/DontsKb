@@ -1,18 +1,18 @@
 'use client';
 
-import * as React from 'react';
+import {
+  Popover as KitPopover,
+  PopoverContent as KitPopoverContent,
+  PopoverTrigger as KitPopoverTrigger,
+} from '@dontskb/ui/kit/popover';
 import { Popover as PopoverPrimitive } from 'radix-ui';
+import type * as React from 'react';
 
 import { marksIn, popIn, useMergedRef } from './motion';
 import { cn } from './utils';
 
-function Popover(props: React.ComponentProps<typeof PopoverPrimitive.Root>) {
-  return <PopoverPrimitive.Root data-slot="popover" {...props} />;
-}
-
-function PopoverTrigger(props: React.ComponentProps<typeof PopoverPrimitive.Trigger>) {
-  return <PopoverPrimitive.Trigger data-slot="popover-trigger" {...props} />;
-}
+const Popover = KitPopover;
+const PopoverTrigger = KitPopoverTrigger;
 
 function PopoverAnchor(props: React.ComponentProps<typeof PopoverPrimitive.Anchor>) {
   return <PopoverPrimitive.Anchor data-slot="popover-anchor" {...props} />;
@@ -31,24 +31,16 @@ function PopoverContent({
   marks = false,
   ref,
   ...props
-}: React.ComponentProps<typeof PopoverPrimitive.Content> & { marks?: boolean }) {
+}: React.ComponentProps<typeof KitPopoverContent> & { marks?: boolean }) {
   const mergedRef = useMergedRef(marks ? enterWithMarks : popIn, ref);
   return (
-    <PopoverPrimitive.Portal>
-      <PopoverPrimitive.Content
-        ref={mergedRef}
-        data-slot="popover-content"
-        align={align}
-        sideOffset={sideOffset}
-        className={cn(
-          'cuelark-agent',
-          'z-50 w-72 origin-(--radix-popover-content-transform-origin) rounded-xl bg-popover ring-1 ring-foreground/10 p-4 text-popover-foreground shadow-overlay outline-none data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95',
-          marks && 'cue-marks',
-          className,
-        )}
-        {...props}
-      />
-    </PopoverPrimitive.Portal>
+    <KitPopoverContent
+      ref={mergedRef}
+      align={align}
+      sideOffset={sideOffset}
+      className={cn('cuelark-agent p-4', marks && 'cue-marks', className)}
+      {...props}
+    />
   );
 }
 

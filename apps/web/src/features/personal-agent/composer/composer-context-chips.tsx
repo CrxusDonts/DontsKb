@@ -2,6 +2,7 @@ import type { BackendComponents } from '@dontskb/api-client';
 import { FileText, Inbox, Layers, RotateCcw, Sparkles, TextQuote, X } from 'lucide-react';
 import { Button } from '../cuelark/button';
 import { Tooltip, TooltipContent, TooltipTrigger } from '../cuelark/tooltip';
+import { AgentInternalLink } from '../navigation';
 import type { AgentDocumentWorkflow } from '../conversation/agent-selection';
 import type {
   AgentDraft,
@@ -28,13 +29,13 @@ function ComposerAttachmentChip({
   return (
     <span className="inline-flex h-7 max-w-full items-center gap-1.5 rounded-kb-menu-item bg-kb-subtle pl-2 pr-1 text-xs text-kb-fg">
       <Icon aria-hidden className="size-3.5 shrink-0 text-kb-fg-muted" />
-      <a
+      <AgentInternalLink
         className="max-w-44 truncate text-kb-fg no-underline hover:underline"
         href={`/${kind === 'page' ? 'documents' : 'captures'}/${encodeURIComponent(item.id)}`}
         aria-label={`查看当前${kind === 'page' ? '文章' : '收集项'} ${item.title}`}
       >
         {item.title}
-      </a>
+      </AgentInternalLink>
       <Tooltip>
         <TooltipTrigger asChild>
           <Button

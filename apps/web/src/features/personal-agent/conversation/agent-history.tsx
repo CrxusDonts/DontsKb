@@ -200,7 +200,7 @@ export function AgentHistory({
                         (['task', 'approval'] as const).map(kind => (
                           <AttentionHint
                             key={kind}
-                            targets={c.attention.filter(a => a.kind === kind)}
+                            targets={(c.attention ?? []).filter(a => a.kind === kind)}
                             kind={kind}
                             onLocate={target => onLocate(c.id, target)}
                           />

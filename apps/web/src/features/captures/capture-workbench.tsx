@@ -11,7 +11,7 @@ import { Input } from '@dontskb/ui/kit/input';
 import { Segmented } from '@dontskb/ui/kit/segmented';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from '@tanstack/react-router';
-import { Search, Shuffle, X } from 'lucide-react';
+import { Plus, Search, Shuffle, X } from 'lucide-react';
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { queryKeys } from '../../app/query-keys';
 import { isImeComposing } from '@dontskb/editor/browser/ime';
@@ -609,6 +609,21 @@ export function CaptureWorkbench({
             />
           )}
         </InlineSidePanel>
+      )}
+
+      {/* 移动端单手高频悬浮「+ 随手记」入口 */}
+      {filterState.view !== 'trashed' && !compactFilters && !activeId && (
+        <Button
+          type="button"
+          variant="primary"
+          size="sm"
+          aria-label="随手记"
+          onClick={() => window.dispatchEvent(new Event('dontskb:capture-compose'))}
+          className="fixed right-4 bottom-[calc(70px+env(safe-area-inset-bottom))] z-10 h-11 gap-1.5 rounded-full bg-kb-primary px-4 text-[13.5px] font-medium text-kb-on-primary shadow-kb-overlay hover:bg-kb-primary-hover md:hidden"
+        >
+          <Plus size={16} aria-hidden="true" />
+          随手记
+        </Button>
       )}
 
       {/* 5 秒撤销提示条 */}

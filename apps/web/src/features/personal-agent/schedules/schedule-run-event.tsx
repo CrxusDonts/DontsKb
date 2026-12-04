@@ -1,7 +1,9 @@
 import type { BackendComponents } from '@dontskb/api-client';
 import { Clock3 } from 'lucide-react';
+import { useRef, useState } from 'react';
 import { Button } from '../cuelark/button';
 import { Dialog, DialogContent, DialogTitle, DialogTrigger } from '../cuelark/dialog';
+import { AgentInternalLink } from '../navigation';
 import type { PersonalTask } from '../runtime/task-stream';
 import { formatLocalScheduleDate } from './schedule-time';
 
@@ -22,6 +24,8 @@ export function ScheduleRunEvent({
   task: PersonalTask;
   trigger: NonNullable<PersonalTask['scheduleTrigger']>;
 }) {
+  const [open, setOpen] = useState(false);
+  const navigating = useRef(false);
   return (
     <section aria-label="定时任务已触发" className="my-2 rounded-lg border-s-2 border-border bg-muted/45 px-3 py-2">
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
@@ -31,13 +35,25 @@ export function ScheduleRunEvent({
       </div>
       <div className="mt-1 flex flex-wrap items-baseline gap-x-3">
         <p className="m-0 min-w-0 break-words text-sm">{trigger.instruction}</p>
-        <Dialog>
+        <Dialog
+          open={open}
+          onOpenChange={next => {
+            if (next) navigating.current = false;
+            setOpen(next);
+          }}
+        >
           <DialogTrigger asChild>
             <Button variant="link" size="sm" className="h-auto px-0 py-1 text-xs">
               查看本次运行
             </Button>
           </DialogTrigger>
-          <DialogContent size="sm" aria-describedby={undefined}>
+          <DialogContent
+            size="sm"
+            aria-describedby={undefined}
+            onCloseAutoFocus={event => {
+              if (navigating.current) event.preventDefault();
+            }}
+          >
             <DialogTitle>本次定时运行</DialogTitle>
             <p className="m-0 break-words font-medium">{trigger.instruction}</p>
             <dl className="grid grid-cols-[auto_1fr] items-baseline gap-x-3 gap-y-2 text-sm">
@@ -49,18 +65,26 @@ export function ScheduleRunEvent({
               <dd>{formatLocalScheduleDate(task.createdAt)}</dd>
             </dl>
             <div className="flex flex-wrap gap-4 text-sm">
-              <a
+              <AgentInternalLink
                 className="text-kb-accent hover:underline"
                 href={'/agent?' + new URLSearchParams({ c: task.conversationId, task: trigger.createdByTaskId })}
+                onClick={() => {
+                  navigating.current = true;
+                  setOpen(false);
+                }}
               >
                 查看原会话计划
-              </a>
-              <a
+              </AgentInternalLink>
+              <AgentInternalLink
                 className="text-kb-accent hover:underline"
                 href={'/agent?' + new URLSearchParams({ view: 'runs', schedule: trigger.scheduleId })}
+                onClick={() => {
+                  navigating.current = true;
+                  setOpen(false);
+                }}
               >
                 计划运行记录
-              </a>
+              </AgentInternalLink>
             </div>
           </DialogContent>
         </Dialog>

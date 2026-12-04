@@ -4,7 +4,7 @@ import { Spinner } from '@dontskb/ui/kit/spinner';
 
 import * as React from 'react';
 
-import { gsap, motionScale } from './motion';
+import { enterChildren, motionScale } from './motion';
 import { cn } from './utils';
 
 type TerminalProps = React.ComponentProps<'div'> & {
@@ -38,8 +38,9 @@ function Terminal({ lines, title = 'Terminal', streaming = false, className, ...
     if (!el) return;
     const added = Array.from(el.querySelectorAll('[data-line]')).slice(count.current);
     count.current = lines.length;
-    if (added.length && motionScale(el))
-      gsap.fromTo(added, { opacity: 0, x: -4 }, { opacity: 1, x: 0, duration: 0.2, ease: 'cue', stagger: 0.03 });
+    if (added.length && motionScale(el)) {
+      enterChildren(added, { opacity: 0, x: -4 }, { duration: 0.2, stagger: 0.03 });
+    }
     el.scrollTop = el.scrollHeight;
   }, [lines.length]);
 

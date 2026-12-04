@@ -411,6 +411,48 @@ export function DocumentInlinePending() {
   );
 }
 
+export function CapturesInlinePending() {
+  return (
+    <div role="status" aria-label="正在载入收集箱…" aria-busy="true" className="flex min-h-0 flex-1 flex-col">
+      <span className="sr-only">正在载入收集箱…</span>
+      <CapturesBodySkeleton />
+    </div>
+  );
+}
+
+function resolveAgentInlinePending(searchStr: string) {
+  const hasConversation = Boolean(new URLSearchParams(searchStr).get('c'));
+  const label = hasConversation ? '正在载入对话…' : '正在载入 Agent…';
+  return (
+    <div role="status" aria-label={label} aria-busy="true" className="flex min-h-0 flex-1 flex-col">
+      <span className="sr-only">{label}</span>
+      {hasConversation ? <AgentConversationBodySkeleton /> : <AgentHeroBodySkeleton />}
+    </div>
+  );
+}
+
+export function AgentInlinePending() {
+  return <SafeRouteLocation render={({ searchStr }) => resolveAgentInlinePending(searchStr)} />;
+}
+
+export function BlogInlinePending() {
+  return (
+    <div role="status" aria-label="正在载入博客…" aria-busy="true" className="flex min-h-0 flex-1 flex-col">
+      <span className="sr-only">正在载入博客…</span>
+      <BlogBodySkeleton />
+    </div>
+  );
+}
+
+export function SettingsInlinePending() {
+  return (
+    <div role="status" aria-label="正在载入设置…" aria-busy="true" className="flex min-h-0 flex-1 flex-col">
+      <span className="sr-only">正在载入设置…</span>
+      <SettingsBodySkeleton />
+    </div>
+  );
+}
+
 export function DocumentRoutePending() {
   return <RouteShellSkeleton variant="document" label="正在载入文档…" />;
 }
@@ -438,6 +480,18 @@ function resolveKnowledgePending(pathname: string) {
 
 export function KnowledgeRoutePending() {
   return <SafeRouteLocation render={({ pathname }) => resolveKnowledgePending(pathname)} />;
+}
+
+function resolveWorkspacePending(pathname: string, searchStr: string) {
+  if (pathname.startsWith('/captures')) return <CapturesRoutePending />;
+  if (pathname.startsWith('/agent')) return resolveAgentPending(searchStr);
+  if (pathname.startsWith('/publishing')) return <BlogRoutePending />;
+  if (pathname.startsWith('/settings')) return <SettingsRoutePending />;
+  return resolveKnowledgePending(pathname);
+}
+
+export function WorkspaceRoutePending() {
+  return <SafeRouteLocation render={({ pathname, searchStr }) => resolveWorkspacePending(pathname, searchStr)} />;
 }
 
 export function CapturesRoutePending() {

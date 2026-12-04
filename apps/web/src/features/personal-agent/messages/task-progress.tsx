@@ -1,14 +1,25 @@
-import { Spinner } from '@dontskb/ui/kit/spinner';
 import { Button } from '@dontskb/ui/kit/button';
 import { cn } from '@dontskb/ui/kit/cn';
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from '@dontskb/ui/kit/sheet';
+import { Spinner } from '@dontskb/ui/kit/spinner';
+import { QueryClient, QueryClientContext, QueryClientProvider } from '@tanstack/react-query';
 import { ArrowRight, ArrowUp, MessageSquare } from 'lucide-react';
-import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { type ReactNode, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ChainOfThought, ChainOfThoughtStep } from '../cuelark/chain-of-thought';
 import { Plan } from '../cuelark/plan';
 import { Reasoning } from '../cuelark/reasoning';
 import type { PersonalTask } from '../runtime/task-stream';
-import { type ExecutionApi, type ExecutionItem, ExecutionItemView, executionStatusLabels } from './execution-item';
+import {
+  type ExecutionApi,
+  ExecutionBatchView,
+  type ExecutionItem,
+  ExecutionItemView,
+  executionStatusLabels,
+  groupExecutionItems,
+  isExecutionFailure,
+} from './execution-item';
+
+export { BATCHABLE_READ_TOOLS, type ExecutionTimelineEntry, groupExecutionItems } from './execution-item';
 import { MessageHistory } from './message-history';
 import { deliveryStatusLabels } from './task-banner';
 
@@ -83,13 +94,43 @@ export function TaskProgress({
   scope?: string | undefined;
   onOpenWorkspaceFile?: ((filePath: string) => void) | undefined;
 }) {
+  const outerQueryClient = useContext(QueryClientContext);
+  const [localQueryClient] = useState(() => new QueryClient({ defaultOptions: { queries: { retry: false } } }));
   const active = task.status === 'running' || task.status === 'stopping';
-  const live = (task.activityEvents ?? []).flatMap(event =>
-    event.payload.executionItem ? [event.payload.executionItem] : [],
+  const live = useMemo(
+    () => (task.activityEvents ?? []).flatMap(event => (event.payload.executionItem ? [event.payload.executionItem] : [])),
+    [task.activityEvents],
   );
   const taskKey = JSON.stringify([scope, task.id]);
   const historyKey = JSON.stringify([scope, task.id, task.goalRevision]);
   const [expansion, setExpansion] = useState<{ key: string; open: boolean }>();
+  const [recordOpen, setRecordOpen] = useState(false);
+  const [inlineStepChoices, setInlineStepChoices] = useState<{
+    key: string;
+    map: Record<string, { failureRevision: number; open: boolean }>;
+  }>({ key: historyKey, map: {} });
+  const [sheetStepChoices, setSheetStepChoices] = useState<{
+    key: string;
+    map: Record<string, { failureRevision: number; open: boolean }>;
+  }>({ key: historyKey, map: {} });
+  const activeStepMap = recordOpen
+    ? sheetStepChoices.key === historyKey
+      ? sheetStepChoices.map
+      : {}
+    : inlineStepChoices.key === historyKey
+      ? inlineStepChoices.map
+      : {};
+  const setStepOpenState = (id: string, failureRevision: number, nextOpen: boolean) => {
+    const updater = (previous: { key: string; map: Record<string, { failureRevision: number; open: boolean }> }) => ({
+      key: historyKey,
+      map: {
+        ...(previous.key === historyKey ? previous.map : {}),
+        [id]: { failureRevision, open: nextOpen },
+      },
+    });
+    if (recordOpen) setSheetStepChoices(updater);
+    else setInlineStepChoices(updater);
+  };
   const expanded =
     expansion?.key === taskKey
       ? expansion.open
@@ -101,7 +142,6 @@ export function TaskProgress({
           ));
   const inlineTrace = useRef<HTMLDivElement>(null);
   const [inlineHeight, setInlineHeight] = useState(0);
-  const [recordOpen, setRecordOpen] = useState(false);
   const recordScroll = useRef<HTMLDivElement>(null);
   const recordTail = useRef<HTMLDivElement>(null);
   const recordTrigger = useRef<HTMLButtonElement>(null);
@@ -180,16 +220,19 @@ export function TaskProgress({
     };
   }, [task.id, historyKey, expanded, active, api, reload, approvalRevision]);
 
-  const merged = new Map<string, ExecutionItem>();
-  const historyItems = history.key === historyKey ? history.items : [];
-  const pageItems = recordOpen ? historyItems : historyItems.slice(0, history.latestCount);
-  for (const item of [...[...pageItems].reverse(), ...live]) {
-    const previous = merged.get(item.id);
-    if (!previous || item.revision >= previous.revision) merged.set(item.id, item);
-  }
-  const items = [...merged.values()].sort((a, b) => Date.parse(a.startedAt) - Date.parse(b.startedAt));
-  const visibleItems = items.filter(item => item.status !== 'final_candidate' || !hasText);
-  const hasItems = visibleItems.length > 0;
+  const visibleItems = useMemo(() => {
+    const merged = new Map<string, ExecutionItem>();
+    const historyItems = history.key === historyKey ? history.items : [];
+    const pageItems = recordOpen ? historyItems : historyItems.slice(0, history.latestCount);
+    for (const item of [...[...pageItems].reverse(), ...live]) {
+      const previous = merged.get(item.id);
+      if (!previous || item.revision >= previous.revision) merged.set(item.id, item);
+    }
+    const items = [...merged.values()].sort((a, b) => Date.parse(a.startedAt) - Date.parse(b.startedAt));
+    return items.filter(item => item.status !== 'final_candidate' || !hasText);
+  }, [history, historyKey, recordOpen, live, hasText]);
+  const timelineEntries = useMemo(() => groupExecutionItems(visibleItems), [visibleItems]);
+  const hasItems = timelineEntries.length > 0;
 
   async function earlier() {
     if (!api || !cursor || loading || earlierAbort.current) return;
@@ -293,7 +336,7 @@ export function TaskProgress({
       case 'blocked':
         if (task.blocker === 'external_outcome_unknown') return '操作结果待核实';
         if (latestIssue && latestIssue.errorCode && latestIssue.errorCode === task.blocker) {
-          return `${label(latestIssue.name)} · ${executionStatusLabels[latestIssue.status]}`;
+          return `${latestIssue.displayLabel?.trim() || label(latestIssue.name)} · ${executionStatusLabels[latestIssue.status]}`;
         }
         return '任务已暂停';
       case 'cancelled':
@@ -317,6 +360,12 @@ export function TaskProgress({
     .filter(item => (item.kind === 'tool' || item.kind === 'compaction') && item.status === 'running')
     .at(-1);
   const currentTool = task.currentAction && task.currentAction !== 'model' ? task.currentAction : runningTool?.name;
+  const currentToolLabel =
+    currentTool && runningTool?.displayLabel?.trim() && currentTool === runningTool.name
+      ? runningTool.displayLabel.trim()
+      : currentTool
+        ? label(currentTool)
+        : null;
   const title =
     task.status === 'stopping'
       ? '正在停止'
@@ -329,9 +378,7 @@ export function TaskProgress({
               visual_review: '正在检查图表',
               prepare_review: '正在准备审阅',
             }[task.workflow.step]
-          : currentTool
-            ? label(currentTool)
-            : '思考中'
+          : currentToolLabel ?? '思考中'
         : active
           ? '正在回复'
           : settledTitle();
@@ -374,7 +421,13 @@ export function TaskProgress({
     setRecordOpen(next);
     if (next) {
       setExpansion({ key: taskKey, open: true });
+      setSheetStepChoices({
+        key: historyKey,
+        map: inlineStepChoices.key === historyKey ? { ...inlineStepChoices.map } : {},
+      });
       setInlineHeight(inlineTrace.current?.getBoundingClientRect().height ?? 0);
+    } else {
+      setSheetStepChoices({ key: historyKey, map: {} });
     }
     if (!next && earlierAbort.current) {
       earlierAbort.current.abort();
@@ -394,36 +447,95 @@ export function TaskProgress({
         <MessageHistory key={historyKey} task={task} api={api} />
       )}
       {hasItems ? (
-        <ol aria-label="执行时间线" className="m-0 flex min-w-0 list-none flex-col gap-2 p-0">
-          {visibleItems.map(item => {
+        <ol aria-label="执行时间线" className="m-0 flex min-w-0 list-none flex-col p-0">
+          {timelineEntries.map(entry => {
+            const handleOpenFile =
+              onOpenWorkspaceFile &&
+              ((path: string) => {
+                if (recordOpen) handleRecordChange(false);
+                onOpenWorkspaceFile(path);
+              });
+            if (entry.kind === 'batch') {
+              const batchChoice = activeStepMap[entry.id];
+              return (
+                <ChainOfThoughtStep
+                  key={entry.id}
+                  status="complete"
+                  className="pb-2 last:pb-0"
+                  data-execution-record={entry.id}
+                  data-execution-batch={entry.toolName}
+                  data-execution-count={entry.items.length}
+                >
+                  <ExecutionBatchView
+                    toolName={entry.toolName}
+                    label={entry.items[0]?.displayLabel?.trim() || tools[entry.toolName] || entry.toolName}
+                    items={entry.items}
+                    totalDurationMillis={entry.totalDurationMillis}
+                    api={api}
+                    scope={scope}
+                    visible={expanded}
+                    showHistoryMetadata={recordOpen}
+                    controlledOpen={batchChoice?.open}
+                    onControlledOpenChange={nextOpen => setStepOpenState(entry.id, 0, nextOpen)}
+                    onOpenWorkspaceFile={handleOpenFile}
+                  />
+                </ChainOfThoughtStep>
+              );
+            }
+            const { item } = entry;
+            const itemFailed = item.kind === 'tool' && isExecutionFailure(item.status);
+            const itemFailureRev = itemFailed ? item.revision : 0;
+            const savedChoice = activeStepMap[item.id];
+            const controlledOpen =
+              savedChoice && savedChoice.failureRevision === itemFailureRev ? savedChoice.open : itemFailed;
             const content = (
               <ExecutionItemView
                 item={item}
                 api={api}
-                label={tools[item.name] ?? item.name}
+                scope={scope}
+                label={item.displayLabel?.trim() || tools[item.name] || item.name}
                 visible={expanded}
                 showHistoryMetadata={recordOpen}
+                inTimelineRail
+                controlledOpen={controlledOpen}
+                onControlledOpenChange={nextOpen => setStepOpenState(item.id, itemFailureRev, nextOpen)}
                 sandboxExitCode={item.callId ? sandboxExitByCallId.get(item.callId) : undefined}
-                onOpenWorkspaceFile={
-                  onOpenWorkspaceFile &&
-                  (path => {
-                    if (recordOpen) handleRecordChange(false);
-                    onOpenWorkspaceFile(path);
-                  })
-                }
+                onOpenWorkspaceFile={handleOpenFile}
               />
             );
-            return item.kind === 'tool' || item.kind === 'compaction' ? (
-              <li key={item.id} data-execution-record={item.id} data-execution-kind={item.kind}>
-                {content}
-              </li>
-            ) : (
+            if (item.kind === 'message') {
+              return (
+                <ChainOfThoughtStep
+                  key={item.id}
+                  status="recorded"
+                  icon={<MessageSquare aria-hidden />}
+                  className="pb-2.5 last:pb-0"
+                  data-execution-record={item.id}
+                  data-execution-kind="message"
+                >
+                  {content}
+                </ChainOfThoughtStep>
+              );
+            }
+            const stepStatus =
+              item.kind === 'compaction'
+                ? item.status === 'running'
+                  ? 'active'
+                  : 'complete'
+                : isExecutionFailure(item.status)
+                  ? 'error'
+                  : item.status === 'running'
+                    ? 'active'
+                    : item.status === 'completed'
+                      ? 'complete'
+                      : 'pending';
+            return (
               <ChainOfThoughtStep
                 key={item.id}
-                status="recorded"
-                icon={<MessageSquare aria-hidden />}
+                status={stepStatus}
+                className="pb-2 last:pb-0"
                 data-execution-record={item.id}
-                data-execution-kind="message"
+                data-execution-kind={item.kind}
               >
                 {content}
               </ChainOfThoughtStep>
@@ -445,7 +557,7 @@ export function TaskProgress({
     </div>
   );
 
-  return (
+  const body = (
     <div
       role="group"
       aria-label="执行步骤"
@@ -584,4 +696,6 @@ export function TaskProgress({
       </ChainOfThought>
     </div>
   );
+
+  return outerQueryClient ? body : <QueryClientProvider client={localQueryClient}>{body}</QueryClientProvider>;
 }

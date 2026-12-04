@@ -17,6 +17,8 @@ import { Button } from '../cuelark/button';
 import { Conversation, ConversationContent } from '../cuelark/conversation';
 import { Message, MessageContent } from '../cuelark/message';
 import { Suggestion, Suggestions } from '../cuelark/suggestions';
+import { TooltipProvider } from '../cuelark/tooltip';
+import { AgentInternalLink, useAgentNavigate } from '../navigation';
 import { CompactionSummaryDivider } from '../messages/compaction-summary-divider';
 import { ConversationForkContext } from '../messages/conversation-fork-menu';
 import { type AgentDelegatedTask, buildRetryDelegatedPrompt } from '../messages/delegated-task-meta';
@@ -87,15 +89,17 @@ export function AgentConversation(props: AgentConversationProps) {
     [forking],
   );
   return (
-    <ReviewHost
-      embedded={props.embeddedReview}
-      externalHost={props.externalReviewHost}
-      scope={JSON.stringify([props.agent.origin, props.agent.owner, props.agent.conversationId])}
-    >
-      <ConversationForkContext.Provider value={typeof fork === 'function' ? forkContext : null}>
-        <AgentConversationContent {...props} />
-      </ConversationForkContext.Provider>
-    </ReviewHost>
+    <TooltipProvider>
+      <ReviewHost
+        embedded={props.embeddedReview}
+        externalHost={props.externalReviewHost}
+        scope={JSON.stringify([props.agent.origin, props.agent.owner, props.agent.conversationId])}
+      >
+        <ConversationForkContext.Provider value={typeof fork === 'function' ? forkContext : null}>
+          <AgentConversationContent {...props} />
+        </ConversationForkContext.Provider>
+      </ReviewHost>
+    </TooltipProvider>
   );
 }
 
@@ -127,6 +131,7 @@ function AgentConversationContent({
   onExternalStarterConsumed,
 }: AgentConversationProps) {
   const backend = useBackendClient();
+  const navigateInternal = useAgentNavigate();
   const assetApi = useMemo(() => createAssetApi(backend), [backend]);
   const loadTargetDocument = useMemo(() => createDocumentApi(backend).getDocument, [backend]);
   const searchCaptures = useMemo(() => {
@@ -400,10 +405,10 @@ function AgentConversationContent({
           setOpenedMaterialRef({ taskId: ref.sourceTaskId, materialId: ref.materialId });
           return;
         case 'document':
-          window.location.assign(`/documents/${encodeURIComponent(ref.documentId)}`);
+          navigateInternal(`/documents/${encodeURIComponent(ref.documentId)}`);
           return;
         case 'capture':
-          window.location.assign(`/captures/${encodeURIComponent(ref.captureId)}`);
+          navigateInternal(`/captures/${encodeURIComponent(ref.captureId)}`);
           return;
         case 'proposal':
           if (onOpenProposalReviewRef.current) {
@@ -422,7 +427,7 @@ function AgentConversationContent({
         }
       }
     },
-    [findTaskRow],
+    [findTaskRow, navigateInternal],
   );
   const handleSelectTargetRef = useCallback((ref: WorkRef, meta: TargetRefMeta, rework = false) => {
     const currentConversationId = latestConversationIdRef.current ?? '__new__';
@@ -698,7 +703,7 @@ function AgentConversationContent({
   return (
     <div
       className={cn(
-        'cuelark-agent relative flex min-h-0 min-w-0 flex-1 flex-col text-kb-fg [html[data-platform=mobile]_&]:pb-[max(var(--mobile-safe-bottom,0px),var(--mobile-keyboard-overlap,0px))] [&_svg]:shrink-0 [&_svg]:size-4',
+        'cuelark-agent @container relative flex min-h-0 min-w-0 flex-1 flex-col text-kb-fg [html[data-platform=mobile]_&]:pb-[max(var(--mobile-safe-bottom,0px),var(--mobile-keyboard-overlap,0px))] [&_svg]:shrink-0 [&_svg]:size-4',
         layout === 'page' ? 'bg-kb-paper' : 'bg-kb-panel',
         landing && 'overflow-y-auto pb-8 pt-[clamp(1rem,10vh,6rem)]',
       )}
@@ -757,7 +762,7 @@ function AgentConversationContent({
         >
           <span className="mr-auto">模型尚未就绪，输入会保留在本机。</span>
           <Button size="sm" variant="ghost" asChild>
-            <a href={resolveModelSettingsHref()}>配置模型服务</a>
+            <AgentInternalLink href={resolveModelSettingsHref()}>配置模型服务</AgentInternalLink>
           </Button>
           <Button size="sm" variant="ghost" onClick={() => void agent.catalog.refetch()}>
             重新检查模型
@@ -921,8 +926,14 @@ function AgentConversationContent({
                   draftEntry === 'new' && 'mt-auto mb-0 py-2',
                 )}
               >
-                <h2 className="text-2xl font-semibold tracking-tight">
-                  {draftEntry === 'home' ? 'Agent 首页' : '新对话'}
+                <h2
+                  className={cn(
+                    draftEntry === 'home'
+                      ? 'font-kb-serif text-[26px] font-semibold tracking-tight text-kb-fg sm:text-[28px]'
+                      : 'font-kb-serif text-2xl font-semibold tracking-tight text-kb-fg',
+                  )}
+                >
+                  {draftEntry === 'home' ? '有什么可以帮你？' : '新对话'}
                 </h2>
                 {(currentCapture || currentDocument) && (
                   <p className="text-sm text-muted-foreground">

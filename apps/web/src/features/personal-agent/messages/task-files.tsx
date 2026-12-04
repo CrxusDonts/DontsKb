@@ -137,25 +137,29 @@ export function TaskFiles({
 
   function fileRow({ output, fileName, path, type, selection, delivery }: FileEntry, grouped: boolean) {
     const selected = !!activeOutput && !!output && matchesWorkspaceOutput(activeOutput, taskId, output);
+    const metaText = [
+      type,
+      output && formatAssetSize(output.size),
+      (selection.version > 1 || !output) && `v${selection.version}`,
+      delivery?.status === 'draft' && '草稿',
+      !grouped && delivery?.status === 'delivered' && '已交付',
+      selected && '预览中',
+    ]
+      .filter(Boolean)
+      .join(' · ');
     const content = (
       <>
         <File aria-hidden className="size-4 shrink-0 text-muted-foreground" />
         <span className="grid min-w-0 flex-1 gap-0.5 text-left">
           <span className="truncate text-sm font-medium">{fileName}</span>
-          <span className="text-xs text-muted-foreground">
-            {[
-              type,
-              output && formatAssetSize(output.size),
-              (selection.version > 1 || !output) && `v${selection.version}`,
-              delivery?.status === 'draft' && '草稿',
-              !grouped && delivery?.status === 'delivered' && '已交付',
-              selected && '预览中',
-            ]
-              .filter(Boolean)
-              .join(' · ')}
-          </span>
+          <span className="text-xs text-muted-foreground">{metaText}</span>
         </span>
-        {openOutput && <ChevronRight aria-hidden className="size-4 shrink-0 text-muted-foreground" />}
+        {openOutput && (
+          <ChevronRight
+            aria-hidden
+            className="size-4 shrink-0 text-muted-foreground transition-transform group-hover/artifact:translate-x-0.5"
+          />
+        )}
       </>
     );
     const style = 'flex min-w-0 flex-1 items-center gap-2 rounded-md px-2.5 py-2 text-card-foreground';
@@ -168,9 +172,13 @@ export function TaskFiles({
           <button
             type="button"
             title={path}
+            aria-label={`打开产物 ${fileName}${metaText ? ` · ${metaText}` : ''}`}
             data-slot="artifact-entry-card"
             aria-pressed={selected}
-            className={style + ' hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring'}
+            className={
+              style +
+              ' group/artifact cursor-pointer transition-colors hover:bg-muted/60 active:bg-muted/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
+            }
             onClick={() => openOutput(selection)}
           >
             {content}

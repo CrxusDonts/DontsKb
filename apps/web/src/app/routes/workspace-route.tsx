@@ -13,7 +13,7 @@ const ImportDialog = lazy(() =>
   import('../../features/imports/import-dialog').then(m => ({ default: m.ImportDialog })),
 );
 
-const workspaceRoute = getRouteApi('/_knowledge/');
+const workspaceRoute = getRouteApi('/_workspace/');
 
 export function WorkspaceRoute() {
   const [importOpen, setImportOpen] = useState(false);

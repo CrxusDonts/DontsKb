@@ -3,7 +3,7 @@
 import { ArrowUpRightIcon, ChevronDownIcon, FileTextIcon, GlobeIcon, InboxIcon, PlugIcon } from 'lucide-react';
 import * as React from 'react';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from './collapsible';
-import { enterChildren, gsap, motionScale } from './motion';
+import { enterChildren, motionScale } from './motion';
 import { cn } from './utils';
 
 type SourceKind = 'document' | 'capture' | 'web_page' | 'web_search' | 'mcp' | 'text';
@@ -58,28 +58,16 @@ function Sources({
     >
       <CollapsibleTrigger
         data-slot="sources-trigger"
-        onPointerEnter={e =>
-          motionScale(e.currentTarget) &&
-          gsap.to(e.currentTarget.querySelectorAll('[data-part="tile"]'), {
-            x: i => i * 4,
-            duration: 0.3,
-            ease: 'cue',
-            overwrite: 'auto',
-          })
-        }
-        onPointerLeave={e =>
-          gsap.to(e.currentTarget.querySelectorAll('[data-part="tile"]'), {
-            x: 0,
-            duration: 0.3,
-            ease: 'cue',
-            overwrite: 'auto',
-          })
-        }
         className="group/sources flex w-fit items-center gap-2 rounded-full border border-border bg-card py-1 ps-1 pe-2.5 text-xs font-medium outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50"
       >
         <span className="flex -space-x-1.5">
-          {sources.slice(0, 4).map(s => (
-            <span key={s.id} data-part="tile" className="grid">
+          {sources.slice(0, 4).map((s, idx) => (
+            <span
+              key={s.id}
+              data-part="tile"
+              style={{ '--tile-offset': `${idx * 4}px` } as React.CSSProperties}
+              className="grid transition-transform duration-300 ease-cue group-hover/sources:translate-x-[var(--tile-offset)] motion-reduce:translate-x-0"
+            >
               <SourceTile kind={s.kind} />
             </span>
           ))}
@@ -118,5 +106,5 @@ function Sources({
   );
 }
 
-export type { Source };
-export { Sources };
+export type { Source, SourceKind };
+export { Sources, SourceTile };

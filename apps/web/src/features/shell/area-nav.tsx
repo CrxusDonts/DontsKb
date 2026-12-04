@@ -22,7 +22,7 @@ export function navigateFromLink(
 export const sidebarLinkClass =
   'relative flex h-8 min-w-0 items-center gap-2 rounded-kb-menu-item px-2.5 text-[13px] text-kb-fg-muted no-underline transition-colors hover:bg-kb-hover hover:text-kb-fg focus-visible:outline-hidden focus-visible:ring-[3px] focus-visible:ring-kb-ring pointer-coarse:min-h-11 aria-[current=page]:bg-kb-subtle aria-[current=page]:font-medium aria-[current=page]:text-kb-fg';
 
-function useCachedCaptureTotal(): number | undefined {
+export function useCachedCaptureTotal(): number | undefined {
   const queryClient = useContext(QueryClientContext);
   return useSyncExternalStore(
     onStoreChange => {

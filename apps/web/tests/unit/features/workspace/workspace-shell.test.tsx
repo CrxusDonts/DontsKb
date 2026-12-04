@@ -753,3 +753,13 @@ it('waits until documentLoading and documentPreparing finish before restoring re
   );
   await waitFor(() => expect(window.sessionStorage.getItem(anchorKey)).toBeNull());
 });
+
+it('never mounts the ShellAgentPanel on the /agent route even if rightPanel was previously agent or Cmd+J is pressed', async () => {
+  window.localStorage.setItem('dontskb:right-panel', 'agent');
+  render(<WorkspaceShell contentLayout="agent" editor={<div>Agent main view</div>} />);
+  expect(screen.queryByRole('complementary', { name: 'Agent' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: '打开 Agent 面板' })).not.toBeInTheDocument();
+
+  fireEvent.keyDown(window, { key: 'j', metaKey: true });
+  expect(screen.queryByRole('complementary', { name: 'Agent' })).not.toBeInTheDocument();
+});

@@ -2,7 +2,7 @@
 
 import * as React from 'react';
 
-import { gsap, motionScale } from './motion';
+import { EASE_CUE, motionScale, waapiAnimate } from './motion';
 import { cn } from './utils';
 
 type QueueProps = React.ComponentProps<'section'> & {
@@ -19,8 +19,16 @@ function Queue({ items, label, className, children, ...props }: QueueProps) {
     if (!el || !motionScale(el)) return;
     Array.from(el.children).forEach(li => {
       const id = (li as HTMLElement).dataset.id!;
-      if (!prev.current.includes(id))
-        gsap.fromTo(li, { opacity: 0, y: 6 }, { opacity: 1, y: 0, duration: 0.3, ease: 'cue' });
+      if (!prev.current.includes(id)) {
+        waapiAnimate(
+          li,
+          [
+            { opacity: 0, transform: 'translateY(6px)' },
+            { opacity: 1, transform: 'none' },
+          ],
+          { duration: 300, easing: EASE_CUE },
+        );
+      }
     });
     prev.current = items.map(i => i.id);
   }, [items]);

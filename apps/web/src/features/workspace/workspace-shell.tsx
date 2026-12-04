@@ -47,7 +47,7 @@ import { PageActionSlotContext } from '../shell/page-action-slot';
 import { ShellAccountMenu, ShellAgentPanel } from '../shell/shared-shell';
 import { shellCommands } from '../shell/shell-commands';
 import { useShellLayout } from '../shell/shell-layout-state';
-import { Sidebar } from '../shell/sidebar';
+import { type ShellArea, Sidebar } from '../shell/sidebar';
 import { TopBar } from '../shell/top-bar';
 import type { TrashApi } from '../trash/trash-api';
 import { DocumentTitleInput } from './document-title-input';
@@ -57,6 +57,7 @@ import { useReadingFontPreference, useReadingWidthPreference } from './reading-p
 import { useAgentDocumentBridge } from './use-agent-document-bridge';
 import { useWorkspaceNavigation } from './use-workspace-navigation';
 import { useWorkspaceShellKeyboard } from './use-workspace-shell-keyboard';
+import { WorkspaceAgentToggleContext } from './workspace-agent-toggle';
 import { WorkspaceOverlays } from './workspace-overlays';
 
 const ReferencesSummary = lazy(() =>
@@ -94,7 +95,11 @@ export interface WorkspaceShellProps {
   sidebarContext?: ReactNode | ((closeSidebar: () => void) => ReactNode);
   pageTopBar?: ReactNode;
   collectionTitle?: string;
-  contentLayout?: 'document' | 'collection' | 'home' | 'all-docs' | 'agent' | 'pending';
+  contentLayout?: 'document' | 'collection' | 'home' | 'all-docs' | 'agent' | 'blog' | 'settings' | 'pending';
+  pendingArea?: ShellArea | undefined;
+  settingsHref?: string | undefined;
+  navigationDisabled?: boolean | undefined;
+  onNavigate?: ((href: string) => void) | undefined;
   activeTag?: string | undefined;
   beforeWorkspaceNavigation?: (() => Promise<boolean>) | undefined;
   documentTitle?: string | undefined;
@@ -142,6 +147,10 @@ export function WorkspaceShell({
   pageTopBar,
   collectionTitle = '收集箱',
   contentLayout = 'document',
+  pendingArea,
+  settingsHref = '/settings',
+  navigationDisabled = false,
+  onNavigate,
   activeTag,
   beforeWorkspaceNavigation,
   documentTitle = '未命名页面',
@@ -197,6 +206,19 @@ export function WorkspaceShell({
   const moreTrigger = useRef<HTMLButtonElement>(null);
   const moreFocusTransfer = useRef(false);
   const documentLayout = contentLayout === 'document';
+  const activeArea: ShellArea =
+    contentLayout === 'agent'
+      ? 'agent'
+      : contentLayout === 'collection'
+        ? 'captures'
+        : contentLayout === 'blog'
+          ? 'blog'
+          : contentLayout === 'settings'
+            ? 'settings'
+            : contentLayout === 'pending'
+              ? (pendingArea ?? 'knowledge')
+              : 'knowledge';
+  const agentPanelEnabled = contentLayout !== 'settings' && contentLayout !== 'agent' && !navigationDisabled;
   const focusMode = documentLayout && Boolean(layout.focusMode);
   const contextOpen = documentLayout && !focusMode && layout.rightPanel === 'details';
   const [topBarScrolled, setTopBarScrolled] = useState(false);
@@ -235,6 +257,7 @@ export function WorkspaceShell({
     dispatch({ type: 'togglePanel', panel: 'agent' });
   }, [dispatch]);
   const openSearch = () => {
+    if (navigationDisabled) return;
     setSearchMounted(true);
     setSearchOpen(true);
   };
@@ -271,6 +294,8 @@ export function WorkspaceShell({
     readingWidth,
     readingFont,
     beforeWorkspaceNavigation,
+    navigationDisabled,
+    onNavigate,
     onOpenDocument: providedOpenDocument,
     dispatch,
     closePanel,
@@ -278,10 +303,20 @@ export function WorkspaceShell({
     queryClient,
     api: htmlDocumentApi,
   });
+  const openQuickCapture = () => {
+    void navigate('/captures').then(ok => {
+      if (!ok) return;
+      requestAnimationFrame(() =>
+        requestAnimationFrame(() => window.dispatchEvent(new Event('dontskb:capture-compose'))),
+      );
+    });
+  };
   useWorkspaceShellKeyboard({
     shellRef,
     documentLayout,
     focusMode,
+    agentPanelEnabled,
+    disabled: navigationDisabled,
     createPageEnabled: !createPageBusy && (contentLayout === 'home' || contentLayout === 'all-docs' || documentLayout),
     onCreatePage,
     onSearch: openSearch,
@@ -429,7 +464,7 @@ export function WorkspaceShell({
       },
     },
     ...shellCommands({
-      settingsHref: '/settings',
+      settingsHref,
       theme,
       changeTheme,
       navigate: href => {
@@ -442,15 +477,24 @@ export function WorkspaceShell({
   const sidebar = (
     <div data-shell-sidebar className="h-full min-h-0">
       <Sidebar
-        active={contentLayout === 'agent' ? 'agent' : contentLayout === 'collection' ? 'captures' : 'knowledge'}
-        homeActive={contentLayout === 'home'}
-        settingsHref="/settings"
+        active={activeArea}
+        homeActive={
+          contentLayout === 'home' || (contentLayout === 'pending' && activeArea === 'knowledge' && documentTitle === '首页')
+        }
+        settingsHref={settingsHref}
         onNavigate={href => {
           void navigate(href);
         }}
         onOpenCommandPalette={openSearch}
+        onQuickCapture={openQuickCapture}
         onToggleCollapsed={() => dispatch({ type: 'toggleSidebar' })}
-        account={<ShellAccountMenu onSettings={openSettings} onOpenTrash={openTrash} onOpenShortcuts={openShortcuts} />}
+        account={
+          <ShellAccountMenu
+            onSettings={() => openSettings(settingsHref)}
+            onOpenTrash={openTrash}
+            onOpenShortcuts={openShortcuts}
+          />
+        }
         context={
           (contentLayout === 'collection' || contentLayout === 'agent') && sidebarContext != null ? (
             typeof sidebarContext === 'function' ? (
@@ -458,10 +502,7 @@ export function WorkspaceShell({
             ) : (
               sidebarContext
             )
-          ) : contentLayout === 'home' ||
-            contentLayout === 'all-docs' ||
-            documentLayout ||
-            contentLayout === 'pending' ? (
+          ) : activeArea === 'knowledge' && sidebarContext !== null ? (
             <Suspense
               fallback={
                 <div aria-hidden="true" className="space-y-2 px-1.5 py-1">
@@ -557,44 +598,56 @@ export function WorkspaceShell({
       />
     </Tooltip>
   );
+  const agentToggleContext = useMemo(
+    () =>
+      contentLayout === 'settings' || contentLayout === 'agent' || navigationDisabled
+        ? null
+        : {
+            open: layout.rightPanel === 'agent',
+            toggle: () => dispatch({ type: 'togglePanel', panel: 'agent' }),
+          },
+    [contentLayout, navigationDisabled, layout.rightPanel, dispatch],
+  );
+  const rawCanvas =
+    contentLayout === 'agent' ||
+    contentLayout === 'blog' ||
+    contentLayout === 'settings' ||
+    (contentLayout === 'pending' && activeArea !== 'knowledge');
   const shell = (
-    <EditorToolbarHost.Provider value={setToolbarBinding}>
-      <TooltipProvider>
-        {contentLayout === 'collection' && <title>收集箱</title>}
-        <div ref={shellRef} className="min-h-0 text-kb-fg" data-content-layout={contentLayout}>
-          <AppShell
-            contentIdentity={
-              contentLayout === 'pending' || documentLoading ? null : (currentDocumentId ?? contentLayout)
-            }
-            mobileNav={
-              <MobileNav
-                active={
-                  searchOpen
-                    ? 'search'
-                    : contentLayout === 'agent'
-                      ? 'agent'
-                      : contentLayout === 'collection'
-                        ? 'captures'
-                        : 'knowledge'
-                }
-                onNavigate={href => {
-                  void navigate(href);
-                }}
-                onSearch={openSearch}
-              />
-            }
-            overlays={overlays}
-            sidebar={sidebar}
-            layout={layout}
-            dispatch={dispatch}
-            onMainScroll={
-              documentLayout || contentLayout === 'home' ? scrollTop => setTopBarScrolled(scrollTop >= 48) : undefined
-            }
-            topBar={
-              focusMode ? undefined : contentLayout === 'agent' ? (
-                pageTopBar
-              ) : (
-                <TopBar
+    <WorkspaceAgentToggleContext.Provider value={agentToggleContext}>
+      <EditorToolbarHost.Provider value={setToolbarBinding}>
+        <TooltipProvider>
+          {contentLayout === 'collection' && <title>收集箱</title>}
+          <div ref={shellRef} className="min-h-0 text-kb-fg" data-content-layout={contentLayout}>
+            <AppShell
+              contentIdentity={
+                contentLayout === 'pending' || documentLoading ? null : (currentDocumentId ?? contentLayout)
+              }
+              navigationDisabled={navigationDisabled}
+              mobileNav={
+                <MobileNav
+                  active={searchOpen ? 'search' : activeArea}
+                  onNavigate={href => {
+                    void navigate(href);
+                  }}
+                  onSearch={openSearch}
+                />
+              }
+              overlays={overlays}
+              sidebar={sidebar}
+              layout={layout}
+              dispatch={dispatch}
+              onMainScroll={
+                documentLayout || contentLayout === 'home' ? scrollTop => setTopBarScrolled(scrollTop >= 48) : undefined
+              }
+              topBar={
+                focusMode ||
+                contentLayout === 'settings' ||
+                (contentLayout === 'pending' && activeArea === 'settings') ? undefined : contentLayout === 'agent' ||
+                  contentLayout === 'blog' ? (
+                  pageTopBar
+                ) : contentLayout === 'pending' && (activeArea === 'agent' || activeArea === 'blog') ? undefined : (
+                  <TopBar
                   seamlessAtTop={documentLayout || contentLayout === 'home'}
                   scrolled={topBarScrolled}
                   title={
@@ -804,7 +857,7 @@ export function WorkspaceShell({
                     onActiveTabChange={selectContextTab}
                   />
                 </Suspense>
-              ) : layout.rightPanel === 'agent' ? (
+              ) : agentPanelEnabled && layout.rightPanel === 'agent' ? (
                 <ShellAgentPanel
                   visible
                   selection={agentSelection}
@@ -866,7 +919,7 @@ export function WorkspaceShell({
                 )}
               </div>
             )}
-            {contentLayout === 'agent' ? (
+            {rawCanvas ? (
               editor
             ) : (
               <article
@@ -957,6 +1010,7 @@ export function WorkspaceShell({
         </div>
       </TooltipProvider>
     </EditorToolbarHost.Provider>
+    </WorkspaceAgentToggleContext.Provider>
   );
   return (
     <PageActionSlotContext.Provider

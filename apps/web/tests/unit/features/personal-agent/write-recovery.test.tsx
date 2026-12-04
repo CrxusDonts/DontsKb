@@ -26,3 +26,20 @@ it('ignores obsolete single-operation records without changing stored data', () 
   expect(readAgentWrite('origin', 'owner', 'document')).toBeNull();
   expect(localStorage.getItem(key)).toBe(value);
 });
+
+it('prunes expired 24h slot records automatically without touching unrelated or legacy keys', () => {
+  const legacyKey = JSON.stringify(['dontskb:agent-document-write:v1', 'origin', 'owner', 'legacy']);
+  const legacyVal = JSON.stringify({ operationId: 'obsolete', status: 'pending' });
+  localStorage.setItem(legacyKey, legacyVal);
+
+  const expiredKey = `${JSON.stringify(['dontskb:agent-document-write:v1', 'origin', 'owner', 'document'])}:expired-op`;
+  localStorage.setItem(
+    expiredKey,
+    JSON.stringify({ operationId: 'expired-op', status: 'applied', updatedAt: Date.now() - 25 * 60 * 60 * 1000 }),
+  );
+  publishAgentWrite('origin', 'owner', 'document', { operationId: 'fresh-op', status: 'pending' });
+
+  expect(localStorage.getItem(expiredKey)).toBeNull();
+  expect(localStorage.getItem(legacyKey)).toBe(legacyVal);
+  expect(readAgentWrite('origin', 'owner', 'document')).toEqual({ operationId: 'fresh-op', status: 'pending' });
+});

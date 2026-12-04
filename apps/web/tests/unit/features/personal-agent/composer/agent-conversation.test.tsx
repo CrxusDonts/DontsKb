@@ -1193,3 +1193,42 @@ it('freezes the device time zone with the original pending submission across ret
     zone.mockRestore();
   }
 });
+
+it('shows a clear notification instead of failing silently when editRejected is clicked with a non-empty draft', async () => {
+  const { NotificationViewport } = await import('../../../../../src/ui/notifications');
+  const scope = JSON.stringify(['http://localhost:5174', 'owner', 'chat']);
+  writePendingMessage(scope, {
+    operationId: 'op-rej',
+    content: '需要重新编辑的原消息',
+    status: 'rejected',
+    createdAt: '2026-12-04T00:00:00Z',
+  });
+  const agent = {
+    owner: 'owner',
+    origin: 'http://localhost:5174',
+    conversationId: 'chat',
+    snapshot: { conversation: { id: 'chat' }, tasks: [], messages: [] },
+    catalog: {
+      data: {
+        revision: 1,
+        defaultSource: 'personal',
+        defaultProfileId: 'm',
+        items: [{ id: 'm', name: '默认模型', enabled: true, archived: false }],
+      },
+    },
+    conversationModel: { data: null },
+    send: vi.fn(),
+    busy: false,
+  };
+  render(
+    <>
+      <NotificationViewport />
+      <AgentConversation agent={agent as unknown as ReturnType<typeof usePersonalAgent>} />
+    </>,
+  );
+  const textbox = screen.getByRole('textbox', { name: '给 Agent 发送消息' });
+  fireEvent.change(textbox, { target: { value: '输入框里已有草稿' } });
+  fireEvent.click(screen.getByRole('button', { name: '编辑并重发' }));
+  expect(await screen.findByText('当前输入框已有草稿，请先清空或发送后再编辑重发')).toBeVisible();
+  expect(textbox).toHaveValue('输入框里已有草稿');
+});

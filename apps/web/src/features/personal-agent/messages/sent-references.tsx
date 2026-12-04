@@ -2,6 +2,7 @@ import { FilePenLine, FileText, Paperclip } from 'lucide-react';
 import { useContext } from 'react';
 import { PeekDocumentContext } from '../../documents/peek-document-context';
 import type { SentReference } from '../composer/submission-references';
+import { AgentInternalLink } from '../navigation';
 import { type WorkRef, workRefKey } from '../runtime/task-stream';
 
 export function SentReferences({
@@ -44,7 +45,7 @@ export function SentReferences({
               ? '/documents/' + encodeURIComponent(ref.documentId)
               : '/captures/' + encodeURIComponent(ref.captureId);
           return (
-            <a
+            <AgentInternalLink
               key={key}
               href={href}
               className={className}
@@ -64,7 +65,7 @@ export function SentReferences({
               }}
             >
               {content}
-            </a>
+            </AgentInternalLink>
           );
         }
         return (

@@ -7,6 +7,7 @@ import { Tooltip, TooltipProvider } from '@dontskb/ui/kit/tooltip';
 import { FileText as FileTextIcon, Info, X as XIcon } from 'lucide-react';
 import { memo, useCallback, useMemo, useRef, useState } from 'react';
 import type { AgentInsertMode } from '../../editor/selection/ask-agent-context';
+import { AgentInternalLink } from '../navigation';
 import type { PersonalAgentApi } from '../personal-agent-api';
 import { ProposalViewer } from '../proposals/proposal-controller';
 import type { ActionOutcome } from '../runtime/operation-outcome';
@@ -241,9 +242,9 @@ export const TaskRow = memo(function TaskRow({
             <>
               {blocker === 'tavily_not_configured' && (
                 <>
-                  <a className="text-kb-primary hover:underline" href="/settings?section=connections">
+                  <AgentInternalLink className="text-kb-primary hover:underline" href="/settings?section=connections">
                     连接网页读取
-                  </a>
+                  </AgentInternalLink>
                   <Button
                     variant="ghost"
                     size="sm"
@@ -278,12 +279,12 @@ export const TaskRow = memo(function TaskRow({
               {recoveryError && <span role="alert">未能读取当前卡片，请重试。</span>}
             </>
           ) : task.status === 'blocked' && blocker === 'revision_conflict' && task.workflow?.documentId ? (
-            <a
+            <AgentInternalLink
               className="text-kb-primary hover:underline"
               href={`/documents/${encodeURIComponent(task.workflow.documentId)}`}
             >
               查看最新版本
-            </a>
+            </AgentInternalLink>
           ) : task.status === 'blocked' && blocker === 'proposal_rejected' && canRestartCapture ? (
             <>
               <Button variant="ghost" size="sm" disabled={recoveryBusy} onClick={() => void restartCapture()}>
@@ -292,12 +293,12 @@ export const TaskRow = memo(function TaskRow({
               {recoveryError && <span role="alert">未能读取当前卡片，请重试。</span>}
             </>
           ) : task.status === 'blocked' && blocker === 'proposal_rejected' && task.workflow?.documentId ? (
-            <a
+            <AgentInternalLink
               className="text-kb-primary hover:underline"
               href={`/documents/${encodeURIComponent(task.workflow.documentId)}?block=${encodeURIComponent(task.workflow.blockId ?? '')}`}
             >
               回到文章重新选图
-            </a>
+            </AgentInternalLink>
           ) : undefined
         }
         executionActions={executionActions}
@@ -305,12 +306,12 @@ export const TaskRow = memo(function TaskRow({
       {changeSchedule &&
         schedules?.map(schedule => (
           <ScheduleReceipt key={schedule.id} schedule={schedule} change={changeSchedule}>
-            <a
+            <AgentInternalLink
               className="mt-2 inline-block text-xs text-kb-accent hover:underline"
               href={'/agent?view=runs&schedule=' + encodeURIComponent(schedule.id)}
             >
               查看运行记录
-            </a>
+            </AgentInternalLink>
           </ScheduleReceipt>
         ))}
       <DelegatedTaskList
@@ -409,7 +410,7 @@ export const TaskRow = memo(function TaskRow({
                   </div>
                 )}
                 <p className="mt-2 text-xs text-kb-fg-muted">任务累计用时 {Math.ceil(task.activeMillis / 1000)} 秒</p>
-                {task.executionPolicy ? (
+                {task.executionPolicy && (
                   <div className="mt-4">
                     <h3>执行上限</h3>
                     <dl className="m-0 divide-y divide-kb-line text-xs">
@@ -426,12 +427,6 @@ export const TaskRow = memo(function TaskRow({
                       ))}
                     </dl>
                   </div>
-                ) : (
-                  <p className="mt-2 text-xs text-kb-fg-faint">
-                    {task.sandbox != null
-                      ? '每轮执行最多 30 次模型请求、80 次工具调用、600 秒。'
-                      : '每轮执行最多 12 次模型请求、32 次工具调用、300 秒。'}
-                  </p>
                 )}
               </section>
               {task.sandbox != null && (
@@ -507,14 +502,16 @@ export const TaskRow = memo(function TaskRow({
                   {task.proposals
                     .filter(p => p.receipt && p.kind !== 'user_input' && p.kind !== 'mcp_access')
                     .map(p => (
-                      <p key={p.id} className="break-all text-xs text-kb-fg-muted">
-                        操作 {p.receipt?.operationId} ·{' '}
-                        {p.kind === 'mcp_action' ? '服务已返回成功回执' : `结果修订 ${p.receipt?.revision}`}
+                      <p key={p.id} className="text-xs text-kb-fg-muted">
+                        {p.kind === 'mcp_action'
+                          ? '服务已返回成功回执'
+                          : p.kind === 'document_create'
+                            ? `已新建文章 · 第 ${p.receipt?.revision ?? 1} 版`
+                            : `已写入文章 · 第 ${p.receipt?.revision ?? 1} 版`}
                       </p>
                     ))}
                 </section>
               )}
-              <p className="break-all text-xs text-kb-fg-faint">任务 ID {task.id}</p>
             </div>
           </DialogContent>
         </Dialog>

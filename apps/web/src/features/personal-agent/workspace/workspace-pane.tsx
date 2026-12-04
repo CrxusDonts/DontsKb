@@ -27,11 +27,18 @@ import { InlineNotice } from '../../../ui/inline-notice';
 import { Artifact } from '../cuelark/artifact';
 import { Badge } from '../cuelark/badge';
 import { Button } from '../cuelark/button';
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '../cuelark/dropdown-menu';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '../cuelark/dropdown-menu';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../cuelark/select';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../cuelark/tabs';
 import { ToggleGroup, ToggleGroupItem } from '../cuelark/toggle-group';
-import { Tooltip, TooltipContent, TooltipTrigger } from '../cuelark/tooltip';
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '../cuelark/tooltip';
 import { type AgentDelegatedTaskMaterial, delegatedRoleLabel } from '../messages/delegated-task-meta';
 import type { PersonalAgentApi } from '../personal-agent-api';
 import { FilesTab, matchWorkspaceFile, TerminalTab } from './files-terminal-tab';
@@ -402,8 +409,14 @@ export function WorkspacePane({
     </div>
   );
 
+  const otherCompactTabs = visibleTabs.filter(tab => tab.value !== 'outputs' && tab.value !== 'subagents');
+  const hasCompactProposals = docProposals.length > 0;
+  const hasCompactOutputs = outputs.length > 0;
+  const hasCompactSubagents = Boolean(current && delegatedTasks.length > 0);
+  const hasCompactOtherTabs = otherCompactTabs.length > 0;
+
   return (
-    <>
+    <TooltipProvider>
       <Tabs
         value={effectiveTab}
         onValueChange={value => onTabChange(value as WorkspaceTab)}
@@ -577,45 +590,65 @@ export function WorkspacePane({
                     align="end"
                     className="max-h-[65dvh] max-w-[90vw] overflow-y-auto [&_[role=menuitem]]:min-h-11"
                   >
-                    {docProposals.map(proposal => (
-                      <DropdownMenuItem key={proposal.id} onSelect={() => onOpenProposalReview?.(proposal.id)}>
-                        <FilePenLine aria-hidden />
-                        {proposal.summary || '文章提案'}
-                      </DropdownMenuItem>
-                    ))}
-                    {outputs.map(output => (
-                      <DropdownMenuItem
-                        key={output.id}
-                        onSelect={() => {
-                          onTabChange('outputs');
-                          onSelectItem(selectWorkspaceOutput(output.taskId, output));
-                        }}
-                      >
-                        <File aria-hidden />
-                        {output.title || output.fileName} {output.version ? `v${output.version}` : ''}
-                      </DropdownMenuItem>
-                    ))}
-                    {current &&
-                      delegatedTasks.map((item, idx) => (
-                        <DropdownMenuItem
-                          key={`subagent-menu:${item.id}`}
-                          onSelect={() => {
-                            onTabChange('subagents');
-                            onSelectItem({ kind: 'subagent', taskId: current.taskId, childId: item.id });
-                          }}
-                        >
-                          <GitFork aria-hidden />
-                          {idx + 1} · {delegatedRoleLabel(item)}
-                        </DropdownMenuItem>
-                      ))}
-                    {visibleTabs
-                      .filter(tab => tab.value !== 'outputs' && tab.value !== 'subagents')
-                      .map(tab => (
-                        <DropdownMenuItem key={tab.value} onSelect={() => onTabChange(tab.value)}>
-                          {tab.value === 'files' ? <File aria-hidden /> : <Terminal aria-hidden />}
-                          {tab.label}
-                        </DropdownMenuItem>
-                      ))}
+                    {hasCompactProposals && (
+                      <>
+                        <DropdownMenuLabel>文章提案</DropdownMenuLabel>
+                        {docProposals.map(proposal => (
+                          <DropdownMenuItem key={proposal.id} onSelect={() => onOpenProposalReview?.(proposal.id)}>
+                            <FilePenLine aria-hidden />
+                            {proposal.summary || '文章提案'}
+                          </DropdownMenuItem>
+                        ))}
+                      </>
+                    )}
+                    {hasCompactOutputs && (
+                      <>
+                        {hasCompactProposals && <DropdownMenuSeparator />}
+                        <DropdownMenuLabel>产物</DropdownMenuLabel>
+                        {outputs.map(output => (
+                          <DropdownMenuItem
+                            key={output.id}
+                            onSelect={() => {
+                              onTabChange('outputs');
+                              onSelectItem(selectWorkspaceOutput(output.taskId, output));
+                            }}
+                          >
+                            <File aria-hidden />
+                            {output.title || output.fileName} {output.version ? `v${output.version}` : ''}
+                          </DropdownMenuItem>
+                        ))}
+                      </>
+                    )}
+                    {hasCompactSubagents && current && (
+                      <>
+                        {(hasCompactProposals || hasCompactOutputs) && <DropdownMenuSeparator />}
+                        <DropdownMenuLabel>子任务</DropdownMenuLabel>
+                        {delegatedTasks.map((item, idx) => (
+                          <DropdownMenuItem
+                            key={`subagent-menu:${item.id}`}
+                            onSelect={() => {
+                              onTabChange('subagents');
+                              onSelectItem({ kind: 'subagent', taskId: current.taskId, childId: item.id });
+                            }}
+                          >
+                            <GitFork aria-hidden />
+                            {idx + 1} · {delegatedRoleLabel(item)}
+                          </DropdownMenuItem>
+                        ))}
+                      </>
+                    )}
+                    {hasCompactOtherTabs && (
+                      <>
+                        {(hasCompactProposals || hasCompactOutputs || hasCompactSubagents) && <DropdownMenuSeparator />}
+                        <DropdownMenuLabel>工作区视图</DropdownMenuLabel>
+                        {otherCompactTabs.map(tab => (
+                          <DropdownMenuItem key={tab.value} onSelect={() => onTabChange(tab.value)}>
+                            {tab.value === 'files' ? <File aria-hidden /> : <Terminal aria-hidden />}
+                            {tab.label}
+                          </DropdownMenuItem>
+                        ))}
+                      </>
+                    )}
                   </DropdownMenuContent>
                 </DropdownMenu>
               )}
@@ -883,6 +916,6 @@ export function WorkspacePane({
           </TabsContent>
         </Artifact>
       </Tabs>
-    </>
+    </TooltipProvider>
   );
 }

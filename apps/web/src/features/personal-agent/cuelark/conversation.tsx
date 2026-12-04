@@ -3,7 +3,7 @@
 import { ArrowDownIcon } from 'lucide-react';
 import * as React from 'react';
 
-import { gsap, motionScale } from './motion';
+import { EASE_CUE, motionScale, waapiAnimate } from './motion';
 import { cn } from './utils';
 
 type ConversationContext = { atBottom: boolean; scrollToBottom: () => void };
@@ -65,13 +65,17 @@ function ConversationScrollButton() {
     const el = ref.current;
     if (!el || atBottom) return;
     const s = motionScale(el);
-    const animation = gsap.fromTo(
+    const animation = waapiAnimate(
       el,
-      { opacity: 0, y: 8 * s },
-      { opacity: 1, y: 0, duration: s ? 0.25 : 0, ease: 'cue' },
+      [
+        { opacity: 0, transform: `translateY(${8 * s}px)` },
+        { opacity: 1, transform: 'none' },
+      ],
+      { duration: 250, easing: EASE_CUE },
+      s,
     );
     return () => {
-      animation.kill();
+      animation?.cancel();
     };
   }, [atBottom]);
   if (atBottom) return null;
@@ -80,7 +84,7 @@ function ConversationScrollButton() {
       ref={ref}
       type="button"
       onClick={scrollToBottom}
-      className="flex min-h-8 w-24 shrink-0 self-center pointer-coarse:min-h-11 items-center justify-center gap-1 rounded-full border border-border bg-background/90 text-xs font-medium opacity-0 shadow-raised backdrop-blur outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+      className="flex min-h-8 w-24 shrink-0 self-center pointer-coarse:min-h-11 items-center justify-center gap-1 rounded-full border border-border bg-background/90 text-xs font-medium shadow-raised backdrop-blur outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
     >
       <ArrowDownIcon className="size-3.5" /> 回到最新
     </button>

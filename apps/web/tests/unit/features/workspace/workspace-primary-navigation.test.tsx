@@ -110,3 +110,22 @@ it('preloads inactive primary navigation and bottom dock routes on hover and foc
   fireEvent.mouseEnter(screen.getByRole('link', { name: '博客管理' }));
   expect(preloadRoute).toHaveBeenCalledWith({ to: '/publishing' });
 });
+
+it('guards bottom dock links (博客管理 / 设置 / 快速收集) with beforeWorkspaceNavigation', async () => {
+  const guard = vi.fn(async () => false);
+  const composeSpy = vi.fn();
+  window.addEventListener('dontskb:capture-compose', composeSpy);
+  try {
+    render(<WorkspaceShell editor={<div />} currentDocumentId="doc-1" beforeWorkspaceNavigation={guard} />);
+    fireEvent.click(screen.getByRole('link', { name: '博客管理' }));
+    await waitFor(() => expect(guard).toHaveBeenCalledTimes(1));
+    fireEvent.click(screen.getByRole('link', { name: '设置' }));
+    await waitFor(() => expect(guard).toHaveBeenCalledTimes(2));
+    fireEvent.click(screen.getByRole('button', { name: '快速收集' }));
+    await waitFor(() => expect(guard).toHaveBeenCalledTimes(3));
+    expect(navigate).not.toHaveBeenCalled();
+    expect(composeSpy).not.toHaveBeenCalled();
+  } finally {
+    window.removeEventListener('dontskb:capture-compose', composeSpy);
+  }
+});

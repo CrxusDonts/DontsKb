@@ -1,28 +1,31 @@
 'use client';
 
-import * as React from 'react';
-import { DropdownMenu as DropdownMenuPrimitive } from 'radix-ui';
+import {
+  DropdownMenu as KitDropdownMenu,
+  DropdownMenuContent as KitDropdownMenuContent,
+  DropdownMenuItem as KitDropdownMenuItem,
+  DropdownMenuLabel as KitDropdownMenuLabel,
+  DropdownMenuSeparator as KitDropdownMenuSeparator,
+  DropdownMenuTrigger as KitDropdownMenuTrigger,
+} from '@dontskb/ui/kit/dropdown-menu';
 import { CheckIcon, ChevronRightIcon, CircleIcon } from 'lucide-react';
+import { DropdownMenu as DropdownMenuPrimitive } from 'radix-ui';
+import type * as React from 'react';
 
 import { popIn, useMergedRef } from './motion';
 import { cn } from './utils';
 
 const surface =
-  'cuelark-agent z-50 min-w-[9rem] origin-(--radix-dropdown-menu-content-transform-origin) overflow-x-hidden overflow-y-auto rounded-xl bg-popover ring-1 ring-foreground/10 p-1 text-popover-foreground shadow-overlay data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95';
+  'cuelark-agent kb-glass z-50 min-w-[9rem] origin-(--radix-dropdown-menu-content-transform-origin) overflow-x-hidden overflow-y-auto rounded-kb-surface border border-kb-line/60 p-1 font-kb-ui text-kb-fg shadow-kb-overlay dark:border-kb-line-strong/70 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95';
 
 const item =
-  "relative flex cursor-default items-center gap-2 rounded-md px-2 py-1.5 text-sm outline-none select-none focus:bg-accent focus:text-accent-foreground data-[disabled]:pointer-events-none data-[disabled]:opacity-50 data-[inset]:ps-8 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 [&_svg:not([class*='text-'])]:text-muted-foreground";
+  "relative flex cursor-default items-center gap-2 rounded-kb-menu-item px-2.5 py-1.5 text-[13px] outline-none select-none transition-colors duration-(--kb-dur-fast) focus:bg-kb-tint focus:text-kb-tint-fg data-[disabled]:pointer-events-none data-[disabled]:opacity-50 data-[inset]:ps-8 pointer-coarse:min-h-11 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 [&_svg:not([class*='text-'])]:text-kb-fg-muted";
 
-function DropdownMenu(props: React.ComponentProps<typeof DropdownMenuPrimitive.Root>) {
-  return <DropdownMenuPrimitive.Root data-slot="dropdown-menu" {...props} />;
-}
+const DropdownMenu = KitDropdownMenu;
+const DropdownMenuTrigger = KitDropdownMenuTrigger;
 
 function DropdownMenuPortal(props: React.ComponentProps<typeof DropdownMenuPrimitive.Portal>) {
   return <DropdownMenuPrimitive.Portal data-slot="dropdown-menu-portal" {...props} />;
-}
-
-function DropdownMenuTrigger(props: React.ComponentProps<typeof DropdownMenuPrimitive.Trigger>) {
-  return <DropdownMenuPrimitive.Trigger data-slot="dropdown-menu-trigger" {...props} />;
 }
 
 function DropdownMenuContent({
@@ -30,18 +33,15 @@ function DropdownMenuContent({
   sideOffset = 6,
   ref,
   ...props
-}: React.ComponentProps<typeof DropdownMenuPrimitive.Content>) {
+}: React.ComponentProps<typeof KitDropdownMenuContent>) {
   const mergedRef = useMergedRef(popIn, ref);
   return (
-    <DropdownMenuPrimitive.Portal>
-      <DropdownMenuPrimitive.Content
-        ref={mergedRef}
-        data-slot="dropdown-menu-content"
-        sideOffset={sideOffset}
-        className={cn(surface, 'max-h-(--radix-dropdown-menu-content-available-height)', className)}
-        {...props}
-      />
-    </DropdownMenuPrimitive.Portal>
+    <KitDropdownMenuContent
+      ref={mergedRef}
+      sideOffset={sideOffset}
+      className={cn('cuelark-agent', className)}
+      {...props}
+    />
   );
 }
 
@@ -54,17 +54,16 @@ function DropdownMenuItem({
   inset,
   variant = 'default',
   ...props
-}: React.ComponentProps<typeof DropdownMenuPrimitive.Item> & { inset?: boolean; variant?: 'default' | 'destructive' }) {
+}: Omit<React.ComponentProps<typeof KitDropdownMenuItem>, 'tone'> & {
+  inset?: boolean;
+  variant?: 'default' | 'destructive';
+}) {
   return (
-    <DropdownMenuPrimitive.Item
-      data-slot="dropdown-menu-item"
+    <KitDropdownMenuItem
+      tone={variant === 'destructive' ? 'danger' : 'default'}
       data-inset={inset}
       data-variant={variant}
-      className={cn(
-        item,
-        'data-[variant=destructive]:text-destructive data-[variant=destructive]:focus:bg-destructive/10 data-[variant=destructive]:*:[svg]:!text-destructive',
-        className,
-      )}
+      className={cn(inset && 'ps-8', className)}
       {...props}
     />
   );
@@ -122,10 +121,9 @@ function DropdownMenuLabel({
   className,
   inset,
   ...props
-}: React.ComponentProps<typeof DropdownMenuPrimitive.Label> & { inset?: boolean }) {
+}: React.ComponentProps<typeof KitDropdownMenuLabel> & { inset?: boolean }) {
   return (
-    <DropdownMenuPrimitive.Label
-      data-slot="dropdown-menu-label"
+    <KitDropdownMenuLabel
       data-inset={inset}
       className={cn('cue-label px-2 pt-2 pb-1 data-[inset]:ps-8', className)}
       {...props}
@@ -133,14 +131,8 @@ function DropdownMenuLabel({
   );
 }
 
-function DropdownMenuSeparator({ className, ...props }: React.ComponentProps<typeof DropdownMenuPrimitive.Separator>) {
-  return (
-    <DropdownMenuPrimitive.Separator
-      data-slot="dropdown-menu-separator"
-      className={cn('cue-dash-b -mx-1 my-1 h-px', className)}
-      {...props}
-    />
-  );
+function DropdownMenuSeparator({ className, ...props }: React.ComponentProps<typeof KitDropdownMenuSeparator>) {
+  return <KitDropdownMenuSeparator className={cn('-mx-1 my-1', className)} {...props} />;
 }
 
 /** A right-aligned keyboard hint, styled as a keycap. */
@@ -162,7 +154,7 @@ function DropdownMenuSubTrigger({
     <DropdownMenuPrimitive.SubTrigger
       data-slot="dropdown-menu-sub-trigger"
       data-inset={inset}
-      className={cn(item, 'data-[state=open]:bg-accent data-[state=open]:text-accent-foreground', className)}
+      className={cn(item, 'data-[state=open]:bg-kb-tint data-[state=open]:text-kb-tint-fg', className)}
       {...props}
     >
       {children}

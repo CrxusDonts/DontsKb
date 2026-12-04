@@ -109,7 +109,7 @@ export function WorkspaceContent({ editor, ...chrome }: WorkspaceShellProps) {
     const { documentContent, history, currentPageAction, referenceTargets, backlinks, ...shell } = chrome;
     const stable: Record<string, unknown> = { ...shell, hasDocumentContent: documentContent !== undefined };
     for (const [key, value] of Object.entries(shell)) {
-      if (typeof value !== 'function') continue;
+      if (typeof value !== 'function' || key === 'sidebarContext') continue;
       let callback = callbacks.current.get(key);
       if (!callback) {
         callback = (...args) => {
@@ -141,6 +141,10 @@ export function WorkspaceContent({ editor, ...chrome }: WorkspaceShellProps) {
       controller.unregister(owner, publishedGenerationRef.current);
     };
   }, [controller]);
+
+  if (controller === null) {
+    return <WorkspaceShell {...chrome} editor={editor} />;
+  }
 
   return editor;
 }

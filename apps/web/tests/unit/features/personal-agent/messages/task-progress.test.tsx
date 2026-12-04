@@ -47,7 +47,7 @@ it('refreshes expanded execution history when the same inactive task receives it
   } as unknown as PersonalTask;
   const view = render(<TaskProgress task={pending} hasText api={api} />);
   openRecord();
-  const call = await screen.findByRole('button', { name: 'apply_document_candidate' });
+  const call = await screen.findByRole('button', { name: /保存文章/ });
   expect(call).toHaveAccessibleDescription('保存文章 · 待确认');
   applied = true;
   view.rerender(
@@ -226,7 +226,9 @@ it('keeps narration and separate tool attempts in order with real error summarie
   const currentAction = getTrigger('生成文章候选');
   expect(currentAction).toHaveAttribute('aria-expanded', 'true');
   expect(screen.getByText('先读取资料，再生成文章。')).toBeVisible();
-  expect(screen.getAllByRole('button', { name: 'prepare_document_create' })).toHaveLength(2);
+  expect(
+    within(screen.getByRole('list', { name: '执行时间线' })).getAllByRole('button', { name: /生成文章候选/ }),
+  ).toHaveLength(2);
   expect(recordRow('tool1')).toHaveTextContent('需修正');
   expect(recordRow('tool1')).toHaveTextContent('表格缺少列定义');
 });
@@ -271,7 +273,7 @@ it('restores chronological order when the newest-first page has equal timestamps
   openRecord();
   await screen.findByText('前置说明');
   const text = screen.getByRole('dialog', { name: '完整执行记录' }).textContent!;
-  expect(text.indexOf('前置说明')).toBeLessThan(text.indexOf('prepare_document_create'));
+  expect(text.indexOf('前置说明')).toBeLessThan(text.indexOf('生成文章候选'));
 });
 
 const historyItem = {
@@ -302,7 +304,7 @@ it('folds an output-limit pause and keeps late history out of the conversation',
     screen.getByRole('group', { name: '执行步骤' }).querySelector('[data-slot="chain-of-thought-trigger"]')!;
   expect(trigger()).toHaveAttribute('aria-expanded', 'false');
   await act(async () => finish({ items: [historyItem] }));
-  expect(screen.queryByRole('button', { name: 'read_document' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: /读取材料/ })).not.toBeInTheDocument();
   expect(api.executionItems).toHaveBeenCalledTimes(1);
 
   view.unmount();
@@ -310,7 +312,7 @@ it('folds an output-limit pause and keeps late history out of the conversation',
   expect(trigger()).toHaveAttribute('aria-expanded', 'false');
   expect(api.executionItems).toHaveBeenCalledTimes(1);
   fireEvent.click(trigger());
-  expect(await screen.findByRole('button', { name: 'read_document' })).toBeVisible();
+  expect(await screen.findByRole('button', { name: /读取材料/ })).toBeVisible();
   history.rerender(<TaskProgress task={task} hasText api={api} />);
   history.rerender(<TaskProgress task={paused} hasText api={api} />);
   expect(trigger()).toHaveAttribute('aria-expanded', 'true');
@@ -333,17 +335,17 @@ it('opens each recorded call in the conversation and reveals a live failure on i
   const view = render(<TaskProgress task={task} hasText={false} api={api} />);
   const timeline = await screen.findByRole('list', { name: '执行时间线' });
   const [firstRow, secondRow] = within(timeline).getAllByRole('listitem');
-  expect(firstRow?.querySelector('[data-slot="chain-of-thought-step"]')).toBeNull();
+  expect(firstRow).toHaveAttribute('data-slot', 'chain-of-thought-step');
   expect(firstRow).toHaveAttribute('data-execution-record', 'first');
-  expect(secondRow?.querySelector('[data-slot="tool"]')).toHaveAttribute('data-status', 'running');
-  expect(firstRow).not.toHaveTextContent('第一篇文章');
-  expect(secondRow).not.toHaveTextContent('第二篇文章');
+  expect(secondRow?.querySelector('[data-slot="execution-step"]')).toHaveAttribute('data-status', 'running');
+  expect(firstRow).toHaveTextContent('第一篇文章');
+  expect(secondRow).toHaveTextContent('第二篇文章');
   expect(executionItem).not.toHaveBeenCalled();
-  fireEvent.click(within(firstRow!).getByRole('button', { name: 'read_document' }));
+  fireEvent.click(within(firstRow!).getByRole('button', { name: /读取材料/ }));
   expect(await within(firstRow!).findByText('第一篇的公开返回')).toBeVisible();
   expect(within(firstRow!).getByRole('heading', { name: '参数' })).toBeVisible();
   expect(within(firstRow!).getByRole('heading', { name: '结果' })).toBeVisible();
-  expect(within(secondRow!).getByRole('button', { name: 'read_document' })).toHaveAttribute('aria-expanded', 'false');
+  expect(within(secondRow!).getByRole('button', { name: /读取材料/ })).toHaveAttribute('aria-expanded', 'false');
   const failed = { ...second, status: 'failed', revision: 2, outputPreview: '读取第二篇失败' };
   view.rerender(
     <TaskProgress
@@ -358,7 +360,7 @@ it('opens each recorded call in the conversation and reveals a live failure on i
     />,
   );
   expect(await within(secondRow!).findByText('第二篇的真实错误')).toBeVisible();
-  expect(within(secondRow!).getByRole('button', { name: 'read_document' })).toHaveAttribute('aria-expanded', 'true');
+  expect(within(secondRow!).getByRole('button', { name: /读取材料/ })).toHaveAttribute('aria-expanded', 'true');
   expect(within(firstRow!).getByText('第一篇的公开返回')).toBeVisible();
   expect(screen.queryByRole('dialog')).toBeNull();
   expect(document.querySelector('[data-slot="reasoning"]')).toBeNull();
@@ -383,7 +385,7 @@ it('separates first history failure from empty state and retries with a kit butt
   const retry = screen.getByRole('button', { name: '重试' });
   expect(retry).toHaveAttribute('data-slot', 'button');
   fireEvent.click(retry);
-  expect(await screen.findByRole('button', { name: 'read_document' })).toBeVisible();
+  expect(await screen.findByRole('button', { name: /读取材料/ })).toBeVisible();
 });
 
 it('keeps loaded history after earlier page fails and retries that page', async () => {
@@ -407,8 +409,15 @@ it('keeps loaded history after earlier page fails and retries that page', async 
   expect(await screen.findByRole('alert')).toHaveTextContent('其余步骤未能加载');
   expect(recordRow('one')).toBeVisible();
   fireEvent.click(screen.getByRole('button', { name: '重试' }));
+  // Two consecutive completed read_document steps batch cleanly into one rail row and expand to show both in order
+  const batchTrigger = await screen.findByRole('button', { name: /读取材料 · 2 次/ });
+  fireEvent.click(batchTrigger);
   await waitFor(() => expect(recordRow('older')).toBeVisible());
-  expect(screen.getAllByRole('listitem').map(row => row.dataset.executionRecord)).toEqual(['older', 'one']);
+  expect(
+    Array.from(document.querySelectorAll<HTMLElement>('[data-slot="execution-batch"] li[data-execution-record]')).map(
+      row => row.dataset.executionRecord,
+    ),
+  ).toEqual(['older', 'one']);
   expect(recordRow('one')).toBeVisible();
 });
 
@@ -427,10 +436,10 @@ it('keeps the older page under the reader when the open task completes', async (
   const view = render(<TaskProgress task={task} hasText={false} api={api} />);
   openRecord();
   fireEvent.click(await screen.findByRole('button', { name: '查看更早步骤' }));
-  expect(await screen.findByRole('button', { name: 'execute' })).toBeVisible();
+  expect(await screen.findByRole('button', { name: /运行代码/ })).toBeVisible();
   view.rerender(<TaskProgress task={{ ...task, status: 'completed' }} hasText api={api} />);
   await waitFor(() => expect(executionItems).toHaveBeenCalledTimes(3));
-  expect(screen.getByRole('button', { name: 'execute' })).toBeVisible();
+  expect(screen.getByRole('button', { name: /运行代码/ })).toBeVisible();
   expect(screen.queryByRole('button', { name: '查看更早步骤' })).toBeNull();
 });
 
@@ -542,13 +551,13 @@ it.each(['success', 'failure'] as const)(
     const trigger = getTrigger('处理完成 · 7 分 18 秒');
     fireEvent.click(trigger);
     openRecord();
-    fireEvent.click(await screen.findByRole('button', { name: 'read_document' }));
+    fireEvent.click(await screen.findByRole('button', { name: /读取材料/ }));
     expect(await screen.findByText('正在读取详情…')).toBeVisible();
     fireEvent.click(screen.getByRole('button', { name: '关闭' }));
     settle();
     await new Promise(resolve => setTimeout(resolve, 0));
     openRecord();
-    fireEvent.click(await screen.findByRole('button', { name: 'read_document' }));
+    fireEvent.click(await screen.findByRole('button', { name: /读取材料/ }));
     expect(screen.queryByText('迟到详情')).not.toBeInTheDocument();
     expect(screen.queryByText('详情暂时无法加载。')).not.toBeInTheDocument();
     expect(await screen.findByText('正在读取详情…')).toBeVisible();
@@ -740,7 +749,7 @@ it('places actions on the outer trigger header without duplicating stats or Mess
   expect(screen.getByRole('button', { name: '查看文件与终端' })).toBeVisible();
   fireEvent.click(getTrigger('处理完成 · 7 分 18 秒'));
   openRecord();
-  fireEvent.click(await screen.findByRole('button', { name: 'write_file' }));
+  fireEvent.click(await screen.findByRole('button', { name: /编写代码文件/ }));
   expect(screen.getAllByText('先编写绘图脚本，再检查渲染效果。')).toHaveLength(1);
   expect(screen.queryByRole('region', { name: '消息历史' })).not.toBeInTheDocument();
   expect(screen.queryByRole('button', { name: '加载更多消息' })).not.toBeInTheDocument();
@@ -749,7 +758,7 @@ it('places actions on the outer trigger header without duplicating stats or Mess
   expect(screen.queryByText('工具调用 25 次')).not.toBeInTheDocument();
 
   const text = screen.getByRole('dialog', { name: '完整执行记录' }).textContent!;
-  expect(text.indexOf('先编写绘图脚本，再检查渲染效果。')).toBeLessThan(text.indexOf('write_file'));
+  expect(text.indexOf('先编写绘图脚本，再检查渲染效果。')).toBeLessThan(text.indexOf('编写代码文件'));
 
   fireEvent.click(screen.getByRole('button', { name: '查看文件 draw_arch.py' }));
   expect(onOpenWorkspaceFile).toHaveBeenCalledWith('draw_arch.py');
@@ -908,8 +917,10 @@ it('shows reads inline and preserves the open record through reply and completio
   const runningTrigger = getTrigger('读取材料');
   expect(runningTrigger).toHaveAttribute('aria-expanded', 'true');
   const rail = screen.getByRole('list', { name: '执行时间线' });
-  expect(rail.querySelectorAll('[data-status=success]')).toHaveLength(3);
-  expect(recordRow('step-4')?.querySelector('[data-slot=tool]')).toHaveAttribute('data-status', 'running');
+  // Steps 1-3 are consecutive completed reads -> batched into 1 rail row; step 4 is still running -> separate row
+  expect(rail.querySelectorAll('[data-slot="execution-batch"]')).toHaveLength(1);
+  expect(within(rail).getByRole('button', { name: /读取材料 · 3 次/ })).toBeVisible();
+  expect(recordRow('step-4')?.querySelector('[data-slot="execution-step"]')).toHaveAttribute('data-status', 'running');
   openRecord();
   expect(recordRow('step-4')).toBeVisible();
 
@@ -940,6 +951,7 @@ it('shows reads inline and preserves the open record through reply and completio
   expect(completedTrigger).toHaveAttribute('aria-expanded', 'true');
   expect(group).not.toHaveAttribute('data-completed-collapsed');
   openRecord();
+  fireEvent.click(within(screen.getByRole('dialog', { name: '完整执行记录' })).getByRole('button', { name: /读取材料 · 4 次/ }));
   expect(recordRow('step-1')).toBeVisible();
   expect(recordRow('step-4')).toBeVisible();
 });
@@ -1069,6 +1081,8 @@ it('finishes the requested earlier page when the live task completes while it is
   view.rerender(<TaskProgress task={{ ...task, status: 'completed' }} hasText api={api} />);
   expect(executionItems).toHaveBeenCalledTimes(2);
   await act(async () => finishEarlier({ items: [{ ...historyItem, id: 'older', preview: '同时读取的早期步骤' }] }));
+  const batchTrigger = await screen.findByRole('button', { name: /读取材料 · 2 次/ });
+  fireEvent.click(batchTrigger);
   await waitFor(() => expect(recordRow('older')).toBeVisible());
   expect(executionItems).toHaveBeenCalledTimes(3);
   expect(screen.queryByRole('button', { name: '查看更早步骤' })).toBeNull();
@@ -1148,7 +1162,7 @@ it('maps context_compaction and renders kind=compaction items as quiet collapsib
   expect(getTrigger('自动压缩上下文')).toBeVisible();
   const row = recordRow('comp-step-1')!;
   expect(row).toHaveAttribute('data-execution-kind', 'compaction');
-  expect(row.querySelector('[data-slot="chain-of-thought-step"]')).toBeNull();
+  expect(row).toHaveAttribute('data-slot', 'chain-of-thought-step');
   expect(row.querySelector('[data-slot="tool"]')).toBeNull();
   expect(executionItem).not.toHaveBeenCalled();
 
@@ -1156,4 +1170,67 @@ it('maps context_compaction and renders kind=compaction items as quiet collapsib
   expect(await within(row).findByRole('heading', { name: '自动交接摘要' })).toBeVisible();
   expect(within(row).getByText('已保留材料引用与待办步骤。')).toBeVisible();
   expect(executionItem).toHaveBeenCalledTimes(1);
+});
+
+it('batches 3x read_document_blocks and 9x read_block_source into 2 ChainOfThoughtStep rows without merging writes, compactions, or failures', async () => {
+  const makeItem = (id: string, name: string, overrides: Record<string, unknown> = {}) => ({
+    id,
+    taskId: 't',
+    callId: `call-${id}`,
+    kind: 'tool' as const,
+    name,
+    status: 'completed' as const,
+    preview: `${name}-${id}`,
+    outputPreview: '',
+    startedAt: '2026-12-04T10:00:00Z',
+    durationMillis: 1000,
+    revision: 1,
+    ...overrides,
+  });
+
+  const allItems = [
+    ...Array.from({ length: 3 }, (_, i) => makeItem(`blocks-${i + 1}`, 'read_document_blocks', { durationMillis: 200 })),
+    ...Array.from({ length: 9 }, (_, i) => makeItem(`src-${i + 1}`, 'read_block_source', { durationMillis: 3600 })),
+    makeItem('edit-1', 'edit_file', { preview: 'diagram.mmd', durationMillis: 300 }),
+    makeItem('comp-1', 'context_compaction', { kind: 'compaction', preview: '压缩 4 轮', durationMillis: 500 }),
+    makeItem('src-fail', 'read_block_source', { status: 'failed', preview: 'broken-block', outputPreview: '找不到图表块', durationMillis: 120 }),
+  ];
+
+  const executionItem = vi.fn(async (_taskId: string, id: string) => ({
+    item: allItems.find(entry => entry.id === id)!,
+    input: JSON.stringify({ id }),
+    output: `detail-for-${id}`,
+    inputTruncated: false,
+    outputTruncated: false,
+  }));
+
+  const api = {
+    executionItems: async () => ({ items: [...allItems].reverse() }),
+    executionItem,
+  };
+
+  render(<TaskProgress task={{ ...task, status: 'completed', toolCalls: allItems.length }} hasText api={api} />);
+  fireEvent.click(getTrigger('处理完成 · 7 分 18 秒'));
+
+  const timeline = await screen.findByRole('list', { name: '执行时间线' });
+  const topSteps = Array.from(timeline.children);
+  // 2 batched read steps + 1 write + 1 compaction + 1 failed read = 5 ChainOfThoughtStep rail rows
+  expect(topSteps).toHaveLength(5);
+  for (const step of topSteps) {
+    expect(step).toHaveAttribute('data-slot', 'chain-of-thought-step');
+  }
+  expect(within(timeline).getByRole('button', { name: /读取文章结构 · 3 次/ })).toBeVisible();
+  const sourceBatch = within(timeline).getByRole('button', { name: /读取图表源码 · 9 次/ });
+  expect(sourceBatch).toBeVisible();
+  expect(sourceBatch).toHaveTextContent('32.4s');
+  expect(within(timeline).getByRole('button', { name: /修改代码文件/ })).toBeVisible();
+  expect(within(timeline).getByRole('button', { name: /已自动压缩较早上下文/ })).toBeVisible();
+  expect(recordRow('src-fail')).toHaveAttribute('data-status', 'error');
+
+  // Expand the 9x read_block_source batch and lazily load the 4th item's detail
+  fireEvent.click(sourceBatch);
+  const childTrigger = within(timeline).getByRole('button', { name: /read_block_source-src-4/ });
+  fireEvent.click(childTrigger);
+  expect(await within(timeline).findByText('detail-for-src-4')).toBeVisible();
+  expect(executionItem).toHaveBeenCalledWith('t', 'src-4', expect.any(AbortSignal));
 });

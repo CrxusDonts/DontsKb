@@ -415,3 +415,26 @@ it('uses the saved article title as the primary link and puts the original chang
   expect(await screen.findByRole('region', { name: '审阅文章' })).toBeVisible();
   expect(api.decide).not.toHaveBeenCalled();
 });
+
+it('prefers structured server detail.mcpAction over legacy beforeMarkdown/afterMarkdown parsing', async () => {
+  mount(
+    { ...proposal, kind: 'mcp_action', summary: '创建 GitHub Issue' },
+    {
+      beforeMarkdown: 'legacy-ignored-text',
+      afterMarkdown: 'not-json',
+      mcpAction: {
+        connectionName: 'GitHub 企业版',
+        tool: 'create_issue',
+        risk: 'high',
+        arguments: { repo: 'org/kb', title: '修复同步问题' },
+      },
+    },
+  );
+  await screen.findByRole('heading', { name: 'GitHub 企业版 / create_issue' });
+  expect(screen.getByText('高风险')).toBeVisible();
+  expect(document.querySelector('[data-risk="high"]')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: '查看参数' }));
+  const paramsTable = await screen.findByRole('table', { name: '全部参数' });
+  expect(within(paramsTable).getByText('org/kb')).toBeVisible();
+  expect(within(paramsTable).getByText('修复同步问题')).toBeVisible();
+});

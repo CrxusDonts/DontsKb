@@ -1,9 +1,14 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import {
+  BATCHABLE_READ_TOOLS,
+  ExecutionBatchView,
   type ExecutionItem,
   ExecutionItemView,
+  groupExecutionItems,
 } from '../../../../../src/features/personal-agent/messages/execution-item';
+import { parseExecutionDetail } from '../../../../../src/features/personal-agent/messages/execution-semantics';
 
 it('distinguishes an approval waiting for a decision from an unknown write', () => {
   const item: ExecutionItem = {
@@ -20,7 +25,8 @@ it('distinguishes an approval waiting for a decision from an unknown write', () 
     revision: 3,
   };
   render(<ExecutionItemView item={item} label="请求文章确认" />);
-  expect(screen.getByRole('button', { name: item.name })).toHaveAccessibleDescription('请求文章确认 · 待确认');
+  const trigger = screen.getByRole('button', { name: /请求文章确认/ });
+  expect(trigger).toHaveAccessibleDescription('请求文章确认 · 待确认');
   expect(screen.queryByText('结果待核实')).not.toBeInTheDocument();
 });
 
@@ -53,13 +59,13 @@ it('opens failure parameters and output automatically and retries the read witho
     },
   };
   render(<ExecutionItemView item={item} label="生成文章候选" api={api} />);
-  expect(screen.getByRole('button', { name: item.name })).toHaveAttribute('aria-expanded', 'true');
+  expect(screen.getByRole('button', { name: /生成文章候选/ })).toHaveAttribute('aria-expanded', 'true');
   fireEvent.click(await screen.findByRole('button', { name: /^重试$/ }));
   expect(await screen.findByRole('heading', { name: '参数' })).toBeVisible();
   expect(screen.getByRole('heading', { name: '错误' })).toBeVisible();
   expect(screen.getByText(/"path": "table.columns"/)).toBeVisible();
-  fireEvent.click(screen.getByText('诊断详情'));
   expect(screen.getByText('table.columns', { selector: 'code' })).toBeVisible();
+  expect(document.querySelector('[data-slot="tool-raw-name"]')).toHaveTextContent('prepare_document_create');
   expect(screen.queryByRole('button', { name: '重新执行' })).toBeNull();
 });
 
@@ -85,7 +91,7 @@ it('shows a motion-aware indicator during a detail read and does not reuse old d
         : new Promise<never>(() => {}),
   };
   const view = render(<ExecutionItemView item={item} api={api} label="读取材料" />);
-  fireEvent.click(screen.getByRole('button', { name: 'read_document' }));
+  fireEvent.click(screen.getByRole('button', { name: /读取材料/ }));
   expect(await screen.findByText('旧输入')).toBeVisible();
   view.rerender(<ExecutionItemView item={{ ...item, id: 'b' }} api={api} label="读取材料" />);
   expect(screen.queryByText('旧输入')).not.toBeInTheDocument();
@@ -109,10 +115,13 @@ it('keeps the invocation to one line and shows its preview when detail is unavai
     revision: 1,
   };
   render(<ExecutionItemView item={item} label="编写代码文件" />);
-  const toggle = screen.getByRole('button', { name: item.name });
+  const toggle = screen.getByRole('button', { name: /编写代码文件/ });
   expect(toggle).toHaveAttribute('aria-expanded', 'false');
-  expect(screen.queryByText(/piagent_architecture/)).toBeNull();
+  // Collapsed compact rail row shows human label + inline preview + tabular duration
+  expect(toggle).toHaveTextContent('outputs/piagent_architecture.png');
+  expect(toggle).toHaveTextContent('0.1s');
   fireEvent.click(toggle);
+  expect(document.querySelector('[data-slot="tool-raw-name"]')).toHaveTextContent('write_file');
   expect(screen.getByText('调用摘要 · outputs/piagent_architecture.png')).toBeVisible();
   expect(screen.getByText('详情暂不可用')).toBeVisible();
 });
@@ -144,10 +153,10 @@ it('opens the workspace file from the expanded call', () => {
     />,
   );
   expect(executionItem).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByRole('button', { name: item.name }));
+  fireEvent.click(screen.getByRole('button', { name: /编写代码文件/ }));
   fireEvent.click(screen.getByRole('button', { name: '查看文件 draw_arch.py' }));
   expect(onOpenWorkspaceFile).toHaveBeenCalledWith('draw_arch.py');
-  expect(screen.getByRole('button', { name: item.name })).toHaveAttribute('aria-expanded', 'true');
+  expect(screen.getByRole('button', { name: /编写代码文件/ })).toHaveAttribute('aria-expanded', 'true');
 });
 
 it('shows recorded JSON on failure without turning incomplete previews into arguments', async () => {
@@ -175,10 +184,9 @@ it('shows recorded JSON on failure without turning incomplete previews into argu
     }),
   };
   render(<ExecutionItemView item={item} label="编写代码文件" api={api} />);
-  expect(screen.getByRole('button', { name: item.name })).toHaveAttribute('aria-expanded', 'true');
+  expect(screen.getByRole('button', { name: /编写代码文件/ })).toHaveAttribute('aria-expanded', 'true');
   expect(await screen.findByText(/"path": "draw_arch.py"/)).toBeVisible();
   expect(screen.getByText(/"message": "missing"/)).toBeVisible();
-  fireEvent.click(screen.getByText('文件详情'));
   const fileCard = document.querySelector('[data-detail-view="file"]') as HTMLElement;
   expect(fileCard).toBeVisible();
   expect(fileCard.textContent).toContain('import matplotlib.pyplot as plt\nplt.savefig("out.png")');
@@ -210,19 +218,21 @@ it('keeps successful commands quiet until opened and highlights nonzero exit sta
     }),
   };
   const { rerender } = render(<ExecutionItemView item={item} label="运行代码" api={api} />);
-  expect(screen.queryByText('python3 draw_arch.py')).toBeNull();
+  const toggle = screen.getByRole('button', { name: /运行代码/ });
+  expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  expect(toggle).toHaveTextContent('python3 draw_arch.py');
   expect(screen.queryByText('exit 0')).toBeNull();
   expect(document.querySelector('[data-slot="command-pill"]')).toBeNull();
   expect(screen.getByText('1.4s')).toBeVisible();
 
-  fireEvent.click(screen.getByRole('button', { name: item.name }));
-  fireEvent.click(await screen.findByText('终端输出'));
-  const terminalBlock = document.querySelector('[data-detail-view="terminal"]') as HTMLElement;
+  fireEvent.click(toggle);
+  const terminalBlock = await screen.findByText('$ python3 draw_arch.py').then(el => el.closest('[data-detail-view="terminal"]') as HTMLElement);
   expect(terminalBlock).toBeVisible();
   expect(within(terminalBlock).getByText('exit 0')).toBeVisible();
   expect(within(terminalBlock).getByText('$ python3 draw_arch.py')).toBeVisible();
   expect(within(terminalBlock).getByText('OK')).toBeVisible();
   expect(terminalBlock.textContent).not.toContain('{"command"');
+  expect(screen.getByText('原始参数与返回')).toBeVisible();
 
   rerender(
     <ExecutionItemView
@@ -263,8 +273,7 @@ it('renders edit_file before/after multiline code and search/extract readable vi
   const view = render(
     <ExecutionItemView item={editItem} label="修改代码文件" api={editApi} onOpenWorkspaceFile={vi.fn()} />,
   );
-  fireEvent.click(screen.getByRole('button', { name: editItem.name }));
-  fireEvent.click(await screen.findByText('文件详情'));
+  fireEvent.click(screen.getByRole('button', { name: /修改代码文件/ }));
   expect(await screen.findByText('替换前')).toBeVisible();
   expect(screen.getByRole('button', { name: '查看文件' })).toBeVisible();
   expect(screen.queryByText(/工作台/)).not.toBeInTheDocument();
@@ -310,7 +319,6 @@ it('renders edit_file before/after multiline code and search/extract readable vi
     }),
   };
   view.rerender(<ExecutionItemView item={searchItem} label="搜索互联网" api={searchApi} />);
-  fireEvent.click(await screen.findByText('搜索结果'));
   expect(await screen.findByText('PiAgent Core Loop')).toBeVisible();
   const safeLink = screen.getByRole('link', { name: 'PiAgent Core Loop' });
   expect(safeLink).toHaveAttribute('href', 'https://docs.piagent.dev/core');
@@ -402,7 +410,7 @@ it('shows the running spinner, hides 已返回 in favor of duration for complete
     revision: 1,
   };
   const { rerender } = render(<ExecutionItemView item={runningItem} label="运行代码" />);
-  expect(screen.getByRole('button', { name: runningItem.name })).toHaveAccessibleDescription('运行代码 · 执行中');
+  expect(screen.getByRole('button', { name: /运行代码/ })).toHaveAccessibleDescription('运行代码 · 执行中');
   expect(screen.getByLabelText('执行中')).toBeVisible();
 
   rerender(
@@ -483,4 +491,228 @@ it('renders kind=compaction as a quiet collapsible row and fetches handoff summa
   expect(trigger).toHaveAttribute('aria-expanded', 'true');
   expect(screen.getByRole('heading', { name: '交接摘要' })).toBeVisible();
   expect(executionItem).toHaveBeenCalledTimes(2);
+});
+
+it('groupExecutionItems merges 2+ consecutive completed read-only tools and never merges failures, active calls, writes, messages, or compactions', () => {
+  const make = (overrides: Partial<ExecutionItem> & { id: string; name: string }): ExecutionItem => ({
+    taskId: 't',
+    callId: `c-${overrides.id}`,
+    kind: 'tool',
+    status: 'completed',
+    preview: '',
+    outputPreview: '',
+    startedAt: '2026-12-04T10:00:00Z',
+    durationMillis: 1000,
+    revision: 1,
+    ...overrides,
+  });
+
+  expect(BATCHABLE_READ_TOOLS.has('read_document_blocks')).toBe(true);
+  expect(BATCHABLE_READ_TOOLS.has('read_block_source')).toBe(true);
+  expect(BATCHABLE_READ_TOOLS.has('edit_file')).toBe(false);
+  expect(BATCHABLE_READ_TOOLS.has('execute')).toBe(false);
+
+  const items: ExecutionItem[] = [
+    make({ id: 'b1', name: 'read_document_blocks', durationMillis: 200 }),
+    make({ id: 'b2', name: 'read_document_blocks', durationMillis: 300 }),
+    make({ id: 'b3', name: 'read_document_blocks', durationMillis: 500 }),
+    ...Array.from({ length: 9 }, (_, i) =>
+      make({ id: `s${i + 1}`, name: 'read_block_source', preview: `block-${i + 1}`, durationMillis: 3600 }),
+    ),
+    make({ id: 's-fail', name: 'read_block_source', status: 'failed', durationMillis: 100 }),
+    make({ id: 's-run', name: 'read_block_source', status: 'running', durationMillis: 0 }),
+    make({ id: 'w1', name: 'edit_file', durationMillis: 250 }),
+    make({ id: 'w2', name: 'edit_file', durationMillis: 250 }),
+    make({ id: 'm1', kind: 'message', name: 'assistant', preview: '说明' }),
+    make({ id: 'm2', kind: 'message', name: 'assistant', preview: '继续' }),
+    make({ id: 'c1', kind: 'compaction', name: 'context_compaction', preview: '压缩' }),
+    make({ id: 'c2', kind: 'compaction', name: 'context_compaction', preview: '压缩' }),
+    make({ id: 'r-single', name: 'read_document', durationMillis: 50 }),
+  ];
+
+  const grouped = groupExecutionItems(items);
+  expect(grouped.map(e => (e.kind === 'batch' ? `batch:${e.toolName}:${e.items.length}:${e.totalDurationMillis}` : `single:${e.item.id}`))).toEqual([
+    'batch:read_document_blocks:3:1000',
+    'batch:read_block_source:9:32400',
+    'single:s-fail',
+    'single:s-run',
+    'single:w1',
+    'single:w2',
+    'single:m1',
+    'single:m2',
+    'single:c1',
+    'single:c2',
+    'single:r-single',
+  ]);
+});
+
+it('ExecutionBatchView collapses 9 read_block_source calls into one row and lazily loads individual detail when expanded', async () => {
+  const items: ExecutionItem[] = Array.from({ length: 9 }, (_, i) => ({
+    id: `src-${i + 1}`,
+    taskId: 't-batch',
+    callId: `call-${i + 1}`,
+    kind: 'tool',
+    name: 'read_block_source',
+    status: 'completed',
+    preview: `mermaid-block-${i + 1}`,
+    outputPreview: '',
+    startedAt: '2026-12-04T10:00:00Z',
+    durationMillis: 3600,
+    revision: 1,
+  }));
+  const executionItem = vi.fn(async (_taskId: string, id: string) => ({
+    item: items.find(entry => entry.id === id)!,
+    input: JSON.stringify({ blockId: id }),
+    output: 'graph TD; A-->B;',
+    inputTruncated: false,
+    outputTruncated: false,
+  }));
+
+  render(
+    <ExecutionBatchView
+      toolName="read_block_source"
+      label="读取图表源码"
+      items={items}
+      totalDurationMillis={32400}
+      api={{ executionItems: async () => ({ items }), executionItem }}
+    />,
+  );
+
+  const batchTrigger = screen.getByRole('button', { name: /读取图表源码 · 9 次/ });
+  expect(batchTrigger).toHaveAttribute('aria-expanded', 'false');
+  expect(batchTrigger).toHaveTextContent('32.4s');
+  expect(executionItem).not.toHaveBeenCalled();
+
+  fireEvent.click(batchTrigger);
+  expect(batchTrigger).toHaveAttribute('aria-expanded', 'true');
+  expect(executionItem).not.toHaveBeenCalled();
+
+  const fifthTrigger = screen.getByRole('button', { name: /mermaid-block-5/ });
+  fireEvent.click(fifthTrigger);
+  expect(await screen.findByText('graph TD; A-->B;')).toBeVisible();
+  expect(executionItem).toHaveBeenCalledTimes(1);
+  expect(executionItem).toHaveBeenCalledWith('t-batch', 'src-5', expect.any(AbortSignal));
+});
+
+it('strips Chinese non-text delimiter before parsing JSON tool output', () => {
+  const parsed = parseExecutionDetail(
+    'execute',
+    '{"command":"python3 plot.py"}',
+    '{"exitCode":0,"stdout":"saved chart.png"}\n[非文本结果]\nimage/png (42 KB)',
+  );
+  expect(parsed.kind).toBe('terminal');
+  if (parsed.kind === 'terminal') {
+    expect(parsed.exitCode).toBe(0);
+    expect(parsed.stdout).toBe('saved chart.png');
+  }
+});
+
+it('prefers server-authoritative displayLabel, category, batchable, workspacePath, and exitCode fields', () => {
+  const serverItems: ExecutionItem[] = [
+    {
+      id: 'srv-1',
+      taskId: 't-srv',
+      callId: 'c-1',
+      kind: 'tool',
+      name: 'custom_reader_v2',
+      status: 'completed',
+      preview: 'foo.md',
+      outputPreview: '',
+      startedAt: '',
+      durationMillis: 120,
+      revision: 1,
+      displayLabel: '服务端阅读工具',
+      category: 'search',
+      batchable: true,
+    },
+    {
+      id: 'srv-2',
+      taskId: 't-srv',
+      callId: 'c-2',
+      kind: 'tool',
+      name: 'custom_reader_v2',
+      status: 'completed',
+      preview: 'bar.md',
+      outputPreview: '',
+      startedAt: '',
+      durationMillis: 180,
+      revision: 1,
+      displayLabel: '服务端阅读工具',
+      category: 'search',
+      batchable: true,
+    },
+  ];
+  const grouped = groupExecutionItems(serverItems);
+  expect(grouped).toHaveLength(1);
+  expect(grouped[0]?.kind).toBe('batch');
+
+  const onOpenWorkspaceFile = vi.fn();
+  const singleServerItem: ExecutionItem = {
+    id: 'srv-single',
+    taskId: 't-srv',
+    callId: 'c-3',
+    kind: 'tool',
+    name: 'custom_tool',
+    status: 'failed',
+    preview: 'opaque preview',
+    outputPreview: '',
+    startedAt: '',
+    durationMillis: 250,
+    revision: 1,
+    displayLabel: '运行构建脚本',
+    category: 'terminal',
+    workspacePath: 'scripts/build.py',
+    exitCode: 2,
+  };
+  const { container } = render(
+    <ExecutionItemView item={singleServerItem} label="回退标签" onOpenWorkspaceFile={onOpenWorkspaceFile} />,
+  );
+  expect(screen.getByRole('button', { name: /运行构建脚本/ })).toBeVisible();
+  expect(container.querySelector('[data-tool-icon="terminal"]')).toBeInTheDocument();
+  expect(document.querySelector('[data-slot="command-exit-badge"]')).toHaveTextContent('exit 2');
+  fireEvent.click(screen.getByRole('button', { name: '查看文件 scripts/build.py' }));
+  expect(onOpenWorkspaceFile).toHaveBeenCalledWith('scripts/build.py');
+});
+
+it('reuses React Query cached execution detail across remounts when sharing a QueryClient', async () => {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const item: ExecutionItem = {
+    id: 'cached-1',
+    taskId: 't-cache',
+    callId: 'c-cache',
+    kind: 'tool',
+    name: 'read_document',
+    status: 'completed',
+    preview: '文档标题',
+    outputPreview: '',
+    startedAt: '',
+    durationMillis: 90,
+    revision: 1,
+  };
+  const executionItem = vi.fn().mockResolvedValue({
+    item,
+    input: '{"documentId":"doc-1"}',
+    output: '缓存详情正文',
+    inputTruncated: false,
+    outputTruncated: false,
+  });
+  const api = { executionItems: async () => ({ items: [] }), executionItem };
+
+  const first = render(
+    <QueryClientProvider client={client}>
+      <ExecutionItemView item={item} label="读取文章" api={api} scope="cache-scope" />
+    </QueryClientProvider>,
+  );
+  fireEvent.click(screen.getByRole('button', { name: /读取文章/ }));
+  expect(await screen.findByText('缓存详情正文')).toBeVisible();
+  expect(executionItem).toHaveBeenCalledTimes(1);
+  first.unmount();
+
+  render(
+    <QueryClientProvider client={client}>
+      <ExecutionItemView item={item} label="读取文章" api={api} scope="cache-scope" controlledOpen />
+    </QueryClientProvider>,
+  );
+  expect(screen.getByText('缓存详情正文')).toBeVisible();
+  expect(executionItem).toHaveBeenCalledTimes(1);
 });

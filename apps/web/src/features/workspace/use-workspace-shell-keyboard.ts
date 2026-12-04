@@ -8,6 +8,8 @@ export function useWorkspaceShellKeyboard({
   documentLayout,
   focusMode,
   createPageEnabled,
+  agentPanelEnabled = true,
+  disabled = false,
   onCreatePage,
   onSearch,
   onShortcuts,
@@ -17,13 +19,15 @@ export function useWorkspaceShellKeyboard({
   documentLayout: boolean;
   focusMode: boolean;
   createPageEnabled: boolean;
+  agentPanelEnabled?: boolean | undefined;
+  disabled?: boolean | undefined;
   onCreatePage?: ((parentId: string | null) => void) | undefined;
   onSearch: () => void;
   onShortcuts: () => void;
   dispatch: (action: ShellLayoutAction) => void;
 }) {
   useEffect(() => {
-    if (!documentLayout) return;
+    if (!documentLayout || disabled) return;
     const onFocusKeyDown = (event: KeyboardEvent) => {
       if (isImeComposing(event)) return;
       if ((event.metaKey || event.ctrlKey) && event.shiftKey && !event.altKey && event.key.toLowerCase() === 'f') {
@@ -51,19 +55,21 @@ export function useWorkspaceShellKeyboard({
     };
     window.addEventListener('keydown', onFocusKeyDown, true);
     return () => window.removeEventListener('keydown', onFocusKeyDown, true);
-  }, [documentLayout, focusMode, dispatch]);
+  }, [documentLayout, disabled, focusMode, dispatch]);
 
   useWorkspaceShortcuts({
-    agentPanelEnabled: true,
+    disabled,
+    agentPanelEnabled,
     detailsEnabled: documentLayout,
     dispatch,
     onSearch,
     onCreatePage: createPageEnabled && onCreatePage ? () => onCreatePage(null) : undefined,
     onShortcuts,
-    dialogSelector: '[role="dialog"], dialog[open]',
+    dialogSelector: '[role="dialog"], [aria-modal="true"], dialog[open]',
   });
 
   useEffect(() => {
+    if (disabled) return;
     const cycleRegions = (event: KeyboardEvent) => {
       if (
         event.key !== 'F6' ||
@@ -97,5 +103,5 @@ export function useWorkspaceShellKeyboard({
     };
     window.addEventListener('keydown', cycleRegions);
     return () => window.removeEventListener('keydown', cycleRegions);
-  }, [shellRef]);
+  }, [shellRef, disabled]);
 }

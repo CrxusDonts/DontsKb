@@ -7,7 +7,7 @@ import { WorkspaceContent } from '../../features/workspace/workspace-content';
 import { prefetchDocument } from '../route-preload';
 import { documentNavigationTarget } from '../document-navigation';
 
-const allDocsRoute = getRouteApi('/_knowledge/all-docs');
+const allDocsRoute = getRouteApi('/_workspace/all-docs');
 
 export function AllDocsRoute() {
   const { documentApi } = allDocsRoute.useRouteContext();

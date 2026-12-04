@@ -1,5 +1,9 @@
-import { type BackendComponents, backendData, createBackendClient } from '@dontskb/api-client';
+import { BackendApiError, type BackendComponents, backendData, createBackendClient } from '@dontskb/api-client';
 import { parseTaskEvents, TaskResyncRequired } from './runtime/task-stream';
+
+const SSE_WATCHDOG_TIMEOUT_MS = 30_000;
+export const COMPACTION_TIMEOUT_MS = 105_000;
+const FATAL_SSE_STATUSES = new Set([401, 403, 404]);
 
 // The server sends a heartbeat within 15 seconds and rotates observations after 24 seconds.
 function awaitObservation<T>(operation: Promise<T>, controller: AbortController): Promise<T> {
@@ -10,12 +14,32 @@ function awaitObservation<T>(operation: Promise<T>, controller: AbortController)
     onAbort = () => reject(signal.reason ?? new DOMException('Aborted', 'AbortError'));
     signal.addEventListener('abort', onAbort, { once: true });
     if (signal.aborted) onAbort();
-    timer = setTimeout(() => controller.abort(new TaskResyncRequired()), 30000);
+    timer = setTimeout(() => controller.abort(new TaskResyncRequired()), SSE_WATCHDOG_TIMEOUT_MS);
     operation.then(resolve, reject);
   }).finally(() => {
     clearTimeout(timer);
     signal.removeEventListener('abort', onAbort);
   });
+}
+
+async function withRequestTimeout<T>(
+  timeoutMs: number,
+  run: (signal: AbortSignal) => Promise<T>,
+  externalSignal?: AbortSignal,
+): Promise<T> {
+  const controller = new AbortController();
+  const onExternalAbort = () => controller.abort(externalSignal?.reason);
+  if (externalSignal) {
+    if (externalSignal.aborted) controller.abort(externalSignal.reason);
+    else externalSignal.addEventListener('abort', onExternalAbort, { once: true });
+  }
+  const timer = setTimeout(() => controller.abort(new DOMException('Request timed out', 'TimeoutError')), timeoutMs);
+  try {
+    return await run(controller.signal);
+  } finally {
+    clearTimeout(timer);
+    externalSignal?.removeEventListener('abort', onExternalAbort);
+  }
 }
 export function createPersonalAgentApi(
   client: ReturnType<typeof createBackendClient>,
@@ -113,12 +137,22 @@ export function createPersonalAgentApi(
         }),
       );
     },
-    async compactConversation(id: string, body: BackendComponents['schemas']['AgentConversationCompactionRequest']) {
-      return backendData(
-        await client.POST('/api/v1/agent/conversations/{id}/compactions', {
-          params: { path: { id } },
-          body,
-        }),
+    async compactConversation(
+      id: string,
+      body: BackendComponents['schemas']['AgentConversationCompactionRequest'],
+      signal?: AbortSignal,
+    ) {
+      return withRequestTimeout(
+        COMPACTION_TIMEOUT_MS,
+        timeoutSignal =>
+          client
+            .POST('/api/v1/agent/conversations/{id}/compactions', {
+              params: { path: { id } },
+              body,
+              signal: timeoutSignal,
+            })
+            .then(backendData),
+        signal,
       );
     },
     async renameConversation(id: string, title: string) {
@@ -380,7 +414,14 @@ export function createPersonalAgentApi(
           }),
           observation,
         );
-        if (!response.ok || !response.body || !response.headers.get('content-type')?.startsWith('text/event-stream')) {
+        if (!response.ok) {
+          await response.body?.cancel();
+          if (FATAL_SSE_STATUSES.has(response.status)) {
+            throw new BackendApiError(response.status, 'sse_fatal', response.statusText || '无法连接对话事件流。');
+          }
+          throw new TaskResyncRequired();
+        }
+        if (!response.body || !response.headers.get('content-type')?.startsWith('text/event-stream')) {
           await response.body?.cancel();
           throw new TaskResyncRequired();
         }

@@ -8,12 +8,12 @@ test('preserves steps and recovers a failed earlier page', async ({ page }, test
   await page.getByRole('button', { name: '查看完整记录' }).click();
   await expect(page.getByRole('dialog').getByRole('status')).toContainText('正在读取执行详情');
   await expect(
-    page.locator('[data-execution-record="one"]').getByRole('button', { name: 'read_document', exact: true }),
+    page.locator('[data-execution-record="one"]').getByRole('button', { name: /读取材料/ }),
   ).toBeVisible();
   await page.getByRole('button', { name: '查看更早步骤' }).click();
   await expect(page.getByRole('alert')).toContainText('其余步骤未能加载');
   await expect(
-    page.locator('[data-execution-record="one"]').getByRole('button', { name: 'read_document', exact: true }),
+    page.locator('[data-execution-record="one"]').getByRole('button', { name: /读取材料/ }),
   ).toBeVisible();
   await page.screenshot({
     path: process.env.DONTS_TEST_EVIDENCE
@@ -21,11 +21,12 @@ test('preserves steps and recovers a failed earlier page', async ({ page }, test
       : testInfo.outputPath('error.png'),
   });
   await page.getByRole('button', { name: '重试' }).click();
+  await page.getByRole('button', { name: /读取材料 · 2 次/ }).click();
   await expect(
-    page.locator('[data-execution-record="older"]').getByRole('button', { name: 'read_document', exact: true }),
+    page.locator('[data-execution-record="older"]').getByRole('button', { name: /更早的合成步骤/ }),
   ).toBeVisible();
   await expect(
-    page.locator('[data-execution-record="one"]').getByRole('button', { name: 'read_document', exact: true }),
+    page.locator('[data-execution-record="one"]').getByRole('button', { name: /已读取合成材料/ }),
   ).toBeVisible();
 });
 
@@ -36,7 +37,7 @@ test('closing the outer panel invalidates an in-flight detail', async ({ page })
   await record.click();
   await page
     .locator('[data-execution-record="one"]')
-    .getByRole('button', { name: 'read_document', exact: true })
+    .getByRole('button', { name: /读取材料/ })
     .click();
   await expect(page.getByText('正在读取详情…')).toBeVisible();
   await page.getByRole('button', { name: '关闭', exact: true }).click();
@@ -44,7 +45,7 @@ test('closing the outer panel invalidates an in-flight detail', async ({ page })
   await record.click();
   await page
     .locator('[data-execution-record="one"]')
-    .getByRole('button', { name: 'read_document', exact: true })
+    .getByRole('button', { name: /读取材料/ })
     .click();
   await expect(page.getByText('重新读取的详情')).toBeVisible();
   await expect(page.getByText('迟到详情')).toHaveCount(0);

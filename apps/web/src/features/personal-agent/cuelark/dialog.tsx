@@ -1,9 +1,18 @@
 'use client';
 
-import * as React from 'react';
+import {
+  Dialog as KitDialog,
+  DialogClose as KitDialogClose,
+  DialogContent as KitDialogContent,
+  DialogDescription as KitDialogDescription,
+  DialogFooter as KitDialogFooter,
+  DialogHeader as KitDialogHeader,
+  DialogOverlay as KitDialogOverlay,
+  DialogTitle as KitDialogTitle,
+  DialogTrigger as KitDialogTrigger,
+} from '@dontskb/ui/kit/dialog';
 import { Dialog as DialogPrimitive } from 'radix-ui';
-import { cva, type VariantProps } from 'class-variance-authority';
-import { XIcon } from 'lucide-react';
+import type * as React from 'react';
 
 import { enterOnce, marksIn, motionScale, useMergedRef } from './motion';
 import { cn } from './utils';
@@ -17,135 +26,60 @@ function enter(node: HTMLElement | null) {
   if (motionScale(node)) marksIn(node, 0.06);
 }
 
-function Dialog(props: React.ComponentProps<typeof DialogPrimitive.Root>) {
-  return <DialogPrimitive.Root data-slot="dialog" {...props} />;
-}
-
-function DialogTrigger(props: React.ComponentProps<typeof DialogPrimitive.Trigger>) {
-  return <DialogPrimitive.Trigger data-slot="dialog-trigger" {...props} />;
-}
+const Dialog = KitDialog;
+const DialogTrigger = KitDialogTrigger;
+const DialogClose = KitDialogClose;
+const DialogHeader = KitDialogHeader;
+const DialogTitle = KitDialogTitle;
+const DialogDescription = KitDialogDescription;
 
 function DialogPortal(props: React.ComponentProps<typeof DialogPrimitive.Portal>) {
   return <DialogPrimitive.Portal data-slot="dialog-portal" {...props} />;
 }
 
-function DialogClose(props: React.ComponentProps<typeof DialogPrimitive.Close>) {
-  return <DialogPrimitive.Close data-slot="dialog-close" {...props} />;
+function DialogOverlay({ className, ...props }: React.ComponentProps<typeof KitDialogOverlay>) {
+  return <KitDialogOverlay className={cn('cuelark-agent', className)} {...props} />;
 }
 
-function DialogOverlay({ className, ...props }: React.ComponentProps<typeof DialogPrimitive.Overlay>) {
-  return (
-    <DialogPrimitive.Overlay
-      data-slot="dialog-overlay"
-      className={cn(
-        'cuelark-agent fixed inset-0 z-50 bg-black/25 backdrop-blur-[2px] dark:bg-black/55 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:animate-in data-[state=open]:fade-in-0',
-        className,
-      )}
-      {...props}
-    />
-  );
-}
-
-const contentVariants = cva(
-  'fixed inset-0 z-50 m-auto grid h-fit max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] origin-center gap-4 rounded-2xl bg-popover ring-1 ring-foreground/10 p-6 text-popover-foreground shadow-overlay outline-none duration-150 ease-cue data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-[0.98]',
-  {
-    variants: {
-      size: {
-        sm: 'max-w-sm',
-        md: 'max-w-lg',
-        lg: 'max-w-2xl',
-        xl: 'max-w-4xl',
-      },
-      marks: {
-        true: 'cue-marks',
-      },
-    },
-    defaultVariants: { size: 'md', marks: true },
-  },
-);
-
-type DialogContentProps = React.ComponentProps<typeof DialogPrimitive.Content> &
-  VariantProps<typeof contentVariants> & {
-    /** Renders the close button with its `Esc` hint. */
-    showClose?: boolean;
-    /** No entrance animation: for surfaces opened from the keyboard many times a day (command palettes). */
-    instant?: boolean;
-  };
+type DialogContentProps = Omit<React.ComponentProps<typeof KitDialogContent>, 'showCloseButton'> & {
+  /** Renders the close button. */
+  showClose?: boolean;
+  /** Decorative crop marks when enabled via `--cl-marks`. */
+  marks?: boolean;
+  /** No entrance animation: for surfaces opened from the keyboard many times a day (command palettes). */
+  instant?: boolean;
+};
 
 function DialogContent({
   className,
-  size,
-  marks,
+  size = 'md',
+  marks = true,
   showClose = true,
   instant = false,
-  children,
   ref,
   ...props
 }: DialogContentProps) {
   const mergedRef = useMergedRef(instant ? undefined : enter, ref);
   return (
-    <DialogPortal>
-      <DialogOverlay />
-      <DialogPrimitive.Content
-        ref={mergedRef}
-        data-slot="dialog-content"
-        className={cn('cuelark-agent', contentVariants({ size, marks }), className)}
-        {...props}
-      >
-        {children}
-        {showClose && (
-          <DialogPrimitive.Close
-            data-slot="dialog-close"
-            className="absolute top-4 right-4 inline-flex h-7 items-center gap-1.5 rounded-full bg-foreground/5 px-2 text-muted-foreground outline-none transition-[background-color,color,scale] duration-150 hover:bg-foreground/10 hover:text-foreground active:scale-95 [&_kbd]:h-4 [&_kbd]:border-0 [&_kbd]:bg-transparent [&_kbd]:px-0 [&_kbd]:shadow-none focus-visible:ring-3 focus-visible:ring-ring/50"
-          >
-            <kbd data-slot="kbd" aria-hidden="true" className="cue-kbd hidden sm:inline-flex">
-              esc
-            </kbd>
-            <XIcon className="size-4" aria-hidden="true" />
-            <span className="sr-only">关闭</span>
-          </DialogPrimitive.Close>
-        )}
-      </DialogPrimitive.Content>
-    </DialogPortal>
-  );
-}
-
-function DialogHeader({ className, ...props }: React.ComponentProps<'div'>) {
-  return (
-    <div data-slot="dialog-header" className={cn('flex flex-col gap-1.5 pe-16 text-left', className)} {...props} />
+    <KitDialogContent
+      ref={mergedRef}
+      size={size}
+      showCloseButton={showClose}
+      className={cn('cuelark-agent', marks && 'cue-marks', className)}
+      {...props}
+    />
   );
 }
 
 /** `divided` turns the footer into a muted tray under a dashed rule. */
-function DialogFooter({ className, divided = false, ...props }: React.ComponentProps<'div'> & { divided?: boolean }) {
+function DialogFooter({
+  className,
+  divided = false,
+  ...props
+}: React.ComponentProps<typeof KitDialogFooter> & { divided?: boolean }) {
   return (
-    <div
-      data-slot="dialog-footer"
-      className={cn(
-        'flex flex-col-reverse gap-2 sm:flex-row sm:justify-end',
-        divided && 'cue-dash-t -mx-6 -mb-6 mt-2 rounded-b-2xl bg-muted/50 px-6 py-4',
-        className,
-      )}
-      {...props}
-    />
-  );
-}
-
-function DialogTitle({ className, ...props }: React.ComponentProps<typeof DialogPrimitive.Title>) {
-  return (
-    <DialogPrimitive.Title
-      data-slot="dialog-title"
-      className={cn('text-lg leading-snug font-semibold tracking-tight', className)}
-      {...props}
-    />
-  );
-}
-
-function DialogDescription({ className, ...props }: React.ComponentProps<typeof DialogPrimitive.Description>) {
-  return (
-    <DialogPrimitive.Description
-      data-slot="dialog-description"
-      className={cn('text-sm text-muted-foreground', className)}
+    <KitDialogFooter
+      className={cn(divided && 'cue-dash-t -mx-6 -mb-6 mt-2 rounded-b-kb-dialog bg-muted/50 px-6 py-4', className)}
       {...props}
     />
   );

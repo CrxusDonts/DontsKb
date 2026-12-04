@@ -20,8 +20,10 @@ import remarkGfm from 'remark-gfm';
 import { formatAssetSize } from '../../../ui/format-bytes';
 import { readableParagraphs } from '../../../ui/readable-paragraphs';
 import type { AgentInsertMode } from '../../editor/selection/ask-agent-context';
+import { InlineCitation } from '../cuelark/inline-citation';
 import { Message, MessageActions, MessageAvatar, MessageContent } from '../cuelark/message';
-import { Sources } from '../cuelark/sources';
+import { type SourceKind, Sources } from '../cuelark/sources';
+import { AgentInternalLink } from '../navigation';
 import type { PersonalAgentApi } from '../personal-agent-api';
 import type { ActionOutcome } from '../runtime/operation-outcome';
 import type { ConversationMessage, PersonalTask, WorkRef } from '../runtime/task-stream';
@@ -111,28 +113,33 @@ function MaterialLink({ href, children }: ComponentProps<'a'>) {
     );
   const id = href.slice(prefix.length),
     number = citations.numbers.get(id);
-  return number ? (
-    <sup>
-      <button
-        type="button"
-        aria-label={`引用 ${number}：${citations.materials.find(m => m.id === id)?.title}`}
-        className="mx-0.5 inline-flex h-[18px] min-w-[18px] cursor-pointer items-center justify-center rounded-[5px] border-0 bg-kb-subtle px-1 text-[10.5px] font-medium tabular-nums text-kb-fg transition-colors hover:bg-kb-primary hover:text-kb-on-primary focus-visible:outline-2 focus-visible:outline-kb-primary pointer-coarse:min-h-11 pointer-coarse:min-w-11"
-        onClick={event => {
-          event.currentTarget.focus({ preventScroll: true });
-          citations.open(id);
+  const material = number ? citations.materials.find(m => m.id === id) : undefined;
+  if (number && material) {
+    const { primary, secondary } = describeSource(material);
+    const kind: SourceKind =
+      material.card?.kind ?? (material.documentId ? 'document' : material.captureId ? 'capture' : 'text');
+    const excerpt = material.card?.summary?.trim() || undefined;
+    const url = material.card?.url?.trim() || undefined;
+    return (
+      <InlineCitation
+        index={number}
+        ariaLabel={`引用 ${number}：${material.title}`}
+        source={{
+          title: primary,
+          kind,
+          detail: secondary,
+          excerpt,
+          url,
         }}
-      >
-        {number}
-      </button>
-    </sup>
-  ) : (
-    <span>{children}（来源未核实）</span>
-  );
+        onSelect={() => citations.open(id)}
+      />
+    );
+  }
+  return <span>{children}（来源未核实）</span>;
 }
 function MaterialImage({ alt }: ComponentProps<'img'>) {
   return <span>[图片：{alt || '未加载'}]</span>;
 }
-type MarkdownNode = { type: string; url?: string; identifier?: string; children?: MarkdownNode[] };
 const NOOP = () => {};
 function transformMaterialUrl(url: string) {
   return url.startsWith(prefix) ? url : defaultUrlTransform(url);
@@ -144,6 +151,115 @@ const markdownComponents = {
   blockquote: MarkdownBlockquote,
   table: MarkdownTable,
 };
+const taskRemarkPlugins: NonNullable<ComponentProps<typeof Markdown>['remarkPlugins']> = [
+  remarkGfm,
+  [readableParagraphs, { incremental: true }],
+];
+
+function stripFencedCodeBlocks(markdown: string): string {
+  const lines = markdown.split(/\r?\n/);
+  const kept: string[] = [];
+  let fenceChar = '';
+  let fenceLen = 0;
+  for (const line of lines) {
+    const match = /^[ \t]{0,3}(`{3,}|~{3,})/.exec(line);
+    if (!fenceChar) {
+      if (match) {
+        const marker = match[1]!;
+        if (marker[0] === '`' && line.slice(match[0].length).includes('`')) {
+          kept.push(line);
+        } else {
+          fenceChar = marker[0]!;
+          fenceLen = marker.length;
+        }
+      } else {
+        kept.push(line);
+      }
+    } else {
+      const closeMatch = /^[ \t]{0,3}(`{3,}|~{3,})[ \t]*$/.exec(line);
+      if (closeMatch && closeMatch[1]![0] === fenceChar && closeMatch[1]!.length >= fenceLen) {
+        fenceChar = '';
+        fenceLen = 0;
+      }
+    }
+  }
+  return kept.join('\n');
+}
+
+function stripInlineCodeSpans(text: string): string {
+  let out = '';
+  let i = 0;
+  while (i < text.length) {
+    if (text[i] === '`') {
+      let ticks = 1;
+      while (i + ticks < text.length && text[i + ticks] === '`') ticks++;
+      const closing = text.indexOf('`'.repeat(ticks), i + ticks);
+      if (closing >= 0) {
+        i = closing + ticks;
+        continue;
+      }
+      out += '`'.repeat(ticks);
+      i += ticks;
+      continue;
+    }
+    out += text[i];
+    i++;
+  }
+  return out;
+}
+
+function collectCitedMaterialNumbers(markdown: string, materialIds: ReadonlySet<string>): Map<string, number> {
+  const numbers = new Map<string, number>();
+  if (!markdown || materialIds.size === 0) return numbers;
+  const withoutFences = stripFencedCodeBlocks(markdown);
+  const definitions = new Map<string, string>();
+  const defPattern = /^[ \t]{0,3}\[([^\]]+)\]:[ \t]*<?(dontskb-material:[^\s>]+)>?/gm;
+  for (let match = defPattern.exec(withoutFences); match !== null; match = defPattern.exec(withoutFences)) {
+    const label = match[1]!.trim().replace(/\s+/g, ' ').toLowerCase();
+    const url = match[2]!;
+    if (!definitions.has(label)) definitions.set(label, url);
+  }
+  const prose = stripInlineCodeSpans(withoutFences.replace(defPattern, ''));
+  const tokenPattern =
+    /\[((?:[^\]\\]|\\.)*)\](?:\(\s*<?(dontskb-material:[^\s)>]+)>?[^)]*\)|\[([^\]]*)\])?/g;
+  for (let match = tokenPattern.exec(prose); match !== null; match = tokenPattern.exec(prose)) {
+    const labelText = match[1] ?? '';
+    const inlineUrl = match[2];
+    const refLabel = match[3];
+    let url: string | undefined;
+    if (inlineUrl) {
+      url = inlineUrl;
+    } else if (refLabel !== undefined) {
+      const lookup = (refLabel.trim() || labelText.trim()).replace(/\s+/g, ' ').toLowerCase();
+      url = definitions.get(lookup);
+    } else if (definitions.size > 0) {
+      const nextChar = prose[tokenPattern.lastIndex];
+      if (nextChar !== '(' && nextChar !== '[' && nextChar !== ':') {
+        const lookup = labelText.trim().replace(/\s+/g, ' ').toLowerCase();
+        url = definitions.get(lookup);
+      }
+    }
+    if (!url?.startsWith(prefix)) continue;
+    const id = url.slice(prefix.length);
+    if (materialIds.has(id) && !numbers.has(id)) {
+      numbers.set(id, numbers.size + 1);
+    }
+  }
+  return numbers;
+}
+
+const TaskAnswerMarkdown = memo(function TaskAnswerMarkdown({ text }: { text: string }) {
+  return (
+    <Markdown
+      skipHtml
+      remarkPlugins={taskRemarkPlugins}
+      urlTransform={transformMaterialUrl}
+      components={markdownComponents}
+    >
+      {text}
+    </Markdown>
+  );
+});
 export const TaskMessage = memo(function TaskMessage({
   task,
   triggerMessage,
@@ -237,53 +353,16 @@ export const TaskMessage = memo(function TaskMessage({
       ? task.currentText
       : '';
   const usedMaterials = useMemo(() => task.usedSources?.map(item => item.material) ?? [], [task.usedSources]);
-  const { content, numbers, ordered } = useMemo(() => {
-    const nextNumbers = new Map<string, number>();
+  const { numbers, ordered } = useMemo(() => {
     const materialIds = new Set(usedMaterials.map(m => m.id));
-    // Markdown is react-markdown's synchronous, hook-free renderer. Collect actual parsed
-    // links (including reference links), so code fences never consume citation numbers.
-    const rendered = text
-      ? Markdown({
-          children: text,
-          skipHtml: true,
-          remarkPlugins: [
-            remarkGfm,
-            [readableParagraphs, { incremental: true }],
-            () => (tree: MarkdownNode) => {
-              const definitions = new Map<string, string>();
-              function visit(node: MarkdownNode, fn: (node: MarkdownNode) => void) {
-                fn(node);
-                node.children?.forEach(child => visit(child, fn));
-              }
-              visit(tree, node => {
-                if (node.type === 'definition' && node.identifier && node.url) {
-                  definitions.set(node.identifier, node.url);
-                }
-              });
-              visit(tree, node => {
-                const url =
-                  node.type === 'link'
-                    ? node.url
-                    : node.type === 'linkReference'
-                      ? definitions.get(node.identifier ?? '')
-                      : undefined;
-                if (!url?.startsWith(prefix)) return;
-                const id = url.slice(prefix.length);
-                if (materialIds.has(id) && !nextNumbers.has(id)) nextNumbers.set(id, nextNumbers.size + 1);
-              });
-            },
-          ],
-          urlTransform: transformMaterialUrl,
-          components: markdownComponents,
-        })
-      : null;
+    const nextNumbers = collectCitedMaterialNumbers(text, materialIds);
     const nextOrdered = [...usedMaterials].sort(
       (a, b) => (nextNumbers.get(a.id) ?? Infinity) - (nextNumbers.get(b.id) ?? Infinity),
     );
     for (const material of nextOrdered) {
       if (!nextNumbers.has(material.id)) nextNumbers.set(material.id, nextNumbers.size + 1);
     }
-    return { content: rendered, numbers: nextNumbers, ordered: nextOrdered };
+    return { numbers: nextNumbers, ordered: nextOrdered };
   }, [text, usedMaterials]);
   const citationContextValue = useMemo(
     () => ({ numbers, materials: usedMaterials, open: openSource }),
@@ -413,6 +492,7 @@ export const TaskMessage = memo(function TaskMessage({
         <TaskBanner
           status={task.status}
           blocker={task.blocker}
+          blockerMessage={task.blockerMessage}
           busy={busy}
           cancel={cancel ?? NOOP}
           resume={task.canResume ? resume : undefined}
@@ -422,7 +502,7 @@ export const TaskMessage = memo(function TaskMessage({
         />
       )}
       <Message from="assistant">
-        <MessageAvatar aria-hidden className="mt-0.5 bg-foreground text-background">
+        <MessageAvatar aria-hidden className="mt-0.5 bg-foreground text-background @max-[460px]:hidden">
           <Bot />
         </MessageAvatar>
         <MessageContent>
@@ -445,20 +525,22 @@ export const TaskMessage = memo(function TaskMessage({
               </div>
             )}
             {text ? (
-              <div className="relative">
+              <div className="min-w-0">
                 <div
                   aria-label="Agent 回答"
                   data-streaming={active}
                   className="min-w-0 max-w-[70ch] break-words text-[15px] leading-[1.78] sm:text-[15.5px] [&>*:first-child]:mt-0 [&>*:last-child]:mb-0 [&_p]:my-4 [&_h1]:mb-4 [&_h1]:text-xl [&_h1]:font-semibold [&_h1]:text-balance [&_h2]:mt-6 [&_h2]:text-lg [&_h2]:font-semibold [&_h2]:text-balance [&_h3]:mt-5 [&_h3]:font-semibold [&_h3]:text-balance [&_ul]:my-4 [&_ul]:list-disc [&_ul]:space-y-1.5 [&_ul]:pl-5 [&_ol]:my-4 [&_ol]:list-decimal [&_ol]:space-y-1.5 [&_ol]:pl-5 [&_:not(pre)>code]:rounded-[5px] [&_:not(pre)>code]:bg-kb-subtle [&_:not(pre)>code]:px-1.5 [&_:not(pre)>code]:py-0.5 [&_:not(pre)>code]:font-mono [&_:not(pre)>code]:text-[0.88em] [&_a]:text-kb-accent [&_a]:underline-offset-2"
                 >
                   <MarkdownStreamingContext.Provider value={active}>
-                    <CitationContext.Provider value={citationContextValue}>{content}</CitationContext.Provider>
+                    <CitationContext.Provider value={citationContextValue}>
+                      <TaskAnswerMarkdown text={text} />
+                    </CitationContext.Provider>
                   </MarkdownStreamingContext.Provider>
                 </div>
                 {active && (
                   <span
                     aria-label="正在输出"
-                    className="pointer-events-none absolute bottom-[0.42em] -start-1.5 h-[15px] w-0.5 rounded-[1px] bg-kb-accent motion-safe:animate-pulse"
+                    className="mt-1 inline-block h-3.5 w-1.5 rounded-[2px] bg-kb-accent align-middle motion-safe:animate-pulse"
                   />
                 )}
               </div>
@@ -501,14 +583,14 @@ export const TaskMessage = memo(function TaskMessage({
                       {pill}
                     </button>
                   ) : (
-                    <a
+                    <AgentInternalLink
                       key={item.deliveryId}
                       data-slot="delivery-ref-card"
                       href={href}
                       className="inline-flex max-w-full items-center gap-1.5 rounded-[12px] bg-kb-surface px-2.5 py-1.5 text-xs no-underline shadow-kb-card transition-all hover:shadow-kb-surface"
                     >
                       {pill}
-                    </a>
+                    </AgentInternalLink>
                   );
                 })}
               </section>
@@ -569,6 +651,7 @@ export const TaskMessage = memo(function TaskMessage({
         <TaskBanner
           status={task.status}
           blocker={task.blocker}
+          blockerMessage={task.blockerMessage}
           deliveries={deliveries}
           editProgress={task.editProgress}
           busy={busy}

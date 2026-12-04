@@ -24,6 +24,7 @@ import { ReviewPanel } from '../approval/review-panel';
 import { publishAgentWrite } from '../approval/write-recovery';
 import { Badge } from '../cuelark/badge';
 import { Checkpoint } from '../cuelark/checkpoint';
+import { AgentInternalLink } from '../navigation';
 import type { PersonalAgentApi } from '../personal-agent-api';
 import { articleReceipt } from './document-receipt';
 import { McpAccessCard } from './mcp-access-card';
@@ -509,7 +510,7 @@ function ProposalViewerInstance({
       >
         {articleReceipt(current) && current.receipt ? (
           <div className="flex items-center gap-2 p-3.5">
-            <a
+            <AgentInternalLink
               href={`/documents/${encodeURIComponent(current.receipt.targetId)}`}
               aria-label={detail?.afterTitle || current.summary}
               className="group flex min-w-0 flex-1 items-center gap-3 rounded-kb-control text-kb-fg no-underline outline-none focus-visible:ring-2 focus-visible:ring-kb-ring"
@@ -525,7 +526,7 @@ function ProposalViewerInstance({
                   {current.kind === 'document_create' ? '已创建文章' : '已保存修改'}
                 </p>
               </div>
-            </a>
+            </AgentInternalLink>
             {current.autoApproved ? (
               <Badge variant="warning" size="sm" className="shrink-0">
                 Bypass

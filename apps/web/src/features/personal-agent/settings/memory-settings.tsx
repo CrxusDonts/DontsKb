@@ -11,6 +11,7 @@ import { Textarea } from '@dontskb/ui/kit/textarea';
 import { useEffect, useRef, useState } from 'react';
 import { SettingsListSkeleton } from '../../../ui/settings-list-skeleton';
 import { SettingsRow } from '../../settings/settings-layout';
+import { AgentInternalLink } from '../navigation';
 import type { PersonalAgentApi } from '../personal-agent-api';
 import { definitelyRejected } from '../runtime/operation-outcome';
 import { AgentSettingsSurface } from './agent-settings-surface';
@@ -264,12 +265,12 @@ export function MemorySettingsPanel({ api, scope }: { api: PersonalAgentApi; sco
           }
         >
           {m.sourceConversationId && (
-            <a
+            <AgentInternalLink
               className="text-xs text-kb-fg-muted underline"
               href={`/agent?${new URLSearchParams({ c: m.sourceConversationId, ...(m.sourceTaskId ? { task: m.sourceTaskId } : {}) })}`}
             >
               查看来源对话
-            </a>
+            </AgentInternalLink>
           )}
           {editing && selected?.id === m.id ? editor : null}
           {remove?.id === m.id && (

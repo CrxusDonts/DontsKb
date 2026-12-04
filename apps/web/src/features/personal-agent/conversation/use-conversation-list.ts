@@ -9,7 +9,8 @@ export function useConversationList(api: PersonalAgentApi, origin: string, owner
     enabled: !!owner,
     staleTime: 15_000,
     refetchOnWindowFocus: true,
-    refetchInterval: query => (active || query.state.data?.some(item => item.attention.length > 0) ? 15_000 : false),
+    refetchInterval: query =>
+      active || query.state.data?.some(item => (item.attention?.length ?? 0) > 0) ? 15_000 : false,
     refetchIntervalInBackground: false,
   });
 }

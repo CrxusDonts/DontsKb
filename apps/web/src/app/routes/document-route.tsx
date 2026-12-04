@@ -8,7 +8,7 @@ import { useDocumentHistoryDepartureGuard } from '../../features/documents/editi
 import { registerDesktopNavigationGuard } from '../../platform/desktop-lifecycle';
 import { documentNavigationTarget } from '../document-navigation';
 
-const documentRoute = getRouteApi('/_knowledge/documents/$documentId');
+const documentRoute = getRouteApi('/_workspace/documents/$documentId');
 
 export function DocumentRoute() {
   const { documentId } = documentRoute.useParams();

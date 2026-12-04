@@ -1,33 +1,37 @@
 'use client';
 
-import * as React from 'react';
+import { TooltipProvider as KitTooltipProvider } from '@dontskb/ui/kit/tooltip';
 import { Tooltip as TooltipPrimitive } from 'radix-ui';
+import * as React from 'react';
 
 import { popIn, useMergedRef } from './motion';
 import { cn } from './utils';
 
+const HasTooltipProviderContext = React.createContext(false);
+
 function TooltipProvider({
   delayDuration = 150,
   skipDelayDuration = 300,
+  children,
   ...props
-}: React.ComponentProps<typeof TooltipPrimitive.Provider>) {
+}: React.ComponentProps<typeof KitTooltipProvider>) {
   return (
-    <TooltipPrimitive.Provider
-      data-slot="tooltip-provider"
-      delayDuration={delayDuration}
-      skipDelayDuration={skipDelayDuration}
-      {...props}
-    />
+    <HasTooltipProviderContext.Provider value={true}>
+      <KitTooltipProvider delayDuration={delayDuration} skipDelayDuration={skipDelayDuration} {...props}>
+        {children}
+      </KitTooltipProvider>
+    </HasTooltipProviderContext.Provider>
   );
 }
 
-/** Works standalone (it brings its own provider); wrap a toolbar in one `TooltipProvider` to share skip-delay between tips. */
+/**
+ * Relies on the nearest outer `TooltipProvider` so adjacent toolbar buttons share skip-delay.
+ * Falls back to a local provider only when rendered standalone (e.g. isolated unit tests).
+ */
 function Tooltip(props: React.ComponentProps<typeof TooltipPrimitive.Root>) {
-  return (
-    <TooltipProvider>
-      <TooltipPrimitive.Root data-slot="tooltip" {...props} />
-    </TooltipProvider>
-  );
+  const hasProvider = React.useContext(HasTooltipProviderContext);
+  const root = <TooltipPrimitive.Root data-slot="tooltip" {...props} />;
+  return hasProvider ? root : <TooltipProvider>{root}</TooltipProvider>;
 }
 
 function TooltipTrigger(props: React.ComponentProps<typeof TooltipPrimitive.Trigger>) {
@@ -49,7 +53,7 @@ function TooltipContent({ className, sideOffset = 6, kbd, children, ref, ...prop
         sideOffset={sideOffset}
         className={cn(
           'cuelark-agent',
-          'z-50 inline-flex w-fit max-w-xs origin-(--radix-tooltip-content-transform-origin) items-center gap-2 rounded-md bg-foreground px-2.5 py-1.5 text-xs text-balance text-background shadow-overlay',
+          'z-50 inline-flex w-fit max-w-xs origin-(--radix-tooltip-content-transform-origin) items-center gap-2 rounded-kb-menu-item border border-transparent bg-kb-float-bg px-2.5 py-1.5 font-kb-ui text-xs font-medium text-balance text-kb-float-fg shadow-kb-overlay dark:border-kb-line-strong/60 forced-colors:border-current',
           'duration-100 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95',
           className,
         )}
@@ -59,12 +63,12 @@ function TooltipContent({ className, sideOffset = 6, kbd, children, ref, ...prop
         {kbd != null && (
           <kbd
             data-slot="kbd"
-            className="cue-kbd -me-1 border-background/20 bg-background/10 text-background/75 shadow-none"
+            className="cue-kbd -me-1 border-kb-float-fg/15 bg-kb-float-fg/12 text-kb-float-fg/90 shadow-none"
           >
             {kbd}
           </kbd>
         )}
-        <TooltipPrimitive.Arrow className="z-50 size-2.5 translate-y-[calc(-50%_-_2px)] rotate-45 rounded-[2px] bg-foreground fill-foreground" />
+        <TooltipPrimitive.Arrow className="z-50 size-2.5 translate-y-[calc(-50%_-_2px)] rotate-45 rounded-[2px] bg-kb-float-bg fill-kb-float-bg" />
       </TooltipPrimitive.Content>
     </TooltipPrimitive.Portal>
   );

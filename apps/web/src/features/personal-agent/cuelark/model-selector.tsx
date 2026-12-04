@@ -26,13 +26,18 @@ type ModelSelectorProps = {
 
 const tint = (s: string) => [...s].reduce((a, c) => (a * 31 + c.charCodeAt(0)) % 360, 7);
 
-function ProviderMark({ provider }: { provider: string }) {
+function ProviderMark({ provider, compact = false }: { provider: string; compact?: boolean }) {
   const h = tint(provider);
   return (
     <span
       aria-hidden
-      className="grid size-5 shrink-0 place-items-center rounded-md text-[0.625rem] font-semibold"
-      style={{ background: `oklch(0.92 0.05 ${h})`, color: `oklch(0.38 0.1 ${h})` }}
+      className={cn(
+        'grid shrink-0 place-items-center font-semibold ring-1 ring-inset ring-black/5 dark:ring-white/10',
+        'bg-[oklch(0.92_0.05_var(--pm-h))] text-[oklch(0.38_0.1_var(--pm-h))]',
+        'dark:bg-[oklch(0.28_0.05_var(--pm-h))] dark:text-[oklch(0.84_0.08_var(--pm-h))]',
+        compact ? 'size-4 rounded-full text-[0.5625rem]' : 'size-5 rounded-md text-[0.625rem]',
+      )}
+      style={{ '--pm-h': String(h) } as React.CSSProperties}
     >
       {provider[0]}
     </span>
@@ -77,11 +82,11 @@ function ModelSelector({
           disabled={disabled}
           aria-busy={pending || undefined}
           className={cn(
-            'flex h-8 items-center gap-1.5 rounded-lg px-2 text-sm text-muted-foreground outline-none transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 data-[state=open]:bg-muted data-[state=open]:text-foreground',
+            'flex h-7 items-center gap-1.5 rounded-full px-2 text-xs text-muted-foreground outline-none transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 data-[state=open]:bg-muted data-[state=open]:text-foreground',
             className,
           )}
         >
-          {pending ? <Spinner /> : current && <ProviderMark provider={current.name} />}
+          {pending ? <Spinner /> : current && <ProviderMark provider={current.name} compact />}
           <span id={description} className="truncate font-medium">
             {label}
           </span>

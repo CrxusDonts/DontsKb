@@ -30,6 +30,8 @@ export function useWorkspaceNavigation({
   readingWidth,
   readingFont,
   beforeWorkspaceNavigation,
+  navigationDisabled = false,
+  onNavigate,
   onOpenDocument: providedOpenDocument,
   dispatch,
   closePanel,
@@ -44,6 +46,8 @@ export function useWorkspaceNavigation({
   readingWidth: ReadingWidthPreference;
   readingFont: ReadingFontPreference;
   beforeWorkspaceNavigation: (() => Promise<boolean>) | undefined;
+  navigationDisabled?: boolean | undefined;
+  onNavigate?: ((href: string) => void) | undefined;
   onOpenDocument: ((documentId: string, blockId?: string) => void | Promise<void>) | undefined;
   dispatch: (action: ShellLayoutAction) => void;
   closePanel: () => void;
@@ -112,10 +116,21 @@ export function useWorkspaceNavigation({
   }, [currentDocumentId, documentLoading, documentPreparing, restoreScrollAnchor]);
 
   const navigate = async (href: string, beforeCommit?: () => void) => {
-    if (workspaceNavigationPending.current) return false;
-    workspaceNavigationPending.current = true;
+    if (navigationDisabled || workspaceNavigationPending.current) return false;
+    if (beforeWorkspaceNavigation) {
+      workspaceNavigationPending.current = true;
+      let allowed = false;
+      try {
+        allowed = await beforeWorkspaceNavigation();
+      } catch {
+        // A failed departure checkpoint keeps the document mounted.
+        return false;
+      } finally {
+        workspaceNavigationPending.current = false;
+      }
+      if (!allowed) return false;
+    }
     try {
-      if (beforeWorkspaceNavigation && !(await beforeWorkspaceNavigation())) return false;
       beforeCommit?.();
       if (href.startsWith('/settings') && currentDocumentId) {
         globalThis.sessionStorage?.setItem(
@@ -123,26 +138,34 @@ export function useWorkspaceNavigation({
           JSON.stringify({ documentId: currentDocumentId, ...captureScrollAnchor() }),
         );
       }
+      if (onNavigate) {
+        onNavigate(href);
+        dispatch({ type: 'setDrawer', open: false });
+        return true;
+      }
       if (!router) return false;
       if (href === '/') await router.navigate({ to: '/', search: nativeMobile ? { home: 'knowledge' } : {} });
       else if (href === '/captures') await router.navigate({ to: '/captures' });
       else if (href === '/agent') await router.navigate({ to: '/agent', search: {} });
-      else if (href === '/settings')
-        await router.navigate({ to: '/settings', search: { returnTo: window.location.pathname } });
-      else await router.navigate({ href });
+      else if (href === '/settings') {
+        const current = new URL(window.location.href);
+        const returnTo =
+          current.pathname === '/settings' ? (current.searchParams.get('returnTo') ?? undefined) : current.pathname;
+        await router.navigate({ to: '/settings', search: returnTo ? { returnTo } : {} });
+      } else await router.navigate({ href });
       dispatch({ type: 'setDrawer', open: false });
       return true;
     } catch {
-      // A failed departure checkpoint keeps the document mounted.
       return false;
-    } finally {
-      workspaceNavigationPending.current = false;
     }
   };
 
   const utilityHref = (section: 'trash' | 'shortcuts') => {
-    const query = new URLSearchParams({ section, returnTo: window.location.pathname });
-    return `/settings?${query}`;
+    const current = new URL(window.location.href);
+    const query = new URLSearchParams({ section });
+    const returnTo = current.pathname === '/settings' ? current.searchParams.get('returnTo') : current.pathname;
+    if (returnTo) query.set('returnTo', returnTo);
+    return `/settings?${query.toString()}`;
   };
 
   const openSettings = (href = '/settings') => {
@@ -157,12 +180,22 @@ export function useWorkspaceNavigation({
       providedOpenDocument ??
       (router
         ? async (id: string, blockId?: string) => {
+            if (navigationDisabled) return;
             if (!beforeWorkspaceNavigation || (await beforeWorkspaceNavigation())) {
               await router.navigate(documentNavigationTarget(id, blockId));
             }
           }
-        : undefined),
-    [providedOpenDocument, router, beforeWorkspaceNavigation],
+        : onNavigate
+          ? async (id: string, blockId?: string) => {
+              if (navigationDisabled) return;
+              if (!beforeWorkspaceNavigation || (await beforeWorkspaceNavigation())) {
+                onNavigate(
+                  '/documents/' + encodeURIComponent(id) + (blockId ? '?block=' + encodeURIComponent(blockId) : ''),
+                );
+              }
+            }
+          : undefined),
+    [providedOpenDocument, router, onNavigate, navigationDisabled, beforeWorkspaceNavigation],
   );
   const openFromPanel =
     onOpenDocument === undefined

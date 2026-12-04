@@ -13,10 +13,10 @@ import {
 import { CaptureSidebar } from '../../features/captures/listing/capture-sidebar';
 import { useCreatePage } from '../../features/documents/creation/use-create-page';
 import type { DocumentApi } from '../../features/documents/use-document';
-import { WorkspaceShell } from '../../features/workspace/workspace-shell';
+import { WorkspaceContent } from '../../features/workspace/workspace-content';
 
-const capturesRoute = getRouteApi('/captures');
-const captureDetailRoute = getRouteApi('/captures/$captureId');
+const capturesRoute = getRouteApi('/_workspace/captures');
+const captureDetailRoute = getRouteApi('/_workspace/captures/$captureId');
 
 function CapturesShell({
   filterState,
@@ -35,12 +35,14 @@ function CapturesShell({
   const { api, creating, createPage, error } = useCreatePage(documentApi);
   return (
     <CaptureFilterNavigationContext.Provider value={filterController}>
-      <WorkspaceShell
+      <WorkspaceContent
         contentLayout="collection"
         collectionTitle={captureViewNames[filterState.view]}
         documentTitle="收集箱"
         sidebarContext={
-          <CaptureSidebar api={captureApi} filters={filterState} onFiltersChange={filterController.changeFilters} />
+          <CaptureFilterNavigationContext.Provider value={filterController}>
+            <CaptureSidebar api={captureApi} filters={filterState} onFiltersChange={filterController.changeFilters} />
+          </CaptureFilterNavigationContext.Provider>
         }
         api={api}
         onCreatePage={parentId => void createPage(parentId)}

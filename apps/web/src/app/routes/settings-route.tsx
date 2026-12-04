@@ -6,7 +6,7 @@ import {
   settingsSectionSearch,
 } from '../../features/settings/settings-search';
 
-const settingsRoute = getRouteApi('/settings');
+const settingsRoute = getRouteApi('/_workspace/settings');
 
 export function SettingsRoute() {
   const search = settingsRoute.useSearch();

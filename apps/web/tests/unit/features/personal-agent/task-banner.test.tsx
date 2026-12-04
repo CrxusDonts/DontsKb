@@ -149,3 +149,16 @@ it('offers reconciliation guidance instead of resume for an unverified delivery'
   render(<TaskBanner {...props} status="blocked" deliveries={[{ ...answerGap, status: 'unknown' }]} />);
   expect(screen.queryByRole('button', { name: '继续任务' })).not.toBeInTheDocument();
 });
+
+it('prefers server-authoritative blockerMessage before falling back to local blockerReasons', () => {
+  render(
+    <TaskBanner
+      {...props}
+      status="blocked"
+      blocker="model_request_timeout"
+      blockerMessage="服务端给出的自定义暂停说明。"
+    />,
+  );
+  expect(screen.getByRole('status')).toHaveTextContent('服务端给出的自定义暂停说明。');
+  expect(screen.getByRole('status')).not.toHaveTextContent('等待模型响应超时');
+});

@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { notify } from '../../../ui/notifications';
 import type { SendOptions } from '../composer/agent-composer';
 import { type AgentDraft, handoffAgentDraft, readAgentDraft, writeAgentDraft } from '../composer/agent-draft-storage';
 import {
@@ -61,13 +62,14 @@ export function useConversationSubmissions(
   }
   const composerSessionKey = `${baseComposerScope}:${composerSessionRef.current.seq}`;
 
-  const [pendingByScope, setPendingByScope] = useState<Record<string, PendingMessage[]>>({});
+  const [pendingByScope, setPendingByScope] = useState<Record<string, PendingMessage[]>>(() => ({
+    [composerScope]: readPendingMessages(composerScope),
+  }));
   const pendingRef = useRef(pendingByScope);
+  pendingRef.current = pendingByScope;
+
   function pendingFor(scope: string): PendingMessage[] {
-    if (!(scope in pendingRef.current)) {
-      pendingRef.current = { ...pendingRef.current, [scope]: readPendingMessages(scope) };
-    }
-    return pendingRef.current[scope]!;
+    return pendingRef.current[scope] ?? readPendingMessages(scope);
   }
   function changePending(scope: string, update: (entries: PendingMessage[]) => PendingMessage[]) {
     const before = pendingFor(scope);
@@ -79,33 +81,54 @@ export function useConversationSubmissions(
     for (const item of before) {
       if (!next.some(value => value.operationId === item.operationId)) removePendingMessage(scope, item.operationId);
     }
-    pendingRef.current = { ...pendingRef.current, [scope]: next };
-    setPendingByScope(pendingRef.current);
+    const nextState = { ...pendingRef.current, [scope]: next };
+    pendingRef.current = nextState;
+    setPendingByScope(nextState);
   }
+  useEffect(() => {
+    setPendingByScope(current =>
+      composerScope in current ? current : { ...current, [composerScope]: readPendingMessages(composerScope) },
+    );
+  }, [composerScope]);
   useEffect(() => {
     const refresh = (event: StorageEvent) => {
       if (event.key === null) {
-        pendingRef.current = {};
-      } else {
-        const changedScope = pendingStorageScope(event.key);
-        if (changedScope === null) return;
-        const next = { ...pendingRef.current };
-        delete next[changedScope];
-        pendingRef.current = next;
+        const fresh = { [composerScope]: readPendingMessages(composerScope) };
+        pendingRef.current = fresh;
+        setPendingByScope(fresh);
+        return;
       }
-      setPendingByScope(pendingRef.current);
+      const changedScope = pendingStorageScope(event.key);
+      if (changedScope === null) return;
+      setPendingByScope(current => {
+        const next = { ...current };
+        if (changedScope === composerScope) {
+          next[changedScope] = readPendingMessages(changedScope);
+        } else {
+          delete next[changedScope];
+        }
+        pendingRef.current = next;
+        return next;
+      });
     };
     window.addEventListener('storage', refresh);
     return () => window.removeEventListener('storage', refresh);
   }, [composerScope]);
-  const pendingMessages = pendingFor(composerScope);
-  const observedOperations = new Set(
-    (messages ?? []).flatMap(message => {
-      const operation = 'operationId' in message ? message.operationId : undefined;
-      return message.role === 'user' && typeof operation === 'string' ? [operation] : [];
-    }),
+  const pendingMessages = pendingByScope[composerScope] ?? [];
+  const observedOperations = useMemo(
+    () =>
+      new Set(
+        (messages ?? []).flatMap(message => {
+          const operation = 'operationId' in message ? message.operationId : undefined;
+          return message.role === 'user' && typeof operation === 'string' ? [operation] : [];
+        }),
+      ),
+    [messages],
   );
-  const visiblePending = pendingMessages.filter(item => !observedOperations.has(item.operationId));
+  const visiblePending = useMemo(
+    () => pendingMessages.filter(item => !observedOperations.has(item.operationId)),
+    [pendingMessages, observedOperations],
+  );
   useEffect(() => {
     if (!pendingMessages.some(item => observedOperations.has(item.operationId))) return;
     try {
@@ -244,7 +267,14 @@ export function useConversationSubmissions(
   }
   function editRejected(pending: PendingMessage) {
     const current = readAgentDraft(composerScope);
-    if (current.text.trim() || current.operationId || current.options?.outputContext) return;
+    if (current.text.trim() || current.operationId || current.options?.outputContext) {
+      notify({
+        topic: 'agent-edit-rejected-blocked',
+        message: '当前输入框已有草稿，请先清空或发送后再编辑重发',
+        tone: 'error',
+      });
+      return;
+    }
     const { operationId: _operationId, ...editable } = pending.draft ?? {
       text: pending.content,
       options: pending.options,

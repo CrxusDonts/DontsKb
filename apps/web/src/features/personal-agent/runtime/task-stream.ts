@@ -204,16 +204,28 @@ function mergeTaskUpdate(
   };
 }
 
+function withCurrentAction(task: PersonalTask, currentAction: string): PersonalTask {
+  if (currentAction) {
+    return { ...task, currentAction };
+  }
+  const { currentAction: _cleared, ...rest } = task;
+  return rest;
+}
+
 export function applyTaskEvent(snapshot: TaskSnapshot, event: TaskEvent): TaskSnapshot {
   if (event.conversationId !== snapshot.conversation.id) throw new TaskResyncRequired();
   if (event.sequence <= snapshot.sequence) return snapshot;
   if (event.sequence !== snapshot.sequence + 1) throw new TaskResyncRequired();
   requireMessageIdentity(event);
 
+  const contextUsagePatch =
+    event.payload.contextUsage !== undefined ? { contextUsage: event.payload.contextUsage } : {};
+
   if (event.kind === 'schedule_changed') {
     return {
       ...snapshot,
       conversation: { ...snapshot.conversation, sequence: event.sequence },
+      ...contextUsagePatch,
       sequence: event.sequence,
     };
   }
@@ -224,8 +236,10 @@ export function applyTaskEvent(snapshot: TaskSnapshot, event: TaskEvent): TaskSn
       conversation: {
         ...snapshot.conversation,
         ...(nextMode ? { approvalMode: nextMode } : {}),
+        ...(event.occurredAt ? { updatedAt: event.occurredAt } : {}),
         sequence: event.sequence,
       },
+      ...contextUsagePatch,
       sequence: event.sequence,
     };
   }
@@ -256,6 +270,7 @@ export function applyTaskEvent(snapshot: TaskSnapshot, event: TaskEvent): TaskSn
       messages,
       tasks,
       references,
+      ...contextUsagePatch,
       sequence: event.sequence,
     };
   }
@@ -273,14 +288,23 @@ export function applyTaskEvent(snapshot: TaskSnapshot, event: TaskEvent): TaskSn
     } else {
       throw new TaskResyncRequired();
     }
-  } else if (event.kind === 'thinking_delta' || (event.kind === 'activity' && event.payload.executionItem)) {
+  } else if (
+    event.kind === 'thinking_delta' ||
+    (event.kind === 'activity' &&
+      (event.payload.executionItem !== undefined || typeof event.payload.currentAction === 'string') &&
+      update === undefined)
+  ) {
     if (!current) throw new TaskResyncRequired();
     const item = event.payload.executionItem;
     if (item && (item.taskId !== current.id || !item.id || !Number.isSafeInteger(item.revision) || item.revision < 1))
       throw new TaskResyncRequired();
-    tasks = tasks.map(task =>
-      task.id === current.id ? { ...task, activityEvents: [...(task.activityEvents ?? []), event] } : task,
-    );
+    const hasCurrentAction = event.kind === 'activity' && typeof event.payload.currentAction === 'string';
+    const nextAction = hasCurrentAction ? event.payload.currentAction : undefined;
+    tasks = tasks.map(task => {
+      if (task.id !== current.id) return task;
+      const base = nextAction !== undefined ? withCurrentAction(task, nextAction) : task;
+      return { ...base, activityEvents: [...(task.activityEvents ?? []), event] };
+    });
   } else if (event.kind === 'workspace_output' && current && event.payload.sandbox?.output) {
     const output = event.payload.sandbox.output;
     tasks = tasks.map(task => {
@@ -339,6 +363,7 @@ export function applyTaskEvent(snapshot: TaskSnapshot, event: TaskEvent): TaskSn
     messages,
     tasks,
     references,
+    ...contextUsagePatch,
     sequence: event.sequence,
   };
 }
@@ -420,7 +445,13 @@ export function retainActivity(fresh: TaskSnapshot, previous: TaskSnapshot | nul
     if (merged !== task) changed = true;
     return merged;
   });
-  return changed ? { ...fresh, tasks } : fresh;
+  const keepContextUsage = fresh.contextUsage === undefined && previous.contextUsage !== undefined;
+  if (!changed && !keepContextUsage) return fresh;
+  return {
+    ...fresh,
+    ...(changed ? { tasks } : {}),
+    ...(keepContextUsage ? { contextUsage: previous.contextUsage } : {}),
+  };
 }
 
 /** Accept newer detail bytes without advancing the conversation stream or reviving an earlier goal. */

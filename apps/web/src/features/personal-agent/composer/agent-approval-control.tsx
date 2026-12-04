@@ -40,7 +40,7 @@ export function AgentApprovalControl({
           aria-label={bypass ? '当前为 Bypass 免审批模式，点击切换' : '当前为默认审批模式，点击切换'}
           data-approval-mode={mode}
           className={cn(
-            'cuelark-agent h-7 shrink-0 gap-1 rounded-full px-2.5 text-xs font-medium transition-colors',
+            'cuelark-agent h-7 shrink-0 gap-1 rounded-full px-2.5 @max-[380px]:px-1.5 text-xs font-medium transition-colors',
             bypass
               ? 'border border-amber-500/40 bg-amber-500/12 text-amber-700 hover:bg-amber-500/20 dark:border-amber-400/35 dark:bg-amber-400/12 dark:text-amber-300 dark:hover:bg-amber-400/20'
               : 'text-muted-foreground hover:bg-accent hover:text-foreground',
@@ -51,9 +51,14 @@ export function AgentApprovalControl({
           ) : (
             <ShieldCheckIcon aria-hidden="true" className="size-3.5 shrink-0" />
           )}
-          <span className="truncate">
-            {bypass ? (compact ? 'Bypass' : 'Bypass 免审批') : compact ? '审批' : '默认审批'}
-          </span>
+          {compact ? (
+            <span className="truncate">{bypass ? 'Bypass' : '审批'}</span>
+          ) : (
+            <>
+              <span className="truncate @max-[380px]:hidden">{bypass ? 'Bypass 免审批' : '默认审批'}</span>
+              <span className="hidden truncate @max-[380px]:inline">{bypass ? 'Bypass' : '审批'}</span>
+            </>
+          )}
           <ChevronDownIcon aria-hidden="true" className="size-3 opacity-60" />
         </Button>
       </DropdownMenuTrigger>

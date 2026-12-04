@@ -1,4 +1,4 @@
-import { createBackendClient } from '@dontskb/api-client';
+import { BackendApiError, createBackendClient } from '@dontskb/api-client';
 import { expect, it, vi } from 'vitest';
 import { createPersonalAgentApi } from '../../../../src/features/personal-agent/personal-agent-api';
 import { TaskResyncRequired } from '../../../../src/features/personal-agent/runtime/task-stream';
@@ -65,7 +65,47 @@ it('posts unified conversation messages with typed WorkRefs and queries conversa
   expect(POST).toHaveBeenCalledWith('/api/v1/agent/conversations/{id}/compactions', {
     params: { path: { id: 'c' } },
     body: { operationId: 'op-compact-1', instruction: '保留接口与架构决策' },
+    signal: expect.any(AbortSignal),
   });
+});
+
+it('aborts compactConversation after the 105s timeout guard', async () => {
+  vi.useFakeTimers();
+  let capturedSignal: AbortSignal | undefined;
+  const POST = vi.fn((_path: string, init: { signal?: AbortSignal }) => {
+    capturedSignal = init.signal;
+    return new Promise((_resolve, reject) => {
+      init.signal?.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')), { once: true });
+    });
+  });
+  const api = createPersonalAgentApi(
+    { POST } as unknown as ReturnType<typeof createBackendClient>,
+    fetch,
+    'http://local',
+  );
+  let failure: unknown;
+  const pending = api.compactConversation('c', { operationId: 'op-timeout' }).catch(error => {
+    failure = error;
+  });
+  try {
+    await vi.advanceTimersByTimeAsync(104_999);
+    expect(capturedSignal?.aborted).toBe(false);
+    expect(failure).toBeUndefined();
+    await vi.advanceTimersByTimeAsync(2);
+    await pending;
+    expect(capturedSignal?.aborted).toBe(true);
+    expect(failure).toBeInstanceOf(DOMException);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it.each([401, 403, 404])('throws BackendApiError instead of resync on fatal SSE status %i', async status => {
+  const transport = vi.fn().mockResolvedValue(new Response(null, { status }));
+  const api = createPersonalAgentApi({} as ReturnType<typeof createBackendClient>, transport, 'http://local');
+  await expect(api.observe('c', 0, new AbortController().signal).next()).rejects.toSatisfy(
+    error => error instanceof BackendApiError && error.status === status,
+  );
 });
 
 it.each([false, true])('expires a silent observation while respecting heartbeats=%s', async heartbeat => {

@@ -8,6 +8,7 @@ import { assetAccess } from '../../assets/asset-access';
 import { Badge } from '../cuelark/badge';
 import { Button } from '../cuelark/button';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../cuelark/tabs';
+import { AgentInternalLink } from '../navigation';
 import { ArtifactReports } from '../proposals/artifact-reports';
 import { NativeProposalContent, parseNativeProposal } from '../proposals/native-proposal-content';
 import { buildProposalArticleDiff } from '../proposals/proposal-diff';
@@ -160,8 +161,9 @@ export function ReviewPanel({
           : '确认保存';
   const receiptTargetId = proposal.receipt?.targetId;
 
+  const previewLabel = create || mode === 'preview' ? '审阅内容' : undefined;
   const previewNode = detail && (
-    <main aria-label={create || mode === 'preview' ? '审阅内容' : undefined} className="min-w-0">
+    <div role={previewLabel ? 'region' : undefined} aria-label={previewLabel} className="min-w-0">
       <h3 className="m-0 mb-3 text-lg font-semibold">{detail.afterTitle}</h3>
       {native.status === 'valid' ? (
         <NativeProposalContent
@@ -176,7 +178,7 @@ export function ReviewPanel({
       ) : (
         <pre className="whitespace-pre-wrap break-words font-kb-ui text-sm leading-7">{detail.afterMarkdown}</pre>
       )}
-    </main>
+    </div>
   );
 
   return (
@@ -194,9 +196,9 @@ export function ReviewPanel({
         {status === 'conflicted' && (
           <p role="alert" className="text-kb-warning">
             文章已更新，此次修改尚未保存。{' '}
-            <a className="text-kb-primary underline" href={`/documents/${proposal.targetId}`}>
+            <AgentInternalLink className="text-kb-primary underline" href={`/documents/${proposal.targetId}`}>
               查看当前文章
-            </a>
+            </AgentInternalLink>
           </p>
         )}
         {status === 'executing' && (
@@ -233,7 +235,7 @@ export function ReviewPanel({
                   {previewNode}
                 </TabsContent>
                 <TabsContent value="diff">
-                  <main aria-label="审阅内容" className="min-w-0">
+                  <div role="region" aria-label="审阅内容" className="min-w-0">
                     {diagramBlockId ? (
                       beforeDiagram?.status === 'valid' ? (
                         <NativeProposalContent content={beforeDiagram.document} label="原图预览" />
@@ -246,7 +248,7 @@ export function ReviewPanel({
                         after={`# ${detail.afterTitle}\n\n${detail.afterMarkdown}`}
                       />
                     )}
-                  </main>
+                  </div>
                 </TabsContent>
               </Tabs>
             )}
@@ -313,13 +315,13 @@ export function ReviewPanel({
             <span className="truncate">{humanReceiptSummary(proposal)}</span>
           </div>
           {receiptTargetId && (
-            <a
+            <AgentInternalLink
               href={`/documents/${encodeURIComponent(receiptTargetId)}`}
               className="inline-flex h-7 items-center gap-1 rounded-kb-control border border-kb-line-strong bg-kb-surface px-2.5 text-xs font-medium text-kb-fg no-underline transition-colors hover:bg-kb-subtle"
             >
               <ExternalLink aria-hidden className="size-3.5" />
               打开文章
-            </a>
+            </AgentInternalLink>
           )}
         </footer>
       ) : (

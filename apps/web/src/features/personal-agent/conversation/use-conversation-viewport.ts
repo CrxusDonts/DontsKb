@@ -3,7 +3,7 @@ import { usePrefersReducedMotion } from '../../../ui/use-media-query';
 import type { TaskSnapshot } from '../runtime/task-stream';
 import type { ConversationFocusTarget } from './conversation-location';
 
-const BOTTOM_FOLLOW_TOLERANCE_PX = 2;
+const BOTTOM_FOLLOW_TOLERANCE_PX = 16;
 
 interface ViewportOptions {
   conversationId: string | null | undefined;
@@ -84,20 +84,29 @@ export function useConversationViewport({
     )
       return;
     let frame = 0;
-    const tryFocus = () => {
+    const openPortalSelector =
+      '[data-slot="sheet-content"][data-state="open"], [data-slot="dialog-content"][data-state="open"], [data-slot="dropdown-menu-content"][data-state="open"]';
+    const observedPortals = new WeakSet<Element>();
+    const target = focusTarget;
+    const contentObserver = new MutationObserver(tryFocus);
+    const portalObserver = new MutationObserver(tryFocus);
+    const bodyChildObserver = new MutationObserver(tryFocus);
+    function tryFocus() {
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(() => {
-        if (
-          document.querySelector(
-            '[data-slot="sheet-content"][data-state="open"], [data-slot="dialog-content"][data-state="open"], [data-slot="dropdown-menu-content"][data-state="open"]',
-          )
-        )
+        const openPortal = document.querySelector(openPortalSelector);
+        if (openPortal) {
+          if (!observedPortals.has(openPortal)) {
+            observedPortals.add(openPortal);
+            portalObserver.observe(openPortal, { attributes: true, attributeFilter: ['data-state'] });
+          }
           return;
+        }
         // Select only within this conversation and task; never activate a write action.
-        const row = findTaskRow(focusTarget.taskId);
-        const element = focusTarget.proposalId
+        const row = findTaskRow(target.taskId);
+        const element = target.proposalId
           ? Array.from(row?.querySelectorAll<HTMLElement>('[data-proposal-id]') ?? []).find(
-              node => node.dataset.proposalId === focusTarget.proposalId,
+              node => node.dataset.proposalId === target.proposalId,
             )
           : row;
         if (!element || element.closest('[inert]') || element.dataset.locationReady === 'false') return;
@@ -110,22 +119,37 @@ export function useConversationViewport({
         element.scrollIntoView({ block: 'start', behavior: 'instant' });
         if (document.activeElement === element) {
           alignedTarget.current = element;
-          located.current = focusTarget.requestKey;
-          observer.disconnect();
+          located.current = target.requestKey;
+          contentObserver.disconnect();
+          portalObserver.disconnect();
+          bodyChildObserver.disconnect();
         }
       });
-    };
-    const observer = new MutationObserver(tryFocus);
-    observer.observe(document.body, {
-      childList: true,
-      subtree: true,
-      attributes: true,
-      attributeFilter: ['inert', 'data-state', 'data-location-ready'],
-    });
+    }
+    if (content.current) {
+      contentObserver.observe(content.current, {
+        childList: true,
+        subtree: true,
+        attributes: true,
+        attributeFilter: ['inert', 'data-state', 'data-location-ready'],
+      });
+    }
+    if (queue.current) {
+      contentObserver.observe(queue.current, {
+        childList: true,
+        subtree: true,
+        attributes: true,
+        attributeFilter: ['inert', 'data-state', 'data-location-ready'],
+      });
+    }
+    // Watch only direct portal children on document.body (no subtree walk across the whole app).
+    bodyChildObserver.observe(document.body, { childList: true });
     tryFocus();
     return () => {
       cancelAnimationFrame(frame);
-      observer.disconnect();
+      contentObserver.disconnect();
+      portalObserver.disconnect();
+      bodyChildObserver.disconnect();
     };
   }, [focusTarget, snapshotReady, snapshot, findTaskRow]);
   const timelineCountRef = useRef(timelineSize);

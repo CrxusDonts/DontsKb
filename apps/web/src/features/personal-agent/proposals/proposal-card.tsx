@@ -52,28 +52,36 @@ function parseParameters(text: string) {
   return undefined;
 }
 
+function serviceActionLabel(detail: Detail): string {
+  if (detail.mcpAction) {
+    return `${detail.mcpAction.connectionName} / ${detail.mcpAction.tool}`;
+  }
+  return detail.beforeTitle;
+}
+
 function serviceActionTitle(detail: Detail) {
-  const args = parseParameters(detail.afterMarkdown);
-  if (!args) return detail.beforeTitle;
-  const tool = detail.beforeTitle.split(' / ').at(-1);
+  const baseLabel = serviceActionLabel(detail);
+  const args = detail.mcpAction?.arguments ?? parseParameters(detail.afterMarkdown);
+  if (!args) return baseLabel;
+  const tool = detail.mcpAction?.tool ?? detail.beforeTitle.split(' / ').at(-1);
   const repository =
     typeof args.owner === 'string' && typeof args.repo === 'string'
       ? `${args.owner}/${args.repo}`
       : typeof args.repository === 'string'
         ? args.repository
         : null;
-  if (!repository) return detail.beforeTitle;
+  if (!repository) return baseLabel;
   const issue = typeof args.issue_number === 'number' ? ` #${args.issue_number}` : '';
   if (tool === 'create_issue' || (tool === 'issue_write' && args.method === 'create'))
     return `在 ${repository} 创建 Issue`;
   if (tool === 'update_issue' || (tool === 'issue_write' && args.method === 'update'))
     return `在 ${repository} 更新 Issue${issue}`;
   if (tool === 'add_issue_comment') return `在 ${repository} 为 Issue${issue} 添加评论`;
-  return `${detail.beforeTitle} · ${repository}`;
+  return `${baseLabel} · ${repository}`;
 }
 
-function Parameters({ text }: { text: string }) {
-  const values = parseParameters(text);
+function Parameters({ text, structured }: { text: string; structured?: Record<string, unknown> | undefined }) {
+  const values = structured ?? parseParameters(text);
   if (!values) return <pre className="whitespace-pre-wrap break-words text-xs">{text}</pre>;
   return (
     <table aria-label="全部参数" className="w-full table-fixed bg-kb-paper text-left text-xs">
@@ -146,7 +154,8 @@ export function ProposalCard({
     () => (document ? buildProposalArticleDiff(detail, create) : null),
     [detail, document, create],
   );
-  const risk = detail?.beforeMarkdown.match(/^风险：[ \t]*(\w+)[ \t]*$/m)?.[1];
+  const risk = detail?.mcpAction?.risk ?? detail?.beforeMarkdown.match(/^风险：[ \t]*(\w+)[ \t]*$/m)?.[1];
+  const serviceBaseLabel = detail ? serviceActionLabel(detail) : undefined;
   const riskLabel =
     risk === 'low' || risk === 'read' ? '低风险' : risk === 'content' ? '中风险' : risk === 'high' ? '高风险' : null;
   const riskTone =
@@ -168,7 +177,7 @@ export function ProposalCard({
     <>
       <Confirmation
         title={title}
-        description={service && detail && title !== detail.beforeTitle ? detail.beforeTitle : undefined}
+        description={service && serviceBaseLabel && title !== serviceBaseLabel ? serviceBaseLabel : undefined}
         risk={service && risk === 'high' ? 'high' : 'low'}
         indicator={
           <div className="flex flex-wrap items-center gap-2">
@@ -306,7 +315,7 @@ export function ProposalCard({
                     <summary className="cursor-pointer select-none px-3 py-1.5 text-xs font-medium text-kb-fg-muted hover:text-kb-fg group-open/params:border-b group-open/params:border-kb-line/60">
                       调用参数
                     </summary>
-                    <Parameters text={detail.afterMarkdown} />
+                    <Parameters text={detail.afterMarkdown} structured={detail.mcpAction?.arguments} />
                   </details>
                 </div>
               </>
@@ -532,7 +541,7 @@ export function ProposalCard({
           }}
         >
           <DialogTitle>全部参数</DialogTitle>
-          {detail && <Parameters text={detail.afterMarkdown} />}
+          {detail && <Parameters text={detail.afterMarkdown} structured={detail.mcpAction?.arguments} />}
         </DialogContent>
       </Dialog>
     </>

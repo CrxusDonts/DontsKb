@@ -4,8 +4,8 @@ The source is the public [cuelark/ui repository at bfd8c632](https://github.com/
 
 | Upstream path | Files adopted |
 | --- | --- |
-| `src/registry/cuelark/ui/` | `artifact`, `badge`, `button`, `card`, `chain-of-thought`, `checkpoint`, `code-block`, `collapsible`, `command`, `confirmation`, `conversation`, `dialog`, `dropdown-menu`, `file-diff`, `file-tree`, `input`, `message`, `model-selector`, `plan`, `popover`, `prompt-input`, `queue`, `reasoning`, `select`, `sheet`, `sources`, `subagent`, `suggestions`, `switch`, `tabs`, `terminal`, `text-shimmer`, `textarea`, `toggle-group`, `tool`, `tooltip` (all `.tsx`) |
-| `src/lib/` | `motion.ts`, `utils.ts` |
+| `src/registry/cuelark/ui/` | `artifact`, `badge`, `button`, `card`, `chain-of-thought`, `checkpoint`, `code-block`, `collapsible`, `command`, `confirmation`, `context-meter`, `conversation`, `dialog`, `dropdown-menu`, `file-diff`, `file-tree`, `hover-card`, `inline-citation`, `input`, `message`, `model-selector`, `plan`, `popover`, `prompt-input`, `queue`, `reasoning`, `select`, `sheet`, `sources`, `suggestions`, `switch`, `tabs`, `terminal`, `text-shimmer`, `textarea`, `toggle-group`, `tool`, `tooltip` (all `.tsx`; overlapping base primitives delegate to `@dontskb/ui/kit/*`) |
+| `src/lib/` | `motion.ts` (CSS & Web Animations API), `utils.ts` |
 | `src/styles/cuelark.css` | Agent-specific color, type, control size, focus, motion and surface tokens in `theme.css` |
 
 Agent loading indicators use the shared DontsKb Spinner and Skeleton. The other registry components resolve inside this directory. Cuelark surface, text, border, selection and status roles inherit the workspace palette inside `.cuelark-agent`, including portal roots. Cuelark retains its component shapes, elevation, typography and motion. Search and model selection follow catalog groups and configuration IDs. PromptInput takes the product composer and its existing request lifecycle. Sources supports the stored reference identity and its real open action. The conversation scroll control has its own row so it keeps clear of approval actions. On narrow screens the artifact header keeps the return control and filename visible and puts secondary actions in a menu. Article sources use a document icon and the recorded revision. The conversation renders a compact Tool row for each recorded call. Its detail reads the scoped execution-item endpoint. Chain of Thought displays observable steps, and Reasoning displays the public summary provided by the model. Confirmation reads the persisted approval state. Markdown, the document reader, artifact sandbox, and attachment access use the existing DontsKb contracts. The demo's sample messages and simulated states are excluded.
@@ -18,7 +18,6 @@ The File Tree resets list markers and spacing inside its own lists because the h
 | --- | --- | --- |
 | Geist Mono Latin variable | Fontsource 5.3.0 | [SIL Open Font License 1.1](../../../../public/licenses/Geist-Mono-OFL.txt) |
 | Cuelark UI | bfd8c632 | MIT, copyright 2026 Cuelark |
-| gsap, @gsap/react | 3.15.0, 2.1.2 | [GSAP Standard License](https://gsap.com/standard-license/) |
 | class-variance-authority | 0.7.1 | Apache-2.0 |
 | clsx, cmdk, radix-ui, tw-animate-css | 2.1.1, 1.1.1, 1.8.1, 1.4.0 | MIT |
 | React, React DOM | 19.2.8 | MIT |

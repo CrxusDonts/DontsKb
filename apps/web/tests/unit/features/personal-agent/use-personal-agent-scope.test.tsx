@@ -9,6 +9,7 @@ const state = vi.hoisted(() => ({
   postMessage: vi.fn(),
   queueAction: vi.fn(),
   fork: vi.fn(),
+  compactConversation: vi.fn(),
   create: vi.fn(),
   observe: vi.fn<(_id: string, _after: number) => AsyncGenerator<any, void, unknown>>(async function* () {
     await new Promise(() => {});
@@ -33,6 +34,7 @@ vi.mock('../../../../src/features/personal-agent/personal-agent-api', () => ({
     postMessage: (...args: unknown[]) => state.postMessage(...args),
     queueAction: state.queueAction,
     fork: state.fork,
+    compactConversation: state.compactConversation,
     listReferences: vi.fn(),
     observe: (id: string, after: number) => state.observe(id, after),
   }),
@@ -56,6 +58,7 @@ beforeEach(() => {
   state.snapshot.mockReset();
   state.create.mockReset();
   state.fork.mockReset();
+  state.compactConversation.mockReset();
   state.queueAction.mockReset();
   state.observe.mockReset();
   state.observe.mockImplementation(async function* () {
@@ -709,4 +712,124 @@ it('keeps a successful fork locked while a controlled route is still committing 
   expect(state.fork).toHaveBeenCalledTimes(1);
   view.rerender({ id: 'branch' });
   expect(view.result.current.forking).toBe(false);
+});
+
+it('refreshes snapshot.contextUsage immediately after compactConversation succeeds', async () => {
+  const beforeUsage = {
+    usedTokens: 82_000,
+    meterMaxTokens: 100_000,
+    hardWindowTokens: 128_000,
+    triggerTokens: 80_000,
+    reservedOutputTokens: 8_000,
+    windowSource: 'configured',
+    estimationMode: 'exact',
+    historyTurns: 6,
+    historyOmitted: 1,
+    compactableTurns: 6,
+    canCompact: true,
+    compactDisabledReason: null,
+    breakdown: { systemAndTools: 8_000, compactionSummary: 0, history: 74_000, workingSet: 0, currentTask: 0 },
+    lastCompaction: null,
+  };
+  const afterUsage = {
+    ...beforeUsage,
+    usedTokens: 16_000,
+    historyTurns: 0,
+    historyOmitted: 0,
+    compactableTurns: 0,
+    canCompact: false,
+    compactDisabledReason: '距上次压缩后暂无新的已完成对话',
+    breakdown: { systemAndTools: 8_000, compactionSummary: 8_000, history: 0, workingSet: 0, currentTask: 0 },
+  };
+  state.snapshot
+    .mockResolvedValueOnce({
+      conversation: { id: 'conv-compact' },
+      tasks: [],
+      messages: [],
+      sequence: 4,
+      contextUsage: beforeUsage,
+    })
+    .mockResolvedValueOnce({
+      conversation: { id: 'conv-compact' },
+      tasks: [],
+      messages: [],
+      sequence: 5,
+      contextUsage: afterUsage,
+    });
+  state.compactConversation.mockResolvedValueOnce({
+    id: 'comp-9',
+    conversationId: 'conv-compact',
+    messageId: 'msg-comp-9',
+    compactedTurns: 6,
+    sourceChars: 24_000,
+    summaryChars: 900,
+    instruction: '保留关键接口',
+    summary: '## 摘要',
+    createdAt: '2026-12-04T12:00:00Z',
+    sequence: 5,
+  });
+
+  const view = renderHook(() => usePersonalAgent('conv-compact'));
+  await waitFor(() => expect(view.result.current.snapshot?.contextUsage?.usedTokens).toBe(82_000));
+
+  await act(async () => {
+    await view.result.current.compactConversation('保留关键接口');
+  });
+
+  await waitFor(() => expect(view.result.current.snapshot?.contextUsage?.usedTokens).toBe(16_000));
+  expect(view.result.current.snapshot?.contextUsage?.canCompact).toBe(false);
+  expect(state.snapshot).toHaveBeenCalledTimes(2);
+});
+
+it.each([401, 403, 404])('stops SSE reconnect loop immediately on fatal HTTP %i', async status => {
+  state.snapshot.mockResolvedValue({
+    conversation: { id: 'fatal-conv' },
+    tasks: [],
+    messages: [],
+    sequence: 1,
+  });
+  state.observe.mockImplementation(async function* () {
+    throw new BackendApiError(status, 'sse_fatal', `fatal ${status}`);
+  });
+
+  const view = renderHook(() => usePersonalAgent('fatal-conv'));
+  await waitFor(() => expect(view.result.current.error).not.toBeNull());
+  expect(view.result.current.connected).toBe(false);
+  // Give a brief microtask/timer window to verify it does NOT retry endlessly.
+  await new Promise(resolve => setTimeout(resolve, 40));
+  expect(state.observe).toHaveBeenCalledTimes(1);
+});
+
+it('syncs approvalMode and invalidates conversation list when approval_mode_changed arrives over SSE', async () => {
+  state.queryClient.invalidateQueries.mockClear();
+  state.snapshot.mockResolvedValue({
+    conversation: {
+      id: 'mode-conv',
+      title: '模式同步',
+      approvalMode: 'ask',
+      sequence: 2,
+      updatedAt: '2026-12-04T10:00:00Z',
+    },
+    tasks: [],
+    messages: [],
+    sequence: 2,
+  });
+  state.observe.mockImplementationOnce(async function* () {
+    yield {
+      schemaVersion: 2,
+      eventId: 'ev-mode-1',
+      conversationId: 'mode-conv',
+      taskId: null,
+      sequence: 3,
+      occurredAt: '2026-12-04T10:01:00Z',
+      kind: 'approval_mode_changed',
+      payload: { approvalMode: 'bypass' },
+    };
+    await new Promise(() => {});
+  });
+
+  const view = renderHook(() => usePersonalAgent('mode-conv'));
+  await waitFor(() => expect(view.result.current.conversation?.approvalMode).toBe('bypass'));
+  expect(view.result.current.approvalMode).toBe('bypass');
+  expect(state.queryClient.invalidateQueries).toHaveBeenCalled();
 });

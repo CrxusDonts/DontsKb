@@ -85,6 +85,7 @@ function editProgressSummary(progress: NonNullable<PersonalTask['editProgress']>
 export function TaskBanner({
   status,
   blocker,
+  blockerMessage,
   deliveries,
   editProgress,
   busy,
@@ -97,6 +98,7 @@ export function TaskBanner({
 }: {
   status: PersonalTask['status'];
   blocker?: string | undefined;
+  blockerMessage?: string | null | undefined;
   deliveries?: DeliveryItem[] | undefined;
   editProgress?: PersonalTask['editProgress'];
   busy: boolean;
@@ -119,7 +121,8 @@ export function TaskBanner({
 
   const requiresVerification =
     blocker === 'external_outcome_unknown' || (deliveries ?? []).some(item => item.status === 'unknown');
-  const reason = formatDeliveryReason(blocker);
+  const serverBlockerReason = blockerMessage?.trim() || undefined;
+  const reason = serverBlockerReason ?? formatDeliveryReason(blocker);
   const saved =
     blocked && blocker === 'model_request_timeout' && editProgress ? editProgressSummary(editProgress) : null;
   const gapHeadline = requiresVerification ? blockerReasons.external_outcome_unknown : '还有以下交付项尚未完成。';
@@ -142,9 +145,10 @@ export function TaskBanner({
   const headline = queued
     ? '排队中'
     : limit
-      ? blocker === 'payload_too_large'
-        ? '生成内容已达到本次长度上限，当前结果已保留。'
-        : '本次处理已达到执行上限，当前结果已保留。'
+      ? (serverBlockerReason ??
+        (blocker === 'payload_too_large'
+          ? '生成内容已达到本次长度上限，当前结果已保留。'
+          : '本次处理已达到执行上限，当前结果已保留。'))
       : stopped
         ? '已停止 · 已生成的内容保留'
         : blocked

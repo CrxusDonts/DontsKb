@@ -31,16 +31,15 @@ import { clearNotifications, NotificationViewport } from '../ui/notifications';
 import { PreferencesBoundary } from './preferences-boundary';
 import { loadAllDocsRoute, loadDocumentRoute, loadWorkspaceRoute } from './route-preload';
 import {
-  AgentRoutePending,
+  AgentInlinePending,
   AllDocsInlinePending,
-  BlogRoutePending,
-  CapturesRoutePending,
+  BlogInlinePending,
+  CapturesInlinePending,
   DocumentInlinePending,
   HomeInlinePending,
-  HomeRoutePending,
-  KnowledgeRoutePending,
-  SettingsRoutePending,
+  SettingsInlinePending,
   ToolRoutePending,
+  WorkspaceRoutePending,
 } from './route-shell-skeleton';
 
 const LazyMobileShareInbox = lazy(() =>
@@ -156,8 +155,15 @@ const toolRoute = createRoute({
   component: lazyRouteComponent(() => import('./routes/tool-route'), 'ToolRoute'),
 });
 
-const settingsRoute = createRoute({
+const workspaceLayoutRoute = createRoute({
   getParentRoute: () => rootRoute,
+  id: '_workspace',
+  pendingComponent: WorkspaceRoutePending,
+  component: lazyRouteComponent(() => import('./routes/workspace-layout-route'), 'WorkspaceLayoutRoute'),
+});
+
+const settingsRoute = createRoute({
+  getParentRoute: () => workspaceLayoutRoute,
   path: '/settings',
   beforeLoad: async args => {
     await requireSession(args);
@@ -169,12 +175,12 @@ const settingsRoute = createRoute({
     }
   },
   validateSearch: parseSettingsSearch,
-  pendingComponent: SettingsRoutePending,
+  pendingComponent: SettingsInlinePending,
   component: lazyRouteComponent(() => import('./routes/settings-route'), 'SettingsRoute'),
 });
 
 const publishingRoute = createRoute({
-  getParentRoute: () => rootRoute,
+  getParentRoute: () => workspaceLayoutRoute,
   path: '/publishing',
   beforeLoad: requireSession,
   validateSearch: (search: Record<string, unknown>) => ({
@@ -182,19 +188,12 @@ const publishingRoute = createRoute({
       ? { tab: search.tab as 'site' | 'posts' | 'tags' }
       : {}),
   }),
-  pendingComponent: BlogRoutePending,
+  pendingComponent: BlogInlinePending,
   component: lazyRouteComponent(() => import('./routes/publishing-route'), 'PublishingRoute'),
 });
 
-const knowledgeLayoutRoute = createRoute({
-  getParentRoute: () => rootRoute,
-  id: '_knowledge',
-  pendingComponent: KnowledgeRoutePending,
-  component: lazyRouteComponent(() => import('./routes/knowledge-layout-route'), 'KnowledgeLayoutRoute'),
-});
-
 const workspaceRoute = createRoute({
-  getParentRoute: () => knowledgeLayoutRoute,
+  getParentRoute: () => workspaceLayoutRoute,
   path: '/',
   beforeLoad: async args => {
     await requireSession(args);
@@ -210,7 +209,7 @@ const workspaceRoute = createRoute({
 });
 
 const allDocsRoute = createRoute({
-  getParentRoute: () => knowledgeLayoutRoute,
+  getParentRoute: () => workspaceLayoutRoute,
   path: '/all-docs',
   beforeLoad: requireSession,
   validateSearch: (search: Record<string, unknown>) => ({
@@ -229,25 +228,25 @@ function captureSearch(search: Record<string, unknown>): CaptureFilters {
 }
 
 const capturesRoute = createRoute({
-  getParentRoute: () => rootRoute,
+  getParentRoute: () => workspaceLayoutRoute,
   path: '/captures',
   beforeLoad: requireSession,
   validateSearch: captureSearch,
-  pendingComponent: CapturesRoutePending,
+  pendingComponent: CapturesInlinePending,
   component: lazyRouteComponent(() => import('./routes/captures-route'), 'CapturesRoute'),
 });
 
 const captureDetailRoute = createRoute({
-  getParentRoute: () => rootRoute,
+  getParentRoute: () => workspaceLayoutRoute,
   path: '/captures/$captureId',
   beforeLoad: requireSession,
   validateSearch: captureSearch,
-  pendingComponent: CapturesRoutePending,
+  pendingComponent: CapturesInlinePending,
   component: lazyRouteComponent(() => import('./routes/captures-route'), 'CaptureDetailRoute'),
 });
 
 const documentRoute = createRoute({
-  getParentRoute: () => knowledgeLayoutRoute,
+  getParentRoute: () => workspaceLayoutRoute,
   path: '/documents/$documentId',
   beforeLoad: requireSession,
   validateSearch: (search: Record<string, unknown>) => ({
@@ -302,22 +301,26 @@ function AuthorizeDeviceRoute() {
 }
 
 const personalAgentRoute = createRoute({
-  getParentRoute: () => rootRoute,
+  getParentRoute: () => workspaceLayoutRoute,
   path: '/agent',
   validateSearch: agentSearch,
   beforeLoad: requireSession,
-  pendingComponent: AgentRoutePending,
+  pendingComponent: AgentInlinePending,
   component: lazyRouteComponent(() => import('./routes/agent-route'), 'AgentRoute'),
 });
 
 const routeTree = rootRoute.addChildren([
-  personalAgentRoute,
+  workspaceLayoutRoute.addChildren([
+    workspaceRoute,
+    allDocsRoute,
+    documentRoute,
+    capturesRoute,
+    captureDetailRoute,
+    personalAgentRoute,
+    publishingRoute,
+    settingsRoute,
+  ]),
   toolRoute,
-  settingsRoute,
-  publishingRoute,
-  knowledgeLayoutRoute.addChildren([workspaceRoute, allDocsRoute, documentRoute]),
-  capturesRoute,
-  captureDetailRoute,
   authorizeDeviceRoute,
   loginRoute,
   ...(devDesignSystemRoute ? [devDesignSystemRoute] : []),
@@ -356,7 +359,7 @@ export function createAppRouter({
     defaultPreload: 'intent',
     defaultPendingMs: 120,
     defaultPendingMinMs: 0,
-    defaultPendingComponent: HomeRoutePending,
+    defaultPendingComponent: WorkspaceRoutePending,
     routeTree,
     context: {
       sessionAuth,
