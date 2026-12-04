@@ -71,6 +71,9 @@ class AgentComposerInteraction {
   AgentArticleDraft? get articleDraft =>
       _draft.articleFor(_controller.id, _navigation.account());
 
+  Listenable get quickListenable => _quick;
+  bool get isQuickMenuOpen => _quick.trigger != null;
+
   void dismissQuickMenu() => _quick.dismiss();
 
   void invalidateSkillCache() => _skillCache.invalidate();
@@ -117,6 +120,7 @@ class AgentComposerInteraction {
 
   void _change(VoidCallback update) {
     update();
+    _draft.schedulePersist();
     _onChanged();
   }
 

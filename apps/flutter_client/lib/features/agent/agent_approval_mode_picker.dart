@@ -3,6 +3,7 @@
 import 'package:flutter/material.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
+import '../../app/responsive_layout.dart';
 import '../../ui/core/ui_core.dart';
 import 'agent_controller.dart';
 import 'agent_ui_kit.dart';
@@ -27,8 +28,8 @@ class _AgentApprovalModePickerState extends State<AgentApprovalModePicker> {
     super.dispose();
   }
 
-  Future<void> _selectMode(String nextMode) async {
-    _popover.hide();
+  Future<void> _selectMode(String nextMode, {VoidCallback? close}) async {
+    (close ?? _popover.hide)();
     if (nextMode != widget.controller.approvalMode) {
       await widget.controller.setApprovalMode(nextMode);
     }
@@ -41,6 +42,7 @@ class _AgentApprovalModePickerState extends State<AgentApprovalModePicker> {
 
   Widget _buildBody(BuildContext context) {
     final kb = context.kb;
+    final compact = isCompactViewport(context);
     final vm = widget.controller;
     final mode = vm.approvalMode;
     final bypass = mode == 'bypass';
@@ -54,6 +56,143 @@ class _AgentApprovalModePickerState extends State<AgentApprovalModePicker> {
         : bypass
         ? kb.warning
         : kb.fgMuted;
+
+    Widget buildOptions({bool showHeader = true, VoidCallback? close}) =>
+        Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            if (showHeader) ...<Widget>[
+              Padding(
+                padding: const EdgeInsets.fromLTRB(8, 4, 8, 6),
+                child: Text(
+                  '本对话执行与写入审批策略',
+                  style: kb.uiTextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w500,
+                    color: kb.fgMuted,
+                  ),
+                ),
+              ),
+            ],
+            if (vm.approvalModeError case final err?)
+              Container(
+                margin: const EdgeInsets.fromLTRB(6, 0, 6, 6),
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                decoration: BoxDecoration(
+                  color: kb.dangerTint,
+                  borderRadius: kb.borderRadiusMenuItem,
+                ),
+                child: Text(
+                  err,
+                  style: kb.uiTextStyle(fontSize: 11.5, color: kb.danger),
+                ),
+              ),
+            if (showHeader) ...<Widget>[
+              Divider(height: 1, thickness: 1, color: kb.line),
+              const SizedBox(height: 4),
+            ],
+            _ApprovalOptionRow(
+              icon: LucideIcons.shieldCheck,
+              iconColor: kb.fgMuted,
+              title: '默认审批',
+              description: '新建、修改文章和外部写入前先暂停确认',
+              selected: !bypass,
+              checkColor: kb.primary,
+              onTap: () => _selectMode('default', close: close),
+            ),
+            const SizedBox(height: 4),
+            _ApprovalOptionRow(
+              icon: LucideIcons.zap,
+              iconColor: kb.warning,
+              title: 'Bypass 免审批',
+              description: '文章写入、收集和已授权操作自动执行；提问澄清与新授权仍暂停',
+              selected: bypass,
+              checkColor: kb.warning,
+              onTap: () => _selectMode('bypass', close: close),
+            ),
+          ],
+        );
+
+    final trigger = Tooltip(
+      message: bypass ? '当前为 Bypass 免审批模式，点击切换' : '当前为默认审批模式，点击切换',
+      child: MouseRegion(
+        cursor: disabled ? SystemMouseCursors.basic : SystemMouseCursors.click,
+        child: GestureDetector(
+          key: const ValueKey('agent-approval-mode-picker'),
+          behavior: HitTestBehavior.opaque,
+          onTap: disabled
+              ? null
+              : () {
+                  if (compact) {
+                    showAgentAdaptiveSheet<void>(
+                      context: context,
+                      title: '本对话执行与写入审批策略',
+                      scrollable: true,
+                      builder: (sheetContext) => buildOptions(
+                        showHeader: false,
+                        close: () {
+                          if (sheetContext.mounted) {
+                            Navigator.of(sheetContext).pop();
+                          }
+                        },
+                      ),
+                    );
+                  } else {
+                    _popover.toggle();
+                  }
+                },
+          child: Semantics(
+            button: true,
+            label: bypass ? 'Bypass 免审批' : '默认审批',
+            child: Container(
+              constraints: BoxConstraints(minHeight: compact ? 36 : 0),
+              padding: EdgeInsets.symmetric(
+                horizontal: 10,
+                vertical: compact ? 7 : 5,
+              ),
+              decoration: BoxDecoration(
+                color: pillColor,
+                borderRadius: BorderRadius.circular(999),
+                border: Border.all(color: borderColor),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  if (vm.approvalModeBusy) ...<Widget>[
+                    KbSpinner(color: fgColor, label: '正在切换审批模式'),
+                    const SizedBox(width: 5),
+                  ] else ...<Widget>[
+                    Icon(
+                      bypass ? LucideIcons.zap : LucideIcons.shieldCheck,
+                      size: 13,
+                      color: fgColor,
+                    ),
+                    const SizedBox(width: 5),
+                  ],
+                  Flexible(
+                    child: Text(
+                      bypass ? 'Bypass 免审批' : '默认审批',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: kb.uiTextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w500,
+                        color: fgColor,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 4),
+                  Icon(LucideIcons.chevronDown, size: 12, color: fgColor),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    if (compact) return trigger;
 
     return ShadPopover(
       controller: _popover,
@@ -69,116 +208,9 @@ class _AgentApprovalModePickerState extends State<AgentApprovalModePicker> {
       ),
       popover: (_) => ConstrainedBox(
         constraints: const BoxConstraints(minWidth: 236, maxWidth: 268),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: <Widget>[
-            Padding(
-              padding: const EdgeInsets.fromLTRB(8, 4, 8, 6),
-              child: Text(
-                '本对话执行与写入审批策略',
-                style: kb.uiTextStyle(
-                  fontSize: 11,
-                  fontWeight: FontWeight.w500,
-                  color: kb.fgMuted,
-                ),
-              ),
-            ),
-            if (vm.approvalModeError case final err?)
-              Container(
-                margin: const EdgeInsets.fromLTRB(6, 0, 6, 6),
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-                decoration: BoxDecoration(
-                  color: kb.dangerTint,
-                  borderRadius: kb.borderRadiusMenuItem,
-                ),
-                child: Text(
-                  err,
-                  style: kb.uiTextStyle(fontSize: 11.5, color: kb.danger),
-                ),
-              ),
-            Divider(height: 1, thickness: 1, color: kb.line),
-            const SizedBox(height: 4),
-            _ApprovalOptionRow(
-              icon: LucideIcons.shieldCheck,
-              iconColor: kb.fgMuted,
-              title: '默认审批',
-              description: '新建、修改文章和外部写入前先暂停确认',
-              selected: !bypass,
-              checkColor: kb.primary,
-              onTap: () => _selectMode('default'),
-            ),
-            const SizedBox(height: 2),
-            _ApprovalOptionRow(
-              icon: LucideIcons.zap,
-              iconColor: kb.warning,
-              title: 'Bypass 免审批',
-              description: '文章写入、收集和已授权操作自动执行；提问澄清与新授权仍暂停',
-              selected: bypass,
-              checkColor: kb.warning,
-              onTap: () => _selectMode('bypass'),
-            ),
-          ],
-        ),
+        child: buildOptions(),
       ),
-      child: Tooltip(
-        message: bypass ? '当前为 Bypass 免审批模式，点击切换' : '当前为默认审批模式，点击切换',
-        child: MouseRegion(
-          cursor: disabled
-              ? SystemMouseCursors.basic
-              : SystemMouseCursors.click,
-          child: GestureDetector(
-            key: const ValueKey('agent-approval-mode-picker'),
-            behavior: HitTestBehavior.opaque,
-            onTap: disabled ? null : _popover.toggle,
-            child: Semantics(
-              button: true,
-              label: bypass ? 'Bypass 免审批' : '默认审批',
-              child: Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 5,
-                ),
-                decoration: BoxDecoration(
-                  color: pillColor,
-                  borderRadius: BorderRadius.circular(999),
-                  border: Border.all(color: borderColor),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: <Widget>[
-                    if (vm.approvalModeBusy) ...<Widget>[
-                      KbSpinner(color: fgColor, label: '正在切换审批模式'),
-                      const SizedBox(width: 5),
-                    ] else ...<Widget>[
-                      Icon(
-                        bypass ? LucideIcons.zap : LucideIcons.shieldCheck,
-                        size: 13,
-                        color: fgColor,
-                      ),
-                      const SizedBox(width: 5),
-                    ],
-                    Flexible(
-                      child: Text(
-                        bypass ? 'Bypass 免审批' : '默认审批',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: kb.uiTextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w500,
-                          color: fgColor,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 4),
-                    Icon(LucideIcons.chevronDown, size: 12, color: fgColor),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
+      child: trigger,
     );
   }
 }
@@ -216,6 +248,7 @@ class _ApprovalOptionRowState extends State<_ApprovalOptionRow> {
 
   Widget _buildBody(BuildContext context) {
     final kb = context.kb;
+    final compact = isCompactViewport(context);
     return MouseRegion(
       cursor: SystemMouseCursors.click,
       onEnter: (_) => setState(() => _hovered = true),
@@ -224,7 +257,11 @@ class _ApprovalOptionRowState extends State<_ApprovalOptionRow> {
         behavior: HitTestBehavior.opaque,
         onTap: widget.onTap,
         child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 7),
+          constraints: BoxConstraints(minHeight: compact ? 48 : 0),
+          padding: EdgeInsets.symmetric(
+            horizontal: compact ? 10 : 8,
+            vertical: compact ? 10 : 7,
+          ),
           decoration: BoxDecoration(
             color: _hovered || widget.selected ? kb.hover : Colors.transparent,
             borderRadius: kb.borderRadiusMenuItem,

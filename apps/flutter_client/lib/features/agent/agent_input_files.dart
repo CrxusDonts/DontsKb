@@ -93,8 +93,8 @@ class AgentInputFiles extends ChangeNotifier {
         }
         final bytes = await file.readAsBytes();
         if (!_isCurrent(scope) ||
-            controller.busy ||
-            controller.hasUnresolvedSubmission) {
+            ((controller.busy || controller.hasUnresolvedSubmission) &&
+                !controller.canQueueSubmission)) {
           return;
         }
         final id = uploads.add(

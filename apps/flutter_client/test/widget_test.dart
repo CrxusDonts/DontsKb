@@ -1,8 +1,12 @@
 import 'package:dio/dio.dart';
 import 'package:dontskb_client/app/dontskb_app.dart';
+import 'package:dontskb_client/app/workspace_navigation.dart';
 import 'package:dontskb_client/app/workspace_shell.dart';
 import 'package:dontskb_client/app/workspace_theme.dart';
 import 'package:dontskb_client/data/session.dart';
+import 'package:dontskb_client/features/agent/agent_conversation_list.dart';
+import 'package:dontskb_client/features/captures/capture_sidebar.dart';
+import 'package:dontskb_client/features/documents/document_tree_sidebar.dart';
 import 'package:dontskb_client/platform/window_chrome.dart';
 import 'package:dontskb_client/ui/core/ui_core.dart';
 // ignore: deprecated_member_use
@@ -118,30 +122,43 @@ void main() {
       expect(searchDecoration?.border, isNull);
       expect(searchDecoration?.boxShadow, isNotEmpty);
 
-      final agentNav = find.widgetWithText(WorkspaceNavItem, 'Agent');
-      final docsNav = find.widgetWithText(WorkspaceNavItem, '知识库');
+      final homeNav = find.widgetWithText(WorkspaceNavItem, '首页');
       final capturesNav = find.widgetWithText(WorkspaceNavItem, '收集箱');
+      final agentNav = find.widgetWithText(WorkspaceNavItem, 'Agent');
       final blogNav = find.widgetWithText(WorkspaceNavItem, '博客管理');
       final settingsNav = find.widgetWithText(WorkspaceNavItem, '设置');
+      final themeToggle = find.byKey(
+        const ValueKey('sidebar-theme-toggle-button'),
+      );
 
-      expect(agentNav, findsOneWidget);
-      expect(docsNav, findsOneWidget);
+      expect(homeNav, findsOneWidget);
       expect(capturesNav, findsOneWidget);
+      expect(agentNav, findsOneWidget);
       expect(blogNav, findsOneWidget);
       expect(settingsNav, findsOneWidget);
+      expect(themeToggle, findsOneWidget);
 
-      // Verify primary navigation order: Agent -> 知识库 -> 收集箱 -> 博客管理
+      // Verify top primary order: 首页 -> 收集箱 -> Agent
       expect(
-        tester.getTopLeft(agentNav).dy,
-        lessThan(tester.getTopLeft(docsNav).dy),
-      );
-      expect(
-        tester.getTopLeft(docsNav).dy,
+        tester.getTopLeft(homeNav).dy,
         lessThan(tester.getTopLeft(capturesNav).dy),
       );
       expect(
         tester.getTopLeft(capturesNav).dy,
+        lessThan(tester.getTopLeft(agentNav).dy),
+      );
+      // Verify bottom utility order: 博客管理 -> 设置 (below Agent)
+      expect(
+        tester.getTopLeft(agentNav).dy,
         lessThan(tester.getTopLeft(blogNav).dy),
+      );
+      expect(
+        tester.getTopLeft(blogNav).dy,
+        lessThan(tester.getTopLeft(settingsNav).dy),
+      );
+      expect(
+        tester.getTopLeft(settingsNav).dy,
+        lessThan(tester.getTopLeft(themeToggle).dy),
       );
 
       // Collapse sidebar and confirm no 40px vertical strip pushes content right
@@ -519,15 +536,234 @@ void main() {
         await tester.tap(find.byTooltip('展开侧栏'));
         await tester.pumpAndSettle();
         expect(find.byTooltip('展开侧栏'), findsNothing, reason: navKey);
-        if (navKey == 'nav-agent' &&
-            find.byTooltip('显示会话').evaluate().isNotEmpty) {
-          // If AgentScreen has not yet auto-restored showHistory on expand,
-          // click its toggle so subsequent routes stay navigable in this check.
-          await tester.tap(find.byTooltip('显示会话'));
-          await tester.pumpAndSettle();
-        }
         expect(find.byTooltip('折叠侧栏'), findsOneWidget, reason: navKey);
       }
+
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
+
+  testWidgets(
+    'keeps single persistent outer sidebar across routes, preserves serif DontsKb on Agent, renders calm Agent home, and toggles theme',
+    (tester) async {
+      KbMotion.disableContinuousAnimations = true;
+      await tester.binding.setSurfaceSize(const Size(1280, 820));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      var currentTheme = 'system';
+      final patchedThemes = <String>[];
+      final dio = Dio();
+      dio.interceptors.add(
+        InterceptorsWrapper(
+          onRequest: (request, handler) {
+            if (request.method == 'PATCH' &&
+                request.uri.path == '/api/v1/settings/preferences') {
+              final body = Map<String, dynamic>.from(request.data as Map);
+              if (body['theme'] case final String next) {
+                currentTheme = next;
+                patchedThemes.add(next);
+              }
+            }
+            final value = switch (request.uri.path) {
+              '/api/v1/navigation' => {
+                'recent': <Object>[],
+                'favorites': <Object>[],
+              },
+              '/api/v1/document-tree' => [
+                {'id': 'doc-1', 'title': '写作手记'},
+              ],
+              '/api/v1/documents/doc-1' => {
+                'id': 'doc-1',
+                'title': '写作手记',
+                'revision': 1,
+                'content': {
+                  'schemaVersion': 4,
+                  'editor': {'type': 'doc', 'content': <Object>[]},
+                },
+              },
+              '/api/v1/documents/doc-1/favorite' => {'favorited': false},
+              '/api/v1/captures' => {'items': <Object>[]},
+              '/api/v1/captures/stats' => {'total': 12},
+              '/api/v1/captures/tags' => <Object>[],
+              '/api/v1/agent/conversations' => [
+                {
+                  'id': 'conv-1',
+                  'title': '梳理本周笔记',
+                  'updatedAt': '2026-12-05T00:10:00Z',
+                  'attention': [
+                    {'kind': 'approval', 'taskId': 't1', 'title': '更新文章'},
+                  ],
+                },
+                {
+                  'id': 'conv-2',
+                  'title': '知识库标签整理',
+                  'updatedAt': '2026-12-04T12:00:00Z',
+                },
+                {
+                  'id': 'conv-3',
+                  'title': '更早的一段会话',
+                  'updatedAt': '2026-12-01T08:00:00Z',
+                },
+              ],
+              '/api/v1/blog/site' => {'title': '博客', 'subtitle': ''},
+              '/api/v1/blog/posts' => <Object>[],
+              '/api/v1/blog/tags' => <Object>[],
+              '/api/v1/settings/preferences' => {
+                'theme': currentTheme,
+                'documentFont': 'sans',
+                'documentWidth': 'standard',
+              },
+              _ => <Object>[],
+            };
+            handler.resolve(
+              Response(
+                requestOptions: request,
+                statusCode: 200,
+                data: {'code': 'success', 'data': value},
+              ),
+            );
+          },
+        ),
+      );
+      final session =
+          SessionController(
+              origin: Uri.parse('https://test.invalid'),
+              store: MemorySessionStore(),
+              dio: dio,
+            )
+            ..restoring = false
+            ..account = const Account(id: 'u1', username: 'writer');
+      addTearDown(session.dispose);
+
+      await tester.pumpWidget(DontsKbApp(session: session));
+      await tester.pumpAndSettle();
+
+      // Single outer sidebar mounted on /documents with DocumentTreeSidebar in middle slot.
+      expect(find.byType(WorkspaceSidebarFrame), findsOneWidget);
+      expect(find.byType(DocumentTreeSidebar), findsOneWidget);
+      expect(
+        tester
+            .widget<WorkspaceNavItem>(
+              find.byKey(const ValueKey('nav-documents')),
+            )
+            .selected,
+        isTrue,
+      );
+      final frameElement = tester.element(find.byType(WorkspaceSidebarFrame));
+      final headerElement = tester.element(find.byType(WorkspaceSidebarHeader));
+      final footerElement = tester.element(find.byType(WorkspaceSidebarFooter));
+
+      // Opening a specific document deselects 首页; tapping 首页 returns to Workspace Home.
+      await tester.tap(find.text('写作手记').first);
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .widget<WorkspaceNavItem>(
+              find.byKey(const ValueKey('nav-documents')),
+            )
+            .selected,
+        isFalse,
+      );
+      await tester.tap(find.byKey(const ValueKey('nav-documents')));
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .widget<WorkspaceNavItem>(
+              find.byKey(const ValueKey('nav-documents')),
+            )
+            .selected,
+        isTrue,
+      );
+
+      // Capture count badge is populated from stats.
+      expect(
+        find.byKey(const ValueKey('nav-captures-count-badge')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('nav-captures-count-badge')),
+          matching: find.text('12'),
+        ),
+        findsOneWidget,
+      );
+
+      // Brand wordmark uses Warm Editorial serif on /documents.
+      final brandOnDocs = tester.widget<Text>(find.text('DontsKb'));
+      expect(brandOnDocs.style?.fontFamily, KbTokens.defaultFontSerif);
+
+      // Switch to /agent -> same outer sidebar frame/header/footer instances!
+      await tester.tap(find.byKey(const ValueKey('nav-agent')));
+      await tester.pumpAndSettle();
+      expect(find.byType(WorkspaceSidebarFrame), findsOneWidget);
+      expect(find.byType(AgentConversationList), findsOneWidget);
+      expect(
+        tester.element(find.byType(WorkspaceSidebarFrame)),
+        same(frameElement),
+      );
+      expect(
+        tester.element(find.byType(WorkspaceSidebarHeader)),
+        same(headerElement),
+      );
+      expect(
+        tester.element(find.byType(WorkspaceSidebarFooter)),
+        same(footerElement),
+      );
+
+      // Brand wordmark STILL uses serif on /agent (not overridden by AgentSurface).
+      final brandOnAgent = tester.widget<Text>(find.text('DontsKb'));
+      expect(brandOnAgent.style?.fontFamily, KbTokens.defaultFontSerif);
+
+      // Calm de-duplicated desktop Agent landing page.
+      final greetingFinder = find.text('有什么可以帮你？');
+      expect(greetingFinder, findsOneWidget);
+      expect(
+        tester.widget<Text>(greetingFinder).style?.fontFamily,
+        KbTokens.defaultFontSerif,
+      );
+      expect(find.text('Agent 首页'), findsNothing);
+      expect(find.text('最近会话'), findsNothing);
+
+      // Switch to /captures -> same outer sidebar with CaptureSidebar in middle slot.
+      await tester.tap(find.byKey(const ValueKey('nav-captures')));
+      await tester.pumpAndSettle();
+      expect(find.byType(WorkspaceSidebarFrame), findsOneWidget);
+      expect(find.byType(CaptureSidebar), findsOneWidget);
+      expect(
+        tester.element(find.byType(WorkspaceSidebarFrame)),
+        same(frameElement),
+      );
+
+      // Switch to /blog -> same outer sidebar with empty middle slot.
+      await tester.tap(find.byKey(const ValueKey('nav-blog')));
+      await tester.pumpAndSettle();
+      expect(find.byType(WorkspaceSidebarFrame), findsOneWidget);
+      expect(find.byType(DocumentTreeSidebar), findsNothing);
+      expect(find.byType(CaptureSidebar), findsNothing);
+      expect(find.byType(AgentConversationList), findsNothing);
+      expect(
+        tester.element(find.byType(WorkspaceSidebarFrame)),
+        same(frameElement),
+      );
+
+      // One-click theme toggle cycles system -> light -> dark -> system.
+      expect(find.byTooltip('主题：跟随系统'), findsOneWidget);
+      await tester.tap(
+        find.byKey(const ValueKey('sidebar-theme-toggle-button')),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('主题：浅色'), findsOneWidget);
+      await tester.tap(
+        find.byKey(const ValueKey('sidebar-theme-toggle-button')),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('主题：深色'), findsOneWidget);
+      await tester.tap(
+        find.byKey(const ValueKey('sidebar-theme-toggle-button')),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('主题：跟随系统'), findsOneWidget);
+      expect(patchedThemes, ['light', 'dark', 'system']);
 
       await tester.pumpWidget(const SizedBox.shrink());
     },

@@ -94,7 +94,7 @@ class _AgentWorkspaceState extends State<AgentWorkspace> {
   );
   String? error;
   int generation = 0;
-  int _lastSignature = 0;
+  int _lastWorkspaceVersion = -1;
   ({
     AgentWorkspaceData? base,
     Map<String, dynamic>? latest,
@@ -119,45 +119,9 @@ class _AgentWorkspaceState extends State<AgentWorkspace> {
       proposalId: null,
       delegatedTaskId: null,
     );
-    _lastSignature = _computeWorkspaceSignature();
+    _lastWorkspaceVersion = widget.controller.workspaceVersion;
     widget.controller.addListener(_changed);
     unawaited(_load());
-  }
-
-  int _computeWorkspaceSignature() {
-    final tasks = widget.controller.snapshot?.tasks ?? const [];
-    final activeTask = tasks.where((t) => t['id'] == taskId).firstOrNull;
-    final delegatedList = activeTask == null
-        ? const <Map<String, dynamic>>[]
-        : agentList(activeTask['delegatedTasks']);
-    return Object.hash(
-      widget.controller.approvalMode,
-      Object.hashAll([
-        for (final t in tasks)
-          Object.hash(t['id'], t['goalRevision'], t['status']),
-      ]),
-      activeTask == null
-          ? null
-          : Object.hash(
-              activeTask['goal'],
-              activeTask['sandbox']?.toString(),
-              activeTask['workspaceOutputs']?.toString(),
-              activeTask['inputAssets']?.toString(),
-              activeTask['sandboxCommands']?.toString(),
-              activeTask['materials']?.toString(),
-              activeTask['proposals']?.toString(),
-              activeTask['deliveries']?.toString(),
-              activeTask['delegatedTasks']?.toString(),
-              Object.hashAll([
-                for (final child in delegatedList)
-                  if (child['id'] case final String childId)
-                    widget.controller.isCancellingDelegatedTask(
-                      taskId,
-                      childId,
-                    ),
-              ]),
-            ),
-    );
   }
 
   @override
@@ -177,7 +141,7 @@ class _AgentWorkspaceState extends State<AgentWorkspace> {
       _browsingFiles = false;
       data = null;
       _cachedCurrent = null;
-      _lastSignature = _computeWorkspaceSignature();
+      _lastWorkspaceVersion = widget.controller.workspaceVersion;
       _asset.clear();
       unawaited(_load());
     } else if (oldWidget.selection != widget.selection) {
@@ -216,7 +180,7 @@ class _AgentWorkspaceState extends State<AgentWorkspace> {
       _localSelection = next;
       data = null;
       _cachedCurrent = null;
-      _lastSignature = _computeWorkspaceSignature();
+      _lastWorkspaceVersion = widget.controller.workspaceVersion;
       _asset.clear();
     });
     unawaited(_load());
@@ -281,9 +245,9 @@ class _AgentWorkspaceState extends State<AgentWorkspace> {
 
   void _changed() {
     if (!mounted) return;
-    final nextSignature = _computeWorkspaceSignature();
-    if (nextSignature == _lastSignature) return;
-    _lastSignature = nextSignature;
+    final nextVersion = widget.controller.workspaceVersion;
+    if (nextVersion == _lastWorkspaceVersion) return;
+    _lastWorkspaceVersion = nextVersion;
     setState(() {});
     _syncActiveAsset();
   }

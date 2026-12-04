@@ -4,6 +4,7 @@ import 'package:desktop_drop/desktop_drop.dart';
 import 'package:flutter/material.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
+import '../../app/responsive_layout.dart';
 import '../../ui/core/ui_core.dart';
 import 'agent_composer_context_menu.dart';
 import 'agent_composer_quick_results.dart';
@@ -451,6 +452,8 @@ class _AgentComposerCardState extends State<AgentComposerCard> {
 
   Widget _buildToolbar(BuildContext context) {
     final kb = context.kb;
+    final compact = isCompactViewport(context);
+    final actionDim = compact ? 44.0 : 32.0;
     final value = widget.inputController.value;
     final hasText = value.text.trim().isNotEmpty;
     final hasDraft = hasText || widget.hasSendableContentWithoutText;
@@ -494,22 +497,22 @@ class _AgentComposerCardState extends State<AgentComposerCard> {
                   IconButton(
                     tooltip: widget.stopLabel,
                     style: IconButton.styleFrom(
-                      fixedSize: const Size(32, 32),
-                      minimumSize: const Size(32, 32),
+                      fixedSize: Size(actionDim, actionDim),
+                      minimumSize: Size(actionDim, actionDim),
                       padding: EdgeInsets.zero,
                       backgroundColor: kb.dangerTint,
                       foregroundColor: kb.danger,
                       shape: const CircleBorder(),
                     ),
                     onPressed: widget.onStopRunningTask,
-                    icon: const Icon(LucideIcons.square, size: 13),
+                    icon: Icon(LucideIcons.square, size: compact ? 15 : 13),
                   ),
                 if (hasDraft || !widget.activeRunningTask)
                   IconButton.filled(
                     tooltip: widget.sendLabel,
                     style: IconButton.styleFrom(
-                      fixedSize: const Size(32, 32),
-                      minimumSize: const Size(32, 32),
+                      fixedSize: Size(actionDim, actionDim),
+                      minimumSize: Size(actionDim, actionDim),
                       padding: EdgeInsets.zero,
                       backgroundColor: kb.primary,
                       foregroundColor: kb.onPrimary,
@@ -520,7 +523,7 @@ class _AgentComposerCardState extends State<AgentComposerCard> {
                     onPressed: enabled ? widget.onSend : null,
                     icon: widget.preparingSend || (widget.busy && !enabled)
                         ? const KbSpinner(label: '正在准备发送')
-                        : const Icon(LucideIcons.arrowUp, size: 16),
+                        : Icon(LucideIcons.arrowUp, size: compact ? 18 : 16),
                   ),
               ],
             ),
@@ -559,6 +562,7 @@ class _ComposerChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final kb = context.kb;
+    final compact = isCompactViewport(context);
     final bg = danger
         ? kb.dangerTint
         : accent
@@ -571,8 +575,13 @@ class _ComposerChip extends StatelessWidget {
         : kb.fg;
 
     Widget chip = Container(
-      constraints: const BoxConstraints(maxWidth: 220),
-      padding: EdgeInsets.fromLTRB(9, 4.5, onDeleted != null ? 5 : 9, 4.5),
+      constraints: BoxConstraints(maxWidth: 240, minHeight: compact ? 44 : 0),
+      padding: EdgeInsets.fromLTRB(
+        compact ? 11 : 9,
+        compact ? 0 : 4.5,
+        onDeleted != null ? (compact ? 0 : 5) : (compact ? 11 : 9),
+        compact ? 0 : 4.5,
+      ),
       decoration: BoxDecoration(
         color: bg,
         borderRadius: kb.borderRadiusMenuItem,
@@ -588,38 +597,50 @@ class _ComposerChip extends StatelessWidget {
             const SizedBox(width: 5),
           ],
           Flexible(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                if (purpose != null)
+            child: Padding(
+              padding: EdgeInsets.symmetric(vertical: compact ? 6 : 0),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (purpose != null)
+                    Text(
+                      purpose!,
+                      style: kb.uiTextStyle(fontSize: 11, color: kb.fgMuted),
+                    ),
                   Text(
-                    purpose!,
-                    style: kb.uiTextStyle(fontSize: 11, color: kb.fgMuted),
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: kb.uiTextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w500,
+                      color: fg,
+                    ),
                   ),
-                Text(
-                  label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: kb.uiTextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w500,
-                    color: fg,
-                  ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
           if (onDeleted != null) ...<Widget>[
-            const SizedBox(width: 4),
+            SizedBox(width: compact ? 2 : 4),
             Tooltip(
               message: deleteTooltip ?? '移除',
               child: InkWell(
-                borderRadius: BorderRadius.circular(4),
+                borderRadius: BorderRadius.circular(compact ? 8 : 4),
                 onTap: onDeleted,
-                child: Padding(
-                  padding: const EdgeInsets.all(2),
-                  child: Icon(LucideIcons.x, size: 12, color: fg),
+                child: Container(
+                  constraints: BoxConstraints(
+                    minWidth: compact ? 44 : 0,
+                    minHeight: compact ? 44 : 0,
+                  ),
+                  alignment: Alignment.center,
+                  padding: EdgeInsets.all(compact ? 8 : 2),
+                  child: Icon(
+                    LucideIcons.x,
+                    size: compact ? 15 : 12,
+                    color: fg,
+                  ),
                 ),
               ),
             ),

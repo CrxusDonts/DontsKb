@@ -10,13 +10,16 @@ class AgentDraftStart extends StatelessWidget {
     super.key,
     required this.fill,
     this.showHeading = true,
+    this.centered = true,
+    this.padding = const EdgeInsets.symmetric(horizontal: 16),
     this.document = false,
     this.capture = false,
     this.organize,
     this.organizing = false,
   });
   final ValueChanged<String> fill;
-  final bool document, capture, organizing, showHeading;
+  final bool document, capture, organizing, showHeading, centered;
+  final EdgeInsetsGeometry padding;
   final VoidCallback? organize;
 
   @override
@@ -52,6 +55,25 @@ class AgentDraftStart extends StatelessWidget {
         select: () => fill('请结合我的知识库，起草一篇结构清晰的主题笔记：'),
       ),
     ];
+    final chips = SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      padding: padding,
+      child: Row(
+        spacing: 8,
+        children: [
+          for (final item in suggestions)
+            ActionChip(
+              avatar: Icon(item.icon, size: 14, color: kb.fgMuted),
+              label: Text(item.label, style: kb.uiTextStyle(fontSize: 13)),
+              backgroundColor: kb.surface,
+              shape: const StadiumBorder(),
+              side: BorderSide(color: kb.line),
+              onPressed: item.select,
+            ),
+        ],
+      ),
+    );
+    if (!centered && !showHeading) return chips;
     return Center(
       child: SingleChildScrollView(
         padding: EdgeInsets.symmetric(vertical: showHeading ? 24 : 0),
@@ -63,34 +85,14 @@ class AgentDraftStart extends StatelessWidget {
                 header: true,
                 child: Text(
                   '新对话',
-                  style: kb.uiTextStyle(
+                  style: kb.serifTextStyle(
                     fontSize: 28,
                     fontWeight: FontWeight.w600,
                   ),
                 ),
               ),
             if (showHeading) const SizedBox(height: 16),
-            SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: Row(
-                spacing: 8,
-                children: [
-                  for (final item in suggestions)
-                    ActionChip(
-                      avatar: Icon(item.icon, size: 14, color: kb.fgMuted),
-                      label: Text(
-                        item.label,
-                        style: kb.uiTextStyle(fontSize: 13),
-                      ),
-                      backgroundColor: kb.surface,
-                      shape: const StadiumBorder(),
-                      side: BorderSide(color: kb.line),
-                      onPressed: item.select,
-                    ),
-                ],
-              ),
-            ),
+            chips,
           ],
         ),
       ),

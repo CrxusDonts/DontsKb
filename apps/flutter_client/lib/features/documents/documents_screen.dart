@@ -72,6 +72,7 @@ class DocumentsScreen extends StatefulWidget {
     this.onQuickCapture,
     this.onOpenCaptures,
     this.onOpenCapture,
+    this.onCaptureCountChanged,
     this.showAllDocuments = false,
     this.onShowAllDocuments,
     this.authenticatedScope,
@@ -96,6 +97,7 @@ class DocumentsScreen extends StatefulWidget {
   final bool showAllDocuments;
   final VoidCallback? onShowAllDocuments;
   final ValueChanged<String>? onOpenCapture;
+  final ValueChanged<int>? onCaptureCountChanged;
   final Object? Function()? authenticatedScope;
   final String? workspaceUsername;
   final VoidCallback? onSearchWorkspace;
@@ -117,6 +119,9 @@ class DocumentsScreenState extends State<DocumentsScreen> {
   );
   bool _focusMode = false;
   bool _outlineOpen = false;
+  final Object _sidebarSlotOwner = Object();
+  WorkspaceSidebarSlotController? _sidebarSlot;
+  int _sidebarRevision = 0;
   late final DocumentTreeController _tree;
   late final _transfers = DocumentTransfers(
     canLeave: canLeave,
@@ -163,6 +168,7 @@ class DocumentsScreenState extends State<DocumentsScreen> {
     if (session != null) {
       _moreMenuController.hide();
       setState(() => _focusMode = !_focusMode);
+      _syncSidebarSlot();
     }
   }
 
@@ -206,6 +212,16 @@ class DocumentsScreenState extends State<DocumentsScreen> {
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final slot = WorkspaceSidebarSlotScope.maybeOf(context);
+    if (!identical(_sidebarSlot, slot)) {
+      _sidebarSlot?.unbind('/documents', _sidebarSlotOwner);
+      _sidebarSlot = slot;
+    }
+  }
+
+  @override
   void didUpdateWidget(covariant DocumentsScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
     _tree.updateSource(widget.api, widget.authenticatedScope);
@@ -224,7 +240,61 @@ class DocumentsScreenState extends State<DocumentsScreen> {
 
   Future<void> refreshDocumentList() => _tree.refresh();
 
-  void _treeChanged() => setState(() {});
+  void _treeChanged() {
+    _sidebarRevision++;
+    setState(() {});
+    _syncSidebarSlot();
+  }
+
+  Widget _buildSidebarWidget(
+    BuildContext sidebarContext, {
+    Widget? header,
+    Widget? footer,
+    required bool unifiedShell,
+  }) => DocumentTreeSidebar(
+    key: const ValueKey('documents-sidebar-context'),
+    tree: _tree,
+    selectedDocumentId: widget.documentId,
+    creating: _creating,
+    header: header,
+    footer: footer,
+    unifiedShell: unifiedShell,
+    onShowAllDocuments: widget.onShowAllDocuments == null
+        ? null
+        : () {
+            WorkspaceMobileDrawerScope.maybeOf(sidebarContext)?.closeDrawer();
+            widget.onShowAllDocuments!();
+          },
+    onOpen: _navigate,
+    onCreate: (id) {
+      WorkspaceMobileDrawerScope.maybeOf(sidebarContext)?.closeDrawer();
+      return _create(parentId: id);
+    },
+    onMove: _move,
+    onCopyLink: _copyPageLink,
+    onImportMarkdown: _importMarkdown,
+    onImportHtml: _importHtml,
+    onTrash: _trash,
+  );
+
+  void _syncSidebarSlot() {
+    final slot = _sidebarSlot;
+    if (slot == null) return;
+    slot.bind(
+      '/documents',
+      _sidebarSlotOwner,
+      builder: (sidebarContext) =>
+          _buildSidebarWidget(sidebarContext, unifiedShell: true),
+      forceHidden: _focusMode,
+      signature: (
+        _sidebarRevision,
+        widget.documentId,
+        _creating,
+        _focusMode,
+        widget.onShowAllDocuments != null,
+      ),
+    );
+  }
 
   Future<void> _open() {
     unawaited(_favorite.select(widget.api, widget.documentId));
@@ -513,6 +583,7 @@ class DocumentsScreenState extends State<DocumentsScreen> {
       return;
     }
     setState(() => _creating = true);
+    _syncSidebarSlot();
     final title = String.fromCharCodes(initialTitle.trim().runes.take(200));
     final key = (account: account, parent: parentId, title: title);
     final operationId = _createOperations.putIfAbsent(key, const Uuid().v4);
@@ -555,6 +626,7 @@ class DocumentsScreenState extends State<DocumentsScreen> {
     } finally {
       if (mounted) {
         setState(() => _creating = false);
+        _syncSidebarSlot();
         if (session == previous && _editingLocked) await resumeEditing();
       }
     }
@@ -702,6 +774,7 @@ class DocumentsScreenState extends State<DocumentsScreen> {
 
   @override
   void dispose() {
+    _sidebarSlot?.unbind('/documents', _sidebarSlotOwner);
     _favorite.dispose();
     _editor.dispose();
     _moreMenuController.dispose();
@@ -717,22 +790,10 @@ class DocumentsScreenState extends State<DocumentsScreen> {
         ? ancestors.sublist(ancestors.length - 2)
         : ancestors;
     final kb = context.kb;
-
-    final sidebarWidget = DocumentTreeSidebar(
-      tree: _tree,
-      selectedDocumentId: widget.documentId,
-      creating: _creating,
-      header: widget.sidebarHeader,
-      footer: widget.sidebarFooter,
-      onShowAllDocuments: widget.onShowAllDocuments,
-      onOpen: _navigate,
-      onCreate: (id) => _create(parentId: id),
-      onMove: _move,
-      onCopyLink: _copyPageLink,
-      onImportMarkdown: _importMarkdown,
-      onImportHtml: _importHtml,
-      onTrash: _trash,
-    );
+    final usesShellSidebar = _sidebarSlot != null;
+    if (usesShellSidebar) {
+      _syncSidebarSlot();
+    }
 
     final compact = isCompactViewport(context);
     final bodyColumn = ColoredBox(
@@ -790,6 +851,7 @@ class DocumentsScreenState extends State<DocumentsScreen> {
                         widget.onShowAllDocuments!();
                       },
                 onOpenCapture: widget.onOpenCapture,
+                onCaptureCountChanged: widget.onCaptureCountChanged,
               ),
             )
           else ...[
@@ -798,12 +860,16 @@ class DocumentsScreenState extends State<DocumentsScreen> {
               visibleAncestors: visibleAncestors,
               focusMode: _focusMode,
               showTrafficLightSpacer:
-                  widget.hideSidebar && widget.sidebarHeader != null,
+                  WorkspaceSidebarChromeScope.isCollapsedOf(context) ||
+                  (widget.hideSidebar && widget.sidebarHeader != null),
               outlineOpen: _outlineOpen,
               favorite: _favorite,
               moreMenuController: _moreMenuController,
               canFindReplace: _canFindReplace,
-              onToggleFocusMode: (value) => setState(() => _focusMode = value),
+              onToggleFocusMode: (value) {
+                setState(() => _focusMode = value);
+                _syncSidebarSlot();
+              },
               onToggleOutline: () =>
                   setState(() => _outlineOpen = !_outlineOpen),
               onNavigate: _navigate,
@@ -958,16 +1024,26 @@ class DocumentsScreenState extends State<DocumentsScreen> {
             session?.save();
           },
         },
-        child: widget.sidebarHeader != null
+        child: usesShellSidebar
+            ? mainContent
+            : widget.sidebarHeader != null
             ? WorkspaceSidebarFrame(
                 hidden: _focusMode || widget.hideSidebar,
-                sidebar: sidebarWidget,
+                sidebar: _buildSidebarWidget(
+                  context,
+                  header: widget.sidebarHeader,
+                  footer: widget.sidebarFooter,
+                  unifiedShell: false,
+                ),
                 content: mainContent,
               )
             : Row(
                 children: [
                   if (!_focusMode && !widget.hideSidebar)
-                    SizedBox(width: 240, child: sidebarWidget),
+                    SizedBox(
+                      width: 240,
+                      child: _buildSidebarWidget(context, unifiedShell: false),
+                    ),
                   Expanded(child: mainContent),
                 ],
               ),

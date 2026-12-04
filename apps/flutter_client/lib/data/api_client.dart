@@ -346,6 +346,12 @@ class ApiClient {
         path.endsWith('/compactions')) {
       return const Duration(seconds: 105);
     }
+    if ((path.startsWith('/api/v1/agent/proposals/') &&
+            path.endsWith('/decision')) ||
+        path.startsWith('/api/v1/agent/mcp/') ||
+        path.startsWith('/api/v1/agent/tool-services/')) {
+      return const Duration(seconds: 40);
+    }
     return const Duration(seconds: 20);
   }
 }

@@ -2,6 +2,7 @@
 import 'package:flutter/material.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
+import '../../app/responsive_layout.dart';
 import '../../ui/core/ui_core.dart';
 import 'agent_quick_menu.dart';
 
@@ -32,6 +33,22 @@ class AgentComposerQuickResults extends StatelessWidget {
 
   Widget _buildResults(BuildContext context) {
     final kb = context.kb;
+    final compact = isCompactViewport(context);
+    final touch =
+        compact ||
+        const {
+          TargetPlatform.android,
+          TargetPlatform.iOS,
+        }.contains(Theme.of(context).platform);
+    final viewport = MediaQuery.sizeOf(context);
+    final keyboardInset = MediaQuery.viewInsetsOf(context).bottom;
+    final availableHeight = (viewport.height - keyboardInset).clamp(
+      240.0,
+      viewport.height,
+    );
+    final listMaxHeight = compact
+        ? (availableHeight * 0.28).clamp(96.0, 168.0)
+        : 196.0;
     return Container(
       margin: const EdgeInsets.fromLTRB(12, 10, 12, 2),
       decoration: BoxDecoration(
@@ -97,7 +114,7 @@ class AgentComposerQuickResults extends StatelessWidget {
             )
           else
             ConstrainedBox(
-              constraints: const BoxConstraints(maxHeight: 196),
+              constraints: BoxConstraints(maxHeight: listMaxHeight),
               child: ListView.builder(
                 shrinkWrap: true,
                 padding: const EdgeInsets.symmetric(vertical: 4),
@@ -118,6 +135,9 @@ class AgentComposerQuickResults extends StatelessWidget {
                     child: InkWell(
                       onTap: () => onSelect(item),
                       child: Container(
+                        constraints: BoxConstraints(
+                          minHeight: compact ? 44 : 0,
+                        ),
                         decoration: active
                             ? BoxDecoration(
                                 border: Border(
@@ -127,9 +147,9 @@ class AgentComposerQuickResults extends StatelessWidget {
                             : null,
                         padding: EdgeInsets.fromLTRB(
                           active ? 10 : 12,
-                          7,
+                          compact ? 10 : 7,
                           12,
-                          7,
+                          compact ? 10 : 7,
                         ),
                         child: Row(
                           children: <Widget>[
@@ -191,19 +211,20 @@ class AgentComposerQuickResults extends StatelessWidget {
                 },
               ),
             ),
-          Container(
-            decoration: BoxDecoration(
-              color: kb.paper,
-              border: Border(top: BorderSide(color: kb.line)),
+          if (!touch)
+            Container(
+              decoration: BoxDecoration(
+                color: kb.paper,
+                border: Border(top: BorderSide(color: kb.line)),
+              ),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+              child: Text(
+                '↑↓ 选择 · Enter 挂载 · Esc 关闭',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: kb.uiTextStyle(fontSize: 11, color: kb.fgFaint),
+              ),
             ),
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
-            child: Text(
-              '↑↓ 选择 · Enter 挂载 · Esc 关闭',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: kb.uiTextStyle(fontSize: 11, color: kb.fgFaint),
-            ),
-          ),
         ],
       ),
     );

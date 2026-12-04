@@ -1,15 +1,18 @@
 // Shares Flutter Material primitives with workspace screens.
 // ignore: deprecated_member_use
+import 'package:flutter/foundation.dart' show ValueListenable;
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderAbstractViewport;
+import 'package:flutter/services.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
+import '../../app/responsive_layout.dart';
 import '../../data/api_client.dart';
 import '../../ui/core/ui_core.dart';
+import 'agent_controller.dart';
 import 'agent_execution_details.dart';
 import 'agent_execution_history.dart';
-
-import 'package:flutter/rendering.dart' show RenderAbstractViewport;
-
 import 'agent_protocol.dart';
 import 'agent_timeline_read.dart';
 import 'agent_ui_kit.dart';
@@ -23,6 +26,7 @@ class AgentTaskExecution extends StatefulWidget {
     required this.historyVersion,
     required this.onOpenFile,
     this.createdSchedule = false,
+    this.taskStream,
   });
 
   final ApiClient api;
@@ -30,6 +34,7 @@ class AgentTaskExecution extends StatefulWidget {
   final int historyVersion;
   final bool createdSchedule;
   final ValueChanged<String> onOpenFile;
+  final ValueListenable<AgentTaskStreamState>? taskStream;
 
   @override
   State<AgentTaskExecution> createState() => _AgentTaskExecutionState();
@@ -174,13 +179,64 @@ class _AgentTaskExecutionState extends State<AgentTaskExecution> {
 
   Widget _buildBody(BuildContext context) {
     final kb = context.kb;
+    final compact = isCompactViewport(context);
     final rows = _orderedItems();
-    final thinking = widget.task['thinkingSummary'] as String? ?? '';
+    final stream = widget.taskStream;
     _anchorId ??= rows.firstOrNull?['id'] as String?;
+
+    Widget buildThinkingSlot() {
+      if (stream == null) {
+        final thinking = widget.task['thinkingSummary'] as String? ?? '';
+        return thinking.trim().isEmpty
+            ? const SizedBox.shrink()
+            : _thinkingSummary(context, thinking);
+      }
+      return ValueListenableBuilder<AgentTaskStreamState>(
+        valueListenable: stream,
+        builder: (context, live, _) {
+          final thinking = live.thinkingSummary.isNotEmpty
+              ? live.thinkingSummary
+              : (widget.task['thinkingSummary'] as String? ?? '');
+          return thinking.trim().isEmpty
+              ? const SizedBox.shrink()
+              : _thinkingSummary(
+                  context,
+                  thinking,
+                  liveAction: live.currentAction,
+                  liveActivityKind: live.lastLiveActivityKind,
+                  liveText: live.currentText,
+                );
+        },
+      );
+    }
+
+    Widget buildHeaderStatusText() {
+      if (stream == null || !_active) {
+        return Text(
+          _buildHeaderLabel(rows),
+          overflow: TextOverflow.ellipsis,
+          style: kb.uiTextStyle(fontSize: 12, color: kb.fgMuted),
+        );
+      }
+      return ValueListenableBuilder<AgentTaskStreamState>(
+        valueListenable: stream,
+        builder: (context, live, _) => Text(
+          _buildHeaderLabel(
+            rows,
+            liveAction: live.currentAction,
+            liveActivityKind: live.lastLiveActivityKind,
+            liveText: live.currentText,
+          ),
+          overflow: TextOverflow.ellipsis,
+          style: kb.uiTextStyle(fontSize: 12, color: kb.fgMuted),
+        ),
+      );
+    }
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (thinking.trim().isNotEmpty) _thinkingSummary(context, thinking),
+        buildThinkingSlot(),
         Semantics(
           button: true,
           expanded: _expanded,
@@ -196,8 +252,10 @@ class _AgentTaskExecutionState extends State<AgentTaskExecution> {
                 _load();
               }
             },
-            child: Padding(
+            child: Container(
+              constraints: BoxConstraints(minHeight: compact ? 44 : 0),
               padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
+              alignment: Alignment.centerLeft,
               child: Row(
                 children: [
                   if (!_active) ...[
@@ -218,14 +276,7 @@ class _AgentTaskExecutionState extends State<AgentTaskExecution> {
                     KbSpinner(color: kb.fgMuted),
                     const SizedBox(width: 4),
                   ],
-                  Flexible(
-                    flex: 2,
-                    child: Text(
-                      _buildHeaderLabel(rows),
-                      overflow: TextOverflow.ellipsis,
-                      style: kb.uiTextStyle(fontSize: 12, color: kb.fgMuted),
-                    ),
-                  ),
+                  Flexible(flex: 2, child: buildHeaderStatusText()),
                   const SizedBox(width: 4),
                   Icon(
                     _expanded ? LucideIcons.chevronUp : LucideIcons.chevronDown,
@@ -264,47 +315,87 @@ class _AgentTaskExecutionState extends State<AgentTaskExecution> {
               '暂无执行步骤',
               style: kb.uiTextStyle(fontSize: 12, color: kb.fgMuted),
             ),
-          for (final item in rows)
-            Column(
-              key: ValueKey('agent-execution-item-${item['id']}'),
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                SizedBox(
-                  height: 0,
-                  key: item['id'] == _anchorId ? _pageAnchor : null,
-                ),
-                AgentExecutionStep(
-                  api: widget.api,
-                  item: item,
-                  taskId: _taskId,
-                  historyVersion: widget.historyVersion,
-                  onOpenFile: widget.onOpenFile,
-                ),
-                const SizedBox(height: 8),
-              ],
+          if (rows.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: 2, bottom: 4),
+              child: Builder(
+                builder: (_) {
+                  final entries = groupAgentExecutionItems(rows);
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: <Widget>[
+                      for (final (index, entry) in entries.indexed)
+                        Column(
+                          key: ValueKey('agent-execution-item-${entry.keyId}'),
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: <Widget>[
+                            SizedBox(
+                              height: 0,
+                              key: entry.items.any((e) => e['id'] == _anchorId)
+                                  ? _pageAnchor
+                                  : null,
+                            ),
+                            switch (entry) {
+                              AgentExecutionSingleEntry(:final item) =>
+                                AgentExecutionStep(
+                                  api: widget.api,
+                                  item: item,
+                                  taskId: _taskId,
+                                  historyVersion: widget.historyVersion,
+                                  onOpenFile: widget.onOpenFile,
+                                  isFirst: index == 0,
+                                  isLast: index == entries.length - 1,
+                                ),
+                              AgentExecutionBatchEntry() =>
+                                AgentExecutionBatchStep(
+                                  api: widget.api,
+                                  batch: entry,
+                                  taskId: _taskId,
+                                  historyVersion: widget.historyVersion,
+                                  onOpenFile: widget.onOpenFile,
+                                  isFirst: index == 0,
+                                  isLast: index == entries.length - 1,
+                                ),
+                            },
+                          ],
+                        ),
+                    ],
+                  );
+                },
+              ),
             ),
         ],
       ],
     );
   }
 
-  String _buildHeaderLabel(Iterable<Map<String, dynamic>> ordered) {
+  String _buildHeaderLabel(
+    Iterable<Map<String, dynamic>> ordered, {
+    String? liveAction,
+    String? liveActivityKind,
+    String? liveText,
+  }) {
     if (_active) {
       if (widget.task['status'] == 'stopping') return '正在停止…';
-      if (_isThinking(widget.task)) {
+      if (_isThinking(
+        widget.task,
+        liveAction: liveAction,
+        liveActivityKind: liveActivityKind,
+        liveText: liveText,
+      )) {
         return '正在思考';
       }
       final running = ordered.where((e) => e['status'] == 'running').lastOrNull;
       if (running != null) {
-        return _toolActivePhrase('${running['name'] ?? ''}');
+        return _toolActivePhrase(agentExecutionItemLabel(running));
       }
-      final currentAction = widget.task['currentAction'];
+      final currentAction = liveAction ?? widget.task['currentAction'];
       if (currentAction is String &&
           currentAction.isNotEmpty &&
           currentAction != 'model') {
-        return _toolActivePhrase(currentAction);
+        return _toolActivePhrase(agentExecutionToolLabel(currentAction));
       }
-      return _hasAnswer(widget.task) ? '正在回复' : '正在处理';
+      return _hasAnswer(widget.task, liveText: liveText) ? '正在回复' : '正在处理';
     }
 
     final pending = agentList(widget.task['proposals'])
@@ -317,7 +408,7 @@ class _AgentTaskExecutionState extends State<AgentTaskExecution> {
     if (widget.task['status'] != 'completed') {
       return failed == null
           ? '执行记录'
-          : '${agentExecutionStatusLabel(failed['status'])} · ${agentExecutionToolLabel('${failed['name']}')}';
+          : '${agentExecutionStatusLabel(failed['status'])} · ${agentExecutionItemLabel(failed)}';
     }
     final deliveries = agentList(widget.task['deliveries']);
     final gap = deliveries
@@ -356,11 +447,25 @@ class _AgentTaskExecutionState extends State<AgentTaskExecution> {
     'rejected',
   }.contains(item['status']);
 
-  Widget _thinkingSummary(BuildContext context, String summary) {
+  Widget _thinkingSummary(
+    BuildContext context,
+    String summary, {
+    String? liveAction,
+    String? liveActivityKind,
+    String? liveText,
+  }) {
     final kb = context.kb;
-    final streaming = _isThinking(widget.task);
+    final compact = isCompactViewport(context);
+    final streaming = _isThinking(
+      widget.task,
+      liveAction: liveAction,
+      liveActivityKind: liveActivityKind,
+      liveText: liveText,
+    );
     final open = _manualThinkingExpansion ?? streaming;
     final showFadedPreview = streaming && !_thinkingFullExpanded;
+    final isLongSummary =
+        summary.length > 600 || '\n'.allMatches(summary).length >= 10;
 
     return Padding(
       padding: const EdgeInsets.only(bottom: 6),
@@ -375,8 +480,10 @@ class _AgentTaskExecutionState extends State<AgentTaskExecution> {
                 _manualThinkingExpansion = !open;
                 setState(() {});
               },
-              child: Padding(
+              child: Container(
+                constraints: BoxConstraints(minHeight: compact ? 44 : 0),
                 padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+                alignment: Alignment.centerLeft,
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: <Widget>[
@@ -423,56 +530,99 @@ class _AgentTaskExecutionState extends State<AgentTaskExecution> {
                       },
                       child: MouseRegion(
                         cursor: SystemMouseCursors.click,
-                        child: ConstrainedBox(
-                          constraints: const BoxConstraints(maxHeight: 62),
-                          child: ShaderMask(
-                            shaderCallback: (bounds) => const LinearGradient(
-                              begin: Alignment.topCenter,
-                              end: Alignment.bottomCenter,
-                              stops: <double>[0.0, 0.62, 1.0],
-                              colors: <Color>[
-                                Color(0xFFFFFFFF),
-                                Color(0xFFFFFFFF),
-                                Color(0x28FFFFFF),
-                              ],
-                            ).createShader(bounds),
-                            blendMode: BlendMode.dstIn,
-                            child: SingleChildScrollView(
-                              physics: const NeverScrollableScrollPhysics(),
-                              child: Text(
-                                summary,
-                                maxLines: 3,
-                                overflow: TextOverflow.fade,
-                                style: kb.uiTextStyle(
-                                  fontSize: 12,
-                                  height: 1.55,
-                                  color: kb.fgMuted,
-                                ),
-                              ),
+                        child: ShaderMask(
+                          shaderCallback: (bounds) => const LinearGradient(
+                            begin: Alignment.topCenter,
+                            end: Alignment.bottomCenter,
+                            stops: <double>[0.0, 0.62, 1.0],
+                            colors: <Color>[
+                              Color(0xFFFFFFFF),
+                              Color(0xFFFFFFFF),
+                              Color(0x28FFFFFF),
+                            ],
+                          ).createShader(bounds),
+                          blendMode: BlendMode.dstIn,
+                          child: Text(
+                            summary,
+                            maxLines: 3,
+                            overflow: TextOverflow.fade,
+                            style: kb.uiTextStyle(
+                              fontSize: 12,
+                              height: 1.55,
+                              color: kb.fgMuted,
                             ),
                           ),
                         ),
                       ),
                     )
-                  : ConstrainedBox(
-                      constraints: BoxConstraints(
-                        maxHeight: streaming ? 160 : 240,
-                      ),
-                      child: SingleChildScrollView(
-                        padding: const EdgeInsets.only(bottom: 4),
-                        child: SelectableText(
-                          summary,
-                          style: kb.uiTextStyle(
-                            fontSize: 12,
-                            height: 1.55,
-                            color: kb.fgMuted,
+                  : Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      mainAxisSize: MainAxisSize.min,
+                      children: <Widget>[
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 4),
+                          child: Text(
+                            summary,
+                            maxLines: isLongSummary ? 10 : null,
+                            overflow: isLongSummary
+                                ? TextOverflow.ellipsis
+                                : null,
+                            style: kb.uiTextStyle(
+                              fontSize: 12,
+                              height: 1.55,
+                              color: kb.fgMuted,
+                            ),
                           ),
                         ),
-                      ),
+                        if (isLongSummary)
+                          Align(
+                            alignment: Alignment.centerLeft,
+                            child: ShadButton.ghost(
+                              size: ShadButtonSize.sm,
+                              onPressed: () =>
+                                  _openFullThinkingSheet(context, summary),
+                              child: const Text('查看完整思考摘要'),
+                            ),
+                          ),
+                      ],
                     ),
             ),
         ],
       ),
+    );
+  }
+
+  void _openFullThinkingSheet(BuildContext context, String summary) {
+    showAgentAdaptiveSheet<void>(
+      context: context,
+      title: '模型思考摘要',
+      maxDialogWidth: 600,
+      maxDialogHeight: 580,
+      scrollable: true,
+      headerTrailing: ShadButton.ghost(
+        size: ShadButtonSize.sm,
+        onPressed: () async {
+          try {
+            await Clipboard.setData(ClipboardData(text: summary));
+            if (context.mounted) showKbToast(context, '已复制思考摘要');
+          } on PlatformException {
+            if (context.mounted) {
+              showKbToast(context, '无法复制内容。', tone: KbStatusTone.warning);
+            }
+          }
+        },
+        leading: const Icon(LucideIcons.copy, size: 13),
+        child: const Text('复制'),
+      ),
+      builder: (modalContext) {
+        final kb = modalContext.kb;
+        return SelectionArea(
+          child: Text(
+            summary,
+            style: kb.uiTextStyle(fontSize: 13, height: 1.65, color: kb.fg),
+          ),
+        );
+      },
     );
   }
 }
@@ -480,18 +630,25 @@ class _AgentTaskExecutionState extends State<AgentTaskExecution> {
 bool _isActive(Map<String, dynamic> task) =>
     task['status'] == 'running' || task['status'] == 'stopping';
 
-bool _hasAnswer(Map<String, dynamic> task) =>
+bool _hasAnswer(Map<String, dynamic> task, {String? liveText}) =>
+    (liveText?.trim().isNotEmpty == true) ||
     (task['currentText'] as String?)?.trim().isNotEmpty == true ||
     (task['answer'] as String?)?.trim().isNotEmpty == true ||
     agentList(task['closedMessages']).isNotEmpty ||
     agentList(agentMap(task['messageHistory'])['items']).isNotEmpty;
 
-bool _isThinking(Map<String, dynamic> task) {
-  final action = task['currentAction'];
+bool _isThinking(
+  Map<String, dynamic> task, {
+  String? liveAction,
+  String? liveActivityKind,
+  String? liveText,
+}) {
+  final action = liveAction ?? task['currentAction'];
+  final kind = liveActivityKind ?? task['lastLiveActivityKind'];
   return _isActive(task) &&
-      !_hasAnswer(task) &&
+      !_hasAnswer(task, liveText: liveText) &&
       (action == null || action == '' || action == 'model') &&
-      task['lastLiveActivityKind'] == 'thinking_delta';
+      kind == 'thinking_delta';
 }
 
 String _approvals(Map<String, dynamic> task) =>
@@ -506,8 +663,7 @@ String? _formatDuration(Object? rawMillis) {
   return '${seconds ~/ 60} 分 ${seconds % 60} 秒';
 }
 
-String _toolActivePhrase(String raw) {
-  final label = agentExecutionToolLabel(raw);
+String _toolActivePhrase(String label) {
   if (label.startsWith('正在')) return label;
   return '正在$label';
 }

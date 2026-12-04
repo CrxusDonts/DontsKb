@@ -8,6 +8,7 @@ import 'package:shadcn_ui/shadcn_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import 'package:dontskb_client/app/responsive_layout.dart';
 import 'package:dontskb_client/app/workspace_shell.dart';
 import 'package:dontskb_client/app/workspace_theme.dart';
 import 'package:dontskb_client/data/api_client.dart';
@@ -49,6 +50,7 @@ class CapturesScreen extends StatefulWidget {
     this.sidebarHeader,
     this.sidebarFooter,
     this.onCloseAgent,
+    this.onCaptureCountChanged,
   });
 
   final ApiClient api;
@@ -63,6 +65,7 @@ class CapturesScreen extends StatefulWidget {
   final bool hideSidebar;
   final Widget? sidebarHeader, sidebarFooter;
   final VoidCallback? onCloseAgent;
+  final ValueChanged<int>? onCaptureCountChanged;
 
   @override
   CapturesScreenState createState() => CapturesScreenState();
@@ -97,6 +100,20 @@ class CapturesScreenState extends State<CapturesScreen> {
   int _tagRequest = 0, _statsRequest = 0;
   bool _changingSidebar = false;
   Timer? _sidebarRefresh;
+  final Object _sidebarSlotOwner = Object();
+  WorkspaceSidebarSlotController? _sidebarSlot;
+  bool _sidebarInitialized = false;
+  int _sidebarRevision = 0;
+
+  bool get _hasSidebarSlot =>
+      _sidebarSlot != null || widget.sidebarHeader != null;
+
+  bool get _sidebarFiltersEnabled =>
+      !_changingSidebar &&
+      !busy &&
+      !entrySaving &&
+      !quickSaving &&
+      !quickReading;
 
   static const _layoutKey = 'captures.masonry';
   late final _layoutPreferences =
@@ -518,15 +535,32 @@ class CapturesScreenState extends State<CapturesScreen> {
       openCapture: select,
     )..addListener(_rebuild);
     unawaited(_restoreLayout());
-    _refreshSidebar();
     load();
     if (widget.initialCaptureId case final id?) select(id);
   }
 
-  void _rebuild() => setState(() {});
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final slot = WorkspaceSidebarSlotScope.maybeOf(context);
+    if (!identical(_sidebarSlot, slot)) {
+      _sidebarSlot?.unbind('/captures', _sidebarSlotOwner);
+      _sidebarSlot = slot;
+    }
+    if (_hasSidebarSlot && !_sidebarInitialized) {
+      _sidebarInitialized = true;
+      _refreshSidebar();
+    }
+  }
+
+  void _rebuild() {
+    _sidebarRevision++;
+    setState(() {});
+    _syncSidebarSlot();
+  }
 
   void _refreshSidebar() {
-    if (widget.sidebarHeader == null) return;
+    if (!_hasSidebarSlot) return;
     unawaited(_loadCaptureCounts());
     unawaited(_loadCaptureTags());
   }
@@ -540,7 +574,10 @@ class CapturesScreenState extends State<CapturesScreen> {
       if (mounted &&
           request == _statsRequest &&
           widget.authenticatedScope?.call() == scope) {
+        _sidebarRevision++;
         setState(() => _captureCounts = (scope, stats));
+        _syncSidebarSlot();
+        widget.onCaptureCountChanged?.call(stats['total'] ?? 0);
       }
     } catch (_) {
       // Filters are available even if the count request fails.
@@ -563,6 +600,7 @@ class CapturesScreenState extends State<CapturesScreen> {
     final scope = widget.authenticatedScope?.call();
     if (widget.authenticatedScope != null && scope == null) return;
     setState(() => _changingSidebar = true);
+    _syncSidebarSlot();
     try {
       if (detail != null && !await _detailEditor.allowDeparture()) return;
       if (!mounted || widget.authenticatedScope?.call() != scope) return;
@@ -575,12 +613,16 @@ class CapturesScreenState extends State<CapturesScreen> {
         clearSelection: true,
       );
     } finally {
-      if (mounted) setState(() => _changingSidebar = false);
+      if (mounted) {
+        setState(() => _changingSidebar = false);
+        _syncSidebarSlot();
+      }
     }
   }
 
   @override
   void dispose() {
+    _sidebarSlot?.unbind('/captures', _sidebarSlotOwner);
     _detailEditor.tagFocus.removeListener(_onTagFocus);
     _detailEditor.dispose();
     _sidebarRefresh?.cancel();
@@ -620,7 +662,7 @@ class CapturesScreenState extends State<CapturesScreen> {
     Map<String, dynamic> before,
     Map<String, dynamic> fresh,
   ) {
-    if (widget.sidebarHeader == null) return;
+    if (!_hasSidebarSlot) return;
     final tags = _captureTagNames(fresh);
     final oldTags = _captureTagNames(before);
     final inventoryChanged = [
@@ -783,7 +825,7 @@ class CapturesScreenState extends State<CapturesScreen> {
     (id) => repo.mutate('DELETE', id, '/tags/${Uri.encodeComponent(name)}'),
     captureId: id,
     onSuccess: (_, _) {
-      if (widget.sidebarHeader == null) unawaited(_loadCaptureTags());
+      if (!_hasSidebarSlot) unawaited(_loadCaptureTags());
     },
   );
 
@@ -800,7 +842,9 @@ class CapturesScreenState extends State<CapturesScreen> {
       if (mounted &&
           request == _tagRequest &&
           widget.authenticatedScope?.call() == scope) {
+        _sidebarRevision++;
         setState(() => _tagCatalog = (scope, tags));
+        _syncSidebarSlot();
       }
     } catch (_) {
       // Entering a tag remains available when suggestions cannot be loaded.
@@ -826,7 +870,7 @@ class CapturesScreenState extends State<CapturesScreen> {
       (id) => repo.mutate('POST', id, '/tags', {'name': name}),
       onSuccess: (id, _) {
         if (detail?['id'] == id && tag.text == input) tag.clear();
-        if (widget.sidebarHeader == null) unawaited(_loadCaptureTags());
+        if (!_hasSidebarSlot) unawaited(_loadCaptureTags());
       },
     );
   }
@@ -1038,24 +1082,83 @@ class CapturesScreenState extends State<CapturesScreen> {
     return catalog.$2;
   }
 
+  Widget _buildCaptureSidebar(BuildContext sidebarContext) {
+    final scope = widget.authenticatedScope?.call();
+    final stats = _captureCounts;
+    final enabled = _sidebarFiltersEnabled;
+    return CaptureSidebar(
+      key: const ValueKey('captures-sidebar-context'),
+      view: _inbox.view,
+      kind: _inbox.kind,
+      tag: _inbox.tagFilter.text,
+      counts: stats != null && stats.$1 == scope ? stats.$2 : const {},
+      tags: _scopedTags,
+      onView: enabled
+          ? (value) {
+              WorkspaceMobileDrawerScope.maybeOf(sidebarContext)?.closeDrawer();
+              unawaited(
+                _changeSidebarFilter(
+                  nextView: value,
+                  nextKind: '',
+                  nextTag: '',
+                ),
+              );
+            }
+          : null,
+      onKind: enabled
+          ? (value) {
+              WorkspaceMobileDrawerScope.maybeOf(sidebarContext)?.closeDrawer();
+              unawaited(_changeSidebarFilter(nextKind: value));
+            }
+          : null,
+      onTag: enabled
+          ? (value) {
+              WorkspaceMobileDrawerScope.maybeOf(sidebarContext)?.closeDrawer();
+              unawaited(_changeSidebarFilter(nextTag: value));
+            }
+          : null,
+    );
+  }
+
+  void _syncSidebarSlot() {
+    final slot = _sidebarSlot;
+    if (slot == null) return;
+    slot.bind(
+      '/captures',
+      _sidebarSlotOwner,
+      builder: _buildCaptureSidebar,
+      signature: (
+        _sidebarRevision,
+        _inbox.view,
+        _inbox.kind,
+        _inbox.tagFilter.text,
+        _sidebarFiltersEnabled,
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final kb = context.kb;
-    final hasSidebarSlot = widget.sidebarHeader != null;
-    final sidebarVisible = !widget.hideSidebar && hasSidebarSlot;
-    final scope = widget.authenticatedScope?.call();
-    final stats = _captureCounts;
+    final usesShellSidebar = _sidebarSlot != null;
+    if (usesShellSidebar) {
+      _syncSidebarSlot();
+    }
+    final hasSidebarSlot = _hasSidebarSlot;
+    final sidebarCollapsed = WorkspaceSidebarChromeScope.isCollapsedOf(context);
+    final sidebarVisible =
+        !widget.hideSidebar && !sidebarCollapsed && hasSidebarSlot;
     final selected = _inbox.selectedIds;
-    final enabled =
-        !_changingSidebar &&
-        !busy &&
-        !entrySaving &&
-        !quickSaving &&
-        !quickReading;
+    final compact = isCompactViewport(context);
+    final showMobileQuickCaptureFab =
+        compact &&
+        _selectedId == null &&
+        selected.isEmpty &&
+        _activeToast == null;
 
     final workbenchStack = Stack(
       children: [
-        _workbench(sidebarVisible),
+        _workbench(sidebarVisible, reserveFabSpace: showMobileQuickCaptureFab),
         Positioned(
           left: 16,
           right: 16,
@@ -1083,6 +1186,15 @@ class CapturesScreenState extends State<CapturesScreen> {
             ),
           ),
         ),
+        if (showMobileQuickCaptureFab)
+          Positioned(
+            right: 16,
+            bottom: 16,
+            child: _MobileQuickCaptureFab(
+              key: const ValueKey('mobile-quick-capture-fab'),
+              onPressed: createDialog,
+            ),
+          ),
         if (_activeToast case final toast?)
           Positioned(
             left: 16,
@@ -1098,37 +1210,14 @@ class CapturesScreenState extends State<CapturesScreen> {
       ],
     );
 
-    final body = hasSidebarSlot
+    final body = !usesShellSidebar && widget.sidebarHeader != null
         ? WorkspaceSidebarFrame(
             hidden: widget.hideSidebar,
             contentKey: const ValueKey('capture-workbench'),
             sidebar: Column(
               children: [
                 widget.sidebarHeader!,
-                Expanded(
-                  child: CaptureSidebar(
-                    view: _inbox.view,
-                    kind: _inbox.kind,
-                    tag: _inbox.tagFilter.text,
-                    counts: stats != null && stats.$1 == scope
-                        ? stats.$2
-                        : const {},
-                    tags: _scopedTags,
-                    onView: enabled
-                        ? (value) => _changeSidebarFilter(
-                            nextView: value,
-                            nextKind: '',
-                            nextTag: '',
-                          )
-                        : null,
-                    onKind: enabled
-                        ? (value) => _changeSidebarFilter(nextKind: value)
-                        : null,
-                    onTag: enabled
-                        ? (value) => _changeSidebarFilter(nextTag: value)
-                        : null,
-                  ),
-                ),
+                Expanded(child: _buildCaptureSidebar(context)),
                 ?widget.sidebarFooter,
               ],
             ),
@@ -1146,7 +1235,7 @@ class CapturesScreenState extends State<CapturesScreen> {
     );
   }
 
-  Widget _workbench(bool sidebar) {
+  Widget _workbench(bool sidebar, {bool reserveFabSpace = false}) {
     Widget mainColumn({required bool visible}) => Column(
       children: [
         _topbar(context),
@@ -1203,7 +1292,9 @@ class CapturesScreenState extends State<CapturesScreen> {
             controller: _inbox,
             masonry: _masonry,
             reserveBottomSpace:
-                _inbox.selectedIds.isNotEmpty || _activeToast != null,
+                _inbox.selectedIds.isNotEmpty ||
+                _activeToast != null ||
+                reserveFabSpace,
             buildCard: _buildCaptureCard,
           ),
         ),
@@ -1256,7 +1347,8 @@ class CapturesScreenState extends State<CapturesScreen> {
           builder: (context, constraints) {
             final compact = constraints.maxWidth < 580;
             final reserveCollapsedExpand =
-                widget.hideSidebar && widget.sidebarHeader != null;
+                WorkspaceSidebarChromeScope.isCollapsedOf(context) ||
+                (widget.hideSidebar && widget.sidebarHeader != null);
             return Row(
               children: [
                 const WorkspaceMobileDrawerButton(),
@@ -1578,6 +1670,61 @@ class CapturesScreenState extends State<CapturesScreen> {
         ),
       ),
       onCopyCodeBlock: _copyCodeBlock,
+    );
+  }
+}
+
+class _MobileQuickCaptureFab extends StatelessWidget {
+  const _MobileQuickCaptureFab({super.key, required this.onPressed});
+
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final kb = context.kb;
+    return Semantics(
+      button: true,
+      label: '随手记',
+      child: Tooltip(
+        message: '随手记',
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: kb.primary,
+            borderRadius: BorderRadius.circular(999),
+            boxShadow: kb.shadowOverlay,
+          ),
+          child: Material(
+            color: Colors.transparent,
+            shape: const StadiumBorder(),
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              onTap: onPressed,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 18,
+                  vertical: 11,
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    Icon(LucideIcons.plus, size: 17, color: kb.onPrimary),
+                    const SizedBox(width: 6),
+                    Text(
+                      '随手记',
+                      style: kb.uiTextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                        height: 1.2,
+                        color: kb.onPrimary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

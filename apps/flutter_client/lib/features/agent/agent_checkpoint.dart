@@ -3,6 +3,7 @@
 import 'package:flutter/material.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
+import '../../app/responsive_layout.dart';
 import '../../data/api_client.dart';
 import '../../ui/core/ui_core.dart';
 import 'agent_protocol.dart';
@@ -291,6 +292,7 @@ class _CheckpointPillButtonState extends State<_CheckpointPillButton> {
   @override
   Widget build(BuildContext context) {
     final kb = context.kb;
+    final compact = isCompactViewport(context);
     final enabled = widget.onTap != null;
     return MouseRegion(
       cursor: enabled ? SystemMouseCursors.click : SystemMouseCursors.basic,
@@ -300,7 +302,15 @@ class _CheckpointPillButtonState extends State<_CheckpointPillButton> {
         behavior: HitTestBehavior.opaque,
         onTap: widget.onTap,
         child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+          constraints: BoxConstraints(
+            minHeight: compact ? 44 : 0,
+            minWidth: compact ? 44 : 0,
+          ),
+          padding: EdgeInsets.symmetric(
+            horizontal: compact ? 10 : 8,
+            vertical: compact ? 8 : 3,
+          ),
+          alignment: Alignment.center,
           decoration: BoxDecoration(
             color: enabled && _hovered ? kb.subtle : Colors.transparent,
             borderRadius: BorderRadius.circular(999),

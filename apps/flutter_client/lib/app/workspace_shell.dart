@@ -12,6 +12,8 @@ import '../platform/window_chrome.dart';
 import '../ui/core/ui_core.dart';
 import 'responsive_layout.dart';
 
+export 'workspace_sidebar_slot.dart';
+
 /// Default width (in logical pixels) of the workspace sidebar.
 const double kWorkspaceSidebarDefaultWidth = 248.0;
 
@@ -187,7 +189,7 @@ class WorkspaceMobileDrawerButton extends StatelessWidget {
       child: WorkspaceIconButton(
         key: const ValueKey('mobile-drawer-open-button'),
         tooltip: '打开导航栏',
-        icon: LucideIcons.panelLeftOpen,
+        icon: LucideIcons.menu,
         size: 30,
         iconSize: 16,
         onPressed: drawer.openDrawer,

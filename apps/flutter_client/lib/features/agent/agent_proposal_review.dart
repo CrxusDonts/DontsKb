@@ -1075,25 +1075,119 @@ class _AgentProposalReviewState extends State<AgentProposalReview> {
   );
 
   Widget _mcpAction(Map<String, dynamic> detail, Map<String, dynamic> receipt) {
+    final kb = context.kb;
     final result = agentMap(receipt['externalResult']);
     final text = result['text'];
     final structured = result['structuredContent'];
+    final mcpAction = detail['mcpAction'] is Map
+        ? agentMap(detail['mcpAction'])
+        : null;
+    final connectionName =
+        (mcpAction?['connectionName'] as String?)?.trim() ?? '';
+    final toolName = (mcpAction?['tool'] as String?)?.trim() ?? '';
+    final riskCode = (mcpAction?['risk'] as String?)?.trim() ?? '';
+    final structuredArgs = mcpAction?['arguments'];
+    final hasStructuredAction =
+        mcpAction != null &&
+        (connectionName.isNotEmpty ||
+            toolName.isNotEmpty ||
+            riskCode.isNotEmpty ||
+            (structuredArgs is Map && structuredArgs.isNotEmpty));
+
+    final ({String label, KbStatusTone tone})? riskBadge = switch (riskCode) {
+      'write' => (label: '写入操作', tone: KbStatusTone.warning),
+      'destructive' ||
+      'delete' ||
+      'high' => (label: '高风险操作', tone: KbStatusTone.danger),
+      'read' || 'low' => (label: '只读操作', tone: KbStatusTone.neutral),
+      '' => null,
+      _ => (label: riskCode, tone: KbStatusTone.warning),
+    };
+
+    String? formattedArgs;
+    if (hasStructuredAction) {
+      if (structuredArgs is Map && structuredArgs.isNotEmpty) {
+        formattedArgs = const JsonEncoder.withIndent('  ')
+            .convert(structuredArgs);
+      }
+    } else if (detail['afterMarkdown'] case final String rawArgs
+        when rawArgs.trim().isNotEmpty) {
+      formattedArgs = rawArgs;
+    }
+
+    final serviceLabel = hasStructuredAction
+        ? [
+            if (connectionName.isNotEmpty) connectionName,
+            if (toolName.isNotEmpty) toolName,
+          ].join(' · ')
+        : (detail['beforeTitle'] as String?);
+    final legacyRiskText = !hasStructuredAction
+        ? (detail['beforeMarkdown'] as String?)
+        : null;
+
     return ListView(
       padding: const EdgeInsets.all(14),
       children: [
-        if (detail['beforeTitle'] case final String service)
-          SelectableText('执行操作 · $service'),
-        if (detail['beforeMarkdown'] case final String risk
-            when risk.isNotEmpty)
-          Text(risk),
-        if (detail['afterMarkdown'] case final String args) ...[
-          const SizedBox(height: 8),
-          const Text('待批准的参数'),
-          SelectableText(args),
+        if (serviceLabel != null && serviceLabel.isNotEmpty)
+          Wrap(
+            spacing: 8,
+            runSpacing: 6,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              SelectableText(
+                '执行操作 · $serviceLabel',
+                style: kb.uiTextStyle(
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w600,
+                  color: kb.fg,
+                ),
+              ),
+              if (riskBadge != null)
+                KbStatusPill(label: riskBadge.label, tone: riskBadge.tone),
+            ],
+          ),
+        if (legacyRiskText != null && legacyRiskText.isNotEmpty) ...[
+          const SizedBox(height: 6),
+          Text(
+            legacyRiskText,
+            style: kb.uiTextStyle(fontSize: 12.5, color: kb.fgMuted),
+          ),
+        ],
+        if (formattedArgs != null) ...[
+          const SizedBox(height: 10),
+          Text(
+            '待批准的参数',
+            style: kb.uiTextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+              color: kb.fgMuted,
+            ),
+          ),
+          const SizedBox(height: 6),
+          Container(
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(
+              color: kb.paper,
+              borderRadius: kb.borderRadiusCard,
+              border: Border.all(color: kb.line),
+            ),
+            child: SelectableText(
+              formattedArgs,
+              style: kb.monoTextStyle(fontSize: 12, height: 1.5, color: kb.fg),
+            ),
+          ),
         ],
         if (result.isNotEmpty) ...[
           const SizedBox(height: 12),
-          const Text('服务返回'),
+          Text(
+            '服务返回',
+            style: kb.uiTextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+              color: kb.fgMuted,
+            ),
+          ),
+          const SizedBox(height: 6),
           if (text is List)
             for (final block in text.whereType<String>()) SelectableText(block),
           if (structured != null)

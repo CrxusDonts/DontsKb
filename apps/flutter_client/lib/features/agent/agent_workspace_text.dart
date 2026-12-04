@@ -424,8 +424,10 @@ class _AgentWorkspaceMarkdownState extends State<AgentWorkspaceMarkdown> {
                       allowMailto: true,
                       onLinkLaunchFailed: () {
                         if (!mounted) return;
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(content: Text('无法打开链接，请复制地址。')),
+                        showKbToast(
+                          context,
+                          '无法打开链接，请复制地址。',
+                          tone: KbStatusTone.warning,
                         );
                       },
                     ),

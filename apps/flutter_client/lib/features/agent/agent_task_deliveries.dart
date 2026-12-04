@@ -163,6 +163,11 @@ class AgentTaskDeliveries {
           }).toList()
         : <Map<String, dynamic>>[];
     final blockerCode = agentTaskBlockerCode(task);
+    final rawBlockerMessage = task['blockerMessage'];
+    final serverBlockerMessage =
+        rawBlockerMessage is String && rawBlockerMessage.trim().isNotEmpty
+        ? rawBlockerMessage.trim()
+        : null;
     final requiresVerification =
         blockerCode == 'external_outcome_unknown' ||
         rawDeliveries.any((item) => item['status'] == 'unknown');
@@ -170,6 +175,7 @@ class AgentTaskDeliveries {
         ? _buildGapBannerMessage(
             gapDeliveries,
             status == 'completed' ? null : blockerCode,
+            status == 'completed' ? null : serverBlockerMessage,
             requiresVerification,
             status == 'blocked' && blockerCode == 'model_request_timeout'
                 ? _editProgressSummary(agentMap(task['editProgress']))
@@ -238,12 +244,17 @@ class AgentTaskDeliveries {
   static String? _buildGapBannerMessage(
     List<Map<String, dynamic>> gapDeliveries,
     String? blockerCode,
+    String? serverBlockerMessage,
     bool requiresVerification,
     String? editProgress,
   ) {
-    if (gapDeliveries.isEmpty && blockerCode == null) return null;
-    final headline = blockerCode != null
-        ? agentBlockerLabel(blockerCode)
+    if (gapDeliveries.isEmpty &&
+        blockerCode == null &&
+        serverBlockerMessage == null) {
+      return null;
+    }
+    final headline = serverBlockerMessage != null || blockerCode != null
+        ? agentBlockerLabel(blockerCode, serverMessage: serverBlockerMessage)
         : requiresVerification
         ? agentBlockerLabel('external_outcome_unknown')
         : null;

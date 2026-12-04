@@ -1073,7 +1073,15 @@ void main() {
               (w.decoration?.hintText?.startsWith('向 Agent 提问') ?? false),
         );
         await tester.enterText(composer, '手机上的首条消息');
-        await tester.tap(find.byTooltip('新对话'));
+        if (companion) {
+          await tester.tap(find.byTooltip('新对话'));
+        } else {
+          await tester.tap(
+            find.byKey(const ValueKey('agent-mobile-header-overflow')),
+          );
+          await tester.pumpAndSettle();
+          await tester.tap(find.widgetWithText(PopupMenuItem<String>, '新对话'));
+        }
         await tester.pumpAndSettle();
         expect(api.createCount, 0);
         expect(tester.widget<TextField>(composer).controller!.text, '手机上的首条消息');

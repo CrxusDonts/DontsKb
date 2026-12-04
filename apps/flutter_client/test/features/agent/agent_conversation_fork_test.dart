@@ -185,7 +185,14 @@ Future<void> _selectSource(WidgetTester tester) async {
   await tester.tap(find.text('原始会话').first);
   await tester.pumpAndSettle();
   await _waitFor(tester, find.byKey(const ValueKey('cmsg:$_answer')));
-  await _waitFor(tester, find.byTooltip('重命名对话'));
+  final compact =
+      tester.view.physicalSize.width / tester.view.devicePixelRatio < 600;
+  await _waitFor(
+    tester,
+    compact
+        ? find.byKey(const ValueKey('agent-mobile-header-overflow'))
+        : find.byTooltip('重命名对话'),
+  );
 }
 
 Future<void> _fork(WidgetTester tester) async {
@@ -255,7 +262,14 @@ void registerForkInteraction([Size? size]) {
       await tester.tap(find.text('重试'));
       await tester.pumpAndSettle();
       await _waitFor(tester, find.byKey(const ValueKey('cmsg:inherited')));
-      await _waitFor(tester, find.byTooltip('重命名对话'));
+      if (size != null && size.width < 600) {
+        await _waitFor(
+          tester,
+          find.byKey(const ValueKey('agent-mobile-header-overflow')),
+        );
+      } else {
+        await _waitFor(tester, find.byTooltip('重命名对话'));
+      }
       expect(api.forkPaths.toSet(), {
         '/api/v1/agent/conversations/$_source/forks',
       });

@@ -3,6 +3,7 @@
 import 'package:flutter/material.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
+import '../../app/responsive_layout.dart';
 import '../../ui/core/ui_core.dart';
 import 'agent_controller.dart';
 import 'agent_model_profiles.dart';
@@ -214,121 +215,150 @@ class _AgentModelPickerState extends State<AgentModelPicker> {
             vm.hasUnresolvedSubmission);
 
     final canOpenMenu = !disabled && choices.isNotEmpty;
+    final compact = isCompactViewport(context);
+
+    Widget buildModelOptions({required VoidCallback close}) => Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        for (final group in orderedGroups) ...<Widget>[
+          Padding(
+            padding: const EdgeInsets.fromLTRB(8, 8, 8, 4),
+            child: Text(
+              groupLabel(group),
+              style: kb.uiTextStyle(
+                fontSize: 11,
+                fontWeight: FontWeight.w600,
+                color: kb.fgMuted,
+              ),
+            ),
+          ),
+          for (final p in group)
+            AgentMenuOption(
+              label: optionLabel(p, group),
+              selected: p['id'] == selectedId,
+              onTap: () {
+                close();
+                final value = p['id'] as String;
+                if (isPreConversation) {
+                  model.selectHeroProfile(value);
+                } else {
+                  vm.chooseModel(value);
+                }
+              },
+            ),
+        ],
+      ],
+    );
+
+    final trigger = Tooltip(
+      message: '切换模型',
+      child: MouseRegion(
+        cursor: canOpenMenu
+            ? SystemMouseCursors.click
+            : SystemMouseCursors.basic,
+        child: GestureDetector(
+          key: const ValueKey('agent-model-picker'),
+          behavior: HitTestBehavior.opaque,
+          onTap: canOpenMenu
+              ? () {
+                  if (compact) {
+                    showAgentAdaptiveSheet<void>(
+                      context: context,
+                      title: '选择模型',
+                      scrollable: true,
+                      builder: (sheetContext) => buildModelOptions(
+                        close: () {
+                          if (sheetContext.mounted) {
+                            Navigator.of(sheetContext).pop();
+                          }
+                        },
+                      ),
+                    );
+                  } else {
+                    _modelPopover.toggle();
+                  }
+                }
+              : null,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              maxWidth: 190,
+              minHeight: compact ? 36 : 0,
+            ),
+            child: Container(
+              padding: EdgeInsets.symmetric(
+                horizontal: 10,
+                vertical: compact ? 7 : 5,
+              ),
+              decoration: BoxDecoration(
+                color: kb.subtle,
+                borderRadius: BorderRadius.circular(999),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  if (vm.modelBusy) ...<Widget>[
+                    KbSpinner(color: kb.accent, label: '正在读取模型'),
+                    const SizedBox(width: 6),
+                  ],
+                  Flexible(
+                    child: Text(
+                      label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: kb.uiTextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w500,
+                        color: disabled ? kb.fgFaint : kb.fgMuted,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 4),
+                  Icon(
+                    LucideIcons.chevronDown,
+                    size: 13,
+                    color: disabled ? kb.fgFaint : kb.fgMuted,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
 
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: <Widget>[
         Flexible(
-          child: ShadPopover(
-            controller: _modelPopover,
-            padding: const EdgeInsets.all(4),
-            decoration: ShadDecoration(
-              color: kb.surface,
-              shadows: kb.shadowOverlay,
-              border: ShadBorder.all(
-                radius: kb.borderRadiusCard,
-                color: Colors.transparent,
-                width: 0,
-              ),
-            ),
-            popover: (_) => ConstrainedBox(
-              constraints: const BoxConstraints(
-                minWidth: 168,
-                maxWidth: 300,
-                maxHeight: 360,
-              ),
-              child: SingleChildScrollView(
-                child: IntrinsicWidth(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: <Widget>[
-                      for (final group in orderedGroups) ...<Widget>[
-                        Padding(
-                          padding: const EdgeInsets.fromLTRB(8, 8, 8, 4),
-                          child: Text(
-                            groupLabel(group),
-                            style: kb.uiTextStyle(
-                              fontSize: 11,
-                              fontWeight: FontWeight.w600,
-                              color: kb.fgMuted,
-                            ),
-                          ),
-                        ),
-                        for (final p in group)
-                          AgentMenuOption(
-                            label: optionLabel(p, group),
-                            selected: p['id'] == selectedId,
-                            onTap: () {
-                              _modelPopover.hide();
-                              final value = p['id'] as String;
-                              if (isPreConversation) {
-                                model.selectHeroProfile(value);
-                              } else {
-                                vm.chooseModel(value);
-                              }
-                            },
-                          ),
-                      ],
-                    ],
+          child: compact
+              ? trigger
+              : ShadPopover(
+                  controller: _modelPopover,
+                  padding: const EdgeInsets.all(4),
+                  decoration: ShadDecoration(
+                    color: kb.surface,
+                    shadows: kb.shadowOverlay,
+                    border: ShadBorder.all(
+                      radius: kb.borderRadiusCard,
+                      color: Colors.transparent,
+                      width: 0,
+                    ),
                   ),
-                ),
-              ),
-            ),
-            child: Tooltip(
-              message: '切换模型',
-              child: MouseRegion(
-                cursor: canOpenMenu
-                    ? SystemMouseCursors.click
-                    : SystemMouseCursors.basic,
-                child: GestureDetector(
-                  key: const ValueKey('agent-model-picker'),
-                  behavior: HitTestBehavior.opaque,
-                  onTap: canOpenMenu ? _modelPopover.toggle : null,
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 190),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 5,
-                      ),
-                      decoration: BoxDecoration(
-                        color: kb.subtle,
-                        borderRadius: BorderRadius.circular(999),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: <Widget>[
-                          if (vm.modelBusy) ...<Widget>[
-                            KbSpinner(color: kb.accent, label: '正在读取模型'),
-                            const SizedBox(width: 6),
-                          ],
-                          Flexible(
-                            child: Text(
-                              label,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: kb.uiTextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w500,
-                                color: disabled ? kb.fgFaint : kb.fgMuted,
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 4),
-                          Icon(
-                            LucideIcons.chevronDown,
-                            size: 13,
-                            color: disabled ? kb.fgFaint : kb.fgMuted,
-                          ),
-                        ],
+                  popover: (_) => ConstrainedBox(
+                    constraints: const BoxConstraints(
+                      minWidth: 168,
+                      maxWidth: 300,
+                      maxHeight: 360,
+                    ),
+                    child: SingleChildScrollView(
+                      child: IntrinsicWidth(
+                        child: buildModelOptions(close: _modelPopover.hide),
                       ),
                     ),
                   ),
+                  child: trigger,
                 ),
-              ),
-            ),
-          ),
         ),
         if (vm.hasPendingModel) ...<Widget>[
           const SizedBox(width: 6),

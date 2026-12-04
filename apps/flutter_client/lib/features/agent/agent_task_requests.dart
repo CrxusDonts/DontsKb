@@ -32,12 +32,15 @@ class AgentTaskRequests {
     required this.updateSnapshot,
     required this.requestScope,
     required this.onChanged,
+    this.readSnapshotFromServer,
   });
   final ApiClient api;
   final AgentSnapshot? Function() readSnapshot;
   final void Function(AgentSnapshot) updateSnapshot;
   final bool Function() Function() requestScope;
   final void Function() onChanged;
+  final Future<AgentSnapshot> Function(String conversationId)?
+  readSnapshotFromServer;
   final _attempts = <_TaskRequestKey, _TaskAttempt>{};
   bool _compacting = false;
   String? _compactionOperationId;
@@ -182,6 +185,7 @@ class AgentTaskRequests {
           current.sequence,
           messages: current.messages,
           visibleRefs: current.visibleRefs,
+          contextUsage: current.contextUsage,
         ),
       );
     });
@@ -225,6 +229,33 @@ class AgentTaskRequests {
       final latest = readSnapshot();
       if (latest != null && latest.conversation['id'] == conversationId) {
         updateSnapshot(latest.withCompaction(raw));
+      }
+      // Best-effort snapshot refresh so contextUsage & ring drop immediately.
+      try {
+        final fresh = readSnapshotFromServer != null
+            ? await readSnapshotFromServer!(conversationId)
+            : AgentSnapshot.fromJson(
+                await api.get(
+                  '/api/v1/agent/conversations/${Uri.encodeComponent(conversationId)}/snapshot',
+                ),
+              );
+        if (current() && fresh.conversation['id'] == conversationId) {
+          final cur = readSnapshot();
+          if (cur != null &&
+              cur.conversation['id'] == conversationId &&
+              fresh.sequence >= cur.sequence) {
+            var merged = fresh.retainingActivityFrom(cur);
+            final msgId = raw['messageId'];
+            if (msgId is String &&
+                msgId.isNotEmpty &&
+                !merged.messages.any((m) => m['id'] == msgId)) {
+              merged = merged.withCompaction(raw);
+            }
+            updateSnapshot(merged);
+          }
+        }
+      } on Exception {
+        // Compaction already succeeded; ignore transient refresh failure.
       }
       return raw;
     } on ApiException catch (error) {

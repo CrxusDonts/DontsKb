@@ -72,44 +72,68 @@ class AgentEvent {
     this.kind,
     this.payload,
   );
+
+  static const knownKinds = <String>{
+    'message',
+    'delivery',
+    'task',
+    'message_delta',
+    'message_closed',
+    'result',
+    'error',
+    'activity',
+    'approval',
+    'thinking_delta',
+    'sandbox_state',
+    'workspace_checkpointed',
+    'workspace_output',
+    'sandbox_command',
+    'schedule_changed',
+    'approval_mode_changed',
+  };
+
+  static const workspaceEventKinds = <String>{
+    'task',
+    'result',
+    'approval',
+    'delivery',
+    'sandbox_state',
+    'workspace_checkpointed',
+    'workspace_output',
+    'sandbox_command',
+    'schedule_changed',
+    'approval_mode_changed',
+  };
+
   final String conversationId, kind;
   final String? taskId;
   final int sequence;
   final Map<String, dynamic> payload;
+
+  bool get isKnown => knownKinds.contains(kind);
+
+  bool get affectsWorkspace =>
+      workspaceEventKinds.contains(kind) || payload['task'] is Map;
+
   factory AgentEvent.fromJson(Object? raw, String conversationId) {
     final v = agentMap(raw), payload = agentMap(v['payload']);
-    const kinds = {
-      'message',
-      'delivery',
-      'task',
-      'message_delta',
-      'message_closed',
-      'result',
-      'error',
-      'activity',
-      'approval',
-      'thinking_delta',
-      'sandbox_state',
-      'workspace_checkpointed',
-      'workspace_output',
-      'sandbox_command',
-      'schedule_changed',
-      'approval_mode_changed',
-    };
     final kind = v['kind'];
     final taskId = v['taskId'];
+    final isKnownKind = kind is String && knownKinds.contains(kind);
     final isMessage = kind == 'message';
     if (v['schemaVersion'] != 2 ||
         v['conversationId'] != conversationId ||
+        kind is! String ||
+        kind.isEmpty ||
         (taskId != null && taskId is! String) ||
-        (!isMessage &&
+        (isKnownKind &&
+            !isMessage &&
             kind != 'schedule_changed' &&
             kind != 'approval_mode_changed' &&
             (taskId is! String || taskId.isEmpty)) ||
         v['eventId'] is! String ||
         v['sequence'] is! int ||
         (v['sequence'] as int) < 1 ||
-        !kinds.contains(kind) ||
         v['payload'] is! Map ||
         ((kind == 'message_delta' || kind == 'message_closed') &&
             (payload['messageId'] is! String || payload['messageId'] == '')) ||
@@ -123,7 +147,7 @@ class AgentEvent {
       conversationId,
       taskId as String?,
       v['sequence'] as int,
-      kind as String,
+      kind,
       payload,
     );
   }
@@ -172,11 +196,13 @@ class AgentSnapshot {
     this.sequence, {
     this.messages = const [],
     this.visibleRefs = const [],
+    this.contextUsage,
   });
   final Map<String, dynamic> conversation;
   final List<Map<String, dynamic>> messages;
   final List<Map<String, dynamic>> tasks;
   final List<Map<String, dynamic>> visibleRefs;
+  final Map<String, dynamic>? contextUsage;
   final int sequence;
 
   List<Map<String, dynamic>> get references => visibleRefs;
@@ -190,12 +216,14 @@ class AgentSnapshot {
         (v['references'] != null && v['references'] is! List)) {
       throw ResyncRequired();
     }
+    final rawContextUsage = v['contextUsage'];
     return AgentSnapshot(
       conversation,
       agentList(v['tasks']),
       v['sequence'] as int,
       messages: agentList(v['messages']),
       visibleRefs: agentList(v['references']),
+      contextUsage: rawContextUsage is Map ? agentMap(rawContextUsage) : null,
     );
   }
 
@@ -208,6 +236,7 @@ class AgentSnapshot {
           sequence,
           messages: messages,
           visibleRefs: visibleRefs,
+          contextUsage: contextUsage,
         );
 
   static const _liveActivityKeys = [
@@ -245,6 +274,7 @@ class AgentSnapshot {
       sequence,
       messages: reconciled,
       visibleRefs: visibleRefs,
+      contextUsage: contextUsage,
     );
   }
 
@@ -257,6 +287,7 @@ class AgentSnapshot {
       sequence,
       messages: next,
       visibleRefs: visibleRefs,
+      contextUsage: contextUsage,
     );
   }
 
@@ -274,6 +305,7 @@ class AgentSnapshot {
       sequence,
       messages: next,
       visibleRefs: visibleRefs,
+      contextUsage: contextUsage,
     );
   }
 
@@ -312,6 +344,7 @@ class AgentSnapshot {
       sequence,
       messages: messages,
       visibleRefs: visibleRefs,
+      contextUsage: contextUsage,
     );
   }
 
@@ -350,6 +383,7 @@ class AgentSnapshot {
       sequence,
       messages: nextMessages,
       visibleRefs: visibleRefs,
+      contextUsage: contextUsage,
     );
   }
 
@@ -390,12 +424,16 @@ class AgentSnapshot {
       if (compaction['createdAt'] is String)
         'createdAt': compaction['createdAt'],
     });
+    final rawContextUsage = compaction['contextUsage'];
     return AgentSnapshot(
       conversation,
       tasks,
       sequence,
       messages: nextMessages,
       visibleRefs: visibleRefs,
+      contextUsage: rawContextUsage is Map
+          ? agentMap(rawContextUsage)
+          : contextUsage,
     );
   }
 
@@ -403,6 +441,20 @@ class AgentSnapshot {
     if (event.conversationId != conversation['id']) throw ResyncRequired();
     if (event.sequence <= sequence) return this;
     if (event.sequence != sequence + 1) throw ResyncRequired();
+    final rawContextUsage = event.payload['contextUsage'];
+    final nextContextUsage = rawContextUsage is Map
+        ? agentMap(rawContextUsage)
+        : contextUsage;
+    if (!event.isKnown) {
+      return AgentSnapshot(
+        {...conversation, 'sequence': event.sequence},
+        tasks,
+        event.sequence,
+        messages: messages,
+        visibleRefs: visibleRefs,
+        contextUsage: nextContextUsage,
+      );
+    }
     if (event.kind == 'schedule_changed') {
       return AgentSnapshot(
         {...conversation, 'sequence': event.sequence},
@@ -410,6 +462,7 @@ class AgentSnapshot {
         event.sequence,
         messages: messages,
         visibleRefs: visibleRefs,
+        contextUsage: nextContextUsage,
       );
     }
     if (event.kind == 'approval_mode_changed') {
@@ -423,26 +476,39 @@ class AgentSnapshot {
         event.sequence,
         messages: messages,
         visibleRefs: visibleRefs,
+        contextUsage: nextContextUsage,
       );
     }
-    final next = tasks.map((t) => Map<String, dynamic>.from(t)).toList();
-    final nextMessages = messages
-        .map((m) => Map<String, dynamic>.from(m))
-        .toList();
-    final nextRefs = visibleRefs
-        .map((r) => Map<String, dynamic>.from(r))
-        .toList();
+    List<Map<String, dynamic>>? nextTasks;
+    List<Map<String, dynamic>>? nextMessages;
+    List<Map<String, dynamic>>? nextRefs;
+
+    List<Map<String, dynamic>> ensureTasks() =>
+        nextTasks ??= List<Map<String, dynamic>>.of(tasks);
+
+    Map<String, dynamic> mutableTaskAt(int idx) {
+      final list = ensureTasks();
+      final cloned = Map<String, dynamic>.from(list[idx]);
+      list[idx] = cloned;
+      return cloned;
+    }
+
+    List<Map<String, dynamic>> ensureMessages() =>
+        nextMessages ??= messages.map(Map<String, dynamic>.from).toList();
+
     final eventTaskId = event.taskId;
     final index = eventTaskId == null
         ? -1
-        : next.indexWhere((t) => t['id'] == eventTaskId);
+        : tasks.indexWhere((t) => t['id'] == eventTaskId);
     final update = event.payload['task'];
     final sandbox = agentMap(event.payload['sandbox']);
     final output = agentMap(sandbox['output']);
     final command = agentMap(sandbox['command']);
     final execution = event.payload['executionItem'];
+    final rawCurrentAction = event.payload['currentAction'];
     final reference = event.payload['reference'];
     if (reference is Map) {
+      nextRefs = visibleRefs.map(Map<String, dynamic>.from).toList();
       _upsertReference(nextRefs, agentMap(reference));
     }
 
@@ -454,16 +520,21 @@ class AgentSnapshot {
       }
       final triggerId = incoming['triggerMessageId'];
       if (triggerId is String && triggerId.isNotEmpty) {
-        final msgIdx = nextMessages.indexWhere((m) => m['id'] == triggerId);
-        if (msgIdx >= 0 && nextMessages[msgIdx]['linkedTaskId'] == null) {
-          nextMessages[msgIdx]['linkedTaskId'] = incoming['id'];
+        final msgIdx = (nextMessages ?? messages).indexWhere(
+          (m) => m['id'] == triggerId,
+        );
+        if (msgIdx >= 0 &&
+            (nextMessages ?? messages)[msgIdx]['linkedTaskId'] == null) {
+          final msgs = ensureMessages();
+          msgs[msgIdx]['linkedTaskId'] = incoming['id'];
         }
       }
+      final list = ensureTasks();
       if (index < 0) {
-        next.add(incoming);
-        return next.length - 1;
+        list.add(incoming);
+        return list.length - 1;
       }
-      final old = next[index];
+      final old = list[index];
       if (old['messageHistory'] != null &&
           old['goalRevision'] != incoming['goalRevision']) {
         throw ResyncRequired();
@@ -491,7 +562,7 @@ class AgentSnapshot {
           if (old.containsKey(key)) incoming[key] = old[key];
         }
       }
-      next[index] = incoming;
+      list[index] = incoming;
       return index;
     }
 
@@ -505,7 +576,7 @@ class AgentSnapshot {
               msg['conversationId'] != event.conversationId)) {
         throw ResyncRequired();
       }
-      _upsertMessage(nextMessages, msg);
+      _upsertMessage(ensureMessages(), msg);
       if (update is Map && eventTaskId != null) {
         mergeTaskUpdate(agentMap(update));
       }
@@ -520,12 +591,12 @@ class AgentSnapshot {
       }
       if (resolvedIndex < 0) throw ResyncRequired();
       if (rawDeliveries is List) {
-        next[resolvedIndex]['deliveries'] = agentList(rawDeliveries);
+        mutableTaskAt(resolvedIndex)['deliveries'] = agentList(rawDeliveries);
       }
     } else if (event.kind == 'thinking_delta') {
       final text = event.payload['text'];
       if (index < 0 || text is! String) throw ResyncRequired();
-      final task = next[index];
+      final task = mutableTaskAt(index);
       _appendThinkingSummary(task, text);
       task['lastLiveActivityKind'] = event.kind;
     } else if (event.kind == 'activity' && execution != null) {
@@ -540,7 +611,7 @@ class AgentSnapshot {
           revision < 1) {
         throw ResyncRequired();
       }
-      final task = next[index];
+      final task = mutableTaskAt(index);
       final items = <String, Map<String, dynamic>>{};
       for (final old in agentList(task['liveExecutionItems'])) {
         mergeExecutionItem(items, old);
@@ -548,13 +619,26 @@ class AgentSnapshot {
       mergeExecutionItem(items, item);
       task['liveExecutionItems'] = items.values.toList();
       task['lastLiveActivityKind'] = event.kind;
+      if (rawCurrentAction is String) {
+        task['currentAction'] = rawCurrentAction.isEmpty
+            ? null
+            : rawCurrentAction;
+      }
+    } else if (event.kind == 'activity' &&
+        rawCurrentAction is String &&
+        update is! Map) {
+      if (index < 0) throw ResyncRequired();
+      final task = mutableTaskAt(index);
+      task['currentAction'] = rawCurrentAction.isEmpty
+          ? null
+          : rawCurrentAction;
     } else if (event.kind == 'workspace_output' &&
         index >= 0 &&
         output.isNotEmpty) {
       if (output['id'] is! String || output['relativePath'] is! String) {
         throw ResyncRequired();
       }
-      final task = next[index];
+      final task = mutableTaskAt(index);
       final entries = agentList(task['workspaceOutputs']);
       if (update is Map) {
         final incoming = agentMap(update);
@@ -587,7 +671,7 @@ class AgentSnapshot {
         index >= 0 &&
         command.isNotEmpty) {
       if (command['callId'] is! String) throw ResyncRequired();
-      final task = next[index];
+      final task = mutableTaskAt(index);
       final entries = agentList(task['sandboxCommands']);
       if (update is Map) {
         final incoming = agentMap(update);
@@ -619,13 +703,13 @@ class AgentSnapshot {
         index >= 0 &&
         sandbox['state'] is Map &&
         update is! Map) {
-      next[index]['sandbox'] = agentMap(sandbox['state']);
+      mutableTaskAt(index)['sandbox'] = agentMap(sandbox['state']);
     } else if (update is Map) {
       mergeTaskUpdate(agentMap(update));
     } else if (event.kind == 'message_delta' ||
         event.kind == 'message_closed') {
       if (index < 0) throw ResyncRequired();
-      final task = next[index], id = event.payload['messageId'];
+      final task = mutableTaskAt(index), id = event.payload['messageId'];
       if (task['currentMessageId'] != null && task['currentMessageId'] != id) {
         throw ResyncRequired();
       }
@@ -651,10 +735,11 @@ class AgentSnapshot {
     }
     return AgentSnapshot(
       {...conversation, 'sequence': event.sequence},
-      next,
+      nextTasks ?? tasks,
       event.sequence,
-      messages: nextMessages,
-      visibleRefs: nextRefs,
+      messages: nextMessages ?? messages,
+      visibleRefs: nextRefs ?? visibleRefs,
+      contextUsage: nextContextUsage,
     );
   }
 }

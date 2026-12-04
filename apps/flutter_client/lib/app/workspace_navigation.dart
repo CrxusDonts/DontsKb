@@ -10,10 +10,9 @@ import 'workspace_shell.dart';
 enum WorkspaceAccountAction { settings, trash, shortcuts, logout }
 
 const workspacePrimarySections = [
-  ('/agent', 'Agent', LucideIcons.sparkles, 'nav-agent'),
-  ('/documents', '知识库', LucideIcons.bookOpen, 'nav-documents'),
+  ('/documents', '首页', LucideIcons.house, 'nav-documents'),
   ('/captures', '收集箱', LucideIcons.inbox, 'nav-captures'),
-  ('/blog', '博客管理', LucideIcons.globe, 'nav-blog'),
+  ('/agent', 'Agent', LucideIcons.sparkles, 'nav-agent'),
 ];
 
 class WorkspaceSidebarHeader extends StatelessWidget {
@@ -23,12 +22,16 @@ class WorkspaceSidebarHeader extends StatelessWidget {
     required this.onToggle,
     required this.onSearch,
     required this.onNavigate,
+    this.homeSelected,
+    this.captureCount = 0,
   });
 
   final String path;
   final VoidCallback onToggle;
   final VoidCallback onSearch;
   final ValueChanged<String> onNavigate;
+  final bool? homeSelected;
+  final int captureCount;
 
   @override
   Widget build(BuildContext context) {
@@ -122,7 +125,16 @@ class WorkspaceSidebarHeader extends StatelessWidget {
                   key: ValueKey(keyName),
                   label: label,
                   icon: icon,
-                  selected: path == route,
+                  selected: route == '/documents'
+                      ? (homeSelected ?? path == '/documents')
+                      : path == route,
+                  trailing: route == '/captures' && captureCount > 0
+                      ? _SidebarCountBadge(
+                          key: const ValueKey('nav-captures-count-badge'),
+                          count: captureCount,
+                          selected: path == route,
+                        )
+                      : null,
                   onTap: () {
                     WorkspaceMobileDrawerScope.maybeOf(context)?.closeDrawer();
                     onNavigate(route);
@@ -151,6 +163,8 @@ class WorkspaceSidebarFooter extends StatefulWidget {
     required this.onNavigate,
     required this.onQuickCapture,
     required this.onAccountAction,
+    this.themePreference = 'system',
+    this.onToggleTheme,
   });
 
   final String path;
@@ -158,6 +172,8 @@ class WorkspaceSidebarFooter extends StatefulWidget {
   final ValueChanged<String> onNavigate;
   final VoidCallback onQuickCapture;
   final ValueChanged<WorkspaceAccountAction> onAccountAction;
+  final String themePreference;
+  final VoidCallback? onToggleTheme;
 
   @override
   State<WorkspaceSidebarFooter> createState() => _WorkspaceSidebarFooterState();
@@ -172,9 +188,16 @@ class _WorkspaceSidebarFooterState extends State<WorkspaceSidebarFooter> {
     super.dispose();
   }
 
+  (IconData, String) _themeButtonMeta() => switch (widget.themePreference) {
+    'light' => (LucideIcons.sun, '主题：浅色'),
+    'dark' => (LucideIcons.moon, '主题：深色'),
+    _ => (LucideIcons.monitor, '主题：跟随系统'),
+  };
+
   @override
   Widget build(BuildContext context) {
     final kb = context.kb;
+    final (themeIcon, themeTooltip) = _themeButtonMeta();
     return Padding(
       padding: const EdgeInsets.fromLTRB(10, 6, 10, 10),
       child: Column(
@@ -182,6 +205,16 @@ class _WorkspaceSidebarFooterState extends State<WorkspaceSidebarFooter> {
         children: <Widget>[
           Container(height: 1, color: kb.line.withValues(alpha: 0.65)),
           const SizedBox(height: 6),
+          WorkspaceNavItem(
+            key: const ValueKey('nav-blog'),
+            label: '博客管理',
+            icon: LucideIcons.globe,
+            selected: widget.path == '/blog',
+            onTap: () {
+              WorkspaceMobileDrawerScope.maybeOf(context)?.closeDrawer();
+              widget.onNavigate('/blog');
+            },
+          ),
           WorkspaceNavItem(
             key: const ValueKey('nav-settings'),
             label: '设置',
@@ -279,7 +312,18 @@ class _WorkspaceSidebarFooterState extends State<WorkspaceSidebarFooter> {
                   ),
                 ),
               ),
-              const SizedBox(width: 4),
+              if (widget.onToggleTheme case final toggleTheme?) ...<Widget>[
+                const SizedBox(width: 2),
+                WorkspaceIconButton(
+                  key: const ValueKey('sidebar-theme-toggle-button'),
+                  tooltip: themeTooltip,
+                  icon: themeIcon,
+                  size: 30,
+                  iconSize: 15,
+                  onPressed: toggleTheme,
+                ),
+              ],
+              const SizedBox(width: 2),
               WorkspaceIconButton(
                 key: const ValueKey('sidebar-quick-capture-button'),
                 tooltip: '快速收集',
@@ -294,6 +338,38 @@ class _WorkspaceSidebarFooterState extends State<WorkspaceSidebarFooter> {
             ],
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _SidebarCountBadge extends StatelessWidget {
+  const _SidebarCountBadge({
+    super.key,
+    required this.count,
+    required this.selected,
+  });
+
+  final int count;
+  final bool selected;
+
+  @override
+  Widget build(BuildContext context) {
+    final kb = context.kb;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
+      decoration: BoxDecoration(
+        color: selected ? kb.surface : kb.subtle,
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Text(
+        count > 99 ? '99+' : '$count',
+        style: kb.uiTextStyle(
+          fontSize: 11,
+          fontWeight: FontWeight.w500,
+          height: 1.15,
+          color: kb.fgMuted,
+        ),
       ),
     );
   }
@@ -475,22 +551,98 @@ class WorkspaceMobileBottomNav extends StatelessWidget {
     super.key,
     required this.currentPath,
     required this.onSelect,
+    required this.onSearch,
+    this.captureCount = 0,
+    this.agentHasAttention = false,
   });
 
   final String currentPath;
   final ValueChanged<String> onSelect;
+  final VoidCallback onSearch;
+  final int captureCount;
+  final bool agentHasAttention;
 
   static const _destinations = <(String, String, IconData, String)>[
-    ('/documents', '知识库', LucideIcons.bookOpen, 'mobile-nav-documents'),
     ('/captures', '收集箱', LucideIcons.inbox, 'mobile-nav-captures'),
     ('/agent', 'Agent', LucideIcons.sparkles, 'mobile-nav-agent'),
-    ('/blog', '博客', LucideIcons.globe, 'mobile-nav-blog'),
-    ('/settings', '设置', LucideIcons.settings, 'mobile-nav-settings'),
+    ('/documents', '首页', LucideIcons.house, 'mobile-nav-documents'),
   ];
 
   @override
   Widget build(BuildContext context) {
     final kb = context.kb;
+    Widget buildTab({
+      required Key key,
+      required String label,
+      required IconData icon,
+      required bool selected,
+      required VoidCallback onTap,
+      bool showDot = false,
+    }) {
+      final fg = selected ? kb.fg : kb.fgMuted;
+      return Expanded(
+        child: Semantics(
+          button: true,
+          selected: selected,
+          label: label,
+          child: InkWell(
+            key: key,
+            splashFactory: NoSplash.splashFactory,
+            onTap: onTap,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 5),
+              child: AnimatedContainer(
+                duration: KbMotion.fastOf(context),
+                curve: KbMotion.curve,
+                decoration: BoxDecoration(
+                  color: selected ? kb.subtle : Colors.transparent,
+                  borderRadius: kb.borderRadiusControl,
+                ),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: <Widget>[
+                    Stack(
+                      clipBehavior: Clip.none,
+                      children: <Widget>[
+                        Icon(icon, size: 18, color: fg),
+                        if (showDot)
+                          Positioned(
+                            right: -4,
+                            top: -2,
+                            child: SizedBox.square(
+                              dimension: 6,
+                              child: DecoratedBox(
+                                decoration: BoxDecoration(
+                                  color: kb.accent,
+                                  shape: BoxShape.circle,
+                                ),
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: kb.uiTextStyle(
+                        fontSize: 10.5,
+                        fontWeight: selected
+                            ? FontWeight.w600
+                            : FontWeight.w400,
+                        color: fg,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
     return DecoratedBox(
       decoration: BoxDecoration(
         color: kb.surface,
@@ -499,49 +651,27 @@ class WorkspaceMobileBottomNav extends StatelessWidget {
       child: SafeArea(
         top: false,
         child: SizedBox(
-          height: 54,
+          height: 56,
           child: Row(
             children: <Widget>[
               for (final (route, label, icon, keyName) in _destinations)
-                Expanded(
-                  child: Semantics(
-                    button: true,
-                    selected: currentPath == route,
-                    label: label,
-                    child: InkWell(
-                      key: ValueKey(keyName),
-                      splashFactory: NoSplash.splashFactory,
-                      onTap: () => onSelect(route),
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: <Widget>[
-                          Icon(
-                            icon,
-                            size: 18,
-                            color: currentPath == route
-                                ? kb.primary
-                                : kb.fgMuted,
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            label,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: kb.uiTextStyle(
-                              fontSize: 10.5,
-                              fontWeight: currentPath == route
-                                  ? FontWeight.w600
-                                  : FontWeight.w400,
-                              color: currentPath == route
-                                  ? kb.primary
-                                  : kb.fgMuted,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
+                buildTab(
+                  key: ValueKey(keyName),
+                  label: label,
+                  icon: icon,
+                  selected: currentPath == route,
+                  showDot:
+                      (route == '/captures' && captureCount > 0) ||
+                      (route == '/agent' && agentHasAttention),
+                  onTap: () => onSelect(route),
                 ),
+              buildTab(
+                key: const ValueKey('mobile-nav-search'),
+                label: '搜索',
+                icon: LucideIcons.search,
+                selected: false,
+                onTap: onSearch,
+              ),
             ],
           ),
         ),

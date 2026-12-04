@@ -29,6 +29,7 @@ class DocumentTreeSidebar extends StatefulWidget {
     required this.onTrash,
     this.header,
     this.footer,
+    this.unifiedShell = false,
     this.onShowAllDocuments,
   });
 
@@ -44,6 +45,7 @@ class DocumentTreeSidebar extends StatefulWidget {
   final VoidCallback onTrash;
   final Widget? header;
   final Widget? footer;
+  final bool unifiedShell;
   final VoidCallback? onShowAllDocuments;
 
   @override
@@ -73,6 +75,7 @@ class _DocumentTreeSidebarState extends State<DocumentTreeSidebar> {
   Widget build(BuildContext context) {
     final kb = context.kb;
     final treeItems = _tree.visibleItems;
+    final useUnifiedHeader = widget.header != null || widget.unifiedShell;
     return Material(
       color: kb.sidebar,
       child: Column(
@@ -83,7 +86,7 @@ class _DocumentTreeSidebarState extends State<DocumentTreeSidebar> {
             child: Row(
               children: [
                 Expanded(
-                  child: widget.header != null
+                  child: useUnifiedHeader
                       ? Padding(
                           padding: const EdgeInsets.only(left: 6),
                           child: Text(
@@ -215,7 +218,7 @@ class _DocumentTreeSidebarState extends State<DocumentTreeSidebar> {
               ],
             ),
           ),
-          if (widget.header == null)
+          if (!useUnifiedHeader)
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 4, 12, 5),
               child: Align(

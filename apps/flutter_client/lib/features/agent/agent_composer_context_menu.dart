@@ -2,7 +2,9 @@
 import 'package:flutter/material.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
+import '../../app/responsive_layout.dart';
 import '../../ui/core/ui_core.dart';
+import 'agent_ui_kit.dart';
 
 class AgentComposerContextMenu extends StatefulWidget {
   const AgentComposerContextMenu({
@@ -33,9 +35,114 @@ class _AgentComposerContextMenuState extends State<AgentComposerContextMenu> {
     super.dispose();
   }
 
+  Widget _buildOptions({required VoidCallback close}) => Column(
+    mainAxisSize: MainAxisSize.min,
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: <Widget>[
+      if (widget.onOrganizeCapture != null)
+        _ComposerContextOption(
+          icon: LucideIcons.fileText,
+          label: '按卡片生成文章',
+          onTap: () {
+            close();
+            widget.onOrganizeCapture?.call();
+          },
+        ),
+      _ComposerContextOption(
+        icon: LucideIcons.upload,
+        label: '添加本地文件',
+        onTap: () {
+          close();
+          widget.onPickFiles();
+        },
+      ),
+      _ComposerContextOption(
+        icon: LucideIcons.clipboardPaste,
+        label: '粘贴图片',
+        onTap: () {
+          close();
+          widget.onPasteImage();
+        },
+      ),
+      _ComposerContextOption(
+        icon: LucideIcons.fileText,
+        label: '添加页面',
+        onTap: () {
+          close();
+          widget.onPickContext('document');
+        },
+      ),
+      _ComposerContextOption(
+        icon: LucideIcons.inbox,
+        label: '添加收集卡片',
+        onTap: () {
+          close();
+          widget.onPickContext('capture');
+        },
+      ),
+    ],
+  );
+
   @override
   Widget build(BuildContext context) {
     final kb = context.kb;
+    final compact = isCompactViewport(context);
+
+    final trigger = Tooltip(
+      message: '添加上下文',
+      child: MouseRegion(
+        cursor: widget.enabled
+            ? SystemMouseCursors.click
+            : SystemMouseCursors.basic,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: widget.enabled
+              ? () {
+                  if (compact) {
+                    showAgentAdaptiveSheet<void>(
+                      context: context,
+                      title: '添加上下文',
+                      builder: (sheetContext) => _buildOptions(
+                        close: () {
+                          if (sheetContext.mounted) {
+                            Navigator.of(sheetContext).pop();
+                          }
+                        },
+                      ),
+                    );
+                  } else {
+                    _contextPopover.toggle();
+                  }
+                }
+              : null,
+          child: SizedBox(
+            width: compact ? 44 : 28,
+            height: compact ? 44 : 28,
+            child: Center(
+              child: Container(
+                width: compact ? 34 : 28,
+                height: compact ? 34 : 28,
+                decoration: BoxDecoration(
+                  color: kb.subtle.withValues(
+                    alpha: widget.enabled ? 1.0 : 0.45,
+                  ),
+                  borderRadius: kb.borderRadiusMenuItem,
+                ),
+                alignment: Alignment.center,
+                child: Icon(
+                  LucideIcons.plus,
+                  size: compact ? 17 : 15,
+                  color: widget.enabled ? kb.fg : kb.fgFaint,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    if (compact) return trigger;
+
     return ShadPopover(
       controller: _contextPopover,
       padding: const EdgeInsets.all(4),
@@ -50,80 +157,9 @@ class _AgentComposerContextMenuState extends State<AgentComposerContextMenu> {
       ),
       popover: (_) => SizedBox(
         width: 176,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: <Widget>[
-            if (widget.onOrganizeCapture != null)
-              _ComposerContextOption(
-                icon: LucideIcons.fileText,
-                label: '按卡片生成文章',
-                onTap: () {
-                  _contextPopover.hide();
-                  widget.onOrganizeCapture?.call();
-                },
-              ),
-            _ComposerContextOption(
-              icon: LucideIcons.upload,
-              label: '添加本地文件',
-              onTap: () {
-                _contextPopover.hide();
-                widget.onPickFiles();
-              },
-            ),
-            _ComposerContextOption(
-              icon: LucideIcons.clipboardPaste,
-              label: '粘贴图片',
-              onTap: () {
-                _contextPopover.hide();
-                widget.onPasteImage();
-              },
-            ),
-            _ComposerContextOption(
-              icon: LucideIcons.fileText,
-              label: '添加页面',
-              onTap: () {
-                _contextPopover.hide();
-                widget.onPickContext('document');
-              },
-            ),
-            _ComposerContextOption(
-              icon: LucideIcons.inbox,
-              label: '添加收集卡片',
-              onTap: () {
-                _contextPopover.hide();
-                widget.onPickContext('capture');
-              },
-            ),
-          ],
-        ),
+        child: _buildOptions(close: _contextPopover.hide),
       ),
-      child: Tooltip(
-        message: '添加上下文',
-        child: MouseRegion(
-          cursor: widget.enabled
-              ? SystemMouseCursors.click
-              : SystemMouseCursors.basic,
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: widget.enabled ? _contextPopover.toggle : null,
-            child: Container(
-              width: 28,
-              height: 28,
-              decoration: BoxDecoration(
-                color: kb.subtle.withValues(alpha: widget.enabled ? 1.0 : 0.45),
-                borderRadius: kb.borderRadiusMenuItem,
-              ),
-              alignment: Alignment.center,
-              child: Icon(
-                LucideIcons.plus,
-                size: 15,
-                color: widget.enabled ? kb.fg : kb.fgFaint,
-              ),
-            ),
-          ),
-        ),
-      ),
+      child: trigger,
     );
   }
 }
@@ -149,6 +185,7 @@ class _ComposerContextOptionState extends State<_ComposerContextOption> {
   @override
   Widget build(BuildContext context) {
     final kb = context.kb;
+    final compact = isCompactViewport(context);
     return MouseRegion(
       cursor: SystemMouseCursors.click,
       onEnter: (_) => setState(() => _hovered = true),
@@ -157,20 +194,26 @@ class _ComposerContextOptionState extends State<_ComposerContextOption> {
         behavior: HitTestBehavior.opaque,
         onTap: widget.onTap,
         child: Container(
-          constraints: const BoxConstraints(minHeight: 30),
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+          constraints: BoxConstraints(minHeight: compact ? 44 : 30),
+          padding: EdgeInsets.symmetric(
+            horizontal: compact ? 10 : 8,
+            vertical: compact ? 10 : 5,
+          ),
           decoration: BoxDecoration(
             color: _hovered ? kb.hover : Colors.transparent,
             borderRadius: kb.borderRadiusMenuItem,
           ),
           child: Row(
             children: <Widget>[
-              Icon(widget.icon, size: 14, color: kb.fgMuted),
-              const SizedBox(width: 8),
+              Icon(widget.icon, size: compact ? 16 : 14, color: kb.fgMuted),
+              const SizedBox(width: 10),
               Expanded(
                 child: Text(
                   widget.label,
-                  style: kb.uiTextStyle(fontSize: 13, color: kb.fg),
+                  style: kb.uiTextStyle(
+                    fontSize: compact ? 14 : 13,
+                    color: kb.fg,
+                  ),
                 ),
               ),
             ],

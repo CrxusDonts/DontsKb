@@ -2,9 +2,9 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:dio/dio.dart';
-import 'package:dontskb_client/app/workspace_shell.dart';
 import 'package:dontskb_client/app/workspace_theme.dart';
 import 'package:dontskb_client/data/api_client.dart';
+import 'package:dontskb_client/features/agent/agent_context_meter.dart';
 import 'package:dontskb_client/features/agent/agent_execution_details.dart';
 import 'package:dontskb_client/features/agent/agent_location.dart';
 import 'package:dontskb_client/features/agent/agent_protocol.dart';
@@ -24,6 +24,8 @@ class _CompactionTestApi extends ApiClient {
     List<Map<String, dynamic>>? messages,
     Map<String, List<Map<String, dynamic>>>? executionItems,
     Map<String, Map<String, dynamic>>? executionDetails,
+    this.contextUsage,
+    this.contextUsageAfterCompaction,
   }) : tasks = tasks ?? [],
        messages = messages ?? [],
        executionItems = executionItems ?? {},
@@ -34,10 +36,13 @@ class _CompactionTestApi extends ApiClient {
   final List<Map<String, dynamic>> messages;
   final Map<String, List<Map<String, dynamic>>> executionItems;
   final Map<String, Map<String, dynamic>> executionDetails;
+  Map<String, dynamic>? contextUsage;
+  final Map<String, dynamic>? contextUsageAfterCompaction;
   final StreamController<List<int>> events =
       StreamController<List<int>>.broadcast();
   final List<String> requestedDetailPaths = [];
   final List<Map<String, dynamic>> compactionRequests = [];
+  int snapshotRequests = 0;
   Completer<void>? compactionGate;
   ApiException? nextCompactionError;
   int sequence = 1;
@@ -68,6 +73,7 @@ class _CompactionTestApi extends ApiClient {
       return {'defaultMode': 'default'};
     }
     if (path == '/api/v1/agent/conversations/conv-1/snapshot') {
+      snapshotRequests++;
       return {
         'conversation': {
           'id': 'conv-1',
@@ -78,6 +84,7 @@ class _CompactionTestApi extends ApiClient {
         'tasks': tasks,
         'messages': messages,
         'references': const [],
+        if (contextUsage != null) 'contextUsage': contextUsage,
       };
     }
     if (path == '/api/v1/agent/conversations/conv-1/schedules') {
@@ -136,6 +143,9 @@ class _CompactionTestApi extends ApiClient {
       }
       final instruction = body['instruction'] as String?;
       sequence++;
+      if (contextUsageAfterCompaction != null) {
+        contextUsage = contextUsageAfterCompaction;
+      }
       final result = <String, dynamic>{
         'id': 'cmp-1',
         'conversationId': 'conv-1',
@@ -510,9 +520,9 @@ void main() {
     });
   });
 
-  group('manual compaction header trigger and dialog flow', () {
+  group('manual compaction context meter and unified panel flow', () {
     testWidgets(
-      'disables compact button while task is active and shows reason tooltip',
+      'shows context meter and disabled reason inside popover while task is active',
       (tester) async {
         KbMotion.disableContinuousAnimations = true;
         addTearDown(() => KbMotion.disableContinuousAnimations = false);
@@ -539,18 +549,25 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        final buttonFinder = find.byKey(
-          const ValueKey('agent-compact-conversation-button'),
+        final meterFinder = find.byKey(
+          const ValueKey('agent-context-meter-button'),
         );
-        expect(buttonFinder, findsOneWidget);
-        final button = tester.widget<WorkspaceIconButton>(buttonFinder);
-        expect(button.onPressed, isNull);
-        expect(button.tooltip, '当前有任务进行中，完成后可压缩上下文');
+        expect(meterFinder, findsOneWidget);
+
+        await tester.tap(meterFinder);
+        await tester.pumpAndSettle();
+
+        expect(find.text('上下文窗口'), findsOneWidget);
+        expect(find.text('当前有任务进行中，完成后可压缩上下文'), findsOneWidget);
+        expect(
+          find.byKey(const ValueKey('agent-compaction-confirm-button')),
+          findsNothing,
+        );
       },
     );
 
     testWidgets(
-      'validates instruction length, retries failures idempotently, and merges compaction card without duplicates',
+      'validates instruction length, retries failures idempotently, refreshes contextUsage, and merges compaction card without duplicates',
       (tester) async {
         KbMotion.disableContinuousAnimations = true;
         addTearDown(() => KbMotion.disableContinuousAnimations = false);
@@ -559,7 +576,68 @@ void main() {
         addTearDown(tester.view.resetDevicePixelRatio);
         addTearDown(tester.view.resetPhysicalSize);
 
-        final api = _CompactionTestApi(tasks: [_completedTask()]);
+        final api = _CompactionTestApi(
+          tasks: [
+            {
+              ..._completedTask(),
+              'modelRequests': 3,
+              'toolCalls': 5,
+              'activeMillis': 12000,
+            },
+          ],
+          contextUsage: {
+            'usedTokens': 156000,
+            'meterMaxTokens': 200000,
+            'hardWindowTokens': 1000000,
+            'triggerTokens': 160000,
+            'reservedOutputTokens': 16384,
+            'windowSource': 'inferred',
+            'estimationMode': 'estimated',
+            'modelName': 'gemini-2.5-pro',
+            'historyTurns': 4,
+            'historyOmitted': 0,
+            'compactableTurns': 4,
+            'canCompact': true,
+            'compactDisabledReason': null,
+            'breakdown': {
+              'systemAndTools': 4000,
+              'compactionSummary': 0,
+              'history': 142000,
+              'workingSet': 10000,
+              'currentTask': 0,
+            },
+            'lastCompaction': null,
+          },
+          contextUsageAfterCompaction: {
+            'usedTokens': 28000,
+            'meterMaxTokens': 200000,
+            'hardWindowTokens': 1000000,
+            'triggerTokens': 160000,
+            'reservedOutputTokens': 16384,
+            'windowSource': 'inferred',
+            'estimationMode': 'estimated',
+            'modelName': 'gemini-2.5-pro',
+            'historyTurns': 0,
+            'historyOmitted': 0,
+            'compactableTurns': 0,
+            'canCompact': false,
+            'compactDisabledReason': '距上次压缩后暂无新的已完成对话',
+            'breakdown': {
+              'systemAndTools': 4000,
+              'compactionSummary': 18000,
+              'history': 0,
+              'workingSet': 6000,
+              'currentTask': 0,
+            },
+            'lastCompaction': {
+              'compactedAt': '2026-12-04T10:10:00Z',
+              'compactedTurns': 2,
+              'sourceChars': 6400,
+              'summaryChars': 420,
+              'savedTokensEstimate': 128000,
+            },
+          },
+        );
         addTearDown(api.events.close);
 
         await tester.pumpWidget(
@@ -575,23 +653,27 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        final buttonFinder = find.byKey(
-          const ValueKey('agent-compact-conversation-button'),
+        final meterFinder = find.byKey(
+          const ValueKey('agent-context-meter-button'),
         );
+        expect(meterFinder, findsOneWidget);
         expect(
-          tester.widget<WorkspaceIconButton>(buttonFinder).onPressed,
-          isNotNull,
+          find.descendant(of: meterFinder, matching: find.text('78%')),
+          findsOneWidget,
         );
-        expect(
-          tester.widget<WorkspaceIconButton>(buttonFinder).tooltip,
-          '压缩上下文',
-        );
+        final initialSnapshotCount = api.snapshotRequests;
 
-        await tester.tap(buttonFinder);
+        await tester.tap(meterFinder);
         await tester.pumpAndSettle();
 
-        expect(find.text('压缩较早对话上下文'), findsOneWidget);
-        expect(find.textContaining('原对话记录仍保留可查'), findsOneWidget);
+        expect(find.text('上下文窗口'), findsOneWidget);
+        expect(find.text('156k / 200k'), findsOneWidget);
+        expect(find.text('估算'), findsOneWidget);
+        expect(find.text('保留重点（可选）'), findsOneWidget);
+        expect(
+          find.textContaining('模型请求 3 次 · 工具调用 5 次 · 用时 12 秒'),
+          findsOneWidget,
+        );
 
         final input = find.byKey(
           const ValueKey('agent-compaction-instruction-input'),
@@ -640,8 +722,15 @@ void main() {
         );
         expect(api.compactionRequests[1]['instruction'], '保留接口与契约');
 
-        // Dialog dismissed and divider card rendered immediately.
-        expect(find.text('压缩较早对话上下文'), findsNothing);
+        // Post-compaction snapshot refresh dropped ring immediately from 78% to 14%.
+        expect(api.snapshotRequests, greaterThan(initialSnapshotCount));
+        expect(
+          find.descendant(of: meterFinder, matching: find.text('14%')),
+          findsOneWidget,
+        );
+
+        // Popover dismissed and divider card rendered immediately.
+        expect(find.text('保留重点（可选）'), findsNothing);
         expect(find.text('已压缩较早上下文（涵盖 2 轮） · 查看摘要'), findsOneWidget);
 
         // Matching SSE message event must NOT create a duplicate divider card.
@@ -666,15 +755,20 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.text('已压缩较早上下文（涵盖 2 轮） · 查看摘要'), findsOneWidget);
 
-        // Header button is now disabled since no newer terminal tasks exist.
-        final updatedButton = tester.widget<WorkspaceIconButton>(buttonFinder);
-        expect(updatedButton.onPressed, isNull);
-        expect(updatedButton.tooltip, '距上次压缩后暂无新的可压缩对话');
+        // Re-opening meter reflects refreshed server-authoritative disabled reason + lastCompaction note.
+        await tester.tap(meterFinder);
+        await tester.pumpAndSettle();
+        expect(find.text('距上次压缩后暂无新的已完成对话'), findsOneWidget);
+        expect(find.text('上次压缩：涵盖 2 轮 · 释放约 128k tokens'), findsOneWidget);
+        expect(
+          find.byKey(const ValueKey('agent-compaction-confirm-button')),
+          findsNothing,
+        );
       },
     );
 
     testWidgets(
-      'companion panel shows compact button and 4xx rejection issues a fresh operationId on retry',
+      'companion panel shows context meter and 4xx rejection issues a fresh operationId on retry',
       (tester) async {
         KbMotion.disableContinuousAnimations = true;
         addTearDown(() => KbMotion.disableContinuousAnimations = false);
@@ -700,16 +794,13 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        final buttonFinder = find.byKey(
-          const ValueKey('agent-compact-conversation-button'),
+        final meterFinder = find.byKey(
+          const ValueKey('agent-context-meter-button'),
         );
-        expect(buttonFinder, findsOneWidget);
-        expect(
-          tester.widget<WorkspaceIconButton>(buttonFinder).onPressed,
-          isNotNull,
-        );
+        expect(meterFinder, findsOneWidget);
+        expect(find.byType(AgentContextMeter), findsOneWidget);
 
-        await tester.tap(buttonFinder);
+        await tester.tap(meterFinder);
         await tester.pumpAndSettle();
 
         final confirm = find.byKey(

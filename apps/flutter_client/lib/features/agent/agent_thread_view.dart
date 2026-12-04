@@ -1,6 +1,7 @@
 // Shares Flutter Material primitives with workspace screens.
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show ValueListenable;
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -8,6 +9,7 @@ import 'package:flutter/services.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
 import '../../ui/core/ui_core.dart';
+import 'agent_controller.dart';
 import 'agent_transcript.dart';
 import 'agent_schedule_time.dart';
 import 'agent_protocol.dart';
@@ -48,9 +50,11 @@ class AgentThreadView extends StatefulWidget {
     required this.snapshot,
     required this.runBuilder,
     this.controller,
+    this.taskStreamFor,
     this.compact = false,
     this.onOpenWorkRef,
     this.onOpenSentReference,
+    this.onShowMaterial,
     this.onScheduledTask,
     this.onFork,
     this.forkEnabled = true,
@@ -65,8 +69,12 @@ class AgentThreadView extends StatefulWidget {
   )
   runBuilder;
   final AgentThreadController? controller;
+  final ValueListenable<AgentTaskStreamState> Function(String taskId)?
+  taskStreamFor;
   final bool compact;
-  final ValueChanged<Map<String, dynamic>>? onOpenWorkRef, onOpenSentReference;
+  final ValueChanged<Map<String, dynamic>>? onOpenWorkRef,
+      onOpenSentReference,
+      onShowMaterial;
   final ValueChanged<AgentForkAnchor>? onFork;
   final bool forkEnabled;
   final ValueChanged<String>? onScheduledTask;
@@ -84,6 +92,8 @@ class _AgentThreadViewState extends State<AgentThreadView> {
   bool _jumpVisibilityScheduled = false;
   AgentSnapshot? _indexedSnapshot;
   _WorkRefIndex? _workRefIndex;
+  List<AgentStreamEntry> _lastEntries = const [];
+  int _scrollToTaskToken = 0;
 
   @override
   void initState() {
@@ -131,17 +141,93 @@ class _AgentThreadViewState extends State<AgentThreadView> {
   );
 
   void _scrollToTask(String taskId) {
-    final key = _taskKeys[taskId];
-    final targetContext = key?.currentContext;
-    if (targetContext == null || !mounted) return;
+    if (!mounted) return;
+    _scrollToTaskToken++;
+    final token = _scrollToTaskToken;
     _pinnedToBottom = false;
     _holdingReadingPosition = false;
-    Scrollable.ensureVisible(
-      targetContext,
-      duration: KbMotion.panelOf(context),
-      curve: KbMotion.curve,
-      alignment: 0.2,
+    final key = _taskKeys[taskId];
+    final targetContext = key?.currentContext;
+    if (targetContext != null) {
+      Scrollable.ensureVisible(
+        targetContext,
+        duration: KbMotion.panelOf(context),
+        curve: KbMotion.curve,
+        alignment: 0.2,
+      );
+      return;
+    }
+    if (!_scrollController.hasClients || _lastEntries.isEmpty) return;
+    final targetIndex = _lastEntries.indexWhere(
+      (entry) =>
+          (entry is AgentRunTurn && entry.task['id'] == taskId) ||
+          (entry is AgentStreamGoal && entry.taskId == taskId),
     );
+    if (targetIndex < 0) return;
+    final total = _lastEntries.length;
+    final max = _scrollController.position.maxScrollExtent;
+    final ratio = total <= 1 ? 0.0 : targetIndex / (total - 1);
+    _scrollController.jumpTo((max * ratio).clamp(0.0, max));
+    _settleScrollToTask(taskId, targetIndex, token, remainingAttempts: 4);
+  }
+
+  void _settleScrollToTask(
+    String taskId,
+    int targetIndex,
+    int token, {
+    required int remainingAttempts,
+  }) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || token != _scrollToTaskToken) return;
+      final targetContext = _taskKeys[taskId]?.currentContext;
+      if (targetContext != null) {
+        Scrollable.ensureVisible(
+          targetContext,
+          duration: KbMotion.panelOf(context),
+          curve: KbMotion.curve,
+          alignment: 0.2,
+        );
+        return;
+      }
+      if (remainingAttempts <= 0 || !_scrollController.hasClients) return;
+      // Check currently mounted task indices to step in the right direction.
+      var minMounted = -1;
+      var maxMounted = -1;
+      for (var i = 0; i < _lastEntries.length; i++) {
+        final entry = _lastEntries[i];
+        if (entry is AgentRunTurn) {
+          final id = entry.task['id'] as String?;
+          if (id != null && _taskKeys[id]?.currentContext != null) {
+            if (minMounted < 0) minMounted = i;
+            maxMounted = i;
+          }
+        }
+      }
+      final pos = _scrollController.position;
+      final viewport = pos.viewportDimension;
+      double nextOffset = pos.pixels;
+      if (minMounted >= 0 && targetIndex < minMounted) {
+        nextOffset = (pos.pixels - viewport * 0.85).clamp(
+          pos.minScrollExtent,
+          pos.maxScrollExtent,
+        );
+      } else if (maxMounted >= 0 && targetIndex > maxMounted) {
+        nextOffset = (pos.pixels + viewport * 0.85).clamp(
+          pos.minScrollExtent,
+          pos.maxScrollExtent,
+        );
+      } else {
+        return;
+      }
+      if ((nextOffset - pos.pixels).abs() < 1) return;
+      _scrollController.jumpTo(nextOffset);
+      _settleScrollToTask(
+        taskId,
+        targetIndex,
+        token,
+        remainingAttempts: remainingAttempts - 1,
+      );
+    });
   }
 
   void _jumpToBottomNow() {
@@ -241,6 +327,7 @@ class _AgentThreadViewState extends State<AgentThreadView> {
   @override
   Widget build(BuildContext context) {
     final entries = agentTranscript(widget.snapshot);
+    _lastEntries = entries;
     final hasActiveTask = widget.snapshot.tasks.any(
       (task) => const {
         'running',
@@ -356,6 +443,8 @@ class _AgentThreadViewState extends State<AgentThreadView> {
     bool inlineMenu = true,
     bool isLastEntry = false,
     bool hasActiveTask = false,
+    List<Map<String, dynamic>> usedSources = const [],
+    String? streamTaskId,
   }) {
     final kb = context.kb;
     final menu = inlineMenu ? _messageMenu(context, entry.forkAnchor) : null;
@@ -396,8 +485,10 @@ class _AgentThreadViewState extends State<AgentThreadView> {
                         );
                       } on PlatformException {
                         if (context.mounted) {
-                          ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-                            const SnackBar(content: Text('无法复制指令。')),
+                          showKbToast(
+                            context,
+                            '无法复制指令。',
+                            tone: KbStatusTone.warning,
                           );
                         }
                       }
@@ -567,14 +658,34 @@ class _AgentThreadViewState extends State<AgentThreadView> {
                       isStreaming: false,
                       compact: true,
                       muted: true,
+                      usedSources: usedSources,
+                      onShowMaterial: widget.onShowMaterial,
                     ),
                   )
                 else ...[
-                  AgentMarkdownView(
-                    data: text,
-                    isStreaming: isStreaming,
-                    compact: widget.compact,
-                  ),
+                  if (isStreaming &&
+                      streamTaskId != null &&
+                      widget.taskStreamFor != null)
+                    ValueListenableBuilder<AgentTaskStreamState>(
+                      valueListenable: widget.taskStreamFor!(streamTaskId),
+                      builder: (context, live, _) => AgentMarkdownView(
+                        data: live.currentText.isNotEmpty
+                            ? live.currentText
+                            : text,
+                        isStreaming: true,
+                        compact: widget.compact,
+                        usedSources: usedSources,
+                        onShowMaterial: widget.onShowMaterial,
+                      ),
+                    )
+                  else
+                    AgentMarkdownView(
+                      data: text,
+                      isStreaming: isStreaming,
+                      compact: widget.compact,
+                      usedSources: usedSources,
+                      onShowMaterial: widget.onShowMaterial,
+                    ),
                   if (references.isNotEmpty) ...<Widget>[
                     const SizedBox(height: 8),
                     Wrap(
@@ -618,7 +729,12 @@ class _AgentThreadViewState extends State<AgentThreadView> {
                     for (final note in interim)
                       KeyedSubtree(
                         key: ValueKey(note.id),
-                        child: _buildEntry(context, note, contentWidth),
+                        child: _buildEntry(
+                          context,
+                          note,
+                          contentWidth,
+                          usedSources: agentList(task['usedSources']),
+                        ),
                       ),
                     if (answer != null)
                       KeyedSubtree(
@@ -628,6 +744,8 @@ class _AgentThreadViewState extends State<AgentThreadView> {
                           answer,
                           contentWidth,
                           inlineMenu: false,
+                          usedSources: agentList(task['usedSources']),
+                          streamTaskId: task['id'] as String?,
                         ),
                       ),
                   ],

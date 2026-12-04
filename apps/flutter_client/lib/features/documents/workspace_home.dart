@@ -21,6 +21,7 @@ class WorkspaceHome extends StatefulWidget {
     this.onQuickCapture,
     this.onOpenCaptures,
     this.onOpenCapture,
+    this.onCaptureCountChanged,
     this.onShowAllDocuments,
     this.onOpenAgentConversation,
     this.onSearch,
@@ -37,6 +38,7 @@ class WorkspaceHome extends StatefulWidget {
   final VoidCallback? onOpenCaptures;
   final VoidCallback? onShowAllDocuments;
   final ValueChanged<String>? onOpenCapture;
+  final ValueChanged<int>? onCaptureCountChanged;
   final ValueChanged<String>? onOpenAgentConversation;
   final VoidCallback? onSearch;
   final String? username;
@@ -76,9 +78,13 @@ class _WorkspaceHomeState extends State<WorkspaceHome> {
       widget.api.get('/api/v1/captures', query: {'view': 'all', 'limit': 3}),
       widget.api.get('/api/v1/captures/stats'),
     ]);
+    final count = (result[1] as Map)['total'] as int;
+    if (mounted && _authorized()) {
+      widget.onCaptureCountChanged?.call(count);
+    }
     return (
       items: ((result[0] as Map)['items'] as List).cast<Map>(),
-      count: (result[1] as Map)['total'] as int,
+      count: count,
     );
   }
 
@@ -133,9 +139,11 @@ class _WorkspaceHomeState extends State<WorkspaceHome> {
                     Expanded(
                       child: Text(
                         'DontsKb',
-                        style: kb.uiTextStyle(
+                        style: kb.serifTextStyle(
                           fontSize: 15,
-                          fontWeight: FontWeight.w600,
+                          fontWeight: FontWeight.w700,
+                          height: 1.2,
+                          color: kb.fg,
                         ),
                       ),
                     ),

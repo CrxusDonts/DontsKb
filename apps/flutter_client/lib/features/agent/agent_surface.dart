@@ -10,18 +10,27 @@ class AgentSurface extends StatelessWidget {
   const AgentSurface({super.key, required this.child});
   final Widget child;
 
-  @override
-  Widget build(BuildContext context) {
-    final brightness = Theme.of(context).brightness;
+  static final Map<
+    (Brightness, KbTokens),
+    ({ThemeData theme, ShadThemeData shadTheme})
+  >
+  _cache = {};
+
+  static ({ThemeData theme, ShadThemeData shadTheme}) _resolveThemes(
+    Brightness brightness,
+    KbTokens base,
+  ) {
+    final key = (brightness, base);
+    final cached = _cache[key];
+    if (cached != null) return cached;
+    if (_cache.length >= 8) _cache.clear();
     final dark = brightness == Brightness.dark;
-    final base = context.kb;
     final shadow = BoxShadow(
       color: Colors.black.withValues(alpha: dark ? .50 : .07),
       blurRadius: 2,
       offset: const Offset(0, 1),
     );
     final tokens = base.copyWith(
-      fgFaint: base.fgMuted,
       ring: base.accent,
       radiusControl: 8,
       radiusComposer: 16,
@@ -39,15 +48,22 @@ class AgentSurface extends StatelessWidget {
           offset: const Offset(0, 8),
         ),
       ],
-      fontSerif: base.fontUi,
-      fontSerifFallback: base.fontUiFallback,
     );
+    final resolved = (
+      theme: workspaceTheme(brightness, palette: tokens),
+      shadTheme: workspaceShadTheme(brightness, palette: tokens),
+    );
+    _cache[key] = resolved;
+    return resolved;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final brightness = Theme.of(context).brightness;
+    final resolved = _resolveThemes(brightness, context.kb);
     return Theme(
-      data: workspaceTheme(brightness, palette: tokens),
-      child: ShadTheme(
-        data: workspaceShadTheme(brightness, palette: tokens),
-        child: child,
-      ),
+      data: resolved.theme,
+      child: ShadTheme(data: resolved.shadTheme, child: child),
     );
   }
 }

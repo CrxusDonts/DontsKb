@@ -3,6 +3,7 @@ import 'dart:convert';
 // Shares Flutter Material primitives with workspace screens.
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -20,6 +21,9 @@ const _searchTools = {
   'tavily_research_result',
 };
 
+const _inlineRawMaxLines = 12;
+const _inlineRawMaxChars = 1200;
+
 class AgentExecutionDetailView extends StatelessWidget {
   const AgentExecutionDetailView({
     super.key,
@@ -29,6 +33,7 @@ class AgentExecutionDetailView extends StatelessWidget {
     required this.detail,
     required this.workspacePath,
     required this.onOpenFile,
+    this.exitCode,
   });
 
   final bool failed;
@@ -36,6 +41,7 @@ class AgentExecutionDetailView extends StatelessWidget {
   final String kind;
   final Map<String, dynamic> detail;
   final String? workspacePath;
+  final int? exitCode;
   final ValueChanged<String> onOpenFile;
 
   @override
@@ -50,11 +56,23 @@ class AgentExecutionDetailView extends StatelessWidget {
     if (kind == 'compaction' || tool == 'context_compaction') {
       return _buildCompactionBody(context, outputRaw);
     }
+    final detailItem = agentMap(detail['item']);
+    final serverExitCode =
+        exitCode ??
+        (detailItem['exitCode'] is num
+            ? (detailItem['exitCode'] as num).toInt()
+            : null);
     final input = agentMap(_decodeTrace(inputRaw));
     final outputValue = _decodeTrace(outputRaw);
     final output = agentMap(outputValue);
     final sections = switch (tool) {
-      'execute' => _terminal(input, output, inputRaw, outputRaw),
+      'execute' => _terminal(
+        input,
+        output,
+        inputRaw,
+        outputRaw,
+        serverExitCode: serverExitCode,
+      ),
       'read_file' ||
       'write_file' ||
       'edit_file' => _file(input, output, outputRaw),
@@ -67,81 +85,75 @@ class AgentExecutionDetailView extends StatelessWidget {
       _ => <Widget>[],
     };
     final diagnostics = _diagnostics(output['diagnostics'] ?? output['issues']);
-    Widget field(String label, String value, {bool error = false}) => Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Text(
-          label,
-          style: kb.uiTextStyle(
-            fontSize: 11.5,
-            fontWeight: FontWeight.w600,
-            color: error ? kb.danger : kb.fgMuted,
-          ),
-        ),
-        const SizedBox(height: 6),
-        Container(
-          padding: const EdgeInsets.all(12),
-          constraints: const BoxConstraints(maxHeight: 192),
-          decoration: BoxDecoration(
-            color: kb.paper,
-            borderRadius: BorderRadius.circular(8),
-            border: Border.all(
-              color: error ? kb.danger.withValues(alpha: .3) : kb.line,
-            ),
-          ),
-          child: SingleChildScrollView(
-            primary: false,
-            child: SelectableText(
-              _formatRaw(value),
-              style: kb
-                  .monoTextStyle(
-                    fontSize: 12,
-                    height: 1.55,
-                    color: error ? kb.danger : kb.fg,
-                  )
-                  .copyWith(fontFamily: 'CuelarkGeistMono'),
-            ),
-          ),
-        ),
-      ],
-    );
-    return Column(
+    final hasSemanticView = sections.isNotEmpty || diagnostics.isNotEmpty;
+    final hasRaw = inputRaw.isNotEmpty || outputRaw.isNotEmpty;
+
+    Widget buildRawFields() => Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (inputRaw.isNotEmpty)
-          field(detail['inputTruncated'] == true ? '参数（已截断）' : '参数', inputRaw),
+          _RawTraceBlock(
+            label: detail['inputTruncated'] == true ? '参数（已截断）' : '参数',
+            value: _formatRaw(inputRaw),
+          ),
         if (inputRaw.isNotEmpty && outputRaw.isNotEmpty)
-          const SizedBox(height: 12),
+          const SizedBox(height: 10),
         if (outputRaw.isNotEmpty)
-          field(
-            '${failed ? '错误' : '结果'}${detail['outputTruncated'] == true ? '（已截断）' : ''}',
-            outputRaw,
+          _RawTraceBlock(
+            label:
+                '${failed ? '错误' : '结果'}${detail['outputTruncated'] == true ? '（已截断）' : ''}',
+            value: _formatRaw(outputRaw),
             error: failed,
           ),
-        if (inputRaw.isEmpty && outputRaw.isEmpty)
+      ],
+    );
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (tool.trim().isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: Container(
+                key: ValueKey('agent-tool-raw-name-$tool'),
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                decoration: BoxDecoration(
+                  color: kb.subtle,
+                  borderRadius: BorderRadius.circular(4),
+                ),
+                child: Text(
+                  tool,
+                  style: kb
+                      .monoTextStyle(fontSize: 11, color: kb.fgMuted)
+                      .copyWith(fontFamily: 'CuelarkGeistMono'),
+                ),
+              ),
+            ),
+          ),
+        if (hasSemanticView) ...[
+          ...sections,
+          if (diagnostics.isNotEmpty) _DetailSection('诊断', diagnostics),
+          if (hasRaw)
+            ShadAccordion<String>(
+              children: [
+                ShadAccordionItem<String>(
+                  value: 'raw',
+                  title: Text(
+                    '原始参数与返回',
+                    style: kb.uiTextStyle(fontSize: 12, color: kb.fgMuted),
+                  ),
+                  child: buildRawFields(),
+                ),
+              ],
+            ),
+        ] else if (hasRaw)
+          buildRawFields()
+        else
           Text(
             '此步骤暂无参数或返回。',
             style: kb.uiTextStyle(fontSize: 12, color: kb.fgMuted),
-          ),
-        if (sections.isNotEmpty || diagnostics.isNotEmpty)
-          ShadAccordion<String>(
-            children: [
-              ShadAccordionItem<String>(
-                value: 'details',
-                title: Text(
-                  '结构化详情',
-                  style: kb.uiTextStyle(fontSize: 12, color: kb.fgMuted),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    ...sections,
-                    if (diagnostics.isNotEmpty)
-                      _DetailSection('诊断', diagnostics),
-                  ],
-                ),
-              ),
-            ],
           ),
       ],
     );
@@ -151,6 +163,10 @@ class AgentExecutionDetailView extends StatelessWidget {
     final kb = context.kb;
     final trimmed = outputRaw.trim();
     final title = detail['outputTruncated'] == true ? '交接摘要（已截断）' : '交接摘要';
+    final isLong = trimmed.length > _inlineRawMaxChars;
+    final preview = isLong
+        ? '${trimmed.substring(0, _inlineRawMaxChars)}…'
+        : trimmed;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
@@ -172,15 +188,33 @@ class AgentExecutionDetailView extends StatelessWidget {
         else
           Container(
             padding: const EdgeInsets.all(12),
-            constraints: const BoxConstraints(maxHeight: 280),
             decoration: BoxDecoration(
               color: kb.paper,
               borderRadius: BorderRadius.circular(8),
               border: Border.all(color: kb.line),
             ),
-            child: SingleChildScrollView(
-              primary: false,
-              child: AgentMarkdownView(data: trimmed, compact: true),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                AgentMarkdownView(data: preview, compact: true),
+                if (isLong) ...[
+                  const SizedBox(height: 8),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: ShadButton.ghost(
+                      size: ShadButtonSize.sm,
+                      onPressed: () => _openFullTextModal(
+                        context,
+                        title: title,
+                        content: trimmed,
+                        markdown: true,
+                      ),
+                      child: const Text('查看完整交接摘要'),
+                    ),
+                  ),
+                ],
+              ],
             ),
           ),
       ],
@@ -191,8 +225,9 @@ class AgentExecutionDetailView extends StatelessWidget {
     Map<String, dynamic> input,
     Map<String, dynamic> output,
     String inputRaw,
-    String outputRaw,
-  ) {
+    String outputRaw, {
+    int? serverExitCode,
+  }) {
     final command =
         (_field(input, const ['command', 'cmd']) ?? _plain(inputRaw) ?? '')
             .replaceFirst(RegExp(r'^\$\s*'), '');
@@ -202,6 +237,7 @@ class AgentExecutionDetailView extends StatelessWidget {
       caseSensitive: false,
     ).firstMatch(text);
     final exitCode =
+        serverExitCode ??
         output['exitCode'] ??
         output['exit_code'] ??
         output['code'] ??
@@ -251,9 +287,9 @@ class AgentExecutionDetailView extends StatelessWidget {
       'workspacePath',
       'sandboxPath',
     ]);
-    final path = rawPath == null
-        ? workspacePath
-        : normalizeAgentWorkspacePath(rawPath);
+    final path =
+        workspacePath ??
+        (rawPath == null ? null : normalizeAgentWorkspacePath(rawPath));
     if (input.isEmpty && output.isEmpty) return [];
     final read = tool == 'read_file';
     final code = switch (tool) {
@@ -387,6 +423,145 @@ class AgentExecutionDetailView extends StatelessWidget {
   }
 }
 
+void _openFullTextModal(
+  BuildContext context, {
+  required String title,
+  required String content,
+  bool mono = false,
+  bool markdown = false,
+  bool error = false,
+}) {
+  showAgentAdaptiveSheet<void>(
+    context: context,
+    title: title,
+    maxDialogWidth: 640,
+    maxDialogHeight: 620,
+    scrollable: true,
+    headerTrailing: ShadButton.ghost(
+      size: ShadButtonSize.sm,
+      onPressed: () async {
+        try {
+          await Clipboard.setData(ClipboardData(text: content));
+          if (context.mounted) showKbToast(context, '已复制内容');
+        } on PlatformException {
+          if (context.mounted) {
+            showKbToast(context, '无法复制内容。', tone: KbStatusTone.warning);
+          }
+        }
+      },
+      leading: const Icon(LucideIcons.copy, size: 13),
+      child: const Text('复制'),
+    ),
+    builder: (modalContext) {
+      final kb = modalContext.kb;
+      if (markdown) {
+        return SelectionArea(
+          child: AgentMarkdownView(data: content, compact: true),
+        );
+      }
+      return SelectionArea(
+        child: Text(
+          content,
+          style: mono
+              ? kb
+                    .monoTextStyle(
+                      fontSize: 12,
+                      height: 1.55,
+                      color: error ? kb.danger : kb.fg,
+                    )
+                    .copyWith(fontFamily: 'CuelarkGeistMono')
+              : kb.uiTextStyle(
+                  fontSize: 13,
+                  height: 1.6,
+                  color: error ? kb.danger : kb.fg,
+                ),
+        ),
+      );
+    },
+  );
+}
+
+bool _exceedsInlinePreview(String text, {int maxLines = _inlineRawMaxLines}) =>
+    text.length > _inlineRawMaxChars ||
+    '\n'.allMatches(text).length >= maxLines;
+
+class _RawTraceBlock extends StatelessWidget {
+  const _RawTraceBlock({
+    required this.label,
+    required this.value,
+    this.error = false,
+  });
+
+  final String label;
+  final String value;
+  final bool error;
+
+  @override
+  Widget build(BuildContext context) {
+    final kb = context.kb;
+    final truncated = _exceedsInlinePreview(value);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          label,
+          style: kb.uiTextStyle(
+            fontSize: 11.5,
+            fontWeight: FontWeight.w600,
+            color: error ? kb.danger : kb.fgMuted,
+          ),
+        ),
+        const SizedBox(height: 6),
+        Container(
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            color: kb.paper,
+            borderRadius: BorderRadius.circular(8),
+            border: Border.all(
+              color: error ? kb.danger.withValues(alpha: .3) : kb.line,
+            ),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                value,
+                maxLines: truncated ? _inlineRawMaxLines : null,
+                overflow: truncated ? TextOverflow.ellipsis : null,
+                style: kb
+                    .monoTextStyle(
+                      fontSize: 12,
+                      height: 1.55,
+                      color: error ? kb.danger : kb.fg,
+                    )
+                    .copyWith(fontFamily: 'CuelarkGeistMono'),
+              ),
+              if (truncated) ...[
+                const SizedBox(height: 6),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: ShadButton.ghost(
+                    size: ShadButtonSize.sm,
+                    onPressed: () => _openFullTextModal(
+                      context,
+                      title: label,
+                      content: value,
+                      mono: true,
+                      error: error,
+                    ),
+                    child: const Text('查看完整内容'),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
 class _DetailSection extends StatelessWidget {
   const _DetailSection(
     this.title,
@@ -405,6 +580,7 @@ class _DetailSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final kb = context.kb;
+    final truncated = _exceedsInlinePreview(value, maxLines: 16);
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 5),
       child: Container(
@@ -426,8 +602,10 @@ class _DetailSection extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 5),
-            SelectableText(
+            Text(
               value,
+              maxLines: truncated ? 16 : null,
+              overflow: truncated ? TextOverflow.ellipsis : null,
               style: code
                   ? kb.monoTextStyle(
                       fontSize: 12,
@@ -436,12 +614,30 @@ class _DetailSection extends StatelessWidget {
                     )
                   : kb.uiTextStyle(fontSize: 13, height: 1.55, color: kb.fg),
             ),
-            if (actionLabel case final label?) ...<Widget>[
+            if (truncated || actionLabel != null) ...<Widget>[
               const SizedBox(height: 6),
-              ShadButton.outline(
-                size: ShadButtonSize.sm,
-                onPressed: action,
-                child: Text(label),
+              Wrap(
+                spacing: 8,
+                runSpacing: 4,
+                children: <Widget>[
+                  if (actionLabel case final label?)
+                    ShadButton.outline(
+                      size: ShadButtonSize.sm,
+                      onPressed: action,
+                      child: Text(label),
+                    ),
+                  if (truncated)
+                    ShadButton.ghost(
+                      size: ShadButtonSize.sm,
+                      onPressed: () => _openFullTextModal(
+                        context,
+                        title: title,
+                        content: value,
+                        mono: code,
+                      ),
+                      child: const Text('查看完整内容'),
+                    ),
+                ],
               ),
             ],
           ],
@@ -467,8 +663,7 @@ class _SearchEntry extends StatelessWidget {
       // The address stays available in the raw detail.
     }
     if (!context.mounted) return;
-    ScaffoldMessenger.of(context)
-        .showSnackBar(const SnackBar(content: Text('无法打开链接，请在结果中复制地址。')));
+    showKbToast(context, '无法打开链接，请在结果中复制地址。', tone: KbStatusTone.warning);
   }
 
   @override
@@ -515,7 +710,7 @@ class _SearchEntry extends StatelessWidget {
             ),
           if (snippet case final text?) ...<Widget>[
             const SizedBox(height: 4),
-            SelectableText(
+            Text(
               _short(text, 220),
               style: kb.uiTextStyle(
                 fontSize: 12,

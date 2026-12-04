@@ -21,6 +21,33 @@ import 'agent_task_requests.dart';
 import 'agent_transcript.dart';
 import 'agent_workflow.dart';
 
+typedef AgentTaskStreamState = ({
+  String? currentMessageId,
+  String currentText,
+  String thinkingSummary,
+  String? currentAction,
+  String? lastLiveActivityKind,
+});
+
+AgentTaskStreamState agentTaskStreamStateFrom(Map<String, dynamic>? task) {
+  if (task == null) {
+    return (
+      currentMessageId: null,
+      currentText: '',
+      thinkingSummary: '',
+      currentAction: null,
+      lastLiveActivityKind: null,
+    );
+  }
+  return (
+    currentMessageId: task['currentMessageId'] as String?,
+    currentText: task['currentText'] as String? ?? '',
+    thinkingSummary: task['thinkingSummary'] as String? ?? '',
+    currentAction: task['currentAction'] as String?,
+    lastLiveActivityKind: task['lastLiveActivityKind'] as String?,
+  );
+}
+
 class AgentController extends ChangeNotifier {
   AgentController(
     this.api, {
@@ -39,18 +66,80 @@ class AgentController extends ChangeNotifier {
   final _uuid = const Uuid();
 
   List<Map<String, dynamic>> conversations = [];
-  AgentSnapshot? snapshot;
+  AgentSnapshot? _snapshot;
+  AgentSnapshot? get snapshot => _snapshot;
+  set snapshot(AgentSnapshot? next) {
+    _snapshot = next;
+    _workspaceVersion++;
+    _syncTaskStreams();
+  }
+
+  int _workspaceVersion = 0;
+  int get workspaceVersion => _workspaceVersion;
   int executionHistoryVersion = 0;
   AgentConversationSchedules? schedules;
   int scheduleRevision = 0;
   final feedback = AgentFeedback();
+  final _taskStreams = <String, ValueNotifier<AgentTaskStreamState>>{};
+
+  /// Selective per-task live stream listenable updated on coalesced SSE token
+  /// deltas so streaming text/thinking rebuilds only the active task widget.
+  ValueListenable<AgentTaskStreamState> taskStreamListenable(String taskId) {
+    return _taskStreams.putIfAbsent(taskId, () {
+      final task = _snapshot?.tasks.where((t) => t['id'] == taskId).firstOrNull;
+      return ValueNotifier<AgentTaskStreamState>(
+        agentTaskStreamStateFrom(task),
+      );
+    });
+  }
+
+  void _syncTaskStreams([Iterable<String>? onlyTaskIds]) {
+    if (_disposed || _taskStreams.isEmpty) return;
+    final tasks = _snapshot?.tasks ?? const <Map<String, dynamic>>[];
+    final ids = onlyTaskIds ?? _taskStreams.keys;
+    for (final taskId in ids) {
+      final notifier = _taskStreams[taskId];
+      if (notifier == null) continue;
+      final task = tasks.where((t) => t['id'] == taskId).firstOrNull;
+      notifier.value = agentTaskStreamStateFrom(task);
+    }
+  }
+
+  void _writeSnapshotFromObserver(
+    AgentSnapshot next, {
+    required bool workspaceChanged,
+  }) {
+    _snapshot = next;
+    if (workspaceChanged) {
+      _workspaceVersion++;
+    }
+  }
+
+  void _handleStreamDeltasFlushed(Set<String> taskIds) {
+    if (_disposed || taskIds.isEmpty) return;
+    var needsFallbackNotify = false;
+    for (final taskId in taskIds) {
+      final notifier = _taskStreams[taskId];
+      if (notifier == null || !notifier.hasListeners) {
+        needsFallbackNotify = true;
+      }
+    }
+    _syncTaskStreams(taskIds);
+    if (needsFallbackNotify) {
+      _notify();
+    }
+  }
 
   late final taskRequests = AgentTaskRequests(
     api: api,
     readSnapshot: () => snapshot,
     updateSnapshot: (next) => snapshot = next,
     requestScope: () => _conversationScope(id).isCurrent,
-    onChanged: _notify,
+    onChanged: () {
+      _workspaceVersion++;
+      _notify();
+    },
+    readSnapshotFromServer: _readSnapshot,
   );
 
   String? get error =>
@@ -120,14 +209,18 @@ class AgentController extends ChangeNotifier {
     currentGeneration: () => _generation,
     scopeFor: _goals.scopeFor,
     readSnapshot: () => snapshot,
-    writeSnapshot: (next) => snapshot = next,
+    writeSnapshot: _writeSnapshotFromObserver,
     readSnapshotFromServer: _readSnapshot,
     readSchedules: () => schedules,
     confirmObservedSubmission: _outbox.confirmObservedSubmission,
     onAutoAppliedBusiness: onAutoAppliedBusiness,
     bumpExecutionHistoryVersion: () => executionHistoryVersion++,
     loadList: loadList,
-    notifyChanged: _notify,
+    notifyChanged: () {
+      _syncTaskStreams();
+      _notify();
+    },
+    onStreamDeltasFlushed: _handleStreamDeltasFlushed,
   );
 
   late final _outbox = AgentOutboxCoordinator(
@@ -191,6 +284,7 @@ class AgentController extends ChangeNotifier {
     if (!hasCurrentConversation || id == null) {
       _draftApprovalOverride = nextMode;
       approvalModeError = null;
+      _workspaceVersion++;
       _notify();
       return true;
     }
@@ -506,6 +600,7 @@ class AgentController extends ChangeNotifier {
           isCurrent: () => scope.isCurrent() && hasCurrentConversation,
           onChanged: () {
             scheduleRevision++;
+            _workspaceVersion++;
             _notify();
           },
         );
@@ -769,6 +864,10 @@ class AgentController extends ChangeNotifier {
     _generation++;
     _observer.dispose();
     _outbox.dispose();
+    for (final notifier in _taskStreams.values) {
+      notifier.dispose();
+    }
+    _taskStreams.clear();
     super.dispose();
   }
 }

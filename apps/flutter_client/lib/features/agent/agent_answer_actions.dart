@@ -55,14 +55,19 @@ class AgentAnswerActions extends ChangeNotifier {
           icon: Icon(LucideIcons.copy, size: 15, color: kb.fgMuted),
           onPressed: () async {
             var message = '已复制回答。';
+            var failed = false;
             try {
               await Clipboard.setData(ClipboardData(text: markdown));
             } on PlatformException {
               message = '无法复制回答。';
+              failed = true;
             }
             if (context.mounted && !_disposed) {
-              ScaffoldMessenger.of(context)
-                  .showSnackBar(SnackBar(content: Text(message)));
+              showKbToast(
+                context,
+                message,
+                tone: failed ? KbStatusTone.warning : KbStatusTone.neutral,
+              );
             }
           },
         ),
@@ -135,8 +140,13 @@ class AgentAnswerActions extends ChangeNotifier {
         AgentInsertResult.invalid => '无法将这段回答插入正文。',
         AgentInsertResult.unknown => '未收到插入确认，请先检查正文。',
       };
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(message)));
+      showKbToast(
+        context,
+        message,
+        tone: result == AgentInsertResult.inserted
+            ? KbStatusTone.success
+            : KbStatusTone.warning,
+      );
     } finally {
       if (!_disposed) _setInserting(false);
     }
@@ -205,8 +215,7 @@ class AgentAnswerActions extends ChangeNotifier {
         final message = _pendingAnswerPages.containsKey(taskId)
             ? '新页创建未确认，可再次点击存为新页以重试。'
             : '无法从回答创建页面，请重试。';
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text(message)));
+        showKbToast(context, message, tone: KbStatusTone.danger);
       }
     } finally {
       if (!_disposed) _setInserting(false);

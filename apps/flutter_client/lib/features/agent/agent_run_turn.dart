@@ -367,6 +367,9 @@ class AgentRunView extends StatelessWidget {
             historyVersion: controller.executionHistoryVersion,
             createdSchedule:
                 controller.schedules?.forTask(task['id']).isNotEmpty == true,
+            taskStream: task['id'] is String
+                ? controller.taskStreamListenable(task['id'] as String)
+                : null,
             onOpenFile: onOpenWorkspaceFile,
           ),
         ),

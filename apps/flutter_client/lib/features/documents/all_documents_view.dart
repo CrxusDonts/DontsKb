@@ -429,17 +429,43 @@ class _AllDocumentsViewState extends State<AllDocumentsView> {
     }
 
     final sidebarCollapsed = WorkspaceSidebarChromeScope.isCollapsedOf(context);
+    final drawer = WorkspaceMobileDrawerScope.maybeOf(context);
+    final compactDrawerAvailable =
+        drawer != null && drawer.isCompact && drawer.hasDrawer;
     return ensureKbShadTheme(
       context,
       child: Column(
         children: [
-          WindowDragArea(
-            child: SizedBox(
-              height: sidebarCollapsed
-                  ? kMacTitlebarHeight
-                  : kMacTitlebarHeight / 2,
+          if (compactDrawerAvailable)
+            DecoratedBox(
+              decoration: BoxDecoration(
+                border: Border(bottom: BorderSide(color: kb.line)),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                child: Row(
+                  children: [
+                    const WorkspaceMobileDrawerButton(),
+                    Text(
+                      '全部文档',
+                      style: kb.serifTextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w600,
+                        color: kb.fg,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            )
+          else
+            WindowDragArea(
+              child: SizedBox(
+                height: sidebarCollapsed
+                    ? kMacTitlebarHeight
+                    : kMacTitlebarHeight / 2,
+              ),
             ),
-          ),
           Expanded(
             child: SingleChildScrollView(
               child: Center(

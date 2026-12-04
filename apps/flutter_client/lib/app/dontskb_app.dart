@@ -50,11 +50,13 @@ class DontsKbApp extends StatefulWidget {
     required this.session,
     this.androidShareBridge,
     this.androidUpdaterBridge,
+    this.isMobile,
   });
 
   final SessionController session;
   final AndroidShareBridge? androidShareBridge;
   final AndroidUpdaterBridge? androidUpdaterBridge;
+  final bool? isMobile;
 
   @override
   State<DontsKbApp> createState() => _DontsKbAppState();
@@ -81,6 +83,10 @@ class _DontsKbAppState extends State<DontsKbApp> {
         })?
       >(null);
   final _sidebarHidden = ValueNotifier(false);
+  final _sidebarSlot = WorkspaceSidebarSlotController();
+  final _captureCount = ValueNotifier<int>(0);
+  final _agentHasAttention = ValueNotifier<bool>(false);
+  final _themePreference = ValueNotifier<String>('system');
   late final _localSettings = SharedPreferencesAsync();
   bool _sidebarChanged = false;
   bool _navLock = false;
@@ -91,6 +97,9 @@ class _DontsKbAppState extends State<DontsKbApp> {
         widget.session.account != null &&
         !widget.session.reauthenticationRequired,
   );
+
+  bool get _isMobile => widget.isMobile ?? Platform.isAndroid;
+  String get _defaultHomePath => _isMobile ? '/captures' : '/documents';
 
   AgentDraftBook _agentDrafts = {};
   String? _draftOwner;
@@ -104,13 +113,13 @@ class _DontsKbAppState extends State<DontsKbApp> {
     unawaited(_restoreSidebar());
     _router = GoRouter(
       navigatorKey: _navigator,
-      initialLocation: '/documents',
+      initialLocation: _defaultHomePath,
       refreshListenable: widget.session,
       redirect: (context, state) {
         final login = state.matchedLocation == '/login';
         return widget.session.account == null
             ? (login ? null : '/login')
-            : (login ? '/documents' : null);
+            : (login ? _defaultHomePath : null);
       },
       routes: [
         GoRoute(
@@ -122,8 +131,7 @@ class _DontsKbAppState extends State<DontsKbApp> {
           builder: (context, state) => _toolWorkspace(state.uri),
         ),
         ShellRoute(
-          builder: (context, state, content) =>
-              _workspace(state.uri.path, content),
+          builder: (context, state, content) => _workspace(state.uri, content),
           routes: [
             _workspaceRoute(
               path: '/documents',
@@ -144,13 +152,9 @@ class _DontsKbAppState extends State<DontsKbApp> {
                   });
                 }
                 return ListenableBuilder(
-                  listenable: Listenable.merge([
-                    _sidebarHidden,
-                    widget.session,
-                  ]),
+                  listenable: widget.session,
                   builder: (context, _) => DocumentsScreen(
                     key: _documents,
-                    hideSidebar: _sidebarHidden.value,
                     api: widget.session.api,
                     authenticatedScope: _authenticatedAccount,
                     workspaceUsername: widget.session.account?.username,
@@ -194,8 +198,7 @@ class _DontsKbAppState extends State<DontsKbApp> {
                     onQuickCapture: _quickCapture,
                     onOpenCaptures: () => _navigate('/captures'),
                     onOpenCapture: _openCaptureResult,
-                    sidebarHeader: _sidebarHeader('/documents'),
-                    sidebarFooter: _sidebarFooter('/documents'),
+                    onCaptureCountChanged: _updateCaptureCount,
                   ),
                 );
               },
@@ -209,36 +212,31 @@ class _DontsKbAppState extends State<DontsKbApp> {
                     (_) => _captures.currentState?.openQuickCapture(),
                   );
                 }
-                return ValueListenableBuilder<bool>(
-                  valueListenable: _sidebarHidden,
-                  builder: (context, hidden, _) => CapturesScreen(
-                    key: _captures,
-                    hideSidebar: hidden,
-                    sidebarHeader: _sidebarHeader('/captures'),
-                    sidebarFooter: _sidebarFooter('/captures'),
-                    api: widget.session.api,
-                    authenticatedScope: _authenticatedAccount,
-                    agentOpen: () => _agentContext.value?.path == '/captures',
-                    initialCaptureId: state.uri.queryParameters['id'],
-                    onOpenDocument: (id) =>
-                        _navigate(_location('/documents', {'id': id})),
-                    onOpenAgent: (ids) {
-                      if (ids.isEmpty) return;
-                      final panel = _agentContext.value;
-                      _agentContext.value =
-                          panel?.path == '/captures' &&
-                              listEquals(panel?.captureIds, ids)
-                          ? null
-                          : (
-                              path: '/captures',
-                              id: ids.join(','),
-                              captureIds: List.unmodifiable(ids),
-                              excerpt: null,
-                              workflow: null,
-                            );
-                    },
-                    onCloseAgent: () => _agentContext.value = null,
-                  ),
+                return CapturesScreen(
+                  key: _captures,
+                  api: widget.session.api,
+                  authenticatedScope: _authenticatedAccount,
+                  agentOpen: () => _agentContext.value?.path == '/captures',
+                  initialCaptureId: state.uri.queryParameters['id'],
+                  onOpenDocument: (id) =>
+                      _navigate(_location('/documents', {'id': id})),
+                  onOpenAgent: (ids) {
+                    if (ids.isEmpty) return;
+                    final panel = _agentContext.value;
+                    _agentContext.value =
+                        panel?.path == '/captures' &&
+                            listEquals(panel?.captureIds, ids)
+                        ? null
+                        : (
+                            path: '/captures',
+                            id: ids.join(','),
+                            captureIds: List.unmodifiable(ids),
+                            excerpt: null,
+                            workflow: null,
+                          );
+                  },
+                  onCloseAgent: () => _agentContext.value = null,
+                  onCaptureCountChanged: _updateCaptureCount,
                 );
               },
             ),
@@ -272,34 +270,28 @@ class _DontsKbAppState extends State<DontsKbApp> {
             ),
             _workspaceRoute(
               path: '/agent',
-              builder: (context, state) => ValueListenableBuilder<bool>(
-                valueListenable: _sidebarHidden,
-                builder: (context, hidden, _) => AgentSurface(
-                  child: AgentScreen(
-                    key: ValueKey(widget.session.account?.id),
-                    location: readAgentLocation(state.uri),
-                    draftBook: _agentDrafts,
-                    onLocationChanged: (location) =>
-                        _router.go(agentLocationPath(location)),
-                    hideSidebar: hidden,
-                    sidebarHeader: _sidebarHeader('/agent'),
-                    sidebarFooter: _sidebarFooter('/agent'),
-                    api: widget.session.api,
-                    authenticatedScope: _authenticatedAccount,
-                    onOpenSettings: _openAgentSettings,
-                    documentId: state.uri.queryParameters['document'],
-                    captureId:
-                        switch (state.uri.queryParametersAll['capture']) {
-                          [final single] => single,
-                          _ => null,
-                        },
-                    captureIds:
-                        state.uri.queryParametersAll['capture'] ?? const [],
-                    onReviewWorkflowDocument: _reviewWorkflowDocument,
-                    onOpenDocument: (id) =>
-                        _navigate(_location('/documents', {'id': id})),
-                    beforeDocumentWrite: (_) => _canLeave(),
-                  ),
+              builder: (context, state) => AgentSurface(
+                child: AgentScreen(
+                  key: ValueKey(widget.session.account?.id),
+                  location: readAgentLocation(state.uri),
+                  draftBook: _agentDrafts,
+                  onLocationChanged: (location) =>
+                      _router.go(agentLocationPath(location)),
+                  api: widget.session.api,
+                  authenticatedScope: _authenticatedAccount,
+                  onOpenSettings: _openAgentSettings,
+                  documentId: state.uri.queryParameters['document'],
+                  captureId: switch (state.uri.queryParametersAll['capture']) {
+                    [final single] => single,
+                    _ => null,
+                  },
+                  captureIds:
+                      state.uri.queryParametersAll['capture'] ?? const [],
+                  onReviewWorkflowDocument: _reviewWorkflowDocument,
+                  onOpenDocument: (id) =>
+                      _navigate(_location('/documents', {'id': id})),
+                  beforeDocumentWrite: (_) => _canLeave(),
+                  onAttentionChanged: _updateAgentAttention,
                 ),
               ),
             ),
@@ -459,19 +451,43 @@ class _DontsKbAppState extends State<DontsKbApp> {
     if (owner != _draftOwner) {
       _agentDrafts = {};
       _draftOwner = owner;
+      _captureCount.value = 0;
+      _agentHasAttention.value = false;
     }
     _preferences.bindOwner(owner);
   }
 
+  void _updateCaptureCount(int count) {
+    if (!mounted) return;
+    final normalized = count < 0 ? 0 : count;
+    if (_captureCount.value != normalized) {
+      _captureCount.value = normalized;
+    }
+  }
+
+  void _updateAgentAttention(bool hasAttention) {
+    if (!mounted) return;
+    if (_agentHasAttention.value != hasAttention) {
+      _agentHasAttention.value = hasAttention;
+    }
+  }
+
   void _handlePreferencesChanged() {
     if (!mounted) return;
+    void apply() {
+      if (!mounted) return;
+      final nextTheme = _preferences.values?['theme'] as String? ?? 'system';
+      if (_themePreference.value != nextTheme) {
+        _themePreference.value = nextTheme;
+      }
+      setState(() {});
+    }
+
     if (SchedulerBinding.instance.schedulerPhase ==
         SchedulerPhase.persistentCallbacks) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) setState(() {});
-      });
+      WidgetsBinding.instance.addPostFrameCallback((_) => apply());
     } else {
-      setState(() {});
+      apply();
     }
   }
 
@@ -779,6 +795,37 @@ class _DontsKbAppState extends State<DontsKbApp> {
     }
   }
 
+  Future<void> _setThemePreference(String next) async {
+    final owner = widget.session.account?.id;
+    if (!_preferences.ready) await _preferences.load();
+    if (!mounted || owner == null || widget.session.account?.id != owner) {
+      return;
+    }
+    await _preferences.update('theme', next);
+    if (_preferences.status == AccountPreferencesStatus.failed) {
+      final context = _navigator.currentContext;
+      if (context != null && context.mounted) {
+        final sonner = ShadSonner.maybeOf(context);
+        if (sonner != null) {
+          sonner.show(const ShadToast(title: Text('主题尚未保存，可在设置中重试。')));
+        } else {
+          ScaffoldMessenger.maybeOf(context)
+              ?.showSnackBar(const SnackBar(content: Text('主题尚未保存，可在设置中重试。')));
+        }
+      }
+    }
+  }
+
+  Future<void> _cycleTheme() {
+    final current = _preferences.values?['theme'] as String? ?? 'system';
+    final next = switch (current) {
+      'light' => 'dark',
+      'dark' => 'system',
+      _ => 'light',
+    };
+    return _setThemePreference(next);
+  }
+
   Future<void> _runPaletteCommand(String command) async {
     switch (command) {
       case 'create':
@@ -792,25 +839,7 @@ class _DontsKbAppState extends State<DontsKbApp> {
       case 'shortcuts':
         await _showShortcuts();
       case 'light' || 'dark' || 'system':
-        final owner = widget.session.account?.id;
-        if (!_preferences.ready) await _preferences.load();
-        if (!mounted || owner == null || widget.session.account?.id != owner) {
-          return;
-        }
-        await _preferences.update('theme', command);
-        if (_preferences.status == AccountPreferencesStatus.failed) {
-          final context = _navigator.currentContext;
-          if (context != null && context.mounted) {
-            final sonner = ShadSonner.maybeOf(context);
-            if (sonner != null) {
-              sonner.show(const ShadToast(title: Text('主题尚未保存，可在设置中重试。')));
-            } else {
-              ScaffoldMessenger.maybeOf(
-                context,
-              )?.showSnackBar(const SnackBar(content: Text('主题尚未保存，可在设置中重试。')));
-            }
-          }
-        }
+        await _setThemePreference(command);
       default:
         await _navigate(command);
     }
@@ -831,18 +860,18 @@ class _DontsKbAppState extends State<DontsKbApp> {
       keywords: ['页面列表', '全部页面'],
     ),
     (
+      id: '/documents',
+      label: '首页',
+      icon: LucideIcons.house,
+      keywords: ['知识库', '页面'],
+    ),
+    (id: '/captures', label: '收集箱', icon: LucideIcons.inbox, keywords: []),
+    (
       id: '/agent',
       label: 'Agent',
       icon: LucideIcons.sparkles,
       keywords: ['助手'],
     ),
-    (
-      id: '/documents',
-      label: '知识库',
-      icon: LucideIcons.bookOpen,
-      keywords: ['首页', '页面'],
-    ),
-    (id: '/captures', label: '收集箱', icon: LucideIcons.inbox, keywords: []),
     (
       id: 'quick-capture',
       label: '快速收集',
@@ -864,8 +893,14 @@ class _DontsKbAppState extends State<DontsKbApp> {
     (id: 'system', label: '跟随系统', icon: LucideIcons.monitor, keywords: ['主题']),
   ];
 
-  Widget _sidebarHeader(String path) => WorkspaceSidebarHeader(
+  Widget _sidebarHeader(
+    String path, {
+    required bool homeSelected,
+    required int captureCount,
+  }) => WorkspaceSidebarHeader(
     path: path,
+    homeSelected: homeSelected,
+    captureCount: captureCount,
     onToggle: _toggleSidebar,
     onSearch: _search,
     onNavigate: _navigate,
@@ -874,6 +909,8 @@ class _DontsKbAppState extends State<DontsKbApp> {
   Widget _sidebarFooter(String path) => WorkspaceSidebarFooter(
     path: path,
     username: widget.session.account?.username ?? '',
+    themePreference: _themePreference.value,
+    onToggleTheme: () => unawaited(_cycleTheme()),
     onNavigate: _navigate,
     onQuickCapture: _quickCapture,
     onAccountAction: _selectAccountAction,
@@ -958,6 +995,7 @@ class _DontsKbAppState extends State<DontsKbApp> {
           child: AgentScreen(
             key: ValueKey((path, target)),
             api: widget.session.api,
+            draftBook: _agentDrafts,
             authenticatedScope: _authenticatedAccount,
             onOpenSettings: _openContextAgentSettings,
             documentId: document ? target : null,
@@ -1016,8 +1054,8 @@ class _DontsKbAppState extends State<DontsKbApp> {
         (await _blog.currentState?.closePostEditor() ?? false)) {
       return;
     }
-    if (path != '/documents') {
-      await _navigate('/documents');
+    if (path != _defaultHomePath) {
+      await _navigate(_defaultHomePath);
       return;
     }
     if (await _canLeave(keepLocked: true) && mounted) {
@@ -1041,9 +1079,14 @@ class _DontsKbAppState extends State<DontsKbApp> {
     ),
   );
 
-  Widget _workspace(String path, Widget content) {
-    final sidebarInsideContent =
-        path == '/documents' || path == '/captures' || path == '/agent';
+  Widget _workspace(Uri uri, Widget content) {
+    final path = uri.path;
+    final documentId = uri.queryParameters['id'];
+    final showAllDocuments = uri.queryParameters['view'] == 'all';
+    final homeActive =
+        path == '/documents' &&
+        (documentId == null || documentId.isEmpty) &&
+        !showAllDocuments;
     final scaffold = Builder(
       builder: (context) {
         final compact = isCompactViewport(context);
@@ -1052,9 +1095,9 @@ class _DontsKbAppState extends State<DontsKbApp> {
         final showBottomNav = compact && !keyboardOpen;
 
         return PopScope(
-          canPop: !Platform.isAndroid,
+          canPop: !_isMobile,
           onPopInvokedWithResult: (didPop, _) {
-            if (!didPop && Platform.isAndroid) {
+            if (!didPop && _isMobile) {
               unawaited(_handleBackNavigation(path));
             }
           },
@@ -1066,37 +1109,87 @@ class _DontsKbAppState extends State<DontsKbApp> {
                 children: <Widget>[
                   Expanded(
                     child: _sessionGate(
-                      ValueListenableBuilder<bool>(
-                        valueListenable: _sidebarHidden,
-                        child: _contextPanel(
-                          path,
-                          KbViewTransition(destination: path, child: content),
-                        ),
-                        builder: (context, hidden, panelContent) =>
-                            WorkspaceSidebarFrame(
-                              hidden: hidden,
-                              onExpandSidebar: _toggleSidebar,
-                              contentKey: const ValueKey('workspace-content'),
-                              sidebar: sidebarInsideContent
+                      WorkspaceSidebarSlotScope(
+                        controller: _sidebarSlot,
+                        child: ListenableBuilder(
+                          listenable: Listenable.merge([
+                            _sidebarHidden,
+                            _sidebarSlot.visibilityListenable,
+                          ]),
+                          child: _contextPanel(
+                            path,
+                            KbViewTransition(destination: path, child: content),
+                          ),
+                          builder: (context, panelContent) {
+                            final forceHidden = _sidebarSlot.isForceHiddenFor(
+                              path,
+                            );
+                            return WorkspaceSidebarFrame(
+                              key: const ValueKey('workspace-sidebar-frame'),
+                              hidden: _sidebarHidden.value || forceHidden,
+                              onExpandSidebar: forceHidden
                                   ? null
-                                  : Column(
-                                      children: <Widget>[
-                                        _sidebarHeader(path),
-                                        const Spacer(),
-                                        _sidebarFooter(path),
-                                      ],
+                                  : _toggleSidebar,
+                              contentKey: const ValueKey('workspace-content'),
+                              sidebar: Column(
+                                children: <Widget>[
+                                  ValueListenableBuilder<int>(
+                                    valueListenable: _captureCount,
+                                    builder: (context, captureCount, _) =>
+                                        _sidebarHeader(
+                                          path,
+                                          homeSelected: homeActive,
+                                          captureCount: captureCount,
+                                        ),
+                                  ),
+                                  Expanded(
+                                    child: ListenableBuilder(
+                                      listenable: _sidebarSlot,
+                                      builder: (context, _) =>
+                                          _sidebarSlot.buildFor(context, path),
                                     ),
+                                  ),
+                                  ListenableBuilder(
+                                    listenable: Listenable.merge([
+                                      _themePreference,
+                                      widget.session,
+                                    ]),
+                                    builder: (context, _) =>
+                                        _sidebarFooter(path),
+                                  ),
+                                ],
+                              ),
                               content: panelContent!,
-                            ),
+                            );
+                          },
+                        ),
                       ),
                     ),
                   ),
-                  if (showBottomNav)
-                    WorkspaceMobileBottomNav(
-                      key: const ValueKey('mobile-bottom-nav'),
-                      currentPath: path,
-                      onSelect: (target) => unawaited(_navigate(target)),
+                  ClipRect(
+                    child: AnimatedSize(
+                      duration: KbMotion.fastOf(context),
+                      curve: KbMotion.curve,
+                      alignment: Alignment.topCenter,
+                      child: showBottomNav
+                          ? ListenableBuilder(
+                              listenable: Listenable.merge([
+                                _captureCount,
+                                _agentHasAttention,
+                              ]),
+                              builder: (context, _) => WorkspaceMobileBottomNav(
+                                key: const ValueKey('mobile-bottom-nav'),
+                                currentPath: path,
+                                captureCount: _captureCount.value,
+                                agentHasAttention: _agentHasAttention.value,
+                                onSelect: (target) =>
+                                    unawaited(_navigate(target)),
+                                onSearch: _search,
+                              ),
+                            )
+                          : const SizedBox(width: double.infinity, height: 0),
                     ),
+                  ),
                 ],
               ),
             ),
@@ -1173,6 +1266,10 @@ class _DontsKbAppState extends State<DontsKbApp> {
                 label: label,
                 onSelected: () => _navigate(route),
               ),
+            PlatformMenuItem(
+              label: '博客管理',
+              onSelected: () => _navigate('/blog'),
+            ),
           ],
         ),
         if (path == '/documents' &&
@@ -1262,6 +1359,10 @@ class _DontsKbAppState extends State<DontsKbApp> {
     _preferences.dispose();
     _agentContext.dispose();
     _sidebarHidden.dispose();
+    _sidebarSlot.dispose();
+    _captureCount.dispose();
+    _agentHasAttention.dispose();
+    _themePreference.dispose();
     _router.dispose();
     super.dispose();
   }

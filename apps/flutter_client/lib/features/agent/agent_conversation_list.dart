@@ -3,6 +3,7 @@
 import 'package:flutter/material.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
+import '../../app/workspace_shell.dart';
 import '../../ui/core/ui_core.dart';
 import 'agent_controller.dart';
 import 'agent_protocol.dart';
@@ -163,7 +164,10 @@ class AgentConversationList extends StatelessWidget {
                     foregroundColor: kb.fg,
                   ),
                   icon: const Icon(LucideIcons.squarePen, size: 15),
-                  onPressed: onCreateConversation,
+                  onPressed: () {
+                    WorkspaceMobileDrawerScope.maybeOf(context)?.closeDrawer();
+                    onCreateConversation();
+                  },
                   label: const Text('新对话'),
                 ),
                 if (onSchedules != null)
@@ -175,7 +179,11 @@ class AgentConversationList extends StatelessWidget {
                           ? kb.accentFg
                           : kb.fgMuted,
                     ),
-                    onPressed: onSchedules,
+                    onPressed: () {
+                      WorkspaceMobileDrawerScope.maybeOf(context)
+                          ?.closeDrawer();
+                      onSchedules!();
+                    },
                     icon: const Icon(LucideIcons.calendarClock, size: 16),
                     label: const Text('定时任务'),
                   ),
@@ -232,12 +240,19 @@ class AgentConversationList extends StatelessWidget {
                               touch: fullHistory,
                               conversation: conversation,
                               selected: conversation['id'] == selectedId,
-                              onSelect: () =>
-                                  onSelectConversation('${conversation['id']}'),
-                              onLocateAttention: (target) => onLocateAttention(
-                                '${conversation['id']}',
-                                target,
-                              ),
+                              onSelect: () {
+                                WorkspaceMobileDrawerScope.maybeOf(context)
+                                    ?.closeDrawer();
+                                onSelectConversation('${conversation['id']}');
+                              },
+                              onLocateAttention: (target) {
+                                WorkspaceMobileDrawerScope.maybeOf(context)
+                                    ?.closeDrawer();
+                                onLocateAttention(
+                                  '${conversation['id']}',
+                                  target,
+                                );
+                              },
                             ),
                       ],
                     ],

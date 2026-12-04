@@ -3,9 +3,11 @@
 import 'package:flutter/material.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
+import '../../app/responsive_layout.dart';
 import '../../app/workspace_shell.dart';
 import '../../platform/window_chrome.dart';
 import '../../ui/core/ui_core.dart';
+import 'agent_context_meter.dart';
 import 'agent_protocol.dart';
 import 'agent_ui_kit.dart';
 import 'agent_workspace_data.dart';
@@ -27,8 +29,8 @@ class AgentConversationHeader extends StatefulWidget {
     required this.onSettings,
     this.onRenameConversation,
     this.compacting = false,
-    this.compactEnabled = false,
-    this.compactTooltip,
+    this.switching = false,
+    this.hasPendingSubmission = false,
     this.onCompactConversation,
     this.onOpenHistory,
     this.onExpand,
@@ -43,18 +45,16 @@ class AgentConversationHeader extends StatefulWidget {
       heroEmpty,
       workspaceOpen,
       compacting,
-      compactEnabled;
-  final String? compactTooltip;
+      switching,
+      hasPendingSubmission;
   final VoidCallback onToggleSidebar,
       onToggleWorkspace,
       onCreateConversation,
       onSettings;
   final ValueChanged<String> onSelectConversation;
-  final VoidCallback? onExpand,
-      onClose,
-      onOpenHistory,
-      onRenameConversation,
-      onCompactConversation;
+  final VoidCallback? onExpand, onClose, onOpenHistory, onRenameConversation;
+  final Future<Map<String, dynamic>?> Function({String? instruction})?
+  onCompactConversation;
 
   @override
   State<AgentConversationHeader> createState() =>
@@ -64,12 +64,10 @@ class AgentConversationHeader extends StatefulWidget {
 class _AgentConversationHeaderState extends State<AgentConversationHeader> {
   static const _topbarHeight = 44.0;
 
-  final _usagePopover = ShadPopoverController();
   final _companionConversationPopover = ShadPopoverController();
 
   @override
   void dispose() {
-    _usagePopover.dispose();
     _companionConversationPopover.dispose();
     super.dispose();
   }
@@ -146,18 +144,14 @@ class _AgentConversationHeaderState extends State<AgentConversationHeader> {
     ),
   );
 
-  Widget _compactButton({double size = 28, double iconSize = 15}) =>
-      WorkspaceIconButton(
-        key: const ValueKey('agent-compact-conversation-button'),
-        tooltip: widget.compactTooltip ?? '压缩上下文',
-        icon: LucideIcons.minimize2,
-        size: size,
-        iconSize: iconSize,
-        busy: widget.compacting,
-        onPressed: widget.compactEnabled && !widget.compacting
-            ? widget.onCompactConversation
-            : null,
-      );
+  Widget _contextMeter({bool tight = false}) => AgentContextMeter(
+    snapshot: widget.snapshot,
+    compacting: widget.compacting,
+    switching: widget.switching,
+    hasPendingSubmission: widget.hasPendingSubmission,
+    onCompact: widget.onCompactConversation,
+    tight: tight,
+  );
 
   Widget _buildCompanionHeader(BuildContext context) {
     final kb = context.kb;
@@ -314,9 +308,8 @@ class _AgentConversationHeaderState extends State<AgentConversationHeader> {
               if (widget.onRenameConversation != null)
                 _renameButton(width: actionSize),
               SizedBox(width: tight ? 2 : 6),
-              if (widget.snapshot != null &&
-                  widget.onCompactConversation != null) ...<Widget>[
-                _compactButton(size: actionSize, iconSize: 14),
+              if (widget.snapshot != null) ...<Widget>[
+                _contextMeter(tight: tight),
                 SizedBox(width: gap),
               ],
               if (openHistory != null)
@@ -363,30 +356,42 @@ class _AgentConversationHeaderState extends State<AgentConversationHeader> {
     if (widget.onClose != null) {
       return _buildCompanionHeader(context);
     }
+    final compact = isCompactViewport(context);
     final tasks = widget.snapshot?.tasks ?? const <Map<String, dynamic>>[];
     final canvasMeta = _canvasToggleMeta(tasks);
     final openHistory = widget.onOpenHistory;
+    final sidebarCollapsed =
+        WorkspaceSidebarChromeScope.isCollapsedOf(context) ||
+        (widget.unifiedSidebar && widget.hideSidebar);
+    final drawer = WorkspaceMobileDrawerScope.maybeOf(context);
+    final hasCompactDrawer =
+        drawer != null && drawer.isCompact && drawer.hasDrawer;
 
     return LayoutBuilder(
       builder: (context, constraints) {
         final tight = constraints.maxWidth < 220;
-        final actionSize = tight ? 24.0 : 28.0;
+        final actionSize = compact ? 44.0 : (tight ? 24.0 : 28.0);
         final gap = tight ? 0.0 : 2.0;
         return Container(
-          height: _topbarHeight,
+          height: compact ? 52.0 : _topbarHeight,
           color: kb.paper,
-          padding: EdgeInsets.symmetric(horizontal: tight ? 4 : 10),
+          padding: EdgeInsets.symmetric(
+            horizontal: tight ? 4 : (compact ? 6 : 10),
+          ),
           child: Row(
             children: <Widget>[
+              const WorkspaceMobileDrawerButton(),
               if (openHistory != null)
                 WorkspaceIconButton(
                   tooltip: '会话历史',
-                  icon: LucideIcons.panelLeftOpen,
-                  size: tight ? 32 : 44,
-                  iconSize: tight ? 17 : 19,
+                  icon: hasCompactDrawer
+                      ? LucideIcons.history
+                      : LucideIcons.panelLeftOpen,
+                  size: compact ? 44 : (tight ? 30 : 34),
+                  iconSize: tight ? 16 : 18,
                   onPressed: openHistory,
                 )
-              else if (widget.unifiedSidebar && widget.hideSidebar) ...<Widget>[
+              else if (sidebarCollapsed) ...<Widget>[
                 const MacTrafficLightSpacer(),
                 const SizedBox(width: 40),
               ] else if (!widget.hideSidebar &&
@@ -415,14 +420,14 @@ class _AgentConversationHeaderState extends State<AgentConversationHeader> {
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: kb.uiTextStyle(
-                                fontSize: 13.5,
+                                fontSize: compact ? 14.5 : 13.5,
                                 fontWeight: FontWeight.w600,
                                 color: widget.heroEmpty ? kb.fgMuted : kb.fg,
                               ),
                             ),
                           ),
                         ),
-                        if (widget.onRenameConversation != null)
+                        if (!compact && widget.onRenameConversation != null)
                           _renameButton(
                             width: titleConstraints.maxWidth
                                 .clamp(0, actionSize)
@@ -433,132 +438,95 @@ class _AgentConversationHeaderState extends State<AgentConversationHeader> {
                   ),
                 ),
               ),
-              if (tasks.isNotEmpty) ...<Widget>[
-                _sessionUsageButton(context, tasks, size: actionSize),
+              if (widget.snapshot != null) ...<Widget>[
+                _contextMeter(tight: tight),
                 SizedBox(width: gap),
               ],
-              if (widget.snapshot != null &&
-                  widget.onCompactConversation != null) ...<Widget>[
-                _compactButton(size: actionSize),
-                SizedBox(width: gap),
-              ],
-              WorkspaceIconButton(
-                tooltip: 'Agent 设置',
-                icon: LucideIcons.slidersHorizontal,
-                size: actionSize,
-                iconSize: 15,
-                onPressed: widget.onSettings,
-              ),
-              SizedBox(width: gap),
-              WorkspaceIconButton(
-                tooltip: '新对话',
-                icon: LucideIcons.squarePen,
-                size: actionSize,
-                iconSize: 15,
-                onPressed: widget.onCreateConversation,
-              ),
-              if (canvasMeta != null) ...<Widget>[
-                SizedBox(width: tight ? 2 : 6),
-                _TopbarCanvasTogglePill(
-                  key: const ValueKey('agent-canvas-toggle'),
-                  icon: canvasMeta.icon,
-                  label: canvasMeta.label,
-                  tooltip: widget.workspaceOpen
-                      ? '收起预览'
-                      : '打开${canvasMeta.kindLabel}',
-                  open: widget.workspaceOpen,
-                  emphasize: canvasMeta.emphasize,
-                  onTap: widget.onToggleWorkspace,
+              if (compact) ...<Widget>[
+                if (canvasMeta != null) ...<Widget>[
+                  _TopbarCanvasTogglePill(
+                    key: const ValueKey('agent-canvas-toggle'),
+                    icon: canvasMeta.icon,
+                    label: canvasMeta.label,
+                    tooltip: widget.workspaceOpen
+                        ? '收起预览'
+                        : '打开${canvasMeta.kindLabel}',
+                    open: widget.workspaceOpen,
+                    emphasize: canvasMeta.emphasize,
+                    onTap: widget.onToggleWorkspace,
+                  ),
+                  SizedBox(width: gap),
+                ],
+                PopupMenuButton<String>(
+                  key: const ValueKey('agent-mobile-header-overflow'),
+                  tooltip: '更多操作',
+                  constraints: const BoxConstraints(
+                    minWidth: 44,
+                    minHeight: 44,
+                  ),
+                  padding: EdgeInsets.zero,
+                  icon: Icon(LucideIcons.ellipsis, size: 18, color: kb.fgMuted),
+                  onSelected: (action) {
+                    switch (action) {
+                      case 'rename':
+                        widget.onRenameConversation?.call();
+                      case 'new':
+                        widget.onCreateConversation();
+                      case 'settings':
+                        widget.onSettings();
+                    }
+                  },
+                  itemBuilder: (_) => <PopupMenuEntry<String>>[
+                    if (widget.onRenameConversation != null)
+                      const PopupMenuItem<String>(
+                        value: 'rename',
+                        child: Text('重命名对话'),
+                      ),
+                    const PopupMenuItem<String>(
+                      value: 'new',
+                      child: Text('新对话'),
+                    ),
+                    const PopupMenuItem<String>(
+                      value: 'settings',
+                      child: Text('Agent 设置'),
+                    ),
+                  ],
                 ),
+              ] else ...<Widget>[
+                WorkspaceIconButton(
+                  tooltip: 'Agent 设置',
+                  icon: LucideIcons.slidersHorizontal,
+                  size: actionSize,
+                  iconSize: 15,
+                  onPressed: widget.onSettings,
+                ),
+                SizedBox(width: gap),
+                WorkspaceIconButton(
+                  tooltip: '新对话',
+                  icon: LucideIcons.squarePen,
+                  size: actionSize,
+                  iconSize: 15,
+                  onPressed: widget.onCreateConversation,
+                ),
+                if (canvasMeta != null) ...<Widget>[
+                  SizedBox(width: tight ? 2 : 6),
+                  _TopbarCanvasTogglePill(
+                    key: const ValueKey('agent-canvas-toggle'),
+                    icon: canvasMeta.icon,
+                    label: canvasMeta.label,
+                    tooltip: widget.workspaceOpen
+                        ? '收起预览'
+                        : '打开${canvasMeta.kindLabel}',
+                    open: widget.workspaceOpen,
+                    emphasize: canvasMeta.emphasize,
+                    onTap: widget.onToggleWorkspace,
+                  ),
+                ],
               ],
             ],
           ),
         );
       },
-    );
-  }
-
-  Widget _sessionUsageButton(
-    BuildContext context,
-    List<Map<String, dynamic>> tasks, {
-    double size = 28,
-  }) {
-    final kb = context.kb;
-    var toolCalls = 0;
-    var proposals = 0;
-    var materials = 0;
-    for (final task in tasks) {
-      if (task['toolCalls'] case final int count) toolCalls += count;
-      proposals += agentList(task['proposals']).length;
-      materials += agentList(task['materials']).length;
-    }
-    return ShadPopover(
-      controller: _usagePopover,
-      padding: const EdgeInsets.all(12),
-      decoration: ShadDecoration(
-        color: kb.surface,
-        shadows: kb.shadowOverlay,
-        border: ShadBorder.all(
-          radius: kb.borderRadiusCard,
-          color: Colors.transparent,
-          width: 0,
-        ),
-      ),
-      popover: (_) => SizedBox(
-        width: 210,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          children: <Widget>[
-            Text(
-              '当前会话统计',
-              style: kb.uiTextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w600,
-                color: kb.fg,
-              ),
-            ),
-            const SizedBox(height: 8),
-            _usageRow(kb, LucideIcons.listChecks, '任务数', '${tasks.length}'),
-            _usageRow(kb, LucideIcons.wrench, '工具调用', '$toolCalls'),
-            _usageRow(kb, LucideIcons.fileDiff, '提案数', '$proposals'),
-            _usageRow(kb, LucideIcons.bookOpen, '参考材料', '$materials'),
-          ],
-        ),
-      ),
-      child: WorkspaceIconButton(
-        tooltip: '会话用量',
-        icon: LucideIcons.info,
-        size: size,
-        iconSize: 15,
-        onPressed: _usagePopover.toggle,
-      ),
-    );
-  }
-
-  Widget _usageRow(KbTokens kb, IconData icon, String label, String value) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 2),
-      child: Row(
-        children: <Widget>[
-          Icon(icon, size: 13, color: kb.fgMuted),
-          const SizedBox(width: 6),
-          Expanded(
-            child: Text(
-              label,
-              style: kb.uiTextStyle(fontSize: 12, color: kb.fgMuted),
-            ),
-          ),
-          Text(
-            value,
-            style: kb.monoTextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.w500,
-              color: kb.fg,
-            ),
-          ),
-        ],
-      ),
     );
   }
 }
@@ -581,6 +549,7 @@ class _TopbarCanvasTogglePill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final kb = context.kb;
+    final compact = isCompactViewport(context);
     return Semantics(
       selected: open,
       label: tooltip,
@@ -591,7 +560,7 @@ class _TopbarCanvasTogglePill extends StatelessWidget {
             foregroundColor: emphasize ? kb.accentFg : kb.fg,
             backgroundColor: open ? kb.subtle : null,
             padding: const EdgeInsets.symmetric(horizontal: 9),
-            minimumSize: const Size(32, 32),
+            minimumSize: Size(compact ? 44 : 32, compact ? 44 : 32),
             shape: const StadiumBorder(),
           ),
           icon: Icon(icon, size: 15),
