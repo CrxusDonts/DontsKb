@@ -122,6 +122,7 @@ V21保存会话、任务、执行、事件、结果和非秘密模型绑定；V2
 | GET/PUT `/approval-settings` | 读取与乐观锁更新（`operationId`、`baseRevision`）账号级新会话默认审批模式（`default` \| `bypass`） |
 | GET `/conversations/{id}/snapshot` | 一致快照：会话元数据（含 `approvalMode`）、`messages`、`references`（可见 `WorkRefSummary`）、`tasks`（含 `deliveries`、`sourceRef`、`triggerMessageId`/`parentTaskId`/`reworkOfTaskId`）、计划、材料元数据、结果和 `sequence` |
 | POST `/conversations/{id}/messages` | 统一幂等消息入口（`operationId`）：按 `action`（`auto`/`new_task`/`steer`/`resume`/`status_query`）统一承载新建任务、显式引导、续跑授权、状态查询与修改澄清；支持 `expectedApprovalMode` 并发一致性校验（不匹配返回 409 `operation_conflict`）、类型化 `contextRefs`、版本化 `targetRef` + `rework`、本地文件（`executionInputs.inputAssetIds`）、`skillIds`（最多 5 项）、固定 `workflow` 与 `expectedSelectionRevision` |
+| POST `/conversations/{id}/compactions` | 幂等手动会话上下文压缩（`operationId` + 可选 `instruction`，最多 500 字符）：会话无活动任务且存在新增终态历史时，在锁外调用会话绑定模型生成结构化交接摘要，原子落库压缩锚点并插入一条可见 `system/compaction_summary` 分割消息（经既有 SSE `message` 事件推送）；后续新任务历史窗口自动从该锚点截断 |
 | GET `/conversations/{id}/references` | 归属隔离的会话工作引用列表（文档/收集/材料/产物/提案/消息 `WorkRefSummary`），供定位引用版本与定向修改/返工 |
 | PATCH `/tasks/{id}` | 编辑排队目标；operationId、baseRevision、instruction |
 | POST `/tasks/{id}/queue-action` | 移除等待项或将其文字补充到当前任务，按版本和操作 ID 核对 |
@@ -211,7 +212,7 @@ E2E_BASE_URL=http://localhost:5174 corepack pnpm exec playwright test tests/e2e/
 
 在「设置 → 模型服务」添加服务商，可选 OpenAI Responses 或 Google Gemini。每个服务商保存一份基础地址和密钥，其下的模型分别设置标识、显示名、图片能力和输出限额。可以添加多个相同协议的服务商。同一模型名在不同服务商下可独立选择。默认模型用于新会话，归档默认模型时须选择替代模型。更换服务商的端点或协议需要重新填写密钥。
 
-高级设置中的最大输出 token 可以留空。服务端按请求绑定保存实际采用的上限及来源，当前自动值为 16,384。已有配置沿用原数值。
+高级设置中的最大输出 token 与上下文窗口（`contextWindowTokens`，范围 `8,192–4,000,000` 且显式填写时须大于最大输出 token）均可留空。最大输出当前自动值为 16,384；上下文窗口留空时服务端按模型族自动推断硬窗口与主动压缩软护栏（详见[上下文压缩设计](designs/agent-context-compaction.md)）。已有配置沿用原数值。
 
 模型明确报告达到输出上限时，同一响应中的所有工具调用均作废。已有成功操作且检查点安全时，普通任务可用原预算改用较小的操作。局部修改需要先查目录或核对文件时，后续请求继续保留改策提示；整批重复已成功的相同稳定查询会暂停。只需回答时，首轮检查点或已保存的回执也可用于压缩重答一次。若模型连接在结束前断开，对话保留进度并显示中断原因。用户可以继续原任务，也可以先发新问题。写入结果待核实或有待审批操作时，按原操作处理。工作区中的草稿要经过显式发布才计入文件交付。
 
@@ -231,9 +232,12 @@ E2E_BASE_URL=http://localhost:5174 corepack pnpm exec playwright test tests/e2e/
 
 当前官方Responses返回的整数用量无法证明未发生转换溢出，因此统一按未知处理并保留每次输出预留，不用它显示可信消耗或退还额度。默认每次16384、总计1048576时最多可预留64次，实际还受其他限制约束；任务详情展示未知次数与保留的预留。
 
-近期历史最多12轮/24000字符，工作集最多16对象/8KiB，只保留真实读取、材料、提案状态、回执与未完成解释。工作集和实时个人记忆作为数据注入，不能授权工具；编辑前仍要重读当前修订。同目标恢复使用原冻结版本，不重复注入历史；新目标不能把旧目标正文冒充本次说明。
+近期历史最多12轮/24000字符，工作集最多16对象/8KiB，只保留真实读取、材料、提案状态、回执与未完成解释；若会话存在手动压缩锚点，则仅加载该锚点及之前的最新交接摘要与锚点之后的新轮次，同时保留工作集句柄与页面完整历史。工作集和实时个人记忆作为数据注入，不能授权工具；编辑前仍要重读当前修订。同目标恢复使用原冻结版本，不重复注入历史；新目标不能把旧目标正文冒充本次说明。
 
-模型上下文可按冻结能力折叠较早的只读结果，完整原字节先保存PG或私有S3再返回resultRef；最近四次结果、文章基准、审批、正式回执、未知写和图片保持完整。read_execution_result每页最多16KiB，S3以固定块摘要验证范围读取，旧无块摘要行首次完整校验后CAS回填。128KiB是软目标；纯文本已知窗口只做明确标注的近似判断，多模态/未知窗口不虚称精确计数。旧能力目录不增加reader。
+模型上下文采用「L1 零成本微压缩 + L2 任务内自动摘要压缩 + 手动会话压缩」分层治理（不启用依赖宿主工作区且绕过租约/预算的框架内置压缩器，详见[上下文压缩设计](designs/agent-context-compaction.md)）：
+- **L1 微压缩**：父任务自动折叠倒数第 4 次之前且超 `8 KiB`（或内联结果总计超 `96 KiB` 软目标）的只读/可恢复工具返回（涵盖知识检索、文档/引用读取、沙箱输出、文件读写列表检索、联网结果与子任务分派等 17 个工具），完整原字节先保存至 PG 或私有 S3 再返回含 `resultRef`、`byteLength` 与前 160 字符 `preview` 的存根；最近四次结果、失败输出、图片、文章结构编辑基准、提案、审批与正式回执永不折叠。`read_execution_result` 每页最多 `16 KiB`，S3 以固定块摘要验证范围读取。
+- **L2 任务内自动压缩**：主任务每次推理前在 `ContextCompactionMiddleware` 中按模型上下文窗口（显式配置或模型族自动推断）估算当前断点消息体积；接近阈值时按不可拆散 `ToolUseBlock`/`ToolResultBlock` 的原子轮次切分，通过受租约与父任务预算约束的模型调用把较早轮次压为结构化交接摘要并原地写回 JDBC 断点，同时在执行时间线写入一条 `compaction` 提示记录；若推理尚未输出可见内容即遭遇 OpenAI 413/长度超限或 Gemini 上下文超限，自动执行一次应急压缩并重试。
+- **手动会话压缩**：会话空闲时可通过顶栏触发 `POST /conversations/{id}/compactions`（支持可选保留重点），生成 `system/compaction_summary` 折叠分割条并作为后续任务与另开分支的新历史锚点。
 
 流式内容按独立消息保存，单消息仍限64KiB；历史过程消息不再累积到一个64KiB总串。快照的messageHistory首页与GET `/api/v1/agent/tasks/{id}/messages`的游标绑定固定sequence，后续SSE的messageId/message_closed按ID合并，保留跨目标历史；旧partialText投影已退役，只消费按ID保存的当前消息与历史。UI在执行详情中按需读取历史，不重复当前回复或最终答案。
 

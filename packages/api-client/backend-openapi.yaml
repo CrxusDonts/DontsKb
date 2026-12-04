@@ -5209,6 +5209,34 @@ paths:
                 $ref: '#/components/schemas/AgentConversationResponse'
         default:
           $ref: '#/components/responses/Failure'
+  /api/v1/agent/conversations/{id}/compactions:
+    post:
+      tags: [Agent]
+      operationId: compactAgentConversation
+      summary: 手动将当前会话较早对话压缩为结构化交接摘要，原历史消息保留可查
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: {type: string, format: uuid}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AgentConversationCompactionRequest'
+      responses:
+        '201':
+          description: 本次压缩生成的交接摘要与对应系统边界消息。同一 operationId 重复提交返回同一结果。
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentConversationCompactionResponse'
+        default:
+          $ref: '#/components/responses/Failure'
   /api/v1/agent/conversations/{id}/forks:
     post:
       tags: [Agent]
@@ -12363,6 +12391,7 @@ components:
         maxOutputTokens: {type: integer, minimum: 1}
         outputCapSource: {type: string, enum: [explicit, model_default]}
         requestTimeoutSeconds: {type: integer, minimum: 30, maximum: 600}
+        contextWindowTokens: {type: [integer, 'null'], minimum: 8192, maximum: 4000000, description: 可选显式上下文窗口上限；留空按模型族自动推断}
     AgentModelProvider:
       type: object
       additionalProperties: false
@@ -12426,6 +12455,7 @@ components:
         reasoningSummary: {type: boolean}
         reasoningEffort: {type: [string, 'null']}
         maxOutputTokens: {type: [integer, 'null'], minimum: 1}
+        contextWindowTokens: {type: [integer, 'null'], minimum: 8192, maximum: 4000000, description: 可选显式上下文窗口上限；留空按模型族自动推断}
         requestTimeoutSeconds: {type: [integer, 'null'], minimum: 30, maximum: 600}
         supportedEfforts: {type: [array, 'null'], uniqueItems: true, items: {type: string}}
         supportsVision: {type: [boolean, 'null'], description: 未声明时为未知，带图请求在派发前暂停}
@@ -12982,6 +13012,7 @@ components:
             maxOutputTokens: {type: integer}
             outputCapSource: {type: string, enum: [explicit, model_default]}
             requestTimeoutSeconds: {type: integer}
+            contextWindowTokens: {type: [integer, 'null'], minimum: 8192, maximum: 4000000}
     AgentExecutionUsage:
       type: object
       additionalProperties: false
@@ -13185,13 +13216,14 @@ components:
             - user
             - assistant
             - system
-          description: system 仅用于分支继承的定时指令。
+          description: system 用于分支继承的定时指令及会话压缩边界摘要。
         kind:
           type: string
           enum:
             - user_input
             - status_reply
             - fork_history
+            - compaction_summary
         content:
           type: string
         action:
@@ -13221,9 +13253,91 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/AgentWorkRef'
+        compactionMeta:
+          anyOf:
+            - $ref: '#/components/schemas/AgentConversationCompactionMeta'
+            - type: 'null'
+          description: 仅 kind=compaction_summary 时携带的压缩元数据
         createdAt:
           type: string
           format: date-time
+    AgentConversationCompactionRequest:
+      type: object
+      additionalProperties: false
+      required: [operationId]
+      properties:
+        operationId:
+          type: string
+          format: uuid
+        instruction:
+          type: [string, 'null']
+          maxLength: 500
+          description: 可选保留重点说明，如「保留架构与接口决策」
+    AgentConversationCompactionMeta:
+      type: object
+      additionalProperties: false
+      required: [compactedTurns, sourceChars, summaryChars]
+      properties:
+        compactedTurns:
+          type: integer
+          minimum: 1
+        sourceChars:
+          type: integer
+          minimum: 0
+        summaryChars:
+          type: integer
+          minimum: 1
+        instruction:
+          type: [string, 'null']
+    AgentConversationCompaction:
+      type: object
+      additionalProperties: false
+      required: [id, conversationId, messageId, compactedTurns, sourceChars, summaryChars, summary, createdAt, sequence]
+      properties:
+        id:
+          type: string
+          format: uuid
+        conversationId:
+          type: string
+          format: uuid
+        messageId:
+          type: string
+          format: uuid
+        anchorTaskId:
+          type: [string, 'null']
+          format: uuid
+        compactedTurns:
+          type: integer
+          minimum: 1
+        sourceChars:
+          type: integer
+          minimum: 0
+        summaryChars:
+          type: integer
+          minimum: 1
+        instruction:
+          type: [string, 'null']
+        summary:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+        sequence:
+          type: integer
+          format: int64
+          minimum: 1
+    AgentConversationCompactionResponse:
+      type: object
+      additionalProperties: false
+      required: [code, desc, data]
+      properties:
+        code:
+          type: string
+          const: success
+        desc:
+          type: string
+        data:
+          $ref: '#/components/schemas/AgentConversationCompaction'
     AgentDelegatedTask:
       type: object
       additionalProperties: false
@@ -13620,7 +13734,7 @@ components:
           type: string
         kind:
           type: string
-          enum: [tool, message]
+          enum: [tool, message, compaction]
         name:
           type: string
         status:

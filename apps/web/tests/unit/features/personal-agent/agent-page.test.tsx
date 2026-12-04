@@ -11,10 +11,13 @@ const { navigate, hook, state, conversationProps } = vi.hoisted(() => ({
     workspaceApi: undefined as undefined | ((id: string, signal: AbortSignal) => Promise<unknown>),
     delegatedTaskDetail: undefined as undefined | ((taskId: string, childId: string, afterStep?: number, signal?: AbortSignal) => Promise<unknown>),
     cancelDelegatedTask: undefined as undefined | ((taskId: string, childId: string) => Promise<unknown>),
+    compactConversation: undefined as undefined | ((instruction?: string | null) => Promise<any>),
+    compacting: false,
     conversationId: 'url-id',
     conversation: { id: 'url-id', title: '当前会话' },
     snapshot: {
       conversation: { id: 'url-id', title: '当前会话' },
+      messages: [] as Record<string, any>[],
       tasks: [
         { id: 'task-1', modelRequests: 2, toolCalls: 3, activeMillis: 61000 },
         { id: 'task-2', modelRequests: 1, toolCalls: 2, activeMillis: 2000 },
@@ -61,6 +64,9 @@ beforeEach(() => {
   state.workspaceApi = undefined;
   state.delegatedTaskDetail = undefined;
   state.cancelDelegatedTask = undefined;
+  state.compactConversation = undefined;
+  state.compacting = false;
+  state.snapshot.messages = [];
   state.snapshot.tasks = [
     { id: 'task-1', modelRequests: 2, toolCalls: 3, activeMillis: 61000 },
     { id: 'task-2', modelRequests: 1, toolCalls: 2, activeMillis: 2000 },
@@ -366,4 +372,41 @@ it('shows 子任务 · N pill and loads delegated task detail strictly on demand
   expect(readDetail).toHaveBeenCalledTimes(1);
   expect(readDetail).toHaveBeenCalledWith('task-sub', 'child-1', undefined, expect.any(AbortSignal));
   expect(conversationProps.current?.activeDelegatedTask).toEqual({ taskId: 'task-sub', childId: 'child-1' });
+});
+
+it('exposes conversation compaction popover in top bar and forwards optional focus instruction', async () => {
+  const compactConversation = vi.fn().mockResolvedValue({
+    id: 'comp-1',
+    conversationId: 'url-id',
+    messageId: 'msg-comp-1',
+    compactedTurns: 2,
+    sourceChars: 4000,
+    summaryChars: 300,
+    instruction: '保留接口决策',
+    summary: '## 摘要',
+    createdAt: '2026-12-04T10:05:00Z',
+    sequence: 5,
+  });
+  state.compactConversation = compactConversation;
+  state.snapshot.tasks = [
+    {
+      id: 'task-1',
+      status: 'completed',
+      modelRequests: 2,
+      toolCalls: 3,
+      activeMillis: 61000,
+      createdAt: '2026-12-04T10:00:00Z',
+      updatedAt: '2026-12-04T10:01:00Z',
+    },
+  ];
+  render(<AgentPage c="url-id" />);
+  const trigger = screen.getByRole('button', { name: '压缩上下文' });
+  expect(trigger).toBeEnabled();
+  fireEvent.click(trigger);
+  fireEvent.change(screen.getByLabelText('保留重点（可选）'), { target: { value: '保留接口决策' } });
+  fireEvent.click(screen.getByRole('button', { name: '开始压缩' }));
+  await act(async () => {
+    await Promise.resolve();
+  });
+  expect(compactConversation).toHaveBeenCalledWith('保留接口决策');
 });

@@ -2066,6 +2066,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/agent/conversations/{id}/compactions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 手动将当前会话较早对话压缩为结构化交接摘要，原历史消息保留可查 */
+        post: operations["compactAgentConversation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/agent/conversations/{id}/forks": {
         parameters: {
             query?: never;
@@ -4951,6 +4968,8 @@ export interface components {
             /** @enum {string} */
             outputCapSource?: "explicit" | "model_default";
             requestTimeoutSeconds: number;
+            /** @description 可选显式上下文窗口上限；留空按模型族自动推断 */
+            contextWindowTokens?: number | null;
         };
         AgentModelProvider: {
             /** Format: uuid */
@@ -5013,6 +5032,8 @@ export interface components {
             reasoningSummary?: boolean;
             reasoningEffort?: string | null;
             maxOutputTokens?: number | null;
+            /** @description 可选显式上下文窗口上限；留空按模型族自动推断 */
+            contextWindowTokens?: number | null;
             requestTimeoutSeconds?: number | null;
             supportedEfforts?: string[] | null;
             /** @description 未声明时为未知，带图请求在派发前暂停 */
@@ -5273,6 +5294,7 @@ export interface components {
                 /** @enum {string} */
                 outputCapSource?: "explicit" | "model_default";
                 requestTimeoutSeconds: number;
+                contextWindowTokens?: number | null;
             };
         };
         /** @description 当前预算轮次用量；预留输出包含尚无可信 usage 的模型尝试 */
@@ -5400,12 +5422,12 @@ export interface components {
              */
             operationId?: string | null;
             /**
-             * @description system 仅用于分支继承的定时指令。
+             * @description system 用于分支继承的定时指令及会话压缩边界摘要。
              * @enum {string}
              */
             role: "user" | "assistant" | "system";
             /** @enum {string} */
-            kind: "user_input" | "status_reply" | "fork_history";
+            kind: "user_input" | "status_reply" | "fork_history" | "compaction_summary";
             content: string;
             /** @enum {string|null} */
             action?: "auto" | "new_task" | "steer" | "resume" | "status_query" | null;
@@ -5418,8 +5440,47 @@ export interface components {
             /** @description 发送时已核验的用途、标题与版本。旧消息没有用途证据时为空。 */
             sentReferences?: components["schemas"]["AgentSentReference"][];
             references: components["schemas"]["AgentWorkRef"][];
+            /** @description 仅 kind=compaction_summary 时携带的压缩元数据 */
+            compactionMeta?: components["schemas"]["AgentConversationCompactionMeta"] | null;
             /** Format: date-time */
             createdAt: string;
+        };
+        AgentConversationCompactionRequest: {
+            /** Format: uuid */
+            operationId: string;
+            /** @description 可选保留重点说明，如「保留架构与接口决策」 */
+            instruction?: string | null;
+        };
+        AgentConversationCompactionMeta: {
+            compactedTurns: number;
+            sourceChars: number;
+            summaryChars: number;
+            instruction?: string | null;
+        };
+        AgentConversationCompaction: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            conversationId: string;
+            /** Format: uuid */
+            messageId: string;
+            /** Format: uuid */
+            anchorTaskId?: string | null;
+            compactedTurns: number;
+            sourceChars: number;
+            summaryChars: number;
+            instruction?: string | null;
+            summary: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: int64 */
+            sequence: number;
+        };
+        AgentConversationCompactionResponse: {
+            /** @constant */
+            code: "success";
+            desc: string;
+            data: components["schemas"]["AgentConversationCompaction"];
         };
         AgentDelegatedTask: {
             /** Format: uuid */
@@ -5619,7 +5680,7 @@ export interface components {
             taskId: string;
             callId: string;
             /** @enum {string} */
-            kind: "tool" | "message";
+            kind: "tool" | "message" | "compaction";
             name: string;
             /**
              * @description 工具返回的 completed 不表示用户目标完成；审批请求按同owner/task/goalRevision/callId的产品提案及正式回执投影，待批为waiting_confirmation。其他失租且无结束事件的调用为unknown
@@ -11634,6 +11695,34 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AgentConversationResponse"];
+                };
+            };
+            default: components["responses"]["Failure"];
+        };
+    };
+    compactAgentConversation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgentConversationCompactionRequest"];
+            };
+        };
+        responses: {
+            /** @description 本次压缩生成的交接摘要与对应系统边界消息。同一 operationId 重复提交返回同一结果。 */
+            201: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentConversationCompactionResponse"];
                 };
             };
             default: components["responses"]["Failure"];

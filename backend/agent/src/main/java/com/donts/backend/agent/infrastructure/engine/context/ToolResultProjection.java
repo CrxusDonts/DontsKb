@@ -1,5 +1,6 @@
 package com.donts.backend.agent.infrastructure.engine.context;
 
+import com.donts.backend.agent.application.execution.TraceText;
 import com.donts.backend.agent.application.material.ExecutionResults;
 import com.donts.backend.agent.application.task.dto.RunLease;
 import com.donts.backend.agent.infrastructure.engine.AgentTool;
@@ -12,22 +13,49 @@ import java.util.*;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
-/** 在模型请求边界压缩可恢复的旧只读结果，不修改框架权威状态。 */
+/** 在模型请求边界执行 L1 零成本微压缩：将较早的可恢复只读或命令输出存根化，不修改框架权威状态。 */
 @Component
 @RequiredArgsConstructor
 public class ToolResultProjection {
-  /** 父任务允许折叠的只读工具；保留 read_document 作为潜在编辑基准不折叠。 */
-  private static final Set<AgentTool> READS =
-      Set.of(AgentTool.SEARCH_KNOWLEDGE, AgentTool.READ_CAPTURE, AgentTool.QUERY_CONNECTION);
+  /** 单条工具返回内联阈值（UTF-8 字节）：超过 8 KiB 且早于最近 4 次时触发折叠。 */
+  private static final int SINGLE_INLINE_BYTES = 8 * 1024;
 
-  /** 只读子 Agent 无写入能力，额外允许折叠较早的文档与会话引用读取结果防止撑爆上下文。 */
-  private static final Set<AgentTool> DELEGATED_READS =
+  /** 工具返回内联总量阈值（UTF-8 字节）：超过 96 KiB 时按从早到晚折叠较早可折叠条目。 */
+  private static final int TOTAL_INLINE_BYTES = 96 * 1024;
+
+  /** 严格保持完整内联的最近工具结果条数。 */
+  private static final int PROTECTED_RECENT_RESULTS = 4;
+
+  /** 折叠存根中附带的脱敏预览最大字符数。 */
+  private static final int PREVIEW_MAX_CHARS = 160;
+
+  /** 折叠存根类型标识。 */
+  private static final String STUB_TYPE = "execution_result_ref";
+
+  /**
+   * 允许折叠的只读、联网、委派及命令输出工具集合。
+   * 严格排除结构化编辑基准与提案/审批/回执类工具（如 read_document_blocks、read_block_source、
+   * prepare_*、revise_*、inspect_*、apply_*、create_capture_note、ask_user、request_mcp_access）。
+   */
+  private static final Set<AgentTool> FOLDABLE_TOOLS =
       Set.of(
           AgentTool.SEARCH_KNOWLEDGE,
           AgentTool.READ_CAPTURE,
           AgentTool.QUERY_CONNECTION,
           AgentTool.READ_DOCUMENT,
-          AgentTool.OPEN_REFERENCE);
+          AgentTool.OPEN_REFERENCE,
+          AgentTool.EXECUTE,
+          AgentTool.READ_FILE,
+          AgentTool.LIST_FILES,
+          AgentTool.GLOB_FILES,
+          AgentTool.GREP_FILES,
+          AgentTool.TAVILY_SEARCH,
+          AgentTool.TAVILY_EXTRACT,
+          AgentTool.TAVILY_CRAWL,
+          AgentTool.TAVILY_RESEARCH_RESULT,
+          AgentTool.DELEGATE_TASKS,
+          AgentTool.LIST_CONNECTION_TOOLS,
+          AgentTool.LIST_CONNECTION_ACTIONS);
 
   /** 完整原文存储。 */
   private final ExecutionResults results;
@@ -38,7 +66,7 @@ public class ToolResultProjection {
   }
 
   /**
-   * 按运行角色压缩可恢复的旧只读工具结果；子 Agent 模式额外折叠旧的 {@code read_document} 与 {@code open_reference}。
+   * 压缩较早的可恢复工具结果：严格保护最近 4 次工具结果、失败结果、图片/非文本结果以及编辑与审批类工具。
    *
    * @param lease 当前运行租约
    * @param messages 即将发往模型的消息序列
@@ -48,10 +76,10 @@ public class ToolResultProjection {
    */
   public List<Msg> project(
       RunLease lease, List<Msg> messages, boolean readerAuthorized, boolean delegated) {
-    if (!readerAuthorized) {
+    if (!readerAuthorized || messages == null || messages.isEmpty()) {
       return messages;
     }
-    Set<AgentTool> foldable = delegated ? DELEGATED_READS : READS;
+    // 1. 首遍扫描记录所有工具调用配对关系、重名冲突与当前内联文本字节总量。
     Map<String, String> calls = new HashMap<>();
     Set<String> ambiguous = new HashSet<>();
     int total = 0;
@@ -69,6 +97,7 @@ public class ToolResultProjection {
         }
       }
     }
+    // 2. 二遍按时间顺序折叠满足条件的较早结果，保留最近 4 次与全部受保护工具结果完整内联。
     int ordinal = 0;
     Map<String, String> preceding = new HashMap<>();
     List<Msg> projected = new ArrayList<>(messages.size());
@@ -87,9 +116,8 @@ public class ToolResultProjection {
                   result,
                   preceding,
                   ambiguous,
-                  foldable,
-                  ordinal <= total - 4,
-                  inlineBytes > 128 * 1024);
+                  ordinal <= total - PROTECTED_RECENT_RESULTS,
+                  inlineBytes > TOTAL_INLINE_BYTES);
           inlineBytes -= textBytes(result) - textBytes(replacement);
           blocks.add(replacement);
           changed |= replacement != result;
@@ -107,7 +135,6 @@ public class ToolResultProjection {
       ToolResultBlock result,
       Map<String, String> calls,
       Set<String> ambiguous,
-      Set<AgentTool> foldable,
       boolean old,
       boolean overTarget) {
     String id = result.getId();
@@ -115,7 +142,7 @@ public class ToolResultProjection {
         || id == null
         || ambiguous.contains(id)
         || calls.get(id) == null
-        || AgentTool.find(calls.get(id)).filter(foldable::contains).isEmpty()
+        || AgentTool.find(calls.get(id)).filter(FOLDABLE_TOOLS::contains).isEmpty()
         || !Objects.equals(result.getName(), calls.get(id))
         || result.getState() != ToolResultState.SUCCESS
         || result.getOutput().size() != 1
@@ -123,8 +150,11 @@ public class ToolResultProjection {
       return result;
     }
     String original = text.getText();
-    if (original == null
-        || (original.getBytes(StandardCharsets.UTF_8).length <= 8192 && !overTarget)) {
+    if (original == null || isAlreadyFolded(original)) {
+      return result;
+    }
+    int byteLength = original.getBytes(StandardCharsets.UTF_8).length;
+    if (byteLength <= SINGLE_INLINE_BYTES && !overTarget) {
       return result;
     }
     String ref;
@@ -137,17 +167,13 @@ public class ToolResultProjection {
       }
       throw failure;
     }
-    String summary =
-        JsonUtils.toJson(
-            Map.of(
-                "type",
-                "execution_result_ref",
-                "resultRef",
-                ref,
-                "callId",
-                id,
-                "byteLength",
-                original.getBytes(StandardCharsets.UTF_8).length));
+    Map<String, Object> stub = new LinkedHashMap<>();
+    stub.put("type", STUB_TYPE);
+    stub.put("resultRef", ref);
+    stub.put("callId", id);
+    stub.put("byteLength", byteLength);
+    stub.put("preview", preview(original));
+    String summary = JsonUtils.toJson(stub);
     TextBlock replacement = TextBlock.builder().text(summary).build();
     return ToolResultBlock.builder()
         .id(result.getId())
@@ -156,6 +182,19 @@ public class ToolResultProjection {
         .metadata(result.getMetadata())
         .output(replacement)
         .build();
+  }
+
+  private static boolean isAlreadyFolded(String text) {
+    return text.length() <= 1024 && text.contains("\"type\":\"" + STUB_TYPE + "\"");
+  }
+
+  private static String preview(String original) {
+    String scrubbed = TraceText.scrub(original);
+    String normalized = scrubbed.replaceAll("\\s+", " ").strip();
+    if (normalized.length() <= PREVIEW_MAX_CHARS) {
+      return normalized;
+    }
+    return TraceText.limit(normalized, PREVIEW_MAX_CHARS - 1) + "…";
   }
 
   private long textBytes(ToolResultBlock result) {

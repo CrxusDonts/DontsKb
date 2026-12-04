@@ -23,7 +23,7 @@ UTF-16 安全分页；稳定材料 ID、上传及实际阅读记录仍由材料�
 
 新任务准入把 `memory_save`、`memory_correct`、`memory_forget` 与 `recall_episodes` 成组冻结，统一由 `ToolDispatcher` 检查设备会话、任务权限并预留工具预算。偏好读取使用 AgentScope 2.0.5 的 `MemoryGetTool` 读取受租约约束的有界投影，每次模型调用重新读取。带范围的偏好优先匹配当前用户原话，明示承接任务时也检查冻结的上轮目标。这项匹配仅用于读取。个人记忆首次使用默认开启。保存时将 `MemorySaveTool` 的主文件追加映射为 PostgreSQL 偏好观察；偏好服务校验当前用户消息、记忆开关与写入条件并返回回执。AgentScope 的每日写入副本由虚拟工作区消化，权威证据保留在数据库。同会话工作集和已冻结技能继续使用原有入口，其他会话的历史按本人授权范围定向检索。
 
-领取任务时冻结同一会话的工作记忆。最近至多 12 轮、合计 24,000 字符的问答保留连续原文。再往前最多保留 10 个已结束任务的目标摘录、状态、受阻原因及至多三个已核验交付名称。每项携带任务 ID 和目标版本，原始问答可按工作集句柄打开，或先用 `search_references` 找到句柄。该压缩不额外调用模型，只在首次输入时放入冻结上下文。等待审批和恢复执行沿用活动 AgentScope 检查点。AgentScope 2.0.5 的默认压缩和溢出恢复会改写工作消息，溢出恢复还会启用默认 flush 与原文卸载，因此正式任务保持这两个流程关闭。
+领取任务时冻结同一会话的工作记忆。若会话存在手动压缩锚点（V29 `agent_conversation_compactions`），`ConversationHistory.freeze` 将锚点及之前历史收敛为最新交接摘要（`HistoryWindow.compactionSummary`），仅追加锚点之后的完整轮次；否则最近至多 12 轮、合计 24,000 字符的问答保留连续原文，再往前最多保留 10 个已结束任务的目标摘录、状态、受阻原因及至多三个已核验交付名称。每项携带任务 ID 和目标版本，原始问答可按工作集句柄打开，或先用 `search_references` 找到句柄。等待审批和恢复执行沿用活动 AgentScope 检查点。因 AgentScope 2.0.5 内置 `CompactionMiddleware` 会写入宿主工作区、吞没租约/预算异常且遗漏 OpenAI 413 / Gemini 超窗错误，正式任务保持框架内置压缩与内置溢出恢复关闭，改由自有 **L1 `ToolResultProjection`**（父任务 17 个只读/可恢复工具结果按 `96 KiB` 软上限折叠为带 `resultRef` 与 160 字符 `preview` 的存根，永不折叠最近 4 次、错误、图片及编辑基准/提案/审批/回执）与 **L2 `ContextCompactionMiddleware`**（按可配 `contextWindowTokens` 或 `ModelContextWindows` 族推断阈值主动摘要并原地写回 `contextMutable()`，覆盖 OpenAI/Gemini 单次应急超窗重试，记录 `ExecutionItemKind.COMPACTION` 时间线项）及手动接口 `POST /api/v1/agent/conversations/{id}/compactions` 统一治理。详见[上下文压缩设计](../../docs/designs/agent-context-compaction.md)。
 
 `ConversationEvents` 统一事件序号与载荷追加，强制加入原业务事务；`AgentEventsController` 通过 `ConversationEventObserver` 应用端口订阅唤醒通知，不再直接依赖 `EventSignal` 基础设施实现。
 
@@ -202,6 +202,7 @@ scheduler隔离JDBC，Servlet不等待模型循环。30秒租约/fencing保护�
 | GET/POST `/conversations`                         | 最近50个本人会话、幂等创建                                              |
 | GET `/conversations/{id}/snapshot`                | 一致快照、任务、计划、材料元数据、结果和sequence                        |
 | POST `/conversations/{id}/messages`               | 发送新任务、补充当前目标、查询状态或显式授权继续执行 |
+| POST `/conversations/{id}/compactions`            | 幂等手动会话上下文压缩，写入 V29 锚点与可见 `compaction_summary` 分割消息 |
 | PATCH `/tasks/{id}`                               | 编辑排队目标；operationId、baseRevision、instruction                    |
 | POST `/tasks/{id}/queue-action`                   | 按源版本移除等待项，或将其文字补入指定版本的当前任务 |
 | POST `/tasks/{id}/cancel`                         | 请求停止当前任务。移除普通等待项使用 queue-action |

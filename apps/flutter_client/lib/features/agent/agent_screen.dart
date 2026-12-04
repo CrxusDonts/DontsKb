@@ -15,6 +15,7 @@ import '../../data/api_client.dart';
 import '../../data/asset_service.dart';
 import '../../ui/core/ui_core.dart';
 import 'agent_answer_actions.dart';
+import 'agent_compaction_dialog.dart';
 import 'agent_composer_interaction.dart';
 import 'agent_composer_model.dart';
 import 'agent_composer_requests.dart';
@@ -537,6 +538,28 @@ class _AgentScreenState extends State<AgentScreen> {
     );
   }
 
+  Future<void> _compactConversation(BuildContext context) async {
+    final id = vm.id;
+    final owner = widget.authenticatedScope?.call();
+    if (id == null || !_navigation.matchesScope(id, owner)) return;
+    final result = await showAgentCompactionDialog(
+      context,
+      compact: ({String? instruction}) async {
+        if (!_navigation.matchesScope(id, owner)) {
+          throw StateError('会话已切换');
+        }
+        return vm.compactConversation(instruction: instruction);
+      },
+    );
+    if (!mounted || !context.mounted || result == null) return;
+    final turns = result['compactedTurns'];
+    showKbToast(
+      context,
+      turns is int && turns > 0 ? '已压缩较早上下文（涵盖 $turns 轮）' : '已压缩较早上下文',
+      tone: KbStatusTone.success,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return ensureKbShadTheme(context, child: Builder(builder: _buildWorkspace));
@@ -602,6 +625,13 @@ class _AgentScreenState extends State<AgentScreen> {
         final showComposer =
             focusTask == null &&
             (!_navigation.switching || streamSnapshot != null);
+        final compactionState = agentConversationCompactionState(
+          vm.hasCurrentConversation ? vm.snapshot : null,
+          compacting: vm.compacting,
+          switching: _navigation.switching,
+          hasPendingSubmission:
+              vm.hasUnresolvedSubmission || _submission.preparing,
+        );
 
         final sidebarWidget = AgentConversationList(
           conversations: vm.conversations,
@@ -654,6 +684,16 @@ class _AgentScreenState extends State<AgentScreen> {
                         onRenameConversation:
                             vm.hasCurrentConversation && !_navigation.switching
                             ? () => _renameConversation(context)
+                            : null,
+                        compacting: vm.compacting,
+                        compactEnabled:
+                            vm.hasCurrentConversation &&
+                            !_navigation.switching &&
+                            compactionState.enabled,
+                        compactTooltip: compactionState.tooltip,
+                        onCompactConversation:
+                            vm.hasCurrentConversation && !_navigation.switching
+                            ? () => _compactConversation(context)
                             : null,
                         onCreateConversation: _newDraft,
                         onSettings: _openSettings,

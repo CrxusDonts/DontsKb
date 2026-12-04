@@ -113,6 +113,16 @@ class AgentInitialInputAssembler {
     if (runInput.history() == null) {
       return;
     }
+    if (runInput.history().compactionSummary() != null) {
+      Msg compaction =
+          Msg.builder()
+              .role(MsgRole.USER)
+              .textContent(
+                  PromptContextData.render(
+                      AgentPrompt.HISTORY_COMPACTION, runInput.history().compactionSummary()))
+              .build();
+      input.add(compaction);
+    }
     if (!runInput.history().recap().isEmpty()) {
       Msg recap =
           Msg.builder()

@@ -22,6 +22,7 @@ import { clearFrozenRequest, readFrozenRequest, writeFrozenRequest } from './pen
 import {
   applyTaskEvent,
   applyWorkspaceDetailOutputs,
+  mergeCompactionReceipt,
   mergeMessageReceipt,
   retainActivity,
   type TaskSnapshot,
@@ -84,19 +85,31 @@ export function usePersonalAgent(
       : routeConversationId;
   const [snapshot, setSnapshot] = useState<TaskSnapshot | null>(null);
   const receiptOverlays = useRef(new Map<string, Map<string, BackendComponents['schemas']['AgentMessageAccepted']>>());
+  const compactionOverlays = useRef(
+    new Map<string, Map<string, BackendComponents['schemas']['AgentConversationCompaction']>>(),
+  );
   function applyReceiptOverlays(scope: string, fresh: TaskSnapshot): TaskSnapshot {
-    const receipts = receiptOverlays.current.get(scope);
-    if (!receipts) return fresh;
     let merged = fresh;
-    for (const [operation, receipt] of receipts) {
-      const userSeen = fresh.messages?.some(message => message.id === receipt.userMessage.id);
-      const assistantSeen =
-        !receipt.assistantMessage || fresh.messages?.some(message => message.id === receipt.assistantMessage?.id);
-      const taskSeen = !receipt.task || fresh.tasks.some(task => task.id === receipt.task?.id);
-      if (userSeen && assistantSeen && taskSeen) receipts.delete(operation);
-      else merged = mergeMessageReceipt(merged, receipt);
+    const receipts = receiptOverlays.current.get(scope);
+    if (receipts) {
+      for (const [operation, receipt] of receipts) {
+        const userSeen = fresh.messages?.some(message => message.id === receipt.userMessage.id);
+        const assistantSeen =
+          !receipt.assistantMessage || fresh.messages?.some(message => message.id === receipt.assistantMessage?.id);
+        const taskSeen = !receipt.task || fresh.tasks.some(task => task.id === receipt.task?.id);
+        if (userSeen && assistantSeen && taskSeen) receipts.delete(operation);
+        else merged = mergeMessageReceipt(merged, receipt);
+      }
+      if (receipts.size === 0) receiptOverlays.current.delete(scope);
     }
-    if (receipts.size === 0) receiptOverlays.current.delete(scope);
+    const compactions = compactionOverlays.current.get(scope);
+    if (compactions) {
+      for (const [id, compaction] of compactions) {
+        if (fresh.messages?.some(message => message.id === compaction.messageId)) compactions.delete(id);
+        else merged = mergeCompactionReceipt(merged, compaction);
+      }
+      if (compactions.size === 0) compactionOverlays.current.delete(scope);
+    }
     return merged;
   }
   const [snapshotScope, setSnapshotScope] = useState<string | null>(null);
@@ -251,9 +264,13 @@ export function usePersonalAgent(
   }, []);
   const forkFlight = useRef<{ generation: number } | null>(null);
   const [forkingGeneration, setForkingGeneration] = useState<number | null>(null);
+  const compactionFlight = useRef<{ generation: number } | null>(null);
+  const [compactingGeneration, setCompactingGeneration] = useState<number | null>(null);
+  const pendingCompactionOp = useRef<{ scope: string; instruction: string | null; operationId: string } | null>(null);
   useLayoutEffect(
     () => () => {
       forkFlight.current = null;
+      compactionFlight.current = null;
       currentScope.current.action++;
     },
     [],
@@ -312,6 +329,68 @@ export function usePersonalAgent(
       if (!navigating && forkFlight.current === flight) {
         forkFlight.current = null;
         setForkingGeneration(null);
+      }
+    }
+  }
+  async function compactConversation(instruction?: string | null) {
+    if (!owner || !conversationId || compactionFlight.current?.generation === scopeGeneration) {
+      throw new Error('当前无法压缩上下文。');
+    }
+    const targetId = conversationId;
+    const targetGeneration = scopeGeneration;
+    const overlayScope = JSON.stringify([selectionKey, targetId]);
+    const trimmed = instruction?.trim() || null;
+    const flight = { generation: targetGeneration };
+    const isCurrent = () =>
+      compactionFlight.current === flight &&
+      currentScope.current.generation === targetGeneration &&
+      selection.current === targetId;
+    compactionFlight.current = flight;
+    setCompactingGeneration(targetGeneration);
+    const savedOp = pendingCompactionOp.current;
+    const operationId =
+      savedOp && savedOp.scope === overlayScope && savedOp.instruction === trimmed
+        ? savedOp.operationId
+        : crypto.randomUUID();
+    pendingCompactionOp.current = { scope: overlayScope, instruction: trimmed, operationId };
+    try {
+      const result = await api.compactConversation(targetId, {
+        operationId,
+        instruction: trimmed,
+      });
+      if (pendingCompactionOp.current?.operationId === operationId) {
+        pendingCompactionOp.current = null;
+      }
+      if (isCurrent()) {
+        const compactions = compactionOverlays.current.get(overlayScope) ?? new Map();
+        compactions.set(result.id, result);
+        compactionOverlays.current.set(overlayScope, compactions);
+        setSnapshot(previous =>
+          previous?.conversation.id === targetId ? mergeCompactionReceipt(previous, result) : previous,
+        );
+      }
+      void cache.invalidateQueries({ queryKey: conversationsQueryKey });
+      return result;
+    } catch (failure) {
+      if (definitelyRejected(failure) && pendingCompactionOp.current?.operationId === operationId) {
+        pendingCompactionOp.current = null;
+      }
+      if (failure instanceof BackendApiError) {
+        if (failure.status === 409) {
+          throw new Error('当前有任务正在执行，请等待任务结束后再压缩。');
+        }
+        if (failure.status === 400) {
+          throw new Error(failure.message || '当前暂无新的可压缩历史。');
+        }
+        if (failure.message) {
+          throw new Error(failure.message);
+        }
+      }
+      throw new Error('压缩上下文失败，请稍后重试。');
+    } finally {
+      if (compactionFlight.current === flight) {
+        compactionFlight.current = null;
+        setCompactingGeneration(null);
       }
     }
   }
@@ -1071,6 +1150,8 @@ export function usePersonalAgent(
     renameConversation,
     fork,
     forking: forkingGeneration === scopeGeneration,
+    compactConversation,
+    compacting: compactingGeneration === scopeGeneration,
     selectionReady: restoredSelectionKey === selectionKey,
     select: selectConversation,
     snapshot: selectedSnapshot,

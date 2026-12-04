@@ -8,6 +8,7 @@ import lombok.Builder;
  * @param baseRevision baseRevision 的值
  * @param enabled enabled 的值
  * @param maxOutputTokens maxOutputTokens 的值
+ * @param contextWindowTokens 可选显式上下文窗口上限，留空按模型族自动推断
  * @param modelName modelName 的值
  * @param providerId 所属服务商
  * @param name name 的值
@@ -29,6 +30,7 @@ public record ModelProfileCommand(
     Boolean reasoningSummary,
     String reasoningEffort,
     Integer maxOutputTokens,
+    Integer contextWindowTokens,
     Integer requestTimeoutSeconds,
     Set<String> supportedEfforts,
     Boolean supportsVision) {}

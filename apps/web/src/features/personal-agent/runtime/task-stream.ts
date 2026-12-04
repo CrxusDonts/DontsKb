@@ -456,3 +456,29 @@ export function mergeMessageReceipt(
     task && !snapshot.tasks.some(current => current.id === task.id) ? [...snapshot.tasks, task] : snapshot.tasks;
   return messages === snapshot.messages && tasks === snapshot.tasks ? snapshot : { ...snapshot, messages, tasks };
 }
+
+/** Overlay an acknowledged manual compaction without advancing the stream cursor or duplicating SSE messages. */
+export function mergeCompactionReceipt(
+  snapshot: TaskSnapshot,
+  compaction: BackendComponents['schemas']['AgentConversationCompaction'],
+): TaskSnapshot {
+  if (compaction.conversationId !== snapshot.conversation.id) return snapshot;
+  const messages = snapshot.messages ?? [];
+  if (messages.some(message => message.id === compaction.messageId)) return snapshot;
+  const summaryMessage: ConversationMessage = {
+    id: compaction.messageId,
+    conversationId: compaction.conversationId,
+    role: 'system',
+    kind: 'compaction_summary',
+    content: compaction.summary,
+    references: [],
+    compactionMeta: {
+      compactedTurns: compaction.compactedTurns,
+      sourceChars: compaction.sourceChars,
+      summaryChars: compaction.summaryChars,
+      instruction: compaction.instruction ?? null,
+    },
+    createdAt: compaction.createdAt,
+  };
+  return { ...snapshot, messages: [...messages, summaryMessage] };
+}

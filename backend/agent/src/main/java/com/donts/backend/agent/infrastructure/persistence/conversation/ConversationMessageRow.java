@@ -1,5 +1,6 @@
 package com.donts.backend.agent.infrastructure.persistence.conversation;
 
+import com.donts.backend.agent.application.conversation.dto.ConversationCompactionMeta;
 import com.donts.backend.agent.application.conversation.dto.ConversationMessageView;
 import com.donts.backend.agent.application.conversation.dto.SentReference;
 import com.donts.backend.agent.domain.task.model.WorkRef;
@@ -14,7 +15,7 @@ import lombok.Builder;
  * @param id 消息标识
  * @param conversationId 所属会话标识
  * @param ownerId 可信账号标识
- * @param operationId 幂等操作标识，助手消息可为空
+ * @param operationId 幂等操作标识，助手或系统消息可为空
  * @param role 发送角色编码
  * @param kind 消息分类编码
  * @param content 消息正文
@@ -26,6 +27,10 @@ import lombok.Builder;
  * @param sentReferencesJson 消息发送时经核验的引用用途与标题快照
  * @param requestFingerprint 规范化请求指纹，可为空
  * @param createdAt 创建时刻
+ * @param compactedTurns 左联压缩记录的涵盖轮次数，非压缩消息为 null
+ * @param sourceChars 左联压缩记录的压缩前源字符数，非压缩消息为 null
+ * @param summaryChars 左联压缩记录的摘要字符数，非压缩消息为 null
+ * @param compactionInstruction 左联压缩记录的可选保留重点说明，可为 null
  */
 @Builder(toBuilder = true)
 public record ConversationMessageRow(
@@ -43,7 +48,11 @@ public record ConversationMessageRow(
     String referencesJson,
     String sentReferencesJson,
     String requestFingerprint,
-    Instant createdAt) {
+    Instant createdAt,
+    Integer compactedTurns,
+    Integer sourceChars,
+    Integer summaryChars,
+    String compactionInstruction) {
   /**
    * 转换为面向客户端与快照的公开会话消息视图。
    *
@@ -54,6 +63,15 @@ public record ConversationMessageRow(
         referencesJson == null || referencesJson.isBlank()
             ? List.of()
             : List.of(JsonUtils.fromJson(referencesJson, WorkRef[].class));
+    List<SentReference> sent =
+        sentReferencesJson == null
+            ? List.of()
+            : List.of(JsonUtils.fromJson(sentReferencesJson, SentReference[].class));
+    ConversationCompactionMeta meta =
+        compactedTurns == null || sourceChars == null || summaryChars == null
+            ? null
+            : new ConversationCompactionMeta(
+                compactedTurns, sourceChars, summaryChars, compactionInstruction);
     return ConversationMessageView.builder()
         .id(id)
         .conversationId(conversationId)
@@ -66,10 +84,8 @@ public record ConversationMessageRow(
         .targetTaskId(targetTaskId)
         .targetGoalRevision(targetGoalRevision)
         .references(refs)
-        .sentReferences(
-            sentReferencesJson == null
-                ? List.of()
-                : List.of(JsonUtils.fromJson(sentReferencesJson, SentReference[].class)))
+        .sentReferences(sent)
+        .compactionMeta(meta)
         .createdAt(createdAt)
         .build();
   }

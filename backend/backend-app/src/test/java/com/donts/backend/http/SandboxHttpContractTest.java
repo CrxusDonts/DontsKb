@@ -6,6 +6,7 @@ import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
+import com.donts.backend.agent.application.conversation.ConversationCompactionService;
 import com.donts.backend.agent.application.conversation.ConversationMessageService;
 import com.donts.backend.agent.application.sandbox.port.SandboxAvailability;
 import com.donts.backend.agent.application.task.AgentService;
@@ -30,6 +31,7 @@ class SandboxHttpContractTest {
       mock(com.donts.backend.agent.application.task.ExecutionPolicies.class);
   final AgentService agent = mock(AgentService.class);
   final ConversationMessageService messages = mock(ConversationMessageService.class);
+  final ConversationCompactionService compactions = mock(ConversationCompactionService.class);
   final MockMvc mvc;
 
   SandboxHttpContractTest() {
@@ -49,7 +51,7 @@ class SandboxHttpContractTest {
                     factory.getBeanProvider(AssetUploadApi.class),
                     factory.getBeanProvider(AssetMaintenanceApi.class),
                     executionPolicies),
-                new AgentController(agent, messages))
+                new AgentController(agent, messages, compactions))
             .setMessageConverters(new JacksonJsonHttpMessageConverter(JsonUtils.sharedMapper()))
             .setControllerAdvice(new ApiErrors(), new RequestBodyLimit())
             .build();

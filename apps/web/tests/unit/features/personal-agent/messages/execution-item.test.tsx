@@ -424,3 +424,63 @@ it('shows the running spinner, hides 已返回 in favor of duration for complete
   expect(narration.parentElement).toHaveClass('text-[13px]');
   expect(narration.closest('[data-slot="execution-note"]')).toBeInTheDocument();
 });
+
+it('renders kind=compaction as a quiet collapsible row and fetches handoff summary strictly on demand', async () => {
+  const compactionItem: ExecutionItem = {
+    id: 'compact-1',
+    taskId: 't',
+    callId: 'c-compact',
+    kind: 'compaction',
+    name: 'context_compaction',
+    status: 'completed',
+    preview: '释放约 42k tokens · 压缩 6 轮',
+    outputPreview: '',
+    startedAt: '2026-12-04T10:00:00Z',
+    durationMillis: 920,
+    revision: 1,
+  };
+  let attempts = 0;
+  const executionItem = vi.fn(async () => {
+    attempts++;
+    if (attempts === 1) throw new Error('network error');
+    return {
+      item: compactionItem,
+      input: '',
+      output: '## 交接摘要\n\n- 已核实 API 契约与权限模型\n- 待补充单测覆盖',
+      inputTruncated: false,
+      outputTruncated: false,
+    };
+  });
+  const api = {
+    executionItems: async () => ({ items: [compactionItem] }),
+    executionItem,
+  };
+
+  const { container } = render(<ExecutionItemView item={compactionItem} label="自动压缩上下文" api={api} />);
+  expect(container.querySelector('[data-slot="tool"]')).toBeNull();
+  expect(container.querySelector('[data-slot="execution-compaction"]')).toBeInTheDocument();
+  const trigger = screen.getByRole('button', { name: /已自动压缩较早上下文/ });
+  expect(trigger).toHaveAttribute('aria-expanded', 'false');
+  expect(trigger).toHaveTextContent('释放约 42k tokens · 压缩 6 轮');
+  expect(executionItem).not.toHaveBeenCalled();
+
+  // First open fails -> inline retry
+  fireEvent.click(trigger);
+  expect(trigger).toHaveAttribute('aria-expanded', 'true');
+  expect(await screen.findByRole('alert')).toHaveTextContent('摘要暂时无法加载');
+  expect(executionItem).toHaveBeenCalledTimes(1);
+
+  // Retry succeeds -> renders Markdown summary
+  fireEvent.click(screen.getByRole('button', { name: '重试' }));
+  expect(await screen.findByRole('heading', { name: '交接摘要' })).toBeVisible();
+  expect(screen.getByText('已核实 API 契约与权限模型')).toBeVisible();
+  expect(executionItem).toHaveBeenCalledTimes(2);
+
+  // Collapsing and re-expanding reuses cached detail without refetching
+  fireEvent.click(trigger);
+  expect(trigger).toHaveAttribute('aria-expanded', 'false');
+  fireEvent.click(trigger);
+  expect(trigger).toHaveAttribute('aria-expanded', 'true');
+  expect(screen.getByRole('heading', { name: '交接摘要' })).toBeVisible();
+  expect(executionItem).toHaveBeenCalledTimes(2);
+});

@@ -1,6 +1,9 @@
 package com.donts.backend.agent.interfaces.http.conversation;
 
+import com.donts.backend.agent.application.conversation.ConversationCompactionService;
 import com.donts.backend.agent.application.conversation.ConversationMessageService;
+import com.donts.backend.agent.application.conversation.dto.CompactConversationCommand;
+import com.donts.backend.agent.application.conversation.dto.ConversationCompactionView;
 import com.donts.backend.agent.application.conversation.dto.ConversationMessageAction;
 import com.donts.backend.agent.application.conversation.dto.ConversationSnapshot;
 import com.donts.backend.agent.application.conversation.dto.ConversationView;
@@ -13,6 +16,7 @@ import com.donts.backend.agent.application.task.AgentService;
 import com.donts.backend.agent.application.task.dto.QueueAction;
 import com.donts.backend.agent.application.task.dto.StreamMessagePage;
 import com.donts.backend.agent.application.task.dto.TaskView;
+import com.donts.backend.agent.interfaces.http.conversation.dto.CompactConversationRequest;
 import com.donts.backend.agent.interfaces.http.conversation.dto.CreateConversationRequest;
 import com.donts.backend.agent.interfaces.http.conversation.dto.ForkConversationRequest;
 import com.donts.backend.agent.interfaces.http.conversation.dto.PostMessageRequest;
@@ -20,7 +24,9 @@ import com.donts.backend.agent.interfaces.http.conversation.dto.RenameConversati
 import com.donts.backend.agent.interfaces.http.conversation.dto.TaskActionRequest;
 import com.donts.backend.agent.interfaces.http.conversation.dto.UpdateApprovalModeRequest;
 import com.donts.backend.common.dto.ApiResponse;
+import jakarta.servlet.http.HttpServletResponse;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
@@ -38,6 +44,9 @@ public class AgentController {
 
   /** 统一会话消息受理、幂等重放与意图路由编排服务。 */
   private final ConversationMessageService messages;
+
+  /** 手动会话级上下文压缩异步编排服务。 */
+  private final ConversationCompactionService compactions;
 
   /**
    * 幂等创建会话并可选初始化会话模型选择。
@@ -61,6 +70,28 @@ public class AgentController {
       @PathVariable String id, @RequestBody ForkConversationRequest request) {
     ConversationView branch = agent.forkConversation(id, request.operationId(), request.anchor());
     return ApiResponse.success(branch);
+  }
+
+  /**
+   * 手动将当前会话较早对话压缩为结构化交接摘要，原历史消息保留可查。
+   *
+   * @param id 会话标识
+   * @param request 压缩请求体（含幂等 operationId 与可选保留重点说明）
+   * @param response HTTP 响应，用于设置 no-store 缓存头
+   * @return 异步生成的压缩结果与系统边界消息序号
+   */
+  @PostMapping("/conversations/{id}/compactions")
+  @ResponseStatus(HttpStatus.CREATED)
+  public CompletableFuture<ApiResponse<ConversationCompactionView>> compact(
+      @PathVariable String id,
+      @RequestBody CompactConversationRequest request,
+      HttpServletResponse response) {
+    response.setHeader("Cache-Control", "no-store");
+    CompactConversationCommand command =
+        new CompactConversationCommand(
+            request == null ? null : request.operationId(),
+            request == null ? null : request.instruction());
+    return compactions.compact(id, command).thenApply(ApiResponse::success);
   }
 
   /**

@@ -59,6 +59,10 @@ public enum AgentPrompt {
   TRUNCATED_ARTIFACT_EDIT_RECOVERY("completion/truncated-artifact-edit-recovery.md"),
   /** completion/response-language.md。 */
   RESPONSE_LANGUAGE("completion/response-language.md"),
+  /** 任务内 L2 自动上下文压缩提示词。 */
+  CONTEXT_COMPACTION("completion/context-compaction.md"),
+  /** 手动会话级上下文压缩提示词。 */
+  CONVERSATION_COMPACTION("completion/conversation-compaction.md"),
   /** context/previous-output.md。 */
   PREVIOUS_OUTPUT("context/previous-output.md", "previous_output"),
   /** 正式编辑回执和可接续的候选引用。 */
@@ -73,6 +77,8 @@ public enum AgentPrompt {
   REQUESTED_OUTPUTS("context/requested-outputs.md", "requested_outputs"),
   /** context/history-recap.md。 */
   HISTORY_RECAP("context/history-recap.md", "history_recap"),
+  /** 会话级压缩摘要注入模板。 */
+  HISTORY_COMPACTION("context/history-compaction.md", "history_compaction"),
   /** context/working-set.md。 */
   WORKING_SET("context/working-set.md", "working_set"),
   /** context/personal-memory.md。 */

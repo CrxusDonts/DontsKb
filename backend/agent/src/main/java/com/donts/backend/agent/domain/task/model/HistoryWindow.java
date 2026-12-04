@@ -4,21 +4,32 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * 选择完整问答，不裁断指令或正文，并公开省略数量。
+ * 选择完整问答，不裁断指令或正文，并公开省略数量与可选的会话级压缩摘要。
  *
  * @param exchanges 保留的完整历史问答，按发生顺序排列
- * @param omitted   未纳入窗口的完整历史问答数量
+ * @param omitted 未纳入窗口的完整历史问答数量
  * @param recap 未进入原文窗口的旧轮次摘要，按发生顺序排列
+ * @param compactionSummary 最近一次会话级压缩生成的结构化交接摘要，未压缩时为 null
  */
 public record HistoryWindow(
-    List<ConversationExchange> exchanges, int omitted, List<ConversationDigest> recap) {
+    List<ConversationExchange> exchanges,
+    int omitted,
+    List<ConversationDigest> recap,
+    String compactionSummary) {
   public HistoryWindow(List<ConversationExchange> exchanges, int omitted) {
-    this(exchanges, omitted, List.of());
+    this(exchanges, omitted, List.of(), null);
+  }
+
+  public HistoryWindow(
+      List<ConversationExchange> exchanges, int omitted, List<ConversationDigest> recap) {
+    this(exchanges, omitted, recap, null);
   }
 
   public HistoryWindow {
     exchanges = List.copyOf(exchanges);
     recap = recap == null ? List.of() : List.copyOf(recap);
+    compactionSummary =
+        compactionSummary == null || compactionSummary.isBlank() ? null : compactionSummary.strip();
   }
 
   public static HistoryWindow freeze(List<ConversationExchange> history) {

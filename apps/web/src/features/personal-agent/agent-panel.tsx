@@ -17,6 +17,7 @@ import type { AgentConversationProps, ExternalStarterPayload } from './conversat
 import { AgentHistoryDialog } from './conversation/agent-history-dialog';
 import { AgentRenameDialog } from './conversation/agent-rename-dialog';
 import { AgentRouteLoading } from './conversation/agent-route-loading';
+import { ConversationCompactionPopover } from './conversation/conversation-compaction-popover';
 import { Button } from './cuelark/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from './cuelark/dropdown-menu';
 import { Sheet, SheetContent, SheetTitle } from './cuelark/sheet';
@@ -63,6 +64,7 @@ export function AgentPanel({
   }, [agent.conversationId]);
 
   const tasks = agent.snapshot?.tasks ?? [];
+  const messages = agent.snapshot?.messages ?? [];
   const subagentParent = activeSubagent ? tasks.find(item => item.id === activeSubagent.taskId) : undefined;
   const subagentBatch = subagentParent?.delegatedTasks ?? [];
   const selectedSubagent = activeSubagent
@@ -227,6 +229,17 @@ export function AgentPanel({
               )}
             </div>
             {headerAccessory}
+            {agent.conversationId && (
+              <ConversationCompactionPopover
+                key={JSON.stringify([agent.approvalScope, agent.conversationId])}
+                tasks={tasks}
+                messages={messages}
+                hasSnapshot={Boolean(agent.snapshot)}
+                compacting={Boolean(agent.compacting)}
+                onCompact={agent.compactConversation}
+                buttonSize="icon-sm"
+              />
+            )}
             <Tooltip>
               <TooltipTrigger asChild>
                 <Button

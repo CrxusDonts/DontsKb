@@ -10,15 +10,22 @@ import com.donts.backend.agent.application.approval.dto.EditSegment;
 import com.donts.backend.agent.application.content.ModelReferences;
 import com.donts.backend.agent.application.content.dto.CandidateCommand;
 import com.donts.backend.agent.application.content.dto.CandidateMode;
+import com.donts.backend.agent.application.conversation.ConversationWorkingSet;
 import com.donts.backend.agent.application.conversation.dto.AgentEventView;
 import com.donts.backend.agent.application.conversation.dto.ConversationEventKind;
 import com.donts.backend.agent.application.conversation.dto.ConversationMessageAction;
 import com.donts.backend.agent.application.conversation.dto.ConversationMessageCommand;
 import com.donts.backend.agent.application.conversation.dto.ConversationMessageKind;
 import com.donts.backend.agent.application.conversation.dto.ConversationMessageRole;
+import com.donts.backend.agent.application.conversation.dto.ForkAnchor;
+import com.donts.backend.agent.application.conversation.dto.SaveConversationCompactionCommand;
+import com.donts.backend.agent.application.conversation.port.ConversationCompactionStore;
 import com.donts.backend.agent.application.conversation.port.ConversationStore;
 import com.donts.backend.agent.application.execution.TaskDelivery;
 import com.donts.backend.agent.application.execution.dto.EngineRunResult;
+import com.donts.backend.agent.application.execution.dto.ExecutionItem;
+import com.donts.backend.agent.application.execution.dto.ExecutionItemDetail;
+import com.donts.backend.agent.application.execution.dto.ExecutionItemKind;
 import com.donts.backend.agent.application.execution.port.ExecutionHistoryStore;
 import com.donts.backend.agent.application.material.port.TaskMaterialStore;
 import com.donts.backend.agent.application.memory.dto.PreferenceEvidence;
@@ -90,6 +97,8 @@ class AgentPersistenceAcceptanceIT {
   @Autowired com.donts.backend.agent.application.material.ExecutionResults executionResults;
   @Autowired PersonalMemoryStore memories;
   @Autowired ConversationStore conversations;
+  @Autowired ConversationCompactionStore conversationCompactions;
+  @Autowired ConversationWorkingSet conversationWorkingSet;
   @Autowired ConversationEvents events;
   @Autowired TaskFence fence;
   @Autowired TaskBudgetStore budgets;
@@ -3444,6 +3453,147 @@ class AgentPersistenceAcceptanceIT {
         .containsExactly(userAsk.id(), statusReply.id(), clarifyAsk.id(), clarification.id());
     assertThat(snapshot.messages()).allSatisfy(msg -> assertThat(msg.linkedTaskId()).isNull());
     assertThat(snapshot.tasks()).singleElement().extracting("id").isEqualTo(task.id());
+  }
+
+  @Test
+  void contextCompactionPersistsExecutionItemsCompactionMetaHistoryAnchorAndForkInheritance() {
+    liveSession();
+    // 1. 验证显式 contextWindowTokens 随模型配置 JSONB 往返持久化。
+    var provider =
+        modelProviders.create(
+            session,
+            com.donts.backend.agent.application.model.dto.ModelProviderCommand.builder()
+                .operationId(UUID.randomUUID().toString())
+                .baseRevision(0L)
+                .name("Window Provider")
+                .apiStyle("responses")
+                .baseUrl("https://api.openai.com/v1")
+                .apiKey("sk-test-window-key")
+                .useProxy(false)
+                .build());
+    var profile =
+        modelProfiles.create(
+            owner,
+            com.donts.backend.agent.application.model.dto.ModelProfileCommand.builder()
+                .operationId(UUID.randomUUID().toString())
+                .baseRevision(0L)
+                .name("Explicit Window Model")
+                .providerId(provider.id())
+                .modelName("gpt-5")
+                .enabled(true)
+                .reasoningSummary(false)
+                .maxOutputTokens(8_192)
+                .contextWindowTokens(196_608)
+                .requestTimeoutSeconds(180)
+                .build());
+    assertThat(profile.options().contextWindowTokens()).isEqualTo(196_608);
+
+    // 2. 验证任务内 L2 压缩记录（kind='compaction'）可落库并按详情接口回读。
+    String c = conversation();
+    var firstTask = submit(c, UUID.randomUUID().toString(), "整理后端设计");
+    var firstLease = tasks.claim().orElseThrow();
+    String compactionItemId = UUID.randomUUID().toString();
+    ExecutionItem compactionItem =
+        ExecutionItem.builder()
+            .id(compactionItemId)
+            .taskId(firstTask.id())
+            .callId("compaction-call-1")
+            .kind(ExecutionItemKind.COMPACTION.getCode())
+            .name("context_compaction")
+            .status("completed")
+            .preview("释放约 24k tokens · 压缩 4 轮（阈值触发）")
+            .outputPreview("已压缩摘要")
+            .durationMillis(640L)
+            .startedAt(Instant.now().minusSeconds(1))
+            .finishedAt(Instant.now())
+            .revision(1)
+            .build();
+    history.toolExecution(
+        firstLease,
+        new ExecutionItemDetail(
+            compactionItem, "{\"reason\":\"threshold\"}", "## 任务内交接摘要\n保留 m1。", false, false));
+    var loadedItem = history.executionItem(owner, firstTask.id(), compactionItemId);
+    assertThat(loadedItem.item().kind()).isEqualTo("compaction");
+    assertThat(loadedItem.output()).contains("保留 m1");
+    finishAssessed(firstLease, "已完成第一轮设计整理。");
+
+    // 3. 验证手动会话级压缩原子落库、左联 compactionMeta、SSE MESSAGE 推送与历史锚点截断。
+    String opId = UUID.randomUUID().toString();
+    var savedCompaction =
+        conversationCompactions.saveWithMessage(
+            SaveConversationCompactionCommand.builder()
+                .id(UUID.randomUUID().toString())
+                .messageId(UUID.randomUUID().toString())
+                .conversationId(c)
+                .ownerId(owner)
+                .operationId(opId)
+                .requestHash("hash-1")
+                .anchorTaskId(firstTask.id())
+                .anchorCreatedAt(
+                    firstTask.createdAt() == null ? Instant.now() : firstTask.createdAt())
+                .compactedTurns(1)
+                .sourceChars(320)
+                .summaryChars(28)
+                .instruction("保留架构决策")
+                .summaryText("## 会话交接摘要\n确认采用 V29 方案。")
+                .build());
+    assertThat(savedCompaction.sequence()).isGreaterThan(0L);
+    assertThat(conversationCompactions.findByOperation(owner, c, opId)).isPresent();
+    assertThat(conversationCompactions.findLatest(owner, c))
+        .get()
+        .extracting("id")
+        .isEqualTo(savedCompaction.id());
+
+    var snapshot = conversations.snapshot(owner, c);
+    var summaryMsg =
+        snapshot.messages().stream()
+            .filter(msg -> msg.id().equals(savedCompaction.messageId()))
+            .findFirst()
+            .orElseThrow();
+    assertThat(summaryMsg.role()).isEqualTo("system");
+    assertThat(summaryMsg.kind()).isEqualTo("compaction_summary");
+    assertThat(summaryMsg.compactionMeta()).isNotNull();
+    assertThat(summaryMsg.compactionMeta().compactedTurns()).isEqualTo(1);
+    assertThat(summaryMsg.compactionMeta().instruction()).isEqualTo("保留架构决策");
+
+    var messageEvents =
+        conversations.events(owner, c, 0).stream()
+            .filter(
+                event ->
+                    "message".equals(event.kind())
+                        && event.payload().message() != null
+                        && savedCompaction.messageId().equals(event.payload().message().id()))
+            .toList();
+    assertThat(messageEvents).singleElement();
+    assertThat(messageEvents.getFirst().payload().message().compactionMeta()).isNotNull();
+
+    // 4. 锚点之后追加新任务，验证历史窗口仅保留新任务且携带 compactionSummary。
+    var secondTask = submit(c, UUID.randomUUID().toString(), "继续补齐测试");
+    var secondLease = tasks.claim().orElseThrow();
+    var secondInput = tasks.loadRunInput(secondLease);
+    assertThat(secondInput.history().compactionSummary()).contains("确认采用 V29 方案");
+    assertThat(secondInput.history().exchanges()).isEmpty();
+    finishAssessed(secondLease, "已完成测试补齐。");
+
+    // 5. 在压缩点之后创建分支，验证分支历史保留 compaction_summary 并自动继承摘要。
+    var branch =
+        conversations.forkConversation(
+            session,
+            c,
+            UUID.randomUUID().toString(),
+            new ForkAnchor("task_answer", secondTask.id(), 1L));
+    var forkHistory = conversations.forkHistory(owner, branch.id());
+    assertThat(forkHistory)
+        .anySatisfy(
+            msg -> {
+              assertThat(msg.role()).isEqualTo("system");
+              assertThat(msg.kind()).isEqualTo("compaction_summary");
+              assertThat(msg.content()).contains("确认采用 V29 方案");
+            });
+    var branchWindow = conversationWorkingSet.freezeHistory(owner, branch.id(), List.of());
+    assertThat(branchWindow.compactionSummary()).contains("确认采用 V29 方案");
+    assertThat(branchWindow.exchanges()).hasSize(1);
+    assertThat(branchWindow.exchanges().getFirst().question()).isEqualTo("继续补齐测试");
   }
 
   static SessionReference activeSession(String owner) {

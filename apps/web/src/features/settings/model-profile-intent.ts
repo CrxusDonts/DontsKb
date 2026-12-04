@@ -23,6 +23,15 @@ export function readProfileIntents(scope: string): ProfileSaveIntent[] {
         !(value.profile === null || typeof value.profile?.id === 'string')
       )
         return false;
+      if (
+        value.body.contextWindowTokens !== undefined &&
+        value.body.contextWindowTokens !== null &&
+        (typeof value.body.contextWindowTokens !== 'number' ||
+          !Number.isInteger(value.body.contextWindowTokens) ||
+          value.body.contextWindowTokens < 8192 ||
+          value.body.contextWindowTokens > 4000000)
+      )
+        return false;
       return true;
     } catch {
       return false;

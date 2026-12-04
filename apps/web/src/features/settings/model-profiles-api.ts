@@ -5,6 +5,7 @@ export type AgentModelProvider = Schemas['AgentModelProvider'];
 export type AgentModelProviderMutation = Schemas['AgentModelProviderMutation'];
 export type AgentModelProviderCatalog = Schemas['AgentModelProviderCatalog'];
 export type ModelProfile = Schemas['AgentModelProfile'];
+export type ModelExecutionOptions = ModelProfile['options'];
 export type ModelCatalog = Schemas['AgentModelCatalog'];
 export type ModelProfileMutation = Schemas['AgentModelProfileMutation'];
 export type ModelSelection = Schemas['AgentModelSelection'];

@@ -3,15 +3,17 @@ import { expect, it, vi } from 'vitest';
 import { AgentPanel } from '../../../../src/features/personal-agent/agent-panel';
 import { useShellShortcuts } from '../../../../src/features/shell/use-shell-shortcuts';
 
-const { navigate, select, create, delegatedTaskDetail, cancelDelegatedTask, snapshotRef } = vi.hoisted(() => ({
+const { navigate, select, create, delegatedTaskDetail, cancelDelegatedTask, compactConversation, snapshotRef } = vi.hoisted(() => ({
   navigate: vi.fn(),
   select: vi.fn(),
   create: vi.fn(),
   delegatedTaskDetail: vi.fn(),
   cancelDelegatedTask: vi.fn(),
+  compactConversation: vi.fn(),
   snapshotRef: {
     current: {
       conversation: { title: '共享会话' },
+      messages: [] as Record<string, any>[],
       tasks: [] as Record<string, any>[],
     },
   },
@@ -29,6 +31,8 @@ vi.mock('../../../../src/features/personal-agent/runtime/use-personal-agent', ()
     create,
     delegatedTaskDetail,
     cancelDelegatedTask,
+    compactConversation,
+    compacting: false,
   }),
 }));
 vi.mock('../../../../src/features/personal-agent/conversation/agent-conversation', () => ({
@@ -110,6 +114,7 @@ it('forwards headerAccessory, ContextAgentSidebar embedded & onOpenFullPage, and
 it('switches seamlessly into secondary subagent inspector view inside ⌘J panel and returns with prefilled follow-up', async () => {
   snapshotRef.current = {
     conversation: { title: '共享会话' },
+    messages: [],
     tasks: [
       {
         id: 'task-sub',
@@ -155,4 +160,46 @@ it('switches seamlessly into secondary subagent inspector view inside ⌘J panel
   fireEvent.click(screen.getByRole('button', { name: '基于此结果追问' }));
   expect(screen.queryByRole('button', { name: '返回对话' })).not.toBeInTheDocument();
   expect(screen.getByTestId('panel-starter')).toHaveTextContent(/内容审阅/);
+});
+
+it('shows conversation compaction trigger in the mini panel top bar and respects disabled/enabled states', async () => {
+  snapshotRef.current = {
+    conversation: { title: '共享会话' },
+    messages: [],
+    tasks: [],
+  };
+  const view = render(<AgentPanel onClose={vi.fn()} />);
+  expect(screen.getByRole('button', { name: '压缩上下文' })).toBeDisabled();
+  view.unmount();
+
+  compactConversation.mockReset().mockResolvedValue({
+    id: 'comp-p1',
+    conversationId: 'shared',
+    messageId: 'msg-comp-p1',
+    compactedTurns: 1,
+    sourceChars: 2000,
+    summaryChars: 200,
+    instruction: null,
+    summary: '## 面板压缩摘要',
+    createdAt: '2026-12-04T10:05:00Z',
+    sequence: 3,
+  });
+  snapshotRef.current = {
+    conversation: { title: '共享会话' },
+    messages: [],
+    tasks: [
+      {
+        id: 'task-done',
+        status: 'completed',
+        createdAt: '2026-12-04T10:00:00Z',
+        updatedAt: '2026-12-04T10:01:00Z',
+      },
+    ],
+  };
+  render(<AgentPanel onClose={vi.fn()} />);
+  const trigger = screen.getByRole('button', { name: '压缩上下文' });
+  expect(trigger).toBeEnabled();
+  fireEvent.click(trigger);
+  fireEvent.click(screen.getByRole('button', { name: '开始压缩' }));
+  await vi.waitFor(() => expect(compactConversation).toHaveBeenCalledWith(null));
 });

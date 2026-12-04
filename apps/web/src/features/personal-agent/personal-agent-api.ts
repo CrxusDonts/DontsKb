@@ -113,6 +113,14 @@ export function createPersonalAgentApi(
         }),
       );
     },
+    async compactConversation(id: string, body: BackendComponents['schemas']['AgentConversationCompactionRequest']) {
+      return backendData(
+        await client.POST('/api/v1/agent/conversations/{id}/compactions', {
+          params: { path: { id } },
+          body,
+        }),
+      );
+    },
     async renameConversation(id: string, title: string) {
       return backendData(
         await client.PUT('/api/v1/agent/conversations/{id}/title', {

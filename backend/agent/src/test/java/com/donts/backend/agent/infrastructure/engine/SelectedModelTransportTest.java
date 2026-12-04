@@ -320,8 +320,9 @@ class SelectedModelTransportTest {
             .isEqualTo(1);
         assertThat(payload).contains("doc-" + i);
       }
-      assertThat(payload).doesNotContain("document-0" + "x".repeat(100));
-      for (int i = 1; i < 5; i++) assertThat(payload).contains("document-" + i + "x".repeat(100));
+      assertThat(payload).contains("\\\"preview\\\":");
+      assertThat(payload).doesNotContain("document-0" + "x".repeat(200));
+      for (int i = 1; i < 5; i++) assertThat(payload).contains("document-" + i + "x".repeat(200));
       verify(results).store(eq(lease), eq("call-0"), startsWith("document-0"));
     } finally {
       server.stop(0);

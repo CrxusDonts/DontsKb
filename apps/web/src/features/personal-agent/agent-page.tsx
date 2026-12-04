@@ -37,6 +37,7 @@ import { AgentHistory } from './conversation/agent-history';
 import { AgentHistoryDialog } from './conversation/agent-history-dialog';
 import { AgentRenameDialog } from './conversation/agent-rename-dialog';
 import { AgentRouteLoading } from './conversation/agent-route-loading';
+import { ConversationCompactionPopover } from './conversation/conversation-compaction-popover';
 import { type ConversationAttention, conversationAttention } from './conversation/conversation-attention';
 import type { AgentSearch } from './conversation/conversation-location';
 import { Button } from './cuelark/button';
@@ -674,6 +675,17 @@ function ConversationPage({ c, view, task, proposal, captureId, docId }: AgentSe
                 <CalendarClock aria-hidden />
                 定时任务
               </Button>
+            )}
+            {c && (
+              <ConversationCompactionPopover
+                key={JSON.stringify([agent.approvalScope, c])}
+                tasks={tasks}
+                messages={messages}
+                hasSnapshot={Boolean(agent.snapshot)}
+                compacting={Boolean(agent.compacting)}
+                onCompact={agent.compactConversation}
+                buttonSize="icon"
+              />
             )}
             {c && (
               <Popover>

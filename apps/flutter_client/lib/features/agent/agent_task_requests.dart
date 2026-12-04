@@ -39,6 +39,11 @@ class AgentTaskRequests {
   final bool Function() Function() requestScope;
   final void Function() onChanged;
   final _attempts = <_TaskRequestKey, _TaskAttempt>{};
+  bool _compacting = false;
+  String? _compactionOperationId;
+  String? _compactionInstruction;
+
+  bool get compacting => _compacting;
 
   Iterable<AgentNotice> failuresFor(String task) => _attempts.entries
       .where((entry) => entry.key.task == task)
@@ -182,6 +187,62 @@ class AgentTaskRequests {
     });
   }
 
+  Future<Map<String, dynamic>?> compactConversation({
+    String? instruction,
+  }) async {
+    final snapshot = readSnapshot();
+    final conversationId = snapshot?.conversation['id'];
+    if (conversationId is! String || conversationId.isEmpty || _compacting) {
+      return null;
+    }
+    final current = requestScope();
+    if (!current()) return null;
+    final normalized = instruction?.trim();
+    final effectiveInstruction = normalized == null || normalized.isEmpty
+        ? null
+        : normalized;
+    if (_compactionOperationId == null ||
+        _compactionInstruction != effectiveInstruction) {
+      _compactionOperationId = const Uuid().v4();
+      _compactionInstruction = effectiveInstruction;
+    }
+    final operationId = _compactionOperationId!;
+    _compacting = true;
+    onChanged();
+    try {
+      final raw = agentMap(
+        await api.post(
+          '/api/v1/agent/conversations/${Uri.encodeComponent(conversationId)}/compactions',
+          data: <String, Object?>{
+            'operationId': operationId,
+            'instruction': ?effectiveInstruction,
+          },
+        ),
+      );
+      if (!current()) return null;
+      _compactionOperationId = null;
+      _compactionInstruction = null;
+      final latest = readSnapshot();
+      if (latest != null && latest.conversation['id'] == conversationId) {
+        updateSnapshot(latest.withCompaction(raw));
+      }
+      return raw;
+    } on ApiException catch (error) {
+      if (current() &&
+          (error.statusCode ?? 0) >= 400 &&
+          (error.statusCode ?? 0) < 500) {
+        _compactionOperationId = null;
+        _compactionInstruction = null;
+      }
+      rethrow;
+    } finally {
+      if (current()) {
+        _compacting = false;
+        onChanged();
+      }
+    }
+  }
+
   Future<void> _run(
     _TaskRequestKey key,
     Future<void> Function(String operation, bool Function() isCurrent) send,
@@ -214,5 +275,10 @@ class AgentTaskRequests {
     }
   }
 
-  void clear() => _attempts.clear();
+  void clear() {
+    _attempts.clear();
+    _compacting = false;
+    _compactionOperationId = null;
+    _compactionInstruction = null;
+  }
 }

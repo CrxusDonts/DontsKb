@@ -24,6 +24,7 @@ class AgentExecutionDetailView extends StatelessWidget {
   const AgentExecutionDetailView({
     super.key,
     required this.tool,
+    this.kind = 'tool',
     this.failed = false,
     required this.detail,
     required this.workspacePath,
@@ -32,6 +33,7 @@ class AgentExecutionDetailView extends StatelessWidget {
 
   final bool failed;
   final String tool;
+  final String kind;
   final Map<String, dynamic> detail;
   final String? workspacePath;
   final ValueChanged<String> onOpenFile;
@@ -45,6 +47,9 @@ class AgentExecutionDetailView extends StatelessWidget {
     final kb = context.kb;
     final inputRaw = detail['input'] as String? ?? '';
     final outputRaw = detail['output'] as String? ?? '';
+    if (kind == 'compaction' || tool == 'context_compaction') {
+      return _buildCompactionBody(context, outputRaw);
+    }
     final input = agentMap(_decodeTrace(inputRaw));
     final outputValue = _decodeTrace(outputRaw);
     final output = agentMap(outputValue);
@@ -137,6 +142,46 @@ class AgentExecutionDetailView extends StatelessWidget {
                 ),
               ),
             ],
+          ),
+      ],
+    );
+  }
+
+  Widget _buildCompactionBody(BuildContext context, String outputRaw) {
+    final kb = context.kb;
+    final trimmed = outputRaw.trim();
+    final title = detail['outputTruncated'] == true ? '交接摘要（已截断）' : '交接摘要';
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          title,
+          style: kb.uiTextStyle(
+            fontSize: 11.5,
+            fontWeight: FontWeight.w600,
+            color: kb.fgMuted,
+          ),
+        ),
+        const SizedBox(height: 6),
+        if (trimmed.isEmpty)
+          Text(
+            '暂无交接摘要内容。',
+            style: kb.uiTextStyle(fontSize: 12.5, color: kb.fgMuted),
+          )
+        else
+          Container(
+            padding: const EdgeInsets.all(12),
+            constraints: const BoxConstraints(maxHeight: 280),
+            decoration: BoxDecoration(
+              color: kb.paper,
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(color: kb.line),
+            ),
+            child: SingleChildScrollView(
+              primary: false,
+              child: AgentMarkdownView(data: trimmed, compact: true),
+            ),
           ),
       ],
     );

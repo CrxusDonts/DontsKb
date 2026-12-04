@@ -490,3 +490,87 @@ it('preserves the inherited prefix order ahead of new turns and forks an inherit
   await user.click(screen.getByRole('menuitem', { name: '从这里另开对话' }));
   expect(fork).toHaveBeenCalledWith({ kind: 'message', id: '先前答复' });
 });
+
+it('renders system/compaction_summary as a collapsible timeline divider in chronological order with optional focus', async () => {
+  const user = userEvent.setup();
+  render(
+    <AgentConversation
+      layout="page"
+      agent={
+        {
+          ...agent,
+          snapshot: {
+            conversation: { id: 'c', title: '压缩时间线', sequence: 4, attention: [] },
+            tasks: [
+              {
+                id: 'task-before',
+                conversationId: 'c',
+                goal: '第一轮任务',
+                goalRevision: 1,
+                status: 'completed',
+                createdAt: '2026-12-04T10:00:00Z',
+                updatedAt: '2026-12-04T10:01:00Z',
+              },
+              {
+                id: 'task-after',
+                conversationId: 'c',
+                goal: '压缩后的新任务',
+                goalRevision: 1,
+                status: 'completed',
+                createdAt: '2026-12-04T10:05:00Z',
+                updatedAt: '2026-12-04T10:06:00Z',
+              },
+            ],
+            references: [],
+            messages: [
+              {
+                id: 'msg-comp-1',
+                conversationId: 'c',
+                role: 'system',
+                kind: 'compaction_summary',
+                content: '### 核心结论\n\n- 已锁定 OpenAPI 路径\n- 下一步实现前端分割条',
+                references: [],
+                compactionMeta: {
+                  compactedTurns: 3,
+                  sourceChars: 9600,
+                  summaryChars: 420,
+                  instruction: '保留接口与架构决策',
+                },
+                createdAt: '2026-12-04T10:02:00Z',
+              },
+            ],
+            sequence: 4,
+          },
+        } as any
+      }
+    />,
+  );
+
+  // Must NOT be rendered as a scheduled-task system banner or user bubble
+  expect(screen.queryByText('定时任务已触发')).not.toBeInTheDocument();
+
+  const log = screen.getByRole('log');
+  const divider = within(log).getByRole('region', { name: '上下文压缩摘要' });
+  expect(divider).toHaveAttribute('data-standalone-message', 'msg-comp-1');
+  expect(divider).toHaveAttribute('data-message-kind', 'compaction_summary');
+
+  // Verify chronological ordering: TaskRow(before) -> CompactionSummaryDivider -> TaskRow(after)
+  const contentChildren = Array.from(divider.parentElement!.children);
+  expect(contentChildren.indexOf(divider)).toBe(1);
+
+  const trigger = within(divider).getByRole('button', { name: /已压缩较早上下文（涵盖 3 轮）/ });
+  expect(trigger).toHaveAttribute('aria-expanded', 'false');
+  expect(trigger).toHaveTextContent('查看摘要');
+  expect(screen.queryByText('保留接口与架构决策')).not.toBeInTheDocument();
+
+  await user.click(trigger);
+  expect(trigger).toHaveAttribute('aria-expanded', 'true');
+  expect(trigger).toHaveTextContent('收起摘要');
+  expect(within(divider).getByText('保留重点：')).toBeVisible();
+  expect(within(divider).getByText('保留接口与架构决策')).toBeVisible();
+  expect(within(divider).getByRole('heading', { name: '核心结论' })).toBeVisible();
+  expect(within(divider).getByText('已锁定 OpenAPI 路径')).toBeVisible();
+
+  await user.click(trigger);
+  expect(trigger).toHaveAttribute('aria-expanded', 'false');
+});

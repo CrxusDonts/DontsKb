@@ -115,6 +115,7 @@ class ModelSettingsApi extends ApiClient {
         'options': {
           'reasoningEffort': body['reasoningEffort'],
           'maxOutputTokens': body['maxOutputTokens'],
+          'contextWindowTokens': body['contextWindowTokens'],
           'requestTimeoutSeconds': body['requestTimeoutSeconds'],
         },
       })
@@ -187,12 +188,16 @@ void main() {
   test('editing a model preserves automatic and historical output caps', () {
     final profile = ModelSettingsApi.profile('a', '模型', true);
     expect(agentModelProfileBody(null)['maxOutputTokens'], isNull);
+    expect(agentModelProfileBody(null)['contextWindowTokens'], isNull);
     expect(agentModelProfileBody(profile)['maxOutputTokens'], 3000);
+    expect(agentModelProfileBody(profile)['contextWindowTokens'], isNull);
     profile['options'] = {
       ...profile['options'],
       'outputCapSource': 'model_default',
+      'contextWindowTokens': 200000,
     };
     expect(agentModelProfileBody(profile)['maxOutputTokens'], isNull);
+    expect(agentModelProfileBody(profile)['contextWindowTokens'], 200000);
   });
 
   test(
@@ -313,4 +318,74 @@ void main() {
       isNot(api.mutations.first['operationId']),
     );
   });
+
+  testWidgets(
+    'validates, tracks dirty state, saves, and displays contextWindowTokens',
+    (tester) async {
+      final api = ModelSettingsApi();
+      await modelSettings(tester, api);
+      await press(tester, find.text('替代配置'));
+      await press(tester, find.text('高级设置'));
+
+      final windowField = field('上下文窗口（tokens）');
+      expect(windowField, findsOneWidget);
+      final decoration = tester.widget<TextField>(windowField).decoration!;
+      expect(decoration.hintText, '留空自动（按模型推断）');
+      expect(
+        decoration.helperText,
+        '如 128000 / 200000；达到约 75%~80% 或超限时自动压缩上下文',
+      );
+
+      // Below minimum range (< 8192)
+      await tester.ensureVisible(windowField);
+      await tester.enterText(windowField, '4096');
+      await press(tester, find.text('保存模型'));
+      expect(find.text('上下文窗口须为 8192–4000000 的整数。'), findsOneWidget);
+      expect(api.mutations, isEmpty);
+
+      // Above maximum range (> 4000000)
+      await tester.enterText(windowField, '5000000');
+      await press(tester, find.text('保存模型'));
+      expect(find.text('上下文窗口须为 8192–4000000 的整数。'), findsOneWidget);
+
+      // Must exceed effective default maxOutputTokens (16384) when output cap is blank
+      await tester.ensureVisible(field('最大输出 token'));
+      await tester.enterText(field('最大输出 token'), '');
+      await tester.ensureVisible(windowField);
+      await tester.enterText(windowField, '16384');
+      await press(tester, find.text('保存模型'));
+      expect(find.textContaining('须大于最大输出 token（当前有效值 16384）'), findsOneWidget);
+
+      // Must exceed explicit maxOutputTokens
+      await tester.ensureVisible(field('最大输出 token'));
+      await tester.enterText(field('最大输出 token'), '32000');
+      await tester.ensureVisible(windowField);
+      await tester.enterText(windowField, '32000');
+      await press(tester, find.text('保存模型'));
+      expect(find.textContaining('须大于最大输出 token（当前有效值 32000）'), findsOneWidget);
+
+      // Dirty check prompts when closing with edited contextWindowTokens
+      await press(tester, find.text('取消'));
+      expect(find.text('放弃本次编辑？'), findsOneWidget);
+      await press(tester, find.text('继续编辑'));
+
+      // Valid contextWindowTokens saves and renders in model row
+      await tester.ensureVisible(windowField);
+      await tester.enterText(windowField, '200000');
+      await press(tester, find.text('保存模型'));
+      expect(api.mutations, hasLength(1));
+      expect(api.mutations.single, containsPair('contextWindowTokens', 200000));
+      expect(find.textContaining('上下文 200k'), findsOneWidget);
+
+      // Clearing contextWindowTokens submits null
+      await press(tester, find.text('替代配置'));
+      await press(tester, find.text('高级设置'));
+      expect(tester.widget<TextField>(windowField).controller!.text, '200000');
+      await tester.ensureVisible(windowField);
+      await tester.enterText(windowField, '');
+      await press(tester, find.text('保存模型'));
+      expect(api.mutations, hasLength(2));
+      expect(api.mutations.last, containsPair('contextWindowTokens', isNull));
+    },
+  );
 }

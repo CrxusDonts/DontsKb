@@ -42,6 +42,7 @@ class _AgentModelEditorState extends State<AgentModelEditor> {
       'supportedEfforts',
       'reasoningEffort',
       'maxOutputTokens',
+      'contextWindowTokens',
       'requestTimeoutSeconds',
     ])
       field: TextEditingController(),
@@ -133,6 +134,8 @@ class _AgentModelEditorState extends State<AgentModelEditor> {
     final model = _text('modelName');
     final outputText = _text('maxOutputTokens');
     final output = int.tryParse(outputText);
+    final contextWindowText = _text('contextWindowTokens');
+    final contextWindow = int.tryParse(contextWindowText);
     final timeout = int.tryParse(_text('requestTimeoutSeconds'));
     final effort = _text('reasoningEffort');
     final supported = _text('supportedEfforts')
@@ -157,6 +160,13 @@ class _AgentModelEditorState extends State<AgentModelEditor> {
         timeout < 30 ||
         timeout > 600) {
       problem = '最大输出 token 须为正整数，请求超时须为 30–600 秒。';
+    } else if (contextWindowText.isNotEmpty &&
+        (contextWindow == null ||
+            contextWindow < 8192 ||
+            contextWindow > 4000000)) {
+      problem = '上下文窗口须为 8192–4000000 的整数。';
+    } else if (contextWindow != null && contextWindow <= (output ?? 16384)) {
+      problem = '上下文窗口须大于最大输出 token（当前有效值 ${output ?? 16384}）。';
     }
     if (problem != null) {
       setState(() => _error = problem);
@@ -172,6 +182,7 @@ class _AgentModelEditorState extends State<AgentModelEditor> {
       'reasoningSummary': _summary,
       'reasoningEffort': effort.isEmpty ? null : effort,
       'maxOutputTokens': output,
+      'contextWindowTokens': contextWindow,
       'requestTimeoutSeconds': timeout,
       'supportedEfforts': supported,
       'supportsVision': _vision.value,
@@ -243,9 +254,17 @@ class _AgentModelEditorState extends State<AgentModelEditor> {
     }
   }
 
-  Widget _field(String field, String label, {int? limit, String? hint}) {
+  Widget _field(
+    String field,
+    String label, {
+    int? limit,
+    String? hint,
+    String? placeholder,
+  }) {
     final numeric =
-        field == 'requestTimeoutSeconds' || field == 'maxOutputTokens';
+        field == 'requestTimeoutSeconds' ||
+        field == 'maxOutputTokens' ||
+        field == 'contextWindowTokens';
     return Padding(
       padding: const EdgeInsets.only(top: 10),
       child: TextField(
@@ -257,7 +276,9 @@ class _AgentModelEditorState extends State<AgentModelEditor> {
         maxLength: limit,
         decoration: InputDecoration(
           labelText: label,
+          hintText: placeholder,
           helperText: hint,
+          helperMaxLines: 2,
           counterText: '',
         ),
       ),
@@ -349,6 +370,12 @@ class _AgentModelEditorState extends State<AgentModelEditor> {
                                     },
                             ),
                             _field('maxOutputTokens', '最大输出 token', hint: '自动'),
+                            _field(
+                              'contextWindowTokens',
+                              '上下文窗口（tokens）',
+                              placeholder: '留空自动（按模型推断）',
+                              hint: '如 128000 / 200000；达到约 75%~80% 或超限时自动压缩上下文',
+                            ),
                             _field('requestTimeoutSeconds', '请求超时（秒）'),
                           ],
                         ),

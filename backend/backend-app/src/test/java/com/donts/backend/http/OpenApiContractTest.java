@@ -4,11 +4,18 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.donts.backend.agent.application.conversation.dto.AgentEventView;
+import com.donts.backend.agent.application.conversation.dto.ConversationCompactionMeta;
+import com.donts.backend.agent.application.conversation.dto.ConversationCompactionView;
 import com.donts.backend.agent.application.conversation.dto.ConversationEventKind;
+import com.donts.backend.agent.application.conversation.dto.ConversationMessageKind;
+import com.donts.backend.agent.application.conversation.dto.ConversationMessageRole;
 import com.donts.backend.agent.application.conversation.dto.ConversationMessageView;
 import com.donts.backend.agent.application.conversation.dto.EventPayload;
 import com.donts.backend.agent.application.conversation.dto.MessageAcceptedView;
 import com.donts.backend.agent.application.conversation.dto.WorkRefSummary;
+import com.donts.backend.agent.application.execution.dto.ExecutionItem;
+import com.donts.backend.agent.application.execution.dto.ExecutionItemKind;
+import com.donts.backend.agent.application.model.dto.ModelExecutionOptions;
 import com.donts.backend.agent.application.task.dto.DelegatedTaskDetailView;
 import com.donts.backend.agent.application.task.dto.DelegatedTaskMaterialView;
 import com.donts.backend.agent.application.task.dto.DelegatedTaskStepView;
@@ -24,6 +31,7 @@ import com.donts.backend.agent.domain.task.model.OutputRef;
 import com.donts.backend.agent.domain.task.model.ProposalRef;
 import com.donts.backend.agent.domain.task.model.TaskRef;
 import com.donts.backend.agent.domain.task.model.WorkRef;
+import com.donts.backend.agent.interfaces.http.conversation.dto.CompactConversationRequest;
 import com.donts.backend.agent.interfaces.http.conversation.dto.PostMessageRequest;
 import com.donts.backend.capture.application.dto.CaptureAssetView;
 import com.donts.backend.capture.application.dto.CaptureCardView;
@@ -780,6 +788,78 @@ class OpenApiContractTest {
       assertMatchesRequired(schemas, "AgentDelegatedTaskStep", step);
       assertMatchesRequired(schemas, "AgentDelegatedTaskMaterial", material);
       assertMatchesRequired(schemas, "AgentDelegatedTaskDetail", detail);
+    }
+  }
+
+  @Test
+  void contextCompactionSchemasAndEndpointMatchActualSerialization() throws Exception {
+    Instant now = Instant.parse("2026-12-04T12:00:00Z");
+    ModelExecutionOptions options =
+        new ModelExecutionOptions("medium", 8_192, 180, "explicit", 200_000);
+    ConversationCompactionMeta meta = new ConversationCompactionMeta(6, 18_400, 1_250, "保留接口决策");
+    ConversationMessageView compactionMessage =
+        ConversationMessageView.builder()
+            .id("00000000-0000-4000-8000-000000000201")
+            .conversationId("00000000-0000-4000-8000-000000000202")
+            .role(ConversationMessageRole.SYSTEM.getCode())
+            .kind(ConversationMessageKind.COMPACTION_SUMMARY.getCode())
+            .content("## 交接摘要\n已确认上下文压缩方案。")
+            .compactionMeta(meta)
+            .createdAt(now)
+            .build();
+    ConversationCompactionView compactionView =
+        ConversationCompactionView.builder()
+            .id("00000000-0000-4000-8000-000000000203")
+            .conversationId("00000000-0000-4000-8000-000000000202")
+            .messageId(compactionMessage.id())
+            .anchorTaskId("00000000-0000-4000-8000-000000000204")
+            .compactedTurns(6)
+            .sourceChars(18_400)
+            .summaryChars(1_250)
+            .instruction("保留接口决策")
+            .summary(compactionMessage.content())
+            .createdAt(now)
+            .sequence(12L)
+            .build();
+    ExecutionItem compactionItem =
+        ExecutionItem.builder()
+            .id("00000000-0000-4000-8000-000000000205")
+            .taskId("00000000-0000-4000-8000-000000000204")
+            .callId("compaction-1")
+            .kind(ExecutionItemKind.COMPACTION.getCode())
+            .name("context_compaction")
+            .status("completed")
+            .preview("释放约 32k tokens · 压缩 5 轮（阈值触发）")
+            .outputPreview("交接摘要")
+            .durationMillis(950L)
+            .startedAt(now.minusSeconds(1))
+            .finishedAt(now)
+            .revision(1)
+            .build();
+
+    assertThatThrownBy(
+            () ->
+                JsonUtils.fromJson(
+                    "{\"operationId\":\"00000000-0000-4000-8000-000000000206\",\"unexpected\":true}",
+                    CompactConversationRequest.class))
+        .isInstanceOf(RuntimeException.class);
+
+    try (InputStream source = getClass().getResourceAsStream("/static/openapi.yaml")) {
+      Map<?, ?> api = new Yaml(new SafeConstructor(new LoaderOptions())).load(source);
+      Map<?, ?> paths = (Map<?, ?>) api.get("paths");
+      Map<?, ?> compactionPath =
+          (Map<?, ?>) paths.get("/api/v1/agent/conversations/{id}/compactions");
+      assertThat(compactionPath).isNotNull();
+      Map<?, ?> postOp = (Map<?, ?>) compactionPath.get("post");
+      Map<?, ?> responses = (Map<?, ?>) postOp.get("responses");
+      assertThat(responses.keySet()).extracting(Object::toString).contains("201");
+
+      Map<?, ?> schemas = (Map<?, ?>) ((Map<?, ?>) api.get("components")).get("schemas");
+      assertMatchesRequired(schemas, "AgentModelProfileOptions", options);
+      assertMatchesRequired(schemas, "AgentConversationCompactionMeta", meta);
+      assertMatchesRequired(schemas, "AgentConversationMessage", compactionMessage);
+      assertMatchesRequired(schemas, "AgentConversationCompaction", compactionView);
+      assertMatchesRequired(schemas, "AgentExecutionItem", compactionItem);
     }
   }
 }

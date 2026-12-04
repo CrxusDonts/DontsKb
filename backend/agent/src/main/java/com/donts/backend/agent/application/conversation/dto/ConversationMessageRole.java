@@ -19,7 +19,12 @@ public enum ConversationMessageRole {
   /**
    * 助手直接发出的状态答复、澄清提问或任务说明。
    */
-  ASSISTANT("assistant", "助手");
+  ASSISTANT("assistant", "助手"),
+
+  /**
+   * 系统生成的定时指令或上下文压缩边界消息。
+   */
+  SYSTEM("system", "系统");
 
   /**
    * 数据库与公开协议沿用的稳定小写角色编码。

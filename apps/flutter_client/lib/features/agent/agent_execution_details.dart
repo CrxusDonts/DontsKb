@@ -47,6 +47,7 @@ class _AgentExecutionStepState extends State<AgentExecutionStep> {
     final kb = context.kb;
     final item = widget.item;
     final tool = item['kind'] == 'tool';
+    final compaction = item['kind'] == 'compaction';
     final name = '${item['name'] ?? ''}';
     final status = item['status'];
     final path = tool ? agentExecutionFilePath(item) : null;
@@ -63,6 +64,97 @@ class _AgentExecutionStepState extends State<AgentExecutionStep> {
       item['revision'],
       widget.historyVersion,
     ));
+    if (compaction) {
+      final metric = preview.trim();
+      return Material(
+        color: kb.panel,
+        clipBehavior: Clip.antiAlias,
+        shape: RoundedRectangleBorder(
+          borderRadius: kb.borderRadiusControl,
+          side: BorderSide(color: kb.line),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Semantics(
+              button: true,
+              expanded: _open,
+              label: metric.isEmpty ? '已自动压缩较早上下文' : '已自动压缩较早上下文 · $metric',
+              child: InkWell(
+                key: ValueKey('agent-compaction-trigger-${item['id']}'),
+                onTap: toggle,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 8,
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(
+                        LucideIcons.minimize2,
+                        size: 13.5,
+                        color: kb.fgMuted,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Wrap(
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          spacing: 6,
+                          runSpacing: 2,
+                          children: [
+                            Text(
+                              '已自动压缩较早上下文',
+                              style: kb.uiTextStyle(
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w500,
+                                color: kb.fgMuted,
+                              ),
+                            ),
+                            if (metric.isNotEmpty)
+                              Text(
+                                metric,
+                                style: kb.uiTextStyle(
+                                  fontSize: 12,
+                                  color: kb.fgFaint,
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      AnimatedRotation(
+                        turns: _open ? .5 : 0,
+                        duration: KbMotion.fastOf(context),
+                        child: Icon(
+                          LucideIcons.chevronDown,
+                          size: 14,
+                          color: kb.fgFaint,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            if (_open)
+              Container(
+                decoration: BoxDecoration(
+                  color: kb.surface,
+                  border: Border(top: BorderSide(color: kb.line)),
+                ),
+                padding: const EdgeInsets.all(12),
+                child: _ExecutionDetail(
+                  key: detailKey,
+                  api: widget.api,
+                  taskId: widget.taskId,
+                  item: item,
+                  onOpenFile: widget.onOpenFile,
+                ),
+              ),
+          ],
+        ),
+      );
+    }
     if (!tool) {
       return DecoratedBox(
         decoration: BoxDecoration(
@@ -377,6 +469,7 @@ class _ExecutionDetailState extends State<_ExecutionDetail> {
       }
       return AgentExecutionDetailView(
         tool: '${widget.item['name']}',
+        kind: '${widget.item['kind'] ?? 'tool'}',
         failed: _failedCall(widget.item),
         detail: detail,
         workspacePath: agentExecutionFilePath(agentMap(detail['item'])),
@@ -431,6 +524,7 @@ String agentExecutionToolLabel(String toolName) {
     'prepare_connection_action' => '准备外部操作',
     'plan_enter' || 'plan_write' => '规划步骤',
     'ask_user' => '向你确认',
+    'context_compaction' => '自动压缩上下文',
     _ => name.isEmpty ? '执行步骤' : name,
   };
 }

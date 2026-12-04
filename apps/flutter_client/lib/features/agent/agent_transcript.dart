@@ -70,6 +70,110 @@ class AgentRunTurn extends AgentStreamEntry {
   final AgentStreamAssistant? answer;
 }
 
+class AgentCompactionSummary extends AgentStreamEntry {
+  const AgentCompactionSummary(
+    super.id,
+    this.summary, {
+    this.compactedTurns,
+    this.sourceChars,
+    this.summaryChars,
+    this.instruction,
+  });
+
+  final String summary;
+  final int? compactedTurns;
+  final int? sourceChars;
+  final int? summaryChars;
+  final String? instruction;
+}
+
+typedef AgentCompactionButtonState = ({bool enabled, String tooltip});
+
+AgentCompactionButtonState agentConversationCompactionState(
+  AgentSnapshot? snapshot, {
+  bool compacting = false,
+  bool switching = false,
+  bool hasPendingSubmission = false,
+}) {
+  if (compacting) {
+    return (enabled: false, tooltip: '正在压缩上下文…');
+  }
+  if (snapshot == null || switching) {
+    return (enabled: false, tooltip: '当前会话暂无可压缩历史');
+  }
+  final hasActiveTask =
+      hasPendingSubmission ||
+      snapshot.tasks.any(
+        (task) =>
+            !const {'removed', 'applied'}.contains(task['queueDisposition']) &&
+            const {
+              'queued',
+              'running',
+              'stopping',
+              'waiting_confirmation',
+            }.contains(task['status']),
+      );
+  if (hasActiveTask) {
+    return (enabled: false, tooltip: '当前有任务进行中，完成后可压缩上下文');
+  }
+  final terminalTasks = snapshot.tasks.where(
+    (task) =>
+        !const {'removed', 'applied'}.contains(task['queueDisposition']) &&
+        const {'completed', 'blocked', 'cancelled'}.contains(task['status']),
+  );
+  final compactions = snapshot.messages
+      .where((m) => m['kind'] == 'compaction_summary')
+      .toList();
+  if (compactions.isEmpty) {
+    final hasForkHistory = snapshot.messages.any(
+      (m) => m['kind'] == 'fork_history',
+    );
+    if (terminalTasks.isEmpty && !hasForkHistory) {
+      return (enabled: false, tooltip: '当前会话暂无可压缩历史');
+    }
+    return (enabled: true, tooltip: '压缩上下文');
+  }
+  DateTime? lastCompactionAt;
+  for (final compaction in compactions) {
+    final parsed = DateTime.tryParse('${compaction['createdAt'] ?? ''}');
+    if (parsed != null &&
+        (lastCompactionAt == null || parsed.isAfter(lastCompactionAt))) {
+      lastCompactionAt = parsed;
+    }
+  }
+  if (lastCompactionAt != null) {
+    final hasNewTerminalTask = terminalTasks.any((task) {
+      final createdAt = DateTime.tryParse('${task['createdAt'] ?? ''}');
+      return createdAt != null && createdAt.isAfter(lastCompactionAt!);
+    });
+    if (!hasNewTerminalTask) {
+      return (enabled: false, tooltip: '距上次压缩后暂无新的可压缩对话');
+    }
+    return (enabled: true, tooltip: '压缩上下文');
+  }
+  final entries = agentTranscript(snapshot);
+  final lastCompactionIndex = entries.lastIndexWhere(
+    (entry) => entry is AgentCompactionSummary,
+  );
+  final hasLaterTerminal =
+      lastCompactionIndex >= 0 &&
+      entries
+          .sublist(lastCompactionIndex + 1)
+          .any(
+            (entry) =>
+                entry is AgentRunTurn &&
+                const {
+                  'completed',
+                  'blocked',
+                  'cancelled',
+                }.contains(entry.task['status']),
+          );
+  if (!hasLaterTerminal) {
+    return (enabled: false, tooltip: '距上次压缩后暂无新的可压缩对话');
+  }
+  return (enabled: true, tooltip: '压缩上下文');
+}
+
 List<Map<String, dynamic>> _orderedQueuedTasks(
   List<Map<String, dynamic>> tasks,
 ) => tasks.where((task) => task['status'] == 'queued').toList()
@@ -192,6 +296,31 @@ List<AgentStreamEntry> agentTranscript(AgentSnapshot snapshot) {
     if (item.message case final message?) {
       final msgId = '${message['id'] ?? item.index}';
       final content = '${message['content'] ?? ''}';
+      if (message['kind'] == 'compaction_summary') {
+        final meta = agentMap(message['compactionMeta']);
+        final rawInstruction = meta['instruction'];
+        final instruction =
+            rawInstruction is String && rawInstruction.trim().isNotEmpty
+            ? rawInstruction.trim()
+            : null;
+        entries.add(
+          AgentCompactionSummary(
+            'cmsg:$msgId',
+            content,
+            compactedTurns: meta['compactedTurns'] is int
+                ? meta['compactedTurns'] as int
+                : null,
+            sourceChars: meta['sourceChars'] is int
+                ? meta['sourceChars'] as int
+                : null,
+            summaryChars: meta['summaryChars'] is int
+                ? meta['summaryChars'] as int
+                : null,
+            instruction: instruction,
+          ),
+        );
+        continue;
+      }
       final persistedId = message['id'];
       final scheduledHistory =
           message['kind'] == 'fork_history' && message['role'] == 'system';

@@ -4237,3 +4237,133 @@ test.describe('定时运行的发送人和时间', () => {
     await expect(subagentSection).toContainText('已取消');
   });
 });
+
+test.describe('Agent 上下文压缩（自动时间线与手动会话分割卡）', () => {
+  test('执行时间线按需展开 L2 自动压缩摘要，并可通过顶栏手动压缩会话并展开分割卡', async ({ page }) => {
+    await fixture(page);
+    const taskId = 'task-' + firstId;
+    const earlier = new Date(Date.now() - 120_000).toISOString();
+    const compactionItem = {
+      id: 'exec-compact-1',
+      taskId,
+      callId: 'call-compact-1',
+      kind: 'compaction',
+      name: 'context_compaction',
+      status: 'completed',
+      preview: '释放约 38k tokens · 压缩 5 轮',
+      outputPreview: '',
+      startedAt: earlier,
+      durationMillis: 840,
+      revision: 1,
+    };
+    const detailCalls: string[] = [];
+    const compactionPayloads: Array<{ operationId?: string; instruction?: string | null }> = [];
+
+    await page.route(`**/api/v1/agent/tasks/${taskId}/execution-items`, route =>
+      route.fulfill({
+        json: {
+          code: 'success',
+          desc: '',
+          data: { items: [compactionItem] },
+        },
+      }),
+    );
+
+    await page.route(`**/api/v1/agent/tasks/${taskId}/execution-items/${compactionItem.id}`, route => {
+      detailCalls.push(compactionItem.id);
+      return route.fulfill({
+        json: {
+          code: 'success',
+          desc: '',
+          data: {
+            item: compactionItem,
+            input: '',
+            output: '### 任务内自动交接摘要\n\n- 已冻结关键文档句柄 `materialId=m-42`\n- 后续仅保留最近两轮工具交互',
+            inputTruncated: false,
+            outputTruncated: false,
+          },
+        },
+      });
+    });
+
+    await page.route(`**/api/v1/agent/conversations/${firstId}/compactions`, async route => {
+      expect(route.request().method()).toBe('POST');
+      const body = route.request().postDataJSON() as { operationId?: string; instruction?: string | null };
+      compactionPayloads.push(body);
+      const compactedAt = new Date(Date.now() + 60_000).toISOString();
+      return route.fulfill({
+        status: 201,
+        json: {
+          code: 'success',
+          desc: '',
+          data: {
+            id: '05020000-0000-4000-8000-000000009901',
+            conversationId: firstId,
+            messageId: '05020000-0000-4000-8000-000000009902',
+            anchorTaskId: taskId,
+            compactedTurns: 2,
+            sourceChars: 12400,
+            summaryChars: 480,
+            instruction: body.instruction ?? null,
+            summary: '## 会话交接摘要\n\n- 已对齐 OpenAPI 路径与权限边界\n- 原对话消息仍保留可查',
+            createdAt: compactedAt,
+            sequence: 1,
+          },
+        },
+      });
+    });
+
+    await agentPage(page, firstId);
+
+    // 1. Expand task progress -> L2 compaction row is visible & collapsed without pre-fetching detail
+    const stepsTrigger = page.getByRole('log').locator('[data-slot="chain-of-thought-trigger"]').first();
+    await stepsTrigger.click();
+    const compactionRow = page.locator(`[data-execution-record="${compactionItem.id}"]`);
+    await expect(compactionRow).toHaveAttribute('data-execution-kind', 'compaction');
+    const compactionTrigger = compactionRow.getByRole('button', { name: /已自动压缩较早上下文/ });
+    await expect(compactionTrigger).toBeVisible();
+    await expect(compactionTrigger).toHaveAttribute('aria-expanded', 'false');
+    await expect(compactionTrigger).toContainText('释放约 38k tokens · 压缩 5 轮');
+    expect(detailCalls).toEqual([]);
+
+    // 2. Click L2 compaction row -> fetches detail on demand & renders Markdown summary
+    await compactionTrigger.click();
+    await expect(compactionTrigger).toHaveAttribute('aria-expanded', 'true');
+    await expect(compactionRow.getByRole('heading', { name: '任务内自动交接摘要' })).toBeVisible();
+    await expect(compactionRow).toContainText('materialId=m-42');
+    expect(detailCalls).toEqual([compactionItem.id]);
+
+    // 3. Trigger manual conversation compaction from the top bar popover
+    const topbarTrigger = page.getByRole('button', { name: '压缩上下文' });
+    await expect(topbarTrigger).toBeEnabled();
+    await topbarTrigger.click();
+    await expect(page.getByRole('heading', { name: '压缩较早对话上下文' })).toBeVisible();
+    const focusInput = page.getByLabel('保留重点（可选）');
+    await focusInput.fill('保留接口与架构决策');
+    await page.getByRole('button', { name: '开始压缩' }).click();
+
+    await expect.poll(() => compactionPayloads.length).toBe(1);
+    expect(compactionPayloads[0]).toMatchObject({
+      operationId: expect.any(String),
+      instruction: '保留接口与架构决策',
+    });
+
+    // 4. Popover closes, gentle toast appears, divider renders collapsed, and topbar trigger disables until a new turn
+    await expect(page.getByRole('heading', { name: '压缩较早对话上下文' })).toHaveCount(0);
+    const divider = page.getByRole('log').getByRole('region', { name: '上下文压缩摘要' });
+    await expect(divider).toBeVisible();
+    const dividerTrigger = divider.getByRole('button', { name: /已压缩较早上下文（涵盖 2 轮）/ });
+    await expect(dividerTrigger).toHaveAttribute('aria-expanded', 'false');
+    await expect(dividerTrigger).toContainText('查看摘要');
+    await expect(page.getByRole('button', { name: '压缩上下文' })).toBeDisabled();
+
+    // 5. Expand divider -> displays focus hint and Markdown summary
+    await dividerTrigger.click();
+    await expect(dividerTrigger).toHaveAttribute('aria-expanded', 'true');
+    await expect(dividerTrigger).toContainText('收起摘要');
+    await expect(divider).toContainText('保留重点：');
+    await expect(divider).toContainText('保留接口与架构决策');
+    await expect(divider.getByRole('heading', { name: '会话交接摘要' })).toBeVisible();
+    await expect(divider).toContainText('已对齐 OpenAPI 路径与权限边界');
+  });
+});

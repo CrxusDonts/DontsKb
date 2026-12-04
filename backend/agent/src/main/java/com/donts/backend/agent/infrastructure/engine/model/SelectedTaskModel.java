@@ -4,6 +4,7 @@ import com.donts.backend.agent.application.execution.dto.IncompleteModelOutputEx
 import com.donts.backend.agent.application.execution.dto.IncompleteModelOutputException.Reason;
 import com.donts.backend.agent.application.model.TaskModelSelections;
 import com.donts.backend.agent.application.model.dto.ModelExecutionOptions;
+import com.donts.backend.agent.application.model.dto.ModelProfileView;
 import com.donts.backend.agent.application.model.dto.ModelRequestBinding;
 import com.donts.backend.agent.application.model.dto.ModelTokenUsage;
 import com.donts.backend.agent.application.task.dto.RunLease;
@@ -44,6 +45,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CancellationException;
@@ -207,8 +209,52 @@ public class SelectedTaskModel implements Model {
   /** 应用共享的模型请求准入。 */
   private AgentModelGate modelGate;
 
+  /** 主 Harness 挂载 ContextCompactionMiddleware 时置为 true，超窗抛出可恢复异常。 */
+  private volatile boolean overflowRecoveryEnabled;
+
   public void setModelGate(AgentModelGate modelGate) {
     this.modelGate = modelGate;
+  }
+
+  /** 允许将上下文超窗映射为内部可恢复异常，供 ContextCompactionMiddleware 执行应急压缩重试。 */
+  public void enableOverflowRecovery() {
+    this.overflowRecoveryEnabled = true;
+  }
+
+  /**
+   * 返回当前模型绑定的 L1 工具结果投影器。
+   *
+   * @return 工具结果投影器，未配置时为 null
+   */
+  public ToolResultProjection projection() {
+    return projection;
+  }
+
+  /**
+   * 返回本次任务是否已授权使用结果读取工具。
+   *
+   * @return 允许执行结果投影折叠时返回 true
+   */
+  public boolean isReaderAuthorized() {
+    return readerAuthorized;
+  }
+
+  /**
+   * 读取当前会话绑定模型的实时模型名与窗口选项，缺失时回退到任务初始执行选项。
+   *
+   * @param fallback 策略冻结的默认执行选项
+   * @return 不可变窗口解析输入
+   */
+  public ModelWindowSpec resolveWindowSpec(ModelExecutionOptions fallback) {
+    ModelExecutionOptions defaultOptions =
+        fallback == null ? ModelExecutionOptions.defaults() : fallback;
+    Optional<ModelProfileView> current = selections.currentProfile(lease);
+    if (current.isEmpty()) {
+      return new ModelWindowSpec(null, defaultOptions);
+    }
+    ModelProfileView profile = current.get();
+    ModelExecutionOptions options = profile.options() == null ? defaultOptions : profile.options();
+    return new ModelWindowSpec(profile.modelName(), options);
   }
 
   public SelectedTaskModel(
@@ -253,6 +299,19 @@ public class SelectedTaskModel implements Model {
    */
   public SelectedTaskModel forDelegation(boolean childReaderAuthorized) {
     return forDelegation(projection, childReaderAuthorized);
+  }
+
+  /**
+   * 为任务内 L2 上下文自动摘要压缩构造独立记账的派生模型实例；走共享模型门禁与父预算，
+   * 不覆盖父在途投影、不推进主回答流，也不参与截断恢复或递归超窗恢复。
+   *
+   * @return 专用于上下文摘要生成的派生模型实例
+   */
+  public SelectedTaskModel forCompaction() {
+    SelectedTaskModel compaction =
+        new SelectedTaskModel(selections, factory, lease, null, false, true);
+    compaction.setModelGate(modelGate);
+    return compaction;
   }
 
   @Override
@@ -342,7 +401,9 @@ public class SelectedTaskModel implements Model {
     Set<String> responseIds = new HashSet<>();
     Set<Object> reasoningItems = new HashSet<>();
     List<Msg> safeHistory = safeHistory(messages, binding);
-    int window = model.getContextWindowSize();
+    int window =
+        ModelContextWindows.hardWindow(
+            model.getModelName(), binding.options(), model.getContextWindowSize());
     if (window > 0
         && safeHistory.stream()
             .flatMap(message -> message.getContent().stream())
@@ -350,7 +411,7 @@ public class SelectedTaskModel implements Model {
       int schemaEstimate =
           tools == null ? 0 : (int) Math.ceil(JsonUtils.toJson(tools).length() / 2.5);
       if ((long) TokenCounterUtil.calculateToken(safeHistory) + schemaEstimate > window) {
-        throw new BusinessException(ErrorCode.AGENT_SCOPE_REQUIRED);
+        throw overflowException("precheck_window_exceeded", null);
       }
     }
     ModelExecutionOptions selected = binding.options();
@@ -547,14 +608,25 @@ public class SelectedTaskModel implements Model {
   }
 
   private Throwable classifyContextError(Throwable error) {
-    for (Throwable cause = error; cause != null; cause = cause.getCause()) {
-      if (cause instanceof OpenAIServiceException service
-          && (service.statusCode() == 413
-              || service.code().filter("context_length_exceeded"::equals).isPresent())) {
-        return new BusinessException(ErrorCode.AGENT_SCOPE_REQUIRED);
+    if (error instanceof BusinessException) {
+      return error;
+    }
+    if (ContextOverflowDetector.isContextOverflow(error)) {
+      if (overflowRecoveryEnabled
+          && !delegated
+          && error instanceof ContextWindowOverflowException) {
+        return error;
       }
+      return overflowException("provider_overflow", error);
     }
     return error;
+  }
+
+  private RuntimeException overflowException(String reason, Throwable cause) {
+    if (overflowRecoveryEnabled && !delegated) {
+      return new ContextWindowOverflowException(reason, cause);
+    }
+    return new BusinessException(ErrorCode.AGENT_SCOPE_REQUIRED);
   }
 
   private boolean textEstimable(ContentBlock block) {
@@ -622,9 +694,13 @@ public class SelectedTaskModel implements Model {
       Duration deadline,
       ToolChoice recoveryChoice) {
     ExecutionConfig execution = ExecutionConfig.builder().maxAttempts(1).timeout(deadline).build();
+    int maxTokens =
+        original != null && original.getMaxTokens() != null && original.getMaxTokens() > 0
+            ? Math.min(binding.options().maxOutputTokens(), original.getMaxTokens())
+            : binding.options().maxOutputTokens();
     GenerateOptions.Builder options =
         GenerateOptions.builder()
-            .maxTokens(binding.options().maxOutputTokens())
+            .maxTokens(maxTokens)
             .reasoningEffort(binding.options().reasoningEffort())
             .executionConfig(execution);
     if (original == null) {

@@ -19,6 +19,7 @@ public final class PromptContextData {
           case REQUESTED_OUTPUTS -> "requested_outputs";
           case WORKING_SET -> "working_set";
           case HISTORY_RECAP -> "history_recap";
+          case HISTORY_COMPACTION -> "history_compaction";
           case PERSONAL_MEMORY -> "memory";
           default -> throw new IllegalArgumentException("Not a context template: " + prompt);
         };

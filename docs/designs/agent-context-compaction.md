@@ -1,0 +1,32 @@
+# Agent 上下文自动压缩与手动会话压缩
+
+为解决单次长任务上下文膨胀与跨多轮长会话瘦身问题，DontsKb 采用「**L1 零成本微压缩 + L2 任务内自动摘要压缩 + 可配模型窗口 + 手动会话压缩**」四层体系，不启用依赖宿主磁盘且绕过预算/租约围栏的框架内置压缩器。
+
+## 1. 模型上下文窗口与超窗识别
+
+- **可选配置**：`ModelExecutionOptions` 新增可选 `contextWindowTokens`（`8_192..4_000_000`，显式填写时须大于 `maxOutputTokens`），随现有 `agent_model_profile_versions.options` JSONB 持久化，Web 与 Flutter「设置 → 模型服务 → 高级设置」提供留空自动输入项。
+- **自动推断（`ModelContextWindows`）**：留空时按模型族解析默认硬窗口与主动压缩软护栏：
+  - `gemini-*` / `gpt-4.1*`：硬窗口 `1_000_000`，主动压缩软护栏 `160_000`。
+  - `gpt-5*` / `o3*` / `o4*`：硬窗口 `272_000`，主动压缩上限 `160_000`。
+  - `claude-*`：硬窗口 `200_000`；`gpt-4o*` / `o1*` / 未知模型：硬窗口 `128_000`。
+  - 主动触发阈值：显式配置时按 `(W - reservedOutput - schemaTokens) * 0.80`；留空自动时按 `min((W - reservedOutput - schemaTokens) * 0.78, softCap)`。
+- **双端超窗识别（`ContextOverflowDetector`）**：统一遍历异常 cause 链，覆盖 OpenAI Responses（HTTP 413、`context_length_exceeded`、400 上下文长度消息）与 Gemini（400 `INVALID_ARGUMENT` + token 超限消息），映射为可恢复的 `ContextWindowOverflowException`。
+
+## 2. L1 零成本微压缩（`ToolResultProjection`）
+
+- 折叠范围扩展：父任务将倒数第 4 次之前且超 `8 KiB`（或内联工具结果总计超 `96 KiB`）的旧只读/可恢复工具返回存至 `ExecutionResults` 换为含 `resultRef`、`byteLength` 与前 160 字符 `preview` 的轻量存根，覆盖 `search_knowledge`、`read_capture`、`query_connection`、`read_document`、`open_reference`、`execute`、`read_file`、`list_files`、`glob_files`、`grep_files`、`tavily_*`、`delegate_tasks`、`list_connection_*`。
+- 严格保护集：最近 4 次结果、失败结果、图片/二进制结果、结构化编辑基准与提案/审批/回执工具（`read_document_blocks`、`read_block_source`、`prepare_*`、`revise_*`、`inspect_*`、`apply_*`、`create_capture_note`、`ask_user`、`request_mcp_access`）永不折叠。
+
+## 3. L2 任务内自动摘要压缩（`ContextCompactionMiddleware`）
+
+- 挂载在主 `HarnessAgent` 的 `onReasoning`（`order = 5000`，先于 `TaskExecutionMiddleware`），通过 AgentScope 2.0.5 公开 API `RuntimeContext.resolveAgentState(ctx, agent).contextMutable()` 原地写回断点，随 `JdbcAgentStateStore` 持久化，零宿主文件写入。
+- **原子轮次切分**：`SYSTEM` 提示词常驻；将含 `ToolUseBlock` 的助手消息与其紧随的全部 `ToolResultBlock` 打包为不可分割的原子轮次单元，绝不拆散配对；保留尾部活跃上下文（至少 2 个原子单元，约占有效窗口 20%、上限 `24_000` tokens）。
+- **受控摘要与应急重试**：通过 `SelectedTaskModel.forCompaction()` 走共享 `AgentModelGate` 与父任务预算（不改写父在途投影、不向主回答推送正文），按 `completion/context-compaction.md` 保留目标、已核实结论、冻结 `materialId`/文件路径/`resultRef`、已提交回执与待办。若放行推理后尚未输出任何可见内容即触发 `ContextWindowOverflowException`，自动执行一次应急压缩（仅保尾部 1 个原子单元）并无缝重试；若仍超限则上抛 `AGENT_SCOPE_REQUIRED`。
+- **执行线轻提示**：压缩完成时向 `ExecutionHistoryStore` 写入一条 `ExecutionItemKind.COMPACTION`（`name = "context_compaction"`）记录，Web 与 Flutter 在执行时间线展示「已自动压缩较早上下文 · 释放约 Xk tokens」，点击按需展开查看交接摘要。
+
+## 4. 手动会话级压缩（`POST /api/v1/agent/conversations/{id}/compactions`）
+
+- **数据模型（`V29__agent_context_compaction.sql`）**：新增 `agent_conversation_compactions` 表（按 `(owner_id, conversation_id, operation_id)` 幂等），放宽 `agent_execution_items_kind_check`、`agent_conversation_messages_role_check` 与 `agent_conversation_messages_kind_check` 以支持 `compaction` / `system` / `compaction_summary`。
+- **三段式异步编排**：`AgentController` 返回 `CompletableFuture<ApiResponse<ConversationCompactionView>>`——① 短事务加会话锁校验归属、设备活跃、幂等、无活动任务（否则 `409`）与存在新增可压缩历史（否则 `400`），收集上次压缩点之后的终态任务与分支历史并释放锁；② 在 `agentBlockingScheduler` + `AgentModelGate` 下调用会话绑定模型生成结构化交接摘要（≤ 8,000 字，支持可选 `instruction` 保留重点）；③ 短事务复验并发状态并原子写入 `agent_conversation_compactions` 与一条可见 `system/compaction_summary` 会话消息，经既有 `ConversationEventKind.MESSAGE` 推送 SSE。
+- **历史窗口截断**：`ConversationHistory.freeze` 以最近一次会话压缩锚点为界，将锚点及之前历史收敛为 `HistoryWindow.compactionSummary`，仅保留锚点之后的完整轮次，同时保留全部 `WorkingSet` 短句柄与原页面历史记录。
+- **跨端交互**：Web 与 Flutter 在会话顶栏提供「压缩上下文」入口（带可选保留重点输入，任务运行中或无可压缩历史时禁用），时间线中将 `compaction_summary` 渲染为默认折叠的暖纸细线分割条，点击展开 Markdown 交接摘要。

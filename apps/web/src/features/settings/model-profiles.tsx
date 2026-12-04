@@ -26,6 +26,12 @@ import type {
 import { ModelProviderEditor, type ProviderIntent, readProviderIntents } from './model-provider-editor';
 import { SettingsGroup, SettingsRow } from './settings-layout';
 
+function formatContextWindowBadge(tokens: number): string {
+  if (tokens >= 1_000_000 && tokens % 1_000_000 === 0) return `${tokens / 1_000_000}M`;
+  if (tokens >= 1_000 && tokens % 1_000 === 0) return `${tokens / 1_000}k`;
+  return tokens.toLocaleString('en-US');
+}
+
 type Intent =
   | { kind: 'default'; body: ModelDefaultMutation }
   | { kind: 'archive'; id: string; body: ModelArchiveMutation }
@@ -393,6 +399,7 @@ export function ModelProfilesPanel({ api, scope = 'test' }: { api: ModelProfiles
                                       profile.options.outputCapSource === 'model_default'
                                         ? null
                                         : profile.options.maxOutputTokens,
+                                    contextWindowTokens: profile.options.contextWindowTokens ?? null,
                                     requestTimeoutSeconds: profile.options.requestTimeoutSeconds,
                                     supportedEfforts: provider.apiStyle === 'gemini' ? [] : profile.supportedEfforts,
                                     supportsVision: profile.supportsVision ?? null,
@@ -454,6 +461,11 @@ export function ModelProfilesPanel({ api, scope = 'test' }: { api: ModelProfiles
                           {profile.reasoningSummary && <Badge tone="neutral">推理摘要</Badge>}
                           {profile.options.reasoningEffort && (
                             <Badge tone="neutral">推理 {profile.options.reasoningEffort}</Badge>
+                          )}
+                          {profile.options.contextWindowTokens != null && (
+                            <Badge tone="neutral">
+                              上下文 {formatContextWindowBadge(profile.options.contextWindowTokens)}
+                            </Badge>
                           )}
                         </div>
                       </SettingsRow>

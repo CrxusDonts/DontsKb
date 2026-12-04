@@ -353,6 +353,52 @@ class AgentSnapshot {
     );
   }
 
+  /// Idempotently merges a completed conversation compaction summary message
+  /// without advancing [sequence], so subsequent monotonic SSE events still
+  /// apply cleanly without duplicates.
+  AgentSnapshot withCompaction(Map<String, dynamic> compaction) {
+    final messageId = compaction['messageId'];
+    if (messageId is! String || messageId.isEmpty) return this;
+    final convId = compaction['conversationId'] ?? conversation['id'];
+    if (convId != conversation['id']) return this;
+    final summary = compaction['summary'];
+    if (summary is! String) return this;
+    final nextMessages = messages
+        .map((m) => Map<String, dynamic>.from(m))
+        .toList();
+    final rawInstruction = compaction['instruction'];
+    final instruction =
+        rawInstruction is String && rawInstruction.trim().isNotEmpty
+        ? rawInstruction.trim()
+        : null;
+    final meta = <String, dynamic>{
+      if (compaction['compactedTurns'] is int)
+        'compactedTurns': compaction['compactedTurns'],
+      if (compaction['sourceChars'] is int)
+        'sourceChars': compaction['sourceChars'],
+      if (compaction['summaryChars'] is int)
+        'summaryChars': compaction['summaryChars'],
+      'instruction': ?instruction,
+    };
+    _upsertMessage(nextMessages, <String, dynamic>{
+      'id': messageId,
+      'conversationId': convId,
+      'role': 'system',
+      'kind': 'compaction_summary',
+      'content': summary,
+      'compactionMeta': meta,
+      if (compaction['createdAt'] is String)
+        'createdAt': compaction['createdAt'],
+    });
+    return AgentSnapshot(
+      conversation,
+      tasks,
+      sequence,
+      messages: nextMessages,
+      visibleRefs: visibleRefs,
+    );
+  }
+
   AgentSnapshot apply(AgentEvent event) {
     if (event.conversationId != conversation['id']) throw ResyncRequired();
     if (event.sequence <= sequence) return this;

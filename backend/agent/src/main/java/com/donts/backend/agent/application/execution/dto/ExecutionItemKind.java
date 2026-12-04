@@ -20,7 +20,12 @@ public enum ExecutionItemKind {
   /**
    * 模型在执行过程中生成的响应消息片段。
    */
-  MESSAGE("message", "模型消息");
+  MESSAGE("message", "模型消息"),
+
+  /**
+   * 任务执行期间由系统自动触发的上下文压缩交接节点。
+   */
+  COMPACTION("compaction", "上下文压缩");
 
   /**
    * 持久化字段与公开协议沿用的稳定小写编码。

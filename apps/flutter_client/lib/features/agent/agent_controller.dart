@@ -748,6 +748,20 @@ class AgentController extends ChangeNotifier {
   Future<void> loadHistory(Map<String, dynamic> task) =>
       taskRequests.loadHistory(task);
 
+  bool get compacting => taskRequests.compacting;
+
+  Future<Map<String, dynamic>?> compactConversation({
+    String? instruction,
+  }) async {
+    final result = await taskRequests.compactConversation(
+      instruction: instruction,
+    );
+    if (result != null && !_disposed) {
+      unawaited(loadList());
+    }
+    return result;
+  }
+
   @override
   void dispose() {
     _disposed = true;

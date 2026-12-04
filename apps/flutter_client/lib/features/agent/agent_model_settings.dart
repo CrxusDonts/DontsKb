@@ -189,7 +189,9 @@ class AgentModelSettings extends AgentSettingsSection {
     final enabled = profile['enabled'] == true;
     final isDefault = id == catalog.defaultProfileId;
     final name = profile['name'] as String;
-    final effort = agentMap(profile['options'])['reasoningEffort'];
+    final options = agentMap(profile['options']);
+    final effort = options['reasoningEffort'];
+    final contextWindow = options['contextWindowTokens'];
     final subtitle = <String>[
       '${profile['modelName']}',
       enabled ? '已启用' : '已暂停',
@@ -197,6 +199,7 @@ class AgentModelSettings extends AgentSettingsSection {
       if (profile['supportsVision'] == true) '支持图片',
       if (profile['reasoningSummary'] == true) '推理摘要',
       if (effort is String && effort.isNotEmpty) '推理 $effort',
+      if (contextWindow is int) '上下文 ${_formatContextWindow(contextWindow)}',
     ].join(' · ');
 
     return SettingsRow(
@@ -410,4 +413,10 @@ class AgentModelSettings extends AgentSettingsSection {
     );
     if (active) await load();
   }
+}
+
+String _formatContextWindow(int tokens) {
+  if (tokens % 1000000 == 0) return '${tokens ~/ 1000000}M';
+  if (tokens % 1000 == 0) return '${tokens ~/ 1000}k';
+  return '$tokens';
 }

@@ -2,10 +2,13 @@ package com.donts.backend.agent.application.conversation;
 
 import com.donts.backend.agent.application.approval.dto.ProposalKind;
 import com.donts.backend.agent.application.approval.dto.ProposalSummary;
+import com.donts.backend.agent.application.conversation.dto.ConversationCompactionRecord;
 import com.donts.backend.agent.application.conversation.dto.ConversationContextSnapshot;
+import com.donts.backend.agent.application.conversation.dto.ConversationMessageView;
 import com.donts.backend.agent.application.conversation.dto.FrozenConversationContext;
 import com.donts.backend.agent.application.conversation.dto.VisibleWorkRef;
 import com.donts.backend.agent.application.conversation.dto.WorkRefSummary;
+import com.donts.backend.agent.application.conversation.port.ConversationCompactionStore;
 import com.donts.backend.agent.application.conversation.port.ConversationStore;
 import com.donts.backend.agent.application.conversation.port.ConversationWorkingSetStore;
 import com.donts.backend.agent.application.conversation.port.TaskContextFreezer;
@@ -59,17 +62,35 @@ public class ConversationWorkingSet implements TaskContextFreezer {
   /** 可选注入的会话引用索引存储，用于并入跨轮次登记的对象摘要。 */
   private final ObjectProvider<ConversationStore> conversations;
 
+  /** 可选注入的会话压缩存储，用于在冻结历史窗口时应用最近压缩锚点。 */
+  private final ObjectProvider<ConversationCompactionStore> compactions;
+
   /**
    * 供 Spring 装配的完整构造器。
    *
    * @param store 会话工作集事实存储
    * @param conversations 可选会话引用索引存储
+   * @param compactions 可选会话压缩记录存储
    */
   @Autowired
   public ConversationWorkingSet(
-      ConversationWorkingSetStore store, ObjectProvider<ConversationStore> conversations) {
+      ConversationWorkingSetStore store,
+      ObjectProvider<ConversationStore> conversations,
+      ObjectProvider<ConversationCompactionStore> compactions) {
     this.store = store;
     this.conversations = conversations;
+    this.compactions = compactions;
+  }
+
+  /**
+   * 供未启用会话压缩的测试或组装使用的两参构造器。
+   *
+   * @param store 会话工作集事实存储
+   * @param conversations 可选会话引用索引存储
+   */
+  public ConversationWorkingSet(
+      ConversationWorkingSetStore store, ObjectProvider<ConversationStore> conversations) {
+    this(store, conversations, null);
   }
 
   /**
@@ -78,16 +99,22 @@ public class ConversationWorkingSet implements TaskContextFreezer {
    * @param store 会话工作集事实存储
    */
   public ConversationWorkingSet(ConversationWorkingSetStore store) {
-    this(store, null);
+    this(store, null, null);
   }
 
   @Override
   public HistoryWindow freezeHistory(String owner, String conversation, List<TaskView> tasks) {
     ConversationStore conversationStore =
         conversations == null ? null : conversations.getIfAvailable();
-    return ConversationHistory.freeze(
-        conversationStore == null ? List.of() : conversationStore.forkHistory(owner, conversation),
-        tasks);
+    ConversationCompactionStore compactionStore =
+        compactions == null ? null : compactions.getIfAvailable();
+    List<ConversationMessageView> prefix =
+        conversationStore == null ? List.of() : conversationStore.forkHistory(owner, conversation);
+    ConversationCompactionRecord latestCompaction =
+        compactionStore == null
+            ? null
+            : compactionStore.findLatest(owner, conversation).orElse(null);
+    return ConversationHistory.freeze(prefix, tasks, latestCompaction);
   }
 
   /**

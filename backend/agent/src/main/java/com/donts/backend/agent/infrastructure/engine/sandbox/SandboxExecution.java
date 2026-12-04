@@ -23,6 +23,7 @@ import com.donts.backend.agent.application.task.port.TaskFence;
 import com.donts.backend.agent.infrastructure.engine.AgentTool;
 import com.donts.backend.agent.infrastructure.engine.HarnessFactory;
 import com.donts.backend.agent.infrastructure.engine.TaskExecutionMiddleware;
+import com.donts.backend.agent.infrastructure.engine.context.ContextCompactionMiddleware;
 import com.donts.backend.agent.infrastructure.sandbox.DemandSandbox;
 import com.donts.backend.agent.infrastructure.sandbox.E2bRunSession;
 import com.donts.backend.agent.infrastructure.sandbox.E2bSessionBridge;
@@ -325,6 +326,30 @@ public class SandboxExecution {
       BooleanSupplier active,
       CapabilitySnapshot snapshot,
       List<AgentSkillRepository> skillRepositories) {
+    return harness(
+        model,
+        state,
+        toolkit,
+        execution,
+        null,
+        lease,
+        session,
+        active,
+        snapshot,
+        skillRepositories);
+  }
+
+  public HarnessAgent harness(
+      Model model,
+      AgentStateStore state,
+      Toolkit toolkit,
+      TaskExecutionMiddleware execution,
+      ContextCompactionMiddleware compaction,
+      RunLease lease,
+      DemandSandbox session,
+      BooleanSupplier active,
+      CapabilitySnapshot snapshot,
+      List<AgentSkillRepository> skillRepositories) {
     WorkspaceSandboxTools effectiveWorkspaceTools = workspaceTools;
     if (effectiveWorkspaceTools == null
         && (snapshot.toolNames().contains(AgentTool.PUBLISH_WORKSPACE_OUTPUT.getCode())
@@ -360,7 +385,15 @@ public class SandboxExecution {
     List<AgentSkillRepository> repositories =
         skillRepositories == null ? List.of() : List.copyOf(skillRepositories);
     return HarnessFactory.sandboxAgent(
-        model, state, toolkit, execution, session, beforeMutation, repositories, snapshot);
+        model,
+        state,
+        toolkit,
+        execution,
+        compaction,
+        session,
+        beforeMutation,
+        repositories,
+        snapshot);
   }
 
   public void authorize(RunLease lease, DemandSandbox session) {

@@ -25,9 +25,13 @@ public interface ConversationForkStatements {
 
   @Select(
       """
-      SELECT id,conversation_id,owner_id,NULL AS operation_id,role,'fork_history' AS kind,
+      SELECT id,conversation_id,owner_id,NULL AS operation_id,role,
+        COALESCE(message_kind,'fork_history') AS kind,
         content,NULL AS action,NULL AS target_task_id,NULL AS target_goal_revision,
-        NULL AS linked_task_id,NULL AS references_json,NULL AS sent_references_json,NULL AS request_fingerprint,created_at
+        NULL AS linked_task_id,NULL AS references_json,NULL AS sent_references_json,
+        NULL AS request_fingerprint,created_at,
+        NULL AS compacted_turns,NULL AS source_chars,NULL AS summary_chars,
+        NULL AS compaction_instruction
       FROM agent_fork_messages WHERE owner_id=#{owner} AND conversation_id=#{source}
       ORDER BY ordinal
       """)
@@ -60,8 +64,8 @@ public interface ConversationForkStatements {
 
   @Insert(
       """
-      INSERT INTO agent_fork_messages(conversation_id,owner_id,ordinal,role,content,created_at)
-      SELECT #{destination},owner_id,ordinal,role,content,created_at FROM agent_fork_messages
+      INSERT INTO agent_fork_messages(conversation_id,owner_id,ordinal,role,message_kind,content,created_at)
+      SELECT #{destination},owner_id,ordinal,role,message_kind,content,created_at FROM agent_fork_messages
       WHERE owner_id=#{owner} AND conversation_id=#{source}
         AND (CAST(#{through} AS bigint) IS NULL OR ordinal<=#{through})
       """)
@@ -106,7 +110,9 @@ public interface ConversationForkStatements {
           AND m.owner_id=#{owner} AND m.content<>''
       ), visible AS (
         SELECT 'message' AS kind,m.created_at AS entry_time,e.sequence AS entry_sequence,
-          0 AS part,e.sequence,m.created_at AS occurred_at,m.role,m.content
+          0 AS part,e.sequence,m.created_at AS occurred_at,m.role,
+          CASE WHEN m.kind='compaction_summary' THEN 'compaction_summary' ELSE NULL END AS message_kind,
+          m.content
         FROM agent_events e JOIN agent_conversation_messages m ON m.id=e.payload#>>'{message,id}'
           AND m.owner_id=#{owner} AND m.conversation_id=e.conversation_id
         WHERE e.conversation_id=#{source} AND e.sequence<=#{cutoff} AND e.kind='message'
@@ -114,22 +120,23 @@ public interface ConversationForkStatements {
             WHERE t.trigger_id=m.id OR t.task_id=e.payload#>>'{message,linkedTaskId}')
         UNION ALL SELECT 'task_goal',g.entry_time,g.entry_sequence,0,g.sequence,g.occurred_at,
           CASE WHEN s.id IS NULL THEN 'user' ELSE 'system' END,
+          NULL,
           CASE WHEN s.id IS NULL THEN g.goal ELSE t.original_goal END
           FROM goals g JOIN agent_tasks t ON t.id=g.task_id
           LEFT JOIN agent_schedule_occurrences o ON o.task_id=t.id
           LEFT JOIN agent_schedules s ON s.id=o.schedule_id AND s.owner_id=t.owner_id AND s.conversation_id=t.conversation_id
-        UNION ALL SELECT 'task_message',entry_time,entry_sequence,1,sequence,occurred_at,'assistant',content
+        UNION ALL SELECT 'task_message',entry_time,entry_sequence,1,sequence,occurred_at,'assistant',NULL,content
           FROM closed c WHERE c.recency<>1 OR NOT EXISTS (SELECT 1 FROM answers a
             WHERE a.task_id=c.task_id AND a.answer=c.content AND a.sequence>=c.sequence)
-        UNION ALL SELECT 'task_answer',entry_time,entry_sequence,2,sequence,occurred_at,'assistant',answer
+        UNION ALL SELECT 'task_answer',entry_time,entry_sequence,2,sequence,occurred_at,'assistant',NULL,answer
           FROM answers
       ), ordered AS (
-        SELECT kind,sequence,role,content,occurred_at,
+        SELECT kind,sequence,role,message_kind,content,occurred_at,
           row_number() OVER (ORDER BY entry_time,entry_sequence,part,sequence) AS ordinal
         FROM visible
       )
-      INSERT INTO agent_fork_messages(conversation_id,owner_id,ordinal,role,content,created_at)
-      SELECT #{destination},#{owner},#{inheritedCount} + ordinal,role,content,occurred_at
+      INSERT INTO agent_fork_messages(conversation_id,owner_id,ordinal,role,message_kind,content,created_at)
+      SELECT #{destination},#{owner},#{inheritedCount} + ordinal,role,message_kind,content,occurred_at
       FROM ordered WHERE ordinal<=(
         SELECT ordinal FROM ordered WHERE kind=#{anchorKind} AND sequence=#{cutoff}
       )

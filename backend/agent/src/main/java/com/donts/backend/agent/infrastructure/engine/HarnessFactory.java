@@ -4,6 +4,7 @@ import com.donts.backend.agent.application.model.dto.ModelExecutionOptions;
 import com.donts.backend.agent.application.task.dto.CapabilitySnapshot;
 import com.donts.backend.agent.application.task.dto.ExecutionBudgetRemaining;
 import com.donts.backend.agent.domain.task.model.AgentToolNames;
+import com.donts.backend.agent.infrastructure.engine.context.ContextCompactionMiddleware;
 import com.donts.backend.agent.infrastructure.engine.prompt.AgentPrompt;
 import com.donts.backend.agent.infrastructure.engine.prompt.AgentPromptComposer;
 import com.donts.backend.agent.infrastructure.engine.sandbox.AdmissionSandboxFilesystem;
@@ -120,6 +121,29 @@ public final class HarnessFactory {
       TaskExecutionMiddleware execution,
       List<AgentSkillRepository> repositories,
       CapabilitySnapshot snapshot) {
+    return agent(model, state, toolkit, execution, null, repositories, snapshot);
+  }
+
+  /**
+   * 正式非沙箱任务装配入口（支持任务内 L2 上下文自动压缩中间件与标准 Agent Skills）。
+   *
+   * @param model 受控模型实例
+   * @param state 租约隔离的状态存储
+   * @param toolkit 已按快照过滤的业务工具箱
+   * @param execution 预算、ACL 与轨迹中间件
+   * @param compaction 任务内上下文自动压缩中间件，可为空
+   * @param repositories 冻结技能只读仓储列表
+   * @param snapshot 准入时冻结的能力快照
+   * @return 已通过工具完整性校验的 HarnessAgent
+   */
+  public static HarnessAgent agent(
+      Model model,
+      AgentStateStore state,
+      Toolkit toolkit,
+      TaskExecutionMiddleware execution,
+      ContextCompactionMiddleware compaction,
+      List<AgentSkillRepository> repositories,
+      CapabilitySnapshot snapshot) {
     Objects.requireNonNull(snapshot, "CapabilitySnapshot is required");
     // 1. 校验能力快照目录合法性并组合对应系统提示词。
     String prompt = AgentPromptComposer.compose(snapshot);
@@ -135,6 +159,9 @@ public final class HarnessFactory {
     HarnessAgent.Builder agentBuilder = base(model, state, toolkit, false, execution);
     if (skills != null) {
       agentBuilder.skillsEnabled(true).middleware(skills);
+    }
+    if (compaction != null) {
+      agentBuilder.middleware(compaction);
     }
     PermissionContextState permissionContext = permissions(snapshot);
     HarnessAgent agent =
@@ -173,6 +200,34 @@ public final class HarnessFactory {
       Consumer<ToolCallParam> beforeMutation,
       List<AgentSkillRepository> repositories,
       CapabilitySnapshot snapshot) {
+    return sandboxAgent(
+        model, state, toolkit, execution, null, sandbox, beforeMutation, repositories, snapshot);
+  }
+
+  /**
+   * 正式沙箱任务装配入口（支持任务内 L2 上下文自动压缩中间件）。
+   *
+   * @param model 受控模型实例
+   * @param state 租约隔离的状态存储
+   * @param toolkit 已按快照过滤的业务与工作区增强工具箱（不含 7 个文件系统工具）
+   * @param execution 预算、ACL 与轨迹中间件
+   * @param compaction 任务内上下文自动压缩中间件，可为空
+   * @param sandbox 按需创建的受围栏沙箱门面
+   * @param beforeMutation 沙箱变更前材料同步与检查点回调
+   * @param repositories 冻结技能只读仓储列表
+   * @param snapshot 准入时冻结的能力快照
+   * @return 已通过工具完整性校验与致命错误绑定的 HarnessAgent
+   */
+  public static HarnessAgent sandboxAgent(
+      Model model,
+      AgentStateStore state,
+      Toolkit toolkit,
+      TaskExecutionMiddleware execution,
+      ContextCompactionMiddleware compaction,
+      ManagedSandbox sandbox,
+      Consumer<ToolCallParam> beforeMutation,
+      List<AgentSkillRepository> repositories,
+      CapabilitySnapshot snapshot) {
     Objects.requireNonNull(snapshot, "CapabilitySnapshot is required");
     // 1. 校验能力快照并确认预装业务工具集与 7 个远端文件系统工具严格互补，无多余或缺失。
     String prompt = AgentPromptComposer.compose(snapshot);
@@ -192,6 +247,9 @@ public final class HarnessFactory {
     HarnessAgent.Builder builder = base(model, state, toolkit, true, execution);
     if (skills != null) {
       builder.skillsEnabled(true).middleware(skills);
+    }
+    if (compaction != null) {
+      builder.middleware(compaction);
     }
     HarnessAgent agent =
         builder

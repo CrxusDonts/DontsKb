@@ -58,6 +58,7 @@ const tools: Record<string, string> = {
   load_skill_through_path: '加载技能',
   ask_user: '向用户确认',
   manage_schedule: '管理定时计划',
+  context_compaction: '自动压缩上下文',
 };
 
 function label(action: string) {
@@ -312,7 +313,9 @@ export function TaskProgress({
         return '执行记录';
     }
   }
-  const runningTool = visibleItems.filter(item => item.kind === 'tool' && item.status === 'running').at(-1);
+  const runningTool = visibleItems
+    .filter(item => (item.kind === 'tool' || item.kind === 'compaction') && item.status === 'running')
+    .at(-1);
   const currentTool = task.currentAction && task.currentAction !== 'model' ? task.currentAction : runningTool?.name;
   const title =
     task.status === 'stopping'
@@ -410,8 +413,8 @@ export function TaskProgress({
                 }
               />
             );
-            return item.kind === 'tool' ? (
-              <li key={item.id} data-execution-record={item.id} data-execution-kind="tool">
+            return item.kind === 'tool' || item.kind === 'compaction' ? (
+              <li key={item.id} data-execution-record={item.id} data-execution-kind={item.kind}>
                 {content}
               </li>
             ) : (

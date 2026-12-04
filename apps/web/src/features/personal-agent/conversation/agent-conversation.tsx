@@ -17,6 +17,7 @@ import { Button } from '../cuelark/button';
 import { Conversation, ConversationContent } from '../cuelark/conversation';
 import { Message, MessageContent } from '../cuelark/message';
 import { Suggestion, Suggestions } from '../cuelark/suggestions';
+import { CompactionSummaryDivider } from '../messages/compaction-summary-divider';
 import { ConversationForkContext } from '../messages/conversation-fork-menu';
 import { type AgentDelegatedTask, buildRetryDelegatedPrompt } from '../messages/delegated-task-meta';
 import { MaterialViewer } from '../messages/material-viewer';
@@ -854,6 +855,8 @@ function AgentConversationContent({
                       </div>
                     )}
                   </div>
+                ) : entry.kind === 'message' && entry.message.kind === 'compaction_summary' ? (
+                  <CompactionSummaryDivider key={`msg:${entry.id}`} message={entry.message} />
                 ) : entry.kind === 'message' ? (
                   <StandaloneMessageRow
                     key={`msg:${entry.id}`}

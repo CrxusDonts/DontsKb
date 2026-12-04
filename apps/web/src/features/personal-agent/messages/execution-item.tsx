@@ -2,8 +2,9 @@ import { Spinner } from '@dontskb/ui/kit/spinner';
 import type { BackendComponents } from '@dontskb/api-client';
 import { Button } from '@dontskb/ui/kit/button';
 import { Skeleton } from '@dontskb/ui/kit/skeleton';
-import { ArrowUpRight, FileCode2, Globe, Search } from 'lucide-react';
+import { ArrowUpRight, ChevronDown, FileCode2, Globe, Minimize2, Search } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '../cuelark/collapsible';
 import { Terminal } from '../cuelark/terminal';
 import { Tool } from '../cuelark/tool';
 import type { PersonalAgentApi } from '../personal-agent-api';
@@ -38,6 +39,26 @@ export const executionStatusLabels: Record<ExecutionItem['status'], string> = {
 
 export function isExecutionFailure(status: ExecutionItem['status']) {
   return status === 'failed' || status === 'needs_correction' || status === 'rejected';
+}
+
+function extractCompactionSummary(output?: string, fallbackPreview?: string): string {
+  const raw = output?.trim() ?? '';
+  if (raw) {
+    if (raw.startsWith('{')) {
+      try {
+        const parsed = JSON.parse(raw) as Record<string, unknown>;
+        for (const key of ['summary', 'content', 'text']) {
+          if (typeof parsed[key] === 'string' && parsed[key].trim()) {
+            return parsed[key].trim();
+          }
+        }
+      } catch {
+        // Fall through to plain Markdown text.
+      }
+    }
+    return raw;
+  }
+  return fallbackPreview?.trim() ?? '';
 }
 
 function DiagnosticsBlock({ entries }: { entries: DiagnosticEntry[] }) {
@@ -283,7 +304,7 @@ export function ExecutionItemView({
   const [retry, setRetry] = useState(0);
 
   useEffect(() => {
-    if (!open || !visible || !api?.executionItem) return;
+    if (!open || !visible || !api?.executionItem || detail) return;
     const abort = new AbortController();
     setError(false);
     void api
@@ -313,6 +334,78 @@ export function ExecutionItemView({
           </Button>
         )}
       </div>
+    );
+  }
+
+  if (item.kind === 'compaction') {
+    const metricPreview = cleanPreview(item.preview);
+    const isRunning = item.status === 'running';
+    const summaryText = detail ? extractCompactionSummary(detail.output, item.outputPreview) : '';
+    const startedAt = new Date(item.startedAt);
+    return (
+      <Collapsible
+        open={open}
+        onOpenChange={setOpen}
+        data-slot="execution-compaction"
+        data-status={item.status}
+        className="group/compaction overflow-hidden rounded-lg border border-dashed border-kb-line/80 bg-kb-subtle/35 text-xs text-kb-fg-muted"
+      >
+        <CollapsibleTrigger
+          type="button"
+          data-slot="execution-compaction-trigger"
+          className="flex w-full cursor-pointer items-center gap-2 px-2.5 py-1.5 text-left text-xs text-kb-fg-muted outline-none transition-colors hover:bg-kb-subtle/70 hover:text-kb-fg focus-visible:ring-2 focus-visible:ring-kb-ring focus-visible:ring-inset"
+        >
+          {isRunning ? (
+            <Spinner size="sm" className="shrink-0" label="正在压缩上下文" />
+          ) : (
+            <Minimize2 aria-hidden className="size-3.5! shrink-0 text-kb-fg-faint" />
+          )}
+          <span className="shrink-0 font-medium text-kb-fg-muted">
+            {isRunning ? '正在自动压缩较早上下文' : '已自动压缩较早上下文'}
+          </span>
+          {metricPreview && <span className="min-w-0 truncate text-kb-fg-faint">· {metricPreview}</span>}
+          <ChevronDown
+            aria-hidden
+            className="ms-auto size-3.5! shrink-0 text-kb-fg-faint transition-transform duration-200 group-data-[state=open]/compaction:rotate-180"
+          />
+        </CollapsibleTrigger>
+        <CollapsibleContent>
+          <div className="space-y-2 border-t border-dashed border-kb-line/70 bg-kb-surface/60 px-3 py-2.5">
+            {error ? (
+              <div role="alert" className="flex items-center gap-2 text-xs text-kb-fg-muted">
+                摘要暂时无法加载。
+                <Button size="sm" variant="ghost" onClick={() => setRetry(value => value + 1)}>
+                  重试
+                </Button>
+              </div>
+            ) : !detail ? (
+              api?.executionItem ? (
+                <div role="status" className="space-y-1.5 text-xs text-kb-fg-muted">
+                  <Skeleton className="h-3 w-44" />
+                  <p className="m-0 flex items-center gap-1.5">
+                    <Spinner />
+                    正在读取压缩摘要…
+                  </p>
+                </div>
+              ) : item.outputPreview.trim() ? (
+                <InterimMarkdown text={item.outputPreview} />
+              ) : (
+                <p className="m-0 text-xs text-kb-fg-faint">详情暂不可用</p>
+              )
+            ) : summaryText ? (
+              <InterimMarkdown text={summaryText} />
+            ) : (
+              <p className="m-0 text-xs text-kb-fg-faint">未记录压缩摘要。</p>
+            )}
+            {detail?.outputTruncated && <p className="m-0 text-[11px] text-kb-fg-faint">摘要较长，显示部分内容。</p>}
+            {showHistoryMetadata && Number.isFinite(startedAt.getTime()) && (
+              <time dateTime={item.startedAt} className="block text-[11px] text-kb-fg-faint">
+                {startedAt.toLocaleString('zh-CN', { hour12: false })}
+              </time>
+            )}
+          </div>
+        </CollapsibleContent>
+      </Collapsible>
     );
   }
 

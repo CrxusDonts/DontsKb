@@ -22,7 +22,10 @@ public enum ConversationMessageKind {
   STATUS_REPLY("status_reply", "状态答复"),
 
   /** 分支在锚点冻结的历史文字。 */
-  FORK_HISTORY("fork_history", "分支历史");
+  FORK_HISTORY("fork_history", "分支历史"),
+
+  /** 手动会话级上下文压缩生成的结构化交接摘要边界消息。 */
+  COMPACTION_SUMMARY("compaction_summary", "上下文压缩摘要");
 
   /**
    * 数据库与公开接口沿用的稳定小写编码。

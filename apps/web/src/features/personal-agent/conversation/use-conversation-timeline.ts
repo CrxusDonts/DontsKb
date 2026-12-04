@@ -115,7 +115,7 @@ export function useConversationTimeline(
           kind: 'message' as const,
           id: message.id,
           time: Number.isFinite(parsed) ? parsed : tasks.length + index,
-          rank: message.role === 'user' ? 0 : 2,
+          rank: message.kind === 'compaction_summary' ? 3 : message.role === 'user' ? 0 : 2,
           order: index,
           message,
         };

@@ -292,10 +292,9 @@ class ApiClient {
           method: method,
           followRedirects: false,
           validateStatus: (_) => true,
-          // Metadata suggestions can use up to 45 seconds of server-side model time.
-          receiveTimeout: path == '/api/v1/publishing/metadata-suggestions'
-              ? const Duration(seconds: 55)
-              : Duration(seconds: streamed ? 45 : 20),
+          // Metadata suggestions (45s) and conversation compactions (90s)
+          // invoke server-side models.
+          receiveTimeout: _receiveTimeoutFor(path, streamed: streamed),
           responseType: streamed
               ? ResponseType.stream
               : binary
@@ -337,4 +336,16 @@ class ApiClient {
 
   static bool _successful(int? status) =>
       status != null && status >= 200 && status < 300;
+
+  static Duration _receiveTimeoutFor(String path, {required bool streamed}) {
+    if (streamed) return const Duration(seconds: 45);
+    if (path == '/api/v1/publishing/metadata-suggestions') {
+      return const Duration(seconds: 55);
+    }
+    if (path.startsWith('/api/v1/agent/conversations/') &&
+        path.endsWith('/compactions')) {
+      return const Duration(seconds: 105);
+    }
+    return const Duration(seconds: 20);
+  }
 }

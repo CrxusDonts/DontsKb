@@ -60,6 +60,12 @@ it('posts unified conversation messages with typed WorkRefs and queries conversa
   expect(POST).toHaveBeenCalledWith('/api/v1/agent/tasks/{id}/delegated/{childId}/cancel', {
     params: { path: { id: 't-1', childId: 'child-1' } },
   });
+
+  await api.compactConversation('c', { operationId: 'op-compact-1', instruction: '保留接口与架构决策' });
+  expect(POST).toHaveBeenCalledWith('/api/v1/agent/conversations/{id}/compactions', {
+    params: { path: { id: 'c' } },
+    body: { operationId: 'op-compact-1', instruction: '保留接口与架构决策' },
+  });
 });
 
 it.each([false, true])('expires a silent observation while respecting heartbeats=%s', async heartbeat => {

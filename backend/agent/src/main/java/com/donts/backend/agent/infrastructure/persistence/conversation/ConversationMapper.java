@@ -32,12 +32,16 @@ public interface ConversationMapper extends ConversationForkStatements {
         ) a),'[]'::jsonb)::text AS attention_json FROM agent_conversations c
       """;
 
-  /** 会话消息表标准投影列。 */
+  /** 会话消息表标准投影列（左联会话压缩表以填充 compactionMeta）。 */
   String MESSAGE_SELECT =
       "SELECT"
-          + " id,conversation_id,owner_id,operation_id,role,kind,content,action,target_task_id,target_goal_revision,linked_task_id,references_json::text"
-          + " AS references_json,sent_references::text AS sent_references_json,request_fingerprint,created_at"
-          + " FROM agent_conversation_messages ";
+          + " m.id,m.conversation_id,m.owner_id,m.operation_id,m.role,m.kind,m.content,m.action,"
+          + "m.target_task_id,m.target_goal_revision,m.linked_task_id,m.references_json::text"
+          + " AS references_json,m.sent_references::text AS sent_references_json,"
+          + "m.request_fingerprint,m.created_at,"
+          + "c.compacted_turns,c.source_chars,c.summary_chars,c.instruction AS compaction_instruction"
+          + " FROM agent_conversation_messages m"
+          + " LEFT JOIN agent_conversation_compactions c ON c.message_id=m.id AND c.owner_id=m.owner_id ";
 
   /** 会话工作引用索引表标准投影列。 */
   String REFERENCE_SELECT =
@@ -139,19 +143,20 @@ public interface ConversationMapper extends ConversationForkStatements {
 
   @Select(
       MESSAGE_SELECT
-          + "WHERE owner_id=#{owner} AND conversation_id=#{conversation} AND"
-          + " operation_id=#{operation}")
+          + "WHERE m.owner_id=#{owner} AND m.conversation_id=#{conversation} AND"
+          + " m.operation_id=#{operation}")
   ConversationMessageRow findMessageByOperation(
       String owner, String conversation, String operation);
 
   @Select(
-      MESSAGE_SELECT + "WHERE owner_id=#{owner} AND conversation_id=#{conversation} AND id=#{id}")
+      MESSAGE_SELECT
+          + "WHERE m.owner_id=#{owner} AND m.conversation_id=#{conversation} AND m.id=#{id}")
   ConversationMessageRow findMessageById(String owner, String conversation, String id);
 
   @Select(
       MESSAGE_SELECT
-          + "WHERE owner_id=#{owner} AND conversation_id=#{conversation} ORDER BY created_at ASC,id"
-          + " ASC LIMIT 500")
+          + "WHERE m.owner_id=#{owner} AND m.conversation_id=#{conversation} ORDER BY m.created_at"
+          + " ASC,m.id ASC LIMIT 500")
   List<ConversationMessageRow> listMessages(String owner, String conversation);
 
   @Insert(

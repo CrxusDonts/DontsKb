@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   applyTaskEvent,
+  mergeCompactionReceipt,
   mergeMessageReceipt,
   parseTaskEvents,
   type PersonalTask,
@@ -637,4 +638,52 @@ it('advances the conversation sequence for a schedule change without creating a 
   expect(received).toEqual([notice]);
   const updated = applyTaskEvent(snapshot, received[0]!);
   expect(updated).toEqual({ ...snapshot, sequence: 3, conversation: { ...snapshot.conversation, sequence: 3 } });
+});
+
+it('overlays manual compaction receipt without advancing sequence and deduplicates subsequent SSE message', () => {
+  const compaction = {
+    id: 'comp-1',
+    conversationId: 'c',
+    messageId: 'msg-comp-1',
+    anchorTaskId: 't',
+    compactedTurns: 4,
+    sourceChars: 12000,
+    summaryChars: 800,
+    instruction: '保留接口约束',
+    summary: '## 阶段交接\n\n已确认 HTTP 协议。',
+    createdAt: '2026-12-04T10:10:00Z',
+    sequence: 3,
+  };
+  const overlaid = mergeCompactionReceipt(snapshot, compaction);
+  expect(overlaid.sequence).toBe(snapshot.sequence);
+  expect(overlaid.messages).toHaveLength(1);
+  expect(overlaid.messages[0]).toMatchObject({
+    id: 'msg-comp-1',
+    role: 'system',
+    kind: 'compaction_summary',
+    content: compaction.summary,
+    compactionMeta: {
+      compactedTurns: 4,
+      sourceChars: 12000,
+      summaryChars: 800,
+      instruction: '保留接口约束',
+    },
+  });
+
+  // Duplicate overlay is a no-op
+  expect(mergeCompactionReceipt(overlaid, compaction)).toBe(overlaid);
+
+  // Subsequent SSE message event with same messageId advances sequence and keeps exactly one message
+  const afterSse = applyTaskEvent(overlaid, {
+    ...event,
+    taskId: null,
+    sequence: 3,
+    kind: 'message',
+    payload: {
+      message: overlaid.messages[0]!,
+    },
+  });
+  expect(afterSse.sequence).toBe(3);
+  expect(afterSse.messages).toHaveLength(1);
+  expect(afterSse.messages[0]?.id).toBe('msg-comp-1');
 });

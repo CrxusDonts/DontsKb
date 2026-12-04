@@ -1109,3 +1109,51 @@ it('names a blocked step only when its recorded error matches the task blocker',
   view.rerender(<TaskProgress task={{ ...blocked, blocker: 'other' }} hasText={false} />);
   expect(getTrigger('任务已暂停')).toBeVisible();
 });
+
+it('maps context_compaction and renders kind=compaction items as quiet collapsible rows without pre-fetching detail', async () => {
+  const compactionItem = {
+    id: 'comp-step-1',
+    taskId: 't',
+    callId: 'c-comp',
+    kind: 'compaction' as const,
+    name: 'context_compaction',
+    status: 'completed' as const,
+    preview: '释放约 36k tokens · 压缩 5 轮',
+    outputPreview: '',
+    startedAt: '2026-12-04T09:00:00Z',
+    durationMillis: 780,
+    revision: 1,
+  };
+  const executionItem = vi.fn(async () => ({
+    item: compactionItem,
+    input: '',
+    output: '### 自动交接摘要\n\n已保留材料引用与待办步骤。',
+    inputTruncated: false,
+    outputTruncated: false,
+  }));
+  const runningCompaction = {
+    ...task,
+    status: 'running',
+    currentAction: 'context_compaction',
+    activityEvents: [{ kind: 'activity', eventId: 'comp-1', payload: { executionItem: compactionItem } }],
+  } as unknown as PersonalTask;
+
+  render(
+    <TaskProgress
+      task={runningCompaction}
+      hasText={false}
+      api={{ executionItems: async () => ({ items: [compactionItem] }), executionItem }}
+    />,
+  );
+  expect(getTrigger('自动压缩上下文')).toBeVisible();
+  const row = recordRow('comp-step-1')!;
+  expect(row).toHaveAttribute('data-execution-kind', 'compaction');
+  expect(row.querySelector('[data-slot="chain-of-thought-step"]')).toBeNull();
+  expect(row.querySelector('[data-slot="tool"]')).toBeNull();
+  expect(executionItem).not.toHaveBeenCalled();
+
+  fireEvent.click(within(row).getByRole('button', { name: /已自动压缩较早上下文/ }));
+  expect(await within(row).findByRole('heading', { name: '自动交接摘要' })).toBeVisible();
+  expect(within(row).getByText('已保留材料引用与待办步骤。')).toBeVisible();
+  expect(executionItem).toHaveBeenCalledTimes(1);
+});

@@ -14,8 +14,30 @@ import { type ProfileSaveIntent, profileIntentKey, readProfileIntents } from './
 import type { AgentModelProvider, ModelProfile, ModelProfileMutation, ModelProfilesApi } from './model-profiles-api';
 import { SettingsGroup, SettingsRow } from './settings-layout';
 
+const DEFAULT_MAX_OUTPUT_TOKENS = 16384;
+const MIN_CONTEXT_WINDOW_TOKENS = 8192;
+const MAX_CONTEXT_WINDOW_TOKENS = 4000000;
+
 function editableOutputCap(profile: ModelProfile | null) {
   return profile && profile.options.outputCapSource !== 'model_default' ? String(profile.options.maxOutputTokens) : '';
+}
+
+function editableContextWindow(profile: ModelProfile | null) {
+  return profile?.options.contextWindowTokens != null ? String(profile.options.contextWindowTokens) : '';
+}
+
+function validateContextWindow(rawContextWindow: string, rawMaxTokens: string): string | null {
+  const trimmed = rawContextWindow.trim();
+  if (trimmed === '') return null;
+  const parsed = Number(trimmed);
+  if (!Number.isInteger(parsed) || parsed < MIN_CONTEXT_WINDOW_TOKENS || parsed > MAX_CONTEXT_WINDOW_TOKENS) {
+    return `上下文窗口需为 ${MIN_CONTEXT_WINDOW_TOKENS} 到 ${MAX_CONTEXT_WINDOW_TOKENS} 之间的整数。`;
+  }
+  const effectiveMaxOutput = rawMaxTokens.trim() === '' ? DEFAULT_MAX_OUTPUT_TOKENS : Number(rawMaxTokens.trim());
+  if (Number.isFinite(effectiveMaxOutput) && parsed <= effectiveMaxOutput) {
+    return `上下文窗口必须大于最大输出 token（当前 ${effectiveMaxOutput}）。`;
+  }
+  return null;
 }
 
 export function ModelProfileEditor({
@@ -71,6 +93,9 @@ export function ModelProfileEditor({
   const [maxTokens, setMaxTokens] = useState(
     savedBody ? String(savedBody.maxOutputTokens ?? '') : editableOutputCap(profile),
   );
+  const [contextWindow, setContextWindow] = useState(
+    savedBody ? String(savedBody.contextWindowTokens ?? '') : editableContextWindow(profile),
+  );
   const [timeout, setTimeout] = useState(
     savedBody?.requestTimeoutSeconds ?? profile?.options.requestTimeoutSeconds ?? 180,
   );
@@ -78,6 +103,7 @@ export function ModelProfileEditor({
   const [error, setError] = useState<'unknown' | 'conflict' | 'invalid' | 'storage' | null>(
     recovered ? 'unknown' : null,
   );
+  const [validationMessage, setValidationMessage] = useState<string | null>(null);
   const pending = useRef<ModelProfileMutation | null>(savedBody ?? null);
   const composing = useRef(false);
   const mounted = useRef(true);
@@ -96,6 +122,7 @@ export function ModelProfileEditor({
     summary !== (profile?.reasoningSummary ?? false) ||
     effort !== (profile?.options.reasoningEffort ?? '') ||
     maxTokens !== editableOutputCap(profile) ||
+    contextWindow !== editableContextWindow(profile) ||
     timeout !== (profile?.options.requestTimeoutSeconds ?? 180) ||
     supportedEfforts !== (profile?.supportedEfforts.join(',') ?? '') ||
     vision !==
@@ -123,17 +150,30 @@ export function ModelProfileEditor({
   function edit() {
     if (error === 'conflict') return;
     if (error !== 'unknown') pending.current = null;
+    setValidationMessage(null);
     setError(null);
   }
   async function save() {
     if (busy || composing.current || error === 'conflict') return;
-    if (
-      !pending.current &&
-      maxTokens !== '' &&
-      (!Number.isInteger(Number(maxTokens)) || Number(maxTokens) < 1 || Number(maxTokens) > 2147483647)
-    ) {
-      setError('invalid');
-      return;
+    const trimmedMaxTokens = maxTokens.trim();
+    const trimmedContextWindow = contextWindow.trim();
+    if (!pending.current) {
+      if (
+        trimmedMaxTokens !== '' &&
+        (!Number.isInteger(Number(trimmedMaxTokens)) ||
+          Number(trimmedMaxTokens) < 1 ||
+          Number(trimmedMaxTokens) > 2147483647)
+      ) {
+        setValidationMessage('最大输出 token 需为正整数。');
+        setError('invalid');
+        return;
+      }
+      const contextWindowError = validateContextWindow(trimmedContextWindow, trimmedMaxTokens);
+      if (contextWindowError) {
+        setValidationMessage(contextWindowError);
+        setError('invalid');
+        return;
+      }
     }
     const input = pending.current
       ? pending.current
@@ -146,7 +186,8 @@ export function ModelProfileEditor({
           enabled,
           reasoningSummary: isGemini ? false : summary,
           reasoningEffort: isGemini ? null : effort || null,
-          maxOutputTokens: maxTokens === '' ? null : Number(maxTokens),
+          maxOutputTokens: trimmedMaxTokens === '' ? null : Number(trimmedMaxTokens),
+          contextWindowTokens: trimmedContextWindow === '' ? null : Number(trimmedContextWindow),
           requestTimeoutSeconds: timeout,
           supportedEfforts: isGemini
             ? []
@@ -173,6 +214,7 @@ export function ModelProfileEditor({
     }
     pending.current = input;
     setBusy(true);
+    setValidationMessage(null);
     setError(null);
     try {
       if (profile) await api.update(profile.id, input);
@@ -235,8 +277,10 @@ export function ModelProfileEditor({
         current.supportsVision === true ? 'supported' : current.supportsVision === false ? 'unsupported' : 'unknown',
       );
       setMaxTokens(editableOutputCap(current));
+      setContextWindow(editableContextWindow(current));
       setTimeout(current.options.requestTimeoutSeconds);
       pending.current = null;
+      setValidationMessage(null);
       setError(null);
     } catch {
       if (mounted.current && currentScope.current.generation === requestedGeneration) setReloadFailed(true);
@@ -480,6 +524,28 @@ export function ModelProfileEditor({
                   }}
                 />
               </SettingsRow>
+              <SettingsRow
+                label="上下文窗口（tokens）"
+                htmlFor={`${id}-context-window`}
+                description="如 128000 / 200000；达到约 75%~80% 或超限时自动压缩上下文"
+              >
+                <Input
+                  id={`${id}-context-window`}
+                  type="number"
+                  step="any"
+                  inputMode="numeric"
+                  placeholder="留空自动（按模型推断）"
+                  aria-invalid={
+                    error === 'invalid' && validateContextWindow(contextWindow, maxTokens) !== null ? true : undefined
+                  }
+                  value={contextWindow}
+                  disabled={inputDisabled}
+                  onChange={e => {
+                    edit();
+                    setContextWindow(e.target.value);
+                  }}
+                />
+              </SettingsRow>
               <SettingsRow label="请求超时（秒）" htmlFor={`${id}-timeout`}>
                 <Input
                   id={`${id}-timeout`}
@@ -504,7 +570,7 @@ export function ModelProfileEditor({
                 ? '其他设备已修改此配置，输入已保留。'
                 : error === 'storage'
                   ? '无法保存恢复意图，请检查浏览器存储。'
-                  : '配置未保存，请检查输入。'}
+                  : (validationMessage ?? '配置未保存，请检查输入。')}
           </p>
         )}
         {error === 'conflict' && (

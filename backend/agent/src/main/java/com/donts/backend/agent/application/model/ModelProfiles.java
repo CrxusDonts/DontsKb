@@ -390,6 +390,14 @@ public class ModelProfiles {
         .supportsVision();
   }
 
+  /** 只读查询个人模型配置快照，供上下文窗口自动推断读取模型名称与选项。 */
+  public Optional<ModelProfileView> findProfile(String owner, ModelSelection selection) {
+    if (selection == null || selection.profileId() == null) {
+      return Optional.empty();
+    }
+    return store.find(owner, selection.profileId());
+  }
+
   private ModelView selectedModel(String owner, ModelSelection selection) {
     ModelProfileView profile =
         store
@@ -444,7 +452,8 @@ public class ModelProfiles {
             ? defaults.requestTimeoutSeconds()
             : command.requestTimeoutSeconds();
     try {
-      return new ModelExecutionOptions(command.reasoningEffort(), output, timeout, source);
+      return new ModelExecutionOptions(
+          command.reasoningEffort(), output, timeout, source, command.contextWindowTokens());
     } catch (IllegalArgumentException invalid) {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
     }

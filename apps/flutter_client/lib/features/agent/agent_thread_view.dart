@@ -635,6 +635,25 @@ class _AgentThreadViewState extends State<AgentThreadView> {
           _messageMenu(context, answer?.forkAnchor),
         ),
       ),
+      AgentCompactionSummary(
+        :final id,
+        :final summary,
+        :final compactedTurns,
+        :final sourceChars,
+        :final summaryChars,
+        :final instruction,
+      ) =>
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 12),
+          child: _CompactionSummaryDivider(
+            entryId: id,
+            summary: summary,
+            compactedTurns: compactedTurns,
+            sourceChars: sourceChars,
+            summaryChars: summaryChars,
+            instruction: instruction,
+          ),
+        ),
     };
   }
 }
@@ -1191,5 +1210,186 @@ class _WorkRefIndex {
       return (title: '关联任务', versionLabel: null);
     }
     return (title: '引用对象', versionLabel: null);
+  }
+}
+
+class _CompactionSummaryDivider extends StatefulWidget {
+  const _CompactionSummaryDivider({
+    required this.entryId,
+    required this.summary,
+    this.compactedTurns,
+    this.sourceChars,
+    this.summaryChars,
+    this.instruction,
+  });
+
+  final String entryId;
+  final String summary;
+  final int? compactedTurns;
+  final int? sourceChars;
+  final int? summaryChars;
+  final String? instruction;
+
+  @override
+  State<_CompactionSummaryDivider> createState() =>
+      _CompactionSummaryDividerState();
+}
+
+class _CompactionSummaryDividerState extends State<_CompactionSummaryDivider> {
+  bool _expanded = false;
+  bool _hovered = false;
+
+  void _toggle() {
+    const AgentTimelineRead().dispatch(context);
+    setState(() => _expanded = !_expanded);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final kb = context.kb;
+    final turns = widget.compactedTurns;
+    final heading = turns != null && turns > 0
+        ? '已压缩较早上下文（涵盖 $turns 轮）'
+        : '已压缩较早上下文';
+    final action = _expanded ? '收起摘要' : '查看摘要';
+    final label = '$heading · $action';
+    final trimmedSummary = widget.summary.trim();
+    final sourceChars = widget.sourceChars;
+    final summaryChars = widget.summaryChars;
+
+    final pill = Semantics(
+      button: true,
+      expanded: _expanded,
+      label: label,
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        onEnter: (_) => setState(() => _hovered = true),
+        onExit: (_) => setState(() => _hovered = false),
+        child: Material(
+          color: _hovered || _expanded ? kb.subtle : kb.panel,
+          shape: StadiumBorder(side: BorderSide(color: kb.line)),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            key: ValueKey('agent-compaction-summary-toggle-${widget.entryId}'),
+            onTap: _toggle,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 5),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  Icon(LucideIcons.minimize2, size: 12, color: kb.fgMuted),
+                  const SizedBox(width: 6),
+                  Flexible(
+                    child: Text(
+                      label,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: kb.uiTextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w500,
+                        color: kb.fgMuted,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 4),
+                  AnimatedRotation(
+                    turns: _expanded ? 0.5 : 0,
+                    duration: KbMotion.fastOf(context),
+                    child: Icon(
+                      LucideIcons.chevronDown,
+                      size: 13,
+                      color: kb.fgFaint,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: <Widget>[
+        LayoutBuilder(
+          builder: (context, constraints) {
+            final maxPillWidth = (constraints.maxWidth - 48).clamp(
+              120.0,
+              constraints.maxWidth,
+            );
+            return Row(
+              children: <Widget>[
+                Expanded(child: Container(height: 1, color: kb.line)),
+                const SizedBox(width: 10),
+                ConstrainedBox(
+                  constraints: BoxConstraints(maxWidth: maxPillWidth),
+                  child: pill,
+                ),
+                const SizedBox(width: 10),
+                Expanded(child: Container(height: 1, color: kb.line)),
+              ],
+            );
+          },
+        ),
+        if (_expanded) ...<Widget>[
+          const SizedBox(height: 10),
+          Container(
+            key: ValueKey('agent-compaction-summary-body-${widget.entryId}'),
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: kb.panel,
+              borderRadius: kb.borderRadiusCard,
+              border: Border.all(color: kb.line),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                if (widget.instruction case final focus?)
+                  Container(
+                    width: double.infinity,
+                    margin: const EdgeInsets.only(bottom: 10),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 6,
+                    ),
+                    decoration: BoxDecoration(
+                      color: kb.subtle,
+                      borderRadius: kb.borderRadiusMenuItem,
+                    ),
+                    child: Text(
+                      '保留重点：$focus',
+                      style: kb.uiTextStyle(
+                        fontSize: 12,
+                        height: 1.45,
+                        color: kb.fgMuted,
+                      ),
+                    ),
+                  ),
+                if (trimmedSummary.isNotEmpty)
+                  AgentMarkdownView(data: trimmedSummary, compact: true)
+                else
+                  Text(
+                    '暂无交接摘要内容。',
+                    style: kb.uiTextStyle(fontSize: 12.5, color: kb.fgMuted),
+                  ),
+                if (sourceChars != null &&
+                    sourceChars > 0 &&
+                    summaryChars != null &&
+                    summaryChars > 0) ...<Widget>[
+                  const SizedBox(height: 10),
+                  Text(
+                    '原文 $sourceChars 字 → 摘要 $summaryChars 字',
+                    style: kb.uiTextStyle(fontSize: 11, color: kb.fgFaint),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ],
+      ],
+    );
   }
 }

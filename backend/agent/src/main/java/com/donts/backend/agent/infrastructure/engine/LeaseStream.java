@@ -25,6 +25,7 @@ import com.donts.backend.agent.infrastructure.engine.checkpoint.ApprovalResumpti
 import com.donts.backend.agent.infrastructure.engine.checkpoint.FencedAgentStateStore;
 import com.donts.backend.agent.infrastructure.engine.contentedit.ArtifactTools;
 import com.donts.backend.agent.infrastructure.engine.contentedit.DocumentReadTools;
+import com.donts.backend.agent.infrastructure.engine.context.ContextCompactionMiddleware;
 import com.donts.backend.agent.infrastructure.engine.context.ResultReadTool;
 import com.donts.backend.agent.infrastructure.engine.delegation.DelegateTasksTool;
 import com.donts.backend.agent.infrastructure.engine.mcp.McpActionTools;
@@ -192,19 +193,34 @@ public class LeaseStream {
       toolkit.registerAgentTool(
           delegateTasks.tool(lease, snapshot, control, childModel, childOptions));
     }
+    ModelExecutionOptions fallbackOptions =
+        input.policy() == null ? ModelExecutionOptions.defaults() : input.policy().initialOptions();
+    ContextCompactionMiddleware compaction =
+        new ContextCompactionMiddleware(
+            model.forCompaction(),
+            model.projection(),
+            model.isReaderAuthorized(),
+            history,
+            lease,
+            () -> model.resolveWindowSpec(fallbackOptions),
+            control::keepRunning,
+            agentBlockingScheduler);
+    model.enableOverflowRecovery();
     if (session != null) {
       return sandboxExecution.harness(
           model,
           guarded,
           toolkit,
           execution,
+          compaction,
           lease,
           session,
           control::keepRunning,
           snapshot,
           skillRepositories);
     }
-    return HarnessFactory.agent(model, guarded, toolkit, execution, skillRepositories, snapshot);
+    return HarnessFactory.agent(
+        model, guarded, toolkit, execution, compaction, skillRepositories, snapshot);
   }
 
   StreamResult runPhase(

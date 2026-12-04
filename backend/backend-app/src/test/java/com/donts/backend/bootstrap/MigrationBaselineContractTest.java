@@ -40,6 +40,7 @@ class MigrationBaselineContractTest {
             "V25__agent_fork_schedule_role.sql",
             "V26__agent_approval_mode.sql",
             "V27__retire_legacy_tables_and_compat.sql",
-            "V28__agent_delegated_task_observability.sql");
+            "V28__agent_delegated_task_observability.sql",
+            "V29__agent_context_compaction.sql");
   }
 }

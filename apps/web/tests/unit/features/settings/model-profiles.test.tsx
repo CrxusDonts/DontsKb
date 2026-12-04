@@ -658,3 +658,114 @@ it('groups every model under its provider, including empty providers', async () 
   fireEvent.click(within(second).getByRole('button', { name: '添加模型' }));
   expect(screen.getByLabelText('服务商')).toHaveValue('q');
 });
+
+it('validates, saves, displays, preserves on toggle, and recovers contextWindowTokens', async () => {
+  const create = vi
+    .fn()
+    .mockRejectedValueOnce(Error('offline'))
+    .mockResolvedValueOnce({
+      ...b,
+      id: 'c',
+      name: '长窗模型',
+      modelName: 'long-ctx',
+      options: { maxOutputTokens: 16384, requestTimeoutSeconds: 180, contextWindowTokens: 200000 },
+    });
+  const first = setup({ create });
+  fireEvent.click(await screen.findByRole('button', { name: '添加模型' }));
+  fireEvent.change(screen.getByLabelText('名称'), { target: { value: '长窗模型' } });
+  fireEvent.change(screen.getByLabelText('模型标识'), { target: { value: 'long-ctx' } });
+  fireEvent.click(screen.getByText('高级设置'));
+
+  const ctxInput = screen.getByLabelText('上下文窗口（tokens）');
+  expect(ctxInput).toHaveAttribute('placeholder', '留空自动（按模型推断）');
+  expect(screen.getByText(/达到约 75%~80% 或超限时自动压缩上下文/)).toBeVisible();
+
+  // Reject below 8192
+  fireEvent.change(ctxInput, { target: { value: '4096' } });
+  fireEvent.click(screen.getByRole('button', { name: '保存配置' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent('上下文窗口需为 8192 到 4000000 之间的整数');
+  expect(create).not.toHaveBeenCalled();
+
+  // Reject above 4000000
+  fireEvent.change(ctxInput, { target: { value: '4000001' } });
+  fireEvent.click(screen.getByRole('button', { name: '保存配置' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent('上下文窗口需为 8192 到 4000000 之间的整数');
+  expect(create).not.toHaveBeenCalled();
+
+  // Reject non-integer
+  fireEvent.change(ctxInput, { target: { value: '128000.5' } });
+  fireEvent.click(screen.getByRole('button', { name: '保存配置' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent('上下文窗口需为 8192 到 4000000 之间的整数');
+  expect(create).not.toHaveBeenCalled();
+
+  // Reject <= default maxOutputTokens (16384) when maxOutputTokens is blank
+  fireEvent.change(ctxInput, { target: { value: '16384' } });
+  fireEvent.click(screen.getByRole('button', { name: '保存配置' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent('上下文窗口必须大于最大输出 token（当前 16384）');
+  expect(create).not.toHaveBeenCalled();
+
+  // Reject <= explicit maxOutputTokens
+  const maxOutInput = screen.getByLabelText('最大输出 token');
+  fireEvent.change(maxOutInput, { target: { value: '32768' } });
+  fireEvent.change(ctxInput, { target: { value: '32768' } });
+  fireEvent.click(screen.getByRole('button', { name: '保存配置' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent('上下文窗口必须大于最大输出 token（当前 32768）');
+  expect(create).not.toHaveBeenCalled();
+
+  // Valid value -> offline unknown save -> recover preserves contextWindowTokens
+  fireEvent.change(maxOutInput, { target: { value: '' } });
+  fireEvent.change(ctxInput, { target: { value: '200000' } });
+  fireEvent.click(screen.getByRole('button', { name: '保存配置' }));
+  await screen.findByText(/保存结果尚未确认/);
+  expect(create).toHaveBeenCalledWith(expect.objectContaining({ contextWindowTokens: 200000, maxOutputTokens: null }));
+
+  first.unmount();
+  const withLongCtx: Profile = {
+    ...b,
+    options: { maxOutputTokens: 16384, requestTimeoutSeconds: 180, contextWindowTokens: 200000 },
+  };
+  const update = vi.fn().mockResolvedValue({ ...withLongCtx, enabled: false });
+  setup({
+    create,
+    update,
+    list: vi.fn().mockResolvedValue({ ...catalog, items: [a, withLongCtx] }),
+  });
+  fireEvent.click(await screen.findByRole('button', { name: '恢复未确认保存' }));
+  fireEvent.click(screen.getByText('高级设置'));
+  expect(screen.getByLabelText('上下文窗口（tokens）')).toHaveValue(200000);
+  fireEvent.click(screen.getByRole('button', { name: '核实并重试' }));
+  await waitFor(() => expect(create).toHaveBeenCalledTimes(2));
+  expect(create.mock.calls[1]![0]).toMatchObject({ contextWindowTokens: 200000 });
+
+  // Badge displayed and pausing preserves contextWindowTokens
+  expect(await screen.findByText('上下文 200k')).toBeVisible();
+  const row = screen.getByText('模型B').closest('div.border-b') as HTMLElement;
+  fireEvent.click(within(row).getByRole('button', { name: '暂停新任务' }));
+  await waitFor(() =>
+    expect(update).toHaveBeenCalledWith('b', expect.objectContaining({ enabled: false, contextWindowTokens: 200000 })),
+  );
+});
+
+it('allows contextWindowTokens=8192 when maxOutputTokens is smaller and submits null when blank', async () => {
+  const create = vi.fn().mockResolvedValue(b);
+  const { unmount } = setup({ create });
+  fireEvent.click(await screen.findByRole('button', { name: '添加模型' }));
+  fireEvent.change(screen.getByLabelText('名称'), { target: { value: '小窗模型' } });
+  fireEvent.change(screen.getByLabelText('模型标识'), { target: { value: 'small-ctx' } });
+  fireEvent.click(screen.getByText('高级设置'));
+  fireEvent.change(screen.getByLabelText('最大输出 token'), { target: { value: '4096' } });
+  fireEvent.change(screen.getByLabelText('上下文窗口（tokens）'), { target: { value: '8192' } });
+  fireEvent.click(screen.getByRole('button', { name: '保存配置' }));
+  await waitFor(() =>
+    expect(create).toHaveBeenCalledWith(expect.objectContaining({ maxOutputTokens: 4096, contextWindowTokens: 8192 })),
+  );
+  unmount();
+
+  create.mockClear();
+  setup({ create });
+  fireEvent.click(await screen.findByRole('button', { name: '添加模型' }));
+  fireEvent.change(screen.getByLabelText('名称'), { target: { value: '自动窗模型' } });
+  fireEvent.change(screen.getByLabelText('模型标识'), { target: { value: 'auto-ctx' } });
+  fireEvent.click(screen.getByRole('button', { name: '保存配置' }));
+  await waitFor(() => expect(create).toHaveBeenCalledWith(expect.objectContaining({ contextWindowTokens: null })));
+});

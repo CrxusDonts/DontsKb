@@ -303,6 +303,18 @@ public class TaskModelSelections implements SessionModelAdmission {
     return Boolean.TRUE.equals(profiles.supportsVision(lease.ownerId(), choice.get().selection()));
   }
 
+  /** 只读查询当前会话选定模型的最新配置视图（模型名与上下文窗口选项），用于任务内压缩阈值计算。 */
+  @Transactional(readOnly = true)
+  public Optional<ModelProfileView> currentProfile(RunLease lease) {
+    if (lease == null || lease.ownerId() == null || lease.conversationId() == null) {
+      return Optional.empty();
+    }
+    return store
+        .current(lease.ownerId(), lease.conversationId())
+        .map(ConversationModelSelection::selection)
+        .flatMap(selection -> profiles.findProfile(lease.ownerId(), selection));
+  }
+
   /** 只结算可信且完整的模型用量；未知或非法值保留原预留，不依赖第三方 SDK 类型。 */
   public void settle(RunLease lease, String requestId, ModelTokenUsage usage) {
     if (usage != null && usage.isTrustworthy()) {

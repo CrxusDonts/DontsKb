@@ -136,4 +136,40 @@ void main() {
       );
     },
   );
+
+  test(
+    'uses an extended receive timeout for conversation compaction requests',
+    () async {
+      final dio = Dio();
+      final timeouts = <String, Duration?>{};
+      dio.interceptors.add(
+        InterceptorsWrapper(
+          onRequest: (options, handler) {
+            timeouts[options.uri.path] = options.receiveTimeout;
+            handler.resolve(
+              Response(
+                requestOptions: options,
+                statusCode: 201,
+                data: {'code': 'success', 'data': <String, dynamic>{}},
+              ),
+            );
+          },
+        ),
+      );
+      final api = ApiClient(origin: Uri.parse('https://kb.invalid'), dio: dio);
+      await api.post(
+        '/api/v1/agent/conversations/c1/compactions',
+        data: {'operationId': 'op-1'},
+      );
+      await api.get('/api/v1/agent/conversations');
+      expect(
+        timeouts['/api/v1/agent/conversations/c1/compactions'],
+        const Duration(seconds: 105),
+      );
+      expect(
+        timeouts['/api/v1/agent/conversations'],
+        const Duration(seconds: 20),
+      );
+    },
+  );
 }

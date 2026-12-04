@@ -26,6 +26,10 @@ class AgentConversationHeader extends StatefulWidget {
     required this.onCreateConversation,
     required this.onSettings,
     this.onRenameConversation,
+    this.compacting = false,
+    this.compactEnabled = false,
+    this.compactTooltip,
+    this.onCompactConversation,
     this.onOpenHistory,
     this.onExpand,
     this.onClose,
@@ -37,13 +41,20 @@ class AgentConversationHeader extends StatefulWidget {
       sidebarVisible,
       unifiedSidebar,
       heroEmpty,
-      workspaceOpen;
+      workspaceOpen,
+      compacting,
+      compactEnabled;
+  final String? compactTooltip;
   final VoidCallback onToggleSidebar,
       onToggleWorkspace,
       onCreateConversation,
       onSettings;
   final ValueChanged<String> onSelectConversation;
-  final VoidCallback? onExpand, onClose, onOpenHistory, onRenameConversation;
+  final VoidCallback? onExpand,
+      onClose,
+      onOpenHistory,
+      onRenameConversation,
+      onCompactConversation;
 
   @override
   State<AgentConversationHeader> createState() =>
@@ -135,6 +146,19 @@ class _AgentConversationHeaderState extends State<AgentConversationHeader> {
     ),
   );
 
+  Widget _compactButton({double size = 28, double iconSize = 15}) =>
+      WorkspaceIconButton(
+        key: const ValueKey('agent-compact-conversation-button'),
+        tooltip: widget.compactTooltip ?? '压缩上下文',
+        icon: LucideIcons.minimize2,
+        size: size,
+        iconSize: iconSize,
+        busy: widget.compacting,
+        onPressed: widget.compactEnabled && !widget.compacting
+            ? widget.onCompactConversation
+            : null,
+      );
+
   Widget _buildCompanionHeader(BuildContext context) {
     final kb = context.kb;
     final currentTitle = '${widget.snapshot?.conversation['title'] ?? 'Agent'}';
@@ -147,11 +171,14 @@ class _AgentConversationHeaderState extends State<AgentConversationHeader> {
 
     return LayoutBuilder(
       builder: (context, constraints) {
+        final tight = constraints.maxWidth < 260;
+        final actionSize = tight ? 24.0 : 28.0;
+        final gap = tight ? 0.0 : 2.0;
         final popoverMaxWidth = (constraints.maxWidth - 20).clamp(196.0, 280.0);
         return Container(
           height: _topbarHeight,
           color: kb.paper,
-          padding: const EdgeInsets.symmetric(horizontal: 10),
+          padding: EdgeInsets.symmetric(horizontal: tight ? 6 : 10),
           child: Row(
             children: <Widget>[
               Expanded(
@@ -284,36 +311,42 @@ class _AgentConversationHeaderState extends State<AgentConversationHeader> {
                         ),
                 ),
               ),
-              if (widget.onRenameConversation != null) _renameButton(),
-              const SizedBox(width: 6),
+              if (widget.onRenameConversation != null)
+                _renameButton(width: actionSize),
+              SizedBox(width: tight ? 2 : 6),
+              if (widget.snapshot != null &&
+                  widget.onCompactConversation != null) ...<Widget>[
+                _compactButton(size: actionSize, iconSize: 14),
+                SizedBox(width: gap),
+              ],
               if (openHistory != null)
                 WorkspaceIconButton(
                   tooltip: 'Agent 设置',
                   icon: LucideIcons.slidersHorizontal,
-                  size: 32,
+                  size: tight ? 26 : 32,
                   iconSize: 15,
                   onPressed: widget.onSettings,
                 ),
               WorkspaceIconButton(
                 tooltip: '展开为完整页',
                 icon: LucideIcons.maximize2,
-                size: 28,
+                size: actionSize,
                 iconSize: 14,
                 onPressed: widget.onExpand,
               ),
-              const SizedBox(width: 2),
+              SizedBox(width: gap),
               WorkspaceIconButton(
                 tooltip: '新对话',
                 icon: LucideIcons.squarePen,
-                size: 28,
+                size: actionSize,
                 iconSize: 14,
                 onPressed: widget.onCreateConversation,
               ),
-              const SizedBox(width: 2),
+              SizedBox(width: gap),
               WorkspaceIconButton(
                 tooltip: '关闭 Agent',
                 icon: LucideIcons.x,
-                size: 28,
+                size: actionSize,
                 iconSize: 15,
                 onPressed: widget.onClose,
               ),
@@ -334,106 +367,122 @@ class _AgentConversationHeaderState extends State<AgentConversationHeader> {
     final canvasMeta = _canvasToggleMeta(tasks);
     final openHistory = widget.onOpenHistory;
 
-    return Container(
-      height: _topbarHeight,
-      color: kb.paper,
-      padding: const EdgeInsets.symmetric(horizontal: 10),
-      child: Row(
-        children: <Widget>[
-          if (openHistory != null)
-            WorkspaceIconButton(
-              tooltip: '会话历史',
-              icon: LucideIcons.panelLeftOpen,
-              size: 44,
-              iconSize: 19,
-              onPressed: openHistory,
-            )
-          else if (widget.unifiedSidebar && widget.hideSidebar) ...<Widget>[
-            const MacTrafficLightSpacer(),
-            const SizedBox(width: 40),
-          ] else if (!widget.hideSidebar && !widget.unifiedSidebar) ...<Widget>[
-            WorkspaceIconButton(
-              tooltip: widget.sidebarVisible ? '隐藏会话' : '显示会话',
-              icon: widget.sidebarVisible
-                  ? LucideIcons.panelLeftClose
-                  : LucideIcons.panelLeftOpen,
-              size: 28,
-              iconSize: 16,
-              onPressed: widget.onToggleSidebar,
-            ),
-            const SizedBox(width: 4),
-          ],
-          Expanded(
-            child: WindowDragArea(
-              child: LayoutBuilder(
-                builder: (context, constraints) => Row(
-                  children: [
-                    Flexible(
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 4),
-                        child: Text(
-                          '${widget.snapshot?.conversation['title'] ?? 'Agent'}',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: kb.uiTextStyle(
-                            fontSize: 13.5,
-                            fontWeight: FontWeight.w600,
-                            color: widget.heroEmpty ? kb.fgMuted : kb.fg,
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final tight = constraints.maxWidth < 220;
+        final actionSize = tight ? 24.0 : 28.0;
+        final gap = tight ? 0.0 : 2.0;
+        return Container(
+          height: _topbarHeight,
+          color: kb.paper,
+          padding: EdgeInsets.symmetric(horizontal: tight ? 4 : 10),
+          child: Row(
+            children: <Widget>[
+              if (openHistory != null)
+                WorkspaceIconButton(
+                  tooltip: '会话历史',
+                  icon: LucideIcons.panelLeftOpen,
+                  size: tight ? 32 : 44,
+                  iconSize: tight ? 17 : 19,
+                  onPressed: openHistory,
+                )
+              else if (widget.unifiedSidebar && widget.hideSidebar) ...<Widget>[
+                const MacTrafficLightSpacer(),
+                const SizedBox(width: 40),
+              ] else if (!widget.hideSidebar &&
+                  !widget.unifiedSidebar) ...<Widget>[
+                WorkspaceIconButton(
+                  tooltip: widget.sidebarVisible ? '隐藏会话' : '显示会话',
+                  icon: widget.sidebarVisible
+                      ? LucideIcons.panelLeftClose
+                      : LucideIcons.panelLeftOpen,
+                  size: actionSize,
+                  iconSize: 16,
+                  onPressed: widget.onToggleSidebar,
+                ),
+                SizedBox(width: tight ? 2 : 4),
+              ],
+              Expanded(
+                child: WindowDragArea(
+                  child: LayoutBuilder(
+                    builder: (context, titleConstraints) => Row(
+                      children: [
+                        Flexible(
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 4),
+                            child: Text(
+                              '${widget.snapshot?.conversation['title'] ?? 'Agent'}',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: kb.uiTextStyle(
+                                fontSize: 13.5,
+                                fontWeight: FontWeight.w600,
+                                color: widget.heroEmpty ? kb.fgMuted : kb.fg,
+                              ),
+                            ),
                           ),
                         ),
-                      ),
+                        if (widget.onRenameConversation != null)
+                          _renameButton(
+                            width: titleConstraints.maxWidth
+                                .clamp(0, actionSize)
+                                .toDouble(),
+                          ),
+                      ],
                     ),
-                    if (widget.onRenameConversation != null)
-                      _renameButton(
-                        width: constraints.maxWidth.clamp(0, 28).toDouble(),
-                      ),
-                  ],
+                  ),
                 ),
               ),
-            ),
+              if (tasks.isNotEmpty) ...<Widget>[
+                _sessionUsageButton(context, tasks, size: actionSize),
+                SizedBox(width: gap),
+              ],
+              if (widget.snapshot != null &&
+                  widget.onCompactConversation != null) ...<Widget>[
+                _compactButton(size: actionSize),
+                SizedBox(width: gap),
+              ],
+              WorkspaceIconButton(
+                tooltip: 'Agent 设置',
+                icon: LucideIcons.slidersHorizontal,
+                size: actionSize,
+                iconSize: 15,
+                onPressed: widget.onSettings,
+              ),
+              SizedBox(width: gap),
+              WorkspaceIconButton(
+                tooltip: '新对话',
+                icon: LucideIcons.squarePen,
+                size: actionSize,
+                iconSize: 15,
+                onPressed: widget.onCreateConversation,
+              ),
+              if (canvasMeta != null) ...<Widget>[
+                SizedBox(width: tight ? 2 : 6),
+                _TopbarCanvasTogglePill(
+                  key: const ValueKey('agent-canvas-toggle'),
+                  icon: canvasMeta.icon,
+                  label: canvasMeta.label,
+                  tooltip: widget.workspaceOpen
+                      ? '收起预览'
+                      : '打开${canvasMeta.kindLabel}',
+                  open: widget.workspaceOpen,
+                  emphasize: canvasMeta.emphasize,
+                  onTap: widget.onToggleWorkspace,
+                ),
+              ],
+            ],
           ),
-          if (tasks.isNotEmpty) ...<Widget>[
-            _sessionUsageButton(context, tasks),
-            const SizedBox(width: 2),
-          ],
-          WorkspaceIconButton(
-            tooltip: 'Agent 设置',
-            icon: LucideIcons.slidersHorizontal,
-            size: 28,
-            iconSize: 15,
-            onPressed: widget.onSettings,
-          ),
-          const SizedBox(width: 2),
-          WorkspaceIconButton(
-            tooltip: '新对话',
-            icon: LucideIcons.squarePen,
-            size: 28,
-            iconSize: 15,
-            onPressed: widget.onCreateConversation,
-          ),
-          if (canvasMeta != null) ...<Widget>[
-            const SizedBox(width: 6),
-            _TopbarCanvasTogglePill(
-              key: const ValueKey('agent-canvas-toggle'),
-              icon: canvasMeta.icon,
-              label: canvasMeta.label,
-              tooltip: widget.workspaceOpen
-                  ? '收起预览'
-                  : '打开${canvasMeta.kindLabel}',
-              open: widget.workspaceOpen,
-              emphasize: canvasMeta.emphasize,
-              onTap: widget.onToggleWorkspace,
-            ),
-          ],
-        ],
-      ),
+        );
+      },
     );
   }
 
   Widget _sessionUsageButton(
     BuildContext context,
-    List<Map<String, dynamic>> tasks,
-  ) {
+    List<Map<String, dynamic>> tasks, {
+    double size = 28,
+  }) {
     final kb = context.kb;
     var toolCalls = 0;
     var proposals = 0;
@@ -480,7 +529,7 @@ class _AgentConversationHeaderState extends State<AgentConversationHeader> {
       child: WorkspaceIconButton(
         tooltip: '会话用量',
         icon: LucideIcons.info,
-        size: 28,
+        size: size,
         iconSize: 15,
         onPressed: _usagePopover.toggle,
       ),

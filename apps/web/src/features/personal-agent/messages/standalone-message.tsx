@@ -5,6 +5,7 @@ import remarkGfm from 'remark-gfm';
 import { readableParagraphs } from '../../../ui/readable-paragraphs';
 import { Message, MessageActions, MessageAvatar, MessageContent } from '../cuelark/message';
 import { type ConversationMessage, type WorkRef, type WorkRefSummary, workRefKey } from '../runtime/task-stream';
+import { CompactionSummaryDivider } from './compaction-summary-divider';
 import { ConversationForkMenu } from './conversation-fork-menu';
 import { MarkdownCodeBlock } from './markdown-code-block';
 import { MarkdownBlockquote, MarkdownTable } from './markdown-rich-elements';
@@ -85,6 +86,10 @@ export const StandaloneMessageRow = memo(function StandaloneMessageRow({
       components: standaloneMarkdownComponents,
     });
   }, [message.role, message.content]);
+
+  if (message.kind === 'compaction_summary') {
+    return <CompactionSummaryDivider message={message} />;
+  }
 
   if (message.role === 'system') {
     return (
