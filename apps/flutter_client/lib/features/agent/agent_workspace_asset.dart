@@ -11,6 +11,7 @@ import 'package:shadcn_ui/shadcn_ui.dart';
 import '../../platform/file_saver.dart';
 import '../../ui/core/ui_core.dart';
 import 'agent_ui_kit.dart';
+import 'agent_workspace_cache.dart';
 import 'agent_workspace_data.dart';
 import 'agent_workspace_html.dart';
 import 'agent_workspace_image.dart';
@@ -22,6 +23,7 @@ class AgentWorkspaceAsset extends ChangeNotifier {
   AgentWorkspaceAsset(this.repository);
 
   final AgentWorkspaceRepository repository;
+  AgentAssetMemoryCache get _cache => repository.cache;
   bool _disposed = false;
   String? key;
   Uint8List? bytes;
@@ -53,7 +55,23 @@ class AgentWorkspaceAsset extends ChangeNotifier {
         '$taskId|$goalRevision|${isOutput ? 'out' : 'file'}|${item['id'] ?? workspaceFilePath(item)}|${item['assetId']}|${item['sha256']}';
     if (!force && key == nextKey) return;
     key = nextKey;
-    unawaited(_load(item, nextKey));
+    final assetId = item['assetId'] as String;
+    final sha = item['sha256'] as String?;
+    if (!force && workspaceCanPreview(item)) {
+      final cached = _cache.get(assetId, sha256: sha);
+      if (cached != null) {
+        _generation++;
+        loading = false;
+        bytes = cached;
+        text = _decodeText(item, cached);
+        error = null;
+        actionStatus = null;
+        showSource = false;
+        notifyListeners();
+        return;
+      }
+    }
+    unawaited(_load(item, nextKey, bypassCache: force));
   }
 
   void setShowSource(bool value) {
@@ -63,7 +81,9 @@ class AgentWorkspaceAsset extends ChangeNotifier {
   }
 
   Future<void> retry(Map<String, dynamic> item) async {
-    if (key case final currentKey?) await _load(item, currentKey);
+    if (key case final currentKey?) {
+      await _load(item, currentKey, bypassCache: true);
+    }
   }
 
   void clear() {
@@ -86,8 +106,17 @@ class AgentWorkspaceAsset extends ChangeNotifier {
       text != null &&
       (_isHtml(item) || _isSvg(item) || _isMarkdown(item) || _isTable(item));
 
-  Future<void> _load(Map<String, dynamic> item, String requestedKey) async {
+  Future<void> _load(
+    Map<String, dynamic> item,
+    String requestedKey, {
+    bool bypassCache = false,
+  }) async {
     final currentAssetGen = ++_generation;
+    final assetId = item['assetId'] as String?;
+    final sha = item['sha256'] as String?;
+    if (bypassCache && assetId != null) {
+      _cache.removeAsset(assetId);
+    }
     loading = true;
     bytes = null;
     text = null;
@@ -102,6 +131,9 @@ class AgentWorkspaceAsset extends ChangeNotifier {
       final content = await repository.asset(item);
       if (content.length > 6 * 1024 * 1024) {
         throw StateError('文件超过 6 MiB 预览上限。');
+      }
+      if (assetId != null) {
+        _cache.put(assetId, content, sha256: sha);
       }
       if (_disposed || currentAssetGen != _generation || key != requestedKey) {
         return;
@@ -122,7 +154,11 @@ class AgentWorkspaceAsset extends ChangeNotifier {
   Future<void> save(Map<String, dynamic> item) async {
     if (downloading) return;
     final selectedKey = key;
-    final cachedBytes = bytes;
+    final assetId = item['assetId'] as String?;
+    final sha = item['sha256'] as String?;
+    final cachedBytes =
+        bytes ??
+        (assetId != null ? _cache.get(assetId, sha256: sha) : null);
     downloading = true;
     notifyListeners();
     try {
@@ -163,13 +199,23 @@ class AgentWorkspaceAsset extends ChangeNotifier {
       _copiedTimer = Timer(const Duration(seconds: 2), () {
         if (!_disposed) {
           copiedRecently = false;
+          if (actionStatus == '已复制内容' || actionStatus == '已复制路径') {
+            actionStatus = null;
+          }
           notifyListeners();
         }
       });
     } catch (_) {
       if (!_disposed && key == copiedKey) {
+        _copiedTimer?.cancel();
         actionStatus = '复制失败，请重试';
         notifyListeners();
+        _copiedTimer = Timer(const Duration(seconds: 3), () {
+          if (!_disposed && actionStatus == '复制失败，请重试') {
+            actionStatus = null;
+            notifyListeners();
+          }
+        });
       }
     }
   }
@@ -259,12 +305,7 @@ class AgentWorkspaceAssetPreview extends StatelessWidget {
 
     Widget inner;
     if (asset.loading) {
-      inner = const Center(
-        child: Padding(
-          padding: EdgeInsets.all(24),
-          child: AgentLoadingPlaceholder(lines: 4),
-        ),
-      );
+      inner = _buildTypedSkeleton(context, kb, item);
     } else if (asset.error != null) {
       final canRetry = workspaceCanPreview(item);
       inner = Center(
@@ -373,6 +414,7 @@ class AgentWorkspaceAssetPreview extends StatelessWidget {
         key: ValueKey(asset.key),
         source: decodedText,
         api: asset.repository.api,
+        repository: asset.repository,
         showSource: asset.showSource,
         onShowSourceChanged: asset.setShowSource,
         framed: true,
@@ -404,6 +446,81 @@ class AgentWorkspaceAssetPreview extends StatelessWidget {
       source: decodedText,
       fileName: '${item['fileName'] ?? ''}',
       framed: true,
+    );
+  }
+
+  Widget _buildTypedSkeleton(
+    BuildContext context,
+    KbTokens kb,
+    Map<String, dynamic> item,
+  ) {
+    final isMedia = _isHtml(item) || _isSvg(item) || _isRasterImage(item);
+    final isTable = _isTable(item);
+    return Padding(
+      padding: const EdgeInsets.all(20),
+      child: KbSkeleton(
+        enabled: true,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Row(
+              children: <Widget>[
+                Container(
+                  height: 12,
+                  width: isMedia ? 140 : 96,
+                  decoration: BoxDecoration(
+                    color: kb.line,
+                    borderRadius: kb.borderRadiusMenuItem,
+                  ),
+                ),
+                const Spacer(),
+                Container(
+                  height: 12,
+                  width: 56,
+                  decoration: BoxDecoration(
+                    color: kb.line,
+                    borderRadius: kb.borderRadiusMenuItem,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 16),
+            if (isMedia)
+              Expanded(
+                child: Container(
+                  width: double.infinity,
+                  decoration: BoxDecoration(
+                    color: kb.subtle,
+                    borderRadius: kb.borderRadiusControl,
+                  ),
+                ),
+              )
+            else if (isTable) ...<Widget>[
+              Container(
+                height: 28,
+                width: double.infinity,
+                decoration: BoxDecoration(
+                  color: kb.line,
+                  borderRadius: kb.borderRadiusMenuItem,
+                ),
+              ),
+              const SizedBox(height: 8),
+              for (var i = 0; i < 4; i++) ...<Widget>[
+                Container(
+                  height: 22,
+                  width: double.infinity,
+                  decoration: BoxDecoration(
+                    color: kb.subtle,
+                    borderRadius: kb.borderRadiusMenuItem,
+                  ),
+                ),
+                if (i < 3) const SizedBox(height: 6),
+              ],
+            ] else
+              const AgentLoadingPlaceholder(lines: 5, padding: EdgeInsets.zero),
+          ],
+        ),
+      ),
     );
   }
 }

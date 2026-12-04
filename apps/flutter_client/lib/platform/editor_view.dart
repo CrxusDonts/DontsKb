@@ -15,7 +15,7 @@ import '../data/asset_service.dart';
 import '../data/session.dart';
 import '../features/agent/agent_excerpt.dart';
 import '../features/documents/document_reference.dart';
-import '../ui/core/ui_core.dart' show KbTokensBuildContext;
+import '../ui/core/ui_core.dart' show KbMotion, KbSkeleton, KbTokensBuildContext;
 import 'drawio_dialog.dart';
 import 'editor_asset_transfers.dart';
 import 'editor_attachment_actions.dart';
@@ -1188,14 +1188,83 @@ class _EditorViewState extends State<EditorView> {
       return const Center(child: Text('此平台暂不支持正文编辑器。'));
     }
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    return ColoredBox(
-      color: context.kb.paper,
-      child: buildEmbeddedWebView(
-        viewType: 'dontskb/editor',
-        creationParams: <String, Object>{'theme': isDark ? 'dark' : 'light'},
-        onPlatformViewCreated: _onPlatformViewCreated,
-        interactive: true,
-      ),
+    final kb = context.kb;
+    final showSkeleton = !_opened && _error == null;
+    final animate = KbMotion.shouldAnimateAmbient(context);
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        ColoredBox(
+          color: kb.paper,
+          child: buildEmbeddedWebView(
+            viewType: 'dontskb/editor',
+            creationParams: <String, Object>{'theme': isDark ? 'dark' : 'light'},
+            onPlatformViewCreated: _onPlatformViewCreated,
+            interactive: true,
+          ),
+        ),
+        Positioned.fill(
+          child: IgnorePointer(
+            ignoring: !showSkeleton,
+            child: AnimatedOpacity(
+              opacity: showSkeleton ? 1 : 0,
+              duration: animate
+                  ? const Duration(milliseconds: 180)
+                  : Duration.zero,
+              child: ColoredBox(
+                color: kb.paper,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 22, 20, 16),
+                  child: KbSkeleton(
+                    enabled: showSkeleton,
+                    child: SingleChildScrollView(
+                      physics: const NeverScrollableScrollPhysics(),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Container(
+                            height: 20,
+                            width: 220,
+                            decoration: BoxDecoration(
+                              color: kb.line,
+                              borderRadius: kb.borderRadiusMenuItem,
+                            ),
+                          ),
+                          const SizedBox(height: 16),
+                          for (final width in const [
+                            double.infinity,
+                            double.infinity,
+                            240.0,
+                          ]) ...[
+                            Container(
+                              height: 12,
+                              width: width,
+                              decoration: BoxDecoration(
+                                color: kb.subtle,
+                                borderRadius: kb.borderRadiusMenuItem,
+                              ),
+                            ),
+                            const SizedBox(height: 9),
+                          ],
+                          const SizedBox(height: 8),
+                          Container(
+                            height: 120,
+                            width: double.infinity,
+                            decoration: BoxDecoration(
+                              color: kb.subtle,
+                              borderRadius: kb.borderRadiusCard,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
     );
   }
 

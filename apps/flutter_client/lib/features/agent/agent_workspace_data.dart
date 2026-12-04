@@ -5,6 +5,7 @@ import 'package:dio/dio.dart';
 
 import '../../data/api_client.dart';
 import 'agent_protocol.dart';
+import 'agent_workspace_cache.dart';
 
 enum WorkspaceOutputCategory { delivered, draft, file, scratch }
 
@@ -290,6 +291,31 @@ Map<String, dynamic>? findWorkspaceFile(
 class AgentWorkspaceRepository {
   AgentWorkspaceRepository(this.api);
   final ApiClient api;
+  final AgentAssetMemoryCache cache = AgentAssetMemoryCache();
+  Uri? _cachedWebOrigin;
+  Future<Uri>? _webOriginRequest;
+
+  Uri? peekWebOrigin() => _cachedWebOrigin;
+
+  Future<Uri> readWebOrigin() {
+    if (_cachedWebOrigin case final cached?) return Future<Uri>.value(cached);
+    final inFlight = _webOriginRequest;
+    if (inFlight != null) return inFlight;
+    late final Future<Uri> request;
+    request = api.readWebOrigin().then(
+      (uri) {
+        _cachedWebOrigin = uri;
+        if (identical(_webOriginRequest, request)) _webOriginRequest = null;
+        return uri;
+      },
+      onError: (Object error, StackTrace stackTrace) {
+        if (identical(_webOriginRequest, request)) _webOriginRequest = null;
+        Error.throwWithStackTrace(error, stackTrace);
+      },
+    );
+    _webOriginRequest = request;
+    return request;
+  }
   Future<AgentWorkspaceData> load(
     Map<String, dynamic> task,
   ) async => AgentWorkspaceData.fromJson(

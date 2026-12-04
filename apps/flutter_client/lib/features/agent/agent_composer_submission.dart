@@ -147,7 +147,10 @@ class AgentComposerSubmission extends ChangeNotifier {
     final target = article?.target;
     var text = sent.input.text.trim();
     if (text.isEmpty && target != null) {
-      text = target.documentId == null ? '请根据所附产物起草一篇新文章。' : '请将所附产物整理后插入目标文章。';
+      final bypass = controller.approvalMode == 'bypass';
+      text = target.documentId == null
+          ? (bypass ? '请根据所附产物直接起草并写入一篇新文章。' : '请根据所附产物起草一篇新文章。')
+          : (bypass ? '请将所附产物整理后直接插入目标文章。' : '请将所附产物整理后插入目标文章。');
     }
     if (text.isEmpty) return;
 

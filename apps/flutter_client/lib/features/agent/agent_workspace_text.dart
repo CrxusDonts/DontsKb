@@ -125,6 +125,9 @@ class AgentWorkspaceSource extends StatefulWidget {
 class _AgentWorkspaceSourceState extends State<AgentWorkspaceSource> {
   late String _source;
   Future<WorkspaceSyntax>? _highlight;
+  Object? _cachedTokens;
+  Brightness? _cachedBrightness;
+  List<TextSpan>? _cachedSpans;
 
   @override
   void initState() {
@@ -144,9 +147,34 @@ class _AgentWorkspaceSourceState extends State<AgentWorkspaceSource> {
 
   void _prepare() {
     _source = truncateWorkspaceText(widget.source, _previewLimit);
+    _cachedTokens = null;
+    _cachedSpans = null;
     _highlight = widget.fileName == null && widget.languageHint == null
         ? null
         : workspaceSyntax(_source, widget.fileName ?? '', widget.languageHint);
+  }
+
+  List<TextSpan> _spansFor(dynamic result, Brightness brightness) {
+    if (identical(_cachedTokens, result) &&
+        _cachedBrightness == brightness &&
+        _cachedSpans != null) {
+      return _cachedSpans!;
+    }
+    final palette = brightness == Brightness.dark
+        ? syntax_dark.darkTheme
+        : syntax_light.lightTheme;
+    final styles = palette.resolve(result.scopes).map(_tokenStyle).toList();
+    final spans = <TextSpan>[
+      for (var i = 0; i < result.tokenCount; i++)
+        TextSpan(
+          text: _source.substring(result.tokenStart(i), result.tokenEnd(i)),
+          style: styles[result.tokenStack(i)],
+        ),
+    ];
+    _cachedTokens = result;
+    _cachedBrightness = brightness;
+    _cachedSpans = spans;
+    return spans;
   }
 
   @override
@@ -175,27 +203,12 @@ class _AgentWorkspaceSourceState extends State<AgentWorkspaceSource> {
         );
         final result = snapshot.data?.tokens;
         final truncated = _source.length < widget.source.length;
-        final palette = theme.brightness == Brightness.dark
-            ? syntax_dark.darkTheme
-            : syntax_light.lightTheme;
-        final styles = result == null
-            ? const <TextStyle>[]
-            : palette.resolve(result.scopes).map(_tokenStyle).toList();
         final code = result == null
             ? SelectableText(_source, style: style)
             : SelectableText.rich(
                 TextSpan(
                   style: style,
-                  children: [
-                    for (var i = 0; i < result.tokenCount; i++)
-                      TextSpan(
-                        text: _source.substring(
-                          result.tokenStart(i),
-                          result.tokenEnd(i),
-                        ),
-                        style: styles[result.tokenStack(i)],
-                      ),
-                  ],
+                  children: _spansFor(result, theme.brightness),
                 ),
               );
         final scroller = SingleChildScrollView(
@@ -289,8 +302,27 @@ class AgentWorkspaceMarkdown extends StatefulWidget {
 
 class _AgentWorkspaceMarkdownState extends State<AgentWorkspaceMarkdown> {
   bool _showSource = false;
+  late String _markdownSlice;
+  late String _preparedMarkdown;
 
   bool get _isShowingSource => widget.showSource ?? _showSource;
+
+  @override
+  void initState() {
+    super.initState();
+    _prepare();
+  }
+
+  @override
+  void didUpdateWidget(covariant AgentWorkspaceMarkdown oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.source != widget.source) _prepare();
+  }
+
+  void _prepare() {
+    _markdownSlice = truncateWorkspaceText(widget.source, _previewLimit);
+    _preparedMarkdown = _offlineMarkdown(_markdownSlice);
+  }
 
   void _setShowSource(bool value) {
     if (widget.onShowSourceChanged case final callback?) {
@@ -333,10 +365,9 @@ class _AgentWorkspaceMarkdownState extends State<AgentWorkspaceMarkdown> {
   @override
   Widget build(BuildContext context) {
     final kb = context.kb;
-    final markdown = truncateWorkspaceText(widget.source, _previewLimit);
     final controlled = widget.showSource != null;
     final truncated =
-        !_isShowingSource && markdown.length < widget.source.length;
+        !_isShowingSource && _markdownSlice.length < widget.source.length;
     final showTopBar = !controlled || truncated;
 
     return Column(
@@ -388,7 +419,7 @@ class _AgentWorkspaceMarkdownState extends State<AgentWorkspaceMarkdown> {
                           )
                         : const EdgeInsets.only(bottom: 12),
                     child: AgentMarkdownView(
-                      data: _offlineMarkdown(markdown),
+                      data: _preparedMarkdown,
                       compact: true,
                       allowMailto: true,
                       onLinkLaunchFailed: () {

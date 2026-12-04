@@ -165,9 +165,10 @@ class _HtmlRuntimePreviewState extends State<HtmlRuntimePreview> {
     if (!supportsEmbeddedWebViews) {
       return const Center(child: Text('此平台暂不支持 HTML 预览。'));
     }
+    final kb = context.kb;
     final viewKey = _viewKey;
+    final loading = _status == 'loading';
     final statusText = switch (_status) {
-      'loading' => '正在加载预览…',
       'blocked' => '部分资源受到限制，预览可能不完整',
       'timeout' => '预览未响应，可以重新运行',
       'error' => 'HTML 运行出错，可重新运行',
@@ -191,6 +192,49 @@ class _HtmlRuntimePreviewState extends State<HtmlRuntimePreview> {
               if (mounted && identical(viewKey, _viewKey)) _created(id);
             },
           ),
+          if (loading)
+            Positioned.fill(
+              child: IgnorePointer(
+                child: ColoredBox(
+                  color: kb.surface,
+                  child: Padding(
+                    padding: const EdgeInsets.all(18),
+                    child: KbSkeleton(
+                      enabled: true,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Container(
+                                height: 12,
+                                width: 132,
+                                decoration: BoxDecoration(
+                                  color: kb.line,
+                                  borderRadius: kb.borderRadiusMenuItem,
+                                ),
+                              ),
+                              const Spacer(),
+                              KbSpinner(size: 13, color: kb.fgMuted),
+                            ],
+                          ),
+                          const SizedBox(height: 14),
+                          Expanded(
+                            child: Container(
+                              width: double.infinity,
+                              decoration: BoxDecoration(
+                                color: kb.subtle,
+                                borderRadius: kb.borderRadiusControl,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
           if (statusText != null)
             Positioned(
               left: 12,
@@ -198,10 +242,10 @@ class _HtmlRuntimePreviewState extends State<HtmlRuntimePreview> {
               bottom: 12,
               child: Container(
                 decoration: BoxDecoration(
-                  color: context.kb.surface,
-                  borderRadius: context.kb.borderRadiusCard,
-                  border: Border.all(color: context.kb.lineStrong),
-                  boxShadow: context.kb.shadowOverlay,
+                  color: kb.surface,
+                  borderRadius: kb.borderRadiusCard,
+                  border: Border.all(color: kb.lineStrong),
+                  boxShadow: kb.shadowOverlay,
                 ),
                 padding: const EdgeInsets.symmetric(
                   horizontal: 12,
@@ -209,25 +253,20 @@ class _HtmlRuntimePreviewState extends State<HtmlRuntimePreview> {
                 ),
                 child: Row(
                   children: [
-                    if (_status == 'loading') ...[
-                      KbSpinner(color: context.kb.fg),
-                      const SizedBox(width: 6),
-                    ],
                     Expanded(
                       child: Text(
                         statusText,
-                        style: context.kb.uiTextStyle(
+                        style: kb.uiTextStyle(
                           fontSize: 12.5,
-                          color: context.kb.fg,
+                          color: kb.fg,
                         ),
                       ),
                     ),
-                    if (_status != 'loading')
-                      ShadButton.outline(
-                        size: ShadButtonSize.sm,
-                        onPressed: _restart,
-                        child: const Text('重新运行'),
-                      ),
+                    ShadButton.outline(
+                      size: ShadButtonSize.sm,
+                      onPressed: _restart,
+                      child: const Text('重新运行'),
+                    ),
                   ],
                 ),
               ),

@@ -5,10 +5,11 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
-import '../../app/workspace_shell.dart';
 import '../../app/responsive_layout.dart';
+import '../../app/workspace_shell.dart';
 import '../../platform/window_chrome.dart';
 import '../../ui/core/ui_core.dart';
+import 'agent_ui_kit.dart';
 import 'agent_workspace_article_flow.dart';
 import 'agent_workspace_asset.dart';
 import 'agent_workspace_data.dart';
@@ -38,6 +39,8 @@ class AgentWorkspaceHeader extends StatefulWidget {
     required this.onClose,
     this.fullScreen = false,
     this.onToggleFullScreen,
+    this.approvalMode = 'default',
+    this.articleActionBusy = false,
   });
 
   final List<Map<String, dynamic>> tasks;
@@ -62,6 +65,8 @@ class AgentWorkspaceHeader extends StatefulWidget {
   final VoidCallback onRefresh, onClose;
   final VoidCallback? onToggleFullScreen;
   final bool fullScreen;
+  final String approvalMode;
+  final bool articleActionBusy;
 
   @override
   State<AgentWorkspaceHeader> createState() => _AgentWorkspaceHeaderState();
@@ -121,6 +126,8 @@ class _AgentWorkspaceHeaderState extends State<AgentWorkspaceHeader> {
         activeItem != null &&
         activeItem['id'] is String &&
         workspaceOutputVersion(activeItem) != null;
+    final canSaveSkill =
+        isOutput && activeItem != null && canSaveWorkspaceSkill(activeItem);
     final copyTarget =
         outputPath ?? (activeItem == null ? '' : workspaceFilePath(activeItem));
     final showMultiOutputPills =
@@ -155,6 +162,7 @@ class _AgentWorkspaceHeaderState extends State<AgentWorkspaceHeader> {
     }
 
     if (isCompactViewport(context)) {
+      final bypass = widget.approvalMode == 'bypass';
       final sections = <({String key, String label, VoidCallback select})>[
         for (final entry in tabs.where(
           (entry) => entry.tab != AgentWorkspaceTab.outputs,
@@ -183,11 +191,13 @@ class _AgentWorkspaceHeaderState extends State<AgentWorkspaceHeader> {
           for (final action in AgentWorkspaceArticleAction.values)
             (
               label: action == AgentWorkspaceArticleAction.create
-                  ? '作为新文章草稿（进入审批）'
-                  : '插入到已有文章（进入审批）',
-              select: () => onWriteArticle(action, view.task, articleSource),
+                  ? (bypass ? '生成新文章（自动写入）' : '生成新文章')
+                  : (bypass ? '插入到已有文章…（自动写入）' : '插入到已有文章…'),
+              select: widget.articleActionBusy
+                  ? null
+                  : () => onWriteArticle(action, view.task, articleSource),
             ),
-        if (isOutput && activeItem != null && canSaveWorkspaceSkill(activeItem))
+        if (canSaveSkill)
           (
             label: '保存为技能',
             select: _savingSkill ? null : () => _saveSkill(activeItem),
@@ -237,7 +247,10 @@ class _AgentWorkspaceHeaderState extends State<AgentWorkspaceHeader> {
                     ),
                   ),
                 ),
-                if (isOutput && activeItem?['version'] is int)
+                if (activeProposal != null) ...[
+                  const SizedBox(width: 6),
+                  _proposalStatusPill(activeProposal['status']),
+                ] else if (isOutput && activeItem?['version'] is int)
                   Text(
                     'v${activeItem!['version']}',
                     style: kb.monoTextStyle(fontSize: 12, color: kb.fgMuted),
@@ -319,218 +332,280 @@ class _AgentWorkspaceHeaderState extends State<AgentWorkspaceHeader> {
             if (widget.asset.actionStatus case final status?)
               Semantics(
                 liveRegion: true,
-                child: Text(
-                  status,
-                  style: kb.uiTextStyle(fontSize: 12, color: kb.fgMuted),
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(14, 0, 14, 6),
+                  child: Text(
+                    status,
+                    style: kb.uiTextStyle(fontSize: 12, color: kb.fgMuted),
+                  ),
                 ),
               ),
           ],
         ),
       );
     }
+
+    final hasArticleWriteAction =
+        view != null && articleSource != null && onWriteArticle != null;
+    final hasCopyAction = hasAsset && !hasOutputPath;
+    final hasStandaloneRefresh = activeProposal == null && !hasOutputPath;
+    final hasActionToolbar =
+        canToggleSource ||
+        hasArticleWriteAction ||
+        canSaveSkill ||
+        hasCopyAction ||
+        hasAsset ||
+        hasOutputPath ||
+        hasStandaloneRefresh ||
+        widget.asset.actionStatus != null;
+
+    final showSecondaryStrip = showMultiOutputPills || hasActionToolbar;
+
     return Material(
       color: kb.surface,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           WindowDragArea(
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-              child: Row(
-                children: [
-                  Icon(titleIcon, size: 18, color: iconColor),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: kb.uiTextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w600,
+            child: SizedBox(
+              height: 44,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                child: Row(
+                  children: [
+                    Icon(titleIcon, size: 16, color: iconColor),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Row(
+                        children: [
+                          Flexible(
+                            child: Text(
+                              title,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: kb.uiTextStyle(
+                                fontSize: 13.5,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                          if (activeProposal != null) ...[
+                            const SizedBox(width: 6),
+                            _proposalStatusPill(activeProposal['status']),
+                          ] else if (isOutput &&
+                              activeItem?['version'] is int) ...[
+                            const SizedBox(width: 6),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 5.5,
+                                vertical: 1.5,
+                              ),
+                              decoration: BoxDecoration(
+                                color: kb.subtle,
+                                borderRadius: BorderRadius.circular(5),
+                              ),
+                              child: Text(
+                                'v${activeItem!['version']}',
+                                style: kb.monoTextStyle(
+                                  fontSize: 11,
+                                  color: kb.fgMuted,
+                                ),
+                              ),
+                            ),
+                          ],
+                          if (widget.loading) ...[
+                            const SizedBox(width: 6),
+                            KbSpinner(size: 12, color: kb.fgFaint),
+                          ],
+                        ],
                       ),
                     ),
-                  ),
-                  if (isOutput && activeItem?['version'] is int)
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 6),
-                      child: Text(
-                        'v${activeItem!['version']}',
-                        style: kb.monoTextStyle(
-                          fontSize: 11,
-                          color: kb.fgMuted,
-                        ),
+                    if (showCompactTabs) ...[
+                      const SizedBox(width: 8),
+                      _HeaderSegmentedTabs(
+                        tabs: tabs,
+                        resolvedTab: resolvedTab,
+                        onSelectTab: widget.onSelectTab,
                       ),
-                    ),
-                  if (tasks.length > 1) _buildTaskSwitcher(context, tasks),
-                  if (widget.onToggleFullScreen != null)
-                    IconButton(
-                      tooltip: widget.fullScreen ? '退出全屏' : '全屏预览',
-                      icon: Icon(
-                        widget.fullScreen
+                    ],
+                    if (tasks.length > 1) ...[
+                      const SizedBox(width: 4),
+                      _buildTaskSwitcher(context, tasks),
+                    ],
+                    if (widget.onToggleFullScreen != null)
+                      WorkspaceIconButton(
+                        tooltip: widget.fullScreen ? '退出全屏' : '全屏预览',
+                        icon: widget.fullScreen
                             ? LucideIcons.minimize2
                             : LucideIcons.maximize2,
-                        size: 16,
+                        size: 28,
+                        iconSize: 15,
+                        onPressed: widget.onToggleFullScreen,
                       ),
-                      onPressed: widget.onToggleFullScreen,
+                    WorkspaceIconButton(
+                      tooltip: '关闭预览',
+                      icon: LucideIcons.x,
+                      size: 28,
+                      iconSize: 16,
+                      onPressed: widget.onClose,
                     ),
-                  IconButton(
-                    tooltip: '关闭预览',
-                    icon: const Icon(LucideIcons.x, size: 17),
-                    onPressed: widget.onClose,
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),
-          if (showCompactTabs || showMultiOutputPills)
-            SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(horizontal: 10),
-              child: Row(
-                children: [
-                  if (showCompactTabs)
-                    for (final entry in tabs)
-                      Padding(
-                        padding: const EdgeInsets.only(right: 4),
-                        child: ChoiceChip(
-                          key: ValueKey('agent-canvas-tab-${entry.tab.name}'),
-                          label: Text(entry.label),
-                          showCheckmark: false,
-                          selected: entry.tab == resolvedTab,
-                          onSelected: (_) => widget.onSelectTab(entry.tab),
+          if (showSecondaryStrip)
+            Container(
+              decoration: BoxDecoration(
+                color: kb.panel,
+                border: Border(top: BorderSide(color: kb.line)),
+              ),
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+              child: SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  children: [
+                    if (showMultiOutputPills) ...[
+                      for (final item in docProposals) ...[
+                        AgentWorkspaceItemPill(
+                          key: ValueKey('agent-canvas-proposal-${item['id']}'),
+                          icon: LucideIcons.fileDiff,
+                          label: '${item['summary'] ?? '变更审阅'}',
+                          selected: identical(item, activeProposal),
+                          onTap: () => widget.onReviewProposal(item),
+                        ),
+                        const SizedBox(width: 4),
+                      ],
+                      for (final item in view.outputs) ...[
+                        AgentWorkspaceItemPill(
+                          key: ValueKey('agent-canvas-output-${item['id']}'),
+                          icon: agentWorkspaceAssetIcon(item),
+                          label: '${item['fileName'] ?? '文件'}',
+                          badge:
+                              classifyWorkspaceOutput(
+                                    item,
+                                    taskId: view.task['id'],
+                                    deliveries: view.deliveries,
+                                  ) ==
+                                  WorkspaceOutputCategory.draft
+                              ? '草稿'
+                              : item['version'] is int
+                              ? 'v${item['version']}'
+                              : null,
+                          selected:
+                              activeProposal == null &&
+                              identical(item, activeItem),
+                          onTap: () =>
+                              widget.onSelectOutput(item['id'] as String?),
+                        ),
+                        const SizedBox(width: 4),
+                      ],
+                      if (hasActionToolbar) ...[
+                        const SizedBox(width: 4),
+                        Container(width: 1, height: 16, color: kb.lineStrong),
+                        const SizedBox(width: 8),
+                      ],
+                    ],
+                    if (canToggleSource) ...[
+                      AgentWorkspacePreviewMode(
+                        label: '显示方式',
+                        primary: '预览',
+                        showSource: widget.asset.showSource,
+                        compact: true,
+                        onChanged: widget.asset.setShowSource,
+                      ),
+                      const SizedBox(width: 6),
+                    ],
+                    if (hasArticleWriteAction) ...[
+                      AgentWorkspaceArticleMenu(
+                        compact: true,
+                        approvalMode: widget.approvalMode,
+                        busy: widget.articleActionBusy,
+                        onSelect: (action) =>
+                            onWriteArticle(action, view.task, articleSource),
+                      ),
+                      const SizedBox(width: 4),
+                    ],
+                    if (canSaveSkill)
+                      WorkspaceIconButton(
+                        tooltip: '保存为技能',
+                        icon: LucideIcons.bookmarkPlus,
+                        size: 30,
+                        iconSize: 14,
+                        onPressed: _savingSkill
+                            ? null
+                            : () => unawaited(_saveSkill(activeItem)),
+                      ),
+                    if (hasCopyAction)
+                      WorkspaceIconButton(
+                        tooltip: widget.asset.copiedRecently ? '已复制' : '复制',
+                        icon: widget.asset.copiedRecently
+                            ? LucideIcons.check
+                            : LucideIcons.copy,
+                        color: widget.asset.copiedRecently ? kb.success : null,
+                        size: 30,
+                        iconSize: 14,
+                        onPressed: widget.asset.loading
+                            ? null
+                            : () => widget.asset.copy(copyTarget),
+                      ),
+                    if (hasAsset)
+                      WorkspaceIconButton(
+                        tooltip: widget.asset.downloading ? '下载中…' : '下载',
+                        busy: widget.asset.downloading,
+                        icon: LucideIcons.download,
+                        size: 30,
+                        iconSize: 14,
+                        onPressed:
+                            widget.asset.loading || widget.asset.downloading
+                            ? null
+                            : () => widget.asset.save(activeItem),
+                      ),
+                    if (hasOutputPath)
+                      AgentWorkspaceOutputMenu(
+                        hasText: widget.asset.text != null,
+                        onModify: canModify
+                            ? () => onModify(view.task, activeItem)
+                            : null,
+                        onCopy: () => unawaited(widget.asset.copy(outputPath)),
+                        onRefresh: widget.onRefresh,
+                      )
+                    else if (hasStandaloneRefresh)
+                      WorkspaceIconButton(
+                        tooltip: '刷新内容',
+                        busy: widget.loading,
+                        icon: LucideIcons.refreshCw,
+                        size: 30,
+                        iconSize: 14,
+                        onPressed: widget.loading ? null : widget.onRefresh,
+                      ),
+                    if (widget.asset.actionStatus case final status?) ...[
+                      const SizedBox(width: 6),
+                      Semantics(
+                        liveRegion: true,
+                        child: KbStatusPill(
+                          label: status,
+                          tone: status.contains('失败')
+                              ? KbStatusTone.danger
+                              : KbStatusTone.success,
                         ),
                       ),
-                  if (showMultiOutputPills) ...[
-                    for (final item in docProposals)
-                      AgentWorkspaceItemPill(
-                        key: ValueKey('agent-canvas-proposal-${item['id']}'),
-                        icon: LucideIcons.fileDiff,
-                        label: '${item['summary'] ?? '变更审阅'}',
-                        selected: identical(item, activeProposal),
-                        onTap: () => widget.onReviewProposal(item),
-                      ),
-                    for (final item in view.outputs)
-                      AgentWorkspaceItemPill(
-                        key: ValueKey('agent-canvas-output-${item['id']}'),
-                        icon: agentWorkspaceAssetIcon(item),
-                        label: '${item['fileName'] ?? '文件'}',
-                        badge:
-                            classifyWorkspaceOutput(
-                                  item,
-                                  taskId: view.task['id'],
-                                  deliveries: view.deliveries,
-                                ) ==
-                                WorkspaceOutputCategory.draft
-                            ? '草稿'
-                            : item['version'] is int
-                            ? 'v${item['version']}'
-                            : null,
-                        selected:
-                            activeProposal == null &&
-                            identical(item, activeItem),
-                        onTap: () =>
-                            widget.onSelectOutput(item['id'] as String?),
-                      ),
+                    ],
                   ],
-                ],
+                ),
               ),
             ),
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.fromLTRB(10, 0, 10, 4),
-            child: Row(
-              children: [
-                if (canToggleSource)
-                  AgentWorkspacePreviewMode(
-                    label: '显示方式',
-                    primary: '预览',
-                    showSource: widget.asset.showSource,
-                    compact: true,
-                    onChanged: widget.asset.setShowSource,
-                  ),
-                if (view != null &&
-                    articleSource != null &&
-                    onWriteArticle != null) ...<Widget>[
-                  AgentWorkspaceArticleMenu(
-                    compact: true,
-                    onSelect: (action) =>
-                        onWriteArticle(action, view.task, articleSource),
-                  ),
-                  const SizedBox(width: 4),
-                ],
-                if (isOutput &&
-                    activeItem != null &&
-                    canSaveWorkspaceSkill(activeItem))
-                  WorkspaceIconButton(
-                    tooltip: '保存为技能',
-                    icon: LucideIcons.bookmarkPlus,
-                    size: 36,
-                    iconSize: 14,
-                    onPressed: _savingSkill
-                        ? null
-                        : () => unawaited(_saveSkill(activeItem)),
-                  ),
-                if (hasAsset && !hasOutputPath) ...<Widget>[
-                  WorkspaceIconButton(
-                    tooltip: widget.asset.copiedRecently ? '已复制' : '复制',
-                    icon: widget.asset.copiedRecently
-                        ? LucideIcons.check
-                        : LucideIcons.copy,
-                    color: widget.asset.copiedRecently ? kb.success : null,
-                    size: 36,
-                    iconSize: 14,
-                    onPressed: widget.asset.loading
-                        ? null
-                        : () => widget.asset.copy(copyTarget),
-                  ),
-                  const SizedBox(width: 2),
-                ],
-                if (hasAsset) ...<Widget>[
-                  WorkspaceIconButton(
-                    tooltip: widget.asset.downloading ? '下载中…' : '下载',
-                    busy: widget.asset.downloading,
-                    icon: LucideIcons.download,
-                    size: 36,
-                    iconSize: 14,
-                    onPressed: widget.asset.loading || widget.asset.downloading
-                        ? null
-                        : () => widget.asset.save(activeItem),
-                  ),
-                  const SizedBox(width: 2),
-                ],
-                if (hasOutputPath)
-                  AgentWorkspaceOutputMenu(
-                    hasText: widget.asset.text != null,
-                    onModify: canModify
-                        ? () => onModify(view.task, activeItem)
-                        : null,
-                    onCopy: () => unawaited(widget.asset.copy(outputPath)),
-                    onRefresh: widget.onRefresh,
-                  )
-                else if (activeProposal == null)
-                  WorkspaceIconButton(
-                    tooltip: '刷新内容',
-                    busy: widget.loading,
-                    icon: LucideIcons.refreshCw,
-                    size: 36,
-                    iconSize: 14,
-                    onPressed: widget.loading ? null : widget.onRefresh,
-                  ),
-
-                if (widget.asset.actionStatus case final status?)
-                  Semantics(
-                    liveRegion: true,
-                    child: Text(
-                      status,
-                      style: kb.uiTextStyle(fontSize: 12, color: kb.fgMuted),
-                    ),
-                  ),
-              ],
-            ),
-          ),
         ],
       ),
+    );
+  }
+
+  Widget _proposalStatusPill(Object? status) {
+    final meta = agentProposalStatusMeta(status);
+    return KbStatusPill(
+      label: meta.label,
+      tone: meta.tone,
+      showDot: status == 'pending',
     );
   }
 
@@ -591,9 +666,76 @@ class _AgentWorkspaceHeaderState extends State<AgentWorkspaceHeader> {
       child: WorkspaceIconButton(
         tooltip: '切换任务',
         icon: LucideIcons.chevronsUpDown,
-        size: 22,
-        iconSize: 13,
+        size: 26,
+        iconSize: 13.5,
         onPressed: _taskPopover.toggle,
+      ),
+    );
+  }
+}
+
+class _HeaderSegmentedTabs extends StatelessWidget {
+  const _HeaderSegmentedTabs({
+    required this.tabs,
+    required this.resolvedTab,
+    required this.onSelectTab,
+  });
+
+  final List<({AgentWorkspaceTab tab, String label, int count})> tabs;
+  final AgentWorkspaceTab resolvedTab;
+  final ValueChanged<AgentWorkspaceTab> onSelectTab;
+
+  @override
+  Widget build(BuildContext context) {
+    final kb = context.kb;
+    return Container(
+      padding: const EdgeInsets.all(2),
+      decoration: BoxDecoration(
+        color: kb.subtle,
+        borderRadius: kb.borderRadiusControl,
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (final entry in tabs)
+            Semantics(
+              button: true,
+              selected: entry.tab == resolvedTab,
+              child: GestureDetector(
+                key: ValueKey('agent-canvas-tab-${entry.tab.name}'),
+                behavior: HitTestBehavior.opaque,
+                onTap: () => onSelectTab(entry.tab),
+                child: MouseRegion(
+                  cursor: SystemMouseCursors.click,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 3,
+                    ),
+                    decoration: BoxDecoration(
+                      color: entry.tab == resolvedTab
+                          ? kb.surface
+                          : Colors.transparent,
+                      borderRadius: kb.borderRadiusMenuItem,
+                      boxShadow: entry.tab == resolvedTab
+                          ? kb.shadowCard
+                          : null,
+                    ),
+                    child: Text(
+                      entry.label,
+                      style: kb.uiTextStyle(
+                        fontSize: 11.5,
+                        fontWeight: entry.tab == resolvedTab
+                            ? FontWeight.w600
+                            : FontWeight.w400,
+                        color: entry.tab == resolvedTab ? kb.fg : kb.fgMuted,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        ],
       ),
     );
   }

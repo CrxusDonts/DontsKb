@@ -10,31 +10,80 @@ class AgentWorkspaceArticleMenu extends StatelessWidget {
     super.key,
     required this.compact,
     required this.onSelect,
+    this.approvalMode = 'default',
+    this.busy = false,
   });
 
   final bool compact;
   final ValueChanged<AgentWorkspaceArticleAction> onSelect;
+  final String approvalMode;
+  final bool busy;
 
   @override
-  Widget build(BuildContext context) => MenuAnchor(
-    builder: (context, controller, _) => ShadButton(
-      size: ShadButtonSize.sm,
-      padding: EdgeInsets.symmetric(horizontal: compact ? 8 : 10, vertical: 0),
-      onPressed: controller.isOpen ? controller.close : controller.open,
-      leading: compact ? null : const Icon(LucideIcons.filePlus2, size: 13),
-      child: const Text('写入文章'),
-    ),
-    menuChildren: <Widget>[
-      MenuItemButton(
-        onPressed: () => onSelect(AgentWorkspaceArticleAction.create),
-        child: const Text('作为新文章草稿（进入审批）'),
+  Widget build(BuildContext context) {
+    final kb = context.kb;
+    final bypass = approvalMode == 'bypass';
+    return MenuAnchor(
+      builder: (context, controller, _) => ShadButton(
+        size: ShadButtonSize.sm,
+        padding: EdgeInsets.symmetric(
+          horizontal: compact ? 8 : 10,
+          vertical: 0,
+        ),
+        onPressed: busy
+            ? null
+            : controller.isOpen
+            ? controller.close
+            : controller.open,
+        leading: busy
+            ? KbSpinner(size: 12, color: kb.fgMuted)
+            : compact
+            ? null
+            : const Icon(LucideIcons.filePlus2, size: 13),
+        child: Text(busy ? '处理中…' : '写入文章'),
       ),
-      MenuItemButton(
-        onPressed: () => onSelect(AgentWorkspaceArticleAction.insert),
-        child: const Text('插入到已有文章（进入审批）'),
-      ),
-    ],
-  );
+      menuChildren: <Widget>[
+        MenuItemButton(
+          onPressed: busy
+              ? null
+              : () => onSelect(AgentWorkspaceArticleAction.create),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 2),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Text('生成新文章'),
+                Text(
+                  bypass ? 'Bypass 模式 · 自动写入' : '生成后审阅确认',
+                  style: kb.uiTextStyle(fontSize: 11, color: kb.fgMuted),
+                ),
+              ],
+            ),
+          ),
+        ),
+        MenuItemButton(
+          onPressed: busy
+              ? null
+              : () => onSelect(AgentWorkspaceArticleAction.insert),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 2),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Text('插入到已有文章…'),
+                Text(
+                  bypass ? '选择目标 · Bypass 自动写入' : '选择目标 · 生成后确认',
+                  style: kb.uiTextStyle(fontSize: 11, color: kb.fgMuted),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
 }
 
 enum _OutputAction { modify, copy, refresh }

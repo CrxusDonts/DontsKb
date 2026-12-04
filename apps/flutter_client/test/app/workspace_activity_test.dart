@@ -5,6 +5,7 @@ import 'package:dontskb_client/app/dontskb_app.dart';
 import 'package:dontskb_client/data/api_client.dart';
 import 'package:dontskb_client/data/session.dart';
 import 'package:dontskb_client/features/documents/workspace_home.dart';
+import 'package:dontskb_client/ui/core/kb_motion.dart';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -49,11 +50,13 @@ class _MemorySessionStore implements SessionStore {
 
 void main() {
   setUp(() {
+    KbMotion.disableContinuousAnimations = true;
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(_zoneChannel, (_) async => 'Asia/Shanghai');
   });
 
   tearDown(() {
+    KbMotion.disableContinuousAnimations = false;
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(_zoneChannel, null);
   });

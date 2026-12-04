@@ -51,9 +51,14 @@ class AgentWorkspaceArticleFlow extends ChangeNotifier {
 
   bool _disposed = false;
   bool _selectingDocument = false;
+  bool _submitting = false;
   bool get selectingDocument => _selectingDocument;
+  bool get submitting => _submitting;
   bool get canUseOutput =>
-      !_selectingDocument && _draft.workflow == null && !_composerBlocked();
+      !_selectingDocument &&
+      !_submitting &&
+      _draft.workflow == null &&
+      !_composerBlocked();
 
   Future<bool> stage(
     AgentWorkspaceArticleRequest request, {
@@ -61,6 +66,9 @@ class AgentWorkspaceArticleFlow extends ChangeNotifier {
     required Object? owner,
     String? openDocumentId,
     Future<bool> Function()? saveOpenDocument,
+    bool autoSubmitIfEmpty = false,
+    bool bypassApproval = false,
+    Future<void> Function()? onAutoSubmit,
   }) async {
     if (conversation == null) return false;
     bool current() => !_disposed && _isScopeCurrent(conversation, owner);
@@ -75,6 +83,7 @@ class AgentWorkspaceArticleFlow extends ChangeNotifier {
       return false;
     }
 
+    final hadText = _draft.input.text.trim().isNotEmpty;
     var target = const AgentDocumentDraft.create();
     String? title;
     if (request.action == AgentWorkspaceArticleAction.insert) {
@@ -96,6 +105,27 @@ class AgentWorkspaceArticleFlow extends ChangeNotifier {
     );
     notifyListeners();
     _onStaged();
+    if (autoSubmitIfEmpty && onAutoSubmit != null) {
+      if (!hadText) {
+        _submitting = true;
+        notifyListeners();
+        try {
+          _onNotice(
+            request.action == AgentWorkspaceArticleAction.create
+                ? (bypassApproval ? '已开始自动生成新文章…' : '已开始生成新文章…')
+                : (bypassApproval
+                      ? '已开始自动写入《${title ?? '目标文章'}》…'
+                      : '已开始整理写入《${title ?? '目标文章'}》…'),
+          );
+          await onAutoSubmit();
+        } finally {
+          _submitting = false;
+          if (!_disposed) notifyListeners();
+        }
+      } else {
+        _onNotice('已附带《${request.source.fileName}》，确认补充要求后点击发送。');
+      }
+    }
     return true;
   }
 

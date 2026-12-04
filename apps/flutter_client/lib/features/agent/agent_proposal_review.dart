@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 // Shares Flutter Material primitives with workspace screens.
 // ignore: deprecated_member_use
@@ -11,18 +12,20 @@ import '../../ui/core/ui_core.dart';
 import '../documents/document_version_comparison.dart';
 import 'agent_controller.dart';
 import 'agent_proposal_artifact_report.dart';
-import 'agent_task_proposal_summary.dart';
 import 'agent_protocol.dart';
+import 'agent_task_proposal_summary.dart';
 import 'agent_ui_kit.dart';
+import 'agent_workspace_cache.dart';
 
-enum _ReviewSection { preview, difference, artifacts }
+enum _ReviewSection { preview, difference }
 
 /// Split-view Document Diff & Proposal Review canvas:
-/// - Clean header with document icon, title, version pill, `+N -M` counts,
-///   and segmented `差异对比 | 全文预览` switcher.
-/// - Soft moss-green / rose diff lines with `+` / `-` gutter indicators.
-/// - Sticky bottom bar with `让助手调整…`, `放弃提案`, and primary terracotta
-///   `确认写入文章` CTA while preserving all immutable verification boundaries.
+/// - Embedded inside the workspace pane without a duplicate top header or
+///   redundant back button; keeps standalone dialog header when `!embedded`.
+/// - Keeps preview [EditorView] and diff view alive via [IndexedStack] so tab
+///   switches never stall preview readiness or rebuild platform WebViews.
+/// - Pre-verifies proposal attachments in parallel batches with shared memory
+///   caching and renders a collapsible `附带作品 (N)` tray docked above footer.
 class AgentProposalReview extends StatefulWidget {
   const AgentProposalReview({
     super.key,
@@ -57,12 +60,19 @@ class AgentProposalReview extends StatefulWidget {
 
 class _AgentProposalReviewState extends State<AgentProposalReview> {
   Map<String, dynamic>? _detail;
+  ({int added, int removed})? _cachedDiffStats;
+  List<VersionBlockChange>? _cachedBlockChanges;
   String? _error;
   int _request = 0;
   int _previewAttempt = 0;
-  bool _reading = false, _busy = false;
+  bool _reading = false;
+  bool _verifyingAssets = false;
+  bool _busy = false;
+  bool _artifactsExpanded = false;
   _ReviewSection _section = _ReviewSection.preview;
   late final _assets = AssetService(widget.controller.api);
+  late final _cache = AgentAssetMemoryCache.forApi(widget.controller.api);
+  final Map<String, Uint8List> _verifiedAssetBytes = {};
   final _artifactFailures = <String>{};
   bool _assetsReady = false, _previewReady = false, _previewFailed = false;
   bool _reportedApplied = false;
@@ -117,6 +127,9 @@ class _AgentProposalReviewState extends State<AgentProposalReview> {
       if (_current && request == _request) {
         setState(() {
           _detail = null;
+          _cachedDiffStats = null;
+          _cachedBlockChanges = null;
+          _verifyingAssets = false;
           _error = '无法读取完整提案，请重试。';
         });
       }
@@ -125,33 +138,51 @@ class _AgentProposalReviewState extends State<AgentProposalReview> {
     }
   }
 
+  void _updateComputedDiff(Map<String, dynamic> detail) {
+    final proposal = agentMap(detail['proposal']);
+    final isEdit = proposal['kind'] == 'document_edit';
+    final before = _editor(detail['beforeContent']);
+    final after = _editor(detail['afterContent']);
+    _cachedBlockChanges = before == null || after == null
+        ? null
+        : compareDocumentBlocks(before, after);
+    _cachedDiffStats = isEdit && widget.diagramBlockId == null
+        ? _computeDetailDiffCounts(detail, cachedChanges: _cachedBlockChanges)
+        : null;
+  }
+
   Future<void> _show(Map<String, dynamic> detail, int request) async {
+    final proposal = agentMap(detail['proposal']);
+    final status = proposal['status'];
     final sameCandidate =
-        _detail != null &&
-        agentMap(detail['proposal'])['digest'] == _proposal['digest'];
+        _detail != null && proposal['digest'] == _proposal['digest'];
+    final reports = agentList(detail['artifacts']);
+    final hasBlockingArtifact = reports.any(artifactReportHasBlockingAlert);
+    _updateComputedDiff(detail);
     setState(() {
       _detail = detail;
       _verifyRequired = false;
       _artifactFailures.clear();
+      _verifiedAssetBytes.clear();
       if (!sameCandidate) {
         _section = _ReviewSection.preview;
         _previewReady = _previewFailed = false;
       }
-      if (_section == _ReviewSection.artifacts &&
-          agentList(detail['artifacts']).isEmpty) {
-        _section = _ReviewSection.preview;
-      }
-      _assetsReady = false;
+      _artifactsExpanded = status == 'pending' && hasBlockingArtifact;
+      _assetsReady = status != 'pending';
+      _verifyingAssets = false;
     });
-    if (_proposal['status'] != 'pending') return;
-    final reports = agentList(detail['artifacts']);
+    if (status != 'pending') return;
     if (reports.any(
       (report) =>
           !const {'ready', 'bound'}.contains(report['status']) ||
           report['sourceAssetId'] is! String ||
           (report['sourceAssetId'] as String).isEmpty,
     )) {
-      setState(() => _error = '作品校验未通过，请检查报告后重新读取。');
+      setState(() {
+        _error = '作品校验未通过，请检查下方附带作品后重新读取。';
+        _artifactsExpanded = true;
+      });
       return;
     }
     final pages = {
@@ -159,27 +190,61 @@ class _AgentProposalReviewState extends State<AgentProposalReview> {
         for (final page in agentList(report['pages'])) page['assetId'],
     };
     if (pages.any((id) => id is! String || id.isEmpty)) {
-      setState(() => _error = '作品预览信息不完整，请重新读取提案。');
+      setState(() {
+        _error = '作品预览信息不完整，请重新读取提案。';
+        _artifactsExpanded = true;
+      });
       return;
     }
-    try {
-      final candidate = widget.diagramBlockId == null
-          ? detail['afterContent']
-          : _diagramDocument(detail['afterContent'], widget.diagramBlockId!);
-      final ids = _assetIds([candidate, detail['artifacts']]);
-      for (final id in ids) {
-        if (!_current || request != _request) return;
-        final bytes = await _assets.read(id);
-        if (!_current || request != _request) return;
-        if (bytes.isEmpty) throw StateError('附件为空');
-        if (pages.contains(id)) {
-          await verifyArtifactPage(bytes);
-        }
+    final candidate = widget.diagramBlockId == null
+        ? detail['afterContent']
+        : _diagramDocument(detail['afterContent'], widget.diagramBlockId!);
+    final ids = _assetIds([candidate, detail['artifacts']]).toList();
+    if (ids.isEmpty) {
+      if (_current && request == _request) {
+        setState(() {
+          _verifyingAssets = false;
+          _assetsReady = true;
+        });
       }
-      if (_current && request == _request) setState(() => _assetsReady = true);
+      return;
+    }
+    setState(() => _verifyingAssets = true);
+    try {
+      const batchSize = 4;
+      for (var i = 0; i < ids.length; i += batchSize) {
+        final batch = ids.sublist(i, (i + batchSize).clamp(0, ids.length));
+        await Future.wait(
+          batch.map((id) async {
+            if (!_current || request != _request) return;
+            var bytes = _cache.get(id);
+            if (bytes == null) {
+              bytes = await _assets.read(id);
+              if (bytes.isEmpty) throw StateError('附件为空');
+              _cache.put(id, bytes);
+            }
+            if (!_current || request != _request) return;
+            if (pages.contains(id)) {
+              await verifyArtifactPage(bytes);
+              _verifiedAssetBytes[id] = bytes;
+            }
+          }),
+        );
+        if (!_current || request != _request) return;
+      }
+      if (_current && request == _request) {
+        setState(() {
+          _verifyingAssets = false;
+          _assetsReady = true;
+        });
+      }
     } catch (_) {
       if (_current && request == _request) {
-        setState(() => _error = '附件无法读取，请重新读取提案。');
+        setState(() {
+          _verifyingAssets = false;
+          _error = '附件无法读取，请重新读取提案。';
+          if (reports.isNotEmpty) _artifactsExpanded = true;
+        });
       }
     }
   }
@@ -258,6 +323,7 @@ class _AgentProposalReviewState extends State<AgentProposalReview> {
     final mcpAction = proposal['kind'] == 'mcp_action';
     final status = proposal['status'];
     final pending = status == 'pending';
+    final applied = status == 'applied';
     final unknown = widget.controller.hasPendingDecision(_id);
     final receipt = agentMap(proposal['receipt']);
     final diagram = widget.diagramBlockId;
@@ -276,329 +342,643 @@ class _AgentProposalReviewState extends State<AgentProposalReview> {
         : edit && baseRevision is int && baseRevision > 0
         ? 'v$baseRevision'
         : null;
-    final diffStats = detail != null && edit && diagram == null
-        ? _computeDetailDiffCounts(detail)
-        : null;
+    final diffStats = _cachedDiffStats;
 
     return ColoredBox(
-      color: kb.surface,
+      color: kb.paper,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
-          Padding(
-            padding: const EdgeInsets.fromLTRB(14, 10, 10, 8),
-            child: Row(
-              children: <Widget>[
-                Icon(
-                  create || edit
-                      ? LucideIcons.fileDiff
-                      : LucideIcons.shieldCheck,
-                  size: 16,
-                  color: kb.primary,
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Row(
-                    children: <Widget>[
-                      Flexible(
-                        child: Text(
-                          mcpAction
-                              ? agentServiceActionTitle(detail) ??
-                                    '${proposal['summary'] ?? '外部服务操作'}'
-                              : '${detail?['afterTitle'] ?? proposal['summary'] ?? '提案'}',
-                          style: kb.uiTextStyle(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w600,
-                            color: kb.fg,
-                          ),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                      if (versionLabel != null) ...<Widget>[
-                        const SizedBox(width: 6),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 6,
-                            vertical: 2,
-                          ),
-                          decoration: BoxDecoration(
-                            color: kb.subtle,
-                            borderRadius: BorderRadius.circular(6),
-                          ),
-                          child: Text(
-                            versionLabel,
-                            style: kb.monoTextStyle(
-                              fontSize: 11,
-                              height: 1.2,
-                              color: kb.fgMuted,
-                            ),
-                          ),
-                        ),
-                      ],
-                      if (diffStats != null && diffStats.added > 0) ...<Widget>[
-                        const SizedBox(width: 6),
-                        _ReviewStatPill(
-                          label: '+${diffStats.added}',
-                          added: true,
-                        ),
-                      ],
-                      if (diffStats != null &&
-                          diffStats.removed > 0) ...<Widget>[
-                        const SizedBox(width: 4),
-                        _ReviewStatPill(
-                          label: '-${diffStats.removed}',
-                          added: false,
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 8),
-                ShadButton.ghost(
-                  size: ShadButtonSize.sm,
-                  onPressed: widget.onClose,
-                  child: Text(widget.embedded ? '返回产物' : '关闭'),
-                ),
-              ],
+          if (!widget.embedded) ...<Widget>[
+            _buildStandaloneHeader(
+              kb,
+              proposal: proposal,
+              detail: detail,
+              create: create,
+              edit: edit,
+              mcpAction: mcpAction,
+              versionLabel: versionLabel,
+              diffStats: edit ? null : diffStats,
             ),
-          ),
-          Divider(height: 1, color: kb.line),
-          if (_reading || _busy)
-            const AgentLoadingPlaceholder(
-              lines: 1,
-              padding: EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-            ),
+            Divider(height: 1, color: kb.line),
+          ],
           if (_error case final message?)
             AgentStatusBanner(
               message: message,
               tone: KbStatusTone.danger,
               margin: const EdgeInsets.fromLTRB(12, 8, 12, 4),
-            ),
-          if ((edit || reports.isNotEmpty) && detail != null)
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-              decoration: BoxDecoration(
-                color: kb.panel,
-                border: Border(bottom: BorderSide(color: kb.line)),
-              ),
-              child: Center(
-                child: ShadTabs<_ReviewSection>(
-                  value: _section,
-                  onChanged: (value) => setState(() => _section = value),
-                  tabs: diagram != null
-                      ? <ShadTab<_ReviewSection>>[
-                          const ShadTab<_ReviewSection>(
-                            value: _ReviewSection.preview,
-                            child: Text('修改后'),
-                          ),
-                          if (edit)
-                            const ShadTab<_ReviewSection>(
-                              value: _ReviewSection.difference,
-                              child: Text('原图'),
-                            ),
-                          if (reports.isNotEmpty)
-                            const ShadTab<_ReviewSection>(
-                              value: _ReviewSection.artifacts,
-                              child: Text('作品校验'),
-                            ),
-                        ]
-                      : <ShadTab<_ReviewSection>>[
-                          if (edit)
-                            const ShadTab<_ReviewSection>(
-                              value: _ReviewSection.difference,
-                              child: Text('差异对比'),
-                            ),
-                          const ShadTab<_ReviewSection>(
-                            value: _ReviewSection.preview,
-                            child: Text('全文预览'),
-                          ),
-                          if (reports.isNotEmpty)
-                            const ShadTab<_ReviewSection>(
-                              value: _ReviewSection.artifacts,
-                              child: Text('作品校验'),
-                            ),
-                        ],
-                ),
+              action: ShadButton.outline(
+                size: ShadButtonSize.sm,
+                onPressed: _reading || _busy ? null : _read,
+                child: const Text('重新读取'),
               ),
             ),
+          if (edit && detail != null)
+            _buildInlineViewBar(kb, diagram: diagram, diffStats: diffStats),
           Expanded(
             child: detail == null
-                ? Center(
-                    child: _reading
-                        ? const Padding(
-                            padding: EdgeInsets.all(24),
-                            child: AgentLoadingPlaceholder(lines: 3),
-                          )
-                        : const KbEmptyState(
-                            icon: LucideIcons.fileDiff,
-                            title: '暂无提案内容',
-                          ),
-                  )
-                : _section == _ReviewSection.artifacts
-                ? _artifactReports(reports)
-                : _section == _ReviewSection.difference && diagram != null
-                ? _originalDiagram(detail, diagram)
+                ? _buildDetailPlaceholder(kb)
                 : mcpAction
                 ? _mcpAction(detail, receipt)
-                : _section == _ReviewSection.difference || (!create && !edit)
-                ? _difference(detail)
-                : _preview(detail, native),
-          ),
-          Divider(height: 1, color: kb.line),
-          Container(
-            color: kb.panel,
-            padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: <Widget>[
-                Row(
-                  children: <Widget>[
-                    KbStatusPill(
-                      label: statusMeta.label,
-                      tone: statusMeta.tone,
-                      showDot: pending,
-                    ),
-                    if (receipt.isNotEmpty) ...<Widget>[
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: SelectableText(
-                          mcpAction
-                              ? '已收到外部服务回执'
-                              : '回执：${receipt['action']} · ${receipt['targetId']} · 修订 ${receipt['revision']}',
-                          style: kb.monoTextStyle(
-                            fontSize: 11.5,
-                            color: kb.fgMuted,
-                          ),
-                        ),
-                      ),
+                : edit
+                ? IndexedStack(
+                    index: _section == _ReviewSection.preview ? 0 : 1,
+                    children: [
+                      _preview(detail, native),
+                      diagram != null
+                          ? _originalDiagram(detail, diagram)
+                          : _difference(detail),
                     ],
-                  ],
-                ),
-                if (mcpAction && status == 'unknown')
-                  const Padding(
-                    padding: EdgeInsets.only(top: 6),
-                    child: Text('请到外部服务核对结果。'),
-                  ),
-                if (pending && edit && widget.beforeDocumentWrite == null)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 6),
-                    child: Text(
-                      '请从支持文章编辑状态检查的入口确认。',
-                      style: kb.uiTextStyle(fontSize: 12, color: kb.warning),
-                    ),
-                  ),
-                const SizedBox(height: 10),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 6,
-                  alignment: WrapAlignment.spaceBetween,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: <Widget>[
-                    Wrap(
-                      spacing: 6,
-                      runSpacing: 6,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      children: <Widget>[
-                        if ((create || edit) &&
-                            widget.onAdjust != null &&
-                            (pending || status == 'conflicted'))
-                          ShadButton.outline(
-                            size: ShadButtonSize.sm,
-                            onPressed: enabled && !unknown && !_verifyRequired
-                                ? widget.onAdjust
-                                : null,
-                            child: Text(pending ? '让助手调整…' : '重新准备'),
-                          ),
-                        if (_error != null || _previewFailed)
-                          ShadButton.outline(
-                            size: ShadButtonSize.sm,
-                            onPressed: _reading || _busy ? null : _read,
-                            child: const Text('重新读取'),
-                          ),
-                        if (receipt['targetId'] is String &&
-                            widget.onOpenDocument != null &&
-                            (edit || create))
-                          ShadButton.outline(
-                            size: ShadButtonSize.sm,
-                            onPressed: !_current
-                                ? null
-                                : () {
-                                    widget.onClose();
-                                    widget.onOpenDocument!(
-                                      receipt['targetId'] as String,
-                                    );
-                                  },
-                            leading: const Icon(
-                              LucideIcons.externalLink,
-                              size: 13,
-                            ),
-                            child: const Text('打开文章'),
-                          ),
-                        if (unknown ||
-                            status == 'unknown' ||
-                            status == 'executing')
-                          ShadButton.outline(
-                            size: ShadButtonSize.sm,
-                            onPressed: enabled ? () => _decide('check') : null,
-                            child: const Text('核实结果'),
-                          ),
-                        if (pending &&
-                            unknown &&
-                            proposal['kind'] != 'mcp_action')
-                          ShadButton.outline(
-                            size: ShadButtonSize.sm,
-                            onPressed: enabled
-                                ? () => _decide('check', retry: true)
-                                : null,
-                            child: const Text('重试原操作'),
-                          ),
-                      ],
-                    ),
-                    if (pending && !unknown)
-                      Wrap(
-                        spacing: 6,
-                        runSpacing: 6,
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        children: <Widget>[
-                          ShadButton.ghost(
-                            size: ShadButtonSize.sm,
-                            onPressed: enabled && !_verifyRequired
-                                ? () => _decide('reject')
-                                : null,
-                            child: Text(
-                              '放弃提案',
-                              style: kb.uiTextStyle(
-                                fontSize: 12.5,
-                                fontWeight: FontWeight.w500,
-                                color: kb.fgMuted,
-                              ),
-                            ),
-                          ),
-                          ShadButton(
-                            size: ShadButtonSize.sm,
-                            onPressed:
-                                enabled &&
-                                    !_verifyRequired &&
-                                    _assetsReady &&
-                                    _artifactFailures.isEmpty &&
-                                    validPreview &&
-                                    (!edit ||
-                                        widget.beforeDocumentWrite != null)
-                                ? () => _decide('confirm')
-                                : null,
-                            child: Text(create || edit ? '确认写入文章' : '确认执行'),
-                          ),
-                        ],
-                      ),
-                  ],
-                ),
-              ],
-            ),
+                  )
+                : create
+                ? _preview(detail, native)
+                : _difference(detail),
+          ),
+          if (detail != null && reports.isNotEmpty)
+            _buildArtifactsTray(kb, reports: reports, proposalStatus: status),
+          Divider(height: 1, color: kb.line),
+          _buildFooter(
+            kb,
+            proposal: proposal,
+            detail: detail,
+            status: status,
+            statusMeta: statusMeta,
+            pending: pending,
+            applied: applied,
+            unknown: unknown,
+            receipt: receipt,
+            create: create,
+            edit: edit,
+            mcpAction: mcpAction,
+            native: native,
+            validPreview: validPreview,
+            enabled: enabled,
           ),
         ],
       ),
     );
+  }
+
+  Widget _buildStandaloneHeader(
+    KbTokens kb, {
+    required Map<String, dynamic> proposal,
+    required Map<String, dynamic>? detail,
+    required bool create,
+    required bool edit,
+    required bool mcpAction,
+    required String? versionLabel,
+    required ({int added, int removed})? diffStats,
+  }) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(14, 10, 10, 8),
+      child: Row(
+        children: <Widget>[
+          Icon(
+            create || edit ? LucideIcons.fileDiff : LucideIcons.shieldCheck,
+            size: 16,
+            color: kb.primary,
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Row(
+              children: <Widget>[
+                Flexible(
+                  child: Text(
+                    mcpAction
+                        ? agentServiceActionTitle(detail) ??
+                              '${proposal['summary'] ?? '外部服务操作'}'
+                        : '${detail?['afterTitle'] ?? proposal['summary'] ?? '提案'}',
+                    style: kb.uiTextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                      color: kb.fg,
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+                if (versionLabel != null) ...<Widget>[
+                  const SizedBox(width: 6),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 6,
+                      vertical: 2,
+                    ),
+                    decoration: BoxDecoration(
+                      color: kb.subtle,
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                    child: Text(
+                      versionLabel,
+                      style: kb.monoTextStyle(
+                        fontSize: 11,
+                        height: 1.2,
+                        color: kb.fgMuted,
+                      ),
+                    ),
+                  ),
+                ],
+                if (diffStats != null && diffStats.added > 0) ...<Widget>[
+                  const SizedBox(width: 6),
+                  _ReviewStatPill(label: '+${diffStats.added}', added: true),
+                ],
+                if (diffStats != null && diffStats.removed > 0) ...<Widget>[
+                  const SizedBox(width: 4),
+                  _ReviewStatPill(label: '-${diffStats.removed}', added: false),
+                ],
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          ShadButton.ghost(
+            size: ShadButtonSize.sm,
+            onPressed: widget.onClose,
+            child: const Text('关闭'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildInlineViewBar(
+    KbTokens kb, {
+    required String? diagram,
+    required ({int added, int removed})? diffStats,
+  }) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+      decoration: BoxDecoration(
+        color: kb.panel,
+        border: Border(bottom: BorderSide(color: kb.line)),
+      ),
+      child: Row(
+        children: [
+          _CompactSegmentedControl<_ReviewSection>(
+            value: _section,
+            onChanged: (next) => setState(() => _section = next),
+            items: diagram != null
+                ? const [
+                    (_ReviewSection.preview, '修改后'),
+                    (_ReviewSection.difference, '原图'),
+                  ]
+                : const [
+                    (_ReviewSection.preview, '全文预览'),
+                    (_ReviewSection.difference, '差异对比'),
+                  ],
+          ),
+          const Spacer(),
+          if (diffStats != null && diffStats.added > 0)
+            _ReviewStatPill(label: '+${diffStats.added}', added: true),
+          if (diffStats != null && diffStats.removed > 0) ...[
+            const SizedBox(width: 4),
+            _ReviewStatPill(label: '-${diffStats.removed}', added: false),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildDetailPlaceholder(KbTokens kb) {
+    if (!_reading) {
+      return Center(
+        child: KbEmptyState(
+          icon: LucideIcons.fileDiff,
+          title: '暂无提案内容',
+          action: _error != null
+              ? ShadButton.outline(
+                  size: ShadButtonSize.sm,
+                  onPressed: _busy ? null : _read,
+                  child: const Text('重新读取'),
+                )
+              : null,
+        ),
+      );
+    }
+    return Padding(
+      padding: const EdgeInsets.all(20),
+      child: KbSkeleton(
+        enabled: true,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Container(
+              height: 22,
+              width: 220,
+              decoration: BoxDecoration(
+                color: kb.line,
+                borderRadius: kb.borderRadiusMenuItem,
+              ),
+            ),
+            const SizedBox(height: 16),
+            for (final width in const [
+              double.infinity,
+              double.infinity,
+              210.0,
+            ]) ...[
+              Container(
+                height: 12,
+                width: width,
+                decoration: BoxDecoration(
+                  color: kb.subtle,
+                  borderRadius: kb.borderRadiusMenuItem,
+                ),
+              ),
+              const SizedBox(height: 9),
+            ],
+            const SizedBox(height: 10),
+            Container(
+              height: 120,
+              width: double.infinity,
+              decoration: BoxDecoration(
+                color: kb.subtle,
+                borderRadius: kb.borderRadiusCard,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildArtifactsTray(
+    KbTokens kb, {
+    required List<Map<String, dynamic>> reports,
+    required Object? proposalStatus,
+  }) {
+    final request = _request;
+    final hasBlocking =
+        reports.any(artifactReportHasBlockingAlert) ||
+        _artifactFailures.isNotEmpty;
+    final kindsSummary = {
+      for (final r in reports)
+        switch (r['kind']) {
+          'drawio' => 'Draw.io',
+          'mermaid' => 'Mermaid',
+          'html' => 'HTML 作品',
+          _ => '作品',
+        },
+    }.join(' · ');
+
+    return Container(
+      decoration: BoxDecoration(
+        color: kb.panel,
+        border: Border(top: BorderSide(color: kb.line)),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Semantics(
+            button: true,
+            expanded: _artifactsExpanded,
+            child: InkWell(
+              onTap: () =>
+                  setState(() => _artifactsExpanded = !_artifactsExpanded),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 8,
+                ),
+                child: Row(
+                  children: [
+                    Icon(
+                      LucideIcons.layers,
+                      size: 13.5,
+                      color: hasBlocking ? kb.warning : kb.fgMuted,
+                    ),
+                    const SizedBox(width: 6),
+                    Text(
+                      '附带作品 (${reports.length})',
+                      style: kb.uiTextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w500,
+                        color: kb.fg,
+                      ),
+                    ),
+                    if (kindsSummary.isNotEmpty) ...[
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Text(
+                          kindsSummary,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: kb.uiTextStyle(
+                            fontSize: 11.5,
+                            color: kb.fgFaint,
+                          ),
+                        ),
+                      ),
+                    ] else
+                      const Spacer(),
+                    KbStatusPill(
+                      label: hasBlocking
+                          ? '需处理'
+                          : proposalStatus == 'applied'
+                          ? '已附带'
+                          : '全部就绪',
+                      tone: hasBlocking
+                          ? KbStatusTone.warning
+                          : proposalStatus == 'applied'
+                          ? KbStatusTone.neutral
+                          : KbStatusTone.success,
+                      showDot: hasBlocking || proposalStatus == 'pending',
+                    ),
+                    const SizedBox(width: 6),
+                    Icon(
+                      _artifactsExpanded
+                          ? LucideIcons.chevronDown
+                          : LucideIcons.chevronUp,
+                      size: 14,
+                      color: kb.fgMuted,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          if (_artifactsExpanded)
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxHeight: 300),
+              child: ListView.separated(
+                shrinkWrap: true,
+                padding: const EdgeInsets.fromLTRB(12, 2, 12, 10),
+                itemCount: reports.length,
+                separatorBuilder: (_, _) => const SizedBox(height: 10),
+                itemBuilder: (_, index) {
+                  final report = reports[index];
+                  return AgentProposalArtifactReport(
+                    key: ValueKey((
+                      request,
+                      report['artifactId'],
+                      report['artifactVersion'],
+                    )),
+                    report: report,
+                    assets: _assets,
+                    index: reports.length > 1 ? index + 1 : null,
+                    proposalStatus: proposalStatus,
+                    cachedPages: _verifiedAssetBytes,
+                    onResourceFailure: (key, failed) {
+                      if (!_current || request != _request) return;
+                      final alreadyFailed = _artifactFailures.contains(key);
+                      if (alreadyFailed == failed &&
+                          (!failed || _artifactsExpanded)) {
+                        return;
+                      }
+                      setState(() {
+                        if (failed) {
+                          _artifactFailures.add(key);
+                          _artifactsExpanded = true;
+                        } else {
+                          _artifactFailures.remove(key);
+                        }
+                      });
+                    },
+                  );
+                },
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildFooter(
+    KbTokens kb, {
+    required Map<String, dynamic> proposal,
+    required Map<String, dynamic>? detail,
+    required Object? status,
+    required ({String label, KbStatusTone tone}) statusMeta,
+    required bool pending,
+    required bool applied,
+    required bool unknown,
+    required Map<String, dynamic> receipt,
+    required bool create,
+    required bool edit,
+    required bool mcpAction,
+    required Map<String, dynamic>? native,
+    required bool validPreview,
+    required bool enabled,
+  }) {
+    final openDocumentButton =
+        receipt['targetId'] is String &&
+            widget.onOpenDocument != null &&
+            (edit || create)
+        ? ShadButton.outline(
+            size: ShadButtonSize.sm,
+            onPressed: !_current
+                ? null
+                : () {
+                    widget.onClose();
+                    widget.onOpenDocument!(receipt['targetId'] as String);
+                  },
+            leading: const Icon(LucideIcons.externalLink, size: 13),
+            child: const Text('打开文章'),
+          )
+        : null;
+
+    if (applied && !pending && !unknown) {
+      return Container(
+        color: kb.panel,
+        padding: const EdgeInsets.fromLTRB(14, 9, 14, 10),
+        child: Row(
+          children: <Widget>[
+            KbStatusPill(label: statusMeta.label, tone: statusMeta.tone),
+            if (receipt.isNotEmpty) ...<Widget>[
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  _humanReceiptLabel(receipt, create: create, mcp: mcpAction),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: kb.uiTextStyle(fontSize: 12, color: kb.fgMuted),
+                ),
+              ),
+            ] else
+              const Spacer(),
+            ?openDocumentButton,
+          ],
+        ),
+      );
+    }
+
+    final waitingPreview =
+        native != null && !_previewReady && !_previewFailed;
+    final canConfirm =
+        enabled &&
+        !_verifyRequired &&
+        !_verifyingAssets &&
+        _assetsReady &&
+        _artifactFailures.isEmpty &&
+        validPreview &&
+        (!edit || widget.beforeDocumentWrite != null);
+
+    final String primaryLabel;
+    final bool showPrimarySpinner;
+    if (_busy) {
+      primaryLabel = create || edit ? '写入中…' : '执行中…';
+      showPrimarySpinner = true;
+    } else if (_reading) {
+      primaryLabel = '读取中…';
+      showPrimarySpinner = true;
+    } else if (_verifyingAssets) {
+      primaryLabel = '校验附件…';
+      showPrimarySpinner = true;
+    } else if (waitingPreview) {
+      primaryLabel = '准备预览…';
+      showPrimarySpinner = true;
+    } else {
+      primaryLabel = create || edit ? '确认写入文章' : '确认执行';
+      showPrimarySpinner = false;
+    }
+
+    return Container(
+      color: kb.panel,
+      padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          if (!pending || receipt.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Row(
+                children: <Widget>[
+                  KbStatusPill(
+                    label: statusMeta.label,
+                    tone: statusMeta.tone,
+                    showDot: pending,
+                  ),
+                  if (receipt.isNotEmpty) ...<Widget>[
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        _humanReceiptLabel(
+                          receipt,
+                          create: create,
+                          mcp: mcpAction,
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: kb.uiTextStyle(fontSize: 12, color: kb.fgMuted),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          if (mcpAction && status == 'unknown')
+            Padding(
+              padding: const EdgeInsets.only(bottom: 6),
+              child: Text(
+                '请到外部服务核对结果。',
+                style: kb.uiTextStyle(fontSize: 12, color: kb.fgMuted),
+              ),
+            ),
+          if (pending && edit && widget.beforeDocumentWrite == null)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 6),
+              child: Text(
+                '请从支持文章编辑状态检查的入口确认。',
+                style: kb.uiTextStyle(fontSize: 12, color: kb.warning),
+              ),
+            ),
+          Wrap(
+            spacing: 8,
+            runSpacing: 6,
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: <Widget>[
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: <Widget>[
+                  if ((create || edit) &&
+                      widget.onAdjust != null &&
+                      (pending || status == 'conflicted'))
+                    ShadButton.outline(
+                      size: ShadButtonSize.sm,
+                      onPressed: enabled && !unknown && !_verifyRequired
+                          ? widget.onAdjust
+                          : null,
+                      child: Text(pending ? '让助手调整…' : '重新准备'),
+                    ),
+                  if (_previewFailed)
+                    ShadButton.outline(
+                      size: ShadButtonSize.sm,
+                      onPressed: _reading || _busy ? null : _read,
+                      child: const Text('重新读取'),
+                    ),
+                  ?openDocumentButton,
+                  if (unknown ||
+                      status == 'unknown' ||
+                      status == 'executing')
+                    ShadButton.outline(
+                      size: ShadButtonSize.sm,
+                      onPressed: enabled ? () => _decide('check') : null,
+                      child: const Text('核实结果'),
+                    ),
+                  if (pending &&
+                      unknown &&
+                      proposal['kind'] != 'mcp_action')
+                    ShadButton.outline(
+                      size: ShadButtonSize.sm,
+                      onPressed: enabled
+                          ? () => _decide('check', retry: true)
+                          : null,
+                      child: const Text('重试原操作'),
+                    ),
+                ],
+              ),
+              if (pending && !unknown)
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: <Widget>[
+                    ShadButton.ghost(
+                      size: ShadButtonSize.sm,
+                      onPressed: enabled && !_verifyRequired
+                          ? () => _decide('reject')
+                          : null,
+                      child: Text(
+                        '放弃提案',
+                        style: kb.uiTextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w500,
+                          color: kb.fgMuted,
+                        ),
+                      ),
+                    ),
+                    ShadButton(
+                      size: ShadButtonSize.sm,
+                      onPressed: canConfirm ? () => _decide('confirm') : null,
+                      leading: showPrimarySpinner
+                          ? KbSpinner(
+                              size: 13,
+                              color: canConfirm ? kb.onPrimary : kb.fgMuted,
+                            )
+                          : null,
+                      child: Text(primaryLabel),
+                    ),
+                  ],
+                ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  String _humanReceiptLabel(
+    Map<String, dynamic> receipt, {
+    required bool create,
+    required bool mcp,
+  }) {
+    if (mcp) return '已收到外部服务回执';
+    final action = receipt['action'];
+    final rev = receipt['revision'];
+    final prefix = action == 'document_create' || create ? '已新建文章' : '已写入文章';
+    return rev != null ? '$prefix · 第 $rev 版' : prefix;
   }
 
   Widget _preview(Map<String, dynamic> detail, Map<String, dynamic>? native) {
@@ -606,7 +986,11 @@ class _AgentProposalReviewState extends State<AgentProposalReview> {
       return _readOnlyPreview(native, candidate: true);
     }
     if (widget.diagramBlockId != null) {
-      return const Center(child: Text('无法读取候选图表，请重新生成提案。'));
+      return const KbEmptyState(
+        icon: LucideIcons.circleAlert,
+        title: '无法读取候选图表',
+        description: '请重新生成提案后再预览。',
+      );
     }
     return ListView(
       padding: const EdgeInsets.all(14),
@@ -632,41 +1016,11 @@ class _AgentProposalReviewState extends State<AgentProposalReview> {
   Widget _originalDiagram(Map<String, dynamic> detail, String blockId) {
     final document = _diagramDocument(detail['beforeContent'], blockId);
     return document == null
-        ? const Center(child: Text('原图暂时无法读取。'))
+        ? const KbEmptyState(
+            icon: LucideIcons.imageOff,
+            title: '原图暂时无法读取',
+          )
         : _readOnlyPreview(document, candidate: false);
-  }
-
-  Widget _artifactReports(List<Map<String, dynamic>> reports) {
-    final request = _request;
-    return ListView(
-      padding: const EdgeInsets.all(10),
-      children: <Widget>[
-        for (final report in reports)
-          AgentProposalArtifactReport(
-            key: ValueKey((
-              request,
-              report['artifactId'],
-              report['artifactVersion'],
-            )),
-            report: report,
-            assets: _assets,
-            onResourceFailure: (key, failed) {
-              if (!_current ||
-                  request != _request ||
-                  _artifactFailures.contains(key) == failed) {
-                return;
-              }
-              setState(() {
-                if (failed) {
-                  _artifactFailures.add(key);
-                } else {
-                  _artifactFailures.remove(key);
-                }
-              });
-            },
-          ),
-      ],
-    );
   }
 
   Widget _readOnlyPreview(
@@ -730,9 +1084,7 @@ class _AgentProposalReviewState extends State<AgentProposalReview> {
     final kb = context.kb;
     final before = _editor(detail['beforeContent']);
     final after = _editor(detail['afterContent']);
-    final changes = before == null || after == null
-        ? null
-        : compareDocumentBlocks(before, after);
+    final changes = before == null || after == null ? null : _cachedBlockChanges;
 
     return ListView(
       padding: const EdgeInsets.all(14),
@@ -876,6 +1228,70 @@ class _AgentProposalReviewState extends State<AgentProposalReview> {
   }
 }
 
+class _CompactSegmentedControl<T> extends StatelessWidget {
+  const _CompactSegmentedControl({
+    required this.value,
+    required this.onChanged,
+    required this.items,
+  });
+
+  final T value;
+  final ValueChanged<T> onChanged;
+  final List<(T, String)> items;
+
+  @override
+  Widget build(BuildContext context) {
+    final kb = context.kb;
+    return Container(
+      padding: const EdgeInsets.all(2),
+      decoration: BoxDecoration(
+        color: kb.subtle,
+        borderRadius: kb.borderRadiusControl,
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (final (itemValue, label) in items)
+            Semantics(
+              button: true,
+              selected: itemValue == value,
+              child: MouseRegion(
+                cursor: SystemMouseCursors.click,
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () => onChanged(itemValue),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 3.5,
+                    ),
+                    decoration: BoxDecoration(
+                      color: itemValue == value
+                          ? kb.surface
+                          : Colors.transparent,
+                      borderRadius: kb.borderRadiusMenuItem,
+                      boxShadow: itemValue == value ? kb.shadowCard : null,
+                    ),
+                    child: Text(
+                      label,
+                      style: kb.uiTextStyle(
+                        fontSize: 12,
+                        fontWeight: itemValue == value
+                            ? FontWeight.w600
+                            : FontWeight.w400,
+                        color: itemValue == value ? kb.fg : kb.fgMuted,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
 class _ReviewStatPill extends StatelessWidget {
   const _ReviewStatPill({required this.label, required this.added});
 
@@ -907,12 +1323,11 @@ class _ReviewStatPill extends StatelessWidget {
 }
 
 ({int added, int removed})? _computeDetailDiffCounts(
-  Map<String, dynamic> detail,
-) {
-  final before = _editor(detail['beforeContent']);
-  final after = _editor(detail['afterContent']);
-  if (before != null && after != null) {
-    final changes = compareDocumentBlocks(before, after);
+  Map<String, dynamic> detail, {
+  List<VersionBlockChange>? cachedChanges,
+}) {
+  final changes = cachedChanges;
+  if (changes != null) {
     var added = 0;
     var removed = 0;
     for (final change in changes) {

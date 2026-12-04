@@ -1440,7 +1440,8 @@ void main() {
       await tapLabel(tester, '更新研究结论');
       final save = find.widgetWithText(ShadButton, '确认写入文章');
       expect(tester.widget<ShadButton>(save).onPressed, isNull);
-      await tapLabel(tester, '作品校验');
+      // Wait-or-blocking artifact report automatically opens inline.
+      expect(find.text('附带作品 (1)'), findsOneWidget);
       expect(find.text('diagram：节点有重叠'), findsOneWidget);
       expect(find.text('复核文字对齐'), findsOneWidget);
       await tapLabel(tester, '查看完整源码');
@@ -1628,12 +1629,12 @@ void main() {
       writeAllowed = true;
       await tapLabel(tester, '确认写入文章');
       expect(api.decisions.single, containsPair('digest', 'review-digest'));
-      expect(find.text('回执：document_edit · doc · 修订 5'), findsOneWidget);
+      expect(find.text('已写入文章 · 第 5 版'), findsOneWidget);
       expect(find.text('确认写入文章'), findsNothing);
       await tester.tap(find.byTooltip('关闭预览'));
       await tester.pumpAndSettle();
       expect(pane, findsNothing);
-      expect(find.text('回执：document_edit · doc · 修订 5'), findsNothing);
+      expect(find.text('已写入文章 · 第 5 版'), findsNothing);
 
       await tester.pumpWidget(const SizedBox.shrink());
       await api.events.close();
@@ -2487,7 +2488,7 @@ void main() {
         greaterThan(tester.getTopRight(composer).dx),
       );
       await tapLabel(tester, '写入文章');
-      final action = find.text('作为新文章草稿（进入审批）').hitTestable();
+      final action = find.text('生成新文章').hitTestable();
       expect(action, findsOneWidget);
       await tester.tap(action);
       await tester.pumpAndSettle();
@@ -2550,7 +2551,7 @@ void main() {
         );
         await tester.pumpAndSettle();
         await tapLabel(tester, '写入文章');
-        await tapLabel(tester, '插入到已有文章（进入审批）');
+        await tapLabel(tester, '插入到已有文章…');
       }
 
       await openPicker();
@@ -2560,7 +2561,7 @@ void main() {
       expect(api.taskBodies, isEmpty);
 
       await tapLabel(tester, '写入文章');
-      await tapLabel(tester, '插入到已有文章（进入审批）');
+      await tapLabel(tester, '插入到已有文章…');
       final search = find.widgetWithText(TextField, '搜索页面标题或内容');
       await tester.enterText(search, '页面甲');
       await tester.testTextInput.receiveAction(TextInputAction.done);
@@ -2616,13 +2617,20 @@ void main() {
       await tester.pump();
       await tapLabel(tester, '测试会话');
 
+      final input = find.byWidgetPredicate(
+        (widget) =>
+            widget is TextField &&
+            (widget.decoration?.hintText?.startsWith('向 Agent 提问') ?? false),
+      );
+      await tester.enterText(input, '保留写作补充说明');
+
       Future<void> attach() async {
         await tester.tap(
           find.byKey(const ValueKey('agent-artifact-card-output')),
         );
         await tester.pumpAndSettle();
         await tapLabel(tester, '写入文章');
-        await tapLabel(tester, '作为新文章草稿（进入审批）');
+        await tapLabel(tester, '生成新文章');
       }
 
       await attach();
@@ -3819,6 +3827,12 @@ void main() {
       );
       await tester.pumpAndSettle();
       await tapLabel(tester, '测试会话');
+      final composerInput = find.byWidgetPredicate(
+        (widget) =>
+            widget is TextField &&
+            (widget.decoration?.hintText?.startsWith('向 Agent 提问') ?? false),
+      );
+      await tester.enterText(composerInput, '保留未发草稿');
       await tester.tap(
         find.byKey(const ValueKey('agent-artifact-card-output')),
       );
@@ -3827,7 +3841,7 @@ void main() {
       expect(find.text('研究产物', findRichText: true), findsOneWidget);
 
       await tapLabel(tester, '写入文章');
-      await tapLabel(tester, '作为新文章草稿（进入审批）');
+      await tapLabel(tester, '生成新文章');
       expect(find.text('来源 · research.md · v3'), findsOneWidget);
       expect(find.text('目标 · 新文章草稿'), findsOneWidget);
       await tester.tap(find.byTooltip('移除产物来源'));
@@ -3838,7 +3852,7 @@ void main() {
       );
       await tester.pumpAndSettle();
       await tapLabel(tester, '写入文章');
-      await tapLabel(tester, '插入到已有文章（进入审批）');
+      await tapLabel(tester, '插入到已有文章…');
       final search = find.widgetWithText(TextField, '搜索页面标题或内容');
       await tester.enterText(search, '页面甲');
       await tester.testTextInput.receiveAction(TextInputAction.done);

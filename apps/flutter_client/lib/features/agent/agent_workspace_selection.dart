@@ -113,9 +113,13 @@ List<({AgentWorkspaceTab tab, String label, int count})> _visibleTabs(
       outputCount > 0 ||
       (activeTab == AgentWorkspaceTab.outputs && !hasFiles && !hasTerminal);
 
+  final outputsLabel = view.outputs.isEmpty && docProposals.isNotEmpty
+      ? '审阅'
+      : '产物';
+
   return <({AgentWorkspaceTab tab, String label, int count})>[
     if (hasOutputs)
-      (tab: AgentWorkspaceTab.outputs, label: '产物', count: outputCount),
+      (tab: AgentWorkspaceTab.outputs, label: outputsLabel, count: outputCount),
     if (hasFiles)
       (tab: AgentWorkspaceTab.files, label: '文件', count: filesCount),
     if (hasTerminal)

@@ -6,6 +6,7 @@ import '../../data/api_client.dart';
 import '../../app/responsive_layout.dart';
 import '../../platform/html_runtime_preview.dart';
 import '../../ui/core/ui_core.dart';
+import 'agent_workspace_data.dart';
 import 'agent_workspace_text.dart';
 
 class AgentWorkspaceHtml extends StatefulWidget {
@@ -13,6 +14,7 @@ class AgentWorkspaceHtml extends StatefulWidget {
     super.key,
     required this.source,
     required this.api,
+    this.repository,
     this.showSource,
     this.onShowSourceChanged,
     this.framed = false,
@@ -20,6 +22,7 @@ class AgentWorkspaceHtml extends StatefulWidget {
 
   final String source;
   final ApiClient api;
+  final AgentWorkspaceRepository? repository;
   final bool? showSource;
   final ValueChanged<bool>? onShowSourceChanged;
   final bool framed;
@@ -31,10 +34,10 @@ class AgentWorkspaceHtml extends StatefulWidget {
 class _AgentWorkspaceHtmlState extends State<AgentWorkspaceHtml> {
   bool _showSource = false;
   bool _allowExternal = true;
-  bool _loadingOrigins = true;
-  bool _originsVerified = false;
+  late bool _loadingOrigins;
+  late bool _originsVerified;
   int _externalOriginCount = 0;
-  late List<String> _excluded = [widget.api.origin];
+  late List<String> _excluded;
 
   bool get _isShowingSource => widget.showSource ?? _showSource;
 
@@ -49,13 +52,24 @@ class _AgentWorkspaceHtmlState extends State<AgentWorkspaceHtml> {
   @override
   void initState() {
     super.initState();
-    _loadOrigins();
+    final cached = widget.repository?.peekWebOrigin();
+    if (cached != null) {
+      _excluded = {widget.api.origin, cached.origin}.toList();
+      _originsVerified = true;
+      _loadingOrigins = false;
+    } else {
+      _excluded = [widget.api.origin];
+      _originsVerified = false;
+      _loadingOrigins = true;
+      _loadOrigins();
+    }
   }
 
   Future<void> _loadOrigins() async {
     setState(() => _loadingOrigins = true);
     try {
-      final web = await widget.api.readWebOrigin();
+      final web = await (widget.repository?.readWebOrigin() ??
+          widget.api.readWebOrigin());
       if (!mounted) return;
       _excluded = {widget.api.origin, web.origin}.toList();
       _originsVerified = true;
@@ -143,29 +157,55 @@ class _AgentWorkspaceHtmlState extends State<AgentWorkspaceHtml> {
             ),
           ),
         Expanded(
-          child: KbViewTransition(
-            destination: _isShowingSource,
-            child: _isShowingSource
-                ? AgentWorkspaceSource(
-                    source: widget.source,
-                    languageHint: 'html',
-                    framed: widget.framed,
-                  )
-                : _loadingOrigins
-                ? Center(
-                    child: KbLoadingStatus(
-                      '正在准备隔离预览…',
-                      style: kb.uiTextStyle(fontSize: 12.5, color: kb.fgMuted),
+          child: IndexedStack(
+            index: _isShowingSource ? 1 : 0,
+            children: [
+              _loadingOrigins
+                  ? Padding(
+                      padding: const EdgeInsets.all(20),
+                      child: KbSkeleton(
+                        enabled: true,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: <Widget>[
+                            Container(
+                              height: 12,
+                              width: 140,
+                              decoration: BoxDecoration(
+                                color: kb.line,
+                                borderRadius: kb.borderRadiusMenuItem,
+                              ),
+                            ),
+                            const SizedBox(height: 14),
+                            Expanded(
+                              child: Container(
+                                width: double.infinity,
+                                decoration: BoxDecoration(
+                                  color: kb.subtle,
+                                  borderRadius: kb.borderRadiusControl,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    )
+                  : HtmlRuntimePreview(
+                      html: widget.source,
+                      externalResources: _originsVerified && _allowExternal,
+                      excludedOrigins: _excluded,
+                      onExternalOriginCount: (count) {
+                        if (_externalOriginCount != count) {
+                          setState(() => _externalOriginCount = count);
+                        }
+                      },
                     ),
-                  )
-                : HtmlRuntimePreview(
-                    html: widget.source,
-                    externalResources: _originsVerified && _allowExternal,
-                    excludedOrigins: _excluded,
-                    onExternalOriginCount: (count) => setState(() {
-                      _externalOriginCount = count;
-                    }),
-                  ),
+              AgentWorkspaceSource(
+                source: widget.source,
+                languageHint: 'html',
+                framed: widget.framed,
+              ),
+            ],
           ),
         ),
       ],

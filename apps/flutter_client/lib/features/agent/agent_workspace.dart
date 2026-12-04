@@ -46,6 +46,7 @@ class AgentWorkspace extends StatefulWidget {
     this.selection,
     this.onSelectionChanged,
     this.buildProposalReview,
+    this.articleActionBusy = false,
   });
 
   final ApiClient api;
@@ -64,6 +65,7 @@ class AgentWorkspace extends StatefulWidget {
   final ValueChanged<AgentWorkspaceSelection>? onSelectionChanged;
   final Widget Function(Map<String, dynamic>, VoidCallback)?
   buildProposalReview;
+  final bool articleActionBusy;
 
   @override
   State<AgentWorkspace> createState() => _AgentWorkspaceState();
@@ -82,6 +84,13 @@ class _AgentWorkspaceState extends State<AgentWorkspace> {
   );
   String? error;
   int generation = 0;
+  int _lastSignature = 0;
+  ({
+    AgentWorkspaceData? base,
+    Map<String, dynamic>? latest,
+    AgentWorkspaceData? view,
+  })?
+  _cachedCurrent;
 
   AgentWorkspaceSelection get _selection => widget.selection ?? _localSelection;
   String get taskId => _selection.taskId;
@@ -99,8 +108,33 @@ class _AgentWorkspaceState extends State<AgentWorkspace> {
       filePath: null,
       proposalId: null,
     );
+    _lastSignature = _computeWorkspaceSignature();
     widget.controller.addListener(_changed);
     unawaited(_load());
+  }
+
+  int _computeWorkspaceSignature() {
+    final tasks = widget.controller.snapshot?.tasks ?? const [];
+    final activeTask = tasks.where((t) => t['id'] == taskId).firstOrNull;
+    return Object.hash(
+      widget.controller.approvalMode,
+      Object.hashAll([
+        for (final t in tasks)
+          Object.hash(t['id'], t['goalRevision'], t['status']),
+      ]),
+      activeTask == null
+          ? null
+          : Object.hash(
+              activeTask['goal'],
+              activeTask['sandbox']?.toString(),
+              activeTask['workspaceOutputs']?.toString(),
+              activeTask['inputAssets']?.toString(),
+              activeTask['sandboxCommands']?.toString(),
+              activeTask['materials']?.toString(),
+              activeTask['proposals']?.toString(),
+              activeTask['deliveries']?.toString(),
+            ),
+    );
   }
 
   @override
@@ -119,6 +153,8 @@ class _AgentWorkspaceState extends State<AgentWorkspace> {
     if (previousTask != taskId) {
       _browsingFiles = false;
       data = null;
+      _cachedCurrent = null;
+      _lastSignature = _computeWorkspaceSignature();
       _asset.clear();
       unawaited(_load());
     } else if (oldWidget.selection != widget.selection) {
@@ -155,6 +191,8 @@ class _AgentWorkspaceState extends State<AgentWorkspace> {
     setState(() {
       _localSelection = next;
       data = null;
+      _cachedCurrent = null;
+      _lastSignature = _computeWorkspaceSignature();
       _asset.clear();
     });
     unawaited(_load());
@@ -204,6 +242,9 @@ class _AgentWorkspaceState extends State<AgentWorkspace> {
 
   void _changed() {
     if (!mounted) return;
+    final nextSignature = _computeWorkspaceSignature();
+    if (nextSignature == _lastSignature) return;
+    _lastSignature = nextSignature;
     setState(() {});
     _syncActiveAsset();
   }
@@ -219,6 +260,7 @@ class _AgentWorkspaceState extends State<AgentWorkspace> {
     try {
       final result = await repository.load(target);
       if (!mounted || currentGen != generation) return;
+      _cachedCurrent = null;
       setState(() {
         data = result;
         loading = false;
@@ -240,9 +282,16 @@ class _AgentWorkspaceState extends State<AgentWorkspace> {
         latest == null ||
         base.task['id'] != latest['id'] ||
         base.task['goalRevision'] != latest['goalRevision']) {
+      _cachedCurrent = null;
       return null;
     }
-    return AgentWorkspaceData.fromJson(latest, {
+    final cached = _cachedCurrent;
+    if (cached != null &&
+        identical(cached.base, base) &&
+        identical(cached.latest, latest)) {
+      return cached.view;
+    }
+    final computed = AgentWorkspaceData.fromJson(latest, {
       'taskId': latest['id'],
       'goalRevision': latest['goalRevision'],
       'sandbox': base.sandbox,
@@ -251,6 +300,8 @@ class _AgentWorkspaceState extends State<AgentWorkspace> {
       'files': base.files,
       'commands': base.commands,
     });
+    _cachedCurrent = (base: base, latest: latest, view: computed);
+    return computed;
   }
 
   AgentWorkspaceView _project(AgentWorkspaceData? view) => agentWorkspaceView(
@@ -340,35 +391,42 @@ class _AgentWorkspaceState extends State<AgentWorkspace> {
                 : null,
             onRefresh: () => _load(reloadAsset: true),
             onClose: widget.onClose ?? () => Navigator.pop(context),
+            approvalMode: widget.controller.approvalMode,
+            articleActionBusy: widget.articleActionBusy,
           ),
           Divider(height: 1, thickness: 1, color: kb.line),
-          if (loading && view != null)
-            const AgentLoadingPlaceholder(
-              lines: 1,
-              padding: EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-            ),
           if (error != null)
             AgentStatusBanner(
               message: error!,
               tone: KbStatusTone.danger,
               margin: const EdgeInsets.fromLTRB(12, 8, 12, 4),
+              action: ShadButton.outline(
+                size: ShadButtonSize.sm,
+                onPressed: loading ? null : () => _load(reloadAsset: true),
+                child: const Text('重试'),
+              ),
             ),
           Expanded(
-            child: KbViewTransition(
-              destination: _selection,
-              child: view == null
-                  ? Center(
-                      child: loading
-                          ? const Padding(
-                              padding: EdgeInsets.all(24),
-                              child: AgentLoadingPlaceholder(lines: 3),
-                            )
-                          : const KbEmptyState(
-                              icon: LucideIcons.circleAlert,
-                              title: '无法读取当前内容',
+            child: view == null
+                ? Center(
+                    child: loading
+                        ? const Padding(
+                            padding: EdgeInsets.all(24),
+                            child: AgentLoadingPlaceholder(lines: 4),
+                          )
+                        : KbEmptyState(
+                            icon: LucideIcons.circleAlert,
+                            title: '无法读取当前内容',
+                            action: ShadButton.outline(
+                              size: ShadButtonSize.sm,
+                              onPressed: () => _load(reloadAsset: true),
+                              child: const Text('重新读取'),
                             ),
-                    )
-                  : switch (resolvedTab) {
+                          ),
+                  )
+                : KbViewTransition(
+                    destination: resolvedTab,
+                    child: switch (resolvedTab) {
                       AgentWorkspaceTab.outputs => _buildOutputsCanvas(
                         context,
                         view: view,
@@ -399,7 +457,7 @@ class _AgentWorkspaceState extends State<AgentWorkspace> {
                         view: view,
                       ),
                     },
-            ),
+                  ),
           ),
         ],
       ),
@@ -449,12 +507,11 @@ class _AgentWorkspaceState extends State<AgentWorkspace> {
       return AgentWorkspaceAssetPreview(asset: _asset, item: selected);
     }
     if (_selection.outputId != null && review == null) {
-      return Center(
-        child: Text(
-          _selection.outputVersion == null
-              ? '此文件不可用。'
-              : '此文件的 v${_selection.outputVersion!.version} 版本不可用。',
-        ),
+      return KbEmptyState(
+        icon: LucideIcons.fileX,
+        title: _selection.outputVersion == null
+            ? '此文件不可用'
+            : '此文件的 v${_selection.outputVersion!.version} 版本不可用',
       );
     }
     if (docProposals.isNotEmpty) {

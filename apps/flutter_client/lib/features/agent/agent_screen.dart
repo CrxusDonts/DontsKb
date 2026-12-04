@@ -899,6 +899,10 @@ class _AgentScreenState extends State<AgentScreen> {
                             _closeWorkspace(restoreComposer: true);
                           }
                         },
+                        articleActionBusy:
+                            _workspaceArticle.selectingDocument ||
+                            _workspaceArticle.submitting ||
+                            _submission.preparing,
                       ),
                     ),
                   ),
@@ -1080,6 +1084,10 @@ class _AgentScreenState extends State<AgentScreen> {
           ),
           onOpenDocument: widget.onOpenDocument,
           allowArticleActions: _workspaceArticle.canUseOutput,
+          articleActionBusy:
+              _workspaceArticle.selectingDocument ||
+              _workspaceArticle.submitting ||
+              _submission.preparing,
           onModifyOutput: (task, output) {
             if (_navigation.matchesScope(conversationId, account)) {
               Navigator.pop(context);
@@ -1104,6 +1112,9 @@ class _AgentScreenState extends State<AgentScreen> {
     owner: owner,
     openDocumentId: widget.documentId,
     saveOpenDocument: widget.beforeSend,
+    autoSubmitIfEmpty: true,
+    bypassApproval: vm.approvalMode == 'bypass',
+    onAutoSubmit: _composer.send,
   );
 
   Widget _buildRun(Map<String, dynamic> task, Widget? answer, Widget? menu) {

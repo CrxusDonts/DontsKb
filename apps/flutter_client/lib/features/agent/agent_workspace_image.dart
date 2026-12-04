@@ -64,9 +64,7 @@ class _AgentWorkspaceImageState extends State<AgentWorkspaceImage> {
   @override
   void didUpdateWidget(covariant AgentWorkspaceImage oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (_isSvg &&
-        (oldWidget.showSource != widget.showSource ||
-            oldWidget.svgSource != widget.svgSource)) {
+    if (_isSvg && oldWidget.svgSource != widget.svgSource) {
       _restartSvg();
     }
   }
@@ -97,10 +95,7 @@ class _AgentWorkspaceImageState extends State<AgentWorkspaceImage> {
     if (widget.onShowSourceChanged case final callback?) {
       callback(value);
     } else {
-      setState(() {
-        _showSource = value;
-        _restartSvg();
-      });
+      setState(() => _showSource = value);
     }
   }
 
@@ -305,16 +300,19 @@ class _AgentWorkspaceImageState extends State<AgentWorkspaceImage> {
               ),
             ),
           Expanded(
-            child: _isShowingSource
-                ? AgentWorkspaceSource(
-                    source: widget.svgSource!,
-                    languageHint: 'xml',
-                    framed: widget.framed,
+            child: _isSvg
+                ? IndexedStack(
+                    index: _isShowingSource ? 1 : 0,
+                    children: [
+                      ColoredBox(color: _background, child: _svgPreview()),
+                      AgentWorkspaceSource(
+                        source: widget.svgSource!,
+                        languageHint: 'xml',
+                        framed: widget.framed,
+                      ),
+                    ],
                   )
-                : ColoredBox(
-                    color: _background,
-                    child: _isSvg ? _svgPreview() : _raster(),
-                  ),
+                : ColoredBox(color: _background, child: _raster()),
           ),
         ],
       ),
