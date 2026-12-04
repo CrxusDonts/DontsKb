@@ -67,6 +67,12 @@ public class SelectedTaskModel implements Model {
   /** 沙箱文件工具使用的相对路径参数。 */
   private static final String PATH = "path";
 
+  /** 共享模型并发门禁排队等待超时，缓解双任务与并行子任务突发竞争导致的误报超时。 */
+  public static final Duration MODEL_GATE_WAIT_TIMEOUT = Duration.ofSeconds(45);
+
+  /** 任务内上下文压缩在 Responses 模型上使用的降级推理强度。 */
+  private static final String COMPACTION_EFFORT_LOW = "low";
+
   /** 请求选择和预算事务。 */
   private final TaskModelSelections selections;
 
@@ -212,6 +218,9 @@ public class SelectedTaskModel implements Model {
   /** 主 Harness 挂载 ContextCompactionMiddleware 时置为 true，超窗抛出可恢复异常。 */
   private volatile boolean overflowRecoveryEnabled;
 
+  /** 是否专用于任务内 L2 上下文摘要压缩（自动对齐低推理强度并保留 Gemini 空值约束）。 */
+  private volatile boolean compaction;
+
   public void setModelGate(AgentModelGate modelGate) {
     this.modelGate = modelGate;
   }
@@ -308,10 +317,11 @@ public class SelectedTaskModel implements Model {
    * @return 专用于上下文摘要生成的派生模型实例
    */
   public SelectedTaskModel forCompaction() {
-    SelectedTaskModel compaction =
+    SelectedTaskModel compactionModel =
         new SelectedTaskModel(selections, factory, lease, null, false, true);
-    compaction.setModelGate(modelGate);
-    return compaction;
+    compactionModel.setModelGate(modelGate);
+    compactionModel.compaction = true;
+    return compactionModel;
   }
 
   @Override
@@ -358,7 +368,7 @@ public class SelectedTaskModel implements Model {
     Mono<AgentModelGate.Permit> permitAcquisition =
         modelGate
             .acquire()
-            .timeout(Duration.ofSeconds(30))
+            .timeout(MODEL_GATE_WAIT_TIMEOUT)
             .onErrorMap(TimeoutException.class, ModelGateTimeoutException::new);
     return Flux.usingWhen(
         permitAcquisition,
@@ -698,10 +708,12 @@ public class SelectedTaskModel implements Model {
         original != null && original.getMaxTokens() != null && original.getMaxTokens() > 0
             ? Math.min(binding.options().maxOutputTokens(), original.getMaxTokens())
             : binding.options().maxOutputTokens();
+    String effectiveEffort =
+        effectiveReasoningEffort(binding.options().reasoningEffort(), original);
     GenerateOptions.Builder options =
         GenerateOptions.builder()
             .maxTokens(maxTokens)
-            .reasoningEffort(binding.options().reasoningEffort())
+            .reasoningEffort(effectiveEffort)
             .executionConfig(execution);
     if (original == null) {
       return options.toolChoice(recoveryChoice).build();
@@ -730,6 +742,22 @@ public class SelectedTaskModel implements Model {
         .responseFormat(original.getResponseFormat())
         .additionalBodyParams(body)
         .build();
+  }
+
+  private String effectiveReasoningEffort(String boundEffort, GenerateOptions original) {
+    if (boundEffort == null) {
+      return null;
+    }
+    if (compaction) {
+      if (original != null && original.getReasoningEffort() != null) {
+        return original.getReasoningEffort();
+      }
+      String normalized = boundEffort.strip();
+      if ("high".equalsIgnoreCase(normalized) || "medium".equalsIgnoreCase(normalized)) {
+        return COMPACTION_EFFORT_LOW;
+      }
+    }
+    return boundEffort;
   }
 
   private boolean sameSource(ModelRequestBinding binding, ThinkingBlock block) {

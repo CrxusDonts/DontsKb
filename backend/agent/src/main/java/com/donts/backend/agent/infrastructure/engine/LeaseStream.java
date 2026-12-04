@@ -175,7 +175,8 @@ public class LeaseStream {
             control::keepRunning,
             agentBlockingScheduler,
             personalMemory,
-            dispatchedNames);
+            dispatchedNames,
+            toolDispatcher == null ? null : toolDispatcher.loopGuard());
     if (session != null) {
       execution.onSkillAccessed(session::notifySkillAccessed);
     }

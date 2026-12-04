@@ -5,7 +5,9 @@ import com.donts.backend.agent.application.conversation.dto.CompactableHistory;
 import com.donts.backend.agent.application.conversation.dto.CompactionSummaryRequest;
 import com.donts.backend.agent.application.conversation.dto.ConversationCompactionRecord;
 import com.donts.backend.agent.application.conversation.dto.ConversationCompactionView;
+import com.donts.backend.agent.application.conversation.dto.ConversationContextUsage;
 import com.donts.backend.agent.application.conversation.dto.ConversationMessageView;
+import com.donts.backend.agent.application.conversation.dto.ConversationSnapshot;
 import com.donts.backend.agent.application.conversation.dto.SaveConversationCompactionCommand;
 import com.donts.backend.agent.application.conversation.port.ConversationCompactionStore;
 import com.donts.backend.agent.application.conversation.port.ConversationCompactionSummarizer;
@@ -13,6 +15,7 @@ import com.donts.backend.agent.application.conversation.port.ConversationStore;
 import com.donts.backend.agent.application.conversation.port.ConversationWorkingSetStore;
 import com.donts.backend.agent.application.execution.TraceText;
 import com.donts.backend.agent.application.model.dto.ModelExecutionOptions;
+import com.donts.backend.agent.application.model.dto.ModelProfileView;
 import com.donts.backend.agent.application.model.dto.ModelView;
 import com.donts.backend.agent.application.model.port.SessionModelAdmission;
 import com.donts.backend.agent.application.task.dto.TaskView;
@@ -30,9 +33,14 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.Executor;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionOperations;
@@ -92,6 +100,12 @@ public class ConversationCompactionService {
   /** 用于将第一段准备与第三段提交显式拆分为独立短事务的事务执行模板。 */
   private final TransactionOperations transactions;
 
+  /** 第三段数据库提交使用的有界阻塞执行器，避免在 HTTP/Reactor 线程执行阻塞 JDBC 写入。 */
+  private final Executor blockingExecutor;
+
+  /** 同实例内按 ownerId:conversationId:operationId 合并在途并发压缩重试，防止重复调用摘要模型。 */
+  private final ConcurrentHashMap<String, PendingCompaction> inFlight = new ConcurrentHashMap<>();
+
   /**
    * 供 Spring 容器装配的完整构造器。
    *
@@ -102,6 +116,7 @@ public class ConversationCompactionService {
    * @param modelSelections 会话模型绑定端口
    * @param summarizer 异步摘要生成端口
    * @param transactionManagerProvider 可选事务管理器提供者
+   * @param blockingExecutorProvider 可选有界阻塞执行器提供者
    */
   @Autowired
   public ConversationCompactionService(
@@ -111,7 +126,8 @@ public class ConversationCompactionService {
       ConversationCompactionStore compactions,
       SessionModelAdmission modelSelections,
       ConversationCompactionSummarizer summarizer,
-      ObjectProvider<PlatformTransactionManager> transactionManagerProvider) {
+      ObjectProvider<PlatformTransactionManager> transactionManagerProvider,
+      @Qualifier("agentIoExecutor") ObjectProvider<Executor> blockingExecutorProvider) {
     this.identity = identity;
     this.conversations = conversations;
     this.workingSetStore = workingSetStore;
@@ -119,6 +135,9 @@ public class ConversationCompactionService {
     this.modelSelections = modelSelections;
     this.summarizer = summarizer;
     this.transactions = toTransactionOperations(transactionManagerProvider);
+    Executor resolved =
+        blockingExecutorProvider == null ? null : blockingExecutorProvider.getIfAvailable();
+    this.blockingExecutor = resolved == null ? Runnable::run : resolved;
   }
 
   /**
@@ -138,6 +157,35 @@ public class ConversationCompactionService {
       ConversationCompactionStore compactions,
       SessionModelAdmission modelSelections,
       ConversationCompactionSummarizer summarizer) {
+    this(
+        identity,
+        conversations,
+        workingSetStore,
+        compactions,
+        modelSelections,
+        summarizer,
+        Runnable::run);
+  }
+
+  /**
+   * 供测试显式指定第三段提交执行器的构造器。
+   *
+   * @param identity 可信执行身份端口
+   * @param conversations 会话持久化端口
+   * @param workingSetStore 会话任务查询端口
+   * @param compactions 会话压缩持久化端口
+   * @param modelSelections 会话模型绑定端口
+   * @param summarizer 异步摘要生成端口
+   * @param blockingExecutor 第三段数据库提交执行器
+   */
+  public ConversationCompactionService(
+      ExecutionIdentity identity,
+      ConversationStore conversations,
+      ConversationWorkingSetStore workingSetStore,
+      ConversationCompactionStore compactions,
+      SessionModelAdmission modelSelections,
+      ConversationCompactionSummarizer summarizer,
+      Executor blockingExecutor) {
     this.identity = identity;
     this.conversations = conversations;
     this.workingSetStore = workingSetStore;
@@ -145,6 +193,7 @@ public class ConversationCompactionService {
     this.modelSelections = modelSelections;
     this.summarizer = summarizer;
     this.transactions = TransactionOperations.withoutTransaction();
+    this.blockingExecutor = blockingExecutor == null ? Runnable::run : blockingExecutor;
   }
 
   /**
@@ -176,19 +225,40 @@ public class ConversationCompactionService {
     String operationId = UuidStrings.require(command.operationId());
     String instruction = normalizeInstruction(command.instruction());
     String requestHash = fingerprint(session.ownerId(), conversationId, operationId, instruction);
+    String dedupKey = session.ownerId() + ":" + conversationId + ":" + operationId;
 
-    // 1. 第一段短事务：锁定会话并完成归属/活跃/幂等/并发前置校验，收集待压缩历史与模型绑定后立即释放锁。
-    PrepareOutcome outcome =
-        transactions.execute(
-            status -> prepare(session, conversationId, operationId, instruction, requestHash));
-    if (outcome == null) {
-      throw new BusinessException(ErrorCode.INTERNAL_ERROR);
+    // 1. 本实例在途 operationId 去重：同指纹复用同一在途 Future，异指纹立即拒绝 409。
+    CompletableFuture<ConversationCompactionView> shared = new CompletableFuture<>();
+    PendingCompaction pending = new PendingCompaction(requestHash, shared);
+    PendingCompaction existing = inFlight.putIfAbsent(dedupKey, pending);
+    if (existing != null) {
+      if (!Objects.equals(existing.requestHash(), requestHash)) {
+        throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
+      }
+      return existing.future();
+    }
+
+    // 2. 第一段短事务：锁定会话并完成归属/活跃/幂等/并发前置校验，收集待压缩历史与模型绑定后立即释放锁。
+    PrepareOutcome outcome;
+    try {
+      outcome =
+          transactions.execute(
+              status -> prepare(session, conversationId, operationId, instruction, requestHash));
+      if (outcome == null) {
+        throw new BusinessException(ErrorCode.INTERNAL_ERROR);
+      }
+    } catch (RuntimeException | Error failure) {
+      inFlight.remove(dedupKey, pending);
+      shared.completeExceptionally(failure);
+      throw failure;
     }
     if (outcome.replayed() != null) {
-      return CompletableFuture.completedFuture(outcome.replayed());
+      inFlight.remove(dedupKey, pending);
+      shared.complete(outcome.replayed());
+      return shared;
     }
 
-    // 2. 第二段无事务：在阻塞调度器与共享模型门禁下调用模型生成交接摘要。
+    // 3. 第二段无事务：在阻塞调度器与共享模型门禁下调用模型生成交接摘要；外部取消时级联取消下游摘要调用。
     PreparedCompaction prepared = outcome.prepared();
     CompactionSummaryRequest summaryRequest =
         new CompactionSummaryRequest(
@@ -197,13 +267,50 @@ public class ConversationCompactionService {
             prepared.options(),
             prepared.sourceTranscript(),
             prepared.instruction());
-    return summarizer
-        .summarize(summaryRequest)
-        .thenApply(
-            summary ->
-                // 3. 第三段短事务：重新加锁复验设备与并发状态，原子写入压缩记录、系统边界消息与 SSE 事件。
-                transactions.execute(
-                    status -> commit(session, conversationId, operationId, prepared, summary)));
+    CompletableFuture<String> summaryFuture;
+    try {
+      summaryFuture = summarizer.summarize(summaryRequest);
+    } catch (RuntimeException | Error failure) {
+      inFlight.remove(dedupKey, pending);
+      shared.completeExceptionally(failure);
+      throw failure;
+    }
+    shared.whenComplete(
+        (view, error) -> {
+          inFlight.remove(dedupKey, pending);
+          if (shared.isCancelled()) {
+            summaryFuture.cancel(true);
+          }
+        });
+    // 4. 第三段短事务：在有界阻塞执行器上核对未取消后再重新加锁提交，绝不阻塞 HTTP/Reactor 线程。
+    summaryFuture
+        .thenApplyAsync(
+            summary -> {
+              if (shared.isCancelled() || Thread.currentThread().isInterrupted()) {
+                throw new CancellationException("Compaction cancelled before commit");
+              }
+              return transactions.execute(
+                  status -> commit(session, conversationId, operationId, prepared, summary));
+            },
+            blockingExecutor)
+        .whenComplete(
+            (view, error) -> {
+              inFlight.remove(dedupKey, pending);
+              if (error != null) {
+                shared.completeExceptionally(unwrapCompletion(error));
+              } else {
+                shared.complete(view);
+              }
+            });
+    return shared;
+  }
+
+  private static Throwable unwrapCompletion(Throwable error) {
+    Throwable current = error;
+    while (current instanceof CompletionException && current.getCause() != null) {
+      current = current.getCause();
+    }
+    return current;
   }
 
   private PrepareOutcome prepare(
@@ -287,10 +394,22 @@ public class ConversationCompactionService {
     }
 
     String summary = normalizeSummary(rawSummary);
+    String compactionId = UUID.randomUUID().toString();
+    String messageId = UUID.randomUUID().toString();
+    ConversationContextUsage postUsage =
+        computePostCompactionUsage(
+            ownerId,
+            conversationId,
+            compactionId,
+            messageId,
+            operationId,
+            prepared,
+            summary,
+            currentTasks);
     SaveConversationCompactionCommand saveCommand =
         SaveConversationCompactionCommand.builder()
-            .id(UUID.randomUUID().toString())
-            .messageId(UUID.randomUUID().toString())
+            .id(compactionId)
+            .messageId(messageId)
             .conversationId(conversationId)
             .ownerId(ownerId)
             .operationId(operationId)
@@ -302,8 +421,48 @@ public class ConversationCompactionService {
             .summaryChars(summary.length())
             .instruction(prepared.instruction())
             .summaryText(summary)
+            .contextUsage(postUsage)
             .build();
     return compactions.saveWithMessage(saveCommand);
+  }
+
+  private ConversationContextUsage computePostCompactionUsage(
+      String ownerId,
+      String conversationId,
+      String compactionId,
+      String messageId,
+      String operationId,
+      PreparedCompaction prepared,
+      String summary,
+      List<TaskView> currentTasks) {
+    List<ConversationMessageView> forkHistory = conversations.forkHistory(ownerId, conversationId);
+    Optional<ModelProfileView> profileOpt =
+        modelSelections.effectiveProfile(ownerId, conversationId);
+    ModelProfileView activeProfile = profileOpt == null ? null : profileOpt.orElse(null);
+    ConversationCompactionRecord committed =
+        ConversationCompactionRecord.builder()
+            .id(compactionId)
+            .conversationId(conversationId)
+            .ownerId(ownerId)
+            .operationId(operationId)
+            .requestHash(prepared.requestHash())
+            .anchorTaskId(prepared.anchorTaskId())
+            .anchorCreatedAt(prepared.anchorCreatedAt())
+            .compactedTurns(prepared.compactedTurns())
+            .sourceChars(prepared.sourceChars())
+            .summaryChars(summary.length())
+            .instruction(prepared.instruction())
+            .summaryText(summary)
+            .messageId(messageId)
+            .createdAt(Instant.now())
+            .build();
+    ConversationSnapshot postSnapshot =
+        ConversationSnapshot.builder()
+            .messages(forkHistory == null ? List.of() : forkHistory)
+            .tasks(currentTasks == null ? List.of() : currentTasks)
+            .references(List.of())
+            .build();
+    return ConversationContextUsageCalculator.calculate(postSnapshot, committed, activeProfile);
   }
 
   private ConversationCompactionView verifyReplay(
@@ -432,6 +591,15 @@ public class ConversationCompactionService {
     }
     return new TransactionTemplate(manager);
   }
+
+  /**
+   * 本实例内正在执行中的手动压缩去重记录。
+   *
+   * @param requestHash 规范化请求指纹，用于拦截同 operationId 异参数重放
+   * @param future 共享的异步压缩结果 Future
+   */
+  private record PendingCompaction(
+      String requestHash, CompletableFuture<ConversationCompactionView> future) {}
 
   /**
    * 第一段短事务输出：要么直接命中幂等重放，要么携带第二段摘要所需的全部不可变快照。

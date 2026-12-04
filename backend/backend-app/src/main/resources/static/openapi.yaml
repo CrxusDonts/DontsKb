@@ -13029,6 +13029,7 @@ components:
         activeMillis: {type: [integer, 'null'], format: int64}
         inputTokens: {type: [integer, 'null'], format: int64}
         cachedTokens: {type: [integer, 'null'], format: int64}
+        latestInputTokens: {type: [integer, 'null'], format: int64}
     AgentWorkRef:
       description: 封闭工作对象强类型引用，按 refType 区分打开对象所需的精确身份与版本，不自带权限
       oneOf:
@@ -13338,6 +13339,105 @@ components:
           type: string
         data:
           $ref: '#/components/schemas/AgentConversationCompaction'
+    AgentConversationContextBreakdown:
+      type: object
+      additionalProperties: false
+      required: [systemAndTools, compactionSummary, history, workingSet, currentTask]
+      properties:
+        systemAndTools:
+          type: integer
+          minimum: 0
+        compactionSummary:
+          type: integer
+          minimum: 0
+        history:
+          type: integer
+          minimum: 0
+        workingSet:
+          type: integer
+          minimum: 0
+        currentTask:
+          type: integer
+          minimum: 0
+    AgentConversationLastCompaction:
+      type: object
+      additionalProperties: false
+      required: [compactedAt, compactedTurns, sourceChars, summaryChars, savedTokensEstimate]
+      properties:
+        compactedAt:
+          type: string
+          format: date-time
+        compactedTurns:
+          type: integer
+          minimum: 1
+        sourceChars:
+          type: integer
+          minimum: 0
+        summaryChars:
+          type: integer
+          minimum: 1
+        savedTokensEstimate:
+          type: integer
+          minimum: 0
+    AgentConversationContextUsage:
+      type: object
+      additionalProperties: false
+      required:
+        - usedTokens
+        - meterMaxTokens
+        - hardWindowTokens
+        - triggerTokens
+        - reservedOutputTokens
+        - windowSource
+        - estimationMode
+        - historyTurns
+        - historyOmitted
+        - compactableTurns
+        - canCompact
+        - breakdown
+      properties:
+        usedTokens:
+          type: integer
+          minimum: 0
+        meterMaxTokens:
+          type: integer
+          minimum: 1
+        hardWindowTokens:
+          type: integer
+          minimum: 1
+        triggerTokens:
+          type: integer
+          minimum: 1
+        reservedOutputTokens:
+          type: integer
+          minimum: 1
+        windowSource:
+          type: string
+          enum: [configured, inferred, default]
+        estimationMode:
+          type: string
+          enum: [exact, estimated]
+        modelName:
+          type: [string, 'null']
+        historyTurns:
+          type: integer
+          minimum: 0
+        historyOmitted:
+          type: integer
+          minimum: 0
+        compactableTurns:
+          type: integer
+          minimum: 0
+        canCompact:
+          type: boolean
+        compactDisabledReason:
+          type: [string, 'null']
+        breakdown:
+          $ref: '#/components/schemas/AgentConversationContextBreakdown'
+        lastCompaction:
+          anyOf:
+            - $ref: '#/components/schemas/AgentConversationLastCompaction'
+            - type: 'null'
     AgentDelegatedTask:
       type: object
       additionalProperties: false
@@ -13587,6 +13687,9 @@ components:
         blocker:
           type: string
           description: 任务暂停原因。model_request_timeout 表示模型请求或中转网关超时，model_output_limit 表示提供方明确报告达到单次生成上限，model_stream_interrupted 表示模型连接提前结束，external_outcome_unknown 表示写入结果待核对，model_output_incomplete 表示其他不完整输出。
+        blockerMessage:
+          type: [string, 'null']
+          description: 服务端权威阻塞原因中文说明，未阻塞或未知编码时为 null。
         modelRequests:
           type: integer
         activeMillis:
@@ -13721,6 +13824,11 @@ components:
         sequence:
           type: integer
           format: int64
+        contextUsage:
+          anyOf:
+            - $ref: '#/components/schemas/AgentConversationContextUsage'
+            - type: 'null'
+          description: 服务端权威计算的会话上下文窗口占用与可压缩状态
     AgentExecutionItem:
       type: object
       additionalProperties: false
@@ -13765,6 +13873,22 @@ components:
         retryOf:
           type: string
           description: 同一框架 callId 的前次派发 ID；不根据工具同名推断重试
+        displayLabel:
+          type: string
+          description: 服务端权威工具中文展示名称，非工具项可省略
+        category:
+          type: string
+          enum: [read, write, search, terminal, delegation, memory, schedule, compaction, mcp, other]
+          description: 服务端权威工具语义分类编码，非工具项可省略
+        batchable:
+          type: boolean
+          description: 是否可与相邻只读调用连续折叠展示，非工具项可省略
+        workspacePath:
+          type: string
+          description: 沙箱工作区文件类工具关联的规范化相对路径，非文件类工具可省略
+        exitCode:
+          type: integer
+          description: 终端命令类工具（execute）的真实退出码，未知或非终端工具可省略
     AgentExecutionItemDetail:
       type: object
       additionalProperties: false
@@ -13854,6 +13978,12 @@ components:
           type: string
           enum: [default, bypass]
           description: approval_mode_changed 事件携带的最新审批模式
+        currentAction:
+          type: string
+          description: 轻量 activity 事件携带的当前展示阶段（空串表示清空当前活动阶段），避免重复推送完整任务快照
+        contextUsage:
+          $ref: '#/components/schemas/AgentConversationContextUsage'
+          description: 会话压缩消息等事件附带的最新上下文窗口占用状态
     AgentEvent:
       type: object
       additionalProperties: false
@@ -14532,6 +14662,15 @@ components:
           type: [string, 'null']
           format: date-time
           description: 提案最近状态更新时间
+    AgentMcpActionDetail:
+      type: object
+      additionalProperties: false
+      required: [connectionName, tool, risk, arguments]
+      properties:
+        connectionName: {type: string}
+        tool: {type: string}
+        risk: {type: string}
+        arguments: {type: object, additionalProperties: true}
     AgentProposalDetail:
       type: object
       additionalProperties: false
@@ -14551,6 +14690,10 @@ components:
         mcpAccess:
           oneOf:
             - { $ref: '#/components/schemas/AgentMcpAccess' }
+            - { type: 'null' }
+        mcpAction:
+          oneOf:
+            - { $ref: '#/components/schemas/AgentMcpActionDetail' }
             - { type: 'null' }
         proposal:
           $ref: '#/components/schemas/AgentProposal'

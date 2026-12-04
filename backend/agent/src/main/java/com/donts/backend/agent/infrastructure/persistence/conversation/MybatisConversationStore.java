@@ -248,8 +248,13 @@ public class MybatisConversationStore implements ConversationStore {
             .stream()
             .map(ConversationReferenceRow::summary)
             .toList();
-    return new ConversationSnapshot(
-        conversation, messages, List.copyOf(taskViews), references, conversation.sequence());
+    return ConversationSnapshot.builder()
+        .conversation(conversation)
+        .messages(messages)
+        .tasks(List.copyOf(taskViews))
+        .references(references)
+        .sequence(conversation.sequence())
+        .build();
   }
 
   @Override

@@ -7,6 +7,7 @@ import lombok.Builder;
  * @param cachedTokens cachedTokens 的值
  * @param activeMillis 当前预算轮次主动执行毫秒数
  * @param inputTokens inputTokens 的值
+ * @param latestInputTokens 当前预算轮次最近一次已结算模型请求的实际输入 token 数，可为空
  * @param modelAttempts modelAttempts 的值
  * @param modelCharges modelCharges 的值
  * @param outputTokensReserved outputTokensReserved 的值
@@ -26,4 +27,5 @@ public record ExecutionUsageView(
     long outputUsageUnknownAttempts,
     Long inputTokens,
     Long cachedTokens,
-    Long activeMillis) {}
+    Long activeMillis,
+    Long latestInputTokens) {}

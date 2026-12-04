@@ -6,10 +6,15 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.donts.backend.agent.application.conversation.dto.AgentEventView;
 import com.donts.backend.agent.application.conversation.dto.ConversationCompactionMeta;
 import com.donts.backend.agent.application.conversation.dto.ConversationCompactionView;
+import com.donts.backend.agent.application.conversation.dto.ConversationContextBreakdown;
+import com.donts.backend.agent.application.conversation.dto.ConversationContextUsage;
 import com.donts.backend.agent.application.conversation.dto.ConversationEventKind;
+import com.donts.backend.agent.application.conversation.dto.ConversationLastCompactionView;
 import com.donts.backend.agent.application.conversation.dto.ConversationMessageKind;
 import com.donts.backend.agent.application.conversation.dto.ConversationMessageRole;
 import com.donts.backend.agent.application.conversation.dto.ConversationMessageView;
+import com.donts.backend.agent.application.conversation.dto.ConversationSnapshot;
+import com.donts.backend.agent.application.conversation.dto.ConversationView;
 import com.donts.backend.agent.application.conversation.dto.EventPayload;
 import com.donts.backend.agent.application.conversation.dto.MessageAcceptedView;
 import com.donts.backend.agent.application.conversation.dto.WorkRefSummary;
@@ -860,6 +865,114 @@ class OpenApiContractTest {
       assertMatchesRequired(schemas, "AgentConversationMessage", compactionMessage);
       assertMatchesRequired(schemas, "AgentConversationCompaction", compactionView);
       assertMatchesRequired(schemas, "AgentExecutionItem", compactionItem);
+
+      ConversationContextBreakdown breakdown =
+          ConversationContextBreakdown.builder()
+              .systemAndTools(2_800)
+              .compactionSummary(420)
+              .history(1_950)
+              .workingSet(120)
+              .currentTask(0)
+              .build();
+      ConversationLastCompactionView lastCompaction =
+          ConversationLastCompactionView.builder()
+              .compactedAt(now)
+              .compactedTurns(6)
+              .sourceChars(18_400)
+              .summaryChars(1_250)
+              .savedTokensEstimate(6_860)
+              .build();
+      ConversationContextUsage contextUsage =
+          ConversationContextUsage.builder()
+              .usedTokens(5_290)
+              .meterMaxTokens(200_000)
+              .hardWindowTokens(1_000_000)
+              .triggerTokens(160_000)
+              .reservedOutputTokens(16_384)
+              .windowSource("inferred")
+              .estimationMode("estimated")
+              .modelName("gemini-2.5-pro")
+              .historyTurns(3)
+              .historyOmitted(0)
+              .compactableTurns(3)
+              .canCompact(true)
+              .compactDisabledReason(null)
+              .breakdown(breakdown)
+              .lastCompaction(lastCompaction)
+              .build();
+      ConversationView conversation =
+          ConversationView.builder()
+              .id("00000000-0000-4000-8000-000000000202")
+              .title("上下文计量测试")
+              .sequence(12L)
+              .createdAt(now)
+              .updatedAt(now)
+              .approvalMode("default")
+              .attention(List.of())
+              .build();
+      ConversationSnapshot snapshot =
+          ConversationSnapshot.builder()
+              .conversation(conversation)
+              .messages(List.of(compactionMessage))
+              .tasks(List.of())
+              .references(List.of())
+              .sequence(12L)
+              .contextUsage(contextUsage)
+              .build();
+      assertMatchesRequired(schemas, "AgentConversationContextBreakdown", breakdown);
+      assertMatchesRequired(schemas, "AgentConversationLastCompaction", lastCompaction);
+      assertMatchesRequired(schemas, "AgentConversationContextUsage", contextUsage);
+      assertMatchesRequired(schemas, "AgentSnapshot", snapshot);
+
+      // 校验 Wave 1 新增的服务端权威语义字段与轻量 SSE 载荷契约。
+      ExecutionItem enrichedItem =
+          ExecutionItem.builder()
+              .id("00000000-0000-4000-8000-000000000209")
+              .taskId("00000000-0000-4000-8000-000000000204")
+              .callId("exec-1")
+              .kind(ExecutionItemKind.TOOL.getCode())
+              .name("execute")
+              .status("completed")
+              .preview("python main.py")
+              .outputPreview("exit code: 0")
+              .durationMillis(240L)
+              .startedAt(now.minusSeconds(1))
+              .finishedAt(now)
+              .revision(2)
+              .displayLabel("运行代码")
+              .category("terminal")
+              .batchable(false)
+              .workspacePath("main.py")
+              .exitCode(0)
+              .build();
+      assertMatchesRequired(schemas, "AgentExecutionItem", enrichedItem);
+      Map<?, ?> itemProps =
+          (Map<?, ?>) ((Map<?, ?>) schemas.get("AgentExecutionItem")).get("properties");
+      assertThat(itemProps.keySet())
+          .extracting(Object::toString)
+          .contains("displayLabel", "category", "batchable", "workspacePath", "exitCode");
+
+      Map<?, ?> taskProps = (Map<?, ?>) ((Map<?, ?>) schemas.get("AgentTask")).get("properties");
+      assertThat(taskProps.keySet()).extracting(Object::toString).contains("blockerMessage");
+
+      Map<?, ?> usageProps =
+          (Map<?, ?>) ((Map<?, ?>) schemas.get("AgentExecutionUsage")).get("properties");
+      assertThat(usageProps.keySet()).extracting(Object::toString).contains("latestInputTokens");
+
+      Map<?, ?> payloadProps =
+          (Map<?, ?>) ((Map<?, ?>) schemas.get("AgentEventPayload")).get("properties");
+      assertThat(payloadProps.keySet())
+          .extracting(Object::toString)
+          .contains("currentAction", "contextUsage");
+
+      Map<?, ?> proposalDetailProps =
+          (Map<?, ?>) ((Map<?, ?>) schemas.get("AgentProposalDetail")).get("properties");
+      assertThat(proposalDetailProps.keySet()).extracting(Object::toString).contains("mcpAction");
+      assertThat(schemas.get("AgentMcpActionDetail")).isNotNull();
+      com.donts.backend.agent.application.approval.dto.McpActionDetail mcpAction =
+          new com.donts.backend.agent.application.approval.dto.McpActionDetail(
+              "Linear", "create_issue", "write", Map.of("title", "测试"));
+      assertMatchesRequired(schemas, "AgentMcpActionDetail", mcpAction);
     }
   }
 }

@@ -37,6 +37,8 @@ import com.donts.backend.identity.api.ExecutionIdentity.SessionReference;
 import io.agentscope.core.message.TextBlock;
 import io.agentscope.core.model.ChatResponse;
 import io.agentscope.core.model.Model;
+import io.agentscope.extensions.model.gemini.GeminiChatModel;
+import io.agentscope.extensions.model.openaiofficial.OpenAIResponsesChatModel;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -407,5 +409,220 @@ class ConversationCompactionServiceTest {
             .join();
     assertThat(summary).hasSize(AgentConversationCompactionSummarizer.MAX_SUMMARY_CHARS);
     verifyNoInteractions(mock(ConversationCompactionStore.class));
+  }
+
+  @Test
+  void summarizerRaisesOutputCapDowngradesHighAndMediumEffortAndPreservesNullForGemini() {
+    AgentModelFactory factory = mock(AgentModelFactory.class);
+    OpenAIResponsesChatModel responsesModel = mock(OpenAIResponsesChatModel.class);
+    GeminiChatModel geminiModel = mock(GeminiChatModel.class);
+
+    when(responsesModel.stream(any(), any(), any()))
+        .thenReturn(
+            Flux.just(
+                new ChatResponse(
+                    "r-resp",
+                    List.of(TextBlock.builder().text("## 交接摘要\n保留关键上下文。").build()),
+                    null,
+                    null,
+                    "COMPLETED")));
+    when(geminiModel.stream(any(), any(), any()))
+        .thenReturn(
+            Flux.just(
+                new ChatResponse(
+                    "r-gem",
+                    List.of(TextBlock.builder().text("## 交接摘要\nGemini 小写 stop 终止。").build()),
+                    null,
+                    null,
+                    "stop")));
+
+    ArgumentCaptor<ModelExecutionOptions> optionsCaptor =
+        ArgumentCaptor.forClass(ModelExecutionOptions.class);
+    when(factory.create(eq(OWNER), eq("ver-resp"), optionsCaptor.capture()))
+        .thenReturn(responsesModel);
+    when(factory.create(eq(OWNER), eq("ver-gem"), optionsCaptor.capture())).thenReturn(geminiModel);
+
+    AgentConversationCompactionSummarizer summarizer =
+        new AgentConversationCompactionSummarizer(
+            factory, new AgentModelGate(), Schedulers.immediate());
+
+    // 1. OpenAI Responses + high effort + 32k output cap -> 降级为 low 且封顶 16,384。
+    summarizer
+        .summarize(
+            new CompactionSummaryRequest(
+                OWNER,
+                "ver-resp",
+                new ModelExecutionOptions("high", 32_768, 180, "explicit", 272_000),
+                "历史正文",
+                null))
+        .join();
+    // 2. OpenAI Responses + medium effort + 6k output cap -> 降级为 low 且不突破用户 6k 上限。
+    summarizer
+        .summarize(
+            new CompactionSummaryRequest(
+                OWNER,
+                "ver-resp",
+                new ModelExecutionOptions("medium", 6_000, 120, "explicit", 128_000),
+                "历史正文",
+                null))
+        .join();
+    // 3. OpenAI Responses + none effort -> 保持 none 不变。
+    summarizer
+        .summarize(
+            new CompactionSummaryRequest(
+                OWNER,
+                "ver-resp",
+                new ModelExecutionOptions("none", 16_384, 90, "explicit", 128_000),
+                "历史正文",
+                null))
+        .join();
+    // 4. Gemini + null effort -> 必须保持 null（AgentModelFactory 拒绝 Gemini 非空 reasoningEffort），且接受小写
+    // "stop"。
+    String geminiSummary =
+        summarizer
+            .summarize(
+                new CompactionSummaryRequest(
+                    OWNER,
+                    "ver-gem",
+                    new ModelExecutionOptions(null, 65_536, 180, "explicit", 1_000_000),
+                    "历史正文",
+                    null))
+            .join();
+    assertThat(geminiSummary).contains("Gemini");
+
+    List<ModelExecutionOptions> captured = optionsCaptor.getAllValues();
+    assertThat(captured).hasSize(4);
+    assertThat(captured.get(0).reasoningEffort()).isEqualTo("low");
+    assertThat(captured.get(0).maxOutputTokens())
+        .isEqualTo(AgentConversationCompactionSummarizer.MAX_OUTPUT_TOKENS);
+    assertThat(captured.get(0).requestTimeoutSeconds())
+        .isEqualTo(AgentConversationCompactionSummarizer.MAX_TIMEOUT_SECONDS);
+    assertThat(captured.get(1).reasoningEffort()).isEqualTo("low");
+    assertThat(captured.get(1).maxOutputTokens()).isEqualTo(6_000);
+    assertThat(captured.get(2).reasoningEffort()).isEqualTo("none");
+    assertThat(captured.get(2).maxOutputTokens()).isEqualTo(16_384);
+    assertThat(captured.get(3).reasoningEffort()).isNull();
+    assertThat(captured.get(3).maxOutputTokens())
+        .isEqualTo(AgentConversationCompactionSummarizer.MAX_OUTPUT_TOKENS);
+
+    // 5. 严格终止模型返回 MAX_TOKENS 时，转换为 DEPENDENCY_UNAVAILABLE。
+    when(geminiModel.stream(any(), any(), any()))
+        .thenReturn(
+            Flux.just(
+                new ChatResponse(
+                    "r-trunc",
+                    List.of(TextBlock.builder().text("半截摘要").build()),
+                    null,
+                    null,
+                    "MAX_TOKENS")));
+    CompletableFuture<String> truncated =
+        summarizer.summarize(
+            new CompactionSummaryRequest(
+                OWNER, "ver-gem", ModelExecutionOptions.defaults(), "历史正文", null));
+    assertThatThrownBy(truncated::join)
+        .isInstanceOf(CompletionException.class)
+        .hasCauseInstanceOf(BusinessException.class)
+        .extracting(Throwable::getCause)
+        .satisfies(
+            cause ->
+                assertThat(((BusinessException) cause).getCode())
+                    .isEqualTo(ErrorCode.DEPENDENCY_UNAVAILABLE));
+    assertThat(AgentConversationCompactionSummarizer.MAX_TIMEOUT_SECONDS).isEqualTo(72);
+    assertThat(AgentConversationCompactionSummarizer.GATE_WAIT_TIMEOUT)
+        .isEqualTo(java.time.Duration.ofSeconds(15));
+  }
+
+  @Test
+  void deduplicatesInFlightOperationCommitsOnBlockingExecutorAndSkipsCommitWhenCancelled() {
+    ExecutionIdentity identity = mock(ExecutionIdentity.class);
+    ConversationStore conversations = mock(ConversationStore.class);
+    ConversationWorkingSetStore workingSet = mock(ConversationWorkingSetStore.class);
+    ConversationCompactionStore compactions = mock(ConversationCompactionStore.class);
+    SessionModelAdmission models = mock(SessionModelAdmission.class);
+    ConversationCompactionSummarizer summarizer = mock(ConversationCompactionSummarizer.class);
+
+    TaskView t1 =
+        TaskView.builder()
+            .id("task-1")
+            .goal("第一轮目标")
+            .status("completed")
+            .answer("第一轮结论")
+            .createdAt(Instant.parse("2026-12-04T10:00:00Z"))
+            .build();
+    when(identity.isActive(SESSION)).thenReturn(true);
+    when(compactions.findByOperation(eq(OWNER), eq(CONV), any())).thenReturn(Optional.empty());
+    when(compactions.findLatest(OWNER, CONV)).thenReturn(Optional.empty());
+    when(workingSet.tasks(OWNER, CONV)).thenReturn(List.of(t1));
+    when(conversations.forkHistory(OWNER, CONV)).thenReturn(List.of());
+    when(models.admitForSession(SESSION, CONV))
+        .thenReturn(new ModelView("m1", "Model", "v1", true, "responses"));
+    when(models.initialOptions(OWNER, CONV)).thenReturn(ModelExecutionOptions.defaults());
+    when(models.effectiveProfile(OWNER, CONV)).thenReturn(Optional.empty());
+
+    java.util.concurrent.atomic.AtomicInteger executorRuns =
+        new java.util.concurrent.atomic.AtomicInteger();
+    java.util.concurrent.Executor blockingExecutor =
+        runnable -> {
+          executorRuns.incrementAndGet();
+          runnable.run();
+        };
+    CompletableFuture<String> pendingSummary = new CompletableFuture<>();
+    when(summarizer.summarize(any())).thenReturn(pendingSummary);
+    ArgumentCaptor<SaveConversationCompactionCommand> saveCaptor =
+        ArgumentCaptor.forClass(SaveConversationCompactionCommand.class);
+    when(compactions.saveWithMessage(saveCaptor.capture()))
+        .thenAnswer(
+            inv -> {
+              SaveConversationCompactionCommand cmd = inv.getArgument(0);
+              return ConversationCompactionView.builder()
+                  .id(cmd.id())
+                  .conversationId(cmd.conversationId())
+                  .messageId(cmd.messageId())
+                  .anchorTaskId(cmd.anchorTaskId())
+                  .compactedTurns(cmd.compactedTurns())
+                  .sourceChars(cmd.sourceChars())
+                  .summaryChars(cmd.summaryChars())
+                  .instruction(cmd.instruction())
+                  .summary(cmd.summaryText())
+                  .createdAt(Instant.now())
+                  .sequence(30L)
+                  .build();
+            });
+
+    ConversationCompactionService service =
+        new ConversationCompactionService(
+            identity, conversations, workingSet, compactions, models, summarizer, blockingExecutor);
+
+    // 1. 同一在途 operationId + 同指纹共享同一个 Future；异指纹立即 409。
+    String opId = UUID.randomUUID().toString();
+    CompletableFuture<ConversationCompactionView> first =
+        service.compact(SESSION, CONV, new CompactConversationCommand(opId, "保留要点"));
+    CompletableFuture<ConversationCompactionView> duplicate =
+        service.compact(SESSION, CONV, new CompactConversationCommand(opId, "保留要点"));
+    assertThat(duplicate).isSameAs(first);
+    verify(summarizer, org.mockito.Mockito.times(1)).summarize(any());
+    assertThatThrownBy(
+            () -> service.compact(SESSION, CONV, new CompactConversationCommand(opId, "不同指令")))
+        .isInstanceOfSatisfying(
+            BusinessException.class,
+            ex -> assertThat(ex.getCode()).isEqualTo(ErrorCode.OPERATION_CONFLICT));
+
+    // 2. 摘要完成后通过注入的 blockingExecutor 落库，且附带压缩后的权威 contextUsage。
+    pendingSummary.complete("## 交接摘要\n已保留要点。");
+    ConversationCompactionView committed = first.join();
+    assertThat(committed.sequence()).isEqualTo(30L);
+    assertThat(executorRuns.get()).isEqualTo(1);
+    assertThat(saveCaptor.getValue().contextUsage()).isNotNull();
+    assertThat(saveCaptor.getValue().contextUsage().canCompact()).isFalse();
+
+    // 3. 客户端超时取消返回 Future 时，级联取消摘要 Future 且跳过第 3 段落库。
+    CompletableFuture<String> cancelledSummary = new CompletableFuture<>();
+    when(summarizer.summarize(any())).thenReturn(cancelledSummary);
+    String opId2 = UUID.randomUUID().toString();
+    CompletableFuture<ConversationCompactionView> cancelled =
+        service.compact(SESSION, CONV, new CompactConversationCommand(opId2, null));
+    assertThat(cancelled.cancel(true)).isTrue();
+    assertThat(cancelledSummary.isCancelled()).isTrue();
+    verify(compactions, org.mockito.Mockito.times(1)).saveWithMessage(any());
   }
 }

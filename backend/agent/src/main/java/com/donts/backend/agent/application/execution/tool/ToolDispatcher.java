@@ -21,6 +21,8 @@ import com.donts.backend.agent.application.sandbox.port.SandboxFiles;
 import com.donts.backend.agent.application.task.dto.CapabilitySnapshot;
 import com.donts.backend.agent.application.task.dto.RunLease;
 import com.donts.backend.agent.application.task.port.TaskBudgetStore;
+import com.donts.backend.agent.domain.task.model.AgentToolCatalog;
+import com.donts.backend.agent.domain.task.model.AgentToolMetadata;
 import com.donts.backend.agent.domain.task.model.ProposalRef;
 import com.donts.backend.agent.domain.task.model.TaskBlockerCode;
 import com.donts.backend.agent.domain.task.service.ContentDigests;
@@ -165,6 +167,15 @@ public class ToolDispatcher {
   }
 
   /**
+   * 返回统一防空转守卫实例，供原生执行中间件保护非调度器工具而不重复计数。
+   *
+   * @return 进程内共享的防空转守卫
+   */
+  public LoopProgressGuard loopGuard() {
+    return loopGuard;
+  }
+
+  /**
    * 统一执行单次工具调用：鉴权与能力核对 -> 审批回执重放 -> 参数解码 -> 预算预留 -> 执行 -> 防空转 -> 轨迹落库。
    *
    * @param lease 当前运行可信租约
@@ -299,7 +310,8 @@ public class ToolDispatcher {
     Object cleaned = handler.traceArguments() ? TraceText.clean(arguments) : Map.of();
     return new TraceInput(
         TraceText.scrub(JsonUtils.toJson(cleaned)),
-        ToolTracePreview.inputPreview(handler.name(), cleaned));
+        ToolTracePreview.inputPreview(handler.name(), cleaned),
+        ToolTracePreview.extractWorkspacePath(handler.name(), cleaned));
   }
 
   private Optional<ToolOutcome<?>> checkApprovalReplay(RunLease lease, String callId) {
@@ -390,6 +402,7 @@ public class ToolDispatcher {
       TraceInput historyInput,
       Instant startedAt) {
     TextClip inputClip = clip(historyInput.text(), INPUT_DETAIL_LIMIT);
+    AgentToolMetadata meta = AgentToolCatalog.resolve(toolName);
     ExecutionItem item =
         ExecutionItem.builder()
             .id(itemId)
@@ -406,6 +419,11 @@ public class ToolDispatcher {
             .finishedAt(null)
             .revision(1)
             .retryOf(null)
+            .displayLabel(meta.displayLabel())
+            .category(meta.category().getCode())
+            .batchable(meta.batchable())
+            .workspacePath(historyInput.workspacePath())
+            .exitCode(null)
             .build();
     ExecutionItemDetail detail =
         new ExecutionItemDetail(item, inputClip.text(), "", inputClip.truncated(), false);
@@ -454,6 +472,8 @@ public class ToolDispatcher {
     String historyOutput = TraceText.output(rawOutput);
     TextClip inputClip = clip(historyInput.text(), INPUT_DETAIL_LIMIT);
     TextClip outputClip = clip(historyOutput, OUTPUT_DETAIL_LIMIT);
+    AgentToolMetadata meta = AgentToolCatalog.resolve(toolName);
+    Integer exitCode = ToolTracePreview.extractExitCode(toolName, historyOutput);
     ExecutionItem item =
         ExecutionItem.builder()
             .id(itemId)
@@ -470,6 +490,11 @@ public class ToolDispatcher {
             .finishedAt(finishedAt)
             .revision(2)
             .retryOf(null)
+            .displayLabel(meta.displayLabel())
+            .category(meta.category().getCode())
+            .batchable(meta.batchable())
+            .workspacePath(historyInput.workspacePath())
+            .exitCode(exitCode)
             .build();
     ExecutionItemDetail detail =
         new ExecutionItemDetail(
@@ -549,10 +574,13 @@ public class ToolDispatcher {
   }
 
   /**
+   * 脱敏后的工具入参详情与摘要。
+   *
    * @param text 脱敏后的执行详情输入
    * @param preview 时间线上的简短摘要
+   * @param workspacePath 规范化的沙箱工作区相对路径，非文件类工具可空
    */
-  private record TraceInput(String text, String preview) {}
+  private record TraceInput(String text, String preview, String workspacePath) {}
 
   /**
    * 截断后的文本与截断标记。

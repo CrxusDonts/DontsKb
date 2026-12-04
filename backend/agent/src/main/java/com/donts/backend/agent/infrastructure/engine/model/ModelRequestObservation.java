@@ -30,6 +30,12 @@ public final class ModelRequestObservation {
   /** 请求体复核的内存上限，含大图片的请求只记录绑定值。 */
   private static final int MAX_SNAPSHOT_BYTES = 2 * 1024 * 1024;
 
+  /** OpenAI Responses 传输协议标识。 */
+  private static final String TRANSPORT_RESPONSES = "responses";
+
+  /** OpenAI Responses 完整结束终态码。 */
+  private static final String TERMINAL_COMPLETED = "completed";
+
   /** 日志只接受当前官方 SDK 定义的结束码。 */
   private static final Set<String> GEMINI_FINISH_CODES =
       Arrays.stream(FinishReason.Known.values())
@@ -84,11 +90,14 @@ public final class ModelRequestObservation {
   /** 用量是否来自和终态同一个包。 */
   private boolean usageOnGeminiTerminal;
 
-  /** 官方 Responses 适配器规整后的输入总量，仅供诊断。 */
+  /** 官方 Responses 适配器规整后的输入总量，用于结算与诊断。 */
   private Integer responsesInputTokens;
 
-  /** 官方 Responses 适配器规整后的输出总量，仅供诊断。 */
+  /** 官方 Responses 适配器规整后的输出总量，用于结算与诊断。 */
   private Integer responsesOutputTokens;
+
+  /** 官方 Responses 适配器规整后的命中缓存输入总量，未提供时按 0 结算。 */
+  private Integer responsesCachedTokens;
 
   /** 每次派发只做一次观测总结。 */
   private boolean finished;
@@ -153,7 +162,15 @@ public final class ModelRequestObservation {
   }
 
   public synchronized void acceptResponse(ChatResponse response) {
-    if (!"responses".equals(transport) || response.getFinishReason() == null) {
+    if (!TRANSPORT_RESPONSES.equals(transport) || response == null) {
+      return;
+    }
+    if (response.getUsage() != null) {
+      responsesInputTokens = response.getUsage().getInputTokens();
+      responsesOutputTokens = response.getUsage().getOutputTokens();
+      responsesCachedTokens = response.getUsage().getCachedTokens();
+    }
+    if (response.getFinishReason() == null) {
       return;
     }
     terminal = safeCode(response.getFinishReason());
@@ -162,30 +179,61 @@ public final class ModelRequestObservation {
     if (reason != null) {
       incompleteReason = safeCode(reason);
     }
-    if (response.getUsage() != null) {
-      responsesInputTokens = response.getUsage().getInputTokens();
-      responsesOutputTokens = response.getUsage().getOutputTokens();
-    }
   }
 
   public synchronized void complete() {
-    finish(null, "complete", "STOP".equals(terminal));
+    boolean trustedTerminal =
+        "gemini".equals(transport) ? "STOP".equals(terminal) : TERMINAL_COMPLETED.equals(terminal);
+    finish(null, "complete", trustedTerminal);
   }
 
   public synchronized void fail(Throwable failure) {
     if (failure instanceof IncompleteModelOutputException incomplete) {
       IncompleteModelOutputException.Reason reason = incomplete.getReason();
-      boolean recoveryStopped =
-          reason == IncompleteModelOutputException.Reason.RECOVERY_NO_PROGRESS
-              && "STOP".equals(terminal);
-      boolean trusted =
-          usageOnGeminiTerminal
-              && reason != IncompleteModelOutputException.Reason.PROVIDER_INCOMPLETE
-              && (recoveryStopped || reason == StructuredModelOutput.geminiFailure(terminal));
-      finish(incomplete, reason.name(), trusted);
+      finish(incomplete, reason.name(), isTrustedFailureUsage(reason));
     } else {
       finish(null, failure.getClass().getSimpleName(), false);
     }
+  }
+
+  private boolean isTrustedFailureUsage(IncompleteModelOutputException.Reason reason) {
+    if (reason == IncompleteModelOutputException.Reason.PROVIDER_INCOMPLETE) {
+      return false;
+    }
+    if ("gemini".equals(transport)) {
+      boolean recoveryStopped =
+          reason == IncompleteModelOutputException.Reason.RECOVERY_NO_PROGRESS
+              && "STOP".equals(terminal);
+      return usageOnGeminiTerminal
+          && (recoveryStopped || reason == StructuredModelOutput.geminiFailure(terminal));
+    }
+    if (TRANSPORT_RESPONSES.equals(transport)) {
+      if (reason == IncompleteModelOutputException.Reason.RECOVERY_NO_PROGRESS) {
+        return TERMINAL_COMPLETED.equals(terminal);
+      }
+      return reason == IncompleteModelOutputException.Reason.MAX_TOKENS
+          && "incomplete".equals(terminal)
+          && "max_output_tokens".equals(incompleteReason);
+    }
+    return false;
+  }
+
+  private ModelTokenUsage resolveSettlement(boolean terminalUsage, GeminiTokenUsage gemini) {
+    if (!terminalUsage) {
+      return null;
+    }
+    if (gemini != null) {
+      return gemini.settlement();
+    }
+    if (TRANSPORT_RESPONSES.equals(transport)
+        && responsesInputTokens != null
+        && responsesOutputTokens != null) {
+      int cached = responsesCachedTokens == null ? 0 : responsesCachedTokens;
+      ModelTokenUsage candidate =
+          new ModelTokenUsage(responsesInputTokens, responsesOutputTokens, cached);
+      return candidate.isTrustworthy() ? candidate : null;
+    }
+    return null;
   }
 
   public synchronized void cancel() {
@@ -199,7 +247,7 @@ public final class ModelRequestObservation {
     }
     finished = true;
     GeminiTokenUsage gemini = geminiUsage;
-    ModelTokenUsage settlement = terminalUsage && gemini != null ? gemini.settlement() : null;
+    ModelTokenUsage settlement = resolveSettlement(terminalUsage, gemini);
     String state = settlement == null ? "reserved" : "pending_settlement";
     try {
       if (settlement != null) {
@@ -213,6 +261,7 @@ public final class ModelRequestObservation {
       }
       providerFailure.markUsageSettlementFailed();
     } finally {
+      Integer reportedOutput = gemini == null ? responsesOutputTokens : gemini.outputTokens();
       log.info(
           "Agent model request summary taskId={} runId={} requestId={} transport={} endpointId={}"
               + " requestedModelId={} responseModelId={} responseId={} providerRequestId={}"
@@ -241,13 +290,11 @@ public final class ModelRequestObservation {
           state,
           gemini != null ? "gemini_wire" : responsesInputTokens != null ? "sdk_normalized" : null,
           gemini == null ? responsesInputTokens : gemini.inputTokens(),
-          gemini == null ? responsesOutputTokens : gemini.outputTokens(),
+          reportedOutput,
           gemini == null ? null : gemini.nonThinkingTokens(),
           gemini == null ? null : gemini.thinkingTokens(),
-          gemini == null ? null : gemini.cachedTokens(),
-          gemini == null || gemini.outputTokens() == null
-              ? null
-              : gemini.outputTokens() > binding.options().maxOutputTokens());
+          gemini == null ? responsesCachedTokens : gemini.cachedTokens(),
+          reportedOutput == null ? null : reportedOutput > binding.options().maxOutputTokens());
     }
   }
 
@@ -322,9 +369,10 @@ public final class ModelRequestObservation {
       Integer nonThinking = usage.candidatesTokenCount().orElse(null);
       Integer thinking = usage.thoughtsTokenCount().orElse(null);
       Integer cached = usage.cachedContentTokenCount().orElse(null);
+      int effectiveCached = cached == null ? 0 : cached;
       Integer total = usage.totalTokenCount().orElse(null);
       Integer output = safeSum(nonThinking, thinking);
-      // total 可证明未单列的 toolUsePromptTokenCount 为零，缺失的输出明细不据此作零。
+      // total 可证明未单列的 toolUsePromptTokenCount 为零，缺失的输出明细不据此作零；未命中缓存时 cached 按 0 结算。
       Integer allInput =
           input != null
                   && toolInput == null
@@ -336,10 +384,10 @@ public final class ModelRequestObservation {
           output != null
               && allInput != null
               && (total == null || total.equals(safeSum(allInput, output)))
-              && cached != null
-              && cached >= 0
-              && cached <= allInput;
-      return new GeminiTokenUsage(allInput, output, nonThinking, thinking, cached, consistent);
+              && effectiveCached >= 0
+              && effectiveCached <= allInput;
+      return new GeminiTokenUsage(
+          allInput, output, nonThinking, thinking, effectiveCached, consistent);
     }
 
     ModelTokenUsage settlement() {

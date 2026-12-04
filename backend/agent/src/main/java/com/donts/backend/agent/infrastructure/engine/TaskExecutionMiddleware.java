@@ -1,6 +1,9 @@
 package com.donts.backend.agent.infrastructure.engine;
 
 import com.donts.backend.agent.application.capability.TaskToolCatalog;
+import com.donts.backend.agent.application.execution.LoopProgressGuard;
+import com.donts.backend.agent.application.execution.dto.IncompleteModelOutputException;
+import com.donts.backend.agent.application.execution.dto.IncompleteModelOutputException.Reason;
 import com.donts.backend.agent.application.execution.port.ExecutionHistoryStore;
 import com.donts.backend.agent.application.memory.port.PersonalMemoryStore;
 import com.donts.backend.agent.application.model.dto.ModelExecutionOptions;
@@ -40,6 +43,7 @@ import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import reactor.core.publisher.Flux;
+import reactor.core.publisher.SynchronousSink;
 import reactor.core.scheduler.Scheduler;
 
 /**
@@ -74,11 +78,14 @@ public class TaskExecutionMiddleware implements MiddlewareBase {
   /** 已由应用层 ToolDispatcher 统一管理预算与轨迹的工具名集合，避免重复扣费与重复记账。 */
   private final Set<String> dispatchedToolNames;
 
+  /** 可选防空转守卫，用于保护未经 ToolDispatcher 派发的原生工具。 */
+  private final LoopProgressGuard loopGuard;
+
   /** 技能读取工具派发前的可选按需激活通知（用于在并行执行沙箱命令前完成就绪挂载）。 */
   private Consumer<String> skillActivation;
 
   /**
-   * 构造绑定当前运行输入与能力快照的执行中间件。
+   * 构造绑定当前运行输入与能力快照的执行中间件（无防空转守卫的兼容入口）。
    *
    * @param budgets 预算存储端口
    * @param history 执行轨迹存储端口
@@ -100,6 +107,44 @@ public class TaskExecutionMiddleware implements MiddlewareBase {
       Scheduler blocking,
       PersonalMemoryStore memories,
       Set<String> dispatchedToolNames) {
+    this(
+        budgets,
+        history,
+        lease,
+        policy,
+        snapshot,
+        active,
+        blocking,
+        memories,
+        dispatchedToolNames,
+        null);
+  }
+
+  /**
+   * 构造绑定当前运行输入、能力快照与统一防空转守卫的执行中间件。
+   *
+   * @param budgets 预算存储端口
+   * @param history 执行轨迹存储端口
+   * @param lease 当前运行可信租约
+   * @param policy 当前冻结执行策略
+   * @param snapshot 当前冻结能力快照
+   * @param active 活跃状态检查回调
+   * @param blocking 阻塞调用调度器
+   * @param memories 个人记忆存储
+   * @param dispatchedToolNames 由 ToolDispatcher 接管的工具名称集合
+   * @param loopGuard 统一防空转守卫，可为空
+   */
+  public TaskExecutionMiddleware(
+      TaskBudgetStore budgets,
+      ExecutionHistoryStore history,
+      RunLease lease,
+      ExecutionPolicySnapshot policy,
+      CapabilitySnapshot snapshot,
+      BooleanSupplier active,
+      Scheduler blocking,
+      PersonalMemoryStore memories,
+      Set<String> dispatchedToolNames,
+      LoopProgressGuard loopGuard) {
     this.budgets = budgets;
     this.history = history;
     this.lease = lease;
@@ -110,6 +155,7 @@ public class TaskExecutionMiddleware implements MiddlewareBase {
     this.memories = memories;
     this.dispatchedToolNames =
         dispatchedToolNames == null ? Set.of() : Set.copyOf(dispatchedToolNames);
+    this.loopGuard = loopGuard;
   }
 
   /** 注册技能访问激活回调，在 load_skill_through_path 实际执行前通知沙箱准备挂载。 */
@@ -270,10 +316,20 @@ public class TaskExecutionMiddleware implements MiddlewareBase {
               if (tracedCalls.isEmpty()) {
                 return next.apply(input).publishOn(blocking, 1);
               }
-              ToolExecutionTrace trace = new ToolExecutionTrace(history, lease, tracedCalls);
+              ToolExecutionTrace trace =
+                  new ToolExecutionTrace(history, lease, tracedCalls, loopGuard);
               return next.apply(input)
                   .publishOn(blocking, 1)
                   .doOnNext(trace::accept)
+                  .handle(
+                      (AgentEvent event, SynchronousSink<AgentEvent> sink) -> {
+                        sink.next(event);
+                        if (trace.isNoProgressStopped()) {
+                          sink.error(
+                              new IncompleteModelOutputException(
+                                  Reason.RECOVERY_NO_PROGRESS, true));
+                        }
+                      })
                   .doOnError(trace::failed)
                   .doOnCancel(trace::cancelled);
             })

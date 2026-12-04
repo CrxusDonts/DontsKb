@@ -85,7 +85,8 @@ public class MybatisConversationCompactionStore implements ConversationCompactio
         conversations
             .findMessageById(command.ownerId(), command.conversationId(), command.messageId())
             .view();
-    EventPayload payload = EventPayload.builder().message(savedMessage).build();
+    EventPayload payload =
+        EventPayload.builder().message(savedMessage).contextUsage(command.contextUsage()).build();
     long sequence =
         events.appendWithSequence(
             null, command.conversationId(), ConversationEventKind.MESSAGE, payload);

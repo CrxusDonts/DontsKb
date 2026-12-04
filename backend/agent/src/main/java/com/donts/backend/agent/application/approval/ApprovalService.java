@@ -7,6 +7,7 @@ import com.donts.backend.agent.application.approval.dto.DocumentCreateContent;
 import com.donts.backend.agent.application.approval.dto.DocumentEditContent;
 import com.donts.backend.agent.application.approval.dto.EditProposalContent;
 import com.donts.backend.agent.application.approval.dto.McpAccessProposalContent;
+import com.donts.backend.agent.application.approval.dto.McpActionDetail;
 import com.donts.backend.agent.application.approval.dto.McpActionProposalContent;
 import com.donts.backend.agent.application.approval.dto.PrepareProposalCommand;
 import com.donts.backend.agent.application.approval.dto.PreparedProposalBody;
@@ -378,6 +379,9 @@ public class ApprovalService {
       case McpActionProposalContent mcp -> {
         McpActionContent action = mcp.action();
         String arguments = JsonUtils.toCanonicalJson(action.arguments());
+        McpActionDetail actionDetail =
+            new McpActionDetail(
+                action.connectionName(), action.tool(), action.risk(), action.arguments());
         yield ProposalDetail.builder()
             .proposal(proposal)
             .beforeTitle(action.connectionName() + " / " + action.tool())
@@ -388,6 +392,7 @@ public class ApprovalService {
             .afterContent(null)
             .changedBlockIds(List.of())
             .warnings(List.of())
+            .mcpAction(actionDetail)
             .build();
       }
       case CaptureNoteContent capture -> {

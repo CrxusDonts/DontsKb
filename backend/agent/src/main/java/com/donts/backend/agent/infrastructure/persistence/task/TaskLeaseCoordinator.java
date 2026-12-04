@@ -28,6 +28,7 @@ import com.donts.backend.agent.infrastructure.persistence.conversation.Conversat
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
 import com.donts.backend.common.json.JsonUtils;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -180,9 +181,12 @@ class TaskLeaseCoordinator {
   boolean heartbeat(RunLease lease) {
     control.lockConversation(lease.ownerId(), lease.conversationId());
     String state = tasks.fenceStatus(lease.runId(), lease.fencing());
-    TaskRow task = control.requireTask(lease.ownerId(), lease.taskId());
+    TaskMetaRow task = tasks.findTaskMeta(lease.ownerId(), lease.taskId());
+    if (task == null) {
+      throw new BusinessException(ErrorCode.NOT_FOUND);
+    }
     return TaskStatus.RUNNING.getCode().equals(state)
-        && task.getGoalRevision() == lease.goalRevision()
+        && task.goalRevision() == lease.goalRevision()
         && tasks.heartbeat(lease.runId()) == 1;
   }
 
@@ -319,11 +323,11 @@ class TaskLeaseCoordinator {
 
   private HistoryWindow freezeContextOnClaim(TaskRow row, String conversationId) {
     List<TaskRow> previousTasks = tasks.tasks(conversationId);
+    List<TaskRow> candidates =
+        previousTasks.stream().filter(task -> !task.getId().equals(row.getId())).toList();
+    Map<String, String> latestByTaskRevision = loadLatestStreamTexts(row.getOwnerId(), candidates);
     List<TaskView> historyViews =
-        previousTasks.stream()
-            .filter(task -> !task.getId().equals(row.getId()))
-            .map(this::historyView)
-            .toList();
+        candidates.stream().map(task -> historyView(task, latestByTaskRevision)).toList();
     HistoryWindow history =
         contextFreezer != null
             ? contextFreezer.freezeHistory(row.getOwnerId(), conversationId, historyViews)
@@ -337,9 +341,31 @@ class TaskLeaseCoordinator {
     return history;
   }
 
-  private TaskView historyView(TaskRow row) {
+  private Map<String, String> loadLatestStreamTexts(String ownerId, List<TaskRow> candidates) {
+    if (candidates.isEmpty()) {
+      return Map.of();
+    }
+    List<String> taskIds = candidates.stream().map(TaskRow::getId).distinct().toList();
+    List<LatestStreamTextRow> rows = streams.latestStreamTexts(ownerId, taskIds);
+    if (rows == null || rows.isEmpty()) {
+      return Map.of();
+    }
+    Map<String, String> index = new HashMap<>(rows.size() * 2);
+    for (LatestStreamTextRow item : rows) {
+      if (item != null && item.taskId() != null) {
+        index.put(streamTextKey(item.taskId(), item.goalRevision()), item.content());
+      }
+    }
+    return index;
+  }
+
+  private static String streamTextKey(String taskId, long goalRevision) {
+    return taskId + ":" + goalRevision;
+  }
+
+  private static TaskView historyView(TaskRow row, Map<String, String> latestByTaskRevision) {
     TaskView view = row.view();
-    String latest = streams.latestStreamText(row.getOwnerId(), row.getId(), row.getGoalRevision());
+    String latest = latestByTaskRevision.get(streamTextKey(row.getId(), row.getGoalRevision()));
     TaskView.TaskViewBuilder builder = view.toBuilder();
     return builder.currentText(latest == null ? "" : latest).build();
   }

@@ -19,6 +19,7 @@ import lombok.Builder;
  * @param summaryChars 摘要字符数
  * @param instruction 可选保留重点说明
  * @param summaryText 压缩生成的结构化交接摘要正文
+ * @param contextUsage 压缩提交后服务端权威计算的最新会话上下文占用，随 SSE 压缩事件一并推送，可为 null
  */
 @Builder(toBuilder = true)
 public record SaveConversationCompactionCommand(
@@ -34,4 +35,5 @@ public record SaveConversationCompactionCommand(
     int sourceChars,
     int summaryChars,
     String instruction,
-    String summaryText) {}
+    String summaryText,
+    ConversationContextUsage contextUsage) {}

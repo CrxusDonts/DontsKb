@@ -315,6 +315,24 @@ public class TaskModelSelections implements SessionModelAdmission {
         .flatMap(selection -> profiles.findProfile(lease.ownerId(), selection));
   }
 
+  /** 只读查询当前会话生效的模型配置（优先会话显式选择，未选择时回退账号可用默认模型）。 */
+  @Override
+  @Transactional(readOnly = true)
+  public Optional<ModelProfileView> effectiveProfile(String owner, String conversation) {
+    if (owner == null || conversation == null) {
+      return Optional.empty();
+    }
+    Optional<ModelProfileView> selected =
+        store
+            .current(owner, conversation)
+            .map(ConversationModelSelection::selection)
+            .flatMap(selection -> profiles.findProfile(owner, selection));
+    if (selected.isPresent()) {
+      return selected;
+    }
+    return profiles.findDefaultProfile(owner);
+  }
+
   /** 只结算可信且完整的模型用量；未知或非法值保留原预留，不依赖第三方 SDK 类型。 */
   public void settle(RunLease lease, String requestId, ModelTokenUsage usage) {
     if (usage != null && usage.isTrustworthy()) {

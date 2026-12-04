@@ -8,6 +8,8 @@ import com.donts.backend.agent.application.execution.dto.ExecutionItemStatus;
 import com.donts.backend.agent.application.execution.port.ExecutionHistoryStore;
 import com.donts.backend.agent.application.model.dto.ModelExecutionOptions;
 import com.donts.backend.agent.application.task.dto.RunLease;
+import com.donts.backend.agent.domain.task.model.AgentToolCatalog;
+import com.donts.backend.agent.domain.task.model.AgentToolMetadata;
 import com.donts.backend.agent.infrastructure.engine.model.ContextOverflowDetector;
 import com.donts.backend.agent.infrastructure.engine.model.ContextWindowOverflowException;
 import com.donts.backend.agent.infrastructure.engine.model.ModelContextWindows;
@@ -39,6 +41,8 @@ import io.agentscope.core.model.GenerateOptions;
 import io.agentscope.core.model.Model;
 import io.agentscope.core.model.ToolSchema;
 import io.agentscope.core.state.AgentState;
+import io.agentscope.extensions.model.gemini.GeminiChatModel;
+import io.agentscope.extensions.model.openaiofficial.OpenAIResponsesChatModel;
 import io.agentscope.harness.agent.memory.compaction.TokenCounterUtil;
 import java.time.Duration;
 import java.time.Instant;
@@ -49,13 +53,16 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CancellationException;
+import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BooleanSupplier;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import lombok.extern.slf4j.Slf4j;
 import reactor.core.publisher.Flux;
+import reactor.core.publisher.Mono;
 import reactor.core.scheduler.Scheduler;
+import reactor.core.scheduler.Schedulers;
 
 /**
  * 任务内 L2 自动上下文摘要压缩中间件。
@@ -96,8 +103,8 @@ public class ContextCompactionMiddleware implements MiddlewareBase {
   /** 应急压缩要求的最少可压缩前缀原子单元数。 */
   private static final int EMERGENCY_MIN_PREFIX_UNITS = 1;
 
-  /** 摘要模型单次调用最大输出 token 数。 */
-  private static final int COMPACTION_MAX_OUTPUT_TOKENS = 4096;
+  /** 摘要模型单次调用最大输出 token 数，为推理模型预留足够思考余量。 */
+  public static final int COMPACTION_MAX_OUTPUT_TOKENS = 8192;
 
   /** 单次摘要正文最大字符数，防止异常上游返回过长文本。 */
   private static final int MAX_SUMMARY_CHARS = 12_000;
@@ -108,8 +115,20 @@ public class ContextCompactionMiddleware implements MiddlewareBase {
   /** 单条工具返回在摘要转录中的最大字符数。 */
   private static final int MAX_SINGLE_BLOCK_CHARS = 16_000;
 
-  /** 单次摘要调用阻塞等待上限（秒）。 */
-  private static final Duration COMPACTION_CALL_TIMEOUT = Duration.ofSeconds(120);
+  /** 单次摘要调用超时上限（秒）。 */
+  public static final Duration COMPACTION_CALL_TIMEOUT = Duration.ofSeconds(90);
+
+  /** Responses 模型在 L2 摘要任务中使用的降级推理强度。 */
+  private static final String COMPACTION_EFFORT_LOW = "low";
+
+  /** 终止标记写入异常消息时的最大字符数。 */
+  private static final int MAX_FINISH_REASON_CHARS = 64;
+
+  /** 专用于 L2 摘要调用的独立虚拟线程调度器，与主阻塞 I/O 池完全隔离以防嵌套等待死锁。 */
+  private static final Scheduler DEFAULT_COMPACTION_SCHEDULER =
+      Schedulers.fromExecutorService(
+          Executors.newThreadPerTaskExecutor(
+              Thread.ofVirtual().name("dontskb-agent-l2-compaction-", 0).factory()));
 
   /** 压缩交接消息前缀标记。 */
   private static final String HANDOFF_PREFIX = "【已自动压缩的较早执行上下文摘要】\n";
@@ -138,6 +157,9 @@ public class ContextCompactionMiddleware implements MiddlewareBase {
   /** 阻塞模型与存储调用使用的有界调度器。 */
   private final Scheduler blocking;
 
+  /** 独立于主阻塞池的 L2 摘要调用调度器。 */
+  private final Scheduler compactionScheduler;
+
   /**
    * 构造任务内 L2 上下文自动压缩中间件。
    *
@@ -159,6 +181,41 @@ public class ContextCompactionMiddleware implements MiddlewareBase {
       Supplier<ModelWindowSpec> windowSpecSupplier,
       BooleanSupplier active,
       Scheduler blocking) {
+    this(
+        compactionModel,
+        projection,
+        readerAuthorized,
+        history,
+        lease,
+        windowSpecSupplier,
+        active,
+        blocking,
+        DEFAULT_COMPACTION_SCHEDULER);
+  }
+
+  /**
+   * 构造显式指定独立摘要调度器的 L2 上下文自动压缩中间件。
+   *
+   * @param compactionModel 专用于摘要生成的受控模型实例
+   * @param projection L1 工具结果投影器，可为空
+   * @param readerAuthorized 任务是否允许调用 {@code read_execution_result}
+   * @param history 执行轨迹存储端口，可为空
+   * @param lease 当前运行租约
+   * @param windowSpecSupplier 当前模型窗口配置供应器
+   * @param active 运行活跃状态检查回调
+   * @param blocking 有界阻塞调度器
+   * @param compactionScheduler 专用于摘要模型调用的独立虚拟线程调度器
+   */
+  public ContextCompactionMiddleware(
+      Model compactionModel,
+      ToolResultProjection projection,
+      boolean readerAuthorized,
+      ExecutionHistoryStore history,
+      RunLease lease,
+      Supplier<ModelWindowSpec> windowSpecSupplier,
+      BooleanSupplier active,
+      Scheduler blocking,
+      Scheduler compactionScheduler) {
     this.compactionModel = compactionModel;
     this.projection = projection;
     this.readerAuthorized = readerAuthorized;
@@ -167,6 +224,8 @@ public class ContextCompactionMiddleware implements MiddlewareBase {
     this.windowSpecSupplier = windowSpecSupplier;
     this.active = active;
     this.blocking = blocking;
+    this.compactionScheduler =
+        compactionScheduler == null ? DEFAULT_COMPACTION_SCHEDULER : compactionScheduler;
   }
 
   @Override
@@ -186,21 +245,21 @@ public class ContextCompactionMiddleware implements MiddlewareBase {
                 return Flux.error(new CancellationException());
               }
               AgentState state = RuntimeContext.resolveAgentState(ctx, agent);
-              // 1. 推理前按投影后 token 估算检查是否命中主动压缩阈值。
-              ReasoningInput prepared = tryProactiveCompaction(state, input);
-              // 2. 放行推理并监听可见输出；若未输出即超窗则应急激进压缩并无缝重试一次。
-              return reasonWithEmergencyRecovery(state, prepared, next);
+              // 1. 推理前按投影后 token 估算检查是否命中主动压缩阈值；摘要调用在独立虚拟线程调度器上异步执行。
+              return tryProactiveCompaction(state, input)
+                  // 2. 放行推理并监听可见输出；若未输出即超窗则应急激进压缩并无缝重试一次。
+                  .flatMapMany(prepared -> reasonWithEmergencyRecovery(state, prepared, next));
             })
         .subscribeOn(blocking);
   }
 
-  private ReasoningInput tryProactiveCompaction(AgentState state, ReasoningInput input) {
+  private Mono<ReasoningInput> tryProactiveCompaction(AgentState state, ReasoningInput input) {
     if (compactionModel == null || input == null || input.messages() == null) {
-      return input;
+      return Mono.justOrEmpty(input);
     }
     List<Msg> rawMessages = input.messages();
     if (rawMessages.isEmpty()) {
-      return input;
+      return Mono.just(input);
     }
     int schemaTokens = estimateSchemaTokens(input.tools());
     ModelWindowSpec spec = resolveWindowSpec();
@@ -208,7 +267,7 @@ public class ContextCompactionMiddleware implements MiddlewareBase {
         ModelContextWindows.proactiveTrigger(spec.modelName(), spec.options(), schemaTokens);
     int beforeTokens = estimateTokens(rawMessages, schemaTokens);
     if (beforeTokens <= trigger) {
-      return input;
+      return Mono.just(input);
     }
     SplitMessages split = splitMessages(rawMessages);
     List<List<Msg>> units = partitionAtomicTurns(split.turns());
@@ -217,29 +276,32 @@ public class ContextCompactionMiddleware implements MiddlewareBase {
     int splitIndex =
         selectSplitIndex(units, PROACTIVE_MIN_TAIL_UNITS, PROACTIVE_MIN_PREFIX_UNITS, tailBudget);
     if (splitIndex < PROACTIVE_MIN_PREFIX_UNITS) {
-      return input;
+      return Mono.just(input);
     }
-    try {
-      return compactAndApply(
-          state, input, split, units, splitIndex, beforeTokens, schemaTokens, REASON_THRESHOLD);
-    } catch (CancellationException cancelled) {
-      throw cancelled;
-    } catch (BusinessException business) {
+    return compactAndApply(
+            state, input, split, units, splitIndex, beforeTokens, schemaTokens, REASON_THRESHOLD)
+        .onErrorResume(error -> handleProactiveFailure(input, error));
+  }
+
+  private Mono<ReasoningInput> handleProactiveFailure(ReasoningInput input, Throwable error) {
+    if (error instanceof CancellationException) {
+      return Mono.error(error);
+    }
+    if (error instanceof BusinessException business) {
       if (isFatalControlError(business.getCode())) {
-        throw business;
+        return Mono.error(business);
       }
       log.warn(
           "Agent 主动上下文压缩跳过，继续正常推理：taskId={}, errorCode={}",
           lease == null ? null : lease.taskId(),
           business.getCode().getCode());
-      return input;
-    } catch (RuntimeException failure) {
-      log.warn(
-          "Agent 主动上下文压缩失败，降级继续推理：taskId={}, cause={}",
-          lease == null ? null : lease.taskId(),
-          failure.getClass().getSimpleName());
-      return input;
+      return Mono.just(input);
     }
+    log.warn(
+        "Agent 主动上下文压缩失败，降级继续推理：taskId={}, cause={}",
+        lease == null ? null : lease.taskId(),
+        error.getClass().getSimpleName());
+    return Mono.just(input);
   }
 
   private Flux<AgentEvent> reasonWithEmergencyRecovery(
@@ -263,25 +325,25 @@ public class ContextCompactionMiddleware implements MiddlewareBase {
               if (visibleOutputEmitted.get() || !emergencyRetried.compareAndSet(false, true)) {
                 return Flux.error(new BusinessException(ErrorCode.AGENT_SCOPE_REQUIRED));
               }
-              ReasoningInput retried = tryEmergencyCompaction(state, currentInput);
-              if (retried == null) {
-                return Flux.error(new BusinessException(ErrorCode.AGENT_SCOPE_REQUIRED));
-              }
-              return next.apply(retried)
-                  .onErrorMap(
-                      retryError ->
-                          isOverflowFailure(retryError)
-                              ? new BusinessException(ErrorCode.AGENT_SCOPE_REQUIRED)
-                              : retryError);
+              return tryEmergencyCompaction(state, currentInput)
+                  .switchIfEmpty(Mono.error(new BusinessException(ErrorCode.AGENT_SCOPE_REQUIRED)))
+                  .flatMapMany(
+                      retried ->
+                          next.apply(retried)
+                              .onErrorMap(
+                                  retryError ->
+                                      isOverflowFailure(retryError)
+                                          ? new BusinessException(ErrorCode.AGENT_SCOPE_REQUIRED)
+                                          : retryError));
             });
   }
 
-  private ReasoningInput tryEmergencyCompaction(AgentState state, ReasoningInput input) {
+  private Mono<ReasoningInput> tryEmergencyCompaction(AgentState state, ReasoningInput input) {
     if (compactionModel == null || input == null || input.messages() == null) {
-      return null;
+      return Mono.empty();
     }
     if (active != null && !active.getAsBoolean()) {
-      throw new CancellationException();
+      return Mono.error(new CancellationException());
     }
     List<Msg> rawMessages = input.messages();
     SplitMessages split = splitMessages(rawMessages);
@@ -289,41 +351,44 @@ public class ContextCompactionMiddleware implements MiddlewareBase {
     int splitIndex =
         selectSplitIndex(units, EMERGENCY_MIN_TAIL_UNITS, EMERGENCY_MIN_PREFIX_UNITS, 0);
     if (splitIndex < EMERGENCY_MIN_PREFIX_UNITS) {
-      return null;
+      return Mono.empty();
     }
     int schemaTokens = estimateSchemaTokens(input.tools());
     int beforeTokens = estimateTokens(rawMessages, schemaTokens);
-    try {
-      return compactAndApply(
-          state,
-          input,
-          split,
-          units,
-          splitIndex,
-          beforeTokens,
-          schemaTokens,
-          REASON_OVERFLOW_RECOVERY);
-    } catch (CancellationException cancelled) {
-      throw cancelled;
-    } catch (BusinessException business) {
+    return compactAndApply(
+            state,
+            input,
+            split,
+            units,
+            splitIndex,
+            beforeTokens,
+            schemaTokens,
+            REASON_OVERFLOW_RECOVERY)
+        .onErrorResume(this::handleEmergencyFailure);
+  }
+
+  private Mono<ReasoningInput> handleEmergencyFailure(Throwable error) {
+    if (error instanceof CancellationException) {
+      return Mono.error(error);
+    }
+    if (error instanceof BusinessException business) {
       if (isFatalControlError(business.getCode())) {
-        throw business;
+        return Mono.error(business);
       }
       log.warn(
           "Agent 应急上下文压缩失败：taskId={}, errorCode={}",
           lease == null ? null : lease.taskId(),
           business.getCode().getCode());
-      return null;
-    } catch (RuntimeException failure) {
-      log.warn(
-          "Agent 应急上下文压缩异常：taskId={}, cause={}",
-          lease == null ? null : lease.taskId(),
-          failure.getClass().getSimpleName());
-      return null;
+      return Mono.empty();
     }
+    log.warn(
+        "Agent 应急上下文压缩异常：taskId={}, cause={}",
+        lease == null ? null : lease.taskId(),
+        error.getClass().getSimpleName());
+    return Mono.empty();
   }
 
-  private ReasoningInput compactAndApply(
+  private Mono<ReasoningInput> compactAndApply(
       AgentState state,
       ReasoningInput input,
       SplitMessages split,
@@ -338,77 +403,154 @@ public class ContextCompactionMiddleware implements MiddlewareBase {
     List<Msg> projectedPrefix = projectReadOnly(prefixMessages);
     String transcript = formatTranscript(projectedPrefix);
     if (transcript.isBlank()) {
-      return input;
+      return Mono.just(input);
     }
-    // 2. 通过受控摘要模型生成结构化交接摘要，绝不写宿主磁盘。
-    String summaryText = summarize(transcript);
-    if (summaryText.isBlank()) {
-      throw new IllegalStateException("Compaction summary is empty");
-    }
-    // 3. 拼装压缩后的上下文消息并原地写回 AgentState.contextMutable()，同时重建 ReasoningInput。
-    Msg handoff =
-        Msg.builder().role(MsgRole.USER).textContent(HANDOFF_PREFIX + summaryText).build();
-    List<Msg> compactedContext = new ArrayList<>();
-    compactedContext.addAll(split.internalSystems());
-    compactedContext.add(handoff);
-    compactedContext.addAll(flatten(units.subList(splitIndex, units.size())));
-    if (state != null) {
-      List<Msg> mutable = state.contextMutable();
-      mutable.clear();
-      mutable.addAll(compactedContext);
-    }
-    List<Msg> rebuiltMessages = new ArrayList<>(compactedContext.size() + 1);
-    if (split.leadingSystem() != null) {
-      rebuiltMessages.add(split.leadingSystem());
-    }
-    rebuiltMessages.addAll(compactedContext);
-    int afterTokens = estimateTokens(rebuiltMessages, schemaTokens);
-    // 4. 将压缩事件与完整交接摘要记入结构化执行轨迹，供前端按需展开查看。
-    recordCompactionItem(startedAt, beforeTokens, afterTokens, splitIndex, reason, summaryText);
-    return new ReasoningInput(rebuiltMessages, input.tools(), input.options());
+    // 2. 在独立虚拟线程调度器上非阻塞调用受控摘要模型生成结构化交接摘要，绝不占用主阻塞池或写宿主磁盘。
+    return summarizeAsync(transcript)
+        .map(
+            summaryText -> {
+              if (summaryText == null || summaryText.isBlank()) {
+                throw new IllegalStateException("Compaction summary is empty");
+              }
+              // 3. 拼装压缩后的上下文消息并原地写回 AgentState.contextMutable()，同时重建 ReasoningInput。
+              Msg handoff =
+                  Msg.builder()
+                      .role(MsgRole.USER)
+                      .textContent(HANDOFF_PREFIX + summaryText)
+                      .build();
+              List<Msg> compactedContext = new ArrayList<>();
+              compactedContext.addAll(split.internalSystems());
+              compactedContext.add(handoff);
+              compactedContext.addAll(flatten(units.subList(splitIndex, units.size())));
+              if (state != null) {
+                List<Msg> mutable = state.contextMutable();
+                mutable.clear();
+                mutable.addAll(compactedContext);
+              }
+              List<Msg> rebuiltMessages = new ArrayList<>(compactedContext.size() + 1);
+              if (split.leadingSystem() != null) {
+                rebuiltMessages.add(split.leadingSystem());
+              }
+              rebuiltMessages.addAll(compactedContext);
+              int afterTokens = estimateTokens(rebuiltMessages, schemaTokens);
+              // 4. 将压缩事件与完整交接摘要记入结构化执行轨迹，供前端按需展开查看。
+              recordCompactionItem(
+                  startedAt, beforeTokens, afterTokens, splitIndex, reason, summaryText);
+              return new ReasoningInput(rebuiltMessages, input.tools(), input.options());
+            });
   }
 
-  private String summarize(String transcript) {
-    if (active != null && !active.getAsBoolean()) {
-      throw new CancellationException();
-    }
-    Msg system =
-        Msg.builder()
-            .role(MsgRole.SYSTEM)
-            .textContent(AgentPrompt.CONTEXT_COMPACTION.text())
-            .build();
-    Msg user = Msg.builder().role(MsgRole.USER).textContent(transcript).build();
-    List<Msg> prompt = List.of(system, user);
-    GenerateOptions options =
-        GenerateOptions.builder().maxTokens(COMPACTION_MAX_OUTPUT_TOKENS).build();
-    StringBuilder collected = new StringBuilder();
-    List<ChatResponse> chunks =
-        compactionModel.stream(prompt, List.of(), options)
-            .collectList()
-            .block(COMPACTION_CALL_TIMEOUT);
-    if (chunks != null) {
-      for (ChatResponse chunk : chunks) {
-        appendSummaryChunk(collected, chunk);
-      }
-    }
-    String safe = TraceText.scrub(collected.toString().strip());
-    return TraceText.limit(safe, MAX_SUMMARY_CHARS);
+  private Mono<String> summarizeAsync(String transcript) {
+    return Mono.defer(
+            () -> {
+              if (active != null && !active.getAsBoolean()) {
+                return Mono.error(new CancellationException());
+              }
+              Msg system =
+                  Msg.builder()
+                      .role(MsgRole.SYSTEM)
+                      .textContent(AgentPrompt.CONTEXT_COMPACTION.text())
+                      .build();
+              Msg user = Msg.builder().role(MsgRole.USER).textContent(transcript).build();
+              List<Msg> prompt = List.of(system, user);
+              ModelWindowSpec spec = resolveWindowSpec();
+              int maxTokens =
+                  spec.options() == null
+                      ? COMPACTION_MAX_OUTPUT_TOKENS
+                      : Math.min(COMPACTION_MAX_OUTPUT_TOKENS, spec.options().maxOutputTokens());
+              String reasoningEffort =
+                  compactionReasoningEffort(
+                      spec.options() == null ? null : spec.options().reasoningEffort());
+              GenerateOptions.Builder optionsBuilder =
+                  GenerateOptions.builder().maxTokens(maxTokens);
+              if (reasoningEffort != null) {
+                optionsBuilder.reasoningEffort(reasoningEffort);
+              }
+              GenerateOptions options = optionsBuilder.build();
+              boolean strictTerminal =
+                  compactionModel instanceof GeminiChatModel
+                      || compactionModel instanceof OpenAIResponsesChatModel;
+              return compactionModel.stream(prompt, List.of(), options)
+                  .reduce(
+                      new CompactionSummaryAccumulator(strictTerminal),
+                      CompactionSummaryAccumulator::accept)
+                  .map(CompactionSummaryAccumulator::finish)
+                  .timeout(COMPACTION_CALL_TIMEOUT);
+            })
+        .subscribeOn(compactionScheduler);
   }
 
-  private static void appendSummaryChunk(StringBuilder target, ChatResponse chunk) {
-    if (chunk == null || chunk.getContent() == null) {
-      return;
+  /**
+   * 与手动压缩保持一致：将 Responses 模型的高/中推理强度下调至 low，保留 null（Gemini 必需）、none 与 low。
+   *
+   * @param configured 当前生效模型的推理强度
+   * @return 适用于 L2 摘要生成的推理强度
+   */
+  static String compactionReasoningEffort(String configured) {
+    if (configured == null) {
+      return null;
     }
-    for (ContentBlock block : chunk.getContent()) {
-      if (block instanceof ToolUseBlock) {
-        throw new IllegalStateException("Unexpected tool call during compaction");
+    String normalized = configured.strip();
+    if ("high".equalsIgnoreCase(normalized) || "medium".equalsIgnoreCase(normalized)) {
+      return COMPACTION_EFFORT_LOW;
+    }
+    return configured;
+  }
+
+  /** L2 自动摘要流式响应累加器，统一核验终止状态与非空摘要。 */
+  private static final class CompactionSummaryAccumulator {
+    /** 官方流式提供方是否强制要求完整终止标记。 */
+    private final boolean strictTerminal;
+
+    /** 累积的脱敏前正文缓冲。 */
+    private final StringBuilder text = new StringBuilder();
+
+    /** 是否已观测到合法终止标记。 */
+    private boolean completed;
+
+    private CompactionSummaryAccumulator(boolean strictTerminal) {
+      this.strictTerminal = strictTerminal;
+    }
+
+    private CompactionSummaryAccumulator accept(ChatResponse chunk) {
+      if (chunk == null) {
+        return this;
       }
-      if (block instanceof TextBlock text && text.getText() != null) {
-        int remaining = MAX_SUMMARY_CHARS - target.length();
-        if (remaining > 0) {
-          target.append(TraceText.limit(text.getText(), remaining));
+      String finish = chunk.getFinishReason();
+      if (finish != null) {
+        if (!"completed".equalsIgnoreCase(finish) && !"stop".equalsIgnoreCase(finish)) {
+          String safeFinish = TraceText.limit(TraceText.scrub(finish), MAX_FINISH_REASON_CHARS);
+          throw new IllegalStateException(
+              "Incomplete compaction summary reply: finishReason=" + safeFinish);
+        }
+        completed = true;
+      }
+      if (chunk.getContent() == null) {
+        return this;
+      }
+      for (ContentBlock block : chunk.getContent()) {
+        if (block instanceof ToolUseBlock) {
+          throw new IllegalStateException("Unexpected tool call during compaction");
+        }
+        if (block instanceof TextBlock delta && delta.getText() != null) {
+          int remaining = MAX_SUMMARY_CHARS - text.length();
+          if (remaining > 0) {
+            text.append(TraceText.limit(delta.getText(), remaining));
+          }
         }
       }
+      return this;
+    }
+
+    private String finish() {
+      if (strictTerminal && !completed) {
+        throw new IllegalStateException("Missing terminal marker in compaction summary");
+      }
+      String safe = TraceText.limit(TraceText.scrub(text.toString().strip()), MAX_SUMMARY_CHARS);
+      if (safe.isBlank()) {
+        throw new IllegalStateException("Compaction summary is empty");
+      }
+      return safe;
     }
   }
 
@@ -441,6 +583,7 @@ public class ContextCompactionMiddleware implements MiddlewareBase {
     metadata.put("savedTokens", savedTokens);
     metadata.put("compactedUnits", compactedUnits);
     String safeSummary = TraceText.scrub(summaryText);
+    AgentToolMetadata meta = AgentToolCatalog.resolve(ITEM_NAME);
     ExecutionItem item =
         ExecutionItem.builder()
             .id(UUID.randomUUID().toString())
@@ -455,6 +598,9 @@ public class ContextCompactionMiddleware implements MiddlewareBase {
             .startedAt(startedAt)
             .finishedAt(finishedAt)
             .revision(1)
+            .displayLabel(meta.displayLabel())
+            .category(meta.category().getCode())
+            .batchable(meta.batchable())
             .build();
     ExecutionItemDetail detail =
         new ExecutionItemDetail(

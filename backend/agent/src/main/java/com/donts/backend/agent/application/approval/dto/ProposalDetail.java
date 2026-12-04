@@ -23,6 +23,7 @@ import lombok.Builder;
  * @param artifacts       与提案绑定的完整作品及预览报告
  * @param userInput       向用户确认的问题及已提交回复（仅user_input）
  * @param mcpAccess       等待用户确认的连接访问请求（仅 mcp_access）
+ * @param mcpAction       结构化的外部连接操作详情（仅 mcp_action）
  */
 @JsonInclude(Include.ALWAYS)
 @Builder(toBuilder = true)
@@ -38,4 +39,5 @@ public record ProposalDetail(
     List<MarkdownWarning> warnings,
     List<ArtifactReport> artifacts,
     UserInputDetail userInput,
-    McpAccessDetail mcpAccess) {}
+    McpAccessDetail mcpAccess,
+    McpActionDetail mcpAction) {}

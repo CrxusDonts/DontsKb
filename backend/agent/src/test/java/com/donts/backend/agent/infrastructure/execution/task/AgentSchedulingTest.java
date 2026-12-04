@@ -90,11 +90,15 @@ class AgentSchedulingTest {
   }
 
   @Test
-  void rejectsAfterEightActiveAndSixtyFourQueuedAndReleasesCancelledQueue() throws Exception {
-    CountDownLatch started = new CountDownLatch(8);
+  void rejectsAfterDefaultConcurrencyAndQueueCapacityAndReleasesCancelledQueue() throws Exception {
+    int concurrency = BoundedAgentIo.DEFAULT_MAX_CONCURRENCY;
+    int queueCapacity = BoundedAgentIo.DEFAULT_QUEUE_CAPACITY;
+    assertThat(concurrency).isEqualTo(32);
+    assertThat(queueCapacity).isEqualTo(256);
+    CountDownLatch started = new CountDownLatch(concurrency);
     CountDownLatch release = new CountDownLatch(1);
     try (BoundedAgentIo io = new BoundedAgentIo()) {
-      for (int i = 0; i < 8; i++) {
+      for (int i = 0; i < concurrency; i++) {
         io.submit(
             () -> {
               started.countDown();
@@ -105,9 +109,10 @@ class AgentSchedulingTest {
               }
             });
       }
-      assertThat(started.await(2, TimeUnit.SECONDS)).isTrue();
+      assertThat(started.await(3, TimeUnit.SECONDS)).isTrue();
+      assertThat(io.getActiveCount()).isEqualTo(concurrency);
       java.util.List<java.util.concurrent.Future<?>> queued = new java.util.ArrayList<>();
-      for (int i = 0; i < 64; i++) {
+      for (int i = 0; i < queueCapacity; i++) {
         queued.add(io.submit(() -> {}));
       }
       assertThatThrownBy(() -> io.submit(() -> {}))
@@ -115,6 +120,88 @@ class AgentSchedulingTest {
       queued.getFirst().cancel(true);
       assertThatCode(() -> io.submit(() -> {})).doesNotThrowAnyException();
       release.countDown();
+    }
+  }
+
+  @Test
+  void leaseKeeperToleratesTransientErrorsResetsOnRecoveryAndStopsImmediatelyOnFatalError()
+      throws Exception {
+    TaskStore tasks = mock(TaskStore.class);
+    TaskBudgetStore budgets = mock(TaskBudgetStore.class);
+    ExecutionIdentity identity = mock(ExecutionIdentity.class);
+    when(identity.isActive(any())).thenReturn(true);
+    when(tasks.heartbeat(any())).thenReturn(true);
+    RunLease lease =
+        RunLease.builder()
+            .ownerId("owner")
+            .taskId("t-lease")
+            .runId("r-1")
+            .sessionDigest("s")
+            .build();
+
+    // 1. 连续 2 次瞬时依赖异常不中止运行；第 3 次恢复成功后重置计数，再遇 1 次瞬时异常仍继续运行。
+    java.util.concurrent.atomic.AtomicInteger ticks =
+        new java.util.concurrent.atomic.AtomicInteger();
+    CountDownLatch fourthTick = new CountDownLatch(1);
+    when(budgets.remaining(lease))
+        .thenAnswer(
+            inv -> {
+              int n = ticks.incrementAndGet();
+              if (n == 1 || n == 2) {
+                throw new RuntimeException("transient db hiccup");
+              }
+              if (n == 4) {
+                fourthTick.countDown();
+                throw new RuntimeException("transient hiccup after reset");
+              }
+              return new com.donts.backend.agent.application.task.dto.ExecutionBudgetRemaining(
+                  60_000L, 10);
+            });
+    java.util.concurrent.atomic.AtomicReference<String> stopReason =
+        new java.util.concurrent.atomic.AtomicReference<>();
+    try (AgentLeaseKeeper keeper = new AgentLeaseKeeper(tasks, budgets, identity);
+        AutoCloseable active = keeper.start(lease, stopReason::set)) {
+      assertThat(fourthTick.await(6, TimeUnit.SECONDS)).isTrue();
+      assertThat(stopReason.get()).isNull();
+    }
+
+    // 2. 明确失租（AGENT_LEASE_LOST）立即触发 execution_stopped，不等待宽限重试。
+    TaskBudgetStore fatalBudgets = mock(TaskBudgetStore.class);
+    when(fatalBudgets.remaining(lease))
+        .thenThrow(
+            new com.donts.backend.common.error.BusinessException(
+                com.donts.backend.common.error.ErrorCode.AGENT_LEASE_LOST));
+    CountDownLatch fatalStopped = new CountDownLatch(1);
+    java.util.concurrent.atomic.AtomicReference<String> fatalReason =
+        new java.util.concurrent.atomic.AtomicReference<>();
+    try (AgentLeaseKeeper keeper = new AgentLeaseKeeper(tasks, fatalBudgets, identity);
+        AutoCloseable active =
+            keeper.start(
+                lease,
+                reason -> {
+                  fatalReason.set(reason);
+                  fatalStopped.countDown();
+                })) {
+      assertThat(fatalStopped.await(2, TimeUnit.SECONDS)).isTrue();
+      assertThat(fatalReason.get()).isEqualTo("execution_stopped");
+    }
+
+    // 3. 连续 3 次瞬时异常超过阈值（> 2）触发 execution_interrupted。
+    TaskBudgetStore failingBudgets = mock(TaskBudgetStore.class);
+    when(failingBudgets.remaining(lease)).thenThrow(new RuntimeException("persistent db down"));
+    CountDownLatch thresholdStopped = new CountDownLatch(1);
+    java.util.concurrent.atomic.AtomicReference<String> thresholdReason =
+        new java.util.concurrent.atomic.AtomicReference<>();
+    try (AgentLeaseKeeper keeper = new AgentLeaseKeeper(tasks, failingBudgets, identity);
+        AutoCloseable active =
+            keeper.start(
+                lease,
+                reason -> {
+                  thresholdReason.set(reason);
+                  thresholdStopped.countDown();
+                })) {
+      assertThat(thresholdStopped.await(5, TimeUnit.SECONDS)).isTrue();
+      assertThat(thresholdReason.get()).isEqualTo("execution_interrupted");
     }
   }
 

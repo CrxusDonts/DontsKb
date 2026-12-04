@@ -11,6 +11,7 @@ import com.donts.backend.agent.infrastructure.sandbox.shared.SandboxSessionSpec;
 import com.donts.backend.common.error.BusinessException;
 import io.agentscope.harness.agent.sandbox.*;
 import java.io.IOException;
+import java.time.Duration;
 import java.util.concurrent.TimeUnit;
 import java.util.regex.Pattern;
 import lombok.RequiredArgsConstructor;
@@ -24,6 +25,12 @@ import org.springframework.stereotype.Component;
 @Component
 @RequiredArgsConstructor
 public class E2bSessionBridge {
+  /** 沙箱自由执行单次命令 HTTP 读取超时，覆盖 180 秒受控命令及输出回传余量。 */
+  private static final Duration SANDBOX_READ_TIMEOUT = Duration.ofSeconds(195);
+
+  /** 沙箱自由执行单次命令 HTTP 总调用超时，大于读取超时并受 210 秒总上限约束。 */
+  private static final Duration SANDBOX_CALL_TIMEOUT = Duration.ofSeconds(200);
+
   /** 沙箱启动最多尝试次数（首试 + 1 次安全有限重试）。 */
   private static final int MAX_OPEN_ATTEMPTS = 2;
 
@@ -89,6 +96,8 @@ public class E2bSessionBridge {
                 .deadline(run.taskDeadline() == null ? run.deadline() : run.taskDeadline())
                 .mayCreate(create)
                 .serializedState(state)
+                .readTimeout(SANDBOX_READ_TIMEOUT)
+                .callTimeout(SANDBOX_CALL_TIMEOUT)
                 .allowInternet(run.allowInternet())
                 .build();
         stage = "prepare";

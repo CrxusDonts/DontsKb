@@ -14,6 +14,7 @@ import com.donts.backend.agent.application.task.port.TaskFence;
 import com.donts.backend.agent.domain.task.model.AgentToolNames;
 import com.donts.backend.agent.infrastructure.persistence.conversation.ConversationEvents;
 import com.donts.backend.agent.infrastructure.persistence.task.TaskMapper;
+import com.donts.backend.agent.infrastructure.persistence.task.TaskMetaRow;
 import com.donts.backend.agent.infrastructure.persistence.task.TaskRow;
 import com.donts.backend.asset.api.AssetApi;
 import com.donts.backend.asset.api.AssetMaintenanceApi;
@@ -94,7 +95,7 @@ public class MybatisExecutionHistoryStore implements ExecutionHistoryStore {
     String summary = JsonUtils.toJson(item);
     String payload = JsonUtils.toJson(saved);
     if (mapper.upsertExecution(lease, saved, summary, payload) == 1) {
-      TaskRow row = requireTask(lease.ownerId(), lease.taskId());
+      TaskMetaRow meta = requireTaskMeta(lease.ownerId(), lease.taskId());
       ExecutionItem published = item;
       if (AgentToolNames.APPLY_DOCUMENT_CANDIDATE.equals(item.name())) {
         ExecutionItemRow authoritative =
@@ -104,13 +105,13 @@ public class MybatisExecutionHistoryStore implements ExecutionHistoryStore {
         }
       }
       EventPayload eventPayload = EventPayload.builder().executionItem(published).build();
-      events.append(row, ConversationEventKind.ACTIVITY, eventPayload);
+      events.append(meta.id(), meta.conversationId(), ConversationEventKind.ACTIVITY, eventPayload);
     }
   }
 
   @Override
   public ExecutionItemPage executionItems(String ownerId, String taskId, String cursor) {
-    requireTask(ownerId, taskId);
+    requireTaskMeta(ownerId, taskId);
     if (cursor != null) {
       executionItem(ownerId, taskId, cursor);
     }
@@ -122,7 +123,7 @@ public class MybatisExecutionHistoryStore implements ExecutionHistoryStore {
 
   @Override
   public ExecutionItemDetail executionItem(String ownerId, String taskId, String itemId) {
-    requireTask(ownerId, taskId);
+    requireTaskMeta(ownerId, taskId);
     ExecutionItemRow row = mapper.executionItem(ownerId, taskId, itemId);
     if (row == null) {
       throw new BusinessException(ErrorCode.NOT_FOUND);
@@ -145,12 +146,14 @@ public class MybatisExecutionHistoryStore implements ExecutionHistoryStore {
   @Transactional
   public void progress(RunLease lease, String action) {
     fence.assertActive(lease);
-    TaskRow row = requireTask(lease.ownerId(), lease.taskId());
-    if (Objects.equals(row.getCurrentAction(), action)) {
+    TaskMetaRow meta = requireTaskMeta(lease.ownerId(), lease.taskId());
+    if (Objects.equals(meta.currentAction(), action)) {
       return;
     }
     mapper.setActivity(lease.taskId(), action);
-    events.appendTask(row, ConversationEventKind.ACTIVITY);
+    EventPayload payload =
+        EventPayload.builder().currentAction(action == null ? "" : action).build();
+    events.append(meta.id(), meta.conversationId(), ConversationEventKind.ACTIVITY, payload);
   }
 
   @Override
@@ -167,6 +170,14 @@ public class MybatisExecutionHistoryStore implements ExecutionHistoryStore {
     TaskView view = TaskRow.resolveView(row, temporaryAssets, ownedAssets);
     EventPayload payload = new EventPayload(view, null, null);
     events.append(row, ConversationEventKind.ACTIVITY, payload);
+  }
+
+  private TaskMetaRow requireTaskMeta(String ownerId, String taskId) {
+    TaskMetaRow meta = tasks.findTaskMeta(ownerId, taskId);
+    if (meta == null) {
+      throw new BusinessException(ErrorCode.NOT_FOUND);
+    }
+    return meta;
   }
 
   private TaskRow requireTask(String ownerId, String taskId) {

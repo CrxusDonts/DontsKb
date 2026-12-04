@@ -24,12 +24,18 @@ import com.donts.backend.agent.interfaces.http.conversation.dto.RenameConversati
 import com.donts.backend.agent.interfaces.http.conversation.dto.TaskActionRequest;
 import com.donts.backend.agent.interfaces.http.conversation.dto.UpdateApprovalModeRequest;
 import com.donts.backend.common.dto.ApiResponse;
+import com.donts.backend.common.error.BusinessException;
+import com.donts.backend.common.error.ErrorCode;
 import jakarta.servlet.http.HttpServletResponse;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.atomic.AtomicBoolean;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.context.request.async.DeferredResult;
 
 /**
  * 会话、统一消息路由、引用检索、排队任务编辑与取消的公开 HTTP 入口； 统一以 {@code POST /conversations/{id}/messages}
@@ -39,6 +45,9 @@ import org.springframework.web.bind.annotation.*;
 @RequestMapping("/api/v1/agent")
 @RequiredArgsConstructor
 public class AgentController {
+  /** 手动会话上下文压缩 HTTP 异步请求超时（毫秒），覆盖 15 秒门禁排队与 72 秒模型调用且留足 Cloudflare 100 秒与客户端余量。 */
+  public static final long COMPACTION_ASYNC_TIMEOUT_MILLIS = 92_000L;
+
   /** 可信身份下的会话基础读写、排队任务控制与材料查询用例入口。 */
   private final AgentService agent;
 
@@ -82,7 +91,7 @@ public class AgentController {
    */
   @PostMapping("/conversations/{id}/compactions")
   @ResponseStatus(HttpStatus.CREATED)
-  public CompletableFuture<ApiResponse<ConversationCompactionView>> compact(
+  public DeferredResult<ApiResponse<ConversationCompactionView>> compact(
       @PathVariable String id,
       @RequestBody CompactConversationRequest request,
       HttpServletResponse response) {
@@ -91,7 +100,38 @@ public class AgentController {
         new CompactConversationCommand(
             request == null ? null : request.operationId(),
             request == null ? null : request.instruction());
-    return compactions.compact(id, command).thenApply(ApiResponse::success);
+    DeferredResult<ApiResponse<ConversationCompactionView>> result =
+        new DeferredResult<>(COMPACTION_ASYNC_TIMEOUT_MILLIS);
+    AtomicBoolean timedOut = new AtomicBoolean(false);
+    CompletableFuture<ConversationCompactionView> future = compactions.compact(id, command);
+    result.onTimeout(
+        () -> {
+          if (timedOut.compareAndSet(false, true)) {
+            future.cancel(true);
+            result.setErrorResult(new BusinessException(ErrorCode.DEPENDENCY_UNAVAILABLE));
+          }
+        });
+    future.whenComplete(
+        (view, error) -> {
+          if (timedOut.get()) {
+            return;
+          }
+          if (error != null) {
+            result.setErrorResult(unwrapAsyncError(error));
+          } else {
+            result.setResult(ApiResponse.success(view));
+          }
+        });
+    return result;
+  }
+
+  private static Throwable unwrapAsyncError(Throwable error) {
+    Throwable current = error;
+    while ((current instanceof CompletionException || current instanceof ExecutionException)
+        && current.getCause() != null) {
+      current = current.getCause();
+    }
+    return current;
   }
 
   /**

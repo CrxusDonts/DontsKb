@@ -331,24 +331,6 @@ class BypassApprovalTest {
     ReflectionTestUtils.setField(engine, "approvalService", approvalProvider);
     ReflectionTestUtils.setField(engine, "externalActions", actionProvider);
 
-    Method prepareApproval =
-        AgentScopeEngine.class.getDeclaredMethod(
-            "prepareApproval",
-            RequireUserConfirmEvent.class,
-            RunInput.class,
-            RunControl.class,
-            AtomicReference.class,
-            AtomicBoolean.class);
-    prepareApproval.setAccessible(true);
-    Method handleExternal =
-        AgentScopeEngine.class.getDeclaredMethod(
-            "handleExternalExecution",
-            RequireExternalExecutionEvent.class,
-            RunLease.class,
-            AtomicReference.class,
-            AtomicBoolean.class);
-    handleExternal.setAccessible(true);
-
     CapabilitySnapshot bypassCaps =
         CapabilitySnapshot.builder()
             .schemaVersion(CapabilitySnapshot.CURRENT_SCHEMA_VERSION)
@@ -374,6 +356,7 @@ class BypassApprovalTest {
     RunInput bypassInput =
         RunInput.builder().lease(LEASE).goal("多步写作").capabilities(bypassCaps).build();
     RunControl control = () -> true;
+    Object handler = ReflectionTestUtils.invokeMethod(engine, "approvalHandler");
 
     // 2a. prepare_connection_action 标记 autoApproved 且暂停交由 MybatisTaskStore.finish() 入队
     ToolUseBlock mcpPrepareCall =
@@ -383,7 +366,7 @@ class BypassApprovalTest {
     AtomicReference<EngineRunResult> stopped = new AtomicReference<>();
     AtomicBoolean external = new AtomicBoolean();
     ReflectionTestUtils.invokeMethod(
-        engine,
+        handler,
         "prepareApproval",
         new RequireUserConfirmEvent("agent", List.of(mcpPrepareCall)),
         bypassInput,
@@ -403,8 +386,9 @@ class BypassApprovalTest {
     ProposalSummary accSummary = proposalSummary("p-acc", ProposalKind.MCP_ACCESS.getCode(), 0L);
     when(actionTools.requestAccess(LEASE, mcpAccessCall)).thenReturn(accSummary);
     AtomicReference<EngineRunResult> accStopped = new AtomicReference<>();
-    prepareApproval.invoke(
-        engine,
+    ReflectionTestUtils.invokeMethod(
+        handler,
+        "prepareApproval",
         new RequireUserConfirmEvent("agent", List.of(mcpAccessCall)),
         bypassInput,
         control,
@@ -430,8 +414,9 @@ class BypassApprovalTest {
     when(approvalService.tryAutoApplyDocument(LEASE, "p-doc"))
         .thenReturn(AutoApplyDocumentResult.CONFLICTED);
     AtomicReference<EngineRunResult> docStopped = new AtomicReference<>();
-    prepareApproval.invoke(
-        engine,
+    ReflectionTestUtils.invokeMethod(
+        handler,
+        "prepareApproval",
         new RequireUserConfirmEvent("agent", List.of(docCall, tailCall)),
         bypassInput,
         control,
@@ -446,14 +431,16 @@ class BypassApprovalTest {
     com.donts.backend.agent.infrastructure.engine.approval.UserInputTools userInputTools =
         mock(com.donts.backend.agent.infrastructure.engine.approval.UserInputTools.class);
     ReflectionTestUtils.setField(engine, "userInputTools", userInputTools);
+    Object handlerWithUserInput = ReflectionTestUtils.invokeMethod(engine, "approvalHandler");
     ToolUseBlock askCall =
         ToolUseBlock.builder().id("c-ask").name("ask_user").input(Map.of()).build();
     when(userInputTools.needsUserResponse(LEASE, askCall)).thenReturn(true);
     when(userInputTools.findProposal(LEASE, "c-ask"))
         .thenReturn(Optional.of(proposalSummary("p-ask", ProposalKind.USER_INPUT.getCode(), 0L)));
     AtomicReference<EngineRunResult> askStopped = new AtomicReference<>();
-    handleExternal.invoke(
-        engine,
+    ReflectionTestUtils.invokeMethod(
+        handlerWithUserInput,
+        "handleExternalExecution",
         new RequireExternalExecutionEvent("agent", List.of(askCall)),
         LEASE,
         askStopped,

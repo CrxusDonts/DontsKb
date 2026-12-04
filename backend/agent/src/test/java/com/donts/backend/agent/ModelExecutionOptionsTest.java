@@ -35,5 +35,11 @@ class ModelExecutionOptionsTest {
     assertThatThrownBy(() -> options.requestDeadline(29_999))
         .isInstanceOf(IllegalStateException.class);
     assertThat(options.idleDeadline(45_000)).isEqualTo(Duration.ofSeconds(45));
+    // 深度思考模型配置 300s 超时时，idleDeadline 上限提升至 240s，避免在 90s 被误杀。
+    assertThat(options.idleDeadline(600_000)).isEqualTo(Duration.ofSeconds(240));
+    assertThat(new ModelExecutionOptions(null, 16_384, 180).idleDeadline(600_000))
+        .isEqualTo(Duration.ofSeconds(180));
+    assertThat(new ModelExecutionOptions(null, 16_384, 60).idleDeadline(600_000))
+        .isEqualTo(Duration.ofSeconds(60));
   }
 }

@@ -28,6 +28,9 @@ public record SandboxSessionSpec(
     Duration readTimeout,
     Duration callTimeout,
     boolean allowInternet) {
+  /** 允许的单次沙箱 HTTP 调用最大超时，需覆盖单次 180 秒受控命令及传输余量。 */
+  public static final Duration MAX_CALL_TIMEOUT = Duration.ofSeconds(210);
+
   public SandboxSessionSpec {
     Objects.requireNonNull(deadline);
     Objects.requireNonNull(ownerId);
@@ -40,7 +43,7 @@ public record SandboxSessionSpec(
     if (readTimeout.isNegative()
         || readTimeout.isZero()
         || callTimeout.compareTo(readTimeout) < 0
-        || callTimeout.compareTo(Duration.ofSeconds(90)) > 0) {
+        || callTimeout.compareTo(MAX_CALL_TIMEOUT) > 0) {
       throw new IllegalArgumentException("Invalid sandbox transport limits");
     }
   }

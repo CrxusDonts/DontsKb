@@ -62,10 +62,17 @@ public record ModelExecutionOptions(
     return Duration.ofMillis(Math.min(remainingMillis, requestTimeoutSeconds * 1000L));
   }
 
+  /** 流式空闲超时下限（毫秒）。 */
+  private static final long MIN_IDLE_MILLIS = 90_000L;
+
+  /** 流式空闲超时上限（毫秒），允许深度推理模型按用户配置放宽至最高 240 秒。 */
+  private static final long MAX_IDLE_MILLIS = 240_000L;
+
   public Duration idleDeadline(long remainingMillis) {
-    return requestDeadline(remainingMillis).compareTo(Duration.ofSeconds(90)) < 0
-        ? requestDeadline(remainingMillis)
-        : Duration.ofSeconds(90);
+    long requestMillis = requestDeadline(remainingMillis).toMillis();
+    long configuredIdleMillis =
+        Math.min(MAX_IDLE_MILLIS, Math.max(MIN_IDLE_MILLIS, requestTimeoutSeconds * 1000L));
+    return Duration.ofMillis(Math.min(requestMillis, configuredIdleMillis));
   }
 
   public static ModelExecutionOptions defaults() {

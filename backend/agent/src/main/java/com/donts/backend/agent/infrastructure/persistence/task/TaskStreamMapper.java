@@ -43,6 +43,19 @@ public interface TaskStreamMapper {
       "SELECT content FROM agent_stream_messages WHERE owner_id=#{owner} AND task_id=#{task} AND goal_revision=#{goal} AND content<>'' ORDER BY ordinal DESC LIMIT 1")
   String latestStreamText(String owner, String task, long goal);
 
+  /** 批量查询同一账号下多个任务各目标修订的最新非空流式正文，消除领取冻结时的 N+1 查询。 */
+  @Select(
+      "<script>"
+          + "SELECT DISTINCT ON (task_id, goal_revision) task_id, goal_revision, content "
+          + "FROM agent_stream_messages "
+          + "WHERE owner_id=#{owner} "
+          + "AND task_id IN <foreach collection='taskIds' item='taskId' open='(' separator=',' close=')'>#{taskId}</foreach> "
+          + "AND content!='' "
+          + "ORDER BY task_id, goal_revision, ordinal DESC"
+          + "</script>")
+  List<LatestStreamTextRow> latestStreamTexts(
+      @Param("owner") String owner, @Param("taskIds") List<String> taskIds);
+
   @Select(
       "SELECT id FROM agent_stream_messages WHERE task_id=#{task} AND owner_id=#{owner} AND closed_sequence IS NULL ORDER BY ordinal DESC LIMIT 1")
   String openStreamMessage(String owner, String task);

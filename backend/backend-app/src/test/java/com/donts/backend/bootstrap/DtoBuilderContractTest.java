@@ -57,6 +57,8 @@ class DtoBuilderContractTest {
         "com.donts.backend.agent.application.conversation.dto.AgentEventView",
         "com.donts.backend.agent.application.conversation.dto.ConversationCompactionRecord",
         "com.donts.backend.agent.application.conversation.dto.ConversationCompactionView",
+        "com.donts.backend.agent.application.conversation.dto.ConversationContextUsage",
+        "com.donts.backend.agent.application.conversation.dto.ConversationSnapshot",
         "com.donts.backend.agent.application.conversation.dto.SaveConversationCompactionCommand",
         "com.donts.backend.agent.application.conversation.dto.ConversationMessageView",
         "com.donts.backend.agent.application.conversation.dto.ConversationView",

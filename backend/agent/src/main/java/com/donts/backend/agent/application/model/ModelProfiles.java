@@ -358,6 +358,21 @@ public class ModelProfiles {
     return Optional.of(profile);
   }
 
+  /** 只读查询账号当前可用默认模型配置；未配置、已归档或已禁用时安全返回空，供快照计量等只读路径使用。 */
+  @Transactional(readOnly = true)
+  public Optional<ModelProfileView> findDefaultProfile(String owner) {
+    if (owner == null) {
+      return Optional.empty();
+    }
+    ModelCatalogHead head = store.head(owner);
+    if (head == null || head.profileId() == null) {
+      return Optional.empty();
+    }
+    return store
+        .find(owner, head.profileId())
+        .filter(profile -> !profile.archived() && profile.enabled());
+  }
+
   /** 受理时重新校验目录与确认过的不可变版本。 */
   @Transactional
   public ModelView resolveForAdmission(String owner, ModelSelection selection) {

@@ -2,10 +2,16 @@ package com.donts.backend.agent.infrastructure.persistence.execution;
 
 import com.donts.backend.agent.application.approval.dto.ProposalStatus;
 import com.donts.backend.agent.application.execution.dto.*;
+import com.donts.backend.agent.domain.task.model.AgentToolCatalog;
+import com.donts.backend.agent.domain.task.model.AgentToolMetadata;
+import com.donts.backend.agent.domain.task.model.AgentToolNames;
 import com.donts.backend.agent.domain.task.model.TaskBlockerCode;
 import com.donts.backend.common.json.JsonUtils;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import lombok.Builder;
 
 /**
@@ -25,6 +31,28 @@ public record ExecutionItemRow(
     String proposalStatus,
     String receipt,
     Boolean autoApproved) {
+  /** 兼容历史轨迹时可从 preview 推导工作区路径的文件工具集合。 */
+  private static final Set<String> WORKSPACE_FILE_TOOLS =
+      Set.of(
+          AgentToolNames.WRITE_FILE,
+          AgentToolNames.EDIT_FILE,
+          AgentToolNames.READ_FILE,
+          AgentToolNames.PUBLISH_WORKSPACE_OUTPUT,
+          AgentToolNames.INSPECT_SANDBOX_IMAGE);
+
+  /** 兼容历史轨迹时提取终端退出码的匹配模式。 */
+  private static final Pattern EXIT_CODE_PATTERN =
+      Pattern.compile("(?i)(?:exit[ _]?code|exit|status)\\s*[:=]?\\s*(-?\\d+)");
+
+  /** 组合摘要分隔符。 */
+  private static final String PREVIEW_SEPARATOR = " · ";
+
+  /** 沙箱主目录工作区前缀。 */
+  private static final String HOME_WORKSPACE_PREFIX = "/home/user/workspace/";
+
+  /** 沙箱根工作区前缀。 */
+  private static final String WORKSPACE_PREFIX = "/workspace/";
+
   /** 向后兼容历史 5 参测试构造，默认非自动批准。 */
   public ExecutionItemRow(
       String summary, String payload, boolean live, String proposalStatus, String receipt) {
@@ -60,7 +88,7 @@ public record ExecutionItemRow(
   }
 
   public ExecutionItem item() {
-    ExecutionItem value = JsonUtils.fromJson(summary, ExecutionItem.class);
+    ExecutionItem value = enrichMetadata(JsonUtils.fromJson(summary, ExecutionItem.class));
     if (proposalStatus != null && isProposalTool(value.name())) {
       ProposalStatus decision = ProposalStatus.fromCode(proposalStatus);
       ExecutionItemStatus status =
@@ -87,6 +115,90 @@ public record ExecutionItemRow(
           .build();
     }
     return value;
+  }
+
+  private static ExecutionItem enrichMetadata(ExecutionItem value) {
+    if (value == null) {
+      return null;
+    }
+    boolean isToolOrCompaction =
+        ExecutionItemKind.TOOL.getCode().equals(value.kind())
+            || ExecutionItemKind.COMPACTION.getCode().equals(value.kind());
+    if (!isToolOrCompaction) {
+      return value;
+    }
+    boolean missingMeta =
+        value.displayLabel() == null || value.category() == null || value.batchable() == null;
+    String workspacePath =
+        value.workspacePath() != null
+            ? value.workspacePath()
+            : fallbackWorkspacePath(value.name(), value.preview());
+    Integer exitCode =
+        value.exitCode() != null
+            ? value.exitCode()
+            : fallbackExitCode(value.name(), value.outputPreview());
+    if (!missingMeta && workspacePath == null && exitCode == null) {
+      return value;
+    }
+    ExecutionItem.ExecutionItemBuilder builder = value.toBuilder();
+    if (missingMeta) {
+      AgentToolMetadata meta = AgentToolCatalog.resolve(value.name());
+      if (value.displayLabel() == null) {
+        builder.displayLabel(meta.displayLabel());
+      }
+      if (value.category() == null) {
+        builder.category(meta.category().getCode());
+      }
+      if (value.batchable() == null) {
+        builder.batchable(meta.batchable());
+      }
+    }
+    if (value.workspacePath() == null && workspacePath != null) {
+      builder.workspacePath(workspacePath);
+    }
+    if (value.exitCode() == null && exitCode != null) {
+      builder.exitCode(exitCode);
+    }
+    return builder.build();
+  }
+
+  private static String fallbackWorkspacePath(String toolName, String preview) {
+    if (toolName == null || !WORKSPACE_FILE_TOOLS.contains(toolName) || preview == null) {
+      return null;
+    }
+    String trimmed = preview.strip();
+    if (trimmed.isEmpty() || trimmed.startsWith("{") || trimmed.startsWith("[")) {
+      return null;
+    }
+    int sep = trimmed.indexOf(PREVIEW_SEPARATOR);
+    String candidate =
+        sep >= 0 ? trimmed.substring(sep + PREVIEW_SEPARATOR.length()).strip() : trimmed;
+    if (candidate.startsWith(HOME_WORKSPACE_PREFIX)) {
+      candidate = candidate.substring(HOME_WORKSPACE_PREFIX.length());
+    } else if (candidate.startsWith(WORKSPACE_PREFIX)) {
+      candidate = candidate.substring(WORKSPACE_PREFIX.length());
+    }
+    if (candidate.startsWith("./") && candidate.length() > 2) {
+      candidate = candidate.substring(2);
+    }
+    return candidate.isEmpty() ? null : candidate;
+  }
+
+  private static Integer fallbackExitCode(String toolName, String outputPreview) {
+    if (!AgentToolNames.EXECUTE.equals(toolName)
+        || outputPreview == null
+        || outputPreview.isBlank()) {
+      return null;
+    }
+    Matcher matcher = EXIT_CODE_PATTERN.matcher(outputPreview.strip());
+    if (!matcher.find()) {
+      return null;
+    }
+    try {
+      return Integer.valueOf(matcher.group(1));
+    } catch (NumberFormatException ignored) {
+      return null;
+    }
   }
 
   public ExecutionItemDetail detail() {

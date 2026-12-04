@@ -202,8 +202,61 @@ class ContextCompactionMiddlewareTest {
     assertThat(recorded.item().kind()).isEqualTo(ExecutionItemKind.COMPACTION.getCode());
     assertThat(recorded.item().name()).isEqualTo(ContextCompactionMiddleware.ITEM_NAME);
     assertThat(recorded.item().status()).isEqualTo("completed");
+    assertThat(recorded.item().displayLabel()).isEqualTo("自动压缩上下文");
+    assertThat(recorded.item().category()).isEqualTo("compaction");
+    assertThat(recorded.item().batchable()).isFalse();
     assertThat(recorded.item().preview()).contains("阈值触发");
     assertThat(recorded.output()).contains("保留 materialId=m1");
+    ArgumentCaptor<GenerateOptions> optionsCaptor = ArgumentCaptor.forClass(GenerateOptions.class);
+    verify(summaryModel).stream(anyList(), anyList(), optionsCaptor.capture());
+    assertThat(optionsCaptor.getValue().getMaxTokens()).isEqualTo(4_096);
+  }
+
+  @Test
+  void compactionSummaryRaisesMaxTokensTo8192WhenModelCapAllows() {
+    Model summaryModel = mock(Model.class);
+    when(summaryModel.stream(anyList(), anyList(), any()))
+        .thenReturn(
+            Flux.just(
+                new ChatResponse(
+                    "sum-8k",
+                    List.of(TextBlock.builder().text("## 交接摘要\n保留推理结论。").build()),
+                    null,
+                    null,
+                    "completed")));
+    ModelWindowSpec reasoningWindow =
+        new ModelWindowSpec(
+            "gemini-2.5-pro", new ModelExecutionOptions(null, 16_384, 180, "explicit", 1_000_000));
+    ContextCompactionMiddleware middleware =
+        new ContextCompactionMiddleware(
+            summaryModel,
+            null,
+            false,
+            null,
+            RunLease.builder().ownerId("owner").taskId("task-8k").runId("run-8k").build(),
+            () -> reasoningWindow,
+            () -> true,
+            Schedulers.immediate());
+
+    Msg u1 = Msg.builder().role(MsgRole.USER).textContent("第一轮请求").build();
+    Msg u2 = Msg.builder().role(MsgRole.USER).textContent("当前最新请求").build();
+    AtomicInteger attempts = new AtomicInteger();
+    middleware
+        .onReasoning(
+            null,
+            RuntimeContext.empty(),
+            new ReasoningInput(List.of(u1, u2), List.of(), null),
+            nextInput ->
+                attempts.incrementAndGet() == 1
+                    ? Flux.error(new ContextWindowOverflowException("provider_overflow"))
+                    : Flux.empty())
+        .blockLast();
+
+    ArgumentCaptor<GenerateOptions> optionsCaptor = ArgumentCaptor.forClass(GenerateOptions.class);
+    verify(summaryModel).stream(anyList(), anyList(), optionsCaptor.capture());
+    assertThat(optionsCaptor.getValue().getMaxTokens())
+        .isEqualTo(ContextCompactionMiddleware.COMPACTION_MAX_OUTPUT_TOKENS);
+    assertThat(optionsCaptor.getValue().getMaxTokens()).isEqualTo(8_192);
   }
 
   @Test
@@ -389,5 +442,95 @@ class ContextCompactionMiddlewareTest {
                     .collectList()
                     .block())
         .isInstanceOf(ContextWindowOverflowException.class);
+  }
+
+  @Test
+  void compactionRunsOnDedicatedSchedulerDowngradesHighEffortAndRejectsTruncatedSummary() {
+    assertThat(ContextCompactionMiddleware.compactionReasoningEffort("high")).isEqualTo("low");
+    assertThat(ContextCompactionMiddleware.compactionReasoningEffort("medium")).isEqualTo("low");
+    assertThat(ContextCompactionMiddleware.compactionReasoningEffort("low")).isEqualTo("low");
+    assertThat(ContextCompactionMiddleware.compactionReasoningEffort("none")).isEqualTo("none");
+    assertThat(ContextCompactionMiddleware.compactionReasoningEffort(null)).isNull();
+
+    // 1. 验证压缩模型调用运行在独立 compactionScheduler 线程上，且自动将 high 降级为 low。
+    AtomicReference<String> summaryThread = new AtomicReference<>();
+    Model summaryModel = mock(Model.class);
+    when(summaryModel.stream(anyList(), anyList(), any()))
+        .thenAnswer(
+            inv -> {
+              summaryThread.set(Thread.currentThread().getName());
+              return Flux.just(
+                  new ChatResponse(
+                      "sum-1",
+                      List.of(TextBlock.builder().text("## 交接摘要\n核心事实已保留。").build()),
+                      null,
+                      null,
+                      "completed"));
+            });
+    ModelWindowSpec highEffortWindow =
+        new ModelWindowSpec(
+            "gpt-5", new ModelExecutionOptions("high", 16_384, 180, "explicit", 1_000_000));
+    var dedicatedPool =
+        java.util.concurrent.Executors.newSingleThreadExecutor(
+            runnable -> new Thread(runnable, "dedicated-l2-compaction-thread"));
+    try {
+      ContextCompactionMiddleware middleware =
+          new ContextCompactionMiddleware(
+              summaryModel,
+              null,
+              false,
+              null,
+              RunLease.builder().ownerId("owner").taskId("task-ded").runId("run-ded").build(),
+              () -> highEffortWindow,
+              () -> true,
+              Schedulers.immediate(),
+              Schedulers.fromExecutorService(dedicatedPool));
+
+      Msg u1 = Msg.builder().role(MsgRole.USER).textContent("第一轮请求").build();
+      Msg u2 = Msg.builder().role(MsgRole.USER).textContent("当前请求").build();
+      AtomicInteger attempts = new AtomicInteger();
+      middleware
+          .onReasoning(
+              null,
+              RuntimeContext.empty(),
+              new ReasoningInput(List.of(u1, u2), List.of(), null),
+              nextInput ->
+                  attempts.incrementAndGet() == 1
+                      ? Flux.error(new ContextWindowOverflowException("provider_overflow"))
+                      : Flux.empty())
+          .blockLast();
+
+      assertThat(summaryThread.get()).isEqualTo("dedicated-l2-compaction-thread");
+      ArgumentCaptor<GenerateOptions> optionsCaptor =
+          ArgumentCaptor.forClass(GenerateOptions.class);
+      verify(summaryModel).stream(anyList(), anyList(), optionsCaptor.capture());
+      assertThat(optionsCaptor.getValue().getReasoningEffort()).isEqualTo("low");
+
+      // 2. 摘要返回 MAX_TOKENS 时视为压缩失败，回退为 AGENT_SCOPE_REQUIRED 而非写入截断摘要。
+      when(summaryModel.stream(anyList(), anyList(), any()))
+          .thenReturn(
+              Flux.just(
+                  new ChatResponse(
+                      "sum-trunc",
+                      List.of(TextBlock.builder().text("半截摘要").build()),
+                      null,
+                      null,
+                      "MAX_TOKENS")));
+      assertThatThrownBy(
+              () ->
+                  middleware
+                      .onReasoning(
+                          null,
+                          RuntimeContext.empty(),
+                          new ReasoningInput(List.of(u1, u2), List.of(), null),
+                          nextInput ->
+                              Flux.error(new ContextWindowOverflowException("provider_overflow")))
+                      .blockLast())
+          .isInstanceOfSatisfying(
+              BusinessException.class,
+              ex -> assertThat(ex.getCode()).isEqualTo(ErrorCode.AGENT_SCOPE_REQUIRED));
+    } finally {
+      dedicatedPool.shutdownNow();
+    }
   }
 }

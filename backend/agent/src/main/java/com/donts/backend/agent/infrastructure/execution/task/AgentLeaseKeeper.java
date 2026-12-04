@@ -4,21 +4,29 @@ import com.donts.backend.agent.application.task.dto.RunLease;
 import com.donts.backend.agent.application.task.port.TaskBudgetStore;
 import com.donts.backend.agent.application.task.port.TaskStore;
 import com.donts.backend.agent.domain.task.model.TaskBlockerCode;
+import com.donts.backend.common.error.BusinessException;
+import com.donts.backend.common.error.ErrorCode;
 import com.donts.backend.identity.api.ExecutionIdentity;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
 /** 与阻塞模型和工具隔离的租约、预算及会话撤销控制通道。 */
+@Slf4j
 @Component
 @RequiredArgsConstructor
 public class AgentLeaseKeeper implements AutoCloseable {
+  /** 在 30 秒租约宽限期内允许容忍的连续瞬时依赖异常次数上限。 */
+  public static final int MAX_CONSECUTIVE_TRANSIENT_FAILURES = 2;
+
   /** 租约心跳与任务状态持久化端口。 */
   private final TaskStore tasks;
 
@@ -43,6 +51,7 @@ public class AgentLeaseKeeper implements AutoCloseable {
   public AutoCloseable start(RunLease lease, Consumer<String> stopped) {
     AtomicBoolean active = new AtomicBoolean(true);
     AtomicLong nextRenewal = new AtomicLong(System.nanoTime() + TimeUnit.SECONDS.toNanos(8));
+    AtomicInteger consecutiveTransientFailures = new AtomicInteger(0);
     ScheduledFuture<?> future =
         control.scheduleWithFixedDelay(
             () -> {
@@ -64,18 +73,13 @@ public class AgentLeaseKeeper implements AutoCloseable {
                 } else {
                   budgets.remaining(lease);
                 }
+                consecutiveTransientFailures.set(0);
                 // 2. 仅首次失活时通知工作线程中断，避免重复回调。
-                synchronized (active) {
-                  if (reason != null && active.compareAndSet(true, false)) {
-                    stopped.accept(reason);
-                  }
+                if (reason != null) {
+                  notifyStopped(active, stopped, reason);
                 }
               } catch (RuntimeException failure) {
-                synchronized (active) {
-                  if (active.compareAndSet(true, false)) {
-                    stopped.accept(TaskBlockerCode.EXECUTION_INTERRUPTED.getCode());
-                  }
-                }
+                handleTickFailure(lease, active, stopped, consecutiveTransientFailures, failure);
               }
             },
             0,
@@ -87,6 +91,66 @@ public class AgentLeaseKeeper implements AutoCloseable {
       }
       future.cancel(true);
     };
+  }
+
+  private void handleTickFailure(
+      RunLease lease,
+      AtomicBoolean active,
+      Consumer<String> stopped,
+      AtomicInteger consecutiveTransientFailures,
+      RuntimeException failure) {
+    String fatalReason = fatalControlReason(failure);
+    if (fatalReason != null) {
+      log.warn(
+          "Agent 控制通道检测到明确终止状态：taskId={}, runId={}, reason={}",
+          lease.taskId(),
+          lease.runId(),
+          fatalReason);
+      notifyStopped(active, stopped, fatalReason);
+      return;
+    }
+    int failures = consecutiveTransientFailures.incrementAndGet();
+    if (failures <= MAX_CONSECUTIVE_TRANSIENT_FAILURES) {
+      log.warn(
+          "Agent 控制通道遇到瞬时异常，租约宽限期内继续重试：taskId={}, runId={}, failures={}, cause={}",
+          lease.taskId(),
+          lease.runId(),
+          failures,
+          failure.getClass().getSimpleName());
+      return;
+    }
+    log.warn(
+        "Agent 控制通道连续瞬时异常超过阈值，终止本次运行：taskId={}, runId={}, failures={}, cause={}",
+        lease.taskId(),
+        lease.runId(),
+        failures,
+        failure.getClass().getSimpleName());
+    notifyStopped(active, stopped, TaskBlockerCode.EXECUTION_INTERRUPTED.getCode());
+  }
+
+  private static String fatalControlReason(RuntimeException failure) {
+    if (!(failure instanceof BusinessException business)) {
+      return null;
+    }
+    ErrorCode code = business.getCode();
+    if (code == ErrorCode.UNAUTHENTICATED) {
+      return TaskBlockerCode.SESSION_REVOKED.getCode();
+    }
+    if (code == ErrorCode.AGENT_LEASE_LOST) {
+      return TaskBlockerCode.EXECUTION_STOPPED.getCode();
+    }
+    if (code == ErrorCode.AGENT_BUDGET_EXHAUSTED) {
+      return ErrorCode.AGENT_BUDGET_EXHAUSTED.getCode();
+    }
+    return null;
+  }
+
+  private static void notifyStopped(AtomicBoolean active, Consumer<String> stopped, String reason) {
+    synchronized (active) {
+      if (active.compareAndSet(true, false)) {
+        stopped.accept(reason);
+      }
+    }
   }
 
   @Override

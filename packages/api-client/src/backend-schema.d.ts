@@ -5319,6 +5319,8 @@ export interface components {
             inputTokens?: number | null;
             /** Format: int64 */
             cachedTokens?: number | null;
+            /** Format: int64 */
+            latestInputTokens?: number | null;
         };
         /** @description 封闭工作对象强类型引用，按 refType 区分打开对象所需的精确身份与版本，不自带权限 */
         AgentWorkRef: {
@@ -5482,6 +5484,40 @@ export interface components {
             desc: string;
             data: components["schemas"]["AgentConversationCompaction"];
         };
+        AgentConversationContextBreakdown: {
+            systemAndTools: number;
+            compactionSummary: number;
+            history: number;
+            workingSet: number;
+            currentTask: number;
+        };
+        AgentConversationLastCompaction: {
+            /** Format: date-time */
+            compactedAt: string;
+            compactedTurns: number;
+            sourceChars: number;
+            summaryChars: number;
+            savedTokensEstimate: number;
+        };
+        AgentConversationContextUsage: {
+            usedTokens: number;
+            meterMaxTokens: number;
+            hardWindowTokens: number;
+            triggerTokens: number;
+            reservedOutputTokens: number;
+            /** @enum {string} */
+            windowSource: "configured" | "inferred" | "default";
+            /** @enum {string} */
+            estimationMode: "exact" | "estimated";
+            modelName?: string | null;
+            historyTurns: number;
+            historyOmitted: number;
+            compactableTurns: number;
+            canCompact: boolean;
+            compactDisabledReason?: string | null;
+            breakdown: components["schemas"]["AgentConversationContextBreakdown"];
+            lastCompaction?: components["schemas"]["AgentConversationLastCompaction"] | null;
+        };
         AgentDelegatedTask: {
             /** Format: uuid */
             id: string;
@@ -5603,6 +5639,8 @@ export interface components {
             messageHistory?: components["schemas"]["AgentStreamMessagePage"];
             /** @description 任务暂停原因。model_request_timeout 表示模型请求或中转网关超时，model_output_limit 表示提供方明确报告达到单次生成上限，model_stream_interrupted 表示模型连接提前结束，external_outcome_unknown 表示写入结果待核对，model_output_incomplete 表示其他不完整输出。 */
             blocker?: string;
+            /** @description 服务端权威阻塞原因中文说明，未阻塞或未知编码时为 null。 */
+            blockerMessage?: string | null;
             modelRequests: number;
             /** Format: int64 */
             activeMillis: number;
@@ -5674,6 +5712,8 @@ export interface components {
             references: components["schemas"]["AgentWorkRefSummary"][];
             /** Format: int64 */
             sequence: number;
+            /** @description 服务端权威计算的会话上下文窗口占用与可压缩状态 */
+            contextUsage?: components["schemas"]["AgentConversationContextUsage"] | null;
         };
         AgentExecutionItem: {
             id: string;
@@ -5699,6 +5739,19 @@ export interface components {
             revision: number;
             /** @description 同一框架 callId 的前次派发 ID；不根据工具同名推断重试 */
             retryOf?: string;
+            /** @description 服务端权威工具中文展示名称，非工具项可省略 */
+            displayLabel?: string;
+            /**
+             * @description 服务端权威工具语义分类编码，非工具项可省略
+             * @enum {string}
+             */
+            category?: "read" | "write" | "search" | "terminal" | "delegation" | "memory" | "schedule" | "compaction" | "mcp" | "other";
+            /** @description 是否可与相邻只读调用连续折叠展示，非工具项可省略 */
+            batchable?: boolean;
+            /** @description 沙箱工作区文件类工具关联的规范化相对路径，非文件类工具可省略 */
+            workspacePath?: string;
+            /** @description 终端命令类工具（execute）的真实退出码，未知或非终端工具可省略 */
+            exitCode?: number;
         };
         AgentExecutionItemDetail: {
             item: components["schemas"]["AgentExecutionItem"];
@@ -5748,6 +5801,10 @@ export interface components {
              * @enum {string}
              */
             approvalMode?: "default" | "bypass";
+            /** @description 轻量 activity 事件携带的当前展示阶段（空串表示清空当前活动阶段），避免重复推送完整任务快照 */
+            currentAction?: string;
+            /** @description 会话压缩消息等事件附带的最新上下文窗口占用状态 */
+            contextUsage?: components["schemas"]["AgentConversationContextUsage"];
         };
         AgentEvent: {
             /** @constant */
@@ -6066,8 +6123,17 @@ export interface components {
              */
             updatedAt?: string | null;
         };
+        AgentMcpActionDetail: {
+            connectionName: string;
+            tool: string;
+            risk: string;
+            arguments: {
+                [key: string]: unknown;
+            };
+        };
         AgentProposalDetail: {
             mcpAccess?: components["schemas"]["AgentMcpAccess"] | null;
+            mcpAction?: components["schemas"]["AgentMcpActionDetail"] | null;
             proposal: components["schemas"]["AgentProposal"];
             beforeTitle: string;
             beforeMarkdown: string;

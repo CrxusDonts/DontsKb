@@ -47,8 +47,6 @@ import com.donts.backend.agent.infrastructure.engine.trace.ExecutionMessages;
 import com.donts.backend.agent.infrastructure.execution.task.AgentModelGate;
 import com.donts.backend.agent.infrastructure.sandbox.DemandSandbox;
 import io.agentscope.core.agent.RuntimeContext;
-import io.agentscope.core.event.RequireExternalExecutionEvent;
-import io.agentscope.core.event.RequireUserConfirmEvent;
 import io.agentscope.core.message.Msg;
 import io.agentscope.core.state.AgentStateStore;
 import io.agentscope.core.tool.Toolkit;
@@ -60,8 +58,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
-import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
@@ -395,25 +391,6 @@ public class AgentScopeEngine implements AgentEngine {
     Runnable executionGuard =
         session == null ? () -> {} : () -> sandboxExecution.authorize(lease, session);
     return new FencedAgentStateStore(agentStateStore, fence, lease, executionGuard);
-  }
-
-  @SuppressWarnings("unused")
-  private void prepareApproval(
-      RequireUserConfirmEvent pending,
-      RunInput runInput,
-      RunControl control,
-      AtomicReference<EngineRunResult> paused,
-      AtomicBoolean external) {
-    approvalHandler().prepareApproval(pending, runInput, control, paused, external);
-  }
-
-  @SuppressWarnings("unused")
-  private void handleExternalExecution(
-      RequireExternalExecutionEvent pending,
-      RunLease lease,
-      AtomicReference<EngineRunResult> paused,
-      AtomicBoolean external) {
-    approvalHandler().handleExternalExecution(pending, lease, paused, external);
   }
 
   private static int advanceExternalPhases(int current, StreamResult phase) {

@@ -19,6 +19,7 @@ import com.donts.backend.agent.application.task.dto.InFlightModelRequest;
 import com.donts.backend.agent.application.task.dto.TaskView;
 import com.donts.backend.agent.domain.task.model.AgentTask;
 import com.donts.backend.agent.domain.task.model.DeliveryItem;
+import com.donts.backend.agent.domain.task.model.TaskBlockerCatalog;
 import com.donts.backend.agent.domain.task.model.TaskStatus;
 import com.donts.backend.agent.domain.task.service.ResearchPolicy;
 import com.donts.backend.asset.api.AssetApi;
@@ -363,6 +364,7 @@ public class TaskRow {
         .executionPolicy(policy)
         .executionUsage(usage)
         .blocker(blocker)
+        .blockerMessage(TaskBlockerCatalog.messageFor(blocker))
         .modelRequests(modelRequests)
         .activeMillis(activeMillis)
         .historyTurns(historyTurns)

@@ -29,6 +29,12 @@ import org.springframework.stereotype.Component;
  */
 @Component
 public class AgentModelFactory {
+  /** Gemini HTTP 建连超时上限，避免将长推理读取超时误用于死链建连等待。 */
+  private static final Duration GEMINI_CONNECT_TIMEOUT = Duration.ofSeconds(15);
+
+  /** Gemini HTTP 写入超时上限。 */
+  private static final Duration GEMINI_WRITE_TIMEOUT = Duration.ofSeconds(30);
+
   /** 多次模型调用共享连接池，凭据和代理拦截器只绑定各自模型实例。 */
   private static final OkHttpClient GEMINI_HTTP =
       new OkHttpClient.Builder()
@@ -166,13 +172,17 @@ public class AgentModelFactory {
                 .resolve(config.ownerId())
                 .orElseThrow(() -> new BusinessException(ErrorCode.AGENT_MODEL_UNAVAILABLE))
             : null;
+    Duration connectTimeout =
+        timeout.compareTo(GEMINI_CONNECT_TIMEOUT) < 0 ? timeout : GEMINI_CONNECT_TIMEOUT;
+    Duration writeTimeout =
+        timeout.compareTo(GEMINI_WRITE_TIMEOUT) < 0 ? timeout : GEMINI_WRITE_TIMEOUT;
     OkHttpClient.Builder http =
         GEMINI_HTTP
             .newBuilder()
             .callTimeout(timeout)
-            .connectTimeout(timeout)
+            .connectTimeout(connectTimeout)
             .readTimeout(timeout)
-            .writeTimeout(timeout);
+            .writeTimeout(writeTimeout);
     if (observation != null) {
       http.addInterceptor(observation::observeGeminiRequest);
     }

@@ -11,6 +11,7 @@ import com.donts.backend.agent.application.sandbox.dto.WorkspaceOutputView;
 import com.donts.backend.agent.application.schedule.dto.ScheduleTrigger;
 import com.donts.backend.agent.domain.task.model.DeliveryItem;
 import com.donts.backend.agent.domain.task.model.DeliveryStatus;
+import com.donts.backend.agent.domain.task.model.TaskBlockerCatalog;
 import com.donts.backend.agent.domain.task.service.TaskPolicy;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import java.time.Instant;
@@ -29,6 +30,7 @@ import lombok.Builder;
  * @param answer 已通过完成检查的回答，未完成时为 null
  * @param currentText 当前模型响应正文，不含早前执行说明
  * @param blocker 阻塞原因编码或说明，未阻塞时为 null
+ * @param blockerMessage 服务端权威阻塞原因中文说明，未阻塞或未知编码时为 null
  * @param modelRequests 任务所有运行累计预留的模型请求次数
  * @param activeMillis 任务各运行与外部核实累计活跃时间，单位毫秒
  * @param historyTurns 冻结历史中实际保留的完整问答轮数
@@ -74,6 +76,7 @@ public record TaskView(
     String answer,
     String currentText,
     String blocker,
+    String blockerMessage,
     int modelRequests,
     long activeMillis,
     int historyTurns,
@@ -108,6 +111,8 @@ public record TaskView(
     Instant createdAt,
     Instant updatedAt) {
   public TaskView {
+    blockerMessage =
+        blockerMessage != null ? blockerMessage : TaskBlockerCatalog.messageFor(blocker);
     usedSources = usedSources == null ? List.of() : List.copyOf(usedSources);
     materials = materials == null ? List.of() : List.copyOf(materials);
     proposals = proposals == null ? List.of() : List.copyOf(proposals);

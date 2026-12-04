@@ -40,6 +40,7 @@ class ModelRequestObservationTest {
 
   enum GeminiFixture {
     TERMINAL,
+    MISSING_CACHED,
     USAGE_AFTER_TERMINAL,
     MISSING_TERMINAL_USAGE,
     MISSING_THINKING,
@@ -82,6 +83,8 @@ class ModelRequestObservationTest {
                 "totalTokenCount", 31 + candidateCount + 7));
     if (fixture == GeminiFixture.MISSING_THINKING) {
       usage.remove("thoughtsTokenCount");
+    } else if (fixture == GeminiFixture.MISSING_CACHED) {
+      usage.remove("cachedContentTokenCount");
     } else if (fixture == GeminiFixture.INCONSISTENT_TOTAL) {
       usage.put("totalTokenCount", 900);
     }
@@ -179,7 +182,9 @@ class ModelRequestObservationTest {
                   .path("maxOutputTokens")
                   .intValue())
           .isEqualTo(512);
-      if (fixture == GeminiFixture.TERMINAL
+      if (fixture == GeminiFixture.MISSING_CACHED) {
+        verify(selections).settle(LEASE, "request", new ModelTokenUsage(31, candidateCount + 7, 0));
+      } else if (fixture == GeminiFixture.TERMINAL
           || fixture == GeminiFixture.USAGE_AFTER_TERMINAL
           || fixture == GeminiFixture.OVER_CAP
           || fixture == GeminiFixture.TRUNCATED
@@ -212,7 +217,7 @@ class ModelRequestObservationTest {
   }
 
   @org.junit.jupiter.api.Test
-  void capturesResponsesCapInFixtureAndLabelsSdkNormalizedUsageUnsettled() throws Exception {
+  void capturesResponsesCapInFixtureAndSettlesObservedResponsesUsage() throws Exception {
     var request = new AtomicReference<String>();
     var server = AgentModelFactoryTest.server();
     server.createContext(
@@ -275,17 +280,17 @@ class ModelRequestObservationTest {
                   .path("max_output_tokens")
                   .intValue())
           .isEqualTo(512);
-      verify(selections, never()).settle(any(), anyString(), any());
+      verify(selections).settle(LEASE, "request", new ModelTokenUsage(31, 17, 0));
       assertThat(logs.list).hasSize(1);
       assertThat(logs.list.getFirst().getFormattedMessage())
           .contains(
               "boundCap=512",
               "serializedCap=null",
               "terminal=completed",
-              "settlement=reserved",
+              "settlement=settled",
               "usageSource=sdk_normalized",
               "thinkingTokens=null",
-              "cachedInputTokens=null");
+              "cachedInputTokens=0");
     } finally {
       logger.detachAppender(logs);
       logs.stop();

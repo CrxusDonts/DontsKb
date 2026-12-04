@@ -7,6 +7,7 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /** 从结构化工具入参与输出中提取单行、有界、脱敏的人类可读摘要，避免向执行时间线吐出截断 JSON。 */
@@ -25,6 +26,13 @@ public final class ToolTracePreview {
 
   /** 连续空白匹配模式，用于将多行命令或诊断压缩为单行。 */
   private static final Pattern WHITESPACE = Pattern.compile("\\s+");
+
+  /** 从终端命令输出文本中提取退出码的匹配模式。 */
+  private static final Pattern EXIT_CODE_PATTERN =
+      Pattern.compile("(?i)(?:exit[ _]?code|exit|status)\\s*[:=]?\\s*(-?\\d+)");
+
+  /** 沙箱短工作区路径前缀（用于兼容相对根目录写法）。 */
+  private static final String SHORT_WORKSPACE_PREFIX = "/workspace/";
 
   /** Tavily 搜索工具名。 */
   private static final String TAVILY_SEARCH = "tavily_search";
@@ -155,6 +163,18 @@ public final class ToolTracePreview {
   /** 返回摘要字段 summary。 */
   private static final String FIELD_SUMMARY = "summary";
 
+  /** 目录路径别名字段 directory。 */
+  private static final String FIELD_DIRECTORY = "directory";
+
+  /** 目录路径别名字段 dir。 */
+  private static final String FIELD_DIR = "dir";
+
+  /** 退出码字段 exitCode。 */
+  private static final String FIELD_EXIT_CODE_CAMEL = "exitCode";
+
+  /** 退出码字段 exit_code。 */
+  private static final String FIELD_EXIT_CODE_SNAKE = "exit_code";
+
   /** 通用工具入参兜底提取优先级，仅包含安全标量字段，绝不包含大段正文。 */
   private static final List<String> FALLBACK_INPUT_KEYS =
       List.of(
@@ -223,6 +243,65 @@ public final class ToolTracePreview {
     return finalizePreview(trimmed);
   }
 
+  /**
+   * 从工作区文件类工具的结构化入参中提取规范化相对路径；非文件类工具或缺少路径时返回 null。
+   *
+   * @param toolName 精确工具名
+   * @param rawInput 脱敏后的结构化入参对象
+   * @return 规范化后的相对工作区路径，未提取到时为 null
+   */
+  public static String extractWorkspacePath(String toolName, Object rawInput) {
+    if (toolName == null || !(rawInput instanceof Map<?, ?> input) || input.isEmpty()) {
+      return null;
+    }
+    String raw =
+        switch (toolName) {
+          case AgentToolNames.WRITE_FILE, AgentToolNames.EDIT_FILE, AgentToolNames.READ_FILE ->
+              firstText(
+                  input,
+                  FIELD_PATH,
+                  FIELD_FILE_PATH_SNAKE,
+                  FIELD_FILE_PATH_CAMEL,
+                  FIELD_WORKSPACE_PATH);
+          case AgentToolNames.PUBLISH_WORKSPACE_OUTPUT, AgentToolNames.INSPECT_SANDBOX_IMAGE ->
+              firstText(input, FIELD_SANDBOX_PATH, FIELD_PATH, FIELD_WORKSPACE_PATH);
+          case AgentToolNames.LIST_FILES, AgentToolNames.GLOB_FILES, AgentToolNames.GREP_FILES ->
+              firstText(input, FIELD_PATH, FIELD_DIRECTORY, FIELD_DIR);
+          default -> "";
+        };
+    String normalized = normalizeWorkspacePath(raw);
+    if (normalized.isEmpty()) {
+      return null;
+    }
+    return TraceText.limit(TraceText.scrub(normalized), PREVIEW_LIMIT);
+  }
+
+  /**
+   * 从终端命令工具输出（结构化 JSON 或文本）提取真实退出码；非 execute 工具或无法确认退出码时返回 null。
+   *
+   * @param toolName 精确工具名
+   * @param output 已脱敏的工具输出或摘要文本
+   * @return 整数退出码，无法解析时为 null
+   */
+  public static Integer extractExitCode(String toolName, String output) {
+    if (!AgentToolNames.EXECUTE.equals(toolName) || output == null || output.isBlank()) {
+      return null;
+    }
+    String trimmed = output.strip();
+    Object parsed = parseStructuredOutput(trimmed);
+    if (parsed instanceof Map<?, ?> map) {
+      Integer fromMap = parseExitCodeFromMap(map);
+      if (fromMap != null) {
+        return fromMap;
+      }
+    }
+    Matcher matcher = EXIT_CODE_PATTERN.matcher(trimmed);
+    if (matcher.find()) {
+      return parseInteger(matcher.group(1));
+    }
+    return null;
+  }
+
   private static String extractInput(String name, Map<?, ?> input) {
     return switch (name) {
       case AgentToolNames.WRITE_FILE, AgentToolNames.EDIT_FILE, AgentToolNames.READ_FILE ->
@@ -260,7 +339,7 @@ public final class ToolTracePreview {
 
   private static String extractSearchFiles(Map<?, ?> input) {
     String pattern = firstText(input, FIELD_PATTERN, "glob");
-    String path = normalizeWorkspacePath(firstText(input, FIELD_PATH, "directory", "dir"));
+    String path = normalizeWorkspacePath(firstText(input, FIELD_PATH, FIELD_DIRECTORY, FIELD_DIR));
     if (!pattern.isEmpty() && !path.isEmpty() && !".".equals(path)) {
       return pattern + SEPARATOR + path;
     }
@@ -396,16 +475,50 @@ public final class ToolTracePreview {
     return text.startsWith("{\"") || text.startsWith("[{") || text.startsWith("[\"");
   }
 
+  private static Integer parseExitCodeFromMap(Map<?, ?> map) {
+    for (String key : List.of(FIELD_EXIT_CODE_CAMEL, FIELD_EXIT_CODE_SNAKE, FIELD_CODE)) {
+      Object raw = map.get(key);
+      if (raw instanceof Number number) {
+        long value = number.longValue();
+        if (value >= Integer.MIN_VALUE && value <= Integer.MAX_VALUE) {
+          return (int) value;
+        }
+      } else if (raw instanceof String text) {
+        Integer parsed = parseInteger(text);
+        if (parsed != null) {
+          return parsed;
+        }
+      }
+    }
+    return null;
+  }
+
+  private static Integer parseInteger(String raw) {
+    if (raw == null || raw.isBlank()) {
+      return null;
+    }
+    try {
+      return Integer.valueOf(raw.strip());
+    } catch (NumberFormatException ignored) {
+      return null;
+    }
+  }
+
   private static String normalizeWorkspacePath(String raw) {
     if (raw == null || raw.isBlank()) {
       return "";
     }
     String trimmed = raw.strip();
-    if (trimmed.equals(SandboxFiles.WORKSPACE_ROOT) || trimmed.equals(WORKSPACE_PREFIX)) {
+    if (trimmed.equals(SandboxFiles.WORKSPACE_ROOT)
+        || trimmed.equals(WORKSPACE_PREFIX)
+        || "/workspace".equals(trimmed)
+        || SHORT_WORKSPACE_PREFIX.equals(trimmed)) {
       return ".";
     }
     if (trimmed.startsWith(WORKSPACE_PREFIX)) {
       trimmed = trimmed.substring(WORKSPACE_PREFIX.length());
+    } else if (trimmed.startsWith(SHORT_WORKSPACE_PREFIX)) {
+      trimmed = trimmed.substring(SHORT_WORKSPACE_PREFIX.length());
     }
     if (trimmed.startsWith("./") && trimmed.length() > 2) {
       trimmed = trimmed.substring(2);

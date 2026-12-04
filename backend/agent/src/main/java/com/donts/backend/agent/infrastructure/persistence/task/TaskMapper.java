@@ -54,6 +54,7 @@ public interface TaskMapper {
           + "'outputUsageUnknownAttempts',mr.unknown_attempts,"
           + "'inputTokens',(CASE WHEN mr.unknown_attempts>0 THEN NULL ELSE mr.input_tokens END),"
           + "'cachedTokens',(CASE WHEN mr.unknown_attempts>0 THEN NULL ELSE mr.cached_tokens END),"
+          + "'latestInputTokens',mr.latest_input_tokens,"
           + "'activeMillis',runs.epoch_active_millis"
           + ") ELSE NULL END)::text AS execution_usage_json,"
           + " CASE WHEN t.blocker='model_request_timeout' THEN ("
@@ -93,7 +94,7 @@ public interface TaskMapper {
           + " LEFT JOIN agent_task_sandbox ts ON ts.task_id=t.id AND ts.owner_id=t.owner_id"
           + " LEFT JOIN LATERAL (SELECT r.id FROM agent_runs r WHERE r.task_id=t.id AND r.fencing=t.fence AND r.status='running' ORDER BY r.started_at DESC LIMIT 1) active_run ON true"
           + " LEFT JOIN LATERAL (SELECT COALESCE(SUM(r.model_requests) FILTER (WHERE r.budget_epoch=t.budget_epoch),0) AS epoch_model_requests, COALESCE(SUM(r.tool_calls) FILTER (WHERE r.budget_epoch=t.budget_epoch),0) AS epoch_tool_calls, COALESCE(SUM(r.active_millis) FILTER (WHERE r.budget_epoch=t.budget_epoch),0) AS epoch_active_millis, COALESCE(SUM(r.model_requests),0) AS total_model_requests, COALESCE(SUM(r.active_millis),0) AS total_active_millis, COALESCE(SUM(r.tool_calls),0) AS total_tool_calls, COALESCE(MAX(jsonb_array_length(r.context_json)) FILTER (WHERE r.fencing=t.fence),0) AS history_turns, COALESCE(MAX(r.context_omitted) FILTER (WHERE r.fencing=t.fence),0) AS history_omitted FROM agent_runs r WHERE r.task_id=t.id) runs ON true"
-          + " LEFT JOIN LATERAL (SELECT COUNT(*) AS model_attempts, COALESCE(SUM(m.charged_output) FILTER (WHERE m.settled),0) AS output_used, COALESCE(SUM(m.charged_output) FILTER (WHERE NOT m.settled),0) AS output_reserved, COUNT(*) FILTER (WHERE NOT m.settled) AS unknown_attempts, SUM(m.input_tokens) FILTER (WHERE m.settled) AS input_tokens, SUM(m.cached_tokens) FILTER (WHERE m.settled) AS cached_tokens FROM agent_model_reservations m WHERE ep.task_id IS NOT NULL AND m.task_id=t.id AND m.budget_epoch=t.budget_epoch) mr ON true"
+          + " LEFT JOIN LATERAL (SELECT COUNT(*) AS model_attempts, COALESCE(SUM(m.charged_output) FILTER (WHERE m.settled),0) AS output_used, COALESCE(SUM(m.charged_output) FILTER (WHERE NOT m.settled),0) AS output_reserved, COUNT(*) FILTER (WHERE NOT m.settled) AS unknown_attempts, SUM(m.input_tokens) FILTER (WHERE m.settled) AS input_tokens, SUM(m.cached_tokens) FILTER (WHERE m.settled) AS cached_tokens, (SELECT m2.input_tokens FROM agent_model_reservations m2 LEFT JOIN agent_model_request_bindings b2 ON b2.request_id=m2.operation_id WHERE ep.task_id IS NOT NULL AND m2.task_id=t.id AND m2.budget_epoch=t.budget_epoch AND m2.settled AND m2.input_tokens IS NOT NULL ORDER BY b2.created_at DESC NULLS LAST,m2.operation_id DESC LIMIT 1) AS latest_input_tokens FROM agent_model_reservations m WHERE ep.task_id IS NOT NULL AND m.task_id=t.id AND m.budget_epoch=t.budget_epoch) mr ON true"
           + " LEFT JOIN LATERAL (SELECT COALESCE(SUM(x.verification_millis),0) AS verification_millis, COALESCE(SUM(x.verification_requests),0) AS verification_requests FROM agent_external_operations x WHERE x.task_id=t.id) ext ON true"
           + " LEFT JOIN LATERAL (SELECT sm.id,sm.content FROM agent_stream_messages sm WHERE sm.task_id=t.id AND sm.goal_revision=t.goal_revision AND sm.closed_sequence IS NULL ORDER BY sm.ordinal DESC LIMIT 1) open_sm ON true"
           + " LEFT JOIN LATERAL (SELECT s.status,s.deadline,s.payload,s.allow_internet,s.idle_until FROM agent_sandbox_runs s WHERE s.task_id=t.id ORDER BY s.created_at DESC,s.id DESC LIMIT 1) sandbox ON true ";
@@ -134,6 +135,12 @@ public interface TaskMapper {
 
   @Select(TASK_SELECT + "WHERE t.id=#{id} AND t.owner_id=#{owner}")
   TaskRow task(String owner, String id);
+
+  /** 仅查 {@code agent_tasks} 单表核心元数据，避免心跳与执行轨迹热路径触发 20 表完整投影。 */
+  @Select(
+      "SELECT id,conversation_id,owner_id,goal_revision,status,current_action "
+          + "FROM agent_tasks WHERE id=#{id} AND owner_id=#{owner}")
+  TaskMetaRow findTaskMeta(@Param("owner") String owner, @Param("id") String id);
 
   @Select(TASK_SELECT + "WHERE t.conversation_id=#{conversation} AND t.operation_id=#{operation}")
   TaskRow duplicate(String conversation, String operation);

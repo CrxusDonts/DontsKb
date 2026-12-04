@@ -32,20 +32,29 @@ import reactor.core.scheduler.Scheduler;
 
 /**
  * 会话级手动压缩的模型调用适配器：在 {@code agentBlockingScheduler} 与共享 {@link AgentModelGate} 下执行
- * 单次无工具摘要生成，严格限制 90 秒超时与 8,000 字符输出上限，绝不占用数据库事务。
+ * 单次无工具摘要生成，严格限制 72 秒模型调用超时、15 秒门禁等待与 8,000 字符输出上限，绝不占用数据库事务。
  */
 @Slf4j
 @Component
 @RequiredArgsConstructor
 public class AgentConversationCompactionSummarizer implements ConversationCompactionSummarizer {
-  /** 单次会话压缩模型请求总超时（秒）。 */
-  public static final int MAX_TIMEOUT_SECONDS = 90;
+  /** 单次会话压缩模型请求总超时（秒），与门禁等待之和保持在 HTTP 异步超时与网关超时之内。 */
+  public static final int MAX_TIMEOUT_SECONDS = 72;
 
   /** 模型并发门禁排队等待超时（秒）。 */
-  private static final Duration GATE_WAIT_TIMEOUT = Duration.ofSeconds(30);
+  public static final Duration GATE_WAIT_TIMEOUT = Duration.ofSeconds(15);
 
-  /** 单次会话压缩请求最大输出 token 上限。 */
-  private static final int MAX_OUTPUT_TOKENS = 4096;
+  /** 单次会话压缩请求最大输出 token 上限，为推理模型的思考与最终摘要预留充足余量。 */
+  public static final int MAX_OUTPUT_TOKENS = 16_384;
+
+  /** OpenAI Responses 模型在摘要任务中使用的降级推理强度。 */
+  private static final String COMPACTION_EFFORT_LOW = "low";
+
+  /** 摘要失败日志中允许保留的脱敏诊断详情最大字符数。 */
+  private static final int MAX_LOG_DETAIL_CHARS = 200;
+
+  /** 终止标记写入诊断信息时的最大字符数。 */
+  private static final int MAX_FINISH_REASON_CHARS = 64;
 
   /** 会话压缩交接摘要最大允许字符数。 */
   public static final int MAX_SUMMARY_CHARS = 8_000;
@@ -65,9 +74,10 @@ public class AgentConversationCompactionSummarizer implements ConversationCompac
         request.options() == null ? ModelExecutionOptions.defaults() : request.options();
     int timeoutSeconds = Math.min(MAX_TIMEOUT_SECONDS, configured.requestTimeoutSeconds());
     int maxOutputTokens = Math.min(MAX_OUTPUT_TOKENS, configured.maxOutputTokens());
+    String reasoningEffort = compactionReasoningEffort(configured.reasoningEffort());
     ModelExecutionOptions bounded =
         new ModelExecutionOptions(
-            configured.reasoningEffort(),
+            reasoningEffort,
             maxOutputTokens,
             timeoutSeconds,
             configured.outputCapSource(),
@@ -126,13 +136,35 @@ public class AgentConversationCompactionSummarizer implements ConversationCompac
       return error;
     }
     if (ContextOverflowDetector.isContextOverflow(error)) {
+      log.warn("会话压缩摘要模型上下文超窗：cause={}", error.getClass().getSimpleName());
       return new BusinessException(ErrorCode.AGENT_SCOPE_REQUIRED);
     }
     if (error instanceof RejectedExecutionException) {
       return new BusinessException(ErrorCode.RATE_LIMITED);
     }
-    log.warn("会话压缩摘要模型调用失败：cause={}", error.getClass().getSimpleName());
+    String safeDetail =
+        error.getMessage() == null
+            ? ""
+            : TraceText.limit(TraceText.scrub(error.getMessage()), MAX_LOG_DETAIL_CHARS);
+    log.warn("会话压缩摘要模型调用失败：cause={}, detail={}", error.getClass().getSimpleName(), safeDetail);
     return new BusinessException(ErrorCode.DEPENDENCY_UNAVAILABLE);
+  }
+
+  /**
+   * 为会话摘要适当下调高/中推理强度以加快收敛并降低截断风险；保留 null（Gemini 必需）、none 与 low。
+   *
+   * @param configured 模型配置中的原始推理强度
+   * @return 适用于单次摘要生成的推理强度
+   */
+  private static String compactionReasoningEffort(String configured) {
+    if (configured == null) {
+      return null;
+    }
+    String normalized = configured.strip();
+    if ("high".equalsIgnoreCase(normalized) || "medium".equalsIgnoreCase(normalized)) {
+      return COMPACTION_EFFORT_LOW;
+    }
+    return configured;
   }
 
   private static List<Msg> buildMessages(CompactionSummaryRequest request) {
@@ -171,8 +203,12 @@ public class AgentConversationCompactionSummarizer implements ConversationCompac
       }
       String finish = chunk.getFinishReason();
       if (finish != null) {
-        if (strictTerminal && !"completed".equals(finish) && !"STOP".equals(finish)) {
-          throw new IllegalStateException("Incomplete compaction summary reply");
+        if (strictTerminal
+            && !"completed".equalsIgnoreCase(finish)
+            && !"stop".equalsIgnoreCase(finish)) {
+          String safeFinish = TraceText.limit(TraceText.scrub(finish), MAX_FINISH_REASON_CHARS);
+          throw new IllegalStateException(
+              "Incomplete compaction summary reply: finishReason=" + safeFinish);
         }
         completed = true;
       }
