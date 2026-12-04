@@ -112,6 +112,10 @@ class AgentRunView extends StatelessWidget {
     required this.onShowProposal,
     required this.onShowMaterial,
     this.answer,
+    this.selectedDelegatedTaskId,
+    this.onOpenDelegatedTask,
+    this.onCancelDelegatedTask,
+    this.onRetryDelegatedTask,
     this.onScheduleRuns,
     this.onOpenWorkRef,
     this.onOpenDocument,
@@ -120,6 +124,10 @@ class AgentRunView extends StatelessWidget {
   });
 
   final Widget? answer;
+  final String? selectedDelegatedTaskId;
+  final ValueChanged<String>? onOpenDelegatedTask;
+  final ValueChanged<String>? onCancelDelegatedTask;
+  final ValueChanged<Map<String, dynamic>>? onRetryDelegatedTask;
   final ApiClient api;
   final AgentController controller;
   final Map<String, dynamic> task;
@@ -362,8 +370,22 @@ class AgentRunView extends StatelessWidget {
             onOpenFile: onOpenWorkspaceFile,
           ),
         ),
+      if (delegatedTasks.isNotEmpty)
+        AgentDelegatedTasks(
+          tasks: delegatedTasks,
+          selectedTaskId: selectedDelegatedTaskId,
+          cancellingIds: {
+            if (task['id'] case final String taskId)
+              for (final child in delegatedTasks)
+                if (child['id'] case final String childId
+                    when controller.isCancellingDelegatedTask(taskId, childId))
+                  childId,
+          },
+          onSelect: onOpenDelegatedTask,
+          onCancel: onCancelDelegatedTask,
+          onRetry: onRetryDelegatedTask,
+        ),
       ?answer,
-      if (delegatedTasks.isNotEmpty) AgentDelegatedTasks(tasks: delegatedTasks),
       for (final proposal in proposals)
         if (proposal['kind'] == 'mcp_access')
           Padding(

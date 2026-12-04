@@ -124,6 +124,18 @@ class AgentPromptComposerTest {
   }
 
   @Test
+  void delegateTasksGuidanceIsOnlyAddedWhenDelegateTasksIsAdmitted() {
+    var base = snapshot(Set.of(), false, false, false);
+    var names = new HashSet<>(base.toolNames());
+    names.add(AgentToolNames.DELEGATE_TASKS);
+    var enabled =
+        base.toBuilder().toolNames(names).askToolNames(AgentToolNames.approvalsFor(names)).build();
+    assertThat(AgentPromptComposer.compose(enabled))
+        .contains("## 并行子任务", "delegate_tasks", "fullResultRef");
+    assertThat(AgentPromptComposer.compose(base)).doesNotContain("## 并行子任务", "delegate_tasks");
+  }
+
+  @Test
   void malformedFrozenCatalogIsRejectedInsteadOfSilentlyAddingCapabilities() {
     CapabilitySnapshot valid = snapshot(Set.of(), false, false, false);
     for (String missing :

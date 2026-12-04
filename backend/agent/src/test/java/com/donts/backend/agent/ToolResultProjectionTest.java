@@ -196,4 +196,72 @@ class ToolResultProjectionTest {
         new com.donts.backend.agent.infrastructure.engine.context.ToolResultProjection(results);
     assertThat(projection.project(lease, messages, true)).isEqualTo(messages);
   }
+
+  @SuppressWarnings("unchecked")
+  @Test
+  void delegatedReadOnlyProjectionFoldsOldDocumentAndReferenceReads() {
+    var store = new ExecutionResultReadTest.MemoryResultStore();
+    var assets =
+        (ObjectProvider<com.donts.backend.asset.api.AssetMaintenanceApi>)
+            mock(ObjectProvider.class);
+    var results =
+        new ExecutionResults(
+            store, assets, Clock.fixed(Instant.parse("2026-12-04T00:00:00Z"), ZoneOffset.UTC));
+    var lease = RunLease.builder().ownerId("owner").taskId("task").goalRevision(1).build();
+    List<Msg> messages = new ArrayList<>();
+    for (String tool : List.of("read_document", "open_reference")) {
+      String id = "call-" + tool;
+      messages.add(
+          Msg.builder()
+              .role(MsgRole.ASSISTANT)
+              .content(ToolUseBlock.builder().id(id).name(tool).input(Map.of()).build())
+              .build());
+      messages.add(
+          Msg.builder()
+              .role(MsgRole.TOOL)
+              .content(
+                  ToolResultBlock.builder()
+                      .id(id)
+                      .name(tool)
+                      .state(ToolResultState.SUCCESS)
+                      .output(TextBlock.builder().text("长正文".repeat(3500)).build())
+                      .build())
+              .build());
+    }
+    for (int i = 0; i < 4; i++) {
+      messages.add(
+          Msg.builder()
+              .role(MsgRole.TOOL)
+              .content(
+                  ToolResultBlock.builder()
+                      .id("recent-" + i)
+                      .name("search_knowledge")
+                      .output(TextBlock.builder().text("recent").build())
+                      .build())
+              .build());
+    }
+    var projection =
+        new com.donts.backend.agent.infrastructure.engine.context.ToolResultProjection(results);
+    List<Msg> projected = projection.project(lease, messages, true, true);
+    String foldedDoc =
+        ((TextBlock)
+                projected
+                    .get(1)
+                    .getContentBlocks(ToolResultBlock.class)
+                    .getFirst()
+                    .getOutput()
+                    .getFirst())
+            .getText();
+    String foldedRef =
+        ((TextBlock)
+                projected
+                    .get(3)
+                    .getContentBlocks(ToolResultBlock.class)
+                    .getFirst()
+                    .getOutput()
+                    .getFirst())
+            .getText();
+    assertThat(foldedDoc).contains("execution_result_ref");
+    assertThat(foldedRef).contains("execution_result_ref");
+  }
 }

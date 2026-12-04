@@ -2256,6 +2256,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/agent/tasks/{id}/delegated/{childId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 按需读取本人子任务的传入背景、增量轨迹、关联材料与完整正文 */
+        get: operations["getAgentDelegatedTaskDetail"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agent/tasks/{id}/delegated/{childId}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 单独停止正在运行的指定子任务，不影响父任务与兄弟子任务 */
+        post: operations["cancelAgentDelegatedTask"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/agent/tasks/{id}/queue-action": {
         parameters: {
             query?: never;
@@ -5391,10 +5425,87 @@ export interface components {
             /** Format: uuid */
             id: string;
             goal: string;
+            /** @description 子 Agent 角色短标签（如 知识调研、协议对照、内容审阅） */
+            role?: string | null;
             /** @enum {string} */
             status: "running" | "succeeded" | "failed" | "cancelled";
-            /** @description 子 Agent 返回的结果或本次未完成的原因 */
+            /** @description 子 Agent 返回的摘要或本次未完成的原因 */
             summary?: string | null;
+            /** @description 运行中当前动作或工具阶段，终态时为空 */
+            currentActivity?: string | null;
+            /** @description 已执行的模型迭代轮次 */
+            iterationCount?: number;
+            /** @description 本次子任务允许的最大迭代轮次 */
+            maxIterations?: number;
+            /** @description 已执行的工具调用次数 */
+            toolCallCount?: number;
+            /** @description 单调递增的轨迹版本号，仅在用户打开详情时触发增量拉取 */
+            traceVersion?: number;
+            /**
+             * Format: int64
+             * @description 子任务执行耗时（毫秒）
+             */
+            durationMs?: number | null;
+            /**
+             * @description 结构化失败或取消原因编码
+             * @enum {string|null}
+             */
+            errorCode?: "timeout" | "max_iterations" | "budget_exhausted" | "model_gate_timeout" | "model_error" | "empty_result" | "cancelled_by_user" | "parent_cancelled" | "internal_error" | null;
+            /** @description 面向用户的脱敏中文诊断说明 */
+            errorMessage?: string | null;
+            /** @description 回传摘要是否相对完整正文发生截断 */
+            truncated?: boolean;
+            /** @description 完整产出正文的字符数 */
+            fullResultChars?: number | null;
+            /** Format: date-time */
+            startedAt?: string | null;
+            /** Format: date-time */
+            finishedAt?: string | null;
+        };
+        AgentDelegatedTaskStep: {
+            /** Format: uuid */
+            id: string;
+            stepNo: number;
+            /** @enum {string} */
+            kind: "thinking" | "tool_call" | "error";
+            /** @enum {string} */
+            status: "running" | "completed" | "failed" | "cancelled";
+            title: string;
+            detailSummary?: string | null;
+            inputJson?: string | null;
+            outputPreview?: string | null;
+            materialId?: string | null;
+            /** Format: int64 */
+            durationMs?: number | null;
+            /** Format: date-time */
+            startedAt: string;
+            /** Format: date-time */
+            finishedAt?: string | null;
+        };
+        AgentDelegatedTaskMaterial: {
+            /** Format: uuid */
+            id: string;
+            title: string;
+            documentId?: string | null;
+            captureId?: string | null;
+            /** Format: int64 */
+            revision: number;
+            characters?: number;
+        };
+        AgentDelegatedTaskDetail: {
+            task: components["schemas"]["AgentDelegatedTask"];
+            /** @description 父任务传入的原始背景材料 */
+            context?: string | null;
+            /** @description 子任务完整产出正文（不截断至 4000 字） */
+            fullOutput?: string | null;
+            /** @description 完整产出超过 64KiB 时是否按边界截断 */
+            outputTruncated?: boolean;
+            /** @description 超长结果在 ExecutionResults 中的只读引用 ID */
+            fullResultRef?: string | null;
+            /** @description 脱敏后的技术诊断行，供折叠区域查看 */
+            errorDiagnostic?: string | null;
+            steps: components["schemas"]["AgentDelegatedTaskStep"][];
+            materials: components["schemas"]["AgentDelegatedTaskMaterial"][];
         };
         AgentDocumentEditProgress: {
             /** @description 当前目标修订已取得正式保存回执的编辑次数，跨文档累计。 */
@@ -11822,6 +11933,69 @@ export interface operations {
                         code: "success";
                         desc: string;
                         data: components["schemas"]["AgentExecutionItemDetail"];
+                    };
+                };
+            };
+            default: components["responses"]["Failure"];
+        };
+    };
+    getAgentDelegatedTaskDetail: {
+        parameters: {
+            query?: {
+                /** @description 仅返回 stepNo 大于该值的增量轨迹步骤，默认 0 返回全部步骤 */
+                afterStep?: number;
+            };
+            header?: never;
+            path: {
+                id: string;
+                childId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 本人子任务的按需详情与轨迹 */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        code: "success";
+                        desc: string;
+                        data: components["schemas"]["AgentDelegatedTaskDetail"];
+                    };
+                };
+            };
+            default: components["responses"]["Failure"];
+        };
+    };
+    cancelAgentDelegatedTask: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                childId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 幂等返回停止后或已处于终态的子任务摘要 */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        code: "success";
+                        desc: string;
+                        data: components["schemas"]["AgentDelegatedTask"];
                     };
                 };
             };

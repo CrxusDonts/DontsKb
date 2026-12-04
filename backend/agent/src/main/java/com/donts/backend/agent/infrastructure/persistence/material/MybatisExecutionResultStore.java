@@ -53,6 +53,16 @@ public class MybatisExecutionResultStore implements ExecutionResultStore {
   }
 
   @Override
+  @Transactional(readOnly = true)
+  public Optional<StoredExecutionResult> findOwned(
+      String ownerId, String taskId, long goalRevision, String ref) {
+    if (ownerId == null || taskId == null || goalRevision <= 0 || ref == null || ref.isBlank()) {
+      return Optional.empty();
+    }
+    return Optional.ofNullable(mapper.findOwned(ownerId, taskId, goalRevision, ref));
+  }
+
+  @Override
   @Transactional
   public StoredExecutionResult insert(RunLease lease, StoredExecutionResult result) {
     assertFencedSession(lease);

@@ -1,7 +1,9 @@
 package com.donts.backend.agent.application.material;
 
+import com.donts.backend.agent.application.material.dto.ExecutionResultContent;
 import com.donts.backend.agent.application.material.dto.ExecutionResultPage;
 import com.donts.backend.agent.application.material.dto.StoredExecutionResult;
+import com.donts.backend.agent.application.material.port.ExecutionResultReader;
 import com.donts.backend.agent.application.material.port.ExecutionResultStore;
 import com.donts.backend.agent.application.task.dto.RunLease;
 import com.donts.backend.agent.domain.task.service.ContentDigests;
@@ -30,7 +32,7 @@ import org.springframework.stereotype.Service;
 /** 只读结果完整字节的分页与持久化入口。 */
 @Service
 @RequiredArgsConstructor
-public class ExecutionResults {
+public class ExecutionResults implements ExecutionResultReader {
   /** 带围栏的结果元数据和小结果存储。 */
   private final ExecutionResultStore store;
 
@@ -152,13 +154,95 @@ public class ExecutionResults {
       if (api == null || value.chunkHashes() == null) {
         throw new BusinessException(ErrorCode.DEPENDENCY_UNAVAILABLE);
       }
-      return readChunks(api, lease, value, offset, limitBytes);
+      return readChunks(api, lease.ownerId(), value, offset, limitBytes);
     }
     if (bytes.length != value.byteLength()
         || !ContentDigests.sha256(bytes).equals(value.sha256())) {
       throw new BusinessException(ErrorCode.DEPENDENCY_UNAVAILABLE);
     }
     return utf8Page(bytes, offset, limitBytes);
+  }
+
+  @Override
+  public Optional<ExecutionResultContent> readOwnedPrefix(
+      String ownerId, String taskId, long goalRevision, String ref, int maxBytes) {
+    if (ownerId == null
+        || taskId == null
+        || goalRevision <= 0
+        || ref == null
+        || ref.isBlank()
+        || maxBytes <= 0) {
+      return Optional.empty();
+    }
+    // 1. 按可信账号、任务与目标修订查询记录并校验有效期。
+    Optional<StoredExecutionResult> found = store.findOwned(ownerId, taskId, goalRevision, ref);
+    if (found.isEmpty()) {
+      return Optional.empty();
+    }
+    StoredExecutionResult value = found.get();
+    if (!isReadableOwned(ownerId, taskId, goalRevision, value)) {
+      return Optional.empty();
+    }
+    // 2. 优先从内联字节安全切片；超长结果按 16KiB 分块逐块校验摘要后拼接至上限。
+    byte[] inline = value.inlineBytes();
+    if (inline != null) {
+      return readInlinePrefix(inline, value, maxBytes);
+    }
+    return readRemotePrefix(ownerId, value, maxBytes);
+  }
+
+  private boolean isReadableOwned(
+      String ownerId, String taskId, long goalRevision, StoredExecutionResult value) {
+    return Objects.equals(value.ownerId(), ownerId)
+        && Objects.equals(value.taskId(), taskId)
+        && value.goalRevision() == goalRevision
+        && value.expiresAt() != null
+        && value.expiresAt().isAfter(clock.instant());
+  }
+
+  private static Optional<ExecutionResultContent> readInlinePrefix(
+      byte[] inline, StoredExecutionResult value, int maxBytes) {
+    if (inline.length != value.byteLength()
+        || !ContentDigests.sha256(inline).equals(value.sha256())) {
+      return Optional.empty();
+    }
+    int end = utf8Boundary(inline, Math.min(inline.length, maxBytes));
+    String content = new String(inline, 0, end, StandardCharsets.UTF_8);
+    return Optional.of(new ExecutionResultContent(content, end < inline.length));
+  }
+
+  private Optional<ExecutionResultContent> readRemotePrefix(
+      String ownerId, StoredExecutionResult value, int maxBytes) {
+    AssetMaintenanceApi api = assets.getIfAvailable();
+    if (api == null || value.chunkHashes() == null) {
+      return Optional.empty();
+    }
+    try {
+      StringBuilder out = new StringBuilder();
+      int offset = 0;
+      boolean complete = value.byteLength() == 0;
+      while (offset < maxBytes && !complete) {
+        int pageLimit = Math.min(16384, maxBytes - offset);
+        ExecutionResultPage page = readChunks(api, ownerId, value, offset, pageLimit);
+        out.append(page.content());
+        if (page.nextOffset() <= offset) {
+          break;
+        }
+        offset = page.nextOffset();
+        complete = page.complete();
+      }
+      return Optional.of(new ExecutionResultContent(out.toString(), !complete));
+    } catch (BusinessException | IllegalArgumentException unavailable) {
+      return Optional.empty();
+    }
+  }
+
+  private static int utf8Boundary(byte[] bytes, int limit) {
+    int end = Math.min(bytes.length, limit);
+    while (end > 0 && end < bytes.length && (bytes[end] & 0xc0) == 0x80) {
+      end--;
+    }
+    return end;
   }
 
   private static String chunkHashes(byte[] bytes) {
@@ -172,7 +256,7 @@ public class ExecutionResults {
   }
 
   private ExecutionResultPage readChunks(
-      AssetMaintenanceApi api, RunLease lease, StoredExecutionResult value, int offset, int limit) {
+      AssetMaintenanceApi api, String ownerId, StoredExecutionResult value, int offset, int limit) {
     if (offset < 0 || offset > value.byteLength() || limit < 1 || limit > 16384) {
       throw new IllegalArgumentException("Invalid result page");
     }
@@ -187,7 +271,7 @@ public class ExecutionResults {
     for (int chunk = first; chunk <= last; chunk++) {
       int start = chunk * 16384;
       int size = Math.min(16384, value.byteLength() - start);
-      byte[] part = api.readTemporaryRange(lease.ownerId(), value.temporaryId(), start, size);
+      byte[] part = api.readTemporaryRange(ownerId, value.temporaryId(), start, size);
       if (part.length != size
           || chunk >= hashes.size()
           || !ContentDigests.sha256(part).equals(hashes.get(chunk))) {

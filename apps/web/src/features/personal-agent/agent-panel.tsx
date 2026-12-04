@@ -1,15 +1,30 @@
 import { isImeComposing } from '@dontskb/editor/browser/ime';
-import { Button } from './cuelark/button';
-import { Sheet, SheetContent, SheetTitle } from './cuelark/sheet';
-import { Tooltip, TooltipTrigger, TooltipContent } from './cuelark/tooltip';
+import { cn } from '@dontskb/ui/kit/cn';
 import { useNavigate } from '@tanstack/react-router';
-import { ChevronDown, Maximize2, Plus, X } from 'lucide-react';
-import { lazy, type ReactNode, Suspense } from 'react';
-import type { AgentConversationProps } from './conversation/agent-conversation';
+import {
+  AlertCircle,
+  ArrowLeft,
+  Ban,
+  Check,
+  ChevronDown,
+  ExternalLink,
+  Maximize2,
+  Plus,
+  X,
+} from 'lucide-react';
+import { lazy, type ReactNode, Suspense, useEffect, useState } from 'react';
+import type { AgentConversationProps, ExternalStarterPayload } from './conversation/agent-conversation';
 import { AgentHistoryDialog } from './conversation/agent-history-dialog';
 import { AgentRenameDialog } from './conversation/agent-rename-dialog';
 import { AgentRouteLoading } from './conversation/agent-route-loading';
+import { Button } from './cuelark/button';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from './cuelark/dropdown-menu';
+import { Sheet, SheetContent, SheetTitle } from './cuelark/sheet';
+import { Tooltip, TooltipContent, TooltipTrigger } from './cuelark/tooltip';
+import { delegatedRoleLabel } from './messages/delegated-task-meta';
+import { MaterialViewer } from './messages/material-viewer';
 import { usePersonalAgent } from './runtime/use-personal-agent';
+import { SubagentInspector } from './workspace/subagents-tab';
 
 const AgentConversation = lazy(() =>
   import('./conversation/agent-conversation').then(module => ({ default: module.AgentConversation })),
@@ -37,13 +52,56 @@ export function AgentPanel({
   const conversation = agent.conversation;
   const title = conversation?.title ?? 'Agent';
   const navigate = useNavigate();
-  const fullPageSearch: { c?: string; captureId?: string; docId?: string; view?: 'new' } = agent.conversationId
-    ? { c: agent.conversationId }
-    : props.currentCapture
-      ? { captureId: props.currentCapture.id }
-      : props.currentDocument
-        ? { docId: props.currentDocument.id }
-        : { view: 'new' };
+
+  const [activeSubagent, setActiveSubagent] = useState<{ taskId: string; childId: string } | null>(null);
+  const [panelStarter, setPanelStarter] = useState<ExternalStarterPayload | undefined>();
+  const [openedMaterial, setOpenedMaterial] = useState<{ taskId: string; materialId: string } | null>(null);
+
+  useEffect(() => {
+    setActiveSubagent(null);
+    setOpenedMaterial(null);
+  }, [agent.conversationId]);
+
+  const tasks = agent.snapshot?.tasks ?? [];
+  const subagentParent = activeSubagent ? tasks.find(item => item.id === activeSubagent.taskId) : undefined;
+  const subagentBatch = subagentParent?.delegatedTasks ?? [];
+  const selectedSubagent = activeSubagent
+    ? (subagentBatch.find(item => item.id === activeSubagent.childId) ?? null)
+    : null;
+  const selectedSubagentIndex = selectedSubagent
+    ? Math.max(
+        0,
+        subagentBatch.findIndex(item => item.id === selectedSubagent.id),
+      )
+    : 0;
+  const showingSubagent = Boolean(activeSubagent && selectedSubagent);
+
+  const fullPageSearch: { c?: string; task?: string; captureId?: string; docId?: string; view?: 'new' } =
+    agent.conversationId
+      ? {
+          c: agent.conversationId,
+          ...(showingSubagent && activeSubagent ? { task: activeSubagent.taskId } : {}),
+        }
+      : props.currentCapture
+        ? { captureId: props.currentCapture.id }
+        : props.currentDocument
+          ? { docId: props.currentDocument.id }
+          : { view: 'new' };
+
+  function openFullPage() {
+    if (onOpenFullPage) {
+      const query = new URLSearchParams(
+        Object.entries(fullPageSearch).filter((entry): entry is [string, string] => Boolean(entry[1])),
+      ).toString();
+      onOpenFullPage('/agent' + (query ? '?' + query : ''));
+      return;
+    }
+    onClose();
+    void navigate({ to: '/agent', search: fullPageSearch });
+  }
+
+  const panelScope = JSON.stringify([agent.origin, agent.owner, agent.conversationId ?? '__new__']);
+
   return (
     <>
       <section
@@ -51,89 +109,208 @@ export function AgentPanel({
         data-agent-panel
         className="cuelark-agent flex h-full min-h-0 w-full flex-1 flex-col overflow-hidden bg-kb-panel text-kb-fg"
       >
-        <header className="flex h-[44px] shrink-0 items-center gap-0.5 border-b border-kb-line/70 bg-kb-panel px-2.5">
-          <div className="flex min-w-0 flex-1 items-center">
-            <AgentHistoryDialog
-              trigger={
-                <Button
-                  aria-label={`${title}，会话历史`}
-                  variant="ghost"
-                  className="h-7 min-w-0 shrink justify-start gap-1 rounded-kb-menu-item px-2 text-[13px] font-medium text-kb-fg hover:bg-kb-hover pointer-coarse:min-h-11"
+        {showingSubagent && activeSubagent && selectedSubagent ? (
+          <header className="flex h-[44px] shrink-0 items-center gap-1 border-b border-kb-line/70 bg-kb-panel px-2">
+            <Button
+              size="sm"
+              variant="ghost"
+              aria-label="返回对话"
+              className="h-8 gap-1 px-2 text-xs text-kb-fg pointer-coarse:min-h-11"
+              onClick={() => setActiveSubagent(null)}
+            >
+              <ArrowLeft aria-hidden className="size-3.5" />
+              返回对话
+            </Button>
+
+            <div className="flex min-w-0 flex-1 items-center justify-center gap-1.5 px-1">
+              <span className="truncate text-[13px] font-medium text-kb-fg">
+                {delegatedRoleLabel(selectedSubagent)}
+              </span>
+              {selectedSubagent.status === 'succeeded' && (
+                <span
+                  aria-label="已完成"
+                  className="inline-flex size-4 shrink-0 items-center justify-center rounded-full bg-kb-success-tint text-kb-success"
                 >
-                  <span className="truncate">{title}</span>
-                  <ChevronDown className="size-3.5 shrink-0 text-kb-fg-muted" aria-hidden />
+                  <Check aria-hidden className="size-2.5" />
+                </span>
+              )}
+              {selectedSubagent.status === 'running' && (
+                <span aria-label="运行中" className="relative inline-flex size-2 shrink-0 text-kb-accent">
+                  <span className="absolute inset-0 animate-ping rounded-full bg-current opacity-60 motion-reduce:hidden" />
+                  <span className="relative size-2 rounded-full bg-current" />
+                </span>
+              )}
+              {selectedSubagent.status === 'failed' && (
+                <AlertCircle aria-label="执行失败" className="size-3.5 shrink-0 text-kb-danger" />
+              )}
+              {selectedSubagent.status === 'cancelled' && (
+                <Ban aria-label="已取消" className="size-3.5 shrink-0 text-kb-fg-muted" />
+              )}
+            </div>
+
+            <div className="flex shrink-0 items-center gap-0.5">
+              {subagentBatch.length > 1 && (
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button
+                      size="xs"
+                      variant="ghost"
+                      aria-label="切换同批子任务"
+                      className="h-7 gap-0.5 px-1.5 font-mono text-[11px] tabular-nums text-kb-fg-muted pointer-coarse:min-h-11"
+                    >
+                      {selectedSubagentIndex + 1} / {subagentBatch.length}
+                      <ChevronDown aria-hidden className="size-3" />
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end" className="max-h-[60dvh] max-w-[85vw] overflow-y-auto">
+                    {subagentBatch.map((item, idx) => (
+                      <DropdownMenuItem
+                        key={item.id}
+                        className="pointer-coarse:min-h-11"
+                        onSelect={() => setActiveSubagent({ taskId: activeSubagent.taskId, childId: item.id })}
+                      >
+                        <span className="font-mono text-xs tabular-nums text-kb-fg-faint">{idx + 1}.</span>
+                        <span className="truncate">{delegatedRoleLabel(item)}</span>
+                      </DropdownMenuItem>
+                    ))}
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              )}
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button
+                    size="icon-sm"
+                    variant="ghost"
+                    aria-label="在完整页打开"
+                    className="pointer-coarse:min-h-11 pointer-coarse:min-w-11"
+                    onClick={openFullPage}
+                  >
+                    <ExternalLink aria-hidden />
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent>在完整页打开</TooltipContent>
+              </Tooltip>
+            </div>
+          </header>
+        ) : (
+          <header className="flex h-[44px] shrink-0 items-center gap-0.5 border-b border-kb-line/70 bg-kb-panel px-2.5">
+            <div className="flex min-w-0 flex-1 items-center">
+              <AgentHistoryDialog
+                trigger={
+                  <Button
+                    aria-label={`${title}，会话历史`}
+                    variant="ghost"
+                    className="h-7 min-w-0 shrink justify-start gap-1 rounded-kb-menu-item px-2 text-[13px] font-medium text-kb-fg hover:bg-kb-hover pointer-coarse:min-h-11"
+                  >
+                    <span className="truncate">{title}</span>
+                    <ChevronDown className="size-3.5 shrink-0 text-kb-fg-muted" aria-hidden />
+                  </Button>
+                }
+                history={{
+                  conversations: agent.list.data ?? [],
+                  selectedId: agent.conversationId,
+                  onSelect: agent.select,
+                  onCreate: () => agent.select(null),
+                  onSchedules: () => void navigate({ to: '/agent', search: { view: 'schedules' } }),
+                  busy: agent.busy,
+                  loading: agent.list.isPending,
+                  error: agent.list.isError,
+                  retry: () => void agent.list.refetch(),
+                }}
+              />
+              {conversation && (
+                <AgentRenameDialog
+                  key={JSON.stringify([agent.approvalScope, conversation.id])}
+                  title={title}
+                  onSave={newTitle => agent.renameConversation(conversation.id, newTitle)}
+                />
+              )}
+            </div>
+            {headerAccessory}
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  size="icon-sm"
+                  variant="ghost"
+                  aria-label="新对话"
+                  disabled={agent.busy}
+                  onClick={() => agent.select(null)}
+                >
+                  <Plus aria-hidden />
                 </Button>
+              </TooltipTrigger>
+              <TooltipContent>新对话</TooltipContent>
+            </Tooltip>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button size="icon-sm" variant="ghost" aria-label="展开为完整页" onClick={openFullPage}>
+                  <Maximize2 aria-hidden />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent>展开为完整页</TooltipContent>
+            </Tooltip>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button size="icon-sm" variant="ghost" aria-label="关闭 Agent" onClick={onClose}>
+                  <X aria-hidden />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent kbd="⌘J">关闭 Agent</TooltipContent>
+            </Tooltip>
+          </header>
+        )}
+
+        {showingSubagent && activeSubagent && selectedSubagent && (
+          <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+            <SubagentInspector
+              compact
+              taskId={activeSubagent.taskId}
+              task={selectedSubagent}
+              enabled
+              readDetail={agent.delegatedTaskDetail}
+              onCancelDelegatedTask={agent.cancelDelegatedTask}
+              onPrefillPrompt={text => {
+                setPanelStarter({
+                  id: crypto.randomUUID(),
+                  scope: panelScope,
+                  text,
+                  append: true,
+                });
+                setActiveSubagent(null);
+              }}
+              onOpenMaterial={material =>
+                setOpenedMaterial({ taskId: activeSubagent.taskId, materialId: material.id })
               }
-              history={{
-                conversations: agent.list.data ?? [],
-                selectedId: agent.conversationId,
-                onSelect: agent.select,
-                onCreate: () => agent.select(null),
-                onSchedules: () => void navigate({ to: '/agent', search: { view: 'schedules' } }),
-                busy: agent.busy,
-                loading: agent.list.isPending,
-                error: agent.list.isError,
-                retry: () => void agent.list.refetch(),
+            />
+          </div>
+        )}
+
+        <div className={cn('flex min-h-0 flex-1 flex-col', showingSubagent && 'hidden')}>
+          <Suspense fallback={<AgentRouteLoading />}>
+            <AgentConversation
+              agent={agent}
+              {...props}
+              embeddedReview
+              onOpenDelegatedTask={(taskId, childId) => setActiveSubagent({ taskId, childId })}
+              activeDelegatedTask={showingSubagent ? activeSubagent : null}
+              externalStarter={panelStarter ?? props.externalStarter}
+              onExternalStarterConsumed={() => {
+                if (panelStarter) setPanelStarter(undefined);
+                else props.onExternalStarterConsumed?.();
               }}
             />
-            {conversation && (
-              <AgentRenameDialog
-                key={JSON.stringify([agent.approvalScope, conversation.id])}
-                title={title}
-                onSave={newTitle => agent.renameConversation(conversation.id, newTitle)}
-              />
-            )}
-          </div>
-          {headerAccessory}
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button
-                size="icon-sm"
-                variant="ghost"
-                aria-label="新对话"
-                disabled={agent.busy}
-                onClick={() => agent.select(null)}
-              >
-                <Plus aria-hidden />
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent>新对话</TooltipContent>
-          </Tooltip>
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button
-                size="icon-sm"
-                variant="ghost"
-                aria-label="展开为完整页"
-                onClick={() => {
-                  if (onOpenFullPage) {
-                    const query = new URLSearchParams(
-                      Object.entries(fullPageSearch).filter((entry): entry is [string, string] => Boolean(entry[1])),
-                    ).toString();
-                    onOpenFullPage('/agent' + (query ? '?' + query : ''));
-                    return;
-                  }
-                  onClose();
-                  void navigate({ to: '/agent', search: fullPageSearch });
-                }}
-              >
-                <Maximize2 aria-hidden />
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent>展开为完整页</TooltipContent>
-          </Tooltip>
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button size="icon-sm" variant="ghost" aria-label="关闭 Agent" onClick={onClose}>
-                <X aria-hidden />
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent kbd="⌘J">关闭 Agent</TooltipContent>
-          </Tooltip>
-        </header>
-        <Suspense fallback={<AgentRouteLoading />}>
-          <AgentConversation agent={agent} {...props} embeddedReview />
-        </Suspense>
+          </Suspense>
+        </div>
+
+        {openedMaterial && agent.material && (
+          <MaterialViewer
+            key={`${openedMaterial.taskId}:${openedMaterial.materialId}`}
+            taskId={openedMaterial.taskId}
+            materialId={openedMaterial.materialId}
+            read={agent.material}
+            close={() => setOpenedMaterial(null)}
+          />
+        )}
       </section>
     </>
   );

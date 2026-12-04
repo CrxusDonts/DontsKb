@@ -3,20 +3,44 @@ import { expect, it, vi } from 'vitest';
 import { AgentPanel } from '../../../../src/features/personal-agent/agent-panel';
 import { useShellShortcuts } from '../../../../src/features/shell/use-shell-shortcuts';
 
-const { navigate, select, create } = vi.hoisted(() => ({ navigate: vi.fn(), select: vi.fn(), create: vi.fn() }));
+const { navigate, select, create, delegatedTaskDetail, cancelDelegatedTask, snapshotRef } = vi.hoisted(() => ({
+  navigate: vi.fn(),
+  select: vi.fn(),
+  create: vi.fn(),
+  delegatedTaskDetail: vi.fn(),
+  cancelDelegatedTask: vi.fn(),
+  snapshotRef: {
+    current: {
+      conversation: { title: '共享会话' },
+      tasks: [] as Record<string, any>[],
+    },
+  },
+}));
 vi.mock('@tanstack/react-router', () => ({ useNavigate: () => navigate }));
 vi.mock('../../../../src/features/personal-agent/runtime/use-personal-agent', () => ({
   usePersonalAgent: () => ({
+    origin: 'http://localhost',
+    owner: 'owner-1',
     conversationId: 'shared',
     conversation: { id: 'shared', title: '共享会话' },
-    snapshot: { conversation: { title: '共享会话' } },
+    snapshot: snapshotRef.current,
     list: { data: [{ id: 'recent', title: '最近会话', updatedAt: '2026-01-01T00:00:00Z', attention: [] }] },
     select,
     create,
+    delegatedTaskDetail,
+    cancelDelegatedTask,
   }),
 }));
 vi.mock('../../../../src/features/personal-agent/conversation/agent-conversation', () => ({
-  AgentConversation: ({ selection }: any) => <div>{selection?.text ?? '共享对话'}</div>,
+  AgentConversation: ({ selection, onOpenDelegatedTask, externalStarter }: any) => (
+    <div>
+      <span>{selection?.text ?? '共享对话'}</span>
+      {externalStarter?.text && <span data-testid="panel-starter">{externalStarter.text}</span>}
+      <button type="button" onClick={() => onOpenDelegatedTask?.('task-sub', 'child-1')}>
+        打开子任务卡片
+      </button>
+    </div>
+  ),
 }));
 it('expands with the same c and closes the panel', () => {
   const close = vi.fn();
@@ -81,4 +105,54 @@ it('forwards headerAccessory, ContextAgentSidebar embedded & onOpenFullPage, and
   );
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   expect(screen.getByRole('region', { name: 'Agent 面板' })).toBeVisible();
+});
+
+it('switches seamlessly into secondary subagent inspector view inside ⌘J panel and returns with prefilled follow-up', async () => {
+  snapshotRef.current = {
+    conversation: { title: '共享会话' },
+    tasks: [
+      {
+        id: 'task-sub',
+        delegatedTasks: [
+          {
+            id: 'child-1',
+            role: '内容审阅',
+            goal: '严格审阅第 01 篇博客',
+            status: 'succeeded',
+            summary: '提出 3 条建议',
+            durationMs: 26000,
+            iterationCount: 1,
+            fullResultChars: 1680,
+          },
+          {
+            id: 'child-2',
+            role: '知识调研',
+            goal: '抽读参考文档',
+            status: 'running',
+            currentActivity: 'read_document · 第 1 页',
+          },
+        ],
+      },
+    ],
+  };
+  delegatedTaskDetail.mockResolvedValue({
+    task: snapshotRef.current.tasks[0]!.delegatedTasks[0],
+    fullOutput: '## 审阅结论\n\n第一条建议详情。',
+    steps: [],
+    materials: [],
+  });
+
+  render(<AgentPanel onClose={vi.fn()} />);
+  // Zero detail fetch before user clicks a subagent card
+  expect(delegatedTaskDetail).not.toHaveBeenCalled();
+
+  fireEvent.click(screen.getByRole('button', { name: '打开子任务卡片' }));
+  expect(await screen.findByRole('heading', { name: '审阅结论' })).toBeVisible();
+  expect(screen.getByRole('button', { name: '返回对话' })).toBeVisible();
+  expect(screen.getByRole('button', { name: '切换同批子任务' })).toHaveTextContent('1 / 2');
+  expect(screen.getByRole('button', { name: '在完整页打开' })).toBeVisible();
+
+  fireEvent.click(screen.getByRole('button', { name: '基于此结果追问' }));
+  expect(screen.queryByRole('button', { name: '返回对话' })).not.toBeInTheDocument();
+  expect(screen.getByTestId('panel-starter')).toHaveTextContent(/内容审阅/);
 });

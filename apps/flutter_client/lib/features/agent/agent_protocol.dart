@@ -277,6 +277,44 @@ class AgentSnapshot {
     );
   }
 
+  /// Synchronously merges a single updated delegated task (e.g. from single-stop)
+  /// without advancing [sequence], so subsequent monotonic SSE events still apply.
+  AgentSnapshot withUpdatedDelegatedTask(
+    String taskId,
+    Map<String, dynamic> delegatedTask,
+  ) {
+    final childId = delegatedTask['id'];
+    if (childId is! String || childId.isEmpty) return this;
+    var changed = false;
+    final nextTasks = tasks.map((task) {
+      if (task['id'] != taskId) return task;
+      final currentChildren = agentList(task['delegatedTasks']);
+      final nextChildren = <Map<String, dynamic>>[];
+      var matched = false;
+      for (final child in currentChildren) {
+        if (child['id'] == childId) {
+          nextChildren.add(Map<String, dynamic>.from(delegatedTask));
+          matched = true;
+        } else {
+          nextChildren.add(child);
+        }
+      }
+      if (!matched) {
+        nextChildren.add(Map<String, dynamic>.from(delegatedTask));
+      }
+      changed = true;
+      return {...task, 'delegatedTasks': nextChildren};
+    }).toList();
+    if (!changed) return this;
+    return AgentSnapshot(
+      conversation,
+      nextTasks,
+      sequence,
+      messages: messages,
+      visibleRefs: visibleRefs,
+    );
+  }
+
   /// Idempotently merges messages and any created/updated task returned in
   /// `AgentMessageAccepted` without advancing [sequence], so subsequent
   /// monotonic SSE events still apply cleanly.

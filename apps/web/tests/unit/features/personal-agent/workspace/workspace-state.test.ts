@@ -421,5 +421,39 @@ describe('workspace-state and SSE workspace events', () => {
       count: 1,
       defaultTab: 'files',
     });
+
+    const subagentsOnly = buildWorkspaceTaskData(
+      makeTask({
+        delegatedTasks: [
+          {
+            id: 'child-1',
+            role: '知识调研',
+            goal: '读取架构文档',
+            status: 'running',
+            currentActivity: 'read_document · 第 1 页',
+            iterationCount: 2,
+            maxIterations: 12,
+            traceVersion: 3,
+          },
+          {
+            id: 'child-2',
+            role: '内容审阅',
+            goal: '审阅初稿',
+            status: 'succeeded',
+            summary: '提出 3 条修改意见',
+          },
+        ],
+      }),
+    );
+    expect(taskHasWorkspaceContent(subagentsOnly)).toBe(true);
+    expect(subagentsOnly.delegatedTasks).toHaveLength(2);
+    expect(resolveCanvasToggleSummary(subagentsOnly, null)).toMatchObject({
+      kind: 'subagents',
+      label: '子任务',
+      paneTitle: '子任务',
+      count: 2,
+      defaultTab: 'subagents',
+      runningSubagents: true,
+    });
   });
 });

@@ -70,11 +70,11 @@ McpGateway保留原公开签名，目录和部署契约由CatalogProbes处理，
 
 ## 派生子 Agent
 
-主任务通过 `delegate_tasks` 传入有序的 `assignments`，每项包含 `goal` 和可选的 `context`。AgentScope 2.0.5 的 `SubAgentTool` 通过 `SubAgentProvider` 为每项分工创建独立的 `ReActAgent` 和内存状态。父 Agent 等待这一批结果，按输入顺序收到每项的目标、状态与摘要，再决定如何完成原任务。兄弟任务互不共享消息历史，每个子 Agent 最多迭代五轮，最长运行 90 秒，父任务先到期或停止时一并中止。
+主任务通过 `delegate_tasks` 传入有序的 `assignments`，每项包含 `goal`、可选 `role` 与可选 `context`。`DelegateTasksTool` 直接通过 AgentScope 2.0.5 的 `ReActAgent.streamEvents(...)` 驱动独立的内存态子 Agent（不再经黑盒 `SubAgentTool` 包装），实时记录思考摘要、工具调用步、耗时与分类错误，父 Agent 按输入顺序收到每项结果与引用后再合并答复。兄弟任务互不共享消息历史；单子任务最多迭代 12 轮，超时动态取 `min(父任务剩余时间, max(300s, 模型单次请求超时 × 2))` 并封顶 600 秒，同时显式透传 `modelExecutionConfig`。
 
-子工具目录取父任务冻结权限与 `search_knowledge`、`read_document` 的交集。文章读取沿用父任务的 owner、租约与冻结材料。子模型请求遵循同一模型选择、并发队列和预算，子工具调用也消耗父任务额度。用户输入、外部写入或长期记忆操作由主任务按原权限处理。
+子工具目录取父任务冻结权限与只读集合（`search_knowledge`、`read_document`、`read_capture`、`search_references`、`open_reference`、`read_execution_result`）的交集；子模型复用父会话模型、并发闸门与预算，并开启 `ToolResultProjection` 折叠旧的只读工具结果。单次产出超过 4,000 字时写入 `ExecutionResults` 得 `fullResultRef`，回传父 Agent 显式标记 `truncated` 与引用 ID，绝不静默丢字。写入、外网、外部连接、审批与长期记忆仍由主任务处理。
 
-V15 记录父任务、目标修订、分派顺序、输入指纹与子项结果。多次模型调用分派相同分工会复用同一修订的结果；整个父任务最多登记三项。父任务取消或租约失效时，已完成的结果保留，仍在运行的子项转为取消。任务快照与 SSE 的 `delegatedTasks` 只投影当前目标修订，用户在原会话即可查看。子任务输入的背景正文不出现在该字段中。
+V15 与 V28 共同持久化子任务元数据与步骤轨迹表 `agent_delegated_task_steps`：单次分派最多 3 项，单 `goalRevision` 累计最多 9 项，唯一指纹仅约束 `running`/`succeeded` 状态以允许失败或取消后重派。主会话快照与 SSE 的 `delegatedTasks` 仅推极轻量摘要与单调 `traceVersion`（不推子任务 token 流或正文）；前端打开侧栏详情时才调用 `GET /api/v1/agent/tasks/{id}/delegated/{childId}?afterStep=` 按需拉取背景、增量步骤、关联冻结材料与完整正文。`POST /api/v1/agent/tasks/{id}/delegated/{childId}/cancel` 经归属校验并借助进程内 `ActiveDelegatedRunRegistry` 精准停止指定子任务；父任务取消或租约失效时，已完成子项保留，运行中子项转为 `parent_cancelled`。详见[派生子 Agent 设计](../../docs/designs/agent-subagents.md)。
 
 ## 历史简单问答与知识研究
 

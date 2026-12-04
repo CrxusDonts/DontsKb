@@ -155,6 +155,30 @@ void main() {
       }
 
       await expectCompletedRows();
+
+      // Tap first delegated task card -> opens workspace subagents tab on demand,
+      // switches to the second sibling chip, then closes the pane.
+      final firstChildId = initialIds.first as String;
+      final secondChildId = initialIds.last as String;
+      await tap(find.byKey(ValueKey(firstChildId)));
+      final workspacePane = find.byKey(const ValueKey('agent-workspace-pane'));
+      await wait(workspacePane);
+      await wait(
+        find.descendant(
+          of: workspacePane,
+          matching: find.textContaining(expected.first['goal'] as String),
+        ),
+      );
+      await tap(find.byKey(ValueKey('agent-subagent-chip-$secondChildId')));
+      await wait(
+        find.descendant(
+          of: workspacePane,
+          matching: find.textContaining(expected.last['goal'] as String),
+        ),
+      );
+      await tap(find.byTooltip('关闭预览'));
+      await wait(workspacePane, count: 0);
+
       await tester.runAsync(() async {
         final deadline = DateTime.now().add(const Duration(seconds: 12));
         Map<String, dynamic> task;

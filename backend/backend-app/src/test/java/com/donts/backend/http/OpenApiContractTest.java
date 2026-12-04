@@ -9,6 +9,10 @@ import com.donts.backend.agent.application.conversation.dto.ConversationMessageV
 import com.donts.backend.agent.application.conversation.dto.EventPayload;
 import com.donts.backend.agent.application.conversation.dto.MessageAcceptedView;
 import com.donts.backend.agent.application.conversation.dto.WorkRefSummary;
+import com.donts.backend.agent.application.task.dto.DelegatedTaskDetailView;
+import com.donts.backend.agent.application.task.dto.DelegatedTaskMaterialView;
+import com.donts.backend.agent.application.task.dto.DelegatedTaskStepView;
+import com.donts.backend.agent.application.task.dto.DelegatedTaskView;
 import com.donts.backend.agent.application.task.dto.TaskView;
 import com.donts.backend.agent.domain.task.model.CaptureRef;
 import com.donts.backend.agent.domain.task.model.DeliveryItem;
@@ -700,6 +704,82 @@ class OpenApiContractTest {
       assertThat((List<?>) respondRequest.get("required"))
           .extracting(Object::toString)
           .containsExactlyInAnyOrder("operationId", "digest", "skipped", "answers");
+    }
+  }
+
+  @Test
+  void delegatedTaskObservabilityEndpointsAndSchemasMatchActualSerialization() throws Exception {
+    Instant now = Instant.parse("2026-12-04T10:30:00Z");
+    DelegatedTaskView task =
+        DelegatedTaskView.builder()
+            .id("00000000-0000-4000-8000-000000000101")
+            .goal("比对两份接口文档")
+            .role("协议对照")
+            .status("succeeded")
+            .summary("已完成比对摘要")
+            .currentActivity(null)
+            .iterationCount(2)
+            .maxIterations(12)
+            .toolCallCount(1)
+            .traceVersion(4)
+            .durationMs(1520L)
+            .errorCode(null)
+            .errorMessage(null)
+            .truncated(true)
+            .fullResultChars(5200)
+            .startedAt(now.minusSeconds(2))
+            .finishedAt(now)
+            .build();
+    DelegatedTaskStepView step =
+        DelegatedTaskStepView.builder()
+            .id("00000000-0000-4000-8000-000000000102")
+            .stepNo(1)
+            .kind("tool_call")
+            .status("completed")
+            .title("读取知识材料")
+            .detailSummary("设计文档")
+            .inputJson("{\"documentId\":\"00000000-0000-4000-8000-000000000103\"}")
+            .outputPreview("已读取 1200 字")
+            .materialId("00000000-0000-4000-8000-000000000104")
+            .durationMs(85L)
+            .startedAt(now.minusSeconds(2))
+            .finishedAt(now.minusSeconds(1))
+            .build();
+    DelegatedTaskMaterialView material =
+        DelegatedTaskMaterialView.builder()
+            .id("00000000-0000-4000-8000-000000000104")
+            .title("设计文档")
+            .documentId("00000000-0000-4000-8000-000000000103")
+            .captureId(null)
+            .revision(3L)
+            .characters(1200)
+            .build();
+    DelegatedTaskDetailView detail =
+        DelegatedTaskDetailView.builder()
+            .task(task)
+            .context("传入上下文")
+            .fullOutput("完整未截断正文")
+            .outputTruncated(false)
+            .fullResultRef("00000000-0000-4000-8000-000000000105")
+            .errorDiagnostic(null)
+            .steps(List.of(step))
+            .materials(List.of(material))
+            .build();
+
+    try (InputStream source = getClass().getResourceAsStream("/static/openapi.yaml")) {
+      Map<?, ?> api = new Yaml(new SafeConstructor(new LoaderOptions())).load(source);
+      Map<?, ?> paths = (Map<?, ?>) api.get("paths");
+      assertThat(paths.keySet())
+          .extracting(Object::toString)
+          .contains(
+              "/api/v1/agent/tasks/{id}/delegated/{childId}",
+              "/api/v1/agent/tasks/{id}/delegated/{childId}/cancel");
+
+      Map<?, ?> schemas = (Map<?, ?>) ((Map<?, ?>) api.get("components")).get("schemas");
+      assertMatchesRequired(schemas, "AgentDelegatedTask", task);
+      assertMatchesRequired(schemas, "AgentDelegatedTaskStep", step);
+      assertMatchesRequired(schemas, "AgentDelegatedTaskMaterial", material);
+      assertMatchesRequired(schemas, "AgentDelegatedTaskDetail", detail);
     }
   }
 }

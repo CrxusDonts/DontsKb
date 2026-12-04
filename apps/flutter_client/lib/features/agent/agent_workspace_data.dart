@@ -109,6 +109,7 @@ class AgentWorkspaceData {
     required this.materials,
     required this.proposals,
     this.deliveries = const [],
+    this.delegatedTasks = const [],
   });
   final Map<String, dynamic> task, sandbox;
   final List<Map<String, dynamic>> outputs,
@@ -117,7 +118,8 @@ class AgentWorkspaceData {
       commands,
       materials,
       proposals,
-      deliveries;
+      deliveries,
+      delegatedTasks;
 
   List<Map<String, dynamic>> get deliveredOutputs => outputs
       .where(
@@ -242,6 +244,7 @@ class AgentWorkspaceData {
       materials: agentList(task['materials']),
       proposals: agentList(task['proposals']),
       deliveries: deliveries,
+      delegatedTasks: agentList(task['delegatedTasks']),
     );
   }
 }

@@ -13,6 +13,7 @@ import com.donts.backend.agent.infrastructure.engine.ModelDeadlines;
 import com.donts.backend.agent.infrastructure.engine.context.ResultReadTool;
 import com.donts.backend.agent.infrastructure.engine.context.ToolResultProjection;
 import com.donts.backend.agent.infrastructure.execution.task.AgentModelGate;
+import com.donts.backend.agent.infrastructure.execution.task.ModelGateTimeoutException;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
 import com.donts.backend.common.json.JsonUtils;
@@ -225,9 +226,33 @@ public class SelectedTaskModel implements Model {
   }
 
   public SelectedTaskModel forDelegation() {
-    SelectedTaskModel child = new SelectedTaskModel(selections, factory, lease, null, false, true);
+    return forDelegation(projection, readerAuthorized);
+  }
+
+  /**
+   * 为当前运行内的只读子 Agent 构造共享父预算的模型实例；仅当子工具箱包含结果读取工具时开启历史只读折叠。
+   *
+   * @param childProjection 子任务使用的只读结果投影器，为空时禁用折叠
+   * @param childReaderAuthorized 子工具箱是否已装配 {@code read_execution_result}
+   * @return 计入父预算且不覆盖父流状态的派生模型实例
+   */
+  public SelectedTaskModel forDelegation(
+      ToolResultProjection childProjection, boolean childReaderAuthorized) {
+    SelectedTaskModel child =
+        new SelectedTaskModel(
+            selections, factory, lease, childProjection, childReaderAuthorized, true);
     child.setModelGate(modelGate);
     return child;
+  }
+
+  /**
+   * 复用当前模型的只读结果投影器为子 Agent 构造派生模型实例。
+   *
+   * @param childReaderAuthorized 子工具箱是否已装配 {@code read_execution_result}
+   * @return 计入父预算且按需启用只读折叠的派生模型实例
+   */
+  public SelectedTaskModel forDelegation(boolean childReaderAuthorized) {
+    return forDelegation(projection, childReaderAuthorized);
   }
 
   @Override
@@ -245,7 +270,8 @@ public class SelectedTaskModel implements Model {
                       && schemas != null
                       && schemas.stream()
                           .anyMatch(tool -> ResultReadTool.NAME.equals(tool.getName()));
-              List<Msg> projected = canRead ? projection.project(lease, messages, true) : messages;
+              List<Msg> projected =
+                  canRead ? projection.project(lease, messages, true, delegated) : messages;
               List<Msg> requestMessages =
                   retry == null ? projected : retry.withInstruction(projected);
               boolean images =
@@ -270,8 +296,13 @@ public class SelectedTaskModel implements Model {
     if (modelGate == null) {
       return Flux.error(new IllegalStateException("Shared model gate is required"));
     }
+    Mono<AgentModelGate.Permit> permitAcquisition =
+        modelGate
+            .acquire()
+            .timeout(Duration.ofSeconds(30))
+            .onErrorMap(TimeoutException.class, ModelGateTimeoutException::new);
     return Flux.usingWhen(
-        modelGate.acquire().timeout(Duration.ofSeconds(30)),
+        permitAcquisition,
         permit -> request,
         permit -> Mono.fromRunnable(permit::close),
         (permit, error) -> Mono.fromRunnable(permit::close),

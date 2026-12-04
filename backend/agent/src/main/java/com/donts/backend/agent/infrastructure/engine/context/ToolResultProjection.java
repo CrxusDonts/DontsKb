@@ -16,18 +16,42 @@ import org.springframework.stereotype.Component;
 @Component
 @RequiredArgsConstructor
 public class ToolResultProjection {
-  /** 仅限确认的只读工具；编辑基准、审批和正式回执均不在此列。 */
+  /** 父任务允许折叠的只读工具；保留 read_document 作为潜在编辑基准不折叠。 */
   private static final Set<AgentTool> READS =
       Set.of(AgentTool.SEARCH_KNOWLEDGE, AgentTool.READ_CAPTURE, AgentTool.QUERY_CONNECTION);
+
+  /** 只读子 Agent 无写入能力，额外允许折叠较早的文档与会话引用读取结果防止撑爆上下文。 */
+  private static final Set<AgentTool> DELEGATED_READS =
+      Set.of(
+          AgentTool.SEARCH_KNOWLEDGE,
+          AgentTool.READ_CAPTURE,
+          AgentTool.QUERY_CONNECTION,
+          AgentTool.READ_DOCUMENT,
+          AgentTool.OPEN_REFERENCE);
 
   /** 完整原文存储。 */
   private final ExecutionResults results;
 
   /** 旧目录没有恢复工具时原样保留；只替换与真实调用配对的旧结果。 */
   public List<Msg> project(RunLease lease, List<Msg> messages, boolean readerAuthorized) {
+    return project(lease, messages, readerAuthorized, false);
+  }
+
+  /**
+   * 按运行角色压缩可恢复的旧只读工具结果；子 Agent 模式额外折叠旧的 {@code read_document} 与 {@code open_reference}。
+   *
+   * @param lease 当前运行租约
+   * @param messages 即将发往模型的消息序列
+   * @param readerAuthorized 当前工具箱是否允许调用 {@code read_execution_result}
+   * @param delegated 是否为只读派生子 Agent 请求
+   * @return 投影后的消息列表
+   */
+  public List<Msg> project(
+      RunLease lease, List<Msg> messages, boolean readerAuthorized, boolean delegated) {
     if (!readerAuthorized) {
       return messages;
     }
+    Set<AgentTool> foldable = delegated ? DELEGATED_READS : READS;
     Map<String, String> calls = new HashMap<>();
     Set<String> ambiguous = new HashSet<>();
     int total = 0;
@@ -63,6 +87,7 @@ public class ToolResultProjection {
                   result,
                   preceding,
                   ambiguous,
+                  foldable,
                   ordinal <= total - 4,
                   inlineBytes > 128 * 1024);
           inlineBytes -= textBytes(result) - textBytes(replacement);
@@ -82,6 +107,7 @@ public class ToolResultProjection {
       ToolResultBlock result,
       Map<String, String> calls,
       Set<String> ambiguous,
+      Set<AgentTool> foldable,
       boolean old,
       boolean overTarget) {
     String id = result.getId();
@@ -89,7 +115,7 @@ public class ToolResultProjection {
         || id == null
         || ambiguous.contains(id)
         || calls.get(id) == null
-        || AgentTool.find(calls.get(id)).filter(READS::contains).isEmpty()
+        || AgentTool.find(calls.get(id)).filter(foldable::contains).isEmpty()
         || !Objects.equals(result.getName(), calls.get(id))
         || result.getState() != ToolResultState.SUCCESS
         || result.getOutput().size() != 1

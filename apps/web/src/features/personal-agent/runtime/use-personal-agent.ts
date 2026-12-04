@@ -899,6 +899,30 @@ export function usePersonalAgent(
     },
     [api, beginAction],
   );
+  const cancelDelegatedTask = useCallback(
+    async (taskId: string, childId: string) => {
+      const updated = await api.cancelDelegatedTask(taskId, childId);
+      if (currentScope.current.generation === scopeGeneration) {
+        setSnapshot(previous => {
+          if (!previous || previous.conversation.id !== conversationId) return previous;
+          let changed = false;
+          const tasks = previous.tasks.map(task => {
+            if (task.id !== taskId || !task.delegatedTasks?.length) return task;
+            const hasChild = task.delegatedTasks.some(item => item.id === childId);
+            if (!hasChild) return task;
+            changed = true;
+            return {
+              ...task,
+              delegatedTasks: task.delegatedTasks.map(item => (item.id === childId ? updated : item)),
+            };
+          });
+          return changed ? { ...previous, tasks } : previous;
+        });
+      }
+      return updated;
+    },
+    [api, conversationId, scopeGeneration],
+  );
   const taskAction = useCallback(
     async (
       task: { id: string; goalRevision: number; conversationId?: string },
@@ -1062,6 +1086,8 @@ export function usePersonalAgent(
     hasPendingCreate: () => readPendingCreate() !== null,
     send,
     cancel,
+    delegatedTaskDetail: api.delegatedTaskDetail,
+    cancelDelegatedTask,
     taskAction,
     pendingEdit,
     taskQueueAction,

@@ -9,6 +9,7 @@ import '../../data/api_client.dart';
 import '../../ui/core/ui_core.dart';
 import 'agent_controller.dart';
 import 'agent_material_viewer.dart';
+import 'agent_protocol.dart';
 import 'agent_ui_kit.dart';
 import 'agent_workspace_article_flow.dart';
 import 'agent_workspace_asset.dart';
@@ -16,6 +17,7 @@ import 'agent_workspace_data.dart';
 import 'agent_workspace_inspection.dart';
 import 'agent_workspace_selection.dart';
 import 'agent_workspace_header.dart';
+import 'agent_workspace_subagents.dart';
 
 export 'agent_workspace_data.dart'
     show AgentOutputVersion, workspaceOutputVersion;
@@ -47,6 +49,10 @@ class AgentWorkspace extends StatefulWidget {
     this.onSelectionChanged,
     this.buildProposalReview,
     this.articleActionBusy = false,
+    this.onLocateTask,
+    this.onDelegatedRedelegate,
+    this.onDelegatedAdjust,
+    this.onDelegatedFollowUp,
   });
 
   final ApiClient api;
@@ -66,6 +72,10 @@ class AgentWorkspace extends StatefulWidget {
   final Widget Function(Map<String, dynamic>, VoidCallback)?
   buildProposalReview;
   final bool articleActionBusy;
+  final ValueChanged<String>? onLocateTask;
+  final ValueChanged<Map<String, dynamic>>? onDelegatedRedelegate;
+  final ValueChanged<Map<String, dynamic>>? onDelegatedAdjust;
+  final ValueChanged<Map<String, dynamic>>? onDelegatedFollowUp;
 
   @override
   State<AgentWorkspace> createState() => _AgentWorkspaceState();
@@ -107,6 +117,7 @@ class _AgentWorkspaceState extends State<AgentWorkspace> {
       outputVersion: null,
       filePath: null,
       proposalId: null,
+      delegatedTaskId: null,
     );
     _lastSignature = _computeWorkspaceSignature();
     widget.controller.addListener(_changed);
@@ -116,6 +127,9 @@ class _AgentWorkspaceState extends State<AgentWorkspace> {
   int _computeWorkspaceSignature() {
     final tasks = widget.controller.snapshot?.tasks ?? const [];
     final activeTask = tasks.where((t) => t['id'] == taskId).firstOrNull;
+    final delegatedList = activeTask == null
+        ? const <Map<String, dynamic>>[]
+        : agentList(activeTask['delegatedTasks']);
     return Object.hash(
       widget.controller.approvalMode,
       Object.hashAll([
@@ -133,6 +147,15 @@ class _AgentWorkspaceState extends State<AgentWorkspace> {
               activeTask['materials']?.toString(),
               activeTask['proposals']?.toString(),
               activeTask['deliveries']?.toString(),
+              activeTask['delegatedTasks']?.toString(),
+              Object.hashAll([
+                for (final child in delegatedList)
+                  if (child['id'] case final String childId)
+                    widget.controller.isCancellingDelegatedTask(
+                      taskId,
+                      childId,
+                    ),
+              ]),
             ),
     );
   }
@@ -183,6 +206,7 @@ class _AgentWorkspaceState extends State<AgentWorkspace> {
       outputVersion: null,
       filePath: null,
       proposalId: null,
+      delegatedTaskId: null,
     );
     if (widget.selection != null) {
       widget.onSelectionChanged?.call(next);
@@ -225,6 +249,21 @@ class _AgentWorkspaceState extends State<AgentWorkspace> {
       proposalId: next == AgentWorkspaceTab.outputs
           ? currentSelection.proposalId
           : null,
+      delegatedTaskId: currentSelection.delegatedTaskId,
+    ));
+  }
+
+  void _selectDelegatedTask(String childId) {
+    _browsingFiles = false;
+    final currentSelection = _selection;
+    _updateSelection((
+      taskId: currentSelection.taskId,
+      tab: AgentWorkspaceTab.subagents,
+      outputId: currentSelection.outputId,
+      outputVersion: currentSelection.outputVersion,
+      filePath: currentSelection.filePath,
+      proposalId: null,
+      delegatedTaskId: childId,
     ));
   }
 
@@ -278,11 +317,26 @@ class _AgentWorkspaceState extends State<AgentWorkspace> {
 
   AgentWorkspaceData? get current {
     final base = data, latest = task;
+    if (latest == null) {
+      _cachedCurrent = null;
+      return null;
+    }
     if (base == null ||
-        latest == null ||
         base.task['id'] != latest['id'] ||
         base.task['goalRevision'] != latest['goalRevision']) {
       _cachedCurrent = null;
+      if (_selection.tab == AgentWorkspaceTab.subagents &&
+          agentList(latest['delegatedTasks']).isNotEmpty) {
+        return AgentWorkspaceData.fromJson(latest, {
+          'taskId': latest['id'],
+          'goalRevision': latest['goalRevision'],
+          'sandbox': latest['sandbox'],
+          'outputs': latest['workspaceOutputs'] ?? const [],
+          'inputAssets': latest['inputAssets'] ?? const [],
+          'files': const [],
+          'commands': latest['sandboxCommands'] ?? const [],
+        });
+      }
       return null;
     }
     final cached = _cachedCurrent;
@@ -382,6 +436,10 @@ class _AgentWorkspaceState extends State<AgentWorkspace> {
             onSelectTask: _selectTask,
             onSelectTab: _selectTab,
             onSelectOutput: (id) => _chooseOutput(outputId: id),
+            onSelectDelegatedTask: _selectDelegatedTask,
+            onLocateTask: widget.onLocateTask == null
+                ? null
+                : () => widget.onLocateTask!(taskId),
             onReviewProposal: _reviewProposal,
             onWriteArticle: widget.allowArticleActions
                 ? _finishArticleAction
@@ -455,6 +513,17 @@ class _AgentWorkspaceState extends State<AgentWorkspace> {
                         onOpenMaterial: (material) =>
                             _openMaterial(context, material),
                       ),
+                      AgentWorkspaceTab.subagents => AgentWorkspaceSubagents(
+                        controller: widget.controller,
+                        taskId: taskId,
+                        delegatedTasks: view.delegatedTasks,
+                        selectedDelegatedTaskId: _selection.delegatedTaskId,
+                        onOpenMaterial: (material) =>
+                            _openSubagentMaterial(context, view, material),
+                        onRedelegate: widget.onDelegatedRedelegate,
+                        onAdjustAndRerun: widget.onDelegatedAdjust,
+                        onFollowUp: widget.onDelegatedFollowUp,
+                      ),
                       AgentWorkspaceTab.terminal => AgentWorkspaceTerminal(
                         view: view,
                       ),
@@ -500,6 +569,7 @@ class _AgentWorkspaceState extends State<AgentWorkspace> {
               outputVersion: _selection.outputVersion,
               filePath: _selection.filePath,
               proposalId: null,
+              delegatedTaskId: _selection.delegatedTaskId,
             ));
           }
         }),
@@ -563,6 +633,7 @@ class _AgentWorkspaceState extends State<AgentWorkspace> {
             ),
       filePath: selection.filePath,
       proposalId: proposalId,
+      delegatedTaskId: selection.delegatedTaskId,
     ));
   }
 
@@ -583,7 +654,24 @@ class _AgentWorkspaceState extends State<AgentWorkspace> {
       outputVersion: _selection.outputVersion,
       filePath: path,
       proposalId: null,
+      delegatedTaskId: _selection.delegatedTaskId,
     ));
+  }
+
+  void _openSubagentMaterial(
+    BuildContext context,
+    AgentWorkspaceData view,
+    Map<String, dynamic> material,
+  ) {
+    _selectTab(AgentWorkspaceTab.files);
+    final materialId = material['id'];
+    final existing = materialId is String
+        ? view.materials.where((item) => item['id'] == materialId).firstOrNull
+        : null;
+    final merged = existing == null
+        ? material
+        : <String, dynamic>{...material, ...existing};
+    _openMaterial(context, merged);
   }
 
   void _openMaterial(BuildContext context, Map<String, dynamic> material) {

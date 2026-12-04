@@ -2,6 +2,10 @@ import { Spinner } from '@dontskb/ui/kit/spinner';
 import { matchesWorkspaceOutput, selectWorkspaceOutput } from './workspace-types';
 import { cn } from '@dontskb/ui/kit/cn';
 import {
+  AlertCircle,
+  Ban,
+  Check,
+  CheckCircle2,
   ChevronDown,
   Code2,
   File,
@@ -9,11 +13,13 @@ import {
   FilePenLine,
   FileSpreadsheet,
   FileText,
+  GitFork,
   Globe,
   Image as ImageIcon,
   Layers,
   LocateFixed,
   Terminal,
+  X,
 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { formatAssetSize } from '../../../ui/format-bytes';
@@ -26,14 +32,17 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '.
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../cuelark/tabs';
 import { ToggleGroup, ToggleGroupItem } from '../cuelark/toggle-group';
 import { Tooltip, TooltipContent, TooltipTrigger } from '../cuelark/tooltip';
+import { type AgentDelegatedTaskMaterial, delegatedRoleLabel } from '../messages/delegated-task-meta';
 import type { PersonalAgentApi } from '../personal-agent-api';
 import { FilesTab, matchWorkspaceFile, TerminalTab } from './files-terminal-tab';
 import { OutputActionBar } from './output-action-bar';
 import { OutputsTab } from './outputs-tab';
 import { detectPreviewKind, supportsPreviewSourceToggle } from './previewers/file-loader';
 import type { PreviewLoadedPayload } from './previewers/preview-router';
+import { SubagentsTab } from './subagents-tab';
 import type {
   ArtifactViewMode,
+  WorkspaceMaterialItem,
   WorkspaceOutputItem,
   WorkspaceSelection,
   WorkspaceTab,
@@ -89,6 +98,9 @@ export interface WorkspacePaneProps {
   internetEnabled?: boolean | undefined;
   approvalMode?: 'default' | 'bypass' | undefined;
   readMaterial?: PersonalAgentApi['material'] | undefined;
+  readDelegatedTaskDetail?: PersonalAgentApi['delegatedTaskDetail'] | undefined;
+  onCancelDelegatedTask?: ((taskId: string, childId: string) => Promise<unknown>) | undefined;
+  onPrefillDelegatedPrompt?: ((prompt: string, mode: 'retry' | 'adjust' | 'followup') => void) | undefined;
   onArticleAction?: ((mode: 'create' | 'insert', output: WorkspaceOutputItem) => void) | undefined;
   onModifyOutput?: ((output: WorkspaceOutputItem, rework?: boolean) => void) | undefined;
 }
@@ -112,6 +124,9 @@ export function WorkspacePane({
   internetEnabled,
   approvalMode = 'default',
   readMaterial,
+  readDelegatedTaskDetail,
+  onCancelDelegatedTask,
+  onPrefillDelegatedPrompt,
   onArticleAction,
   onModifyOutput,
 }: WorkspacePaneProps) {
@@ -124,6 +139,7 @@ export function WorkspacePane({
     key: '',
     payload: null,
   });
+  const [extraMaterialsByTask, setExtraMaterialsByTask] = useState<Record<string, WorkspaceMaterialItem[]>>({});
 
   const current =
     (selectedTaskId ? tasks.find(task => task.taskId === selectedTaskId) : undefined) ??
@@ -135,12 +151,21 @@ export function WorkspacePane({
     [current?.proposals],
   );
   const files = current?.files ?? [];
-  const materials = current?.materials ?? [];
+  const materials = useMemo(() => {
+    const base = current?.materials ?? [];
+    const extras = current?.taskId ? (extraMaterialsByTask[current.taskId] ?? []) : [];
+    if (!extras.length) return base;
+    const seen = new Set(base.map(item => item.id));
+    return [...base, ...extras.filter(item => !seen.has(item.id))];
+  }, [current?.materials, current?.taskId, extraMaterialsByTask]);
   const commands = current?.commands ?? [];
+  const delegatedTasks = current?.delegatedTasks ?? [];
 
   const outputCount = outputs.length + docProposals.length;
   const fileItemCount = files.length + materials.length;
   const commandCount = commands.length;
+  const delegatedCount = delegatedTasks.length;
+  const hasRunningDelegated = delegatedTasks.some(item => item.status === 'running');
   const workspaceFileCount = files.length;
   const sourceFileCount = files.filter(file => file.role === 'source').length;
   const running = current?.status === 'running' || current?.status === 'stopping';
@@ -151,15 +176,16 @@ export function WorkspacePane({
   const showingReview = !!activeReviewProposalId;
 
   const visibleTabs = useMemo(() => {
-    const list: { value: WorkspaceTab; label: string }[] = [];
+    const list: { value: WorkspaceTab; label: string; running?: boolean }[] = [];
     const hasOutputsSection = outputCount > 0 || showingReview || selection?.kind === 'output';
     const hasFilesSection = fileItemCount > 0 || activeTab === 'files';
     const hasTerminalSection =
       commandCount > 0 ||
       activeTab === 'terminal' ||
       (sandboxStatus !== undefined && sandboxStatus !== 'not_started' && !hasOutputsSection && !hasFilesSection);
+    const hasSubagentsSection = delegatedCount > 0 || activeTab === 'subagents' || selection?.kind === 'subagent';
 
-    if (hasOutputsSection || (!hasFilesSection && !hasTerminalSection)) {
+    if (hasOutputsSection || (!hasFilesSection && !hasTerminalSection && !hasSubagentsSection)) {
       const label =
         outputs.length === 0 && docProposals.length > 0
           ? `审阅 (${docProposals.length})`
@@ -172,6 +198,13 @@ export function WorkspacePane({
     if (hasTerminalSection) {
       list.push({ value: 'terminal', label: `终端${commandCount > 0 ? ` (${commandCount})` : ''}` });
     }
+    if (hasSubagentsSection) {
+      list.push({
+        value: 'subagents',
+        label: `子任务${delegatedCount > 0 ? ` (${delegatedCount})` : ''}`,
+        running: hasRunningDelegated,
+      });
+    }
     return list;
   }, [
     outputCount,
@@ -179,6 +212,8 @@ export function WorkspacePane({
     showingReview,
     fileItemCount,
     commandCount,
+    delegatedCount,
+    hasRunningDelegated,
     activeTab,
     sandboxStatus,
     outputs.length,
@@ -216,6 +251,20 @@ export function WorkspacePane({
       ? (matchWorkspaceFile(files, selection?.kind === 'file' ? selection.path : undefined) ?? null)
       : null;
 
+  const selectedSubagent =
+    effectiveTab === 'subagents'
+      ? selection?.kind === 'subagent' && selection.taskId === current?.taskId
+        ? (delegatedTasks.find(item => item.id === selection.childId) ?? delegatedTasks[0] ?? null)
+        : (delegatedTasks[0] ?? null)
+      : null;
+
+  const selectedSubagentIndex = selectedSubagent
+    ? Math.max(
+        0,
+        delegatedTasks.findIndex(item => item.id === selectedSubagent.id),
+      )
+    : 0;
+
   const activeItemKey = showingReview
     ? `review:${activeReviewProposalId}`
     : effectiveTab === 'outputs'
@@ -224,7 +273,9 @@ export function WorkspacePane({
         ? selectedMaterial
           ? `material:${selectedMaterial.id}`
           : `file:${selectedFile?.path ?? ''}`
-        : 'terminal';
+        : effectiveTab === 'subagents'
+          ? `subagent:${selectedSubagent?.id ?? ''}`
+          : 'terminal';
 
   useEffect(() => {
     setViewMode('preview');
@@ -238,7 +289,13 @@ export function WorkspacePane({
         ? supportsPreviewSourceToggle(selectedFile.fileName, selectedFile.contentType)
         : false;
 
-  const sectionAriaLabel = showingReview ? '变更审阅' : effectiveTab === 'outputs' ? '产物预览' : '文件与终端';
+  const sectionAriaLabel = showingReview
+    ? '变更审阅'
+    : effectiveTab === 'outputs'
+      ? '产物预览'
+      : effectiveTab === 'subagents'
+        ? '子任务详情'
+        : '文件与终端';
 
   const HeaderIcon = showingReview
     ? FilePenLine
@@ -250,7 +307,13 @@ export function WorkspacePane({
         ? selectedFile
           ? itemIconForFile(selectedFile.fileName, selectedFile.contentType)
           : File
-        : Terminal;
+        : effectiveTab === 'subagents'
+          ? selectedSubagent?.status === 'failed'
+            ? AlertCircle
+            : selectedSubagent?.status === 'succeeded'
+              ? CheckCircle2
+              : GitFork
+          : Terminal;
 
   const headerTitle = showingReview
     ? activeProposal?.summary || '变更审阅'
@@ -260,7 +323,9 @@ export function WorkspacePane({
         (!missingOutput && docProposals.length > 0 ? '变更审阅' : '产物预览')
       : effectiveTab === 'files'
         ? selectedMaterial?.title || selectedFile?.fileName || '文件'
-        : '终端输出';
+        : effectiveTab === 'subagents'
+          ? selectedSubagent?.goal || '子任务'
+          : '终端输出';
 
   const headerTitleTooltip = showingReview
     ? headerTitle
@@ -278,9 +343,30 @@ export function WorkspacePane({
         : null;
 
   const showOutputSwitcher = effectiveTab === 'outputs' && (outputCount > 1 || (!!missingOutput && outputs.length > 0));
+  const showSubagentSwitcher = effectiveTab === 'subagents' && delegatedTasks.length > 0;
   const showTabsRow = visibleTabs.length > 1;
   const showTaskSwitcher = tasks.length >= 2 && !!current?.taskId;
-  const showContextStrip = showOutputSwitcher || showTaskSwitcher;
+  const showContextStrip = showOutputSwitcher || showSubagentSwitcher || showTaskSwitcher;
+
+  const handleOpenDelegatedMaterial = (material: AgentDelegatedTaskMaterial) => {
+    if (current?.taskId && !materials.some(item => item.id === material.id)) {
+      const fallback: WorkspaceMaterialItem = {
+        id: material.id,
+        title: material.title,
+        documentId: material.documentId ?? null,
+        captureId: material.captureId ?? null,
+        revision: material.revision,
+        characters: material.characters ?? 0,
+        byteSize: 0,
+      };
+      setExtraMaterialsByTask(prev => ({
+        ...prev,
+        [current.taskId]: [...(prev[current.taskId] ?? []).filter(item => item.id !== material.id), fallback],
+      }));
+    }
+    onTabChange('files');
+    onSelectItem({ kind: 'material', id: material.id });
+  };
 
   const downloadableFile =
     !showingReview && effectiveTab === 'files' && selectedFile?.assetId
@@ -333,7 +419,16 @@ export function WorkspacePane({
             <div className={cn('flex min-w-[100px] flex-1 items-center gap-1.5', compact && 'min-w-0')}>
               <HeaderIcon
                 aria-hidden
-                className={cn('size-3.5 shrink-0', showingReview ? 'text-kb-accent' : 'text-kb-fg-faint')}
+                className={cn(
+                  'size-3.5 shrink-0',
+                  showingReview
+                    ? 'text-kb-accent'
+                    : effectiveTab === 'subagents' && selectedSubagent?.status === 'failed'
+                      ? 'text-kb-danger'
+                      : effectiveTab === 'subagents' && selectedSubagent?.status === 'succeeded'
+                        ? 'text-kb-success'
+                        : 'text-kb-fg-faint',
+                )}
               />
               <span
                 className="min-w-0 truncate text-[13.5px] font-medium tracking-[-0.005em] text-kb-fg"
@@ -341,6 +436,11 @@ export function WorkspacePane({
               >
                 {headerTitle}
               </span>
+              {!showingReview && effectiveTab === 'subagents' && selectedSubagent?.status === 'running' && (
+                <Badge size="sm" variant="success" className="shrink-0">
+                  执行中
+                </Badge>
+              )}
               {!showingReview &&
                 effectiveTab === 'outputs' &&
                 selectedOutput &&
@@ -374,7 +474,7 @@ export function WorkspacePane({
                   {headerSize}
                 </span>
               )}
-              {running && (
+              {running && effectiveTab !== 'subagents' && (
                 <span
                   role="status"
                   aria-label="执行中"
@@ -401,7 +501,13 @@ export function WorkspacePane({
                       value={tab.value}
                       className="min-h-6 h-6 whitespace-nowrap px-1.5 text-[11px] font-medium"
                     >
-                      {tab.label}
+                      <span>{tab.label}</span>
+                      {tab.running && (
+                        <span aria-hidden className="relative inline-flex size-1.5 shrink-0 text-kb-accent">
+                          <span className="absolute inset-0 animate-ping rounded-full bg-current opacity-60 motion-reduce:hidden" />
+                          <span className="relative size-1.5 rounded-full bg-current" />
+                        </span>
+                      )}
                     </TabsTrigger>
                   ))}
                 </TabsList>
@@ -429,10 +535,37 @@ export function WorkspacePane({
             </div>
           }
         >
-          {compact && (canToggleMode || showOutputSwitcher || showTabsRow) && (
+          {compact && (canToggleMode || showOutputSwitcher || showSubagentSwitcher || showTabsRow) && (
             <div className="flex min-h-11 shrink-0 items-center justify-between gap-2 border-b border-border px-3">
               {modeToggle}
-              {(showOutputSwitcher || showTabsRow) && (
+              {showSubagentSwitcher && delegatedTasks.length > 1 && current && (
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button size="sm" variant="ghost" className="min-h-11 font-mono text-xs tabular-nums">
+                      {selectedSubagentIndex + 1} / {delegatedTasks.length}
+                      <ChevronDown aria-hidden />
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent
+                    align="start"
+                    className="max-h-[65dvh] max-w-[90vw] overflow-y-auto [&_[role=menuitem]]:min-h-11"
+                  >
+                    {delegatedTasks.map((item, idx) => (
+                      <DropdownMenuItem
+                        key={item.id}
+                        onSelect={() => {
+                          onTabChange('subagents');
+                          onSelectItem({ kind: 'subagent', taskId: current.taskId, childId: item.id });
+                        }}
+                      >
+                        <span className="font-mono text-xs tabular-nums text-kb-fg-faint">{idx + 1}.</span>
+                        <span className="truncate">{delegatedRoleLabel(item)}</span>
+                      </DropdownMenuItem>
+                    ))}
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              )}
+              {(showOutputSwitcher || showSubagentSwitcher || showTabsRow) && (
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
                     <Button size="sm" variant="ghost" className="ml-auto min-h-11">
@@ -462,8 +595,21 @@ export function WorkspacePane({
                         {output.title || output.fileName} {output.version ? `v${output.version}` : ''}
                       </DropdownMenuItem>
                     ))}
+                    {current &&
+                      delegatedTasks.map((item, idx) => (
+                        <DropdownMenuItem
+                          key={`subagent-menu:${item.id}`}
+                          onSelect={() => {
+                            onTabChange('subagents');
+                            onSelectItem({ kind: 'subagent', taskId: current.taskId, childId: item.id });
+                          }}
+                        >
+                          <GitFork aria-hidden />
+                          {idx + 1} · {delegatedRoleLabel(item)}
+                        </DropdownMenuItem>
+                      ))}
                     {visibleTabs
-                      .filter(tab => tab.value !== 'outputs')
+                      .filter(tab => tab.value !== 'outputs' && tab.value !== 'subagents')
                       .map(tab => (
                         <DropdownMenuItem key={tab.value} onSelect={() => onTabChange(tab.value)}>
                           {tab.value === 'files' ? <File aria-hidden /> : <Terminal aria-hidden />}
@@ -543,7 +689,52 @@ export function WorkspacePane({
                 </div>
               )}
 
-              {showTaskSwitcher && current && (
+              {!compact && showSubagentSwitcher && current && (
+                <div
+                  role="tablist"
+                  aria-label="同批子任务"
+                  className="flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto py-1"
+                >
+                  {delegatedTasks.map((item, idx) => {
+                    const active = selectedSubagent?.id === item.id;
+                    const isFailed = item.status === 'failed';
+                    const isRunning = item.status === 'running';
+                    const isDone = item.status === 'succeeded';
+                    const role = delegatedRoleLabel(item);
+                    return (
+                      <button
+                        key={`subagent:${item.id}`}
+                        type="button"
+                        role="tab"
+                        aria-selected={active}
+                        onClick={() => onSelectItem({ kind: 'subagent', taskId: current.taskId, childId: item.id })}
+                        className={cn(
+                          'inline-flex h-6 shrink-0 cursor-pointer items-center gap-1.5 rounded-kb-menu-item border px-2 text-[11.5px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kb-accent pointer-coarse:min-h-10',
+                          active
+                            ? isFailed
+                              ? 'border-kb-danger/45 bg-kb-danger-tint/70 font-medium text-kb-danger shadow-kb-card'
+                              : 'border-kb-line-strong/80 bg-kb-surface font-medium text-kb-fg shadow-kb-card'
+                            : 'border-transparent bg-transparent text-kb-fg-muted hover:bg-kb-hover hover:text-kb-fg',
+                        )}
+                      >
+                        <span className="font-mono text-[10.5px] tabular-nums opacity-70">{idx + 1}</span>
+                        <span className="max-w-28 truncate">{role}</span>
+                        {isRunning && (
+                          <span aria-hidden className="relative inline-flex size-1.5 shrink-0 text-kb-fg">
+                            <span className="absolute inset-0 animate-ping rounded-full bg-current opacity-55 motion-reduce:hidden" />
+                            <span className="relative size-1.5 rounded-full bg-current" />
+                          </span>
+                        )}
+                        {isDone && <Check aria-hidden className="size-3 shrink-0 text-kb-success" />}
+                        {isFailed && <X aria-hidden className="size-3 shrink-0 text-kb-danger" />}
+                        {item.status === 'cancelled' && <Ban aria-hidden className="size-3 shrink-0 text-kb-fg-faint" />}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+
+              {showTaskSwitcher && current ? (
                 <div className="ml-auto flex shrink-0 items-center gap-1 py-1">
                   <Select value={current.taskId} onValueChange={onSelectTask}>
                     <SelectTrigger
@@ -583,11 +774,27 @@ export function WorkspacePane({
                     </Tooltip>
                   )}
                 </div>
+              ) : (
+                !compact &&
+                showSubagentSwitcher &&
+                onLocateTask &&
+                current && (
+                  <Button
+                    size="xs"
+                    variant="ghost"
+                    aria-label="定位到对话"
+                    className="ml-auto shrink-0 gap-1 text-[11.5px] text-kb-fg-muted hover:text-kb-fg"
+                    onClick={() => onLocateTask(current.taskId)}
+                  >
+                    <LocateFixed aria-hidden className="size-3.5" />
+                    定位到对话
+                  </Button>
+                )
               )}
             </div>
           )}
 
-          {effectiveTab !== 'outputs' && retryWorkspace && (
+          {(effectiveTab === 'files' || effectiveTab === 'terminal') && retryWorkspace && (
             <InlineNotice
               tone="error"
               action={
@@ -654,6 +861,23 @@ export function WorkspacePane({
                 sandboxStatus={sandboxStatus}
                 sandboxLabel={sandboxLabel}
                 networkAllowed={networkAllowed}
+              />
+            )}
+          </TabsContent>
+
+          <TabsContent
+            value="subagents"
+            className="flex min-h-0 min-w-0 w-full flex-1 flex-col overflow-hidden data-[state=inactive]:hidden"
+          >
+            {effectiveTab === 'subagents' && (
+              <SubagentsTab
+                taskId={current?.taskId ?? ''}
+                selectedSubagent={selectedSubagent}
+                compact={compact}
+                readDetail={readDelegatedTaskDetail}
+                onCancelDelegatedTask={onCancelDelegatedTask}
+                onPrefillPrompt={onPrefillDelegatedPrompt}
+                onOpenMaterial={handleOpenDelegatedMaterial}
               />
             )}
           </TabsContent>

@@ -2,6 +2,7 @@ package com.donts.backend.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 
 import com.donts.backend.agent.application.approval.EditSegments;
 import com.donts.backend.agent.application.approval.dto.CreateProposalContent;
@@ -86,6 +87,7 @@ class AgentPersistenceAcceptanceIT {
 
   @Autowired TaskStore tasks;
   @Autowired DelegatedTaskStore delegation;
+  @Autowired com.donts.backend.agent.application.material.ExecutionResults executionResults;
   @Autowired PersonalMemoryStore memories;
   @Autowired ConversationStore conversations;
   @Autowired ConversationEvents events;
@@ -189,19 +191,24 @@ class AgentPersistenceAcceptanceIT {
             () ->
                 delegation.start(
                     lease,
-                    "overflow",
+                    "too-many-in-one-call",
                     List.of(
-                        new DelegatedAssignment("第三份", ""), new DelegatedAssignment("第四份", ""))))
+                        new DelegatedAssignment("第三份", ""),
+                        new DelegatedAssignment("第四份", ""),
+                        new DelegatedAssignment("第五份", ""),
+                        new DelegatedAssignment("第六份", ""))))
         .isInstanceOf(BusinessException.class);
     String firstId = started.tasks().getFirst().id();
     delegation.finish(lease, firstId, "succeeded", "核对完成");
     delegation.finish(lease, started.tasks().getLast().id(), "failed", null);
-    var replay = delegation.start(lease, "different-model-call", List.of(second, first));
-    assertThat(replay.started()).isFalse();
-    assertThat(replay.tasks()).extracting("status").containsExactly("failed", "succeeded");
+    var retry = delegation.start(lease, "different-model-call", List.of(second, first));
+    assertThat(retry.started()).isTrue();
+    assertThat(retry.tasks()).extracting("status").containsExactly("running", "succeeded");
+    assertThat(retry.tasks().getLast().id()).isEqualTo(firstId);
+    assertThat(retry.tasks().getFirst().id()).isNotEqualTo(started.tasks().getLast().id());
     assertThat(tasks.findView(owner, parent.id()).orElseThrow().delegatedTasks())
         .extracting("status")
-        .containsExactly("succeeded", "failed");
+        .containsExactly("succeeded", "failed", "running");
     assertThat(
             conversations
                 .events(owner, conversation, 0)
@@ -230,20 +237,25 @@ class AgentPersistenceAcceptanceIT {
     assertThat(tasks.findView(owner, parent.id()).orElseThrow().delegatedTasks())
         .extracting("status")
         .containsExactly("succeeded", "cancelled");
+    assertThat(
+            tasks.findView(owner, parent.id()).orElseThrow().delegatedTasks().getLast().errorCode())
+        .isEqualTo("parent_cancelled");
     assertThatThrownBy(() -> delegation.finish(before, unfinished, "succeeded", "迟到"))
         .isInstanceOf(BusinessException.class);
 
     tasks.resume(session, parent.id(), UUID.randomUUID().toString(), parent.goalRevision());
     RunLease after = tasks.claim().orElseThrow();
     var replay = delegation.start(after, "resumed-provider-call", assignments);
-    assertThat(replay.started()).isFalse();
-    assertThat(replay.tasks()).extracting("id").containsExactly(ready, unfinished);
+    assertThat(replay.started()).isTrue();
+    assertThat(replay.tasks().getFirst().id()).isEqualTo(ready);
     assertThat(replay.tasks().getFirst().summary()).isEqualTo("第一份摘要");
+    assertThat(replay.tasks().getLast().status()).isEqualTo("running");
+    assertThat(replay.tasks().getLast().id()).isNotEqualTo(unfinished);
     finishAssessed(after, "父任务完成");
   }
 
   @Test
-  void delegationProjectionClearsAtNewGoalWhileParentQuotaKeepsPastAssignments() {
+  void delegationProjectionAndQuotaResetPerGoalRevisionUpToNine() {
     var parent = submit(conversation(), UUID.randomUUID().toString(), "原任务");
     RunLease previous = tasks.claim().orElseThrow();
     delegation.start(
@@ -262,21 +274,104 @@ class AgentPersistenceAcceptanceIT {
     finishAssessed(previous, "旧任务收尾");
 
     RunLease current = tasks.claim().orElseThrow();
+    for (int batch = 0; batch < 3; batch++) {
+      int base = batch * 3;
+      var started =
+          delegation.start(
+              current,
+              "rev2-batch-" + batch,
+              List.of(
+                  new DelegatedAssignment("新调研 " + (base + 1), ""),
+                  new DelegatedAssignment("新调研 " + (base + 2), ""),
+                  new DelegatedAssignment("新调研 " + (base + 3), "")));
+      assertThat(started.started()).isTrue();
+    }
     assertThatThrownBy(
             () ->
                 delegation.start(
-                    current,
-                    "overflow",
-                    List.of(
-                        new DelegatedAssignment("新调研 A", ""),
-                        new DelegatedAssignment("新调研 B", ""))))
+                    current, "rev2-overflow", List.of(new DelegatedAssignment("第十项", ""))))
         .isInstanceOf(BusinessException.class);
-    var remaining =
-        delegation.start(current, "new-batch", List.of(new DelegatedAssignment("新调研", "")));
-    assertThat(remaining.tasks()).extracting("goal").containsExactly("新调研");
-    assertThat(tasks.findView(owner, parent.id()).orElseThrow().delegatedTasks())
-        .isEqualTo(remaining.tasks());
+    assertThat(tasks.findView(owner, parent.id()).orElseThrow().delegatedTasks()).hasSize(9);
     finishAssessed(current, "新任务汇总");
+  }
+
+  @Test
+  void delegationDetailStepsMaterialsFullOutputAndSingleCancelPersistAtomically() {
+    var parent = submit(conversation(), UUID.randomUUID().toString(), "深度调研");
+    RunLease lease = tasks.claim().orElseThrow();
+    var started =
+        delegation.start(
+            lease,
+            "obs-batch",
+            List.of(
+                new DelegatedAssignment("核对超长报告", "原始背景材料", "知识调研"),
+                new DelegatedAssignment("持续等待取消", "背景 B", "内容审阅")));
+    String childOne = started.tasks().getFirst().id();
+    String childTwo = started.tasks().getLast().id();
+
+    delegation.recordIteration(lease, childOne, 1, "第 1 轮思考");
+    delegation.recordThinkingStep(lease, childOne, "第 1 轮思考", "先查材料", "完整思考内容", 40L);
+    var step =
+        delegation.recordStepStart(
+            lease, childOne, "tool_call", "读取知识材料", "设计稿", "{\"q\":\"设计\"}", "读取知识材料：设计稿");
+    String materialId = UUID.randomUUID().toString();
+    jdbc.update(
+        "INSERT INTO agent_task_materials(id,task_id,owner_id,external_source,title,revision,sha256,characters,read_characters,byte_size,body) "
+            + "VALUES(?,?,?,?,?,?,?,?,?,?,?)",
+        materialId,
+        parent.id(),
+        owner,
+        "delegated:test:" + materialId,
+        "子任务关联材料",
+        2L,
+        "a".repeat(64),
+        880,
+        880,
+        880,
+        "材料正文");
+    delegation.finishStep(
+        lease, childOne, step.id(), "completed", null, "已读取 880 字", materialId, 120L, "整理结论");
+
+    String longOutput = "详尽分析正文".repeat(900);
+    String ref = executionResults.store(lease, "delegated:" + childOne, longOutput);
+    delegation.finish(
+        lease,
+        childOne,
+        com.donts.backend.agent.application.task.dto.DelegatedTaskOutcome.builder()
+            .status("succeeded")
+            .summary(longOutput.substring(0, 4000))
+            .truncated(true)
+            .fullResultRef(ref)
+            .fullResultChars(longOutput.length())
+            .durationMs(520L)
+            .build());
+
+    // 单独取消第二个运行中子任务，不影响第一个已成功子任务与父任务。
+    var cancelled = delegation.cancel(owner, parent.id(), childTwo);
+    assertThat(cancelled.status()).isEqualTo("cancelled");
+    assertThat(cancelled.errorCode()).isEqualTo("cancelled_by_user");
+    assertThat(delegation.cancel(owner, parent.id(), childTwo)).isEqualTo(cancelled);
+    assertThatThrownBy(() -> delegation.detail("other-owner", parent.id(), childOne, 0))
+        .isInstanceOf(BusinessException.class);
+
+    // 即使父任务已完成（无活跃租约），按需详情接口仍可完整回读 64KiB 内超长正文与材料。
+    finishAssessed(lease, "汇总完成");
+    var fullDetail = delegation.detail(owner, parent.id(), childOne, 0);
+    assertThat(fullDetail.task().role()).isEqualTo("知识调研");
+    assertThat(fullDetail.task().iterationCount()).isEqualTo(1);
+    assertThat(fullDetail.task().toolCallCount()).isEqualTo(1);
+    assertThat(fullDetail.context()).isEqualTo("原始背景材料");
+    assertThat(fullDetail.fullOutput()).isEqualTo(longOutput);
+    assertThat(fullDetail.outputTruncated()).isFalse();
+    assertThat(fullDetail.fullResultRef()).isEqualTo(ref);
+    assertThat(fullDetail.steps()).hasSize(2);
+    assertThat(fullDetail.materials())
+        .extracting("id", "title")
+        .containsExactly(tuple(materialId, "子任务关联材料"));
+
+    var incremental = delegation.detail(owner, parent.id(), childOne, 1);
+    assertThat(incremental.steps()).hasSize(1);
+    assertThat(incremental.steps().getFirst().stepNo()).isEqualTo(2);
   }
 
   @Test

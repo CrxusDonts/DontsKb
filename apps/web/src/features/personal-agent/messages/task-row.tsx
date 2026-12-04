@@ -14,6 +14,7 @@ import type { ConversationMessage, PersonalTask, WorkRef } from '../runtime/task
 import { ScheduleReceipt } from '../schedules/schedule-receipt';
 import type { Schedule, ScheduleChange } from '../schedules/use-conversation-schedules';
 import { DelegatedTaskList } from './delegated-task-list';
+import type { AgentDelegatedTask } from './delegated-task-meta';
 import { MaterialViewer } from './material-viewer';
 import { isArticleProposal } from '../proposals/document-receipt';
 import { TaskMessage } from './task-message';
@@ -52,6 +53,10 @@ export const TaskRow = memo(function TaskRow({
   onOpenWorkspaceFiles,
   onOpenWorkspaceFile,
   onOpenWorkRef,
+  onOpenDelegatedTask,
+  activeDelegatedTask,
+  onCancelDelegatedTask,
+  onRetryDelegatedTask,
   onModifyOutput,
   activeWorkspaceOutput,
   onInsertToDocument,
@@ -67,6 +72,10 @@ export const TaskRow = memo(function TaskRow({
   onOpenWorkspaceFiles?: ((taskId: string) => void) | undefined;
   onOpenWorkspaceFile?: ((taskId: string, filePath: string) => void) | undefined;
   onOpenWorkRef?: ((ref: WorkRef) => void) | undefined;
+  onOpenDelegatedTask?: ((taskId: string, childId: string) => void) | undefined;
+  activeDelegatedTask?: { taskId: string; childId: string } | null | undefined;
+  onCancelDelegatedTask?: ((taskId: string, childId: string) => Promise<unknown>) | undefined;
+  onRetryDelegatedTask?: ((task: PersonalTask, child: AgentDelegatedTask) => void) | undefined;
   onModifyOutput?:
     | ((taskId: string, output: BackendComponents['schemas']['AgentWorkspaceOutput'], rework?: boolean) => void)
     | undefined;
@@ -143,6 +152,11 @@ export const TaskRow = memo(function TaskRow({
     void action(task, 'resume');
   }, [action, task]);
   const handleCloseMaterial = useCallback(() => setSelected(null), []);
+  const handleRetryDelegated = useMemo(
+    () => (onRetryDelegatedTask ? (child: AgentDelegatedTask) => onRetryDelegatedTask(task, child) : undefined),
+    [onRetryDelegatedTask, task],
+  );
+  const activeDelegatedChildId = activeDelegatedTask?.taskId === task.id ? activeDelegatedTask.childId : null;
   const hasSandboxFiles = Boolean(onOpenWorkspaceFiles && task.sandbox && task.sandbox.status !== 'not_started');
   const executionActions = useMemo(
     () => (
@@ -299,7 +313,14 @@ export const TaskRow = memo(function TaskRow({
             </a>
           </ScheduleReceipt>
         ))}
-      <DelegatedTaskList tasks={task.delegatedTasks} />
+      <DelegatedTaskList
+        taskId={task.id}
+        tasks={task.delegatedTasks}
+        activeChildId={activeDelegatedChildId}
+        onOpenDelegatedTask={onOpenDelegatedTask}
+        onCancelDelegatedTask={onCancelDelegatedTask}
+        onRetryDelegatedTask={handleRetryDelegated}
+      />
       {task.proposals?.filter(item => !isArticleProposal(item)).map(renderProposal)}
       {selected ? (
         <MaterialViewer
@@ -332,7 +353,28 @@ export const TaskRow = memo(function TaskRow({
               <p className="mt-1 line-clamp-2 text-[13px] text-kb-fg-muted">{task.goal}</p>
             </header>
             <div className="max-h-[65dvh] space-y-5 overflow-y-auto text-[13px] leading-relaxed [&_h3]:mb-2 [&_h3]:text-xs [&_h3]:font-medium [&_h3]:text-kb-fg-muted">
-              <DelegatedTaskList tasks={task.delegatedTasks} />
+              <DelegatedTaskList
+                taskId={task.id}
+                tasks={task.delegatedTasks}
+                activeChildId={activeDelegatedChildId}
+                onOpenDelegatedTask={
+                  onOpenDelegatedTask
+                    ? (tid, cid) => {
+                        setDetailsOpen(false);
+                        onOpenDelegatedTask(tid, cid);
+                      }
+                    : undefined
+                }
+                onCancelDelegatedTask={onCancelDelegatedTask}
+                onRetryDelegatedTask={
+                  handleRetryDelegated
+                    ? child => {
+                        setDetailsOpen(false);
+                        handleRetryDelegated(child);
+                      }
+                    : undefined
+                }
+              />
               <section>
                 <h3>{task.executionUsage ? '本次处理用量' : '用量'}</h3>
                 <dl

@@ -18,6 +18,7 @@ import { Conversation, ConversationContent } from '../cuelark/conversation';
 import { Message, MessageContent } from '../cuelark/message';
 import { Suggestion, Suggestions } from '../cuelark/suggestions';
 import { ConversationForkContext } from '../messages/conversation-fork-menu';
+import { type AgentDelegatedTask, buildRetryDelegatedPrompt } from '../messages/delegated-task-meta';
 import { MaterialViewer } from '../messages/material-viewer';
 import { SentReferences } from '../messages/sent-references';
 import { StandaloneMessageRow } from '../messages/standalone-message';
@@ -54,6 +55,8 @@ export interface AgentConversationProps {
   onOpenWorkspaceFiles?: ((taskId: string) => void) | undefined;
   onOpenWorkspaceFile?: ((taskId: string, filePath: string) => void) | undefined;
   onOpenProposalReview?: ((proposalId: string) => void) | undefined;
+  onOpenDelegatedTask?: ((taskId: string, childId: string) => void) | undefined;
+  activeDelegatedTask?: { taskId: string; childId: string } | null | undefined;
   activeWorkspaceOutput?: WorkspaceOutputSelection | null | undefined;
   scrollToTaskRequest?: { taskId: string; seq: number } | null | undefined;
   externalStarter?: ExternalStarterPayload | undefined;
@@ -115,6 +118,8 @@ function AgentConversationContent({
   onOpenWorkspaceFiles,
   onOpenWorkspaceFile,
   onOpenProposalReview,
+  onOpenDelegatedTask,
+  activeDelegatedTask,
   activeWorkspaceOutput,
   scrollToTaskRequest,
   externalStarter,
@@ -358,6 +363,8 @@ function AgentConversationContent({
   onOpenWorkspaceFileRef.current = onOpenWorkspaceFile;
   const onOpenProposalReviewRef = useRef(onOpenProposalReview);
   onOpenProposalReviewRef.current = onOpenProposalReview;
+  const onOpenDelegatedTaskRef = useRef(onOpenDelegatedTask);
+  onOpenDelegatedTaskRef.current = onOpenDelegatedTask;
   const onInsertToDocumentRef = useRef(onInsertToDocument);
   onInsertToDocumentRef.current = onInsertToDocument;
   const onCreatePageFromAnswerRef = useRef(onCreatePageFromAnswer);
@@ -372,6 +379,9 @@ function AgentConversationContent({
   }, []);
   const handleOpenWorkspaceFile = useCallback((taskId: string, filePath: string) => {
     onOpenWorkspaceFileRef.current?.(taskId, filePath);
+  }, []);
+  const handleOpenDelegatedTask = useCallback((taskId: string, childId: string) => {
+    onOpenDelegatedTaskRef.current?.(taskId, childId);
   }, []);
   const handleOpenWorkRef = useCallback(
     (ref: WorkRef) => {
@@ -496,6 +506,17 @@ function AgentConversationContent({
     if (currentConversationId === task.conversationId) {
       setApprovalAdjustment({ taskId: task.id, goalRevision: task.goalRevision });
       setStarter({ id: crypto.randomUUID(), conversationId: currentConversationId, text, append: true });
+    }
+  }, []);
+  const handleRetryDelegatedTask = useCallback((task: PersonalTask, child: AgentDelegatedTask) => {
+    const currentConversationId = latestConversationIdRef.current;
+    if (currentConversationId === task.conversationId) {
+      setStarter({
+        id: crypto.randomUUID(),
+        conversationId: currentConversationId,
+        text: buildRetryDelegatedPrompt(child),
+        append: true,
+      });
     }
   }, []);
   const suggestions = currentCaptures?.length
@@ -852,6 +873,12 @@ function AgentConversationContent({
                     onOpenWorkspaceFiles={onOpenWorkspaceFiles ? handleOpenWorkspaceFiles : undefined}
                     onOpenWorkspaceFile={onOpenWorkspaceFile ? handleOpenWorkspaceFile : undefined}
                     onOpenWorkRef={handleOpenWorkRef}
+                    onOpenDelegatedTask={onOpenDelegatedTask ? handleOpenDelegatedTask : undefined}
+                    activeDelegatedTask={
+                      activeDelegatedTask?.taskId === entry.task.id ? activeDelegatedTask : undefined
+                    }
+                    onCancelDelegatedTask={agent.cancelDelegatedTask}
+                    onRetryDelegatedTask={handleRetryDelegatedTask}
                     onModifyOutput={handleModifyOutput}
                     onInsertToDocument={onInsertToDocument ? handleInsertToDocument : undefined}
                     onCreatePageFromAnswer={onCreatePageFromAnswer ? handleCreatePageFromAnswer : undefined}

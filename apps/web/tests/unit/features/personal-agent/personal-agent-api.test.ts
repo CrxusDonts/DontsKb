@@ -42,6 +42,24 @@ it('posts unified conversation messages with typed WorkRefs and queries conversa
       query: { q: '访谈', type: 'material', limit: 20 },
     },
   });
+
+  const controller = new AbortController();
+  await api.delegatedTaskDetail('t-1', 'child-1', undefined, controller.signal);
+  expect(GET).toHaveBeenCalledWith('/api/v1/agent/tasks/{id}/delegated/{childId}', {
+    params: { path: { id: 't-1', childId: 'child-1' } },
+    signal: controller.signal,
+  });
+
+  await api.delegatedTaskDetail('t-1', 'child-1', 3, controller.signal);
+  expect(GET).toHaveBeenCalledWith('/api/v1/agent/tasks/{id}/delegated/{childId}', {
+    params: { path: { id: 't-1', childId: 'child-1' }, query: { afterStep: 3 } },
+    signal: controller.signal,
+  });
+
+  await api.cancelDelegatedTask('t-1', 'child-1');
+  expect(POST).toHaveBeenCalledWith('/api/v1/agent/tasks/{id}/delegated/{childId}/cancel', {
+    params: { path: { id: 't-1', childId: 'child-1' } },
+  });
 });
 
 it.each([false, true])('expires a silent observation while respecting heartbeats=%s', async heartbeat => {

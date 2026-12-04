@@ -81,7 +81,7 @@ public interface TaskMapper {
           + " COALESCE((SELECT jsonb_agg(jsonb_build_object('id',p.id,'taskId',p.task_id,'kind',p.kind,'targetId',p.target_id,'baseRevision',p.base_revision,'goalRevision',p.goal_revision,'summary',p.summary,'digest',p.digest,'status',p.status,'expiresAt',p.expires_at,'receipt',p.receipt,'deliveryId',p.delivery_id,'autoApproved',p.auto_approved,'updatedAt',p.updated_at) ORDER BY p.created_at,p.id) FROM agent_proposals p WHERE p.task_id=t.id),'[]'::jsonb)::text AS proposals_json,"
           + " COALESCE((SELECT jsonb_agg(jsonb_build_object('deliveryId',d.id,'kind',d.kind,'label',d.label,'required',d.required,'status',d.status,'ref',d.work_ref_json,'reason',d.reason,'nextAction',d.next_action,'receiptOperationId',d.receipt_operation_id) ORDER BY d.ordinal,d.id) FROM agent_task_deliveries d WHERE d.task_id=t.id AND d.owner_id=t.owner_id AND d.goal_revision=t.goal_revision),'[]'::jsonb)::text AS deliveries_json,"
           + " EXISTS(SELECT 1 FROM agent_task_deliveries d WHERE d.task_id=t.id AND d.owner_id=t.owner_id AND d.goal_revision=t.goal_revision AND d.status='unknown') AS has_unknown_delivery,"
-          + " COALESCE((SELECT jsonb_agg(jsonb_build_object('id',d.id,'goal',d.goal,'status',d.status,'summary',d.summary) ORDER BY d.ordinal) FROM agent_delegated_tasks d WHERE d.parent_task_id=t.id AND d.owner_id=t.owner_id AND d.goal_revision=t.goal_revision),'[]'::jsonb)::text AS delegated_tasks_json,"
+          + " COALESCE((SELECT jsonb_agg(jsonb_build_object('id',d.id,'goal',d.goal,'role',d.role,'status',d.status,'summary',d.summary,'currentActivity',d.current_activity,'iterationCount',d.iteration_count,'maxIterations',d.max_iterations,'toolCallCount',d.tool_call_count,'traceVersion',d.trace_version,'durationMs',d.duration_ms,'errorCode',d.error_code,'errorMessage',d.error_message,'truncated',d.truncated,'fullResultChars',d.full_result_chars,'startedAt',d.started_at,'finishedAt',d.finished_at) ORDER BY d.ordinal) FROM agent_delegated_tasks d WHERE d.parent_task_id=t.id AND d.owner_id=t.owner_id AND d.goal_revision=t.goal_revision),'[]'::jsonb)::text AS delegated_tasks_json,"
           + " (CASE WHEN sandbox.status IS NOT NULL THEN jsonb_build_object('status',COALESCE(sandbox.status,'not_started'),'outcome',sandbox.payload->>'outcome','deadline',sandbox.deadline,'executionStatus',COALESCE(sandbox.payload->>'executionStatus','not_run'),'resumable',false,'allowInternet',COALESCE(sandbox.allow_internet,false),'idleUntil',sandbox.idle_until) ELSE NULL END)::text AS sandbox_json,"
           + " (CASE WHEN sandbox.status IS NOT NULL THEN (SELECT c.temporary_object_id FROM agent_workspace_checkpoints c WHERE c.task_id=t.id AND c.owner_id=t.owner_id AND c.goal_revision=t.goal_revision AND c.state='saved' AND c.expires_at>now() ORDER BY c.created_at DESC,c.id DESC LIMIT 1) ELSE NULL END) AS sandbox_temporary_object_id,"
           + " COALESCE(ts.options->'inputAssetIds','[]'::jsonb)::text AS input_asset_ids_json,"
@@ -113,7 +113,17 @@ public interface TaskMapper {
 
   @Update(
       """
-      UPDATE agent_delegated_tasks SET status='cancelled'
+      UPDATE agent_delegated_tasks
+      SET status='cancelled',
+          current_activity=NULL,
+          error_code=COALESCE(error_code,'parent_cancelled'),
+          error_message=COALESCE(error_message,'父任务已停止或重置，子任务同步取消。'),
+          finished_at=COALESCE(finished_at,now()),
+          duration_ms=COALESCE(duration_ms,
+              CASE WHEN started_at IS NOT NULL
+                   THEN GREATEST(0,(EXTRACT(EPOCH FROM (now()-started_at))*1000)::integer)
+                   ELSE NULL END),
+          trace_version=trace_version+1
       WHERE parent_task_id=#{task} AND owner_id=#{owner} AND status='running'
       """)
   void cancelRunningDelegations(String owner, String task);

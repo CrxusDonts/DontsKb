@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:uuid/uuid.dart';
 
@@ -697,6 +698,26 @@ class AgentController extends ChangeNotifier {
     final target = agentGoalTarget(task);
     if (target != null) await taskRequests.resume(target);
   }
+
+  Future<Map<String, dynamic>> delegatedTaskDetail(
+    String taskId,
+    String childId, {
+    int? afterStep,
+    CancelToken? cancelToken,
+  }) => taskRequests.delegatedTaskDetail(
+    taskId,
+    childId,
+    afterStep: afterStep,
+    cancelToken: cancelToken,
+  );
+
+  Future<Map<String, dynamic>?> cancelDelegatedTask(
+    String taskId,
+    String childId,
+  ) => taskRequests.cancelDelegatedTask(taskId, childId);
+
+  bool isCancellingDelegatedTask(String taskId, String childId) =>
+      taskRequests.isCancellingDelegated(taskId, childId);
 
   Future<Map<String, dynamic>> proposal(String id) => _decisions.read(id);
 

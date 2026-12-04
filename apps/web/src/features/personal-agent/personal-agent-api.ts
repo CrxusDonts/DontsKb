@@ -55,6 +55,24 @@ export function createPersonalAgentApi(
         }),
       );
     },
+    async delegatedTaskDetail(taskId: string, childId: string, afterStep?: number, signal?: AbortSignal) {
+      return backendData(
+        await client.GET('/api/v1/agent/tasks/{id}/delegated/{childId}', {
+          params: {
+            path: { id: taskId, childId },
+            ...(afterStep !== undefined ? { query: { afterStep } } : {}),
+          },
+          signal: signal ?? null,
+        }),
+      );
+    },
+    async cancelDelegatedTask(taskId: string, childId: string) {
+      return backendData(
+        await client.POST('/api/v1/agent/tasks/{id}/delegated/{childId}/cancel', {
+          params: { path: { id: taskId, childId } },
+        }),
+      );
+    },
     async list(signal?: AbortSignal) {
       return backendData(await client.GET('/api/v1/agent/conversations', { signal: signal ?? null }));
     },

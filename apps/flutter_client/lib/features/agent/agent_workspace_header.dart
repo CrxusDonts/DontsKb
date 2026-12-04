@@ -9,6 +9,7 @@ import '../../app/responsive_layout.dart';
 import '../../app/workspace_shell.dart';
 import '../../platform/window_chrome.dart';
 import '../../ui/core/ui_core.dart';
+import 'agent_delegated_tasks.dart';
 import 'agent_ui_kit.dart';
 import 'agent_workspace_article_flow.dart';
 import 'agent_workspace_asset.dart';
@@ -37,6 +38,8 @@ class AgentWorkspaceHeader extends StatefulWidget {
     required this.onModifyOutput,
     required this.onRefresh,
     required this.onClose,
+    this.onSelectDelegatedTask,
+    this.onLocateTask,
     this.fullScreen = false,
     this.onToggleFullScreen,
     this.approvalMode = 'default',
@@ -54,6 +57,8 @@ class AgentWorkspaceHeader extends StatefulWidget {
   final ValueChanged<AgentWorkspaceTab> onSelectTab;
   final ValueChanged<String?> onSelectOutput;
   final ValueChanged<Map<String, dynamic>> onReviewProposal;
+  final ValueChanged<String>? onSelectDelegatedTask;
+  final VoidCallback? onLocateTask;
   final void Function(
     AgentWorkspaceArticleAction action,
     Map<String, dynamic> task,
@@ -106,9 +111,12 @@ class _AgentWorkspaceHeaderState extends State<AgentWorkspaceHeader> {
         ? null
         : active.item;
     final activeProposal = active.proposal;
+    final activeDelegated = active.delegatedTask;
+    final isSubagentsTab = resolvedTab == AgentWorkspaceTab.subagents;
     final isOutput = active.isOutput;
     final outputPath = active.outputPath;
     final kb = context.kb;
+    final compactViewport = isCompactViewport(context);
     final canToggleSource =
         activeItem != null && widget.asset.supportsSourceToggle(activeItem);
     final hasAsset = activeItem != null && activeItem['assetId'] is String;
@@ -147,6 +155,15 @@ class _AgentWorkspaceHeaderState extends State<AgentWorkspaceHeader> {
       titleIcon = agentWorkspaceAssetIcon(activeItem);
       iconColor = isOutput ? kb.fg : kb.fgMuted;
       title = '${activeItem['fileName'] ?? workspaceFilePath(activeItem)}';
+    } else if (isSubagentsTab) {
+      final failed = activeDelegated?['status'] == 'failed';
+      titleIcon = failed ? LucideIcons.circleAlert : LucideIcons.gitBranch;
+      iconColor = failed ? kb.danger : kb.fg;
+      title = activeDelegated == null
+          ? '子任务'
+          : compactViewport
+          ? agentDelegatedRoleLabel(activeDelegated)
+          : '${activeDelegated['goal'] ?? agentDelegatedRoleLabel(activeDelegated)}';
     } else if (resolvedTab == AgentWorkspaceTab.terminal) {
       titleIcon = LucideIcons.terminal;
       iconColor = kb.fgMuted;
@@ -161,15 +178,24 @@ class _AgentWorkspaceHeaderState extends State<AgentWorkspaceHeader> {
       title = '产物预览';
     }
 
-    if (isCompactViewport(context)) {
+    if (compactViewport) {
       final bypass = widget.approvalMode == 'bypass';
+      final delegatedList =
+          view?.delegatedTasks ?? const <Map<String, dynamic>>[];
+      final activeDelegatedIndex = activeDelegated == null
+          ? -1
+          : delegatedList.indexWhere(
+              (item) => item['id'] == activeDelegated['id'],
+            );
       final sections = <({String key, String label, VoidCallback select})>[
         for (final entry in tabs.where(
           (entry) => entry.tab != AgentWorkspaceTab.outputs,
         ))
           (
             key: 'agent-canvas-tab-${entry.tab.name}',
-            label: entry.label,
+            label: entry.count > 0
+                ? '${entry.label} (${entry.count})'
+                : entry.label,
             select: () => widget.onSelectTab(entry.tab),
           ),
         for (final item in docProposals)
@@ -218,8 +244,10 @@ class _AgentWorkspaceHeaderState extends State<AgentWorkspaceHeader> {
                 ? null
                 : () => widget.asset.save(activeItem),
           ),
-        if (activeProposal == null)
+        if (activeProposal == null && !isSubagentsTab)
           (label: '刷新内容', select: widget.loading ? null : widget.onRefresh),
+        if (isSubagentsTab && widget.onLocateTask != null)
+          (label: '定位到对话', select: widget.onLocateTask),
       ];
       return Material(
         color: kb.surface,
@@ -234,19 +262,88 @@ class _AgentWorkspaceHeaderState extends State<AgentWorkspaceHeader> {
                   onPressed: widget.onClose,
                 ),
                 Expanded(
-                  child: Semantics(
-                    header: true,
-                    child: Text(
-                      title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: kb.uiTextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w600,
+                  child: Row(
+                    children: [
+                      Flexible(
+                        child: Semantics(
+                          header: true,
+                          child: Text(
+                            title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: kb.uiTextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                      ),
+                      if (isSubagentsTab && activeDelegated != null) ...[
+                        const SizedBox(width: 6),
+                        _SubagentCompactStatusIcon(
+                          status: activeDelegated['status'],
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+                if (isSubagentsTab &&
+                    delegatedList.length > 1 &&
+                    activeDelegatedIndex >= 0 &&
+                    widget.onSelectDelegatedTask != null)
+                  PopupMenuButton<String>(
+                    key: const ValueKey('agent-subagent-compact-switcher'),
+                    tooltip: '切换子任务',
+                    onSelected: widget.onSelectDelegatedTask,
+                    itemBuilder: (_) => [
+                      for (final (index, item) in delegatedList.indexed)
+                        PopupMenuItem<String>(
+                          value: '${item['id']}',
+                          child: Row(
+                            children: [
+                              Text(
+                                '${index + 1}. ${agentDelegatedRoleLabel(item)}',
+                                style: kb.uiTextStyle(
+                                  fontSize: 13,
+                                  fontWeight:
+                                      item['id'] == activeDelegated?['id']
+                                      ? FontWeight.w600
+                                      : FontWeight.w400,
+                                ),
+                              ),
+                              const SizedBox(width: 6),
+                              _SubagentCompactStatusIcon(
+                                status: item['status'],
+                              ),
+                            ],
+                          ),
+                        ),
+                    ],
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 10,
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            '${activeDelegatedIndex + 1} / ${delegatedList.length}',
+                            style: kb.monoTextStyle(
+                              fontSize: 12,
+                              color: kb.fgMuted,
+                            ),
+                          ),
+                          const SizedBox(width: 2),
+                          Icon(
+                            LucideIcons.chevronDown,
+                            size: 13,
+                            color: kb.fgMuted,
+                          ),
+                        ],
                       ),
                     ),
                   ),
-                ),
                 if (activeProposal != null) ...[
                   const SizedBox(width: 6),
                   _proposalStatusPill(activeProposal['status']),
@@ -288,6 +385,14 @@ class _AgentWorkspaceHeaderState extends State<AgentWorkspaceHeader> {
                   ),
               ],
             ),
+            if (isSubagentsTab &&
+                delegatedList.length > 1 &&
+                widget.onSelectDelegatedTask != null)
+              _SubagentBatchStrip(
+                tasks: delegatedList,
+                activeId: activeDelegated?['id'] as String?,
+                onSelect: widget.onSelectDelegatedTask!,
+              ),
             if (canToggleSource || sections.length > 1)
               Row(
                 children: [
@@ -359,7 +464,12 @@ class _AgentWorkspaceHeaderState extends State<AgentWorkspaceHeader> {
         hasStandaloneRefresh ||
         widget.asset.actionStatus != null;
 
-    final showSecondaryStrip = showMultiOutputPills || hasActionToolbar;
+    final showSubagentStrip =
+        isSubagentsTab &&
+        view != null &&
+        (view.delegatedTasks.isNotEmpty || widget.onLocateTask != null);
+    final showSecondaryStrip =
+        !isSubagentsTab && (showMultiOutputPills || hasActionToolbar);
 
     return Material(
       color: kb.surface,
@@ -392,6 +502,18 @@ class _AgentWorkspaceHeaderState extends State<AgentWorkspaceHeader> {
                           if (activeProposal != null) ...[
                             const SizedBox(width: 6),
                             _proposalStatusPill(activeProposal['status']),
+                          ] else if (isSubagentsTab &&
+                              activeDelegated != null &&
+                              activeDelegated['status'] == 'running') ...[
+                            const SizedBox(width: 6),
+                            const KbStatusPill(
+                              label: '执行中',
+                              tone: KbStatusTone.success,
+                              padding: EdgeInsets.symmetric(
+                                horizontal: 7,
+                                vertical: 2,
+                              ),
+                            ),
                           ] else if (isOutput &&
                               activeItem?['version'] is int) ...[
                             const SizedBox(width: 6),
@@ -454,6 +576,14 @@ class _AgentWorkspaceHeaderState extends State<AgentWorkspaceHeader> {
               ),
             ),
           ),
+          if (showSubagentStrip)
+            _SubagentBatchStrip(
+              tasks: view.delegatedTasks,
+              activeId: activeDelegated?['id'] as String?,
+              onSelect: (childId) =>
+                  widget.onSelectDelegatedTask?.call(childId),
+              onLocateTask: widget.onLocateTask,
+            ),
           if (showSecondaryStrip)
             Container(
               decoration: BoxDecoration(
@@ -721,15 +851,35 @@ class _HeaderSegmentedTabs extends StatelessWidget {
                           ? kb.shadowCard
                           : null,
                     ),
-                    child: Text(
-                      entry.label,
-                      style: kb.uiTextStyle(
-                        fontSize: 11.5,
-                        fontWeight: entry.tab == resolvedTab
-                            ? FontWeight.w600
-                            : FontWeight.w400,
-                        color: entry.tab == resolvedTab ? kb.fg : kb.fgMuted,
-                      ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          entry.label,
+                          style: kb.uiTextStyle(
+                            fontSize: 11.5,
+                            fontWeight: entry.tab == resolvedTab
+                                ? FontWeight.w600
+                                : FontWeight.w400,
+                            color: entry.tab == resolvedTab
+                                ? kb.fg
+                                : kb.fgMuted,
+                          ),
+                        ),
+                        if (entry.tab == AgentWorkspaceTab.subagents &&
+                            entry.count > 0) ...[
+                          const SizedBox(width: 3),
+                          Text(
+                            '(${entry.count})',
+                            style: kb.monoTextStyle(
+                              fontSize: 10.5,
+                              color: entry.tab == resolvedTab
+                                  ? kb.fgMuted
+                                  : kb.fgFaint,
+                            ),
+                          ),
+                        ],
+                      ],
                     ),
                   ),
                 ),
@@ -738,5 +888,183 @@ class _HeaderSegmentedTabs extends StatelessWidget {
         ],
       ),
     );
+  }
+}
+
+class _SubagentBatchStrip extends StatelessWidget {
+  const _SubagentBatchStrip({
+    required this.tasks,
+    required this.activeId,
+    required this.onSelect,
+    this.onLocateTask,
+  });
+
+  final List<Map<String, dynamic>> tasks;
+  final String? activeId;
+  final ValueChanged<String> onSelect;
+  final VoidCallback? onLocateTask;
+
+  @override
+  Widget build(BuildContext context) {
+    final kb = context.kb;
+    return Container(
+      decoration: BoxDecoration(
+        color: kb.panel,
+        border: Border(top: BorderSide(color: kb.line)),
+      ),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      child: Row(
+        children: [
+          Expanded(
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: [
+                  for (var i = 0; i < tasks.length; i++) ...[
+                    if (i > 0) const SizedBox(width: 6),
+                    _SubagentBatchChip(
+                      key: ValueKey('agent-subagent-chip-${tasks[i]['id']}'),
+                      index: i + 1,
+                      task: tasks[i],
+                      selected: tasks[i]['id'] == activeId,
+                      onTap: () => onSelect('${tasks[i]['id']}'),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+          if (onLocateTask != null) ...[
+            const SizedBox(width: 8),
+            ShadButton.ghost(
+              key: const ValueKey('agent-subagent-locate-button'),
+              size: ShadButtonSize.sm,
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+              onPressed: onLocateTask,
+              leading: Icon(
+                LucideIcons.locateFixed,
+                size: 13,
+                color: kb.fgMuted,
+              ),
+              child: Text(
+                '定位到对话',
+                style: kb.uiTextStyle(fontSize: 12, color: kb.fgMuted),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _SubagentBatchChip extends StatefulWidget {
+  const _SubagentBatchChip({
+    super.key,
+    required this.index,
+    required this.task,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final int index;
+  final Map<String, dynamic> task;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  State<_SubagentBatchChip> createState() => _SubagentBatchChipState();
+}
+
+class _SubagentBatchChipState extends State<_SubagentBatchChip> {
+  bool _hovered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final kb = context.kb;
+    final status = widget.task['status'];
+    final failed = status == 'failed';
+    final role = agentDelegatedRoleLabel(widget.task);
+    final bg = widget.selected
+        ? (failed ? kb.dangerTint : kb.surface)
+        : _hovered
+        ? kb.hover
+        : Colors.transparent;
+    final borderColor = widget.selected
+        ? (failed ? kb.danger.withValues(alpha: 0.45) : kb.lineStrong)
+        : Colors.transparent;
+    final fg = widget.selected ? (failed ? kb.danger : kb.fg) : kb.fgMuted;
+
+    return Semantics(
+      button: true,
+      selected: widget.selected,
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        onEnter: (_) => setState(() => _hovered = true),
+        onExit: (_) => setState(() => _hovered = false),
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: widget.onTap,
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+            decoration: BoxDecoration(
+              color: bg,
+              borderRadius: kb.borderRadiusMenuItem,
+              border: Border.all(color: borderColor),
+              boxShadow: widget.selected && !failed ? kb.shadowCard : null,
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  '${widget.index}',
+                  style: kb.monoTextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w500,
+                    color: widget.selected && failed ? kb.danger : kb.fgFaint,
+                  ),
+                ),
+                const SizedBox(width: 4),
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 112),
+                  child: Text(
+                    role,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: kb.uiTextStyle(
+                      fontSize: 12,
+                      fontWeight: widget.selected
+                          ? FontWeight.w600
+                          : FontWeight.w400,
+                      color: fg,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 5),
+                _SubagentCompactStatusIcon(status: status),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _SubagentCompactStatusIcon extends StatelessWidget {
+  const _SubagentCompactStatusIcon({required this.status});
+
+  final Object? status;
+
+  @override
+  Widget build(BuildContext context) {
+    final kb = context.kb;
+    return switch (status) {
+      'running' => KbBreathingDot(color: kb.primary, size: 6, breathing: true),
+      'succeeded' => Icon(LucideIcons.check, size: 12, color: kb.success),
+      'failed' => Icon(LucideIcons.x, size: 12, color: kb.danger),
+      'cancelled' => Icon(LucideIcons.ban, size: 11, color: kb.fgFaint),
+      _ => Icon(LucideIcons.circle, size: 8, color: kb.fgFaint),
+    };
   }
 }

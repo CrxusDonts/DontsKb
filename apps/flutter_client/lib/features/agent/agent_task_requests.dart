@@ -1,3 +1,4 @@
+import 'package:dio/dio.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../data/api_client.dart';
@@ -7,6 +8,7 @@ import 'agent_protocol.dart';
 
 enum _Action {
   cancel('停止任务'),
+  cancelDelegated('停止子任务'),
   resume('继续任务'),
   history('加载历史');
 
@@ -52,6 +54,59 @@ class AgentTaskRequests {
           '/api/v1/agent/tasks/${Uri.encodeComponent(taskId)}/cancel',
         );
       });
+
+  bool isCancellingDelegated(String taskId, String childId) =>
+      _attempts[(
+            task: taskId,
+            action: _Action.cancelDelegated,
+            version: childId,
+          )]
+          ?.running ==
+      true;
+
+  Future<Map<String, dynamic>> delegatedTaskDetail(
+    String taskId,
+    String childId, {
+    int? afterStep,
+    CancelToken? cancelToken,
+  }) async {
+    final query = afterStep != null && afterStep > 0
+        ? <String, dynamic>{'afterStep': afterStep}
+        : null;
+    return agentMap(
+      await api.get(
+        '/api/v1/agent/tasks/${Uri.encodeComponent(taskId)}/delegated/${Uri.encodeComponent(childId)}',
+        query: query,
+        cancelToken: cancelToken,
+      ),
+    );
+  }
+
+  Future<Map<String, dynamic>?> cancelDelegatedTask(
+    String taskId,
+    String childId,
+  ) async {
+    Map<String, dynamic>? updated;
+    await _run(
+      (task: taskId, action: _Action.cancelDelegated, version: childId),
+      (_, isCurrent) async {
+        final raw = agentMap(
+          await api.post(
+            '/api/v1/agent/tasks/${Uri.encodeComponent(taskId)}/delegated/${Uri.encodeComponent(childId)}/cancel',
+          ),
+        );
+        if (!isCurrent()) return;
+        if (raw['id'] is String && (raw['id'] as String).isNotEmpty) {
+          updated = raw;
+          final current = readSnapshot();
+          if (current != null) {
+            updateSnapshot(current.withUpdatedDelegatedTask(taskId, raw));
+          }
+        }
+      },
+    );
+    return updated;
+  }
 
   Future<void> resume(AgentGoalTarget target) async {
     final conversation = readSnapshot()?.conversation['id'];

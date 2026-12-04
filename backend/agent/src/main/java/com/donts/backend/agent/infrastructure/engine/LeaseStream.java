@@ -8,6 +8,7 @@ import com.donts.backend.agent.application.execution.port.ExecutionHistoryStore;
 import com.donts.backend.agent.application.execution.port.RunControl;
 import com.donts.backend.agent.application.execution.tool.ToolDispatcher;
 import com.donts.backend.agent.application.memory.port.PersonalMemoryStore;
+import com.donts.backend.agent.application.model.dto.ModelExecutionOptions;
 import com.donts.backend.agent.application.skill.AgentSkills;
 import com.donts.backend.agent.application.task.dto.CapabilitySnapshot;
 import com.donts.backend.agent.application.task.dto.RunInput;
@@ -181,8 +182,15 @@ public class LeaseStream {
     Toolkit toolkit =
         unifiedToolkit(lease, control, snapshot, session, bridgedPending, bridgedUnknown);
     if (snapshot.toolNames().contains(AgentToolNames.DELEGATE_TASKS)) {
+      boolean childReader =
+          resultReadTool != null && snapshot.toolNames().contains(ResultReadTool.NAME);
+      SelectedTaskModel childModel = model.forDelegation(childReader);
+      ModelExecutionOptions childOptions =
+          input.policy() == null
+              ? ModelExecutionOptions.defaults()
+              : input.policy().initialOptions();
       toolkit.registerAgentTool(
-          delegateTasks.tool(lease, snapshot, control, model.forDelegation()));
+          delegateTasks.tool(lease, snapshot, control, childModel, childOptions));
     }
     if (session != null) {
       return sandboxExecution.harness(

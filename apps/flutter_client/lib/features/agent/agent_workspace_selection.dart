@@ -1,7 +1,7 @@
 import 'agent_protocol.dart';
 import 'agent_workspace_data.dart';
 
-enum AgentWorkspaceTab { outputs, files, terminal }
+enum AgentWorkspaceTab { outputs, files, subagents, terminal }
 
 typedef AgentWorkspaceSelection = ({
   String taskId,
@@ -10,6 +10,7 @@ typedef AgentWorkspaceSelection = ({
   AgentOutputVersion? outputVersion,
   String? filePath,
   String? proposalId,
+  String? delegatedTaskId,
 });
 
 typedef AgentWorkspaceView = ({
@@ -22,6 +23,7 @@ typedef AgentWorkspaceView = ({
 typedef _AgentWorkspaceObject = ({
   Map<String, dynamic>? item,
   Map<String, dynamic>? proposal,
+  Map<String, dynamic>? delegatedTask,
   bool isOutput,
   String? outputPath,
   String? filePath,
@@ -30,6 +32,7 @@ typedef _AgentWorkspaceObject = ({
 const _noActiveObject = (
   item: null,
   proposal: null,
+  delegatedTask: null,
   isOutput: false,
   outputPath: null,
   filePath: null,
@@ -106,12 +109,18 @@ List<({AgentWorkspaceTab tab, String label, int count})> _visibleTabs(
       hasDistinctFiles ||
       (filesCount > 0 && outputCount == 0) ||
       activeTab == AgentWorkspaceTab.files;
+  final hasSubagents =
+      view.delegatedTasks.isNotEmpty ||
+      activeTab == AgentWorkspaceTab.subagents;
   final hasTerminal =
       view.commands.isNotEmpty || activeTab == AgentWorkspaceTab.terminal;
   final hasOutputs =
       pinnedOutput ||
       outputCount > 0 ||
-      (activeTab == AgentWorkspaceTab.outputs && !hasFiles && !hasTerminal);
+      (activeTab == AgentWorkspaceTab.outputs &&
+          !hasFiles &&
+          !hasSubagents &&
+          !hasTerminal);
 
   final outputsLabel = view.outputs.isEmpty && docProposals.isNotEmpty
       ? '审阅'
@@ -122,6 +131,12 @@ List<({AgentWorkspaceTab tab, String label, int count})> _visibleTabs(
       (tab: AgentWorkspaceTab.outputs, label: outputsLabel, count: outputCount),
     if (hasFiles)
       (tab: AgentWorkspaceTab.files, label: '文件', count: filesCount),
+    if (hasSubagents)
+      (
+        tab: AgentWorkspaceTab.subagents,
+        label: '子任务',
+        count: view.delegatedTasks.length,
+      ),
     if (hasTerminal)
       (
         tab: AgentWorkspaceTab.terminal,
@@ -139,7 +154,8 @@ AgentWorkspaceTab _resolveTab(
 ) {
   if (tabs.any((entry) => entry.tab == activeTab)) {
     // If user landed on outputs by default but there are no outputs/proposals
-    // while files or terminal exist, jump directly to the first populated tab.
+    // while files, subagents, or terminal exist, jump directly to the first
+    // populated tab.
     if (activeTab == AgentWorkspaceTab.outputs &&
         view.outputs.isEmpty &&
         proposals.isEmpty &&
@@ -166,6 +182,23 @@ _AgentWorkspaceObject _resolveActiveObject(
   if (tab == AgentWorkspaceTab.terminal) {
     return _noActiveObject;
   }
+  if (tab == AgentWorkspaceTab.subagents) {
+    final target = selection.delegatedTaskId;
+    final selected = target == null
+        ? view.delegatedTasks.firstOrNull
+        : view.delegatedTasks
+                  .where((item) => item['id'] == target)
+                  .firstOrNull ??
+              view.delegatedTasks.firstOrNull;
+    return (
+      item: null,
+      proposal: null,
+      delegatedTask: selected,
+      isOutput: false,
+      outputPath: null,
+      filePath: null,
+    );
+  }
   if (tab == AgentWorkspaceTab.files) {
     final filesMap = {
       for (final file in view.files) workspaceFilePath(file): file,
@@ -177,6 +210,7 @@ _AgentWorkspaceObject _resolveActiveObject(
     return (
       item: selected,
       proposal: null,
+      delegatedTask: null,
       isOutput: false,
       outputPath: null,
       filePath: selected == null ? null : workspaceFilePath(selected),
@@ -194,6 +228,7 @@ _AgentWorkspaceObject _resolveActiveObject(
     return (
       item: null,
       proposal: review,
+      delegatedTask: null,
       isOutput: false,
       outputPath: null,
       filePath: null,
@@ -218,6 +253,7 @@ _AgentWorkspaceObject _resolveActiveObject(
   return (
     item: selected,
     proposal: null,
+    delegatedTask: null,
     isOutput: selected != null,
     outputPath: selected?['workspacePath'] as String?,
     filePath: selected == null ? null : workspaceFilePath(selected),

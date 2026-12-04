@@ -25,8 +25,10 @@ import 'agent_conversation_navigation.dart';
 import 'agent_conversation_list.dart';
 import 'agent_conversation_title.dart';
 import 'agent_conversation_header.dart';
+import 'agent_delegated_tasks.dart';
 import 'agent_excerpt.dart';
 import 'agent_draft_start.dart';
+import 'agent_goal_operation.dart';
 import 'agent_home.dart';
 import 'agent_input_files.dart';
 import 'agent_location.dart';
@@ -944,6 +946,52 @@ class _AgentScreenState extends State<AgentScreen> {
                           _composer.selectOutputAsTarget(task, output);
                           if (modal) _closeWorkspace(restoreComposer: true);
                         },
+                        onLocateTask: (id) {
+                          if (!_navigation.matchesScope(
+                            workspaceConversation,
+                            workspaceAccount,
+                          )) {
+                            return;
+                          }
+                          _scrollToTask(id);
+                          if (modal) _closeWorkspace();
+                        },
+                        onDelegatedRedelegate: (child) {
+                          if (!_navigation.matchesScope(
+                            workspaceConversation,
+                            workspaceAccount,
+                          )) {
+                            return;
+                          }
+                          _prefillDelegatedPrompt(
+                            agentDelegatedRedelegatePrompt(child),
+                            closeModal: modal,
+                          );
+                        },
+                        onDelegatedAdjust: (child) {
+                          if (!_navigation.matchesScope(
+                            workspaceConversation,
+                            workspaceAccount,
+                          )) {
+                            return;
+                          }
+                          _prefillDelegatedPrompt(
+                            agentDelegatedAdjustPrompt(child),
+                            closeModal: modal,
+                          );
+                        },
+                        onDelegatedFollowUp: (child) {
+                          if (!_navigation.matchesScope(
+                            workspaceConversation,
+                            workspaceAccount,
+                          )) {
+                            return;
+                          }
+                          _prefillDelegatedPrompt(
+                            agentDelegatedFollowUpPrompt(child),
+                            closeModal: modal,
+                          );
+                        },
                         onArticleRequest: (request) async {
                           final staged = await _stageWorkspaceArticle(
                             request,
@@ -1099,22 +1147,67 @@ class _AgentScreenState extends State<AgentScreen> {
     }
   }
 
+  Future<void> _openDelegatedTask(String taskId, String childId) async {
+    if (vm.id == null) return;
+    if (widget.onClose == null) {
+      _workspacePane.openDelegatedTask(taskId, childId);
+      return;
+    }
+    await _openTaskWorkspace(
+      taskId,
+      tab: AgentWorkspaceTab.subagents,
+      delegatedTaskId: childId,
+    );
+  }
+
+  void _prefillDelegatedPrompt(String prompt, {bool closeModal = false}) {
+    final value = _draft.input.value;
+    if (!_navigation.editingCurrentDraft ||
+        (value.composing.isValid && !value.composing.isCollapsed)) {
+      _showNotice('请先完成当前输入，再填入草稿。');
+      return;
+    }
+    final existing = value.text.trim();
+    final text = existing.isEmpty || existing == prompt
+        ? prompt
+        : '${value.text}\n\n$prompt';
+    if ((_draft.excerpt?.quoteWith(text) ?? text).trim().length >
+        agentGoalLimit) {
+      _showNotice('填入内容会超过 18,000 字符上限，请缩短草稿。原稿已保留。');
+      return;
+    }
+    _draft.input.value = TextEditingValue(
+      text: text,
+      selection: TextSelection.collapsed(offset: text.length),
+    );
+    if (closeModal) {
+      _closeWorkspace(restoreComposer: true);
+    } else {
+      _composer.focus.requestFocus();
+    }
+    _refresh();
+  }
+
   Future<void> _openTaskWorkspace(
     String taskId, {
+    AgentWorkspaceTab? tab,
     String? outputId,
     AgentOutputVersion? outputVersion,
     String? filePath,
     String? proposalId,
+    String? delegatedTaskId,
   }) async {
     final conversationId = vm.id;
     if (conversationId == null) return;
     final account = widget.authenticatedScope?.call();
     final initial = _workspacePane.selectTask(
       taskId,
+      tab: tab,
       outputId: outputId,
       outputVersion: outputVersion,
       filePath: filePath,
       proposalId: proposalId,
+      delegatedTaskId: delegatedTaskId,
     );
     if (initial == null) return;
     if (widget.onClose == null) {
@@ -1154,6 +1247,30 @@ class _AgentScreenState extends State<AgentScreen> {
               _composer.selectOutputAsTarget(task, output);
             }
           },
+          onLocateTask: (id) {
+            if (_navigation.matchesScope(conversationId, account)) {
+              Navigator.pop(context);
+              _scrollToTask(id);
+            }
+          },
+          onDelegatedRedelegate: (child) {
+            if (_navigation.matchesScope(conversationId, account)) {
+              Navigator.pop(context);
+              _prefillDelegatedPrompt(agentDelegatedRedelegatePrompt(child));
+            }
+          },
+          onDelegatedAdjust: (child) {
+            if (_navigation.matchesScope(conversationId, account)) {
+              Navigator.pop(context);
+              _prefillDelegatedPrompt(agentDelegatedAdjustPrompt(child));
+            }
+          },
+          onDelegatedFollowUp: (child) {
+            if (_navigation.matchesScope(conversationId, account)) {
+              Navigator.pop(context);
+              _prefillDelegatedPrompt(agentDelegatedFollowUpPrompt(child));
+            }
+          },
         ),
       ),
     );
@@ -1179,8 +1296,25 @@ class _AgentScreenState extends State<AgentScreen> {
 
   Widget _buildRun(Map<String, dynamic> task, Widget? answer, Widget? menu) {
     final taskId = '${task['id']}';
+    final currentPaneSelection = _workspacePane.isOpen
+        ? _workspacePane.currentSelection
+        : null;
+    final selectedDelegatedTaskId =
+        currentPaneSelection != null &&
+            currentPaneSelection.taskId == taskId &&
+            currentPaneSelection.tab == AgentWorkspaceTab.subagents
+        ? (currentPaneSelection.delegatedTaskId ??
+              agentList(task['delegatedTasks']).firstOrNull?['id'] as String?)
+        : null;
     return AgentRunView(
       answer: answer,
+      selectedDelegatedTaskId: selectedDelegatedTaskId,
+      onOpenDelegatedTask: (childId) =>
+          unawaited(_openDelegatedTask(taskId, childId)),
+      onCancelDelegatedTask: (childId) =>
+          unawaited(vm.cancelDelegatedTask(taskId, childId)),
+      onRetryDelegatedTask: (child) =>
+          _prefillDelegatedPrompt(agentDelegatedRedelegatePrompt(child)),
       api: widget.api,
       controller: vm,
       task: task,

@@ -5552,6 +5552,91 @@ paths:
                     $ref: '#/components/schemas/AgentExecutionItemDetail'
         default:
           $ref: '#/components/responses/Failure'
+  /api/v1/agent/tasks/{id}/delegated/{childId}:
+    get:
+      tags: [Agent]
+      operationId: getAgentDelegatedTaskDetail
+      summary: 按需读取本人子任务的传入背景、增量轨迹、关联材料与完整正文
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: childId
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - in: query
+          name: afterStep
+          required: false
+          description: 仅返回 stepNo 大于该值的增量轨迹步骤，默认 0 返回全部步骤
+          schema:
+            type: integer
+            minimum: 0
+      responses:
+        '200':
+          description: 本人子任务的按需详情与轨迹
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [code, desc, data]
+                properties:
+                  code:
+                    type: string
+                    const: success
+                  desc:
+                    type: string
+                  data:
+                    $ref: '#/components/schemas/AgentDelegatedTaskDetail'
+        default:
+          $ref: '#/components/responses/Failure'
+  /api/v1/agent/tasks/{id}/delegated/{childId}/cancel:
+    post:
+      tags: [Agent]
+      operationId: cancelAgentDelegatedTask
+      summary: 单独停止正在运行的指定子任务，不影响父任务与兄弟子任务
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: childId
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: 幂等返回停止后或已处于终态的子任务摘要
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [code, desc, data]
+                properties:
+                  code:
+                    type: string
+                    const: success
+                  desc:
+                    type: string
+                  data:
+                    $ref: '#/components/schemas/AgentDelegatedTask'
+        default:
+          $ref: '#/components/responses/Failure'
   /api/v1/agent/tasks/{id}/queue-action:
     post:
       tags: [Agent]
@@ -13149,12 +13234,154 @@ components:
           format: uuid
         goal:
           type: string
+        role:
+          type: [string, 'null']
+          description: 子 Agent 角色短标签（如 知识调研、协议对照、内容审阅）
         status:
           type: string
           enum: [running, succeeded, failed, cancelled]
         summary:
           type: [string, 'null']
-          description: 子 Agent 返回的结果或本次未完成的原因
+          description: 子 Agent 返回的摘要或本次未完成的原因
+        currentActivity:
+          type: [string, 'null']
+          description: 运行中当前动作或工具阶段，终态时为空
+        iterationCount:
+          type: integer
+          minimum: 0
+          description: 已执行的模型迭代轮次
+        maxIterations:
+          type: integer
+          minimum: 1
+          description: 本次子任务允许的最大迭代轮次
+        toolCallCount:
+          type: integer
+          minimum: 0
+          description: 已执行的工具调用次数
+        traceVersion:
+          type: integer
+          minimum: 0
+          description: 单调递增的轨迹版本号，仅在用户打开详情时触发增量拉取
+        durationMs:
+          type: [integer, 'null']
+          format: int64
+          description: 子任务执行耗时（毫秒）
+        errorCode:
+          type: [string, 'null']
+          enum:
+            - timeout
+            - max_iterations
+            - budget_exhausted
+            - model_gate_timeout
+            - model_error
+            - empty_result
+            - cancelled_by_user
+            - parent_cancelled
+            - internal_error
+            - null
+          description: 结构化失败或取消原因编码
+        errorMessage:
+          type: [string, 'null']
+          description: 面向用户的脱敏中文诊断说明
+        truncated:
+          type: boolean
+          description: 回传摘要是否相对完整正文发生截断
+        fullResultChars:
+          type: [integer, 'null']
+          minimum: 0
+          description: 完整产出正文的字符数
+        startedAt:
+          type: [string, 'null']
+          format: date-time
+        finishedAt:
+          type: [string, 'null']
+          format: date-time
+    AgentDelegatedTaskStep:
+      type: object
+      additionalProperties: false
+      required: [id, stepNo, kind, status, title, startedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        stepNo:
+          type: integer
+          minimum: 1
+        kind:
+          type: string
+          enum: [thinking, tool_call, error]
+        status:
+          type: string
+          enum: [running, completed, failed, cancelled]
+        title:
+          type: string
+        detailSummary:
+          type: [string, 'null']
+        inputJson:
+          type: [string, 'null']
+        outputPreview:
+          type: [string, 'null']
+        materialId:
+          type: [string, 'null']
+        durationMs:
+          type: [integer, 'null']
+          format: int64
+        startedAt:
+          type: string
+          format: date-time
+        finishedAt:
+          type: [string, 'null']
+          format: date-time
+    AgentDelegatedTaskMaterial:
+      type: object
+      additionalProperties: false
+      required: [id, title, revision]
+      properties:
+        id:
+          type: string
+          format: uuid
+        title:
+          type: string
+        documentId:
+          type: [string, 'null']
+        captureId:
+          type: [string, 'null']
+        revision:
+          type: integer
+          format: int64
+        characters:
+          type: integer
+          minimum: 0
+    AgentDelegatedTaskDetail:
+      type: object
+      additionalProperties: false
+      required: [task, steps, materials]
+      properties:
+        task:
+          $ref: '#/components/schemas/AgentDelegatedTask'
+        context:
+          type: [string, 'null']
+          description: 父任务传入的原始背景材料
+        fullOutput:
+          type: [string, 'null']
+          description: 子任务完整产出正文（不截断至 4000 字）
+        outputTruncated:
+          type: boolean
+          description: 完整产出超过 64KiB 时是否按边界截断
+        fullResultRef:
+          type: [string, 'null']
+          description: 超长结果在 ExecutionResults 中的只读引用 ID
+        errorDiagnostic:
+          type: [string, 'null']
+          description: 脱敏后的技术诊断行，供折叠区域查看
+        steps:
+          type: array
+          items:
+            $ref: '#/components/schemas/AgentDelegatedTaskStep'
+        materials:
+          type: array
+          items:
+            $ref: '#/components/schemas/AgentDelegatedTaskMaterial'
     AgentDocumentEditProgress:
       type: object
       additionalProperties: false

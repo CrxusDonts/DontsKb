@@ -9,6 +9,8 @@ const { navigate, hook, state, conversationProps } = vi.hoisted(() => ({
   conversationProps: { current: null as Record<string, any> | null },
   state: {
     workspaceApi: undefined as undefined | ((id: string, signal: AbortSignal) => Promise<unknown>),
+    delegatedTaskDetail: undefined as undefined | ((taskId: string, childId: string, afterStep?: number, signal?: AbortSignal) => Promise<unknown>),
+    cancelDelegatedTask: undefined as undefined | ((taskId: string, childId: string) => Promise<unknown>),
     conversationId: 'url-id',
     conversation: { id: 'url-id', title: '当前会话' },
     snapshot: {
@@ -57,6 +59,8 @@ vi.mock('../../../../src/features/workspace/workspace-shell', () => ({
 beforeEach(() => {
   vi.clearAllMocks();
   state.workspaceApi = undefined;
+  state.delegatedTaskDetail = undefined;
+  state.cancelDelegatedTask = undefined;
   state.snapshot.tasks = [
     { id: 'task-1', modelRequests: 2, toolCalls: 3, activeMillis: 61000 },
     { id: 'task-2', modelRequests: 1, toolCalls: 2, activeMillis: 2000 },
@@ -306,4 +310,60 @@ it.each(['capture', 'document'] as const)('opens a %s deep link only after its c
     title: '关联内容',
     revision: 7,
   });
+});
+
+it('shows 子任务 · N pill and loads delegated task detail strictly on demand when opened from conversation', async () => {
+  const readDetail = vi.fn().mockResolvedValue({
+    task: {
+      id: 'child-1',
+      role: '知识调研',
+      goal: '通读架构笔记',
+      status: 'running',
+      iterationCount: 2,
+      maxIterations: 12,
+      traceVersion: 1,
+    },
+    steps: [],
+    materials: [],
+  });
+  state.delegatedTaskDetail = readDetail;
+  state.snapshot.tasks = [
+    {
+      id: 'task-sub',
+      modelRequests: 1,
+      toolCalls: 1,
+      activeMillis: 1000,
+      delegatedTasks: [
+        {
+          id: 'child-1',
+          role: '知识调研',
+          goal: '通读架构笔记',
+          status: 'running',
+          iterationCount: 2,
+          maxIterations: 12,
+          traceVersion: 1,
+        },
+        {
+          id: 'child-2',
+          role: '内容审阅',
+          goal: '审阅初稿',
+          status: 'succeeded',
+          summary: '结构清晰',
+        },
+      ],
+    },
+  ];
+
+  render(<AgentPage c="url-id" />);
+  const toggle = screen.getByRole('button', { name: '打开子任务' });
+  expect(toggle).toHaveTextContent('子任务 · 2');
+  expect(readDetail).not.toHaveBeenCalled();
+
+  act(() => {
+    conversationProps.current?.onOpenDelegatedTask?.('task-sub', 'child-1');
+  });
+  expect(await screen.findByRole('region', { name: '子任务详情' })).toBeVisible();
+  expect(readDetail).toHaveBeenCalledTimes(1);
+  expect(readDetail).toHaveBeenCalledWith('task-sub', 'child-1', undefined, expect.any(AbortSignal));
+  expect(conversationProps.current?.activeDelegatedTask).toEqual({ taskId: 'task-sub', childId: 'child-1' });
 });

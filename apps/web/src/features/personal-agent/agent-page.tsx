@@ -14,6 +14,7 @@ import {
   Cpu,
   FilePenLine,
   FolderOpen,
+  GitFork,
   History,
   Info,
   Layers,
@@ -252,6 +253,17 @@ function ConversationPage({ c, view, task, proposal, captureId, docId }: AgentSe
     return selected ? selectWorkspaceOutput(currentWorkspaceTask.taskId, selected) : null;
   }, [workspaceOpen, activeTab, activeReviewProposalId, currentWorkspaceTask, selection]);
 
+  const activeDelegatedTask = useMemo(() => {
+    if (!workspaceOpen || activeTab !== 'subagents' || activeReviewProposalId || !currentWorkspaceTask) return null;
+    const delegated = currentWorkspaceTask.delegatedTasks ?? [];
+    if (!delegated.length) return null;
+    const matched =
+      selection?.kind === 'subagent' && selection.taskId === currentWorkspaceTask.taskId
+        ? delegated.find(item => item.id === selection.childId)
+        : delegated[0];
+    return matched ? { taskId: currentWorkspaceTask.taskId, childId: matched.id } : null;
+  }, [workspaceOpen, activeTab, activeReviewProposalId, currentWorkspaceTask, selection]);
+
   const closeWorkspace = useCallback(() => {
     setWorkspaceOpen(false);
     workspaceBeforeReview.current = null;
@@ -275,6 +287,20 @@ function ConversationPage({ c, view, task, proposal, captureId, docId }: AgentSe
     setActiveTab('files');
     setWorkspaceOpen(true);
   }, []);
+
+  const openDelegatedTask = useCallback(
+    (taskId: string, childId: string) => {
+      setSelectedTaskId(taskId);
+      setActiveTab('subagents');
+      setSelection({ kind: 'subagent', taskId, childId });
+      if (activeReviewProposalId) {
+        setActiveReviewProposalId(null);
+        setExternalReviewReq(prev => ({ id: null, seq: prev.seq + 1 }));
+      }
+      setWorkspaceOpen(true);
+    },
+    [activeReviewProposalId],
+  );
 
   const openWorkspaceFile = useCallback(
     (taskId: string, filePath: string) => {
@@ -432,6 +458,34 @@ function ConversationPage({ c, view, task, proposal, captureId, docId }: AgentSe
     [splitViewport, closeWorkspace],
   );
 
+  const handlePrefillDelegatedPrompt = useCallback(
+    (text: string, mode: 'retry' | 'adjust' | 'followup') => {
+      const starter: ExternalStarterPayload = {
+        id: crypto.randomUUID(),
+        scope: workspaceActionScope,
+        text,
+        append: true,
+      };
+      if (!splitViewport) {
+        workspaceStarterAfterClose.current = starter;
+        closeWorkspace();
+      } else {
+        setExternalStarter(starter);
+        notify({
+          topic: 'agent-delegated-prompt',
+          message:
+            mode === 'followup'
+              ? '已将追问草稿写入输入框'
+              : mode === 'adjust'
+                ? '已将调整要求草稿写入输入框'
+                : '已将重新委派草稿写入输入框',
+          tone: 'success',
+        });
+      }
+    },
+    [workspaceActionScope, splitViewport, closeWorkspace],
+  );
+
   const paneElement = (
     <WorkspacePane
       compact={!splitViewport}
@@ -473,6 +527,9 @@ function ConversationPage({ c, view, task, proposal, captureId, docId }: AgentSe
           : undefined
       }
       readMaterial={agent.material}
+      readDelegatedTaskDetail={agent.delegatedTaskDetail}
+      onCancelDelegatedTask={agent.cancelDelegatedTask}
+      onPrefillDelegatedPrompt={handlePrefillDelegatedPrompt}
       approvalMode={agent.approvalMode}
       onArticleAction={handleArticleAction}
       onModifyOutput={handleModifyWorkspaceOutput}
@@ -562,7 +619,9 @@ function ConversationPage({ c, view, task, proposal, captureId, docId }: AgentSe
                     ? FilePenLine
                     : topbarToggleSummary.kind === 'files'
                       ? FolderOpen
-                      : Layers;
+                      : topbarToggleSummary.kind === 'subagents'
+                        ? GitFork
+                        : Layers;
                 const actionLabel = workspaceOpen
                   ? `收起${topbarToggleSummary.paneTitle}`
                   : `打开${topbarToggleSummary.paneTitle}`;
@@ -598,6 +657,12 @@ function ConversationPage({ c, view, task, proposal, captureId, docId }: AgentSe
                           {topbarToggleSummary.label}
                           {topbarToggleSummary.count > 0 ? ` · ${topbarToggleSummary.count}` : ''}
                         </span>
+                        {topbarToggleSummary.kind === 'subagents' && topbarToggleSummary.runningSubagents && (
+                          <span aria-hidden className="relative inline-flex size-1.5 shrink-0 text-kb-accent">
+                            <span className="absolute inset-0 animate-ping rounded-full bg-current opacity-60 motion-reduce:hidden" />
+                            <span className="relative size-1.5 rounded-full bg-current" />
+                          </span>
+                        )}
                       </button>
                     </TooltipTrigger>
                     <TooltipContent>{actionLabel}</TooltipContent>
@@ -709,6 +774,8 @@ function ConversationPage({ c, view, task, proposal, captureId, docId }: AgentSe
                     onOpenWorkspaceFiles={openWorkspaceFiles}
                     onOpenWorkspaceFile={openWorkspaceFile}
                     onOpenProposalReview={handleOpenProposalFromWorkspace}
+                    onOpenDelegatedTask={openDelegatedTask}
+                    activeDelegatedTask={activeDelegatedTask}
                     activeWorkspaceOutput={activeWorkspaceOutput}
                     scrollToTaskRequest={scrollToTaskReq}
                     externalStarter={externalStarter}

@@ -1,6 +1,6 @@
 import type { BackendComponents } from '@dontskb/api-client';
 
-export type WorkspaceTab = 'outputs' | 'files' | 'terminal';
+export type WorkspaceTab = 'outputs' | 'files' | 'terminal' | 'subagents';
 
 export type ArtifactViewMode = 'preview' | 'source';
 
@@ -78,6 +78,8 @@ export interface WorkspaceMaterialItem {
 
 export type WorkspaceProposalItem = BackendComponents['schemas']['AgentProposal'];
 
+export type WorkspaceDelegatedTaskItem = BackendComponents['schemas']['AgentDelegatedTask'];
+
 export interface WorkspaceTaskData {
   taskId: string;
   goal: string;
@@ -89,6 +91,7 @@ export interface WorkspaceTaskData {
   inputAssets: WorkspaceInputAssetItem[];
   materials: WorkspaceMaterialItem[];
   proposals: WorkspaceProposalItem[];
+  delegatedTasks?: WorkspaceDelegatedTaskItem[] | undefined;
   files: WorkspaceFileEntry[];
   commands: WorkspaceCommandEntry[];
 }
@@ -125,7 +128,8 @@ export type WorkspaceSelection =
   | WorkspaceOutputSelection
   | { kind: 'proposal'; id: string }
   | { kind: 'file'; path: string }
-  | { kind: 'material'; id: string };
+  | { kind: 'material'; id: string }
+  | { kind: 'subagent'; taskId: string; childId: string };
 
 export interface LoadedWorkspaceAsset {
   assetId: string;

@@ -380,7 +380,7 @@ void main() {
       'status': 'completed',
     };
     await tester.pumpWidget(_buildCard(api, controller, parent));
-    expect(find.text('子任务'), findsNothing);
+    expect(find.textContaining('子任务 ·'), findsNothing);
 
     final children = [
       {'id': 'one', 'goal': '核对韩文来源', 'status': 'running'},
@@ -396,7 +396,7 @@ void main() {
     await tester.pumpWidget(
       _buildCard(api, controller, {...parent, 'delegatedTasks': children}),
     );
-    expect(find.text('子任务'), findsOneWidget);
+    expect(find.textContaining('子任务 · 4 项'), findsOneWidget);
     for (final (id, goal, status) in [
       ('one', '核对韩文来源', '运行中'),
       ('two', '汇总四月数据', '已完成'),
@@ -430,7 +430,7 @@ void main() {
     await tester.pumpWidget(
       _buildCard(api, controller, {...parent, 'delegatedTasks': []}),
     );
-    expect(find.text('子任务'), findsNothing);
+    expect(find.textContaining('子任务 ·'), findsNothing);
     await api.events.close();
   });
 

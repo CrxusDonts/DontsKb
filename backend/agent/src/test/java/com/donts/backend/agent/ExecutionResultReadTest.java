@@ -326,6 +326,17 @@ class ExecutionResultReadTest {
       return java.util.Optional.ofNullable(values.get(ref));
     }
 
+    public java.util.Optional<
+            com.donts.backend.agent.application.material.dto.StoredExecutionResult>
+        findOwned(String ownerId, String taskId, long goalRevision, String ref) {
+      return java.util.Optional.ofNullable(values.get(ref))
+          .filter(
+              value ->
+                  value.ownerId().equals(ownerId)
+                      && value.taskId().equals(taskId)
+                      && value.goalRevision() == goalRevision);
+    }
+
     public com.donts.backend.agent.application.material.dto.StoredExecutionResult insert(
         com.donts.backend.agent.application.task.dto.RunLease lease,
         com.donts.backend.agent.application.material.dto.StoredExecutionResult value) {

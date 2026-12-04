@@ -25,6 +25,18 @@ public interface ExecutionResultStore {
   Optional<StoredExecutionResult> find(RunLease lease, String ref);
 
   /**
+   * 按可信账号、任务标识与目标修订只读查询历史不可变执行结果（不要求活跃运行租约）。
+   *
+   * @param ownerId 可信账号标识
+   * @param taskId 任务标识
+   * @param goalRevision 目标修订
+   * @param ref 不透明结果引用标识
+   * @return 匹配的结果记录，不存在或无权访问时返回空
+   */
+  Optional<StoredExecutionResult> findOwned(
+      String ownerId, String taskId, long goalRevision, String ref);
+
+  /**
    * 在租约围栏内幂等插入不可变执行结果记录。
    *
    * @param lease 当前运行租约

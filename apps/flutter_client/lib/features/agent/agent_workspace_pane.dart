@@ -218,26 +218,42 @@ class AgentWorkspacePane extends ChangeNotifier {
         outputVersion: selection.outputVersion,
         filePath: selection.filePath,
         proposalId: null,
+        delegatedTaskId: selection.delegatedTaskId,
       );
     }
     _clearResize();
     notifyListeners();
   }
 
+  bool openDelegatedTask(String taskId, String childId) {
+    final next = selectTask(
+      taskId,
+      tab: AgentWorkspaceTab.subagents,
+      delegatedTaskId: childId,
+    );
+    if (next == null) return false;
+    show(next);
+    return true;
+  }
+
   AgentWorkspaceSelection? selectTask(
     String taskId, {
+    AgentWorkspaceTab? tab,
     String? outputId,
     AgentOutputVersion? outputVersion,
     String? filePath,
     String? proposalId,
+    String? delegatedTaskId,
   }) {
     final task = _tasks.where((item) => item['id'] == taskId).firstOrNull;
     if (task == null) return null;
-    var activeTab = AgentWorkspaceTab.outputs;
+    var activeTab = tab ?? AgentWorkspaceTab.outputs;
     var preferredOutput = outputId;
     final previous = _selection;
     final sameTask = previous?.taskId == taskId;
-    if (filePath != null) {
+    if (delegatedTaskId != null) {
+      activeTab = AgentWorkspaceTab.subagents;
+    } else if (filePath != null) {
       final output = findWorkspaceFile(
         agentList(task['workspaceOutputs']).where(isWorkspaceDeliverable),
         filePath,
@@ -266,6 +282,8 @@ class AgentWorkspacePane extends ChangeNotifier {
           : null,
       filePath: filePath ?? (sameTask ? previous?.filePath : null),
       proposalId: proposalId,
+      delegatedTaskId:
+          delegatedTaskId ?? (sameTask ? previous?.delegatedTaskId : null),
     );
   }
 
@@ -294,10 +312,12 @@ class AgentWorkspacePane extends ChangeNotifier {
         agentList(task['inputAssets']).isNotEmpty ||
         (agentMap(task['sandbox']).isNotEmpty &&
             agentMap(task['sandbox'])['status'] != 'not_started');
+    final delegated = agentList(task['delegatedTasks']);
     final hasCommands = agentList(task['sandboxCommands']).isNotEmpty;
 
     final AgentWorkspaceTab defaultTab;
     String? defaultProposalId;
+    String? defaultDelegatedTaskId;
     if (deliverables.isNotEmpty || docProposals.isNotEmpty) {
       defaultTab = AgentWorkspaceTab.outputs;
       if (deliverables.isEmpty && docProposals.isNotEmpty) {
@@ -310,6 +330,9 @@ class AgentWorkspacePane extends ChangeNotifier {
       }
     } else if (hasInputsOrSandbox) {
       defaultTab = AgentWorkspaceTab.files;
+    } else if (delegated.isNotEmpty) {
+      defaultTab = AgentWorkspaceTab.subagents;
+      defaultDelegatedTaskId = delegated.first['id'] as String?;
     } else if (hasCommands) {
       defaultTab = AgentWorkspaceTab.terminal;
     } else {
@@ -323,6 +346,7 @@ class AgentWorkspacePane extends ChangeNotifier {
       outputVersion: null,
       filePath: null,
       proposalId: defaultProposalId,
+      delegatedTaskId: defaultDelegatedTaskId,
     );
   }
 
@@ -330,6 +354,7 @@ class AgentWorkspacePane extends ChangeNotifier {
     final sandbox = agentMap(task['sandbox']);
     return agentList(task['workspaceOutputs']).any(isWorkspaceDeliverable) ||
         agentList(task['inputAssets']).isNotEmpty ||
+        agentList(task['delegatedTasks']).isNotEmpty ||
         agentList(task['sandboxCommands']).isNotEmpty ||
         agentList(task['proposals']).any(
           (item) =>

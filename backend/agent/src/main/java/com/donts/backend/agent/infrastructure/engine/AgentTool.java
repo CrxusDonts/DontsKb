@@ -109,7 +109,7 @@ public enum AgentTool {
   MANAGE_SCHEDULE(AgentToolNames.MANAGE_SCHEDULE, "管理定时任务", AgentPrompt.SCHEDULE),
 
   /** 按独立任务分工的单层子 Agent。 */
-  DELEGATE_TASKS(AgentToolNames.DELEGATE_TASKS, "委派并行子任务"),
+  DELEGATE_TASKS(AgentToolNames.DELEGATE_TASKS, "委派并行子任务", AgentPrompt.DELEGATE_TASKS),
   /**
    * 查询当前文章内容规则。
    */

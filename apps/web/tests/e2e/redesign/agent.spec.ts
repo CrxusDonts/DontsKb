@@ -3964,4 +3964,276 @@ test.describe('定时运行的发送人和时间', () => {
     await detail.getByRole('link', { name: '查看原会话计划' }).click();
     await expect(page.locator('[data-row-key="' + base.id + '"]')).toBeFocused();
   });
+
+  test('delegated subagents render compact cards, fetch details strictly on demand, jump to frozen materials, cancel single child, and prefill retry/follow-up', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 820 });
+    const { conversations, task } = await fixture(page, true);
+    const parentTask = task(firstId);
+    const now = new Date().toISOString();
+    const delegatedTasks = [
+      {
+        id: 'child-1',
+        role: '知识调研',
+        goal: '读取《架构演进笔记》全文并抽读参考文档',
+        status: 'running',
+        currentActivity: 'read_document · 第 2/3 页',
+        iterationCount: 4,
+        maxIterations: 12,
+        toolCallCount: 3,
+        traceVersion: 2,
+        startedAt: new Date(Date.now() - 34_000).toISOString(),
+      },
+      {
+        id: 'child-2',
+        role: '协议对照',
+        goal: '通读《接口设计稿》并对照协议篇 a8',
+        status: 'failed',
+        errorCode: 'timeout',
+        errorMessage: '已保留前 2 份冻结材料，点开查看原因',
+        iterationCount: 3,
+        maxIterations: 12,
+        toolCallCount: 2,
+        durationMs: 180_000,
+        traceVersion: 4,
+      },
+      {
+        id: 'child-3',
+        role: '内容审阅',
+        goal: '以 8 年一线工程视角严格审阅第 01 篇博客',
+        status: 'succeeded',
+        summary: '输出 6 条审阅建议，点击右侧查看全文',
+        iterationCount: 1,
+        maxIterations: 12,
+        toolCallCount: 1,
+        durationMs: 26_000,
+        truncated: true,
+        fullResultChars: 1680,
+        traceVersion: 3,
+      },
+    ];
+    const material = {
+      id: 'mat-arch-12',
+      title: '架构演进笔记',
+      documentId,
+      captureId: null,
+      externalSource: null,
+      revision: 12,
+      characters: 12000,
+      byteSize: 24000,
+      sha256: 'a'.repeat(64),
+      readCharacters: 120,
+    };
+
+    const detailCalls: string[] = [];
+    const cancelCalls: string[] = [];
+
+    await page.route(`**/api/v1/agent/conversations/${firstId}/snapshot`, route =>
+      route.fulfill({
+        json: {
+          code: 'success',
+          desc: '',
+          data: {
+            conversation: conversations[0],
+            sequence: 1,
+            references: [],
+            messages: [],
+            tasks: [
+              {
+                ...parentTask,
+                materials: [material],
+                delegatedTasks,
+              },
+            ],
+          },
+        },
+      }),
+    );
+
+    await page.route(`**/api/v1/agent/tasks/${parentTask.id}/delegated/*`, route => {
+      const url = new URL(route.request().url());
+      const childId = url.pathname.split('/').pop()!;
+      detailCalls.push(`${childId}${url.search}`);
+      if (childId === 'child-1') {
+        return route.fulfill({
+          json: {
+            code: 'success',
+            desc: '',
+            data: {
+              task: delegatedTasks[0],
+              context: '背景摘要：请重点核对状态同步与幂等重试边界。',
+              steps: [
+                {
+                  id: 'step-1',
+                  stepNo: 1,
+                  kind: 'thinking',
+                  status: 'completed',
+                  title: '思考摘要',
+                  detailSummary: '先分页通读架构演进笔记。',
+                  durationMs: 4000,
+                  startedAt: now,
+                  finishedAt: now,
+                },
+                {
+                  id: 'step-2',
+                  stepNo: 2,
+                  kind: 'tool_call',
+                  status: 'completed',
+                  title: 'read_document',
+                  detailSummary: '架构演进笔记 · 第 1 页',
+                  inputJson: '{"documentId":"doc-1","offset":0}',
+                  outputPreview: '第 1 页摘要',
+                  materialId: material.id,
+                  durationMs: 400,
+                  startedAt: now,
+                  finishedAt: now,
+                },
+              ],
+              materials: [
+                {
+                  id: material.id,
+                  title: material.title,
+                  documentId,
+                  revision: 12,
+                  characters: 12000,
+                },
+              ],
+            },
+          },
+        });
+      }
+      if (childId === 'child-2') {
+        return route.fulfill({
+          json: {
+            code: 'success',
+            desc: '',
+            data: {
+              task: delegatedTasks[1],
+              errorDiagnostic: 'errorCode=timeout modelWaitMs=142400',
+              steps: [
+                {
+                  id: 'step-err',
+                  stepNo: 1,
+                  kind: 'error',
+                  status: 'failed',
+                  title: '模型生成阶段超时',
+                  detailSummary: '已安全中止该子任务，其余 2 个并行子任务未受影响。',
+                  durationMs: 142_400,
+                  startedAt: now,
+                },
+              ],
+              materials: [
+                {
+                  id: material.id,
+                  title: material.title,
+                  documentId,
+                  revision: 12,
+                  characters: 12000,
+                },
+              ],
+            },
+          },
+        });
+      }
+      return route.fulfill({
+        json: {
+          code: 'success',
+          desc: '',
+          data: {
+            task: delegatedTasks[2],
+            fullOutput: '## 审阅结论：结构扎实\n\n1. 开篇动机偏抽象。\n2. 并发锁冲突缺少反例。',
+            steps: [
+              {
+                id: 'step-done-1',
+                stepNo: 1,
+                kind: 'tool_call',
+                status: 'completed',
+                title: 'read_document',
+                detailSummary: '第 01 篇博客草稿',
+                durationMs: 300,
+                startedAt: now,
+                finishedAt: now,
+              },
+            ],
+            materials: [],
+          },
+        },
+      });
+    });
+
+    await page.route(`**/api/v1/agent/tasks/${parentTask.id}/delegated/*/cancel`, route => {
+      const parts = new URL(route.request().url()).pathname.split('/');
+      const childId = parts[parts.length - 2]!;
+      cancelCalls.push(childId);
+      return route.fulfill({
+        json: {
+          code: 'success',
+          desc: '',
+          data: {
+            ...delegatedTasks[0],
+            status: 'cancelled',
+            currentActivity: null,
+            errorCode: 'cancelled_by_user',
+            errorMessage: '已由用户手动停止该子任务。',
+          },
+        },
+      });
+    });
+
+    await page.route(`**/api/v1/agent/tasks/${parentTask.id}/materials/${material.id}*`, route =>
+      route.fulfill({
+        json: {
+          code: 'success',
+          desc: '',
+          data: {
+            material,
+            offset: 0,
+            text: '架构演进笔记冻结原文摘录。',
+          },
+        },
+      }),
+    );
+
+    await page.goto('/agent?' + new URLSearchParams({ c: firstId }));
+
+    // 1. Compact cards visible, ZERO on-demand detail requests before clicking a card
+    const subagentSection = page
+      .locator(`[data-row-key="${parentTask.id}"]`)
+      .getByRole('region', { name: '子任务', exact: true });
+    await expect(subagentSection).toContainText('子任务 · 3 项');
+    await expect(subagentSection).toContainText('read_document · 第 2/3 页');
+    await expect(subagentSection).toContainText('超时');
+    expect(detailCalls).toEqual([]);
+
+    // 2. Click running card -> opens WorkspacePane subagents tab & fetches detail on demand
+    await subagentSection.getByRole('button', { name: /^知识调研.*读取《架构演进笔记》/ }).click();
+    const pane = page.locator('[data-agent-workspace-pane]');
+    await expect(pane).toBeVisible();
+    await expect(pane).toContainText('read_document · 架构演进笔记 · 第 1 页');
+    expect(detailCalls).toEqual(['child-1']);
+
+    // 3. Click frozen material chip -> jumps to Files tab and shows frozen text
+    await pane.getByRole('button', { name: /架构演进笔记\s*r12/ }).click();
+    await expect(pane).toContainText('架构演进笔记冻结原文摘录。');
+
+    // 4. Switch back to 子任务 (3) -> select failed sibling -> warm banner & retry prefill
+    await pane.getByRole('tab', { name: /子任务 \(3\)/ }).click();
+    await pane.getByRole('tablist', { name: '同批子任务' }).getByRole('tab', { name: /2\s*协议对照/ }).click();
+    await expect(pane).toContainText('执行超时（达到 180 秒上限）');
+    await pane.getByRole('button', { name: '带此目标重新委派' }).click();
+    const composer = page.getByRole('textbox');
+    await expect(composer).toBeFocused();
+    await expect(composer).toHaveValue(/协议对照/);
+
+    // 5. Select succeeded sibling -> full Markdown visible & trace collapsed by default
+    await pane.getByRole('tablist', { name: '同批子任务' }).getByRole('tab', { name: /3\s*内容审阅/ }).click();
+    await expect(pane.getByRole('heading', { name: '审阅结论：结构扎实' })).toBeVisible();
+    await expect(pane.getByRole('button', { name: '查看执行轨迹（1 步）' })).toHaveAttribute('aria-expanded', 'false');
+
+    // 6. Single-child cancel from compact card updates card without calling parent cancel
+    await subagentSection.getByRole('button', { name: /停止子任务：读取《架构演进笔记》/ }).click();
+    expect(cancelCalls).toEqual(['child-1']);
+    await expect(subagentSection).toContainText('已取消');
+  });
 });

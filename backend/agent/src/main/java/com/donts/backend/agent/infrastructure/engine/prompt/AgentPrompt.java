@@ -33,6 +33,8 @@ public enum AgentPrompt {
   DOCUMENT_ARTIFACT("capabilities/document-artifact.md"),
   /** 会话定时任务与日期解释。 */
   SCHEDULE("capabilities/schedule.md", "device_zone"),
+  /** 父 Agent 何时以及如何并行委派子任务。 */
+  DELEGATE_TASKS("capabilities/delegate-tasks.md"),
   /** capabilities/delegated-task.md。 */
   DELEGATED_TASK("capabilities/delegated-task.md"),
   /** capabilities/tavily.md。 */

@@ -856,6 +856,7 @@ void main() {
           outputVersion: (version: version, sha256: sha),
           filePath: null,
           proposalId: null,
+          delegatedTaskId: null,
         ), canReviewProposal: true).active.item;
     expect(data.outputs.single['assetId'], 'new');
     expect(resolve(1, 'oldHash')?['assetId'], 'old');
@@ -984,6 +985,7 @@ void main() {
         outputVersion: null,
         filePath: null,
         proposalId: 'p1',
+        delegatedTaskId: null,
       );
       await tester.pumpWidget(
         MaterialApp(
@@ -1037,6 +1039,7 @@ void main() {
         outputVersion: null,
         filePath: null,
         proposalId: 'p1',
+        delegatedTaskId: null,
       );
       await tester.pumpWidget(
         MaterialApp(

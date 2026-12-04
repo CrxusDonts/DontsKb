@@ -210,6 +210,7 @@ export function buildWorkspaceTaskData(task: PersonalTask, workspace?: TaskWorks
       card: material.card,
     })),
     proposals,
+    delegatedTasks: task.delegatedTasks ?? [],
     files,
     commands,
   };
@@ -220,6 +221,7 @@ export function taskHasWorkspaceContent(data: WorkspaceTaskData): boolean {
   return (
     data.outputs.length > 0 ||
     docProposals.length > 0 ||
+    (data.delegatedTasks?.length ?? 0) > 0 ||
     data.inputAssets.length > 0 ||
     data.commands.length > 0 ||
     data.files.length > 0 ||
@@ -234,12 +236,13 @@ export function countWorkspaceItems(data: WorkspaceTaskData | null): number {
 }
 
 export interface CanvasToggleSummary {
-  kind: 'outputs' | 'review' | 'files';
-  label: '产物' | '审阅' | '文件';
-  paneTitle: '产物预览' | '变更审阅' | '文件与终端';
+  kind: 'outputs' | 'review' | 'files' | 'subagents';
+  label: '产物' | '审阅' | '文件' | '子任务';
+  paneTitle: '产物预览' | '变更审阅' | '文件与终端' | '子任务';
   count: number;
   defaultTab: WorkspaceTab;
   defaultProposalId?: string | undefined;
+  runningSubagents?: boolean | undefined;
 }
 
 export function resolveCanvasToggleSummary(
@@ -249,6 +252,8 @@ export function resolveCanvasToggleSummary(
   const docProposals =
     data?.proposals.filter(item => item.kind === 'document_edit' || item.kind === 'document_create') ?? [];
   const outputsCount = data?.outputs.length ?? 0;
+  const delegatedTasks = data?.delegatedTasks ?? [];
+  const delegatedCount = delegatedTasks.length;
   const filesCount = data?.files.length ?? 0;
   const commandsCount = data?.commands.length ?? 0;
 
@@ -282,6 +287,16 @@ export function resolveCanvasToggleSummary(
       count: docProposals.length,
       defaultTab: 'outputs',
       defaultProposalId: preferred?.id,
+    };
+  }
+  if (delegatedCount > 0) {
+    return {
+      kind: 'subagents',
+      label: '子任务',
+      paneTitle: '子任务',
+      count: delegatedCount,
+      defaultTab: 'subagents',
+      runningSubagents: delegatedTasks.some(item => item.status === 'running'),
     };
   }
 
