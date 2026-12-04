@@ -1,5 +1,5 @@
 import { buildHtmlRuntime } from '@dontskb/editor/browser/html-runtime';
-import { computeHtmlFit, parseHtmlMetrics } from '@dontskb/editor/browser/html-embed-fit';
+import { computeHtmlFit, createHtmlHeightGuard, parseHtmlMetrics } from '@dontskb/editor/browser/html-embed-fit';
 
 type HtmlPreviewResult = {
   status: 'ready' | 'blocked' | 'error' | 'timeout';
@@ -33,6 +33,7 @@ Object.assign(window, {
         frame.referrerPolicy = 'no-referrer';
         frame.title = 'HTML 预览';
 
+        const heightGuard = createHtmlHeightGuard();
         let lastMetrics: { width: number; height: number } | null = null;
         const applyFit = () => {
           if (!lastMetrics) return;
@@ -43,10 +44,13 @@ Object.assign(window, {
             naturalHeight: lastMetrics.height,
           });
           const viewH = window.innerHeight || document.documentElement.clientHeight || 0;
-          stage.style.height = `${Math.max(fit.stageHeight, viewH)}px`;
           frame.style.width = `${fit.frameWidth}px`;
           frame.style.height = `${fit.needsScale ? fit.frameHeight : Math.max(fit.frameHeight, viewH)}px`;
           frame.style.transform = fit.needsScale ? `scale(${fit.scale})` : '';
+          const acceptedStageHeight = heightGuard.accept(Math.max(fit.stageHeight, viewH), hostW);
+          if (acceptedStageHeight !== null) {
+            stage.style.height = `${acceptedStageHeight}px`;
+          }
         };
 
         const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(applyFit) : null;

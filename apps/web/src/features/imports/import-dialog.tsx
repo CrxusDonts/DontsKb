@@ -405,7 +405,7 @@ export function ImportDialog({
                 <ul>
                   {preview.warnings.map((warning, index) => (
                     <li key={`${warning.path}:${index}`}>
-                      <strong>{warning.path}</strong>：{warning.message}
+                      <strong>{warning.path}</strong>：{warning.desc}
                     </li>
                   ))}
                 </ul>

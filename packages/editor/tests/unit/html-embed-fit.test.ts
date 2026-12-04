@@ -4,6 +4,8 @@ import {
   HTML_FIT_MESSAGE_TYPE,
   buildHtmlMeasureScript,
   computeHtmlFit,
+  createHtmlHeightGuard,
+  escapeScriptValue,
   extractStaticSvgSize,
   injectHtmlMeasureScript,
   parseHtmlMetrics,
@@ -67,5 +69,24 @@ describe('html-embed-fit', () => {
       '<style>html, body { padding: 16px } svg { width: 100%; min-width: 920px; height: auto }</style><svg viewBox="0 0 920 520"></svg>';
     expect(extractStaticSvgSize(htmlAndBodySrcdoc)).toEqual({ width: 984, height: 584 });
     expect(extractStaticSvgSize('<div>no svg</div>')).toBeNull();
+  });
+
+  it('guards against small-step height feedback oscillation while resetting on width change', () => {
+    const guard = createHtmlHeightGuard();
+    expect(guard.accept(300, 700)).toBe(300);
+    // 1px deadband is ignored
+    expect(guard.accept(301, 700)).toBeNull();
+    // Up to 6 consecutive small growth steps <= 64px are accepted
+    for (let step = 1; step <= 6; step += 1) {
+      expect(guard.accept(300 + step * 20, 700)).toBe(300 + step * 20);
+    }
+    // 7th consecutive small growth step is blocked
+    expect(guard.accept(440, 700)).toBeNull();
+    // Large growth > 64px or container width change resets the guard
+    expect(guard.accept(520, 700)).toBe(520);
+    expect(guard.accept(540, 480)).toBe(540);
+    guard.reset();
+    expect(guard.accept(200)).toBe(200);
+    expect(escapeScriptValue('a</script>b')).toBe('"a\\u003c/script\\u003eb"');
   });
 });

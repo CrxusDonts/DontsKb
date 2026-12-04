@@ -4,7 +4,7 @@ import { Button } from '../cuelark/button';
 import { Dialog, DialogContent, DialogTitle } from '../cuelark/dialog';
 import { Textarea } from '../cuelark/textarea';
 import type { ActionOutcome } from '../runtime/operation-outcome';
-import { resolveTaskBlocker, type DeliveryItem, type PersonalTask } from '../runtime/task-stream';
+import type { DeliveryItem, PersonalTask } from '../runtime/task-stream';
 
 export const blockerReasons: Record<string, string> = {
   agent_sandbox_unavailable: '执行环境暂不可用，请检查执行服务配置。',
@@ -119,7 +119,7 @@ export function TaskBanner({
 
   const requiresVerification =
     blocker === 'external_outcome_unknown' || (deliveries ?? []).some(item => item.status === 'unknown');
-  const reason = formatDeliveryReason(resolveTaskBlocker(blocker, deliveries));
+  const reason = formatDeliveryReason(blocker);
   const saved =
     blocked && blocker === 'model_request_timeout' && editProgress ? editProgressSummary(editProgress) : null;
   const gapHeadline = requiresVerification ? blockerReasons.external_outcome_unknown : '还有以下交付项尚未完成。';
@@ -224,7 +224,7 @@ export function TaskBanner({
             const itemReason =
               item.kind === 'answer' && item.reason === 'model_output_incomplete'
                 ? undefined
-                : formatDeliveryReason(resolveTaskBlocker(item.reason ?? undefined, [item]));
+                : formatDeliveryReason(item.reason ?? undefined);
             return (
               <li key={item.deliveryId} className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 leading-5">
                 <span className="font-medium text-kb-fg">{item.label}</span>

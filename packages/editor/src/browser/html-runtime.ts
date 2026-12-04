@@ -1,4 +1,4 @@
-import { buildHtmlMeasureScript } from './html-embed-fit';
+import { buildHtmlMeasureBody, escapeScriptValue } from './html-embed-fit';
 
 export interface HtmlRuntimeOptions {
   externalResources: boolean;
@@ -175,10 +175,7 @@ function parseInert(source: string): Document {
 }
 
 function statusScript(instanceId: string): string {
-  const id = JSON.stringify(instanceId).replace(
-    /[<>&\u2028\u2029]/g,
-    character => `\\u${character.charCodeAt(0).toString(16).padStart(4, '0')}`,
-  );
+  const id = escapeScriptValue(instanceId);
   // Android WebView can run the first srcdoc script before laying out the embedded
   // document. Resolve its inherited color scheme before author scripts call matchMedia.
   return `(() => {
@@ -203,7 +200,7 @@ function statusScript(instanceId: string): string {
         if (!href.startsWith('#')) event.preventDefault();
       }
     }, true);
-    ${buildHtmlMeasureScript(instanceId)}
+    ${buildHtmlMeasureBody(instanceId, 'post')}
   })();`;
 }
 

@@ -1,5 +1,6 @@
 import {
   computeHtmlFit,
+  createHtmlHeightGuard,
   extractStaticSvgSize,
   injectHtmlMeasureScript,
   parseHtmlMetrics,
@@ -44,9 +45,7 @@ export function enhanceHtmlWork(frame: HTMLIFrameElement): () => void {
 
   let naturalWidth = 0;
   let naturalHeight = 0;
-  let lastStageWidth = 0;
-  let lastStageHeight = 0;
-  let growthCount = 0;
+  const heightGuard = createHtmlHeightGuard();
 
   const fallbackHeight = (() => {
     const attrH = Number.parseFloat(frame.getAttribute('height') ?? '');
@@ -60,11 +59,6 @@ export function enhanceHtmlWork(frame: HTMLIFrameElement): () => void {
       (typeof frame.getBoundingClientRect === 'function' ? frame.getBoundingClientRect().width : 0);
     if (!naturalWidth || !naturalHeight || stageWidth <= 1) return;
 
-    if (Math.abs(stageWidth - lastStageWidth) > 1) {
-      lastStageWidth = stageWidth;
-      growthCount = 0;
-    }
-
     const fit = computeHtmlFit({ containerWidth: stageWidth, naturalWidth, naturalHeight });
     frame.style.width = `${fit.frameWidth}px`;
     frame.style.height = `${fit.frameHeight}px`;
@@ -73,15 +67,9 @@ export function enhanceHtmlWork(frame: HTMLIFrameElement): () => void {
     frame.removeAttribute('width');
 
     if (!lockedHeight) {
-      if (lastStageHeight > 0 && fit.stageHeight > lastStageHeight && fit.stageHeight - lastStageHeight <= 64) {
-        growthCount += 1;
-        if (growthCount > 6) return;
-      } else {
-        growthCount = 0;
-      }
-      if (Math.abs(fit.stageHeight - lastStageHeight) > 1) {
-        lastStageHeight = fit.stageHeight;
-        stage.style.height = `${fit.stageHeight}px`;
+      const acceptedHeight = heightGuard.accept(fit.stageHeight, stageWidth);
+      if (acceptedHeight !== null) {
+        stage.style.height = `${acceptedHeight}px`;
       }
     } else {
       stage.style.height = `${fit.stageHeight}px`;

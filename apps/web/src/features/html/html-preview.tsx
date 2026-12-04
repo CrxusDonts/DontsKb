@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { getPlatform } from '../../platform/runtime';
 import { useAssetContent } from '../assets/asset-content';
 import { buildHtmlRuntime } from '@dontskb/editor/browser/html-runtime';
-import { parseHtmlMetrics } from '@dontskb/editor/browser/html-embed-fit';
+import { createHtmlHeightGuard, parseHtmlMetrics } from '@dontskb/editor/browser/html-embed-fit';
 
 export interface HtmlPreviewProps {
   source: string;
@@ -72,7 +72,7 @@ export function HtmlPreview({
     setMeasuredHeight(null);
     if (!running) return;
     setStatus('loading');
-    let growthCount = 0;
+    const heightGuard = createHtmlHeightGuard();
     const timeout = window.setTimeout(() => setStatus(current => (current === 'loading' ? 'timeout' : current)), 12000);
     const receive = (event: MessageEvent) => {
       if (event.source !== frame.current?.contentWindow || event.data?.instanceId !== instanceId) return;
@@ -89,17 +89,8 @@ export function HtmlPreview({
       } else if (autoHeight) {
         const metrics = parseHtmlMetrics(event.data, instanceId);
         if (metrics) {
-          const next = metrics.scaledHeight ?? metrics.height;
-          setMeasuredHeight(current => {
-            if (current !== null && Math.abs(next - current) <= 1) return current;
-            if (current !== null && next > current && next - current <= 64) {
-              growthCount += 1;
-              if (growthCount > 6) return current;
-            } else {
-              growthCount = 0;
-            }
-            return next;
-          });
+          const accepted = heightGuard.accept(metrics.scaledHeight ?? metrics.height);
+          if (accepted !== null) setMeasuredHeight(accepted);
         }
       }
     };

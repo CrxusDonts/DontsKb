@@ -12,11 +12,6 @@ export function blogProxy(backend: string) {
     const preview = path === '/blog-preview' || path.startsWith('/blog-preview/');
     const assets = path.startsWith('/blog-assets/');
     if (!blog && !preview && !assets && path !== '/robots.txt') return next();
-    const search = /^\/blog\/[a-z0-9]+(?:-[a-z0-9]+)*\/-\/search\/results\.json$/.test(path);
-    if (search && req.method !== 'GET' && req.method !== 'HEAD') {
-      res.writeHead(405, { Allow: 'GET, HEAD' }).end();
-      return;
-    }
     const headers = { ...req.headers };
     delete headers.authorization;
     delete headers.cookie;
@@ -39,22 +34,13 @@ export function blogProxy(backend: string) {
     upstream.on('timeout', () => upstream.destroy());
     upstream.on('error', () => {
       if (res.headersSent) return res.destroy();
-      if (search) {
-        res.writeHead(503, {
-          'Content-Type': 'application/json; charset=utf-8',
-          'Cache-Control': 'no-store',
-          'X-Content-Type-Options': 'nosniff',
-        });
-        res.end(JSON.stringify({ message: '暂时无法搜索，请稍后重试。' }));
-      } else {
-        const key = /^\/blog\/([a-z0-9]+(?:-[a-z0-9]+)*)/.exec(path)?.[1];
-        res.writeHead(503, {
-          'Content-Type': 'text/html; charset=utf-8',
-          'Cache-Control': 'no-store',
-          'X-Content-Type-Options': 'nosniff',
-        });
-        res.end(blogErrorPage(503, key ? `/blog/${key}` : '/'));
-      }
+      const key = /^\/blog\/([a-z0-9]+(?:-[a-z0-9]+)*)/.exec(path)?.[1];
+      res.writeHead(503, {
+        'Content-Type': 'text/html; charset=utf-8',
+        'Cache-Control': 'no-store',
+        'X-Content-Type-Options': 'nosniff',
+      });
+      res.end(blogErrorPage(503, key ? `/blog/${key}` : '/'));
     });
     req.pipe(upstream);
   };

@@ -16,6 +16,7 @@
       "types": "./src/rich-blocks.ts",
       "import": "./src/rich-blocks.ts"
     },
+    "./browser/rich-blocks.css": "./src/browser/rich-blocks.css",
     "./browser/*": {
       "types": "./src/browser/*.ts",
       "import": "./src/browser/*.ts"

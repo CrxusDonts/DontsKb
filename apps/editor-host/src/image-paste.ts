@@ -1,23 +1,17 @@
 import {
+  buildImageReplacement,
   captureInsertionTarget,
+  createBlockId,
   type EditorInsertionTarget,
   isCurrentInsertionTarget,
   mapInsertionTarget,
 } from '@dontskb/editor';
-import { hasSemanticHtmlStructure, looksLikeMarkdown } from '@dontskb/editor/browser/clipboard-html';
-import { buildImageReplacement, createBlockId, fromMarkdown, validateColumns } from '@dontskb/editor';
+import { createStructuredClipboardPlugin } from '@dontskb/editor/browser/clipboard-plugin';
 import { type Editor, Extension } from '@tiptap/core';
 import { closeHistory } from '@tiptap/pm/history';
-import { Fragment, Slice, type Node } from '@tiptap/pm/model';
+import type { Node } from '@tiptap/pm/model';
 import { Plugin, PluginKey } from '@tiptap/pm/state';
 import { Decoration, DecorationSet, type EditorView } from '@tiptap/pm/view';
-import {
-  INTERNAL_CLIPBOARD_MIME,
-  payloadForSlice,
-  plainTextForSlice,
-  readInternalSlice,
-} from '@dontskb/editor/browser/clipboard-codec';
-import { markedClipboardHtml, markerPayload, structuredHtml } from '@dontskb/editor/browser/clipboard-html';
 
 type Replacement = { blockId: string; assetId: string };
 type PendingTarget = {
@@ -159,14 +153,6 @@ export class ImagePasteBridge {
               };
             },
             props: {
-              handleDOMEvents: {
-                copy(view, event) {
-                  return bridge.copy(view, event, false);
-                },
-                cut(view, event) {
-                  return bridge.copy(view, event, true);
-                },
-              },
               decorations(state) {
                 const entries = key.getState(state) ?? new Map();
                 return DecorationSet.create(
@@ -219,74 +205,17 @@ export class ImagePasteBridge {
                 bridge.startFile(editor, file, 'auto', 'drop', position);
                 return true;
               },
-              handlePaste(view, event) {
-                if (!editor.isEditable || view.composing || bridge.isComposing()) return false;
-                const data = event.clipboardData;
-                if (!data) return false;
-                const file = [...data.files].find(item => item.type.startsWith('image/'));
-                if (!file) {
-                  if (
-                    data.files.length ||
-                    [...data.types].includes('Files') ||
-                    view.state.selection.$from.parent.type.spec.code
-                  )
-                    return false;
-                  const plain = data.getData('text/plain').replace(/\r\n?/g, '\n');
-                  const html = data.getData('text/html');
-                  if (!plain && !html) return false;
-                  if (bridge.scope) {
-                    const slice = readInternalSlice(
-                      [data.getData(INTERNAL_CLIPBOARD_MIME), markerPayload(html)],
-                      view.state.schema,
-                      bridge.scope.workspaceId,
-                      bridge.scope.origin,
-                    );
-                    if (slice) {
-                      try {
-                        const transaction = view.state.tr.replaceSelection(slice);
-                        if (validateColumns(transaction.doc.toJSON())) {
-                          view.dispatch(
-                            transaction.setMeta('paste', true).setMeta('uiEvent', 'paste').scrollIntoView(),
-                          );
-                          return true;
-                        }
-                      } catch {
-                        /* Fall through to the sanitized external content. */
-                      }
-                    }
-                  }
-                  if (!html && !looksLikeMarkdown(plain)) return false;
-                  try {
-                    const preferMarkdown =
-                      Boolean(plain) && (!html || (!hasSemanticHtmlStructure(html) && looksLikeMarkdown(plain)));
-                    const content = preferMarkdown
-                      ? fromMarkdown(plain).content
-                      : structuredHtml(html, view.state.schema);
-                    const nodes = (content.content ?? []).map(node => view.state.schema.nodeFromJSON(node));
-                    if (!nodes.length) throw new Error('No representable clipboard content');
-                    const slice = new Slice(
-                      Fragment.fromArray(nodes),
-                      nodes[0]?.type.name === 'paragraph' ? 1 : 0,
-                      nodes.at(-1)?.type.name === 'paragraph' ? 1 : 0,
-                    );
-                    const transaction = view.state.tr.replaceSelection(slice);
-                    if (!validateColumns(transaction.doc.toJSON())) throw new Error('Invalid nested columns');
-                    view.dispatch(transaction.setMeta('paste', true).setMeta('uiEvent', 'paste').scrollIntoView());
-                  } catch {
-                    view.dispatch(
-                      view.state.tr
-                        .insertText(plain)
-                        .setMeta('paste', true)
-                        .setMeta('uiEvent', 'paste')
-                        .scrollIntoView(),
-                    );
-                  }
-                  return true;
-                }
-                event.preventDefault();
-                bridge.startFile(editor, file, 'image', 'paste', imageAnchor(view));
-                return true;
-              },
+            },
+          }),
+          createStructuredClipboardPlugin({
+            getScope: () => bridge.scope,
+            isComposing: bridge.isComposing,
+            handleFilePaste(view, event) {
+              const file = [...(event.clipboardData?.files ?? [])].find(item => item.type.startsWith('image/'));
+              if (!file) return false;
+              event.preventDefault();
+              bridge.startFile(editor, file, 'image', 'paste', imageAnchor(view));
+              return true;
             },
           }),
         ];
@@ -357,30 +286,6 @@ export class ImagePasteBridge {
         this.emit('assetTransferReadFailed', { requestId: id });
     };
     reader.readAsDataURL(file);
-  }
-  private copy(view: EditorView, event: ClipboardEvent, cut: boolean): boolean {
-    if (
-      !this.scope ||
-      this.isComposing() ||
-      view.composing ||
-      (cut && !view.editable) ||
-      view.state.selection.empty ||
-      !event.clipboardData
-    )
-      return false;
-    const serialized = view.serializeForClipboard(view.state.selection.content());
-    const payload = JSON.stringify(payloadForSlice(serialized.slice, this.scope.workspaceId, this.scope.origin));
-    event.clipboardData.clearData();
-    event.clipboardData.setData('text/html', markedClipboardHtml(serialized.dom, payload));
-    event.clipboardData.setData('text/plain', plainTextForSlice(serialized.slice, serialized.text, this.scope.origin));
-    try {
-      event.clipboardData.setData(INTERNAL_CLIPBOARD_MIME, payload);
-    } catch {
-      /* WebKit may only retain the HTML marker. */
-    }
-    event.preventDefault();
-    if (cut) view.dispatch(view.state.tr.deleteSelection().scrollIntoView().setMeta('uiEvent', 'cut'));
-    return true;
   }
   cancel(editor: Editor, id: number): void {
     if (key.getState(editor.state)?.has(id))

@@ -13,7 +13,6 @@ export type FetchLike = (input: RequestInfo | URL, init?: RequestInit) => Promis
 const MAIN_SPA_CSP =
   "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' blob: ipc: http://ipc.localhost https:; media-src 'self' blob: https:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; frame-src 'self' https://embed.diagrams.net; form-action 'self'";
 
-const BLOG_SEARCH_PATH = /^\/blog\/[a-z0-9]+(?:-[a-z0-9]+)*\/-\/search\/results\.json$/;
 const BLOG_SITE_PREFIX = /^\/blog\/([a-z0-9]+(?:-[a-z0-9]+)*)/;
 const FILE_EXTENSION_SEGMENT = /\/[^/]+\.[^/]+$/;
 const EMPTY_BODY_STATUSES = new Set([204, 205, 304]);
@@ -263,26 +262,14 @@ function backendUnavailableResponse(method: string): Response {
   );
 }
 
-function blogUnavailableResponse(pathname: string, isSearchJson: boolean, method: string): Response {
-  const baseHeaders = {
-    'Cache-Control': 'no-store',
-    'X-Content-Type-Options': 'nosniff',
-  };
-  if (isSearchJson) {
-    return new Response(method === 'HEAD' ? null : JSON.stringify({ message: '暂时无法搜索，请稍后重试。' }), {
-      status: 503,
-      headers: {
-        ...baseHeaders,
-        'Content-Type': 'application/json; charset=utf-8',
-      },
-    });
-  }
+function blogUnavailableResponse(pathname: string, method: string): Response {
   const siteKey = BLOG_SITE_PREFIX.exec(pathname)?.[1];
   const home = siteKey ? `/blog/${siteKey}` : '/';
   return new Response(method === 'HEAD' ? null : blogErrorPage(503, home), {
     status: 503,
     headers: {
-      ...baseHeaders,
+      'Cache-Control': 'no-store',
+      'X-Content-Type-Options': 'nosniff',
       'Content-Type': 'text/html; charset=utf-8',
     },
   });
@@ -343,18 +330,6 @@ async function proxyPublicBlog(
   requestUrl: URL,
   upstreamFetch: FetchLike,
 ): Promise<Response> {
-  const isSearchJson = BLOG_SEARCH_PATH.test(pathname);
-  if (isSearchJson && request.method !== 'GET' && request.method !== 'HEAD') {
-    return new Response(null, {
-      status: 405,
-      headers: {
-        Allow: 'GET, HEAD',
-        'Cache-Control': 'no-store',
-        'X-Content-Type-Options': 'nosniff',
-      },
-    });
-  }
-
   try {
     const response = await upstreamFetch(stripUpstreamCredentials(request));
     if (isUpstreamGatewayFailure(response.status)) {
@@ -367,20 +342,15 @@ async function proxyPublicBlog(
           pathname,
         }),
       );
-      return blogUnavailableResponse(pathname, isSearchJson, request.method);
+      return blogUnavailableResponse(pathname, request.method);
     }
-    let extraHeaders: Record<string, string> | undefined;
-    if (isSearchJson) {
-      extraHeaders = {
-        'Cache-Control': 'no-store',
-        'X-Content-Type-Options': 'nosniff',
-      };
-    } else if (pathname === '/robots.txt') {
-      extraHeaders = {
-        'Cache-Control': response.ok ? 'public, max-age=3600' : 'no-store',
-        'X-Content-Type-Options': 'nosniff',
-      };
-    }
+    const extraHeaders =
+      pathname === '/robots.txt'
+        ? {
+            'Cache-Control': response.ok ? 'public, max-age=3600' : 'no-store',
+            'X-Content-Type-Options': 'nosniff',
+          }
+        : undefined;
     return await sanitizePublicResponse(response, requestUrl, request.method, extraHeaders);
   } catch (error) {
     console.error(
@@ -391,7 +361,7 @@ async function proxyPublicBlog(
         error: errorMessage(error),
       }),
     );
-    return blogUnavailableResponse(pathname, isSearchJson, request.method);
+    return blogUnavailableResponse(pathname, request.method);
   }
 }
 

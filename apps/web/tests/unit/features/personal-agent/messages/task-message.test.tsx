@@ -387,7 +387,7 @@ it('keeps current response separate from earlier execution commentary', () => {
     status: 'running',
     currentAction: 'model',
     answer: null,
-
+    currentMessageId: 'live-response',
     currentText: '现在的正文。',
   } as unknown as PersonalTask;
   render(<TaskMessage {...props} task={value} />);

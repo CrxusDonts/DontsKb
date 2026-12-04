@@ -1,5 +1,10 @@
 // @vitest-environment jsdom
-import { createEditorExtensions, type EditorDocument, parseEditorDocument } from '@dontskb/editor';
+import {
+  createEditorExtensions,
+  CURRENT_CONTENT_SCHEMA_VERSION,
+  type EditorDocument,
+  parseEditorDocument,
+} from '@dontskb/editor';
 import { Editor, type Extension } from '@tiptap/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { richHtml } from '../../../../../../packages/editor/tests/fixtures/markdown/samples';
@@ -526,43 +531,55 @@ it('preserves folded HTML and alignment with fresh identities and undo', () => {
   expect(editor.getText()).toBe('label');
 });
 
-it('pastes v6 diagram references and still accepts a v5 paragraph payload', () => {
-  setup();
-  const payload = (contentSchemaVersion: number, content: unknown[]) =>
-    JSON.stringify({
-      format: 'dontskb-prosemirror-slice',
-      transportVersion: 1,
-      origin: window.location.origin,
-      workspaceId,
-      contentSchemaVersion,
-      slice: { content, openStart: 0, openEnd: 0 },
-    });
-  const diagram = {
-    type: 'diagram',
-    attrs: {
-      blockId: 'copied-diagram',
-      title: '架构图',
-      sourceAssetId: '00000000-0000-4000-8000-000000000002',
-      previewAssetId: '00000000-0000-4000-8000-000000000003',
-    },
-  };
-  paste('架构图', '', [], payload(6, [diagram]));
-  const inserted = editor.getJSON().content?.find(node => node.type === 'diagram');
-  expect(inserted?.attrs?.sourceAssetId).toBe(diagram.attrs.sourceAssetId);
-  expect(inserted?.attrs?.previewAssetId).toBe(diagram.attrs.previewAssetId);
-  expect(inserted?.attrs?.blockId).not.toBe('copied-diagram');
-  editor.commands.setTextSelection(editor.state.doc.content.size - 1);
-  paste(
-    '旧文本',
-    '',
-    [],
-    payload(5, [
-      { type: 'paragraph', attrs: { blockId: 'old-p', textAlign: null }, content: [{ type: 'text', text: '旧文本' }] },
-    ]),
-  );
-  expect(editor.getText()).toContain('旧文本');
-  expect(parseEditorDocument(editor.getJSON())).toBeTruthy();
-});
+it.each([5, 6, 7])(
+  'rejects legacy v%i clipboard payloads and falls back to HTML or Markdown',
+  legacyVersion => {
+    setup();
+    const payload = (content: unknown[]) =>
+      JSON.stringify({
+        format: 'dontskb-prosemirror-slice',
+        transportVersion: 1,
+        origin: window.location.origin,
+        workspaceId,
+        contentSchemaVersion: legacyVersion,
+        slice: { content, openStart: 0, openEnd: 0 },
+      });
+    const diagram = {
+      type: 'diagram',
+      attrs: {
+        blockId: 'copied-diagram',
+        title: '架构图',
+        sourceAssetId: '00000000-0000-4000-8000-000000000002',
+        previewAssetId: '00000000-0000-4000-8000-000000000003',
+        widthPercent: 50,
+        alignment: 'center',
+      },
+    };
+    paste(
+      '架构图',
+      `<p data-dontskb-clipboard="${payload([diagram]).replaceAll('"', '&quot;')}"><strong>架构图回退</strong></p>`,
+      [],
+      payload([diagram]),
+    );
+    expect(editor.getJSON().content?.some(node => node.type === 'diagram')).toBe(false);
+    expect(editor.getHTML()).toContain('<strong>架构图回退</strong>');
+
+    editor.destroy();
+    setup();
+    editor.commands.setTextSelection(6);
+    paste(
+      '## 旧版本标题',
+      '',
+      [],
+      payload([
+        { type: 'paragraph', attrs: { blockId: 'old-p', textAlign: null }, content: [{ type: 'text', text: '旧文本' }] },
+      ]),
+    );
+    expect(editor.getJSON().content?.some(node => node.type === 'heading')).toBe(true);
+    expect(editor.getText()).toContain('旧版本标题');
+    expect(parseEditorDocument(editor.getJSON())).toBeTruthy();
+  },
+);
 
 it('preserves clipboard text when pasting columns inside a column would be rejected', () => {
   setup();
@@ -573,7 +590,7 @@ it('preserves clipboard text when pasting columns inside a column would be rejec
     transportVersion: 1,
     origin: window.location.origin,
     workspaceId,
-    contentSchemaVersion: 6,
+    contentSchemaVersion: CURRENT_CONTENT_SCHEMA_VERSION,
     slice: {
       content: [
         {
@@ -615,7 +632,7 @@ it('preserves clipboard text when pasting columns inside a column would be rejec
   expect(parseEditorDocument(editor.getJSON())).toBeTruthy();
 });
 
-it('pastes version seven diagram layout without losing dimensions', () => {
+it('pastes current schema diagram layout without losing dimensions', () => {
   setup();
   const diagram = {
     type: 'diagram',
@@ -633,7 +650,7 @@ it('pastes version seven diagram layout without losing dimensions', () => {
     transportVersion: 1,
     origin: window.location.origin,
     workspaceId,
-    contentSchemaVersion: 7,
+    contentSchemaVersion: CURRENT_CONTENT_SCHEMA_VERSION,
     slice: { content: [diagram], openStart: 0, openEnd: 0 },
   });
   paste('图表', '', [], payload);

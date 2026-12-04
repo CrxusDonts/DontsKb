@@ -14,16 +14,6 @@ export type PersonalTask = BackendComponents['schemas']['AgentTask'] & {
   sandboxCommands?: BackendComponents['schemas']['AgentSandboxCommand'][];
 };
 
-/** Older tasks used the same blocker for unread citations and unfinished external research. */
-export function resolveTaskBlocker(blocker: string | undefined, deliveries: DeliveryItem[] | undefined) {
-  if (
-    blocker === 'research_check_failed' &&
-    deliveries?.some(item => item.kind === 'answer' && item.status === 'incomplete' && item.reason === blocker)
-  )
-    return 'answer_citations_unverified';
-  return blocker;
-}
-
 export class TaskResyncRequired extends Error {
   constructor() {
     super('任务状态需要重新同步。');

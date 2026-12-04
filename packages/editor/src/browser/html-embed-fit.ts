@@ -19,11 +19,58 @@ export interface HtmlFitResult {
   needsScale: boolean;
 }
 
+export interface HtmlHeightGuard {
+  /**
+   * Evaluate a candidate stage height (optionally paired with current container width).
+   * Returns the accepted height to apply, or `null` if the change is within the 1px
+   * deadband or blocked by the small-step growth oscillation limit (>6 consecutive steps <=64px).
+   */
+  accept(nextHeight: number, containerWidth?: number): number | null;
+  reset(): void;
+}
+
+/**
+ * Pure state machine preventing small-increment height feedback oscillation
+ * across embedded HTML hosts while resetting its counter on container resize.
+ */
+export function createHtmlHeightGuard(): HtmlHeightGuard {
+  let lastWidth: number | null = null;
+  let lastHeight: number | null = null;
+  let growthCount = 0;
+
+  return {
+    accept(nextHeight: number, containerWidth?: number): number | null {
+      if (containerWidth !== undefined) {
+        if (lastWidth === null || Math.abs(containerWidth - lastWidth) > 1) {
+          lastWidth = containerWidth;
+          growthCount = 0;
+        }
+      }
+      if (lastHeight !== null && Math.abs(nextHeight - lastHeight) <= 1) {
+        return null;
+      }
+      if (lastHeight !== null && nextHeight > lastHeight && nextHeight - lastHeight <= 64) {
+        growthCount += 1;
+        if (growthCount > 6) return null;
+      } else {
+        growthCount = 0;
+      }
+      lastHeight = nextHeight;
+      return nextHeight;
+    },
+    reset(): void {
+      lastWidth = null;
+      lastHeight = null;
+      growthCount = 0;
+    },
+  };
+}
+
 function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value));
 }
 
-function escapeScriptValue(value: string): string {
+export function escapeScriptValue(value: string): string {
   return JSON.stringify(value).replace(
     /[<>&\u2028\u2029]/g,
     character => `\\u${character.charCodeAt(0).toString(16).padStart(4, '0')}`,
@@ -131,14 +178,14 @@ export function extractStaticSvgSize(srcdoc: string): { width: number; height: n
 }
 
 /**
- * Self-contained sandbox measurement snippet that reports the document's natural
- * content width and height back to its immediate parent frame via postMessage.
+ * Build the inner body of the sandbox measurement snippet so callers such as
+ * `buildHtmlRuntime` can embed it directly without nested IIFEs.
  */
-export function buildHtmlMeasureScript(instanceId: string): string {
+export function buildHtmlMeasureBody(instanceId: string, postExpression = 'parent.postMessage.bind(parent)'): string {
   const id = escapeScriptValue(instanceId);
-  return `(() => {
+  return `
     const fitId = ${id};
-    const postMetrics = parent.postMessage.bind(parent);
+    const postMetrics = ${postExpression};
     const ignored = new Set(['SCRIPT', 'STYLE', 'META', 'LINK', 'TITLE', 'TEMPLATE', 'NOSCRIPT']);
     const intrinsicWidthTags = new Set(['svg', 'table', 'canvas', 'pre']);
     let raf = 0;
@@ -334,7 +381,15 @@ export function buildHtmlMeasureScript(instanceId: string): string {
       });
       mo.observe(document.documentElement, { childList: true, subtree: true, attributes: true, characterData: true });
     }
-  })();`;
+  `;
+}
+
+/**
+ * Self-contained sandbox measurement snippet that reports the document's natural
+ * content width and height back to its immediate parent frame via postMessage.
+ */
+export function buildHtmlMeasureScript(instanceId: string): string {
+  return `(() => {${buildHtmlMeasureBody(instanceId)}})();`;
 }
 
 /** Inject the sandbox fit-measurement script into pre-sanitized srcdoc without displacing head CSP metas. */

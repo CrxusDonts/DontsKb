@@ -84,20 +84,6 @@ footer{text-align:center;color:var(--muted);font-size:12px;letter-spacing:.15px;
   handle /health/* {
     reverse_proxy {$JAVA_API_UPSTREAM}
   }
-  @searchJson path_regexp searchJson ^/blog/[a-z0-9]+(?:-[a-z0-9]+)*/-/search/results\.json$
-  handle @searchJson {
-    route {
-      header Cache-Control "no-store"
-      header X-Content-Type-Options "nosniff"
-      @invalidMethod not method GET HEAD
-      respond @invalidMethod 405
-      reverse_proxy {$JAVA_API_UPSTREAM} {
-        header_up -Authorization
-        header_up -Cookie
-        header_down -Set-Cookie
-      }
-    }
-  }
   @reader path /blog /blog/* /blog-preview /blog-preview/* /blog-assets/* /robots.txt
   handle @reader {
     reverse_proxy {$JAVA_API_UPSTREAM} {
@@ -108,13 +94,6 @@ footer{text-align:center;color:var(--muted);font-size:12px;letter-spacing:.15px;
   }
 
   handle_errors {
-    @searchError path_regexp searchError ^/blog/[a-z0-9]+(?:-[a-z0-9]+)*/-/search/results\.json$
-    handle @searchError {
-      header Cache-Control "no-store"
-      header X-Content-Type-Options "nosniff"
-      header Content-Type "application/json; charset=utf-8"
-      respond `{"message":"暂时无法搜索，请稍后重试。"}` 503
-    }
     @blogError path /blog /blog/* /blog-preview /blog-preview/* /blog-assets/* /robots.txt
     handle @blogError {
       @site path_regexp site ^/blog/([a-z0-9]+(?:-[a-z0-9]+)*)

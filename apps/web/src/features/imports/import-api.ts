@@ -1,11 +1,15 @@
 import { BackendApiError, type BackendComponents, backendData, type createBackendClient } from '@dontskb/api-client';
 
 type Schemas = BackendComponents['schemas'];
-export type ImportWarning = { path: string; message: string };
-export type ImportPreviewDocument = { path: string; title: string; parentPath: string | null; tags: string[] };
-export type ImportPreview = { documents: ImportPreviewDocument[]; assetCount: number; warnings: ImportWarning[] };
+export type ImportWarning = Schemas['ExchangeWarning'];
+export type ImportPreviewDocument = Pick<Schemas['ExchangePlannedDocument'], 'path' | 'title' | 'tags'> & {
+  parentPath: string | null;
+};
+export type ImportPreview = Pick<Schemas['ExchangeImportPreview'], 'assetCount' | 'warnings'> & {
+  documents: ImportPreviewDocument[];
+};
 export type ImportedDocument = Schemas['ExchangeImportedDocument'];
-export type ImportResult = { documents: ImportedDocument[]; warnings: ImportWarning[] };
+export type ImportResult = Pick<Schemas['ExchangeImportOperation'], 'documents' | 'warnings'>;
 export type PendingImport = { operationId: string; digest: string };
 export type PendingStore = { load(): PendingImport | null; save(value: PendingImport | null): void };
 export interface WorkspaceImportApi {
@@ -20,11 +24,9 @@ export class ImportOutcomeUnknownError extends Error {
     this.name = 'ImportOutcomeUnknownError';
   }
 }
-const warnings = (values: Schemas['ExchangeWarning'][]): ImportWarning[] =>
-  values.map(value => ({ path: value.path, message: value.desc }));
 const receipt = (value: Schemas['ExchangeImportOperation']): ImportResult => ({
   documents: value.documents,
-  warnings: warnings(value.warnings),
+  warnings: value.warnings,
 });
 function multipart(files: readonly File[], pending?: PendingImport): FormData {
   const form = new FormData();
@@ -89,7 +91,7 @@ export function createWorkspaceImportApi(
           tags: document.tags,
         })),
         assetCount: value.assetCount,
-        warnings: warnings(value.warnings),
+        warnings: value.warnings,
       };
     },
     async importWorkspace(files) {

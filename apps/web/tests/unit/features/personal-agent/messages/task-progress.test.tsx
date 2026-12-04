@@ -156,23 +156,6 @@ it('uses a single shared spinner and keeps counters out of its trigger', () => {
   expect(screen.queryByText(/0 个来源/)).not.toBeInTheDocument();
 });
 
-it('keeps unverified legacy announcements available without counting them as successful calls', () => {
-  const events = ['prepare_document_artifact', 'prepare_document_artifact', 'unmapped_tool'].map(
-    (currentAction, sequence) => ({
-      eventId: String(sequence),
-      kind: 'activity',
-      payload: { task: { currentAction } },
-    }),
-  );
-  render(<TaskProgress task={{ ...task, status: 'blocked', activityEvents: events } as PersonalTask} hasText />);
-  expect(screen.queryByRole('list', { name: '操作摘要' })).toBeNull();
-  openRecord();
-  expect(screen.getAllByText('生成图表作品')).toHaveLength(2);
-  expect(screen.getByText('工具操作')).toBeVisible();
-  expect(screen.queryByText('unmapped_tool')).not.toBeInTheDocument();
-  expect(screen.queryByText('成功')).not.toBeInTheDocument();
-});
-
 it('stops the activity spinner when text streams or a task is blocked', () => {
   const view = render(<TaskProgress task={task} hasText />);
   expect(screen.queryByTestId('agent-activity-indicator')).not.toBeInTheDocument();

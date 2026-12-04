@@ -52,41 +52,16 @@ it('forwards blog pages, preview, resources and robots directly without credenti
   }
 });
 
-it('proxies the public search JSON to Java without application credentials', async () => {
-  let headers: Record<string, unknown> = {};
-  let requestUrl = '';
-  const backend = createServer((req, res) => {
-    headers = req.headers;
-    requestUrl = req.url ?? '';
-    res.writeHead(200, { 'Content-Type': 'application/json' }).end('{"items":[]}');
-  });
-  await new Promise<void>(resolve => backend.listen(0, '127.0.0.1', resolve));
-  cleanup.push(() => new Promise(resolve => backend.close(() => resolve())));
-  const backendPort = (backend.address() as { port: number }).port;
-  const handler = blogProxy(`http://127.0.0.1:${backendPort}`);
-  const web = createServer((req, res) => handler(req, res, () => res.writeHead(404).end()));
-  await new Promise<void>(resolve => web.listen(0, '127.0.0.1', resolve));
-  cleanup.push(() => new Promise(resolve => web.close(() => resolve())));
-  const url = `http://127.0.0.1:${(web.address() as { port: number }).port}/blog/site/-/search/results.json?q=abc`;
-  const response = await fetch(url, { headers: { Authorization: 'Bearer private', Cookie: 'session=private' } });
-  expect(response.status).toBe(200);
-  expect(await response.json()).toEqual({ items: [] });
-  expect(requestUrl).toBe('/blog/site/-/search/results.json?q=abc');
-  expect(headers.authorization).toBeUndefined();
-  expect(headers.cookie).toBeUndefined();
-  expect((await fetch(url, { method: 'HEAD' })).status).toBe(200);
-  expect((await fetch(url, { method: 'POST' })).status).toBe(405);
-});
-
-it('returns JSON when the public search backend is unavailable', async () => {
+it('returns a standalone 503 HTML error page when the blog backend is unavailable', async () => {
   const handler = blogProxy('http://127.0.0.1:1');
   const web = createServer((req, res) => handler(req, res, () => res.writeHead(404).end()));
   await new Promise<void>(resolve => web.listen(0, '127.0.0.1', resolve));
   cleanup.push(() => new Promise(resolve => web.close(() => resolve())));
   const response = await fetch(
-    `http://127.0.0.1:${(web.address() as { port: number }).port}/blog/site/-/search/results.json?q=x`,
+    `http://127.0.0.1:${(web.address() as { port: number }).port}/blog/site/-/posts`,
   );
   expect(response.status).toBe(503);
-  expect(await response.json()).toEqual({ message: '暂时无法搜索，请稍后重试。' });
+  expect(response.headers.get('content-type')).toContain('text/html');
   expect(response.headers.get('x-content-type-options')).toBe('nosniff');
+  expect(await response.text()).toContain('href="/blog/site"');
 });

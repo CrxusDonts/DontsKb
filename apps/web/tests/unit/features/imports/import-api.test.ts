@@ -45,7 +45,7 @@ it('sends reviewed files/digest and one durable operation, resolving a lost conf
   const files = [new File(['# Child'], 'child.md')];
   const preview = await api.preview(files);
   expect(preview.documents[1]!.parentPath).toBe('notes');
-  expect(preview.warnings[0]!.message).toBe('交换格式提醒');
+  expect(preview.warnings[0]!.desc).toBe('交换格式提醒');
   const receipt = await api.importWorkspace(files);
   expect(receipt.documents[0]!.id).toBe('new-child');
   const body = await requests[1]!.formData();

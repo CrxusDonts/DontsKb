@@ -36,8 +36,8 @@ it('previews hierarchy, tags, asset count and warnings before an explicit import
     documents: [{ path: 'notes/child.md', title: '子页面', parentPath: 'notes', tags: ['项目'] }],
     assetCount: 2,
     warnings: [
-      { path: 'notes/child.md', message: '与现有页面重名，将创建新页面。' },
-      { path: 'notes/child.md', message: '块定位会降级为页面链接。' },
+      { path: 'notes/child.md', code: 'duplicate_title', desc: '与现有页面重名，将创建新页面。' },
+      { path: 'notes/child.md', code: 'block_link_downgrade', desc: '块定位会降级为页面链接。' },
     ],
   }));
   const importWorkspace = vi.fn(async () => ({

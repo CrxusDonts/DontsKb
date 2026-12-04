@@ -7,9 +7,8 @@ import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState }
 import { ChainOfThought, ChainOfThoughtStep } from '../cuelark/chain-of-thought';
 import { Plan } from '../cuelark/plan';
 import { Reasoning } from '../cuelark/reasoning';
-import { resolveTaskBlocker, type PersonalTask } from '../runtime/task-stream';
+import type { PersonalTask } from '../runtime/task-stream';
 import { type ExecutionApi, type ExecutionItem, ExecutionItemView, executionStatusLabels } from './execution-item';
-import { resolveToolIcon } from './execution-semantics';
 import { MessageHistory } from './message-history';
 import { deliveryStatusLabels } from './task-banner';
 
@@ -97,7 +96,7 @@ export function TaskProgress({
         task.status === 'waiting_confirmation' ||
         (task.status === 'blocked' &&
           !['model_output_limit', 'model_request_timeout', 'answer_citations_unverified'].includes(
-            resolveTaskBlocker(task.blocker, task.deliveries) ?? '',
+            task.blocker ?? '',
           ));
   const inlineTrace = useRef<HTMLDivElement>(null);
   const [inlineHeight, setInlineHeight] = useState(0);
@@ -334,12 +333,6 @@ export function TaskProgress({
           ? '正在回复'
           : settledTitle();
 
-  const legacyActions = new Map<string, string>();
-  for (const event of task.activityEvents ?? []) {
-    const action = event.kind === 'activity' ? event.payload.task?.currentAction : undefined;
-    if (action && action !== 'model' && !action.startsWith('preparing:')) legacyActions.set(event.eventId, action);
-  }
-
   const thinking = (task.activityEvents ?? [])
     .filter(event => event.kind === 'thinking_delta')
     .map(event => event.payload.text ?? '')
@@ -370,7 +363,6 @@ export function TaskProgress({
     hasItems ||
     !!thinking ||
     !!task.plan ||
-    legacyActions.size > 0 ||
     !!task.messageHistory?.items.length ||
     !!task.messageHistory?.nextCursor ||
     !!task.closedMessages?.length;
@@ -432,20 +424,6 @@ export function TaskProgress({
               >
                 {content}
               </ChainOfThoughtStep>
-            );
-          })}
-        </ol>
-      ) : legacyActions.size > 0 ? (
-        <ol aria-label="已记录的活动" className="m-0 list-none p-0">
-          {[...legacyActions].map(([id, action]) => {
-            const { category, Icon } = resolveToolIcon(action);
-            return (
-              <ChainOfThoughtStep
-                key={id}
-                status="recorded"
-                icon={<Icon aria-hidden data-tool-icon={category} />}
-                label={label(action)}
-              />
             );
           })}
         </ol>

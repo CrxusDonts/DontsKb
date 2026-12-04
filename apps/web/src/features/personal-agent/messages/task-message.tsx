@@ -223,9 +223,7 @@ export const TaskMessage = memo(function TaskMessage({
     }
   }, [editing]);
   const active = task.status === 'running' || task.status === 'stopping';
-  const hasSegmentedMessages = task.messageHistory !== undefined || task.closedMessages !== undefined;
-  const text =
-    task.answer ?? (active && (task.currentMessageId || !hasSegmentedMessages) ? (task.currentText ?? '') : '');
+  const text = task.answer ?? (active && task.currentMessageId ? (task.currentText ?? '') : '');
   const closedMessages = useMemo(() => {
     if (text) return [];
     const merged = mergeMessages(task.messageHistory?.items ?? [], task.closedMessages ?? []);

@@ -725,12 +725,6 @@ try {
   for (const path of ['/-/posts', '/-/tags', '/-/tags/writing', '/-/archive', '/-/about']) {
     assert.equal((await reader.goto(origin + base + path)).status(), 200, path);
   }
-  const legacySearch = await fetch(origin + base + '/-/search/results.json?q=StaticBlogNeedle');
-  assert.equal(legacySearch.status, 200);
-  const legacyPage = await legacySearch.json();
-  assert.equal(legacyPage.items.length, 1);
-  assert.equal(legacyPage.total, 1);
-  assert.equal(legacyPage.code, undefined, 'Original reader JSON uses a raw page');
   await reader.goto(origin + base + '/-/search?q=StaticBlogNeedle');
   await expect(reader.locator('.post-row')).toHaveCount(1);
   await screenshot('search-page');

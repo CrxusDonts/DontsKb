@@ -226,34 +226,6 @@ describe('Cloudflare edge proxy worker', () => {
     }
   });
 
-  it('enforces GET/HEAD on blog search JSON and returns 503 JSON on upstream failure', async () => {
-    const { env } = createMockAssets({});
-    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
-    const upstreamFetch = vi.fn<FetchLike>().mockResolvedValue(new Response('bad gateway', { status: 502 }));
-
-    try {
-      const methodRes = await handleRequest(
-        new Request('https://kb.ddonts.com/blog/test/-/search/results.json', { method: 'POST' }),
-        env,
-        upstreamFetch,
-      );
-      expect(methodRes.status).toBe(405);
-      expect(methodRes.headers.get('allow')).toBe('GET, HEAD');
-      expect(upstreamFetch).not.toHaveBeenCalled();
-
-      const failRes = await handleRequest(
-        new Request('https://kb.ddonts.com/blog/test/-/search/results.json?q=test'),
-        env,
-        upstreamFetch,
-      );
-      expect(failRes.status).toBe(503);
-      expect(failRes.headers.get('x-content-type-options')).toBe('nosniff');
-      expect(await failRes.json()).toEqual({ message: '暂时无法搜索，请稍后重试。' });
-    } finally {
-      errorSpy.mockRestore();
-    }
-  });
-
   it('returns standalone 503 HTML error page (and null body for HEAD) when blog upstream is unavailable', async () => {
     const { env } = createMockAssets({});
     const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});

@@ -195,40 +195,9 @@ export function readInternalSlice(
         payload.transportVersion !== internalClipboardTransportVersion ||
         payload.origin !== origin ||
         payload.workspaceId !== workspaceId ||
-        (payload.contentSchemaVersion !== 5 &&
-          payload.contentSchemaVersion !== 6 &&
-          payload.contentSchemaVersion !== 7 &&
-          payload.contentSchemaVersion !== CURRENT_CONTENT_SCHEMA_VERSION)
+        payload.contentSchemaVersion !== CURRENT_CONTENT_SCHEMA_VERSION
       ) {
         continue;
-      }
-      if (payload.contentSchemaVersion === 5) {
-        const hasFutureNodes = (value: unknown): boolean => {
-          if (!isRecord(value)) return false;
-          return (
-            ['columns', 'column', 'diagram'].includes(String(value.type)) ||
-            (value.type === 'assetImage' &&
-              isRecord(value.attrs) &&
-              ('widthPercent' in value.attrs || 'alignment' in value.attrs)) ||
-            (Array.isArray(value.content) && value.content.some(hasFutureNodes))
-          );
-        };
-        if (hasFutureNodes(payload.slice)) continue;
-      }
-      if (payload.contentSchemaVersion === 6) {
-        const hasNewLayout = (value: unknown): boolean =>
-          isRecord(value) &&
-          ((value.type === 'diagram' &&
-            isRecord(value.attrs) &&
-            ('widthPercent' in value.attrs || 'alignment' in value.attrs)) ||
-            (Array.isArray(value.content) && value.content.some(hasNewLayout)));
-        if (hasNewLayout(payload.slice)) continue;
-      }
-      if (payload.contentSchemaVersion !== CURRENT_CONTENT_SCHEMA_VERSION) {
-        const containsHtml = (value: unknown): boolean =>
-          isRecord(value) &&
-          (value.type === 'htmlEmbed' || (Array.isArray(value.content) && value.content.some(containsHtml)));
-        if (containsHtml(payload.slice)) continue;
       }
       const slice = validatedSlice(payload.slice, schema);
       const freshContent = slice.content.toJSON().map((node: EditorBlock) => duplicateBlockWithFreshIds(node));

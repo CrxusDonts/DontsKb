@@ -12,13 +12,6 @@ assert.ok(base);
 const response = await fetch(origin + base + '/live-article');
 assert.equal(response.status, 200);
 assert.ok((await response.text()).includes('ImmediatePublicationNeedle'));
-const search = await fetch(origin + base + '/-/search/results.json?q=ImmediatePublicationNeedle');
-assert.equal(search.status, 200);
-assert.equal((await search.json()).items.length, 1);
-assert.equal(
-  (await fetch(origin + base + '/-/search/results.json?q=ImmediatePublicationNeedle', { method: 'HEAD' })).status,
-  200,
-);
 const browser = await chromium.launch();
 try {
   const context = await browser.newContext({ reducedMotion: 'reduce', viewport: { width: 1440, height: 1000 } });
@@ -50,7 +43,6 @@ try {
           'theme switch',
           'withdrawn 404',
           'Java preview entry',
-          'original search JSON URL GET/HEAD',
         ],
       },
       null,
