@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show listEquals;
 // Shares Flutter Material primitives with workspace screens.
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
@@ -6,8 +7,11 @@ import 'package:uuid/uuid.dart';
 
 import '../../data/api_client.dart';
 import '../../ui/core/ui_core.dart';
+import 'agent_effort_options.dart';
 import 'agent_model_profiles.dart';
 import 'agent_ui_kit.dart';
+
+const _effortAutoSentinel = '__auto__';
 
 class AgentModelEditor extends StatefulWidget {
   const AgentModelEditor({
@@ -39,8 +43,6 @@ class _AgentModelEditorState extends State<AgentModelEditor> {
     for (final field in [
       'name',
       'modelName',
-      'supportedEfforts',
-      'reasoningEffort',
       'maxOutputTokens',
       'contextWindowTokens',
       'requestTimeoutSeconds',
@@ -49,6 +51,10 @@ class _AgentModelEditorState extends State<AgentModelEditor> {
   };
   late Map<String, dynamic>? _profile = widget.profile;
   late Map<String, Object?> _initial;
+  List<String> _initialCustomEfforts = const <String>[];
+  List<String> _customEfforts = const <String>[];
+  String? _initialDefaultEffort;
+  String? _defaultEffort;
   Map<String, Object?>? _pending;
   String? _error;
   bool _busy = false, _conflict = false, _closing = false;
@@ -56,21 +62,71 @@ class _AgentModelEditorState extends State<AgentModelEditor> {
   _Vision _vision = _Vision.unknown;
 
   bool get _locked => _busy || _pending != null || _conflict;
+  String get _apiStyle =>
+      '${widget.provider['apiStyle'] ?? ''}'.trim().toLowerCase();
+  bool get _isGemini => _apiStyle == 'gemini';
+
+  List<String> get _allowedEfforts =>
+      allowedAgentEfforts(_apiStyle, _text('modelName'));
+
+  AgentGeminiThinkingMode get _geminiMode =>
+      agentGeminiThinkingMode(_text('modelName'));
+
+  bool get _geminiExplicitlyUnsupported =>
+      _isGemini &&
+      _text('modelName').isNotEmpty &&
+      _geminiMode == AgentGeminiThinkingMode.unsupported;
+
+  bool get _thinkingSupported =>
+      _apiStyle == 'responses' ||
+      (_isGemini && _geminiMode != AgentGeminiThinkingMode.unsupported);
+
+  AgentResolvedEfforts get _autoPreview => resolveAgentModelEfforts(
+    apiStyle: _apiStyle,
+    modelName: _text('modelName'),
+  );
+
+  List<String> get _sanitizedCustomEfforts {
+    final allowed = _allowedEfforts;
+    if (allowed.isEmpty || _customEfforts.isEmpty) return const <String>[];
+    return canonicalizeAgentEfforts(_customEfforts.where(allowed.contains));
+  }
+
+  AgentResolvedEfforts get _resolvedEfforts => resolveAgentModelEfforts(
+    apiStyle: _apiStyle,
+    modelName: _text('modelName'),
+    configuredSupportedEfforts: _sanitizedCustomEfforts,
+  );
 
   @override
   void initState() {
     super.initState();
     _populate();
+    _fields['modelName']!.addListener(_onModelNameChanged);
+  }
+
+  void _onModelNameChanged() {
+    if (!mounted) return;
+    setState(() {
+      _reconcileDefaultEffort();
+      _error = null;
+    });
   }
 
   void _populate() {
     _initial = agentModelProfileBody(_profile);
     for (final entry in _fields.entries) {
       final value = _initial[entry.key];
-      entry.value.text = value is List
-          ? value.join(',')
-          : value?.toString() ?? '';
+      entry.value.text = value?.toString() ?? '';
     }
+    _initialCustomEfforts = canonicalizeAgentEfforts(
+      _initial['supportedEfforts'] as List?,
+    );
+    _customEfforts = List<String>.of(_initialCustomEfforts);
+    _initialDefaultEffort = normalizeAgentEffort(
+      _initial['reasoningEffort'] as String?,
+    );
+    _defaultEffort = _initialDefaultEffort;
     _enabled = _initial['enabled'] == true;
     _summary = _initial['reasoningSummary'] == true;
     _vision = _Vision.values.singleWhere(
@@ -78,8 +134,19 @@ class _AgentModelEditorState extends State<AgentModelEditor> {
     );
   }
 
+  void _reconcileDefaultEffort() {
+    if (_defaultEffort == null) return;
+    final effective = _thinkingSupported
+        ? _resolvedEfforts.efforts
+        : const <String>[];
+    if (!effective.contains(_defaultEffort)) {
+      _defaultEffort = null;
+    }
+  }
+
   @override
   void dispose() {
+    _fields['modelName']?.removeListener(_onModelNameChanged);
     for (final field in _fields.values) {
       field.dispose();
     }
@@ -91,10 +158,11 @@ class _AgentModelEditorState extends State<AgentModelEditor> {
       _enabled != _initial['enabled'] ||
       _summary != _initial['reasoningSummary'] ||
       _vision.value != _initial['supportsVision'] ||
+      !listEquals(_customEfforts, _initialCustomEfforts) ||
+      _defaultEffort != _initialDefaultEffort ||
       _fields.entries.any((entry) {
         final value = _initial[entry.key];
-        return entry.value.text !=
-            (value is List ? value.join(',') : value?.toString() ?? '');
+        return entry.value.text != (value?.toString() ?? '');
       });
 
   Future<void> _close() async {
@@ -129,6 +197,34 @@ class _AgentModelEditorState extends State<AgentModelEditor> {
 
   String _text(String field) => _fields[field]!.text.trim();
 
+  void _applyPreset(AgentEffortPreset preset) {
+    if (_locked || !_thinkingSupported) return;
+    setState(() {
+      _customEfforts = preset.isAuto
+          ? const <String>[]
+          : canonicalizeAgentEfforts(preset.efforts);
+      _reconcileDefaultEffort();
+      _error = null;
+    });
+  }
+
+  void _toggleEffort(String effort) {
+    if (_locked || !_thinkingSupported) return;
+    final allowed = _allowedEfforts;
+    if (!allowed.contains(effort)) return;
+    setState(() {
+      final base = _sanitizedCustomEfforts.isNotEmpty
+          ? Set<String>.of(_sanitizedCustomEfforts)
+          : Set<String>.of(_autoPreview.efforts.where(allowed.contains));
+      if (!base.remove(effort)) {
+        base.add(effort);
+      }
+      _customEfforts = canonicalizeAgentEfforts(base);
+      _reconcileDefaultEffort();
+      _error = null;
+    });
+  }
+
   Map<String, Object?>? _draft() {
     final name = _text('name');
     final model = _text('modelName');
@@ -137,23 +233,26 @@ class _AgentModelEditorState extends State<AgentModelEditor> {
     final contextWindowText = _text('contextWindowTokens');
     final contextWindow = int.tryParse(contextWindowText);
     final timeout = int.tryParse(_text('requestTimeoutSeconds'));
-    final effort = _text('reasoningEffort');
-    final supported = _text('supportedEfforts')
-        .split(',')
-        .map((word) => word.trim())
-        .where((word) => word.isNotEmpty)
-        .toSet()
-        .toList();
+    final thinkingSupported = _thinkingSupported;
+    final submittedSupported = thinkingSupported
+        ? _sanitizedCustomEfforts
+        : const <String>[];
+    final effectiveSupported = thinkingSupported
+        ? _resolvedEfforts.efforts
+        : const <String>[];
+    final submittedEffort = thinkingSupported ? _defaultEffort : null;
+    final submittedSummary = thinkingSupported ? _summary : false;
 
     String? problem;
     if (name.isEmpty || model.isEmpty) {
       problem = '请填写配置名称和模型标识。';
-    } else if (widget.provider['apiStyle'] == 'gemini' &&
+    } else if (_isGemini &&
         (!RegExp(r'^[A-Za-z0-9_-][A-Za-z0-9._-]*$').hasMatch(model) ||
             model.contains('..'))) {
       problem = '请填写模型标识，例如 gemini-flash-latest。';
-    } else if (effort.isNotEmpty && !supported.contains(effort)) {
-      problem = '推理强度须列在已支持的推理强度中。';
+    } else if (submittedEffort != null &&
+        !effectiveSupported.contains(submittedEffort)) {
+      problem = '默认思考强度须命中当前生效的支持档位。';
     } else if ((outputText.isNotEmpty &&
             (output == null || output < 1 || output > 2147483647)) ||
         timeout == null ||
@@ -179,12 +278,12 @@ class _AgentModelEditorState extends State<AgentModelEditor> {
       'providerId': widget.provider['id'],
       'modelName': model,
       'enabled': _enabled,
-      'reasoningSummary': _summary,
-      'reasoningEffort': effort.isEmpty ? null : effort,
+      'reasoningSummary': submittedSummary,
+      'reasoningEffort': submittedEffort,
       'maxOutputTokens': output,
       'contextWindowTokens': contextWindow,
       'requestTimeoutSeconds': timeout,
-      'supportedEfforts': supported,
+      'supportedEfforts': submittedSupported,
       'supportsVision': _vision.value,
     };
   }
@@ -285,8 +384,140 @@ class _AgentModelEditorState extends State<AgentModelEditor> {
     );
   }
 
+  Widget _buildThinkingConfigSection(BuildContext context) {
+    final kb = context.kb;
+    final allowed = _allowedEfforts;
+    final autoPreview = _autoPreview;
+    final sanitizedCustom = _sanitizedCustomEfforts;
+    final resolved = _resolvedEfforts;
+    final thinkingSupported = _thinkingSupported;
+    final isCustom = sanitizedCustom.isNotEmpty;
+
+    final String statusText;
+    if (_geminiExplicitlyUnsupported) {
+      statusText = '当前模型不支持思考强度配置';
+    } else if (_isGemini && _text('modelName').isEmpty) {
+      statusText = '填写 Gemini 2.5 / 3 / 4 模型标识后自动识别思考强度';
+    } else if (isCustom) {
+      statusText =
+          '已自定义：${sanitizedCustom.map(agentEffortShortLabel).join(' / ')}';
+    } else if (autoPreview.efforts.isNotEmpty) {
+      statusText =
+          '自动识别：${autoPreview.efforts.map(agentEffortShortLabel).join(' / ')}';
+    } else {
+      statusText = '未自动识别（未知模型），可一键启用预设';
+    }
+
+    final availablePresets = <AgentEffortPreset>[
+      for (final preset in agentEffortPresets)
+        if (preset.isAuto || preset.efforts.every(allowed.contains)) preset,
+    ];
+
+    final effectiveDefaultValue =
+        _defaultEffort != null && resolved.efforts.contains(_defaultEffort)
+        ? _defaultEffort!
+        : _effortAutoSentinel;
+
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          Text(
+            '支持的思考强度',
+            style: kb.uiTextStyle(
+              fontSize: 12.5,
+              fontWeight: FontWeight.w600,
+              color: kb.ink,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            statusText,
+            key: const ValueKey('agent-model-effort-preview'),
+            style: kb.uiTextStyle(
+              fontSize: 12,
+              height: 1.4,
+              color: _geminiExplicitlyUnsupported ? kb.ink3 : kb.ink2,
+            ),
+          ),
+          if (thinkingSupported && allowed.isNotEmpty) ...<Widget>[
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: <Widget>[
+                for (final preset in availablePresets)
+                  _EffortChoiceChip(
+                    key: ValueKey('agent-effort-preset-${preset.id}'),
+                    label: preset.label,
+                    selected: preset.isAuto
+                        ? !isCustom
+                        : isCustom &&
+                              listEquals(sanitizedCustom, preset.efforts),
+                    enabled: !_locked,
+                    emphasizeAmber: !preset.isAuto,
+                    onTap: () => _applyPreset(preset),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: <Widget>[
+                for (final effort in allowed)
+                  _EffortChoiceChip(
+                    key: ValueKey('agent-effort-chip-$effort'),
+                    label: agentEffortShortLabel(effort),
+                    selected: resolved.efforts.contains(effort),
+                    enabled: !_locked,
+                    emphasizeAmber:
+                        isCustom && sanitizedCustom.contains(effort),
+                    onTap: () => _toggleEffort(effort),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            KbSelect<String>(
+              key: const ValueKey('agent-model-default-effort'),
+              label: '默认思考强度',
+              value: effectiveDefaultValue,
+              enabled: !_locked && resolved.efforts.isNotEmpty,
+              options: <KbSelectOption<String>>[
+                const KbSelectOption<String>(
+                  value: _effortAutoSentinel,
+                  label: '自动（由模型决定）',
+                ),
+                for (final effort in resolved.efforts)
+                  KbSelectOption<String>(
+                    value: effort,
+                    label: agentEffortShortLabel(effort),
+                  ),
+              ],
+              onChanged: _locked || resolved.efforts.isEmpty
+                  ? null
+                  : (value) {
+                      setState(() {
+                        _defaultEffort =
+                            value == null || value == _effortAutoSentinel
+                            ? null
+                            : value;
+                        _error = null;
+                      });
+                    },
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    final showReasoningControls =
+        _apiStyle == 'responses' || _apiStyle == 'gemini';
+    final thinkingSupported = _thinkingSupported;
     return ensureKbShadTheme(
       context,
       child: PopScope(
@@ -327,26 +558,26 @@ class _AgentModelEditorState extends State<AgentModelEditor> {
                                         setState(() => _enabled = value),
                                   ),
                                 ),
-                                if (widget.provider['apiStyle'] == 'responses')
+                                if (showReasoningControls)
                                   SettingsRow(
                                     title: '显示推理摘要',
+                                    description: _geminiExplicitlyUnsupported
+                                        ? '当前模型不支持思考强度配置'
+                                        : null,
                                     trailing: ShadSwitch(
-                                      value: _summary,
-                                      enabled: !_locked,
+                                      key: const ValueKey(
+                                        'agent-model-reasoning-summary-switch',
+                                      ),
+                                      value: thinkingSupported && _summary,
+                                      enabled: !_locked && thinkingSupported,
                                       onChanged: (value) =>
                                           setState(() => _summary = value),
                                     ),
                                   ),
                               ],
                             ),
-                            if (widget.provider['apiStyle'] == 'responses') ...[
-                              _field(
-                                'supportedEfforts',
-                                '已支持的推理强度',
-                                hint: '多个值用逗号分隔。',
-                              ),
-                              _field('reasoningEffort', '推理强度'),
-                            ],
+                            if (showReasoningControls)
+                              _buildThinkingConfigSection(context),
                             const SizedBox(height: 10),
                             KbSelect<_Vision>(
                               key: ValueKey(_initial['baseRevision']),
@@ -413,6 +644,92 @@ class _AgentModelEditorState extends State<AgentModelEditor> {
               child: Text(_pending == null ? '保存模型' : '重试原保存'),
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+class _EffortChoiceChip extends StatefulWidget {
+  const _EffortChoiceChip({
+    super.key,
+    required this.label,
+    required this.selected,
+    required this.enabled,
+    required this.onTap,
+    this.emphasizeAmber = false,
+  });
+
+  final String label;
+  final bool selected;
+  final bool enabled;
+  final bool emphasizeAmber;
+  final VoidCallback onTap;
+
+  @override
+  State<_EffortChoiceChip> createState() => _EffortChoiceChipState();
+}
+
+class _EffortChoiceChipState extends State<_EffortChoiceChip> {
+  bool _hovered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final kb = context.kb;
+    final bg = !widget.enabled
+        ? kb.well
+        : widget.selected
+        ? (widget.emphasizeAmber ? kb.accentSoft : kb.segmentThumb)
+        : _hovered
+        ? kb.hover
+        : kb.well;
+    final fg = !widget.enabled
+        ? kb.ink3
+        : widget.selected
+        ? (widget.emphasizeAmber ? kb.accentFg : kb.ink)
+        : kb.ink2;
+    final shadows = widget.selected && !widget.emphasizeAmber && widget.enabled
+        ? kb.shadowSegment
+        : const <BoxShadow>[];
+
+    return Semantics(
+      button: true,
+      selected: widget.selected,
+      enabled: widget.enabled,
+      child: MouseRegion(
+        cursor: widget.enabled
+            ? SystemMouseCursors.click
+            : SystemMouseCursors.basic,
+        onEnter: (_) => setState(() => _hovered = true),
+        onExit: (_) => setState(() => _hovered = false),
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: widget.enabled ? widget.onTap : null,
+          child: AnimatedContainer(
+            duration: KbMotion.fastOf(context),
+            height: 28,
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            decoration: BoxDecoration(
+              color: bg,
+              borderRadius: kb.borderRadiusFull,
+              boxShadow: shadows,
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                Text(
+                  widget.label,
+                  style: kb.uiTextStyle(
+                    fontSize: 12.5,
+                    fontWeight: widget.selected
+                        ? FontWeight.w600
+                        : FontWeight.w500,
+                    color: fg,
+                  ),
+                ),
+              ],
+            ),
+          ),
         ),
       ),
     );

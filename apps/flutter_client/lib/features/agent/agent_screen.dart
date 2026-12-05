@@ -217,6 +217,10 @@ class _AgentScreenState extends State<AgentScreen> {
       draft: _draft,
       uploads: uploads,
       onNotice: _showNotice,
+      onSuccessNotice: (message) =>
+          showKbToast(context, message, tone: KbStatusTone.success),
+      onErrorNotice: (message) =>
+          showKbToast(context, message, tone: KbStatusTone.danger),
       onReadyForInput: () => _composer.focus.requestFocus(),
     )..addListener(_refresh);
     _answers = AgentAnswerActions(widget.api, _submission)
@@ -1437,8 +1441,9 @@ class _AgentScreenState extends State<AgentScreen> {
               switching: _navigation.switching,
               hasPendingSubmission:
                   vm.hasUnresolvedSubmission || _submission.preparing,
-              onCompact: vm.hasCurrentConversation && !_navigation.switching
-                  ? _compactConversation
+              onPrefillCompact:
+                  vm.hasCurrentConversation && !_navigation.switching
+                  ? _composer.prefillCompactCommand
                   : null,
               tight: true,
               showPercent: !ultraCramped,

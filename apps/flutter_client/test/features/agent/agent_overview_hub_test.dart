@@ -207,7 +207,26 @@ void main() {
       (e) => e.childId == 'sub-old-timeout',
     );
     expect(timeoutEntry.isTimeout, isTrue);
+    expect(timeoutEntry.displayTitle, '深度检索');
+    expect(timeoutEntry.displayTitle, isNot(contains('检索历史文章引用')));
     expect(summary.runningSubagentCount, 1);
+
+    // Fallback when role is missing/generic cleans raw tool directive without leaking `read_document`.
+    final fallbackSummary = AgentOverviewSummary.fromTasks([
+      {
+        'id': 't-fallback',
+        'status': 'completed',
+        'delegatedTasks': [
+          {
+            'id': 'sub-generic',
+            'role': '子任务',
+            'goal': '请先用 read_document 通读第 02 篇全文（材料 ID：`88131fac-5918-4...`',
+            'status': 'succeeded',
+          },
+        ],
+      },
+    ]);
+    expect(fallbackSummary.subagents.single.displayTitle, '通读第 02 篇全文');
   });
 
   test('AgentOverviewSummary merges cached workspace details without double-counting commands or deliverables', () {

@@ -8,6 +8,7 @@ import 'agent_approval_mode_picker.dart';
 import 'agent_composer_card.dart';
 import 'agent_composer_model.dart';
 import 'agent_composer_submission.dart';
+import 'agent_context_meter.dart';
 import 'agent_context_picker.dart';
 import 'agent_controller.dart';
 import 'agent_conversation_draft.dart';
@@ -17,6 +18,7 @@ import 'agent_input_files.dart';
 import 'agent_transcript.dart';
 import 'agent_page_reference.dart';
 import 'agent_quick_menu.dart';
+import 'agent_slash_commands.dart';
 import 'agent_workspace_article_flow.dart';
 import 'agent_workspace_data.dart';
 
@@ -46,6 +48,7 @@ class AgentComposerInteraction {
       canTrigger: () =>
           (!_controller.hasUnresolvedSubmission ||
           _controller.canQueueSubmission),
+      compactState: _resolveCompactCommandState,
       skillCache: _skillCache,
     );
   }
@@ -89,7 +92,51 @@ class AgentComposerInteraction {
       _workspaceArticle.selectingDocument ||
       _submission.uploads.entries.isNotEmpty;
 
-  void observeSnapshot() => _submission.observeSnapshot();
+  void observeSnapshot() {
+    _submission.observeSnapshot();
+    _quick.refreshCommands();
+  }
+
+  AgentCompactCommandState _resolveCompactCommandState() {
+    if (_controller.id == null) {
+      return (enabled: false, disabledReason: '开始对话后可压缩上下文');
+    }
+    final eligibility = resolveAgentCompactionEligibility(
+      _controller.snapshot,
+      compacting: _controller.compacting,
+      switching: _navigation.switching,
+      hasPendingSubmission:
+          _controller.hasUnresolvedSubmission || _submission.preparing,
+      hasHandler: true,
+    );
+    return (
+      enabled: eligibility.canCompact,
+      disabledReason: eligibility.reason,
+    );
+  }
+
+  /// Prefills `/compact ` from the context meter shortcut while protecting any
+  /// existing non-`/compact` unsent draft.
+  void prefillCompactCommand() {
+    final existing = _draft.input.text.trim();
+    if (existing.isNotEmpty && parseAgentSlashCommand(existing) == null) {
+      _onNotice('输入框已有未发送草稿，清空后输入 /compact 即可压缩');
+      return;
+    }
+    _quick.dismiss();
+    if (existing.isEmpty || existing.toLowerCase() == '/compact') {
+      _draft.input.value = const TextEditingValue(
+        text: '/compact ',
+        selection: TextSelection.collapsed(offset: 9),
+      );
+    } else {
+      final text = _draft.input.text;
+      _draft.input.selection = TextSelection.collapsed(offset: text.length);
+    }
+    _draft.schedulePersist();
+    focus.requestFocus();
+    _onChanged();
+  }
 
   Future<Map<String, dynamic>?> chooseContext(
     BuildContext context,
@@ -160,6 +207,8 @@ class AgentComposerInteraction {
         !_inputFiles.selecting &&
         !_submission.uploads.hasUnfinished;
 
+    final compactState = _resolveCompactCommandState();
+
     return AgentComposerCard(
       inputController: _draft.input,
       focusNode: focus,
@@ -177,6 +226,9 @@ class AgentComposerInteraction {
       hasSendableContentWithoutText:
           articleTarget != null ||
           (_controller.hasUnresolvedSubmission && !_controller.busy),
+      canCompact: compactState.enabled,
+      compacting: _controller.compacting,
+      compactDisabledReason: compactState.disabledReason,
       onSupplement:
           canSend &&
               !_controller.hasUnresolvedSubmission &&
@@ -301,7 +353,10 @@ class AgentComposerInteraction {
     if (composing.isValid && !composing.isCollapsed) {
       return KeyEventResult.ignored;
     }
-    if ((_controller.busy && !_controller.canQueueSubmission) ||
+    final isCompactDraft = parseAgentSlashCommand(_draft.input.text) != null;
+    if ((_controller.busy &&
+            !_controller.canQueueSubmission &&
+            !isCompactDraft) ||
         _inputFiles.selecting) {
       return KeyEventResult.ignored;
     }
@@ -330,8 +385,14 @@ class AgentComposerInteraction {
                   !HardwareKeyboard.instance.isShiftPressed ||
               event.logicalKey == LogicalKeyboardKey.tab) &&
           _quick.items.isNotEmpty) {
-        _selectQuick(_quick.items[_quick.active]);
-        return KeyEventResult.handled;
+        final chosen = _quick.items[_quick.active];
+        if (!chosen.disabled) {
+          _selectQuick(chosen);
+          return KeyEventResult.handled;
+        }
+        if (event.logicalKey == LogicalKeyboardKey.tab) {
+          return KeyEventResult.handled;
+        }
       }
     }
     if (event.logicalKey == LogicalKeyboardKey.enter &&
@@ -343,7 +404,15 @@ class AgentComposerInteraction {
   }
 
   void _selectQuick(QuickItem item) {
-    if (!canAttachContext || _quick.trigger == null) return;
+    if (item.disabled || _quick.trigger == null) return;
+    if (item.kind == 'command') {
+      _quick.completeCommand(item.insertText ?? '/${item.id} ');
+      _draft.schedulePersist();
+      focus.requestFocus();
+      _onChanged();
+      return;
+    }
+    if (!canAttachContext) return;
     if (!_addContext(item.kind, {'id': item.id, 'title': item.title})) return;
     _quick.consume();
     focus.requestFocus();
@@ -353,7 +422,9 @@ class AgentComposerInteraction {
     AgentGoalTarget? supplementTarget,
     bool proposalAdjustment = false,
   }) {
+    final isCompactCommand = parseAgentSlashCommand(_draft.input.text) != null;
     if (supplementTarget != null &&
+        !isCompactCommand &&
         (_hasSteerAttachments(allowImplicitContext: proposalAdjustment) ||
             (!proposalAdjustment && _activeTask?['status'] != 'running'))) {
       return Future.value();
@@ -364,11 +435,13 @@ class AgentComposerInteraction {
           _navigation.switching ||
           _workspaceArticle.selectingDocument ||
           _inputFiles.selecting,
-      supplementTarget: supplementTarget,
+      supplementTarget: isCompactCommand ? null : supplementTarget,
       documentId: ids.documentId,
       captureId: ids.captureId,
       beforeSend: _beforeSend(),
       initialModelSelection: _model.initialSelection,
+      initialReasoningEffort: _model.initialReasoningEffort,
+      onConversationCreatedClearHeroEffort: _model.clearHeroReasoningEffort,
     );
   }
 

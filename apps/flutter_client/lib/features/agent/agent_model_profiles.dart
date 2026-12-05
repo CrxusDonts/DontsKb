@@ -33,6 +33,7 @@ class AgentModelCatalog {
             ...p,
             'providerName': byId[p['providerId']]?['name'],
             'providerBaseUrl': byId[p['providerId']]?['baseUrl'],
+            'providerApiStyle': byId[p['providerId']]?['apiStyle'],
           },
       ],
     };

@@ -395,6 +395,7 @@ class AgentRunView extends StatelessWidget {
         ),
       if (delegatedTasks.isNotEmpty)
         AgentDelegatedTasks(
+          taskId: task['id'] as String?,
           tasks: delegatedTasks,
           selectedTaskId: selectedDelegatedTaskId,
           cancellingIds: {

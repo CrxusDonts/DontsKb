@@ -1,11 +1,14 @@
 import 'package:flutter/foundation.dart';
 
+import '../../data/api_client.dart';
 import '../../platform/device_time.dart';
+import 'agent_context_meter.dart';
 import 'agent_controller.dart';
 import 'agent_conversation_draft.dart';
 import 'agent_excerpt.dart';
 import 'agent_goal_operation.dart';
 import 'agent_input_uploads.dart';
+import 'agent_slash_commands.dart';
 import 'agent_workflow.dart';
 
 typedef _MessageScope = ({String conversation, Object? owner, String id});
@@ -18,12 +21,16 @@ class AgentComposerSubmission extends ChangeNotifier {
     required this.uploads,
     required this.onNotice,
     required this.onReadyForInput,
+    this.onSuccessNotice,
+    this.onErrorNotice,
   });
 
   final AgentController controller;
   final AgentConversationDraft draft;
   final AgentInputUploads uploads;
   final ValueChanged<String> onNotice;
+  final ValueChanged<String>? onSuccessNotice;
+  final ValueChanged<String>? onErrorNotice;
   final VoidCallback onReadyForInput;
 
   bool _disposed = false;
@@ -109,11 +116,75 @@ class AgentComposerSubmission extends ChangeNotifier {
     String? captureId,
     Future<bool> Function()? beforeSend,
     Map<String, Object?>? Function()? initialModelSelection,
+    String? Function()? initialReasoningEffort,
+    VoidCallback? onConversationCreatedClearHeroEffort,
   }) async {
     final owner = _owner;
     final originalConversation = controller.id;
     final article = draft.articleFor(originalConversation, owner);
     final composing = draft.input.value.composing;
+    if (composing.isValid && !composing.isCollapsed) {
+      return;
+    }
+
+    // Intercept `/compact [instruction]` before any normal message or steer
+    // pipeline so slash commands can NEVER leak into POST /messages.
+    final parsedCompact = parseAgentSlashCommand(draft.input.text);
+    if (parsedCompact != null) {
+      if (controller.compacting) return;
+      if (originalConversation == null) {
+        onNotice('开始对话后可压缩上下文');
+        return;
+      }
+      final eligibility = resolveAgentCompactionEligibility(
+        controller.snapshot,
+        compacting: controller.compacting,
+        switching: blocked,
+        hasPendingSubmission: controller.hasUnresolvedSubmission || preparing,
+        hasHandler: true,
+      );
+      if (!eligibility.canCompact) {
+        onNotice(eligibility.reason ?? '当前暂无可压缩的对话历史');
+        return;
+      }
+      if (parsedCompact.isTooLong) {
+        (onErrorNotice ?? onNotice)(
+          '保留重点最多 $agentCompactInstructionMaxCodePoints 字（当前 ${parsedCompact.instructionCodePoints} / $agentCompactInstructionMaxCodePoints）',
+        );
+        return;
+      }
+      if (!draft.matches(originalConversation, owner) ||
+          !_isCurrent(originalConversation, owner)) {
+        return;
+      }
+      try {
+        final result = await controller.compactConversation(
+          instruction: parsedCompact.instruction,
+        );
+        if (!_isCurrent(originalConversation, owner)) return;
+        if (result != null) {
+          draft.input.clear();
+          draft.schedulePersist();
+          final turns = result['compactedTurns'];
+          (onSuccessNotice ?? onNotice)(
+            turns is int && turns > 0 ? '已压缩较早上下文（涵盖 $turns 轮）' : '已压缩较早上下文',
+          );
+          onReadyForInput();
+        }
+      } catch (error) {
+        if (!_isCurrent(originalConversation, owner)) return;
+        final message = switch (error) {
+          ApiException(:final message) when message.trim().isNotEmpty =>
+            message.trim(),
+          StateError(:final message) when message.trim().isNotEmpty =>
+            message.trim(),
+          _ => '压缩上下文失败，请重试。',
+        };
+        (onErrorNotice ?? onNotice)(message);
+      }
+      return;
+    }
+
     if (preparing ||
         blocked ||
         !draft.matches(originalConversation, owner) ||
@@ -122,8 +193,7 @@ class AgentComposerSubmission extends ChangeNotifier {
         uploads.hasUnfinished ||
         (draft.input.text.trim().isEmpty &&
             article?.target == null &&
-            !controller.hasPendingTaskSubmission) ||
-        (composing.isValid && !composing.isCollapsed)) {
+            !controller.hasPendingTaskSubmission)) {
       return;
     }
     if (supplementTarget != null) {
@@ -176,6 +246,7 @@ class AgentComposerSubmission extends ChangeNotifier {
       if (!_isCurrent(originalConversation, owner)) return;
       final model = creating ? initialModelSelection?.call() : null;
       if (creating && initialModelSelection != null && model == null) return;
+      final reasoningEffort = creating ? initialReasoningEffort?.call() : null;
 
       final source = article?.source;
       _MessageScope? operationScope;
@@ -183,7 +254,9 @@ class AgentComposerSubmission extends ChangeNotifier {
         messageText,
         createConversation: creating,
         initialModelSelection: model,
+        initialReasoningEffort: reasoningEffort,
         onConversationCreated: (conversation, operation) {
+          onConversationCreatedClearHeroEffort?.call();
           if (!_isCurrent(conversation, owner)) return;
           submittedConversation = conversation;
           if (draft.matches(null, owner)) draft.adopt(conversation, owner);

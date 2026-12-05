@@ -10,6 +10,7 @@ import 'agent_checkpoint.dart';
 import 'agent_conversation_model_selection.dart';
 import 'agent_conversation_observer.dart';
 import 'agent_conversation_schedules.dart';
+import 'agent_effort_options.dart';
 import 'agent_feedback.dart';
 import 'agent_goal_controller.dart';
 import 'agent_goal_operation.dart';
@@ -171,6 +172,8 @@ class AgentController extends ChangeNotifier {
   String? _draftApprovalOverride;
   bool approvalModeBusy = false;
   String? approvalModeError;
+  bool reasoningEffortBusy = false;
+  String? reasoningEffortError;
 
   // A snapshot or list started before a rename can finish after its response.
   final _renamedConversations = <AgentGoalScope, Map<String, dynamic>>{};
@@ -265,6 +268,63 @@ class AgentController extends ChangeNotifier {
     }
     return _draftApprovalOverride ??
         (approvalSettings?['defaultMode'] == 'bypass' ? 'bypass' : 'default');
+  }
+
+  String? get reasoningEffort =>
+      hasCurrentConversation ? snapshot?.reasoningEffort : null;
+
+  Future<bool> setReasoningEffort(String? nextEffort) async {
+    final normalized = normalizeAgentEffort(nextEffort);
+    if (normalized != null && !isCanonicalAgentEffort(normalized)) {
+      return false;
+    }
+    if (!hasCurrentConversation || id == null) return false;
+    if (reasoningEffortBusy) return false;
+    final conversationId = id!;
+    final scope = _conversationScope(conversationId);
+    reasoningEffortBusy = true;
+    reasoningEffortError = null;
+    _notify();
+    try {
+      final updated = agentMap(
+        await api.put(
+          '/api/v1/agent/conversations/${Uri.encodeComponent(conversationId)}/reasoning-effort',
+          data: <String, Object?>{'reasoningEffort': normalized},
+        ),
+      );
+      if (!scope.isCurrent()) return false;
+      final rawEffort = updated['reasoningEffort'];
+      final resolved = rawEffort is String && isCanonicalAgentEffort(rawEffort)
+          ? normalizeAgentEffort(rawEffort)
+          : null;
+      if (snapshot case final current?) {
+        snapshot = current.withConversation({
+          ...current.conversation,
+          ...updated,
+          'reasoningEffort': resolved,
+        });
+      }
+      conversations = [
+        for (final item in conversations)
+          if (item['id'] == conversationId)
+            {...item, ...updated, 'reasoningEffort': resolved}
+          else
+            item,
+      ];
+      return true;
+    } catch (e) {
+      if (scope.isCurrent()) {
+        reasoningEffortError = switch (e) {
+          ApiException(:final message) when message.trim().isNotEmpty =>
+            message.trim(),
+          _ => '切换思考强度失败：$e',
+        };
+      }
+      return false;
+    } finally {
+      reasoningEffortBusy = false;
+      if (!_disposed) _notify();
+    }
   }
 
   Future<void> loadApprovalSettings() async {
@@ -531,15 +591,22 @@ class AgentController extends ChangeNotifier {
     return snapshot;
   }
 
-  Future<void> create({Map<String, Object?>? initialModelSelection}) async {
+  Future<void> create({
+    Map<String, Object?>? initialModelSelection,
+    String? initialReasoningEffort,
+  }) async {
     final current = _conversationScope(id).isCurrent;
     final includeApprovalMode =
         _draftApprovalOverride != null || approvalSettings != null;
+    final normalizedEffort = normalizeAgentEffort(initialReasoningEffort);
     try {
       final data = await _createConversation({
         'operationId': _uuid.v4(),
         'initialModelSelection': ?initialModelSelection,
         if (includeApprovalMode) 'initialApprovalMode': approvalMode,
+        if (normalizedEffort != null &&
+            isCanonicalAgentEffort(normalizedEffort))
+          'initialReasoningEffort': normalizedEffort,
       });
       if (!current()) return;
       if (data['id'] is String) {
@@ -566,6 +633,8 @@ class AgentController extends ChangeNotifier {
     _outbox.resetOnClearSelection();
     approvalModeBusy = false;
     approvalModeError = null;
+    reasoningEffortBusy = false;
+    reasoningEffortError = null;
     _observer.seedSeenApplied(null);
     _modelSelection.resetConversation();
     feedback.leaveConversation();
@@ -647,6 +716,7 @@ class AgentController extends ChangeNotifier {
     VoidCallback? onRejected,
     bool createConversation = false,
     Map<String, Object?>? initialModelSelection,
+    String? initialReasoningEffort,
     AgentConversationCreated? onConversationCreated,
   }) => _outbox.submit(
     content,
@@ -669,6 +739,7 @@ class AgentController extends ChangeNotifier {
     onRejected: onRejected,
     createConversation: createConversation,
     initialModelSelection: initialModelSelection,
+    initialReasoningEffort: initialReasoningEffort,
     onConversationCreated: onConversationCreated,
   );
 
@@ -737,14 +808,35 @@ class AgentController extends ChangeNotifier {
     );
   }
 
-  Future<void> chooseModel(String profileId, {bool retry = false}) {
+  Future<void> chooseModel(String profileId, {bool retry = false}) async {
     final conversationId = id;
-    return _modelSelection.choose(
+    final scope = _conversationScope(conversationId);
+    reasoningEffortError = null;
+    await _modelSelection.choose(
       conversationId,
-      _conversationScope(conversationId),
+      scope,
       profileId,
       retry: retry,
     );
+    if (!scope.isCurrent()) return;
+    final current = snapshot;
+    final currentEffort = current?.reasoningEffort;
+    if (current == null || currentEffort == null) return;
+    final activeId =
+        agentMap(conversationModel?['selection'])['profileId'] ??
+        catalog?['defaultProfileId'];
+    final activeProfile = agentList(catalog?['items'])
+        .where((p) => p['id'] == activeId)
+        .firstOrNull;
+    if (activeProfile == null) return;
+    final supported = resolveProfileEffectiveEfforts(activeProfile).efforts;
+    if (!supported.contains(currentEffort)) {
+      snapshot = current.withConversation({
+        ...current.conversation,
+        'reasoningEffort': null,
+      });
+      _notify();
+    }
   }
 
   Future<bool> waitForModel() => _modelSelection.waitFor(() => hasPendingModel);

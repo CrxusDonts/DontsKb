@@ -51,12 +51,12 @@ class AgentOverviewSubagentEntry {
   bool get isCancelled => status == 'cancelled';
   bool get isTimeout => status == 'failed' && errorCode == 'timeout';
 
-  String get displayTitle {
-    if (role != '子任务' && goal.isNotEmpty) {
-      return '$role · $goal';
-    }
-    return goal.isNotEmpty ? goal : role;
-  }
+  String get displayTitle => task.isNotEmpty
+      ? agentDelegatedDisplayTitle(task)
+      : agentDelegatedDisplayTitle(<String, dynamic>{
+          'role': role,
+          'goal': goal,
+        });
 
   String get trailingLabel {
     if (isRunning) {

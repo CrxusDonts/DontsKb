@@ -4,6 +4,7 @@ import 'package:flutter/widgets.dart';
 
 import '../../data/api_client.dart';
 import 'agent_protocol.dart';
+import 'agent_slash_commands.dart';
 
 enum QuickMode { mention, skill }
 
@@ -97,9 +98,22 @@ List<AgentConversationGroup> groupAgentConversations(
   ];
 }
 
+typedef AgentCompactCommandState = ({bool enabled, String? disabledReason});
+
 class QuickItem {
-  const QuickItem(this.kind, this.id, this.title, this.description);
+  const QuickItem(
+    this.kind,
+    this.id,
+    this.title,
+    this.description, {
+    this.badge,
+    this.disabled = false,
+    this.insertText,
+  });
   final String kind, id, title, description;
+  final String? badge;
+  final bool disabled;
+  final String? insertText;
 }
 
 class AgentSkillCache {
@@ -156,6 +170,7 @@ class AgentQuickMenu extends ChangeNotifier {
     this.api,
     this.input, {
     this.canTrigger,
+    this.compactState,
     AgentSkillCache? skillCache,
   }) : skillCache = skillCache ?? AgentSkillCache(api) {
     input.addListener(_changed);
@@ -164,17 +179,79 @@ class AgentQuickMenu extends ChangeNotifier {
   final ApiClient api;
   final TextEditingController input;
   final bool Function()? canTrigger;
+  final AgentCompactCommandState Function()? compactState;
   final AgentSkillCache skillCache;
   QuickTrigger? trigger;
   List<QuickItem> items = [];
   int active = 0;
   bool loading = false;
-  String? error, _dismissed;
+  String? error, skillError, _dismissed;
   Timer? _timer;
   int _generation = 0;
   bool _disposed = false;
   void _notify() {
     if (!_disposed) notifyListeners();
+  }
+
+  List<QuickItem> _matchingCommands(QuickTrigger request) {
+    if (request.mode != QuickMode.skill) return const <QuickItem>[];
+    if (!isAgentSlashCommandAtStart(input.text, request.start)) {
+      return const <QuickItem>[];
+    }
+    final matched = matchAgentSlashCommands(request.query);
+    if (matched.isEmpty) return const <QuickItem>[];
+    final compact =
+        compactState?.call() ?? (enabled: true, disabledReason: null);
+    return <QuickItem>[
+      for (final spec in matched)
+        QuickItem(
+          'command',
+          spec.id,
+          spec.title,
+          spec.id == agentCompactSlashCommand.id && !compact.enabled
+              ? (compact.disabledReason ?? '当前暂不可压缩上下文')
+              : spec.description,
+          badge: spec.id == agentCompactSlashCommand.id && !compact.enabled
+              ? null
+              : spec.argumentHint,
+          disabled: spec.id == agentCompactSlashCommand.id && !compact.enabled,
+          insertText: spec.insertText,
+        ),
+    ];
+  }
+
+  int _firstSelectableIndex(List<QuickItem> list) {
+    final idx = list.indexWhere((item) => !item.disabled);
+    return idx >= 0 ? idx : 0;
+  }
+
+  void refreshCommands() {
+    final current = trigger;
+    if (current == null || current.mode != QuickMode.skill) return;
+    final commands = _matchingCommands(current);
+    final nonCommands = items.where((item) => item.kind != 'command').toList();
+    final next = <QuickItem>[...commands, ...nonCommands];
+    var changed = next.length != items.length;
+    if (!changed) {
+      for (var i = 0; i < next.length; i++) {
+        final a = next[i], b = items[i];
+        if (a.kind != b.kind ||
+            a.id != b.id ||
+            a.disabled != b.disabled ||
+            a.description != b.description ||
+            a.badge != b.badge) {
+          changed = true;
+          break;
+        }
+      }
+    }
+    if (!changed) return;
+    items = next;
+    if (active >= items.length ||
+        (items.isNotEmpty && items[active].disabled)) {
+      active = _firstSelectableIndex(items);
+    }
+    _notify();
   }
 
   void _changed() {
@@ -187,6 +264,8 @@ class AgentQuickMenu extends ChangeNotifier {
         trigger = null;
         items = [];
         loading = false;
+        error = null;
+        skillError = null;
         _timer?.cancel();
         _generation++;
         _notify();
@@ -199,10 +278,12 @@ class AgentQuickMenu extends ChangeNotifier {
       return;
     }
     trigger = next;
-    items = [];
-    active = 0;
+    final commands = _matchingCommands(next);
+    items = commands;
+    active = _firstSelectableIndex(commands);
     loading = true;
     error = null;
+    skillError = null;
     _timer?.cancel();
     final generation = ++_generation;
     _timer = Timer(
@@ -216,7 +297,23 @@ class AgentQuickMenu extends ChangeNotifier {
     try {
       final List<QuickItem> found;
       if (request.mode == QuickMode.skill) {
-        final all = await skillCache.list();
+        final commands = _matchingCommands(request);
+        List<Map<String, dynamic>> all;
+        try {
+          all = await skillCache.list();
+        } catch (e) {
+          if (_disposed || generation != _generation) return;
+          if (commands.isNotEmpty) {
+            items = commands;
+            active = _firstSelectableIndex(commands);
+            error = null;
+            skillError = '$e';
+            loading = false;
+            _notify();
+            return;
+          }
+          rethrow;
+        }
         final q = request.query.toLowerCase();
         int score(Map<String, dynamic> item) {
           final name = '${item['name'] ?? ''}'.toLowerCase(),
@@ -238,7 +335,8 @@ class AgentQuickMenu extends ChangeNotifier {
                 .where((e) => e.score > 0)
                 .toList()
               ..sort((a, b) => b.score.compareTo(a.score));
-        found = [
+        found = <QuickItem>[
+          ...commands,
           for (final entry in ranked)
             if (entry.item['id'] is String)
               QuickItem(
@@ -307,8 +405,9 @@ class AgentQuickMenu extends ChangeNotifier {
       }
       if (_disposed || generation != _generation) return;
       items = found;
-      active = 0;
+      active = _firstSelectableIndex(found);
       loading = false;
+      skillError = null;
       _notify();
     } catch (e) {
       if (_disposed || generation != _generation) return;
@@ -320,7 +419,17 @@ class AgentQuickMenu extends ChangeNotifier {
 
   void move(int delta) {
     if (items.isEmpty) return;
-    active = (active + delta) % items.length;
+    if (items.every((item) => item.disabled)) {
+      active = (active + delta) % items.length;
+      _notify();
+      return;
+    }
+    var next = active;
+    for (var step = 0; step < items.length; step++) {
+      next = (next + delta) % items.length;
+      if (!items[next].disabled) break;
+    }
+    active = next;
     _notify();
   }
 
@@ -331,6 +440,8 @@ class AgentQuickMenu extends ChangeNotifier {
     trigger = null;
     items = [];
     loading = false;
+    error = null;
+    skillError = null;
     _timer?.cancel();
     _generation++;
     _notify();
@@ -342,9 +453,27 @@ class AgentQuickMenu extends ChangeNotifier {
     _dismissed = current.key;
     trigger = null;
     items = [];
+    loading = false;
+    error = null;
+    skillError = null;
     _timer?.cancel();
     _generation++;
     input.value = removeAgentQuickToken(input.value, current);
+    _notify();
+  }
+
+  void completeCommand(String replacement) {
+    final current = trigger;
+    if (current == null) return;
+    _dismissed = current.key;
+    trigger = null;
+    items = [];
+    loading = false;
+    error = null;
+    skillError = null;
+    _timer?.cancel();
+    _generation++;
+    input.value = replaceAgentQuickToken(input.value, current, replacement);
     _notify();
   }
 

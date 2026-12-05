@@ -8,6 +8,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shadcn_ui/shadcn_ui.dart';
 import 'package:dontskb_client/app/workspace_theme.dart';
 import 'package:dontskb_client/data/api_client.dart';
 import 'package:dontskb_client/features/agent/agent_controller.dart';
@@ -380,7 +381,7 @@ void main() {
       'status': 'completed',
     };
     await tester.pumpWidget(_buildCard(api, controller, parent));
-    expect(find.textContaining('子任务 ·'), findsNothing);
+    expect(find.byKey(const ValueKey('agent-delegated-toggle')), findsNothing);
 
     final children = [
       {'id': 'one', 'goal': '核对韩文来源', 'status': 'running'},
@@ -396,24 +397,50 @@ void main() {
     await tester.pumpWidget(
       _buildCard(api, controller, {...parent, 'delegatedTasks': children}),
     );
-    expect(find.textContaining('子任务 · 4 项'), findsOneWidget);
-    for (final (id, goal, status) in [
-      ('one', '核对韩文来源', '运行中'),
-      ('two', '汇总四月数据', '已完成'),
-      ('three', '读取旧记录', '失败'),
-      ('four', '分析备用来源', '已取消'),
+    expect(find.textContaining('子智能体 · 1/4 已完成'), findsOneWidget);
+    expect(find.textContaining('1 失败'), findsOneWidget);
+    for (final (id, goal) in [
+      ('one', '核对韩文来源'),
+      ('two', '汇总四月数据'),
+      ('three', '读取旧记录'),
+      ('four', '分析备用来源'),
     ]) {
       final row = find.byKey(ValueKey(id));
       expect(
         find.descendant(of: row, matching: find.text(goal)),
         findsOneWidget,
       );
-      expect(
-        find.descendant(of: row, matching: find.text(status)),
-        findsOneWidget,
-      );
     }
-    expect(find.text('共核对三份报表。'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('one')),
+        matching: find.text('正在执行…'),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('two')),
+        matching: find.byIcon(LucideIcons.check),
+      ),
+      findsOneWidget,
+    );
+    // Succeeded rows are intentionally single-line without raw summary text.
+    expect(find.text('共核对三份报表。'), findsNothing);
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('three')),
+        matching: find.text('子任务未能完成'),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('four')),
+        matching: find.text('已手动停止'),
+      ),
+      findsOneWidget,
+    );
 
     await tester.pumpWidget(
       _buildCard(api, controller, {
@@ -424,13 +451,14 @@ void main() {
         ],
       }),
     );
-    expect(find.text('已确认原始出处。'), findsOneWidget);
-    expect(find.text('运行中'), findsNothing);
-    expect(find.text('已完成'), findsNWidgets(2));
+    expect(find.text('已确认原始出处。'), findsNothing);
+    expect(find.text('正在执行…'), findsNothing);
+    expect(find.textContaining('4 个子智能体 · 2 已完成'), findsOneWidget);
+    expect(find.byIcon(LucideIcons.check), findsNWidgets(2));
     await tester.pumpWidget(
       _buildCard(api, controller, {...parent, 'delegatedTasks': []}),
     );
-    expect(find.textContaining('子任务 ·'), findsNothing);
+    expect(find.byKey(const ValueKey('agent-delegated-toggle')), findsNothing);
     await api.events.close();
   });
 

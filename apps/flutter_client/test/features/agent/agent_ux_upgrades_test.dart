@@ -188,9 +188,7 @@ void main() {
                   padding: const EdgeInsets.all(16),
                   child: AgentContextMeter(
                     snapshot: snapshot,
-                    onCompact: ({String? instruction}) async => {
-                      'compactedTurns': 3,
-                    },
+                    onPrefillCompact: () {},
                   ),
                 ),
               ),

@@ -16,7 +16,6 @@ import 'package:dontskb_client/ui/core/ui_core.dart';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:shadcn_ui/shadcn_ui.dart';
 
 class _CompactionTestApi extends ApiClient {
   _CompactionTestApi({
@@ -669,48 +668,74 @@ void main() {
         expect(find.text('上下文窗口'), findsOneWidget);
         expect(find.text('156k / 200k'), findsOneWidget);
         expect(find.text('估算'), findsOneWidget);
-        expect(find.text('保留重点（可选）'), findsOneWidget);
+        expect(find.text('保留重点（可选）'), findsNothing);
+        expect(
+          find.byKey(const ValueKey('agent-compaction-instruction-input')),
+          findsNothing,
+        );
+        expect(
+          find.byKey(const ValueKey('agent-compaction-confirm-button')),
+          findsNothing,
+        );
         expect(
           find.textContaining('模型请求 3 次 · 工具调用 5 次 · 用时 12 秒'),
           findsOneWidget,
         );
 
-        final input = find.byKey(
-          const ValueKey('agent-compaction-instruction-input'),
+        // Tap quiet ghost footer shortcut to close popover and prefill `/compact `.
+        await tester.tap(
+          find.byKey(const ValueKey('agent-context-meter-compact-shortcut')),
         );
-        final confirm = find.byKey(
-          const ValueKey('agent-compaction-confirm-button'),
+        await tester.pumpAndSettle();
+
+        final composerInput = find.byWidgetPredicate(
+          (w) =>
+              w is TextField &&
+              (w.decoration?.hintText?.startsWith('向 Agent 提问') ?? false),
+        );
+        expect(
+          tester.widget<TextField>(composerInput).controller!.text,
+          '/compact ',
+        );
+        expect(
+          find.byKey(const ValueKey('agent-compact-command-bar')),
+          findsOneWidget,
         );
 
-        // Rejects instruction exceeding 500 chars.
-        await tester.enterText(input, 'a' * 501);
-        await tester.pumpAndSettle();
-        expect(find.text('保留重点最多 500 个字符'), findsOneWidget);
-        expect(tester.widget<ShadButton>(confirm).onPressed, isNull);
+        final sendButton = find.byWidgetPredicate(
+          (w) => w is IconButton && w.tooltip == '发送',
+        );
 
-        // Transient failure shows inline banner and keeps same operationId on retry.
-        await tester.enterText(input, '保留接口与契约');
+        // Rejects instruction exceeding 500 code points.
+        await tester.enterText(composerInput, '/compact ${'a' * 501}');
         await tester.pumpAndSettle();
+        expect(find.text('保留重点最多 500 字（当前 501 / 500）'), findsOneWidget);
+        expect(tester.widget<IconButton>(sendButton).onPressed, isNull);
+
+        // Transient failure preserves `/compact ...` text and keeps same operationId on retry.
+        await tester.enterText(composerInput, '/compact 保留接口与契约');
+        await tester.pumpAndSettle();
+        expect(find.text('7 / 500'), findsOneWidget);
         api.nextCompactionError = const ApiException(
           message: '暂时无法连接模型服务',
           statusCode: 503,
         );
-        await tester.tap(confirm);
+        await tester.tap(sendButton);
         await tester.pumpAndSettle();
         expect(find.text('暂时无法连接模型服务'), findsOneWidget);
+        expect(
+          tester.widget<TextField>(composerInput).controller!.text,
+          '/compact 保留接口与契约',
+        );
         expect(api.compactionRequests, hasLength(1));
 
         // Retry with gate to verify loading state, then resolve.
         final gate = Completer<void>();
         api.compactionGate = gate;
-        await tester.tap(confirm);
+        await tester.tap(sendButton);
         await tester.pump();
-        expect(
-          find.descendant(of: confirm, matching: find.byType(KbSpinner)),
-          findsOneWidget,
-        );
-        expect(find.bySemanticsLabel('正在压缩'), findsOneWidget);
-        expect(tester.widget<ShadButton>(confirm).onPressed, isNull);
+        expect(find.text('正在压缩较早上下文…'), findsOneWidget);
+        expect(tester.widget<IconButton>(sendButton).onPressed, isNull);
 
         gate.complete();
         await tester.pumpAndSettle();
@@ -721,6 +746,10 @@ void main() {
           api.compactionRequests[0]['operationId'],
         );
         expect(api.compactionRequests[1]['instruction'], '保留接口与契约');
+        expect(
+          tester.widget<TextField>(composerInput).controller!.text,
+          isEmpty,
+        );
 
         // Post-compaction snapshot refresh dropped ring immediately from 78% to 14%.
         expect(api.snapshotRequests, greaterThan(initialSnapshotCount));
@@ -729,8 +758,7 @@ void main() {
           findsOneWidget,
         );
 
-        // Popover dismissed and divider card rendered immediately.
-        expect(find.text('保留重点（可选）'), findsNothing);
+        // Divider card rendered immediately.
         expect(find.text('已压缩较早上下文（涵盖 2 轮） · 查看摘要'), findsOneWidget);
 
         // Matching SSE message event must NOT create a duplicate divider card.
@@ -803,19 +831,24 @@ void main() {
         await tester.tap(meterFinder);
         await tester.pumpAndSettle();
 
-        final confirm = find.byKey(
-          const ValueKey('agent-compaction-confirm-button'),
+        await tester.tap(
+          find.byKey(const ValueKey('agent-context-meter-compact-shortcut')),
+        );
+        await tester.pumpAndSettle();
+
+        final sendButton = find.byWidgetPredicate(
+          (w) => w is IconButton && w.tooltip == '发送',
         );
         api.nextCompactionError = const ApiException(
           message: '当前存在运行中任务，请等待完成后重试',
           code: 'conflict',
           statusCode: 409,
         );
-        await tester.tap(confirm);
+        await tester.tap(sendButton);
         await tester.pumpAndSettle();
         expect(find.text('当前存在运行中任务，请等待完成后重试'), findsOneWidget);
 
-        await tester.tap(confirm);
+        await tester.tap(sendButton);
         await tester.pumpAndSettle();
         expect(api.compactionRequests, hasLength(2));
         expect(

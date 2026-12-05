@@ -500,25 +500,49 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // Compact cards visible in main chat; ZERO on-demand detail calls yet!
-      expect(find.textContaining('子任务 · 3 项'), findsOneWidget);
-      expect(find.text('并行执行中'), findsOneWidget);
+      // Unified grouped Native panel visible in main chat; ZERO on-demand detail calls yet!
+      expect(find.textContaining('子智能体 · 1/3 已完成'), findsOneWidget);
+      expect(find.textContaining('1 超时'), findsOneWidget);
+      expect(find.text('并行委派'), findsNothing);
       expect(find.text('知识调研'), findsOneWidget);
       expect(find.text('协议对照'), findsOneWidget);
       expect(find.text('内容审阅'), findsOneWidget);
-      expect(find.text('运行中'), findsOneWidget);
-      expect(find.text('超时 180s'), findsOneWidget);
-      expect(find.text('已完成'), findsOneWidget);
-      expect(find.text('↳ read_document · 第 2/3 页'), findsOneWidget);
+      // Tool ID in live activity is humanized and raw goal/summary stay out of chat rows.
+      expect(find.text('阅读文章 · 第 2/3 页'), findsOneWidget);
+      expect(find.text('↳ read_document · 第 2/3 页'), findsNothing);
       expect(find.text('4/12 轮 · 34s'), findsOneWidget);
+      expect(find.text('3 轮 · 180s'), findsOneWidget);
+      expect(find.text('1 轮 · 26s'), findsOneWidget);
+      expect(find.text('输出 6 条审阅建议，点击右侧查看全文'), findsNothing);
+      expect(find.text('执行超时 · 模型在生成字段差异对照表时等待响应超时。'), findsOneWidget);
       expect(api.detailRequests, isEmpty);
 
-      // Tap running card -> opens docked right workspace pane on subagents tab.
+      // Tap running row -> opens docked right workspace pane on subagents tab.
       await tester.tap(find.byKey(const ValueKey('c-running')));
       await tester.pumpAndSettle();
 
       expect(
         find.byKey(const ValueKey('agent-workspace-pane')),
+        findsOneWidget,
+      );
+      // Right inspector promotes role to 15px semibold primary heading + soft 委派指令 block.
+      final roleHeading = tester.widget<Text>(
+        find.byKey(const ValueKey('agent-subagent-role-heading')),
+      );
+      expect(roleHeading.data, '知识调研');
+      expect(roleHeading.style?.fontSize, 15);
+      expect(roleHeading.style?.fontWeight, FontWeight.w600);
+      final goalBlock = find.byKey(const ValueKey('agent-subagent-goal-block'));
+      expect(goalBlock, findsOneWidget);
+      expect(
+        find.descendant(of: goalBlock, matching: find.text('委派指令')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: goalBlock,
+          matching: find.text('读取《架构演进笔记》全文并抽读参考文档'),
+        ),
         findsOneWidget,
       );
       expect(api.detailRequests, hasLength(1));
@@ -694,9 +718,13 @@ void main() {
       expect(api.cancelRequests, hasLength(1));
       expect(api.cancelRequests.single.childId, 'c-running');
       expect(find.byKey(const ValueKey('agent-workspace-pane')), findsNothing);
-      final stoppedCard = find.byKey(const ValueKey('c-running'));
+      final stoppedRow = find.byKey(const ValueKey('c-running'));
       expect(
-        find.descendant(of: stoppedCard, matching: find.text('已取消')),
+        find.descendant(of: stoppedRow, matching: find.byIcon(LucideIcons.ban)),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: stoppedRow, matching: find.text('已手动停止此子任务。')),
         findsOneWidget,
       );
 
@@ -1020,14 +1048,189 @@ void main() {
     },
   );
 
+  test('isomorphic pure helpers sanitize markdown/UUID fragments, resolve human titles, map live activity, compute parallel duration, and format failure/cancel reasons', () {
+    // 1. agentDelegatedSanitizeSnippet
+    expect(
+      agentDelegatedSanitizeSnippet(
+        '以下复审基于全文精读第 01 篇《展开一次编码循环：从三十行 while 循环到 Pi》（材料 ID：`88131fac-5918-4...',
+      ),
+      '以下复审基于全文精读第 01 篇《展开一次编码循环：从三十行 while 循环到 Pi》',
+    );
+    expect(
+      agentDelegatedSanitizeSnippet(
+        '## > - 以下以**第一次接触 Pi**视角精读 [第 01 篇](dontskb-material:88131fac-5918-4b72-9c2a-1234567890ab)（材料 ID：`88131fac-5918-4b72-9c2a-1234567890ab`）并使用 `read_document` **',
+      ),
+      '以下以第一次接触 Pi视角精读 第 01 篇并使用 read_document',
+    );
+    expect(
+      agentDelegatedSanitizeSnippet(
+        '![架构图](https://example.com/a.png) 参考 88131fac-5918-4b72-9c2a-1234567890ab · ',
+      ),
+      '架构图 参考',
+    );
+    expect(agentDelegatedSanitizeSnippet('   \n\t  '), isNull);
+    expect(agentDelegatedSanitizeSnippet(null), isNull);
+
+    // 2. agentDelegatedDisplayTitle
+    expect(
+      agentDelegatedDisplayTitle({
+        'role': '读者视角审阅（第02篇）',
+        'goal': '请先用 read_document 通读第 02 篇全文（注意检查 hasMore 续读）',
+      }),
+      '读者视角审阅（第02篇）',
+    );
+    expect(
+      agentDelegatedDisplayTitle({
+        'role': '子任务',
+        'goal': '请先用 read_document 通读第 02 篇全文',
+      }),
+      '通读第 02 篇全文',
+    );
+    expect(
+      agentDelegatedDisplayTitle({
+        'role': 'Subagent',
+        'goal': '请使用 search_knowledge 核对 **Pi Core** 引用',
+      }),
+      '核对 Pi Core 引用',
+    );
+    expect(agentDelegatedDisplayTitle({'role': '', 'goal': ''}), '子任务');
+
+    // 3. agentDelegatedLiveActivity
+    expect(
+      agentDelegatedLiveActivity({
+        'currentActivity': 'read_document · 第 2/3 页',
+      }),
+      '阅读文章 · 第 2/3 页',
+    );
+    expect(
+      agentDelegatedLiveActivity({
+        'currentActivity': 'search_knowledge: Pi Agent',
+      }),
+      '搜索知识库 · Pi Agent',
+    );
+    expect(
+      agentDelegatedLiveActivity({'currentActivity': 'tavily_search'}),
+      '网页搜索',
+    );
+    expect(
+      agentDelegatedLiveActivity({'currentActivity': null, 'toolCallCount': 3}),
+      '已调用 3 次工具…',
+    );
+    expect(agentDelegatedLiveActivity({'currentActivity': '  '}), '正在执行…');
+
+    // 4. agentDelegatedBatchDurationMs (parallel wall-clock span, NEVER sum)
+    expect(
+      agentDelegatedBatchDurationMs([
+        {
+          'status': 'succeeded',
+          'startedAt': '2026-12-04T10:00:00Z',
+          'finishedAt': '2026-12-04T10:03:36Z',
+          'durationMs': 216000,
+        },
+        {
+          'status': 'succeeded',
+          'startedAt': '2026-12-04T10:00:00Z',
+          'finishedAt': '2026-12-04T10:01:56Z',
+          'durationMs': 116000,
+        },
+      ]),
+      216000,
+    );
+    expect(
+      agentDelegatedBatchDurationMs([
+        {'status': 'succeeded', 'durationMs': 216000},
+        {'status': 'succeeded', 'durationMs': 116000},
+      ]),
+      216000,
+    );
+    expect(
+      agentDelegatedBatchDurationMs([
+        {'status': 'running', 'startedAt': '2026-12-04T10:00:00Z'},
+      ], nowMs: DateTime.parse('2026-12-04T10:00:48Z').millisecondsSinceEpoch),
+      48000,
+    );
+
+    // 5. Failure & cancel reasons
+    expect(
+      agentDelegatedFailureReason({
+        'status': 'failed',
+        'errorCode': 'timeout',
+        'errorMessage': '已保留前 2 份冻结材料',
+      }),
+      '执行超时 · 已保留前 2 份冻结材料',
+    );
+    expect(
+      agentDelegatedFailureReason({
+        'status': 'failed',
+        'errorCode': 'timeout',
+        'errorMessage': '执行超时，已保留材料',
+      }),
+      '执行超时，已保留材料',
+    );
+    expect(
+      agentDelegatedFailureReason({
+        'status': 'failed',
+        'errorCode': 'max_iterations',
+        'maxIterations': 12,
+      }),
+      '已达到 12 轮迭代上限',
+    );
+    expect(
+      agentDelegatedCancelReason({
+        'status': 'cancelled',
+        'errorCode': 'parent_cancelled',
+      }),
+      '父任务已停止，此子任务随之结束',
+    );
+    expect(
+      agentDelegatedCancelReason({
+        'status': 'cancelled',
+        'errorCode': 'cancelled_by_user',
+      }),
+      '已手动停止',
+    );
+  });
+
   testWidgets(
-    'Cuelark Subagent card uses KbTextShimmer safely under pumpAndSettle, renders Clock icon for timeout, supports independent chevron inline dashed rail, and settles running->succeeded transition',
+    'AgentDelegatedTasks collapses all-succeeded batch to 1 quiet row, expands to unified blur-free KbGlassPanel, preserves manual state across SSE updates, and auto-expands on selection or task change',
     (tester) async {
+      final allDoneTasks = <Map<String, dynamic>>[
+        {
+          'id': 'c-1',
+          'role': '读者视角审阅（第02篇）',
+          'goal': '请先用 read_document 通读第 02 篇全文',
+          'status': 'succeeded',
+          'summary': '以下以**第一次接触 Pi**视角（材料 ID：`88131fac-5918-4...',
+          'iterationCount': 7,
+          'maxIterations': 12,
+          'durationMs': 216000,
+          'startedAt': '2026-12-04T10:00:00Z',
+          'finishedAt': '2026-12-04T10:03:36Z',
+        },
+        {
+          'id': 'c-2',
+          'role': '连载读者复审（第01篇与衔接）',
+          'goal': '请先用 read_document 精读第 01 篇',
+          'status': 'succeeded',
+          'summary': '复审结论 **重点**',
+          'iterationCount': 4,
+          'maxIterations': 12,
+          'durationMs': 116000,
+          'startedAt': '2026-12-04T10:00:00Z',
+          'finishedAt': '2026-12-04T10:01:56Z',
+        },
+      ];
+
+      final state =
+          ValueNotifier<
+            ({
+              String taskId,
+              List<Map<String, dynamic>> tasks,
+              String? selected,
+            })
+          >((taskId: 'task-a', tasks: allDoneTasks, selected: null));
+      addTearDown(state.dispose);
       final inspected = <String>[];
-      final tasksNotifier = ValueNotifier<List<Map<String, dynamic>>>(
-        _sampleDelegatedTasks(),
-      );
-      addTearDown(tasksNotifier.dispose);
 
       await tester.pumpWidget(
         MaterialApp(
@@ -1035,10 +1238,12 @@ void main() {
             body: SingleChildScrollView(
               child: Padding(
                 padding: const EdgeInsets.all(16),
-                child: ValueListenableBuilder<List<Map<String, dynamic>>>(
-                  valueListenable: tasksNotifier,
-                  builder: (context, items, _) => AgentDelegatedTasks(
-                    tasks: items,
+                child: ValueListenableBuilder(
+                  valueListenable: state,
+                  builder: (context, current, _) => AgentDelegatedTasks(
+                    taskId: current.taskId,
+                    tasks: current.tasks,
+                    selectedTaskId: current.selected,
                     onSelect: inspected.add,
                   ),
                 ),
@@ -1049,54 +1254,221 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // Running card renders KbTextShimmer safely with zero pumpAndSettle hang
-      expect(find.byType(KbTextShimmer), findsOneWidget);
-      // Timeout card renders Clock icon + 超时 label
-      final failedCard = find.byKey(const ValueKey('c-failed'));
+      // Default collapsed quiet line: parallel wall-clock 216s (NOT 332s), zero panel/rows/raw goal.
       expect(
-        find.descendant(
-          of: failedCard,
-          matching: find.byIcon(LucideIcons.clock),
-        ),
+        find.text('2 个子智能体已完成 · 读者视角审阅（第02篇）、连载读者复审（第01篇与衔接）'),
         findsOneWidget,
       );
+      expect(find.text('216s'), findsOneWidget);
+      expect(find.text('332s'), findsNothing);
       expect(
-        find.descendant(of: failedCard, matching: find.text('超时 180s')),
-        findsOneWidget,
+        find.byKey(const ValueKey('agent-delegated-group-panel')),
+        findsNothing,
       );
+      expect(find.byKey(const ValueKey('c-1')), findsNothing);
+      expect(find.textContaining('read_document'), findsNothing);
+      expect(find.byType(BackdropFilter), findsNothing);
 
-      // Tapping chevron expands inline dashed rail WITHOUT firing onSelect
-      await tester.tap(
-        find.byKey(const ValueKey('agent-delegated-expand-c-done')),
+      // Tap quiet summary -> expands unified blur-free KbGlassPanel with 40px inset Divider.
+      await tester.tap(find.byKey(const ValueKey('agent-delegated-toggle')));
+      await tester.pumpAndSettle();
+
+      final panelFinder = find.byKey(
+        const ValueKey('agent-delegated-group-panel'),
+      );
+      expect(panelFinder, findsOneWidget);
+      final panel = tester.widget<KbGlassPanel>(panelFinder);
+      expect(panel.enableBlur, isFalse);
+      expect(find.byType(BackdropFilter), findsNothing);
+
+      final divider = tester.widget<Divider>(find.byType(Divider));
+      expect(divider.indent, 40);
+      expect(divider.thickness, 0.5);
+
+      // Bare icons (zero Bot icon), single-line succeeded rows (no /12, no raw markdown summary), single ChevronRight.
+      expect(find.byIcon(LucideIcons.bot), findsNothing);
+      expect(find.byIcon(LucideIcons.check), findsNWidgets(2));
+      expect(find.byIcon(LucideIcons.chevronRight), findsNWidgets(2));
+      expect(
+        find.byKey(const ValueKey('agent-delegated-expand-c-1')),
+        findsNothing,
+      );
+      expect(
+        find.byKey(const ValueKey('agent-delegated-inline-rail-c-1')),
+        findsNothing,
+      );
+      expect(find.text('7 轮 · 216s'), findsOneWidget);
+      expect(find.textContaining('7/12'), findsNothing);
+      expect(find.textContaining('第一次接触 Pi'), findsNothing);
+      expect(find.textContaining('复审结论'), findsNothing);
+
+      // SSE metadata update does NOT clobber manualOpen = true.
+      state.value = (
+        taskId: 'task-a',
+        tasks: [
+          {...allDoneTasks[0], 'traceVersion': 9},
+          allDoneTasks[1],
+        ],
+        selected: null,
       );
       await tester.pumpAndSettle();
-      expect(inspected, isEmpty);
-      expect(
-        find.byKey(const ValueKey('agent-delegated-inline-rail-c-done')),
-        findsOneWidget,
-      );
-      expect(find.text('在右侧查看完整轨迹与产出 →'), findsOneWidget);
+      expect(panelFinder, findsOneWidget);
 
-      // Tapping inline inspect link fires onSelect
-      await tester.tap(
-        find.byKey(const ValueKey('agent-delegated-inline-inspect-c-done')),
-      );
+      // Tap row opens right inspector via onSelect.
+      await tester.tap(find.byKey(const ValueKey('c-1')));
       await tester.pump();
-      expect(inspected, <String>['c-done']);
+      expect(inspected, <String>['c-1']);
 
-      // Transition running -> succeeded triggers completion pop and settles cleanly
-      tasksNotifier.value = [
-        {
-          ...tasksNotifier.value.first,
-          'status': 'succeeded',
-          'currentActivity': null,
-          'summary': '调研完成',
-        },
-        ...tasksNotifier.value.skip(1),
-      ];
+      // Collapse manually, then trigger selection from overview (false -> true): auto-expands!
+      await tester.tap(find.byKey(const ValueKey('agent-delegated-toggle')));
       await tester.pumpAndSettle();
-      expect(find.byType(KbTextShimmer), findsNothing);
-      expect(find.text('调研完成'), findsOneWidget);
+      expect(panelFinder, findsNothing);
+
+      state.value = (taskId: 'task-a', tasks: allDoneTasks, selected: 'c-2');
+      await tester.pumpAndSettle();
+      expect(panelFinder, findsOneWidget);
+
+      // Clearing selection returns to auto-collapsed quiet line.
+      state.value = (taskId: 'task-a', tasks: allDoneTasks, selected: null);
+      await tester.pumpAndSettle();
+      expect(panelFinder, findsNothing);
+
+      // Manually expand on task-a, then switch taskId -> resets manualOpen to auto-collapsed!
+      await tester.tap(find.byKey(const ValueKey('agent-delegated-toggle')));
+      await tester.pumpAndSettle();
+      expect(panelFinder, findsOneWidget);
+
+      state.value = (taskId: 'task-b', tasks: allDoneTasks, selected: null);
+      await tester.pumpAndSettle();
+      expect(panelFinder, findsNothing);
+
+      // Transition allSucceeded true -> false auto-expands immediately even after manual collapse.
+      state.value = (
+        taskId: 'task-b',
+        tasks: [
+          ...allDoneTasks,
+          {
+            'id': 'c-3',
+            'role': '补充检索',
+            'goal': '检索补充证据',
+            'status': 'running',
+            'currentActivity': 'search_knowledge · Pi',
+            'iterationCount': 1,
+            'maxIterations': 8,
+            'durationMs': 5000,
+          },
+        ],
+        selected: null,
+      );
+      await tester.pumpAndSettle();
+      expect(panelFinder, findsOneWidget);
+      expect(find.byType(KbTextShimmer), findsOneWidget);
+      expect(find.text('搜索知识库 · Pi'), findsOneWidget);
+
+      // Transition running -> all succeeded smoothly collapses back to quiet summary line.
+      state.value = (
+        taskId: 'task-b',
+        tasks: [
+          ...allDoneTasks,
+          {
+            'id': 'c-3',
+            'role': '补充检索',
+            'goal': '检索补充证据',
+            'status': 'succeeded',
+            'iterationCount': 2,
+            'maxIterations': 8,
+            'durationMs': 12000,
+            'startedAt': '2026-12-04T10:00:00Z',
+            'finishedAt': '2026-12-04T10:00:12Z',
+          },
+        ],
+        selected: null,
+      );
+      await tester.pumpAndSettle();
+      expect(panelFinder, findsNothing);
+      expect(
+        find.text('3 个子智能体已完成 · 读者视角审阅（第02篇）、连载读者复审（第01篇与衔接） 等'),
+        findsOneWidget,
+      );
+    },
+  );
+
+  testWidgets(
+    'AgentDelegatedTasks enforces #115 compact button width, isolates stop/retry taps from row selection, and hides iterations on narrow <340px width with zero overflow',
+    (tester) async {
+      final selected = <String>[];
+      final cancelled = <String>[];
+      final retried = <String>[];
+      final mixedTasks = _sampleDelegatedTasks();
+
+      // 1. Wide 640px desktop container: #115 guard ensures compact quick action widths.
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SizedBox(
+              width: 640,
+              child: AgentDelegatedTasks(
+                taskId: 'task-wide',
+                tasks: mixedTasks,
+                onSelect: selected.add,
+                onCancel: cancelled.add,
+                onRetry: (task) => retried.add('${task['id']}'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final stopFinder = find.byKey(
+        const ValueKey('agent-delegated-stop-c-running'),
+      );
+      final retryFinder = find.byKey(
+        const ValueKey('agent-delegated-retry-c-failed'),
+      );
+      expect(stopFinder, findsOneWidget);
+      expect(retryFinder, findsOneWidget);
+      expect(tester.getSize(stopFinder).width, lessThan(100));
+      expect(tester.getSize(retryFinder).width, lessThan(100));
+
+      // Tapping 单停 / 重试 must NOT fire onSelect.
+      await tester.tap(stopFinder);
+      await tester.tap(retryFinder);
+      await tester.pump();
+      expect(cancelled, <String>['c-running']);
+      expect(retried, <String>['c-failed']);
+      expect(selected, isEmpty);
+
+      // Tapping row itself fires onSelect.
+      await tester.tap(find.byKey(const ValueKey('c-done')));
+      await tester.pump();
+      expect(selected, <String>['c-done']);
+
+      // 2. Narrow <340px container (308px): hides iteration counts and stays overflow-free.
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SizedBox(
+              width: 308,
+              child: AgentDelegatedTasks(
+                taskId: 'task-narrow',
+                tasks: mixedTasks,
+                onSelect: (_) {},
+                onCancel: (_) {},
+                onRetry: (_) {},
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(find.textContaining('4/12 轮'), findsNothing);
+      expect(find.textContaining('3 轮'), findsNothing);
+      expect(find.text('34s'), findsOneWidget);
+      expect(find.text('180s'), findsOneWidget);
+      expect(find.text('26s'), findsOneWidget);
+      expect(find.byType(BackdropFilter), findsNothing);
     },
   );
 }

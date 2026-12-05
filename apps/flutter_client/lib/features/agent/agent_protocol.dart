@@ -1,6 +1,69 @@
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
+
+import 'agent_effort_options.dart';
+
 class ResyncRequired implements Exception {}
+
+/// Settled prompt-cache usage metrics aggregated by the server for a
+/// conversation (`AgentConversationPromptCacheUsage`).
+@immutable
+class AgentPromptCacheUsage {
+  const AgentPromptCacheUsage({
+    required this.inputTokens,
+    required this.cachedTokens,
+    required this.settledRequests,
+    this.latestInputTokens,
+    this.latestCachedTokens,
+  });
+
+  final int inputTokens;
+  final int cachedTokens;
+  final int settledRequests;
+  final int? latestInputTokens;
+  final int? latestCachedTokens;
+
+  int get hitRatePercent {
+    if (inputTokens <= 0) return 0;
+    return ((cachedTokens / inputTokens).clamp(0.0, 1.0) * 100).round();
+  }
+
+  int? get latestHitRatePercent {
+    final latestIn = latestInputTokens;
+    if (settledRequests <= 1 || latestIn == null || latestIn <= 0) return null;
+    final latestCached = latestCachedTokens ?? 0;
+    return ((latestCached / latestIn).clamp(0.0, 1.0) * 100).round();
+  }
+
+  static AgentPromptCacheUsage? fromJson(Object? raw) {
+    if (raw is! Map) return null;
+    final map = agentMap(raw);
+    final input = map['inputTokens'];
+    final cached = map['cachedTokens'];
+    final settled = map['settledRequests'];
+    if (input is! num || cached is! num || settled is! num) return null;
+    final inputTokens = input.toInt();
+    final cachedTokens = cached.toInt();
+    final settledRequests = settled.toInt();
+    if (inputTokens <= 0 || settledRequests < 1 || cachedTokens < 0) {
+      return null;
+    }
+    final latestInRaw = map['latestInputTokens'];
+    final latestCachedRaw = map['latestCachedTokens'];
+    return AgentPromptCacheUsage(
+      inputTokens: inputTokens,
+      cachedTokens: cachedTokens > inputTokens ? inputTokens : cachedTokens,
+      settledRequests: settledRequests,
+      latestInputTokens: latestInRaw is num && latestInRaw.toInt() >= 0
+          ? latestInRaw.toInt()
+          : null,
+      latestCachedTokens: latestCachedRaw is num && latestCachedRaw.toInt() >= 0
+          ? latestCachedRaw.toInt()
+          : null,
+    );
+  }
+}
 
 Map<String, dynamic> agentMap(Object? value) =>
     value is Map ? Map<String, dynamic>.from(value) : <String, dynamic>{};
@@ -90,6 +153,7 @@ class AgentEvent {
     'sandbox_command',
     'schedule_changed',
     'approval_mode_changed',
+    'reasoning_effort_changed',
   };
 
   static const workspaceEventKinds = <String>{
@@ -103,6 +167,7 @@ class AgentEvent {
     'sandbox_command',
     'schedule_changed',
     'approval_mode_changed',
+    'reasoning_effort_changed',
   };
 
   final String conversationId, kind;
@@ -130,6 +195,7 @@ class AgentEvent {
             !isMessage &&
             kind != 'schedule_changed' &&
             kind != 'approval_mode_changed' &&
+            kind != 'reasoning_effort_changed' &&
             (taskId is! String || taskId.isEmpty)) ||
         v['eventId'] is! String ||
         v['sequence'] is! int ||
@@ -206,6 +272,16 @@ class AgentSnapshot {
   final int sequence;
 
   List<Map<String, dynamic>> get references => visibleRefs;
+
+  String? get reasoningEffort {
+    final raw = conversation['reasoningEffort'];
+    if (raw is! String) return null;
+    final normalized = normalizeAgentEffort(raw);
+    return isCanonicalAgentEffort(normalized) ? normalized : null;
+  }
+
+  AgentPromptCacheUsage? get promptCache =>
+      AgentPromptCacheUsage.fromJson(contextUsage?['promptCache']);
 
   factory AgentSnapshot.fromJson(Object? raw) {
     final v = agentMap(raw), conversation = agentMap(v['conversation']);
@@ -472,6 +548,28 @@ class AgentSnapshot {
       }
       return AgentSnapshot(
         {...conversation, 'approvalMode': mode, 'sequence': event.sequence},
+        tasks,
+        event.sequence,
+        messages: messages,
+        visibleRefs: visibleRefs,
+        contextUsage: nextContextUsage,
+      );
+    }
+    if (event.kind == 'reasoning_effort_changed') {
+      final rawEffort = event.payload['reasoningEffort'];
+      if (rawEffort != null &&
+          (rawEffort is! String || !isCanonicalAgentEffort(rawEffort))) {
+        throw ResyncRequired();
+      }
+      final effort = rawEffort is String
+          ? normalizeAgentEffort(rawEffort)
+          : null;
+      return AgentSnapshot(
+        {
+          ...conversation,
+          'reasoningEffort': effort,
+          'sequence': event.sequence,
+        },
         tasks,
         event.sequence,
         messages: messages,

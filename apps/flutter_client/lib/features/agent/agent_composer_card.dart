@@ -7,11 +7,13 @@ import 'package:shadcn_ui/shadcn_ui.dart';
 import '../../app/responsive_layout.dart';
 import '../../ui/core/ui_core.dart';
 import 'agent_composer_context_menu.dart';
+import 'agent_composer_model.dart';
 import 'agent_composer_quick_results.dart';
 import 'agent_excerpt.dart';
 import 'agent_input_uploads.dart';
 import 'agent_page_reference.dart';
 import 'agent_quick_menu.dart';
+import 'agent_slash_commands.dart';
 import 'agent_workflow.dart';
 
 /// Dual-mode Native 28px-radius floating glass composer card (`hero` for
@@ -69,6 +71,9 @@ class AgentComposerCard extends StatefulWidget {
     this.onRemoveArticleSource,
     this.articleTargetLabel,
     this.onRemoveArticleTarget,
+    this.canCompact = false,
+    this.compacting = false,
+    this.compactDisabledReason,
   });
 
   final TextEditingController inputController;
@@ -121,6 +126,9 @@ class AgentComposerCard extends StatefulWidget {
   final VoidCallback? onRemoveArticleSource;
   final String? articleTargetLabel;
   final VoidCallback? onRemoveArticleTarget;
+  final bool canCompact;
+  final bool compacting;
+  final String? compactDisabledReason;
 
   @override
   State<AgentComposerCard> createState() => _AgentComposerCardState();
@@ -194,14 +202,25 @@ class _AgentComposerCardState extends State<AgentComposerCard> {
             widget.onDropFiles(details.files);
           },
           child: Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 768),
-              child: Padding(
-                padding: isCompactViewport(context)
-                    ? const EdgeInsets.fromLTRB(12, 4, 12, 8)
-                    : const EdgeInsets.fromLTRB(16, 6, 16, 16),
-                child: _buildCard(context, draggingPage: draggingPage),
-              ),
+            child: LayoutBuilder(
+              builder: (context, outerConstraints) {
+                final outerWidth = outerConstraints.hasBoundedWidth
+                    ? outerConstraints.maxWidth
+                    : MediaQuery.sizeOf(context).width;
+                return ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 768),
+                  child: Padding(
+                    padding: isCompactViewport(context)
+                        ? const EdgeInsets.fromLTRB(12, 4, 12, 8)
+                        : const EdgeInsets.fromLTRB(16, 6, 16, 16),
+                    child: _buildCard(
+                      context,
+                      draggingPage: draggingPage,
+                      composerWidth: outerWidth,
+                    ),
+                  ),
+                );
+              },
             ),
           ),
         );
@@ -209,7 +228,11 @@ class _AgentComposerCardState extends State<AgentComposerCard> {
     );
   }
 
-  Widget _buildCard(BuildContext context, {required bool draggingPage}) {
+  Widget _buildCard(
+    BuildContext context, {
+    required bool draggingPage,
+    required double composerWidth,
+  }) {
     final kb = context.kb;
     final activeDrag = _draggingFiles || draggingPage;
     final surfaceColor = kb.readingSurface;
@@ -243,6 +266,10 @@ class _AgentComposerCardState extends State<AgentComposerCard> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               mainAxisSize: MainAxisSize.min,
               children: <Widget>[
+                ListenableBuilder(
+                  listenable: widget.inputController,
+                  builder: (context, _) => _buildCompactCommandBar(context),
+                ),
                 if (_hasChips) _buildChipTray(context),
                 if (widget.workflow == null && widget.canAttachContext)
                   AgentComposerQuickResults(
@@ -274,7 +301,7 @@ class _AgentComposerCardState extends State<AgentComposerCard> {
                         ? '描述你想如何修改这份内容…'
                         : isCompactViewport(context)
                         ? '向 Agent 提问…'
-                        : '向 Agent 提问…（@ 引用页面或收集，/ 选择技能）',
+                        : '向 Agent 提问…（@ 引用页面或收集，/ 命令与技能）',
                     hintStyle: kb.uiTextStyle(fontSize: 14, color: kb.ink3),
                     border: InputBorder.none,
                     enabledBorder: InputBorder.none,
@@ -289,7 +316,8 @@ class _AgentComposerCardState extends State<AgentComposerCard> {
                 ),
                 ListenableBuilder(
                   listenable: widget.inputController,
-                  builder: (context, _) => _buildToolbar(context),
+                  builder: (context, _) =>
+                      _buildToolbar(context, composerWidth: composerWidth),
                 ),
               ],
             ),
@@ -466,19 +494,95 @@ class _AgentComposerCardState extends State<AgentComposerCard> {
     );
   }
 
-  Widget _buildToolbar(BuildContext context) {
+  Widget _buildCompactCommandBar(BuildContext context) {
+    final parsed = parseAgentSlashCommand(widget.inputController.text);
+    if (parsed == null) return const SizedBox.shrink();
+    final kb = context.kb;
+    final Widget leading;
+    final String message;
+    final Color textColor;
+    final String? trailingCounter;
+
+    if (widget.compacting) {
+      leading = KbSpinner(color: kb.amber, label: '正在压缩较早上下文');
+      message = '正在压缩较早上下文…';
+      textColor = kb.ink2;
+      trailingCounter = null;
+    } else if (!widget.canCompact) {
+      leading = Icon(LucideIcons.minimize2, size: 13.5, color: kb.ink3);
+      message = widget.compactDisabledReason ?? '当前暂不可压缩上下文';
+      textColor = kb.ink2;
+      trailingCounter = null;
+    } else if (parsed.isTooLong) {
+      leading = Icon(LucideIcons.circleAlert, size: 13.5, color: kb.danger);
+      message =
+          '保留重点最多 $agentCompactInstructionMaxCodePoints 字（当前 ${parsed.instructionCodePoints} / $agentCompactInstructionMaxCodePoints）';
+      textColor = kb.danger;
+      trailingCounter = null;
+    } else {
+      leading = Icon(LucideIcons.minimize2, size: 13.5, color: kb.amber);
+      message = '压缩上下文 · Enter 立即执行';
+      textColor = kb.ink2;
+      trailingCounter = parsed.instructionCodePoints > 0
+          ? '${parsed.instructionCodePoints} / $agentCompactInstructionMaxCodePoints'
+          : null;
+    }
+
+    return Container(
+      key: const ValueKey('agent-compact-command-bar'),
+      margin: const EdgeInsets.fromLTRB(12, 10, 12, 0),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      decoration: BoxDecoration(
+        color: parsed.isTooLong && widget.canCompact && !widget.compacting
+            ? kb.dangerTint
+            : kb.well.withValues(alpha: 0.65),
+        borderRadius: kb.borderRadiusRibbon,
+      ),
+      child: Row(
+        children: <Widget>[
+          leading,
+          const SizedBox(width: 7),
+          Expanded(
+            child: Text(
+              message,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: kb.uiTextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w500,
+                color: textColor,
+              ),
+            ),
+          ),
+          if (trailingCounter != null) ...<Widget>[
+            const SizedBox(width: 8),
+            Text(
+              trailingCounter,
+              style: kb.tabularTextStyle(fontSize: 11.5, color: kb.ink2),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildToolbar(BuildContext context, {required double composerWidth}) {
     final kb = context.kb;
     final compact = isCompactViewport(context);
     const actionDim = 32.0;
     final value = widget.inputController.value;
     final hasText = value.text.trim().isNotEmpty;
+    final parsedCompact = parseAgentSlashCommand(value.text);
+    final isCompactCommand = parsedCompact != null;
     final hasDraft = hasText || widget.hasSendableContentWithoutText;
     final composing = value.composing.isValid && !value.composing.isCollapsed;
-    final enabled =
-        widget.canSend &&
-        !composing &&
-        (hasDraft || !widget.hasUnresolvedSubmission);
-    final showSupplement = hasText && widget.onSupplement != null;
+    final enabled = isCompactCommand
+        ? !composing && !widget.compacting && !parsedCompact.isTooLong
+        : widget.canSend &&
+              !composing &&
+              (hasDraft || !widget.hasUnresolvedSubmission);
+    final showSupplement =
+        hasText && !isCompactCommand && widget.onSupplement != null;
     final supplementButton = showSupplement
         ? TextButton(
             style: TextButton.styleFrom(
@@ -548,91 +652,100 @@ class _AgentComposerCardState extends State<AgentComposerCard> {
                 ),
               ),
               onPressed: enabled ? widget.onSend : null,
-              icon: widget.preparingSend || (widget.busy && !enabled)
+              icon:
+                  widget.preparingSend ||
+                      (widget.busy && !enabled) ||
+                      (isCompactCommand && widget.compacting)
                   ? KbSpinner(
                       color: enabled ? kb.onGlow : kb.ink2,
-                      label: '正在准备发送',
+                      label: isCompactCommand && widget.compacting
+                          ? '正在压缩上下文'
+                          : '正在准备发送',
                     )
                   : const Icon(LucideIcons.arrowUp, size: 16),
             ),
           )
         : null;
 
-    final toolbarRow = LayoutBuilder(
-      builder: (context, constraints) {
-        final ultraNarrow =
-            constraints.hasBoundedWidth && constraints.maxWidth < 220;
-        return Row(
-          crossAxisAlignment: CrossAxisAlignment.center,
-          children: <Widget>[
-            AgentComposerContextMenu(
-              enabled: widget.canAttachContext,
-              onOrganizeCapture: widget.captureId == null
-                  ? null
-                  : widget.onOrganizeCapture,
-              onPickFiles: widget.onPickFiles,
-              onPasteImage: widget.onPasteImage,
-              onPickContext: widget.onPickContext,
-            ),
-            const SizedBox(width: 4),
-            if (ultraNarrow)
-              Expanded(
-                child: Align(
-                  alignment: Alignment.centerRight,
-                  child: SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    reverse: true,
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.center,
-                      children: <Widget>[
-                        if (widget.approvalControl case final approval?) ...[
-                          approval,
-                          const SizedBox(width: 4),
+    final toolbarRow = AgentComposerLayoutScope(
+      composerWidth: composerWidth,
+      hasSupplementButton: !compact && supplementButton != null,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final ultraNarrow =
+              constraints.hasBoundedWidth && constraints.maxWidth < 220;
+          return Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: <Widget>[
+              AgentComposerContextMenu(
+                enabled: widget.canAttachContext,
+                onOrganizeCapture: widget.captureId == null
+                    ? null
+                    : widget.onOrganizeCapture,
+                onPickFiles: widget.onPickFiles,
+                onPasteImage: widget.onPasteImage,
+                onPickContext: widget.onPickContext,
+              ),
+              const SizedBox(width: 4),
+              if (ultraNarrow)
+                Expanded(
+                  child: Align(
+                    alignment: Alignment.centerRight,
+                    child: SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      reverse: true,
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.center,
+                        children: <Widget>[
+                          if (widget.approvalControl case final approval?) ...[
+                            approval,
+                            const SizedBox(width: 4),
+                          ],
+                          widget.modelControl,
+                          if (widget.contextMeterControl case final meter?) ...[
+                            const SizedBox(width: 4),
+                            meter,
+                          ],
                         ],
-                        widget.modelControl,
-                        if (widget.contextMeterControl case final meter?) ...[
-                          const SizedBox(width: 4),
-                          meter,
-                        ],
-                      ],
+                      ),
                     ),
                   ),
+                )
+              else
+                Expanded(
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.end,
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: <Widget>[
+                      if (widget.approvalControl
+                          case final approval?) ...<Widget>[
+                        approval,
+                        const SizedBox(width: 4),
+                      ],
+                      Flexible(child: widget.modelControl),
+                      if (widget.contextMeterControl
+                          case final meter?) ...<Widget>[
+                        const SizedBox(width: 4),
+                        meter,
+                      ],
+                      if (!compact && supplementButton != null) ...<Widget>[
+                        const SizedBox(width: 4),
+                        supplementButton,
+                      ],
+                    ],
+                  ),
                 ),
-              )
-            else
-              Expanded(
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.end,
-                  crossAxisAlignment: CrossAxisAlignment.center,
-                  children: <Widget>[
-                    if (widget.approvalControl
-                        case final approval?) ...<Widget>[
-                      approval,
-                      const SizedBox(width: 4),
-                    ],
-                    Flexible(child: widget.modelControl),
-                    if (widget.contextMeterControl
-                        case final meter?) ...<Widget>[
-                      const SizedBox(width: 4),
-                      meter,
-                    ],
-                    if (!compact && supplementButton != null) ...<Widget>[
-                      const SizedBox(width: 4),
-                      supplementButton,
-                    ],
-                  ],
-                ),
-              ),
-            if (stopButton != null || sendButton != null)
-              const SizedBox(width: 6),
-            ?stopButton,
-            if (stopButton != null && sendButton != null)
-              const SizedBox(width: 4),
-            ?sendButton,
-          ],
-        );
-      },
+              if (stopButton != null || sendButton != null)
+                const SizedBox(width: 6),
+              ?stopButton,
+              if (stopButton != null && sendButton != null)
+                const SizedBox(width: 4),
+              ?sendButton,
+            ],
+          );
+        },
+      ),
     );
 
     return Padding(

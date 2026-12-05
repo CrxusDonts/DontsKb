@@ -231,7 +231,38 @@ void main() {
       expect(find.text('服务商 · Google 服务'), findsOneWidget);
       expect(field('API Key'), findsNothing);
       await press(tester, find.text('高级设置'));
-      expect(find.text('显示推理摘要'), findsNothing);
+      final summarySwitch = find.byKey(
+        const ValueKey('agent-model-reasoning-summary-switch'),
+      );
+      expect(summarySwitch, findsOneWidget);
+      expect(tester.widget<ShadSwitch>(summarySwitch).enabled, isFalse);
+
+      // Typing a Gemini thinking model unlocks reasoningSummary, auto-preview, and preset Chips.
+      await tester.enterText(field('模型标识'), 'gemini-3.1-pro');
+      await tester.pumpAndSettle();
+      expect(tester.widget<ShadSwitch>(summarySwitch).enabled, isTrue);
+      expect(find.text('自动识别：低 / 中 / 高'), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('agent-effort-preset-lmh')),
+        findsOneWidget,
+      );
+
+      // Switching to an explicit non-reasoning Gemini model disables thinking controls again.
+      await tester.enterText(field('模型标识'), 'gemini-2.0-flash');
+      await tester.pumpAndSettle();
+      expect(tester.widget<ShadSwitch>(summarySwitch).enabled, isFalse);
+      expect(
+        find.byKey(const ValueKey('agent-model-effort-preview')),
+        findsOneWidget,
+      );
+      expect(
+        tester
+            .widget<Text>(
+              find.byKey(const ValueKey('agent-model-effort-preview')),
+            )
+            .data,
+        '当前模型不支持思考强度配置',
+      );
     },
   );
 
@@ -280,8 +311,11 @@ void main() {
       await modelSettings(tester, api);
       await press(tester, find.text('替代配置'));
       await press(tester, find.text('高级设置'));
-      await tester.ensureVisible(field('推理强度'));
-      await tester.enterText(field('推理强度'), 'high');
+      final defaultEffortSelect = find.byKey(
+        const ValueKey('agent-model-default-effort'),
+      );
+      await press(tester, defaultEffortSelect);
+      await press(tester, find.text('高').last);
       await tester.ensureVisible(field('最大输出 token'));
       await tester.enterText(field('最大输出 token'), '7777');
       await tester.ensureVisible(field('请求超时（秒）'));

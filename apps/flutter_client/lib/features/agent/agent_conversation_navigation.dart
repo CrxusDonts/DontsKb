@@ -190,6 +190,7 @@ class AgentConversationNavigation extends ChangeNotifier {
     _draft.restore(null, owner);
     _submission.uploads.selectDraft(_draft.files);
     _controller.clearSelection();
+    _model.clearHeroReasoningEffort();
     activateDraft();
     return true;
   }

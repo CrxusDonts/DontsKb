@@ -469,6 +469,7 @@ class AgentOutboxCoordinator {
     VoidCallback? onRejected,
     bool createConversation = false,
     Map<String, Object?>? initialModelSelection,
+    String? initialReasoningEffort,
     AgentConversationCreated? onConversationCreated,
   }) async {
     final conversationId = currentId();
@@ -618,6 +619,9 @@ class AgentOutboxCoordinator {
             'initialModelSelection': ?initialModelSelection,
             if (includeInitialApprovalMode)
               'initialApprovalMode': selectedApprovalMode,
+            if (initialReasoningEffort != null &&
+                initialReasoningEffort.trim().isNotEmpty)
+              'initialReasoningEffort': initialReasoningEffort.trim(),
           }
         : null;
     final storageScope = conversationId ?? _firstSubmissionScope;
