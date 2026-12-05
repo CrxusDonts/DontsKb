@@ -2,7 +2,7 @@ import type { BackendComponents } from '@dontskb/api-client';
 import { isImeComposing } from '@dontskb/editor/browser/ime';
 import { cn } from '@dontskb/ui/kit/cn';
 import { useNavigate } from '@tanstack/react-router';
-import { CalendarClock, FilePenLine, FolderOpen, GitFork, History, Layers, SlidersHorizontal } from 'lucide-react';
+import { CalendarClock, History, MoreHorizontal, Pencil, Plus, SlidersHorizontal } from 'lucide-react';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useBackendClient } from '../../app/providers';
 import { InlineNotice } from '../../ui/inline-notice';
@@ -22,17 +22,20 @@ import { AgentRouteLoading } from './conversation/agent-route-loading';
 import { type ConversationAttention, conversationAttention } from './conversation/conversation-attention';
 import type { AgentSearch } from './conversation/conversation-location';
 import { Button } from './cuelark/button';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from './cuelark/dropdown-menu';
 import { Sheet, SheetContent, SheetTitle } from './cuelark/sheet';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from './cuelark/tooltip';
 import { normalizeWorkspacePath } from './messages/execution-semantics';
+import { AgentOverviewHub } from './overview/agent-overview-hub';
+import {
+  buildConversationOverview,
+  type OverviewOutputsTarget,
+  type OverviewReviewTarget,
+} from './overview/overview-summary';
 import { usePersonalAgent } from './runtime/use-personal-agent';
 import { useWorkspacePaneResize } from './workspace/use-workspace-pane-resize';
 import { WorkspacePane } from './workspace/workspace-pane';
-import {
-  buildWorkspaceTaskData,
-  resolveCanvasToggleSummary,
-  taskHasWorkspaceContent,
-} from './workspace/workspace-state';
+import { buildWorkspaceTaskData, taskHasWorkspaceContent } from './workspace/workspace-state';
 import type { WorkspaceOutputItem, WorkspaceSelection, WorkspaceTab } from './workspace/workspace-types';
 import {
   matchesWorkspaceOutput,
@@ -116,7 +119,13 @@ function ConversationPage({ c, view, task, proposal, captureId, docId }: AgentSe
     seq: 0,
   });
   const [externalStarter, setExternalStarter] = useState<ExternalStarterPayload | undefined>();
-  const [scrollToTaskReq, setScrollToTaskReq] = useState<{ taskId: string; seq: number } | null>(null);
+  const [scrollToTaskReq, setScrollToTaskReq] = useState<{
+    taskId: string;
+    proposalId?: string | undefined;
+    seq: number;
+  } | null>(null);
+  const [mobileRenameOpen, setMobileRenameOpen] = useState(false);
+  const mobileOpeningDialogRef = useRef(false);
   const workspaceStarterAfterClose = useRef<ExternalStarterPayload | undefined>(undefined);
   const workspaceActionScope = JSON.stringify([agent.origin, agent.owner, agent.conversationId ?? '__new__']);
   const [workspaceDetails, setWorkspaceDetails] = useState<
@@ -166,9 +175,12 @@ function ConversationPage({ c, view, task, proposal, captureId, docId }: AgentSe
   const tasksWithContent = useMemo(
     () =>
       workspaceTasks.filter(
-        item => taskHasWorkspaceContent(item) || (selection?.kind === 'output' && selection.taskId === item.taskId),
+        item =>
+          taskHasWorkspaceContent(item) ||
+          (selection?.kind === 'output' && selection.taskId === item.taskId) ||
+          (activeTab === 'trace' && item.taskId === selectedTaskId),
       ),
-    [workspaceTasks, selection],
+    [workspaceTasks, selection, activeTab, selectedTaskId],
   );
   const visibleWorkspaceTasks = tasksWithContent.length > 0 ? tasksWithContent : workspaceTasks;
 
@@ -221,21 +233,24 @@ function ConversationPage({ c, view, task, proposal, captureId, docId }: AgentSe
 
   const resize = useWorkspacePaneResize(splitViewport && workspaceOpen);
 
-  const canvasSummary = useMemo(
-    () => resolveCanvasToggleSummary(currentWorkspaceTask, activeReviewProposalId),
-    [currentWorkspaceTask, activeReviewProposalId],
+  const schedulesCount = useMemo(() => {
+    let count = 0;
+    if (agent.schedulesByTask) {
+      for (const items of agent.schedulesByTask.values()) count += items.length;
+    }
+    return count;
+  }, [agent.schedulesByTask]);
+
+  const overviewSummary = useMemo(
+    () =>
+      buildConversationOverview({
+        tasks,
+        cachedWorkspaceDetails: workspaceDetails,
+        approvalMode: agent.approvalMode,
+        schedulesCount,
+      }),
+    [tasks, workspaceDetails, agent.approvalMode, schedulesCount],
   );
-  const topbarToggleSummary =
-    canvasSummary ??
-    (workspaceOpen
-      ? {
-          kind: 'files' as const,
-          label: '文件' as const,
-          paneTitle: '文件与终端' as const,
-          count: 0,
-          defaultTab: 'files' as const,
-        }
-      : null);
   const activeWorkspaceOutput = useMemo(() => {
     if (!workspaceOpen || activeTab !== 'outputs' || activeReviewProposalId || !currentWorkspaceTask) return null;
     const selected =
@@ -276,11 +291,58 @@ function ConversationPage({ c, view, task, proposal, captureId, docId }: AgentSe
     setWorkspaceOpen(true);
   }, []);
 
-  const openWorkspaceFiles = useCallback((taskId: string) => {
-    setSelectedTaskId(taskId);
-    setActiveTab('files');
-    setWorkspaceOpen(true);
-  }, []);
+  const openWorkspaceFiles = useCallback(
+    (taskId: string) => {
+      setSelectedTaskId(taskId);
+      setActiveTab('files');
+      if (activeReviewProposalId) {
+        setActiveReviewProposalId(null);
+        setExternalReviewReq(prev => ({ id: null, seq: prev.seq + 1 }));
+      }
+      setWorkspaceOpen(true);
+    },
+    [activeReviewProposalId],
+  );
+
+  const openWorkspaceTerminal = useCallback(
+    (taskId: string) => {
+      setSelectedTaskId(taskId);
+      setActiveTab('terminal');
+      if (activeReviewProposalId) {
+        setActiveReviewProposalId(null);
+        setExternalReviewReq(prev => ({ id: null, seq: prev.seq + 1 }));
+      }
+      setWorkspaceOpen(true);
+    },
+    [activeReviewProposalId],
+  );
+
+  const openWorkspaceTrace = useCallback(
+    (taskId: string) => {
+      setSelectedTaskId(taskId);
+      setActiveTab('trace');
+      if (activeReviewProposalId) {
+        setActiveReviewProposalId(null);
+        setExternalReviewReq(prev => ({ id: null, seq: prev.seq + 1 }));
+      }
+      setWorkspaceOpen(true);
+    },
+    [activeReviewProposalId],
+  );
+
+  const openOverviewOutputsOrFiles = useCallback(
+    (target: OverviewOutputsTarget) => {
+      setSelectedTaskId(target.taskId);
+      setActiveTab(target.kind === 'open-outputs' ? 'outputs' : 'files');
+      setSelection(null);
+      if (activeReviewProposalId) {
+        setActiveReviewProposalId(null);
+        setExternalReviewReq(prev => ({ id: null, seq: prev.seq + 1 }));
+      }
+      setWorkspaceOpen(true);
+    },
+    [activeReviewProposalId],
+  );
 
   const openDelegatedTask = useCallback(
     (taskId: string, childId: string) => {
@@ -352,6 +414,21 @@ function ConversationPage({ c, view, task, proposal, captureId, docId }: AgentSe
       setExternalReviewReq(prev => ({ id: proposalId, seq: prev.seq + 1 }));
     },
     [openReview],
+  );
+
+  const openOverviewReview = useCallback(
+    (target: OverviewReviewTarget) => {
+      if (target.kind === 'scroll-proposal') {
+        setScrollToTaskReq(prev => ({
+          taskId: target.taskId,
+          proposalId: target.proposalId,
+          seq: (prev?.seq ?? 0) + 1,
+        }));
+        return;
+      }
+      handleOpenProposalFromWorkspace(target.proposalId);
+    },
+    [handleOpenProposalFromWorkspace],
   );
 
   const externalReviewHost: ExternalReviewHost = useMemo(
@@ -525,6 +602,9 @@ function ConversationPage({ c, view, task, proposal, captureId, docId }: AgentSe
       onCancelDelegatedTask={agent.cancelDelegatedTask}
       onPrefillDelegatedPrompt={handlePrefillDelegatedPrompt}
       approvalMode={agent.approvalMode}
+      approvalScope={agent.approvalScope}
+      executionApi={agent.proposalApi}
+      onOpenWorkspaceFile={openWorkspaceFile}
       onArticleAction={handleArticleAction}
       onModifyOutput={handleModifyWorkspaceOutput}
     />
@@ -613,71 +693,103 @@ function ConversationPage({ c, view, task, proposal, captureId, docId }: AgentSe
               >
                 {home ? '新对话' : (conversation?.title ?? (c ? 'Agent' : '新对话'))}
               </h1>
-              {conversation && (
+              {conversation && desktopViewport && (
                 <AgentRenameDialog
                   key={JSON.stringify([agent.approvalScope, conversation.id])}
                   title={conversation.title}
                   onSave={title => agent.renameConversation(conversation.id, title)}
                 />
               )}
+              {conversation && !desktopViewport && (
+                <AgentRenameDialog
+                  key={JSON.stringify([agent.approvalScope, conversation.id])}
+                  open={mobileRenameOpen}
+                  onOpenChange={setMobileRenameOpen}
+                  hideTrigger
+                  title={conversation.title}
+                  onSave={title => agent.renameConversation(conversation.id, title)}
+                />
+              )}
             </div>
-            {topbarToggleSummary &&
-              (() => {
-                const ToggleIcon =
-                  topbarToggleSummary.kind === 'review'
-                    ? FilePenLine
-                    : topbarToggleSummary.kind === 'files'
-                      ? FolderOpen
-                      : topbarToggleSummary.kind === 'subagents'
-                        ? GitFork
-                        : Layers;
-                const actionLabel = workspaceOpen
-                  ? `收起${topbarToggleSummary.paneTitle}`
-                  : `打开${topbarToggleSummary.paneTitle}`;
-                return (
-                  <Tooltip>
-                    <TooltipTrigger asChild>
-                      <button
-                        type="button"
-                        aria-label={actionLabel}
-                        aria-expanded={workspaceOpen}
-                        onClick={() => {
-                          if (workspaceOpen) {
-                            closeWorkspace();
-                          } else if (topbarToggleSummary.kind === 'review' && topbarToggleSummary.defaultProposalId) {
-                            handleOpenProposalFromWorkspace(topbarToggleSummary.defaultProposalId);
-                          } else {
-                            setActiveTab(topbarToggleSummary.defaultTab);
-                            setWorkspaceOpen(true);
-                          }
-                        }}
-                        className={cn(
-                          "relative inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full px-3 text-xs transition-all duration-(--kb-dur-fast) focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-kb-ring pointer-coarse:after:absolute pointer-coarse:after:-inset-1.5 pointer-coarse:after:content-['']",
-                          workspaceOpen
-                            ? 'kb-glass-chrome font-semibold text-kb-ink ring-1 ring-kb-amber/30'
-                            : 'kb-glass-chrome text-kb-ink-2 hover:text-kb-ink',
-                        )}
+            {!home && (
+              <div className="flex shrink-0 items-center gap-1.5">
+                <AgentOverviewHub
+                  summary={overviewSummary}
+                  workspaceOpen={workspaceOpen}
+                  compact={!desktopViewport}
+                  activeSubagent={activeDelegatedTask}
+                  onOpenReview={openOverviewReview}
+                  onOpenOutputsOrFiles={openOverviewOutputsOrFiles}
+                  onOpenTerminal={openWorkspaceTerminal}
+                  onOpenTrace={openWorkspaceTrace}
+                  onOpenSubagent={openDelegatedTask}
+                  onOpenSkills={() =>
+                    void navigate({
+                      to: '/settings',
+                      search: { section: 'agent', tab: 'skills', returnTo: '/agent' },
+                    })
+                  }
+                  onOpenConnections={() =>
+                    void navigate({
+                      to: '/settings',
+                      search: {
+                        section: 'connections',
+                        ...(agent.conversationId ? { conversation: agent.conversationId } : {}),
+                        returnTo: '/agent',
+                      },
+                    })
+                  }
+                  onOpenSchedules={history.onSchedules}
+                  onOpenSettings={() =>
+                    void navigate({
+                      to: '/settings',
+                      search: { section: 'agent', returnTo: '/agent' },
+                    })
+                  }
+                  onCloseWorkspace={closeWorkspace}
+                />
+                {!desktopViewport && (
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <Button
+                        size="icon"
+                        variant="ghost"
+                        aria-label="更多操作"
+                        className="min-h-11 min-w-11 rounded-full text-kb-ink-2 hover:text-kb-ink"
                       >
-                        <ToggleIcon
-                          aria-hidden
-                          className={cn('size-3.5 shrink-0', workspaceOpen ? 'text-kb-amber' : 'text-kb-ink-2')}
-                        />
-                        <span className="kb-tabular">
-                          {topbarToggleSummary.label}
-                          {topbarToggleSummary.count > 0 ? ` · ${topbarToggleSummary.count}` : ''}
-                        </span>
-                        {topbarToggleSummary.kind === 'subagents' && topbarToggleSummary.runningSubagents && (
-                          <span aria-hidden className="relative inline-flex size-1.5 shrink-0 text-kb-amber">
-                            <span className="absolute inset-0 animate-ping rounded-full bg-current opacity-60 motion-reduce:hidden" />
-                            <span className="relative size-1.5 rounded-full bg-current" />
-                          </span>
-                        )}
-                      </button>
-                    </TooltipTrigger>
-                    <TooltipContent>{actionLabel}</TooltipContent>
-                  </Tooltip>
-                );
-              })()}
+                        <MoreHorizontal aria-hidden />
+                      </Button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent
+                      align="end"
+                      onCloseAutoFocus={event => {
+                        if (mobileOpeningDialogRef.current) {
+                          event.preventDefault();
+                          mobileOpeningDialogRef.current = false;
+                        }
+                      }}
+                    >
+                      {conversation && (
+                        <DropdownMenuItem
+                          className="min-h-11"
+                          onSelect={() => {
+                            mobileOpeningDialogRef.current = true;
+                            setMobileRenameOpen(true);
+                          }}
+                        >
+                          <Pencil aria-hidden />
+                          重命名对话
+                        </DropdownMenuItem>
+                      )}
+                      <DropdownMenuItem className="min-h-11" onSelect={history.onCreate}>
+                        <Plus aria-hidden />
+                        新对话
+                      </DropdownMenuItem>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                )}
+              </div>
+            )}
             {home && (
               <>
                 <Button size="sm" variant="outline" onClick={history.onSchedules}>
@@ -800,6 +912,7 @@ function ConversationPage({ c, view, task, proposal, captureId, docId }: AgentSe
                     onOpenWorkspaceOutput={openWorkspaceOutput}
                     onOpenWorkspaceFiles={openWorkspaceFiles}
                     onOpenWorkspaceFile={openWorkspaceFile}
+                    onOpenWorkspaceTrace={openWorkspaceTrace}
                     onOpenProposalReview={handleOpenProposalFromWorkspace}
                     onOpenDelegatedTask={openDelegatedTask}
                     activeDelegatedTask={activeDelegatedTask}
@@ -874,7 +987,17 @@ function ConversationPage({ c, view, task, proposal, captureId, docId }: AgentSe
                   }
                 }}
               >
-                <SheetTitle className="sr-only">{topbarToggleSummary?.paneTitle ?? '产物预览'}</SheetTitle>
+                <SheetTitle className="sr-only">
+                  {activeReviewProposalId
+                    ? '变更审阅'
+                    : activeTab === 'trace'
+                      ? '执行轨迹'
+                      : activeTab === 'subagents'
+                        ? '子任务详情'
+                        : activeTab === 'files' || activeTab === 'terminal'
+                          ? '文件与终端'
+                          : '产物预览'}
+                </SheetTitle>
                 {paneElement}
               </SheetContent>
             </Sheet>

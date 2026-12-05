@@ -2997,7 +2997,7 @@ test('Agent V2 continuous work: standalone status reply without task card, parti
   const pane = page.getByRole('region', { name: '产物预览' });
   await expect(pane.locator('header').first()).toContainText('interview.md');
   await expect(pane.locator('header').first()).toContainText('v2');
-  await page.getByRole('button', { name: '收起产物预览', exact: true }).click();
+  await pane.getByRole('button', { name: '关闭产物预览', exact: true }).click();
 
   // A second composer can coexist on the page. Closing the narrow workspace must focus this conversation.
   await page.setViewportSize({ width: 540, height: 812 });
@@ -3660,8 +3660,12 @@ test('Agent 首页保留草稿和运行，定时任务分页可定位原回执�
     route.fulfill({ json: { code: 'success', desc: '', data: [schedule] } }),
   );
   await agentPage(page);
-  await page.getByRole('button', { name: '打开产物预览', exact: true }).click();
-  await expect(page.getByRole('button', { name: '收起产物预览' })).toBeVisible();
+  await page.getByRole('button', { name: /^概览/ }).click();
+  const overview = page.getByRole('dialog', { name: '概览' });
+  await expect(overview).toBeVisible();
+  await overview.getByRole('button', { name: /产物与文件/ }).click();
+  await expect(overview).toBeHidden();
+  await expect(page.getByRole('region', { name: '产物预览' })).toBeVisible();
   const input = page.getByRole('textbox', { name: '给 Agent 发送消息' });
   await input.fill('留在原会话的草稿');
   const home = page.getByRole('navigation', { name: '主导航' }).getByRole('link', { name: 'Agent' });
@@ -4208,7 +4212,10 @@ test.describe('定时运行的发送人和时间', () => {
 
     // 4. Switch back to 子任务 (3) -> select failed sibling -> warm banner & retry prefill
     await pane.getByRole('tab', { name: /子任务 \(3\)/ }).click();
-    await pane.getByRole('tablist', { name: '同批子任务' }).getByRole('tab', { name: /2\s*协议对照/ }).click();
+    await pane
+      .getByRole('tablist', { name: '同批子任务' })
+      .getByRole('tab', { name: /2\s*协议对照/ })
+      .click();
     await expect(pane).toContainText('执行超时（达到 180 秒上限）');
     await pane.getByRole('button', { name: '带此目标重新委派' }).click();
     const composer = page.getByRole('textbox');
@@ -4216,7 +4223,10 @@ test.describe('定时运行的发送人和时间', () => {
     await expect(composer).toHaveValue(/协议对照/);
 
     // 5. Select succeeded sibling -> full Markdown visible & trace collapsed by default
-    await pane.getByRole('tablist', { name: '同批子任务' }).getByRole('tab', { name: /3\s*内容审阅/ }).click();
+    await pane
+      .getByRole('tablist', { name: '同批子任务' })
+      .getByRole('tab', { name: /3\s*内容审阅/ })
+      .click();
     await expect(pane.getByRole('heading', { name: '审阅结论：结构扎实' })).toBeVisible();
     await expect(pane.getByRole('button', { name: '查看执行轨迹（1 步）' })).toHaveAttribute('aria-expanded', 'false');
 

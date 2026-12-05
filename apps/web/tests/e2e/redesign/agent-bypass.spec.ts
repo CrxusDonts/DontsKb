@@ -444,11 +444,24 @@ test('renders Cuelark Checkpoint for auto-applied edit and handles restore + 409
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto(`/agent?c=${conversationId}`);
 
-  const checkpoints = page.locator('[data-slot="checkpoint"]');
+  const group = page.locator('[data-slot="checkpoint-group"]');
+  await expect(group).toHaveCount(1);
+  const pill = group.locator('[data-slot="checkpoint-group-pill"]');
+  await expect(pill).toContainText('已自动编辑《优化文章导语》· 2 处修订');
+  await expect(pill.getByRole('button', { name: '查看变更' })).toBeVisible();
+  const expand = pill.getByRole('button', { name: '展开明细' });
+  await expect(expand).toHaveAttribute('aria-expanded', 'false');
+  await expect(group.getByRole('region', { name: '自动编辑明细' })).toBeHidden();
+
+  await expand.click();
+  const details = group.getByRole('region', { name: '自动编辑明细' });
+  await expect(details).toBeVisible();
+  const checkpoints = details.locator('section[data-proposal-id]');
   await expect(checkpoints).toHaveCount(2);
-  await expect(checkpoints.nth(0)).toContainText('已自动编辑《可恢复的文档》');
+  await expect(checkpoints.nth(0)).toContainText('《优化文章导语》');
   await expect(checkpoints.nth(0)).toContainText('查看变更');
   await expect(checkpoints.nth(0)).toContainText('恢复改前');
+  await expect(checkpoints.nth(1)).toContainText('《修订总结段落》');
 
   await checkpoints.nth(0).getByRole('button', { name: '恢复改前' }).click();
   await expect.poll(() => restoreRequests.length).toBe(1);
@@ -460,7 +473,5 @@ test('renders Cuelark Checkpoint for auto-applied edit and handles restore + 409
 
   await checkpoints.nth(1).getByRole('button', { name: '恢复改前' }).click();
   await expect.poll(() => restoreRequests.length).toBe(2);
-  await expect(page.locator('[data-slot="checkpoint-wrapper"]').nth(1).getByRole('alert')).toContainText(
-    '文章在自动编辑后已被修改',
-  );
+  await expect(checkpoints.nth(1).getByRole('alert')).toContainText('文章在自动编辑后已被修改');
 });

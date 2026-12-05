@@ -3,7 +3,7 @@ import { cn } from '@dontskb/ui/kit/cn';
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from '@dontskb/ui/kit/sheet';
 import { Spinner } from '@dontskb/ui/kit/spinner';
 import { QueryClient, QueryClientContext, QueryClientProvider } from '@tanstack/react-query';
-import { ArrowRight, ArrowUp, MessageSquare } from 'lucide-react';
+import { Activity, ArrowRight, ArrowUp, MessageSquare } from 'lucide-react';
 import { type ReactNode, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ChainOfThought, ChainOfThoughtStep } from '../cuelark/chain-of-thought';
 import { Plan } from '../cuelark/plan';
@@ -24,7 +24,7 @@ export { BATCHABLE_READ_TOOLS, type ExecutionTimelineEntry, groupExecutionItems 
 import { MessageHistory } from './message-history';
 import { deliveryStatusLabels } from './task-banner';
 
-const tools: Record<string, string> = {
+export const TOOL_DISPLAY_LABELS: Record<string, string> = {
   prepare_document_artifact: '生成图表作品',
   revise_document_artifact: '修订图表作品',
   inspect_document_artifact: '检查图表作品',
@@ -73,6 +73,14 @@ const tools: Record<string, string> = {
   context_compaction: '自动压缩上下文',
 };
 
+const tools = TOOL_DISPLAY_LABELS;
+
+export function toolDisplayLabel(name: string, displayLabel?: string | null): string {
+  const custom = displayLabel?.trim();
+  if (custom) return custom;
+  return TOOL_DISPLAY_LABELS[name] ?? name;
+}
+
 function label(action: string) {
   if (action.startsWith('preparing:')) return `正在准备：${tools[action.slice('preparing:'.length)] ?? '工具操作'}`;
   return tools[action] ?? '工具操作';
@@ -86,6 +94,7 @@ export function TaskProgress({
   api,
   scope,
   onOpenWorkspaceFile,
+  onOpenWorkspaceTrace,
 }: {
   task: PersonalTask;
   hasText: boolean;
@@ -94,6 +103,7 @@ export function TaskProgress({
   api?: ExecutionApi | undefined;
   scope?: string | undefined;
   onOpenWorkspaceFile?: ((filePath: string) => void) | undefined;
+  onOpenWorkspaceTrace?: (() => void) | undefined;
 }) {
   const outerQueryClient = useContext(QueryClientContext);
   const [localQueryClient] = useState(() => new QueryClient({ defaultOptions: { queries: { retry: false } } }));
@@ -599,99 +609,114 @@ export function TaskProgress({
           >
             {!recordOpen && timeline}
           </div>
-          {mayHaveRecords && (
-            <Sheet open={recordOpen} onOpenChange={handleRecordChange}>
-              <SheetTrigger asChild>
+          {(mayHaveRecords || onOpenWorkspaceTrace) && (
+            <div className="mt-2 flex flex-wrap items-center gap-2">
+              {mayHaveRecords && (
+                <Sheet open={recordOpen} onOpenChange={handleRecordChange}>
+                  <SheetTrigger asChild>
+                    <Button
+                      ref={recordTrigger}
+                      data-timeline-read=""
+                      size="sm"
+                      variant="ghost"
+                      className="h-8 px-1 text-xs text-kb-ink-2 hover:text-kb-amber"
+                    >
+                      查看完整记录
+                      <ArrowRight aria-hidden className="size-3.5" />
+                    </Button>
+                  </SheetTrigger>
+                  <SheetContent
+                    side="right"
+                    aria-describedby={undefined}
+                    onCloseAutoFocus={event => {
+                      event.preventDefault();
+                      recordTrigger.current?.focus({ preventScroll: true });
+                    }}
+                    onPointerDown={event => event.stopPropagation()}
+                    onTouchStart={event => event.stopPropagation()}
+                    onWheel={event => event.stopPropagation()}
+                    onKeyDown={event => event.stopPropagation()}
+                    className="cuelark-agent w-full max-w-[34rem] gap-0 overflow-hidden border-0 p-0 sm:border-l"
+                  >
+                    <header className="shrink-0 border-b-[0.5px] border-kb-hairline px-4 py-4 sm:px-6">
+                      <SheetTitle>完整执行记录</SheetTitle>
+                    </header>
+                    {cursor && (
+                      <div
+                        role="group"
+                        aria-label="执行记录分页"
+                        className="flex min-h-11 shrink-0 items-center justify-center gap-2 border-b-[0.5px] border-kb-hairline px-4 sm:px-6"
+                      >
+                        {!loading && historyError && (
+                          <span role="alert" className="text-xs text-kb-warning">
+                            {historyError === 'more' ? '其余步骤未能加载。' : '暂时无法加载执行步骤。'}
+                          </span>
+                        )}
+                        <Button
+                          ref={paginationButton}
+                          size="sm"
+                          variant="secondary"
+                          className="kb-glass-chrome rounded-full"
+                          aria-busy={loading}
+                          aria-label={loading ? '正在读取更早步骤' : undefined}
+                          aria-disabled={loading}
+                          onClick={() => {
+                            if (loading) return;
+                            if (historyError === 'initial') setReload(value => value + 1);
+                            else void earlier();
+                          }}
+                        >
+                          {historyError ? (
+                            '重试'
+                          ) : (
+                            <>
+                              <ArrowUp aria-hidden className="size-3.5" />
+                              查看更早步骤
+                            </>
+                          )}
+                        </Button>
+                      </div>
+                    )}
+                    <div
+                      ref={recordScroll}
+                      data-slot="execution-record-scroll"
+                      role="region"
+                      aria-label="执行时间线"
+                      tabIndex={0}
+                      className="min-h-0 min-w-0 flex-1 space-y-3 overflow-x-hidden overflow-y-auto overscroll-contain px-4 py-4 [overflow-anchor:none] sm:px-6"
+                    >
+                      {!cursor && loading && resolvedHistory !== historyKey && (
+                        <p role="status" className="m-0">
+                          <Spinner className="me-1.5 align-middle" />
+                          正在读取执行详情…
+                        </p>
+                      )}
+                      {!cursor && historyError === 'initial' && (
+                        <div role="alert" className="flex items-center gap-2 text-xs text-kb-warning">
+                          暂时无法加载执行步骤。
+                          <Button size="sm" variant="ghost" onClick={() => setReload(value => value + 1)}>
+                            重试
+                          </Button>
+                        </div>
+                      )}
+                      {timeline}
+                      <div ref={recordTail} aria-hidden hidden className="mt-0!" />
+                    </div>
+                  </SheetContent>
+                </Sheet>
+              )}
+              {onOpenWorkspaceTrace && (
                 <Button
-                  ref={recordTrigger}
-                  data-timeline-read=""
                   size="sm"
                   variant="ghost"
-                  className="mt-2 h-8 px-1 text-xs text-kb-ink-2 hover:text-kb-amber"
+                  className="h-8 px-1.5 text-xs text-kb-ink-2 hover:text-kb-amber"
+                  onClick={onOpenWorkspaceTrace}
                 >
-                  查看完整记录
-                  <ArrowRight aria-hidden className="size-3.5" />
+                  <Activity aria-hidden className="size-3.5" />
+                  查看轨迹瀑布图
                 </Button>
-              </SheetTrigger>
-              <SheetContent
-                side="right"
-                aria-describedby={undefined}
-                onCloseAutoFocus={event => {
-                  event.preventDefault();
-                  recordTrigger.current?.focus({ preventScroll: true });
-                }}
-                onPointerDown={event => event.stopPropagation()}
-                onTouchStart={event => event.stopPropagation()}
-                onWheel={event => event.stopPropagation()}
-                onKeyDown={event => event.stopPropagation()}
-                className="cuelark-agent w-full max-w-[34rem] gap-0 overflow-hidden border-0 p-0 sm:border-l"
-              >
-                <header className="shrink-0 border-b-[0.5px] border-kb-hairline px-4 py-4 sm:px-6">
-                  <SheetTitle>完整执行记录</SheetTitle>
-                </header>
-                {cursor && (
-                  <div
-                    role="group"
-                    aria-label="执行记录分页"
-                    className="flex min-h-11 shrink-0 items-center justify-center gap-2 border-b-[0.5px] border-kb-hairline px-4 sm:px-6"
-                  >
-                    {!loading && historyError && (
-                      <span role="alert" className="text-xs text-kb-warning">
-                        {historyError === 'more' ? '其余步骤未能加载。' : '暂时无法加载执行步骤。'}
-                      </span>
-                    )}
-                    <Button
-                      ref={paginationButton}
-                      size="sm"
-                      variant="secondary"
-                      className="kb-glass-chrome rounded-full"
-                      aria-busy={loading}
-                      aria-label={loading ? '正在读取更早步骤' : undefined}
-                      aria-disabled={loading}
-                      onClick={() => {
-                        if (loading) return;
-                        if (historyError === 'initial') setReload(value => value + 1);
-                        else void earlier();
-                      }}
-                    >
-                      {historyError ? (
-                        '重试'
-                      ) : (
-                        <>
-                          <ArrowUp aria-hidden className="size-3.5" />
-                          查看更早步骤
-                        </>
-                      )}
-                    </Button>
-                  </div>
-                )}
-                <div
-                  ref={recordScroll}
-                  data-slot="execution-record-scroll"
-                  role="region"
-                  aria-label="执行时间线"
-                  tabIndex={0}
-                  className="min-h-0 min-w-0 flex-1 space-y-3 overflow-x-hidden overflow-y-auto overscroll-contain px-4 py-4 [overflow-anchor:none] sm:px-6"
-                >
-                  {!cursor && loading && resolvedHistory !== historyKey && (
-                    <p role="status" className="m-0">
-                      <Spinner className="me-1.5 align-middle" />
-                      正在读取执行详情…
-                    </p>
-                  )}
-                  {!cursor && historyError === 'initial' && (
-                    <div role="alert" className="flex items-center gap-2 text-xs text-kb-warning">
-                      暂时无法加载执行步骤。
-                      <Button size="sm" variant="ghost" onClick={() => setReload(value => value + 1)}>
-                        重试
-                      </Button>
-                    </div>
-                  )}
-                  {timeline}
-                  <div ref={recordTail} aria-hidden hidden className="mt-0!" />
-                </div>
-              </SheetContent>
-            </Sheet>
+              )}
+            </div>
           )}
         </div>
       </ChainOfThought>

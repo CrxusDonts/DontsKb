@@ -31,6 +31,22 @@ async function sha256Hex(bytes: Uint8Array): Promise<string> {
   return Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, '0')).join('');
 }
 
+async function openOutputsViaOverview(page: Page) {
+  await page.getByRole('button', { name: /^概览/ }).click();
+  const overview = page.getByRole('dialog', { name: '概览' });
+  await expect(overview).toBeVisible();
+  await overview.getByRole('button', { name: /产物与文件/ }).click();
+  await expect(overview).toBeHidden();
+}
+
+async function closeWorkspaceViaOverview(page: Page) {
+  await page.getByRole('button', { name: /^概览/ }).click();
+  const overview = page.getByRole('dialog', { name: '概览' });
+  await expect(overview).toBeVisible();
+  await overview.getByRole('button', { name: '收起工作区', exact: true }).click();
+  await expect(overview).toBeHidden();
+}
+
 async function setupWorkspaceFixture(
   page: Page,
   baseURL: string,
@@ -453,7 +469,7 @@ test('split workspace pane: HTML sandbox isolation, CSV table, terminal logs, pr
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(`/agent?c=${convId}`);
 
-  await page.getByRole('button', { name: '打开产物预览', exact: true }).click();
+  await openOutputsViaOverview(page);
   const pane = page.getByRole('region', { name: '产物预览' });
   await expect(pane).toBeVisible();
   const header = pane.locator('header').first();
@@ -541,7 +557,7 @@ test('split workspace pane: HTML sandbox isolation, CSV table, terminal logs, pr
   await expect(compareBtn).toBeFocused();
   await expect(pane.getByRole('tab', { name: /summary\.csv/ })).toHaveAttribute('aria-selected', 'true');
   await expect(pane.getByRole('table', { name: /表格预览 .*summary\.csv/ })).toBeVisible();
-  await page.getByRole('button', { name: '收起产物预览', exact: true }).click();
+  await closeWorkspaceViaOverview(page);
   await compareBtn.click();
   await expect(review).toBeVisible();
   await page.keyboard.press('Escape');
@@ -574,7 +590,7 @@ test('split workspace pane: HTML sandbox isolation, CSV table, terminal logs, pr
   await page.setViewportSize({ width: 375, height: 812 });
   // Shrinking to mobile keeps conversation unobstructed; tapping semantic topbar pill opens Sheet
   await expect(page.getByRole('dialog')).toHaveCount(0);
-  await page.getByRole('button', { name: '打开产物预览' }).click();
+  await openOutputsViaOverview(page);
   await expect(page.getByRole('dialog').getByRole('region', { name: '产物预览' })).toBeVisible();
   const mobile = page.getByRole('dialog').getByRole('region', { name: '产物预览' });
   const back = mobile.getByRole('button', { name: '返回对话' });
@@ -625,7 +641,7 @@ test('article creation preserves the draft and freezes the exact output referenc
   const { submissions, htmlSha } = await setupWorkspaceFixture(page, baseURL!, { loseFirstMessage: true });
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(`/agent?c=${convId}`);
-  await page.getByRole('button', { name: '打开产物预览', exact: true }).click();
+  await openOutputsViaOverview(page);
   const input = page.getByRole('textbox', { name: '给 Agent 发送消息' });
   const attached = page.getByLabel('已附加上下文');
   const prepareNewArticle = async () => {
@@ -670,7 +686,7 @@ test('article creation preserves the draft and freezes the exact output referenc
     documentDraft: { kind: 'create' },
   });
   expect(submissions[0]).not.toHaveProperty('targetRef');
-  await page.getByRole('button', { name: '打开产物预览', exact: true }).click();
+  await openOutputsViaOverview(page);
   await page.getByRole('tab', { name: /_preview\.png/ }).click();
   await input.fill('新输入独立保留');
   await page.getByRole('button', { name: '核实并重试' }).click();
@@ -782,7 +798,7 @@ test('nested workspace file names remain readable and select their preview', asy
   await page.setViewportSize({ width: 1600, height: 900 });
   await setupWorkspaceFixture(page, baseURL!);
   await page.goto(`/agent?c=${convId}`);
-  await page.getByRole('button', { name: '打开产物预览', exact: true }).click();
+  await openOutputsViaOverview(page);
   await page.getByRole('tab', { name: /^文件/ }).click();
   const tree = page.getByRole('tree', { name: '文件' });
   const folder = tree.getByRole('button', { name: 'files', exact: true });
@@ -821,7 +837,7 @@ test('the phone file tree opens the chosen path when two files share a name', as
     route.fulfill({ contentType: 'text/csv', body: Buffer.from(archived) }),
   );
   await page.goto(`/agent?c=${convId}`);
-  await page.getByRole('button', { name: '打开产物预览', exact: true }).click();
+  await openOutputsViaOverview(page);
   await page.getByRole('button', { name: '浏览文件与视图' }).click();
   await page.getByRole('menuitem', { name: /^文件/ }).click();
   const picker = page.getByRole('button', { name: '选择文件' });
@@ -887,7 +903,7 @@ test('switches workspace material while a continuation from the previous materia
   try {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto(`/agent?c=${convId}`);
-    await page.getByRole('button', { name: '打开产物预览', exact: true }).click();
+    await openOutputsViaOverview(page);
     await page.getByRole('region', { name: '产物预览' }).getByRole('tab', { name: /^文件/ }).click();
     const files = page.getByRole('region', { name: '文件与终端' });
     const pick = files.getByRole('button', { name: '选择文件' });
@@ -917,9 +933,9 @@ for (const reducedMotion of ['no-preference', 'reduce'] as const) {
     await page.setViewportSize({ width: 1440, height: 900 });
     await setupWorkspaceFixture(page, baseURL!);
     await page.goto(`/agent?c=${convId}`);
-    await page.getByRole('button', { name: '打开产物预览', exact: true }).click();
+    await openOutputsViaOverview(page);
     const pane = page.getByRole('region', { name: '产物预览' });
-    const toggle = page.getByRole('button', { name: '收起产物预览', exact: true });
+    const toggle = pane.getByRole('button', { name: '关闭产物预览', exact: true });
     await expect(pane.getByRole('tab', { name: /report\.html/ })).toBeVisible();
     await expect(pane.locator('iframe')).toBeVisible();
     const frames = await toggle.evaluate(async trigger => {
@@ -938,7 +954,7 @@ for (const reducedMotion of ['no-preference', 'reduce'] as const) {
       reducedMotion === 'no-preference',
     );
     await expect(pane).toHaveCount(0);
-    await page.getByRole('button', { name: '打开产物预览', exact: true }).click();
+    await openOutputsViaOverview(page);
     await expect(pane.getByRole('tab', { name: /report\.html/ })).toBeVisible();
   });
 }
@@ -1136,7 +1152,7 @@ for (const width of [1280, 375]) {
     ).toBeVisible();
     await page.screenshot({ path: `${dir}/selected-figure-${width}.png`, animations: 'disabled' });
     if (width === 375) await pane.getByRole('button', { name: '返回对话' }).click();
-    else await page.getByRole('button', { name: '收起产物预览', exact: true }).click();
+    else await pane.getByRole('button', { name: '关闭产物预览', exact: true }).click();
     await expect(pane).toHaveCount(0);
     await files.click();
     await expect(cards).toHaveCount(0);

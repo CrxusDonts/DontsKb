@@ -32,9 +32,17 @@ export function Checkpoint({
     <div data-slot="checkpoint-wrapper" className={cn('my-2.5 flex flex-col gap-1', className)} {...props}>
       <div data-slot="checkpoint" role="separator" className="flex min-w-0 items-center gap-3 text-xs text-kb-ink-2">
         <span aria-hidden="true" className="h-[0.5px] flex-1 bg-kb-hairline" />
-        <span className="kb-glass-chrome inline-flex max-w-full min-w-0 flex-wrap items-center gap-1.5 rounded-full py-1 ps-3 pe-2">
+        <span
+          data-slot="checkpoint-pill"
+          className="kb-glass-chrome inline-flex max-w-full min-w-0 flex-wrap items-center gap-1.5 rounded-kb-tile py-1 ps-3 pe-2 sm:flex-nowrap sm:rounded-full"
+        >
           <BookmarkIcon aria-hidden="true" className="size-3 shrink-0 text-kb-amber" />
-          <span className="min-w-0 truncate font-medium text-kb-ink">{label}</span>
+          <span
+            title={typeof label === 'string' ? label : undefined}
+            className="min-w-0 truncate font-medium text-kb-ink"
+          >
+            {label}
+          </span>
           {time ? <span className="kb-tabular shrink-0 font-mono text-[11px] text-kb-ink-2">{time}</span> : null}
           {onInspect ? (
             <button

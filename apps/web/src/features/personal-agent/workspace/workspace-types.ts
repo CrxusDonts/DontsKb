@@ -1,6 +1,7 @@
 import type { BackendComponents } from '@dontskb/api-client';
+import type { PersonalTask } from '../runtime/task-stream';
 
-export type WorkspaceTab = 'outputs' | 'files' | 'terminal' | 'subagents';
+export type WorkspaceTab = 'outputs' | 'files' | 'subagents' | 'trace' | 'terminal';
 
 export type ArtifactViewMode = 'preview' | 'source';
 
@@ -94,6 +95,7 @@ export interface WorkspaceTaskData {
   delegatedTasks?: WorkspaceDelegatedTaskItem[] | undefined;
   files: WorkspaceFileEntry[];
   commands: WorkspaceCommandEntry[];
+  rawTask?: PersonalTask | undefined;
 }
 
 export type WorkspaceOutputSelection = {

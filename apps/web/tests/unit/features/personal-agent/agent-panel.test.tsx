@@ -4,7 +4,16 @@ import { expect, it, vi } from 'vitest';
 import { AgentPanel } from '../../../../src/features/personal-agent/agent-panel';
 import { useShellShortcuts } from '../../../../src/features/shell/use-shell-shortcuts';
 
-const { navigate, select, create, delegatedTaskDetail, cancelDelegatedTask, compactConversation, snapshotRef, listRef } = vi.hoisted(() => ({
+const {
+  navigate,
+  select,
+  create,
+  delegatedTaskDetail,
+  cancelDelegatedTask,
+  compactConversation,
+  snapshotRef,
+  listRef,
+} = vi.hoisted(() => ({
   navigate: vi.fn(),
   select: vi.fn(),
   create: vi.fn(),
@@ -256,4 +265,51 @@ it('injects live attention from active snapshot tasks into AgentHistoryDialog', 
     to: '/agent',
     search: { c: 'shared', task: 't-wait', proposal: 'p-1' },
   });
+});
+
+it('shows compact 概览 hub in companion panel when tasks exist, opens SubagentInspector locally, and expands trace to full page', async () => {
+  navigate.mockClear();
+  snapshotRef.current = {
+    conversation: { id: 'shared', title: '共享会话' },
+    messages: [],
+    tasks: [
+      {
+        id: 'task-comp',
+        toolCalls: 4,
+        activeMillis: 12_000,
+        delegatedTasks: [
+          {
+            id: 'child-comp',
+            role: '深度检索',
+            goal: '核对参考资料',
+            status: 'succeeded',
+            summary: '已核对完毕',
+            durationMs: 4000,
+          },
+        ],
+      },
+    ],
+  };
+  delegatedTaskDetail.mockResolvedValue({
+    task: snapshotRef.current.tasks[0]!.delegatedTasks[0],
+    fullOutput: '核对正文结果',
+    steps: [],
+    materials: [],
+  });
+
+  const onClose = vi.fn();
+  render(<AgentPanel onClose={onClose} />);
+  const overviewBtn = screen.getByRole('button', { name: '概览' });
+  fireEvent.click(overviewBtn);
+  const dialog = await screen.findByRole('dialog', { name: '概览' });
+  fireEvent.click(within(dialog).getByRole('button', { name: /深度检索/ }));
+  expect(await screen.findByRole('button', { name: '返回对话' })).toBeVisible();
+  expect(navigate).not.toHaveBeenCalled();
+
+  fireEvent.click(screen.getByRole('button', { name: '返回对话' }));
+  fireEvent.click(screen.getByRole('button', { name: '概览' }));
+  const dialog2 = await screen.findByRole('dialog', { name: '概览' });
+  fireEvent.click(within(dialog2).getByRole('button', { name: /执行轨迹/ }));
+  expect(navigate).toHaveBeenCalledWith({ to: '/agent', search: { c: 'shared', task: 'task-comp' } });
+  expect(onClose).toHaveBeenCalledTimes(1);
 });

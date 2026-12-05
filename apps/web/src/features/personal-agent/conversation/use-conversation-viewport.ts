@@ -10,7 +10,7 @@ interface ViewportOptions {
   snapshot: TaskSnapshot | null | undefined;
   loadingFailed: boolean;
   focusTarget: ConversationFocusTarget | undefined;
-  scrollToTaskRequest: { taskId: string; seq: number } | null | undefined;
+  scrollToTaskRequest: { taskId: string; proposalId?: string | undefined; seq: number } | null | undefined;
   timelineSize: number;
 }
 
@@ -194,16 +194,25 @@ export function useConversationViewport({
     if (!scrollToTaskRequest || handledScrollSeq.current === scrollToTaskRequest.seq) return;
     const row = findTaskRow(scrollToTaskRequest.taskId);
     if (!row) return;
+    const target = scrollToTaskRequest.proposalId
+      ? (Array.from(row.querySelectorAll<HTMLElement>('[data-proposal-id]')).find(
+          node => node.dataset.proposalId === scrollToTaskRequest.proposalId,
+        ) ?? row)
+      : row;
     handledScrollSeq.current = scrollToTaskRequest.seq;
     alignedTarget.current = null;
     readingAnchor.current = null;
     follow.current = false;
     returning.current = false;
     setAway(true);
-    row.scrollIntoView?.({
+    target.scrollIntoView?.({
       block: 'start',
       behavior: reducedMotion ? 'instant' : 'smooth',
     });
+    if (scrollToTaskRequest.proposalId && target !== row) {
+      target.dataset.locationFocus = 'true';
+      target.focus?.({ preventScroll: true });
+    }
   }, [scrollToTaskRequest, snapshot?.tasks, findTaskRow, reducedMotion]);
 
   function interruptScrolling() {

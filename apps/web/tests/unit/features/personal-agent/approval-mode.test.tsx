@@ -181,6 +181,12 @@ describe('Agent Bypass mode & Checkpoint', () => {
 
     const separator = await screen.findByRole('separator');
     expect(separator).toHaveTextContent('已自动编辑《架构设计》');
+    const pill = separator.querySelector('[data-slot="checkpoint-pill"]');
+    expect(pill).not.toBeNull();
+    expect(pill).toHaveClass('sm:flex-nowrap', 'rounded-kb-tile', 'sm:rounded-full');
+    const titleSpan = screen.getByText('已自动编辑《架构设计》');
+    expect(titleSpan).toHaveClass('min-w-0', 'truncate');
+    expect(titleSpan).toHaveAttribute('title', '已自动编辑《架构设计》');
     fireEvent.click(screen.getByRole('button', { name: '恢复改前' }));
     await waitFor(() => expect(restoreDocumentVersion).toHaveBeenCalledWith('doc-1', 2, 3));
     await screen.findByText('已恢复改前');

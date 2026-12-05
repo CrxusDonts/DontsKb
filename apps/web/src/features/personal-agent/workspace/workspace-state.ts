@@ -1,6 +1,6 @@
 import type { BackendComponents } from '@dontskb/api-client';
-import { mergeWorkspaceOutputs, outputDelivery } from '../runtime/workspace-outputs';
 import type { PersonalTask } from '../runtime/task-stream';
+import { mergeWorkspaceOutputs, outputDelivery } from '../runtime/workspace-outputs';
 import type {
   WorkspaceCommandEntry,
   WorkspaceFileEntry,
@@ -34,6 +34,62 @@ export function isPrimaryDeliverableOutput(item: {
 }): boolean {
   if (item.sourceKind === 'explicit') return true;
   return item.role !== 'source';
+}
+
+export function isRunningSandboxCommand(
+  cmd: Pick<WorkspaceCommandEntry, 'state' | 'finishedAt' | 'exitCode'>,
+): boolean {
+  return cmd.state === 'dispatched' && cmd.finishedAt == null && cmd.exitCode == null;
+}
+
+export function mergeWorkspaceCommands(
+  detailCommands: readonly BackendComponents['schemas']['AgentSandboxCommand'][] | undefined,
+  liveCommands: readonly BackendComponents['schemas']['AgentSandboxCommand'][] | undefined,
+): WorkspaceCommandEntry[] {
+  function isTerminalCommand(cmd: WorkspaceCommandEntry): boolean {
+    return !isRunningSandboxCommand(cmd);
+  }
+
+  function mergeCommand(
+    existing: WorkspaceCommandEntry | undefined,
+    incoming: WorkspaceCommandEntry,
+  ): WorkspaceCommandEntry {
+    if (!existing) return incoming;
+    const existingTerminal = isTerminalCommand(existing);
+    const incomingTerminal = isTerminalCommand(incoming);
+    // Never downgrade a terminal command (succeeded/failed/unknown) back to a stale dispatched event.
+    if (existingTerminal && !incomingTerminal) return existing;
+    if (!existingTerminal && incomingTerminal) return incoming;
+    return {
+      ...existing,
+      ...incoming,
+      command: incoming.command || existing.command,
+      stdout: incoming.stdout || existing.stdout,
+      stderr: incoming.stderr || existing.stderr,
+      durationMs: incoming.durationMs ?? existing.durationMs,
+      startedAt: incoming.startedAt ?? existing.startedAt,
+      finishedAt: incoming.finishedAt ?? existing.finishedAt,
+      exitCode: incoming.exitCode ?? existing.exitCode,
+    };
+  }
+
+  const commandMap = new Map<string, WorkspaceCommandEntry>();
+  for (const cmd of [...(detailCommands ?? []), ...(liveCommands ?? [])]) {
+    const entry: WorkspaceCommandEntry = {
+      callId: cmd.callId,
+      command: cmd.command ?? '',
+      state: cmd.state,
+      exitCode: cmd.exitCode,
+      stdout: cmd.stdout,
+      stderr: cmd.stderr,
+      truncated: cmd.truncated,
+      durationMs: cmd.durationMs,
+      startedAt: cmd.startedAt,
+      finishedAt: cmd.finishedAt,
+    };
+    commandMap.set(cmd.callId, mergeCommand(commandMap.get(cmd.callId), entry));
+  }
+  return [...commandMap.values()];
 }
 
 export function buildWorkspaceTaskData(task: PersonalTask, workspace?: TaskWorkspaceApiData | null): WorkspaceTaskData {
@@ -135,51 +191,8 @@ export function buildWorkspaceTaskData(task: PersonalTask, workspace?: TaskWorks
   }
   const files = [...fileMap.values()].sort((a, b) => a.path.localeCompare(b.path));
 
-  function isTerminalCommand(cmd: WorkspaceCommandEntry): boolean {
-    return cmd.state !== 'dispatched' || cmd.finishedAt != null || cmd.exitCode != null;
-  }
-
-  function mergeCommand(
-    existing: WorkspaceCommandEntry | undefined,
-    incoming: WorkspaceCommandEntry,
-  ): WorkspaceCommandEntry {
-    if (!existing) return incoming;
-    const existingTerminal = isTerminalCommand(existing);
-    const incomingTerminal = isTerminalCommand(incoming);
-    // Never downgrade a terminal command (succeeded/failed/unknown) back to a stale dispatched event.
-    if (existingTerminal && !incomingTerminal) return existing;
-    if (!existingTerminal && incomingTerminal) return incoming;
-    return {
-      ...existing,
-      ...incoming,
-      command: incoming.command || existing.command,
-      stdout: incoming.stdout || existing.stdout,
-      stderr: incoming.stderr || existing.stderr,
-      durationMs: incoming.durationMs ?? existing.durationMs,
-      startedAt: incoming.startedAt ?? existing.startedAt,
-      finishedAt: incoming.finishedAt ?? existing.finishedAt,
-      exitCode: incoming.exitCode ?? existing.exitCode,
-    };
-  }
-
   // Terminal commands: merge detail.commands + live sandboxCommands without downgrading terminal states
-  const commandMap = new Map<string, WorkspaceCommandEntry>();
-  for (const cmd of [...(detail?.commands ?? []), ...(task.sandboxCommands ?? [])]) {
-    const entry: WorkspaceCommandEntry = {
-      callId: cmd.callId,
-      command: cmd.command ?? '',
-      state: cmd.state,
-      exitCode: cmd.exitCode,
-      stdout: cmd.stdout,
-      stderr: cmd.stderr,
-      truncated: cmd.truncated,
-      durationMs: cmd.durationMs,
-      startedAt: cmd.startedAt,
-      finishedAt: cmd.finishedAt,
-    };
-    commandMap.set(cmd.callId, mergeCommand(commandMap.get(cmd.callId), entry));
-  }
-  const commands = [...commandMap.values()];
+  const commands = mergeWorkspaceCommands(detail?.commands, task.sandboxCommands);
 
   const sandboxRaw = detail?.sandbox ?? task.sandbox;
   return {
@@ -213,6 +226,7 @@ export function buildWorkspaceTaskData(task: PersonalTask, workspace?: TaskWorks
     delegatedTasks: task.delegatedTasks ?? [],
     files,
     commands,
+    rawTask: task,
   };
 }
 

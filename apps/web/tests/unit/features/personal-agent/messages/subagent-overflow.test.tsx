@@ -7,6 +7,7 @@ import {
 import { Conversation, ConversationContent } from '../../../../../src/features/personal-agent/cuelark/conversation';
 import { Message, MessageContent } from '../../../../../src/features/personal-agent/cuelark/message';
 import { Reasoning } from '../../../../../src/features/personal-agent/cuelark/reasoning';
+import { Subagent } from '../../../../../src/features/personal-agent/cuelark/subagent';
 import { Tool } from '../../../../../src/features/personal-agent/cuelark/tool';
 import { DelegatedTaskList } from '../../../../../src/features/personal-agent/messages/delegated-task-list';
 import type {
@@ -141,5 +142,80 @@ describe('Horizontal overflow containment for long subagent goals, UUIDs, and ti
 
     const traceList = await screen.findByLabelText('执行轨迹步骤');
     expect(traceList).toHaveClass('grid', 'grid-cols-1', 'min-w-0');
+  });
+
+  it('renders Cuelark Subagent with TextShimmer while running, Clock+超时 on timeout, independent chevron inline rail vs card onInspect, and #87 containment', () => {
+    const onInspect = vi.fn();
+    const { container } = render(
+      <DelegatedTaskList
+        taskId="task-w3"
+        tasks={[
+          {
+            id: 'child-run',
+            role: '知识调研',
+            goal: LONG_GOAL,
+            status: 'running',
+            currentActivity: 'read_document · 正在检索架构演进',
+            iterationCount: 2,
+            maxIterations: 8,
+            startedAt: new Date(Date.now() - 12_000).toISOString(),
+          },
+          {
+            id: 'child-timeout',
+            role: '协议对照',
+            goal: '核对 OpenAPI 字段差异',
+            status: 'failed',
+            errorCode: 'timeout',
+            errorMessage: '执行达到 180 秒上限',
+            durationMs: 180_000,
+          },
+        ]}
+        onOpenDelegatedTask={onInspect}
+      />,
+    );
+
+    // Running card uses Cuelark TextShimmer for live activity
+    const shimmer = container.querySelector('[data-slot="text-shimmer"]');
+    expect(shimmer).not.toBeNull();
+    expect(shimmer).toHaveTextContent('read_document · 正在检索架构演进');
+
+    // Timeout card shows Clock icon and 超时 label
+    const timeoutCard = container.querySelector('[data-delegated-card][data-status="error"]');
+    expect(timeoutCard).not.toBeNull();
+    expect(within(timeoutCard as HTMLElement).getByText('超时')).toBeVisible();
+    expect(timeoutCard?.querySelector('[data-status-icon="timeout"]')).not.toBeNull();
+
+    // Every Subagent card obeys #87 overflow containment & Native 24px tile radius (no rounded-xl)
+    const cards = container.querySelectorAll('[data-slot="subagent"]');
+    expect(cards).toHaveLength(2);
+    for (const card of cards) {
+      expect(card).toHaveClass('kb-glass-panel', 'rounded-kb-tile', 'min-w-0', 'max-w-full', 'overflow-hidden');
+      expect(card).not.toHaveClass('rounded-xl');
+    }
+
+    // Clicking independent chevron expands inline dashed rail WITHOUT calling onInspect
+    const expandButtons = screen.getAllByRole('button', { name: '展开速览' });
+    fireEvent.click(expandButtons[0]!);
+    expect(onInspect).not.toHaveBeenCalled();
+    const rail = container.querySelector('[data-slot="subagent-rail"]');
+    expect(rail).not.toBeNull();
+    expect(rail).toHaveClass('border-dashed', '[overflow-wrap:anywhere]', 'break-words');
+    expect(within(rail as HTMLElement).getByRole('button', { name: /在右侧查看完整轨迹与产出/ })).toBeVisible();
+
+    // Clicking the main card button invokes onInspect
+    fireEvent.click(screen.getByRole('button', { name: /^协议对照/ }));
+    expect(onInspect).toHaveBeenCalledWith('task-w3', 'child-timeout');
+  });
+
+  it('supports standalone Cuelark Subagent primitive with 4 statuses and grid-cols-1 containment', () => {
+    const { container } = render(
+      <Subagent name="深度检索" task={LONG_GOAL} status="cancelled" statusLabel="已取消">
+        <p>{LONG_SUMMARY}</p>
+      </Subagent>,
+    );
+    const root = container.querySelector('[data-slot="subagent"]');
+    expect(root).toHaveAttribute('data-status', 'cancelled');
+    expect(root).toHaveClass('rounded-kb-tile', 'min-w-0', 'max-w-full', 'overflow-hidden');
+    expect(screen.getByText('已取消')).toBeVisible();
   });
 });

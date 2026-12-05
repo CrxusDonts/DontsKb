@@ -1,7 +1,8 @@
 import { cn } from '@dontskb/ui/kit/cn';
-import { Ban, Check, X } from 'lucide-react';
+import { ArrowRight } from 'lucide-react';
 import { useState } from 'react';
 import { Button } from '../cuelark/button';
+import { Subagent, type SubagentStatus } from '../cuelark/subagent';
 import type { PersonalTask } from '../runtime/task-stream';
 import {
   type AgentDelegatedTask,
@@ -22,6 +23,19 @@ export interface DelegatedTaskListProps {
   onRetryDelegatedTask?: ((task: AgentDelegatedTask) => void) | undefined;
 }
 
+function mapDelegatedStatus(status: AgentDelegatedTask['status']): SubagentStatus {
+  switch (status) {
+    case 'running':
+      return 'running';
+    case 'succeeded':
+      return 'done';
+    case 'failed':
+      return 'error';
+    case 'cancelled':
+      return 'cancelled';
+  }
+}
+
 function DelegatedTaskCard({
   taskId,
   task,
@@ -37,14 +51,13 @@ function DelegatedTaskCard({
   onCancelDelegatedTask?: ((taskId: string, childId: string) => Promise<unknown>) | undefined;
   onRetryDelegatedTask?: ((task: AgentDelegatedTask) => void) | undefined;
 }) {
-  const [expanded, setExpanded] = useState(false);
   const [cancelling, setCancelling] = useState(false);
   const [cancelError, setCancelError] = useState(false);
 
   const running = task.status === 'running';
   const failed = task.status === 'failed';
   const cancelled = task.status === 'cancelled';
-  const succeeded = task.status === 'succeeded';
+  const isTimeout = failed && task.errorCode === 'timeout';
 
   const role = delegatedRoleLabel(task);
   const statusLabel = delegatedStatusShortLabel(task);
@@ -59,8 +72,12 @@ function DelegatedTaskCard({
     : null;
   const metricsText = [iterationLabel, durationLabel].filter(Boolean).join(' · ');
 
-  const previewLine = running
+  const liveActivity = running
     ? `↳ ${task.currentActivity?.trim() || (task.toolCallCount ? `已调用 ${task.toolCallCount} 次工具…` : '正在执行…')}`
+    : undefined;
+
+  const previewLine = running
+    ? undefined
     : failed
       ? `${task.errorMessage?.trim() || '点击右侧查看诊断'}${isSelected ? ' · 正在右侧查看诊断' : ''}`
       : cancelled
@@ -90,127 +107,90 @@ function DelegatedTaskCard({
     onRetryDelegatedTask?.(task);
   }
 
-  function handleCardClick() {
-    if (canOpen && taskId && onOpenDelegatedTask) {
-      onOpenDelegatedTask(taskId, task.id);
-      return;
-    }
-    setExpanded(value => !value);
-  }
+  const handleInspect =
+    canOpen && taskId && onOpenDelegatedTask ? () => onOpenDelegatedTask(taskId, task.id) : undefined;
+  const detailText = failed || cancelled ? task.errorMessage?.trim() : task.summary?.trim();
 
   return (
-    <div
-      data-delegated-card
-      data-status={task.status}
-      data-selected={isSelected ? 'true' : undefined}
-      className={cn(
-        'kb-glass-panel group/subcard relative min-w-0 max-w-full overflow-hidden rounded-kb-tile px-3.5 py-3 transition-all duration-(--kb-dur-fast)',
-        isSelected && !failed && 'ring-1 ring-kb-amber/45',
-        isSelected && failed && 'bg-kb-danger-tint/45 ring-1 ring-kb-danger/45',
-        !isSelected && failed && 'ring-1 ring-kb-danger/25 hover:ring-kb-danger/45',
-        !isSelected && !failed && 'hover:bg-kb-well/45',
-        isSelected &&
-          'before:pointer-events-none before:absolute before:inset-y-3 before:left-0 before:w-[3px] before:rounded-r-full',
-        isSelected && (failed ? 'before:bg-kb-danger' : 'before:bg-kb-amber'),
-      )}
+    <Subagent
+      data-delegated-card=""
+      name={role}
+      task={task.goal}
+      taskTitle={task.goal}
+      status={mapDelegatedStatus(task.status)}
+      statusLabel={statusLabel}
+      isTimeout={isTimeout}
+      activity={liveActivity}
+      preview={previewLine}
+      metrics={metricsText || undefined}
+      selected={isSelected}
+      triggerAriaLabel={`${role}，${statusLabel}，${task.goal}`}
+      onInspect={handleInspect}
+      actions={
+        (canCancel || canRetry) && (
+          <>
+            {canCancel && (
+              <Button
+                size="xs"
+                variant="ghost"
+                loading={cancelling}
+                aria-label={`停止子任务：${task.goal}`}
+                className="h-6 px-2 text-[11.5px] text-kb-fg-muted hover:bg-kb-subtle hover:text-kb-fg pointer-coarse:min-h-11"
+                onClick={event => void handleCancel(event)}
+              >
+                单停
+              </Button>
+            )}
+            {canRetry && (
+              <Button
+                size="xs"
+                variant="ghost"
+                aria-label={`重试子任务：${task.goal}`}
+                className={cn(
+                  'h-6 px-2 text-[11.5px] pointer-coarse:min-h-11',
+                  failed
+                    ? 'text-kb-danger hover:bg-kb-danger-tint/70 hover:text-kb-danger'
+                    : 'text-kb-fg-muted hover:bg-kb-subtle hover:text-kb-fg',
+                )}
+                onClick={handleRetry}
+              >
+                重试
+              </Button>
+            )}
+          </>
+        )
+      }
+      footer={
+        cancelError ? (
+          <p role="alert" className="relative z-10 m-0 mt-1.5 break-words text-[11px] text-kb-danger">
+            停止请求尚未确认，请稍后重试。
+          </p>
+        ) : undefined
+      }
     >
-      <div className="flex min-w-0 items-center justify-between gap-2">
-        <button
-          type="button"
-          aria-pressed={canOpen ? isSelected : undefined}
-          aria-expanded={!canOpen ? expanded : undefined}
-          aria-label={`${role}，${statusLabel}，${task.goal}`}
-          onClick={handleCardClick}
-          className="flex min-h-6 min-w-0 flex-1 cursor-pointer items-center gap-2 border-0 bg-transparent p-0 text-left outline-none after:absolute after:inset-0 after:rounded-kb-tile focus-visible:after:ring-2 focus-visible:after:ring-kb-amber focus-visible:after:ring-inset pointer-coarse:min-h-11"
-        >
-          <span className="inline-flex h-5 min-w-0 max-w-full items-center rounded-full bg-kb-well px-2 text-[11px] font-medium text-kb-ink-2">
-            <span className="truncate">{role}</span>
-          </span>
-          <span
-            className={cn(
-              'inline-flex shrink-0 items-center gap-1.5 text-xs font-medium',
-              running && 'text-kb-amber',
-              succeeded && 'text-kb-success',
-              failed && 'text-kb-danger',
-              cancelled && 'text-kb-ink-2',
-            )}
-          >
-            {running && (
-              <span aria-hidden className="relative inline-flex size-1.5 shrink-0 text-kb-amber">
-                <span className="absolute inset-0 animate-ping rounded-full bg-current opacity-55 motion-reduce:hidden" />
-                <span className="relative size-1.5 rounded-full bg-current" />
-              </span>
-            )}
-            {succeeded && <Check aria-hidden className="size-3.5 shrink-0" />}
-            {failed && <X aria-hidden className="size-3.5 shrink-0" />}
-            {cancelled && <Ban aria-hidden className="size-3 shrink-0" />}
-            <span>{statusLabel}</span>
-          </span>
-          {isSelected && <span className="sr-only">（当前选中）</span>}
-        </button>
-
-        <div className="relative z-10 flex shrink-0 items-center gap-1.5">
-          {metricsText && (
-            <span className="pointer-events-none font-mono text-[11px] tabular-nums text-kb-fg-muted">
-              {metricsText}
-            </span>
+      {canOpen ? (
+        <>
+          <p className="m-0 min-w-0 whitespace-pre-wrap break-words [overflow-wrap:anywhere] font-medium text-kb-ink">
+            {task.goal}
+          </p>
+          {detailText && (
+            <p className="m-0 min-w-0 whitespace-pre-wrap break-words [overflow-wrap:anywhere] text-kb-ink-2">
+              {detailText}
+            </p>
           )}
-          {canCancel && (
-            <Button
-              size="xs"
-              variant="ghost"
-              loading={cancelling}
-              aria-label={`停止子任务：${task.goal}`}
-              className="h-6 px-2 text-[11.5px] text-kb-fg-muted hover:bg-kb-subtle hover:text-kb-fg pointer-coarse:min-h-11"
-              onClick={event => void handleCancel(event)}
+          <div className="flex min-w-0 items-center justify-end pt-0.5">
+            <button
+              type="button"
+              onClick={handleInspect}
+              className="inline-flex cursor-pointer items-center gap-1 rounded-full border-0 bg-transparent px-2 py-1 text-xs font-medium text-kb-amber transition-colors hover:bg-kb-accent-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kb-ring"
             >
-              单停
-            </Button>
-          )}
-          {canRetry && (
-            <Button
-              size="xs"
-              variant="ghost"
-              aria-label={`重试子任务：${task.goal}`}
-              className={cn(
-                'h-6 px-2 text-[11.5px] pointer-coarse:min-h-11',
-                failed
-                  ? 'text-kb-danger hover:bg-kb-danger-tint/70 hover:text-kb-danger'
-                  : 'text-kb-fg-muted hover:bg-kb-subtle hover:text-kb-fg',
-              )}
-              onClick={handleRetry}
-            >
-              重试
-            </Button>
-          )}
-        </div>
-      </div>
-
-      <p
-        title={task.goal}
-        className="pointer-events-none m-0 mt-1.5 min-w-0 max-w-full truncate text-[13.5px] font-medium leading-snug text-kb-fg"
-      >
-        {task.goal}
-      </p>
-
-      <p
-        className={cn(
-          'pointer-events-none m-0 mt-1 min-w-0 max-w-full text-xs text-kb-fg-muted',
-          !canOpen && expanded && task.summary?.trim()
-            ? 'whitespace-pre-wrap break-words [overflow-wrap:anywhere] leading-relaxed'
-            : 'truncate',
-          running && 'font-mono text-[11.5px]',
-        )}
-      >
-        {!canOpen && expanded && task.summary?.trim() ? task.summary : previewLine}
-      </p>
-
-      {cancelError && (
-        <p role="alert" className="relative z-10 m-0 mt-1.5 break-words text-[11px] text-kb-danger">
-          停止请求尚未确认，请稍后重试。
-        </p>
-      )}
-    </div>
+              <span>在右侧查看完整轨迹与产出</span>
+              <ArrowRight aria-hidden className="size-3" />
+            </button>
+          </div>
+        </>
+      ) : null}
+    </Subagent>
   );
 }
 

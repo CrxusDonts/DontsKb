@@ -110,14 +110,15 @@ it('keeps the top header free of ContextMeter and separate Info trigger (mounted
   expect(conversationProps.current?.agent).toBe(state);
 });
 
-it('hides the right-pane toggle completely for pure Q&A tasks and never shows 工作台', () => {
+it('keeps topbar clean with unified 概览 hub instead of single-winner toggles and never shows 工作台', () => {
   render(<AgentPage c="url-id" />);
+  expect(screen.getByRole('button', { name: '概览' })).toBeVisible();
   expect(screen.queryByRole('button', { name: /工作台|产物预览|变更审阅|文件与终端/ })).not.toBeInTheDocument();
   expect(screen.queryByText(/工作台/)).not.toBeInTheDocument();
   expect(screen.queryByRole('region', { name: /产物预览|变更审阅|文件与终端/ })).not.toBeInTheDocument();
 });
 
-it('keeps the conversation visible until a file preview is requested, including after new outputs arrive', () => {
+it('keeps the conversation visible until opened from 概览 hub, including after new outputs arrive', async () => {
   state.snapshot.tasks = [
     {
       id: 'task-1',
@@ -143,18 +144,18 @@ it('keeps the conversation visible until a file preview is requested, including 
   ];
   const view = render(<AgentPage c="url-id" />);
   expect(screen.queryByRole('region', { name: '产物预览' })).not.toBeInTheDocument();
-  fireEvent.click(screen.getByRole('button', { name: '打开产物预览' }));
-  const expandedToggle = screen.getByRole('button', { name: '收起产物预览' });
-  expect(expandedToggle).toHaveAttribute('aria-expanded', 'true');
-  expect(expandedToggle).toHaveTextContent('产物 · 1');
+
+  // Open 概览 popover -> jump to 产物与文件
+  fireEvent.click(screen.getByRole('button', { name: '概览' }));
+  const popover = await screen.findByRole('dialog', { name: '概览' });
+  expect(within(popover).getByText('1 项产物')).toBeVisible();
+  fireEvent.click(within(popover).getByRole('button', { name: /产物与文件/ }));
   expect(screen.getByRole('region', { name: '产物预览' })).toBeVisible();
+  expect(screen.getByRole('button', { name: '概览' })).toHaveAttribute('data-overview-state', 'active');
 
   // Close via canvas header close button
   fireEvent.click(screen.getByRole('button', { name: '关闭产物预览' }));
   expect(screen.queryByRole('region', { name: '产物预览' })).not.toBeInTheDocument();
-  const collapsedToggle = screen.getByRole('button', { name: '打开产物预览' });
-  expect(collapsedToggle).toHaveAttribute('aria-expanded', 'false');
-  expect(collapsedToggle).toHaveTextContent('产物 · 1');
 
   state.snapshot.tasks = state.snapshot.tasks.map(task => ({
     ...task,
@@ -164,15 +165,16 @@ it('keeps the conversation visible until a file preview is requested, including 
     ],
   }));
   view.rerender(<AgentPage c="url-id" />);
-  expect(collapsedToggle).toHaveTextContent('产物 · 2');
-  expect(collapsedToggle).toHaveAttribute('aria-expanded', 'false');
   expect(screen.queryByRole('region', { name: '产物预览' })).not.toBeInTheDocument();
 
-  fireEvent.click(collapsedToggle);
+  fireEvent.click(screen.getByRole('button', { name: '概览' }));
+  const popover2 = await screen.findByRole('dialog', { name: '概览' });
+  expect(within(popover2).getByText('2 项产物')).toBeVisible();
+  fireEvent.click(within(popover2).getByRole('button', { name: /产物与文件/ }));
   expect(screen.getByRole('region', { name: '产物预览' })).toBeVisible();
 });
 
-it('shows semantic 审阅 · N pill when only document proposals exist and 文件 · N when only sandbox files exist', () => {
+it('shows attention count in 概览 trigger when pending proposals exist and reflects files/trace accurately inside popover', async () => {
   state.snapshot.tasks = [
     {
       id: 'task-proposal',
@@ -191,9 +193,12 @@ it('shows semantic 审阅 · N pill when only document proposals exist and 文�
     },
   ];
   const view = render(<AgentPage c="url-id" />);
-  const reviewToggle = screen.getByRole('button', { name: '打开变更审阅' });
-  expect(reviewToggle).toHaveTextContent('审阅 · 1');
-  expect(reviewToggle).toHaveAttribute('aria-expanded', 'false');
+  const overviewBtn = screen.getByRole('button', { name: '概览，1 项待确认' });
+  expect(overviewBtn).toHaveTextContent('概览 · 1');
+  expect(overviewBtn).toHaveAttribute('data-overview-state', 'attention');
+  fireEvent.click(overviewBtn);
+  const dialog = await screen.findByRole('dialog', { name: '概览' });
+  expect(within(dialog).getByText('待确认 1')).toBeVisible();
   view.unmount();
 
   state.snapshot.tasks = [
@@ -219,8 +224,9 @@ it('shows semantic 审阅 · N pill when only document proposals exist and 文�
     },
   ];
   render(<AgentPage c="url-id" />);
-  const filesToggle = screen.getByRole('button', { name: '打开文件与终端' });
-  expect(filesToggle).toHaveTextContent('文件 · 1');
+  fireEvent.click(screen.getByRole('button', { name: '概览' }));
+  const filesDialog = await screen.findByRole('dialog', { name: '概览' });
+  expect(within(filesDialog).getByText('1 份文件')).toBeVisible();
 });
 
 it('opens the canvas on the files view when onOpenWorkspaceFile is triggered for a script path', async () => {
@@ -297,7 +303,9 @@ it('retries a failed task workspace read without presenting an empty file list',
     { id: 'task-files', modelRequests: 1, toolCalls: 1, activeMillis: 100, sandbox: { status: 'idle' } },
   ];
   render(<AgentPage c="url-id" />);
-  fireEvent.click(screen.getByRole('button', { name: '打开文件与终端' }));
+  fireEvent.click(screen.getByRole('button', { name: '概览' }));
+  const dialog = await screen.findByRole('dialog', { name: '概览' });
+  fireEvent.click(within(dialog).getByRole('button', { name: /产物与文件/ }));
   expect(screen.getByText('正在同步文件列表…')).toBeVisible();
   await act(async () => fail());
   expect(screen.getByRole('alert')).toHaveTextContent('无法读取任务工作区');
@@ -332,7 +340,7 @@ it.each(['capture', 'document'] as const)('opens a %s deep link only after its c
   });
 });
 
-it('shows 子任务 · N pill and loads delegated task detail strictly on demand when opened from conversation', async () => {
+it('shows running subagent status in 概览 trigger, triggers zero fetches on popover open, and loads delegated task detail strictly on demand', async () => {
   const readDetail = vi.fn().mockResolvedValue({
     task: {
       id: 'child-1',
@@ -375,13 +383,17 @@ it('shows 子任务 · N pill and loads delegated task detail strictly on demand
   ];
 
   render(<AgentPage c="url-id" />);
-  const toggle = screen.getByRole('button', { name: '打开子任务' });
-  expect(toggle).toHaveTextContent('子任务 · 2');
+  const overviewTrigger = screen.getByRole('button', { name: '概览，1 运行中' });
+  expect(overviewTrigger).toHaveTextContent('概览 · 1 运行中');
   expect(readDetail).not.toHaveBeenCalled();
 
-  act(() => {
-    conversationProps.current?.onOpenDelegatedTask?.('task-sub', 'child-1');
-  });
+  // Opening 概览 popover triggers ZERO network fetches
+  fireEvent.click(overviewTrigger);
+  const dialog = await screen.findByRole('dialog', { name: '概览' });
+  expect(within(dialog).getByText('子智能体')).toBeVisible();
+  expect(readDetail).not.toHaveBeenCalled();
+
+  fireEvent.click(within(dialog).getByRole('button', { name: /知识调研/ }));
   expect(await screen.findByRole('region', { name: '子任务详情' })).toBeVisible();
   expect(readDetail).toHaveBeenCalledTimes(1);
   expect(readDetail).toHaveBeenCalledWith('task-sub', 'child-1', undefined, expect.any(AbortSignal));
@@ -531,7 +543,11 @@ it('does not refetch task workspace on tab switches and preserves mounted Worksp
   ];
 
   const { container } = render(<AgentPage c="url-id" />);
-  fireEvent.click(screen.getByRole('button', { name: '打开产物预览' }));
+  // Opening 概览 popover itself must NOT fetch workspaceApi
+  fireEvent.click(screen.getByRole('button', { name: '概览' }));
+  const popover = await screen.findByRole('dialog', { name: '概览' });
+  expect(workspaceApi).not.toHaveBeenCalled();
+  fireEvent.click(within(popover).getByRole('button', { name: /产物与文件/ }));
   await act(async () => {
     await Promise.resolve();
   });
@@ -539,17 +555,23 @@ it('does not refetch task workspace on tab switches and preserves mounted Worksp
   const paneNode = container.querySelector('[data-agent-workspace-pane]')!;
   expect(paneNode).not.toBeNull();
 
-  // Switching across Outputs / Files / Terminal does NOT re-trigger workspaceApi.
+  // Switching across Outputs / Files / Trace / Terminal does NOT re-trigger workspaceApi.
   fireEvent.mouseDown(screen.getByRole('tab', { name: /文件/ }));
   fireEvent.click(screen.getByRole('tab', { name: /文件/ }));
+  fireEvent.mouseDown(screen.getByRole('tab', { name: '轨迹' }));
+  fireEvent.click(screen.getByRole('tab', { name: '轨迹' }));
   fireEvent.mouseDown(screen.getByRole('tab', { name: /终端/ }));
   fireEvent.click(screen.getByRole('tab', { name: /终端/ }));
   expect(workspaceApi).toHaveBeenCalledTimes(1);
 
-  // Closing and reopening the inline side panel preserves the exact same WorkspacePane DOM node without refetching.
-  fireEvent.click(screen.getByRole('button', { name: '收起产物预览' }));
+  // Closing via 概览 收起工作区 and reopening preserves the exact same WorkspacePane DOM node without refetching.
+  fireEvent.click(screen.getByRole('button', { name: '概览' }));
+  const closeDialog = await screen.findByRole('dialog', { name: '概览' });
+  fireEvent.click(within(closeDialog).getByRole('button', { name: '收起工作区' }));
   expect(screen.queryByRole('region', { name: '文件与终端' })).not.toBeInTheDocument();
-  fireEvent.click(screen.getByRole('button', { name: '打开产物预览' }));
+  fireEvent.click(screen.getByRole('button', { name: '概览' }));
+  const reopenDialog = await screen.findByRole('dialog', { name: '概览' });
+  fireEvent.click(within(reopenDialog).getByRole('button', { name: /产物与文件/ }));
   expect(container.querySelector('[data-agent-workspace-pane]')).toBe(paneNode);
   expect(workspaceApi).toHaveBeenCalledTimes(1);
 });

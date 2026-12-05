@@ -1,6 +1,7 @@
 import { cn } from '@dontskb/ui/kit/cn';
 import { Spinner } from '@dontskb/ui/kit/spinner';
 import {
+  Activity,
   AlertCircle,
   Ban,
   Check,
@@ -39,6 +40,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '../cuelark/tabs';
 import { ToggleGroup, ToggleGroupItem } from '../cuelark/toggle-group';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '../cuelark/tooltip';
 import { type AgentDelegatedTaskMaterial, delegatedRoleLabel } from '../messages/delegated-task-meta';
+import type { ExecutionApi } from '../messages/execution-item';
 import type { PersonalAgentApi } from '../personal-agent-api';
 import { FilesTab, matchWorkspaceFile, TerminalTab } from './files-terminal-tab';
 import { OutputActionBar } from './output-action-bar';
@@ -46,6 +48,7 @@ import { OutputsTab } from './outputs-tab';
 import { detectPreviewKind, supportsPreviewSourceToggle } from './previewers/file-loader';
 import type { PreviewLoadedPayload } from './previewers/preview-router';
 import { SubagentsTab } from './subagents-tab';
+import { TraceTab } from './trace-tab';
 import type {
   ArtifactViewMode,
   WorkspaceMaterialItem,
@@ -104,6 +107,9 @@ export interface WorkspacePaneProps {
   retryWorkspace?: (() => void) | undefined;
   internetEnabled?: boolean | undefined;
   approvalMode?: 'default' | 'bypass' | undefined;
+  approvalScope?: string | undefined;
+  executionApi?: ExecutionApi | undefined;
+  onOpenWorkspaceFile?: ((taskId: string, filePath: string) => void) | undefined;
   readMaterial?: PersonalAgentApi['material'] | undefined;
   readDelegatedTaskDetail?: PersonalAgentApi['delegatedTaskDetail'] | undefined;
   onCancelDelegatedTask?: ((taskId: string, childId: string) => Promise<unknown>) | undefined;
@@ -130,6 +136,9 @@ export function WorkspacePane({
   retryWorkspace,
   internetEnabled,
   approvalMode = 'default',
+  approvalScope,
+  executionApi,
+  onOpenWorkspaceFile,
   readMaterial,
   readDelegatedTaskDetail,
   onCancelDelegatedTask,
@@ -186,35 +195,52 @@ export function WorkspacePane({
 
   const showingReview = !!activeReviewProposalId;
 
+  const rawTask = current?.rawTask ?? null;
+  const rawTaskToolCount = rawTask ? (rawTask.executionUsage?.toolAttempts ?? rawTask.toolCalls ?? 0) : 0;
+
   const visibleTabs = useMemo(() => {
-    const list: { value: WorkspaceTab; label: string; running?: boolean }[] = [];
+    const list: {
+      value: WorkspaceTab;
+      shortLabel: string;
+      countSuffix?: string | undefined;
+      label: string;
+      running?: boolean | undefined;
+    }[] = [];
     const hasOutputsSection = outputCount > 0 || showingReview || selection?.kind === 'output';
     const hasFilesSection = fileItemCount > 0 || activeTab === 'files';
+    const hasSubagentsSection = delegatedCount > 0 || activeTab === 'subagents' || selection?.kind === 'subagent';
+    const hasTraceSection = activeTab === 'trace' || (rawTask !== null && (rawTaskToolCount > 0 || delegatedCount > 0));
     const hasTerminalSection =
       commandCount > 0 ||
       activeTab === 'terminal' ||
       (sandboxStatus !== undefined && sandboxStatus !== 'not_started' && !hasOutputsSection && !hasFilesSection);
-    const hasSubagentsSection = delegatedCount > 0 || activeTab === 'subagents' || selection?.kind === 'subagent';
 
-    if (hasOutputsSection || (!hasFilesSection && !hasTerminalSection && !hasSubagentsSection)) {
-      const label =
-        outputs.length === 0 && docProposals.length > 0
-          ? `审阅 (${docProposals.length})`
-          : `产物${outputCount > 0 ? ` (${outputCount})` : ''}`;
-      list.push({ value: 'outputs', label });
+    if (hasOutputsSection || (!hasFilesSection && !hasSubagentsSection && !hasTraceSection && !hasTerminalSection)) {
+      const shortLabel = outputs.length === 0 && docProposals.length > 0 ? '审阅' : '产物';
+      const count = outputs.length === 0 && docProposals.length > 0 ? docProposals.length : outputCount;
+      const countSuffix = count > 0 ? ` (${count})` : undefined;
+      list.push({ value: 'outputs', shortLabel, countSuffix, label: `${shortLabel}${countSuffix ?? ''}` });
     }
     if (hasFilesSection) {
-      list.push({ value: 'files', label: `文件${fileItemCount > 0 ? ` (${fileItemCount})` : ''}` });
-    }
-    if (hasTerminalSection) {
-      list.push({ value: 'terminal', label: `终端${commandCount > 0 ? ` (${commandCount})` : ''}` });
+      const countSuffix = fileItemCount > 0 ? ` (${fileItemCount})` : undefined;
+      list.push({ value: 'files', shortLabel: '文件', countSuffix, label: `文件${countSuffix ?? ''}` });
     }
     if (hasSubagentsSection) {
+      const countSuffix = delegatedCount > 0 ? ` (${delegatedCount})` : undefined;
       list.push({
         value: 'subagents',
-        label: `子任务${delegatedCount > 0 ? ` (${delegatedCount})` : ''}`,
+        shortLabel: '子任务',
+        countSuffix,
+        label: `子任务${countSuffix ?? ''}`,
         running: hasRunningDelegated,
       });
+    }
+    if (hasTraceSection) {
+      list.push({ value: 'trace', shortLabel: '轨迹', label: '轨迹', running });
+    }
+    if (hasTerminalSection) {
+      const countSuffix = commandCount > 0 ? ` (${commandCount})` : undefined;
+      list.push({ value: 'terminal', shortLabel: '终端', countSuffix, label: `终端${countSuffix ?? ''}` });
     }
     return list;
   }, [
@@ -229,6 +255,9 @@ export function WorkspacePane({
     sandboxStatus,
     outputs.length,
     docProposals.length,
+    rawTask,
+    rawTaskToolCount,
+    running,
   ]);
 
   const effectiveTab: WorkspaceTab = visibleTabs.some(tab => tab.value === activeTab)
@@ -316,7 +345,9 @@ export function WorkspacePane({
         ? fileViewKey
         : effectiveTab === 'subagents'
           ? `subagent:${selectedSubagent?.id ?? ''}`
-          : 'terminal';
+          : effectiveTab === 'trace'
+            ? `trace:${current?.taskId ?? ''}`
+            : 'terminal';
 
   const setViewModeForKey = (key: string, mode: ArtifactViewMode) => {
     setViewModes(prev => (prev[key] === mode ? prev : { ...prev, [key]: mode }));
@@ -340,7 +371,9 @@ export function WorkspacePane({
       ? '产物预览'
       : effectiveTab === 'subagents'
         ? '子任务详情'
-        : '文件与终端';
+        : effectiveTab === 'trace'
+          ? '执行轨迹'
+          : '文件与终端';
 
   const HeaderIcon = showingReview
     ? FilePenLine
@@ -358,7 +391,9 @@ export function WorkspacePane({
             : selectedSubagent?.status === 'succeeded'
               ? CheckCircle2
               : GitFork
-          : Terminal;
+          : effectiveTab === 'trace'
+            ? Activity
+            : Terminal;
 
   const headerTitle = showingReview
     ? activeProposal?.summary || '变更审阅'
@@ -370,7 +405,9 @@ export function WorkspacePane({
         ? selectedMaterial?.title || selectedFile?.fileName || '文件'
         : effectiveTab === 'subagents'
           ? selectedSubagent?.goal || '子任务'
-          : '终端输出';
+          : effectiveTab === 'trace'
+            ? '执行轨迹'
+            : '终端输出';
 
   const headerTitleTooltip = showingReview
     ? headerTitle
@@ -550,9 +587,21 @@ export function WorkspacePane({
                     <TabsTrigger
                       key={tab.value}
                       value={tab.value}
+                      aria-label={tab.label}
                       className="min-h-6 h-6 whitespace-nowrap rounded-full px-2 text-[11px] font-medium"
                     >
-                      <span>{tab.label}</span>
+                      <span>
+                        {tab.shortLabel}
+                        {tab.countSuffix && (
+                          <span
+                            className={cn(
+                              visibleTabs.length >= 4 && tab.value !== effectiveTab && '@max-[560px]:hidden',
+                            )}
+                          >
+                            {tab.countSuffix}
+                          </span>
+                        )}
+                      </span>
                       {tab.running && (
                         <span aria-hidden className="relative inline-flex size-1.5 shrink-0 text-kb-amber">
                           <span className="absolute inset-0 animate-ping rounded-full bg-current opacity-60 motion-reduce:hidden" />
@@ -681,7 +730,13 @@ export function WorkspacePane({
                         <DropdownMenuLabel>工作区视图</DropdownMenuLabel>
                         {otherCompactTabs.map(tab => (
                           <DropdownMenuItem key={tab.value} onSelect={() => onTabChange(tab.value)}>
-                            {tab.value === 'files' ? <File aria-hidden /> : <Terminal aria-hidden />}
+                            {tab.value === 'files' ? (
+                              <File aria-hidden />
+                            ) : tab.value === 'trace' ? (
+                              <Activity aria-hidden />
+                            ) : (
+                              <Terminal aria-hidden />
+                            )}
                             {tab.label}
                           </DropdownMenuItem>
                         ))}
@@ -923,22 +978,6 @@ export function WorkspacePane({
           </TabsContent>
 
           <TabsContent
-            value="terminal"
-            forceMount={hasVisitedTab('terminal') ? true : undefined}
-            className="flex min-h-0 min-w-0 w-full flex-1 flex-col overflow-hidden data-[state=inactive]:hidden"
-          >
-            {hasVisitedTab('terminal') && (!retryWorkspace || commandCount > 0) && (
-              <TerminalTab
-                commands={commands}
-                loading={loadingWorkspace}
-                sandboxStatus={sandboxStatus}
-                sandboxLabel={sandboxLabel}
-                networkAllowed={networkAllowed}
-              />
-            )}
-          </TabsContent>
-
-          <TabsContent
             value="subagents"
             forceMount={hasVisitedTab('subagents') ? true : undefined}
             className="flex min-h-0 min-w-0 w-full flex-1 flex-col overflow-hidden data-[state=inactive]:hidden"
@@ -952,6 +991,51 @@ export function WorkspacePane({
                 onCancelDelegatedTask={onCancelDelegatedTask}
                 onPrefillPrompt={onPrefillDelegatedPrompt}
                 onOpenMaterial={handleOpenDelegatedMaterial}
+              />
+            )}
+          </TabsContent>
+
+          <TabsContent
+            value="trace"
+            forceMount={hasVisitedTab('trace') ? true : undefined}
+            className="flex min-h-0 min-w-0 w-full flex-1 flex-col overflow-hidden data-[state=inactive]:hidden"
+          >
+            {hasVisitedTab('trace') && (
+              <TraceTab
+                task={rawTask}
+                active={effectiveTab === 'trace'}
+                scope={approvalScope}
+                executionApi={executionApi}
+                readDelegatedTaskDetail={readDelegatedTaskDetail}
+                onSelectSubagent={(taskId, childId) => {
+                  onSelectTask(taskId);
+                  onTabChange('subagents');
+                  onSelectItem({ kind: 'subagent', taskId, childId });
+                }}
+                onOpenWorkspaceFile={
+                  onOpenWorkspaceFile
+                    ? (taskId, filePath) => onOpenWorkspaceFile(taskId, filePath)
+                    : (_taskId, filePath) => {
+                        onTabChange('files');
+                        onSelectItem({ kind: 'file', path: filePath });
+                      }
+                }
+              />
+            )}
+          </TabsContent>
+
+          <TabsContent
+            value="terminal"
+            forceMount={hasVisitedTab('terminal') ? true : undefined}
+            className="flex min-h-0 min-w-0 w-full flex-1 flex-col overflow-hidden data-[state=inactive]:hidden"
+          >
+            {hasVisitedTab('terminal') && (!retryWorkspace || commandCount > 0) && (
+              <TerminalTab
+                commands={commands}
+                loading={loadingWorkspace}
+                sandboxStatus={sandboxStatus}
+                sandboxLabel={sandboxLabel}
+                networkAllowed={networkAllowed}
               />
             )}
           </TabsContent>

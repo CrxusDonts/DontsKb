@@ -57,11 +57,12 @@ export interface AgentConversationProps {
   onOpenWorkspaceOutput?: ((selection: WorkspaceOutputSelection) => void) | undefined;
   onOpenWorkspaceFiles?: ((taskId: string) => void) | undefined;
   onOpenWorkspaceFile?: ((taskId: string, filePath: string) => void) | undefined;
+  onOpenWorkspaceTrace?: ((taskId: string) => void) | undefined;
   onOpenProposalReview?: ((proposalId: string) => void) | undefined;
   onOpenDelegatedTask?: ((taskId: string, childId: string) => void) | undefined;
   activeDelegatedTask?: { taskId: string; childId: string } | null | undefined;
   activeWorkspaceOutput?: WorkspaceOutputSelection | null | undefined;
-  scrollToTaskRequest?: { taskId: string; seq: number } | null | undefined;
+  scrollToTaskRequest?: { taskId: string; proposalId?: string | undefined; seq: number } | null | undefined;
   externalStarter?: ExternalStarterPayload | undefined;
   onExternalStarterConsumed?: (() => void) | undefined;
   agent: ReturnType<typeof usePersonalAgent>;
@@ -121,6 +122,7 @@ function AgentConversationContent({
   onOpenWorkspaceOutput,
   onOpenWorkspaceFiles,
   onOpenWorkspaceFile,
+  onOpenWorkspaceTrace,
   onOpenProposalReview,
   onOpenDelegatedTask,
   activeDelegatedTask,
@@ -366,6 +368,8 @@ function AgentConversationContent({
   onOpenWorkspaceFilesRef.current = onOpenWorkspaceFiles;
   const onOpenWorkspaceFileRef = useRef(onOpenWorkspaceFile);
   onOpenWorkspaceFileRef.current = onOpenWorkspaceFile;
+  const onOpenWorkspaceTraceRef = useRef(onOpenWorkspaceTrace);
+  onOpenWorkspaceTraceRef.current = onOpenWorkspaceTrace;
   const onOpenProposalReviewRef = useRef(onOpenProposalReview);
   onOpenProposalReviewRef.current = onOpenProposalReview;
   const onOpenDelegatedTaskRef = useRef(onOpenDelegatedTask);
@@ -384,6 +388,9 @@ function AgentConversationContent({
   }, []);
   const handleOpenWorkspaceFile = useCallback((taskId: string, filePath: string) => {
     onOpenWorkspaceFileRef.current?.(taskId, filePath);
+  }, []);
+  const handleOpenWorkspaceTrace = useCallback((taskId: string) => {
+    onOpenWorkspaceTraceRef.current?.(taskId);
   }, []);
   const handleOpenDelegatedTask = useCallback((taskId: string, childId: string) => {
     onOpenDelegatedTaskRef.current?.(taskId, childId);
@@ -891,7 +898,10 @@ function AgentConversationContent({
                     onOpenWorkspaceOutput={onOpenWorkspaceOutput ? handleOpenWorkspaceOutput : undefined}
                     onOpenWorkspaceFiles={onOpenWorkspaceFiles ? handleOpenWorkspaceFiles : undefined}
                     onOpenWorkspaceFile={onOpenWorkspaceFile ? handleOpenWorkspaceFile : undefined}
+                    onOpenWorkspaceTrace={onOpenWorkspaceTrace ? handleOpenWorkspaceTrace : undefined}
                     onOpenWorkRef={handleOpenWorkRef}
+                    references={agent.snapshot?.references}
+                    focusedProposalId={focusTarget?.taskId === entry.task.id ? focusTarget.proposalId : undefined}
                     onOpenDelegatedTask={onOpenDelegatedTask ? handleOpenDelegatedTask : undefined}
                     activeDelegatedTask={
                       activeDelegatedTask?.taskId === entry.task.id ? activeDelegatedTask : undefined

@@ -8,10 +8,16 @@ import { memo, useCallback, useMemo, useRef, useState } from 'react';
 import type { AgentInsertMode } from '../../editor/selection/ask-agent-context';
 import { AgentInternalLink } from '../navigation';
 import type { PersonalAgentApi } from '../personal-agent-api';
+import {
+  CheckpointGroup,
+  groupTaskProposals,
+  isAutoAppliedEditCheckpoint,
+  resolveCheckpointArticleTitle,
+} from '../proposals/checkpoint-group';
 import { isArticleProposal } from '../proposals/document-receipt';
 import { ProposalViewer } from '../proposals/proposal-controller';
 import type { ActionOutcome } from '../runtime/operation-outcome';
-import type { ConversationMessage, PersonalTask, WorkRef } from '../runtime/task-stream';
+import type { ConversationMessage, PersonalTask, WorkRef, WorkRefSummary } from '../runtime/task-stream';
 import { ScheduleReceipt } from '../schedules/schedule-receipt';
 import type { Schedule, ScheduleChange } from '../schedules/use-conversation-schedules';
 import type { WorkspaceOutputSelection } from '../workspace/workspace-types';
@@ -63,6 +69,9 @@ export const TaskRow = memo(function TaskRow({
   onInsertToDocument,
   onCreatePageFromAnswer,
   canReplaceSelection,
+  references,
+  focusedProposalId,
+  onOpenWorkspaceTrace,
   isLatest = false,
 }: {
   task: PersonalTask;
@@ -72,6 +81,7 @@ export const TaskRow = memo(function TaskRow({
   onOpenWorkspaceOutput?: ((selection: WorkspaceOutputSelection) => void) | undefined;
   onOpenWorkspaceFiles?: ((taskId: string) => void) | undefined;
   onOpenWorkspaceFile?: ((taskId: string, filePath: string) => void) | undefined;
+  onOpenWorkspaceTrace?: ((taskId: string) => void) | undefined;
   onOpenWorkRef?: ((ref: WorkRef) => void) | undefined;
   onOpenDelegatedTask?: ((taskId: string, childId: string) => void) | undefined;
   activeDelegatedTask?: { taskId: string; childId: string } | null | undefined;
@@ -84,6 +94,8 @@ export const TaskRow = memo(function TaskRow({
   onInsertToDocument?: ((markdown: string, mode: AgentInsertMode) => void | Promise<void>) | undefined;
   onCreatePageFromAnswer?: ((markdown: string) => void | Promise<void>) | undefined;
   canReplaceSelection?: boolean | undefined;
+  references?: readonly WorkRefSummary[] | undefined;
+  focusedProposalId?: string | undefined;
   isLatest?: boolean | undefined;
   busy: boolean;
   cancel: (task: PersonalTask) => Promise<void>;
@@ -145,6 +157,7 @@ export const TaskRow = memo(function TaskRow({
     [onModifyOutput, task.id],
   );
   const handleOpenWorkspaceFiles = useCallback(() => onOpenWorkspaceFiles?.(task.id), [onOpenWorkspaceFiles, task.id]);
+  const handleOpenWorkspaceTrace = useCallback(() => onOpenWorkspaceTrace?.(task.id), [onOpenWorkspaceTrace, task.id]);
   const handleSave = useCallback((goal: string) => action(task, 'edit', goal), [action, task]);
   const handleCancel = useCallback(() => {
     void cancel(task);
@@ -187,11 +200,15 @@ export const TaskRow = memo(function TaskRow({
     [hasSandboxFiles, handleOpenWorkspaceFiles],
   );
   function renderProposal(item: NonNullable<PersonalTask['proposals']>[number]) {
+    const resolvedTitle = resolveCheckpointArticleTitle(item, references);
+    const deferDetailFetch = isAutoAppliedEditCheckpoint(item) && Boolean(resolvedTitle);
     return (
       <ProposalViewer
         key={item.id}
         proposal={item}
         presentation="inline"
+        resolvedTitle={resolvedTitle}
+        deferDetailFetch={deferDetailFetch}
         api={proposalApi}
         scope={approvalScope}
         close={NOOP}
@@ -202,6 +219,38 @@ export const TaskRow = memo(function TaskRow({
       />
     );
   }
+  const articleProposalNodes = useMemo(() => {
+    const list = task.proposals?.filter(isArticleProposal);
+    if (!list?.length) return undefined;
+    return groupTaskProposals(list).map(segment =>
+      segment.kind === 'single' ? (
+        renderProposal(segment.proposal)
+      ) : (
+        <CheckpointGroup
+          key={`ckpt-group:${segment.proposals[0]!.id}:${segment.proposals.at(-1)!.id}`}
+          proposals={segment.proposals}
+          references={references}
+          api={proposalApi}
+          scope={approvalScope}
+          refresh={refreshAfterWrite}
+          beforeConfirm={beforeConfirm}
+          workflow={task.workflow}
+          onAdjust={task.workflow || !onAdjust ? undefined : text => onAdjust(task, text)}
+          focusedProposalId={focusedProposalId}
+        />
+      ),
+    );
+  }, [
+    task.proposals,
+    task.workflow,
+    references,
+    proposalApi,
+    approvalScope,
+    refreshAfterWrite,
+    beforeConfirm,
+    onAdjust,
+    focusedProposalId,
+  ]);
 
   return (
     <article
@@ -216,7 +265,7 @@ export const TaskRow = memo(function TaskRow({
       data-state={task.status}
     >
       <TaskMessage
-        articleProposals={task.proposals?.filter(isArticleProposal).map(renderProposal)}
+        articleProposals={articleProposalNodes}
         task={task}
         createdSchedules={schedules?.length}
         triggerMessage={triggerMessage}
@@ -224,6 +273,7 @@ export const TaskRow = memo(function TaskRow({
         approvalScope={approvalScope}
         onOpenWorkspaceOutput={onOpenWorkspaceOutput}
         onOpenWorkspaceFile={onOpenWorkspaceFile ? handleOpenWorkspaceFile : undefined}
+        onOpenWorkspaceTrace={onOpenWorkspaceTrace ? handleOpenWorkspaceTrace : undefined}
         onOpenWorkRef={onOpenWorkRef}
         onModifyOutput={onModifyOutput ? handleModifyOutput : undefined}
         activeWorkspaceOutput={activeWorkspaceOutput}

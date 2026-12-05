@@ -10,7 +10,7 @@ import {
 } from '@dontskb/ui/kit/dropdown-menu';
 import { Spinner } from '@dontskb/ui/kit/spinner';
 import { useQueryClient } from '@tanstack/react-query';
-import { FilePenLine, FileText, MoreHorizontal } from 'lucide-react';
+import { EyeIcon, FilePenLine, FileText, MoreHorizontal, RotateCcwIcon } from 'lucide-react';
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { queryKeys } from '../../../app/query-keys';
@@ -38,6 +38,17 @@ type Proposal = BackendComponents['schemas']['AgentProposal'];
 type ProposalViewerProps = {
   workflow?: BackendComponents['schemas']['AgentTask']['workflow'];
   presentation?: 'dialog' | 'inline' | 'responsive';
+  variant?: 'default' | 'checkpoint-group-row' | 'portal-only';
+  resolvedTitle?: string | undefined;
+  isOlderSameDocRevision?: boolean | undefined;
+  deferDetailFetch?: boolean | undefined;
+  renderPortal?: boolean | undefined;
+  externalOpen?: boolean | undefined;
+  onExternalClose?: (() => void) | undefined;
+  onRequestInspect?: ((proposalId: string, trigger?: HTMLElement) => void) | undefined;
+  initialRestored?: boolean | undefined;
+  onRestored?: ((proposalId: string) => void) | undefined;
+  onRestoreError?: ((proposalId: string, message: string) => void) | undefined;
   sourceCount?: number | undefined;
   onAdjust?: ((text: string) => void) | undefined;
   proposal: Proposal;
@@ -118,6 +129,17 @@ function ProposalViewerInstance({
   refresh,
   beforeConfirm,
   presentation = 'dialog',
+  variant = 'default',
+  resolvedTitle,
+  isOlderSameDocRevision = false,
+  deferDetailFetch = false,
+  renderPortal = true,
+  externalOpen,
+  onExternalClose,
+  onRequestInspect,
+  initialRestored = false,
+  onRestored,
+  onRestoreError,
   onAdjust,
   isCurrent,
   canDispatch,
@@ -127,13 +149,20 @@ function ProposalViewerInstance({
   const reviewHost = useReviewHost();
   const [localReview, setLocalReview] = useState(false);
   const [restoring, setRestoring] = useState(false);
-  const [restored, setRestored] = useState(false);
+  const [restored, setRestored] = useState(initialRestored);
   const [restoreError, setRestoreError] = useState<string | null>(null);
   const reviewTrigger = useRef<HTMLButtonElement>(null);
   const reviewFromMenu = useRef(false);
   const document = proposal.kind === 'document_edit' || proposal.kind === 'document_create';
   const wide = useMediaQuery('(min-width: 768px)', false);
-  const inline = presentation === 'inline' || (presentation === 'responsive' && wide);
+  const inline =
+    variant === 'checkpoint-group-row' ||
+    variant === 'portal-only' ||
+    presentation === 'inline' ||
+    (presentation === 'responsive' && wide);
+  const reviewOpen =
+    document && inline ? (reviewHost ? reviewHost.selected === proposal.id : (externalOpen ?? localReview)) : false;
+  const shouldFetchDetail = !deferDetailFetch || reviewOpen;
   const label =
     proposal.kind === 'mcp_access'
       ? '服务访问授权'
@@ -176,6 +205,7 @@ function ProposalViewerInstance({
       ? detail.proposal
       : proposal;
   useEffect(() => {
+    if (!shouldFetchDetail) return;
     let active = true;
     void api
       .proposal(proposal.id)
@@ -189,7 +219,7 @@ function ProposalViewerInstance({
     return () => {
       active = false;
     };
-  }, [api, proposal.id, proposal.status]);
+  }, [api, proposal.id, proposal.status, shouldFetchDetail]);
   function acknowledged(value: Proposal, reviewSession: number | undefined, decision = pending) {
     const settled =
       ['rejected', 'expired', 'cancelled', 'conflicted'].includes(value.status) ||
@@ -381,9 +411,10 @@ function ProposalViewerInstance({
   );
 
   if (document && inline) {
-    const open = reviewHost ? reviewHost.selected === proposal.id : localReview;
+    const open = reviewOpen;
     const closeReview = (restoreFocus = true) => {
       if (reviewHost) reviewHost.close(restoreFocus);
+      else if (onExternalClose) onExternalClose();
       else setLocalReview(false);
       if (restoreFocus) requestAnimationFrame(() => reviewTrigger.current?.focus({ preventScroll: true }));
     };
@@ -407,6 +438,7 @@ function ProposalViewerInstance({
         await api.restoreDocumentVersion(current.receipt.targetId, current.baseRevision, current.receipt.revision);
         if (!isCurrent()) return;
         setRestored(true);
+        onRestored?.(proposal.id);
         if (owner) {
           publishAgentWrite(origin, owner, current.receipt.targetId, {
             operationId: `restore-${current.id}`,
@@ -419,11 +451,14 @@ function ProposalViewerInstance({
         refresh();
       } catch (err) {
         if (!isCurrent()) return;
-        if (err instanceof BackendApiError && err.status === 409) {
-          setRestoreError('文章在自动编辑后已被修改，无法直接恢复到改前版本。请进入文章版本历史手动对比恢复。');
-        } else {
-          setRestoreError(err instanceof Error ? err.message : '恢复改前版本失败，请稍后重试。');
-        }
+        const message =
+          err instanceof BackendApiError && err.status === 409
+            ? '文章在自动编辑后已被修改，无法直接恢复到改前版本。请进入文章版本历史手动对比恢复。'
+            : err instanceof Error
+              ? err.message
+              : '恢复改前版本失败，请稍后重试。';
+        setRestoreError(message);
+        onRestoreError?.(proposal.id, message);
       } finally {
         if (isCurrent()) setRestoring(false);
       }
@@ -431,6 +466,7 @@ function ProposalViewerInstance({
     const formattedCheckpointTime = current.updatedAt
       ? new Date(current.updatedAt).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })
       : undefined;
+    const checkpointTitle = detail?.afterTitle || detail?.beforeTitle || resolvedTitle || current.summary;
     const requiresSplitVerification = Boolean(
       !detail ||
         detail.afterContent != null ||
@@ -467,10 +503,87 @@ function ProposalViewerInstance({
         onReload={() => void reload()}
       />
     );
+    if (variant === 'portal-only') {
+      return <ProposalReviewPortal open={open} reviewHost={reviewHost} review={review} onClose={() => closeReview()} />;
+    }
+    const handleInspectClick = () => {
+      if (onRequestInspect) {
+        onRequestInspect(proposal.id, reviewTrigger.current ?? undefined);
+        return;
+      }
+      if (reviewHost) reviewHost.open(proposal.id, reviewTrigger.current ?? undefined);
+      else setLocalReview(true);
+    };
+    if (variant === 'checkpoint-group-row') {
+      const rowTitleTooltip =
+        current.summary && current.summary !== checkpointTitle
+          ? `《${checkpointTitle}》· ${current.summary}`
+          : `《${checkpointTitle}》`;
+      return (
+        <>
+          <section
+            data-proposal-id={proposal.id}
+            data-location-ready={!shouldFetchDetail || detail !== null || error !== null}
+            tabIndex={-1}
+            aria-label={label}
+            role="region"
+            data-state={status}
+            data-reviewing={open ? 'true' : undefined}
+            onBlur={event => {
+              delete event.currentTarget.dataset.locationFocus;
+            }}
+            className={cn(
+              'min-w-0 max-w-full outline-none transition-colors focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-kb-ring data-[location-focus=true]:focus:ring-2 data-[location-focus=true]:focus:ring-inset data-[location-focus=true]:focus:ring-kb-amber',
+              open && 'bg-kb-accent-soft/35',
+            )}
+          >
+            <div className="flex min-w-0 max-w-full flex-wrap items-center gap-x-2 gap-y-1 px-3.5 py-2.5 text-xs sm:flex-nowrap">
+              <span title={rowTitleTooltip} className="min-w-0 flex-1 truncate font-medium text-kb-ink">
+                《{checkpointTitle}》
+              </span>
+              {isOlderSameDocRevision && (
+                <span className="shrink-0 rounded-full bg-kb-well px-2 py-0.5 text-[11px] text-kb-ink-3">较早修订</span>
+              )}
+              {formattedCheckpointTime && (
+                <span className="kb-tabular shrink-0 text-[11px] text-kb-ink-2">{formattedCheckpointTime}</span>
+              )}
+              <div className="flex shrink-0 items-center gap-1">
+                <button
+                  ref={reviewTrigger}
+                  type="button"
+                  onClick={handleInspectClick}
+                  className="relative inline-flex h-6 shrink-0 cursor-pointer items-center gap-1 rounded-full border-0 bg-transparent px-2 text-xs font-medium text-kb-ink-2 outline-none transition-colors hover:bg-kb-well hover:text-kb-ink focus-visible:ring-[3px] focus-visible:ring-kb-ring pointer-coarse:min-h-11"
+                >
+                  <EyeIcon aria-hidden="true" className="size-3" />
+                  查看变更
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void handleRestoreCheckpoint()}
+                  disabled={restoring || restored}
+                  className="relative inline-flex h-6 shrink-0 cursor-pointer items-center gap-1 rounded-full border-0 bg-transparent px-2 text-xs font-medium text-kb-ink outline-none transition-colors hover:bg-kb-well focus-visible:ring-[3px] focus-visible:ring-kb-ring disabled:cursor-not-allowed disabled:opacity-50 pointer-coarse:min-h-11"
+                >
+                  <RotateCcwIcon aria-hidden="true" className={cn('size-3', restoring && 'animate-spin')} />
+                  {restored ? '已恢复改前' : restoring ? '恢复中…' : '恢复改前'}
+                </button>
+              </div>
+            </div>
+            {restoreError && (
+              <p role="alert" className="m-0 break-words [overflow-wrap:anywhere] px-3.5 pb-2.5 text-xs text-kb-danger">
+                {restoreError}
+              </p>
+            )}
+          </section>
+          {renderPortal && (
+            <ProposalReviewPortal open={open} reviewHost={reviewHost} review={review} onClose={() => closeReview()} />
+          )}
+        </>
+      );
+    }
     const inlineCard = isAutoAppliedCheckpoint ? (
       <section
         data-proposal-id={proposal.id}
-        data-location-ready={detail !== null || error !== null}
+        data-location-ready={!shouldFetchDetail || detail !== null || error !== null}
         tabIndex={-1}
         aria-label={label}
         role="region"
@@ -479,15 +592,12 @@ function ProposalViewerInstance({
         className="cuelark-agent my-2.5 min-w-0 max-w-[580px] outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
         <Checkpoint
-          label={`已自动编辑《${detail?.afterTitle || detail?.beforeTitle || current.summary}》`}
+          label={`已自动编辑《${checkpointTitle}》`}
           time={formattedCheckpointTime}
           restoring={restoring}
           restored={restored}
           error={restoreError}
-          onInspect={() => {
-            if (reviewHost) reviewHost.open(proposal.id, reviewTrigger.current ?? undefined);
-            else setLocalReview(true);
-          }}
+          onInspect={handleInspectClick}
           onRestore={() => void handleRestoreCheckpoint()}
         />
       </section>

@@ -699,4 +699,141 @@ describe('WorkspacePane v2 canvas and external ReviewHost', () => {
     fireEvent.click(screen.getByRole('tab', { name: '子任务 (1)' }));
     expect(readDetail).toHaveBeenCalledTimes(1);
   });
+
+  it('supports 5-tab layout including lazy TraceTab and preserves state across outputs ↔ trace ↔ subagents without remount', async () => {
+    const executionItems = vi.fn(async () => ({
+      items: [
+        {
+          id: 'exec-1',
+          taskId: 'task-1',
+          callId: 'call-exec-1',
+          kind: 'tool' as const,
+          name: 'read_document',
+          displayLabel: '读取文章',
+          status: 'completed' as const,
+          preview: 'doc-1',
+          outputPreview: 'ok',
+          durationMillis: 900,
+          startedAt: '2026-12-05T10:00:01Z',
+          finishedAt: '2026-12-05T10:00:02Z',
+          revision: 1,
+        },
+      ],
+    }));
+    const readDetail = vi.fn(async () => ({
+      task: {
+        id: 'child-1',
+        role: '知识调研',
+        goal: '整理关键要点',
+        status: 'succeeded' as const,
+        iterationCount: 1,
+        maxIterations: 8,
+        traceVersion: 1,
+      },
+      steps: [],
+      materials: [],
+    }));
+    const taskWithTrace: WorkspaceTaskData = {
+      ...sampleTask,
+      delegatedTasks: [
+        {
+          id: 'child-1',
+          role: '知识调研',
+          goal: '整理关键要点',
+          status: 'succeeded',
+          iterationCount: 1,
+          maxIterations: 8,
+          traceVersion: 1,
+          startedAt: '2026-12-05T10:00:02Z',
+          finishedAt: '2026-12-05T10:00:05Z',
+        },
+      ],
+      rawTask: {
+        id: 'task-1',
+        conversationId: 'conv-1',
+        goal: sampleTask.goal,
+        goalRevision: 1,
+        status: 'completed',
+        modelRequests: 2,
+        toolCalls: 3,
+        activeMillis: 8000,
+        historyTurns: 1,
+        historyOmitted: 0,
+        createdAt: '2026-12-05T10:00:00Z',
+        updatedAt: '2026-12-05T10:00:08Z',
+        materials: [],
+        proposals: [],
+        deliveries: [],
+        delegatedTasks: [
+          {
+            id: 'child-1',
+            role: '知识调研',
+            goal: '整理关键要点',
+            status: 'succeeded',
+            iterationCount: 1,
+            maxIterations: 8,
+            traceVersion: 1,
+            startedAt: '2026-12-05T10:00:02Z',
+            finishedAt: '2026-12-05T10:00:05Z',
+          },
+        ],
+      } as unknown as WorkspaceTaskData['rawTask'],
+    };
+
+    function FiveTabHarness() {
+      const [tab, setTab] = useState<WorkspaceTab>('outputs');
+      const [sel, setSel] = useState<any>(null);
+      return (
+        <WorkspacePane
+          tasks={[taskWithTrace]}
+          selectedTaskId="task-1"
+          onSelectTask={() => {}}
+          activeTab={tab}
+          onTabChange={setTab}
+          selection={sel}
+          onSelectItem={setSel}
+          activeReviewProposalId={null}
+          reviewPortalRef={() => {}}
+          onClose={() => {}}
+          executionApi={{ executionItems, executionItem: vi.fn() }}
+          readDelegatedTaskDetail={readDetail}
+        />
+      );
+    }
+
+    render(<FiveTabHarness />);
+    // Verify 5-tab order: outputs, files, subagents, trace, terminal
+    const tabs = within(screen.getByRole('tablist', { name: '右侧视图' })).getAllByRole('tab');
+    expect(tabs.map(t => t.getAttribute('aria-label'))).toEqual([
+      '产物 (1)',
+      '文件 (2)',
+      '子任务 (1)',
+      '轨迹',
+      '终端 (1)',
+    ]);
+    // Inactive tabs get @max-[560px]:hidden on count suffix when >= 4 tabs visible
+    expect(tabs[1]!.querySelector('.\\@max-\\[560px\\]\\:hidden')).not.toBeNull();
+    // Lazy: neither trace nor subagents fetched yet
+    expect(executionItems).not.toHaveBeenCalled();
+    expect(readDetail).not.toHaveBeenCalled();
+
+    // Open 轨迹 tab -> fetches executionItems once
+    fireEvent.mouseDown(tabs[3]!);
+    fireEvent.click(tabs[3]!);
+    await waitFor(() => expect(executionItems).toHaveBeenCalledTimes(1));
+    expect(await screen.findByText('读取文章')).toBeVisible();
+
+    // Click subagent span in waterfall -> switches directly to 子任务 tab
+    fireEvent.click(screen.getByText('知识调研'));
+    await waitFor(() => expect(readDetail).toHaveBeenCalledTimes(1));
+
+    // Switch back to outputs -> trace -> subagents: zero remount of subagents
+    fireEvent.mouseDown(tabs[0]!);
+    fireEvent.click(tabs[0]!);
+    fireEvent.mouseDown(tabs[3]!);
+    fireEvent.click(tabs[3]!);
+    fireEvent.mouseDown(tabs[2]!);
+    fireEvent.click(tabs[2]!);
+    expect(readDetail).toHaveBeenCalledTimes(1);
+  });
 });

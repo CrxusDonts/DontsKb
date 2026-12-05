@@ -277,6 +277,7 @@ export const TaskMessage = memo(function TaskMessage({
   recovery,
   onOpenWorkspaceOutput,
   onOpenWorkspaceFile,
+  onOpenWorkspaceTrace,
   onOpenWorkRef,
   onModifyOutput,
   activeWorkspaceOutput,
@@ -293,6 +294,7 @@ export const TaskMessage = memo(function TaskMessage({
   recovery?: ReactNode;
   onOpenWorkspaceOutput?: ((selection: WorkspaceOutputSelection) => void) | undefined;
   onOpenWorkspaceFile?: ((filePath: string) => void) | undefined;
+  onOpenWorkspaceTrace?: (() => void) | undefined;
   onOpenWorkRef?: ((ref: WorkRef) => void) | undefined;
   onModifyOutput?:
     | ((output: BackendComponents['schemas']['AgentWorkspaceOutput'], rework?: boolean) => void)
@@ -524,6 +526,7 @@ export const TaskMessage = memo(function TaskMessage({
             api={executionApi}
             scope={approvalScope}
             onOpenWorkspaceFile={onOpenWorkspaceFile}
+            onOpenWorkspaceTrace={onOpenWorkspaceTrace}
           />
           <div className="group min-w-0">
             {(closedMessages.length > 0 || unclosedText) && (

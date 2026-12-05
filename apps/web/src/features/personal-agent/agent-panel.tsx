@@ -26,6 +26,8 @@ import { Sheet, SheetContent, SheetTitle } from './cuelark/sheet';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from './cuelark/tooltip';
 import { delegatedRoleLabel } from './messages/delegated-task-meta';
 import { MaterialViewer } from './messages/material-viewer';
+import { AgentOverviewHub } from './overview/agent-overview-hub';
+import { buildConversationOverview } from './overview/overview-summary';
 import { usePersonalAgent } from './runtime/use-personal-agent';
 import { SubagentInspector } from './workspace/subagents-tab';
 
@@ -161,13 +163,29 @@ export function AgentPanel({
   );
 
   const panelScope = JSON.stringify([agent.origin, agent.owner, agent.conversationId ?? '__new__']);
+  const schedulesCount = useMemo(() => {
+    let total = 0;
+    if (agent.schedulesByTask) {
+      for (const items of agent.schedulesByTask.values()) total += items.length;
+    }
+    return total;
+  }, [agent.schedulesByTask]);
+  const overviewSummary = useMemo(
+    () =>
+      buildConversationOverview({
+        tasks,
+        approvalMode: agent.approvalMode,
+        schedulesCount,
+      }),
+    [tasks, agent.approvalMode, schedulesCount],
+  );
 
   return (
     <TooltipProvider>
       <section
         aria-label="Agent 面板"
         data-agent-panel
-        className="cuelark-agent flex h-full min-h-0 w-full flex-1 flex-col overflow-hidden bg-transparent text-kb-ink"
+        className="cuelark-agent @container flex h-full min-h-0 w-full flex-1 flex-col overflow-hidden bg-transparent text-kb-ink"
       >
         {showingSubagent && activeSubagent && selectedSubagent ? (
           <header className="flex h-[46px] shrink-0 items-center gap-1 border-b-[0.5px] border-kb-hairline bg-transparent px-2.5">
@@ -323,6 +341,42 @@ export function AgentPanel({
               )}
             </div>
             {headerAccessory}
+            {tasks.length > 0 && (
+              <AgentOverviewHub
+                companion
+                summary={overviewSummary}
+                workspaceOpen={false}
+                activeSubagent={activeSubagent}
+                onOpenReview={target => openFullPage(target.taskId, target.proposalId)}
+                onOpenOutputsOrFiles={target => openFullPage(target.taskId)}
+                onOpenTerminal={taskId => openFullPage(taskId)}
+                onOpenTrace={taskId => openFullPage(taskId)}
+                onOpenSubagent={(taskId, childId) => setActiveSubagent({ taskId, childId })}
+                onOpenSkills={() => {
+                  onClose();
+                  void navigate({ to: '/settings', search: { section: 'agent', tab: 'skills', returnTo: '/agent' } });
+                }}
+                onOpenConnections={() => {
+                  onClose();
+                  void navigate({
+                    to: '/settings',
+                    search: {
+                      section: 'connections',
+                      ...(agent.conversationId ? { conversation: agent.conversationId } : {}),
+                      returnTo: '/agent',
+                    },
+                  });
+                }}
+                onOpenSchedules={() => {
+                  onClose();
+                  void navigate({ to: '/agent', search: { view: 'schedules' } });
+                }}
+                onOpenSettings={() => {
+                  onClose();
+                  void navigate({ to: '/settings', search: { section: 'agent', returnTo: '/agent' } });
+                }}
+              />
+            )}
             <Tooltip>
               <TooltipTrigger asChild>
                 <Button
@@ -388,6 +442,7 @@ export function AgentPanel({
               onOpenWorkspaceOutput={props.onOpenWorkspaceOutput ?? handleOpenWorkspaceOutput}
               onOpenWorkspaceFiles={props.onOpenWorkspaceFiles ?? handleOpenWorkspaceFiles}
               onOpenWorkspaceFile={props.onOpenWorkspaceFile ?? handleOpenWorkspaceFile}
+              onOpenWorkspaceTrace={props.onOpenWorkspaceTrace ?? (taskId => openFullPage(taskId))}
               onOpenDelegatedTask={(taskId, childId) => setActiveSubagent({ taskId, childId })}
               activeDelegatedTask={showingSubagent ? activeSubagent : null}
               externalStarter={panelStarter ?? props.externalStarter}
