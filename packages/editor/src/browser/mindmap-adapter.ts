@@ -27,6 +27,8 @@ export interface MountMindMapOptions {
   isDark?: boolean;
   /** When true (embedded on touch devices), lets single-finger vertical swipes scroll the page. */
   touchScrollPass?: boolean;
+  /** Minimum scale floor applied after initial auto-fit so dense trees remain readable inline. */
+  minInitialScale?: number;
   onChange?: (next: MindMapBlockData) => void;
   onSelectNode?: (selected: MindMapSelectedNode | null) => void;
   onScaleChange?: (scale: number) => void;
@@ -150,10 +152,10 @@ export function buildMindElixirTheme(tokens: MindMapThemeTokens, isDark = false)
     type: isDark ? 'dark' : 'light',
     palette: [tokens.line],
     cssVar: {
-      '--node-gap-x': '28px',
-      '--node-gap-y': '10px',
-      '--main-gap-x': '48px',
-      '--main-gap-y': '18px',
+      '--node-gap-x': '20px',
+      '--node-gap-y': '8px',
+      '--main-gap-x': '32px',
+      '--main-gap-y': '14px',
       '--main-color': tokens.ink,
       '--main-bgcolor': tokens.surface,
       '--main-bgcolor-transparent': tokens.surface,
@@ -171,7 +173,7 @@ export function buildMindElixirTheme(tokens: MindMapThemeTokens, isDark = false)
       '--panel-color': tokens.ink,
       '--panel-bgcolor': tokens.surface,
       '--panel-border-color': tokens.border,
-      '--map-padding': '48px',
+      '--map-padding': '24px',
     },
   };
 }
@@ -372,6 +374,11 @@ export async function mountMindMapWithEngine(
     if (destroyed || !mind) return;
     try {
       mind.scaleFit();
+      const minInitial = options.minInitialScale;
+      if (typeof minInitial === 'number' && Number.isFinite(minInitial) && (mind.scaleVal || 1) < minInitial) {
+        mind.scale(clampScale(minInitial));
+        mind.toCenter();
+      }
       options.onScaleChange?.(mind.scaleVal || 1);
     } catch {
       /* jsdom or hidden containers have zero bounding rects */

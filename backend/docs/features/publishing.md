@@ -38,7 +38,8 @@
 ### 正文富媒体与 HTML 作品展示
 
 - 正文图片、图表 PNG 预览、封面和头像按安全图片元数据白名单内联开放；普通附件、HTML 原文件与图表源文件的下载入口由 `metadata.downloadAssetIds` 显式授权控制。
-- 每个 `htmlEmbed` 在正文原位通过隔离 `iframe srcdoc` 渲染（独立沙箱来源，仅启用 `allow-scripts` 与 `no-referrer`，禁止外链与父页导航），沿用作品高度，并支持右上角放大查看、双指捏合、触控板缩放与拖拽平移。Mermaid 图表底部支持展开源码与复制。
+- 每个 `htmlEmbed` 采用两级安全渲染策略：满足严格离线静态白名单（无脚本、无事件处理器、无危险协议/外链、无 `<foreignObject>` 或表单交互控件，且 UTF-8 ≤ 512 KiB）的纯静态 HTML/SVG 作品在发布投影时直接内联为 Declarative Shadow DOM（样式与暗色主题作用域隔离，矢量图自适配阅读宽度）；含脚本、交互或超限/历史快照作品则继续通过隔离 `iframe srcdoc` 渲染（独立沙箱来源，仅启用 `allow-scripts` 与 `no-referrer`，禁止外链与父页导航，前端单次挂载避免重挂清空）。两种形态均支持右上角放大查看、双指捏合、触控板缩放与拖拽平移。
+- 公开博客对合法的受控可视化块（`dontskb-mindmap`、`dontskb-chart`、`dontskb-metrics`、`dontskb-timeline`、`dontskb-tabs`）直接展示渲染视图而不暴露“查看源码”，仅在语法异常时保留源码兜底；思维导图按节点规模自适应高度，并支持可读初始缩放、拖拽平移、缩放工具栏与全屏查看。Mermaid 图表底部仍保留展开源码与复制。
 - 若 HTML 作品开启 `externalResources` 且静态声明外部资源，预览会输出 `html_external_resources_blocked` 告警提示作者内嵌资源；旧快照保留兼容告警 `html_download_only`。
 - 媒体清单中 `downloadAllowed` 表示显式下载授权，`download` 表示 HTTP 是否强制附件下载，由 `MediaBinding` 阻止矛盾组合。
 - 每份预览最多包含 100 个唯一资源（含正文引用、封面、头像与下载列表），通过一次 `AssetApi.requireOwned` 校验归属，缺失或他人资源返回 404。含 HTML 作品的正文投影上限为 8 MiB UTF-8（超限返回 413）。安全图片可 `inline`，其余媒体统一 `attachment`、`application/octet-stream`、`X-Content-Type-Options: nosniff` 与 `no-store`。二进制媒体与 XML 为 JSON `ApiResponse` 包装的明确例外。

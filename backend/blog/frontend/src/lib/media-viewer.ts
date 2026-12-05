@@ -1,5 +1,5 @@
 import { createFigureIcon } from './figure-icon';
-import { getRawHtmlWorkSrcdoc } from './html-work-fit';
+import { currentThemePreference, getRawHtmlWorkSrcdoc, syncInlineHtmlWorkTheme } from './html-work-fit';
 import { connectMediaGestures } from './media-gestures';
 
 let viewer: HTMLDialogElement | undefined;
@@ -32,34 +32,46 @@ export function makeZoomable(image: HTMLImageElement, label = '放大图片') {
   connectMediaViewer(button, image);
 }
 
-export function makeWorkZoomable(frame: HTMLIFrameElement) {
-  const stageOrParent = frame.parentElement!;
+export function makeWorkZoomable(target: HTMLIFrameElement | HTMLElement) {
+  const stageOrParent = target.parentElement;
+  if (!stageOrParent) return;
   const figure = stageOrParent.classList.contains('html-work-stage')
-    ? stageOrParent.parentElement!
+    ? stageOrParent.parentElement
     : stageOrParent;
-  if (figure.classList.contains('zoomable-html-work')) return;
+  if (!figure || figure.classList.contains('zoomable-html-work')) return;
+  const label =
+    target instanceof HTMLIFrameElement
+      ? target.title
+      : (target.dataset.htmlWorkTitle ?? target.getAttribute('aria-label') ?? '');
   const button = document.createElement('button');
   button.type = 'button';
   button.className = 'html-work-zoom';
   button.title = '放大图表';
   button.append(createFigureIcon('M9 4H4v5m11-5h5v5M4 15v5h5m11-5v5h-5'));
-  button.setAttribute('aria-label', frame.title ? `放大图表：${frame.title}` : '放大图表');
+  button.setAttribute('aria-label', label ? `放大图表：${label}` : '放大图表');
   button.setAttribute('aria-haspopup', 'dialog');
   figure.classList.add('zoomable-html-work');
   if (stageOrParent === figure) {
-    frame.before(button);
+    target.before(button);
   } else {
     stageOrParent.before(button);
   }
-  connectMediaViewer(button, frame);
+  connectMediaViewer(button, target);
 }
 
-function connectMediaViewer(button: HTMLButtonElement, source: HTMLImageElement | HTMLIFrameElement) {
+function connectMediaViewer(button: HTMLButtonElement, source: HTMLImageElement | HTMLIFrameElement | HTMLElement) {
   button.addEventListener('click', () => {
     closeMediaViewer();
     const origin = source.getBoundingClientRect();
-    const embedded = source instanceof HTMLIFrameElement;
-    const title = embedded ? source.title : source.alt;
+    const isImage = source instanceof HTMLImageElement;
+    const isIframe = source instanceof HTMLIFrameElement;
+    const isInlineWork = !isImage && !isIframe;
+    const embedded = isIframe || isInlineWork;
+    const title = isIframe
+      ? source.title
+      : isImage
+        ? source.alt
+        : (source.dataset.htmlWorkTitle ?? source.getAttribute('aria-label') ?? '');
     const preference = window.matchMedia('(prefers-reduced-motion: reduce)');
     const dialog = document.createElement('dialog');
     dialog.className = 'media-dialog';
@@ -78,18 +90,44 @@ function connectMediaViewer(button: HTMLButtonElement, source: HTMLImageElement 
     stage.setAttribute('aria-label', '大图阅读区域，可拖动和双指缩放');
     const canvas = document.createElement('div');
     canvas.className = 'media-canvas';
-    const large = embedded ? document.createElement('iframe') : document.createElement('img');
+    const large = isIframe
+      ? document.createElement('iframe')
+      : isInlineWork
+        ? document.createElement('div')
+        : document.createElement('img');
     const image = large instanceof HTMLImageElement ? large : undefined;
     const work = large instanceof HTMLIFrameElement ? large : undefined;
-    const content = work ? document.createElement('div') : large;
-    if (embedded && work) {
+    const inlineWork = isInlineWork ? large : undefined;
+    const content = work || inlineWork ? document.createElement('div') : large;
+    let inlineVector = false;
+    if (isIframe && work) {
       content.className = 'media-html-work';
       work.title = title || '图表';
       work.tabIndex = -1;
       work.setAttribute('sandbox', 'allow-scripts');
       work.referrerPolicy = 'no-referrer';
-      work.srcdoc = getRawHtmlWorkSrcdoc(source as HTMLIFrameElement) ?? source.srcdoc;
+      work.srcdoc = getRawHtmlWorkSrcdoc(source) ?? source.srcdoc;
       content.append(work);
+    } else if (inlineWork) {
+      content.className = 'media-html-work media-html-work-inline-wrap';
+      inlineWork.className = 'html-work-inline';
+      syncInlineHtmlWorkTheme(inlineWork, currentThemePreference());
+      if (typeof inlineWork.attachShadow === 'function') {
+        const shadow = inlineWork.attachShadow({ mode: 'open' });
+        if (source.shadowRoot) {
+          for (const node of source.shadowRoot.childNodes) {
+            shadow.append(node.cloneNode(true));
+          }
+          inlineVector = Boolean(shadow.querySelector('svg[viewBox]'));
+        } else {
+          const tpl = source.querySelector<HTMLTemplateElement>(':scope > template[shadowrootmode="open"]');
+          if (tpl) {
+            shadow.append(tpl.content.cloneNode(true));
+            inlineVector = Boolean(shadow.querySelector('svg[viewBox]'));
+          }
+        }
+      }
+      content.append(inlineWork);
     } else if (image) {
       image.alt = title;
       image.draggable = false;
@@ -117,20 +155,20 @@ function connectMediaViewer(button: HTMLButtonElement, source: HTMLImageElement 
     };
     const fit = () => {
       // 滚动条在放大后出现时，HTML 子文档的布局尺寸仍按阅读区域的外框计算。
-      const availableWidth = (work ? stage.offsetWidth : stage.clientWidth) - 32;
-      const availableHeight = (work ? stage.offsetHeight : stage.clientHeight) - 32;
+      const availableWidth = (embedded ? stage.offsetWidth : stage.clientWidth) - 32;
+      const availableHeight = (embedded ? stage.offsetHeight : stage.clientHeight) - 32;
       const measuredWidth = Number(source.dataset.naturalWidth);
       const measuredHeight = Number(source.dataset.naturalHeight);
       const naturalWidth = embedded
         ? Number.isFinite(measuredWidth) && measuredWidth >= 48
           ? measuredWidth
           : Math.max(origin.width, availableWidth, 1)
-        : image?.naturalWidth || source.naturalWidth || 1;
+        : image?.naturalWidth || (isImage ? source.naturalWidth : 0) || 1;
       const naturalHeight = embedded
         ? Number.isFinite(measuredHeight) && measuredHeight >= 48
           ? measuredHeight
           : Math.max(origin.height, availableHeight, 1)
-        : image?.naturalHeight || source.naturalHeight || 1;
+        : image?.naturalHeight || (isImage ? source.naturalHeight : 0) || 1;
       const scale = Math.max(
         0,
         Math.min(availableWidth / naturalWidth, availableHeight / naturalHeight, 1),
@@ -142,12 +180,24 @@ function connectMediaViewer(button: HTMLButtonElement, source: HTMLImageElement 
         work.style.width = `${naturalWidth}px`;
         work.style.height = `${naturalHeight}px`;
         work.style.transform = `scale(${factor})`;
+      } else if (inlineWork) {
+        if (inlineVector) {
+          content.style.height = 'auto';
+          inlineWork.style.width = '100%';
+          inlineWork.style.height = 'auto';
+          inlineWork.style.transform = '';
+        } else {
+          content.style.height = `${Math.max(1, naturalHeight * factor)}px`;
+          inlineWork.style.width = `${naturalWidth}px`;
+          inlineWork.style.height = `${naturalHeight}px`;
+          inlineWork.style.transform = `scale(${factor})`;
+        }
       } else {
         large.style.height = 'auto';
       }
     };
     connectMediaGestures(stage, canvas, (factor, from, to) => {
-      if (disposed || closing || (!work && !image?.naturalWidth) || !Number.isFinite(factor)) return;
+      if (disposed || closing || (!embedded && !image?.naturalWidth) || !Number.isFinite(factor)) return;
       opened = true;
       finishOpening();
       const before = content.getBoundingClientRect();
@@ -274,7 +324,7 @@ function connectMediaViewer(button: HTMLButtonElement, source: HTMLImageElement 
       if (!opened) openImage();
       else if (dialog.dataset.mediaState !== 'opening') resizeImage();
     };
-    if (!embedded && image) {
+    if (!embedded && image && isImage) {
       activeImage = source;
       updateImage = () => {
         if (disposed || closing) return;
@@ -286,6 +336,10 @@ function connectMediaViewer(button: HTMLButtonElement, source: HTMLImageElement 
       image.addEventListener('load', load);
       image.src = source.src;
     }
+    const themeObserver = inlineWork
+      ? new MutationObserver(() => syncInlineHtmlWorkTheme(inlineWork, currentThemePreference()))
+      : undefined;
+    themeObserver?.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
     dialog.showModal();
     fit();
     close.focus();
@@ -318,6 +372,7 @@ function connectMediaViewer(button: HTMLButtonElement, source: HTMLImageElement 
       disposed = true;
       cancelMotion();
       resize.disconnect();
+      themeObserver?.disconnect();
       image?.removeEventListener('load', load);
       preference.removeEventListener('change', reduce);
       window.removeEventListener('pagehide', depart);

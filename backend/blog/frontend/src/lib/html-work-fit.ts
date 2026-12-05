@@ -21,36 +21,94 @@ export function getRawHtmlWorkSrcdoc(frame: HTMLIFrameElement): string | undefin
   return rawSources.get(frame);
 }
 
-/**
- * Wrap a blog `<figure> > <iframe srcdoc>` in a responsive measurement stage so
- * fixed-width diagrams downscale proportionally to the reading column width and
- * automatically grow/shrink vertically unless the author locked `blockHeight`.
- */
-export function enhanceHtmlWork(frame: HTMLIFrameElement): () => void {
-  const parent = frame.parentElement;
-  if (!parent || frame.dataset.htmlWorkEnhanced === 'true') return () => {};
-  frame.dataset.htmlWorkEnhanced = 'true';
+export interface EnhancedHtmlWork {
+  frame: HTMLIFrameElement;
+  cleanup: () => void;
+}
 
-  const rawSrcdoc = frame.getAttribute('srcdoc') ?? (frame as { srcdoc?: string }).srcdoc ?? '';
-  if (!rawSrcdoc) return () => {};
-  rawSources.set(frame, rawSrcdoc);
+export type InlineThemePreference = 'light' | 'dark' | 'system';
+
+export function currentThemePreference(): InlineThemePreference {
+  const attr = document.documentElement.dataset.theme;
+  return attr === 'light' || attr === 'dark' ? attr : 'system';
+}
+
+export function syncInlineHtmlWorkTheme(host: HTMLElement, preference: InlineThemePreference): void {
+  if (preference === 'light' || preference === 'dark') {
+    host.dataset.theme = preference;
+  } else {
+    delete host.dataset.theme;
+  }
+}
+
+/**
+ * Upgrade Declarative Shadow DOM `<template shadowrootmode="open">` when content was injected
+ * dynamically (such as author preview via `innerHTML`) and sync the host's explicit theme state.
+ */
+export function hydrateInlineHtmlWork(
+  host: HTMLElement,
+  preference: InlineThemePreference = currentThemePreference(),
+): void {
+  if (!host.shadowRoot) {
+    const template = host.querySelector<HTMLTemplateElement>(':scope > template[shadowrootmode="open"]');
+    if (template && typeof host.attachShadow === 'function') {
+      const shadow = host.attachShadow({ mode: 'open' });
+      shadow.append(template.content.cloneNode(true));
+      template.remove();
+    }
+  }
+  syncInlineHtmlWorkTheme(host, preference);
+}
+
+/**
+ * Wrap a blog `<figure> > <iframe srcdoc>` in a responsive measurement stage by mounting a fresh
+ * sandboxed `<iframe>` once with its final `srcdoc`, avoiding reparenting + double `srcdoc`
+ * navigation races that can blank inline frames under aggressive script deferrers.
+ */
+export function enhanceHtmlWork(sourceFrame: HTMLIFrameElement): EnhancedHtmlWork {
+  const parent = sourceFrame.parentElement;
+  if (!parent || sourceFrame.dataset.htmlWorkEnhanced === 'true') {
+    return { frame: sourceFrame, cleanup: () => {} };
+  }
+
+  const rawSrcdoc = sourceFrame.getAttribute('srcdoc') ?? (sourceFrame as { srcdoc?: string }).srcdoc ?? '';
+  if (!rawSrcdoc) {
+    sourceFrame.dataset.htmlWorkEnhanced = 'true';
+    return { frame: sourceFrame, cleanup: () => {} };
+  }
 
   const figure = parent.tagName?.toLowerCase() === 'figure' ? parent : null;
   const lockedHeight = Boolean(figure?.style?.height);
 
+  const fallbackHeight = (() => {
+    const attrH = Number.parseFloat(sourceFrame.getAttribute('height') ?? '');
+    return Number.isFinite(attrH) && attrH >= 48 ? attrH : 480;
+  })();
+
   const stage = document.createElement('div');
   stage.className = 'html-work-stage';
-  frame.before(stage);
-  stage.append(frame);
+
+  const frame = document.createElement('iframe');
+  frame.dataset.htmlWorkEnhanced = 'true';
+  frame.setAttribute('sandbox', sourceFrame.getAttribute('sandbox') ?? 'allow-scripts');
+  frame.setAttribute('referrerpolicy', sourceFrame.getAttribute('referrerpolicy') ?? 'no-referrer');
+  const title = sourceFrame.getAttribute('title');
+  if (title !== null) {
+    frame.setAttribute('title', title);
+  }
+  const initialStyle = sourceFrame.getAttribute('style');
+  if (initialStyle) {
+    frame.setAttribute('style', initialStyle);
+  } else {
+    frame.style.display = 'block';
+    frame.style.width = '100%';
+    frame.style.border = '0';
+  }
+  rawSources.set(frame, rawSrcdoc);
 
   let naturalWidth = 0;
   let naturalHeight = 0;
   const heightGuard = createHtmlHeightGuard();
-
-  const fallbackHeight = (() => {
-    const attrH = Number.parseFloat(frame.getAttribute('height') ?? '');
-    return Number.isFinite(attrH) && attrH >= 48 ? attrH : 480;
-  })();
 
   const applyLayout = () => {
     const stageWidth =
@@ -87,14 +145,21 @@ export function enhanceHtmlWork(frame: HTMLIFrameElement): () => void {
     naturalWidth = staticSize.width;
     naturalHeight = staticSize.height;
     syncNaturalDataset(naturalWidth, naturalHeight);
-    applyLayout();
   } else if (!lockedHeight) {
     stage.style.height = `${fallbackHeight}px`;
+    frame.style.height = `${fallbackHeight}px`;
   }
 
   const instanceId = nextInstanceId();
   const enhancedSrcdoc = injectHtmlMeasureScript(rawSrcdoc, instanceId);
   frame.setAttribute('srcdoc', enhancedSrcdoc);
+
+  stage.append(frame);
+  sourceFrame.replaceWith(stage);
+
+  if (staticSize) {
+    applyLayout();
+  }
 
   const onMessage = (event: MessageEvent) => {
     if (frame.contentWindow && event.source !== frame.contentWindow) return;
@@ -115,10 +180,13 @@ export function enhanceHtmlWork(frame: HTMLIFrameElement): () => void {
     observer.observe(stage);
   }
 
-  return () => {
-    if (typeof window !== 'undefined') {
-      window.removeEventListener('message', onMessage);
-    }
-    observer?.disconnect();
+  return {
+    frame,
+    cleanup: () => {
+      if (typeof window !== 'undefined') {
+        window.removeEventListener('message', onMessage);
+      }
+      observer?.disconnect();
+    },
   };
 }

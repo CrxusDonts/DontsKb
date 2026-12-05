@@ -112,6 +112,30 @@ class FakeElement {
     }
   }
 
+  prepend(...nodes: Array<FakeElement | string>) {
+    for (const node of [...nodes].reverse()) {
+      if (typeof node === 'string') {
+        const span = new FakeElement('#text');
+        span.textContent = node;
+        span.parentElement = this;
+        this.children.unshift(span);
+      } else {
+        this.detach(node);
+        node.parentElement = this;
+        this.children.unshift(node);
+      }
+    }
+  }
+
+  remove() {
+    this.detach(this);
+  }
+
+  replaceChildren(...nodes: Array<FakeElement | string>) {
+    for (const child of [...this.children]) this.detach(child);
+    this.append(...nodes);
+  }
+
   before(node: FakeElement) {
     if (!this.parentElement) return;
     this.detach(node);
@@ -416,7 +440,7 @@ describe('dontskb rich blocks safe DOM/SVG rendering and reader integration', ()
     expect(panels[1]!.hidden).toBe(false);
   });
 
-  it('wires rich blocks into enhanceContent with figure, source details, and invalid fallback', async () => {
+  it('wires rich blocks into enhanceContent without source details when valid and keeps open fallback when invalid', async () => {
     installFakeDom();
     const article = new FakeElement('article');
     article.className = 'prose';
@@ -440,16 +464,37 @@ describe('dontskb rich blocks safe DOM/SVG rendering and reader integration', ()
     const figures = article.findAll(n => n.tagName === 'figure' && n.classList.contains('rich-block-figure'));
     expect(figures).toHaveLength(2);
     expect(figures[0]!.getAttribute('data-width-percent')).toBe('80');
-    expect(figures[0]!.findAll(n => n.tagName === 'details' && n.classList.contains('diagram-source'))[0]!.open).toBe(
-      false,
-    );
-    expect(figures[0]!.findAll(n => n.classList.contains('code-block'))).toHaveLength(1);
+    expect(figures[0]!.findAll(n => n.tagName === 'details' && n.classList.contains('diagram-source'))).toHaveLength(0);
+    expect(figures[0]!.findAll(n => n.classList.contains('code-block'))).toHaveLength(0);
 
     const invalidDetails = figures[1]!.findAll(
       n => n.tagName === 'details' && n.classList.contains('diagram-source'),
     )[0]!;
     expect(invalidDetails.open).toBe(true);
     expect(figures[1]!.findAll(n => n.getAttribute('role') === 'alert')).toHaveLength(1);
+  });
+
+  it('omits source details for valid dontskb-mindmap blocks and sizes stage adaptively', async () => {
+    installFakeDom();
+    const article = new FakeElement('article');
+    article.className = 'prose';
+
+    const mindPre = new FakeElement('pre');
+    const mindCode = new FakeElement('code');
+    mindCode.dataset.language = 'dontskb-mindmap';
+    mindCode.textContent =
+      '# 外行看具身智能\n- 一、宏观闭环\n  - System 2\n  - System 1\n  - System 0\n- 二、大脑内部\n  - VLA\n  - 世界模型';
+    mindPre.append(mindCode);
+
+    article.append(mindPre);
+    await enhanceContent(article as unknown as ParentNode);
+
+    const figure = article.findAll(n => n.tagName === 'figure' && n.classList.contains('mindmap-figure'))[0]!;
+    expect(figure).toBeDefined();
+    expect(figure.findAll(n => n.tagName === 'details' && n.classList.contains('diagram-source'))).toHaveLength(0);
+    expect(figure.textContent).not.toContain('查看源码');
+    expect(figure.findAll(n => n.classList.contains('blog-mindmap-shell'))).toHaveLength(1);
+    expect(figure.findAll(n => n.classList.contains('blog-mindmap-stage'))[0]!.style.height).toBe('380px');
   });
 
   it('wires invalid dontskb-mindmap blocks with line-numbered alert and open source fallback', async () => {

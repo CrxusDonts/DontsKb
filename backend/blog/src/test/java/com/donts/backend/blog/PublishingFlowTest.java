@@ -585,6 +585,79 @@ class PublishingFlowTest {
     assertThat(preview.projection().warnings()).isEmpty();
   }
 
+  @Test
+  void pureStaticSvgWorksInlineAsDeclarativeShadowDomWithThemeScoping() {
+    String source =
+        """
+        <!doctype html>
+        <html lang="zh-CN">
+        <head>
+          <meta charset="utf-8">
+          <style>
+            :root { --paper: #faf8f5; --ink: #1e1c1a; }
+            @media (prefers-color-scheme: dark) {
+              :root { --paper: #191715; --ink: #eae4dc; }
+            }
+            * { box-sizing: border-box; margin: 0; padding: 0; }
+            html, body { background: var(--paper); color: var(--ink); padding: 12px; }
+            svg { width: 100%; min-width: 960px; height: auto; display: block; }
+          </style>
+        </head>
+        <body>
+          <div class="diagram-container">
+            <svg role="img" viewBox="0 0 960 560">
+              <defs><linearGradient id="g1"><stop offset="0%" stop-color="#fff"/></linearGradient></defs>
+              <rect width="960" height="560" fill="url(#g1)"/>
+              <text x="480" y="280">System 0 / 1 / 2</text>
+            </svg>
+          </div>
+        </body>
+        </html>
+        """;
+    setupHtmlEmbed(source, 1);
+    var preview = previewService.preparePost("owner", "post", 1, 1);
+    String html = preview.projection().html();
+
+    assertThat(html)
+        .doesNotContain("<iframe")
+        .contains(
+            "class=\"html-work-inline\"",
+            "data-natural-width=\"960\"",
+            "data-natural-height=\"560\"",
+            "<template shadowrootmode=\"open\">",
+            ":host([data-theme=\"dark\"])",
+            ":host(:not([data-theme=\"light\"]))",
+            ".html-work-doc, .html-work-body",
+            "svg[viewBox]{width:100%;max-width:100%;min-width:0 !important;height:auto;display:block;}",
+            "System 0 / 1 / 2",
+            "linearGradient",
+            "viewBox=\"0 0 960 560\"");
+    assertThat(preview.projection().warnings()).isEmpty();
+  }
+
+  @Test
+  void unsafeOrInteractiveHtmlWorksNeverInlineIntoShadowDomAndStaySandboxed() {
+    List<String> mustSandbox =
+        List.of(
+            "<div><svg onload='alert(1)' viewBox='0 0 100 100'></svg></div>",
+            "<div><svg viewBox='0 0 100 100'><foreignObject><div>x</div></foreignObject></svg></div>",
+            "<style>@import url('https://evil.example/x.css');</style><svg viewBox='0 0 10 10'></svg>",
+            "<style>div{background:url(https://evil.example/a.png)}</style><div>x</div>",
+            "<div><a href='javascript:alert(1)'>x</a></div>",
+            "<div><template><span>nested</span></template></div>",
+            "<div></template><script>alert(1)</script></div>",
+            "<div><button>click</button></div>");
+    for (String source : mustSandbox) {
+      setupHtmlEmbed(source, 1);
+      var preview = previewService.preparePost("owner", "post", 1, 1);
+      var parsed = Jsoup.parse(preview.projection().html());
+      assertThat(parsed.select("div.html-work-inline")).as("must not inline: %s", source).isEmpty();
+      assertThat(parsed.select("figure > iframe[sandbox=allow-scripts]"))
+          .as("must keep sandboxed iframe: %s", source)
+          .hasSize(1);
+    }
+  }
+
   private String setupHtmlEmbed(String source, int copies) {
     return setupHtmlEmbed(source, copies, false);
   }

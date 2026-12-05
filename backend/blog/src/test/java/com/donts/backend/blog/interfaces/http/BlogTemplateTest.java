@@ -56,6 +56,7 @@ class BlogTemplateTest {
             "&lt;unsafe&gt;",
             "<p>stored body</p>",
             "https://example.org/blog/site/post",
+            "data-cfasync=\"false\"",
             "/blog-assets/assets/blog.js")
         .doesNotContain("<unsafe>");
     context.setVariable(
@@ -81,6 +82,6 @@ class BlogTemplateTest {
     assertThat(engine.process("blog/error", context)).contains("页面不存在", "返回站点", "/blog/site");
     context.setVariable("origins", "[\"https://app.example\"]");
     assertThat(engine.process("blog/preview", context))
-        .contains("data-app-origins=", "noindex,nofollow");
+        .contains("data-app-origins=", "noindex,nofollow", "data-cfasync=\"false\"");
   }
 }

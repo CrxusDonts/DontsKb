@@ -17,7 +17,12 @@ import org.jsoup.Jsoup;
 import org.jsoup.nodes.Document;
 import org.w3c.dom.Element;
 
-/** HTML 作品保留作者的 SVG、CSS 和脚本，只在独立、无网络权限的文档中运行。 */
+/**
+ * HTML 作品保留作者的 SVG、CSS 和脚本。
+ *
+ * <p>严格白名单内的纯静态、无脚本、无外部资源的 HTML/SVG 作品在发布期直接以声明式 Shadow DOM
+ * 内联输出；其余交互脚本或受限作品继续隔离在无网络权限的 sandbox iframe 中运行。
+ */
 @RequiredArgsConstructor(access = AccessLevel.PRIVATE)
 public final class BlogHtmlEmbed {
   private static final String POLICY =
@@ -39,6 +44,8 @@ public final class BlogHtmlEmbed {
   @Accessors(fluent = true)
   private final boolean requiresNetwork;
 
+  private final BlogStaticHtmlInline.Spec staticInline;
+
   public static BlogHtmlEmbed fromBytes(byte[] bytes) {
     String source;
     try {
@@ -54,18 +61,26 @@ public final class BlogHtmlEmbed {
     }
     var document = Jsoup.parse(source);
     document.outputSettings().prettyPrint(false);
+    BlogStaticHtmlInline.Spec inline = BlogStaticHtmlInline.tryBuild(document, bytes.length);
     document.select("link:not([rel~=^(?i:stylesheet|alternate stylesheet|icon)$])").remove();
     document
         .select("base, meta[http-equiv=refresh], meta[name=referrer], frame, iframe, object, embed")
         .remove();
     boolean requiresNetwork = requiresNetwork(document);
+    if (requiresNetwork) {
+      inline = null;
+    }
     document.head().prependElement("meta").attr("name", "referrer").attr("content", NO_REFERRER);
     document
         .head()
         .prependElement("meta")
         .attr("http-equiv", "Content-Security-Policy")
         .attr("content", POLICY);
-    return new BlogHtmlEmbed(document.outerHtml(), requiresNetwork);
+    return new BlogHtmlEmbed(document.outerHtml(), requiresNetwork, inline);
+  }
+
+  public boolean isStaticInline() {
+    return staticInline != null;
   }
 
   // 仅用于作者预览中的转换提示。请求与导航限制始终由浏览器策略执行。
@@ -108,14 +123,6 @@ public final class BlogHtmlEmbed {
   }
 
   void append(Element figure, HtmlEmbedAttributes attributes) {
-    Element frame = figure.getOwnerDocument().createElement("iframe");
-    figure.appendChild(frame);
-    frame.setAttribute("sandbox", "allow-scripts");
-    frame.setAttribute("referrerpolicy", NO_REFERRER);
-    frame.setAttribute("title", attributes.title().value());
-    frame.setAttribute("width", "100%");
-    frame.setAttribute("height", String.valueOf(attributes.height().value()));
-    String frameStyle = "display:block;width:100%;border:0;";
     String figureStyle = figure.getAttribute(HTML_STYLE);
     String alignment = attributes.alignment().value();
     if ("center".equals(alignment)) figureStyle += "margin-inline:auto;";
@@ -124,9 +131,28 @@ public final class BlogHtmlEmbed {
     if (blockHeight != null) {
       figureStyle +=
           "height:" + blockHeight + "px;display:flex;flex-direction:column;overflow:auto;";
+    }
+    if (!figureStyle.isEmpty()) {
+      figure.setAttribute(HTML_STYLE, figureStyle);
+    }
+
+    if (staticInline != null) {
+      BlogStaticHtmlInline.appendToFigure(
+          figure, staticInline, attributes.title().value(), blockHeight != null);
+      return;
+    }
+
+    Element frame = figure.getOwnerDocument().createElement("iframe");
+    figure.appendChild(frame);
+    frame.setAttribute("sandbox", "allow-scripts");
+    frame.setAttribute("referrerpolicy", NO_REFERRER);
+    frame.setAttribute("title", attributes.title().value());
+    frame.setAttribute("width", "100%");
+    frame.setAttribute("height", String.valueOf(attributes.height().value()));
+    String frameStyle = "display:block;width:100%;border:0;";
+    if (blockHeight != null) {
       frameStyle += "flex:1 1 0;min-height:0;";
     }
-    if (!figureStyle.isEmpty()) figure.setAttribute(HTML_STYLE, figureStyle);
     frame.setAttribute(HTML_STYLE, frameStyle);
     frame.setAttribute("srcdoc", srcdoc);
   }
