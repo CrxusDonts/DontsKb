@@ -28,6 +28,7 @@
     "test:agent": "node scripts/test-backend.mjs agent",
     "test:e2e:fixtures": "corepack pnpm --filter @dontskb/web test:e2e",
     "check:docs": "node scripts/check-docs.mjs",
+    "check:file-length": "node scripts/check-file-length.mjs",
     "release:notes": "node scripts/generate-release-notes.mjs"
   },
   "devDependencies": {

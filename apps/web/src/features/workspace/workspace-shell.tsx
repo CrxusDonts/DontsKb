@@ -103,56 +103,26 @@ export interface WorkspaceShellProps {
   beforeAgentEdit?: (() => Promise<number>) | undefined;
 }
 
-export function WorkspaceShell({
-  editor,
-  sidebarContext,
-  pageTopBar,
-  collectionTitle = '收集箱',
-  contentLayout = 'document',
-  pendingArea,
-  settingsHref = '/settings',
-  navigationDisabled = false,
-  onNavigate,
-  activeTag,
-  beforeWorkspaceNavigation,
-  documentTitle = '未命名页面',
-  documentRevision,
-  saveStatus = 'saved',
-  documentLoading = false,
-  documentPreparing = false,
-  onSaveStatusClick,
-  saveStatusDescription,
-  api,
-  workspaceId,
-  currentDocumentId,
-  onOpenDocument: providedOpenDocument,
-  onMoveDocument,
-  backlinks,
-  referenceTargets,
-  tagsApi,
-  onCreatePage,
-  createPageBusy = false,
-  createPageError,
-  onDocumentTitleChange,
-  onDocumentTitleCompositionChange,
-  searchQuery,
-  onSearchQueryChange,
-  searchApi,
-  documentContent,
-  hasDocumentContent,
-  history,
-  documentEditingDisabled = false,
-  activeContextTab,
-  onActiveContextTabChange,
-  trashApi,
-  currentPageAction,
-  beforeAgentApply,
-  beforeAgentEdit,
-  importApi,
-  exportApi,
-  beforeExport,
-  exportDisabledReason,
-}: WorkspaceShellProps) {
+export function WorkspaceShell(props: WorkspaceShellProps) {
+  const {
+    editor,
+    collectionTitle = '收集箱',
+    contentLayout = 'document',
+    settingsHref = '/settings',
+    navigationDisabled = false,
+    beforeWorkspaceNavigation,
+    documentTitle = '未命名页面',
+    documentRevision,
+    saveStatus = 'saved',
+    documentLoading = false,
+    documentPreparing = false,
+    api,
+    currentDocumentId,
+    onCreatePage,
+    createPageBusy = false,
+    documentContent,
+    documentEditingDisabled = false,
+  } = props;
   const [layout, dispatch] = useShellLayout();
   const queryClient = useContext(QueryClientContext);
   const htmlDocumentApi = useDocumentApi(api);
@@ -167,7 +137,7 @@ export function WorkspaceShell({
   const moreTrigger = useRef<HTMLButtonElement>(null);
   const moreFocusTransfer = useRef(false);
   const documentLayout = contentLayout === 'document';
-  const activeArea = resolveShellArea(contentLayout, pendingArea);
+  const activeArea = resolveShellArea(contentLayout, props.pendingArea);
   const agentPanelEnabled = contentLayout !== 'settings' && contentLayout !== 'agent' && !navigationDisabled;
   const focusMode = documentLayout && Boolean(layout.focusMode);
   const contextOpen = documentLayout && !focusMode && layout.rightPanel === 'details';
@@ -183,11 +153,11 @@ export function WorkspaceShell({
     openSearch,
     resetSearchSelection,
     markSearchSelection,
-  } = useWorkspaceSearchState(searchQuery, navigationDisabled);
+  } = useWorkspaceSearchState(props.searchQuery, navigationDisabled);
   const [localContextTab, setLocalContextTab] = useState<ContextTab>('Outline');
   const [toolbarBinding, setToolbarBinding] = useState<ToolbarBinding | null>(null);
   const accountId = useAccountId();
-  const accountScope = accountId ?? workspaceId;
+  const accountScope = accountId ?? props.workspaceId;
   const { detailsMounted, agentMounted, hasMountedRightPanel } = useWorkspaceRightPanelMount({
     accountScope,
     documentLayout,
@@ -204,10 +174,10 @@ export function WorkspaceShell({
   });
   const [readingWidth] = useReadingWidthPreference();
   const [readingFont] = useReadingFontPreference();
-  const selectedContextTab = activeContextTab ?? localContextTab;
+  const selectedContextTab = props.activeContextTab ?? localContextTab;
   const selectContextTab = (tab: ContextTab) => {
     setLocalContextTab(tab);
-    onActiveContextTabChange?.(tab);
+    props.onActiveContextTabChange?.(tab);
   };
   const expandContext = () => {
     if (!contextOpen) dispatch({ type: 'togglePanel', panel: 'details' });
@@ -243,8 +213,8 @@ export function WorkspaceShell({
     readingFont,
     beforeWorkspaceNavigation,
     navigationDisabled,
-    onNavigate,
-    onOpenDocument: providedOpenDocument,
+    onNavigate: props.onNavigate,
+    onOpenDocument: props.onOpenDocument,
     dispatch,
     closePanel,
     router,
@@ -277,15 +247,15 @@ export function WorkspaceShell({
     documentLoading,
     documentPreparing,
     documentEditingDisabled,
-    hasTitleChangeHandler: onDocumentTitleChange !== undefined,
+    hasTitleChangeHandler: props.onDocumentTitleChange !== undefined,
     documentRevision,
     documentTitle,
   });
   const saveState = (
     <WorkspaceSaveIndicator
       saveStatus={saveStatus}
-      saveStatusDescription={saveStatusDescription}
-      onSaveStatusClick={onSaveStatusClick}
+      saveStatusDescription={props.saveStatusDescription}
+      onSaveStatusClick={props.onSaveStatusClick}
     />
   );
   const {
@@ -304,7 +274,7 @@ export function WorkspaceShell({
     rightPanel: layout.rightPanel,
     onOpenAgentPanel: openAgentPanel,
     beforeWorkspaceNavigation,
-    beforeAgentEdit,
+    beforeAgentEdit: props.beforeAgentEdit,
     api: htmlDocumentApi,
     queryClient,
     router,
@@ -328,17 +298,17 @@ export function WorkspaceShell({
       contentLayout={contentLayout}
       documentTitle={documentTitle}
       settingsHref={settingsHref}
-      sidebarContext={sidebarContext}
-      activeTag={activeTag}
-      tagsApi={tagsApi}
+      sidebarContext={props.sidebarContext}
+      activeTag={props.activeTag}
+      tagsApi={props.tagsApi}
       api={api}
       accountScope={accountScope}
       currentDocumentId={currentDocumentId}
       onOpenFromPanel={openFromPanel}
-      onMoveDocument={onMoveDocument}
+      onMoveDocument={props.onMoveDocument}
       onCreatePage={onCreatePage}
       createPageBusy={createPageBusy}
-      createPageError={createPageError}
+      createPageError={props.createPageError}
       navigate={navigate}
       openSearch={openSearch}
       openQuickCapture={openQuickCapture}
@@ -357,9 +327,9 @@ export function WorkspaceShell({
       exportDocumentId={exportDocumentId}
       onCloseExport={() => setExportDocumentId(null)}
       moreTriggerElement={moreTrigger.current}
-      beforeExport={beforeExport}
-      exportDisabledReason={exportDisabledReason}
-      exportApi={exportApi}
+      beforeExport={props.beforeExport}
+      exportDisabledReason={props.exportDisabledReason}
+      exportApi={props.exportApi}
       htmlWorkspace={htmlWorkspace}
       onCloseHtml={closeHtmlWorkspace}
       htmlDocumentApi={htmlDocumentApi}
@@ -369,14 +339,14 @@ export function WorkspaceShell({
       searchOpen={searchOpen}
       searchInput={searchInput}
       onSearchInputChange={setSearchInput}
-      onSearchQueryChange={onSearchQueryChange}
+      onSearchQueryChange={props.onSearchQueryChange}
       onSearchOpenChange={setSearchOpen}
       onResetSearchSelection={resetSearchSelection}
       onMarkSearchSelection={markSearchSelection}
       accountScope={accountScope}
       api={api}
-      tagsApi={tagsApi}
-      searchApi={searchApi}
+      tagsApi={props.tagsApi}
+      searchApi={props.searchApi}
       paletteCommands={paletteCommands}
       createPageWithTitle={createPageWithTitle}
       onPeekDocument={peekController.openPeek}
@@ -386,8 +356,8 @@ export function WorkspaceShell({
       onClosePeek={closePeek}
       importOpen={importOpen}
       onCloseImport={() => setImportOpen(false)}
-      importApi={importApi}
-      trashApi={trashApi}
+      importApi={props.importApi}
+      trashApi={props.trashApi}
     />
   );
   const agentTrigger = (
@@ -453,7 +423,7 @@ export function WorkspaceShell({
                 contentLayout === 'settings' ||
                 (contentLayout === 'pending' && activeArea === 'settings') ? undefined : contentLayout === 'agent' ||
                   contentLayout === 'blog' ? (
-                  pageTopBar
+                  props.pageTopBar
                 ) : contentLayout === 'pending' && (activeArea === 'agent' || activeArea === 'blog') ? undefined : (
                   <WorkspaceTopBar
                     contentLayout={contentLayout}
@@ -467,7 +437,7 @@ export function WorkspaceShell({
                     collectionTitle={collectionTitle}
                     documentLoading={documentLoading}
                     documentContent={documentContent}
-                    hasDocumentContent={hasDocumentContent}
+                    hasDocumentContent={props.hasDocumentContent}
                     saveState={saveState}
                     focusMode={focusMode}
                     contextOpen={contextOpen}
@@ -478,7 +448,7 @@ export function WorkspaceShell({
                     moreFocusTransfer={moreFocusTransfer}
                     toolbarBinding={toolbarBinding}
                     onOpenFromPanel={openFromPanel}
-                    onMoveDocument={onMoveDocument}
+                    onMoveDocument={props.onMoveDocument}
                     onHistory={() => {
                       selectContextTab('History');
                       expandContext();
@@ -516,10 +486,10 @@ export function WorkspaceShell({
                     documentTitle={documentTitle}
                     documentRevision={documentRevision}
                     documentContent={documentContent}
-                    backlinks={backlinks}
-                    referenceTargets={referenceTargets}
-                    tagsApi={tagsApi}
-                    history={history}
+                    backlinks={props.backlinks}
+                    referenceTargets={props.referenceTargets}
+                    tagsApi={props.tagsApi}
+                    history={props.history}
                     selectedContextTab={selectedContextTab}
                     onSelectContextTab={selectContextTab}
                     shellRef={shellRef}
@@ -530,7 +500,7 @@ export function WorkspaceShell({
                     agentSelection={agentSelection}
                     onSelectionConsumed={clearAgentSelection}
                     onOpenFullPage={href => void navigate(href, closePanel)}
-                    beforeAgentApply={beforeAgentApply}
+                    beforeAgentApply={props.beforeAgentApply}
                     canInsertIntoDocument={canInsertIntoDocument}
                     onInsertToDocument={insertIntoDocument}
                     onCreatePageFromAnswer={createPageFromAnswer}
@@ -543,8 +513,8 @@ export function WorkspaceShell({
                 focusMode={focusMode}
                 htmlOpenError={htmlOpenError}
                 saveStatus={saveStatus}
-                saveStatusDescription={saveStatusDescription}
-                onSaveStatusClick={onSaveStatusClick}
+                saveStatusDescription={props.saveStatusDescription}
+                onSaveStatusClick={props.onSaveStatusClick}
                 rawCanvas={rawCanvas}
                 contentLayout={contentLayout}
                 documentLayout={documentLayout}
@@ -556,16 +526,16 @@ export function WorkspaceShell({
                 documentPreparing={documentPreparing}
                 documentEditingDisabled={documentEditingDisabled}
                 documentContent={documentContent}
-                referenceTargets={referenceTargets}
-                backlinks={backlinks}
-                tagsApi={tagsApi}
+                referenceTargets={props.referenceTargets}
+                backlinks={props.backlinks}
+                tagsApi={props.tagsApi}
                 shellRef={shellRef}
                 toolbarBinding={toolbarBinding}
                 rightPanelOpen={layout.rightPanel !== null}
                 askAgentContextValue={askAgentContextValue}
                 editor={editor}
-                onDocumentTitleChange={onDocumentTitleChange}
-                onDocumentTitleCompositionChange={onDocumentTitleCompositionChange}
+                onDocumentTitleChange={props.onDocumentTitleChange}
+                onDocumentTitleCompositionChange={props.onDocumentTitleCompositionChange}
                 onOpenFromPanel={openFromPanel}
                 onNavigate={navigate}
                 onSelectContextTab={selectContextTab}
@@ -575,7 +545,7 @@ export function WorkspaceShell({
             </AppShell>
             {documentLayout && !documentLoading && (
               <Suspense fallback={null}>
-                <WorkspacePageAction documentId={currentDocumentId} fallback={currentPageAction} />
+                <WorkspacePageAction documentId={currentDocumentId} fallback={props.currentPageAction} />
               </Suspense>
             )}
           </div>
