@@ -3,6 +3,7 @@ package com.donts.backend.agent.application.conversation;
 import com.donts.backend.agent.application.conversation.dto.ConversationCompactionRecord;
 import com.donts.backend.agent.application.conversation.dto.ConversationContextUsage;
 import com.donts.backend.agent.application.conversation.dto.ConversationMessageView;
+import com.donts.backend.agent.application.conversation.dto.ConversationPromptCacheUsage;
 import com.donts.backend.agent.application.conversation.dto.ConversationSnapshot;
 import com.donts.backend.agent.application.conversation.dto.WorkRefSummary;
 import com.donts.backend.agent.application.conversation.port.ConversationCompactionStore;
@@ -12,9 +13,11 @@ import com.donts.backend.agent.application.model.dto.ModelProfileView;
 import com.donts.backend.agent.application.model.port.SessionModelAdmission;
 import com.donts.backend.agent.application.task.dto.ExecutionUsageView;
 import com.donts.backend.agent.application.task.dto.TaskView;
+import com.donts.backend.agent.application.task.port.TaskBudgetStore;
 import java.util.ArrayList;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
 
 /**
@@ -34,6 +37,9 @@ public class LiveConversationContextUsage implements ConversationContextUsageRes
 
   /** 当前会话生效模型配置查询端口。 */
   private final SessionModelAdmission modelSelections;
+
+  /** 可选注入的任务模型预算存储端口，用于聚合会话已结算 Prompt 缓存命中统计（延迟获取避免与预算存储循环依赖）。 */
+  private final ObjectProvider<TaskBudgetStore> taskBudgets;
 
   @Override
   public ConversationContextUsage resolve(
@@ -60,7 +66,11 @@ public class LiveConversationContextUsage implements ConversationContextUsageRes
             .tasks(effectiveTasks)
             .references(references)
             .build();
-    return ConversationContextUsageCalculator.calculate(snapshot, latestCompaction, activeProfile);
+    TaskBudgetStore budgetStore = taskBudgets == null ? null : taskBudgets.getIfAvailable();
+    ConversationPromptCacheUsage promptCache =
+        budgetStore == null ? null : budgetStore.promptCacheUsage(ownerId, conversationId);
+    return ConversationContextUsageCalculator.calculate(
+        snapshot, latestCompaction, activeProfile, List.of(), promptCache);
   }
 
   private static List<TaskView> applySettledInput(

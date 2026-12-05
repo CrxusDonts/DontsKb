@@ -242,7 +242,8 @@ class AgentExecutionResultsAcceptanceIT {
       var model =
           new com.donts.backend.agent.infrastructure.engine.model.SelectedTaskModel(
               selections,
-              new com.donts.backend.agent.infrastructure.engine.model.AgentModelFactory(settings),
+              new com.donts.backend.agent.infrastructure.engine.model.AgentModelFactory(
+                  settings, null),
               lease,
               projection,
               true);

@@ -1,5 +1,6 @@
 package com.donts.backend.agent.application.model.dto;
 
+import java.util.List;
 import java.util.Set;
 import lombok.Builder;
 
@@ -16,7 +17,9 @@ import lombok.Builder;
  * @param reasoningSummary reasoningSummary 的值
  * @param revision revision 的值
  * @param supportsVision 是否声明支持图片，null 表示未知
- * @param supportedEfforts supportedEfforts 的值
+ * @param supportedEfforts 用户显式声明的支持思考强度集合（空表示自动推断）
+ * @param effectiveSupportedEfforts 经三级策略解析后按规范序排列的生效思考强度列表
+ * @param supportedEffortsSource 生效思考强度来源（configured | inferred | none）
  */
 @Builder(toBuilder = true)
 public record ModelProfileView(
@@ -31,8 +34,12 @@ public record ModelProfileView(
     boolean reasoningSummary,
     ModelExecutionOptions options,
     Set<String> supportedEfforts,
-    Boolean supportsVision) {
+    Boolean supportsVision,
+    List<String> effectiveSupportedEfforts,
+    String supportedEffortsSource) {
   public ModelProfileView {
     supportedEfforts = supportedEfforts == null ? Set.of() : Set.copyOf(supportedEfforts);
+    effectiveSupportedEfforts =
+        effectiveSupportedEfforts == null ? List.of() : List.copyOf(effectiveSupportedEfforts);
   }
 }

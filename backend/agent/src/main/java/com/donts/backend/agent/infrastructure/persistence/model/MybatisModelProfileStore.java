@@ -106,6 +106,11 @@ public class MybatisModelProfileStore implements ModelProfileStore {
         .map(json -> JsonUtils.fromJson(json, ModelProfileView.class));
   }
 
+  @Override
+  public Optional<String> apiStyle(String owner, String profileId) {
+    return Optional.ofNullable(mapper.findApiStyle(owner, profileId));
+  }
+
   public Optional<ModelConfiguration> configuration(String owner, String version) {
     return Optional.ofNullable(mapper.configuration(owner, version));
   }

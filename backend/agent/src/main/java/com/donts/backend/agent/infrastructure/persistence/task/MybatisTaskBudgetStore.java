@@ -2,6 +2,7 @@ package com.donts.backend.agent.infrastructure.persistence.task;
 
 import com.donts.backend.agent.application.conversation.dto.ConversationContextUsage;
 import com.donts.backend.agent.application.conversation.dto.ConversationEventKind;
+import com.donts.backend.agent.application.conversation.dto.ConversationPromptCacheUsage;
 import com.donts.backend.agent.application.conversation.dto.EventPayload;
 import com.donts.backend.agent.application.conversation.port.ConversationContextUsageResolver;
 import com.donts.backend.agent.application.task.dto.ExecutionBudgetRemaining;
@@ -264,6 +265,16 @@ public class MybatisTaskBudgetStore implements TaskBudgetStore {
     }
     budgets.insertToolAttempt(
         lease, UUID.randomUUID().toString(), callId, toolName, inputHash, charge);
+  }
+
+  @Override
+  @Transactional(readOnly = true)
+  public ConversationPromptCacheUsage promptCacheUsage(String ownerId, String conversationId) {
+    if (ownerId == null || conversationId == null) {
+      return null;
+    }
+    PromptCacheUsageRow row = budgets.promptCacheUsage(ownerId, conversationId);
+    return row == null ? null : row.toView();
   }
 
   private TaskRow requireTask(String ownerId, String taskId) {

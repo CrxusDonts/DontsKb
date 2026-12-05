@@ -154,12 +154,13 @@ public class ModelProviders {
             .build();
     List<ModelProfileView> profiles = store.providerProfiles(owner, providerId);
     for (ModelProfileView profile : profiles) {
-      if (GEMINI.equals(result.apiStyle())
-          && (!ModelProfiles.validGeminiModelName(profile.modelName())
-              || profile.reasoningSummary()
-              || profile.options().reasoningEffort() != null
-              || !profile.supportedEfforts().isEmpty())) {
-        throw new BusinessException(ErrorCode.INVALID_INPUT);
+      if (GEMINI.equals(result.apiStyle())) {
+        ModelProfiles.validateModelOptions(
+            GEMINI,
+            profile.modelName(),
+            profile.reasoningSummary(),
+            profile.options() == null ? null : profile.options().reasoningEffort(),
+            profile.supportedEfforts());
       }
     }
     store.updateProvider(result);

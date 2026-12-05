@@ -42,16 +42,46 @@ public interface ConversationStore {
    * @param initialApprovalMode 可选初始审批模式，空时继承账号默认设置
    * @return 创建或重放命中的会话视图
    */
+  default ConversationView createConversation(
+      SessionReference session,
+      String operationId,
+      ModelSelection initialSelection,
+      ApprovalMode initialApprovalMode) {
+    return createConversation(session, operationId, initialSelection, initialApprovalMode, null);
+  }
+
+  /**
+   * 幂等创建会话并在同一事务内初始化会话模型选择、审批模式与可选初始思考强度覆盖。
+   *
+   * @param session 可信设备会话引用
+   * @param operationId 幂等操作标识
+   * @param initialSelection 可选初始模型选择
+   * @param initialApprovalMode 可选初始审批模式，空时继承账号默认设置
+   * @param initialReasoningEffort 可选初始会话思考强度覆盖，空时跟随生效模型默认
+   * @return 创建或重放命中的会话视图
+   */
   ConversationView createConversation(
       SessionReference session,
       String operationId,
       ModelSelection initialSelection,
-      ApprovalMode initialApprovalMode);
+      ApprovalMode initialApprovalMode,
+      String initialReasoningEffort);
 
   /** 更新会话审批模式并推送会话级 SSE 事件。 */
   default ConversationView updateApprovalMode(
       String ownerId, String conversationId, ApprovalMode approvalMode) {
     throw new UnsupportedOperationException();
+  }
+
+  /** 更新或清除会话级思考强度覆盖（null 表示恢复跟随模型默认）并推送会话级 SSE 事件。 */
+  default ConversationView updateReasoningEffort(
+      String ownerId, String conversationId, String reasoningEffort) {
+    throw new UnsupportedOperationException();
+  }
+
+  /** 读取会话当前思考强度覆盖（null 表示跟随模型默认）。 */
+  default String reasoningEffort(String ownerId, String conversationId) {
+    return null;
   }
 
   /** 在本人会话的稳定消息位置冻结文字前缀，幂等创建独立会话。 */

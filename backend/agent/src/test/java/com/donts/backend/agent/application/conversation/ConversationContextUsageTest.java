@@ -9,6 +9,7 @@ import com.donts.backend.agent.application.conversation.dto.ConversationContextU
 import com.donts.backend.agent.application.conversation.dto.ConversationMessageKind;
 import com.donts.backend.agent.application.conversation.dto.ConversationMessageRole;
 import com.donts.backend.agent.application.conversation.dto.ConversationMessageView;
+import com.donts.backend.agent.application.conversation.dto.ConversationPromptCacheUsage;
 import com.donts.backend.agent.application.conversation.dto.ConversationSnapshot;
 import com.donts.backend.agent.application.conversation.dto.ConversationView;
 import com.donts.backend.agent.application.conversation.dto.WorkRefSummary;
@@ -26,6 +27,7 @@ import com.donts.backend.agent.application.task.dto.ExecutionUsageView;
 import com.donts.backend.agent.application.task.dto.StreamMessagePage;
 import com.donts.backend.agent.application.task.dto.StreamMessageView;
 import com.donts.backend.agent.application.task.dto.TaskView;
+import com.donts.backend.agent.application.task.port.TaskBudgetStore;
 import com.donts.backend.agent.application.task.port.TaskStore;
 import com.donts.backend.agent.application.task.port.TaskStreamStore;
 import com.donts.backend.agent.domain.task.model.DocumentRef;
@@ -344,6 +346,20 @@ class ConversationContextUsageTest {
     when(compactions.findLatest("owner-1", "conv-1")).thenReturn(Optional.empty());
     when(modelSelections.effectiveProfile("owner-1", "conv-1"))
         .thenReturn(Optional.of(profile("gemini-2.5-pro", ModelExecutionOptions.defaults())));
+    TaskBudgetStore taskBudgetStore = mock(TaskBudgetStore.class);
+    ConversationPromptCacheUsage expectedCache =
+        ConversationPromptCacheUsage.builder()
+            .inputTokens(52_800L)
+            .cachedTokens(41_200L)
+            .settledRequests(3)
+            .latestInputTokens(20_000L)
+            .latestCachedTokens(16_800L)
+            .build();
+    when(taskBudgetStore.promptCacheUsage("owner-1", "conv-1")).thenReturn(expectedCache);
+    @SuppressWarnings("unchecked")
+    org.springframework.beans.factory.ObjectProvider<TaskBudgetStore> budgetProvider =
+        mock(org.springframework.beans.factory.ObjectProvider.class);
+    when(budgetProvider.getIfAvailable()).thenReturn(taskBudgetStore);
 
     AgentService service =
         new AgentService(
@@ -357,7 +373,8 @@ class ConversationContextUsageTest {
             search,
             compactions,
             modelSelections,
-            null);
+            null,
+            budgetProvider);
     ConversationSnapshot enriched = service.snapshot("conv-1");
 
     assertThat(enriched.contextUsage()).isNotNull();
@@ -367,6 +384,7 @@ class ConversationContextUsageTest {
         .isEqualTo((int) Math.floor((1_048_576 - 16_384) * 0.80));
     assertThat(enriched.contextUsage().canCompact()).isTrue();
     assertThat(enriched.contextUsage().compactableTurns()).isEqualTo(1);
+    assertThat(enriched.contextUsage().promptCache()).isEqualTo(expectedCache);
   }
 
   @Test

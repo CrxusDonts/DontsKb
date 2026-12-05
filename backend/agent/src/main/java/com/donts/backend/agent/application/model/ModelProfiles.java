@@ -91,7 +91,7 @@ public class ModelProfiles {
       if (!previous.get().requestHash().equals(hash)) {
         throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
       }
-      return previous.get().result();
+      return enrich(owner, previous.get().result());
     }
     validate(command);
     if (command.baseRevision() != 0) {
@@ -104,11 +104,11 @@ public class ModelProfiles {
       throw new BusinessException(ErrorCode.DEPENDENCY_UNAVAILABLE);
     }
     ModelProviderRecord provider = requireProvider(owner, command.providerId());
-    validateProviderOptions(provider, command);
+    ValidatedEffortOptions validatedEfforts = validateProviderOptions(provider, command);
     String profileId = UUID.randomUUID().toString();
     String versionId = UUID.randomUUID().toString();
     long revision = store.nextConfigurationRevision(owner);
-    ModelExecutionOptions options = options(command);
+    ModelExecutionOptions options = options(command, validatedEfforts.defaultEffort());
     ModelConfiguration configuration =
         ModelConfiguration.builder()
             .id(versionId)
@@ -134,8 +134,10 @@ public class ModelProfiles {
             .archived(false)
             .reasoningSummary(configuration.reasoningSummary())
             .options(options)
-            .supportedEfforts(command.supportedEfforts())
+            .supportedEfforts(validatedEfforts.configuredEfforts())
             .supportsVision(command.supportsVision())
+            .effectiveSupportedEfforts(validatedEfforts.resolved().efforts())
+            .supportedEffortsSource(validatedEfforts.resolved().source())
             .build();
     store.save(owner, catalogRevision, profile, configuration);
     store.record(owner, operation, new ModelProfileReceipt(hash, profile, null));
@@ -164,8 +166,9 @@ public class ModelProfiles {
     ModelCatalogHead head = store.head(owner);
     List<ModelProfileView> fetched = store.list(owner, after, limit + 1);
     boolean hasMore = fetched.size() > limit;
-    List<ModelProfileView> page =
+    List<ModelProfileView> rawPage =
         hasMore ? List.copyOf(fetched.subList(0, limit)) : List.copyOf(fetched);
+    List<ModelProfileView> page = rawPage.stream().map(profile -> enrich(owner, profile)).toList();
     String next = null;
     if (hasMore) {
       next = UUID.randomUUID().toString();
@@ -203,7 +206,7 @@ public class ModelProfiles {
       if (!replay.get().requestHash().equals(fingerprint)) {
         throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
       }
-      return replay.get().result();
+      return enrich(owner, replay.get().result());
     }
     validate(command);
     ModelProfileView previous =
@@ -218,7 +221,7 @@ public class ModelProfiles {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
     }
     ModelProviderRecord provider = requireProvider(owner, previous.providerId());
-    validateProviderOptions(provider, command);
+    ValidatedEffortOptions validatedEfforts = validateProviderOptions(provider, command);
     String versionId = UUID.randomUUID().toString();
     ModelConfiguration configuration =
         ModelConfiguration.builder()
@@ -244,9 +247,11 @@ public class ModelProfiles {
             .enabled(configuration.enabled())
             .archived(false)
             .reasoningSummary(configuration.reasoningSummary())
-            .options(options(command))
-            .supportedEfforts(command.supportedEfforts())
+            .options(options(command, validatedEfforts.defaultEffort()))
+            .supportedEfforts(validatedEfforts.configuredEfforts())
             .supportsVision(command.supportsVision())
+            .effectiveSupportedEfforts(validatedEfforts.resolved().efforts())
+            .supportedEffortsSource(validatedEfforts.resolved().source())
             .build();
     store.save(owner, catalogRevision, result, configuration);
     store.record(owner, operation, new ModelProfileReceipt(fingerprint, result, null));
@@ -297,7 +302,7 @@ public class ModelProfiles {
       if (!replay.get().requestHash().equals(fingerprint)) {
         throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
       }
-      return replay.get().result();
+      return enrich(owner, replay.get().result());
     }
     if (command.catalogRevision() == null || command.catalogRevision() != revision) {
       throw new BusinessException(ErrorCode.REVISION_CONFLICT);
@@ -321,7 +326,7 @@ public class ModelProfiles {
     }
     store.archive(owner, profile, revision, command.replacement());
     ModelProfileView result =
-        profile.toBuilder().archived(true).revision(profile.revision() + 1).build();
+        enrich(owner, profile.toBuilder().archived(true).revision(profile.revision() + 1).build());
     store.record(owner, operation, new ModelProfileReceipt(fingerprint, result, null));
     return result;
   }
@@ -355,7 +360,7 @@ public class ModelProfiles {
     if (profile.archived() || !profile.enabled()) {
       throw new BusinessException(ErrorCode.AGENT_MODEL_UNAVAILABLE);
     }
-    return Optional.of(profile);
+    return Optional.of(enrich(owner, profile));
   }
 
   /** 只读查询账号当前可用默认模型配置；未配置、已归档或已禁用时安全返回空，供快照计量等只读路径使用。 */
@@ -370,7 +375,8 @@ public class ModelProfiles {
     }
     return store
         .find(owner, head.profileId())
-        .filter(profile -> !profile.archived() && profile.enabled());
+        .filter(profile -> !profile.archived() && profile.enabled())
+        .map(profile -> enrich(owner, profile));
   }
 
   /** 受理时重新校验目录与确认过的不可变版本。 */
@@ -405,12 +411,12 @@ public class ModelProfiles {
         .supportsVision();
   }
 
-  /** 只读查询个人模型配置快照，供上下文窗口自动推断读取模型名称与选项。 */
+  /** 只读查询个人模型配置快照，供上下文窗口与思考强度策略读取模型名称、选项及生效档位。 */
   public Optional<ModelProfileView> findProfile(String owner, ModelSelection selection) {
     if (selection == null || selection.profileId() == null) {
       return Optional.empty();
     }
-    return store.find(owner, selection.profileId());
+    return store.find(owner, selection.profileId()).map(profile -> enrich(owner, profile));
   }
 
   private ModelView selectedModel(String owner, ModelSelection selection) {
@@ -457,7 +463,7 @@ public class ModelProfiles {
     return UuidStrings.require(value);
   }
 
-  private ModelExecutionOptions options(ModelProfileCommand command) {
+  private ModelExecutionOptions options(ModelProfileCommand command, String normalizedEffort) {
     ModelExecutionOptions defaults = ModelExecutionOptions.defaults();
     Integer requested = command.maxOutputTokens();
     int output = requested == null ? defaults.maxOutputTokens() : requested;
@@ -468,7 +474,7 @@ public class ModelProfiles {
             : command.requestTimeoutSeconds();
     try {
       return new ModelExecutionOptions(
-          command.reasoningEffort(), output, timeout, source, command.contextWindowTokens());
+          normalizedEffort, output, timeout, source, command.contextWindowTokens());
     } catch (IllegalArgumentException invalid) {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
     }
@@ -476,7 +482,7 @@ public class ModelProfiles {
 
   private void validate(ModelProfileCommand command) {
     validateIdentity(command);
-    validateReasoningEffort(command);
+    validateEffortSyntax(command);
   }
 
   private void validateIdentity(ModelProfileCommand command) {
@@ -495,14 +501,113 @@ public class ModelProfiles {
     }
   }
 
-  private void validateProviderOptions(ModelProviderRecord provider, ModelProfileCommand command) {
-    if ("gemini".equals(provider.apiStyle())
-        && (!validGeminiModelName(command.modelName())
-            || Boolean.TRUE.equals(command.reasoningSummary())
-            || command.reasoningEffort() != null
-            || command.supportedEfforts() != null && !command.supportedEfforts().isEmpty())) {
+  private void validateEffortSyntax(ModelProfileCommand command) {
+    if (command.reasoningEffort() != null
+        && !ModelReasoningEffortPolicy.isCanonicalEffort(command.reasoningEffort())) {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
     }
+    if (command.supportedEfforts() != null) {
+      for (String effort : command.supportedEfforts()) {
+        if (!ModelReasoningEffortPolicy.isCanonicalEffort(effort)) {
+          throw new BusinessException(ErrorCode.INVALID_INPUT);
+        }
+      }
+    }
+  }
+
+  private ValidatedEffortOptions validateProviderOptions(
+      ModelProviderRecord provider, ModelProfileCommand command) {
+    return validateModelOptions(
+        provider.apiStyle(),
+        command.modelName().strip(),
+        Boolean.TRUE.equals(command.reasoningSummary()),
+        command.reasoningEffort(),
+        command.supportedEfforts());
+  }
+
+  /**
+   * 校验模型名、推理摘要开关、显式支持档位与默认思考强度是否与目标协议及模型族能力兼容。
+   *
+   * @param apiStyle 服务商协议风格（responses | gemini）
+   * @param modelName 已去除首尾空白的模型名称
+   * @param reasoningSummary 是否开启推理摘要
+   * @param rawReasoningEffort 可选默认思考强度
+   * @param rawSupportedEfforts 可选用户显式声明的支持档位集合
+   * @return 规范化后的配置档位、默认思考强度与三级解析结果
+   */
+  static ValidatedEffortOptions validateModelOptions(
+      String apiStyle,
+      String modelName,
+      boolean reasoningSummary,
+      String rawReasoningEffort,
+      Collection<String> rawSupportedEfforts) {
+    boolean isGemini = ModelReasoningEffortPolicy.API_STYLE_GEMINI.equals(apiStyle);
+    if (isGemini && !validGeminiModelName(modelName)) {
+      throw new BusinessException(ErrorCode.INVALID_INPUT);
+    }
+    ModelReasoningEffortPolicy.GeminiThinkingMode geminiMode =
+        ModelReasoningEffortPolicy.geminiThinkingMode(modelName);
+    if (isGemini
+        && reasoningSummary
+        && geminiMode == ModelReasoningEffortPolicy.GeminiThinkingMode.UNSUPPORTED) {
+      throw new BusinessException(ErrorCode.INVALID_INPUT);
+    }
+    Set<String> configuredEfforts = new LinkedHashSet<>();
+    if (rawSupportedEfforts != null && !rawSupportedEfforts.isEmpty()) {
+      for (String effort : rawSupportedEfforts) {
+        if (!ModelReasoningEffortPolicy.isAllowedEffort(apiStyle, modelName, effort)) {
+          throw new BusinessException(ErrorCode.INVALID_INPUT);
+        }
+        configuredEfforts.add(ModelReasoningEffortPolicy.normalizeEffort(effort));
+      }
+    }
+    ModelReasoningEffortPolicy.ResolvedEfforts resolved =
+        ModelReasoningEffortPolicy.resolve(apiStyle, modelName, configuredEfforts);
+    String defaultEffort = null;
+    if (rawReasoningEffort != null) {
+      defaultEffort = ModelReasoningEffortPolicy.normalizeEffort(rawReasoningEffort);
+      if (defaultEffort.isEmpty() || !resolved.efforts().contains(defaultEffort)) {
+        throw new BusinessException(ErrorCode.INVALID_INPUT);
+      }
+    }
+    return new ValidatedEffortOptions(Set.copyOf(configuredEfforts), defaultEffort, resolved);
+  }
+
+  private ModelProfileView enrich(String owner, ModelProfileView profile) {
+    if (profile == null) {
+      return null;
+    }
+    String apiStyle = resolveApiStyle(owner, profile);
+    ModelReasoningEffortPolicy.ResolvedEfforts resolved =
+        ModelReasoningEffortPolicy.resolve(
+            apiStyle, profile.modelName(), profile.supportedEfforts());
+    return profile.toBuilder()
+        .effectiveSupportedEfforts(resolved.efforts())
+        .supportedEffortsSource(resolved.source())
+        .build();
+  }
+
+  private String resolveApiStyle(String owner, ModelProfileView profile) {
+    if (profile.id() != null) {
+      Optional<String> style = store.apiStyle(owner, profile.id());
+      if (style != null && style.isPresent()) {
+        return style.get();
+      }
+    }
+    if (profile.configurationVersionId() != null) {
+      Optional<ModelConfiguration> config =
+          store.configuration(owner, profile.configurationVersionId());
+      if (config != null && config.isPresent()) {
+        return config.get().apiStyle();
+      }
+    }
+    if (profile.providerId() != null) {
+      Optional<ModelProviderRecord> provider = store.provider(owner, profile.providerId());
+      if (provider != null && provider.isPresent()) {
+        return provider.get().apiStyle();
+      }
+    }
+    return null;
   }
 
   static boolean validGeminiModelName(String name) {
@@ -519,15 +624,19 @@ public class ModelProfiles {
     return provider;
   }
 
-  private void validateReasoningEffort(ModelProfileCommand command) {
-    if (command.reasoningEffort() != null
-        && (command.supportedEfforts() == null
-            || !command.supportedEfforts().contains(command.reasoningEffort()))) {
-      throw new BusinessException(ErrorCode.INVALID_INPUT);
-    }
-  }
-
   private static String hash(String input) {
     return ContentDigests.sha256(input);
   }
+
+  /**
+   * 模型配置校验完成后的规范化思考强度与三级解析结果。
+   *
+   * @param configuredEfforts 用户显式声明的规范化思考强度集合
+   * @param defaultEffort 规范化后的默认思考强度，未指定时为 null
+   * @param resolved 三级策略解析结果
+   */
+  record ValidatedEffortOptions(
+      Set<String> configuredEfforts,
+      String defaultEffort,
+      ModelReasoningEffortPolicy.ResolvedEfforts resolved) {}
 }

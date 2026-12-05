@@ -14,6 +14,7 @@ import com.donts.backend.agent.application.conversation.ConversationContextUsage
 import com.donts.backend.agent.application.conversation.LiveConversationContextUsage;
 import com.donts.backend.agent.application.conversation.dto.ConversationContextUsage;
 import com.donts.backend.agent.application.conversation.dto.ConversationEventKind;
+import com.donts.backend.agent.application.conversation.dto.ConversationPromptCacheUsage;
 import com.donts.backend.agent.application.conversation.dto.EventPayload;
 import com.donts.backend.agent.application.conversation.port.ConversationCompactionStore;
 import com.donts.backend.agent.application.conversation.port.ConversationContextUsageResolver;
@@ -24,6 +25,7 @@ import com.donts.backend.agent.application.model.port.SessionModelAdmission;
 import com.donts.backend.agent.application.task.dto.RunLease;
 import com.donts.backend.agent.application.task.dto.TaskView;
 import com.donts.backend.agent.application.task.policy.port.ExecutionPolicyAccess;
+import com.donts.backend.agent.application.task.port.TaskBudgetStore;
 import com.donts.backend.agent.application.task.port.TaskFence;
 import com.donts.backend.agent.domain.task.model.TaskEventIntent;
 import com.donts.backend.agent.domain.task.model.TaskStatus;
@@ -51,6 +53,10 @@ class LiveContextUsagePublishingTest {
   }
 
   private static LiveConversationContextUsage liveResolver() {
+    return liveResolver(null);
+  }
+
+  private static LiveConversationContextUsage liveResolver(TaskBudgetStore budgetStore) {
     ConversationStore conversations = mock(ConversationStore.class);
     ConversationCompactionStore compactions = mock(ConversationCompactionStore.class);
     SessionModelAdmission models = mock(SessionModelAdmission.class);
@@ -71,7 +77,10 @@ class LiveContextUsagePublishingTest {
             .options(ModelExecutionOptions.defaults())
             .build();
     when(models.effectiveProfile(OWNER, CONV)).thenReturn(Optional.of(hydrogen));
-    return new LiveConversationContextUsage(conversations, compactions, models);
+    @SuppressWarnings("unchecked")
+    ObjectProvider<TaskBudgetStore> budgetProvider = mock(ObjectProvider.class);
+    when(budgetProvider.getIfAvailable()).thenReturn(budgetStore);
+    return new LiveConversationContextUsage(conversations, compactions, models, budgetProvider);
   }
 
   @Test
@@ -112,8 +121,51 @@ class LiveContextUsagePublishingTest {
                     .createdAt(NOW)
                     .build()));
 
-    // 1. 首次主模型结算：推送轻量 activity 事件携带 currentAction 与 exact contextUsage（无 20 表 TASK_SELECT）。
-    when(budgetMapper.settleModel(lease, "op-1", 12_000, 400, 0)).thenReturn(1);
+    // 1. 首次主模型结算：推送轻量 activity 事件携带 currentAction、exact contextUsage 与 promptCache（无 20 表
+    // TASK_SELECT）。
+    when(budgetMapper.settleModel(lease, "op-1", 12_000, 400, 9_000)).thenReturn(1);
+    when(budgetMapper.promptCacheUsage(OWNER, CONV))
+        .thenReturn(new PromptCacheUsageRow(1, 12_000L, 9_000L, 12_000L, 9_000L));
+    var storeHolder = new MybatisTaskBudgetStore[1];
+    TaskBudgetStore delegatingBudget =
+        new TaskBudgetStore() {
+          @Override
+          public com.donts.backend.agent.application.task.dto.ExecutionBudgetRemaining remaining(
+              RunLease l) {
+            throw new UnsupportedOperationException();
+          }
+
+          @Override
+          public boolean canReserveOutputTokens(RunLease l, int maxOutput) {
+            throw new UnsupportedOperationException();
+          }
+
+          @Override
+          public void reserveModel(RunLease l, String op, int maxOutput) {
+            throw new UnsupportedOperationException();
+          }
+
+          @Override
+          public void reserveDelegatedModel(RunLease l, String op, int maxOutput) {
+            throw new UnsupportedOperationException();
+          }
+
+          @Override
+          public void settleModel(RunLease l, String op, int in, int out, int cached) {
+            throw new UnsupportedOperationException();
+          }
+
+          @Override
+          public void reserveTool(
+              RunLease l, String t, String c, String h, boolean ask, boolean tr) {
+            throw new UnsupportedOperationException();
+          }
+
+          @Override
+          public ConversationPromptCacheUsage promptCacheUsage(String ownerId, String convId) {
+            return storeHolder[0].promptCacheUsage(ownerId, convId);
+          }
+        };
     MybatisTaskBudgetStore store =
         new MybatisTaskBudgetStore(
             budgetMapper,
@@ -124,8 +176,9 @@ class LiveContextUsagePublishingTest {
             events,
             null,
             null,
-            providerOf(liveResolver()));
-    store.settleModel(lease, "op-1", 12_000, 400, 0);
+            providerOf(liveResolver(delegatingBudget)));
+    storeHolder[0] = store;
+    store.settleModel(lease, "op-1", 12_000, 400, 9_000);
 
     verify(taskMapper, never()).task(any(), any());
     ArgumentCaptor<EventPayload> payloadCaptor = ArgumentCaptor.forClass(EventPayload.class);
@@ -145,9 +198,15 @@ class LiveContextUsagePublishingTest {
     assertThat(usage.breakdown().currentTask())
         .isEqualTo(12_000 - ConversationContextUsageCalculator.SYSTEM_AND_TOOLS_TOKENS);
     assertThat(usage.canCompact()).isFalse();
+    assertThat(usage.promptCache()).isNotNull();
+    assertThat(usage.promptCache().inputTokens()).isEqualTo(12_000L);
+    assertThat(usage.promptCache().cachedTokens()).isEqualTo(9_000L);
+    assertThat(usage.promptCache().settledRequests()).isEqualTo(1);
+    assertThat(usage.promptCache().latestInputTokens()).isEqualTo(12_000L);
+    assertThat(usage.promptCache().latestCachedTokens()).isEqualTo(9_000L);
 
     // 2. 幂等重放不重复推送事件。
-    when(budgetMapper.settleModel(lease, "op-1", 12_000, 400, 0)).thenReturn(0);
+    when(budgetMapper.settleModel(lease, "op-1", 12_000, 400, 9_000)).thenReturn(0);
     when(budgetMapper.modelReservation("op-1"))
         .thenReturn(
             ModelReservationRow.builder()
@@ -157,10 +216,10 @@ class LiveContextUsagePublishingTest {
                 .reservedOutput(16_384)
                 .chargedOutput(400)
                 .inputTokens(12_000)
-                .cachedTokens(0)
+                .cachedTokens(9_000)
                 .settled(true)
                 .build());
-    store.settleModel(lease, "op-1", 12_000, 400, 0);
+    store.settleModel(lease, "op-1", 12_000, 400, 9_000);
     verify(events, times(1))
         .append(eq("task-1"), eq(CONV), eq(ConversationEventKind.ACTIVITY), any());
 

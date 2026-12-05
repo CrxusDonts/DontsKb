@@ -12,6 +12,14 @@ import java.util.Optional;
 public interface SessionModelAdmission {
   void initializeForSession(SessionReference session, String conversation, ModelSelection initial);
 
+  default void initializeForSession(
+      SessionReference session,
+      String conversation,
+      ModelSelection initial,
+      String initialReasoningEffort) {
+    initializeForSession(session, conversation, initial);
+  }
+
   void initializeForkForSession(
       SessionReference session, String destination, ConversationModelSelection sourceSelection);
 

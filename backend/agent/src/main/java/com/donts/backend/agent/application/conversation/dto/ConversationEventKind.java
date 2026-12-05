@@ -65,7 +65,10 @@ public enum ConversationEventKind {
   ERROR("error", "任务错误事件"),
 
   /** 会话审批模式已切换。 */
-  APPROVAL_MODE_CHANGED("approval_mode_changed", "审批模式变更事件");
+  APPROVAL_MODE_CHANGED("approval_mode_changed", "审批模式变更事件"),
+
+  /** 会话思考强度覆盖已切换或随模型切换自动重置。 */
+  REASONING_EFFORT_CHANGED("reasoning_effort_changed", "思考强度变更事件");
 
   /**
    * 数据库事件表与 SSE 事件名称沿用的稳定小写编码。

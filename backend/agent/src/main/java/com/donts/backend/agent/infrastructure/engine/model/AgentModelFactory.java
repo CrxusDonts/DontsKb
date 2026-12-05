@@ -1,5 +1,7 @@
 package com.donts.backend.agent.infrastructure.engine.model;
 
+import com.donts.backend.agent.application.model.ModelReasoningEffortPolicy;
+import com.donts.backend.agent.application.model.ModelReasoningEffortPolicy.GeminiThinkingMode;
 import com.donts.backend.agent.application.model.ModelVersions;
 import com.donts.backend.agent.application.model.dto.ModelConfiguration;
 import com.donts.backend.agent.application.model.dto.ModelExecutionOptions;
@@ -124,7 +126,7 @@ public class AgentModelFactory {
       Duration timeout,
       OutboundProxyResolver proxyResolver,
       ModelRequestObservation observation) {
-    if ("responses".equals(config.apiStyle())) {
+    if (ModelReasoningEffortPolicy.API_STYLE_RESPONSES.equals(config.apiStyle())) {
       if (config.useProxy()) {
         throw new BusinessException(ErrorCode.AGENT_MODEL_UNAVAILABLE);
       }
@@ -138,20 +140,36 @@ public class AgentModelFactory {
           temperature,
           timeout);
     }
-    if (!"gemini".equals(config.apiStyle())) {
+    if (!ModelReasoningEffortPolicy.API_STYLE_GEMINI.equals(config.apiStyle())) {
       throw new BusinessException(ErrorCode.AGENT_MODEL_UNAVAILABLE);
     }
-    if (config.reasoningSummary() || reasoningEffort != null) {
+    GeminiThinkingMode thinkingMode =
+        ModelReasoningEffortPolicy.geminiThinkingMode(config.modelName());
+    if ((config.reasoningSummary() || reasoningEffort != null)
+        && thinkingMode == GeminiThinkingMode.UNSUPPORTED) {
+      throw new BusinessException(ErrorCode.AGENT_MODEL_UNAVAILABLE);
+    }
+    if (reasoningEffort != null
+        && !ModelReasoningEffortPolicy.isAllowedEffort(
+            ModelReasoningEffortPolicy.API_STYLE_GEMINI, config.modelName(), reasoningEffort)) {
       throw new BusinessException(ErrorCode.AGENT_MODEL_UNAVAILABLE);
     }
     return buildGeminiModel(
-        config, apiKey, maxOutputTokens, temperature, timeout, proxyResolver, observation);
+        config,
+        apiKey,
+        maxOutputTokens,
+        reasoningEffort,
+        temperature,
+        timeout,
+        proxyResolver,
+        observation);
   }
 
   private static Model buildGeminiModel(
       ModelConfiguration config,
       String apiKey,
       int maxOutputTokens,
+      String reasoningEffort,
       Double temperature,
       Duration timeout,
       OutboundProxyResolver proxyResolver,
@@ -200,12 +218,16 @@ public class AgentModelFactory {
     ExecutionConfig execution = ExecutionConfig.builder().maxAttempts(1).timeout(timeout).build();
     GenerateOptions.Builder options =
         GenerateOptions.builder().maxTokens(maxOutputTokens).executionConfig(execution);
+    if (reasoningEffort != null) {
+      options.reasoningEffort(reasoningEffort);
+    }
     if (temperature != null) {
       options.temperature(temperature);
     }
     GenerateOptions configuredOptions = options.build();
     return GeminiChatModel.builder()
-        .formatter(new GeminiVisualFormatter(observation))
+        .formatter(
+            new GeminiVisualFormatter(observation, config.modelName(), config.reasoningSummary()))
         .apiKey(apiKey)
         .baseUrl(config.baseUrl())
         .modelName(config.modelName())

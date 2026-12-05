@@ -72,4 +72,12 @@ public interface TaskModelSelectionMapper {
   @Update(
       "UPDATE agent_tasks SET in_flight_model_request=NULL WHERE owner_id=#{owner} AND id=#{task} AND in_flight_model_request->>'requestId'=#{request}")
   int clearInFlight(String owner, String task, String request);
+
+  @Select(
+      "SELECT reasoning_effort FROM agent_conversations WHERE owner_id=#{owner} AND id=#{conversation}")
+  String reasoningEffort(String owner, String conversation);
+
+  @Update(
+      "UPDATE agent_conversations SET reasoning_effort=NULL, updated_at=clock_timestamp() WHERE owner_id=#{owner} AND id=#{conversation}")
+  int clearReasoningEffort(String owner, String conversation);
 }

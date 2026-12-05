@@ -42,6 +42,10 @@ public interface ModelProfileStore {
 
   Optional<ModelProfileView> find(String owner, String profileId);
 
+  default Optional<String> apiStyle(String owner, String profileId) {
+    return Optional.empty();
+  }
+
   Optional<ModelConfiguration> configuration(String owner, String versionId);
 
   Optional<ModelProfileReceipt> operation(String owner, String operation);

@@ -13,6 +13,7 @@ import lombok.Builder;
  * @param createdAt 创建时间
  * @param updatedAt 最近活动时间
  * @param approvalMode 会话当前审批模式（default | bypass）
+ * @param reasoningEffort 会话级思考强度覆盖，null 表示跟随当前生效模型默认设置
  * @param attention 具体事项入口
  */
 @Builder(toBuilder = true)
@@ -23,6 +24,7 @@ public record ConversationView(
     Instant createdAt,
     Instant updatedAt,
     String approvalMode,
+    String reasoningEffort,
     List<ConversationAttention> attention) {
   public ConversationView {
     attention = attention == null ? List.of() : List.copyOf(attention);

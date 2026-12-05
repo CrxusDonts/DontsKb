@@ -7,6 +7,7 @@ import com.donts.backend.agent.application.conversation.dto.ConversationCompacti
 import com.donts.backend.agent.application.conversation.dto.ConversationCompactionView;
 import com.donts.backend.agent.application.conversation.dto.ConversationContextUsage;
 import com.donts.backend.agent.application.conversation.dto.ConversationMessageView;
+import com.donts.backend.agent.application.conversation.dto.ConversationPromptCacheUsage;
 import com.donts.backend.agent.application.conversation.dto.ConversationSnapshot;
 import com.donts.backend.agent.application.conversation.dto.SaveConversationCompactionCommand;
 import com.donts.backend.agent.application.conversation.port.ConversationCompactionStore;
@@ -19,6 +20,7 @@ import com.donts.backend.agent.application.model.dto.ModelProfileView;
 import com.donts.backend.agent.application.model.dto.ModelView;
 import com.donts.backend.agent.application.model.port.SessionModelAdmission;
 import com.donts.backend.agent.application.task.dto.TaskView;
+import com.donts.backend.agent.application.task.port.TaskBudgetStore;
 import com.donts.backend.agent.domain.task.model.ConversationExchange;
 import com.donts.backend.agent.domain.task.model.TaskStatus;
 import com.donts.backend.agent.domain.task.service.ContentDigests;
@@ -103,8 +105,32 @@ public class ConversationCompactionService {
   /** 第三段数据库提交使用的有界阻塞执行器，避免在 HTTP/Reactor 线程执行阻塞 JDBC 写入。 */
   private final Executor blockingExecutor;
 
+  /** 可选注入的任务预算存储端口，用于在压缩后保留会话累计 Prompt 缓存命中统计。 */
+  private final ObjectProvider<TaskBudgetStore> taskBudgets;
+
   /** 同实例内按 ownerId:conversationId:operationId 合并在途并发压缩重试，防止重复调用摘要模型。 */
   private final ConcurrentHashMap<String, PendingCompaction> inFlight = new ConcurrentHashMap<>();
+
+  public ConversationCompactionService(
+      ExecutionIdentity identity,
+      ConversationStore conversations,
+      ConversationWorkingSetStore workingSetStore,
+      ConversationCompactionStore compactions,
+      SessionModelAdmission modelSelections,
+      ConversationCompactionSummarizer summarizer,
+      ObjectProvider<PlatformTransactionManager> transactionManagerProvider,
+      ObjectProvider<Executor> blockingExecutorProvider) {
+    this(
+        identity,
+        conversations,
+        workingSetStore,
+        compactions,
+        modelSelections,
+        summarizer,
+        transactionManagerProvider,
+        blockingExecutorProvider,
+        null);
+  }
 
   /**
    * 供 Spring 容器装配的完整构造器。
@@ -117,6 +143,7 @@ public class ConversationCompactionService {
    * @param summarizer 异步摘要生成端口
    * @param transactionManagerProvider 可选事务管理器提供者
    * @param blockingExecutorProvider 可选有界阻塞执行器提供者
+   * @param taskBudgetsProvider 可选任务预算存储提供者
    */
   @Autowired
   public ConversationCompactionService(
@@ -127,7 +154,8 @@ public class ConversationCompactionService {
       SessionModelAdmission modelSelections,
       ConversationCompactionSummarizer summarizer,
       ObjectProvider<PlatformTransactionManager> transactionManagerProvider,
-      @Qualifier("agentIoExecutor") ObjectProvider<Executor> blockingExecutorProvider) {
+      @Qualifier("agentIoExecutor") ObjectProvider<Executor> blockingExecutorProvider,
+      ObjectProvider<TaskBudgetStore> taskBudgetsProvider) {
     this.identity = identity;
     this.conversations = conversations;
     this.workingSetStore = workingSetStore;
@@ -138,6 +166,7 @@ public class ConversationCompactionService {
     Executor resolved =
         blockingExecutorProvider == null ? null : blockingExecutorProvider.getIfAvailable();
     this.blockingExecutor = resolved == null ? Runnable::run : resolved;
+    this.taskBudgets = taskBudgetsProvider;
   }
 
   /**
@@ -212,6 +241,7 @@ public class ConversationCompactionService {
             .sourceTranscript(prepared.sourceTranscript())
             .instruction(prepared.instruction())
             .conversationId(conversationId)
+            .effectiveSupportedEfforts(prepared.effectiveSupportedEfforts())
             .build();
     CompletableFuture<String> summaryFuture;
     try {
@@ -289,12 +319,19 @@ public class ConversationCompactionService {
 
     ModelView model = modelSelections.admitForSession(session, conversationId);
     ModelExecutionOptions options = modelSelections.initialOptions(ownerId, conversationId);
+    Optional<ModelProfileView> activeProfileOpt =
+        modelSelections.effectiveProfile(ownerId, conversationId);
+    List<String> effectiveSupportedEfforts =
+        activeProfileOpt == null || activeProfileOpt.isEmpty()
+            ? List.of()
+            : activeProfileOpt.get().effectiveSupportedEfforts();
     int sourceChars = measureSourceChars(slice);
     String transcript = formatSourceTranscript(slice);
     PreparedCompaction prepared =
         new PreparedCompaction(
             model.version(),
             options,
+            effectiveSupportedEfforts,
             transcript,
             instruction,
             requestHash,
@@ -408,7 +445,11 @@ public class ConversationCompactionService {
             .tasks(currentTasks == null ? List.of() : currentTasks)
             .references(List.of())
             .build();
-    return ConversationContextUsageCalculator.calculate(postSnapshot, committed, activeProfile);
+    TaskBudgetStore budgetStore = taskBudgets == null ? null : taskBudgets.getIfAvailable();
+    ConversationPromptCacheUsage promptCache =
+        budgetStore == null ? null : budgetStore.promptCacheUsage(ownerId, conversationId);
+    return ConversationContextUsageCalculator.calculate(
+        postSnapshot, committed, activeProfile, List.of(), promptCache);
   }
 
   private ConversationCompactionView verifyReplay(
@@ -568,6 +609,7 @@ public class ConversationCompactionService {
    *
    * @param modelVersion 已校验的不可变模型版本标识
    * @param options 绑定模型执行选项
+   * @param effectiveSupportedEfforts 当前模型生效支持的思考强度列表
    * @param sourceTranscript 格式化后的待压缩历史文本
    * @param instruction 规范化后的可选保留重点说明
    * @param requestHash 规范化请求指纹
@@ -581,6 +623,7 @@ public class ConversationCompactionService {
   private record PreparedCompaction(
       String modelVersion,
       ModelExecutionOptions options,
+      List<String> effectiveSupportedEfforts,
       String sourceTranscript,
       String instruction,
       String requestHash,

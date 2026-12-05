@@ -3,6 +3,7 @@ package com.donts.backend.agent.infrastructure.engine.context;
 import com.donts.backend.agent.application.conversation.dto.CompactionSummaryRequest;
 import com.donts.backend.agent.application.conversation.port.ConversationCompactionSummarizer;
 import com.donts.backend.agent.application.execution.TraceText;
+import com.donts.backend.agent.application.model.ModelReasoningEffortPolicy;
 import com.donts.backend.agent.application.model.dto.ModelExecutionOptions;
 import com.donts.backend.agent.infrastructure.engine.model.AgentModelFactory;
 import com.donts.backend.agent.infrastructure.engine.model.ContextOverflowDetector;
@@ -52,9 +53,6 @@ public class AgentConversationCompactionSummarizer implements ConversationCompac
   /** 单次会话压缩请求最大输出 token 上限，为推理模型的思考与最终摘要预留充足余量。 */
   public static final int MAX_OUTPUT_TOKENS = 16_384;
 
-  /** OpenAI Responses 模型在摘要任务中使用的降级推理强度。 */
-  private static final String COMPACTION_EFFORT_LOW = "low";
-
   /** 摘要失败日志中允许保留的脱敏诊断详情最大字符数。 */
   private static final int MAX_LOG_DETAIL_CHARS = 200;
 
@@ -82,7 +80,9 @@ public class AgentConversationCompactionSummarizer implements ConversationCompac
         request.options() == null ? ModelExecutionOptions.defaults() : request.options();
     int timeoutSeconds = Math.min(MAX_TIMEOUT_SECONDS, configured.requestTimeoutSeconds());
     int maxOutputTokens = Math.min(MAX_OUTPUT_TOKENS, configured.maxOutputTokens());
-    String reasoningEffort = compactionReasoningEffort(configured.reasoningEffort());
+    String reasoningEffort =
+        ModelReasoningEffortPolicy.compactionEffort(
+            configured.reasoningEffort(), request.effectiveSupportedEfforts());
     ModelExecutionOptions bounded =
         new ModelExecutionOptions(
             reasoningEffort,
@@ -194,23 +194,6 @@ public class AgentConversationCompactionSummarizer implements ConversationCompac
             : TraceText.limit(TraceText.scrub(error.getMessage()), MAX_LOG_DETAIL_CHARS);
     log.warn("会话压缩摘要模型调用失败：cause={}, detail={}", error.getClass().getSimpleName(), safeDetail);
     return new BusinessException(ErrorCode.DEPENDENCY_UNAVAILABLE);
-  }
-
-  /**
-   * 为会话摘要适当下调高/中推理强度以加快收敛并降低截断风险；保留 null（Gemini 必需）、none 与 low。
-   *
-   * @param configured 模型配置中的原始推理强度
-   * @return 适用于单次摘要生成的推理强度
-   */
-  private static String compactionReasoningEffort(String configured) {
-    if (configured == null) {
-      return null;
-    }
-    String normalized = configured.strip();
-    if ("high".equalsIgnoreCase(normalized) || "medium".equalsIgnoreCase(normalized)) {
-      return COMPACTION_EFFORT_LOW;
-    }
-    return configured;
   }
 
   private static List<Msg> buildMessages(CompactionSummaryRequest request) {

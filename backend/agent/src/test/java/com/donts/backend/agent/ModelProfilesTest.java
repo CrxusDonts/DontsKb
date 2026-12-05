@@ -219,4 +219,189 @@ class ModelProfilesTest {
         .contains("\"defaultSource\":null")
         .doesNotContain("deployment");
   }
+
+  @Test
+  void inferredEffortsUnlockGeminiThinkingAndAllowEmptySupportedEffortsWithDefaultEffort() {
+    var store = mock(ModelProfileStore.class);
+    var credentials = mock(ModelCredentials.class);
+    when(credentials.available()).thenReturn(true);
+    String responsesProviderId = "00000000-0000-4000-8000-000000000010";
+    String geminiProviderId = "00000000-0000-4000-8000-000000000011";
+    var responsesProvider =
+        com.donts.backend.agent.application.model.dto.ModelProviderRecord.builder()
+            .id(responsesProviderId)
+            .ownerId("owner")
+            .apiStyle("responses")
+            .baseUrl("https://api.openai.example/v1")
+            .currentVersionId("ver-resp")
+            .build();
+    var geminiProvider =
+        com.donts.backend.agent.application.model.dto.ModelProviderRecord.builder()
+            .id(geminiProviderId)
+            .ownerId("owner")
+            .apiStyle("gemini")
+            .baseUrl("https://generativelanguage.googleapis.com")
+            .currentVersionId("ver-gem")
+            .build();
+    when(store.provider("owner", responsesProviderId)).thenReturn(Optional.of(responsesProvider));
+    when(store.provider("owner", geminiProviderId)).thenReturn(Optional.of(geminiProvider));
+    var service = new ModelProfiles(store, credentials, mock(ModelDefaults.class), null);
+
+    // 1. OpenAI gpt-5.4 保持 supportedEfforts=[]（自动推断），同时把默认档位设为 high 直接保存通过。
+    var gpt54 =
+        service.create(
+            "owner",
+            ModelProfileCommand.builder()
+                .operationId(UUID.randomUUID().toString())
+                .baseRevision(0L)
+                .name("GPT-5.4")
+                .providerId(responsesProviderId)
+                .modelName("gpt-5.4")
+                .enabled(true)
+                .reasoningSummary(true)
+                .reasoningEffort("high")
+                .supportedEfforts(java.util.Set.of())
+                .build());
+    assertThat(gpt54.options().reasoningEffort()).isEqualTo("high");
+    assertThat(gpt54.supportedEfforts()).isEmpty();
+    assertThat(gpt54.effectiveSupportedEfforts()).containsExactly("low", "medium", "high", "xhigh");
+    assertThat(gpt54.supportedEffortsSource()).isEqualTo("inferred");
+
+    // 2. Gemini 4 Neon 思考模型：开启 reasoningSummary + 默认 high + 自动推断 -> 保存通过。
+    var geminiNeon =
+        service.create(
+            "owner",
+            ModelProfileCommand.builder()
+                .operationId(UUID.randomUUID().toString())
+                .baseRevision(0L)
+                .name("Gemini 4 Neon")
+                .providerId(geminiProviderId)
+                .modelName("gemini-4-neon")
+                .enabled(true)
+                .reasoningSummary(true)
+                .reasoningEffort("high")
+                .build());
+    assertThat(geminiNeon.reasoningSummary()).isTrue();
+    assertThat(geminiNeon.options().reasoningEffort()).isEqualTo("high");
+    assertThat(geminiNeon.effectiveSupportedEfforts()).containsExactly("low", "medium", "high");
+    assertThat(geminiNeon.supportedEffortsSource()).isEqualTo("inferred");
+
+    // 3. Gemini 2.5 Flash 允许 none 档位；Gemini 2.5 Pro 拒绝 none 档位。
+    var gemini25Flash =
+        service.create(
+            "owner",
+            ModelProfileCommand.builder()
+                .operationId(UUID.randomUUID().toString())
+                .baseRevision(0L)
+                .name("Gemini 2.5 Flash")
+                .providerId(geminiProviderId)
+                .modelName("gemini-2.5-flash")
+                .enabled(true)
+                .reasoningEffort("none")
+                .build());
+    assertThat(gemini25Flash.effectiveSupportedEfforts())
+        .containsExactly("none", "low", "medium", "high");
+    assertThatThrownBy(
+            () ->
+                service.create(
+                    "owner",
+                    ModelProfileCommand.builder()
+                        .operationId(UUID.randomUUID().toString())
+                        .baseRevision(0L)
+                        .name("Gemini 2.5 Pro Bad")
+                        .providerId(geminiProviderId)
+                        .modelName("gemini-2.5-pro")
+                        .enabled(true)
+                        .supportedEfforts(java.util.Set.of("none", "low"))
+                        .build()))
+        .isInstanceOf(com.donts.backend.common.error.BusinessException.class);
+
+    // 4. 非推理 Gemini（gemini-2.0-flash / gemini-2.5-flash-image）仍拒绝思考参数。
+    assertThatThrownBy(
+            () ->
+                service.create(
+                    "owner",
+                    ModelProfileCommand.builder()
+                        .operationId(UUID.randomUUID().toString())
+                        .baseRevision(0L)
+                        .name("Gemini 2.0 Bad Summary")
+                        .providerId(geminiProviderId)
+                        .modelName("gemini-2.0-flash")
+                        .enabled(true)
+                        .reasoningSummary(true)
+                        .build()))
+        .isInstanceOf(com.donts.backend.common.error.BusinessException.class);
+    assertThatThrownBy(
+            () ->
+                service.create(
+                    "owner",
+                    ModelProfileCommand.builder()
+                        .operationId(UUID.randomUUID().toString())
+                        .baseRevision(0L)
+                        .name("Gemini Image Bad Effort")
+                        .providerId(geminiProviderId)
+                        .modelName("gemini-2.5-flash-image")
+                        .enabled(true)
+                        .reasoningEffort("low")
+                        .build()))
+        .isInstanceOf(com.donts.backend.common.error.BusinessException.class);
+
+    // 5. 未知模型默认返回 [] / source=none，且允许通过显式 supportedEfforts 升级为 configured。
+    var unknown =
+        service.create(
+            "owner",
+            ModelProfileCommand.builder()
+                .operationId(UUID.randomUUID().toString())
+                .baseRevision(0L)
+                .name("Custom")
+                .providerId(responsesProviderId)
+                .modelName("my-custom-v1")
+                .enabled(true)
+                .build());
+    assertThat(unknown.effectiveSupportedEfforts()).isEmpty();
+    assertThat(unknown.supportedEffortsSource()).isEqualTo("none");
+
+    var customConfigured =
+        service.create(
+            "owner",
+            ModelProfileCommand.builder()
+                .operationId(UUID.randomUUID().toString())
+                .baseRevision(0L)
+                .name("Custom Configured")
+                .providerId(responsesProviderId)
+                .modelName("my-custom-v1")
+                .enabled(true)
+                .supportedEfforts(java.util.Set.of("HIGH", " low "))
+                .reasoningEffort("HIGH")
+                .build());
+    assertThat(customConfigured.effectiveSupportedEfforts()).containsExactly("low", "high");
+    assertThat(customConfigured.supportedEffortsSource()).isEqualTo("configured");
+    assertThat(customConfigured.options().reasoningEffort()).isEqualTo("high");
+
+    // 6. 历史 JSON 回执缺失新字段时可安全反序列化，并由 list/replay 补齐。
+    String legacyJson =
+        """
+        {"id":"00000000-0000-4000-8000-000000000099","revision":1,"configurationVersionId":"v-old",
+         "name":"Legacy Gemini","providerId":"00000000-0000-4000-8000-000000000011",
+         "modelName":"gemini-3.1-pro-preview","enabled":true,"archived":false,
+         "reasoningSummary":false,"options":{"maxOutputTokens":16384,"requestTimeoutSeconds":180,"outputCapSource":"model_default"},
+         "supportedEfforts":[]}
+        """;
+    ModelProfileView deserialized =
+        com.donts.backend.common.json.JsonUtils.fromJson(legacyJson, ModelProfileView.class);
+    assertThat(deserialized.effectiveSupportedEfforts()).isEmpty();
+    assertThat(deserialized.supportedEffortsSource()).isNull();
+    when(store.apiStyle("owner", deserialized.id())).thenReturn(Optional.of("gemini"));
+    when(store.list(eq("owner"), isNull(), eq(11))).thenReturn(java.util.List.of(deserialized));
+    when(store.head("owner"))
+        .thenReturn(new com.donts.backend.agent.application.model.dto.ModelCatalogHead(null, null));
+    var listed = service.list("owner", null, 10);
+    assertThat(listed.items())
+        .singleElement()
+        .satisfies(
+            item -> {
+              assertThat(item.effectiveSupportedEfforts()).containsExactly("low", "medium", "high");
+              assertThat(item.supportedEffortsSource()).isEqualTo("inferred");
+            });
+  }
 }

@@ -5209,6 +5209,37 @@ paths:
                 $ref: '#/components/schemas/AgentConversationResponse'
         default:
           $ref: '#/components/responses/Failure'
+  /api/v1/agent/conversations/{id}/reasoning-effort:
+    put:
+      tags:
+        - Agent
+      operationId: updateAgentConversationReasoningEffort
+      summary: 切换或清除本人会话当前思考强度覆盖（null 表示跟随模型默认）并推送 SSE 事件
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AgentUpdateReasoningEffortRequest'
+      responses:
+        '200':
+          description: 更新后的会话
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentConversationResponse'
+        default:
+          $ref: '#/components/responses/Failure'
   /api/v1/agent/conversations/{id}/compactions:
     post:
       tags: [Agent]
@@ -12184,6 +12215,10 @@ components:
           type: string
           enum: [default, bypass]
           description: 会话当前审批模式（default | bypass）
+        reasoningEffort:
+          type: [string, 'null']
+          enum: [none, minimal, low, medium, high, xhigh, max, null]
+          description: 会话级思考强度覆盖；缺省或 null 表示跟随当前生效模型默认设置
         attention:
           type: array
           description: 归属当前用户的排队/运行/停止任务，以及当前目标修订下未过期待确认提案；executing/unknown 不代表等待用户确认。
@@ -12258,6 +12293,15 @@ components:
         approvalMode:
           type: string
           enum: [default, bypass]
+    AgentUpdateReasoningEffortRequest:
+      type: object
+      additionalProperties: false
+      required: [reasoningEffort]
+      properties:
+        reasoningEffort:
+          type: [string, 'null']
+          enum: [none, minimal, low, medium, high, xhigh, max, null]
+          description: 会话级思考强度覆盖；null 表示清除覆盖并跟随当前模型默认设置
     AgentExecutionSettingsValues:
       type: object
       additionalProperties: false
@@ -12441,6 +12485,8 @@ components:
         options: {$ref: '#/components/schemas/AgentModelProfileOptions'}
         supportedEfforts: {type: array, uniqueItems: true, items: {type: string}}
         supportsVision: {type: [boolean, 'null'], description: 用户声明的图片能力；null 表示未知}
+        effectiveSupportedEfforts: {type: array, items: {type: string}, description: 经三级策略解析后按规范序排列的生效思考强度列表}
+        supportedEffortsSource: {type: string, enum: [configured, inferred, none], description: 生效思考强度来源（configured 显式自定义 | inferred 模型族自动推断 | none 非推理或未知模型）}
     AgentModelProfileMutation:
       type: object
       additionalProperties: false
@@ -12452,12 +12498,12 @@ components:
         providerId: {type: string, format: uuid}
         modelName: {type: string, minLength: 1, maxLength: 200}
         enabled: {type: boolean}
-        reasoningSummary: {type: boolean}
-        reasoningEffort: {type: [string, 'null']}
+        reasoningSummary: {type: boolean, description: 是否请求返回推理摘要（同时支持 responses 与 Gemini 思考模型）}
+        reasoningEffort: {type: [string, 'null'], description: 默认思考强度，须命中生效档位列表（同时支持 responses 与 Gemini 思考模型）}
         maxOutputTokens: {type: [integer, 'null'], minimum: 1}
         contextWindowTokens: {type: [integer, 'null'], minimum: 8192, maximum: 4000000, description: 可选显式上下文窗口上限；留空按模型族自动推断}
         requestTimeoutSeconds: {type: [integer, 'null'], minimum: 30, maximum: 600}
-        supportedEfforts: {type: [array, 'null'], uniqueItems: true, items: {type: string}}
+        supportedEfforts: {type: [array, 'null'], uniqueItems: true, items: {type: string}, description: 空数组或 null 表示自动推断；非空表示显式自定义（同时支持 responses 与 Gemini 思考模型）}
         supportsVision: {type: [boolean, 'null'], description: 未声明时为未知，带图请求在派发前暂停}
     AgentModelCatalog:
       type: object
@@ -13379,6 +13425,33 @@ components:
         savedTokensEstimate:
           type: integer
           minimum: 0
+    AgentConversationPromptCacheUsage:
+      type: object
+      additionalProperties: false
+      required:
+        - inputTokens
+        - cachedTokens
+        - settledRequests
+      properties:
+        inputTokens:
+          type: integer
+          format: int64
+          minimum: 0
+        cachedTokens:
+          type: integer
+          format: int64
+          minimum: 0
+        settledRequests:
+          type: integer
+          minimum: 1
+        latestInputTokens:
+          type: [integer, 'null']
+          format: int64
+          minimum: 0
+        latestCachedTokens:
+          type: [integer, 'null']
+          format: int64
+          minimum: 0
     AgentConversationContextUsage:
       type: object
       additionalProperties: false
@@ -13438,6 +13511,11 @@ components:
           anyOf:
             - $ref: '#/components/schemas/AgentConversationLastCompaction'
             - type: 'null'
+        promptCache:
+          anyOf:
+            - $ref: '#/components/schemas/AgentConversationPromptCacheUsage'
+            - type: 'null'
+          description: 会话全部已结算请求的真实 Prompt 缓存命中统计；无有效已结算输入用量时为 null
     AgentDelegatedTask:
       type: object
       additionalProperties: false
@@ -13978,6 +14056,10 @@ components:
           type: string
           enum: [default, bypass]
           description: approval_mode_changed 事件携带的最新审批模式
+        reasoningEffort:
+          type: [string, 'null']
+          enum: [none, minimal, low, medium, high, xhigh, max, null]
+          description: reasoning_effort_changed 事件携带的最新思考强度覆盖；缺失或 null 表示已重置为跟随模型默认
         currentAction:
           type: string
           description: 轻量 activity 事件携带的当前展示阶段（空串表示清空当前活动阶段），避免重复推送完整任务快照
@@ -14022,6 +14104,7 @@ components:
             - message_closed
             - schedule_changed
             - approval_mode_changed
+            - reasoning_effort_changed
             - result
             - error
             - activity
@@ -14049,6 +14132,10 @@ components:
           type: string
           enum: [default, bypass]
           description: 可选新建对话显式指定的初始审批模式，缺省继承账号默认设置
+        initialReasoningEffort:
+          type: [string, 'null']
+          enum: [none, minimal, low, medium, high, xhigh, max, null]
+          description: 可选新建对话首条消息原子提交的初始会话思考强度覆盖，缺省或 null 表示跟随生效模型默认
     AgentRenameConversation:
       type: object
       additionalProperties: false

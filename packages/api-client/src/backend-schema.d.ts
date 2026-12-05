@@ -2066,6 +2066,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/agent/conversations/{id}/reasoning-effort": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** 切换或清除本人会话当前思考强度覆盖（null 表示跟随模型默认）并推送 SSE 事件 */
+        put: operations["updateAgentConversationReasoningEffort"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/agent/conversations/{id}/compactions": {
         parameters: {
             query?: never;
@@ -4838,6 +4855,11 @@ export interface components {
              * @enum {string}
              */
             approvalMode?: "default" | "bypass";
+            /**
+             * @description 会话级思考强度覆盖；缺省或 null 表示跟随当前生效模型默认设置
+             * @enum {string|null}
+             */
+            reasoningEffort?: "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max" | null;
             /** @description 归属当前用户的排队/运行/停止任务，以及当前目标修订下未过期待确认提案；executing/unknown 不代表等待用户确认。 */
             attention: components["schemas"]["AgentConversationAttention"][];
         };
@@ -4877,6 +4899,13 @@ export interface components {
         AgentUpdateApprovalModeRequest: {
             /** @enum {string} */
             approvalMode: "default" | "bypass";
+        };
+        AgentUpdateReasoningEffortRequest: {
+            /**
+             * @description 会话级思考强度覆盖；null 表示清除覆盖并跟随当前模型默认设置
+             * @enum {string|null}
+             */
+            reasoningEffort: "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max" | null;
         };
         AgentExecutionSettingsValues: {
             /** Format: int64 */
@@ -5019,6 +5048,13 @@ export interface components {
             supportedEfforts: string[];
             /** @description 用户声明的图片能力；null 表示未知 */
             supportsVision?: boolean | null;
+            /** @description 经三级策略解析后按规范序排列的生效思考强度列表 */
+            effectiveSupportedEfforts?: string[];
+            /**
+             * @description 生效思考强度来源（configured 显式自定义 | inferred 模型族自动推断 | none 非推理或未知模型）
+             * @enum {string}
+             */
+            supportedEffortsSource?: "configured" | "inferred" | "none";
         };
         AgentModelProfileMutation: {
             /** Format: uuid */
@@ -5029,12 +5065,15 @@ export interface components {
             providerId: string;
             modelName: string;
             enabled: boolean;
+            /** @description 是否请求返回推理摘要（同时支持 responses 与 Gemini 思考模型） */
             reasoningSummary?: boolean;
+            /** @description 默认思考强度，须命中生效档位列表（同时支持 responses 与 Gemini 思考模型） */
             reasoningEffort?: string | null;
             maxOutputTokens?: number | null;
             /** @description 可选显式上下文窗口上限；留空按模型族自动推断 */
             contextWindowTokens?: number | null;
             requestTimeoutSeconds?: number | null;
+            /** @description 空数组或 null 表示自动推断；非空表示显式自定义（同时支持 responses 与 Gemini 思考模型） */
             supportedEfforts?: string[] | null;
             /** @description 未声明时为未知，带图请求在派发前暂停 */
             supportsVision?: boolean | null;
@@ -5499,6 +5538,17 @@ export interface components {
             summaryChars: number;
             savedTokensEstimate: number;
         };
+        AgentConversationPromptCacheUsage: {
+            /** Format: int64 */
+            inputTokens: number;
+            /** Format: int64 */
+            cachedTokens: number;
+            settledRequests: number;
+            /** Format: int64 */
+            latestInputTokens?: number | null;
+            /** Format: int64 */
+            latestCachedTokens?: number | null;
+        };
         AgentConversationContextUsage: {
             usedTokens: number;
             meterMaxTokens: number;
@@ -5517,6 +5567,8 @@ export interface components {
             compactDisabledReason?: string | null;
             breakdown: components["schemas"]["AgentConversationContextBreakdown"];
             lastCompaction?: components["schemas"]["AgentConversationLastCompaction"] | null;
+            /** @description 会话全部已结算请求的真实 Prompt 缓存命中统计；无有效已结算输入用量时为 null */
+            promptCache?: components["schemas"]["AgentConversationPromptCacheUsage"] | null;
         };
         AgentDelegatedTask: {
             /** Format: uuid */
@@ -5801,6 +5853,11 @@ export interface components {
              * @enum {string}
              */
             approvalMode?: "default" | "bypass";
+            /**
+             * @description reasoning_effort_changed 事件携带的最新思考强度覆盖；缺失或 null 表示已重置为跟随模型默认
+             * @enum {string|null}
+             */
+            reasoningEffort?: "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max" | null;
             /** @description 轻量 activity 事件携带的当前展示阶段（空串表示清空当前活动阶段），避免重复推送完整任务快照 */
             currentAction?: string;
             /** @description 会话压缩消息等事件附带的最新上下文窗口占用状态 */
@@ -5818,7 +5875,7 @@ export interface components {
             /** Format: date-time */
             occurredAt: string;
             /** @enum {string} */
-            kind: "message" | "delivery" | "task" | "message_delta" | "message_closed" | "schedule_changed" | "approval_mode_changed" | "result" | "error" | "activity" | "approval" | "thinking_delta" | "sandbox_state" | "workspace_checkpointed" | "workspace_output" | "sandbox_command";
+            kind: "message" | "delivery" | "task" | "message_delta" | "message_closed" | "schedule_changed" | "approval_mode_changed" | "reasoning_effort_changed" | "result" | "error" | "activity" | "approval" | "thinking_delta" | "sandbox_state" | "workspace_checkpointed" | "workspace_output" | "sandbox_command";
             payload: components["schemas"]["AgentEventPayload"];
         };
         AgentCreateConversation: {
@@ -5831,6 +5888,11 @@ export interface components {
              * @enum {string}
              */
             initialApprovalMode?: "default" | "bypass";
+            /**
+             * @description 可选新建对话首条消息原子提交的初始会话思考强度覆盖，缺省或 null 表示跟随生效模型默认
+             * @enum {string|null}
+             */
+            initialReasoningEffort?: "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max" | null;
         };
         AgentRenameConversation: {
             /** @description 去除首尾空白后须为 1 到 80 个 Unicode 字符，手动标题优先于自动标题 */
@@ -11750,6 +11812,34 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["AgentUpdateApprovalModeRequest"];
+            };
+        };
+        responses: {
+            /** @description 更新后的会话 */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentConversationResponse"];
+                };
+            };
+            default: components["responses"]["Failure"];
+        };
+    };
+    updateAgentConversationReasoningEffort: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgentUpdateReasoningEffortRequest"];
             };
         };
         responses: {

@@ -7,6 +7,7 @@ import com.donts.backend.agent.application.conversation.dto.ConversationContextU
 import com.donts.backend.agent.application.conversation.dto.ConversationLastCompactionView;
 import com.donts.backend.agent.application.conversation.dto.ConversationMessageKind;
 import com.donts.backend.agent.application.conversation.dto.ConversationMessageView;
+import com.donts.backend.agent.application.conversation.dto.ConversationPromptCacheUsage;
 import com.donts.backend.agent.application.conversation.dto.ConversationSnapshot;
 import com.donts.backend.agent.application.conversation.dto.WorkRefSummary;
 import com.donts.backend.agent.application.execution.dto.ExecutionItem;
@@ -110,6 +111,25 @@ public final class ConversationContextUsageCalculator {
       ConversationCompactionRecord latestCompaction,
       ModelProfileView activeProfile,
       List<ExecutionItem> activeTaskItems) {
+    return calculate(snapshot, latestCompaction, activeProfile, activeTaskItems, null);
+  }
+
+  /**
+   * 按服务端权威口径计算指定会话快照的上下文窗口占用、可压缩状态与真实 Prompt 缓存命中统计。
+   *
+   * @param snapshot 会话一致性快照
+   * @param latestCompaction 当前会话最近一次持久化压缩记录，未压缩过时为 null
+   * @param activeProfile 当前会话或账号默认生效的模型配置，未配置时为 null
+   * @param activeTaskItems 活动任务近期执行轨迹列表（用于估算模式纳入工具调用开销），可为空
+   * @param promptCache 会话已结算模型请求的真实 Prompt 缓存命中统计，无有效请求时为 null
+   * @return 不可变的上下文占用遥测视图
+   */
+  public static ConversationContextUsage calculate(
+      ConversationSnapshot snapshot,
+      ConversationCompactionRecord latestCompaction,
+      ModelProfileView activeProfile,
+      List<ExecutionItem> activeTaskItems,
+      ConversationPromptCacheUsage promptCache) {
     List<ConversationMessageView> messages = snapshot == null ? List.of() : snapshot.messages();
     List<TaskView> tasks = snapshot == null ? List.of() : snapshot.tasks();
     List<WorkRefSummary> references = snapshot == null ? List.of() : snapshot.references();
@@ -205,6 +225,7 @@ public final class ConversationContextUsageCalculator {
         .compactDisabledReason(compactDisabledReason)
         .breakdown(breakdown)
         .lastCompaction(lastCompaction)
+        .promptCache(promptCache)
         .build();
   }
 

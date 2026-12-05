@@ -482,8 +482,7 @@ class ConversationCompactionServiceTest {
                 .sourceTranscript("历史正文")
                 .build())
         .join();
-    // 4. Gemini + null effort -> 必须保持 null（AgentModelFactory 拒绝 Gemini 非空 reasoningEffort），且接受小写
-    // "stop"。
+    // 4. Gemini + null effort -> 保持 null，且接受小写 "stop"。
     String geminiSummary =
         summarizer
             .summarize(
@@ -495,9 +494,50 @@ class ConversationCompactionServiceTest {
                     .build())
             .join();
     assertThat(geminiSummary).contains("Gemini");
+    // 5. xhigh / max 降级为 low；gpt-5.4-pro（不支持 low）保底降级为 medium；minimal 原样保留。
+    summarizer
+        .summarize(
+            CompactionSummaryRequest.builder()
+                .ownerId(OWNER)
+                .modelVersion("ver-resp")
+                .options(new ModelExecutionOptions("xhigh", 32_768, 180, "explicit", 1_050_000))
+                .effectiveSupportedEfforts(List.of("low", "medium", "high", "xhigh"))
+                .sourceTranscript("历史正文")
+                .build())
+        .join();
+    summarizer
+        .summarize(
+            CompactionSummaryRequest.builder()
+                .ownerId(OWNER)
+                .modelVersion("ver-resp")
+                .options(new ModelExecutionOptions("max", 32_768, 180, "explicit", 1_050_000))
+                .effectiveSupportedEfforts(List.of("low", "medium", "high", "xhigh", "max"))
+                .sourceTranscript("历史正文")
+                .build())
+        .join();
+    summarizer
+        .summarize(
+            CompactionSummaryRequest.builder()
+                .ownerId(OWNER)
+                .modelVersion("ver-resp")
+                .options(new ModelExecutionOptions("xhigh", 32_768, 180, "explicit", 1_050_000))
+                .effectiveSupportedEfforts(List.of("medium", "high", "xhigh"))
+                .sourceTranscript("历史正文")
+                .build())
+        .join();
+    summarizer
+        .summarize(
+            CompactionSummaryRequest.builder()
+                .ownerId(OWNER)
+                .modelVersion("ver-gem")
+                .options(new ModelExecutionOptions("minimal", 16_384, 90, "explicit", 1_048_576))
+                .effectiveSupportedEfforts(List.of("minimal", "low", "medium", "high"))
+                .sourceTranscript("历史正文")
+                .build())
+        .join();
 
     List<ModelExecutionOptions> captured = optionsCaptor.getAllValues();
-    assertThat(captured).hasSize(4);
+    assertThat(captured).hasSize(8);
     assertThat(captured.get(0).reasoningEffort()).isEqualTo("low");
     assertThat(captured.get(0).maxOutputTokens())
         .isEqualTo(AgentConversationCompactionSummarizer.MAX_OUTPUT_TOKENS);
@@ -510,6 +550,10 @@ class ConversationCompactionServiceTest {
     assertThat(captured.get(3).reasoningEffort()).isNull();
     assertThat(captured.get(3).maxOutputTokens())
         .isEqualTo(AgentConversationCompactionSummarizer.MAX_OUTPUT_TOKENS);
+    assertThat(captured.get(4).reasoningEffort()).isEqualTo("low");
+    assertThat(captured.get(5).reasoningEffort()).isEqualTo("low");
+    assertThat(captured.get(6).reasoningEffort()).isEqualTo("medium");
+    assertThat(captured.get(7).reasoningEffort()).isEqualTo("minimal");
 
     // 5. 严格终止模型返回 MAX_TOKENS 时，转换为 DEPENDENCY_UNAVAILABLE。
     when(geminiModel.stream(any(), any(), any()))

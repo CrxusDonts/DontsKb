@@ -1,5 +1,6 @@
 package com.donts.backend.agent.application.task.port;
 
+import com.donts.backend.agent.application.conversation.dto.ConversationPromptCacheUsage;
 import com.donts.backend.agent.application.task.dto.ExecutionBudgetRemaining;
 import com.donts.backend.agent.application.task.dto.RunLease;
 
@@ -73,4 +74,15 @@ public interface TaskBudgetStore {
       String inputHash,
       boolean ask,
       boolean trustedRecovery);
+
+  /**
+   * 聚合指定会话全部已结算且有效输入 token 为正的模型请求 Prompt 缓存命中统计；无有效已结算请求时返回 null。
+   *
+   * @param ownerId 可信账号标识
+   * @param conversationId 会话标识
+   * @return 缓存命中统计视图，尚无有效请求时为 null
+   */
+  default ConversationPromptCacheUsage promptCacheUsage(String ownerId, String conversationId) {
+    return null;
+  }
 }

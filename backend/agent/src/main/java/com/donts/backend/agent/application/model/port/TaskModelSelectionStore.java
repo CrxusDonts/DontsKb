@@ -32,4 +32,12 @@ public interface TaskModelSelectionStore {
       String owner, String conversation, String kind, String hash, String version);
 
   void record(String owner, String conversation, String operation, ModelSelectionReceipt receipt);
+
+  /** 读取当前会话已持久化的思考强度覆盖（null 表示跟随模型默认）。 */
+  default String reasoningEffort(String owner, String conversation) {
+    return null;
+  }
+
+  /** 在会话行锁事务内清零不兼容的会话思考强度覆盖并追加 reasoning_effort_changed 事件。 */
+  default void clearReasoningEffort(String owner, String conversation) {}
 }

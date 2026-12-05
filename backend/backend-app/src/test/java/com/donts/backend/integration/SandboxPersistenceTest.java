@@ -103,7 +103,9 @@ class SandboxPersistenceTest {
                   .ConversationEvents(
                   conversationMapper,
                   taskMapper,
-                  new com.donts.backend.agent.infrastructure.events.EventSignal()));
+                  new com.donts.backend.agent.infrastructure.events.EventSignal(),
+                  null,
+                  null));
       sandboxes.admit(owner, task, ExecutionInputs.empty(), "fixed-template");
       assertThat(sandboxes.options(owner, task)).isEqualTo(ExecutionInputs.empty());
       assertThat(sandboxes.options(other, task)).isEqualTo(ExecutionInputs.empty());
@@ -286,7 +288,9 @@ class SandboxPersistenceTest {
                           .ConversationEvents(
                           reopenedConversations,
                           reopenedTasks,
-                          new com.donts.backend.agent.infrastructure.events.EventSignal()))
+                          new com.donts.backend.agent.infrastructure.events.EventSignal(),
+                          null,
+                          null))
                   .activeOwner(owner))
           .isEmpty();
     }
@@ -440,7 +444,9 @@ class SandboxPersistenceTest {
           new com.donts.backend.agent.infrastructure.persistence.conversation.ConversationEvents(
               conversationMapper,
               taskMapper,
-              new com.donts.backend.agent.infrastructure.events.EventSignal());
+              new com.donts.backend.agent.infrastructure.events.EventSignal(),
+              null,
+              null);
       var sandboxes =
           new MybatisSandboxStore(
               session.getMapper(SandboxMapper.class), taskMapper, conversationMapper, events);

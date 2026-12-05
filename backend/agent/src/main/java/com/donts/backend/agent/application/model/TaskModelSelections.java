@@ -88,7 +88,7 @@ public class TaskModelSelections implements SessionModelAdmission {
       throw new BusinessException(ErrorCode.AGENT_VISION_REQUIRED);
     }
     ModelExecutionOptions options =
-        profiles.optionsForDispatch(lease.ownerId(), selected.selection());
+        resolveDispatchOptions(lease.ownerId(), lease.conversationId(), selected.selection());
     long selectionRevision = selected.revision();
     ModelRequestBinding binding =
         ModelRequestBinding.builder()
@@ -183,6 +183,7 @@ public class TaskModelSelections implements SessionModelAdmission {
     ConversationModelSelection result =
         new ConversationModelSelection(current + 1, command.selection());
     store.save(owner, conversation, result);
+    reconcileReasoningEffort(owner, conversation, command.selection());
     store.record(owner, conversation, operation, new ModelSelectionReceipt(fingerprint, result));
     return result;
   }
@@ -200,6 +201,24 @@ public class TaskModelSelections implements SessionModelAdmission {
     if (initial != null) {
       profiles.resolveForAdmission(session.ownerId(), initial);
       store.save(session.ownerId(), conversation, new ConversationModelSelection(1, initial));
+    }
+  }
+
+  /** 会话创建时在同一事务中冻结初始模型选择，并校验可选初始思考强度是否命中生效模型档位。 */
+  @Override
+  @Transactional
+  public void initializeForSession(
+      SessionReference session,
+      String conversation,
+      ModelSelection initial,
+      String initialReasoningEffort) {
+    initializeForSession(session, conversation, initial);
+    if (initialReasoningEffort != null) {
+      Optional<ModelProfileView> effective = effectiveProfile(session.ownerId(), conversation);
+      if (effective.isEmpty()
+          || !effective.get().effectiveSupportedEfforts().contains(initialReasoningEffort)) {
+        throw new BusinessException(ErrorCode.INVALID_INPUT);
+      }
     }
   }
 
@@ -286,7 +305,21 @@ public class TaskModelSelections implements SessionModelAdmission {
     if (selected.selection() == null) {
       throw new BusinessException(ErrorCode.AGENT_MODEL_UNAVAILABLE);
     }
-    return profiles.optionsForDispatch(owner, selected.selection());
+    return resolveDispatchOptions(owner, conversation, selected.selection());
+  }
+
+  /** 只读查询当前会话选定模型合并会话级思考强度覆盖后的生效执行选项。 */
+  @Transactional(readOnly = true)
+  public Optional<ModelExecutionOptions> currentEffectiveOptions(RunLease lease) {
+    if (lease == null || lease.ownerId() == null || lease.conversationId() == null) {
+      return Optional.empty();
+    }
+    return store
+        .current(lease.ownerId(), lease.conversationId())
+        .map(ConversationModelSelection::selection)
+        .map(
+            selection ->
+                resolveDispatchOptions(lease.ownerId(), lease.conversationId(), selection));
   }
 
   /** 判断当前会话选中的模型是否显式声明支持图片输入。 */
@@ -371,6 +404,59 @@ public class TaskModelSelections implements SessionModelAdmission {
         kind,
         ContentDigests.sha256(JsonUtils.toCanonicalJson(value)),
         binding.contextSource());
+  }
+
+  private void reconcileReasoningEffort(
+      String owner, String conversation, ModelSelection selection) {
+    String currentEffort = store.reasoningEffort(owner, conversation);
+    if (currentEffort == null) {
+      return;
+    }
+    List<String> supported =
+        profiles
+            .findProfile(owner, selection)
+            .map(ModelProfileView::effectiveSupportedEfforts)
+            .orElse(List.of());
+    if (!supported.contains(currentEffort)) {
+      store.clearReasoningEffort(owner, conversation);
+    }
+  }
+
+  private ModelExecutionOptions resolveDispatchOptions(
+      String owner, String conversation, ModelSelection selection) {
+    ModelExecutionOptions base = profiles.optionsForDispatch(owner, selection);
+    if (base == null) {
+      return null;
+    }
+    String conversationEffort = store.reasoningEffort(owner, conversation);
+    Optional<ModelProfileView> profileOpt = profiles.findProfile(owner, selection);
+    if (profileOpt.isEmpty()) {
+      return base;
+    }
+    List<String> effectiveEfforts = profileOpt.get().effectiveSupportedEfforts();
+    String resolvedEffort =
+        resolveEffectiveReasoningEffort(
+            conversationEffort, base.reasoningEffort(), effectiveEfforts);
+    if (Objects.equals(resolvedEffort, base.reasoningEffort())) {
+      return base;
+    }
+    return new ModelExecutionOptions(
+        resolvedEffort,
+        base.maxOutputTokens(),
+        base.requestTimeoutSeconds(),
+        base.outputCapSource(),
+        base.contextWindowTokens());
+  }
+
+  private static String resolveEffectiveReasoningEffort(
+      String conversationEffort, String modelDefaultEffort, List<String> effectiveEfforts) {
+    if (conversationEffort != null && effectiveEfforts.contains(conversationEffort)) {
+      return conversationEffort;
+    }
+    if (modelDefaultEffort != null && effectiveEfforts.contains(modelDefaultEffort)) {
+      return modelDefaultEffort;
+    }
+    return null;
   }
 
   private String fingerprint(ModelSelectionCommand command) {

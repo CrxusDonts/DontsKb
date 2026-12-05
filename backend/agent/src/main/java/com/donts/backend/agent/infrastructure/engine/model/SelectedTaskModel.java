@@ -2,6 +2,7 @@ package com.donts.backend.agent.infrastructure.engine.model;
 
 import com.donts.backend.agent.application.execution.dto.IncompleteModelOutputException;
 import com.donts.backend.agent.application.execution.dto.IncompleteModelOutputException.Reason;
+import com.donts.backend.agent.application.model.ModelReasoningEffortPolicy;
 import com.donts.backend.agent.application.model.TaskModelSelections;
 import com.donts.backend.agent.application.model.dto.ModelExecutionOptions;
 import com.donts.backend.agent.application.model.dto.ModelProfileView;
@@ -71,9 +72,6 @@ public class SelectedTaskModel implements Model {
 
   /** 共享模型并发门禁排队等待超时，缓解双任务与并行子任务突发竞争导致的误报超时。 */
   public static final Duration MODEL_GATE_WAIT_TIMEOUT = Duration.ofSeconds(45);
-
-  /** 任务内上下文压缩在 Responses 模型上使用的降级推理强度。 */
-  private static final String COMPACTION_EFFORT_LOW = "low";
 
   /** 请求选择和预算事务。 */
   private final TaskModelSelections selections;
@@ -276,8 +274,11 @@ public class SelectedTaskModel implements Model {
       return new ModelWindowSpec(null, defaultOptions);
     }
     ModelProfileView profile = current.get();
-    ModelExecutionOptions options = profile.options() == null ? defaultOptions : profile.options();
-    return new ModelWindowSpec(profile.modelName(), options);
+    ModelExecutionOptions fallbackOptions =
+        profile.options() == null ? defaultOptions : profile.options();
+    ModelExecutionOptions options =
+        selections.currentEffectiveOptions(lease).orElse(fallbackOptions);
+    return new ModelWindowSpec(profile.modelName(), options, profile.effectiveSupportedEfforts());
   }
 
   public SelectedTaskModel(
@@ -809,10 +810,12 @@ public class SelectedTaskModel implements Model {
       if (original != null && original.getReasoningEffort() != null) {
         return original.getReasoningEffort();
       }
-      String normalized = boundEffort.strip();
-      if ("high".equalsIgnoreCase(normalized) || "medium".equalsIgnoreCase(normalized)) {
-        return COMPACTION_EFFORT_LOW;
-      }
+      List<String> supportedEfforts =
+          selections
+              .currentProfile(lease)
+              .map(ModelProfileView::effectiveSupportedEfforts)
+              .orElse(List.of());
+      return ModelReasoningEffortPolicy.compactionEffort(boundEffort, supportedEfforts);
     }
     return boundEffort;
   }

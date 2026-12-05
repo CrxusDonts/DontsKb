@@ -6,6 +6,7 @@ import com.donts.backend.agent.application.execution.dto.ExecutionItemDetail;
 import com.donts.backend.agent.application.execution.dto.ExecutionItemKind;
 import com.donts.backend.agent.application.execution.dto.ExecutionItemStatus;
 import com.donts.backend.agent.application.execution.port.ExecutionHistoryStore;
+import com.donts.backend.agent.application.model.ModelReasoningEffortPolicy;
 import com.donts.backend.agent.application.model.dto.ModelExecutionOptions;
 import com.donts.backend.agent.application.task.dto.RunLease;
 import com.donts.backend.agent.domain.task.model.AgentToolCatalog;
@@ -119,9 +120,6 @@ public class ContextCompactionMiddleware implements MiddlewareBase {
 
   /** 单次摘要调用超时上限（秒）。 */
   public static final Duration COMPACTION_CALL_TIMEOUT = Duration.ofSeconds(90);
-
-  /** Responses 模型在 L2 摘要任务中使用的降级推理强度。 */
-  private static final String COMPACTION_EFFORT_LOW = "low";
 
   /** 终止标记写入异常消息时的最大字符数。 */
   private static final int MAX_FINISH_REASON_CHARS = 64;
@@ -487,7 +485,8 @@ public class ContextCompactionMiddleware implements MiddlewareBase {
                                   COMPACTION_MAX_OUTPUT_TOKENS, spec.options().maxOutputTokens());
                       String reasoningEffort =
                           compactionReasoningEffort(
-                              spec.options() == null ? null : spec.options().reasoningEffort());
+                              spec.options() == null ? null : spec.options().reasoningEffort(),
+                              spec.effectiveSupportedEfforts());
                       GenerateOptions.Builder optionsBuilder =
                           GenerateOptions.builder().maxTokens(maxTokens);
                       if (reasoningEffort != null) {
@@ -508,20 +507,26 @@ public class ContextCompactionMiddleware implements MiddlewareBase {
   }
 
   /**
-   * 与手动压缩保持一致：将 Responses 模型的高/中推理强度下调至 low，保留 null（Gemini 必需）、none 与 low。
+   * 委派给统一思考强度策略计算 L2 摘要降档强度（默认模型支持列表为空时按 low 降档）。
    *
    * @param configured 当前生效模型的推理强度
    * @return 适用于 L2 摘要生成的推理强度
    */
   static String compactionReasoningEffort(String configured) {
-    if (configured == null) {
-      return null;
-    }
-    String normalized = configured.strip();
-    if ("high".equalsIgnoreCase(normalized) || "medium".equalsIgnoreCase(normalized)) {
-      return COMPACTION_EFFORT_LOW;
-    }
-    return configured;
+    return compactionReasoningEffort(configured, List.of());
+  }
+
+  /**
+   * 委派给 {@link ModelReasoningEffortPolicy#compactionEffort} 计算 L2 摘要降档强度，
+   * 支持对不支持 low 的旗舰模型（如 gpt-5.4-pro）保底降档至其最低可用档位。
+   *
+   * @param configured 当前生效模型的推理强度
+   * @param effectiveSupportedEfforts 当前模型生效支持的思考强度列表
+   * @return 适用于 L2 摘要生成的推理强度
+   */
+  static String compactionReasoningEffort(
+      String configured, List<String> effectiveSupportedEfforts) {
+    return ModelReasoningEffortPolicy.compactionEffort(configured, effectiveSupportedEfforts);
   }
 
   /** L2 自动摘要流式响应累加器，统一核验终止状态与非空摘要。 */

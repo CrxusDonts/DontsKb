@@ -20,6 +20,7 @@ import lombok.Builder;
  * @param compactDisabledReason 不可压缩时的中文原因说明，可压缩时为 null
  * @param breakdown 各部分上下文 token 拆解明细
  * @param lastCompaction 最近一次已提交的会话压缩摘要指标，尚未压缩过时为 null
+ * @param promptCache 会话内已结算模型请求的真实 Prompt 缓存命中统计，尚无有效已结算请求时为 null
  */
 @Builder(toBuilder = true)
 public record ConversationContextUsage(
@@ -37,4 +38,5 @@ public record ConversationContextUsage(
     boolean canCompact,
     String compactDisabledReason,
     ConversationContextBreakdown breakdown,
-    ConversationLastCompactionView lastCompaction) {}
+    ConversationLastCompactionView lastCompaction,
+    ConversationPromptCacheUsage promptCache) {}

@@ -44,6 +44,10 @@ public interface ModelProfileMapper {
   String find(String owner, String profile);
 
   @Select(
+      "SELECT pv_provider.api_style FROM agent_model_profiles p JOIN agent_model_configuration_versions v ON v.id=p.current_version_id AND v.owner_id=p.owner_id JOIN agent_model_provider_versions pv_provider ON pv_provider.id=v.provider_version_id AND pv_provider.owner_id=v.owner_id WHERE p.owner_id=#{owner} AND p.id=#{profile}")
+  String findApiStyle(String owner, String profile);
+
+  @Select(
       "SELECT v.id,v.owner_id,v.revision,p.base_url,v.model_name,v.enabled,p.credential,v.reasoning_summary,p.api_style,p.use_proxy,v.provider_version_id,p.credential_binding FROM agent_model_configuration_versions v JOIN agent_model_provider_versions p ON p.id=v.provider_version_id AND p.owner_id=v.owner_id WHERE v.owner_id=#{owner} AND v.id=#{version}")
   ModelConfiguration configuration(String owner, String version);
 

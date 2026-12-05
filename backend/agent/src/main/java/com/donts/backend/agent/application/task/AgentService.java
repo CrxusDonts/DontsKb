@@ -4,6 +4,7 @@ import com.donts.backend.agent.application.conversation.ConversationContextUsage
 import com.donts.backend.agent.application.conversation.ConversationReferences;
 import com.donts.backend.agent.application.conversation.dto.ConversationCompactionRecord;
 import com.donts.backend.agent.application.conversation.dto.ConversationContextUsage;
+import com.donts.backend.agent.application.conversation.dto.ConversationPromptCacheUsage;
 import com.donts.backend.agent.application.conversation.dto.ConversationSnapshot;
 import com.donts.backend.agent.application.conversation.dto.ConversationView;
 import com.donts.backend.agent.application.conversation.dto.ForkAnchor;
@@ -18,12 +19,14 @@ import com.donts.backend.agent.application.material.dto.ContextDocumentItem;
 import com.donts.backend.agent.application.material.dto.MaterialContent;
 import com.donts.backend.agent.application.material.dto.MaterialPage;
 import com.donts.backend.agent.application.material.port.TaskMaterialStore;
+import com.donts.backend.agent.application.model.ModelReasoningEffortPolicy;
 import com.donts.backend.agent.application.model.dto.ModelProfileView;
 import com.donts.backend.agent.application.model.dto.ModelSelection;
 import com.donts.backend.agent.application.model.port.SessionModelAdmission;
 import com.donts.backend.agent.application.task.dto.QueueAction;
 import com.donts.backend.agent.application.task.dto.StreamMessagePage;
 import com.donts.backend.agent.application.task.dto.TaskView;
+import com.donts.backend.agent.application.task.port.TaskBudgetStore;
 import com.donts.backend.agent.application.task.port.TaskStore;
 import com.donts.backend.agent.application.task.port.TaskStreamStore;
 import com.donts.backend.agent.domain.task.model.ApprovalMode;
@@ -100,6 +103,9 @@ public class AgentService {
   /** 可选注入的执行轨迹只读查询端口，用于在估算模式下纳入活动任务近期工具调用开销。 */
   private final ObjectProvider<ExecutionHistoryStore> executionHistory;
 
+  /** 可选注入的任务模型预算存储端口，用于在快照内聚合已结算 Prompt 缓存命中统计。 */
+  private final ObjectProvider<TaskBudgetStore> taskBudgets;
+
   private static String operation(String id) {
     return UuidStrings.require(id);
   }
@@ -135,13 +141,32 @@ public class AgentService {
    */
   public ConversationView create(
       String operationId, ModelSelection initialSelection, String initialApprovalMode) {
+    return create(operationId, initialSelection, initialApprovalMode, null);
+  }
+
+  /**
+   * 幂等创建会话并可选原子绑定初始模型选择、初始审批模式与初始思考强度覆盖。
+   *
+   * @param operationId 幂等操作标识
+   * @param initialSelection 可选初始模型选择
+   * @param initialApprovalMode 可选初始审批模式编码
+   * @param initialReasoningEffort 可选初始会话思考强度编码
+   * @return 会话视图
+   */
+  public ConversationView create(
+      String operationId,
+      ModelSelection initialSelection,
+      String initialApprovalMode,
+      String initialReasoningEffort) {
     SessionReference session = identity.capture();
     String clientOperationId = operation(operationId);
     ApprovalMode mode =
         initialApprovalMode == null || initialApprovalMode.isBlank()
             ? null
             : ApprovalMode.fromCode(initialApprovalMode.strip());
-    return conversations.createConversation(session, clientOperationId, initialSelection, mode);
+    String normalizedEffort = normalizeOptionalEffort(initialReasoningEffort);
+    return conversations.createConversation(
+        session, clientOperationId, initialSelection, mode, normalizedEffort);
   }
 
   /** 切换本人会话当前审批模式（default | bypass）。 */
@@ -149,6 +174,35 @@ public class AgentService {
     String ownerId = identity.capture().ownerId();
     ApprovalMode mode = ApprovalMode.fromCode(approvalMode == null ? null : approvalMode.strip());
     return conversations.updateApprovalMode(ownerId, conversationId, mode);
+  }
+
+  /** 切换或清除本人会话的思考强度覆盖（null 表示恢复跟随生效模型默认配置）并推送 SSE 同步事件。 */
+  @Transactional
+  public ConversationView updateReasoningEffort(String conversationId, String reasoningEffort) {
+    String ownerId = identity.capture().ownerId();
+    String normalized = normalizeOptionalEffort(reasoningEffort);
+    conversations.lockForMessage(ownerId, conversationId);
+    if (normalized != null) {
+      ModelProfileView activeProfile =
+          modelSelections
+              .effectiveProfile(ownerId, conversationId)
+              .orElseThrow(() -> new BusinessException(ErrorCode.INVALID_INPUT));
+      if (!activeProfile.effectiveSupportedEfforts().contains(normalized)) {
+        throw new BusinessException(ErrorCode.INVALID_INPUT);
+      }
+    }
+    return conversations.updateReasoningEffort(ownerId, conversationId, normalized);
+  }
+
+  private static String normalizeOptionalEffort(String raw) {
+    if (raw == null) {
+      return null;
+    }
+    String normalized = ModelReasoningEffortPolicy.normalizeEffort(raw);
+    if (!ModelReasoningEffortPolicy.isCanonicalEffort(normalized)) {
+      throw new BusinessException(ErrorCode.INVALID_INPUT);
+    }
+    return normalized;
   }
 
   /** 只接受可信设备下的稳定锚点，冻结文本时重新检查来源归属。 */
@@ -228,9 +282,12 @@ public class AgentService {
         activeTaskItems = page.items();
       }
     }
+    TaskBudgetStore budgetStore = taskBudgets == null ? null : taskBudgets.getIfAvailable();
+    ConversationPromptCacheUsage promptCache =
+        budgetStore == null ? null : budgetStore.promptCacheUsage(ownerId, id);
     ConversationContextUsage contextUsage =
         ConversationContextUsageCalculator.calculate(
-            base, latestCompaction, activeProfile, activeTaskItems);
+            base, latestCompaction, activeProfile, activeTaskItems, promptCache);
     return base.toBuilder().contextUsage(contextUsage).build();
   }
 

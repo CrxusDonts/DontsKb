@@ -16,6 +16,7 @@ import lombok.Builder;
  * @param createdAt     创建时间
  * @param updatedAt     最近活动时间
  * @param approvalMode  当前审批模式
+ * @param reasoningEffort 当前会话级思考强度覆盖，null 表示跟随模型默认
  * @param attentionJson 事项JSON
  */
 @Builder
@@ -26,6 +27,7 @@ public record ConversationRow(
     Instant createdAt,
     Instant updatedAt,
     String approvalMode,
+    String reasoningEffort,
     String attentionJson) {
   public ConversationView view() {
     return ConversationView.builder()
@@ -35,6 +37,7 @@ public record ConversationRow(
         .createdAt(createdAt)
         .updatedAt(updatedAt)
         .approvalMode(ApprovalMode.fromCodeOrDefault(approvalMode).getCode())
+        .reasoningEffort(reasoningEffort)
         .attention(List.of(JsonUtils.fromJson(attentionJson, ConversationAttention[].class)))
         .build();
   }

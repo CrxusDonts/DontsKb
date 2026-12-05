@@ -91,8 +91,9 @@ public class MybatisConversationStore implements ConversationStore {
       SessionReference session,
       String operationId,
       ModelSelection initialSelection,
-      ApprovalMode initialApprovalMode) {
-    // 1. 幂等插入会话行并附带初始模型选择与审批模式指纹。
+      ApprovalMode initialApprovalMode,
+      String initialReasoningEffort) {
+    // 1. 幂等插入会话行并附带初始模型选择、审批模式与思考强度指纹。
     String encoded = initialSelection == null ? null : JsonUtils.toJson(initialSelection);
     String explicitMode = initialApprovalMode == null ? null : initialApprovalMode.getCode();
     ApprovalSettingsStore settings =
@@ -113,20 +114,26 @@ public class MybatisConversationStore implements ConversationStore {
             operationId,
             encoded,
             resolvedMode.getCode(),
-            explicitMode);
+            explicitMode,
+            initialReasoningEffort,
+            initialReasoningEffort);
     ConversationView conversation = ordinaryCreation(session.ownerId(), operationId);
     SessionModelAdmission selections = modelSelections.getObject();
-    // 2. 首次创建初始化模型选择；重放请求核对原始初始选择与初始审批模式是否一致，冲突返回 OPERATION_CONFLICT。
+    // 2. 首次创建初始化模型选择并校验初始思考强度；重放请求核对原始指纹是否一致，冲突返回 OPERATION_CONFLICT。
     if (inserted == 1) {
-      selections.initializeForSession(session, conversation.id(), initialSelection);
+      selections.initializeForSession(
+          session, conversation.id(), initialSelection, initialReasoningEffort);
     } else {
       selections.getForSession(session, conversation.id());
       String stored = conversations.initialModelSelection(session.ownerId(), conversation.id());
       ModelSelection original =
           stored == null ? null : JsonUtils.fromJson(stored, ModelSelection.class);
       String storedMode = conversations.initialApprovalMode(session.ownerId(), conversation.id());
+      String storedEffort =
+          conversations.initialReasoningEffort(session.ownerId(), conversation.id());
       if (!Objects.equals(original, initialSelection)
-          || !Objects.equals(storedMode, explicitMode)) {
+          || !Objects.equals(storedMode, explicitMode)
+          || !Objects.equals(storedEffort, initialReasoningEffort)) {
         throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
       }
     }
@@ -148,6 +155,25 @@ public class MybatisConversationStore implements ConversationStore {
     events.appendConversationEvent(
         conversationId, ConversationEventKind.APPROVAL_MODE_CHANGED, payload);
     return requireConversation(ownerId, conversationId);
+  }
+
+  @Override
+  @Transactional
+  public ConversationView updateReasoningEffort(
+      String ownerId, String conversationId, String reasoningEffort) {
+    if (conversations.lockConversation(ownerId, conversationId) == null) {
+      throw new BusinessException(ErrorCode.NOT_FOUND);
+    }
+    conversations.updateReasoningEffort(ownerId, conversationId, reasoningEffort);
+    EventPayload payload = EventPayload.builder().reasoningEffort(reasoningEffort).build();
+    events.appendConversationEvent(
+        conversationId, ConversationEventKind.REASONING_EFFORT_CHANGED, payload);
+    return requireConversation(ownerId, conversationId);
+  }
+
+  @Override
+  public String reasoningEffort(String ownerId, String conversationId) {
+    return conversations.reasoningEffort(ownerId, conversationId);
   }
 
   private ConversationView ordinaryCreation(String owner, String operation) {

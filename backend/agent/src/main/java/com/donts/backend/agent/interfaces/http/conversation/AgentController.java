@@ -23,6 +23,7 @@ import com.donts.backend.agent.interfaces.http.conversation.dto.PostMessageReque
 import com.donts.backend.agent.interfaces.http.conversation.dto.RenameConversationRequest;
 import com.donts.backend.agent.interfaces.http.conversation.dto.TaskActionRequest;
 import com.donts.backend.agent.interfaces.http.conversation.dto.UpdateApprovalModeRequest;
+import com.donts.backend.agent.interfaces.http.conversation.dto.UpdateReasoningEffortRequest;
 import com.donts.backend.common.dto.ApiResponse;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
@@ -48,6 +49,12 @@ public class AgentController {
   /** 手动会话上下文压缩 HTTP 异步请求超时（毫秒），覆盖 15 秒门禁排队与 72 秒模型调用且留足 Cloudflare 100 秒与客户端余量。 */
   public static final long COMPACTION_ASYNC_TIMEOUT_MILLIS = 92_000L;
 
+  /** HTTP 响应头：缓存控制。 */
+  private static final String CACHE_CONTROL = "Cache-Control";
+
+  /** 禁止客户端与中间代理缓存动态会话状态。 */
+  private static final String NO_STORE = "no-store";
+
   /** 可信身份下的会话基础读写、排队任务控制与材料查询用例入口。 */
   private final AgentService agent;
 
@@ -68,7 +75,10 @@ public class AgentController {
   public ApiResponse<ConversationView> create(@RequestBody CreateConversationRequest request) {
     ConversationView conversation =
         agent.create(
-            request.operationId(), request.initialModelSelection(), request.initialApprovalMode());
+            request.operationId(),
+            request.initialModelSelection(),
+            request.initialApprovalMode(),
+            request.initialReasoningEffort());
     return ApiResponse.success(conversation);
   }
 
@@ -95,7 +105,7 @@ public class AgentController {
       @PathVariable String id,
       @RequestBody CompactConversationRequest request,
       HttpServletResponse response) {
-    response.setHeader("Cache-Control", "no-store");
+    response.setHeader(CACHE_CONTROL, NO_STORE);
     CompactConversationCommand command =
         new CompactConversationCommand(
             request == null ? null : request.operationId(),
@@ -159,6 +169,20 @@ public class AgentController {
       @PathVariable String id, @RequestBody UpdateApprovalModeRequest request) {
     ConversationView conversation =
         agent.updateApprovalMode(id, request == null ? null : request.approvalMode());
+    return ApiResponse.success(conversation);
+  }
+
+  /** 切换或清除本人会话的思考强度覆盖（null 表示恢复跟随生效模型默认配置）并推送 SSE 同步事件。 */
+  @PutMapping("/conversations/{id}/reasoning-effort")
+  public ApiResponse<ConversationView> updateReasoningEffort(
+      @PathVariable String id,
+      @RequestBody UpdateReasoningEffortRequest request,
+      HttpServletResponse response) {
+    response.setHeader(CACHE_CONTROL, NO_STORE);
+    if (request == null) {
+      throw new BusinessException(ErrorCode.INVALID_INPUT);
+    }
+    ConversationView conversation = agent.updateReasoningEffort(id, request.reasoningEffort());
     return ApiResponse.success(conversation);
   }
 

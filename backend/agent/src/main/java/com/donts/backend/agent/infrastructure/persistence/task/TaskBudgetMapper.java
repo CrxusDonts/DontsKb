@@ -4,6 +4,7 @@ import com.donts.backend.agent.application.task.dto.ExecutionBudgetRemaining;
 import com.donts.backend.agent.application.task.dto.RunLease;
 import org.apache.ibatis.annotations.Insert;
 import org.apache.ibatis.annotations.Mapper;
+import org.apache.ibatis.annotations.Options;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
 import org.apache.ibatis.annotations.Update;
@@ -78,4 +79,42 @@ public interface TaskBudgetMapper {
 
   @Update("UPDATE agent_tasks SET current_action=#{action},updated_at=now() WHERE id=#{task}")
   void setActivity(String task, String action);
+
+  @Options(useCache = false, flushCache = Options.FlushCachePolicy.TRUE)
+  @Select(
+      """
+      SELECT
+        COUNT(*)::integer AS settled_requests,
+        COALESCE(SUM(r.input_tokens), 0)::bigint AS input_tokens,
+        COALESCE(SUM(COALESCE(r.cached_tokens, 0)), 0)::bigint AS cached_tokens,
+        (
+          SELECT r2.input_tokens::bigint
+          FROM agent_model_reservations r2
+          JOIN agent_tasks t2 ON t2.id = r2.task_id
+          LEFT JOIN agent_model_request_bindings b2 ON b2.request_id = r2.operation_id
+          WHERE t2.owner_id = #{owner} AND t2.conversation_id = #{conversation}
+            AND r2.settled = true AND r2.input_tokens IS NOT NULL AND r2.input_tokens > 0
+          ORDER BY b2.created_at DESC NULLS LAST, r2.operation_id DESC
+          LIMIT 1
+        ) AS latest_input_tokens,
+        (
+          SELECT COALESCE(r2.cached_tokens, 0)::bigint
+          FROM agent_model_reservations r2
+          JOIN agent_tasks t2 ON t2.id = r2.task_id
+          LEFT JOIN agent_model_request_bindings b2 ON b2.request_id = r2.operation_id
+          WHERE t2.owner_id = #{owner} AND t2.conversation_id = #{conversation}
+            AND r2.settled = true AND r2.input_tokens IS NOT NULL AND r2.input_tokens > 0
+          ORDER BY b2.created_at DESC NULLS LAST, r2.operation_id DESC
+          LIMIT 1
+        ) AS latest_cached_tokens
+      FROM agent_model_reservations r
+      JOIN agent_tasks t ON t.id = r.task_id
+      WHERE t.owner_id = #{owner}
+        AND t.conversation_id = #{conversation}
+        AND r.settled = true
+        AND r.input_tokens IS NOT NULL
+        AND r.input_tokens > 0
+      """)
+  PromptCacheUsageRow promptCacheUsage(
+      @Param("owner") String owner, @Param("conversation") String conversation);
 }

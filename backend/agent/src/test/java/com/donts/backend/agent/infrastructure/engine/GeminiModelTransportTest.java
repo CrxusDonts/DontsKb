@@ -108,8 +108,14 @@ class GeminiModelTransportTest {
   void rejectsUnknownProtocolAndUnsupportedReasoningOptions() {
     var resolver = (com.donts.backend.common.net.OutboundProxyResolver) owner -> Optional.empty();
     var unknown = config().toBuilder().apiStyle("unknown").useProxy(false).build();
-    var summary = config().toBuilder().reasoningSummary(true).useProxy(false).build();
-    var gemini = config().toBuilder().useProxy(false).build();
+    var nonThinkingGemini =
+        config().toBuilder().modelName("gemini-2.0-flash").useProxy(false).build();
+    var nonThinkingSummary = nonThinkingGemini.toBuilder().reasoningSummary(true).build();
+    var imageGemini =
+        config().toBuilder().modelName("gemini-2.5-flash-image").useProxy(false).build();
+    var gemini25Pro = config().toBuilder().modelName("gemini-2.5-pro").useProxy(false).build();
+    var gemini31Pro = config().toBuilder().modelName("gemini-3.1-pro").useProxy(false).build();
+
     assertThatThrownBy(
             () ->
                 AgentModelFactory.buildModel(
@@ -118,13 +124,148 @@ class GeminiModelTransportTest {
     assertThatThrownBy(
             () ->
                 AgentModelFactory.buildModel(
-                    summary, "x", 512, null, null, Duration.ofSeconds(5), resolver))
+                    nonThinkingSummary, "x", 512, null, null, Duration.ofSeconds(5), resolver))
         .isInstanceOf(RuntimeException.class);
     assertThatThrownBy(
             () ->
                 AgentModelFactory.buildModel(
-                    gemini, "x", 512, "high", null, Duration.ofSeconds(5), resolver))
+                    nonThinkingGemini, "x", 512, "high", null, Duration.ofSeconds(5), resolver))
         .isInstanceOf(RuntimeException.class);
+    assertThatThrownBy(
+            () ->
+                AgentModelFactory.buildModel(
+                    imageGemini, "x", 512, "low", null, Duration.ofSeconds(5), resolver))
+        .isInstanceOf(RuntimeException.class);
+    // Gemini 2.5 Pro 拒绝 none / xhigh；Gemini 3.1 Pro 拒绝 max / none。
+    assertThatThrownBy(
+            () ->
+                AgentModelFactory.buildModel(
+                    gemini25Pro, "x", 512, "none", null, Duration.ofSeconds(5), resolver))
+        .isInstanceOf(RuntimeException.class);
+    assertThatThrownBy(
+            () ->
+                AgentModelFactory.buildModel(
+                    gemini25Pro, "x", 512, "xhigh", null, Duration.ofSeconds(5), resolver))
+        .isInstanceOf(RuntimeException.class);
+    assertThatThrownBy(
+            () ->
+                AgentModelFactory.buildModel(
+                    gemini31Pro, "x", 512, "max", null, Duration.ofSeconds(5), resolver))
+        .isInstanceOf(RuntimeException.class);
+
+    // 合法思考模型构建成功（不抛出异常）。
+    assertThat(
+            AgentModelFactory.buildModel(
+                gemini31Pro.toBuilder().reasoningSummary(true).build(),
+                "x",
+                512,
+                "high",
+                null,
+                Duration.ofSeconds(5),
+                resolver))
+        .isNotNull();
+    assertThat(
+            AgentModelFactory.buildModel(
+                config().toBuilder().modelName("gemini-2.5-flash").useProxy(false).build(),
+                "x",
+                512,
+                "none",
+                null,
+                Duration.ofSeconds(5),
+                resolver))
+        .isNotNull();
+  }
+
+  @Test
+  void geminiThinkingConfigEnforcesStrictMutualExclusionOnWire() throws Exception {
+    var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+    var bodies = new java.util.concurrent.CopyOnWriteArrayList<String>();
+    server.createContext(
+        "/proxy",
+        exchange -> {
+          bodies.add(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
+          byte[] sse =
+              ("data: {\"candidates\":[{\"content\":{\"role\":\"model\",\"parts\":[{\"text\":\"ok\"}]},"
+                      + "\"finishReason\":\"STOP\"}]}\n\n")
+                  .getBytes(StandardCharsets.UTF_8);
+          exchange.getResponseHeaders().add("Content-Type", "text/event-stream");
+          exchange.sendResponseHeaders(200, sse.length);
+          try (var out = exchange.getResponseBody()) {
+            out.write(sse);
+          }
+        });
+    server.start();
+    try {
+      var proxy =
+          new OutboundProxyConfig(
+              "http://127.0.0.1:" + server.getAddress().getPort(), "worker-secret");
+
+      // 1. Gemini 3.1 Pro + high + reasoningSummary=true -> 仅发 thinkingLevel=HIGH 与
+      // includeThoughts=true，绝不发 thinkingBudget。
+      var gemini31 =
+          AgentModelFactory.buildModel(
+              config().toBuilder().modelName("gemini-3.1-pro").reasoningSummary(true).build(),
+              "test-key",
+              512,
+              "high",
+              null,
+              Duration.ofSeconds(8),
+              owner -> Optional.of(proxy));
+      gemini31.stream(List.of(user()), List.of(), null).collectList().block(Duration.ofSeconds(10));
+
+      // 2. Gemini 2.5 Flash + high + reasoningSummary=true -> 仅发 thinkingBudget=24576 与
+      // includeThoughts=true，绝不发 thinkingLevel。
+      var gemini25High =
+          AgentModelFactory.buildModel(
+              config().toBuilder().modelName("gemini-2.5-flash").reasoningSummary(true).build(),
+              "test-key",
+              512,
+              "high",
+              null,
+              Duration.ofSeconds(8),
+              owner -> Optional.of(proxy));
+      gemini25High.stream(List.of(user()), List.of(), null)
+          .collectList()
+          .block(Duration.ofSeconds(10));
+
+      // 3. Gemini 2.5 Flash + none + reasoningSummary=true -> 仅发 thinkingBudget=0，不发
+      // includeThoughts，不发 thinkingLevel。
+      var gemini25None =
+          AgentModelFactory.buildModel(
+              config().toBuilder().modelName("gemini-2.5-flash").reasoningSummary(true).build(),
+              "test-key",
+              512,
+              "none",
+              null,
+              Duration.ofSeconds(8),
+              owner -> Optional.of(proxy));
+      gemini25None.stream(List.of(user()), List.of(), null)
+          .collectList()
+          .block(Duration.ofSeconds(10));
+
+      // 4. 上游显式传入 thinkingBudget 时严格保底不覆写，也不追加 thinkingLevel。
+      GenerateOptions explicitBudget = GenerateOptions.builder().thinkingBudget(4096).build();
+      gemini31.stream(List.of(user()), List.of(), explicitBudget)
+          .collectList()
+          .block(Duration.ofSeconds(10));
+
+      assertThat(bodies).hasSize(4);
+      assertThat(bodies.get(0))
+          .contains("\"thinkingLevel\":\"HIGH\"")
+          .contains("\"includeThoughts\":true")
+          .doesNotContain("thinkingBudget");
+      assertThat(bodies.get(1))
+          .contains("\"thinkingBudget\":24576")
+          .contains("\"includeThoughts\":true")
+          .doesNotContain("thinkingLevel");
+      assertThat(bodies.get(2))
+          .contains("\"thinkingBudget\":0")
+          .doesNotContain("includeThoughts")
+          .doesNotContain("thinkingLevel");
+      assertThat(bodies.get(3)).contains("\"thinkingBudget\":4096").doesNotContain("thinkingLevel");
+    } finally {
+      server.stop(0);
+    }
   }
 
   @Test
