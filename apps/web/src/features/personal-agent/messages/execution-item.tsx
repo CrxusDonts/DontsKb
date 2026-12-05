@@ -153,7 +153,7 @@ function DiagnosticsBlock({ entries }: { entries: DiagnosticEntry[] }) {
   return (
     <div
       data-slot="execution-diagnostics"
-      className="space-y-1 rounded-kb-tile bg-kb-warning-tint/75 px-3.5 py-2.5 text-xs"
+      className="min-w-0 space-y-1 rounded-kb-tile bg-kb-warning-tint/75 px-3.5 py-2.5 text-xs [overflow-wrap:anywhere]"
     >
       {entries.map((entry, idx) => (
         <div key={`${entry.path ?? ''}:${idx}`} className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 leading-5">
@@ -189,7 +189,7 @@ function SemanticDetailBody({
               ? '已完成'
               : executionStatusLabels[item.status] || '待核实';
     return (
-      <div className="space-y-2">
+      <div className="min-w-0 space-y-2">
         <Terminal
           data-detail-view="terminal"
           title={exitLabel}
@@ -210,9 +210,9 @@ function SemanticDetailBody({
     const hasEditDiff = parsed.mode === 'edit' && (parsed.oldCode !== undefined || parsed.newCode !== undefined);
     const hasCode = parsed.code !== undefined;
     return (
-      <div className="space-y-2">
-        <div data-detail-view="file" className="kb-reading-sheet overflow-hidden rounded-kb-tile">
-          <div className="flex items-center justify-between gap-2 border-b-[0.5px] border-kb-hairline bg-kb-well/50 px-3.5 py-2 text-[11.5px]">
+      <div className="min-w-0 space-y-2">
+        <div data-detail-view="file" className="kb-reading-sheet min-w-0 overflow-hidden rounded-kb-tile">
+          <div className="flex min-w-0 items-center justify-between gap-2 border-b-[0.5px] border-kb-hairline bg-kb-well/50 px-3.5 py-2 text-[11.5px]">
             <span className="flex min-w-0 items-center gap-1.5">
               <FileCode2 aria-hidden className="size-3! shrink-0 text-kb-ink-2" />
               <code className="min-w-0 truncate font-mono text-kb-ink">{parsed.filePath || '工作区文件'}</code>
@@ -234,7 +234,7 @@ function SemanticDetailBody({
               {parsed.oldCode !== undefined && (
                 <div className="bg-kb-danger-tint/40 px-3.5 py-2.5">
                   <p className="m-0 mb-1 font-kb-ui text-[11px] font-medium text-kb-danger">替换前</p>
-                  <pre className="m-0 max-h-40 overflow-auto whitespace-pre-wrap break-words text-kb-ink">
+                  <pre className="m-0 max-h-40 overflow-auto whitespace-pre-wrap break-words [overflow-wrap:anywhere] text-kb-ink">
                     {parsed.oldCode || '(空)'}
                   </pre>
                 </div>
@@ -242,23 +242,23 @@ function SemanticDetailBody({
               {parsed.newCode !== undefined && (
                 <div className="bg-kb-success-tint/40 px-3.5 py-2.5">
                   <p className="m-0 mb-1 font-kb-ui text-[11px] font-medium text-kb-success">替换后</p>
-                  <pre className="m-0 max-h-48 overflow-auto whitespace-pre-wrap break-words text-kb-ink">
+                  <pre className="m-0 max-h-48 overflow-auto whitespace-pre-wrap break-words [overflow-wrap:anywhere] text-kb-ink">
                     {parsed.newCode || '(空)'}
                   </pre>
                 </div>
               )}
             </div>
           ) : hasCode ? (
-            <pre className="m-0 max-h-60 overflow-auto whitespace-pre-wrap break-words px-3.5 py-2.5 font-mono text-[11.5px] leading-5 text-kb-ink">
+            <pre className="m-0 max-h-60 overflow-auto whitespace-pre-wrap break-words [overflow-wrap:anywhere] px-3.5 py-2.5 font-mono text-[11.5px] leading-5 text-kb-ink">
               {parsed.code || '(空文件)'}
             </pre>
           ) : (
-            <p className="m-0 px-3.5 py-2.5 text-xs text-kb-ink-2">
+            <p className="m-0 break-words [overflow-wrap:anywhere] px-3.5 py-2.5 text-xs text-kb-ink-2">
               {parsed.note || (item.status === 'running' ? '正在处理文件内容…' : '已记录文件操作。')}
             </p>
           )}
           {parsed.note && (hasEditDiff || hasCode) && (
-            <p className="m-0 border-t-[0.5px] border-kb-hairline px-3.5 py-2 text-[11.5px] text-kb-ink-2">
+            <p className="m-0 break-words [overflow-wrap:anywhere] border-t-[0.5px] border-kb-hairline px-3.5 py-2 text-[11.5px] text-kb-ink-2">
               {parsed.note}
             </p>
           )}
@@ -270,10 +270,13 @@ function SemanticDetailBody({
 
   if (parsed.kind === 'search') {
     return (
-      <div className="space-y-2">
-        <div data-detail-view="search" className="space-y-2 rounded-kb-tile bg-kb-well/55 p-3 text-xs">
+      <div className="min-w-0 space-y-2">
+        <div
+          data-detail-view="search"
+          className="min-w-0 space-y-2 overflow-hidden rounded-kb-tile bg-kb-well/55 p-3 text-xs"
+        >
           {(parsed.query || parsed.urls.length > 0) && (
-            <div className="flex flex-wrap items-center gap-1.5 border-b-[0.5px] border-kb-hairline pb-2">
+            <div className="flex min-w-0 flex-wrap items-center gap-1.5 border-b-[0.5px] border-kb-hairline pb-2">
               {parsed.query && (
                 <span className="kb-glass-chrome inline-flex max-w-full items-center gap-1.5 rounded-full px-2.5 py-0.5 text-kb-ink">
                   <Search aria-hidden className="size-3! shrink-0 text-kb-ink-3" />
@@ -311,9 +314,9 @@ function SemanticDetailBody({
               {parsed.items.map((entry, idx) => (
                 <li
                   key={`${entry.url ?? entry.title}:${idx}`}
-                  className="rounded-kb-tile bg-kb-reading-surface px-3.5 py-2.5"
+                  className="min-w-0 rounded-kb-tile bg-kb-reading-surface px-3.5 py-2.5"
                 >
-                  <div className="flex items-baseline justify-between gap-2">
+                  <div className="flex min-w-0 items-baseline justify-between gap-2">
                     {entry.url ? (
                       <a
                         href={entry.url}
@@ -329,13 +332,17 @@ function SemanticDetailBody({
                     )}
                     {entry.domain && <span className="shrink-0 text-[11px] text-kb-ink-3">{entry.domain}</span>}
                   </div>
-                  {entry.snippet && <p className="m-0 mt-0.5 line-clamp-2 leading-5 text-kb-ink-2">{entry.snippet}</p>}
+                  {entry.snippet && (
+                    <p className="m-0 mt-0.5 line-clamp-2 break-words [overflow-wrap:anywhere] leading-5 text-kb-ink-2">
+                      {entry.snippet}
+                    </p>
+                  )}
                 </li>
               ))}
             </ul>
           )}
           {parsed.excerpt && (
-            <p className="m-0 max-h-48 overflow-auto whitespace-pre-wrap break-words leading-5 text-kb-fg-muted">
+            <p className="m-0 max-h-48 overflow-auto whitespace-pre-wrap break-words [overflow-wrap:anywhere] leading-5 text-kb-fg-muted">
               {parsed.excerpt}
             </p>
           )}
@@ -364,21 +371,21 @@ function RawPayloadSections({
 }) {
   if (input === undefined && output === undefined) return null;
   return (
-    <div data-slot="execution-raw-detail" className="grid gap-2.5">
+    <div data-slot="execution-raw-detail" className="grid min-w-0 grid-cols-1 gap-2.5">
       {input !== undefined && (
-        <section className="grid gap-1">
+        <section className="grid min-w-0 grid-cols-1 gap-1">
           <h4 className="cue-label m-0">参数</h4>
-          <pre className="m-0 max-h-48 overflow-auto rounded-kb-tile bg-kb-well/65 p-3 font-mono text-[11.5px] leading-5 text-foreground">
+          <pre className="m-0 max-h-48 min-w-0 max-w-full overflow-auto rounded-kb-tile bg-kb-well/65 p-3 font-mono text-[11.5px] leading-5 text-foreground">
             {input}
           </pre>
         </section>
       )}
       {output !== undefined && (
-        <section className="grid gap-1">
+        <section className="grid min-w-0 grid-cols-1 gap-1">
           <h4 className={cn('cue-label m-0', failed && 'text-destructive')}>{failed ? '错误' : '结果'}</h4>
           <pre
             className={cn(
-              'm-0 max-h-48 overflow-auto rounded-kb-tile bg-kb-well/65 p-3 font-mono text-[11.5px] leading-5 text-foreground',
+              'm-0 max-h-48 min-w-0 max-w-full overflow-auto rounded-kb-tile bg-kb-well/65 p-3 font-mono text-[11.5px] leading-5 text-foreground',
               failed && 'bg-kb-danger-tint/45 text-destructive',
             )}
           >
@@ -491,7 +498,7 @@ export function ExecutionItemView({
     return (
       <div
         data-slot="execution-note"
-        className="space-y-1 border-s-[0.5px] border-kb-hairline ps-3 text-muted-foreground"
+        className="min-w-0 space-y-1 border-s-[0.5px] border-kb-hairline ps-3 text-muted-foreground"
       >
         <InterimMarkdown text={body} />
         {item.preview.length >= 500 && (
@@ -543,8 +550,8 @@ export function ExecutionItemView({
             className="ms-auto size-3.5! shrink-0 text-muted-foreground/75 transition-transform duration-200 ease-cue group-data-[state=open]/compaction:rotate-180"
           />
         </CollapsibleTrigger>
-        <CollapsibleContent>
-          <div className="mt-1 ms-1 space-y-2 border-s-[0.5px] border-dashed border-kb-hairline ps-3 py-1.5">
+        <CollapsibleContent className="min-w-0">
+          <div className="mt-1 ms-1 min-w-0 space-y-2 border-s-[0.5px] border-dashed border-kb-hairline ps-3 py-1.5">
             {error ? (
               <div role="alert" className="flex items-center gap-2 text-xs text-muted-foreground">
                 摘要暂时无法加载。
@@ -649,7 +656,7 @@ export function ExecutionItemView({
         )}
         <span
           className={cn(
-            compactBatchChild ? 'min-w-0 flex-1 truncate' : 'shrink-0 font-medium',
+            compactBatchChild ? 'min-w-0 flex-1 truncate' : 'min-w-0 truncate font-medium',
             failed ? 'text-destructive' : compactBatchChild ? 'text-muted-foreground' : 'text-foreground',
           )}
         >
@@ -676,12 +683,12 @@ export function ExecutionItemView({
           />
         </span>
       </CollapsibleTrigger>
-      <CollapsibleContent>
-        <div className="mt-1 ms-1 space-y-2.5 border-s-[0.5px] border-kb-hairline ps-3 py-1.5 text-xs">
-          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11px] text-muted-foreground">
+      <CollapsibleContent className="min-w-0">
+        <div className="mt-1 ms-1 min-w-0 space-y-2.5 border-s-[0.5px] border-kb-hairline ps-3 py-1.5 text-xs">
+          <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1 text-[11px] text-muted-foreground">
             <code
               data-slot="tool-raw-name"
-              className="rounded-full bg-kb-well px-2 py-0.5 font-mono text-[11px] text-muted-foreground"
+              className="max-w-full truncate rounded-full bg-kb-well px-2 py-0.5 font-mono text-[11px] text-muted-foreground"
             >
               {item.name}
             </code>
@@ -699,7 +706,7 @@ export function ExecutionItemView({
             {item.errorCode && (
               <code className="break-all font-mono text-[11px] text-destructive">{item.errorCode}</code>
             )}
-            {item.retryOf && <span>再次执行 · 前次调用 {item.retryOf}</span>}
+            {item.retryOf && <span className="break-all">再次执行 · 前次调用 {item.retryOf}</span>}
             {showHistoryMetadata && Number.isFinite(startedAt.getTime()) && (
               <time dateTime={item.startedAt}>{startedAt.toLocaleString('zh-CN', { hour12: false })}</time>
             )}
@@ -716,7 +723,7 @@ export function ExecutionItemView({
           </div>
 
           {(previewFallback || resultPreview) && (
-            <div className="grid gap-1 text-xs text-muted-foreground [overflow-wrap:anywhere]">
+            <div className="grid min-w-0 grid-cols-1 gap-1 text-xs text-muted-foreground [overflow-wrap:anywhere]">
               {previewFallback && <p className="m-0">调用摘要 · {previewFallback}</p>}
               {resultPreview && <p className={cn('m-0', failed && 'text-destructive')}>返回摘要 · {resultPreview}</p>}
             </div>
@@ -835,10 +842,10 @@ export function ExecutionBatchView({
           />
         </span>
       </CollapsibleTrigger>
-      <CollapsibleContent>
-        <ul className="m-0 mt-1 ms-1 list-none space-y-0.5 border-s-[0.5px] border-kb-hairline ps-2.5 p-0">
+      <CollapsibleContent className="min-w-0">
+        <ul className="m-0 mt-1 ms-1 min-w-0 list-none space-y-0.5 border-s-[0.5px] border-kb-hairline ps-2.5 p-0">
           {items.map((child, idx) => (
-            <li key={child.id} data-execution-record={child.id} data-execution-kind={child.kind}>
+            <li key={child.id} data-execution-record={child.id} data-execution-kind={child.kind} className="min-w-0">
               <ExecutionItemView
                 item={child}
                 api={api}

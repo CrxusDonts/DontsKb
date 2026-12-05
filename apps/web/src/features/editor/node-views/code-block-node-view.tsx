@@ -170,7 +170,7 @@ export function CodeBlockNodeView({ node, updateAttributes, editor, getPos }: No
         }}
       >
         <div
-          className={`code-block overflow-hidden rounded-kb-tile border-[0.5px] border-solid ${isVisualBlock ? 'mermaid-block border-kb-hairline bg-kb-reading-surface-solid text-kb-ink' : 'border-kb-line-strong/70 bg-kb-code-bg text-kb-code-fg'}`}
+          className={`code-block overflow-hidden rounded-kb-tile border-[0.5px] border-solid ${isVisualBlock ? 'mermaid-block border-kb-hairline bg-kb-reading-surface-solid text-kb-ink' : 'border-kb-hairline bg-kb-code-bg text-kb-code-fg'}`}
           data-view-interacted={viewInteracted || undefined}
           data-collapsed={isCollapsed}
           data-wrap={wrap}
@@ -180,7 +180,7 @@ export function CodeBlockNodeView({ node, updateAttributes, editor, getPos }: No
             className={`code-block-toolbar flex min-w-0 items-center justify-end gap-1 border-b-[0.5px] px-3 py-1.5 font-kb-ui text-[12px] [&_button]:h-7 [&_button]:rounded-full [&_button]:text-[12px] ${
               isVisualBlock
                 ? 'border-kb-hairline bg-kb-well/60 text-kb-ink-2'
-                : 'border-kb-line-strong/40 bg-kb-code-head text-kb-code-muted'
+                : 'border-kb-hairline bg-kb-code-head text-kb-code-muted [&_.block-options-trigger]:text-kb-code-muted [&_.block-options-trigger:hover]:bg-kb-hover [&_.block-options-trigger:hover]:text-kb-code-fg'
             }`}
             contentEditable={false}
           >
@@ -209,10 +209,10 @@ export function CodeBlockNodeView({ node, updateAttributes, editor, getPos }: No
                       }
                     }}
                     aria-label="代码语言"
-                    className={`ml-auto h-7 max-w-full border-transparent bg-transparent px-2 text-[12px] font-kb-mono ${
+                    className={`ml-auto h-7 max-w-full border-transparent bg-transparent px-2 text-[12px] font-kb-mono hover:border-transparent ${
                       isVisualBlock
-                        ? 'text-kb-fg hover:bg-kb-hover'
-                        : 'text-kb-code-fg hover:bg-kb-float-fg/10 focus-visible:bg-kb-float-fg/15 [&_svg]:text-kb-code-muted'
+                        ? 'text-kb-fg hover:bg-kb-hover focus-visible:bg-kb-hover'
+                        : 'text-kb-code-fg hover:bg-kb-hover focus-visible:bg-kb-hover [&_svg]:text-kb-code-muted'
                     }`}
                   >
                     <SelectValue />
@@ -344,7 +344,7 @@ export function CodeBlockNodeView({ node, updateAttributes, editor, getPos }: No
                 className={`code-block-wrap ${
                   isVisualBlock
                     ? 'text-kb-ink-2 hover:bg-kb-hover hover:text-kb-ink aria-pressed:bg-kb-well aria-pressed:text-kb-amber'
-                    : 'text-kb-code-muted hover:bg-kb-float-fg/12 hover:text-kb-code-fg aria-pressed:bg-kb-glow/20 aria-pressed:text-kb-glow'
+                    : 'text-kb-code-muted hover:bg-kb-hover hover:text-kb-code-fg aria-pressed:bg-kb-accent-soft aria-pressed:text-kb-accent-fg aria-pressed:hover:bg-kb-accent-soft aria-pressed:hover:text-kb-accent-fg'
                 }`}
                 aria-label="自动换行"
                 aria-pressed={wrap}
@@ -363,7 +363,7 @@ export function CodeBlockNodeView({ node, updateAttributes, editor, getPos }: No
                 className={`code-block-copy ${
                   isVisualBlock
                     ? 'text-kb-fg-muted hover:bg-kb-hover hover:text-kb-fg data-[copied=true]:bg-kb-success-tint data-[copied=true]:text-kb-success'
-                    : 'text-kb-code-muted hover:bg-kb-float-fg/12 hover:text-kb-code-fg data-[copied=true]:bg-kb-success-tint data-[copied=true]:text-kb-success'
+                    : 'text-kb-code-muted hover:bg-kb-hover hover:text-kb-code-fg data-[copied=true]:bg-kb-success-tint data-[copied=true]:text-kb-success'
                 }`}
                 data-copied={copyStatus === 'copied'}
                 onClick={() => void copyCode()}
@@ -448,7 +448,7 @@ export function CodeBlockNodeView({ node, updateAttributes, editor, getPos }: No
           </pre>
           {!isVisualBlock ? (
             <div
-              className="code-block-footer flex min-w-0 items-center justify-between gap-1 border-t-[0.5px] border-kb-line-strong/40 bg-kb-code-head/70 px-3 py-1 font-kb-ui text-[11px] text-kb-code-muted [&_button]:text-kb-code-fg [&_button:hover]:bg-kb-float-fg/12 [&_button:hover]:text-kb-code-fg"
+              className="code-block-footer flex min-w-0 items-center justify-between gap-1 border-t-[0.5px] border-kb-hairline bg-kb-code-head px-3 py-1 font-kb-ui text-[11px] text-kb-code-muted [&_button]:text-kb-code-fg [&_button:hover]:bg-kb-hover [&_button:hover]:text-kb-code-fg"
               contentEditable={false}
             >
               <span className="tabular-nums">

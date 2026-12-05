@@ -1,6 +1,6 @@
 import { Button } from '@dontskb/ui/kit/button';
 import { Skeleton } from '@dontskb/ui/kit/skeleton';
-import { type InfiniteData, useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
+import { type InfiniteData, keepPreviousData, useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
 import { Archive, Inbox, Shuffle, Sparkles, Star, Trash2 } from 'lucide-react';
 import { useEffect, useMemo, useRef } from 'react';
 import { queryKeys } from '../../../app/query-keys';
@@ -106,13 +106,12 @@ export function CaptureInbox({
       api.list({ ...filters, ...(pageParam ? { cursor: pageParam } : {}), limit: 24 }, signal),
     initialPageParam: undefined,
     getNextPageParam: last => last.nextCursor ?? undefined,
+    placeholderData: keepPreviousData,
     refetchOnWindowFocus: false,
   });
 
-  const items = useMemo(
-    () => (waitingForSearch ? [] : (listQuery.data?.pages.flatMap(page => page.items) ?? [])),
-    [listQuery.data, waitingForSearch],
-  );
+  const items = useMemo(() => listQuery.data?.pages.flatMap(page => page.items) ?? [], [listQuery.data]);
+  const refreshing = waitingForSearch || listQuery.isPlaceholderData;
 
   useEffect(() => {
     onItemsChange?.(items);
@@ -159,11 +158,13 @@ export function CaptureInbox({
   const pollCountRef = useRef(0);
   const pendingIds = useMemo(
     () =>
-      items
-        .filter(item => item.snapshot?.status === 'pending' || item.enrichment?.status === 'pending')
-        .slice(0, 5)
-        .map(item => item.id),
-    [items],
+      listQuery.isPlaceholderData
+        ? []
+        : items
+            .filter(item => item.snapshot?.status === 'pending' || item.enrichment?.status === 'pending')
+            .slice(0, 5)
+            .map(item => item.id),
+    [items, listQuery.isPlaceholderData],
   );
   const pendingKey = pendingIds.join(',');
   const pendingIdsRef = useRef(pendingIds);
@@ -200,7 +201,7 @@ export function CaptureInbox({
     };
   }, [api, client, pendingKey]);
 
-  if (waitingForSearch || listQuery.isPending) {
+  if (items.length === 0 && (waitingForSearch || listQuery.isPending)) {
     return (
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3" role="status" aria-label="正在加载收集内容">
         <Skeleton className="h-44 rounded-kb-panel" />
@@ -255,7 +256,11 @@ export function CaptureInbox({
   }
 
   return (
-    <div className="flex flex-col gap-5">
+    <div
+      className={`flex flex-col gap-5 transition-opacity duration-150 ${refreshing ? 'opacity-75' : ''}`}
+      aria-busy={refreshing || undefined}
+    >
+      {refreshing && <span role="status" aria-label="正在加载收集内容" className="sr-only" />}
       <CaptureMasonryWall items={items} layout={layout} activeId={activeId} actions={actions} onOpen={onOpen} />
 
       {listQuery.hasNextPage && filters.view !== 'random' && (

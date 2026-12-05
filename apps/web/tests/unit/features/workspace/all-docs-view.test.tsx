@@ -2,11 +2,11 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { deferred } from '../../../support/deferred';
 import { queryKeys, workspaceContentQueryRoots } from '../../../../src/app/query-keys';
 import type { DocumentTagsApi } from '../../../../src/features/documents/tags/use-document-tags';
 import { type AllDocsDataApi, AllDocsView } from '../../../../src/features/workspace/all-docs-view';
 import type { DocumentTreeItem } from '../../../../src/features/workspace/tree/document-tree';
+import { deferred } from '../../../support/deferred';
 
 afterEach(() => {
   localStorage.clear();
@@ -206,4 +206,53 @@ it('waits for the document summaries when the tree yielded no documents', async 
   expect(screen.queryByText('工作区还没有文档。')).not.toBeInTheDocument();
   list.resolve([{ id: 'late', title: '稍后返回的页面' }]);
   expect(await screen.findByRole('button', { name: /^稍后返回的页面/ })).toBeVisible();
+});
+
+it('keeps previous document rows visible with an inline spinner while switching tag filters', async () => {
+  const archLoad = deferred<readonly { id: string; title: string; updatedAt: string; revision: number }[]>();
+  const weeklyLoad = deferred<readonly { id: string; title: string; updatedAt: string; revision: number }[]>();
+  const customApi: AllDocsDataApi = {
+    listDocuments: allDocsApi.listDocuments,
+    listTagDocuments: vi.fn(tagId => (tagId === 'tag-arch' ? archLoad.promise : weeklyLoad.promise)),
+  };
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const renderWithTag = (activeTag?: string) => (
+    <QueryClientProvider client={queryClient}>
+      <AllDocsView
+        items={treeItems}
+        treePending={false}
+        treeError={null}
+        retryTree={vi.fn()}
+        activeTag={activeTag}
+        onTagChange={vi.fn()}
+        onCreate={vi.fn()}
+        onOpenDocument={vi.fn()}
+        tagsApi={tagsApi}
+        allDocsApi={customApi}
+      />
+    </QueryClientProvider>
+  );
+
+  const view = render(renderWithTag(undefined));
+  expect(await screen.findByRole('button', { name: /^周报复盘/ })).toBeVisible();
+  await screen.findByRole('button', { name: '架构' });
+
+  // Switch from All -> Tag "架构": keeps previous rows visible without flashing full skeleton.
+  view.rerender(renderWithTag('架构'));
+  expect(screen.queryByRole('status', { name: '正在加载文档' })).not.toBeInTheDocument();
+  expect(screen.getByRole('button', { name: /^周报复盘/ })).toBeVisible();
+  expect(screen.getByRole('status', { name: '正在更新文档列表' })).toBeInTheDocument();
+
+  archLoad.resolve([{ id: 'doc-a', title: '设计规范', updatedAt: '2026-11-20T08:00:00.000Z', revision: 2 }]);
+  expect(await screen.findByText('共 1 篇文档')).toBeVisible();
+  expect(screen.getByRole('button', { name: /^设计规范/ })).toBeVisible();
+
+  // Switch from Tag "架构" -> Tag "周报": keepPreviousData preserves "设计规范" while fetching "周报".
+  view.rerender(renderWithTag('周报'));
+  expect(screen.queryByRole('status', { name: '正在加载文档' })).not.toBeInTheDocument();
+  expect(screen.getByRole('button', { name: /^设计规范/ })).toBeVisible();
+  expect(screen.getByRole('status', { name: '正在更新文档列表' })).toBeInTheDocument();
+
+  weeklyLoad.resolve([{ id: 'doc-c', title: '周报复盘', updatedAt: '2026-11-21T08:00:00.000Z', revision: 4 }]);
+  expect(await screen.findByRole('button', { name: /^周报复盘/ })).toBeVisible();
 });

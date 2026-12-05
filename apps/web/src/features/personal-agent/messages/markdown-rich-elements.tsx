@@ -116,7 +116,7 @@ export function MarkdownBlockquote({ children }: ComponentProps<'blockquote'>) {
 
   if (!parsed) {
     return (
-      <blockquote className="my-3.5 border-l-2 border-kb-line-strong pl-4 text-kb-fg-muted [&>*:first-child]:mt-0 [&>*:last-child]:mb-0 [&_p]:my-2">
+      <blockquote className="my-3.5 min-w-0 break-words [overflow-wrap:anywhere] border-l-2 border-kb-line-strong pl-4 text-kb-fg-muted [&>*:first-child]:mt-0 [&>*:last-child]:mb-0 [&_p]:my-2">
         {children}
       </blockquote>
     );
@@ -130,7 +130,7 @@ export function MarkdownBlockquote({ children }: ComponentProps<'blockquote'>) {
       data-callout-kind={kind}
       aria-label={label}
       className={cn(
-        'my-3.5 rounded-kb-tile border-[0.5px] border-solid border-l-[3px] px-4 py-3 text-[14.5px] leading-[1.68]',
+        'my-3.5 min-w-0 rounded-kb-tile border-[0.5px] border-solid border-l-[3px] px-4 py-3 text-[14.5px] leading-[1.68]',
         toneClass,
       )}
     >
@@ -138,7 +138,9 @@ export function MarkdownBlockquote({ children }: ComponentProps<'blockquote'>) {
         <Icon aria-hidden className="size-3.5 shrink-0" />
         <span>{label}</span>
       </div>
-      <div className="min-w-0 text-kb-fg [&>*:first-child]:mt-0 [&>*:last-child]:mb-0 [&_p]:my-2">{content}</div>
+      <div className="min-w-0 break-words [overflow-wrap:anywhere] text-kb-fg [&>*:first-child]:mt-0 [&>*:last-child]:mb-0 [&_p]:my-2">
+        {content}
+      </div>
     </aside>
   );
 }
@@ -335,7 +337,7 @@ export function MarkdownTable({ children }: ComponentProps<'table'>) {
     <>
       <div
         data-slot="markdown-table-card"
-        className="kb-reading-sheet my-3.5 max-w-full overflow-hidden rounded-kb-tile text-kb-ink"
+        className="kb-reading-sheet my-3.5 min-w-0 max-w-full overflow-hidden rounded-kb-tile text-kb-ink"
       >
         <div className="flex min-h-10 flex-wrap items-center justify-between gap-2 border-b-[0.5px] border-kb-hairline bg-kb-well/50 px-4 py-1.5 text-[11.5px] text-kb-ink-2">
           <span className="inline-flex min-w-0 items-center gap-1.5">

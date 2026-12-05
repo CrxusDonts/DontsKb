@@ -150,9 +150,9 @@ export function TaskFiles({
     const content = (
       <>
         <File aria-hidden className="size-4 shrink-0 text-kb-ink-2" />
-        <span className="grid min-w-0 flex-1 gap-0.5 text-left">
-          <span className="truncate text-sm font-medium text-kb-ink">{fileName}</span>
-          <span className="kb-tabular text-xs text-kb-ink-2">{metaText}</span>
+        <span className="grid min-w-0 grid-cols-1 flex-1 gap-0.5 text-left">
+          <span className="min-w-0 truncate text-sm font-medium text-kb-ink">{fileName}</span>
+          <span className="kb-tabular min-w-0 truncate text-xs text-kb-ink-2">{metaText}</span>
         </span>
         {openOutput && (
           <ChevronRight
@@ -202,7 +202,7 @@ export function TaskFiles({
     );
   }
   return (
-    <section aria-label="任务产物" className="my-2.5 grid min-w-0 max-w-[580px] gap-2">
+    <section aria-label="任务产物" className="my-2.5 grid min-w-0 max-w-[580px] grid-cols-1 gap-2">
       {primary && (
         <div className="kb-glass-panel min-w-0 overflow-hidden rounded-kb-tile">{fileRow(primary, false)}</div>
       )}

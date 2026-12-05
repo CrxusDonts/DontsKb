@@ -1,6 +1,7 @@
 import { isImeComposing } from '@dontskb/editor/browser/ime';
 import { Badge } from '@dontskb/ui/kit/badge';
 import { Button, IconButton } from '@dontskb/ui/kit/button';
+import { cn } from '@dontskb/ui/kit/cn';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@dontskb/ui/kit/dialog';
 import {
   DropdownMenu,
@@ -10,6 +11,7 @@ import {
 } from '@dontskb/ui/kit/dropdown-menu';
 import { Input } from '@dontskb/ui/kit/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@dontskb/ui/kit/select';
+import { Spinner } from '@dontskb/ui/kit/spinner';
 import { Tooltip, TooltipProvider } from '@dontskb/ui/kit/tooltip';
 import { Hash, Merge, MoreHorizontal, Pencil, RefreshCw, Search, Tag, Trash2, X } from 'lucide-react';
 import { type KeyboardEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -40,6 +42,7 @@ export function BlogTagManager({
     total: 0,
     nextCursor: null,
   });
+  const [catalogLoaded, setCatalogLoaded] = useState(false);
   const [readingCatalog, setReadingCatalog] = useState(true);
   const [catalogError, setCatalogError] = useState('');
   const [cursors, setCursors] = useState<(string | undefined)[]>([undefined]);
@@ -116,7 +119,10 @@ export function BlogTagManager({
       );
       if (signal?.aborted) return;
       if (!page.items.length && directoryCursor) setCursors(old => old.slice(0, -1));
-      else setCatalog(page);
+      else {
+        setCatalog(page);
+        setCatalogLoaded(true);
+      }
       setCatalogError('');
     },
     [api, query, directoryCursor],
@@ -247,12 +253,14 @@ export function BlogTagManager({
       onBusyChange?.(false);
     }
   };
+  const catalogPending = readingCatalog || (busy && !action);
   const feedback = notice && <InlineNotice tone={notice.tone}>{notice.text}</InlineNotice>;
   const filtered = tags.filter(value =>
     [value.tag.slug, ...value.names].some(text =>
       text.normalize('NFKC').toLocaleLowerCase().includes(query.trim().normalize('NFKC').toLocaleLowerCase()),
     ),
   );
+  const displayedTags = filtered.length > 0 ? filtered : catalogPending && tags.length > 0 ? tags : [];
   return (
     <TooltipProvider>
       <section className="min-w-0" aria-labelledby="blog-tags-heading">
@@ -304,115 +312,136 @@ export function BlogTagManager({
                 </div>
               )}
             </Field>
-            <span className="kb-tabular inline-flex h-[36px] items-center rounded-full border-0 bg-kb-well px-3 text-[12px] text-kb-ink-2">
-              {readingCatalog || (busy && !action) ? '正在读取' : catalogError ? '读取失败' : `${catalog.total} 个标签`}
+            <span className="kb-tabular inline-flex h-[36px] items-center gap-1.5 rounded-full border-0 bg-kb-well px-3 text-[12px] text-kb-ink-2">
+              {catalogLoaded && !catalogError ? `${catalog.total} 个标签` : catalogPending ? '正在读取' : '读取失败'}
+              {catalogLoaded && catalogPending && <Spinner label="正在读取标签" />}
             </span>
           </search>
         </div>
-        {readingCatalog || (busy && !action) ? (
+        {!catalogLoaded && catalogPending ? (
           <LoadingPlaceholder list compact label="正在读取标签…" />
-        ) : catalogError ? (
+        ) : !catalogLoaded && catalogError ? (
           <InlineNotice tone="error">{catalogError}</InlineNotice>
-        ) : filtered.length ? (
-          <ul className="kb-glass-panel m-0 mb-4 list-none overflow-hidden rounded-kb-panel p-0" aria-label="文章标签">
-            {filtered.map(value => (
-              <li
-                key={value.tag.slug}
-                className="relative flex min-w-0 flex-wrap items-center justify-between gap-3 px-[18px] py-3.5 transition-colors hover:bg-kb-well/45 after:pointer-events-none after:absolute after:right-0 after:bottom-0 after:left-[18px] after:h-[0.5px] after:bg-kb-hairline last:after:hidden"
-              >
-                <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <Hash size={15} aria-hidden="true" className="shrink-0 text-kb-ink-2" />
-                    <h4 className="m-0 break-words text-[14px] font-semibold text-kb-ink">{value.tag.name}</h4>
-                    <code className="rounded-full border-0 bg-kb-well px-2.5 py-0.5 font-kb-mono text-[11px] text-kb-ink-2">
-                      {value.tag.slug}
-                    </code>
-                    {value.names.length > 1 && <Badge tone="warning">存在不同名称，可重命名统一</Badge>}
-                  </div>
-                </div>
-                <div className="flex items-center gap-1">
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    className="kb-tabular rounded-full border-0 bg-kb-well/80 px-2.5 text-[12px] hover:bg-kb-well"
-                    aria-label={`关联文章 ${value.tag.name}`}
-                    onClick={() => start('inspect', value.tag.slug)}
-                  >
-                    {value.count} 篇文章
-                  </Button>
-                  <div className="hidden items-center gap-1 sm:inline-flex">
-                    <Tooltip content="重命名标签">
-                      <IconButton
-                        variant="ghost"
-                        size="sm"
-                        label={`重命名 ${value.tag.name}`}
-                        icon={<Pencil size={14} aria-hidden="true" />}
-                        disabled={blocked || (busy && !action)}
-                        onClick={() => start('rename', value.tag.slug)}
-                      />
-                    </Tooltip>
-                    <Tooltip content="合并标签">
-                      <IconButton
-                        variant="ghost"
-                        size="sm"
-                        label={`合并 ${value.tag.name}`}
-                        icon={<Merge size={14} aria-hidden="true" />}
-                        disabled={blocked || (busy && !action)}
-                        onClick={() => start('merge', value.tag.slug)}
-                      />
-                    </Tooltip>
-                    <Tooltip content="移除标签">
-                      <IconButton
-                        variant="ghost"
-                        size="sm"
-                        className="text-kb-fg-muted hover:bg-kb-danger-tint hover:text-kb-danger"
-                        label={`移除 ${value.tag.name}`}
-                        icon={<Trash2 size={14} aria-hidden="true" />}
-                        disabled={blocked || (busy && !action)}
-                        onClick={() => start('remove', value.tag.slug)}
-                      />
-                    </Tooltip>
-                  </div>
-                  <div className="sm:hidden">
-                    <DropdownMenu>
-                      <DropdownMenuTrigger asChild>
-                        <IconButton
-                          variant="ghost"
-                          size="sm"
-                          label={`更多操作 ${value.tag.name}`}
-                          icon={<MoreHorizontal size={15} aria-hidden="true" />}
-                          disabled={blocked || (busy && !action)}
-                        />
-                      </DropdownMenuTrigger>
-                      <DropdownMenuContent align="end">
-                        <DropdownMenuItem onSelect={() => start('rename', value.tag.slug)}>
-                          <Pencil size={14} aria-hidden="true" />
-                          重命名标签
-                        </DropdownMenuItem>
-                        <DropdownMenuItem onSelect={() => start('merge', value.tag.slug)}>
-                          <Merge size={14} aria-hidden="true" />
-                          合并标签
-                        </DropdownMenuItem>
-                        <DropdownMenuItem
-                          className="text-kb-danger focus:text-kb-danger"
-                          onSelect={() => start('remove', value.tag.slug)}
-                        >
-                          <Trash2 size={14} aria-hidden="true" />
-                          移除标签
-                        </DropdownMenuItem>
-                      </DropdownMenuContent>
-                    </DropdownMenu>
-                  </div>
-                </div>
-              </li>
-            ))}
-          </ul>
         ) : (
-          <div className="kb-glass-panel mb-4 rounded-kb-panel p-4">
-            <EmptyState icon={<Tag size={24} />}>
-              {query.trim() ? '没有匹配的标签。' : '发布文章时添加标签，会在这里统一管理。'}
-            </EmptyState>
-          </div>
+          <>
+            {catalogError && (
+              <div className="mb-3">
+                <InlineNotice tone="error">{catalogError}</InlineNotice>
+              </div>
+            )}
+            {displayedTags.length ? (
+              <ul
+                className={cn(
+                  'kb-glass-panel m-0 mb-4 list-none overflow-hidden rounded-kb-panel p-0 transition-opacity',
+                  catalogPending && 'opacity-60',
+                )}
+                aria-label="文章标签"
+              >
+                {displayedTags.map(value => (
+                  <li
+                    key={value.tag.slug}
+                    className="relative flex min-w-0 flex-wrap items-center justify-between gap-3 px-[18px] py-3.5 transition-colors hover:bg-kb-well/45 after:pointer-events-none after:absolute after:right-0 after:bottom-0 after:left-[18px] after:h-[0.5px] after:bg-kb-hairline last:after:hidden"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Hash size={15} aria-hidden="true" className="shrink-0 text-kb-ink-2" />
+                        <h4 className="m-0 break-words text-[14px] font-semibold text-kb-ink">{value.tag.name}</h4>
+                        <code className="rounded-full border-0 bg-kb-well px-2.5 py-0.5 font-kb-mono text-[11px] text-kb-ink-2">
+                          {value.tag.slug}
+                        </code>
+                        {value.names.length > 1 && <Badge tone="warning">存在不同名称，可重命名统一</Badge>}
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-1">
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        className="kb-tabular rounded-full border-0 bg-kb-well/80 px-2.5 text-[12px] hover:bg-kb-well"
+                        aria-label={`关联文章 ${value.tag.name}`}
+                        onClick={() => start('inspect', value.tag.slug)}
+                      >
+                        {value.count} 篇文章
+                      </Button>
+                      <div className="hidden items-center gap-1 sm:inline-flex">
+                        <Tooltip content="重命名标签">
+                          <IconButton
+                            variant="ghost"
+                            size="sm"
+                            label={`重命名 ${value.tag.name}`}
+                            icon={<Pencil size={14} aria-hidden="true" />}
+                            disabled={blocked || (busy && !action)}
+                            onClick={() => start('rename', value.tag.slug)}
+                          />
+                        </Tooltip>
+                        <Tooltip content="合并标签">
+                          <IconButton
+                            variant="ghost"
+                            size="sm"
+                            label={`合并 ${value.tag.name}`}
+                            icon={<Merge size={14} aria-hidden="true" />}
+                            disabled={blocked || (busy && !action)}
+                            onClick={() => start('merge', value.tag.slug)}
+                          />
+                        </Tooltip>
+                        <Tooltip content="移除标签">
+                          <IconButton
+                            variant="ghost"
+                            size="sm"
+                            className="text-kb-fg-muted hover:bg-kb-danger-tint hover:text-kb-danger"
+                            label={`移除 ${value.tag.name}`}
+                            icon={<Trash2 size={14} aria-hidden="true" />}
+                            disabled={blocked || (busy && !action)}
+                            onClick={() => start('remove', value.tag.slug)}
+                          />
+                        </Tooltip>
+                      </div>
+                      <div className="sm:hidden">
+                        <DropdownMenu>
+                          <DropdownMenuTrigger asChild>
+                            <IconButton
+                              variant="ghost"
+                              size="sm"
+                              label={`更多操作 ${value.tag.name}`}
+                              icon={<MoreHorizontal size={15} aria-hidden="true" />}
+                              disabled={blocked || (busy && !action)}
+                            />
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent align="end">
+                            <DropdownMenuItem onSelect={() => start('rename', value.tag.slug)}>
+                              <Pencil size={14} aria-hidden="true" />
+                              重命名标签
+                            </DropdownMenuItem>
+                            <DropdownMenuItem onSelect={() => start('merge', value.tag.slug)}>
+                              <Merge size={14} aria-hidden="true" />
+                              合并标签
+                            </DropdownMenuItem>
+                            <DropdownMenuItem
+                              className="text-kb-danger focus:text-kb-danger"
+                              onSelect={() => start('remove', value.tag.slug)}
+                            >
+                              <Trash2 size={14} aria-hidden="true" />
+                              移除标签
+                            </DropdownMenuItem>
+                          </DropdownMenuContent>
+                        </DropdownMenu>
+                      </div>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <div
+                className={cn(
+                  'kb-glass-panel mb-4 rounded-kb-panel p-4 transition-opacity',
+                  catalogPending && 'opacity-60',
+                )}
+              >
+                <EmptyState icon={<Tag size={24} />}>
+                  {query.trim() ? '没有匹配的标签。' : '发布文章时添加标签，会在这里统一管理。'}
+                </EmptyState>
+              </div>
+            )}
+          </>
         )}
         <nav className="flex justify-end gap-2" aria-label="标签目录分页">
           <Button

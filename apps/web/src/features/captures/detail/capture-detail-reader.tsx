@@ -223,37 +223,41 @@ export function CaptureDetailReader({
             )}
           </div>
 
-          {linkViewMode === 'reader' ? (
-            <>
-              {readableMarkdown ? (
-                <div className={cardSurfaceClass}>
-                  {(detail.sourceUrl || snapshot?.siteName || snapshot?.author || snapshot?.fetchedAt) && (
-                    <div className="mb-3.5 flex flex-wrap items-center gap-x-2 gap-y-1 border-b-[0.5px] border-kb-hairline pb-2.5 text-xs text-kb-ink-3">
-                      {detail.sourceUrl && (
-                        <a
-                          href={detail.sourceUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          referrerPolicy="no-referrer"
-                          aria-label="打开原网页"
-                          className="inline-flex items-center gap-1 text-kb-amber hover:underline"
-                        >
-                          {snapshot?.siteName || captureHostname(detail) || '打开原网页'}
-                          <ExternalLink size={12} aria-hidden />
-                        </a>
-                      )}
-                      {!detail.sourceUrl && snapshot?.siteName && <span>{snapshot.siteName}</span>}
-                      {snapshot?.author && <span>{snapshot.author}</span>}
-                      {snapshot?.fetchedAt && (
-                        <span className="kb-tabular">抓取于 {formatCaptureShortTime(snapshot.fetchedAt)}</span>
-                      )}
-                    </div>
+          {linkViewMode === 'reader' && readableMarkdown ? (
+            <div className={cardSurfaceClass}>
+              {(detail.sourceUrl || snapshot?.siteName || snapshot?.author || snapshot?.fetchedAt) && (
+                <div className="mb-3.5 flex flex-wrap items-center gap-x-2 gap-y-1 border-b-[0.5px] border-kb-hairline pb-2.5 text-xs text-kb-ink-3">
+                  {detail.sourceUrl && (
+                    <a
+                      href={detail.sourceUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      referrerPolicy="no-referrer"
+                      aria-label="打开原网页"
+                      className="inline-flex items-center gap-1 text-kb-amber hover:underline"
+                    >
+                      {snapshot?.siteName || captureHostname(detail) || '打开原网页'}
+                      <ExternalLink size={12} aria-hidden />
+                    </a>
                   )}
-                  <CaptureMarkdownReader markdown={readableMarkdown} title={copyTitle} />
+                  {!detail.sourceUrl && snapshot?.siteName && <span>{snapshot.siteName}</span>}
+                  {snapshot?.author && <span>{snapshot.author}</span>}
+                  {snapshot?.fetchedAt && (
+                    <span className="kb-tabular">抓取于 {formatCaptureShortTime(snapshot.fetchedAt)}</span>
+                  )}
                 </div>
-              ) : (
-                <div className="flex flex-col gap-3 overflow-hidden rounded-kb-tile border-[0.5px] border-kb-hairline bg-kb-reading-surface-solid p-4.5 text-sm">
-                  {cover}
+              )}
+              <CaptureMarkdownReader markdown={readableMarkdown} title={copyTitle} />
+            </div>
+          ) : (
+            <div
+              className={`flex flex-col overflow-hidden rounded-kb-tile border-[0.5px] border-kb-hairline bg-kb-reading-surface-solid p-4.5 text-sm ${
+                linkViewMode === 'reader' ? 'gap-3' : 'gap-4'
+              }`}
+            >
+              {cover}
+              {linkViewMode === 'reader' ? (
+                <>
                   {description && <p className="m-0 break-words leading-6 text-kb-ink">{description}</p>}
                   {detail.sourceUrl && (
                     <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
@@ -271,8 +275,47 @@ export function CaptureDetailReader({
                     </div>
                   )}
                   {snapshot?.status === 'failed' && <p className="m-0 text-xs text-kb-ink-2">抓取快照失败</p>}
-                </div>
+                </>
+              ) : (
+                <>
+                  {snapshot?.title && snapshot.title !== copyTitle && (
+                    <p className="m-0 text-kb-ink">网页标题：{snapshot.title}</p>
+                  )}
+                  {description && <p className="m-0 break-words text-kb-ink-2">{description}</p>}
+                  {snapshot?.status === 'failed' && (
+                    <p className="m-0 text-kb-ink-2">
+                      抓取快照失败{snapshot.errorCode ? `（${snapshot.errorCode}）` : ''}
+                    </p>
+                  )}
+                  {detail.sourceUrl && (
+                    <a
+                      href={detail.sourceUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      referrerPolicy="no-referrer"
+                      className="break-all text-kb-amber underline underline-offset-2"
+                    >
+                      {detail.sourceUrl}
+                    </a>
+                  )}
+                  {rawInput && rawInput !== detail.sourceUrl?.trim() && (
+                    <div>
+                      <div className="mb-1 text-xs text-kb-ink-3">原始输入</div>
+                      <p className="m-0 whitespace-pre-wrap break-words text-kb-ink">{detail.rawText}</p>
+                    </div>
+                  )}
+                  {extractedMarkdown?.trim() && (
+                    <div className="border-t-[0.5px] border-kb-hairline pt-3">
+                      <div className="mb-1 text-xs text-kb-ink-3">快照提取文本</div>
+                      <p className="m-0 whitespace-pre-wrap break-words text-kb-ink">{extractedMarkdown}</p>
+                    </div>
+                  )}
+                </>
               )}
+            </div>
+          )}
+          {linkViewMode === 'reader' && (
+            <>
               {linkInput && (
                 <p className="m-0 whitespace-pre-wrap break-words text-sm leading-6 text-kb-ink">{linkInput}</p>
               )}
@@ -280,40 +323,6 @@ export function CaptureDetailReader({
                 <ProtectedDetailImage key={asset.assetId} assetId={asset.assetId} alt={`附图 ${index + 1}`} />
               ))}
             </>
-          ) : (
-            <div className="flex flex-col gap-4 rounded-kb-tile border-[0.5px] border-kb-hairline bg-kb-reading-surface-solid p-4.5 text-sm">
-              {cover}
-              {snapshot?.title && snapshot.title !== copyTitle && (
-                <p className="m-0 text-kb-ink">网页标题：{snapshot.title}</p>
-              )}
-              {description && <p className="m-0 break-words text-kb-ink-2">{description}</p>}
-              {snapshot?.status === 'failed' && (
-                <p className="m-0 text-kb-ink-2">抓取快照失败{snapshot.errorCode ? `（${snapshot.errorCode}）` : ''}</p>
-              )}
-              {detail.sourceUrl && (
-                <a
-                  href={detail.sourceUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  referrerPolicy="no-referrer"
-                  className="break-all text-kb-amber underline underline-offset-2"
-                >
-                  {detail.sourceUrl}
-                </a>
-              )}
-              {rawInput && rawInput !== detail.sourceUrl?.trim() && (
-                <div>
-                  <div className="mb-1 text-xs text-kb-ink-3">原始输入</div>
-                  <p className="m-0 whitespace-pre-wrap break-words text-kb-ink">{detail.rawText}</p>
-                </div>
-              )}
-              {extractedMarkdown?.trim() && (
-                <div className="border-t-[0.5px] border-kb-hairline pt-3">
-                  <div className="mb-1 text-xs text-kb-ink-3">快照提取文本</div>
-                  <p className="m-0 whitespace-pre-wrap break-words text-kb-ink">{extractedMarkdown}</p>
-                </div>
-              )}
-            </div>
           )}
         </div>
       )}

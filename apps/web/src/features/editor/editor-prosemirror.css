@@ -193,7 +193,7 @@
   .document-editor-content pre {
     overflow-x: auto;
     margin-block: 1rem;
-    border: 0.5px solid var(--kb-line-strong);
+    border: 0.5px solid var(--kb-hairline);
     border-radius: var(--kb-radius-tile);
     background: var(--kb-code-bg);
     color: var(--kb-code-fg);
@@ -227,7 +227,7 @@
   }
   .document-editor-content .code-block {
     overflow: hidden;
-    border: 0.5px solid var(--kb-line-strong);
+    border: 0.5px solid var(--kb-hairline);
     border-radius: var(--kb-radius-tile);
     background: var(--kb-code-bg);
     color: var(--kb-code-fg);
@@ -242,6 +242,11 @@
     color: var(--kb-code-fg);
     font-size: 0.8125rem;
     line-height: 1.72;
+    scrollbar-color: color-mix(in srgb, var(--kb-scroll-thumb) 55%, transparent) transparent;
+  }
+  .document-editor-content .code-block pre ::selection {
+    background: var(--kb-accent-soft);
+    color: var(--kb-code-fg);
   }
   .code-block .hljs-comment,
   .code-block .hljs-quote,
@@ -279,7 +284,7 @@
   .code-block :is(.hljs-number, .hljs-literal, .hljs-symbol, .hljs-bullet) {
     color: var(--kb-code-number);
   }
-  .code-block :is(.hljs-title, .hljs-section, .hljs-link) {
+  .code-block :is(.hljs-title, .hljs-function, .hljs-section, .hljs-link) {
     color: var(--kb-code-function);
   }
   .code-block :is(.hljs-type, .hljs-built_in, .hljs-title.class_, .hljs-meta) {

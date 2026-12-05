@@ -134,14 +134,17 @@ describe('HTML node view', () => {
     expect(editor?.getJSON().content?.[0]?.attrs?.caption).toBeNull();
   });
 
-  it('reads private bytes, releases temporary URL, switches source and pauses runtime', async () => {
+  it('reads private bytes, releases temporary URL, preserves iframe across source toggle and pauses runtime', async () => {
     mount();
-    expect(await screen.findByTitle('HTML 预览夹具')).toHaveAttribute('data-source', '<h1>原始 HTML</h1>');
+    const iframe = await screen.findByTitle('HTML 预览夹具');
+    expect(iframe).toHaveAttribute('data-source', '<h1>原始 HTML</h1>');
     await waitFor(() => expect(release).toHaveBeenCalledWith('blob:html-fixture'));
     await userEvent.click(screen.getByRole('button', { name: '源码' }));
-    expect(screen.queryByTitle('HTML 预览夹具')).toBeNull();
+    expect(iframe).not.toBeVisible();
     expect(screen.getByRole('textbox', { name: 'HTML 源码' })).toHaveValue('<h1>原始 HTML</h1>');
     await userEvent.click(screen.getByRole('button', { name: '预览' }));
+    expect(screen.getByTitle('HTML 预览夹具')).toBe(iframe);
+    expect(iframe).toBeVisible();
     await userEvent.click(screen.getByRole('button', { name: 'HTML 更多操作' }));
     await userEvent.click(screen.getByRole('menuitem', { name: '暂停预览' }));
     expect(screen.queryByTitle('HTML 预览夹具')).toBeNull();

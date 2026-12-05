@@ -1,6 +1,8 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
+import { AssetContentProvider, createAssetContent } from '../../../../src/features/assets/asset-content';
+import type { AuthEvent } from '../../../../src/features/auth/auth-session';
 import { CaptureWorkbench } from '../../../../src/features/captures/capture-workbench';
 import { captureApiMock, captureDetailFixture, captureFixture } from './capture-fixture';
 
@@ -139,8 +141,9 @@ it('switches between masonry and list views, shows random refresh button, and tr
   expect(screen.getByRole('button', { name: '打开收集：瀑布流思考' })).toBeVisible();
   fireEvent.change(searchBox, { target: { value: '瀑布' } });
   fireEvent.compositionEnd(searchBox);
-  expect(screen.queryByRole('button', { name: '打开收集：瀑布流思考' })).not.toBeInTheDocument();
-  expect(screen.getByRole('status', { name: '正在加载收集内容' })).toBeVisible();
+  // 防抖等待期间保留既有列表避免瀑布流闪白，同时以 status 公告后台刷新状态
+  expect(screen.getByRole('button', { name: '打开收集：瀑布流思考' })).toBeVisible();
+  expect(screen.getByRole('status', { name: '正在加载收集内容' })).toBeInTheDocument();
   // 防抖期间外部 filters 切换为 pinned，防抖触发时应保留最新的 view: 'pinned'
   view.rerender(
     <QueryClientProvider client={client}>
@@ -230,4 +233,214 @@ it('opens 440px split reading pane on wide viewports, separates AI summary from 
   );
   fireEvent.click(await screen.findByRole('button', { name: '打开收集：暖纸感工具哲学' }));
   expect(await screen.findByRole('dialog')).toBeVisible();
+});
+
+it('keeps masonry cover images loaded without re-fetching or flashing placeholders when opening, switching, reflowing, and closing detail', async () => {
+  const originalResizeObserver = globalThis.ResizeObserver;
+  const observed: Array<{ target: Element; callback: ResizeObserverCallback }> = [];
+  class MockResizeObserver {
+    private readonly callback: ResizeObserverCallback;
+    constructor(callback: ResizeObserverCallback) {
+      this.callback = callback;
+    }
+    observe(target: Element) {
+      observed.push({ target, callback: this.callback });
+    }
+    unobserve() {}
+    disconnect() {}
+  }
+  globalThis.ResizeObserver = MockResizeObserver as unknown as typeof ResizeObserver;
+
+  const emitWidth = (width: number) => {
+    act(() => {
+      for (const entry of observed) {
+        entry.callback(
+          [{ target: entry.target, contentRect: { width } as DOMRectReadOnly } as ResizeObserverEntry],
+          {} as ResizeObserver,
+        );
+      }
+    });
+  };
+
+  let scope: string | null = 'session-alice';
+  let urlSeq = 0;
+  const revokedUrls: string[] = [];
+  const authListeners = new Set<(event: AuthEvent) => void>();
+  const imageSource = vi.fn(async (assetId: string) => new Blob([assetId], { type: 'image/png' }));
+  const assetContent = createAssetContent({
+    access: {
+      load: async assetId => imageSource(assetId),
+      imageSource,
+    },
+    fetch: vi.fn(),
+    createObjectURL: () => `blob:cover-${++urlSeq}`,
+    revokeObjectURL: url => {
+      revokedUrls.push(url);
+    },
+    subscribe: listener => {
+      authListeners.add(listener);
+      return () => authListeners.delete(listener);
+    },
+    getSessionScope: () => scope,
+  });
+
+  try {
+    const cards = [
+      captureFixture({ id: 'note-1', kind: 'note', rawText: '随手记内容'.repeat(12), displayTitle: '随手记' }),
+      captureFixture({ id: 'link-no-cover-1', kind: 'link', displayTitle: 'stringers', snapshot: null }),
+      captureFixture({ id: 'link-no-cover-2', kind: 'link', displayTitle: 'harness2', snapshot: null }),
+      captureFixture({
+        id: 'cap-harnesses',
+        kind: 'link',
+        displayTitle: 'A Visual Guide to Agent Harnesses',
+        snapshot: {
+          status: 'ready',
+          origin: 'server',
+          title: 'A Visual Guide to Agent Harnesses',
+          description: '对比四款开源智能体框架',
+          siteName: 'Exploring Language',
+          author: null,
+          coverAssetId: 'cover-harnesses',
+          coverWidth: 1200,
+          coverHeight: 630,
+          hasReadableContent: true,
+          errorCode: null,
+          fetchedAt: '2026-12-02T02:03:00Z',
+        },
+      }),
+      captureFixture({
+        id: 'cap-screenbench',
+        kind: 'link',
+        displayTitle: 'GitHub - xintu1314/screenbench',
+        snapshot: {
+          status: 'ready',
+          origin: 'server',
+          title: 'GitHub - xintu1314/screenbench',
+          description: 'ScreenBench 可视化工作台',
+          siteName: 'GitHub',
+          author: null,
+          coverAssetId: 'cover-screenbench',
+          coverWidth: 1200,
+          coverHeight: 630,
+          hasReadableContent: true,
+          errorCode: null,
+          fetchedAt: '2026-12-02T01:42:00Z',
+        },
+      }),
+      captureFixture({
+        id: 'cap-quickstarts',
+        kind: 'link',
+        displayTitle: 'anthropics/claude-quickstarts',
+        snapshot: {
+          status: 'ready',
+          origin: 'server',
+          title: 'anthropics/claude-quickstarts',
+          description: 'Claude API quickstarts',
+          siteName: 'GitHub',
+          author: null,
+          coverAssetId: 'cover-quickstarts',
+          coverWidth: 1200,
+          coverHeight: 630,
+          hasReadableContent: true,
+          errorCode: null,
+          fetchedAt: '2026-12-01T13:42:00Z',
+        },
+      }),
+    ];
+
+    const detailById = new Map(cards.map(card => [card.id, captureDetailFixture({ ...card })]));
+    const api = captureApiMock({
+      list: vi.fn(async () => ({ items: cards, nextCursor: null })),
+      get: vi.fn(async id => detailById.get(id)!),
+    });
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+
+    render(
+      <QueryClientProvider client={client}>
+        <AssetContentProvider value={assetContent}>
+          <CaptureWorkbench api={api} filters={{ view: 'all' }} onFiltersChange={vi.fn()} />
+        </AssetContentProvider>
+      </QueryClientProvider>,
+    );
+
+    const harnessesImg = await screen.findByRole('img', { name: 'A Visual Guide to Agent Harnesses' });
+    const screenbenchImg = await screen.findByRole('img', { name: 'GitHub - xintu1314/screenbench' });
+    const quickstartsImg = await screen.findByRole('img', { name: 'anthropics/claude-quickstarts' });
+    const initialSrcs = [
+      harnessesImg.getAttribute('src'),
+      screenbenchImg.getAttribute('src'),
+      quickstartsImg.getAttribute('src'),
+    ];
+    expect(initialSrcs.every(src => src?.startsWith('blob:cover-'))).toBe(true);
+    expect(imageSource).toHaveBeenCalledTimes(3);
+
+    // 1. 点击卡片展开右侧详情栏：主容器保持 max-w-[1080px]（不跳成 max-w-none），且 3 张封面图不重拉、不闪烁占位符
+    fireEvent.click(screen.getByRole('button', { name: '打开收集：GitHub - xintu1314/screenbench' }));
+    expect(await screen.findByLabelText('收集卡片阅读与整理')).toBeVisible();
+    const innerWrapper = document.querySelector('[data-capture-workbench] > div > div')!;
+    expect(innerWrapper.className).toContain('max-w-[1080px]');
+    expect(innerWrapper.className).not.toContain('max-w-none');
+
+    const assertCoversIntact = () => {
+      expect(screen.getByRole('img', { name: 'A Visual Guide to Agent Harnesses' })).toHaveAttribute(
+        'src',
+        initialSrcs[0]!,
+      );
+      expect(screen.getByRole('img', { name: 'GitHub - xintu1314/screenbench' })).toHaveAttribute(
+        'src',
+        initialSrcs[1]!,
+      );
+      expect(screen.getByRole('img', { name: 'anthropics/claude-quickstarts' })).toHaveAttribute(
+        'src',
+        initialSrcs[2]!,
+      );
+    };
+    assertCoversIntact();
+    expect(imageSource).toHaveBeenCalledTimes(3);
+
+    // 1b. 在右侧分栏内切换 收集详情 <-> Agent 时保留详情阅读区 DOM 实例（不卸载重挂）
+    const askAgentBtn = await screen.findByRole('button', { name: '问问 Agent' });
+    const readerBeforeAgent = document.querySelector('[data-capture-reader]');
+    expect(readerBeforeAgent).not.toBeNull();
+    fireEvent.click(askAgentBtn);
+    expect(await screen.findByLabelText('情境 Agent 模拟')).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: '返回收集详情' }));
+    expect(document.querySelector('[data-capture-reader]')).toBe(readerBeforeAgent);
+    assertCoversIntact();
+    expect(imageSource).toHaveBeenCalledTimes(3);
+
+    // 2. 即使容器发生真实列数重排（3 -> 2 列），卡片跨列重挂后仍同步命中缓存，零占位闪烁、零重复请求
+    emitWidth(720);
+    expect(document.querySelector('[data-masonry-columns="2"]')).toBeInTheDocument();
+    assertCoversIntact();
+    expect(imageSource).toHaveBeenCalledTimes(3);
+
+    // 3. 切换另一张卡片，再关闭详情栏并回到 3 列，再切换瀑布流 <-> 时间流
+    fireEvent.click(screen.getByRole('button', { name: '打开收集：anthropics/claude-quickstarts' }));
+    assertCoversIntact();
+    fireEvent.click(screen.getByRole('button', { name: '关闭' }));
+    emitWidth(1080);
+    expect(document.querySelector('[data-masonry-columns="3"]')).toBeInTheDocument();
+    assertCoversIntact();
+
+    fireEvent.click(screen.getByRole('radio', { name: '时间流' }));
+    assertCoversIntact();
+    fireEvent.click(screen.getByRole('radio', { name: '瀑布流' }));
+    assertCoversIntact();
+    expect(imageSource).toHaveBeenCalledTimes(3);
+    expect(revokedUrls).toEqual([]);
+
+    // 4. 退出登录时立即吊销全部缓存对象 URL，保障账号隔离
+    act(() => {
+      scope = null;
+      for (const listener of authListeners) listener('signed-out');
+    });
+    expect(revokedUrls).toHaveLength(3);
+    await waitFor(() => {
+      expect(screen.queryByRole('img', { name: 'GitHub - xintu1314/screenbench' })).not.toBeInTheDocument();
+    });
+  } finally {
+    assetContent.dispose();
+    globalThis.ResizeObserver = originalResizeObserver;
+  }
 });

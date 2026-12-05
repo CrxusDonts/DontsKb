@@ -137,7 +137,7 @@ export function WorkspacePane({
   onArticleAction,
   onModifyOutput,
 }: WorkspacePaneProps) {
-  const [viewMode, setViewMode] = useState<ArtifactViewMode>('preview');
+  const [viewModes, setViewModes] = useState<Record<string, ArtifactViewMode>>({});
   const [loadedOutput, setLoadedOutput] = useState<{ assetId: string; payload: PreviewLoadedPayload | null }>({
     assetId: '',
     payload: null,
@@ -147,6 +147,10 @@ export function WorkspacePane({
     payload: null,
   });
   const [extraMaterialsByTask, setExtraMaterialsByTask] = useState<Record<string, WorkspaceMaterialItem[]>>({});
+  const [rememberedFileSelections, setRememberedFileSelections] = useState<
+    Record<string, Extract<WorkspaceSelection, { kind: 'file' | 'material' }>>
+  >({});
+  const [rememberedSubagents, setRememberedSubagents] = useState<Record<string, string>>({});
 
   const current =
     (selectedTaskId ? tasks.find(task => task.taskId === selectedTaskId) : undefined) ??
@@ -231,6 +235,24 @@ export function WorkspacePane({
     ? activeTab
     : (visibleTabs[0]?.value ?? 'outputs');
 
+  const [visitedTabs, setVisitedTabs] = useState<ReadonlySet<WorkspaceTab>>(() => new Set([effectiveTab]));
+  useEffect(() => {
+    setVisitedTabs(prev => (prev.has(effectiveTab) ? prev : new Set([...prev, effectiveTab])));
+  }, [effectiveTab]);
+  const hasVisitedTab = (tab: WorkspaceTab) => tab === effectiveTab || visitedTabs.has(tab);
+
+  useEffect(() => {
+    const taskId = current?.taskId;
+    if (!taskId) return;
+    if (selection?.kind === 'file' || selection?.kind === 'material') {
+      setRememberedFileSelections(prev => (prev[taskId] === selection ? prev : { ...prev, [taskId]: selection }));
+    } else if (selection?.kind === 'subagent' && selection.taskId === taskId) {
+      setRememberedSubagents(prev =>
+        prev[taskId] === selection.childId ? prev : { ...prev, [taskId]: selection.childId },
+      );
+    }
+  }, [current?.taskId, selection]);
+
   const selectedOutput =
     selection?.kind === 'output'
       ? (outputs.find(item => matchesWorkspaceOutput(selection, item.taskId, item)) ?? null)
@@ -244,25 +266,37 @@ export function WorkspacePane({
     ? (docProposals.find(item => item.id === activeReviewProposalId) ?? null)
     : null;
 
+  const fileTabSelection =
+    selection?.kind === 'file' || selection?.kind === 'material'
+      ? selection
+      : current?.taskId
+        ? rememberedFileSelections[current.taskId]
+        : undefined;
+
   const selectedMaterial =
-    effectiveTab === 'files'
-      ? selection?.kind === 'material'
-        ? (materials.find(item => item.id === selection.id) ?? null)
-        : files.length === 0 && selection?.kind !== 'file'
-          ? (materials[0] ?? null)
-          : null
-      : null;
+    fileTabSelection?.kind === 'material'
+      ? (materials.find(item => item.id === fileTabSelection.id) ?? null)
+      : files.length === 0 && fileTabSelection?.kind !== 'file'
+        ? (materials[0] ?? null)
+        : null;
 
   const selectedFile =
-    effectiveTab === 'files' && !selectedMaterial && selection?.kind !== 'material'
-      ? (matchWorkspaceFile(files, selection?.kind === 'file' ? selection.path : undefined) ?? null)
+    !selectedMaterial && fileTabSelection?.kind !== 'material'
+      ? (matchWorkspaceFile(files, fileTabSelection?.kind === 'file' ? fileTabSelection.path : undefined) ?? null)
       : null;
 
+  const rememberedSubagentId =
+    selection?.kind === 'subagent' && selection.taskId === current?.taskId
+      ? selection.childId
+      : current?.taskId
+        ? rememberedSubagents[current.taskId]
+        : undefined;
+
   const selectedSubagent =
-    effectiveTab === 'subagents'
-      ? selection?.kind === 'subagent' && selection.taskId === current?.taskId
-        ? (delegatedTasks.find(item => item.id === selection.childId) ?? delegatedTasks[0] ?? null)
-        : (delegatedTasks[0] ?? null)
+    delegatedTasks.length > 0
+      ? ((rememberedSubagentId ? delegatedTasks.find(item => item.id === rememberedSubagentId) : undefined) ??
+        delegatedTasks[0] ??
+        null)
       : null;
 
   const selectedSubagentIndex = selectedSubagent
@@ -272,21 +306,25 @@ export function WorkspacePane({
       )
     : 0;
 
+  const outputViewKey = `output:${selectedOutput?.id ?? ''}`;
+  const fileViewKey = selectedMaterial ? `material:${selectedMaterial.id}` : `file:${selectedFile?.path ?? ''}`;
   const activeItemKey = showingReview
     ? `review:${activeReviewProposalId}`
     : effectiveTab === 'outputs'
-      ? `output:${selectedOutput?.id ?? ''}`
+      ? outputViewKey
       : effectiveTab === 'files'
-        ? selectedMaterial
-          ? `material:${selectedMaterial.id}`
-          : `file:${selectedFile?.path ?? ''}`
+        ? fileViewKey
         : effectiveTab === 'subagents'
           ? `subagent:${selectedSubagent?.id ?? ''}`
           : 'terminal';
 
-  useEffect(() => {
-    setViewMode('preview');
-  }, [activeItemKey]);
+  const setViewModeForKey = (key: string, mode: ArtifactViewMode) => {
+    setViewModes(prev => (prev[key] === mode ? prev : { ...prev, [key]: mode }));
+  };
+  const viewMode: ArtifactViewMode = viewModes[activeItemKey] ?? 'preview';
+  const setViewMode = (mode: ArtifactViewMode) => setViewModeForKey(activeItemKey, mode);
+  const outputViewMode: ArtifactViewMode = viewModes[outputViewKey] ?? 'preview';
+  const fileViewMode: ArtifactViewMode = viewModes[fileViewKey] ?? 'preview';
 
   const canToggleMode = showingReview
     ? false
@@ -851,8 +889,8 @@ export function WorkspacePane({
               docProposals={docProposals}
               showingReview={showingReview}
               reviewPortalRef={reviewPortalRef}
-              viewMode={viewMode}
-              onViewModeChange={setViewMode}
+              viewMode={outputViewMode}
+              onViewModeChange={mode => setViewModeForKey(outputViewKey, mode)}
               onLoaded={(assetId, payload) => setLoadedOutput({ assetId, payload })}
               onOpenProposalReview={onOpenProposalReview}
               onOpenFilesTab={() => onTabChange('files')}
@@ -863,9 +901,10 @@ export function WorkspacePane({
 
           <TabsContent
             value="files"
+            forceMount={hasVisitedTab('files') ? true : undefined}
             className="flex min-h-0 min-w-0 w-full flex-1 flex-col overflow-hidden data-[state=inactive]:hidden"
           >
-            {(!retryWorkspace || fileItemCount > 0) && (
+            {hasVisitedTab('files') && (!retryWorkspace || fileItemCount > 0) && (
               <FilesTab
                 taskId={current?.taskId ?? ''}
                 files={files}
@@ -876,8 +915,8 @@ export function WorkspacePane({
                 onSelectFile={path => onSelectItem({ kind: 'file', path })}
                 onSelectMaterial={id => onSelectItem({ kind: 'material', id })}
                 readMaterial={readMaterial}
-                viewMode={viewMode}
-                onViewModeChange={setViewMode}
+                viewMode={fileViewMode}
+                onViewModeChange={mode => setViewModeForKey(fileViewKey, mode)}
                 onLoaded={(key, payload) => setLoadedFile({ key, payload })}
               />
             )}
@@ -885,9 +924,10 @@ export function WorkspacePane({
 
           <TabsContent
             value="terminal"
+            forceMount={hasVisitedTab('terminal') ? true : undefined}
             className="flex min-h-0 min-w-0 w-full flex-1 flex-col overflow-hidden data-[state=inactive]:hidden"
           >
-            {(!retryWorkspace || commandCount > 0) && (
+            {hasVisitedTab('terminal') && (!retryWorkspace || commandCount > 0) && (
               <TerminalTab
                 commands={commands}
                 loading={loadingWorkspace}
@@ -900,9 +940,10 @@ export function WorkspacePane({
 
           <TabsContent
             value="subagents"
+            forceMount={hasVisitedTab('subagents') ? true : undefined}
             className="flex min-h-0 min-w-0 w-full flex-1 flex-col overflow-hidden data-[state=inactive]:hidden"
           >
-            {effectiveTab === 'subagents' && (
+            {hasVisitedTab('subagents') && (
               <SubagentsTab
                 taskId={current?.taskId ?? ''}
                 selectedSubagent={selectedSubagent}

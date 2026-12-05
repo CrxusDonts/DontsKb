@@ -91,7 +91,7 @@ function PendingTaskRow({
       data-id={task.id}
       data-row-key={task.id}
       aria-label={task.goal}
-      className="m-0 rounded-kb-tile border-[0.5px] border-kb-hairline bg-kb-well/65 px-3 py-2 outline-none focus-visible:ring-2 focus-visible:ring-kb-ring"
+      className="m-0 min-w-0 rounded-kb-tile border-[0.5px] border-kb-hairline bg-kb-well/65 px-3 py-2 outline-none focus-visible:ring-2 focus-visible:ring-kb-ring"
     >
       {task.scheduleTrigger && <ScheduleRunEvent task={task} trigger={task.scheduleTrigger} />}
       <div className="flex min-w-0 items-center gap-1.5">

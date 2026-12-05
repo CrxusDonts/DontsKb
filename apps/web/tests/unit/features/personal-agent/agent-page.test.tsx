@@ -10,7 +10,9 @@ const { navigate, hook, state, conversationProps } = vi.hoisted(() => ({
   conversationProps: { current: null as Record<string, any> | null },
   state: {
     workspaceApi: undefined as undefined | ((id: string, signal: AbortSignal) => Promise<unknown>),
-    delegatedTaskDetail: undefined as undefined | ((taskId: string, childId: string, afterStep?: number, signal?: AbortSignal) => Promise<unknown>),
+    delegatedTaskDetail: undefined as
+      | undefined
+      | ((taskId: string, childId: string, afterStep?: number, signal?: AbortSignal) => Promise<unknown>),
     cancelDelegatedTask: undefined as undefined | ((taskId: string, childId: string) => Promise<unknown>),
     compactConversation: undefined as undefined | ((instruction?: string | null) => Promise<any>),
     compacting: false,
@@ -474,4 +476,80 @@ it('renders calm home header and trims resume rows to 2 on desktop (prioritizing
   expect(mobileRows).toHaveLength(3);
   expect(mobileRows[0]).toHaveTextContent('有待确认提案的会话');
   expect(mobileRows[0]).toHaveTextContent('待确认');
+});
+
+it('does not refetch task workspace on tab switches and preserves mounted WorkspacePane across close/reopen', async () => {
+  const workspaceApi = vi.fn(async () => ({
+    files: [
+      {
+        path: 'outputs/chart.html',
+        area: 'outputs' as const,
+        fileName: 'chart.html',
+        size: 512,
+        contentType: 'text/html',
+        assetId: 'asset-1',
+        role: 'output' as const,
+      },
+    ],
+    commands: [
+      {
+        callId: 'cmd-1',
+        command: 'python plot.py',
+        state: 'succeeded' as const,
+        exitCode: 0,
+        stdout: 'ok\n',
+        stderr: '',
+        durationMs: 120,
+      },
+    ],
+  }));
+  state.workspaceApi = workspaceApi;
+  state.snapshot.tasks = [
+    {
+      id: 'task-1',
+      modelRequests: 1,
+      toolCalls: 2,
+      activeMillis: 3000,
+      sandbox: { status: 'idle', allowInternet: false, resumable: true },
+      workspaceOutputs: [
+        {
+          id: 'out-1',
+          relativePath: 'outputs/chart.html',
+          workspacePath: '/home/user/workspace/outputs/chart.html',
+          fileName: 'chart.html',
+          role: 'output',
+          contentType: 'text/html',
+          size: 512,
+          version: 1,
+          sha256: 'a'.repeat(64),
+          assetId: 'asset-1',
+          sourceKind: 'explicit',
+        },
+      ],
+      sandboxCommands: [{ callId: 'cmd-1', command: 'python plot.py', state: 'succeeded', exitCode: 0 }],
+    },
+  ];
+
+  const { container } = render(<AgentPage c="url-id" />);
+  fireEvent.click(screen.getByRole('button', { name: '打开产物预览' }));
+  await act(async () => {
+    await Promise.resolve();
+  });
+  expect(workspaceApi).toHaveBeenCalledTimes(1);
+  const paneNode = container.querySelector('[data-agent-workspace-pane]')!;
+  expect(paneNode).not.toBeNull();
+
+  // Switching across Outputs / Files / Terminal does NOT re-trigger workspaceApi.
+  fireEvent.mouseDown(screen.getByRole('tab', { name: /文件/ }));
+  fireEvent.click(screen.getByRole('tab', { name: /文件/ }));
+  fireEvent.mouseDown(screen.getByRole('tab', { name: /终端/ }));
+  fireEvent.click(screen.getByRole('tab', { name: /终端/ }));
+  expect(workspaceApi).toHaveBeenCalledTimes(1);
+
+  // Closing and reopening the inline side panel preserves the exact same WorkspacePane DOM node without refetching.
+  fireEvent.click(screen.getByRole('button', { name: '收起产物预览' }));
+  expect(screen.queryByRole('region', { name: '文件与终端' })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: '打开产物预览' }));
+  expect(container.querySelector('[data-agent-workspace-pane]')).toBe(paneNode);
+  expect(workspaceApi).toHaveBeenCalledTimes(1);
 });

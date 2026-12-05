@@ -259,7 +259,7 @@ export const TaskRow = memo(function TaskRow({
                 补充正文
               </Button>
               {supplement && (
-                <div className="grid w-full gap-2">
+                <div className="grid w-full min-w-0 grid-cols-1 gap-2">
                   <Textarea
                     aria-label="补充正文"
                     value={providedText}
@@ -349,11 +349,13 @@ export const TaskRow = memo(function TaskRow({
               icon={<XIcon aria-hidden />}
               onClick={() => setDetailsOpen(false)}
             />
-            <header className="pr-10">
+            <header className="min-w-0 pr-10">
               <DialogTitle>任务详情</DialogTitle>
-              <p className="mt-1 line-clamp-2 text-[13px] text-kb-fg-muted">{task.goal}</p>
+              <p className="mt-1 line-clamp-2 break-words [overflow-wrap:anywhere] text-[13px] text-kb-fg-muted">
+                {task.goal}
+              </p>
             </header>
-            <div className="max-h-[65dvh] space-y-5 overflow-y-auto text-[13px] leading-relaxed [&_h3]:mb-2 [&_h3]:text-xs [&_h3]:font-medium [&_h3]:text-kb-fg-muted">
+            <div className="max-h-[65dvh] min-w-0 space-y-5 overflow-x-hidden overflow-y-auto text-[13px] leading-relaxed [&_h3]:mb-2 [&_h3]:text-xs [&_h3]:font-medium [&_h3]:text-kb-fg-muted">
               <DelegatedTaskList
                 taskId={task.id}
                 tasks={task.delegatedTasks}

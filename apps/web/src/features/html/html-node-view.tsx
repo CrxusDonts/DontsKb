@@ -360,33 +360,40 @@ export function HtmlNodeView({ node, editor, getPos }: NodeViewProps) {
   );
   const content = (shownHeight: number | string = attrs.height) =>
     ready && current.source !== undefined ? (
-      mode === 'source' ? (
-        <Textarea
-          readOnly
-          aria-label="HTML 源码"
-          spellCheck={false}
-          className="box-border block min-h-70 w-full resize-none rounded-none border-0 bg-kb-reading-surface-solid p-4 font-mono text-base leading-6 text-kb-ink focus-visible:outline-2 focus-visible:outline-kb-amber sm:text-sm"
-          style={{ height: expanded ? '100%' : shownHeight }}
-          value={current.source}
-        />
-      ) : (
-        <HtmlPreview
-          key={runtimeVersion}
-          source={current.source}
-          title={attrs.title}
-          externalResources={attrs.externalResources}
-          active={!paused && !editTarget}
-          autoHeight={!expanded && attrs.blockHeight == null}
-          height={
-            expanded
-              ? 720
-              : !editable && editor.state.doc.childCount === 1 && shownHeight !== '100%'
-                ? 'clamp(420px, 70dvh, 960px)'
-                : shownHeight
-          }
-          {...(services?.excludedOrigins ? { excludedOrigins: services.excludedOrigins } : {})}
-        />
-      )
+      <>
+        <div
+          hidden={mode !== 'preview'}
+          aria-hidden={mode !== 'preview' || undefined}
+          className={mode === 'preview' ? 'h-full' : undefined}
+        >
+          <HtmlPreview
+            key={runtimeVersion}
+            source={current.source}
+            title={attrs.title}
+            externalResources={attrs.externalResources}
+            active={!paused && !editTarget}
+            autoHeight={!expanded && attrs.blockHeight == null}
+            height={
+              expanded
+                ? 720
+                : !editable && editor.state.doc.childCount === 1 && shownHeight !== '100%'
+                  ? 'clamp(420px, 70dvh, 960px)'
+                  : shownHeight
+            }
+            {...(services?.excludedOrigins ? { excludedOrigins: services.excludedOrigins } : {})}
+          />
+        </div>
+        {mode === 'source' && (
+          <Textarea
+            readOnly
+            aria-label="HTML 源码"
+            spellCheck={false}
+            className="box-border block min-h-70 w-full resize-none rounded-none border-0 bg-kb-reading-surface-solid p-4 font-mono text-base leading-6 text-kb-ink focus-visible:outline-2 focus-visible:outline-kb-amber sm:text-sm"
+            style={{ height: expanded ? '100%' : shownHeight }}
+            value={current.source}
+          />
+        )}
+      </>
     ) : current.error || signedOut ? (
       <p
         className="m-0 flex min-h-32 flex-wrap items-center justify-center gap-3 bg-kb-danger-tint/40 p-4 text-sm leading-6 text-kb-danger"

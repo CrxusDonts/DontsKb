@@ -1,7 +1,7 @@
 import type { EditorDocument } from '@dontskb/editor';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { createRef } from 'react';
+import { createRef, useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { ContextPanel } from '../../../../src/features/workspace/panels/context-panel';
 import { DocumentOutlinePanel } from '../../../../src/features/workspace/panels/document-outline-panel';
@@ -78,4 +78,38 @@ it('uses underline tabs without explanatory paragraphs and honors a controlled t
   expect(screen.getByRole('tab', { name: '反向链接' })).toHaveAttribute('aria-selected', 'true');
   view.rerender(<ContextPanel onCollapse={() => {}} activeTab="History" onActiveTabChange={change} />);
   expect(screen.getByRole('tab', { name: '历史' })).toHaveAttribute('aria-selected', 'true');
+});
+
+it('lazily mounts visited tabs and preserves History state across Outline <-> History switches', async () => {
+  const user = userEvent.setup();
+  let mountCount = 0;
+  function StatefulHistory() {
+    const [note, setNote] = useState(() => {
+      mountCount += 1;
+      return 'initial';
+    });
+    return (
+      <div>
+        <span data-testid="history-note">{note}</span>
+        <button type="button" onClick={() => setNote('selected-v2')}>
+          选中历史版本
+        </button>
+      </div>
+    );
+  }
+
+  render(<ContextPanel onCollapse={() => {}} documentId="doc-1" history={<StatefulHistory />} />);
+  // Lazy: History tab is not mounted before the user opens it.
+  expect(mountCount).toBe(0);
+
+  await user.click(screen.getByRole('tab', { name: '历史' }));
+  expect(mountCount).toBe(1);
+  await user.click(screen.getByRole('button', { name: '选中历史版本' }));
+  expect(screen.getByTestId('history-note')).toHaveTextContent('selected-v2');
+
+  // Switch back to Outline and return to History: History stays mounted with its state intact.
+  await user.click(screen.getByRole('tab', { name: '目录' }));
+  await user.click(screen.getByRole('tab', { name: '历史' }));
+  expect(mountCount).toBe(1);
+  expect(screen.getByTestId('history-note')).toHaveTextContent('selected-v2');
 });

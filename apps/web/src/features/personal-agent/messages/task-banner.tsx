@@ -200,11 +200,11 @@ export function TaskBanner({
     <div
       role="status"
       data-slot="task-banner"
-      className={`my-2 rounded-kb-tile px-4 text-xs ${compact ? 'py-2.5' : 'py-3'} ${warning ? 'bg-kb-warning-tint text-kb-warning' : 'bg-kb-well text-kb-ink-2'}`}
+      className={`my-2 min-w-0 rounded-kb-tile px-4 text-xs ${compact ? 'py-2.5' : 'py-3'} ${warning ? 'bg-kb-warning-tint text-kb-warning' : 'bg-kb-well text-kb-ink-2'}`}
     >
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="flex min-w-0 flex-wrap items-center gap-2">
         <Icon aria-hidden className="size-4 shrink-0" />
-        <span className="min-w-0 flex-1 break-words">
+        <span className="min-w-0 flex-1 break-words [overflow-wrap:anywhere]">
           {headline}
           {saved && <span className="mt-1 block leading-relaxed">{saved}</span>}
         </span>
@@ -227,12 +227,14 @@ export function TaskBanner({
                 ? undefined
                 : formatDeliveryReason(item.reason ?? undefined);
             return (
-              <li key={item.deliveryId} className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 leading-5">
-                <span className="font-medium text-kb-ink">{item.label}</span>
-                <span className="kb-glass-chrome rounded-full px-2 py-0.5 text-[10.5px] font-medium text-kb-ink-2">
+              <li key={item.deliveryId} className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5 leading-5">
+                <span className="break-words [overflow-wrap:anywhere] font-medium text-kb-ink">{item.label}</span>
+                <span className="kb-glass-chrome shrink-0 rounded-full px-2 py-0.5 text-[10.5px] font-medium text-kb-ink-2">
                   {deliveryStatusLabels[item.status] ?? '待处理'}
                 </span>
-                {itemReason && itemReason !== headline && <span className="text-kb-ink-2">{itemReason}</span>}
+                {itemReason && itemReason !== headline && (
+                  <span className="break-words [overflow-wrap:anywhere] text-kb-ink-2">{itemReason}</span>
+                )}
               </li>
             );
           })}

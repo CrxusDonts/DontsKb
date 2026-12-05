@@ -285,3 +285,39 @@ it('reports a failed restore without claiming success or retrying the write', as
   expect(await screen.findByRole('alert')).toHaveTextContent('未能确认历史恢复结果');
   expect(onRestore).toHaveBeenCalledOnce();
 });
+
+it('keeps the previously viewed revision visible with inline loading while fetching another revision and disables restore until settled', async () => {
+  const user = userEvent.setup();
+  const secondRevision = deferred<DocumentVersionSnapshot>();
+  const versionThree: DocumentVersionMetadata = {
+    ...version,
+    revision: 3,
+    title: 'Version B',
+    summary: 'Version B',
+  };
+  renderHistory({
+    versions: [version, versionThree],
+    getVersion: (_documentId, versionId) =>
+      versionId === '3' ? secondRevision.promise : Promise.resolve({ ...version, content: structuredVersionContent }),
+  });
+
+  expect(await screen.findByLabelText('版本预览')).toHaveTextContent('Version A');
+  expect(screen.getByRole('button', { name: '恢复此版本' })).toBeEnabled();
+
+  await user.click(screen.getByRole('button', { name: /Version B/ }));
+  // Previous revision stays visible without replacing the pane with a full loading placeholder.
+  expect(screen.getByLabelText('版本预览')).toHaveTextContent('Version A');
+  expect(screen.queryByText('正在载入预览…')).not.toBeInTheDocument();
+  expect(screen.getByRole('status', { name: '正在切换版本预览' })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: '恢复此版本' })).toBeDisabled();
+
+  await act(async () => {
+    secondRevision.resolve({
+      ...versionThree,
+      content: createEmptyDocument('version-3-block'),
+    });
+  });
+
+  await waitFor(() => expect(screen.getByLabelText('版本预览')).toHaveTextContent('Version B'));
+  expect(screen.getByRole('button', { name: '恢复此版本' })).toBeEnabled();
+});

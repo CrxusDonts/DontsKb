@@ -338,7 +338,7 @@ export function TerminalTab({
             className="flex min-h-0 flex-1 flex-col gap-2.5 overflow-y-auto bg-kb-code-bg p-4 font-mono text-xs text-kb-code-fg"
           >
             {commands.map(cmd => (
-              <div key={cmd.callId} className="rounded-kb-tile border-[0.5px] border-white/10 bg-kb-code-head p-3.5">
+              <div key={cmd.callId} className="rounded-kb-tile border-[0.5px] border-kb-hairline bg-kb-code-head p-3.5">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="min-w-0 flex-1 break-all font-medium text-kb-code-fg">
                     $ {cmd.command || '(命令摘要未记录)'}

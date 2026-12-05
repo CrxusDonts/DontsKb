@@ -1,6 +1,8 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { assetAccess } from '../../../../../src/features/assets/asset-access';
+import { authSession } from '../../../../../src/features/auth/auth-client';
+import type { AuthEvent } from '../../../../../src/features/auth/auth-session';
 import { CodeTextPreview } from '../../../../../src/features/personal-agent/workspace/previewers/code-text-preview';
 import {
   CsvTablePreview,
@@ -8,7 +10,10 @@ import {
 } from '../../../../../src/features/personal-agent/workspace/previewers/csv-table-preview';
 import {
   clearVerifiedAssetCache,
+  createVerifiedAssetCache,
   detectPreviewKind,
+  getCachedVerifiedAssetBytes,
+  loadVerifiedAssetBytes,
 } from '../../../../../src/features/personal-agent/workspace/previewers/file-loader';
 import { HtmlArtifactPreview } from '../../../../../src/features/personal-agent/workspace/previewers/html-artifact-preview';
 import { ImageArtifactPreview } from '../../../../../src/features/personal-agent/workspace/previewers/image-artifact-preview';
@@ -90,7 +95,10 @@ describe('workspace previewers', () => {
     expect(document.querySelector('svg rect')).toBeNull();
 
     fireEvent.click(screen.getByRole('radio', { name: '深色底' }));
-    expect(document.querySelector('[data-image-backdrop="dark"]')).not.toBeNull();
+    const darkBackdrop = document.querySelector('[data-image-backdrop="dark"]');
+    expect(darkBackdrop).not.toBeNull();
+    expect(darkBackdrop).toHaveClass('bg-kb-float-bg', 'text-kb-float-fg');
+    expect(darkBackdrop).not.toHaveClass('bg-kb-code-bg');
 
     // Inline zoom/fit controls
     expect(document.querySelector('[data-image-zoom-label]')).toHaveTextContent('适应');
@@ -101,6 +109,7 @@ describe('workspace previewers', () => {
 
     fireEvent.click(screen.getByRole('radio', { name: '源码' }));
     expect(screen.getByLabelText('代码预览 diagram.svg')).toBeVisible();
+    expect(document.querySelector('[data-image-backdrop="dark"]')).not.toBeVisible();
 
     cleanup();
     expect(createSpy).toHaveBeenCalled();
@@ -126,6 +135,7 @@ describe('workspace previewers', () => {
   });
 
   it('reuses LRU verified bytes in PreviewRouter across output switches without showing loading skeleton', async () => {
+    vi.spyOn(authSession, 'sessionBoundary').mockReturnValue('session-lru-test');
     clearVerifiedAssetCache();
     const bytesA = new TextEncoder().encode('# Hello Cached');
     const bytesB = new TextEncoder().encode('print(123)');
@@ -167,5 +177,113 @@ describe('workspace previewers', () => {
     expect(screen.queryByRole('status', { name: '正在加载预览' })).not.toBeInTheDocument();
     expect(await screen.findByRole('heading', { name: 'Hello Cached' })).toBeVisible();
     expect(loadSpy).toHaveBeenCalledTimes(2);
+    clearVerifiedAssetCache();
+  });
+
+  it('isolates verified asset bytes and preview object URLs by session scope and revokes them on sign-out or account switch', () => {
+    let scope: string | null = 'session-account-a';
+    let seq = 0;
+    const revoked: string[] = [];
+    const listeners = new Set<(event: AuthEvent) => void>();
+    const cache = createVerifiedAssetCache({
+      getOrigin: () => 'https://kb.example.test',
+      getSessionScope: () => scope,
+      subscribe: listener => {
+        listeners.add(listener);
+        return () => listeners.delete(listener);
+      },
+      createObjectURL: () => `blob:scoped-${++seq}`,
+      revokeObjectURL: url => revoked.push(url),
+    });
+
+    const bytesA = new TextEncoder().encode('<svg xmlns="http://www.w3.org/2000/svg"></svg>');
+    const asset = { assetId: 'private-asset-1', size: bytesA.byteLength, sha256: 'a'.repeat(64) };
+    cache.putBytes(asset, bytesA);
+    expect(cache.getBytes(asset)).toBe(bytesA);
+    const urlA = cache.getOrCreatePreviewObjectUrl(bytesA, 'image/svg+xml');
+    expect(urlA).toBe('blob:scoped-1');
+    expect(cache.getPreviewObjectUrl(bytesA, 'image/svg+xml')).toBe('blob:scoped-1');
+
+    // Sign-out immediately clears cached bytes and revokes all preview object URLs.
+    scope = null;
+    for (const listener of listeners) listener('signed-out');
+    expect(revoked).toEqual(['blob:scoped-1']);
+    expect(cache.getBytes(asset)).toBeNull();
+    expect(cache.getPreviewObjectUrl(bytesA, 'image/svg+xml')).toBeNull();
+
+    // Unauthenticated puts are ignored.
+    cache.putBytes(asset, bytesA);
+    expect(cache.getBytes(asset)).toBeNull();
+
+    // Switching directly to Account B never serves Account A's bytes or URLs.
+    scope = 'session-account-b';
+    for (const listener of listeners) listener('signed-in');
+    expect(cache.getBytes(asset)).toBeNull();
+    cache.putBytes(asset, bytesA);
+    expect(cache.getOrCreatePreviewObjectUrl(bytesA, 'image/svg+xml')).toBe('blob:scoped-2');
+
+    // Implicit scope change without an event also clears and revokes Account B's cache.
+    scope = 'session-account-c';
+    expect(cache.getBytes(asset)).toBeNull();
+    expect(revoked).toEqual(['blob:scoped-1', 'blob:scoped-2']);
+    cache.dispose();
+  });
+
+  it('prevents an in-flight loadVerifiedAssetBytes from leaking into a different account cache', async () => {
+    let currentScope: string | null = 'session-account-a';
+    vi.spyOn(authSession, 'sessionBoundary').mockImplementation(() => currentScope);
+    clearVerifiedAssetCache();
+
+    const secretBytes = new TextEncoder().encode('account-a-secret');
+    let resolveLoad!: (blob: Blob) => void;
+    vi.spyOn(assetAccess, 'load').mockImplementation(
+      () =>
+        new Promise<Blob>(resolve => {
+          resolveLoad = resolve;
+        }),
+    );
+
+    const asset = {
+      assetId: 'secret-1',
+      fileName: 'secret.txt',
+      contentType: 'text/plain',
+      size: secretBytes.byteLength,
+      sha256: null,
+    };
+    const pending = loadVerifiedAssetBytes(asset);
+    currentScope = 'session-account-b';
+    resolveLoad(new Blob([secretBytes]));
+    await pending;
+
+    expect(getCachedVerifiedAssetBytes(asset)).toBeNull();
+    clearVerifiedAssetCache();
+  });
+
+  it('hydrates cached ImageArtifactPreview synchronously on remount without a blank placeholder frame', () => {
+    vi.spyOn(authSession, 'sessionBoundary').mockReturnValue('session-img-hydration');
+    clearVerifiedAssetCache();
+    let seq = 0;
+    const createSpy = vi.spyOn(URL, 'createObjectURL').mockImplementation(() => `blob:hydrated-${++seq}`);
+    const revokeSpy = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
+    const svgBytes = new TextEncoder().encode(
+      '<svg xmlns="http://www.w3.org/2000/svg"><rect width="4" height="4"/></svg>',
+    );
+
+    const first = render(<ImageArtifactPreview bytes={svgBytes} fileName="chart.svg" isSvg />);
+    expect(screen.getByRole('img', { name: 'chart.svg' })).toHaveAttribute('src', 'blob:hydrated-1');
+    expect(createSpy).toHaveBeenCalledTimes(1);
+
+    // Unmounting preserves the session-scoped object URL.
+    first.unmount();
+    expect(revokeSpy).not.toHaveBeenCalled();
+
+    // Remounting reuses the cached URL synchronously without calling createObjectURL again.
+    render(<ImageArtifactPreview bytes={svgBytes} fileName="chart.svg" isSvg />);
+    expect(screen.getByRole('img', { name: 'chart.svg' })).toHaveAttribute('src', 'blob:hydrated-1');
+    expect(createSpy).toHaveBeenCalledTimes(1);
+
+    // Clearing the verified cache (as on sign-out) revokes the cached URL immediately.
+    clearVerifiedAssetCache();
+    expect(revokeSpy).toHaveBeenCalledWith('blob:hydrated-1');
   });
 });

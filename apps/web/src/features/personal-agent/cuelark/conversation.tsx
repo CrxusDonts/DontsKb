@@ -31,13 +31,13 @@ function Conversation({
 }: ConversationProps) {
   return (
     <Ctx.Provider value={{ atBottom, scrollToBottom }}>
-      <div data-slot="conversation" className={cn('relative flex min-h-0 flex-col', className)}>
+      <div data-slot="conversation" className={cn('relative flex min-h-0 min-w-0 flex-col', className)}>
         <div
           {...viewport}
           role="log"
           aria-live="polite"
           className={cn(
-            'min-h-0 w-full flex-auto overflow-y-auto',
+            'min-h-0 min-w-0 w-full flex-auto overflow-x-hidden overflow-y-auto',
             atBottom && '[mask-image:linear-gradient(transparent,black_16px)]',
           )}
           {...props}
@@ -55,7 +55,9 @@ function Conversation({
 }
 
 function ConversationContent({ className, ...props }: React.ComponentProps<'div'>) {
-  return <div data-slot="conversation-content" className={cn('grid gap-6 p-4', className)} {...props} />;
+  return (
+    <div data-slot="conversation-content" className={cn('grid min-w-0 grid-cols-1 gap-6 p-4', className)} {...props} />
+  );
 }
 
 function ConversationScrollButton() {

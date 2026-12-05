@@ -302,14 +302,7 @@ export function ArtifactReports({
 
   return (
     <section aria-label="附带作品" className="kb-glass-panel min-w-0 overflow-hidden rounded-kb-panel">
-      {/* Keep hidden image probes mounted even while collapsed so approval guards stay accurate */}
-      {!expanded && (
-        <div hidden aria-hidden>
-          {reports.flatMap(report =>
-            report.pages.map(page => <ArtifactImage key={page.assetId} page={page} onReady={onReady} hidden />),
-          )}
-        </div>
-      )}
+      {/* Keep the same cards subtree mounted across expand/collapse so ArtifactImage never remounts or reloads */}
       <details open={expanded} onToggle={event => setExpanded(event.currentTarget.open)} className="group min-w-0">
         <summary className="flex cursor-pointer list-none items-center gap-2 px-4 py-2.5 text-xs text-kb-ink transition-colors hover:bg-kb-well/55 [&::-webkit-details-marker]:hidden">
           <ChevronRight
@@ -322,7 +315,9 @@ export function ArtifactReports({
             {hasVisibleAlert ? '需处理' : isApplied ? '已附带' : '全部就绪'}
           </Badge>
         </summary>
-        {expanded && cards}
+        <div hidden={!expanded} aria-hidden={!expanded || undefined}>
+          {cards}
+        </div>
       </details>
     </section>
   );

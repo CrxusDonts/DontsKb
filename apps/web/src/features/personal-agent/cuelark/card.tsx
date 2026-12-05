@@ -7,7 +7,7 @@ import * as React from 'react';
 import { useMergedRef } from './motion';
 import { cn } from './utils';
 
-const cardVariants = cva('relative flex flex-col gap-card rounded-kb-panel py-card text-kb-ink', {
+const cardVariants = cva('relative flex min-w-0 flex-col gap-card rounded-kb-panel py-card text-kb-ink', {
   variants: {
     variant: {
       outline: 'kb-glass-panel',
@@ -54,7 +54,7 @@ function CardHeader({ className, ...props }: React.ComponentProps<'div'>) {
     <div
       data-slot="card-header"
       className={cn(
-        'grid auto-rows-min grid-rows-[auto_auto] items-start gap-1.5 px-card has-data-[slot=card-action]:grid-cols-[1fr_auto]',
+        'grid min-w-0 grid-cols-1 auto-rows-min grid-rows-[auto_auto] items-start gap-1.5 px-card has-data-[slot=card-action]:grid-cols-[minmax(0,1fr)_auto]',
         className,
       )}
       {...props}

@@ -28,7 +28,11 @@ function Message({ className, from = 'assistant', ref, ...props }: React.Compone
         }}
         data-slot="message"
         data-from={from}
-        className={cn('group/message flex w-full gap-3', from === 'user' ? 'flex-row-reverse' : 'flex-row', className)}
+        className={cn(
+          'group/message flex w-full min-w-0 gap-3',
+          from === 'user' ? 'flex-row-reverse' : 'flex-row',
+          className,
+        )}
         {...props}
       />
     </MessageContext.Provider>
@@ -56,7 +60,7 @@ function MessageContent({ className, ...props }: React.ComponentProps<'div'>) {
     <div
       data-slot="message-content"
       className={cn(
-        'grid min-w-0 gap-3 text-[15px] leading-[1.72] text-kb-ink',
+        'grid min-w-0 grid-cols-1 gap-3 text-[15px] leading-[1.72] text-kb-ink',
         from === 'user'
           ? 'max-w-[80%] rounded-[24px] bg-kb-well px-4 py-2.5 text-[14.5px] leading-relaxed text-kb-ink'
           : 'flex-1 pt-0.5',

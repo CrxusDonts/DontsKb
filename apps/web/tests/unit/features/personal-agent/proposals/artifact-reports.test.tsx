@@ -174,12 +174,7 @@ it('collapses healthy compact reports by default, auto-expands on failure, and s
   ];
 
   const { container, rerender } = render(
-    <ArtifactReports
-      compact
-      previewInBody
-      reports={healthyReports}
-      onAvailabilityChange={available}
-    />,
+    <ArtifactReports compact previewInBody reports={healthyReports} onAvailabilityChange={available} />,
   );
 
   const details = container.querySelector('details')!;
@@ -192,20 +187,16 @@ it('collapses healthy compact reports by default, auto-expands on failure, and s
   fireEvent.load(hiddenImg);
   await waitFor(() => expect(available).toHaveBeenLastCalledWith(true));
 
-  // If that hidden image fails, accordion auto-expands and flips badge to 需处理.
+  // If that hidden image fails, accordion auto-expands and flips badge to 需处理 without remounting the image node.
   fireEvent.error(container.querySelector('img[alt="图一"]')!);
   await waitFor(() => expect(details.open).toBe(true));
+  expect(container.querySelector('img[alt="图一"]')).toBe(hiddenImg);
   expect(screen.getByText('需处理')).toBeInTheDocument();
 
   // Recovery load flips it back to healthy; applied state shows 已附带, numbered headings & source toggle/copy.
   fireEvent.load(container.querySelector('img[alt="图一"]')!);
   rerender(
-    <ArtifactReports
-      compact
-      proposalStatus="applied"
-      reports={healthyReports}
-      onAvailabilityChange={available}
-    />,
+    <ArtifactReports compact proposalStatus="applied" reports={healthyReports} onAvailabilityChange={available} />,
   );
   expect(screen.getByText('已附带')).toBeInTheDocument();
   expect(screen.getByText('#1 HTML 作品')).toBeVisible();

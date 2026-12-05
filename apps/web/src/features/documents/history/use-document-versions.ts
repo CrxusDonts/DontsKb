@@ -1,6 +1,6 @@
 import { type BackendComponents, backendData, createBackendClient } from '@dontskb/api-client';
 import { type EditorDocument, parseEditorDocument } from '@dontskb/editor';
-import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { useEffect, useMemo, useState } from 'react';
 import { useBackendClient } from '../../../app/providers';
 import { queryKeys } from '../../../app/query-keys';
@@ -100,6 +100,8 @@ export function useDocumentVersions(documentId: string, api: DocumentVersionApi)
     queryKey: queryKeys.documents.version(documentId, selectedId),
     enabled: selectedId !== undefined,
     queryFn: () => api.get(documentId, selectedId!),
+    placeholderData: (previousData, previousQuery) =>
+      previousQuery?.queryKey[1] === documentId ? keepPreviousData(previousData) : undefined,
   });
 
   return { list, items, selectedId, select: setSelectedId, selected };

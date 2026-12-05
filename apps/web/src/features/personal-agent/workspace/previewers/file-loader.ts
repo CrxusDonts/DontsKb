@@ -1,5 +1,7 @@
 import { getPlatform } from '../../../../platform/runtime';
 import { assetAccess } from '../../../assets/asset-access';
+import { authSession } from '../../../auth/auth-client';
+import type { AuthEvent } from '../../../auth/auth-session';
 import type { LoadedWorkspaceAsset } from '../workspace-types';
 
 export const MAX_ASSET_PREVIEW_BYTES = 6 * 1024 * 1024;
@@ -7,8 +9,17 @@ export const MAX_TEXT_PREVIEW_CHARS = 262_144;
 const CACHE_MAX_ENTRIES = 20;
 const CACHE_MAX_BYTES = 24 * 1024 * 1024;
 
-const verifiedAssetCache = new Map<string, Uint8Array>();
-let verifiedAssetCacheBytes = 0;
+type VerifiedAssetCacheKeyInput = Pick<LoadedWorkspaceAsset, 'assetId' | 'size' | 'sha256'>;
+
+export interface VerifiedAssetCacheDependencies {
+  getOrigin: () => string;
+  getSessionScope: () => string | null;
+  subscribe: (listener: (event: AuthEvent) => void) => () => void;
+  createObjectURL: (blob: Blob) => string;
+  revokeObjectURL: (url: string) => void;
+  maxEntries?: number;
+  maxBytes?: number;
+}
 
 function cacheOrigin(): string {
   try {
@@ -18,44 +29,166 @@ function cacheOrigin(): string {
   }
 }
 
-function assetCacheKey(asset: Pick<LoadedWorkspaceAsset, 'assetId' | 'size' | 'sha256'>): string {
-  return `${cacheOrigin()}:${asset.assetId}:${asset.size}:${asset.sha256?.toLowerCase() ?? ''}`;
+export function createVerifiedAssetCache(deps: VerifiedAssetCacheDependencies) {
+  const maxEntries = deps.maxEntries ?? CACHE_MAX_ENTRIES;
+  const maxBytes = deps.maxBytes ?? CACHE_MAX_BYTES;
+  const verifiedAssetCache = new Map<string, Uint8Array>();
+  let verifiedAssetCacheBytes = 0;
+  const previewObjectUrls = new Map<string, string>();
+  const livePreviewObjectUrls = new Set<string>();
+  const byteObjectIds = new WeakMap<Uint8Array, number>();
+  let nextByteObjectId = 0;
+  let activeScope: string | null = deps.getSessionScope();
+
+  const byteObjectId = (bytes: Uint8Array): number => {
+    const existing = byteObjectIds.get(bytes);
+    if (existing !== undefined) return existing;
+    nextByteObjectId += 1;
+    byteObjectIds.set(bytes, nextByteObjectId);
+    return nextByteObjectId;
+  };
+
+  const clear = (): void => {
+    verifiedAssetCache.clear();
+    verifiedAssetCacheBytes = 0;
+    previewObjectUrls.clear();
+    for (const url of Array.from(livePreviewObjectUrls)) {
+      deps.revokeObjectURL(url);
+    }
+    livePreviewObjectUrls.clear();
+  };
+
+  const syncScope = (): string | null => {
+    const nextScope = deps.getSessionScope();
+    if (nextScope !== activeScope) {
+      clear();
+      activeScope = nextScope;
+    }
+    return activeScope;
+  };
+
+  const unsubscribe = deps.subscribe(event => {
+    clear();
+    activeScope = event === 'signed-in' ? deps.getSessionScope() : null;
+  });
+
+  const assetCacheKey = (scope: string, asset: VerifiedAssetCacheKeyInput): string =>
+    `${deps.getOrigin()}\0${scope}\0${asset.assetId}\0${asset.size}\0${asset.sha256?.toLowerCase() ?? ''}`;
+
+  const previewUrlKey = (scope: string, bytes: Uint8Array, mime: string): string =>
+    `${deps.getOrigin()}\0${scope}\0${byteObjectId(bytes)}\0${mime}`;
+
+  return {
+    getScope: syncScope,
+    getBytes(asset: VerifiedAssetCacheKeyInput): Uint8Array | null {
+      const scope = syncScope();
+      if (scope === null) return null;
+      const key = assetCacheKey(scope, asset);
+      const existing = verifiedAssetCache.get(key);
+      if (!existing) return null;
+      verifiedAssetCache.delete(key);
+      verifiedAssetCache.set(key, existing);
+      return existing;
+    },
+    putBytes(asset: VerifiedAssetCacheKeyInput, bytes: Uint8Array, expectedScope?: string | null): void {
+      if (bytes.byteLength > maxBytes) return;
+      const scope = syncScope();
+      if (scope === null) return;
+      if (expectedScope !== undefined && scope !== expectedScope) return;
+      const key = assetCacheKey(scope, asset);
+      const prev = verifiedAssetCache.get(key);
+      if (prev) verifiedAssetCacheBytes -= prev.byteLength;
+      verifiedAssetCache.delete(key);
+      verifiedAssetCache.set(key, bytes);
+      verifiedAssetCacheBytes += bytes.byteLength;
+      while (verifiedAssetCache.size > maxEntries || verifiedAssetCacheBytes > maxBytes) {
+        const oldestKey = verifiedAssetCache.keys().next().value;
+        if (oldestKey === undefined) break;
+        const removed = verifiedAssetCache.get(oldestKey);
+        verifiedAssetCache.delete(oldestKey);
+        if (removed) verifiedAssetCacheBytes -= removed.byteLength;
+      }
+    },
+    getPreviewObjectUrl(bytes: Uint8Array, mime: string): string | null {
+      const scope = syncScope();
+      if (scope === null) return null;
+      const key = previewUrlKey(scope, bytes, mime);
+      const existing = previewObjectUrls.get(key);
+      if (!existing) return null;
+      previewObjectUrls.delete(key);
+      previewObjectUrls.set(key, existing);
+      return existing;
+    },
+    getOrCreatePreviewObjectUrl(bytes: Uint8Array, mime: string): string | null {
+      const scope = syncScope();
+      if (scope === null) return null;
+      const key = previewUrlKey(scope, bytes, mime);
+      const existing = previewObjectUrls.get(key);
+      if (existing) {
+        previewObjectUrls.delete(key);
+        previewObjectUrls.set(key, existing);
+        return existing;
+      }
+      const url = deps.createObjectURL(new Blob([new Uint8Array(bytes).buffer], { type: mime }));
+      previewObjectUrls.set(key, url);
+      livePreviewObjectUrls.add(url);
+      while (previewObjectUrls.size > maxEntries) {
+        const oldestKey = previewObjectUrls.keys().next().value;
+        if (oldestKey === undefined) break;
+        const removed = previewObjectUrls.get(oldestKey);
+        previewObjectUrls.delete(oldestKey);
+        if (removed && livePreviewObjectUrls.delete(removed)) {
+          deps.revokeObjectURL(removed);
+        }
+      }
+      return url;
+    },
+    clear,
+    dispose(): void {
+      clear();
+      unsubscribe();
+    },
+  };
 }
 
-export function getCachedVerifiedAssetBytes(
-  asset: Pick<LoadedWorkspaceAsset, 'assetId' | 'size' | 'sha256'>,
-): Uint8Array | null {
-  const key = assetCacheKey(asset);
-  const existing = verifiedAssetCache.get(key);
-  if (!existing) return null;
-  verifiedAssetCache.delete(key);
-  verifiedAssetCache.set(key, existing);
-  return existing;
+const defaultVerifiedAssetCache = createVerifiedAssetCache({
+  getOrigin: cacheOrigin,
+  getSessionScope: () => {
+    try {
+      return authSession.sessionBoundary?.() ?? null;
+    } catch {
+      return null;
+    }
+  },
+  subscribe: listener => {
+    try {
+      return authSession.subscribe?.(listener) ?? (() => {});
+    } catch {
+      return () => {};
+    }
+  },
+  createObjectURL: blob => URL.createObjectURL(blob),
+  revokeObjectURL: url => URL.revokeObjectURL(url),
+});
+
+export function getCachedVerifiedAssetBytes(asset: VerifiedAssetCacheKeyInput): Uint8Array | null {
+  return defaultVerifiedAssetCache.getBytes(asset);
 }
 
-export function putCachedVerifiedAssetBytes(
-  asset: Pick<LoadedWorkspaceAsset, 'assetId' | 'size' | 'sha256'>,
-  bytes: Uint8Array,
-): void {
-  if (bytes.byteLength > CACHE_MAX_BYTES) return;
-  const key = assetCacheKey(asset);
-  const prev = verifiedAssetCache.get(key);
-  if (prev) verifiedAssetCacheBytes -= prev.byteLength;
-  verifiedAssetCache.delete(key);
-  verifiedAssetCache.set(key, bytes);
-  verifiedAssetCacheBytes += bytes.byteLength;
-  while (verifiedAssetCache.size > CACHE_MAX_ENTRIES || verifiedAssetCacheBytes > CACHE_MAX_BYTES) {
-    const oldestKey = verifiedAssetCache.keys().next().value;
-    if (oldestKey === undefined) break;
-    const removed = verifiedAssetCache.get(oldestKey);
-    verifiedAssetCache.delete(oldestKey);
-    if (removed) verifiedAssetCacheBytes -= removed.byteLength;
-  }
+export function putCachedVerifiedAssetBytes(asset: VerifiedAssetCacheKeyInput, bytes: Uint8Array): void {
+  defaultVerifiedAssetCache.putBytes(asset, bytes);
+}
+
+export function getCachedPreviewObjectUrl(bytes: Uint8Array, mime: string): string | null {
+  return defaultVerifiedAssetCache.getPreviewObjectUrl(bytes, mime);
+}
+
+export function getOrCreatePreviewObjectUrl(bytes: Uint8Array, mime: string): string | null {
+  return defaultVerifiedAssetCache.getOrCreatePreviewObjectUrl(bytes, mime);
 }
 
 export function clearVerifiedAssetCache(): void {
-  verifiedAssetCache.clear();
-  verifiedAssetCacheBytes = 0;
+  defaultVerifiedAssetCache.clear();
 }
 
 export type PreviewKind = 'html' | 'image' | 'svg' | 'markdown' | 'csv' | 'code' | 'binary';
@@ -189,17 +322,18 @@ export function decodeUtf8Text(bytes: Uint8Array): string | null {
   }
 }
 
-export function truncatePreviewText(text: string, maxChars = MAX_TEXT_PREVIEW_CHARS): { slice: string; truncated: boolean } {
+export function truncatePreviewText(
+  text: string,
+  maxChars = MAX_TEXT_PREVIEW_CHARS,
+): { slice: string; truncated: boolean } {
   if (text.length <= maxChars) return { slice: text, truncated: false };
   let end = maxChars;
   if (/[\uDC00-\uDFFF]/.test(text[end] ?? '')) end--;
   return { slice: text.slice(0, end), truncated: true };
 }
 
-export async function loadVerifiedAssetBytes(
-  asset: LoadedWorkspaceAsset,
-  signal?: AbortSignal,
-): Promise<Uint8Array> {
+export async function loadVerifiedAssetBytes(asset: LoadedWorkspaceAsset, signal?: AbortSignal): Promise<Uint8Array> {
+  const scopeAtStart = defaultVerifiedAssetCache.getScope();
   const cached = getCachedVerifiedAssetBytes(asset);
   if (cached) return cached;
   const scoped = assetAccess.scope(signal);
@@ -221,7 +355,9 @@ export async function loadVerifiedAssetBytes(
   }
   scoped.throwIfAborted();
   const bytes = new Uint8Array(buffer);
-  putCachedVerifiedAssetBytes(asset, bytes);
+  if (scopeAtStart !== null) {
+    defaultVerifiedAssetCache.putBytes(asset, bytes, scopeAtStart);
+  }
   return bytes;
 }
 

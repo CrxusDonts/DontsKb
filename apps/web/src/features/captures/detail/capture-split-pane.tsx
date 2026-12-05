@@ -327,274 +327,283 @@ export function CaptureSplitPane({
             </div>
           )}
 
-          {showAgentView ? (
+          {showAgentView && (
             <div ref={readingSurface} className="relative flex min-h-0 flex-1 flex-col overflow-hidden bg-transparent">
               {agentPanel}
             </div>
-          ) : detailQuery.isPending ? (
-            <CaptureDetailPending card={selectedCard} />
-          ) : detailQuery.isError || !detail ? (
-            <div className="flex flex-1 items-center justify-center bg-transparent p-5">
-              <InlineNotice
-                tone="error"
-                action={
-                  <Button size="sm" variant="secondary" onClick={() => void detailQuery.refetch()}>
-                    重试
-                  </Button>
-                }
-              >
-                {detailQuery.error instanceof Error ? detailQuery.error.message : '卡片可能已被删除或暂不可访问。'}
-              </InlineNotice>
-            </div>
-          ) : (
-            <>
-              <div
-                ref={readingSurface}
-                data-capture-reader
-                className="relative flex-1 overflow-y-auto bg-transparent px-5 py-5"
-              >
-                <div className="flex flex-col gap-4">
-                  <div className="flex flex-col gap-1.5">
-                    <CaptureInlineTitleField
-                      compact
-                      trashed={trashed}
+          )}
+
+          <div
+            hidden={showAgentView}
+            aria-hidden={showAgentView || undefined}
+            inert={showAgentView}
+            className={showAgentView ? 'hidden' : 'flex min-h-0 flex-1 flex-col'}
+          >
+            {detailQuery.isPending ? (
+              <CaptureDetailPending card={selectedCard} />
+            ) : detailQuery.isError || !detail ? (
+              <div className="flex flex-1 items-center justify-center bg-transparent p-5">
+                <InlineNotice
+                  tone="error"
+                  action={
+                    <Button size="sm" variant="secondary" onClick={() => void detailQuery.refetch()}>
+                      重试
+                    </Button>
+                  }
+                >
+                  {detailQuery.error instanceof Error ? detailQuery.error.message : '卡片可能已被删除或暂不可访问。'}
+                </InlineNotice>
+              </div>
+            ) : (
+              <>
+                <div
+                  ref={showAgentView ? undefined : readingSurface}
+                  data-capture-reader
+                  className="relative flex-1 overflow-y-auto bg-transparent px-5 py-5"
+                >
+                  <div className="flex flex-col gap-4">
+                    <div className="flex flex-col gap-1.5">
+                      <CaptureInlineTitleField
+                        compact
+                        trashed={trashed}
+                        copyTitle={copy?.title ?? ''}
+                        createdAt={detail.createdAt}
+                        titleDraft={titleDraft}
+                        titleStatus={titleStatus}
+                        onTitleChange={value => {
+                          setTitleDraft(value);
+                          if (titleStatus !== 'idle') setTitleStatus('idle');
+                        }}
+                        onTitleBlur={() => void saveTitleIfDirty()}
+                        onTitleFocusChange={focused => {
+                          titleFocusedRef.current = focused;
+                        }}
+                      />
+
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-1 px-1.5 text-[12px] text-kb-ink-2">
+                        {detail.kind !== 'link' && detail.sourceUrl && (
+                          <>
+                            <a
+                              href={detail.sourceUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              referrerPolicy="no-referrer"
+                              className="inline-flex max-w-[220px] items-center gap-1 truncate text-kb-ink-2 hover:text-kb-amber"
+                            >
+                              <span className="truncate">{hostname || detail.sourceUrl}</span>
+                              <ExternalLink size={11} className="shrink-0" aria-hidden />
+                            </a>
+                            <span aria-hidden>·</span>
+                          </>
+                        )}
+                        <span className="kb-tabular text-[11.5px] text-kb-ink-3">
+                          {formatCaptureShortTime(detail.createdAt)}
+                        </span>
+                        {titleStatus === 'saving' && (
+                          <span
+                            role="status"
+                            aria-label="标题保存状态"
+                            title="正在保存标题…"
+                            className="inline-flex items-center text-kb-fg-faint"
+                          >
+                            <Spinner />
+                            <span className="sr-only">保存中…</span>
+                          </span>
+                        )}
+                        {titleStatus === 'saved' && (
+                          <span
+                            role="status"
+                            aria-label="标题保存状态"
+                            title="标题已保存"
+                            className="inline-flex items-center text-kb-success"
+                          >
+                            <Check
+                              aria-hidden
+                              className="size-3 motion-safe:animate-[kb-check-pop_180ms_var(--kb-ease-out)]"
+                            />
+                            <span className="sr-only">已保存</span>
+                          </span>
+                        )}
+                        {titleStatus === 'error' && (
+                          <>
+                            <span aria-hidden>·</span>
+                            <span role="status" aria-label="标题保存状态" className="text-[11.5px] text-kb-danger">
+                              保存失败
+                            </span>
+                          </>
+                        )}
+                      </div>
+                    </div>
+
+                    <CaptureDetailReader
+                      embedded
+                      detail={detail}
                       copyTitle={copy?.title ?? ''}
-                      createdAt={detail.createdAt}
-                      titleDraft={titleDraft}
-                      titleStatus={titleStatus}
-                      onTitleChange={value => {
-                        setTitleDraft(value);
-                        if (titleStatus !== 'idle') setTitleStatus('idle');
-                      }}
-                      onTitleBlur={() => void saveTitleIfDirty()}
-                      onTitleFocusChange={focused => {
-                        titleFocusedRef.current = focused;
-                      }}
+                      linkViewMode={linkViewMode}
+                      onLinkViewModeChange={setLinkViewMode}
+                      activeAssetIndex={activeAssetIndex}
+                      onActiveAssetIndexChange={setActiveAssetIndex}
+                      actionBusy={actionBusy}
+                      onRefreshSnapshot={() => void handleRefreshSnapshot()}
                     />
 
-                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 px-1.5 text-[12px] text-kb-ink-2">
-                      {detail.kind !== 'link' && detail.sourceUrl && (
-                        <>
-                          <a
-                            href={detail.sourceUrl}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            referrerPolicy="no-referrer"
-                            className="inline-flex max-w-[220px] items-center gap-1 truncate text-kb-ink-2 hover:text-kb-amber"
-                          >
-                            <span className="truncate">{hostname || detail.sourceUrl}</span>
-                            <ExternalLink size={11} className="shrink-0" aria-hidden />
-                          </a>
-                          <span aria-hidden>·</span>
-                        </>
-                      )}
-                      <span className="kb-tabular text-[11.5px] text-kb-ink-3">
-                        {formatCaptureShortTime(detail.createdAt)}
-                      </span>
-                      {titleStatus === 'saving' && (
-                        <span
-                          role="status"
-                          aria-label="标题保存状态"
-                          title="正在保存标题…"
-                          className="inline-flex items-center text-kb-fg-faint"
-                        >
-                          <Spinner />
-                          <span className="sr-only">保存中…</span>
-                        </span>
-                      )}
-                      {titleStatus === 'saved' && (
-                        <span
-                          role="status"
-                          aria-label="标题保存状态"
-                          title="标题已保存"
-                          className="inline-flex items-center text-kb-success"
-                        >
-                          <Check
-                            aria-hidden
-                            className="size-3 motion-safe:animate-[kb-check-pop_180ms_var(--kb-ease-out)]"
+                    <CaptureAiSummaryCard
+                      detail={detail}
+                      trashed={trashed}
+                      expanded={enrichmentExpanded}
+                      actionBusy={actionBusy}
+                      onToggle={() => setEnrichmentExpanded(v => !v)}
+                      onReEnrich={() => void handleReEnrich()}
+                    />
+
+                    {/* 标签 */}
+                    <div className="border-t-[0.5px] border-kb-hairline pt-4">
+                      <CaptureTagEditor
+                        detail={detail}
+                        trashed={trashed}
+                        existingTags={existingTags}
+                        newTagInput={newTagInput}
+                        onNewTagInputChange={setNewTagInput}
+                        tagBusy={tagBusy}
+                        onAddTag={raw => void handleAddTag(raw)}
+                        onRemoveTag={name => void handleRemoveTag(name)}
+                      />
+                    </div>
+
+                    {/* 追记时间线 + 轻追记输入 */}
+                    <div className="border-t-[0.5px] border-kb-hairline pt-4">
+                      <CaptureEntryTimeline
+                        detail={detail}
+                        trashed={trashed}
+                        entryBusy={entryBusy}
+                        editingEntryId={editingEntryId}
+                        editingEntryText={editingEntryText}
+                        onStartEditEntry={(entryId, body) => {
+                          setEditingEntryId(entryId);
+                          setEditingEntryText(body);
+                        }}
+                        onCancelEditEntry={() => {
+                          setEditingEntryId(null);
+                          setEditingEntryText('');
+                        }}
+                        onEditingEntryTextChange={setEditingEntryText}
+                        onSaveEntryEdit={entryId => void handleSaveEntryEdit(entryId)}
+                        onDeleteEntry={entryId => void handleDeleteEntry(entryId)}
+                      />
+                      {!trashed && (
+                        <div className="mt-3">
+                          <CaptureEntryComposer
+                            compact
+                            entryInput={entryInput}
+                            entryBusy={entryBusy}
+                            onEntryInputChange={setEntryInput}
+                            onAddEntry={() => void handleAddEntry()}
                           />
-                          <span className="sr-only">已保存</span>
-                        </span>
-                      )}
-                      {titleStatus === 'error' && (
-                        <>
-                          <span aria-hidden>·</span>
-                          <span role="status" aria-label="标题保存状态" className="text-[11.5px] text-kb-danger">
-                            保存失败
-                          </span>
-                        </>
+                        </div>
                       )}
                     </div>
-                  </div>
-
-                  <CaptureDetailReader
-                    embedded
-                    detail={detail}
-                    copyTitle={copy?.title ?? ''}
-                    linkViewMode={linkViewMode}
-                    onLinkViewModeChange={setLinkViewMode}
-                    activeAssetIndex={activeAssetIndex}
-                    onActiveAssetIndexChange={setActiveAssetIndex}
-                    actionBusy={actionBusy}
-                    onRefreshSnapshot={() => void handleRefreshSnapshot()}
-                  />
-
-                  <CaptureAiSummaryCard
-                    detail={detail}
-                    trashed={trashed}
-                    expanded={enrichmentExpanded}
-                    actionBusy={actionBusy}
-                    onToggle={() => setEnrichmentExpanded(v => !v)}
-                    onReEnrich={() => void handleReEnrich()}
-                  />
-
-                  {/* 标签 */}
-                  <div className="border-t-[0.5px] border-kb-hairline pt-4">
-                    <CaptureTagEditor
-                      detail={detail}
-                      trashed={trashed}
-                      existingTags={existingTags}
-                      newTagInput={newTagInput}
-                      onNewTagInputChange={setNewTagInput}
-                      tagBusy={tagBusy}
-                      onAddTag={raw => void handleAddTag(raw)}
-                      onRemoveTag={name => void handleRemoveTag(name)}
-                    />
-                  </div>
-
-                  {/* 追记时间线 + 轻追记输入 */}
-                  <div className="border-t-[0.5px] border-kb-hairline pt-4">
-                    <CaptureEntryTimeline
-                      detail={detail}
-                      trashed={trashed}
-                      entryBusy={entryBusy}
-                      editingEntryId={editingEntryId}
-                      editingEntryText={editingEntryText}
-                      onStartEditEntry={(entryId, body) => {
-                        setEditingEntryId(entryId);
-                        setEditingEntryText(body);
-                      }}
-                      onCancelEditEntry={() => {
-                        setEditingEntryId(null);
-                        setEditingEntryText('');
-                      }}
-                      onEditingEntryTextChange={setEditingEntryText}
-                      onSaveEntryEdit={entryId => void handleSaveEntryEdit(entryId)}
-                      onDeleteEntry={entryId => void handleDeleteEntry(entryId)}
-                    />
-                    {!trashed && (
-                      <div className="mt-3">
-                        <CaptureEntryComposer
-                          compact
-                          entryInput={entryInput}
-                          entryBusy={entryBusy}
-                          onEntryInputChange={setEntryInput}
-                          onAddEntry={() => void handleAddEntry()}
-                        />
-                      </div>
-                    )}
                   </div>
                 </div>
-              </div>
 
-              {/* 底栏动作行：✦ 整理 + 磨砂圆形次级动作 */}
-              <footer className="flex shrink-0 items-center gap-1.5 border-t-[0.5px] border-kb-hairline bg-transparent px-4 py-3">
-                {!trashed ? (
-                  <>
-                    {agentHandler && (
-                      <Tooltip content="用 Agent 整理" shortcut="⌘J">
-                        <Button
-                          size="sm"
-                          variant="primary"
-                          aria-label="问问 Agent"
-                          aria-expanded={agentOpen}
-                          aria-keyshortcuts="Meta+J Control+J"
-                          onClick={() => agentHandler(detail)}
-                        >
-                          <Sparkles size={13} aria-hidden />
-                          <span aria-hidden="true">整理</span>
-                          <Kbd
-                            aria-hidden="true"
-                            className="border-kb-on-glow/20 bg-kb-on-glow/12 text-[10px] text-kb-on-glow"
+                {/* 底栏动作行：✦ 整理 + 磨砂圆形次级动作 */}
+                <footer className="flex shrink-0 items-center gap-1.5 border-t-[0.5px] border-kb-hairline bg-transparent px-4 py-3">
+                  {!trashed ? (
+                    <>
+                      {agentHandler && (
+                        <Tooltip content="用 Agent 整理" shortcut="⌘J">
+                          <Button
+                            size="sm"
+                            variant="primary"
+                            aria-label="问问 Agent"
+                            aria-expanded={agentOpen}
+                            aria-keyshortcuts="Meta+J Control+J"
+                            onClick={() => agentHandler(detail)}
                           >
-                            ⌘J
-                          </Kbd>
-                        </Button>
+                            <Sparkles size={13} aria-hidden />
+                            <span aria-hidden="true">整理</span>
+                            <Kbd
+                              aria-hidden="true"
+                              className="border-kb-on-glow/20 bg-kb-on-glow/12 text-[10px] text-kb-on-glow"
+                            >
+                              ⌘J
+                            </Kbd>
+                          </Button>
+                        </Tooltip>
+                      )}
+
+                      <Tooltip content={copiedMarkdown ? '已复制 Markdown' : '复制 Markdown'}>
+                        <IconButton
+                          size="sm"
+                          variant="glass"
+                          label={copiedMarkdown ? '已复制 Markdown' : '复制 Markdown'}
+                          onClick={() => void handleCopyMarkdown()}
+                          icon={copiedMarkdown ? <Check size={14} aria-hidden /> : <Copy size={14} aria-hidden />}
+                        />
                       </Tooltip>
-                    )}
 
-                    <Tooltip content={copiedMarkdown ? '已复制 Markdown' : '复制 Markdown'}>
-                      <IconButton
-                        size="sm"
-                        variant="glass"
-                        label={copiedMarkdown ? '已复制 Markdown' : '复制 Markdown'}
-                        onClick={() => void handleCopyMarkdown()}
-                        icon={copiedMarkdown ? <Check size={14} aria-hidden /> : <Copy size={14} aria-hidden />}
-                      />
-                    </Tooltip>
+                      <Tooltip content="转为正式页面">
+                        <IconButton
+                          size="sm"
+                          variant="glass"
+                          label="转为正式页面"
+                          disabled={actionBusy}
+                          onClick={() => void handlePromoteToDocument()}
+                          icon={<FilePlus2 size={14} aria-hidden />}
+                        />
+                      </Tooltip>
 
-                    <Tooltip content="转为正式页面">
-                      <IconButton
+                      <div className="ml-auto flex items-center gap-1">
+                        <Tooltip content={detail.archived ? '取消归档' : '归档'}>
+                          <IconButton
+                            size="sm"
+                            variant="glass"
+                            label={detail.archived ? '取消归档' : '归档'}
+                            disabled={actionBusy}
+                            onClick={() => void toggleArchive()}
+                            icon={
+                              detail.archived ? (
+                                <ArchiveRestore size={14} aria-hidden />
+                              ) : (
+                                <Archive size={14} aria-hidden />
+                              )
+                            }
+                          />
+                        </Tooltip>
+                        <Tooltip content="移入回收站">
+                          <IconButton
+                            size="sm"
+                            variant="glass"
+                            label="移入回收站"
+                            disabled={actionBusy}
+                            onClick={() => void handleTrash()}
+                            className="hover:text-kb-danger"
+                            icon={<Trash2 size={14} aria-hidden />}
+                          />
+                        </Tooltip>
+                      </div>
+                    </>
+                  ) : (
+                    <>
+                      <Button size="sm" variant="secondary" disabled={actionBusy} onClick={() => void handleRestore()}>
+                        <ArchiveRestore size={14} aria-hidden />
+                        <span>恢复</span>
+                      </Button>
+                      <Button
                         size="sm"
-                        variant="glass"
-                        label="转为正式页面"
+                        variant="danger"
                         disabled={actionBusy}
-                        onClick={() => void handlePromoteToDocument()}
-                        icon={<FilePlus2 size={14} aria-hidden />}
-                      />
-                    </Tooltip>
-
-                    <div className="ml-auto flex items-center gap-1">
-                      <Tooltip content={detail.archived ? '取消归档' : '归档'}>
-                        <IconButton
-                          size="sm"
-                          variant="glass"
-                          label={detail.archived ? '取消归档' : '归档'}
-                          disabled={actionBusy}
-                          onClick={() => void toggleArchive()}
-                          icon={
-                            detail.archived ? (
-                              <ArchiveRestore size={14} aria-hidden />
-                            ) : (
-                              <Archive size={14} aria-hidden />
-                            )
-                          }
-                        />
-                      </Tooltip>
-                      <Tooltip content="移入回收站">
-                        <IconButton
-                          size="sm"
-                          variant="glass"
-                          label="移入回收站"
-                          disabled={actionBusy}
-                          onClick={() => void handleTrash()}
-                          className="hover:text-kb-danger"
-                          icon={<Trash2 size={14} aria-hidden />}
-                        />
-                      </Tooltip>
-                    </div>
-                  </>
-                ) : (
-                  <>
-                    <Button size="sm" variant="secondary" disabled={actionBusy} onClick={() => void handleRestore()}>
-                      <ArchiveRestore size={14} aria-hidden />
-                      <span>恢复</span>
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="danger"
-                      disabled={actionBusy}
-                      onClick={() => setConfirmPermanentDelete(true)}
-                      className="ml-auto"
-                    >
-                      <Trash2 size={14} aria-hidden />
-                      <span>永久删除</span>
-                    </Button>
-                  </>
-                )}
-              </footer>
-            </>
-          )}
+                        onClick={() => setConfirmPermanentDelete(true)}
+                        className="ml-auto"
+                      >
+                        <Trash2 size={14} aria-hidden />
+                        <span>永久删除</span>
+                      </Button>
+                    </>
+                  )}
+                </footer>
+              </>
+            )}
+          </div>
         </TooltipProvider>
       </section>
 

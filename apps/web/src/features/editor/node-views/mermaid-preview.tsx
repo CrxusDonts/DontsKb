@@ -1,7 +1,7 @@
 import type { MermaidTheme, MermaidThemeVariables } from '@dontskb/editor/browser/mermaid-renderer';
 import * as mermaidRenderer from '@dontskb/editor/browser/mermaid-renderer';
 import { Skeleton } from '@dontskb/ui/kit/skeleton';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ZoomableImage } from '../../media/image-viewer';
 
 const NATIVE_MERMAID_THEME_VARIABLES: Readonly<Record<MermaidTheme, MermaidThemeVariables>> = {
@@ -48,28 +48,79 @@ export function MermaidPreview({
   onRendered?: (url: string | null) => void;
 }) {
   const [preview, setPreview] = useState<Preview | null>(null);
+  const renderedRef = useRef<{ source: string; url: string } | null>(null);
+
+  const revokeRendered = useCallback(() => {
+    const existing = renderedRef.current;
+    if (!existing) return;
+    renderedRef.current = null;
+    URL.revokeObjectURL(existing.url);
+  }, []);
+
+  useEffect(() => () => revokeRendered(), [revokeRendered]);
 
   useEffect(() => {
     let effectActive = true;
-    let objectUrl: string | undefined;
-    onRendered?.(null);
-    if (active && source.trim()) {
-      void renderNativeMermaid(source)
-        .then(svg => {
-          if (!effectActive) return;
-          objectUrl = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }));
-          setPreview({ source, url: objectUrl });
-          onRendered?.(objectUrl);
-        })
-        .catch(() => {
-          if (effectActive) setPreview({ source, error: true });
-        });
+    if (!source.trim()) {
+      revokeRendered();
+      setPreview(null);
+      onRendered?.(null);
+      return;
     }
+    if (!active) {
+      if (renderedRef.current && renderedRef.current.source !== source) {
+        revokeRendered();
+        setPreview(null);
+        onRendered?.(null);
+      }
+      return;
+    }
+    if (renderedRef.current?.source === source) {
+      onRendered?.(renderedRef.current.url);
+      return;
+    }
+    onRendered?.(null);
+    void renderNativeMermaid(source)
+      .then(svg => {
+        if (!effectActive) return;
+        revokeRendered();
+        const objectUrl = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }));
+        renderedRef.current = { source, url: objectUrl };
+        setPreview({ source, url: objectUrl });
+        onRendered?.(objectUrl);
+      })
+      .catch(() => {
+        if (!effectActive) return;
+        revokeRendered();
+        setPreview({ source, error: true });
+      });
     return () => {
       effectActive = false;
-      if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
-  }, [active, source, onRendered]);
+  }, [active, source, onRendered, revokeRendered]);
+
+  if (preview && !('error' in preview) && preview.source === source) {
+    // An SVG image cannot execute diagram scripts or affect the surrounding page.
+    return (
+      <div
+        hidden={!active}
+        aria-hidden={!active || undefined}
+        className="mermaid-preview rounded-kb-tile border-0 bg-kb-reading-surface-solid"
+      >
+        <ZoomableImage
+          key={preview.url}
+          previewSizing="intrinsic"
+          lightboxFrame="paper"
+          src={preview.url}
+          alt="Mermaid 图表"
+          onError={() => {
+            revokeRendered();
+            setPreview({ source, error: true });
+          }}
+        />
+      </div>
+    );
+  }
 
   if (!active) return null;
 
@@ -94,27 +145,12 @@ export function MermaidPreview({
         <span className="text-xs text-kb-ink-3">正在绘制图表…</span>
       </div>
     );
-  if ('error' in preview)
-    return (
-      <p
-        className="mermaid-message block-feedback flex min-h-32 flex-wrap items-center justify-center gap-3 m-0 border border-dashed p-4 wrap-anywhere border-kb-danger bg-kb-danger-tint text-kb-danger rounded-kb-tile text-[13px]"
-        role="alert"
-      >
-        无法渲染 Mermaid 图表，请切换到源码检查语法；修改后可重新预览。
-      </p>
-    );
-
-  // An SVG image cannot execute diagram scripts or affect the surrounding page.
   return (
-    <div className="mermaid-preview rounded-kb-tile border-0 bg-kb-reading-surface-solid">
-      <ZoomableImage
-        key={preview.url}
-        previewSizing="intrinsic"
-        lightboxFrame="paper"
-        src={preview.url}
-        alt="Mermaid 图表"
-        onError={() => setPreview({ source, error: true })}
-      />
-    </div>
+    <p
+      className="mermaid-message block-feedback flex min-h-32 flex-wrap items-center justify-center gap-3 m-0 border border-dashed p-4 wrap-anywhere border-kb-danger bg-kb-danger-tint text-kb-danger rounded-kb-tile text-[13px]"
+      role="alert"
+    >
+      无法渲染 Mermaid 图表，请切换到源码检查语法；修改后可重新预览。
+    </p>
   );
 }

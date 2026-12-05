@@ -300,7 +300,7 @@ function ImageViewer({
     >
       <DialogContent
         ref={dialog}
-        className="image-viewer flex h-[calc(100dvh-48px)] max-h-none w-[calc(100vw-48px)] max-w-none flex-col gap-0 overflow-hidden rounded-kb-hero-panel border-[0.5px] border-white/15 bg-kb-code-bg p-0 text-kb-code-fg shadow-kb-overlay max-md:h-dvh max-md:w-screen max-md:rounded-none [&>[data-slot=dialog-close]]:hidden"
+        className="image-viewer flex h-[calc(100dvh-48px)] max-h-none w-[calc(100vw-48px)] max-w-none flex-col gap-0 overflow-hidden rounded-kb-hero-panel border-[0.5px] border-white/15 bg-kb-float-bg p-0 text-kb-float-fg shadow-kb-overlay max-md:h-dvh max-md:w-screen max-md:rounded-none [&>[data-slot=dialog-close]]:hidden"
         aria-labelledby={titleId}
         aria-describedby={undefined}
         onOpenAutoFocus={event => {
@@ -330,10 +330,10 @@ function ImageViewer({
         }}
       >
         <TooltipProvider>
-          <header className="image-viewer-toolbar flex shrink-0 flex-wrap items-center gap-3 border-0 border-b-[0.5px] border-solid border-white/12 bg-kb-code-head/90 px-4 py-2.5 text-kb-code-fg backdrop-blur-md max-[719px]:gap-2 max-[719px]:pt-[max(12px,env(safe-area-inset-top))]">
+          <header className="image-viewer-toolbar flex shrink-0 flex-wrap items-center gap-3 border-0 border-b-[0.5px] border-solid border-white/12 bg-kb-float-bg/90 px-4 py-2.5 text-kb-float-fg backdrop-blur-md max-[719px]:gap-2 max-[719px]:pt-[max(12px,env(safe-area-inset-top))]">
             <span
               id={titleId}
-              className="image-viewer-title min-w-0 flex-1 truncate text-sm font-medium text-kb-code-fg max-[719px]:basis-[calc(100%-64px)]"
+              className="image-viewer-title min-w-0 flex-1 truncate text-sm font-medium text-kb-float-fg max-[719px]:basis-[calc(100%-64px)]"
               title={image.alt}
             >
               {image.alt}
@@ -347,7 +347,7 @@ function ImageViewer({
                 <Button
                   variant="ghost"
                   size="sm"
-                  className="size-8 p-0 text-kb-code-fg hover:bg-kb-float-fg/12 hover:text-kb-code-fg disabled:text-kb-code-muted pointer-coarse:size-11"
+                  className="size-8 p-0 text-kb-float-fg hover:bg-kb-float-fg/12 hover:text-kb-float-fg disabled:text-kb-float-fg/40 pointer-coarse:size-11"
                   type="button"
                   aria-label="缩小"
                   disabled={scale <= MIN_ZOOM}
@@ -357,7 +357,7 @@ function ImageViewer({
                 </Button>
               </Tooltip>
               <output
-                className="min-w-12 text-center font-kb-mono text-xs tabular-nums text-kb-code-muted"
+                className="min-w-12 text-center font-kb-mono text-xs tabular-nums text-kb-float-fg/75"
                 aria-label="缩放比例"
               >
                 {Math.round(scale * 100)}%
@@ -366,7 +366,7 @@ function ImageViewer({
                 <Button
                   variant="ghost"
                   size="sm"
-                  className="size-8 p-0 text-kb-code-fg hover:bg-kb-float-fg/12 hover:text-kb-code-fg disabled:text-kb-code-muted pointer-coarse:size-11"
+                  className="size-8 p-0 text-kb-float-fg hover:bg-kb-float-fg/12 hover:text-kb-float-fg disabled:text-kb-float-fg/40 pointer-coarse:size-11"
                   type="button"
                   aria-label="放大"
                   disabled={scale >= MAX_ZOOM}
@@ -379,7 +379,7 @@ function ImageViewer({
                 <Button
                   size="sm"
                   variant="ghost"
-                  className="text-kb-code-muted hover:bg-kb-float-fg/12 hover:text-kb-code-fg aria-pressed:bg-kb-glow aria-pressed:text-kb-on-glow"
+                  className="text-kb-float-fg/75 hover:bg-kb-float-fg/12 hover:text-kb-float-fg aria-pressed:bg-kb-glow aria-pressed:text-kb-on-glow"
                   type="button"
                   aria-pressed={zoom === null}
                   onClick={() => setZoom(null)}
@@ -392,7 +392,7 @@ function ImageViewer({
                 <Button
                   size="sm"
                   variant="ghost"
-                  className="text-kb-code-muted hover:bg-kb-float-fg/12 hover:text-kb-code-fg aria-pressed:bg-kb-glow aria-pressed:text-kb-on-glow"
+                  className="text-kb-float-fg/75 hover:bg-kb-float-fg/12 hover:text-kb-float-fg aria-pressed:bg-kb-glow aria-pressed:text-kb-on-glow"
                   type="button"
                   aria-pressed={zoom === 1}
                   onClick={() => setZoom(1)}
@@ -405,7 +405,7 @@ function ImageViewer({
               ref={closeButton}
               variant="ghost"
               size="sm"
-              className="size-8 p-0 text-kb-code-muted hover:bg-kb-float-fg/12 hover:text-kb-code-fg pointer-coarse:size-11"
+              className="size-8 p-0 text-kb-float-fg/75 hover:bg-kb-float-fg/12 hover:text-kb-float-fg pointer-coarse:size-11"
               type="button"
               aria-label="关闭查看器"
               title="关闭查看器 (Esc)"
@@ -417,7 +417,7 @@ function ImageViewer({
         </TooltipProvider>
         <div className="relative flex min-h-0 flex-1 flex-col">
           <div
-            className={`image-viewer-canvas bg-kb-code-bg min-h-0 flex-1 overflow-auto overscroll-contain pb-[env(safe-area-inset-bottom)] focus-visible:outline-offset-[-3px] ${panning ? 'cursor-grabbing select-none' : canPan ? 'cursor-grab' : 'cursor-zoom-in'}`}
+            className={`image-viewer-canvas bg-kb-float-bg min-h-0 flex-1 overflow-auto overscroll-contain pb-[env(safe-area-inset-bottom)] focus-visible:outline-offset-[-3px] ${panning ? 'cursor-grabbing select-none' : canPan ? 'cursor-grab' : 'cursor-zoom-in'}`}
             ref={setViewport}
             tabIndex={0}
             aria-label="图片画布，可滚动、缩放或拖动查看"
@@ -476,9 +476,9 @@ function ImageViewer({
             className={`pointer-events-none absolute right-4 bottom-3 hidden items-center gap-2 rounded-full border-[0.5px] border-white/15 bg-kb-float-bg/90 px-3 py-1 text-[11px] text-kb-float-fg backdrop-blur-md transition-opacity duration-150 sm:flex ${panning ? 'opacity-30' : 'opacity-90'}`}
           >
             <span>滚轮 / 双指缩放</span>
-            <span className="text-kb-code-muted">·</span>
+            <span className="text-kb-float-fg/45">·</span>
             <span>拖动平移</span>
-            <span className="text-kb-code-muted">·</span>
+            <span className="text-kb-float-fg/45">·</span>
             <span>双击缩放/还原</span>
           </div>
         </div>

@@ -43,30 +43,30 @@ function Reasoning({
         setOpen(o);
         onOpenChange?.(o);
       }}
-      className={cn('grid gap-2', className)}
+      className={cn('grid min-w-0 grid-cols-1 gap-2', className)}
       {...props}
     >
       <CollapsibleTrigger
         data-slot="reasoning-trigger"
-        className="group/reasoning flex w-fit cursor-pointer items-center gap-2 rounded-full px-1 py-0.5 text-sm outline-none focus-visible:ring-[3px] focus-visible:ring-kb-ring"
+        className="group/reasoning flex w-fit min-w-0 max-w-full cursor-pointer items-center gap-2 rounded-full px-1 py-0.5 text-sm outline-none focus-visible:ring-[3px] focus-visible:ring-kb-ring"
       >
         {streaming ? (
           <>
-            <Spinner className="text-kb-amber" />
-            <span role="status" className="font-medium text-kb-ink">
+            <Spinner className="shrink-0 text-kb-amber" />
+            <span role="status" className="min-w-0 truncate font-medium text-kb-ink">
               {label}
             </span>
           </>
         ) : (
           <>
-            <span className="font-medium text-kb-ink">思考过程</span>
-            {duration != null && <span className="kb-tabular text-kb-ink-2">{duration} 秒</span>}
+            <span className="min-w-0 truncate font-medium text-kb-ink">思考过程</span>
+            {duration != null && <span className="kb-tabular shrink-0 text-kb-ink-2">{duration} 秒</span>}
           </>
         )}
-        <ChevronDownIcon className="size-4 text-kb-ink-2 transition-transform duration-200 ease-cue group-data-[state=open]/reasoning:rotate-180" />
+        <ChevronDownIcon className="size-4 shrink-0 text-kb-ink-2 transition-transform duration-200 ease-cue group-data-[state=open]/reasoning:rotate-180" />
       </CollapsibleTrigger>
-      <CollapsibleContent>
-        <div className="max-h-48 whitespace-pre-wrap overflow-y-auto border-s-[0.5px] border-kb-hairline ps-4 text-sm leading-relaxed text-kb-ink-2 [&>*+*]:mt-2">
+      <CollapsibleContent className="min-w-0">
+        <div className="max-h-48 min-w-0 overflow-y-auto whitespace-pre-wrap break-words [overflow-wrap:anywhere] border-s-[0.5px] border-kb-hairline ps-4 text-sm leading-relaxed text-kb-ink-2 [&>*+*]:mt-2">
           {children}
         </div>
       </CollapsibleContent>

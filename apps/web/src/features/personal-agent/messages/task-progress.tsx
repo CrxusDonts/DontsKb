@@ -441,7 +441,7 @@ export function TaskProgress({
   }
 
   const timeline = (
-    <div key={historyKey} className="grid min-w-0 gap-3">
+    <div key={historyKey} className="grid min-w-0 grid-cols-1 gap-3">
       {thinking && <Reasoning streaming={isThinkingStreaming}>{thinking}</Reasoning>}
       {showMessageHistoryFallback && (recordOpen || hasText) && (
         <MessageHistory key={historyKey} task={task} api={api} />
@@ -591,6 +591,7 @@ export function TaskProgress({
           )}
           <div
             ref={inlineTrace}
+            className="min-w-0"
             onFocusCapture={() => {
               if (!recordOpen && expansion?.key !== taskKey) setExpansion({ key: taskKey, open: true });
             }}
@@ -670,7 +671,7 @@ export function TaskProgress({
                   role="region"
                   aria-label="执行时间线"
                   tabIndex={0}
-                  className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain px-4 py-4 [overflow-anchor:none] sm:px-6"
+                  className="min-h-0 min-w-0 flex-1 space-y-3 overflow-x-hidden overflow-y-auto overscroll-contain px-4 py-4 [overflow-anchor:none] sm:px-6"
                 >
                   {!cursor && loading && resolvedHistory !== historyKey && (
                     <p role="status" className="m-0">

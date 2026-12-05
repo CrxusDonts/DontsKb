@@ -3,7 +3,8 @@ import { Button, IconButton } from '@dontskb/ui/kit/button';
 import { cn } from '@dontskb/ui/kit/cn';
 import { Dialog, DialogTrigger } from '@dontskb/ui/kit/dialog';
 import { Skeleton } from '@dontskb/ui/kit/skeleton';
-import { useQuery } from '@tanstack/react-query';
+import { Spinner } from '@dontskb/ui/kit/spinner';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { type CSSProperties, type KeyboardEvent, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useBackendClient } from '../../app/providers';
@@ -400,7 +401,7 @@ export function WorkspaceActivity({
   const [range, setRange] = useState<ActivityRange>('30d');
   const query = useQuery({
     queryKey: queryKeys.workspaceActivity.summary(getPlatform().apiOrigin, accountId, timeZone, today, range),
-    queryFn: async ({ signal }): Promise<ActivitySummary> => {
+    queryFn: async ({ signal }): Promise<{ range: ActivityRange; summary: ActivitySummary }> => {
       const isCurrent = authSession.createSessionGuard();
       const result = backendData(
         await client.GET('/api/v1/workspace/activity', {
@@ -409,21 +410,28 @@ export function WorkspaceActivity({
         }),
       );
       if (!isCurrent()) throw new Error('账号会话已改变。');
-      return result;
+      return { range, summary: result };
     },
+    placeholderData: keepPreviousData,
     retry: false,
     staleTime: 0,
   });
-  const summary = query.data;
+  const summary = query.data?.summary;
+  const summaryRange = query.data?.range ?? range;
   return (
     <section
       aria-labelledby="workspace-activity-heading"
       className="kb-glass-clear kb-panel-enter grid min-w-0 gap-4 rounded-kb-hero-panel p-5 sm:p-6"
     >
       <div className="flex flex-wrap items-center justify-between gap-2.5">
-        <h2 id="workspace-activity-heading" className="m-0 text-[15px] font-semibold text-kb-ink sm:text-[17px]">
-          工作区活动
-        </h2>
+        <div className="flex min-w-0 items-center gap-2">
+          <h2 id="workspace-activity-heading" className="m-0 text-[15px] font-semibold text-kb-ink sm:text-[17px]">
+            工作区活动
+          </h2>
+          {query.isFetching && summary && (
+            <Spinner size="sm" label="正在加载工作区活动" aria-busy="true" className="size-3.5 text-kb-ink-2" />
+          )}
+        </div>
         <div
           role="group"
           aria-label="活动范围"
@@ -443,10 +451,19 @@ export function WorkspaceActivity({
           ))}
         </div>
       </div>
-      {query.isPending && (
-        <div role="status" aria-label="正在加载工作区活动" aria-busy="true" className="grid gap-3 py-1">
-          <Skeleton className="h-20 rounded-kb-tile" />
-          <Skeleton className="h-12 rounded-kb-tile" />
+      {query.isPending && !summary && (
+        <div
+          role="status"
+          aria-label="正在加载工作区活动"
+          aria-busy="true"
+          className="grid min-h-[268px] gap-3.5 border-t-[0.5px] border-kb-hairline pt-3.5"
+        >
+          <Skeleton className="h-9 rounded-full" />
+          <Skeleton className="h-[116px] rounded-kb-tile" />
+          <div className="grid gap-4 border-t-[0.5px] border-kb-hairline pt-4 lg:grid-cols-2 lg:gap-6">
+            <Skeleton className="h-[68px] rounded-kb-tile" />
+            <Skeleton className="h-[68px] rounded-kb-tile" />
+          </div>
         </div>
       )}
       {query.isError && (
@@ -464,7 +481,7 @@ export function WorkspaceActivity({
         <>
           {Array.isArray(summary.days) && (
             <ActivityCalendar
-              key={`${range}:${timeZone}:${today}`}
+              key={`${summaryRange}:${timeZone}:${today}`}
               summary={summary}
               accountId={accountId}
               timeZone={timeZone}

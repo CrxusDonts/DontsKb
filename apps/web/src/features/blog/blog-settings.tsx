@@ -527,7 +527,7 @@ export function BlogSettings({ initialTab, viewKey }: { initialTab?: ManagementT
                   })}
                 </nav>
               )}
-              {loading ? (
+              {loading && !loaded ? (
                 <LoadingPlaceholder list label="正在读取博客设置…" />
               ) : !loaded && step !== 'complete' ? (
                 <div className="kb-glass-panel rounded-kb-panel p-6">
@@ -563,6 +563,7 @@ export function BlogSettings({ initialTab, viewKey }: { initialTab?: ManagementT
                     step === 'basic' || step === 'about'
                       ? 'grid grid-cols-1 items-start gap-5 @3xl:grid-cols-[minmax(0,1fr)_308px]'
                       : 'block',
+                    loading && 'opacity-60 transition-opacity',
                   )}
                 >
                   <BlogSiteFields

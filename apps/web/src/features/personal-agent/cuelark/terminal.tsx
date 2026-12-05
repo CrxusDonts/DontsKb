@@ -23,7 +23,7 @@ const tone = (line: string) =>
         ? 'text-[oklch(0.72_0.18_25)]'
         : /^(warn|!)/i.test(line)
           ? 'text-[oklch(0.82_0.14_80)]'
-          : 'text-[oklch(0.85_0_0)]';
+          : 'text-kb-float-fg/90';
 
 /**
  * Command output from an agent: always a dark console (readable in both themes), prompts in signal, success and
@@ -48,16 +48,16 @@ function Terminal({ lines, title = 'Terminal', streaming = false, className, ...
     <div
       data-slot="terminal"
       className={cn(
-        'overflow-hidden rounded-kb-tile bg-kb-code-bg text-kb-code-fg shadow-kb-glass ring-1 ring-black/15',
+        'min-w-0 max-w-full overflow-hidden rounded-kb-tile bg-kb-float-bg text-kb-float-fg shadow-kb-glass ring-1 ring-white/10',
         className,
       )}
       {...props}
     >
-      <div className="flex items-center gap-1.5 border-b border-white/8 px-3 py-2">
-        <span className="size-2.5 rounded-full bg-white/15" />
-        <span className="size-2.5 rounded-full bg-white/15" />
-        <span className="size-2.5 rounded-full bg-white/15" />
-        <span className="ms-2 font-mono text-[0.6875rem] text-white/50">{title}</span>
+      <div className="flex items-center gap-1.5 border-b border-white/10 px-3 py-2">
+        <span className="size-2.5 rounded-full bg-white/20" />
+        <span className="size-2.5 rounded-full bg-white/20" />
+        <span className="size-2.5 rounded-full bg-white/20" />
+        <span className="ms-2 font-mono text-[0.6875rem] text-kb-float-fg/65">{title}</span>
         {streaming && <Spinner className="ms-auto text-[oklch(0.9_0.18_127)]" label="执行中" />}
       </div>
       <div
@@ -67,7 +67,7 @@ function Terminal({ lines, title = 'Terminal', streaming = false, className, ...
         className="max-h-64 overflow-y-auto p-3 font-mono text-xs leading-relaxed"
       >
         {lines.map((l, i) => (
-          <div key={i} data-line className={cn('whitespace-pre-wrap', tone(l))}>
+          <div key={i} data-line className={cn('whitespace-pre-wrap break-words [overflow-wrap:anywhere]', tone(l))}>
             {l || ' '}
           </div>
         ))}

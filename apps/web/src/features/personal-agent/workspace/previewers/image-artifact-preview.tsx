@@ -1,19 +1,25 @@
 import { Maximize2, RotateCcw, ZoomIn, ZoomOut } from 'lucide-react';
-import { type ReactNode, useEffect, useMemo, useState } from 'react';
+import { type ReactNode, useEffect, useLayoutEffect, useMemo, useState } from 'react';
+import { authSession } from '../../../auth/auth-client';
 import { ZoomableImage } from '../../../media/image-viewer';
 import { Button } from '../../cuelark/button';
 import { ToggleGroup, ToggleGroupItem } from '../../cuelark/toggle-group';
 import { Tooltip, TooltipContent, TooltipTrigger } from '../../cuelark/tooltip';
 import type { ArtifactViewMode } from '../workspace-types';
 import { CodeTextPreview } from './code-text-preview';
-import { decodeUtf8Text, detectImageMimeFromBytes } from './file-loader';
+import {
+  decodeUtf8Text,
+  detectImageMimeFromBytes,
+  getCachedPreviewObjectUrl,
+  getOrCreatePreviewObjectUrl,
+} from './file-loader';
 
 type Backdrop = 'surface' | 'light' | 'dark';
 
 const backdropClass: Record<Backdrop, string> = {
   surface: 'kb-reading-sheet text-kb-ink',
   light: 'bg-white text-neutral-900',
-  dark: 'bg-kb-code-bg text-kb-code-fg',
+  dark: 'bg-kb-float-bg text-kb-float-fg',
 };
 
 const MIN_INLINE_ZOOM = 0.5;
@@ -53,19 +59,44 @@ export function ImageArtifactPreview({
   const rasterMime = useMemo(() => (isSvg ? null : detectImageMimeFromBytes(bytes)), [bytes, isSvg]);
   const mime = isSvg ? (validSvg ? 'image/svg+xml' : null) : rasterMime;
 
-  const [url, setUrl] = useState<string | null>(null);
+  const cachedUrl = mime ? getCachedPreviewObjectUrl(bytes, mime) : null;
+  const [resolvedUrl, setResolvedUrl] = useState<{ bytes: Uint8Array; mime: string; url: string } | null>(() =>
+    cachedUrl && mime ? { bytes, mime, url: cachedUrl } : null,
+  );
+  const url =
+    cachedUrl ?? (resolvedUrl && resolvedUrl.bytes === bytes && resolvedUrl.mime === mime ? resolvedUrl.url : null);
+
   useEffect(() => {
+    try {
+      return authSession.subscribe?.(event => {
+        if (event === 'signed-out') setResolvedUrl(null);
+      });
+    } catch {
+      return undefined;
+    }
+  }, []);
+
+  useLayoutEffect(() => {
     setBroken(false);
     setFitMode('fit');
     setZoom(1);
     if (!mime) {
-      setUrl(null);
+      setResolvedUrl(null);
       return;
     }
     // Both raster and SVG are rendered strictly via <img src={blobUrl}> (never inline SVG DOM),
     // which keeps SVG script-inert and external-resource-inert in browsers.
+    const sessionUrl = getOrCreatePreviewObjectUrl(bytes, mime);
+    if (sessionUrl) {
+      setResolvedUrl(prev =>
+        prev && prev.bytes === bytes && prev.mime === mime && prev.url === sessionUrl
+          ? prev
+          : { bytes, mime, url: sessionUrl },
+      );
+      return;
+    }
     const next = URL.createObjectURL(new Blob([new Uint8Array(bytes).buffer], { type: mime }));
-    setUrl(next);
+    setResolvedUrl({ bytes, mime, url: next });
     return () => URL.revokeObjectURL(next);
   }, [bytes, mime]);
 
@@ -200,13 +231,16 @@ export function ImageArtifactPreview({
           </div>
         )}
 
-        {isSvg && svgMode === 'source' && svgText !== null ? (
+        {isSvg && svgMode === 'source' && svgText !== null && (
           <CodeTextPreview text={svgText} fileName={fileName} languageHint="xml" />
-        ) : url ? (
+        )}
+        {url && (
           <div
             data-image-backdrop={backdrop}
             data-image-fit={fitMode}
-            className={`flex min-h-[280px] min-w-0 flex-1 overflow-auto rounded-kb-hero-panel p-5 transition-colors ${backdropClass[backdrop]}`}
+            hidden={isSvg && svgMode === 'source' && svgText !== null}
+            aria-hidden={(isSvg && svgMode === 'source' && svgText !== null) || undefined}
+            className={`min-h-[280px] min-w-0 flex-1 overflow-auto rounded-kb-hero-panel p-5 transition-colors ${isSvg && svgMode === 'source' && svgText !== null ? 'hidden' : 'flex'} ${backdropClass[backdrop]}`}
           >
             <div
               className="m-auto flex min-w-0 max-w-full items-center justify-center transition-transform duration-(--kb-dur-fast) motion-reduce:transition-none"
@@ -225,7 +259,7 @@ export function ImageArtifactPreview({
               />
             </div>
           </div>
-        ) : null}
+        )}
       </div>
     </>
   );

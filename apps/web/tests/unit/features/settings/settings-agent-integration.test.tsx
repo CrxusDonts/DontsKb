@@ -204,3 +204,26 @@ it('exposes an Agent (Cmd+J) trigger in BlogPage desktop header', async () => {
   await waitFor(() => expect(triggers[0]).toHaveAttribute('aria-expanded', 'true'));
   expect(screen.getByRole('complementary', { name: 'Agent' })).toBeVisible();
 });
+
+it('preserves visited settings categories across category switches without unmounting previously opened sections', () => {
+  const client = new QueryClient();
+  const { container } = render(
+    <QueryClientProvider client={client}>
+      <SettingsPage initialSection="通用" />
+    </QueryClientProvider>,
+  );
+
+  const generalHeading = screen.getByRole('heading', { name: '通用' });
+  expect(generalHeading).toBeVisible();
+  const generalPreferences = screen.getByText('通用偏好');
+
+  // Switch to 数据管理 and back to 通用: the previously visited 通用 section keeps the exact same DOM node.
+  fireEvent.click(screen.getByRole('button', { name: '数据管理' }));
+  expect(screen.getByRole('heading', { name: '数据管理' })).toBeVisible();
+  expect(generalPreferences).not.toBeVisible();
+  expect(container.contains(generalPreferences)).toBe(true);
+
+  fireEvent.click(screen.getByRole('button', { name: '通用' }));
+  expect(screen.getByText('通用偏好')).toBe(generalPreferences);
+  expect(generalPreferences).toBeVisible();
+});

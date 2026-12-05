@@ -105,6 +105,7 @@ function ConversationPage({ c, view, task, proposal, captureId, docId }: AgentSe
   const desktopViewport = useMediaQuery('(min-width: 768px)', true);
   const splitViewport = useIsSplitViewport();
   const [workspaceOpen, setWorkspaceOpen] = useState(false);
+  const [workspaceMounted, setWorkspaceMounted] = useState(false);
   const [activeTab, setActiveTab] = useState<WorkspaceTab>('outputs');
   const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null);
   const [selection, setSelection] = useState<WorkspaceSelection | null>(null);
@@ -131,18 +132,31 @@ function ConversationPage({ c, view, task, proposal, captureId, docId }: AgentSe
     selection: WorkspaceSelection | null;
   } | null>(null);
   const lastConversationRef = useRef<string | null>(agent.conversationId);
+  const lastActionScopeRef = useRef<string>(workspaceActionScope);
+  const scopeReset = lastActionScopeRef.current !== workspaceActionScope;
+  const keepWorkspaceMounted = !scopeReset && (workspaceOpen || workspaceMounted);
 
-  // Reset per-conversation workspace UI state when switching conversations
   useEffect(() => {
-    if (lastConversationRef.current === agent.conversationId) return;
+    if (workspaceOpen && !scopeReset) setWorkspaceMounted(true);
+  }, [workspaceOpen, scopeReset]);
+
+  // Reset per-conversation / per-account workspace UI state when switching conversations or accounts
+  useEffect(() => {
+    const scopeChanged = lastActionScopeRef.current !== workspaceActionScope;
+    const conversationChanged = lastConversationRef.current !== agent.conversationId;
+    if (!scopeChanged && !conversationChanged) return;
+    lastActionScopeRef.current = workspaceActionScope;
     lastConversationRef.current = agent.conversationId;
     setWorkspaceOpen(false);
+    setWorkspaceMounted(false);
     setSelectedTaskId(null);
     setSelection(null);
     setActiveTab('outputs');
     setActiveReviewProposalId(null);
+    setWorkspaceRead(null);
+    if (scopeChanged) setWorkspaceDetails({});
     workspaceBeforeReview.current = null;
-  }, [agent.conversationId]);
+  }, [agent.conversationId, workspaceActionScope]);
 
   const workspaceTasks = useMemo(
     () => tasks.map(item => buildWorkspaceTaskData(item, workspaceDetails[item.id])),
@@ -183,12 +197,15 @@ function ConversationPage({ c, view, task, proposal, captureId, docId }: AgentSe
     ((currentRawTask.sandbox !== undefined && currentRawTask.sandbox.status !== 'not_started') ||
       (currentRawTask.workspaceOutputs?.length ?? 0) > 0 ||
       (currentRawTask.inputAssets?.length ?? 0) > 0);
-  const workspaceRefreshKey = `${currentRawTask?.id ?? ''}:${currentRawTask?.goalRevision ?? ''}:${currentRawTask?.status ?? ''}:${currentRawTask?.workspaceOutputs?.length ?? 0}:${currentRawTask?.sandboxCommands?.length ?? 0}:${activeTab}:${workspaceAttempt}`;
+  const workspaceRefreshKey = `${currentRawTask?.id ?? ''}:${currentRawTask?.goalRevision ?? ''}:${currentRawTask?.status ?? ''}:${currentRawTask?.workspaceOutputs?.length ?? 0}:${currentRawTask?.sandboxCommands?.length ?? 0}:${workspaceAttempt}`;
+  const workspaceReadRef = useRef(workspaceRead);
+  workspaceReadRef.current = workspaceRead;
 
   useEffect(() => {
     if (!shouldFetchWorkspace || !currentRawTask || !agent.workspaceApi) return;
+    if (workspaceReadRef.current?.key === workspaceRefreshKey && !workspaceReadRef.current.failed) return;
     const controller = new AbortController();
-    setWorkspaceRead(null);
+    setWorkspaceRead(prev => (prev?.failed ? null : prev));
     void agent
       .workspaceApi(currentRawTask.id, controller.signal)
       .then(detail => {
@@ -702,7 +719,7 @@ function ConversationPage({ c, view, task, proposal, captureId, docId }: AgentSe
               splitViewport && workspaceOpen && 'min-w-[360px]',
             )}
           >
-            <div className="mx-auto flex min-h-0 w-full max-w-3xl flex-1 flex-col">
+            <div className="mx-auto flex min-h-0 min-w-0 w-full max-w-3xl flex-1 flex-col">
               {contextKey && routeContext?.key !== contextKey ? (
                 <LoadingPlaceholder compact label="正在读取关联内容…" />
               ) : contextKey && routeContext?.error ? (
@@ -814,6 +831,7 @@ function ConversationPage({ c, view, task, proposal, captureId, docId }: AgentSe
               {resize.handle}
               <InlineSidePanel
                 open={workspaceOpen}
+                keepMounted={keepWorkspaceMounted}
                 width={resize.width}
                 resizing={resize.resizing}
                 className="bg-transparent p-2 pl-0"

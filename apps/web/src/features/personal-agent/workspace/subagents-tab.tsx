@@ -208,20 +208,23 @@ function SubagentTraceList({
   return (
     <div
       aria-label="执行轨迹步骤"
-      className="ms-1.5 grid gap-2 border-s-[0.5px] border-dashed border-kb-hairline ps-3.5"
+      className="ms-1.5 grid min-w-0 grid-cols-1 gap-2 border-s-[0.5px] border-dashed border-kb-hairline ps-3.5"
     >
       {steps.map(step => {
         const durationSeconds = step.durationMs != null ? step.durationMs / 1000 : undefined;
 
         if (step.kind === 'thinking') {
           return (
-            <div key={step.id || `step-${step.stepNo}`} className="kb-reading-sheet rounded-kb-tile px-3.5 py-2.5">
+            <div
+              key={step.id || `step-${step.stepNo}`}
+              className="kb-reading-sheet min-w-0 overflow-hidden rounded-kb-tile px-3.5 py-2.5"
+            >
               <Reasoning
                 streaming={step.status === 'running'}
                 {...(step.durationMs != null ? { duration: Math.max(1, Math.round(step.durationMs / 1000)) } : {})}
                 label={step.title || '思考摘要'}
               >
-                <p className="m-0 whitespace-pre-wrap break-words text-xs leading-relaxed text-kb-fg-muted">
+                <p className="m-0 min-w-0 whitespace-pre-wrap break-words [overflow-wrap:anywhere] text-xs leading-relaxed text-kb-fg-muted">
                   {step.detailSummary?.trim() || step.outputPreview?.trim() || step.title}
                 </p>
               </Reasoning>
@@ -241,7 +244,11 @@ function SubagentTraceList({
               output={outputText || undefined}
               defaultOpen
             >
-              {detailText && <p className="m-0 text-xs leading-relaxed text-kb-fg-muted">{detailText}</p>}
+              {detailText && (
+                <p className="m-0 min-w-0 break-words [overflow-wrap:anywhere] text-xs leading-relaxed text-kb-fg-muted">
+                  {detailText}
+                </p>
+              )}
             </Tool>
           );
         }
@@ -426,27 +433,27 @@ export function SubagentInspector({
 
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-transparent">
-      <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 py-4">
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-4 overflow-x-hidden overflow-y-auto px-4 py-4">
         {/* Top Meta & Local Control Bar */}
-        <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
           <div className="flex min-w-0 flex-wrap items-center gap-2">
             {!compact && (
-              <span className="inline-flex h-6 shrink-0 items-center rounded-full bg-kb-well px-2.5 text-xs font-medium text-kb-ink-2">
-                {role}
+              <span className="inline-flex h-6 max-w-full items-center rounded-full bg-kb-well px-2.5 text-xs font-medium text-kb-ink-2">
+                <span className="truncate">{role}</span>
               </span>
             )}
             {failed ? (
-              <Badge variant="destructive" size="md" className="tabular-nums">
+              <Badge variant="destructive" size="md" className="max-w-full whitespace-normal text-left tabular-nums">
                 {metaParts.join(' · ')}
               </Badge>
             ) : cancelled ? (
-              <Badge variant="neutral" size="md" className="tabular-nums">
+              <Badge variant="neutral" size="md" className="max-w-full whitespace-normal text-left tabular-nums">
                 {metaParts.join(' · ')}
               </Badge>
             ) : (
-              <span className="inline-flex flex-wrap items-center gap-1.5 text-xs tabular-nums text-kb-fg-muted">
-                {succeeded && <Check aria-hidden className="size-3.5 text-kb-success" />}
-                <span>{metaParts.join(' · ')}</span>
+              <span className="inline-flex min-w-0 flex-wrap items-center gap-1.5 text-xs tabular-nums text-kb-fg-muted">
+                {succeeded && <Check aria-hidden className="size-3.5 shrink-0 text-kb-success" />}
+                <span className="min-w-0 break-words">{metaParts.join(' · ')}</span>
               </span>
             )}
           </div>
@@ -480,16 +487,16 @@ export function SubagentInspector({
         {cancelError && <InlineNotice tone="error">停止请求尚未确认，请稍后重试。</InlineNotice>}
 
         {/* Full Goal */}
-        <div className={cn(compact && 'kb-reading-sheet rounded-kb-tile px-4 py-3')}>
-          <p className="m-0 whitespace-pre-wrap break-words text-[14.5px] font-medium leading-relaxed text-kb-ink">
+        <div className={cn('min-w-0', compact && 'kb-reading-sheet rounded-kb-tile px-4 py-3')}>
+          <p className="m-0 min-w-0 whitespace-pre-wrap break-words [overflow-wrap:anywhere] text-[14.5px] font-medium leading-relaxed text-kb-ink">
             {effectiveTask.goal}
           </p>
         </div>
 
         {/* Collapsible Context (when present and not compact-folded with trace, or always clean) */}
         {contextText && (
-          <Collapsible defaultOpen={false}>
-            <CollapsibleTrigger className="group/ctx flex min-h-9 w-full cursor-pointer items-center gap-2 rounded-full border-0 bg-kb-well/65 px-3.5 py-2 text-left text-xs text-kb-ink-2 transition-colors hover:bg-kb-well focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kb-amber pointer-coarse:min-h-11">
+          <Collapsible defaultOpen={false} className="min-w-0">
+            <CollapsibleTrigger className="group/ctx flex min-h-9 w-full min-w-0 cursor-pointer items-center gap-2 rounded-full border-0 bg-kb-well/65 px-3.5 py-2 text-left text-xs text-kb-ink-2 transition-colors hover:bg-kb-well focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kb-amber pointer-coarse:min-h-11">
               <ChevronRight
                 aria-hidden
                 className="size-3.5 shrink-0 transition-transform duration-150 group-data-[state=open]/ctx:rotate-90"
@@ -498,8 +505,8 @@ export function SubagentInspector({
                 传入背景（context · {contextText.length.toLocaleString('zh-CN')} 字）
               </span>
             </CollapsibleTrigger>
-            <CollapsibleContent>
-              <div className="kb-reading-sheet mt-1.5 max-h-60 overflow-y-auto rounded-kb-tile px-4 py-3 text-xs leading-6 whitespace-pre-wrap break-words text-kb-ink-2">
+            <CollapsibleContent className="min-w-0">
+              <div className="kb-reading-sheet mt-1.5 max-h-60 min-w-0 overflow-y-auto rounded-kb-tile px-4 py-3 text-xs leading-6 whitespace-pre-wrap break-words [overflow-wrap:anywhere] text-kb-ink-2">
                 {contextText}
               </div>
             </CollapsibleContent>
@@ -512,13 +519,13 @@ export function SubagentInspector({
             aria-label={failed ? '失败诊断' : '取消说明'}
             role={failed ? 'alert' : 'status'}
             className={cn(
-              'rounded-kb-panel border-[0.5px] p-4',
+              'min-w-0 rounded-kb-panel border-[0.5px] p-4',
               failed
                 ? 'border-kb-danger/25 bg-kb-danger-tint/70 text-kb-ink'
                 : 'border-kb-hairline bg-kb-well/75 text-kb-ink',
             )}
           >
-            <div className="flex items-start gap-2">
+            <div className="flex min-w-0 items-start gap-2">
               {failed ? (
                 effectiveTask.errorCode === 'timeout' ? (
                   <Clock aria-hidden className="mt-0.5 size-4 shrink-0 text-kb-danger" />
@@ -529,10 +536,15 @@ export function SubagentInspector({
                 <Ban aria-hidden className="mt-0.5 size-4 shrink-0 text-kb-fg-muted" />
               )}
               <div className="min-w-0 flex-1">
-                <h4 className={cn('m-0 text-[13.5px] font-semibold', failed ? 'text-kb-danger' : 'text-kb-fg')}>
+                <h4
+                  className={cn(
+                    'm-0 break-words [overflow-wrap:anywhere] text-[13.5px] font-semibold',
+                    failed ? 'text-kb-danger' : 'text-kb-fg',
+                  )}
+                >
                   {delegatedErrorBannerTitle(effectiveTask)}
                 </h4>
-                <p className="m-0 mt-1.5 text-xs leading-6 text-kb-fg-muted">
+                <p className="m-0 mt-1.5 break-words [overflow-wrap:anywhere] text-xs leading-6 text-kb-fg-muted">
                   {effectiveTask.errorMessage?.trim() ||
                     (cancelled
                       ? '已停止该子任务，其余并行子任务与主任务不受影响。'
@@ -566,11 +578,11 @@ export function SubagentInspector({
             {(detail?.errorDiagnostic || effectiveTask.errorCode) && (
               <Collapsible
                 defaultOpen={false}
-                className={cn('mt-3 border-t pt-2.5', failed ? 'border-kb-danger/15' : 'border-kb-line/70')}
+                className={cn('mt-3 min-w-0 border-t pt-2.5', failed ? 'border-kb-danger/15' : 'border-kb-line/70')}
               >
                 <CollapsibleTrigger
                   className={cn(
-                    'group/diag flex min-h-7 w-full cursor-pointer items-center gap-1.5 border-0 bg-transparent p-0 text-left font-mono text-[11px] outline-none focus-visible:ring-2 focus-visible:ring-kb-accent pointer-coarse:min-h-11',
+                    'group/diag flex min-h-7 w-full min-w-0 cursor-pointer items-center gap-1.5 border-0 bg-transparent p-0 text-left font-mono text-[11px] outline-none focus-visible:ring-2 focus-visible:ring-kb-accent pointer-coarse:min-h-11',
                     failed ? 'text-kb-danger/85' : 'text-kb-fg-muted',
                   )}
                 >
@@ -578,13 +590,13 @@ export function SubagentInspector({
                     aria-hidden
                     className="size-3 shrink-0 transition-transform duration-150 group-data-[state=open]/diag:rotate-90"
                   />
-                  <span className="truncate">
+                  <span className="min-w-0 truncate">
                     技术诊断
                     {effectiveTask.errorCode ? ` · errorCode: ${effectiveTask.errorCode}` : ''}
                   </span>
                 </CollapsibleTrigger>
-                <CollapsibleContent>
-                  <pre className="m-0 mt-2 max-h-40 overflow-auto rounded-kb-tile border-[0.5px] border-kb-hairline bg-kb-reading-surface p-3 font-mono text-[11px] leading-relaxed whitespace-pre-wrap break-all text-kb-ink-2">
+                <CollapsibleContent className="min-w-0">
+                  <pre className="m-0 mt-2 max-h-40 min-w-0 max-w-full overflow-auto rounded-kb-tile border-[0.5px] border-kb-hairline bg-kb-reading-surface p-3 font-mono text-[11px] leading-relaxed whitespace-pre-wrap break-all text-kb-ink-2">
                     {detail?.errorDiagnostic?.trim() || `errorCode=${effectiveTask.errorCode ?? 'unknown'}`}
                   </pre>
                 </CollapsibleContent>
@@ -595,7 +607,7 @@ export function SubagentInspector({
 
         {/* Loading / Fetch Error */}
         {loading && !detail && (
-          <div role="status" aria-label="正在加载子任务详情" className="grid gap-2.5 py-2">
+          <div role="status" aria-label="正在加载子任务详情" className="grid min-w-0 grid-cols-1 gap-2.5 py-2">
             <Skeleton className="h-9 w-full rounded-full bg-kb-well" />
             <Skeleton className="h-14 w-full rounded-kb-tile bg-kb-well" />
             <Skeleton className="h-14 w-5/6 rounded-kb-tile bg-kb-well" />
@@ -632,24 +644,30 @@ export function SubagentInspector({
         {/* Execution Trace Section */}
         {detail &&
           (succeeded && outputText ? (
-            <Collapsible open={traceOpen} onOpenChange={open => setTraceOverride({ childId: effectiveTask.id, open })}>
-              <CollapsibleTrigger className="group/trace flex min-h-9 w-full cursor-pointer items-center gap-2 rounded-full border-0 bg-kb-well/65 px-3.5 py-2 text-left text-xs text-kb-ink-2 transition-colors hover:bg-kb-well focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kb-amber pointer-coarse:min-h-11">
+            <Collapsible
+              open={traceOpen}
+              onOpenChange={open => setTraceOverride({ childId: effectiveTask.id, open })}
+              className="min-w-0"
+            >
+              <CollapsibleTrigger className="group/trace flex min-h-9 w-full min-w-0 cursor-pointer items-center gap-2 rounded-full border-0 bg-kb-well/65 px-3.5 py-2 text-left text-xs text-kb-ink-2 transition-colors hover:bg-kb-well focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kb-amber pointer-coarse:min-h-11">
                 <ChevronRight
                   aria-hidden
                   className="size-3.5 shrink-0 transition-transform duration-150 group-data-[state=open]/trace:rotate-90"
                 />
-                <span>查看执行轨迹（{steps.length} 步）</span>
+                <span className="min-w-0 truncate">查看执行轨迹（{steps.length} 步）</span>
               </CollapsibleTrigger>
-              <CollapsibleContent className="pt-2.5">
+              <CollapsibleContent className="min-w-0 pt-2.5">
                 <SubagentTraceList steps={steps} materials={materials} onOpenMaterial={onOpenMaterial} />
               </CollapsibleContent>
             </Collapsible>
           ) : (
-            <section aria-label="执行轨迹" className="grid gap-2">
-              <div className="flex items-center justify-between gap-2">
+            <section aria-label="执行轨迹" className="grid min-w-0 grid-cols-1 gap-2">
+              <div className="flex min-w-0 items-center justify-between gap-2">
                 <h4 className="m-0 text-xs font-medium text-kb-fg-muted">执行轨迹</h4>
                 {steps.length > 0 && (
-                  <span className="font-mono text-[11px] tabular-nums text-kb-fg-faint">{steps.length} 个步骤</span>
+                  <span className="shrink-0 font-mono text-[11px] tabular-nums text-kb-fg-faint">
+                    {steps.length} 个步骤
+                  </span>
                 )}
               </div>
               <SubagentTraceList steps={steps} materials={materials} onOpenMaterial={onOpenMaterial} />
@@ -658,9 +676,9 @@ export function SubagentInspector({
 
         {/* Full Un-truncated Markdown Output */}
         {outputText && (
-          <section aria-label="子任务产出" className="grid gap-2.5">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="kb-tabular inline-flex items-center rounded-full bg-kb-well px-2.5 py-0.5 text-[11px] text-kb-ink-2">
+          <section aria-label="子任务产出" className="grid min-w-0 grid-cols-1 gap-2.5">
+            <div className="flex min-w-0 flex-wrap items-center gap-2">
+              <span className="kb-tabular inline-flex max-w-full items-center rounded-full bg-kb-well px-2.5 py-0.5 text-[11px] text-kb-ink-2">
                 完整正文{outputChars ? `（${outputChars.toLocaleString('zh-CN')} 字）` : ''}
                 {effectiveTask.truncated ? ' · 摘要已回传主对话' : ''}
               </span>
@@ -678,7 +696,7 @@ export function SubagentInspector({
               </InlineNotice>
             )}
 
-            <div className="kb-reading-sheet rounded-kb-hero-panel p-4">
+            <div className="kb-reading-sheet min-w-0 overflow-hidden rounded-kb-hero-panel p-4">
               <InterimMarkdown text={outputText} className="max-w-none text-[14px] leading-[1.78] text-kb-ink" />
             </div>
           </section>
@@ -686,11 +704,14 @@ export function SubagentInspector({
 
         {/* Frozen Materials Section */}
         {materials.length > 0 && (
-          <section aria-label="已冻结材料" className="grid gap-2 border-t-[0.5px] border-kb-hairline pt-3.5">
+          <section
+            aria-label="已冻结材料"
+            className="grid min-w-0 grid-cols-1 gap-2 border-t-[0.5px] border-kb-hairline pt-3.5"
+          >
             <h4 className="m-0 text-xs font-medium text-kb-ink-2">
               {failed || cancelled ? '已保留的冻结材料' : '已冻结材料'}（{materials.length}）
             </h4>
-            <div className="flex flex-wrap gap-2">
+            <div className="flex min-w-0 flex-wrap gap-2">
               {materials.map(material => (
                 <button
                   key={material.id}
@@ -698,12 +719,12 @@ export function SubagentInspector({
                   onClick={() => onOpenMaterial?.(material)}
                   disabled={!onOpenMaterial}
                   className={cn(
-                    'kb-glass-chrome inline-flex min-h-8 items-center gap-1.5 rounded-full px-3 py-1.5 text-left text-xs text-kb-ink transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kb-amber pointer-coarse:min-h-11',
+                    'kb-glass-chrome inline-flex min-h-8 min-w-0 max-w-full items-center gap-1.5 rounded-full px-3 py-1.5 text-left text-xs text-kb-ink transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kb-amber pointer-coarse:min-h-11',
                     onOpenMaterial ? 'cursor-pointer hover:bg-kb-well/70' : 'cursor-default',
                   )}
                 >
                   <FileText aria-hidden className="size-3.5 shrink-0 text-kb-ink-2" />
-                  <span className="max-w-48 truncate font-medium">{material.title}</span>
+                  <span className="min-w-0 max-w-48 truncate font-medium">{material.title}</span>
                   <span className="kb-tabular shrink-0 font-mono text-[11px] text-kb-ink-3">r{material.revision}</span>
                   {onOpenMaterial && <ArrowUpRight aria-hidden className="size-3 shrink-0 text-kb-ink-3" />}
                 </button>

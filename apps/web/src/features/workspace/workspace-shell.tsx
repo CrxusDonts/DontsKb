@@ -221,6 +221,7 @@ export function WorkspaceShell({
   const agentPanelEnabled = contentLayout !== 'settings' && contentLayout !== 'agent' && !navigationDisabled;
   const focusMode = documentLayout && Boolean(layout.focusMode);
   const contextOpen = documentLayout && !focusMode && layout.rightPanel === 'details';
+  const agentOpen = agentPanelEnabled && !focusMode && layout.rightPanel === 'agent';
   const [topBarScrolled, setTopBarScrolled] = useState(false);
   const [peekTarget, setPeekTarget] = useState<{ documentId: string; blockId?: string | undefined } | null>(null);
   const peekController = useMemo<PeekDocumentController>(
@@ -242,6 +243,28 @@ export function WorkspaceShell({
   const [toolbarBinding, setToolbarBinding] = useState<ToolbarBinding | null>(null);
   const accountId = useAccountId();
   const accountScope = accountId ?? workspaceId;
+  const [visitedRightPanels, setVisitedRightPanels] = useState<{ details: boolean; agent: boolean }>({
+    details: false,
+    agent: false,
+  });
+  const previousAccountScopeRef = useRef(accountScope);
+  const accountScopeChanged = previousAccountScopeRef.current !== accountScope;
+  const effectiveVisitedPanels = accountScopeChanged ? { details: false, agent: false } : visitedRightPanels;
+  const detailsMounted = documentLayout && (contextOpen || effectiveVisitedPanels.details);
+  const agentMounted = agentPanelEnabled && (agentOpen || effectiveVisitedPanels.agent);
+  const rightPanelOpen = contextOpen || agentOpen;
+  const hasMountedRightPanel = detailsMounted || agentMounted;
+  useEffect(() => {
+    const scopeChanged = previousAccountScopeRef.current !== accountScope;
+    previousAccountScopeRef.current = accountScope;
+    setVisitedRightPanels(prev => {
+      const base = scopeChanged ? { details: false, agent: false } : prev;
+      const nextDetails = documentLayout ? base.details || contextOpen : false;
+      const nextAgent = agentPanelEnabled ? base.agent || agentOpen : false;
+      if (base.details === nextDetails && base.agent === nextAgent && !scopeChanged) return prev;
+      return { details: nextDetails, agent: nextAgent };
+    });
+  }, [accountScope, documentLayout, agentPanelEnabled, contextOpen, agentOpen]);
   const [readingWidth] = useReadingWidthPreference();
   const [readingFont] = useReadingFontPreference();
   const selectedContextTab = activeContextTab ?? localContextTab;
@@ -823,82 +846,103 @@ export function WorkspaceShell({
                 )
               }
               rightPanelLabel={layout.rightPanel === 'agent' ? 'Agent' : '页面详情'}
+              rightPanelOpen={rightPanelOpen}
+              keepRightPanelMounted={hasMountedRightPanel}
               onCloseRightPanel={closePanel}
               rightPanel={
-                contextOpen ? (
-                  <Suspense
-                    fallback={
+                hasMountedRightPanel ? (
+                  <>
+                    {detailsMounted && (
                       <div
-                        role="status"
-                        aria-label="正在载入页面详情"
-                        aria-busy="true"
-                        className="context-panel flex h-full min-h-0 flex-col bg-transparent"
+                        hidden={!contextOpen}
+                        aria-hidden={!contextOpen || undefined}
+                        inert={!contextOpen}
+                        className={contextOpen ? 'flex h-full min-h-0 flex-1 flex-col' : 'hidden'}
                       >
-                        <span className="sr-only">正在载入页面详情</span>
-                        <div className="flex h-[50px] shrink-0 items-center justify-between border-b-[0.5px] border-kb-hairline px-4">
-                          <Skeleton className="h-4 w-28 rounded-full" />
-                          <Skeleton className="size-7 rounded-full bg-kb-well" />
-                        </div>
-                        <div className="flex gap-2 border-b-[0.5px] border-kb-hairline px-4 py-2.5">
-                          {[36, 36, 52, 36, 36].map((width, index) => (
-                            <Skeleton key={index} className="h-6 rounded-full bg-kb-well" style={{ width }} />
-                          ))}
-                        </div>
-                        <div className="space-y-3 p-4">
-                          <Skeleton className="h-3.5 w-4/5 rounded-full" />
-                          <Skeleton className="h-3.5 w-3/5 rounded-full bg-kb-well" />
-                          <Skeleton className="h-3.5 w-11/12 rounded-full" />
-                          <Skeleton className="h-3.5 w-2/3 rounded-full bg-kb-well" />
-                        </div>
-                      </div>
-                    }
-                  >
-                    <ContextPanel
-                      embedded
-                      onCollapse={closePanel}
-                      onSwitchToAgent={() => dispatch({ type: 'togglePanel', panel: 'agent' })}
-                      editorRoot={shellRef}
-                      documentLoading={documentLoading}
-                      documentId={documentLoading ? undefined : currentDocumentId}
-                      documentRevision={documentLoading ? undefined : documentRevision}
-                      backlinks={backlinks}
-                      referenceTargets={referenceTargets}
-                      tagsApi={tagsApi}
-                      onOpenDocument={openFromPanel}
-                      content={documentContent}
-                      history={history}
-                      activeTab={selectedContextTab}
-                      onActiveTabChange={selectContextTab}
-                    />
-                  </Suspense>
-                ) : agentPanelEnabled && layout.rightPanel === 'agent' ? (
-                  <ShellAgentPanel
-                    visible
-                    selection={agentSelection}
-                    onSelectionConsumed={clearAgentSelection}
-                    headerAccessory={
-                      documentLayout ? (
-                        <Tooltip content="切换到页面详情" shortcut="⌘⇧I">
-                          <IconButton
-                            label="切换到页面详情"
-                            icon={<PanelRight aria-hidden />}
-                            onClick={() => dispatch({ type: 'togglePanel', panel: 'details' })}
+                        <Suspense
+                          fallback={
+                            <div
+                              role="status"
+                              aria-label="正在载入页面详情"
+                              aria-busy="true"
+                              className="context-panel flex h-full min-h-0 flex-col bg-transparent"
+                            >
+                              <span className="sr-only">正在载入页面详情</span>
+                              <div className="flex h-[50px] shrink-0 items-center justify-between border-b-[0.5px] border-kb-hairline px-4">
+                                <Skeleton className="h-4 w-28 rounded-full" />
+                                <Skeleton className="size-7 rounded-full bg-kb-well" />
+                              </div>
+                              <div className="flex gap-2 border-b-[0.5px] border-kb-hairline px-4 py-2.5">
+                                {[36, 36, 52, 36, 36].map((width, index) => (
+                                  <Skeleton key={index} className="h-6 rounded-full bg-kb-well" style={{ width }} />
+                                ))}
+                              </div>
+                              <div className="space-y-3 p-4">
+                                <Skeleton className="h-3.5 w-4/5 rounded-full" />
+                                <Skeleton className="h-3.5 w-3/5 rounded-full bg-kb-well" />
+                                <Skeleton className="h-3.5 w-11/12 rounded-full" />
+                                <Skeleton className="h-3.5 w-2/3 rounded-full bg-kb-well" />
+                              </div>
+                            </div>
+                          }
+                        >
+                          <ContextPanel
+                            embedded
+                            onCollapse={closePanel}
+                            onSwitchToAgent={() => dispatch({ type: 'togglePanel', panel: 'agent' })}
+                            editorRoot={shellRef}
+                            documentLoading={documentLoading}
+                            documentId={documentLoading ? undefined : currentDocumentId}
+                            documentRevision={documentLoading ? undefined : documentRevision}
+                            backlinks={backlinks}
+                            referenceTargets={referenceTargets}
+                            tagsApi={tagsApi}
+                            onOpenDocument={openFromPanel}
+                            content={documentContent}
+                            history={history}
+                            activeTab={selectedContextTab}
+                            onActiveTabChange={selectContextTab}
                           />
-                        </Tooltip>
-                      ) : undefined
-                    }
-                    onOpenFullPage={href => void navigate(href, closePanel)}
-                    currentDocument={
-                      currentDocumentId && documentRevision
-                        ? { id: currentDocumentId, title: documentTitle, revision: documentRevision }
-                        : undefined
-                    }
-                    beforeConfirm={beforeAgentApply}
-                    onInsertToDocument={canInsertIntoDocument ? insertIntoDocument : undefined}
-                    onCreatePageFromAnswer={createPageFromAnswer}
-                    hasActiveSelection={hasActiveSelection}
-                    onClose={closePanel}
-                  />
+                        </Suspense>
+                      </div>
+                    )}
+                    {agentMounted && (
+                      <div
+                        hidden={!agentOpen}
+                        aria-hidden={!agentOpen || undefined}
+                        inert={!agentOpen}
+                        className={agentOpen ? 'flex h-full min-h-0 flex-1 flex-col' : 'hidden'}
+                      >
+                        <ShellAgentPanel
+                          visible
+                          selection={agentSelection}
+                          onSelectionConsumed={clearAgentSelection}
+                          headerAccessory={
+                            documentLayout ? (
+                              <Tooltip content="切换到页面详情" shortcut="⌘⇧I">
+                                <IconButton
+                                  label="切换到页面详情"
+                                  icon={<PanelRight aria-hidden />}
+                                  onClick={() => dispatch({ type: 'togglePanel', panel: 'details' })}
+                                />
+                              </Tooltip>
+                            ) : undefined
+                          }
+                          onOpenFullPage={href => void navigate(href, closePanel)}
+                          currentDocument={
+                            currentDocumentId && documentRevision
+                              ? { id: currentDocumentId, title: documentTitle, revision: documentRevision }
+                              : undefined
+                          }
+                          beforeConfirm={beforeAgentApply}
+                          onInsertToDocument={canInsertIntoDocument ? insertIntoDocument : undefined}
+                          onCreatePageFromAnswer={createPageFromAnswer}
+                          hasActiveSelection={hasActiveSelection}
+                          onClose={closePanel}
+                        />
+                      </div>
+                    )}
+                  </>
                 ) : null
               }
             >

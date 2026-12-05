@@ -620,4 +620,83 @@ describe('WorkspacePane v2 canvas and external ReviewHost', () => {
     expect(screen.getByRole('menuitem', { name: /生成新文章/ })).toHaveTextContent('Bypass 模式 · 自动写入');
     expect(screen.getByRole('menuitem', { name: /插入到已有文章/ })).toHaveTextContent('选择目标 · Bypass 自动写入');
   });
+
+  it('lazily mounts visited tabs and preserves Files and Subagents state across tab switches', async () => {
+    const readDetail = vi.fn(async () => ({
+      task: {
+        id: 'child-1',
+        role: '知识调研',
+        goal: '整理关键要点',
+        status: 'succeeded' as const,
+        iterationCount: 1,
+        maxIterations: 8,
+        traceVersion: 1,
+      },
+      steps: [],
+      materials: [],
+    }));
+    const taskWithSubagent: WorkspaceTaskData = {
+      ...sampleTask,
+      delegatedTasks: [
+        {
+          id: 'child-1',
+          role: '知识调研',
+          goal: '整理关键要点',
+          status: 'succeeded',
+          iterationCount: 1,
+          maxIterations: 8,
+          traceVersion: 1,
+        },
+      ],
+    };
+
+    function TabPreservationHarness() {
+      const [tab, setTab] = useState<WorkspaceTab>('outputs');
+      return (
+        <WorkspacePane
+          tasks={[taskWithSubagent]}
+          selectedTaskId="task-1"
+          onSelectTask={() => {}}
+          activeTab={tab}
+          onTabChange={setTab}
+          selection={null}
+          onSelectItem={() => {}}
+          activeReviewProposalId={null}
+          reviewPortalRef={() => {}}
+          onClose={() => {}}
+          readDelegatedTaskDetail={readDetail}
+        />
+      );
+    }
+
+    render(<TabPreservationHarness />);
+    // Lazy: Subagents tab has not been visited yet, so no detail request is issued.
+    expect(readDetail).not.toHaveBeenCalled();
+
+    // Visit Files tab and collapse a folder in the file tree.
+    fireEvent.mouseDown(screen.getByRole('tab', { name: '文件 (2)' }));
+    fireEvent.click(screen.getByRole('tab', { name: '文件 (2)' }));
+    const filesPanel = screen.getByRole('tabpanel', { name: '文件 (2)' });
+    const fileTreeFolder = within(filesPanel).getByRole('button', { name: '输入文件' });
+    fireEvent.keyDown(fileTreeFolder, { key: 'ArrowLeft' });
+    expect(within(filesPanel).queryByRole('treeitem', { name: 'q3.csv' })).not.toBeInTheDocument();
+
+    // Visit Subagents tab -> loads detail once.
+    fireEvent.mouseDown(screen.getByRole('tab', { name: '子任务 (1)' }));
+    fireEvent.click(screen.getByRole('tab', { name: '子任务 (1)' }));
+    await waitFor(() => expect(readDetail).toHaveBeenCalledTimes(1));
+
+    // Switch back to Outputs, then back to Files and Subagents: neither remounts or refetches.
+    fireEvent.mouseDown(screen.getByRole('tab', { name: '产物 (1)' }));
+    fireEvent.click(screen.getByRole('tab', { name: '产物 (1)' }));
+    fireEvent.mouseDown(screen.getByRole('tab', { name: '文件 (2)' }));
+    fireEvent.click(screen.getByRole('tab', { name: '文件 (2)' }));
+    expect(
+      within(screen.getByRole('tabpanel', { name: '文件 (2)' })).queryByRole('treeitem', { name: 'q3.csv' }),
+    ).not.toBeInTheDocument();
+
+    fireEvent.mouseDown(screen.getByRole('tab', { name: '子任务 (1)' }));
+    fireEvent.click(screen.getByRole('tab', { name: '子任务 (1)' }));
+    expect(readDetail).toHaveBeenCalledTimes(1);
+  });
 });

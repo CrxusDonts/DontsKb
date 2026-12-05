@@ -357,7 +357,7 @@ export function AgentPanel({
         )}
 
         {showingSubagent && activeSubagent && selectedSubagent && (
-          <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+          <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
             <SubagentInspector
               compact
               taskId={activeSubagent.taskId}
@@ -379,7 +379,7 @@ export function AgentPanel({
           </div>
         )}
 
-        <div className={cn('flex min-h-0 flex-1 flex-col', showingSubagent && 'hidden')}>
+        <div className={cn('flex min-h-0 min-w-0 flex-1 flex-col', showingSubagent && 'hidden')}>
           <Suspense fallback={<AgentRouteLoading />}>
             <AgentConversation
               agent={agent}

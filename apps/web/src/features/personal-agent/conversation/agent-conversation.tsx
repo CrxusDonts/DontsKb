@@ -780,7 +780,7 @@ function AgentConversationContent({
           </Button>
         </div>
       )}
-      <div className={cn('relative flex min-h-0 flex-1 flex-col', landing && 'flex-none')}>
+      <div className={cn('relative flex min-h-0 min-w-0 flex-1 flex-col', landing && 'flex-none')}>
         {agent.connected === false && agent.snapshot && !agent.error && (
           <div
             role="status"
@@ -806,7 +806,7 @@ function AgentConversationContent({
           <ConversationContent
             ref={contentRef}
             className={cn(
-              'mx-auto w-full max-w-3xl gap-3 px-4 pb-4 sm:px-6',
+              'mx-auto w-full min-w-0 max-w-3xl gap-3 px-4 pb-4 sm:px-6',
               !hasTimelineContent && 'flex min-h-full flex-col',
             )}
           >
@@ -823,7 +823,7 @@ function AgentConversationContent({
                     <Message from="user" className="w-full">
                       <MessageContent
                         className={cn(
-                          'whitespace-pre-wrap break-words',
+                          'whitespace-pre-wrap break-words [overflow-wrap:anywhere]',
                           entry.pending.status === 'sending' && 'opacity-80',
                         )}
                       >
@@ -932,7 +932,7 @@ function AgentConversationContent({
             ) : (
               <div
                 className={cn(
-                  'm-auto grid w-full justify-items-center gap-4 py-10 text-center',
+                  'm-auto grid w-full min-w-0 grid-cols-1 justify-items-center gap-4 py-10 text-center',
                   landing && 'py-1',
                   draftEntry === 'new' && 'mt-auto mb-0 py-2',
                 )}
@@ -946,7 +946,7 @@ function AgentConversationContent({
                   {draftEntry === 'home' ? '有什么可以帮你？' : '新对话'}
                 </h2>
                 {(currentCapture || currentDocument) && (
-                  <p className="text-sm text-muted-foreground">
+                  <p className="max-w-full break-words [overflow-wrap:anywhere] text-sm text-muted-foreground">
                     {currentCapture
                       ? `已关联收集卡片「${currentCapture.title}」`
                       : `已关联页面「${currentDocument?.title}」`}
@@ -992,7 +992,7 @@ function AgentConversationContent({
       )}
       {agent.owner && (
         <>
-          <div ref={queueRef} className="shrink-0">
+          <div ref={queueRef} className="min-w-0 shrink-0">
             <PendingTaskQueue
               key={composerScope}
               tasks={pendingTasks}

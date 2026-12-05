@@ -83,7 +83,7 @@ function Artifact({
             <ArrowLeftIcon aria-hidden />
           </button>
         )}
-        <div className={cn('grid min-w-40 flex-1', compact && 'min-w-0')}>
+        <div className={cn('grid min-w-40 grid-cols-1 flex-1', compact && 'min-w-0')}>
           {kind && <span className="cue-label">{kind}</span>}
           <div className="min-w-0 text-sm font-medium">{title}</div>
         </div>
@@ -110,7 +110,7 @@ function Artifact({
         )}
       </header>
       {error && <p role="status">此窗口暂时无法切换全屏。</p>}
-      <div className="flex min-h-0 flex-1 flex-col overflow-auto">{children}</div>
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-auto">{children}</div>
     </section>
   );
 }

@@ -573,10 +573,13 @@ it('updates top bar scroll state at 48px threshold and supports focus mode with 
   expect(screen.getByRole('banner')).toBeVisible();
 });
 
-it('switches smoothly between page details and Agent from the single right panel header', async () => {
+it('switches smoothly between page details and Agent from the single right panel header without remounting visited panels', async () => {
   render(<WorkspaceShell currentDocumentId="doc-1" editor={<div />} />);
   await userEvent.click(screen.getByRole('button', { name: '展开页面详情' }));
-  expect(screen.getByRole('complementary', { name: '页面详情' })).toBeVisible();
+  const detailsAside = screen.getByRole('complementary', { name: '页面详情' });
+  expect(detailsAside).toBeVisible();
+  const initialContextNode = detailsAside.querySelector('.context-panel')!;
+  expect(initialContextNode).not.toBeNull();
 
   await userEvent.click(await screen.findByRole('button', { name: '切换到 Agent 面板' }));
   const agentPanel = screen.getByRole('complementary', { name: 'Agent' });
@@ -586,7 +589,17 @@ it('switches smoothly between page details and Agent from the single right panel
   const detailsSwitch = await screen.findByRole('button', { name: '切换到页面详情' });
   expect(detailsSwitch.closest('header')).not.toBeNull();
   await userEvent.click(detailsSwitch);
-  expect(screen.getByRole('complementary', { name: '页面详情' })).toBeVisible();
+  const reopenedDetails = screen.getByRole('complementary', { name: '页面详情' });
+  expect(reopenedDetails).toBeVisible();
+  expect(reopenedDetails.querySelector('.context-panel')).toBe(initialContextNode);
+
+  // Closing and reopening the right panel during the session preserves the mounted ContextPanel DOM node.
+  await userEvent.click(screen.getByRole('button', { name: '收起页面详情' }));
+  expect(screen.queryByRole('complementary', { name: '页面详情' })).not.toBeInTheDocument();
+  await userEvent.click(screen.getByRole('button', { name: '展开页面详情' }));
+  expect(screen.getByRole('complementary', { name: '页面详情' }).querySelector('.context-panel')).toBe(
+    initialContextNode,
+  );
 });
 
 it('wires insertIntoDocument (cursor, append, replace, undoable) and createPageFromAnswer into AskAgentContext', async () => {

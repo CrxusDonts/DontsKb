@@ -75,6 +75,11 @@ export function ContextPanel({
   const present = useContextPanelMotion(open, panelRef);
   const [localActiveTab, setLocalActiveTab] = useState<ContextTab>('Outline');
   const activeTab = controlledActiveTab ?? localActiveTab;
+  const [visitedTabs, setVisitedTabs] = useState<ReadonlySet<ContextTab>>(() => new Set([activeTab]));
+  useEffect(() => {
+    setVisitedTabs(prev => (prev.has(activeTab) ? prev : new Set([...prev, activeTab])));
+  }, [activeTab]);
+  const hasVisited = (tab: ContextTab) => tab === activeTab || visitedTabs.has(tab);
   const selectTab = (tab: ContextTab) => {
     setLocalActiveTab(tab);
     onActiveTabChange?.(tab);
@@ -147,54 +152,62 @@ export function ContextPanel({
             <LoadingPlaceholder compact label={`正在加载${tabLabels[activeTab]}…`} />
           </TabsContent>
         ) : (
-          contextTabs.map(tab => (
-            <TabsContent
-              key={tab}
-              value={tab}
-              className={`min-h-0 overflow-y-auto overscroll-contain text-[13px] leading-6 text-kb-fg-muted ${tab === 'Outline' ? 'flex flex-col px-3 pb-3 data-[state=inactive]:hidden' : 'px-4 pb-6'}`}
-            >
-              {tab === 'Outline' && editorRoot && (
-                <DocumentOutlinePanel
-                  documentId={documentId}
-                  content={content}
-                  editorRoot={editorRoot}
-                  onOpen={onOpenDocument}
-                />
-              )}
-              {tab === 'References' && (
-                <ReferencesPanel
-                  key={documentId ?? 'no-document'}
-                  documentId={documentId}
-                  content={content}
-                  targets={referenceTargets}
-                  onOpenDocument={onOpenDocument}
-                />
-              )}
-              {tab === 'Backlinks' && (
-                <BacklinksPanel
-                  key={documentId ?? 'no-document'}
-                  backlinks={backlinks}
-                  onOpenDocument={onOpenDocument}
-                />
-              )}
-              {tab === 'Properties' &&
-                (documentId === undefined ? (
-                  <EmptyState icon={<Info size={24} />}>选择页面后查看属性与整理信息。</EmptyState>
-                ) : (
+          contextTabs.map(tab => {
+            const mounted = hasVisited(tab);
+            return (
+              <TabsContent
+                key={tab}
+                value={tab}
+                forceMount={mounted ? true : undefined}
+                className={`min-h-0 overflow-y-auto overscroll-contain text-[13px] leading-6 text-kb-fg-muted data-[state=inactive]:hidden ${tab === 'Outline' ? 'flex flex-col px-3 pb-3' : 'px-4 pb-6'}`}
+              >
+                {mounted && (
                   <>
-                    {documentRevision !== undefined && (
-                      <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 text-xs">
-                        <dt className="text-kb-ink-2">当前版本</dt>
-                        <dd className="kb-tabular m-0 text-kb-ink">第 {documentRevision} 版</dd>
-                      </dl>
+                    {tab === 'Outline' && editorRoot && (
+                      <DocumentOutlinePanel
+                        documentId={documentId}
+                        content={content}
+                        editorRoot={editorRoot}
+                        onOpen={onOpenDocument}
+                      />
                     )}
-                    <TagEditor key={documentId} documentId={documentId} api={tagsApi} />
+                    {tab === 'References' && (
+                      <ReferencesPanel
+                        key={documentId ?? 'no-document'}
+                        documentId={documentId}
+                        content={content}
+                        targets={referenceTargets}
+                        onOpenDocument={onOpenDocument}
+                      />
+                    )}
+                    {tab === 'Backlinks' && (
+                      <BacklinksPanel
+                        key={documentId ?? 'no-document'}
+                        backlinks={backlinks}
+                        onOpenDocument={onOpenDocument}
+                      />
+                    )}
+                    {tab === 'Properties' &&
+                      (documentId === undefined ? (
+                        <EmptyState icon={<Info size={24} />}>选择页面后查看属性与整理信息。</EmptyState>
+                      ) : (
+                        <>
+                          {documentRevision !== undefined && (
+                            <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 text-xs">
+                              <dt className="text-kb-ink-2">当前版本</dt>
+                              <dd className="kb-tabular m-0 text-kb-ink">第 {documentRevision} 版</dd>
+                            </dl>
+                          )}
+                          <TagEditor key={documentId} documentId={documentId} api={tagsApi} />
+                        </>
+                      ))}
+                    {tab === 'History' &&
+                      (history ?? <EmptyState icon={<History size={24} />}>选择页面后查看并恢复历史版本。</EmptyState>)}
                   </>
-                ))}
-              {tab === 'History' &&
-                (history ?? <EmptyState icon={<History size={24} />}>选择页面后查看并恢复历史版本。</EmptyState>)}
-            </TabsContent>
-          ))
+                )}
+              </TabsContent>
+            );
+          })
         )}
       </Tabs>
     </Container>

@@ -1,9 +1,10 @@
 import { cn } from '@dontskb/ui/kit/cn';
 import type { ReactNode } from 'react';
 
-/** The rail and its edge move with the canvas; the closed controls leave the DOM immediately. */
+/** The rail and its edge move with the canvas; opt into keepMounted to preserve panel state across close/reopen. */
 export function InlineSidePanel({
   open,
+  keepMounted = false,
   width,
   resizing = false,
   label,
@@ -12,6 +13,7 @@ export function InlineSidePanel({
   children,
 }: {
   open: boolean;
+  keepMounted?: boolean;
   width: number | string;
   resizing?: boolean;
   label?: string;
@@ -43,7 +45,7 @@ export function InlineSidePanel({
         )}
         style={{ width }}
       >
-        {open && children}
+        {(open || keepMounted) && children}
       </div>
     </Container>
   );

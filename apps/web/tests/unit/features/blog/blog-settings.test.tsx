@@ -692,7 +692,7 @@ it('shows server totals regardless of the current article page and keeps site ed
   expect(screen.getByRole('button', { name: '保存草稿' })).toBeEnabled();
 });
 
-it('replaces old search results during a slow read and retries the failed filter in place', async () => {
+it('keeps previously loaded search results visible with inline loading during a slow read and retries failed filters in place', async () => {
   render(<BlogSettings initialTab="posts" />);
   await screen.findByRole('heading', { name: '已发布文章' });
   await screen.findByDisplayValue('我的博客');
@@ -704,11 +704,29 @@ it('replaces old search results during a slow read and retries the failed filter
       }),
   );
   fireEvent.change(screen.getByLabelText('搜索博客文章'), { target: { value: '新文章' } });
-  expect(screen.getByText('正在读取博客文章…')).toBeInTheDocument();
-  expect(screen.queryByRole('heading', { name: '已发布文章' })).not.toBeInTheDocument();
+  expect(screen.getByRole('heading', { name: '已发布文章' })).toBeVisible();
+  expect(screen.getByRole('status', { name: '正在读取博客文章' })).toBeInTheDocument();
+  expect(screen.queryByText('正在读取博客文章…')).not.toBeInTheDocument();
   await act(async () => fail(new Error('暂时离线')));
   expect(screen.getByRole('alert')).toHaveTextContent('暂时离线');
   api.GET.mockResolvedValueOnce(success({ items: [], total: 0, page: 1, pageSize: 20 }));
   fireEvent.click(screen.getByRole('button', { name: '重试读取文章' }));
   expect(await screen.findByText('没有符合筛选条件的文章。')).toBeVisible();
+});
+
+it('keeps site fields in place without inserting a loading skeleton above the form during reload', async () => {
+  render(<BlogSettings />);
+  await screen.findByDisplayValue('我的博客');
+  let finishReload!: () => void;
+  api.GET.mockImplementationOnce(
+    () =>
+      new Promise(resolve => {
+        finishReload = () => resolve(success(site));
+      }),
+  );
+  fireEvent.click(screen.getByRole('button', { name: '重新读取' }));
+  expect(screen.getByLabelText('站点名称')).toBeVisible();
+  expect(screen.queryByText('正在读取博客设置…')).not.toBeInTheDocument();
+  await act(async () => finishReload());
+  expect(screen.getByLabelText('站点名称')).toHaveValue('我的博客');
 });

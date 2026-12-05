@@ -1,6 +1,7 @@
 import { isImeComposing } from '@dontskb/editor/browser/ime';
 import { Badge } from '@dontskb/ui/kit/badge';
 import { Button, buttonVariants } from '@dontskb/ui/kit/button';
+import { cn } from '@dontskb/ui/kit/cn';
 import { Input } from '@dontskb/ui/kit/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@dontskb/ui/kit/select';
 import { Spinner } from '@dontskb/ui/kit/spinner';
@@ -49,6 +50,7 @@ export function BlogSettingsPosts({
   const cursor = cursors.at(-1);
   const pageKey = JSON.stringify([query.trim(), status, cursor]);
   const [loadedKey, setLoadedKey] = useState<string | null>(null);
+  const hasLoadedOnce = loadedKey !== null;
   const currentPage = pageKey === loadedKey;
   useEffect(() => {
     if (!enabled) return;
@@ -157,8 +159,8 @@ export function BlogSettingsPosts({
           </Select>
         </div>
         <p className="kb-tabular m-0 flex h-[36px] items-center rounded-full border-0 bg-kb-well px-3 text-[12px] text-kb-ink-2">
-          {!loading && !error && `共 ${page.total} 篇 · `}第 {cursors.length} 页
-          {loading && currentPage && <Spinner label="正在读取博客文章" className="ms-1.5" />}
+          {(hasLoadedOnce || (!loading && !error)) && `共 ${page.total} 篇 · `}第 {cursors.length} 页
+          {loading && hasLoadedOnce && <Spinner label="正在读取博客文章" className="ms-1.5" />}
         </p>
       </search>
       {error && (
@@ -169,10 +171,15 @@ export function BlogSettingsPosts({
           </Button>
         </div>
       )}
-      {!currentPage && !error ? (
+      {!hasLoadedOnce && !error ? (
         <LoadingPlaceholder list compact label="正在读取博客文章…" />
-      ) : !currentPage ? null : visible.length ? (
-        <div className="kb-glass-panel mb-4 overflow-hidden rounded-kb-panel">
+      ) : !hasLoadedOnce ? null : visible.length ? (
+        <div
+          className={cn(
+            'kb-glass-panel mb-4 overflow-hidden rounded-kb-panel transition-opacity',
+            (loading || !currentPage) && !error && 'opacity-60',
+          )}
+        >
           <ul className="m-0 list-none p-0" aria-label="博客文章">
             {visible.map(post => (
               <li
@@ -260,7 +267,12 @@ export function BlogSettingsPosts({
           </ul>
         </div>
       ) : (
-        <div className="kb-glass-panel mb-4 rounded-kb-panel p-4">
+        <div
+          className={cn(
+            'kb-glass-panel mb-4 rounded-kb-panel p-4 transition-opacity',
+            (loading || !currentPage) && !error && 'opacity-60',
+          )}
+        >
           <EmptyState icon={<FileText size={24} />}>
             {query.trim() || status !== 'all'
               ? '没有符合筛选条件的文章。'

@@ -22,19 +22,21 @@ type ChainProps = Omit<React.ComponentProps<typeof Collapsible>, 'title'> & {
 };
 function ChainOfThought({ className, title, active, actions, children, ...props }: ChainProps) {
   return (
-    <Collapsible data-slot="chain-of-thought" className={cn('grid gap-3', className)} {...props}>
-      <div className="flex items-center gap-2">
+    <Collapsible data-slot="chain-of-thought" className={cn('grid min-w-0 grid-cols-1 gap-3', className)} {...props}>
+      <div className="flex min-w-0 items-center gap-2">
         <CollapsibleTrigger
           data-slot="chain-of-thought-trigger"
           className="group/cot flex min-w-0 items-center gap-2 rounded-md py-1 text-left text-sm font-medium outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
         >
           {active && <Spinner data-testid="agent-activity-indicator" />}
-          <span role={active ? 'status' : undefined}>{title}</span>
-          <ChevronDownIcon className="size-4 text-muted-foreground transition-transform duration-200 ease-cue group-data-[state=open]/cot:rotate-180" />
+          <span role={active ? 'status' : undefined} className="min-w-0 truncate">
+            {title}
+          </span>
+          <ChevronDownIcon className="size-4 shrink-0 text-muted-foreground transition-transform duration-200 ease-cue group-data-[state=open]/cot:rotate-180" />
         </CollapsibleTrigger>
         {actions}
       </div>
-      <CollapsibleContent>{children}</CollapsibleContent>
+      <CollapsibleContent className="min-w-0">{children}</CollapsibleContent>
     </Collapsible>
   );
 }
@@ -113,7 +115,10 @@ function ChainOfThoughtStep({ status = 'complete', label, icon, className, child
       ref={ref}
       data-slot="chain-of-thought-step"
       data-status={status}
-      className={cn('group/step relative grid grid-cols-[1.25rem_minmax(0,1fr)] gap-x-3 pb-5 last:pb-0', className)}
+      className={cn(
+        'group/step relative grid min-w-0 grid-cols-[1.25rem_minmax(0,1fr)] gap-x-3 pb-5 last:pb-0',
+        className,
+      )}
       {...props}
     >
       {/* Rail: a quiet 0.5px hairline track, with an amber fill that grows when the step completes. */}
@@ -162,10 +167,13 @@ function ChainOfThoughtStep({ status = 'complete', label, icon, className, child
           )}
         </span>
       </span>
-      <div className="grid min-w-0 gap-2">
+      <div className="grid min-w-0 grid-cols-1 gap-2">
         {label != null && (
           <span
-            className={cn('text-sm transition-colors duration-300', status === 'pending' && 'text-muted-foreground')}
+            className={cn(
+              'min-w-0 break-words [overflow-wrap:anywhere] text-sm transition-colors duration-300',
+              status === 'pending' && 'text-muted-foreground',
+            )}
           >
             {status === 'active' ? <TextShimmer>{label}</TextShimmer> : label}
             <span className="sr-only">
@@ -182,7 +190,7 @@ function ChainOfThoughtStep({ status = 'complete', label, icon, className, child
           </span>
         )}
         {children && (
-          <div data-part="detail" className="text-sm text-muted-foreground">
+          <div data-part="detail" className="min-w-0 text-sm text-muted-foreground">
             {children}
           </div>
         )}

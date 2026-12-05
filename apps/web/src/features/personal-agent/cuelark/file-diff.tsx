@@ -53,13 +53,16 @@ function FileDiff({ filename, lines, maxLines, foldAfter = 6, className, ...prop
   return (
     <div
       data-slot="file-diff"
-      className={cn('kb-reading-sheet overflow-hidden rounded-kb-tile text-sm text-kb-ink', className)}
+      className={cn(
+        'kb-reading-sheet min-w-0 max-w-full overflow-hidden rounded-kb-tile text-sm text-kb-ink',
+        className,
+      )}
       {...props}
     >
-      <div className="flex items-center gap-2.5 border-b-[0.5px] border-kb-hairline px-3.5 py-2">
-        <FileCodeIcon className="size-4 text-kb-ink-2" />
-        <span className="truncate font-mono text-[0.8125rem]">{filename}</span>
-        <span className="font-mono text-xs kb-tabular">
+      <div className="flex min-w-0 items-center gap-2.5 border-b-[0.5px] border-kb-hairline px-3.5 py-2">
+        <FileCodeIcon className="size-4 shrink-0 text-kb-ink-2" />
+        <span className="min-w-0 flex-1 truncate font-mono text-[0.8125rem]">{filename}</span>
+        <span className="shrink-0 font-mono text-xs kb-tabular">
           <span className="text-kb-success">+{added}</span> <span className="text-kb-danger">−{removed}</span>
         </span>
       </div>

@@ -1396,8 +1396,10 @@ it('renders inline Mermaid diagrams in chat with diagram/source toggle, zoom tri
     />,
   );
 
-  expect(await within(card).findByRole('img', { name: 'Mermaid 图表' })).toBeVisible();
+  const renderedDiagram = await within(card).findByRole('img', { name: 'Mermaid 图表' });
+  expect(renderedDiagram).toBeVisible();
   expect(within(card).getByRole('button', { name: '放大查看：Mermaid 图表' })).toBeVisible();
+  const renderCallsAfterInitial = renderDiagram.mock.calls.length;
 
   fireEvent.click(within(card).getByRole('radio', { name: '源码' }));
   const pre = card.querySelector('pre')!;
@@ -1406,6 +1408,11 @@ it('renders inline Mermaid diagrams in chat with diagram/source toggle, zoom tri
 
   fireEvent.click(within(card).getByRole('button', { name: '复制代码' }));
   await waitFor(() => expect(writeText).toHaveBeenCalledWith(fullSource));
+
+  // Switching back to 图表 preserves the exact rendered Mermaid SVG node without re-running Mermaid.
+  fireEvent.click(within(card).getByRole('radio', { name: '图表' }));
+  expect(within(card).getByRole('img', { name: 'Mermaid 图表' })).toBe(renderedDiagram);
+  expect(renderDiagram).toHaveBeenCalledTimes(renderCallsAfterInitial);
 });
 
 it('renders GitHub Alert callout blockquotes cleanly and falls back for normal blockquotes', () => {

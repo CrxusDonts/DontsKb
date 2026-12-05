@@ -37,6 +37,11 @@ function SettingsContent({
   const navigate = useNavigate();
   const sidebarButton = useShellSidebarButton();
   const content = useContentArrival<HTMLElement>(section);
+  const [visitedSections, setVisitedSections] = useState<ReadonlySet<SettingsSection>>(() => new Set([section]));
+  useEffect(() => {
+    setVisitedSections(prev => (prev.has(section) ? prev : new Set([...prev, section])));
+  }, [section]);
+  const hasVisited = (name: SettingsSection) => name === section || visitedSections.has(name);
   useLayoutEffect(() => {
     if (content.current) content.current.scrollTop = 0;
   }, [section]);
@@ -85,18 +90,74 @@ function SettingsContent({
         >
           <div className="@container mx-auto w-full max-w-[720px]">
             <SettingsSectionHeader title={category.label} description={category.description} />
-            {section === 'Agent' && (
-              <PersonalAgentSettings tab={agentTab === 'memory' || agentTab === 'skills' ? agentTab : undefined} />
+            {hasVisited('Agent') && (
+              <div
+                hidden={section !== 'Agent'}
+                aria-hidden={section !== 'Agent' || undefined}
+                inert={section !== 'Agent'}
+              >
+                <PersonalAgentSettings tab={agentTab === 'memory' || agentTab === 'skills' ? agentTab : undefined} />
+              </div>
             )}
-            {section === '连接与授权' && (
-              <ConnectionsSettings conversation={conversation} focusPermissions={agentTab === 'permissions'} />
+            {hasVisited('连接与授权') && (
+              <div
+                hidden={section !== '连接与授权'}
+                aria-hidden={section !== '连接与授权' || undefined}
+                inert={section !== '连接与授权'}
+              >
+                <ConnectionsSettings conversation={conversation} focusPermissions={agentTab === 'permissions'} />
+              </div>
             )}
-            {section === '模型服务' && <ModelSettingsSection />}
-            {section === '通用' && <SettingsPreferences />}
-            {section === '数据管理' && <DataSettings />}
-            {section === '回收站' && <TrashBrowser />}
-            {section === '快捷键' && <ShortcutsSettings />}
-            {section === '设备与会话' && <DeviceSessionsSection />}
+            {hasVisited('模型服务') && (
+              <div
+                hidden={section !== '模型服务'}
+                aria-hidden={section !== '模型服务' || undefined}
+                inert={section !== '模型服务'}
+              >
+                <ModelSettingsSection />
+              </div>
+            )}
+            {hasVisited('通用') && (
+              <div hidden={section !== '通用'} aria-hidden={section !== '通用' || undefined} inert={section !== '通用'}>
+                <SettingsPreferences />
+              </div>
+            )}
+            {hasVisited('数据管理') && (
+              <div
+                hidden={section !== '数据管理'}
+                aria-hidden={section !== '数据管理' || undefined}
+                inert={section !== '数据管理'}
+              >
+                <DataSettings />
+              </div>
+            )}
+            {hasVisited('回收站') && (
+              <div
+                hidden={section !== '回收站'}
+                aria-hidden={section !== '回收站' || undefined}
+                inert={section !== '回收站'}
+              >
+                <TrashBrowser />
+              </div>
+            )}
+            {hasVisited('快捷键') && (
+              <div
+                hidden={section !== '快捷键'}
+                aria-hidden={section !== '快捷键' || undefined}
+                inert={section !== '快捷键'}
+              >
+                <ShortcutsSettings />
+              </div>
+            )}
+            {hasVisited('设备与会话') && (
+              <div
+                hidden={section !== '设备与会话'}
+                aria-hidden={section !== '设备与会话' || undefined}
+                inert={section !== '设备与会话'}
+              >
+                <DeviceSessionsSection />
+              </div>
+            )}
           </div>
         </section>
       </div>

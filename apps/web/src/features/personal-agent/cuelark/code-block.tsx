@@ -43,19 +43,19 @@ function CodeBlock({
   }, [copied]);
   const lines = code.replace(/\n$/, '').split('\n');
   const btn =
-    'grid size-7 cursor-pointer place-items-center rounded-full text-kb-ink-2 outline-none hover:bg-kb-well hover:text-kb-ink focus-visible:ring-[3px] focus-visible:ring-kb-ring aria-pressed:text-kb-ink [&_svg]:size-3.5';
+    'grid size-7 cursor-pointer place-items-center rounded-full text-kb-code-muted outline-none hover:bg-kb-hover hover:text-kb-code-fg focus-visible:ring-[3px] focus-visible:ring-kb-ring aria-pressed:bg-kb-accent-soft aria-pressed:text-kb-accent-fg aria-pressed:hover:bg-kb-accent-soft aria-pressed:hover:text-kb-accent-fg [&_svg]:size-3.5';
   return (
     <div
       data-slot="code-block"
       className={cn(
-        'overflow-hidden rounded-kb-tile border-[0.5px] border-kb-hairline bg-kb-well/55 text-sm',
+        'min-w-0 max-w-full overflow-hidden rounded-kb-tile border-[0.5px] border-kb-hairline bg-kb-code-bg text-sm text-kb-code-fg',
         className,
       )}
       {...props}
     >
-      <div className="flex items-center gap-2 border-b-[0.5px] border-kb-hairline px-3.5 py-2">
-        {filename && <span className="truncate font-mono text-xs">{filename}</span>}
-        {language && <span className="cue-label">{language}</span>}
+      <div className="flex min-w-0 items-center gap-2 border-b-[0.5px] border-kb-hairline bg-kb-code-head px-3.5 py-2 text-kb-code-muted">
+        {filename && <span className="min-w-0 truncate font-mono text-xs text-kb-code-fg">{filename}</span>}
+        {language && <span className="cue-label text-kb-code-muted">{language}</span>}
         <span className="ms-auto flex items-center gap-0.5">
           <button
             type="button"
@@ -109,9 +109,7 @@ function CodeBlock({
                 )}
               >
                 {showLineNumbers && (
-                  <span className="inline-block w-10 pe-3 text-right text-muted-foreground/60 select-none">
-                    {i + 1}
-                  </span>
+                  <span className="inline-block w-10 pe-3 text-right text-kb-code-muted/70 select-none">{i + 1}</span>
                 )}
                 <span className={showLineNumbers ? '' : 'ps-4'}>{l || ' '}</span>
               </span>

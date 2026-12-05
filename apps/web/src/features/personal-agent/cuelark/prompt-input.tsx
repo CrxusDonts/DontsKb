@@ -61,7 +61,7 @@ function PromptInput({
         send(!!(e.nativeEvent as SubmitEvent).submitter);
       }}
       className={cn(
-        'kb-glass-panel relative grid gap-2 rounded-kb-hero-panel p-2.5 transition-[border-color,box-shadow] duration-(--kb-dur-fast) ease-(--kb-ease-out) focus-within:border-kb-amber focus-within:ring-[3px] focus-within:ring-kb-ring data-[over]:border-kb-amber data-[over]:bg-kb-accent-soft/35',
+        'kb-glass-panel relative grid min-w-0 grid-cols-1 gap-2 rounded-kb-hero-panel p-2.5 transition-[border-color,box-shadow] duration-(--kb-dur-fast) ease-(--kb-ease-out) focus-within:border-kb-amber focus-within:ring-[3px] focus-within:ring-kb-ring data-[over]:border-kb-amber data-[over]:bg-kb-accent-soft/35',
         className,
       )}
       {...props}

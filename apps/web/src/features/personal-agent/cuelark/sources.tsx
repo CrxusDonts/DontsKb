@@ -44,7 +44,7 @@ function Sources({
   return (
     <Collapsible
       data-slot="sources"
-      className={cn('grid gap-2', className)}
+      className={cn('grid min-w-0 grid-cols-1 gap-2', className)}
       onOpenChange={o =>
         o &&
         requestAnimationFrame(
@@ -58,7 +58,7 @@ function Sources({
     >
       <CollapsibleTrigger
         data-slot="sources-trigger"
-        className="group/sources kb-glass-chrome flex w-fit cursor-pointer items-center gap-2 rounded-full py-1 ps-1.5 pe-3 text-xs font-medium text-kb-ink outline-none hover:bg-kb-surface/90 focus-visible:ring-[3px] focus-visible:ring-kb-ring"
+        className="group/sources kb-glass-chrome flex w-fit max-w-full cursor-pointer items-center gap-2 rounded-full py-1 ps-1.5 pe-3 text-xs font-medium text-kb-ink outline-none hover:bg-kb-surface/90 focus-visible:ring-[3px] focus-visible:ring-kb-ring"
       >
         <span className="flex -space-x-1.5">
           {sources.slice(0, 4).map((s, idx) => (
@@ -75,10 +75,10 @@ function Sources({
         本回答引用了 {sources.length} 份来源
         <ChevronDownIcon className="size-3.5 text-muted-foreground transition-transform duration-200 ease-cue group-data-[state=open]/sources:rotate-180" />
       </CollapsibleTrigger>
-      <CollapsibleContent role="region" aria-label="来源">
-        <ul ref={list} className="m-0 grid list-none gap-1 p-0 sm:grid-cols-2">
+      <CollapsibleContent role="region" aria-label="来源" className="min-w-0">
+        <ul ref={list} className="m-0 grid min-w-0 grid-cols-1 list-none gap-1 p-0 sm:grid-cols-2">
           {sources.map((s, i) => (
-            <li key={s.id}>
+            <li key={s.id} className="min-w-0">
               <button
                 type="button"
                 aria-label={`来源 ${i + 1}：${s.label}`}
@@ -86,14 +86,16 @@ function Sources({
                   event.currentTarget.focus({ preventScroll: true });
                   onSelect(s.id);
                 }}
-                className="group/src kb-glass-panel flex w-full cursor-pointer items-center text-left gap-2.5 rounded-kb-tile p-2.5 text-sm outline-none transition-colors hover:bg-kb-surface/90 focus-visible:ring-[3px] focus-visible:ring-kb-ring"
+                className="group/src kb-glass-panel flex w-full min-w-0 cursor-pointer items-center text-left gap-2.5 rounded-kb-tile p-2.5 text-sm outline-none transition-colors hover:bg-kb-surface/90 focus-visible:ring-[3px] focus-visible:ring-kb-ring"
               >
                 <span className="font-mono text-[0.6875rem] text-muted-foreground tabular-nums">{i + 1}</span>
                 <SourceTile kind={s.kind} />
-                <span className="grid min-w-0 flex-1">
-                  <span className="truncate font-medium">{s.title}</span>
+                <span className="grid min-w-0 grid-cols-1 flex-1">
+                  <span className="min-w-0 truncate font-medium">{s.title}</span>
                   {s.detail && (
-                    <span className="truncate font-mono text-[0.6875rem] text-muted-foreground">{s.detail}</span>
+                    <span className="min-w-0 truncate font-mono text-[0.6875rem] text-muted-foreground">
+                      {s.detail}
+                    </span>
                   )}
                 </span>
                 <ArrowUpRightIcon className="size-3.5 shrink-0 text-muted-foreground transition-transform group-hover/src:translate-x-0.5 group-hover/src:-translate-y-0.5" />

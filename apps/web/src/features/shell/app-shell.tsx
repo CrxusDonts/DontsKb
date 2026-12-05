@@ -51,6 +51,7 @@ export interface AppShellProps {
   contentIdentity?: string | null;
   rightPanel?: ReactNode;
   rightPanelOpen?: boolean;
+  keepRightPanelMounted?: boolean;
   rightPanelLabel?: string;
   rightPanelSize?: 'utility' | 'reading';
   onCloseRightPanel?: () => void;
@@ -81,6 +82,7 @@ export function AppShell({
   contentIdentity = null,
   rightPanel,
   rightPanelOpen,
+  keepRightPanelMounted = false,
   rightPanelLabel = '右侧面板',
   rightPanelSize = 'utility',
   onCloseRightPanel,
@@ -287,6 +289,7 @@ export function AppShell({
         {inlinePanel && (
           <InlineSidePanel
             open={panelOpen}
+            keepMounted={keepRightPanelMounted}
             width={readingPanel ? 'clamp(420px, 40vw, 640px)' : rightPanelWidth}
             resizing={resizingPanel}
             label={rightPanelLabel}

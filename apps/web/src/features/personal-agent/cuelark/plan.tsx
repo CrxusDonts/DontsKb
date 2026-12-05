@@ -21,11 +21,16 @@ function Plan({ title = '工作计划', text, className, ...props }: PlanProps) 
       ref={ref}
       data-slot="plan"
       aria-label={title}
-      className={cn('kb-glass-panel relative grid gap-3 rounded-kb-panel p-4.5 text-kb-ink', className)}
+      className={cn(
+        'kb-glass-panel relative grid min-w-0 grid-cols-1 gap-3 rounded-kb-panel p-4.5 text-kb-ink',
+        className,
+      )}
       {...props}
     >
       <h3 className="cue-label">{title}</h3>
-      <div className="whitespace-pre-wrap break-words text-sm leading-relaxed">{text}</div>
+      <div className="min-w-0 whitespace-pre-wrap break-words [overflow-wrap:anywhere] text-sm leading-relaxed">
+        {text}
+      </div>
     </section>
   );
 }

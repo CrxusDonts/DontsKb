@@ -104,7 +104,7 @@ function DelegatedTaskCard({
       data-status={task.status}
       data-selected={isSelected ? 'true' : undefined}
       className={cn(
-        'kb-glass-panel group/subcard relative rounded-kb-tile px-3.5 py-3 transition-all duration-(--kb-dur-fast)',
+        'kb-glass-panel group/subcard relative min-w-0 max-w-full overflow-hidden rounded-kb-tile px-3.5 py-3 transition-all duration-(--kb-dur-fast)',
         isSelected && !failed && 'ring-1 ring-kb-amber/45',
         isSelected && failed && 'bg-kb-danger-tint/45 ring-1 ring-kb-danger/45',
         !isSelected && failed && 'ring-1 ring-kb-danger/25 hover:ring-kb-danger/45',
@@ -114,7 +114,7 @@ function DelegatedTaskCard({
         isSelected && (failed ? 'before:bg-kb-danger' : 'before:bg-kb-amber'),
       )}
     >
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex min-w-0 items-center justify-between gap-2">
         <button
           type="button"
           aria-pressed={canOpen ? isSelected : undefined}
@@ -123,8 +123,8 @@ function DelegatedTaskCard({
           onClick={handleCardClick}
           className="flex min-h-6 min-w-0 flex-1 cursor-pointer items-center gap-2 border-0 bg-transparent p-0 text-left outline-none after:absolute after:inset-0 after:rounded-kb-tile focus-visible:after:ring-2 focus-visible:after:ring-kb-amber focus-visible:after:ring-inset pointer-coarse:min-h-11"
         >
-          <span className="inline-flex h-5 shrink-0 items-center rounded-full bg-kb-well px-2 text-[11px] font-medium text-kb-ink-2">
-            {role}
+          <span className="inline-flex h-5 min-w-0 max-w-full items-center rounded-full bg-kb-well px-2 text-[11px] font-medium text-kb-ink-2">
+            <span className="truncate">{role}</span>
           </span>
           <span
             className={cn(
@@ -186,14 +186,19 @@ function DelegatedTaskCard({
         </div>
       </div>
 
-      <p className="pointer-events-none m-0 mt-1.5 truncate text-[13.5px] font-medium leading-snug text-kb-fg">
+      <p
+        title={task.goal}
+        className="pointer-events-none m-0 mt-1.5 min-w-0 max-w-full truncate text-[13.5px] font-medium leading-snug text-kb-fg"
+      >
         {task.goal}
       </p>
 
       <p
         className={cn(
-          'pointer-events-none m-0 mt-1 text-xs text-kb-fg-muted',
-          !canOpen && expanded && task.summary?.trim() ? 'whitespace-pre-wrap break-words leading-relaxed' : 'truncate',
+          'pointer-events-none m-0 mt-1 min-w-0 max-w-full text-xs text-kb-fg-muted',
+          !canOpen && expanded && task.summary?.trim()
+            ? 'whitespace-pre-wrap break-words [overflow-wrap:anywhere] leading-relaxed'
+            : 'truncate',
           running && 'font-mono text-[11.5px]',
         )}
       >
@@ -201,7 +206,7 @@ function DelegatedTaskCard({
       </p>
 
       {cancelError && (
-        <p role="alert" className="relative z-10 m-0 mt-1.5 text-[11px] text-kb-danger">
+        <p role="alert" className="relative z-10 m-0 mt-1.5 break-words text-[11px] text-kb-danger">
           停止请求尚未确认，请稍后重试。
         </p>
       )}
@@ -222,19 +227,19 @@ export function DelegatedTaskList({
   const stats = summarizeDelegatedBatch(tasks);
 
   return (
-    <section aria-label="子任务" className="my-3 grid gap-2">
-      <div className="flex flex-wrap items-center justify-between gap-2 px-0.5 text-xs text-kb-fg-muted">
-        <h3 className="m-0 flex flex-wrap items-center gap-1.5 text-xs font-medium text-kb-fg-muted">
+    <section aria-label="子任务" className="my-3 grid min-w-0 max-w-full grid-cols-1 gap-2">
+      <div className="flex min-w-0 flex-wrap items-center justify-between gap-2 px-0.5 text-xs text-kb-fg-muted">
+        <h3 className="m-0 flex min-w-0 flex-wrap items-center gap-1.5 text-xs font-medium text-kb-fg-muted">
           <span>子任务 · {tasks.length} 项</span>
           {stats && <span className="font-normal text-kb-fg-faint">· {stats}</span>}
         </h3>
         {(hasRunning || tasks.length > 1) && (
-          <span className="text-[11px] text-kb-fg-faint">{hasRunning ? '并行执行中' : '并行委派'}</span>
+          <span className="shrink-0 text-[11px] text-kb-fg-faint">{hasRunning ? '并行执行中' : '并行委派'}</span>
         )}
       </div>
-      <ul className="m-0 grid list-none gap-2 p-0">
+      <ul className="m-0 grid min-w-0 max-w-full grid-cols-1 list-none gap-2 p-0">
         {tasks.map(task => (
-          <li key={task.id}>
+          <li key={task.id} className="min-w-0">
             <DelegatedTaskCard
               taskId={taskId}
               task={task}

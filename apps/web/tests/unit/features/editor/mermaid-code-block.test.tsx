@@ -96,22 +96,36 @@ describe('Mermaid code blocks', () => {
     expect(document.querySelector('pre')).toBeVisible();
     expect(renderDiagram).not.toHaveBeenCalled();
   });
-  it('discards pending renders when switching to source and releases preview URLs', async () => {
+  it('discards pending renders when switching to source, preserves rendered SVG across unchanged toggles, and revokes on unmount', async () => {
     let finish!: (svg: string) => void;
     renderDiagram.mockReturnValueOnce(
       new Promise<string>(resolve => {
         finish = resolve;
       }),
     );
-    mount();
-    await waitFor(() => expect(renderDiagram).toHaveBeenCalled());
+    const view = mount();
+    await waitFor(() => expect(renderDiagram).toHaveBeenCalledTimes(1));
     await userEvent.click(screen.getByRole('radio', { name: '查看源码' }));
     await act(async () => finish('<svg/>'));
     expect(screen.queryByRole('img', { name: 'Mermaid 图表' })).not.toBeInTheDocument();
     expect(URL.createObjectURL).not.toHaveBeenCalled();
+
     await userEvent.click(screen.getByRole('radio', { name: '查看图表' }));
-    await screen.findByRole('img', { name: 'Mermaid 图表' });
+    const renderedImg = await screen.findByRole('img', { name: 'Mermaid 图表' });
+    expect(renderDiagram).toHaveBeenCalledTimes(2);
+
+    // Toggling to source and back with unchanged source preserves the exact rendered image without re-rendering Mermaid.
     await userEvent.click(screen.getByRole('radio', { name: '查看源码' }));
+    expect(renderedImg).not.toBeVisible();
+    expect(URL.revokeObjectURL).not.toHaveBeenCalled();
+
+    await userEvent.click(screen.getByRole('radio', { name: '查看图表' }));
+    expect(screen.getByRole('img', { name: 'Mermaid 图表' })).toBe(renderedImg);
+    expect(renderedImg).toBeVisible();
+    expect(renderDiagram).toHaveBeenCalledTimes(2);
+
+    // Unmounting releases the object URL cleanly.
+    view.unmount();
     expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:diagram');
   });
 });

@@ -60,7 +60,7 @@ function Tool({
       data-status={status}
       defaultOpen={defaultOpen ?? status === 'error'}
       className={cn(
-        'group/tool kb-glass-panel overflow-hidden rounded-kb-tile text-sm text-kb-ink data-[status=error]:border-kb-danger/40',
+        'group/tool kb-glass-panel min-w-0 max-w-full overflow-hidden rounded-kb-tile text-sm text-kb-ink data-[status=error]:border-kb-danger/40',
         className,
       )}
       {...props}
@@ -70,12 +70,12 @@ function Tool({
         aria-label={name}
         aria-description={description}
         title={description ? name + ' · ' + description : name}
-        className="flex w-full cursor-pointer items-center gap-2.5 px-3.5 py-2.5 text-left text-kb-ink outline-none hover:bg-kb-hover focus-visible:ring-[3px] focus-visible:ring-kb-ring focus-visible:ring-inset"
+        className="flex w-full min-w-0 cursor-pointer items-center gap-2.5 px-3.5 py-2.5 text-left text-kb-ink outline-none hover:bg-kb-hover focus-visible:ring-[3px] focus-visible:ring-kb-ring focus-visible:ring-inset"
       >
         <span className="grid size-6 shrink-0 place-items-center text-kb-ink-2 [&_svg]:size-4">
           {icon ?? <WrenchIcon />}
         </span>
-        <span className="truncate font-mono text-[0.8125rem]">{name}</span>
+        <span className="min-w-0 flex-1 truncate font-mono text-[0.8125rem]">{name}</span>
         <span className="ms-auto flex shrink-0 items-center gap-2 text-xs text-kb-ink-2">
           {duration != null && status !== 'running' && (
             <span className="font-mono kb-tabular">
@@ -88,26 +88,26 @@ function Tool({
           <ChevronDownIcon className="size-4 transition-transform duration-200 ease-cue group-data-[state=open]/tool:rotate-180" />
         </span>
       </CollapsibleTrigger>
-      <CollapsibleContent>
-        <div className="grid gap-3 border-t-[0.5px] border-kb-hairline bg-kb-well/35 p-3.5">
+      <CollapsibleContent className="min-w-0">
+        <div className="grid min-w-0 grid-cols-1 gap-3 border-t-[0.5px] border-kb-hairline bg-kb-well/35 p-3.5">
           {(input !== undefined || output !== undefined) && (
-            <div data-slot="execution-raw-detail" className="grid gap-3">
+            <div data-slot="execution-raw-detail" className="grid min-w-0 grid-cols-1 gap-3">
               {input !== undefined && (
-                <section className="grid gap-1.5">
+                <section className="grid min-w-0 grid-cols-1 gap-1.5">
                   <h4 className="cue-label m-0">参数</h4>
-                  <pre className="m-0 max-h-48 overflow-auto rounded-kb-ribbon bg-kb-surface/85 p-3 font-mono text-[0.75rem] leading-[1.625] text-kb-ink">
+                  <pre className="m-0 max-h-48 min-w-0 max-w-full overflow-auto rounded-kb-ribbon bg-kb-surface/85 p-3 font-mono text-[0.75rem] leading-[1.625] text-kb-ink">
                     {print(input)}
                   </pre>
                 </section>
               )}
               {output !== undefined && (
-                <section className="grid gap-1.5">
+                <section className="grid min-w-0 grid-cols-1 gap-1.5">
                   <h4 className={cn('cue-label m-0', status === 'error' && 'text-kb-danger')}>
                     {status === 'error' ? '错误' : '结果'}
                   </h4>
                   <pre
                     className={cn(
-                      'm-0 max-h-48 overflow-auto rounded-kb-ribbon bg-kb-surface/85 p-3 font-mono text-[0.75rem] leading-[1.625] text-kb-ink',
+                      'm-0 max-h-48 min-w-0 max-w-full overflow-auto rounded-kb-ribbon bg-kb-surface/85 p-3 font-mono text-[0.75rem] leading-[1.625] text-kb-ink',
                       status === 'error' && 'bg-kb-danger-tint/60 text-kb-danger',
                     )}
                   >

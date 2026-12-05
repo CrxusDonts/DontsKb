@@ -4,6 +4,7 @@ import { Button } from '@dontskb/ui/kit/button';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@dontskb/ui/kit/dialog';
 import { Segmented } from '@dontskb/ui/kit/segmented';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@dontskb/ui/kit/select';
+import { Spinner } from '@dontskb/ui/kit/spinner';
 import { useQueryClient } from '@tanstack/react-query';
 import { History, Plus } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
@@ -197,7 +198,12 @@ export function VersionHistory({
       ref={restoreTrigger}
       className={reviewOpen ? 'history-review-restore' : 'version-restore-button w-full'}
       type="button"
-      disabled={history.selected.data === undefined || action !== null || restoreDisabledReason !== undefined}
+      disabled={
+        history.selected.data === undefined ||
+        history.selected.isPlaceholderData ||
+        action !== null ||
+        restoreDisabledReason !== undefined
+      }
       aria-describedby={restoreDisabledReason === undefined ? undefined : 'version-restore-disabled-reason'}
       onClick={() => setConfirmRestore(history.selected.data ?? null)}
     >
@@ -321,7 +327,8 @@ export function VersionHistory({
         {history.list.isSuccess && history.items.length === 0 && reviewOpen ? (
           <EmptyState icon={<History size={24} />}>暂无可预览的版本。</EmptyState>
         ) : null}
-        {history.list.isPending || (history.items.length > 0 && history.selected.isPending) ? (
+        {history.list.isPending ||
+        (history.items.length > 0 && history.selected.isPending && history.selected.data === undefined) ? (
           <LoadingPlaceholder compact label="正在载入预览…" />
         ) : null}
         {history.selected.isError && history.selectedId !== undefined ? (
@@ -337,12 +344,15 @@ export function VersionHistory({
         ) : null}
         {history.selected.data === undefined ? null : (
           <section
-            className="version-preview mt-5 min-w-0 border-t-[0.5px] border-kb-hairline pt-4"
+            className={`version-preview mt-5 min-w-0 border-t-[0.5px] border-kb-hairline pt-4 transition-opacity ${history.selected.isPlaceholderData ? 'opacity-65' : ''}`}
             aria-label="版本预览"
           >
             <div className="version-preview-heading mb-3 flex flex-wrap items-baseline justify-between gap-2 [&>strong]:break-words [&>strong]:text-sm [&>span]:text-xs [&>span]:tabular-nums [&>span]:text-kb-ink-2">
               <strong>{history.selected.data.title}</strong>
-              <span>修订 {history.selected.data.revision}</span>
+              <span className="inline-flex items-center gap-1.5">
+                {history.selected.isFetching && <Spinner label="正在切换版本预览" />}
+                修订 {history.selected.data.revision}
+              </span>
             </div>
             {reviewOpen ? (
               <Segmented

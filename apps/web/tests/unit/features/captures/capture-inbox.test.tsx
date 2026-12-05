@@ -138,3 +138,59 @@ it('inserts new unpinned captures after pinned cards and aborts pending polling 
   view.unmount();
   expect(pollSignals[0]?.aborted).toBe(true);
 });
+
+it('keeps previous cards visible while loading another filter view instead of flashing skeletons', async () => {
+  const allCard = captureFixture({
+    id: 'cap-all',
+    kind: 'note',
+    rawText: '全部视图卡片',
+    displayTitle: '全部视图卡片',
+  });
+  const pinnedCard = captureFixture({
+    id: 'cap-pinned',
+    kind: 'note',
+    pinned: true,
+    rawText: '星标视图卡片',
+    displayTitle: '星标视图卡片',
+  });
+  let resolvePinned!: (page: { items: (typeof pinnedCard)[]; nextCursor: null }) => void;
+  const list = vi.fn(async (options?: { view?: string }) => {
+    if (options?.view === 'pinned') {
+      return new Promise<{ items: (typeof pinnedCard)[]; nextCursor: null }>(resolve => {
+        resolvePinned = resolve;
+      });
+    }
+    return { items: [allCard], nextCursor: null };
+  });
+
+  const api = captureApiMock({ list });
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const view = render(
+    <QueryClientProvider client={client}>
+      <CaptureInbox api={api} filters={{ view: 'all' }} layout="masonry" onOpen={vi.fn()} onFiltersChange={vi.fn()} />
+    </QueryClientProvider>,
+  );
+
+  expect(await screen.findByText('全部视图卡片')).toBeVisible();
+
+  view.rerender(
+    <QueryClientProvider client={client}>
+      <CaptureInbox
+        api={api}
+        filters={{ view: 'pinned' }}
+        layout="masonry"
+        onOpen={vi.fn()}
+        onFiltersChange={vi.fn()}
+      />
+    </QueryClientProvider>,
+  );
+
+  // Previous cards stay mounted while the new filter query is in flight (no skeleton wipe).
+  expect(screen.getByText('全部视图卡片')).toBeVisible();
+  expect(screen.getByRole('status', { name: '正在加载收集内容' })).toBeInTheDocument();
+
+  await act(async () => {
+    resolvePinned({ items: [pinnedCard], nextCursor: null });
+  });
+  expect(await screen.findByText('星标视图卡片')).toBeVisible();
+});

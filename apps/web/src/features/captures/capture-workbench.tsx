@@ -88,7 +88,10 @@ export function CaptureWorkbench({
   const desktop = useMediaQuery('(min-width: 768px)', true);
   const wideSplit = useWideSplitBreakpoint();
 
-  const filterState = useMemo(() => filtersFromSearch({ ...rawFilters }), [rawFilters]);
+  const filterState = useMemo(
+    () => filtersFromSearch({ view: rawFilters.view, kind: rawFilters.kind, tag: rawFilters.tag, q: rawFilters.q }),
+    [rawFilters.view, rawFilters.kind, rawFilters.tag, rawFilters.q],
+  );
   const filters = useMemo(() => captureFiltersFromState(filterState), [filterState]);
   const filtersRef = useRef(filters);
   filtersRef.current = filters;
@@ -221,6 +224,11 @@ export function CaptureWorkbench({
     },
     [initialId, inlineNavigation, router],
   );
+
+  const handleOpenCard = useCallback((card: CaptureCard) => selectDetail(card.id), [selectDetail]);
+  const handleCollect = useCallback(() => {
+    window.dispatchEvent(new Event('dontskb:capture-compose'));
+  }, []);
 
   async function handlePinToggle(card: CaptureCard) {
     if (actionBusy || card.trashedAt !== null) return;
@@ -431,13 +439,9 @@ export function CaptureWorkbench({
       data-split-open={useInlineSplitPane ? 'true' : 'false'}
       className="inbox-workspace flex min-h-0 w-full flex-1 overflow-hidden bg-transparent text-kb-ink"
     >
-      {/* 主内容流：未选中卡片时居中舒展，点选卡片后流畅让出右侧 440px 精读栏 */}
+      {/* 主内容流：保持稳定最大宽度上限，避免展开右侧 440px 精读栏时因 max-width 瞬时放开触发瀑布流 3→4→3 列抖动 */}
       <div className="min-w-0 flex-1 overflow-y-auto px-4 pt-3 pb-[calc(112px+max(env(safe-area-inset-bottom,0px),var(--mobile-safe-bottom,0px)))] sm:px-7 sm:pt-5 md:pb-14">
-        <div
-          className={`mx-auto flex w-full flex-col gap-4 transition-[max-width] duration-(--kb-dur-panel) ease-(--kb-ease-out) motion-reduce:transition-none ${
-            useInlineSplitPane ? 'max-w-none' : layout === 'list' ? 'max-w-[760px]' : 'max-w-[1080px]'
-          }`}
-        >
+        <div className={`mx-auto flex w-full flex-col gap-4 ${layout === 'list' ? 'max-w-[760px]' : 'max-w-[1080px]'}`}>
           {!compactFilters && (
             <header className="flex flex-wrap items-baseline justify-between gap-2 px-0.5 pt-0.5">
               <h1 className="m-0 font-kb-ui text-[34px] leading-[1.14] font-bold tracking-[-0.025em] text-kb-ink md:text-[28px]">
@@ -635,10 +639,10 @@ export function CaptureWorkbench({
             randomNonce={randomNonce}
             waitingForSearch={committedSearch !== (filters.q ?? '')}
             actions={cardActions}
-            onOpen={card => selectDetail(card.id)}
+            onOpen={handleOpenCard}
             onFiltersChange={applyFilters}
             onItemsChange={setItems}
-            onCollect={() => window.dispatchEvent(new Event('dontskb:capture-compose'))}
+            onCollect={handleCollect}
           />
         </div>
       </div>

@@ -7,9 +7,10 @@ import { Input } from '@dontskb/ui/kit/input';
 import { ListPanel } from '@dontskb/ui/kit/list-row';
 import { Segmented } from '@dontskb/ui/kit/segmented';
 import { Skeleton } from '@dontskb/ui/kit/skeleton';
-import { useQuery } from '@tanstack/react-query';
+import { Spinner } from '@dontskb/ui/kit/spinner';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { ChevronRight, Eye, FileText, Hash, LayoutGrid, List, Plus, Search, X } from 'lucide-react';
-import { useContext, useMemo, useState } from 'react';
+import { useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { useBackendClient } from '../../app/providers';
 import { queryKeys } from '../../app/query-keys';
 import { useAccountId } from '../auth/account-scope';
@@ -160,6 +161,8 @@ export function AllDocsView({
     queryKey: queryKeys.documents.allDocsTag(matchedTag?.id ?? normalizedActiveTag ?? '', workspaceId),
     queryFn: ({ signal }) => dataApi.listTagDocuments(matchedTag!.id!, signal),
     enabled: Boolean(normalizedActiveTag && matchedTag?.id),
+    placeholderData: (previousData, previousQuery) =>
+      previousQuery?.queryKey[3] === (workspaceId ?? 'default') ? keepPreviousData(previousData) : undefined,
     staleTime: 30_000,
     retry: false,
   });
@@ -279,16 +282,54 @@ export function AllDocsView({
     });
   }, [keyword, mergedDocs, sortBy]);
 
-  const isLoading = normalizedActiveTag
-    ? workspaceTagsQuery.isPending || (Boolean(matchedTag?.id) && tagDocsQuery.isPending)
-    : filteredDocs.length === 0 && (treePending || recentDocsQuery.isPending);
-
   const activeError = normalizedActiveTag
     ? (workspaceTagsQuery.error ?? tagDocsQuery.error)
     : treeError && recentDocsQuery.error;
   const missingTag = Boolean(
     normalizedActiveTag && !workspaceTagsQuery.isPending && !workspaceTagsQuery.error && !matchedTag,
   );
+  const lastSettledDocsRef = useRef<{ workspaceId: string | undefined; docs: typeof filteredDocs } | null>(null);
+  const rawTagPending = Boolean(
+    normalizedActiveTag && (workspaceTagsQuery.isPending || (matchedTag?.id && tagDocsQuery.isPending)),
+  );
+  const canKeepPreviousList = Boolean(
+    rawTagPending &&
+      !activeError &&
+      !missingTag &&
+      lastSettledDocsRef.current !== null &&
+      lastSettledDocsRef.current.workspaceId === workspaceId &&
+      lastSettledDocsRef.current.docs.length > 0,
+  );
+  const displayedDocs = canKeepPreviousList ? lastSettledDocsRef.current!.docs : filteredDocs;
+  const isLoading = normalizedActiveTag
+    ? rawTagPending && !canKeepPreviousList
+    : filteredDocs.length === 0 && (treePending || recentDocsQuery.isPending);
+  const isUpdatingList = Boolean(
+    !isLoading &&
+      !activeError &&
+      !missingTag &&
+      (canKeepPreviousList || (normalizedActiveTag && (tagDocsQuery.isPlaceholderData || tagDocsQuery.isFetching))),
+  );
+
+  useEffect(() => {
+    const settled = normalizedActiveTag
+      ? Boolean(matchedTag?.id && tagDocsQuery.isSuccess && !tagDocsQuery.isPlaceholderData)
+      : filteredDocs.length > 0 || (!treePending && !recentDocsQuery.isPending);
+    if (settled && !activeError && !missingTag) {
+      lastSettledDocsRef.current = { workspaceId, docs: filteredDocs };
+    }
+  }, [
+    activeError,
+    filteredDocs,
+    matchedTag?.id,
+    missingTag,
+    normalizedActiveTag,
+    recentDocsQuery.isPending,
+    tagDocsQuery.isPlaceholderData,
+    tagDocsQuery.isSuccess,
+    treePending,
+    workspaceId,
+  ]);
   const isTruncated = normalizedActiveTag
     ? (tagDocsQuery.data?.length ?? 0) >= 100
     : (recentDocsQuery.data?.length ?? 0) >= 100;
@@ -315,8 +356,11 @@ export function AllDocsView({
               </Badge>
             )}
           </div>
-          <p className="kb-tabular mt-1.5 mb-0 text-[14px] text-kb-ink-2">
-            {isLoading ? '正在整理知识库文档…' : missingTag ? '未找到对应标签' : `共 ${filteredDocs.length} 篇文档`}
+          <p className="kb-tabular mt-1.5 mb-0 flex items-center gap-2 text-[14px] text-kb-ink-2">
+            <span>
+              {isLoading ? '正在整理知识库文档…' : missingTag ? '未找到对应标签' : `共 ${displayedDocs.length} 篇文档`}
+            </span>
+            {isUpdatingList && <Spinner label="正在更新文档列表" />}
           </p>
         </div>
 
@@ -467,7 +511,7 @@ export function AllDocsView({
               重试加载
             </Button>
           </GlassPanel>
-        ) : filteredDocs.length === 0 ? (
+        ) : displayedDocs.length === 0 ? (
           <GlassPanel radius="panel" className="px-6 py-10 text-center">
             <p className="mt-0 mb-4 text-[14px] text-kb-ink-2">
               {missingTag
@@ -496,9 +540,9 @@ export function AllDocsView({
             </div>
           </GlassPanel>
         ) : viewMode === 'list' ? (
-          <ListPanel>
+          <ListPanel className={cn('transition-opacity', isUpdatingList && 'opacity-65')}>
             <ul className="m-0 list-none p-0">
-              {filteredDocs.map(doc => (
+              {displayedDocs.map(doc => (
                 <li
                   key={doc.id}
                   className="group relative flex min-h-[62px] items-center gap-2 px-3 py-1.5 transition-colors duration-(--kb-dur-fast) hover:bg-kb-hover after:pointer-events-none after:absolute after:right-0 after:bottom-0 after:left-[60px] after:h-[0.5px] after:bg-kb-hairline after:content-[''] last:after:hidden"
@@ -556,9 +600,12 @@ export function AllDocsView({
         ) : (
           <ul
             data-view-mode="grid"
-            className="m-0 grid list-none grid-cols-1 gap-3.5 p-0 sm:grid-cols-2 lg:grid-cols-3"
+            className={cn(
+              'm-0 grid list-none grid-cols-1 gap-3.5 p-0 transition-opacity sm:grid-cols-2 lg:grid-cols-3',
+              isUpdatingList && 'opacity-65',
+            )}
           >
-            {filteredDocs.map(doc => (
+            {displayedDocs.map(doc => (
               <li
                 key={doc.id}
                 className="kb-glass-panel group flex flex-col justify-between rounded-kb-tile p-[18px] transition-[background-color,transform] duration-(--kb-dur-fast) hover:bg-kb-surface/85"
@@ -599,7 +646,7 @@ export function AllDocsView({
             ))}
           </ul>
         )}
-        {!isLoading && !activeError && filteredDocs.length > 0 && isTruncated && (
+        {!isLoading && !activeError && displayedDocs.length > 0 && isTruncated && (
           <p role="status" className="mt-3 mb-0 text-center text-[12px] text-kb-ink-2">
             当前最多展示最近 100 篇文档；可输入关键词缩小筛选范围。
           </p>

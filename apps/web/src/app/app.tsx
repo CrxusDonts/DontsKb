@@ -225,6 +225,10 @@ function captureSearch(search: Record<string, unknown>): CaptureFilters {
   return filters;
 }
 
+function CapturesOutletLeaf() {
+  return null;
+}
+
 const capturesRoute = createRoute({
   getParentRoute: () => workspaceLayoutRoute,
   path: '/captures',
@@ -234,13 +238,17 @@ const capturesRoute = createRoute({
   component: lazyRouteComponent(() => import('./routes/captures-route'), 'CapturesRoute'),
 });
 
+const capturesIndexRoute = createRoute({
+  getParentRoute: () => capturesRoute,
+  path: '/',
+  component: CapturesOutletLeaf,
+});
+
 const captureDetailRoute = createRoute({
-  getParentRoute: () => workspaceLayoutRoute,
-  path: '/captures/$captureId',
-  beforeLoad: requireSession,
-  validateSearch: captureSearch,
+  getParentRoute: () => capturesRoute,
+  path: '/$captureId',
   pendingComponent: CapturesInlinePending,
-  component: lazyRouteComponent(() => import('./routes/captures-route'), 'CaptureDetailRoute'),
+  component: CapturesOutletLeaf,
 });
 
 const documentRoute = createRoute({
@@ -312,8 +320,7 @@ const routeTree = rootRoute.addChildren([
     workspaceRoute,
     allDocsRoute,
     documentRoute,
-    capturesRoute,
-    captureDetailRoute,
+    capturesRoute.addChildren([capturesIndexRoute, captureDetailRoute]),
     personalAgentRoute,
     publishingRoute,
     settingsRoute,

@@ -2,7 +2,7 @@ import { type BackendComponents, backendData } from '@dontskb/api-client';
 import { Button } from '@dontskb/ui/kit/button';
 import { DialogContent, DialogHeader, DialogTitle } from '@dontskb/ui/kit/dialog';
 import { Spinner } from '@dontskb/ui/kit/spinner';
-import { useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { ChevronRight } from 'lucide-react';
 import { useState } from 'react';
@@ -57,6 +57,7 @@ export function WorkspaceActivityDay({
       if (!isCurrent()) throw new Error('账号会话已改变。');
       return result;
     },
+    placeholderData: keepPreviousData,
     retry: false,
     staleTime: 0,
   });
@@ -73,7 +74,7 @@ export function WorkspaceActivityDay({
       <DialogHeader>
         <DialogTitle>{dateLabel}的活动</DialogTitle>
       </DialogHeader>
-      {query.isPending && (
+      {query.isPending && !data && (
         <p role="status" className="m-0 py-4 text-kb-fg-muted">
           <Spinner className="me-1.5 align-middle" />
           正在加载当天活动…
@@ -108,8 +109,11 @@ export function WorkspaceActivityDay({
         ))}
       {(totalPages > 1 || page > 1) && (
         <div className="flex items-center justify-between gap-2 border-t-[0.5px] border-kb-hairline pt-3">
-          <p role="status" className="kb-tabular m-0 text-[12px] text-kb-ink-2">
-            第 {page} 页，共 {totalPages} 页
+          <p role="status" className="kb-tabular m-0 inline-flex items-center gap-1.5 text-[12px] text-kb-ink-2">
+            <span>
+              第 {page} 页，共 {totalPages} 页
+            </span>
+            {query.isFetching && data && <Spinner size="sm" className="size-3" />}
           </p>
           <div className="flex gap-2">
             <Button size="sm" disabled={page === 1} onClick={() => changePage(page - 1)}>

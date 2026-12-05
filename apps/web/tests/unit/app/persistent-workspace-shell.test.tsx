@@ -6,7 +6,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { createAppRouter } from '../../../src/app/app';
 import type { DocumentApi } from '../../../src/features/documents/use-document';
 import { matchMediaStub } from '../../support/match-media';
-import { captureApiMock } from '../features/captures/capture-fixture';
+import { captureApiMock, captureDetailFixture, captureFixture } from '../features/captures/capture-fixture';
 
 vi.mock('../../../src/features/blog/blog-settings', () => ({
   BlogSettings: () => <section aria-label="博客设置内容">博客管理页</section>,
@@ -266,4 +266,48 @@ it('keeps sidebar mounted when navigating to a document and guards departure via
   });
   await screen.findByRole('region', { name: '设置' }, { timeout: 5000 });
   expect(container.querySelector('[data-shell-sidebar]')).toBe(sidebarHost);
+});
+
+it('keeps CaptureWorkbench mounted across /captures <-> /captures/$captureId navigation without remounting', async () => {
+  const { documentApi } = createApis();
+  const cardA = captureFixture({ id: 'cap-1', displayTitle: '收集卡片一' });
+  const cardB = captureFixture({ id: 'cap-2', displayTitle: '收集卡片二' });
+  const captureApi = captureApiMock({
+    list: vi.fn(async () => ({ items: [cardA, cardB], nextCursor: null })),
+    get: vi.fn(async id => captureDetailFixture({ id, displayTitle: id === 'cap-2' ? '收集卡片二' : '收集卡片一' })),
+    getStats: vi.fn(async () => ({ total: 2, pinned: 0, archived: 0, trashed: 0 })),
+    listTags: vi.fn(async () => []),
+  });
+
+  const router = createAppRouter({
+    history: createMemoryHistory({ initialEntries: ['/captures/cap-1'] }),
+    sessionAuth: { hasSession: async () => true },
+    documentApi,
+    captureApi,
+  });
+  routers.push(router);
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+
+  const { container } = render(
+    <QueryClientProvider client={client}>
+      <RouterProvider router={router} />
+    </QueryClientProvider>,
+  );
+
+  await waitFor(() => expect(container.querySelector('.inbox-workspace')).not.toBeNull(), { timeout: 5000 });
+  const workbenchEl = container.querySelector('.inbox-workspace')!;
+
+  // Closing the detail navigates /captures/cap-1 -> /captures without unmounting CaptureWorkbench.
+  await act(async () => {
+    await router.navigate({ to: '/captures', search: {} });
+  });
+  await waitFor(() => expect(router.state.location.pathname).toBe('/captures'), { timeout: 5000 });
+  expect(container.querySelector('.inbox-workspace')).toBe(workbenchEl);
+
+  // Opening another capture detail /captures -> /captures/cap-2 keeps the exact same workbench DOM node.
+  await act(async () => {
+    await router.navigate({ to: '/captures/$captureId', params: { captureId: 'cap-2' }, search: {} });
+  });
+  await waitFor(() => expect(router.state.location.pathname).toBe('/captures/cap-2'), { timeout: 5000 });
+  expect(container.querySelector('.inbox-workspace')).toBe(workbenchEl);
 });

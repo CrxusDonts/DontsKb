@@ -174,18 +174,23 @@ for (const width of [1280, 390]) {
         await expect(page.locator('[data-slot="dialog-content"]')).toHaveCount(0);
       }
 
+      const filteredRequest = page.waitForRequest(
+        req =>
+          new URL(req.url()).pathname.endsWith('/captures') && new URL(req.url()).searchParams.get('q') === '第二张',
+      );
       await page.getByRole('textbox', { name: '搜索收藏' }).fill('第二张');
       const loading = page.getByRole('status', { name: '正在加载收集内容' });
-      await expect(loading).toBeVisible();
-      const skeleton = loading.locator('.kb-skeleton').first();
-      await expect(skeleton).toHaveAttribute('aria-hidden', 'true');
-      const opacity = await skeleton.evaluate(el => getComputedStyle(el).opacity);
-      await expect.poll(() => skeleton.evaluate(el => getComputedStyle(el).opacity)).not.toBe(opacity);
-      await page.emulateMedia({ reducedMotion: 'reduce' });
-      await expect(skeleton).toHaveCSS('animation-name', 'none');
-      await expect(page.getByRole('button', { name: '打开收集：第一张收藏' })).toHaveCount(0);
+      await expect(loading).toBeAttached();
+      await filteredRequest;
+      await expect(loading).toBeAttached();
+      await expect(loading.locator('..')).toHaveAttribute('aria-busy', 'true');
+      await expect(page.locator('.kb-skeleton')).toHaveCount(0);
+      await expect(page.getByRole('button', { name: '打开收集：第一张收藏' })).toBeVisible();
+      await expect(page.getByRole('button', { name: '打开收集：修改后的标题' })).toBeVisible();
       filteredList.resolve();
+      await expect(loading).toHaveCount(0);
       await expect(page.getByRole('button', { name: '打开收集：第二张收藏' })).toBeVisible();
+      await expect(page.getByRole('button', { name: '打开收集：第一张收藏' })).toHaveCount(0);
     } finally {
       first.resolve();
       second.resolve();

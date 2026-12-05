@@ -4,12 +4,12 @@
   accent-color: var(--kb-amber);
   --kb-font-reading-serif: "Songti SC", "STSong", "Noto Serif SC", Georgia, serif;
   --kb-font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  --kb-code-keyword: #c8a4ed;
-  --kb-code-string: #7cc4a0;
-  --kb-code-number: #f3cb84;
-  --kb-code-function: #91bcf5;
-  --kb-code-type: #d6c5f5;
-  --kb-code-property: #f28b82;
+  --kb-code-keyword: #793fa0;
+  --kb-code-string: #2b6b46;
+  --kb-code-number: #9a5d10;
+  --kb-code-function: #215896;
+  --kb-code-type: #6b3fa0;
+  --kb-code-property: #a13426;
   --kb-mark-blue: #dce9fa;
   --kb-mark-purple: #eddff5;
   --kb-on-image-handle: #ffffff;
@@ -92,10 +92,10 @@
   --kb-warning-tint: rgb(242 201 122 / 0.22);
   --kb-success: #3f7d58;
   --kb-success-tint: rgb(63 125 88 / 0.11);
-  --kb-code-bg: #161618;
-  --kb-code-fg: #efeff2;
-  --kb-code-head: #202024;
-  --kb-code-muted: #98989f;
+  --kb-code-bg: #f3f3f0;
+  --kb-code-fg: #18181b;
+  --kb-code-head: #ecece8;
+  --kb-code-muted: #6e6e73;
   --kb-scroll-thumb: #9e9ea4;
 
   /* Native 圆角刻度（严禁 8px–24px 之间出现 12–16px 卡片） */
@@ -535,10 +535,10 @@
   --kb-warning-tint: rgb(233 180 92 / 0.16);
   --kb-success: #63b583;
   --kb-success-tint: rgb(99 181 131 / 0.16);
-  --kb-code-bg: #101012;
-  --kb-code-fg: #efeff2;
-  --kb-code-head: #18181c;
-  --kb-code-muted: #8e8e96;
+  --kb-code-bg: #111114;
+  --kb-code-fg: #f2f2f5;
+  --kb-code-head: #1a1a1e;
+  --kb-code-muted: #98989f;
   --kb-scroll-thumb: #5c5c64;
 
   /* Dark 模式取消普通面板阴影，仅靠 18%→4% 顶光白边拉开层级 */

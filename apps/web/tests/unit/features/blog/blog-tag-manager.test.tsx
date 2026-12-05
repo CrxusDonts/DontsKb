@@ -233,6 +233,26 @@ it('shows pending tag reads and lets another tag open while the previous associa
   expect(screen.queryByRole('link', { name: '文章two' })).not.toBeInTheDocument();
 });
 
+it('keeps already-loaded tags visible with an inline spinner during search and refresh reloads', async () => {
+  render(<BlogTagManager onPostsChange={vi.fn()} />);
+  expect(await screen.findByRole('button', { name: '重命名 AI' })).toBeVisible();
+
+  let finishSearch!: () => void;
+  client.GET.mockImplementationOnce(
+    (path, options) =>
+      new Promise(resolve => {
+        finishSearch = () => resolve(readFixture(path, options));
+      }),
+  );
+  fireEvent.change(screen.getByLabelText('搜索标签'), { target: { value: '不存在的标签' } });
+  expect(screen.getByRole('button', { name: '重命名 AI' })).toBeVisible();
+  expect(screen.queryByText('正在读取标签…')).not.toBeInTheDocument();
+  expect(screen.getByRole('status', { name: '正在读取标签' })).toBeInTheDocument();
+
+  await act(async () => finishSearch());
+  expect(await screen.findByText('没有匹配的标签。')).toBeVisible();
+});
+
 it('disables the previous merge targets until the active search settles and retries a failed target search', async () => {
   render(<BlogTagManager onPostsChange={vi.fn()} />);
   fireEvent.click(await screen.findByRole('button', { name: '合并 AI' }));

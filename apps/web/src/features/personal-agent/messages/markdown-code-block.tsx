@@ -103,10 +103,11 @@ function InteractiveVisualCodeCard({
   toggleAriaLabel: string;
   rawCode: string;
   children: ReactNode;
-  renderPreview: () => ReactNode;
+  renderPreview: (active: boolean) => ReactNode;
 }) {
   const hasContent = rawCode.trim().length > 0;
   const [view, setView] = useState<'preview' | 'source'>(() => (hasContent ? 'preview' : 'source'));
+  const [previewVisited, setPreviewVisited] = useState(() => view === 'preview');
   const userToggledView = useRef(false);
   const [wrapped, setWrapped] = useState(false);
 
@@ -116,10 +117,16 @@ function InteractiveVisualCodeCard({
     }
   }, [hasContent]);
 
+  useEffect(() => {
+    if (view === 'preview') setPreviewVisited(true);
+  }, [view]);
+
+  const previewMounted = view === 'preview' || previewVisited;
+
   return (
     <div
       data-block-variant={variant}
-      className="kb-reading-sheet my-3.5 max-w-full overflow-hidden rounded-kb-tile text-kb-ink"
+      className="kb-reading-sheet my-3.5 min-w-0 max-w-full overflow-hidden rounded-kb-tile text-kb-ink"
     >
       <div className="flex min-h-10 flex-wrap items-center justify-between gap-2 border-b-[0.5px] border-kb-hairline bg-kb-well/50 px-4 py-1.5 text-[11.5px] text-kb-ink-2">
         <span className="inline-flex min-w-0 items-center gap-1.5">
@@ -162,21 +169,24 @@ function InteractiveVisualCodeCard({
         </div>
       </div>
 
-      {view === 'preview' ? (
-        <div className="p-2.5">{renderPreview()}</div>
-      ) : (
-        <pre
-          data-wrapped={wrapped ? 'true' : 'false'}
-          className={cn(
-            'm-0 px-4 py-3.5 font-kb-mono text-[13px] leading-[1.68] text-kb-fg [&_code]:font-kb-mono',
-            wrapped
-              ? 'overflow-x-hidden whitespace-pre-wrap break-words [overflow-wrap:anywhere] [&_code]:whitespace-pre-wrap [&_code]:break-words [&_code]:[overflow-wrap:anywhere]'
-              : 'overflow-x-auto whitespace-pre [&_code]:whitespace-pre',
-          )}
-        >
-          {children}
-        </pre>
+      {previewMounted && (
+        <div hidden={view !== 'preview'} aria-hidden={view !== 'preview' || undefined} className="p-2.5">
+          {renderPreview(view === 'preview')}
+        </div>
       )}
+      <pre
+        hidden={view !== 'source'}
+        aria-hidden={view !== 'source' || undefined}
+        data-wrapped={wrapped ? 'true' : 'false'}
+        className={cn(
+          'm-0 px-4 py-3.5 font-kb-mono text-[13px] leading-[1.68] text-kb-fg [&_code]:font-kb-mono',
+          wrapped
+            ? 'overflow-x-hidden whitespace-pre-wrap break-words [overflow-wrap:anywhere] [&_code]:whitespace-pre-wrap [&_code]:break-words [&_code]:[overflow-wrap:anywhere]'
+            : 'overflow-x-auto whitespace-pre [&_code]:whitespace-pre',
+        )}
+      >
+        {children}
+      </pre>
     </div>
   );
 }
@@ -199,7 +209,7 @@ export function MarkdownCodeBlock({ children }: ComponentProps<'pre'>) {
         previewLabel="图表"
         toggleAriaLabel="Mermaid 显示方式"
         rawCode={rawCode}
-        renderPreview={() =>
+        renderPreview={active =>
           streaming ? (
             <div
               role="status"
@@ -214,7 +224,7 @@ export function MarkdownCodeBlock({ children }: ComponentProps<'pre'>) {
               <span className="text-xs text-kb-ink-3">正在生成 Mermaid 图表…</span>
             </div>
           ) : (
-            <MermaidPreview source={rawCode} active />
+            <MermaidPreview source={rawCode} active={active} />
           )
         }
       >
