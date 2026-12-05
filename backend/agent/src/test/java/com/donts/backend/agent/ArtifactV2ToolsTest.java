@@ -575,7 +575,7 @@ class ArtifactV2ToolsTest {
         new BlockSourceTool(sources, tasks, Schedulers.immediate()),
         artifacts,
         sources,
-        new MaterialContentReader((ObjectProvider<AssetApi>) mock(ObjectProvider.class)),
+        new MaterialContentReader((ObjectProvider<AssetApi>) mock(ObjectProvider.class), null),
         tasks,
         store,
         Schedulers.immediate(),

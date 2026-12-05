@@ -141,62 +141,6 @@ public class ConversationCompactionService {
   }
 
   /**
-   * 供无 Spring 容器单元测试使用的构造器。
-   *
-   * @param identity 可信执行身份端口
-   * @param conversations 会话持久化端口
-   * @param workingSetStore 会话任务查询端口
-   * @param compactions 会话压缩持久化端口
-   * @param modelSelections 会话模型绑定端口
-   * @param summarizer 异步摘要生成端口
-   */
-  public ConversationCompactionService(
-      ExecutionIdentity identity,
-      ConversationStore conversations,
-      ConversationWorkingSetStore workingSetStore,
-      ConversationCompactionStore compactions,
-      SessionModelAdmission modelSelections,
-      ConversationCompactionSummarizer summarizer) {
-    this(
-        identity,
-        conversations,
-        workingSetStore,
-        compactions,
-        modelSelections,
-        summarizer,
-        Runnable::run);
-  }
-
-  /**
-   * 供测试显式指定第三段提交执行器的构造器。
-   *
-   * @param identity 可信执行身份端口
-   * @param conversations 会话持久化端口
-   * @param workingSetStore 会话任务查询端口
-   * @param compactions 会话压缩持久化端口
-   * @param modelSelections 会话模型绑定端口
-   * @param summarizer 异步摘要生成端口
-   * @param blockingExecutor 第三段数据库提交执行器
-   */
-  public ConversationCompactionService(
-      ExecutionIdentity identity,
-      ConversationStore conversations,
-      ConversationWorkingSetStore workingSetStore,
-      ConversationCompactionStore compactions,
-      SessionModelAdmission modelSelections,
-      ConversationCompactionSummarizer summarizer,
-      Executor blockingExecutor) {
-    this.identity = identity;
-    this.conversations = conversations;
-    this.workingSetStore = workingSetStore;
-    this.compactions = compactions;
-    this.modelSelections = modelSelections;
-    this.summarizer = summarizer;
-    this.transactions = TransactionOperations.withoutTransaction();
-    this.blockingExecutor = blockingExecutor == null ? Runnable::run : blockingExecutor;
-  }
-
-  /**
    * 在当前认证请求上下文下异步执行手动会话上下文压缩。
    *
    * @param conversationId 目标会话标识
@@ -261,12 +205,14 @@ public class ConversationCompactionService {
     // 3. 第二段无事务：在阻塞调度器与共享模型门禁下调用模型生成交接摘要；外部取消时级联取消下游摘要调用。
     PreparedCompaction prepared = outcome.prepared();
     CompactionSummaryRequest summaryRequest =
-        new CompactionSummaryRequest(
-            session.ownerId(),
-            prepared.modelVersion(),
-            prepared.options(),
-            prepared.sourceTranscript(),
-            prepared.instruction());
+        CompactionSummaryRequest.builder()
+            .ownerId(session.ownerId())
+            .modelVersion(prepared.modelVersion())
+            .options(prepared.options())
+            .sourceTranscript(prepared.sourceTranscript())
+            .instruction(prepared.instruction())
+            .conversationId(conversationId)
+            .build();
     CompletableFuture<String> summaryFuture;
     try {
       summaryFuture = summarizer.summarize(summaryRequest);

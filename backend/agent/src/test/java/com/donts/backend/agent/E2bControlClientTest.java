@@ -38,7 +38,13 @@ class E2bControlClientTest {
                       .build();
                 })
             .build();
-    var control = new E2bControlClient(connections, http);
+    var control =
+        new E2bControlClient(
+            connections,
+            http,
+            owner ->
+                com.donts.backend.agent.infrastructure.serviceconfig
+                    .ToolServiceOutboundProxyResolver.resolveFrom(connections, owner, false));
     try {
       assertThatThrownBy(() -> control.renew("owner", "old-version", "original", 60))
           .isInstanceOf(com.donts.backend.common.error.BusinessException.class);
@@ -81,7 +87,13 @@ class E2bControlClientTest {
                 })
             .build();
     var connections = com.donts.backend.agent.ToolServiceFixtures.connections();
-    var control = new E2bControlClient(connections, http);
+    var control =
+        new E2bControlClient(
+            connections,
+            http,
+            owner ->
+                com.donts.backend.agent.infrastructure.serviceconfig
+                    .ToolServiceOutboundProxyResolver.resolveFrom(connections, owner, false));
     try {
       Thread.currentThread().interrupt();
       control.cleanup("owner", "version", "operation", null);
@@ -113,7 +125,13 @@ class E2bControlClientTest {
                         .build())
             .build();
     var connections = com.donts.backend.agent.ToolServiceFixtures.connections();
-    var control = new E2bControlClient(connections, http);
+    var control =
+        new E2bControlClient(
+            connections,
+            http,
+            owner ->
+                com.donts.backend.agent.infrastructure.serviceconfig
+                    .ToolServiceOutboundProxyResolver.resolveFrom(connections, owner, false));
     try {
       assertThatCode(() -> control.cleanup("owner", "version", "operation", "original"))
           .doesNotThrowAnyException();
@@ -145,7 +163,13 @@ class E2bControlClientTest {
             .build();
     try {
       var connections = com.donts.backend.agent.ToolServiceFixtures.connections();
-      E2bControlClient control = new E2bControlClient(connections, http);
+      E2bControlClient control =
+          new E2bControlClient(
+              connections,
+              http,
+              owner ->
+                  com.donts.backend.agent.infrastructure.serviceconfig
+                      .ToolServiceOutboundProxyResolver.resolveFrom(connections, owner, false));
       assertThatCode(() -> control.cleanup("owner", "version", "operation", "original-instance"))
           .doesNotThrowAnyException();
       assertThat(methods).containsExactly("DELETE", "GET");
@@ -176,7 +200,13 @@ class E2bControlClientTest {
                 })
             .build();
     var connections = com.donts.backend.agent.ToolServiceFixtures.connections();
-    E2bControlClient control = new E2bControlClient(connections, http);
+    E2bControlClient control =
+        new E2bControlClient(
+            connections,
+            http,
+            owner ->
+                com.donts.backend.agent.infrastructure.serviceconfig
+                    .ToolServiceOutboundProxyResolver.resolveFrom(connections, owner, false));
     try {
       Thread.currentThread().interrupt();
       control.cleanup("owner", "version", "owned-operation", "known-sandbox");
@@ -224,7 +254,13 @@ class E2bControlClientTest {
                 })
             .build();
     var connections = com.donts.backend.agent.ToolServiceFixtures.connections();
-    var control = new E2bControlClient(connections, http);
+    var control =
+        new E2bControlClient(
+            connections,
+            http,
+            owner ->
+                com.donts.backend.agent.infrastructure.serviceconfig
+                    .ToolServiceOutboundProxyResolver.resolveFrom(connections, owner, false));
     try {
       assertThat(control.renew("owner", "version", "original", 600)).isEqualTo(end);
       assertThat(calls)
@@ -259,7 +295,13 @@ class E2bControlClientTest {
                 })
             .build();
     var connections = com.donts.backend.agent.ToolServiceFixtures.connections();
-    var control = new E2bControlClient(connections, http);
+    var control =
+        new E2bControlClient(
+            connections,
+            http,
+            owner ->
+                com.donts.backend.agent.infrastructure.serviceconfig
+                    .ToolServiceOutboundProxyResolver.resolveFrom(connections, owner, false));
     try {
       assertThat(control.inspect("owner", "version", "original")).isEqualTo(end);
       assertThat(calls).containsExactly("GET /sandboxes/original");
@@ -311,7 +353,13 @@ class E2bControlClientTest {
                 })
             .build();
     var connections = com.donts.backend.agent.ToolServiceFixtures.connections();
-    var control = new E2bControlClient(connections, http);
+    var control =
+        new E2bControlClient(
+            connections,
+            http,
+            owner ->
+                com.donts.backend.agent.infrastructure.serviceconfig
+                    .ToolServiceOutboundProxyResolver.resolveFrom(connections, owner, false));
     try {
       assertThat(control.inspect("owner", "version", "original")).isEqualTo(end);
       assertThat(inspectCalls).hasValue(2);

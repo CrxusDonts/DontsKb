@@ -16,10 +16,16 @@ import com.donts.backend.agent.application.task.dto.RunLease;
 import com.donts.backend.agent.application.task.port.TaskFence;
 import com.donts.backend.agent.domain.task.model.ApprovalMode;
 import com.donts.backend.agent.domain.task.model.TaskBlockerCode;
+import com.donts.backend.agent.infrastructure.engine.observability.AgentTracer;
+import com.donts.backend.agent.infrastructure.engine.observability.TraceRequest;
 import com.donts.backend.agent.infrastructure.persistence.task.DocumentWorkflowProgress;
 import com.donts.backend.identity.api.ExecutionIdentity;
 import com.donts.backend.identity.api.ExecutionIdentity.SessionReference;
+import io.opentelemetry.api.trace.Span;
+import io.opentelemetry.context.Scope;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.function.BooleanSupplier;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.ObjectProvider;
@@ -56,6 +62,9 @@ public class DocumentWorkflowExecutor implements DocumentWorkflowRunner {
   /** Bypass 模式下直接自动应用文档提案。 */
   private final ObjectProvider<ApprovalService> approvals;
 
+  /** Langfuse OTel 追踪门面。 */
+  private final AgentTracer tracer;
+
   @Override
   public EngineRunResult run(RunInput input, RunControl control) {
     RunLease lease = input.lease();
@@ -64,6 +73,49 @@ public class DocumentWorkflowExecutor implements DocumentWorkflowRunner {
       return new EngineRunResult.Failed(
           TaskBlockerCode.COMPLETION_CHECK_FAILED.getCode(), "缺失冻结文档工作流配置。", null);
     }
+    String workflowType =
+        source.target() == null || source.target().type() == null
+            ? "unknown"
+            : source.target().type();
+    Map<String, Object> metadata = new LinkedHashMap<>();
+    metadata.put("task_id", lease.taskId());
+    metadata.put("run_id", lease.runId());
+    metadata.put("workflow_type", workflowType);
+    TraceRequest traceRequest =
+        TraceRequest.builder()
+            .spanName("dontskb.workflow." + workflowType)
+            .traceName("agent.workflow." + workflowType)
+            .observationType("agent")
+            .sessionId(lease.conversationId())
+            .userId(lease.ownerId())
+            .input(input.goal())
+            .metadata(metadata)
+            .build();
+    Span span = tracer.startSpan(traceRequest);
+    try (Scope ignored = span.makeCurrent()) {
+      EngineRunResult result = executeWorkflow(input, lease, source, control);
+      finishWorkflowSpan(span, result);
+      return result;
+    } catch (RuntimeException | Error failure) {
+      tracer.failSpan(span, failure);
+      throw failure;
+    } finally {
+      span.end();
+    }
+  }
+
+  private void finishWorkflowSpan(Span span, EngineRunResult result) {
+    if (result instanceof EngineRunResult.Completed completed) {
+      tracer.finishSpan(span, completed.candidateAnswer(), AgentTracer.LEVEL_DEFAULT, "completed");
+    } else if (result instanceof EngineRunResult.PausedForDecision paused) {
+      tracer.finishSpan(span, paused.summary(), AgentTracer.LEVEL_DEFAULT, "paused_for_decision");
+    } else if (result instanceof EngineRunResult.Failed failed) {
+      tracer.finishSpan(span, failed.diagnostic(), AgentTracer.LEVEL_ERROR, failed.blockerCode());
+    }
+  }
+
+  private EngineRunResult executeWorkflow(
+      RunInput input, RunLease lease, DocumentWorkflowSource source, RunControl control) {
     try {
       // 1. 准备或从检查点恢复 READY 文档候选，并在事务外完成大载荷卸载。
       PreparedWorkflowReview staged = prepare(input, source, control::keepRunning);

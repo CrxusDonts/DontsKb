@@ -28,26 +28,6 @@ public record ArtifactCommand(
     String fileName,
     String alt,
     ArtifactOrigin sourceOrigin) {
-  public ArtifactCommand(
-      ArtifactKind kind,
-      String source,
-      boolean externalResources,
-      String artifactId,
-      Integer expectedVersion,
-      String title) {
-    this(
-        kind,
-        source,
-        externalResources,
-        artifactId,
-        expectedVersion,
-        title,
-        null,
-        null,
-        null,
-        null);
-  }
-
   @Override
   public String toString() {
     return "ArtifactCommand[kind=" + kind + ",source=REDACTED]";

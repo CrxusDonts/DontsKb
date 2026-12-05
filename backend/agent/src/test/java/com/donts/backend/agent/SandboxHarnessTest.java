@@ -69,7 +69,8 @@ class SandboxHarnessTest {
               () -> true,
               Schedulers.immediate(),
               mock(PersonalMemoryStore.class),
-              Set.of());
+              Set.of(),
+              null);
       assertThatCode(
               () ->
                   plain
@@ -90,7 +91,8 @@ class SandboxHarnessTest {
               () -> true,
               Schedulers.immediate(),
               mock(PersonalMemoryStore.class),
-              Set.of());
+              Set.of(),
+              null);
       assertThatCode(
               () ->
                   enabled
@@ -121,7 +123,8 @@ class SandboxHarnessTest {
             () -> true,
             Schedulers.immediate(),
             mock(PersonalMemoryStore.class),
-            Set.of());
+            Set.of(),
+            null);
     try (var harness =
         HarnessFactory.sandboxAgent(
             mock(Model.class),
@@ -168,7 +171,8 @@ class SandboxHarnessTest {
             () -> true,
             Schedulers.immediate(),
             mock(PersonalMemoryStore.class),
-            Set.of());
+            Set.of(),
+            null);
     var called = new java.util.concurrent.atomic.AtomicInteger();
     try (var harness =
         HarnessFactory.sandboxAgent(

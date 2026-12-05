@@ -41,7 +41,8 @@ class TaskModelCallTest {
             () -> true,
             Schedulers.immediate(),
             memories,
-            Set.of());
+            Set.of(),
+            null);
     var messages =
         List.of(io.agentscope.core.message.Msg.builder().textContent("question").build());
     var model = mock(io.agentscope.core.model.Model.class);
@@ -84,7 +85,8 @@ class TaskModelCallTest {
             () -> true,
             Schedulers.immediate(),
             mock(PersonalMemoryStore.class),
-            Set.of());
+            Set.of(),
+            null);
     var input = new ModelCallInput(List.of(), List.of(), null, null);
     var dispatches = new AtomicInteger();
     var stream =
@@ -120,7 +122,8 @@ class TaskModelCallTest {
             () -> false,
             Schedulers.immediate(),
             mock(PersonalMemoryStore.class),
-            Set.of());
+            Set.of(),
+            null);
     var dispatches = new AtomicInteger();
     var input = new ModelCallInput(List.of(), List.of(), null, null);
     assertThatThrownBy(
@@ -157,7 +160,8 @@ class TaskModelCallTest {
             () -> true,
             Schedulers.immediate(),
             mock(PersonalMemoryStore.class),
-            Set.of());
+            Set.of(),
+            null);
     var dispatches = new AtomicInteger();
     var input = new ModelCallInput(List.of(), List.of(), null, null);
     assertThatThrownBy(
@@ -190,7 +194,8 @@ class TaskModelCallTest {
             () -> true,
             Schedulers.immediate(),
             mock(PersonalMemoryStore.class),
-            Set.of());
+            Set.of(),
+            null);
     var dispatches = new AtomicInteger();
     assertThatThrownBy(
             () ->

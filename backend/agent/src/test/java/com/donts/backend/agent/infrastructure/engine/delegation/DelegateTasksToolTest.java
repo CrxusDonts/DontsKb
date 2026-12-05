@@ -35,6 +35,7 @@ import com.donts.backend.agent.domain.task.model.DelegatedErrorCode;
 import com.donts.backend.agent.domain.task.model.MaterialRef;
 import com.donts.backend.agent.infrastructure.engine.capture.CaptureTools;
 import com.donts.backend.agent.infrastructure.engine.context.ResultReadTool;
+import com.donts.backend.agent.infrastructure.engine.observability.AgentTracer;
 import com.donts.backend.agent.infrastructure.engine.prompt.AgentPrompt;
 import com.donts.backend.agent.infrastructure.engine.research.KnowledgeTools;
 import com.donts.backend.agent.infrastructure.execution.task.ModelGateTimeoutException;
@@ -116,7 +117,8 @@ class DelegateTasksToolTest {
             mock(TaskBudgetStore.class),
             mock(TaskFence.class),
             registry,
-            scheduler);
+            scheduler,
+            AgentTracer.noop());
     var primary = runningView(CHILD_ONE, "first only", "知识调研");
     var secondary = runningView(CHILD_TWO, "second only", null);
     when(store.start(eq(lease), eq("batch"), anyList()))
@@ -569,7 +571,8 @@ class DelegateTasksToolTest {
         mock(TaskBudgetStore.class),
         mock(TaskFence.class),
         registry,
-        scheduler);
+        scheduler,
+        AgentTracer.noop());
   }
 
   private static CapabilitySnapshot minimalSnapshot(Set<String> tools) {

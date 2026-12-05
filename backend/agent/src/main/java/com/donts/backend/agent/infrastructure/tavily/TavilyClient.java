@@ -5,7 +5,6 @@ import com.donts.backend.agent.application.serviceconfig.port.ToolServiceConnect
 import com.donts.backend.agent.application.serviceconfig.port.ToolServiceConnections;
 import com.donts.backend.agent.application.tavily.dto.*;
 import com.donts.backend.agent.application.tavily.port.TavilyGateway;
-import com.donts.backend.agent.infrastructure.serviceconfig.ToolServiceOutboundProxyResolver;
 import com.donts.backend.common.json.JsonUtils;
 import com.donts.backend.common.net.OutboundProxyConfig;
 import com.donts.backend.common.net.OutboundProxyResolver;
@@ -82,25 +81,9 @@ public final class TavilyClient implements TavilyGateway, AutoCloseable {
    */
   private final HttpClient client;
 
-  public TavilyClient(ToolServiceConnections connections) {
-    this(
-        connections,
-        ENDPOINT,
-        Duration.ofSeconds(60),
-        owner -> ToolServiceOutboundProxyResolver.resolveFrom(connections, owner, false));
-  }
-
   @Autowired
   public TavilyClient(ToolServiceConnections connections, OutboundProxyResolver proxyResolver) {
     this(connections, ENDPOINT, Duration.ofSeconds(60), proxyResolver);
-  }
-
-  TavilyClient(ToolServiceConnections connections, URI endpoint, Duration timeout) {
-    this(
-        connections,
-        endpoint,
-        timeout,
-        owner -> ToolServiceOutboundProxyResolver.resolveFrom(connections, owner, false));
   }
 
   TavilyClient(

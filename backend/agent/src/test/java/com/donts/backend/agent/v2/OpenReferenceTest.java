@@ -259,15 +259,16 @@ class OpenReferenceTest {
             visible("m2", sameTaskRef, "当前任务材料", REV_ONE)));
 
     MaterialView view =
-        new MaterialView(
-            MATERIAL_UUID,
-            DOC_UUID,
-            "历史调研材料",
-            2L,
-            sha,
-            body.length(),
-            0,
-            body.getBytes(StandardCharsets.UTF_8).length);
+        MaterialView.builder()
+            .id(MATERIAL_UUID)
+            .documentId(DOC_UUID)
+            .title("历史调研材料")
+            .revision(2L)
+            .sha256(sha)
+            .characters(body.length())
+            .readCharacters(0)
+            .byteSize(body.getBytes(StandardCharsets.UTF_8).length)
+            .build();
     MaterialContent stored = new MaterialContent(view, body, null);
     when(taskMaterials.readMaterialByRef(OWNER_ID, crossTaskRef)).thenReturn(stored);
     when(taskMaterials.readMaterialByRef(OWNER_ID, sameTaskRef)).thenReturn(stored);

@@ -43,7 +43,9 @@ class ArtifactRendererTest {
                 new E2bControlClient(
                     org.mockito.Mockito.mock(
                         com.donts.backend.agent.application.serviceconfig.port
-                            .ToolServiceConnections.class))));
+                            .ToolServiceConnections.class),
+                    owner -> java.util.Optional.empty()),
+                owner -> java.util.Optional.empty()));
     assertThatThrownBy(
             () ->
                 renderer.render(

@@ -64,34 +64,4 @@ public record CapabilitySnapshot(
       throw new IllegalArgumentException("Invalid capability snapshot");
     }
   }
-
-  /** 向后兼容旧 12 参测试构造，默认采用 {@link ApprovalMode#DEFAULT}。 */
-  public CapabilitySnapshot(
-      int schemaVersion,
-      String taskId,
-      long admissionGoalRevision,
-      Set<String> toolNames,
-      Set<String> askToolNames,
-      Set<String> artifactKinds,
-      List<McpScope> mcpScopes,
-      List<FrozenSkill> skills,
-      boolean sandboxEnabled,
-      ExecutionInputs executionInputs,
-      List<OutputRef> inputOutputs,
-      DocumentDraftRequest documentDraft) {
-    this(
-        schemaVersion,
-        taskId,
-        admissionGoalRevision,
-        toolNames,
-        askToolNames,
-        artifactKinds,
-        mcpScopes,
-        skills,
-        sandboxEnabled,
-        executionInputs,
-        inputOutputs,
-        documentDraft,
-        ApprovalMode.DEFAULT);
-  }
 }

@@ -9,6 +9,7 @@ import com.donts.backend.agent.application.model.ModelProfiles;
 import com.donts.backend.agent.application.model.dto.ModelExecutionOptions;
 import com.donts.backend.agent.application.model.dto.ModelProfileView;
 import com.donts.backend.agent.infrastructure.engine.model.AgentModelFactory;
+import com.donts.backend.agent.infrastructure.engine.observability.AgentTracer;
 import com.donts.backend.agent.infrastructure.engine.prompt.AgentPrompt;
 import com.donts.backend.agent.infrastructure.execution.task.AgentModelGate;
 import com.donts.backend.blog.api.PublishingMetadataSuggestions.Article;
@@ -60,7 +61,8 @@ class PublishingMetadataOutputTest {
             .build();
     when(profiles.defaultProfile("alice")).thenReturn(Optional.of(profile));
     when(models.create(eq("alice"), eq("version"), any())).thenReturn(model);
-    return new AgentPublishingMetadataSuggestions(profiles, models, new AgentModelGate());
+    return new AgentPublishingMetadataSuggestions(
+        profiles, models, new AgentModelGate(), AgentTracer.noop());
   }
 
   @Test

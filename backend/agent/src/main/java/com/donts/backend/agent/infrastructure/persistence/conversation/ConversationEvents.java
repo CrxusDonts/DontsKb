@@ -11,8 +11,8 @@ import com.donts.backend.asset.api.AssetApi;
 import com.donts.backend.asset.api.AssetMaintenanceApi;
 import com.donts.backend.common.json.JsonUtils;
 import java.util.UUID;
+import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -24,6 +24,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
  * 调用者继续负责归属校验和会话锁；这里不另开事务，避免状态提交与事件脱节。
  */
 @Component
+@RequiredArgsConstructor
 @Transactional(propagation = Propagation.MANDATORY)
 public class ConversationEvents {
   /**
@@ -50,25 +51,6 @@ public class ConversationEvents {
    * 可选注入的私有资产只读查询边界，用于投影任务视图时的本地输入文件摘要。
    */
   private final ObjectProvider<AssetApi> ownedAssets;
-
-  public ConversationEvents(
-      ConversationMapper conversations, TaskMapper tasks, EventSignal signal) {
-    this(conversations, tasks, signal, null, null);
-  }
-
-  @Autowired
-  public ConversationEvents(
-      ConversationMapper conversations,
-      TaskMapper tasks,
-      EventSignal signal,
-      ObjectProvider<AssetMaintenanceApi> temporaryAssets,
-      ObjectProvider<AssetApi> ownedAssets) {
-    this.conversations = conversations;
-    this.tasks = tasks;
-    this.signal = signal;
-    this.temporaryAssets = temporaryAssets;
-    this.ownedAssets = ownedAssets;
-  }
 
   /**
    * 追加不绑定任务的独立会话事件（如状态查询答复或澄清消息，taskId 为 null）。

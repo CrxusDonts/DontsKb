@@ -22,6 +22,7 @@ import com.donts.backend.agent.domain.task.model.AgentToolNames;
 import com.donts.backend.agent.infrastructure.engine.AgentScopeEngine;
 import com.donts.backend.agent.infrastructure.engine.checkpoint.ApprovalResumption;
 import com.donts.backend.agent.infrastructure.engine.model.AgentModelFactory;
+import com.donts.backend.agent.infrastructure.engine.observability.AgentTracer;
 import com.donts.backend.agent.infrastructure.execution.task.AgentLeaseKeeper;
 import com.donts.backend.agent.infrastructure.execution.task.AgentWorker;
 import com.donts.backend.agent.infrastructure.execution.task.BoundedAgentIo;
@@ -219,7 +220,8 @@ class AgentWorkerReactorCancellationTest {
                         .class),
                 null,
                 null,
-                null);
+                null,
+                AgentTracer.noop());
         var delivery = mock(TaskDelivery.class);
         when(delivery.ensureRequirements(any())).thenReturn(List.of());
         @SuppressWarnings("unchecked")

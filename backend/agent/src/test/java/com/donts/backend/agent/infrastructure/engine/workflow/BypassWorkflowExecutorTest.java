@@ -22,6 +22,7 @@ import com.donts.backend.agent.application.task.dto.RunInput;
 import com.donts.backend.agent.application.task.dto.RunLease;
 import com.donts.backend.agent.application.task.port.TaskFence;
 import com.donts.backend.agent.domain.task.model.ApprovalMode;
+import com.donts.backend.agent.infrastructure.engine.observability.AgentTracer;
 import com.donts.backend.agent.infrastructure.persistence.task.DocumentWorkflowProgress;
 import com.donts.backend.identity.api.ExecutionIdentity;
 import com.donts.backend.identity.api.ExecutionIdentity.SessionReference;
@@ -88,7 +89,13 @@ class BypassWorkflowExecutorTest {
 
     DocumentWorkflowExecutor executor =
         new DocumentWorkflowExecutor(
-            List.of(workflow), progress, candidates, directFence, identity, approvalProvider);
+            List.of(workflow),
+            progress,
+            candidates,
+            directFence,
+            identity,
+            approvalProvider,
+            AgentTracer.noop());
 
     CapabilitySnapshot bypassCaps =
         CapabilitySnapshot.builder()

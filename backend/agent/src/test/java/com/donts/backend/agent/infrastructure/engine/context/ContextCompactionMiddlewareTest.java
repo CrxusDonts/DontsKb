@@ -25,6 +25,7 @@ import com.donts.backend.agent.infrastructure.engine.model.AgentModelFactory;
 import com.donts.backend.agent.infrastructure.engine.model.ContextWindowOverflowException;
 import com.donts.backend.agent.infrastructure.engine.model.ModelWindowSpec;
 import com.donts.backend.agent.infrastructure.engine.model.SelectedTaskModel;
+import com.donts.backend.agent.infrastructure.engine.observability.AgentTracer;
 import com.donts.backend.agent.infrastructure.execution.task.AgentModelGate;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
@@ -129,7 +130,8 @@ class ContextCompactionMiddlewareTest {
             lease,
             () -> smallWindow,
             () -> true,
-            Schedulers.immediate());
+            Schedulers.immediate(),
+            AgentTracer.noop());
     assertThat(middleware.order()).isEqualTo(5000);
 
     Msg systemPrompt = Msg.builder().role(MsgRole.SYSTEM).textContent("系统提示词").build();
@@ -236,7 +238,8 @@ class ContextCompactionMiddlewareTest {
             RunLease.builder().ownerId("owner").taskId("task-8k").runId("run-8k").build(),
             () -> reasoningWindow,
             () -> true,
-            Schedulers.immediate());
+            Schedulers.immediate(),
+            AgentTracer.noop());
 
     Msg u1 = Msg.builder().role(MsgRole.USER).textContent("第一轮请求").build();
     Msg u2 = Msg.builder().role(MsgRole.USER).textContent("当前最新请求").build();
@@ -287,7 +290,8 @@ class ContextCompactionMiddlewareTest {
             lease,
             () -> hugeWindow,
             () -> true,
-            Schedulers.immediate());
+            Schedulers.immediate(),
+            AgentTracer.noop());
 
     Msg u1 = Msg.builder().role(MsgRole.USER).textContent("第一轮请求").build();
     Msg a1 = Msg.builder().role(MsgRole.ASSISTANT).textContent("第一轮回复").build();
@@ -339,7 +343,8 @@ class ContextCompactionMiddlewareTest {
             RunLease.builder().ownerId("owner").taskId("t").runId("r").build(),
             () -> hugeWindow,
             () -> true,
-            Schedulers.immediate());
+            Schedulers.immediate(),
+            AgentTracer.noop());
 
     // 1. 已经向客户端输出可见文本后超窗 -> 禁止重试，直接转为 AGENT_SCOPE_REQUIRED。
     Msg u1 = Msg.builder().role(MsgRole.USER).textContent("问题 1").build();
@@ -484,7 +489,8 @@ class ContextCompactionMiddlewareTest {
               () -> highEffortWindow,
               () -> true,
               Schedulers.immediate(),
-              Schedulers.fromExecutorService(dedicatedPool));
+              Schedulers.fromExecutorService(dedicatedPool),
+              AgentTracer.noop());
 
       Msg u1 = Msg.builder().role(MsgRole.USER).textContent("第一轮请求").build();
       Msg u2 = Msg.builder().role(MsgRole.USER).textContent("当前请求").build();

@@ -31,17 +31,6 @@ public record SandboxCommand(
     Long durationMs,
     Instant startedAt,
     Instant finishedAt) {
-  public SandboxCommand(
-      String callId,
-      String inputHash,
-      String state,
-      Integer exitCode,
-      String stdout,
-      String stderr,
-      boolean truncated) {
-    this(callId, inputHash, state, exitCode, stdout, stderr, truncated, null, null, null, null);
-  }
-
   @Override
   public String toString() {
     return "SandboxCommand[state=" + state + ", output=REDACTED]";

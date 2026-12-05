@@ -117,7 +117,8 @@ class McpActionHarnessTest {
             () -> true,
             Schedulers.immediate(),
             mock(PersonalMemoryStore.class),
-            Set.of());
+            Set.of(),
+            null);
     try (var harness =
         HarnessFactory.agent(model, new InMemoryAgentStateStore(), toolkit, middleware, snapshot)) {
       var events =

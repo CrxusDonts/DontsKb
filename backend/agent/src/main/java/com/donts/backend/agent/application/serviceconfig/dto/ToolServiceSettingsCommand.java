@@ -28,43 +28,6 @@ public record ToolServiceSettingsCommand(
     allowInternet = Boolean.TRUE.equals(allowInternet);
   }
 
-  public ToolServiceSettingsCommand(
-      String operationId,
-      long baseRevision,
-      boolean enabled,
-      String apiKey,
-      String templateId,
-      boolean clearCredential) {
-    this(
-        operationId,
-        baseRevision,
-        enabled,
-        apiKey,
-        templateId,
-        clearCredential,
-        Boolean.FALSE,
-        null);
-  }
-
-  public ToolServiceSettingsCommand(
-      String operationId,
-      long baseRevision,
-      boolean enabled,
-      String apiKey,
-      String templateId,
-      boolean clearCredential,
-      Boolean allowInternet) {
-    this(
-        operationId,
-        baseRevision,
-        enabled,
-        apiKey,
-        templateId,
-        clearCredential,
-        allowInternet,
-        null);
-  }
-
   @Override
   public String toString() {
     return "ToolServiceSettingsCommand[operationId="

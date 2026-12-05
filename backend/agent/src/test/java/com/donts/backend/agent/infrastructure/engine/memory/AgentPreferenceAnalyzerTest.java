@@ -11,6 +11,7 @@ import com.donts.backend.agent.application.model.ModelVersions;
 import com.donts.backend.agent.application.model.dto.*;
 import com.donts.backend.agent.application.model.port.TaskModelSelectionStore;
 import com.donts.backend.agent.infrastructure.engine.model.AgentModelFactory;
+import com.donts.backend.agent.infrastructure.engine.observability.AgentTracer;
 import com.donts.backend.agent.infrastructure.execution.task.AgentModelGate;
 import com.donts.backend.common.json.JsonUtils;
 import com.sun.net.httpserver.HttpServer;
@@ -61,7 +62,7 @@ class AgentPreferenceAnalyzerTest {
   private final Model model = mock(Model.class);
   private final AgentModelGate gate = new AgentModelGate();
   private final AgentPreferenceAnalyzer analyzer =
-      new AgentPreferenceAnalyzer(selections, profiles, factory, gate);
+      new AgentPreferenceAnalyzer(selections, profiles, factory, gate, AgentTracer.noop());
 
   private void bindModel() {
     ModelSelection selection = new ModelSelection("personal", "profile", "v1", 1L, 1);
@@ -275,7 +276,12 @@ class AgentPreferenceAnalyzerTest {
       when(versions.pinned(OWNER, "v1")).thenReturn(Optional.of(pinned));
       when(versions.key(pinned)).thenReturn("test-key");
       var real =
-          new AgentPreferenceAnalyzer(selections, profiles, new AgentModelFactory(versions), gate);
+          new AgentPreferenceAnalyzer(
+              selections,
+              profiles,
+              new AgentModelFactory(versions, owner -> java.util.Optional.empty()),
+              gate,
+              AgentTracer.noop());
       assertThatThrownBy(() -> real.analyze(SOURCE, MESSAGE, List.of(EXISTING), List.of()))
           .isInstanceOfSatisfying(
               PreferenceAnalysisException.class,

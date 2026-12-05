@@ -116,7 +116,8 @@ class AgentSkillsRuntimeTest {
     BuiltInSkillCatalog builtIns = new BuiltInSkillCatalog(PARSER);
     SkillUrlFetcher fetcher = mock(SkillUrlFetcher.class);
     Clock clock = Clock.fixed(Instant.parse("2026-11-21T00:00:00Z"), ZoneOffset.UTC);
-    AgentSkills service = new AgentSkills(builtIns, store, fetcher, clock, bundles, PARSER);
+    AgentSkills service =
+        new AgentSkills(builtIns, store, fetcher, clock, bundles, null, null, PARSER);
 
     // 初始包含 3 个默认启用的内置技能
     List<AgentSkillSummary> initial = service.list("alice", null, null);
@@ -275,6 +276,8 @@ class AgentSkillsRuntimeTest {
             mock(SkillUrlFetcher.class),
             Clock.fixed(Instant.parse("2026-11-21T00:00:00Z"), ZoneOffset.UTC),
             bundles,
+            null,
+            null,
             PARSER);
 
     AgentSkillDetail custom =
@@ -400,7 +403,8 @@ class AgentSkillsRuntimeTest {
             () -> true,
             Schedulers.immediate(),
             mock(PersonalMemoryStore.class),
-            Set.of());
+            Set.of(),
+            null);
 
     HarnessAgent nonSandboxAgent =
         HarnessFactory.agent(
@@ -442,6 +446,8 @@ class AgentSkillsRuntimeTest {
             mock(SkillUrlFetcher.class),
             Clock.fixed(Instant.parse("2026-11-21T00:00:00Z"), ZoneOffset.UTC),
             bundles,
+            null,
+            null,
             PARSER);
 
     service.create(
@@ -527,7 +533,8 @@ class AgentSkillsRuntimeTest {
             () -> true,
             Schedulers.immediate(),
             mock(PersonalMemoryStore.class),
-            Set.of());
+            Set.of(),
+            null);
 
     HarnessAgent sandboxAgent =
         HarnessFactory.agent(
@@ -571,6 +578,8 @@ class AgentSkillsRuntimeTest {
             mock(SkillUrlFetcher.class),
             Clock.fixed(Instant.parse("2026-11-21T00:00:00Z"), ZoneOffset.UTC),
             bundles,
+            null,
+            null,
             PARSER);
     SandboxSkillProjector projector = new SandboxSkillProjector(service);
 
@@ -669,7 +678,8 @@ class AgentSkillsRuntimeTest {
     BuiltInSkillCatalog builtIns = new BuiltInSkillCatalog(PARSER);
     Clock clock = Clock.fixed(Instant.parse("2026-11-21T00:00:00Z"), ZoneOffset.UTC);
     AgentSkills service =
-        new AgentSkills(builtIns, store, mock(SkillUrlFetcher.class), clock, bundles, PARSER);
+        new AgentSkills(
+            builtIns, store, mock(SkillUrlFetcher.class), clock, bundles, null, null, PARSER);
 
     AgentSkillDetail withFile =
         service.create(
@@ -745,7 +755,7 @@ class AgentSkillsRuntimeTest {
     summaryRow.setUpdatedAt(withFile.updatedAt());
     when(mapper.listSummariesByOwner("alice")).thenReturn(List.of(summaryRow));
 
-    MybatisAgentSkillStore mybatisStore = new MybatisAgentSkillStore(mapper);
+    MybatisAgentSkillStore mybatisStore = new MybatisAgentSkillStore(mapper, null);
     List<AgentSkillSummary> mapped = mybatisStore.listSummariesByOwner("alice");
     assertThat(mapped).containsExactly(withFile.summary());
     verify(mapper, never()).listByOwner(anyString());
@@ -784,7 +794,8 @@ class AgentSkillsRuntimeTest {
     BuiltInSkillCatalog builtIns = new BuiltInSkillCatalog(PARSER);
     SkillUrlFetcher fetcher = mock(SkillUrlFetcher.class);
     Clock clock = Clock.fixed(Instant.parse("2026-11-21T00:00:00Z"), ZoneOffset.UTC);
-    AgentSkills service = new AgentSkills(builtIns, store, fetcher, clock, bundles, PARSER);
+    AgentSkills service =
+        new AgentSkills(builtIns, store, fetcher, clock, bundles, null, null, PARSER);
 
     ByteArrayOutputStream zipBuf = new ByteArrayOutputStream();
     try (ZipOutputStream zip = new ZipOutputStream(zipBuf)) {
@@ -856,8 +867,13 @@ class AgentSkillsRuntimeTest {
     SkillUrlFetcher fetcher = mock(SkillUrlFetcher.class);
     ToolServiceConnections toolServices = mock(ToolServiceConnections.class);
     Clock clock = Clock.fixed(Instant.parse("2026-11-21T00:00:00Z"), ZoneOffset.UTC);
+    @SuppressWarnings("unchecked")
+    org.springframework.beans.factory.ObjectProvider<ToolServiceConnections> toolServicesProvider =
+        mock(org.springframework.beans.factory.ObjectProvider.class);
+    when(toolServicesProvider.getIfAvailable()).thenReturn(toolServices);
     AgentSkills service =
-        new AgentSkills(builtIns, store, fetcher, clock, bundles, toolServices, PARSER);
+        new AgentSkills(
+            builtIns, store, fetcher, clock, bundles, toolServicesProvider, null, PARSER);
 
     ToolServiceConnection proxyConn =
         new ToolServiceConnection(
@@ -953,7 +969,8 @@ class AgentSkillsRuntimeTest {
     BuiltInSkillCatalog builtIns = new BuiltInSkillCatalog(PARSER);
     Clock clock = Clock.fixed(Instant.parse("2026-11-21T00:00:00Z"), ZoneOffset.UTC);
     AgentSkills service =
-        new AgentSkills(builtIns, store, mock(SkillUrlFetcher.class), clock, bundles, PARSER);
+        new AgentSkills(
+            builtIns, store, mock(SkillUrlFetcher.class), clock, bundles, null, null, PARSER);
 
     // 1. 手动创建时 macOS NFD 路径必须在 file_manifest 与 bundle.zip 中均规范化为 NFC
     String nfdCreatePath = "references/Cafe\u0301.md";

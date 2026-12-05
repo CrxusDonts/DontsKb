@@ -20,8 +20,8 @@ import com.donts.backend.common.error.ErrorCode;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
+import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -29,6 +29,7 @@ import org.springframework.transaction.annotation.Transactional;
  * 任务执行预算（活跃时间、模型请求、输出 token、工具调用）的 1-to-1 MyBatis 持久化适配器。
  */
 @Repository
+@RequiredArgsConstructor
 public class MybatisTaskBudgetStore implements TaskBudgetStore {
   /** 模型调用活动标签。 */
   private static final String MODEL_ACTIVITY = "model";
@@ -62,51 +63,6 @@ public class MybatisTaskBudgetStore implements TaskBudgetStore {
 
   /** 可选注入的实时会话上下文占用解析端口。 */
   private final ObjectProvider<ConversationContextUsageResolver> contextUsageResolver;
-
-  /** 兼容测试构造（无实时上下文占用推送）。 */
-  public MybatisTaskBudgetStore(
-      TaskBudgetMapper budgets,
-      TaskMapper tasks,
-      TaskStreamMapper streams,
-      ExecutionPolicyAccess executionPolicies,
-      TaskFence fence,
-      ConversationEvents events,
-      ObjectProvider<AssetMaintenanceApi> temporaryAssets,
-      ObjectProvider<AssetApi> ownedAssets) {
-    this(
-        budgets,
-        tasks,
-        streams,
-        executionPolicies,
-        fence,
-        events,
-        temporaryAssets,
-        ownedAssets,
-        null);
-  }
-
-  /** Spring 主构造，注入可选实时上下文占用解析端口。 */
-  @Autowired
-  public MybatisTaskBudgetStore(
-      TaskBudgetMapper budgets,
-      TaskMapper tasks,
-      TaskStreamMapper streams,
-      ExecutionPolicyAccess executionPolicies,
-      TaskFence fence,
-      ConversationEvents events,
-      ObjectProvider<AssetMaintenanceApi> temporaryAssets,
-      ObjectProvider<AssetApi> ownedAssets,
-      ObjectProvider<ConversationContextUsageResolver> contextUsageResolver) {
-    this.budgets = budgets;
-    this.tasks = tasks;
-    this.streams = streams;
-    this.executionPolicies = executionPolicies;
-    this.fence = fence;
-    this.events = events;
-    this.temporaryAssets = temporaryAssets;
-    this.ownedAssets = ownedAssets;
-    this.contextUsageResolver = contextUsageResolver;
-  }
 
   @Override
   @Transactional

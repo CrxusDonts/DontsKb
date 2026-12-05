@@ -121,7 +121,8 @@ class LayeredMemoryHarnessTest {
             () -> true,
             Schedulers.immediate(),
             preferences,
-            dispatcher.registeredNames());
+            dispatcher.registeredNames(),
+            null);
     var priorTask = UUID.randomUUID();
     var priorConversation = UUID.randomUUID();
     var hit =

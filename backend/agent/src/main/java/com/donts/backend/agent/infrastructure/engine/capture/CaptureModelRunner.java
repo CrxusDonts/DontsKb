@@ -10,6 +10,10 @@ import com.donts.backend.agent.application.model.port.ModelProfileStore;
 import com.donts.backend.agent.infrastructure.engine.capture.CaptureWebLookup.ActiveLookup;
 import com.donts.backend.agent.infrastructure.engine.model.AgentModelFactory;
 import com.donts.backend.agent.infrastructure.engine.model.ModelStreamSupport;
+import com.donts.backend.agent.infrastructure.engine.observability.AgentTracer;
+import com.donts.backend.agent.infrastructure.engine.observability.LangfuseAgentMiddleware;
+import com.donts.backend.agent.infrastructure.engine.observability.ModelCallTraceContext;
+import com.donts.backend.agent.infrastructure.engine.observability.TraceRequest;
 import com.donts.backend.agent.infrastructure.engine.prompt.AgentPrompt;
 import com.donts.backend.capture.api.CaptureAiEnricher.EnrichmentRequest;
 import com.donts.backend.capture.api.CaptureAiEnricher.ImageSample;
@@ -33,6 +37,8 @@ import io.agentscope.core.permission.PermissionContextState;
 import io.agentscope.core.tool.Toolkit;
 import io.agentscope.extensions.model.gemini.GeminiChatModel;
 import io.agentscope.extensions.model.openaiofficial.OpenAIResponsesChatModel;
+import io.opentelemetry.api.trace.Span;
+import io.opentelemetry.context.Scope;
 import java.net.SocketTimeoutException;
 import java.net.http.HttpTimeoutException;
 import java.nio.channels.ClosedByInterruptException;
@@ -41,13 +47,14 @@ import java.util.ArrayList;
 import java.util.Base64;
 import java.util.Collections;
 import java.util.IdentityHashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import reactor.core.publisher.Flux;
 
@@ -58,7 +65,6 @@ import reactor.core.publisher.Flux;
  * 并将上游异常脱敏归类为固定受控错误码。
  */
 @Slf4j
-@RequiredArgsConstructor
 final class CaptureModelRunner {
   /**
    * 含温度回退与纯文本视觉降级在内的单次理解总时间预算（小于 120 秒后台租约）。
@@ -214,6 +220,24 @@ final class CaptureModelRunner {
   /** 按账号解析模型出站代理。 */
   private final OutboundProxyResolver proxyResolver;
 
+  /** Langfuse OTel 追踪门面。 */
+  private final AgentTracer tracer;
+
+  CaptureModelRunner(
+      ModelProfileStore modelProfiles,
+      ModelCredentials credentials,
+      CaptureEnrichmentParser parser,
+      CaptureWebLookup webLookup,
+      OutboundProxyResolver proxyResolver,
+      AgentTracer tracer) {
+    this.modelProfiles = modelProfiles;
+    this.credentials = credentials;
+    this.parser = parser;
+    this.webLookup = webLookup;
+    this.proxyResolver = proxyResolver;
+    this.tracer = tracer == null ? AgentTracer.noop() : tracer;
+  }
+
   /**
    * 解析账号当前可用的默认模型配置与明文 API Key，并判定本次是否可发送图片样本。
    *
@@ -267,6 +291,50 @@ final class CaptureModelRunner {
    * @return 原始模型输出或归类后的受控失败码
    */
   RunOutcome execute(
+      EnrichmentRequest request,
+      ModelResolution.Ready readyModel,
+      boolean hasText,
+      ActiveLookup initialLookup,
+      Duration totalDeadline) {
+    Map<String, Object> metadata = new LinkedHashMap<>();
+    if (request.captureId() != null) {
+      metadata.put("capture_id", request.captureId());
+    }
+    metadata.put("web_lookup_enabled", initialLookup != null);
+    metadata.put("has_text", hasText);
+    TraceRequest traceRequest =
+        TraceRequest.builder()
+            .spanName("dontskb.capture.enrich")
+            .traceName("agent.capture.enrich")
+            .observationType("agent")
+            .sessionId(request.captureId())
+            .userId(request.ownerId())
+            .input(request.rawText() != null ? request.rawText() : request.sourceUrl())
+            .metadata(metadata)
+            .build();
+    Span rootSpan = tracer.startSpan(traceRequest);
+    try (Scope ignored = rootSpan.makeCurrent()) {
+      RunOutcome outcome =
+          executeWithFallback(request, readyModel, hasText, initialLookup, totalDeadline);
+      if (outcome instanceof RunOutcome.Completed completed) {
+        tracer.finishSpan(rootSpan, completed.rawOutput(), AgentTracer.LEVEL_DEFAULT, "completed");
+      } else if (outcome instanceof RunOutcome.Failed failed) {
+        tracer.finishSpan(
+            rootSpan, failed.errorCode(), AgentTracer.LEVEL_ERROR, failed.errorCode());
+      } else {
+        tracer.finishSpan(
+            rootSpan, "insufficient_material", AgentTracer.LEVEL_DEFAULT, "insufficient_material");
+      }
+      return outcome;
+    } catch (RuntimeException | Error failure) {
+      tracer.failSpan(rootSpan, failure);
+      throw failure;
+    } finally {
+      rootSpan.end();
+    }
+  }
+
+  private RunOutcome executeWithFallback(
       EnrichmentRequest request,
       ModelResolution.Ready readyModel,
       boolean hasText,
@@ -406,10 +474,18 @@ final class CaptureModelRunner {
                     remainingMillis(deadlineNanos)));
 
     // 2. 启用联网时交由有界 ReActAgent 自主按需调用 Tavily，否则直接发起单轮无工具流式调用。
+    ModelCallTraceContext traceContext =
+        ModelCallTraceContext.builder()
+            .modelName(readyModel.config().modelName())
+            .apiStyle(readyModel.config().apiStyle())
+            .metadata(
+                request.captureId() == null ? Map.of() : Map.of("capture_id", request.captureId()))
+            .build();
     try {
       return plan.webLookup() != null
-          ? invokeWithReAct(request, model, plan, attemptTimeout, blockMs, receivedWebContent)
-          : invokeWithoutTools(request, model, blockMs, plan.includeImages());
+          ? invokeWithReAct(
+              request, model, traceContext, plan, attemptTimeout, blockMs, receivedWebContent)
+          : invokeWithoutTools(request, model, traceContext, blockMs, plan.includeImages());
     } catch (IllegalStateException blockingTimeout) {
       if (blockingTimeout.getMessage() != null
           && blockingTimeout.getMessage().contains(BLOCKING_READ_TIMEOUT_MARKER)) {
@@ -421,16 +497,23 @@ final class CaptureModelRunner {
   }
 
   private String invokeWithoutTools(
-      EnrichmentRequest request, Model model, long blockMs, boolean includeImages) {
+      EnrichmentRequest request,
+      Model model,
+      ModelCallTraceContext traceContext,
+      long blockMs,
+      boolean includeImages) {
     List<Msg> messages = buildMessages(request, includeImages);
-    List<ChatResponse> responses =
-        model.stream(messages, List.of(), null).collectList().block(Duration.ofMillis(blockMs));
+    Flux<ChatResponse> stream =
+        tracer.traceModelStream(
+            traceContext, messages, List.of(), null, model.stream(messages, List.of(), null));
+    List<ChatResponse> responses = stream.collectList().block(Duration.ofMillis(blockMs));
     return collectResponseText(responses);
   }
 
   private String invokeWithReAct(
       EnrichmentRequest request,
       Model model,
+      ModelCallTraceContext traceContext,
       AttemptPlan plan,
       Duration attemptTimeout,
       long blockMs,
@@ -445,8 +528,9 @@ final class CaptureModelRunner {
     RuntimeContext runtimeContext =
         RuntimeContext.builder().userId(request.ownerId()).sessionId(request.captureId()).build();
     // 多轮工具调用回放历史时剥离缺少加密元数据的推理块，避免上游 Responses 接口拒绝历史推理项。
-    Model guardedModel = observeLookupInput(model, receivedWebContent);
-    try (ReActAgent agent =
+    Model guardedModel =
+        tracer.wrapModel(observeLookupInput(model, receivedWebContent), traceContext);
+    ReActAgent.Builder agentBuilder =
         ReActAgent.builder()
             .name(AGENT_NAME)
             .sysPrompt(
@@ -462,10 +546,17 @@ final class CaptureModelRunner {
             .enableTaskList(false)
             .enablePendingToolRecovery(false)
             .modelExecutionConfig(modelConfig)
-            .toolExecutionConfig(toolConfig)
-            .build()) {
+            .toolExecutionConfig(toolConfig);
+    LangfuseAgentMiddleware tracing = tracer.middleware(AGENT_NAME);
+    if (tracing != null) {
+      agentBuilder.middleware(tracing);
+    }
+    try (ReActAgent agent = agentBuilder.build()) {
+      io.opentelemetry.context.Context currentOtel = io.opentelemetry.context.Context.current();
       Msg reply =
-          agent.call(List.of(userMessage), runtimeContext).block(Duration.ofMillis(blockMs));
+          tracer
+              .withOtelContext(agent.call(List.of(userMessage), runtimeContext), currentOtel)
+              .block(Duration.ofMillis(blockMs));
       return reply == null || reply.getTextContent() == null ? "" : reply.getTextContent();
     }
   }

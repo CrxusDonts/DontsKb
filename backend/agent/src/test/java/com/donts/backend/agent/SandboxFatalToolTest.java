@@ -16,6 +16,7 @@ import com.donts.backend.agent.application.task.port.TaskFence;
 import com.donts.backend.agent.infrastructure.engine.*;
 import com.donts.backend.agent.infrastructure.engine.checkpoint.ApprovalResumption;
 import com.donts.backend.agent.infrastructure.engine.model.*;
+import com.donts.backend.agent.infrastructure.engine.observability.AgentTracer;
 import com.donts.backend.agent.infrastructure.engine.sandbox.*;
 import com.donts.backend.agent.infrastructure.sandbox.*;
 import com.donts.backend.agent.infrastructure.sandbox.workspace.SandboxSkillProjector;
@@ -101,7 +102,7 @@ class SandboxFatalToolTest {
     var bridge = mock(E2bSessionBridge.class);
     when(bridge.open(fixture.lease)).thenReturn(session);
     var files = mock(WorkspaceFiles.class);
-    var workspaceTools = new WorkspaceSandboxTools(outputs, files, Schedulers.immediate());
+    var workspaceTools = new WorkspaceSandboxTools(outputs, files, Schedulers.immediate(), null);
     var execution =
         new SandboxExecution(
             bridge,
@@ -204,7 +205,8 @@ class SandboxFatalToolTest {
             mock(com.donts.backend.agent.infrastructure.engine.context.OutputInputMessages.class),
             null,
             null,
-            null);
+            null,
+            AgentTracer.noop());
     StreamSink sink =
         new StreamSink() {
           @Override

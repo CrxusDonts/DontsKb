@@ -70,7 +70,9 @@ class ExternalActionBudgetTest {
             new ConversationEvents(
                 conversations,
                 taskMapper,
-                new com.donts.backend.agent.infrastructure.events.EventSignal()),
+                new com.donts.backend.agent.infrastructure.events.EventSignal(),
+                null,
+                null),
             mock(McpMapper.class),
             mock(TaskFence.class),
             mock(McpConnectionStore.class),

@@ -67,6 +67,7 @@ import com.donts.backend.agent.infrastructure.engine.context.ResultReadTool;
 import com.donts.backend.agent.infrastructure.engine.mcp.McpActionTools;
 import com.donts.backend.agent.infrastructure.engine.mcp.McpTools;
 import com.donts.backend.agent.infrastructure.engine.model.AgentModelFactory;
+import com.donts.backend.agent.infrastructure.engine.observability.AgentTracer;
 import com.donts.backend.agent.infrastructure.engine.research.KnowledgeTools;
 import com.donts.backend.agent.infrastructure.engine.sandbox.SandboxExecution;
 import com.donts.backend.agent.infrastructure.engine.tavily.TavilyTools;
@@ -508,7 +509,8 @@ class UserInputHitlTest {
             mock(com.donts.backend.agent.infrastructure.engine.context.OutputInputMessages.class),
             null,
             null,
-            null);
+            null,
+            AgentTracer.noop());
 
     // Run 1: suspends cleanly with PausedForDecision and records waiting_confirmation trace
     EngineRunResult first =

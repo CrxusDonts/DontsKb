@@ -52,7 +52,7 @@ python3 scripts/dev.py run
 - **`up`**：使用 [compose.dev.yaml](../compose.dev.yaml) 启动本仓库专用的 PostgreSQL `17.6`、Redis `7.4.2` 与 SeaweedFS `4.52`，仅绑定宿主回环端口 `15432` / `16379` / `19000`。数据库与 Redis 随机凭据写入 Git 忽略的 `.local/development.env`（权限 600），S3 凭据独立写入 `.local/assets.env`（权限 600）。已有文件不会被覆盖，严禁打印或提交。
 - **`init-user`**：调用已构建 JAR 的无 HTTP 初始化入口，交互读取并确认密码（密码至少 12 个 Java 字符且 UTF-8 不超过 72 字节；用户名归一化后须匹配 `[a-z][a-z0-9_.@-]{2,63}`），执行正式 Flyway 迁移并创建账号，不会覆盖已有账号。
 - **`run`**：清除宿主继承的 `SPRING_*`、`JAVA_TOOL_OPTIONS`、`JDK_JAVA_OPTIONS` 与 `_JAVA_OPTIONS`，固定读取 JAR 内 `classpath:/application.yaml` 并加载 `.local/` 下的隔离连接，默认监听 `127.0.0.1:8080`。`python3 scripts/dev.py down` 仅停止本项目的开发容器，保留数据卷与配置。
-- **Agent 基础设施文件**：`run` 与 `workspace.py` 只读加载可选私有 `agent-model.env` 中仍有效的基础设施变量（如 `BACKEND_AGENT_CREDENTIAL_MASTER_KEY`、`BACKEND_AGENT_SANDBOX_STATE_MASTER_KEY`、`BACKEND_AGENT_MCP_*`），显式环境变量优先，且不覆盖数据库连接。模型、Tavily、E2B 与出站代理配置统一保存在账号加密设置中，不再读取旧 provider 环境变量；`TEST_*` 变量仅供隔离验收脚本读取。
+- **Agent 基础设施文件**：`run` 与 `workspace.py` 只读加载可选私有 `agent-model.env` 中仍有效的基础设施变量（如 `BACKEND_AGENT_CREDENTIAL_MASTER_KEY`、`BACKEND_AGENT_SANDBOX_STATE_MASTER_KEY`、`BACKEND_AGENT_MCP_*` 以及可选 Langfuse Cloud 追踪变量 `LANGFUSE_BASE_URL`、`LANGFUSE_PUBLIC_KEY`、`LANGFUSE_SECRET_KEY`、`LANGFUSE_TRACING_ENVIRONMENT`），显式环境变量优先，且不覆盖数据库连接。模型、Tavily、E2B 与出站代理配置统一保存在账号加密设置中，不再读取旧 provider 环境变量；`TEST_*` 变量仅供隔离验收脚本读取。
 
 ## 手工环境变量配置
 
@@ -73,6 +73,7 @@ python3 scripts/dev.py run
 | `BACKEND_ASSET_ACCESS_KEY` / `SECRET_KEY` | S3 静态访问凭据 | 启用时必填，敏感，不使用默认凭据链 |
 | `BACKEND_AGENT_CREDENTIAL_MASTER_KEY` | 个人模型与工具服务加密主密钥 | Base64 编码 32 字节随机密钥，须跨部署保留 |
 | `BACKEND_AGENT_SANDBOX_STATE_MASTER_KEY` | E2B 沙箱运行状态加密主密钥 | 独立 32 字节密钥，启用 E2B 时配置 |
+| `LANGFUSE_BASE_URL` / `PUBLIC_KEY` / `SECRET_KEY` | Langfuse Cloud OTLP 追踪配置 | 可选；三项齐全时自动开启异步直连追踪（可用 `BACKEND_AGENT_LANGFUSE_ENABLED=false` 强制关闭），可选 `LANGFUSE_TRACING_ENVIRONMENT` |
 | `SERVER_ADDRESS` / `SERVER_PORT` | HTTP 监听地址与端口 | 默认 `127.0.0.1:8080`；容器默认 `0.0.0.0:8080` |
 
 应用启动时自动执行 `backend-app/src/main/resources/db/migration/` 下的 Flyway 迁移。当前由 [V1 初始 schema](../backend-app/src/main/resources/db/migration/V1__initial_schema.sql) 初始化全新空库，并顺序应用 `V2` 至 `V29` 增量迁移。后续结构变更一律从当前最大版本号之后追加，不改写已应用基线，不对旧迁移链数据库执行 `repair`、`baselineOnMigrate` 或清库适配。首次初始化与运维边界见 [V1 数据库基线](operations.md#v1-数据库基线)。

@@ -13,12 +13,13 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import org.springframework.beans.factory.annotation.Autowired;
+import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Repository;
 
 /** 用户自定义技能与内置技能偏好的 MyBatis 存储适配器。 */
 @Repository
+@RequiredArgsConstructor
 public class MybatisAgentSkillStore implements AgentSkillStore {
   /** 允许的 file_manifest 序列化 UTF-8 字节上限（256 KiB，对齐 V2 CHECK 约束）。 */
   private static final int MAX_FILE_MANIFEST_BYTES = 262_144;
@@ -31,16 +32,6 @@ public class MybatisAgentSkillStore implements AgentSkillStore {
 
   /** 可选账号存在性与事务级咨询锁契约。 */
   private final OwnerLockApi ownerLocks;
-
-  public MybatisAgentSkillStore(AgentSkillMapper mapper) {
-    this(mapper, null);
-  }
-
-  @Autowired
-  public MybatisAgentSkillStore(AgentSkillMapper mapper, OwnerLockApi ownerLocks) {
-    this.mapper = mapper;
-    this.ownerLocks = ownerLocks;
-  }
 
   @Override
   public boolean lockOwner(String ownerId) {

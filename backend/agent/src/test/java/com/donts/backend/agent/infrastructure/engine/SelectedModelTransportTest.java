@@ -99,7 +99,7 @@ class SelectedModelTransportTest {
       when(settings.pinned("owner", "vb")).thenReturn(Optional.of(cb));
       when(settings.key(ca)).thenReturn("synthetic-a");
       when(settings.key(cb)).thenReturn("synthetic-b");
-      var factory = new AgentModelFactory(settings);
+      var factory = new AgentModelFactory(settings, owner -> java.util.Optional.empty());
       var options = new ModelExecutionOptions(null, 16000, 180);
       var a =
           currentBinding()
@@ -256,7 +256,11 @@ class SelectedModelTransportTest {
       var lease = RunLease.builder().ownerId("owner").taskId("task").goalRevision(1).build();
       var model =
           new SelectedTaskModel(
-              selections, new AgentModelFactory(settings), lease, projection, true);
+              selections,
+              new AgentModelFactory(settings, owner -> java.util.Optional.empty()),
+              lease,
+              projection,
+              true);
       model.setModelGate(
           new com.donts.backend.agent.infrastructure.execution.task.AgentModelGate());
       var messages = new ArrayList<Msg>();
@@ -374,7 +378,7 @@ class SelectedModelTransportTest {
       var model =
           new SelectedTaskModel(
               selections,
-              new AgentModelFactory(settings),
+              new AgentModelFactory(settings, owner -> java.util.Optional.empty()),
               RunLease.builder().ownerId("owner").build());
       model.setModelGate(
           new com.donts.backend.agent.infrastructure.execution.task.AgentModelGate());
@@ -483,7 +487,11 @@ class SelectedModelTransportTest {
               .dispatchAllowed(true)
               .build();
       when(selections.beginRequest(eq(lease), anyString(), eq(false))).thenReturn(binding);
-      var model = new SelectedTaskModel(selections, new AgentModelFactory(settings), lease);
+      var model =
+          new SelectedTaskModel(
+              selections,
+              new AgentModelFactory(settings, owner -> java.util.Optional.empty()),
+              lease);
       model.setModelGate(
           new com.donts.backend.agent.infrastructure.execution.task.AgentModelGate());
       var message = Msg.builder().role(MsgRole.USER).textContent("hello").build();
@@ -562,7 +570,7 @@ class SelectedModelTransportTest {
       var model =
           new SelectedTaskModel(
               selections,
-              new AgentModelFactory(settings),
+              new AgentModelFactory(settings, owner -> java.util.Optional.empty()),
               RunLease.builder().ownerId("owner").build());
       model.setModelGate(
           new com.donts.backend.agent.infrastructure.execution.task.AgentModelGate());
@@ -676,7 +684,7 @@ class SelectedModelTransportTest {
               .build();
       when(settings.pinned("owner", "v")).thenReturn(Optional.of(config));
       when(settings.key(config)).thenReturn("synthetic");
-      var factory = new AgentModelFactory(settings);
+      var factory = new AgentModelFactory(settings, owner -> java.util.Optional.empty());
       var selections = mock(TaskModelSelections.class);
       var binding =
           currentBinding()

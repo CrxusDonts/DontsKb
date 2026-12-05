@@ -1,0 +1,359 @@
+package com.donts.backend.agent.infrastructure.engine.observability;
+
+import io.agentscope.core.agent.Agent;
+import io.agentscope.core.agent.RuntimeContext;
+import io.agentscope.core.event.AgentEvent;
+import io.agentscope.core.event.ToolResultDataDeltaEvent;
+import io.agentscope.core.event.ToolResultEndEvent;
+import io.agentscope.core.event.ToolResultTextDeltaEvent;
+import io.agentscope.core.message.Base64Source;
+import io.agentscope.core.message.ContentBlock;
+import io.agentscope.core.message.DataBlock;
+import io.agentscope.core.message.ImageBlock;
+import io.agentscope.core.message.Source;
+import io.agentscope.core.message.ToolResultState;
+import io.agentscope.core.message.ToolUseBlock;
+import io.agentscope.core.message.URLSource;
+import io.agentscope.core.middleware.ActingInput;
+import io.agentscope.core.middleware.AgentInput;
+import io.agentscope.core.middleware.MiddlewareBase;
+import io.opentelemetry.api.trace.Span;
+import io.opentelemetry.api.trace.StatusCode;
+import io.opentelemetry.context.Context;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Function;
+import reactor.core.publisher.Flux;
+
+/**
+ * 挂载在 AgentScope 洋葱最外层（{@code order = 20000}）的 Langfuse 追踪中间件。
+ *
+ * <p>在 {@code onAgent} 透传外层 Agent 根 Span（无外层 Span 时自动补建）；在 {@code onActing} 为每个工具调用建立独立
+ * {@code tool} Span 并记录完整参数、返回值与状态，同时把工具 Span 映射写入 OTel Context 供 {@code delegate_tasks}
+ * 精准挂载子 Agent。
+ */
+public final class LangfuseAgentMiddleware implements MiddlewareBase {
+  /** 中间件优先级：AgentScope 2.0.5 数值越大越靠最外层，位于 TaskExecutionMiddleware (10000) 之外。 */
+  public static final int ORDER = 20_000;
+
+  /** OpenTelemetry GenAI 操作名键。 */
+  private static final String ATTR_GEN_AI_OP = "gen_ai.operation.name";
+
+  /** OpenTelemetry GenAI 工具名键。 */
+  private static final String ATTR_GEN_AI_TOOL_NAME = "gen_ai.tool.name";
+
+  /** OpenTelemetry GenAI 工具调用标识键。 */
+  private static final String ATTR_GEN_AI_TOOL_CALL_ID = "gen_ai.tool.call.id";
+
+  /** 统一追踪门面。 */
+  private final AgentTracer tracer;
+
+  /** 当前 Agent 显示名称。 */
+  private final String agentName;
+
+  LangfuseAgentMiddleware(AgentTracer tracer, String agentName) {
+    this.tracer = tracer;
+    this.agentName = agentName == null || agentName.isBlank() ? "agent" : agentName;
+  }
+
+  @Override
+  public int order() {
+    return ORDER;
+  }
+
+  @Override
+  public Flux<AgentEvent> onAgent(
+      Agent agent,
+      RuntimeContext ctx,
+      AgentInput input,
+      Function<AgentInput, Flux<AgentEvent>> next) {
+    if (!tracer.isEnabled()) {
+      return next.apply(input);
+    }
+    return Flux.deferContextual(
+        ctxView -> {
+          Context parent = tracer.resolveCurrentContext(ctxView);
+          Span current = Span.fromContext(parent);
+          if (current.getSpanContext().isValid()) {
+            return tracer.withOtelContext(next.apply(input), parent);
+          }
+          String name = agent != null && agent.getName() != null ? agent.getName() : agentName;
+          TraceRequest traceRequest =
+              TraceRequest.builder()
+                  .spanName("invoke_agent " + name)
+                  .observationType("agent")
+                  .input(
+                      input == null
+                          ? null
+                          : LangfusePayloadSerializer.serializeModelInput(input.msgs(), List.of()))
+                  .build();
+          Span span = tracer.startSpan(traceRequest, parent);
+          Context otelCtx = span.storeInContext(parent);
+          AtomicBoolean ended = new AtomicBoolean(false);
+          Flux<AgentEvent> downstream;
+          try {
+            downstream = next.apply(input);
+          } catch (RuntimeException | Error failure) {
+            if (ended.compareAndSet(false, true)) {
+              tracer.safelyFailAndEnd(span, failure);
+            }
+            throw failure;
+          }
+          return tracer.withOtelContext(
+              downstream
+                  .doOnComplete(
+                      () -> {
+                        if (ended.compareAndSet(false, true)) {
+                          tracer.safelyFinishAndEnd(span, null, AgentTracer.LEVEL_DEFAULT, null);
+                        }
+                      })
+                  .doOnError(
+                      error -> {
+                        if (ended.compareAndSet(false, true)) {
+                          tracer.safelyFailAndEnd(span, error);
+                        }
+                      })
+                  .doOnCancel(
+                      () -> {
+                        if (ended.compareAndSet(false, true)) {
+                          tracer.safelyFinishAndEnd(
+                              span, null, AgentTracer.LEVEL_WARNING, "cancelled");
+                        }
+                      }),
+              otelCtx);
+        });
+  }
+
+  @Override
+  public Flux<AgentEvent> onActing(
+      Agent agent,
+      RuntimeContext ctx,
+      ActingInput input,
+      Function<ActingInput, Flux<AgentEvent>> next) {
+    if (!tracer.isEnabled()
+        || input == null
+        || input.toolCalls() == null
+        || input.toolCalls().isEmpty()) {
+      return next.apply(input);
+    }
+    return Flux.deferContextual(
+        ctxView -> {
+          Context parent = tracer.resolveCurrentContext(ctxView);
+          List<ToolUseBlock> calls = input.toolCalls();
+          List<ToolSpanHandle> allHandles = new ArrayList<>(calls.size());
+          Map<String, ToolSpanHandle> handles = new LinkedHashMap<>();
+          Map<String, Span> spanByCallId = new LinkedHashMap<>();
+          for (int index = 0; index < calls.size(); index++) {
+            ToolUseBlock call = calls.get(index);
+            String toolName = call.getName() == null ? "unknown" : call.getName();
+            String callId =
+                call.getId() != null && !call.getId().isBlank() ? call.getId() : "call-" + index;
+            Span toolSpan = startToolSpan(parent, toolName, callId, call.getInput());
+            ToolSpanHandle handle = new ToolSpanHandle(toolSpan);
+            allHandles.add(handle);
+            handles.put(callId, handle);
+            spanByCallId.put(callId, toolSpan);
+          }
+          Context enriched = parent.with(AgentTracer.ACTIVE_TOOL_SPANS, Map.copyOf(spanByCallId));
+          if (allHandles.size() == 1) {
+            Span onlySpan = allHandles.getFirst().span();
+            enriched = onlySpan.storeInContext(enriched);
+          }
+          Flux<AgentEvent> downstream;
+          try {
+            downstream = next.apply(input);
+          } catch (RuntimeException | Error failure) {
+            closeRemainingFailed(allHandles, failure);
+            throw failure;
+          }
+          return tracer.withOtelContext(
+              downstream
+                  .doOnNext(
+                      event -> {
+                        try {
+                          handleToolEvent(handles, event);
+                        } catch (RuntimeException ignored) {
+                          /* 观测事件解析异常不阻断工具流。 */
+                        }
+                      })
+                  .doOnComplete(() -> closeRemainingCompleted(allHandles))
+                  .doOnError(error -> closeRemainingFailed(allHandles, error))
+                  .doOnCancel(() -> closeRemainingCancelled(allHandles)),
+              enriched);
+        });
+  }
+
+  private Span startToolSpan(
+      Context parent, String toolName, String callId, Map<String, Object> input) {
+    Span span =
+        tracer.otelTracer().spanBuilder("execute_tool " + toolName).setParent(parent).startSpan();
+    span.setAttribute(AgentTracer.ATTR_OBS_TYPE, "tool");
+    span.setAttribute(ATTR_GEN_AI_OP, "execute_tool");
+    span.setAttribute(ATTR_GEN_AI_TOOL_NAME, toolName);
+    span.setAttribute(ATTR_GEN_AI_TOOL_CALL_ID, callId);
+    span.setAttribute(
+        AgentTracer.ATTR_OBS_INPUT, LangfusePayloadSerializer.serializeToolInput(input));
+    tracer.applyEnvironment(span);
+    return span;
+  }
+
+  private static void handleToolEvent(Map<String, ToolSpanHandle> handles, AgentEvent event) {
+    if (event instanceof ToolResultTextDeltaEvent delta) {
+      ToolSpanHandle handle = handles.get(delta.getToolCallId());
+      if (handle != null && delta.getDelta() != null) {
+        handle.appendOutput(delta.getDelta());
+      }
+    } else if (event instanceof ToolResultDataDeltaEvent data) {
+      ToolSpanHandle handle = handles.get(data.getToolCallId());
+      if (handle != null) {
+        handle.appendOutput(describeDataBlock(data.getData()));
+      }
+    } else if (event instanceof ToolResultEndEvent end) {
+      ToolSpanHandle handle = handles.get(end.getToolCallId());
+      if (handle != null) {
+        handle.finishWithState(end.getState());
+      }
+    }
+  }
+
+  private static String describeDataBlock(ContentBlock block) {
+    if (block instanceof ImageBlock image) {
+      return describeSource(image.getSource());
+    }
+    if (block instanceof DataBlock data) {
+      return describeSource(data.getSource());
+    }
+    return LangfusePayloadSerializer.dataBlockPlaceholder(
+        null, block == null ? "unknown" : block.getClass().getSimpleName(), 0L);
+  }
+
+  private static String describeSource(Source source) {
+    if (source instanceof Base64Source base64) {
+      int length = base64.getData() == null ? 0 : base64.getData().length();
+      return LangfusePayloadSerializer.dataBlockPlaceholder(
+          base64.getMediaType(), "base64", length);
+    }
+    if (source instanceof URLSource urlSource) {
+      return LangfusePayloadSerializer.dataBlockPlaceholder(null, urlSource.getUrl(), 0L);
+    }
+    return LangfusePayloadSerializer.dataBlockPlaceholder(null, "binary", 0L);
+  }
+
+  private static void closeRemainingCompleted(List<ToolSpanHandle> handles) {
+    for (ToolSpanHandle handle : handles) {
+      handle.finishIfOpen(AgentTracer.LEVEL_DEFAULT, null, StatusCode.OK);
+    }
+  }
+
+  private static void closeRemainingFailed(List<ToolSpanHandle> handles, Throwable error) {
+    for (ToolSpanHandle handle : handles) {
+      handle.failIfOpen(error);
+    }
+  }
+
+  private static void closeRemainingCancelled(List<ToolSpanHandle> handles) {
+    for (ToolSpanHandle handle : handles) {
+      handle.finishIfOpen(AgentTracer.LEVEL_WARNING, "cancelled", StatusCode.UNSET);
+    }
+  }
+
+  /** 单个工具调用 Span 的输出缓冲与幂等收口句柄。 */
+  private static final class ToolSpanHandle {
+    /** 工具调用对应的 OTel Span。 */
+    private final Span span;
+
+    /** 完整累积的工具返回值文本。 */
+    private final StringBuilder output = new StringBuilder();
+
+    /** 防止重复结束 Span 的原子标记。 */
+    private final AtomicBoolean ended = new AtomicBoolean(false);
+
+    private ToolSpanHandle(Span span) {
+      this.span = span;
+    }
+
+    private Span span() {
+      return span;
+    }
+
+    synchronized void appendOutput(String chunk) {
+      output.append(chunk);
+    }
+
+    synchronized void finishWithState(ToolResultState state) {
+      if (!ended.compareAndSet(false, true)) {
+        return;
+      }
+      try {
+        flushOutput();
+        ToolResultState resolved = state == null ? ToolResultState.SUCCESS : state;
+        switch (resolved) {
+          case SUCCESS -> {
+            span.setAttribute(AgentTracer.ATTR_OBS_LEVEL, AgentTracer.LEVEL_DEFAULT);
+            span.setStatus(StatusCode.OK);
+          }
+          case ERROR -> {
+            span.setAttribute(AgentTracer.ATTR_OBS_LEVEL, AgentTracer.LEVEL_ERROR);
+            span.setAttribute(AgentTracer.ATTR_OBS_STATUS_MSG, "tool_error");
+            span.setStatus(StatusCode.ERROR, "tool_error");
+          }
+          case DENIED, INTERRUPTED, RUNNING -> {
+            String status = resolved.name().toLowerCase(java.util.Locale.ROOT);
+            span.setAttribute(AgentTracer.ATTR_OBS_LEVEL, AgentTracer.LEVEL_WARNING);
+            span.setAttribute(AgentTracer.ATTR_OBS_STATUS_MSG, status);
+            span.setStatus(StatusCode.UNSET);
+          }
+        }
+      } catch (RuntimeException ignored) {
+        /* 观测写入失败不阻断业务流。 */
+      } finally {
+        span.end();
+      }
+    }
+
+    synchronized void finishIfOpen(String level, String statusMessage, StatusCode statusCode) {
+      if (!ended.compareAndSet(false, true)) {
+        return;
+      }
+      try {
+        flushOutput();
+        span.setAttribute(AgentTracer.ATTR_OBS_LEVEL, level);
+        if (statusMessage != null) {
+          span.setAttribute(AgentTracer.ATTR_OBS_STATUS_MSG, statusMessage);
+        }
+        if (statusCode == StatusCode.OK) {
+          span.setStatus(StatusCode.OK);
+        } else if (statusCode == StatusCode.ERROR) {
+          span.setStatus(StatusCode.ERROR, statusMessage == null ? "error" : statusMessage);
+        }
+      } catch (RuntimeException ignored) {
+        /* 观测写入失败不阻断业务流。 */
+      } finally {
+        span.end();
+      }
+    }
+
+    synchronized void failIfOpen(Throwable error) {
+      if (!ended.compareAndSet(false, true)) {
+        return;
+      }
+      try {
+        flushOutput();
+        SafeErrorRecorder.recordError(span, error);
+      } catch (RuntimeException ignored) {
+        /* 观测异常记录失败不覆盖业务异常。 */
+      } finally {
+        span.end();
+      }
+    }
+
+    private void flushOutput() {
+      if (!output.isEmpty()) {
+        span.setAttribute(AgentTracer.ATTR_OBS_OUTPUT, output.toString());
+      }
+    }
+  }
+}

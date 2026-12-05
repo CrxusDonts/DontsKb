@@ -109,6 +109,16 @@ backend:
     model-settings:
       master-keys:
         v1: ${BACKEND_AGENT_CREDENTIAL_MASTER_KEY:}
+    langfuse:
+      enabled: ${BACKEND_AGENT_LANGFUSE_ENABLED:}
+      base-url: ${BACKEND_AGENT_LANGFUSE_BASE_URL:${LANGFUSE_BASE_URL:}}
+      public-key: ${BACKEND_AGENT_LANGFUSE_PUBLIC_KEY:${LANGFUSE_PUBLIC_KEY:}}
+      secret-key: ${BACKEND_AGENT_LANGFUSE_SECRET_KEY:${LANGFUSE_SECRET_KEY:}}
+      environment: ${BACKEND_AGENT_LANGFUSE_ENVIRONMENT:${LANGFUSE_TRACING_ENVIRONMENT:}}
+      export-timeout: ${BACKEND_AGENT_LANGFUSE_EXPORT_TIMEOUT:10s}
+      schedule-delay: ${BACKEND_AGENT_LANGFUSE_SCHEDULE_DELAY:2s}
+      max-queue-size: ${BACKEND_AGENT_LANGFUSE_MAX_QUEUE_SIZE:2048}
+      max-export-batch-size: ${BACKEND_AGENT_LANGFUSE_MAX_EXPORT_BATCH_SIZE:64}
   identity:
     app-origin: ${BACKEND_APP_ORIGIN:http://localhost:5173}
   asset:

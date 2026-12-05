@@ -8,6 +8,7 @@ import com.donts.backend.agent.application.tavily.port.TavilyGateway;
 import com.donts.backend.agent.infrastructure.engine.capture.CaptureModelRunner.ModelResolution;
 import com.donts.backend.agent.infrastructure.engine.capture.CaptureModelRunner.RunOutcome;
 import com.donts.backend.agent.infrastructure.engine.capture.CaptureWebLookup.ActiveLookup;
+import com.donts.backend.agent.infrastructure.engine.observability.AgentTracer;
 import com.donts.backend.agent.infrastructure.serviceconfig.ToolServiceOutboundProxyResolver;
 import com.donts.backend.capture.api.CaptureAiEnricher;
 import java.time.Duration;
@@ -39,19 +40,21 @@ public class AgentCaptureAiEnricher implements CaptureAiEnricher {
   private final CaptureWebLookup webLookup;
 
   /**
-   * 构造后台收集卡片 AI 理解编排器，并装配内部解析、联网与模型运行协作者。
+   * 构造后台收集卡片 AI 理解编排器，并装配内部解析、联网、追踪与模型运行协作者。
    *
    * @param modelProfiles 账号模型目录与版本配置读取端口
    * @param credentials 模型凭据解密端口
    * @param toolServicesProvider 账号工具服务连接读取端口（可选）
    * @param tavilyGatewayProvider Tavily 网关端口（可选）
+   * @param tracer Langfuse 追踪门面
    */
   @Autowired
   public AgentCaptureAiEnricher(
       ModelProfileStore modelProfiles,
       ModelCredentials credentials,
       ObjectProvider<ToolServiceConnections> toolServicesProvider,
-      ObjectProvider<TavilyGateway> tavilyGatewayProvider) {
+      ObjectProvider<TavilyGateway> tavilyGatewayProvider,
+      AgentTracer tracer) {
     this.parser = new CaptureEnrichmentParser();
     this.webLookup = new CaptureWebLookup(toolServicesProvider, tavilyGatewayProvider);
     this.modelRunner =
@@ -62,7 +65,8 @@ public class AgentCaptureAiEnricher implements CaptureAiEnricher {
             this.webLookup,
             owner ->
                 ToolServiceOutboundProxyResolver.resolveFrom(
-                    toolServicesProvider.getIfAvailable(), owner, false));
+                    toolServicesProvider.getIfAvailable(), owner, false),
+            tracer);
   }
 
   @Override

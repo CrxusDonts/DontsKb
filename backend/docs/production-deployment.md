@@ -19,6 +19,7 @@
 - 来源与博客：`BACKEND_APP_ORIGIN`；同域博客直接沿用该值，独立博客域名再额外设置 `BACKEND_BLOG_PUBLIC_ORIGIN` 与 `BACKEND_BLOG_APP_ORIGINS`。
 - 私有对象存储：`BACKEND_ASSET_ENABLED=true`、`BACKEND_ASSET_ENDPOINT`、`BACKEND_ASSET_REGION`、`BACKEND_ASSET_BUCKET`、`BACKEND_ASSET_ACCESS_KEY`、`BACKEND_ASSET_SECRET_KEY`；仅当浏览器直传端点与后端 S3 端点不同时设置 `BACKEND_ASSET_UPLOAD_ENDPOINT`。
 - 基础设施主密钥：`BACKEND_AGENT_CREDENTIAL_MASTER_KEY`（Base64 32 字节随机密钥，用于加密账号模型与工具服务 Key，必须跨部署保留并独立备份）；启用 E2B 沙箱时额外配置独立的 `BACKEND_AGENT_SANDBOX_STATE_MASTER_KEY`。
+- Agent 可观测性（可选）：`LANGFUSE_BASE_URL`、`LANGFUSE_PUBLIC_KEY`、`LANGFUSE_SECRET_KEY` 与 `LANGFUSE_TRACING_ENVIRONMENT=production`（亦接受 `BACKEND_AGENT_LANGFUSE_*` 前缀）；由服务器 `shared/backend.env` 注入，不写入 GitHub Actions Secrets，后端直接通过 OTLP/HTTP 异步上报 Langfuse Cloud，未配置或配置异常时自动静默降级且不影响 `/health/ready`。
 
 Redis 地址与端口由 [backend/deploy/compose.yaml](../deploy/compose.yaml) 注入。模型端点/名称/Key，以及 Tavily、E2B（含模板 ID）与出站代理（`outbound_proxy`）均在系统设置中按账号管理，不作为部署环境变量填写。MCP 独立主密钥与 OAuth/白名单配置见 [MCP部署配置与密钥](agent-runtime.md#mcp部署配置与密钥)。
 

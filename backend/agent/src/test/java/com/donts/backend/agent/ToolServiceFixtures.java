@@ -45,7 +45,7 @@ public final class ToolServiceFixtures {
 
   private static ToolServiceConnection connection(
       String owner, ToolServiceProvider provider, String version, String key, String template) {
-    return new ToolServiceConnection(owner, provider, version, key, template);
+    return new ToolServiceConnection(owner, provider, version, key, template, false, null);
   }
 
   public static RunLease lease() {

@@ -22,25 +22,6 @@ public record ToolServiceConnection(
     String templateId,
     boolean allowInternet,
     String endpointUrl) {
-  public ToolServiceConnection(
-      String ownerId,
-      ToolServiceProvider provider,
-      String version,
-      String apiKey,
-      String templateId) {
-    this(ownerId, provider, version, apiKey, templateId, false, null);
-  }
-
-  public ToolServiceConnection(
-      String ownerId,
-      ToolServiceProvider provider,
-      String version,
-      String apiKey,
-      String templateId,
-      boolean allowInternet) {
-    this(ownerId, provider, version, apiKey, templateId, allowInternet, null);
-  }
-
   @Override
   public String toString() {
     return "ToolServiceConnection[provider=" + provider + ", version=" + version + "]";

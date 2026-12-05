@@ -73,7 +73,7 @@ class ArtifactVisionTest {
             tasks,
             mock(TaskMaterialStore.class),
             Schedulers.immediate(),
-            new ArtifactVisuals(ArtifactFixtures.assets(assets), tasks),
+            new ArtifactVisuals(ArtifactFixtures.assets(assets), tasks, null),
             refs,
             mock(com.donts.backend.agent.application.task.CorrectionProgress.class),
             ModelToolCallFixtures.memory());
@@ -130,7 +130,7 @@ class ArtifactVisionTest {
             tasks,
             mock(TaskMaterialStore.class),
             Schedulers.immediate(),
-            new ArtifactVisuals(ArtifactFixtures.assets(assets), tasks),
+            new ArtifactVisuals(ArtifactFixtures.assets(assets), tasks, null),
             refs,
             mock(com.donts.backend.agent.application.task.CorrectionProgress.class),
             ModelToolCallFixtures.memory());

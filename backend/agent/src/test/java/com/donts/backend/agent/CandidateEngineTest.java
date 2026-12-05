@@ -23,6 +23,7 @@ import com.donts.backend.agent.infrastructure.engine.checkpoint.*;
 import com.donts.backend.agent.infrastructure.engine.contentedit.*;
 import com.donts.backend.agent.infrastructure.engine.mcp.*;
 import com.donts.backend.agent.infrastructure.engine.model.*;
+import com.donts.backend.agent.infrastructure.engine.observability.AgentTracer;
 import com.donts.backend.agent.infrastructure.engine.research.*;
 import com.donts.backend.agent.infrastructure.engine.tavily.*;
 import com.donts.backend.common.json.JsonUtils;
@@ -401,7 +402,8 @@ class CandidateEngineTest {
             mock(com.donts.backend.agent.infrastructure.engine.context.OutputInputMessages.class),
             null,
             null,
-            null);
+            null,
+            AgentTracer.noop());
     if ("cancel".equals(invalidMode)) {
       assertThatThrownBy(
               () ->

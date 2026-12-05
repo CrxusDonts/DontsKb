@@ -18,16 +18,16 @@ import java.io.IOException;
 import java.net.Proxy;
 import java.time.Duration;
 import java.util.Map;
-import java.util.Optional;
+import lombok.RequiredArgsConstructor;
 import okhttp3.OkHttpClient;
 import okhttp3.Request;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 /**
  * 按配置装配官方模型；预算和临时记忆由原生模型钩子接入。
  */
 @Component
+@RequiredArgsConstructor
 public class AgentModelFactory {
   /** Gemini HTTP 建连超时上限，避免将长推理读取超时误用于死链建连等待。 */
   private static final Duration GEMINI_CONNECT_TIMEOUT = Duration.ofSeconds(15);
@@ -51,16 +51,6 @@ public class AgentModelFactory {
 
   /** 按可信账号解析出站代理。 */
   private final OutboundProxyResolver proxyResolver;
-
-  @Autowired
-  public AgentModelFactory(ModelVersions modelSettings, OutboundProxyResolver proxyResolver) {
-    this.modelSettings = modelSettings;
-    this.proxyResolver = proxyResolver;
-  }
-
-  public AgentModelFactory(ModelVersions modelSettings) {
-    this(modelSettings, owner -> Optional.empty());
-  }
 
   /** 根据已提交的不可变请求绑定创建本次模型。 */
   public Model createBound(ModelRequestBinding binding) {

@@ -33,7 +33,7 @@ final class ModelTestFactory {
     when(versions.pinned(configuration.ownerId(), configuration.id()))
         .thenReturn(Optional.of(configuration));
     when(versions.key(configuration)).thenReturn(key);
-    return new AgentModelFactory(versions);
+    return new AgentModelFactory(versions, owner -> java.util.Optional.empty());
   }
 
   static Model create(AgentModelFactory factory) {

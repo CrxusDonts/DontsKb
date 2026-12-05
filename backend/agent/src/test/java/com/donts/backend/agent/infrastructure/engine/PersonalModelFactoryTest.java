@@ -148,7 +148,7 @@ class PersonalModelFactoryTest {
     when(settings.pinned("other", old.id())).thenReturn(Optional.empty());
     when(settings.key(old)).thenReturn("old-synthetic-key");
     try {
-      var factory = new AgentModelFactory(settings);
+      var factory = new AgentModelFactory(settings, owner -> java.util.Optional.empty());
       var lease = RunLease.builder().ownerId("owner").build();
       var runInput =
           RunInput.builder().lease(lease).modelId(old.id()).modelVersion(old.id()).build();
@@ -213,7 +213,7 @@ class PersonalModelFactoryTest {
     properties.setAllowLoopbackHttp(true);
     var settings = mock(ModelVersions.class);
     try {
-      var factory = new AgentModelFactory(settings);
+      var factory = new AgentModelFactory(settings, owner -> java.util.Optional.empty());
       for (String suffix : List.of("", "/")) {
         var config =
             ModelConfiguration.builder()
@@ -258,7 +258,8 @@ class PersonalModelFactoryTest {
                     "retired", "Retired deployment", "retired-deployment", true, "responses"))
             .options(ModelExecutionOptions.defaults())
             .build();
-    var factory = new AgentModelFactory(mock(ModelVersions.class));
+    var factory =
+        new AgentModelFactory(mock(ModelVersions.class), owner -> java.util.Optional.empty());
     assertThatThrownBy(() -> factory.createBound(binding)).isInstanceOf(RuntimeException.class);
   }
 
@@ -282,7 +283,10 @@ class PersonalModelFactoryTest {
             .ownerId("owner")
             .model(new ModelView("profile", "name", "version", true, "responses"))
             .build();
-    assertThatThrownBy(() -> new AgentModelFactory(versions).createBound(binding))
+    assertThatThrownBy(
+            () ->
+                new AgentModelFactory(versions, owner -> java.util.Optional.empty())
+                    .createBound(binding))
         .isInstanceOf(RuntimeException.class);
   }
 }

@@ -42,7 +42,7 @@ class ConversationWorkingSetTest {
             .updatedAt(Instant.EPOCH)
             .build();
     when(store.tasks("owner", "conversation")).thenReturn(List.of(task));
-    var result = new ConversationWorkingSet(store).freeze("owner", "conversation");
+    var result = new ConversationWorkingSet(store, null, null).freeze("owner", "conversation");
     assertThat(result.refs()).isNotEmpty();
     assertThat(result.refs())
         .anySatisfy(
@@ -78,7 +78,7 @@ class ConversationWorkingSetTest {
             .touchedAt(Instant.parse("2026-02-01T00:00:00Z"))
             .build();
     when(store.documentReads("owner", "c")).thenReturn(List.of(earlier, latest));
-    var result = new ConversationWorkingSet(store).freeze("owner", "c");
+    var result = new ConversationWorkingSet(store, null, null).freeze("owner", "c");
     assertThat(result.refs()).hasSize(1);
     assertThat(((DocumentRef) result.refs().getFirst().ref()).revision()).isEqualTo(2L);
     assertThat(result.refs().getFirst().title()).isEqualTo("新");
@@ -97,7 +97,7 @@ class ConversationWorkingSetTest {
                         .build())
             .toList();
     when(store.documentReads("owner", "c")).thenReturn(many);
-    var bounded = new ConversationWorkingSet(store).freeze("owner", "c");
+    var bounded = new ConversationWorkingSet(store, null, null).freeze("owner", "c");
     assertThat(bounded.refs()).hasSize(16);
     assertThat(bounded.omitted()).isEqualTo(2);
     assertThat(bounded.omissionReason()).isNotBlank();
@@ -137,7 +137,7 @@ class ConversationWorkingSetTest {
             .proposals(List.of(proposal))
             .build();
     when(store.tasks("owner", "conversation")).thenReturn(List.of(task));
-    var result = new ConversationWorkingSet(store).freeze("owner", "conversation");
+    var result = new ConversationWorkingSet(store, null, null).freeze("owner", "conversation");
     assertThat(result.refs())
         .anySatisfy(v -> assertThat(v.ref()).isInstanceOf(DocumentRef.class))
         .anySatisfy(
@@ -156,7 +156,7 @@ class ConversationWorkingSetTest {
             new ConversationContextSnapshot(List.of(), 1, "limit"));
     when(store.frozen("owner", "task", 3)).thenReturn(Optional.of(prior));
     var result =
-        new ConversationWorkingSet(store)
+        new ConversationWorkingSet(store, null, null)
             .freezeForTask("owner", "conversation", "task", 3L, HistoryWindow.freeze(List.of()));
     assertThat(result).isEqualTo(prior);
     verify(store, never()).tasks(anyString(), anyString());
@@ -188,7 +188,7 @@ class ConversationWorkingSetTest {
             .build();
     when(store.tasks("owner", "c")).thenReturn(List.of(task));
     when(store.documentReads("owner", "c")).thenReturn(List.of(read));
-    var result = new ConversationWorkingSet(store).freeze("owner", "c");
+    var result = new ConversationWorkingSet(store, null, null).freeze("owner", "c");
     assertThat(result.refs())
         .filteredOn(v -> v.ref() instanceof DocumentRef)
         .singleElement()
@@ -223,7 +223,7 @@ class ConversationWorkingSetTest {
             .proposals(List.of(proposal))
             .build();
     when(store.tasks("owner", "c")).thenReturn(List.of(task));
-    var refs = new ConversationWorkingSet(store).freeze("owner", "c").refs();
+    var refs = new ConversationWorkingSet(store, null, null).freeze("owner", "c").refs();
     assertThat(refs)
         .filteredOn(v -> v.ref() instanceof CaptureRef)
         .singleElement()

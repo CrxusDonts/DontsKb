@@ -31,14 +31,15 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 /**
  * 从本人会话已持久业务事实构造强类型、有界且签发确定性短句柄（m1/d2/o3/c4/p5/t6）的可见工作集。
  */
 @Component
+@RequiredArgsConstructor
 public class ConversationWorkingSet implements TaskContextFreezer {
   /** 单次运行上下文窗口内最多冻结的可见引用条目数。 */
   private static final int MAX_VISIBLE_REFS = 16;
@@ -64,43 +65,6 @@ public class ConversationWorkingSet implements TaskContextFreezer {
 
   /** 可选注入的会话压缩存储，用于在冻结历史窗口时应用最近压缩锚点。 */
   private final ObjectProvider<ConversationCompactionStore> compactions;
-
-  /**
-   * 供 Spring 装配的完整构造器。
-   *
-   * @param store 会话工作集事实存储
-   * @param conversations 可选会话引用索引存储
-   * @param compactions 可选会话压缩记录存储
-   */
-  @Autowired
-  public ConversationWorkingSet(
-      ConversationWorkingSetStore store,
-      ObjectProvider<ConversationStore> conversations,
-      ObjectProvider<ConversationCompactionStore> compactions) {
-    this.store = store;
-    this.conversations = conversations;
-    this.compactions = compactions;
-  }
-
-  /**
-   * 供未启用会话压缩的测试或组装使用的两参构造器。
-   *
-   * @param store 会话工作集事实存储
-   * @param conversations 可选会话引用索引存储
-   */
-  public ConversationWorkingSet(
-      ConversationWorkingSetStore store, ObjectProvider<ConversationStore> conversations) {
-    this(store, conversations, null);
-  }
-
-  /**
-   * 供独立单元测试使用的精简构造器。
-   *
-   * @param store 会话工作集事实存储
-   */
-  public ConversationWorkingSet(ConversationWorkingSetStore store) {
-    this(store, null, null);
-  }
 
   @Override
   public HistoryWindow freezeHistory(String owner, String conversation, List<TaskView> tasks) {

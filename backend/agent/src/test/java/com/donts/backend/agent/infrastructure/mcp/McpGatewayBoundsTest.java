@@ -227,7 +227,7 @@ class McpGatewayBoundsTest {
                 return call.callRealMethod();
               });
       McpProperties properties = properties("http://127.0.0.1:1/mcp");
-      McpGateway gateway = new McpGateway(properties);
+      McpGateway gateway = new McpGateway(properties, null, null, null);
       McpClientWrapper client = gateway.open(connection(), () -> {});
       assertThatThrownBy(client::close).isInstanceOf(IllegalStateException.class);
       assertThat(client.isInitialized()).isFalse();
@@ -255,7 +255,7 @@ class McpGatewayBoundsTest {
                 releases.incrementAndGet();
                 return call.callRealMethod();
               });
-      McpGateway gateway = new McpGateway(properties("http://127.0.0.1:1/mcp"));
+      McpGateway gateway = new McpGateway(properties("http://127.0.0.1:1/mcp"), null, null, null);
       assertThatThrownBy(() -> gateway.open(connection(), () -> {}))
           .isInstanceOfSatisfying(
               BusinessException.class,
@@ -401,7 +401,11 @@ class McpGatewayBoundsTest {
           });
       server.start();
       gateway =
-          new McpGateway(properties("http://127.0.0.1:" + server.getAddress().getPort() + "/mcp"));
+          new McpGateway(
+              properties("http://127.0.0.1:" + server.getAddress().getPort() + "/mcp"),
+              null,
+              null,
+              null);
     }
 
     private McpConnectionData connection() {

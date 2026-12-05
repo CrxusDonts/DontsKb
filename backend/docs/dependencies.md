@@ -45,6 +45,7 @@
 | Lombok | Boot BOM / 已使用 | [官方文档](https://projectlombok.org/) | 各模块显式声明 `provided`，父 POM 配置 compiler 注解处理器；用于 `@RequiredArgsConstructor`、`@Getter`/`@Setter`、`@Slf4j` 及长参数 DTO `@Builder` |
 | AgentScope Java `2.0.5` | `agent` 已使用，`agentscope.version` | [Java 文档](https://java.agentscope.io/)、[Release v2.0.5](https://github.com/agentscope-ai/agentscope-java/releases/tag/v2.0.5) | `agentscope-harness`、`agentscope-extensions-jdbc`、`agentscope-extensions-model-openai-official`、`agentscope-extensions-model-gemini`、`agentscope-extensions-sandbox-e2b` |
 | Google GenAI `1.58.0` | `agent` 已使用，`google-genai.version` | [Maven Sources](https://repo.maven.apache.org/maven2/com/google/genai/google-genai/1.58.0/google-genai-1.58.0-sources.jar) | Gemini 原生传输与 `ClientOptions.customHttpClient` 出站代理注入 |
+| OpenTelemetry SDK / OTLP `1.62.0` | `agent` 已使用，Boot BOM 管理 | [OTel Java](https://opentelemetry.io/docs/languages/java/)、[Langfuse OTel](https://langfuse.com/integrations/native/opentelemetry) | `opentelemetry-sdk` + `opentelemetry-exporter-otlp`（排除 OkHttp 发送器）+ `opentelemetry-exporter-sender-jdk`（Java 25 原生 `HttpClient`）；独立 Spring 受管 SDK，不注册全局 OTel、不采集 HTTP/JDBC 噪声，通过 `BatchSpanProcessor` 异步直连 Langfuse Cloud |
 | CommonMark `0.32.0` | `knowledge` / `agent` 已使用，`commonmark.version` | [官方源码](https://github.com/commonmark/commonmark-java/tree/commonmark-parent-0.32.0)、[Javadoc](https://javadoc.io/doc/org.commonmark/commonmark/0.32.0/) | `commonmark` + `gfm-strikethrough` + `gfm-tables` + `task-list-items`；受解析预算与 AST 领域预算约束，不执行 HTML 或请求 URL |
 | jsoup `1.24.1` | `knowledge` / `capture` / `blog` / `agent` 已使用，`jsoup.version` | [官方文档](https://jsoup.org/)、[版本说明](https://jsoup.org/news/release-1.24.1) | HTML 导入解析、网页主文抽取与博客隔离作品构建，服务端不执行脚本或自动下载远端图片 |
 | Apache HttpClient `5.6.5` | `common` / `capture` / `agent` 已使用，`httpclient5.version` | [官方文档](https://hc.apache.org/httpcomponents-client-5.6.x/) | 受控出站传输：每跳验证全部 DNS 并钉住实际连接 IP，关闭默认重定向、Cookie 与自动重试，具全程 deadline |
@@ -55,7 +56,7 @@
 ## 模块依赖分布与边界
 
 - `common` 仅承载 `common.error`（禁止依赖 Jackson/Spring）、共用 DTO、`JsonUtils` 与 `common.net` 代理策略；`identity` 承载认证、Redisson/Sa-Token 会话、限流与账号偏好；`asset` 承载私有附件元数据与 AWS SDK v2 S3 适配（预签名与 CORS 见 [S3直传端点与CORS](operations.md#s3直传端点与cors)）。
-- `knowledge` 承载正文、历史、页面树、标签与导入导出（使用 CommonMark、jsoup、Commons Compress）；`capture` 使用 jsoup 与 Apache HttpClient 5 承载收集箱与网页抓取；`blog` 使用 Thymeleaf、jsoup 与 Redisson 承载公开渲染与有界缓存；`agent` 集中承载 AgentScope、Google GenAI、MCP 与 E2B 依赖；`backend-app` 组装 Web、Actuator、PostgreSQL JDBC 与 Flyway。
+- `knowledge` 承载正文、历史、页面树、标签与导入导出（使用 CommonMark、jsoup、Commons Compress）；`capture` 使用 jsoup 与 Apache HttpClient 5 承载收集箱与网页抓取；`blog` 使用 Thymeleaf、jsoup 与 Redisson 承载公开渲染与有界缓存；`agent` 集中承载 AgentScope、Google GenAI、OpenTelemetry（Langfuse OTLP）、MCP 与 E2B 依赖；`backend-app` 组装 Web、Actuator、PostgreSQL JDBC 与 Flyway。
 - OpenAPI 是静态文件，不引入 springdoc 运行依赖。
 - Redis 会话、登录限流（`RRateLimiter` OVERALL：每账号 10 次/60 秒、每直接来源地址 60 次/60 秒，空闲 5 分钟清理）与健康探测共用单一 `RedissonClient`，不引入 Jedis、Lettuce 或 `RedisTemplate`。
 

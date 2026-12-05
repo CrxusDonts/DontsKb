@@ -4,6 +4,7 @@ import com.donts.backend.agent.application.execution.dto.IncompleteModelOutputEx
 import com.donts.backend.agent.application.model.dto.ModelRequestBinding;
 import com.donts.backend.agent.application.model.dto.ModelTokenUsage;
 import com.donts.backend.agent.domain.task.service.ContentDigests;
+import com.donts.backend.agent.infrastructure.engine.observability.LangfuseUsageDetails;
 import com.donts.backend.common.json.JsonUtils;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.google.genai.types.FinishReason;
@@ -57,6 +58,9 @@ public final class ModelRequestObservation {
   /** 请求模型名的不可逆诊断标识。 */
   private String requestedModel;
 
+  /** 原始请求模型名（仅内存供可观测导出使用，不写入应用日志）。 */
+  private String rawRequestedModel;
+
   /** 固定提供商协议名。 */
   private String transport;
 
@@ -74,6 +78,9 @@ public final class ModelRequestObservation {
 
   /** 提供方模型版本的不可逆诊断标识。 */
   private String responseModel;
+
+  /** 原始提供方响应模型版本号（仅内存供可观测导出使用，不写入应用日志）。 */
+  private String rawResponseModel;
 
   /** 已观察到的提供方终态。 */
   private String terminal;
@@ -99,6 +106,9 @@ public final class ModelRequestObservation {
   /** 官方 Responses 适配器规整后的命中缓存输入总量，未提供时按 0 结算。 */
   private Integer responsesCachedTokens;
 
+  /** 官方 Responses 适配器上报的推理思考输出总量（输出的子集）。 */
+  private Integer responsesReasoningTokens;
+
   /** 每次派发只做一次观测总结。 */
   private boolean finished;
 
@@ -106,7 +116,58 @@ public final class ModelRequestObservation {
     transport = apiStyle;
     endpointId = fingerprint(baseUrl);
     requestedModel = fingerprint(model);
+    rawRequestedModel = model;
     relayed = useProxy;
+  }
+
+  /**
+   * 返回原始请求模型名供可观测追踪使用。
+   *
+   * @return 原始模型名，未配置时为空
+   */
+  public synchronized String rawRequestedModel() {
+    return rawRequestedModel;
+  }
+
+  /**
+   * 返回上游响应模型版本号供可观测追踪使用。
+   *
+   * @return 原始响应模型版本，未上报时为空
+   */
+  public synchronized String rawResponseModel() {
+    return rawResponseModel;
+  }
+
+  /**
+   * 返回当前模型协议标识（gemini / responses）。
+   *
+   * @return 协议标识或 null
+   */
+  public synchronized String transport() {
+    return transport;
+  }
+
+  /**
+   * 返回用于 Langfuse 互斥分桶的原始汇总用量。
+   *
+   * @return 汇总用量，尚未收到有效用量时返回 null
+   */
+  public synchronized LangfuseUsageDetails.TokenBreakdown tokenBreakdown() {
+    if (geminiUsage != null) {
+      return new LangfuseUsageDetails.TokenBreakdown(
+          geminiUsage.inputTokens(),
+          geminiUsage.outputTokens(),
+          geminiUsage.cachedTokens(),
+          geminiUsage.thinkingTokens());
+    }
+    if (responsesInputTokens != null || responsesOutputTokens != null) {
+      return new LangfuseUsageDetails.TokenBreakdown(
+          responsesInputTokens,
+          responsesOutputTokens,
+          responsesCachedTokens,
+          responsesReasoningTokens);
+    }
+    return null;
   }
 
   /** 只派发已核验的同一份字节。大型、单次写入和双工请求沿原 SDK 路径发送。 */
@@ -148,7 +209,13 @@ public final class ModelRequestObservation {
 
   synchronized void acceptGemini(GenerateContentResponse response, String end) {
     response.responseId().ifPresent(id -> responseId = fingerprint(id));
-    response.modelVersion().ifPresent(model -> responseModel = fingerprint(model));
+    response
+        .modelVersion()
+        .ifPresent(
+            model -> {
+              rawResponseModel = model;
+              responseModel = fingerprint(model);
+            });
     if (end != null) {
       if (terminal != null) {
         return;
@@ -169,6 +236,7 @@ public final class ModelRequestObservation {
       responsesInputTokens = response.getUsage().getInputTokens();
       responsesOutputTokens = response.getUsage().getOutputTokens();
       responsesCachedTokens = response.getUsage().getCachedTokens();
+      responsesReasoningTokens = response.getUsage().getReasoningTokens();
     }
     if (response.getFinishReason() == null) {
       return;

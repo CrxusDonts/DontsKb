@@ -38,8 +38,8 @@ import com.donts.backend.knowledge.api.KnowledgeSearchApi;
 import com.donts.backend.knowledge.api.KnowledgeSearchApi.Query;
 import com.donts.backend.knowledge.api.KnowledgeSearchApi.SearchHit;
 import java.util.List;
+import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
@@ -49,6 +49,7 @@ import org.springframework.transaction.annotation.Transactional;
  * 统一会话消息的创建、引导、恢复与状态查询已收口至 {@code ConversationMessageService}。
  */
 @Service
+@RequiredArgsConstructor
 public class AgentService {
   /**
    * 可信执行身份与原始会话有效性的访问入口。
@@ -97,128 +98,7 @@ public class AgentService {
   private final SessionModelAdmission modelSelections;
 
   /** 可选注入的执行轨迹只读查询端口，用于在估算模式下纳入活动任务近期工具调用开销。 */
-  private final ExecutionHistoryStore executionHistory;
-
-  /**
-   * 供 Spring 容器装配的完整构造器。
-   *
-   * @param identity 可信执行身份端口
-   * @param conversations 会话持久化端口
-   * @param tasks 任务控制持久化端口
-   * @param streams 流消息持久化端口
-   * @param taskMaterials 任务材料持久化端口
-   * @param materials 知识材料服务
-   * @param references 会话引用检索服务
-   * @param search 知识库公开搜索入口
-   * @param compactions 会话压缩查询端口
-   * @param modelSelections 会话模型配置查询端口
-   * @param executionHistoryProvider 可选执行轨迹查询端口提供者
-   */
-  @Autowired
-  public AgentService(
-      ExecutionIdentity identity,
-      ConversationStore conversations,
-      TaskStore tasks,
-      TaskStreamStore streams,
-      TaskMaterialStore taskMaterials,
-      KnowledgeMaterials materials,
-      ConversationReferences references,
-      KnowledgeSearchApi search,
-      ConversationCompactionStore compactions,
-      SessionModelAdmission modelSelections,
-      ObjectProvider<ExecutionHistoryStore> executionHistoryProvider) {
-    this(
-        identity,
-        conversations,
-        tasks,
-        streams,
-        taskMaterials,
-        materials,
-        references,
-        search,
-        compactions,
-        modelSelections,
-        executionHistoryProvider == null ? null : executionHistoryProvider.getIfAvailable());
-  }
-
-  /**
-   * 供既有单测使用的 10 参构造器（不注入执行轨迹查询端口）。
-   *
-   * @param identity 可信执行身份端口
-   * @param conversations 会话持久化端口
-   * @param tasks 任务控制持久化端口
-   * @param streams 流消息持久化端口
-   * @param taskMaterials 任务材料持久化端口
-   * @param materials 知识材料服务
-   * @param references 会话引用检索服务
-   * @param search 知识库公开搜索入口
-   * @param compactions 会话压缩查询端口
-   * @param modelSelections 会话模型配置查询端口
-   */
-  public AgentService(
-      ExecutionIdentity identity,
-      ConversationStore conversations,
-      TaskStore tasks,
-      TaskStreamStore streams,
-      TaskMaterialStore taskMaterials,
-      KnowledgeMaterials materials,
-      ConversationReferences references,
-      KnowledgeSearchApi search,
-      ConversationCompactionStore compactions,
-      SessionModelAdmission modelSelections) {
-    this(
-        identity,
-        conversations,
-        tasks,
-        streams,
-        taskMaterials,
-        materials,
-        references,
-        search,
-        compactions,
-        modelSelections,
-        (ExecutionHistoryStore) null);
-  }
-
-  /**
-   * 显式指定执行轨迹端口的完整构造器。
-   *
-   * @param identity 可信执行身份端口
-   * @param conversations 会话持久化端口
-   * @param tasks 任务控制持久化端口
-   * @param streams 流消息持久化端口
-   * @param taskMaterials 任务材料持久化端口
-   * @param materials 知识材料服务
-   * @param references 会话引用检索服务
-   * @param search 知识库公开搜索入口
-   * @param compactions 会话压缩查询端口
-   * @param modelSelections 会话模型配置查询端口
-   * @param executionHistory 可选执行轨迹查询端口
-   */
-  public AgentService(
-      ExecutionIdentity identity,
-      ConversationStore conversations,
-      TaskStore tasks,
-      TaskStreamStore streams,
-      TaskMaterialStore taskMaterials,
-      KnowledgeMaterials materials,
-      ConversationReferences references,
-      KnowledgeSearchApi search,
-      ConversationCompactionStore compactions,
-      SessionModelAdmission modelSelections,
-      ExecutionHistoryStore executionHistory) {
-    this.identity = identity;
-    this.conversations = conversations;
-    this.tasks = tasks;
-    this.streams = streams;
-    this.taskMaterials = taskMaterials;
-    this.materials = materials;
-    this.references = references;
-    this.search = search;
-    this.compactions = compactions;
-    this.modelSelections = modelSelections;
-    this.executionHistory = executionHistory;
-  }
+  private final ObjectProvider<ExecutionHistoryStore> executionHistory;
 
   private static String operation(String id) {
     return UuidStrings.require(id);
@@ -340,8 +220,10 @@ public class AgentService {
     List<ExecutionItem> activeTaskItems = List.of();
     String estimatedTaskId =
         ConversationContextUsageCalculator.activeTaskNeedingEstimatedItems(base);
-    if (estimatedTaskId != null && executionHistory != null) {
-      ExecutionItemPage page = executionHistory.executionItems(ownerId, estimatedTaskId, null);
+    ExecutionHistoryStore historyStore =
+        executionHistory == null ? null : executionHistory.getIfAvailable();
+    if (estimatedTaskId != null && historyStore != null) {
+      ExecutionItemPage page = historyStore.executionItems(ownerId, estimatedTaskId, null);
       if (page != null && page.items() != null) {
         activeTaskItems = page.items();
       }

@@ -129,7 +129,8 @@ class WorkspaceRestoreOrderTest {
             SandboxFixtures.provider(AssetUploadApi.class, mock(AssetUploadApi.class)),
             tasks,
             materials,
-            mock(MaterialContentReader.class));
+            mock(MaterialContentReader.class),
+            null);
     var remote = mock(FencedSandbox.class);
     Map<String, byte[]> actual = new HashMap<>();
     doAnswer(
@@ -265,7 +266,8 @@ class WorkspaceRestoreOrderTest {
             SandboxFixtures.provider(AssetUploadApi.class, mock(AssetUploadApi.class)),
             tasks,
             mock(TaskMaterialStore.class),
-            mock(MaterialContentReader.class));
+            mock(MaterialContentReader.class),
+            null);
     var remote = mock(FencedSandbox.class);
     when(remote.allowInternet()).thenReturn(true);
     var runs = mock(SandboxRuns.class);

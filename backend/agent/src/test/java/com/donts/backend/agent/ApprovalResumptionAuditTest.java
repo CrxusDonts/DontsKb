@@ -121,7 +121,8 @@ class ApprovalResumptionAuditTest {
             () -> true,
             Schedulers.immediate(),
             mock(PersonalMemoryStore.class),
-            java.util.Set.of());
+            java.util.Set.of(),
+            null);
     try (var agent =
         ReActAgent.builder()
             .name("DontsKb")

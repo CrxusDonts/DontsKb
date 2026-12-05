@@ -71,7 +71,8 @@ class ToolExecutionTraceTest {
             () -> true,
             Schedulers.immediate(),
             mock(PersonalMemoryStore.class),
-            Set.of());
+            Set.of(),
+            null);
     middleware
         .onReasoning(
             null,
@@ -161,7 +162,8 @@ class ToolExecutionTraceTest {
             () -> true,
             Schedulers.immediate(),
             mock(PersonalMemoryStore.class),
-            Set.of());
+            Set.of(),
+            null);
     try (var agent =
         ReActAgent.builder()
             .name("agent")
@@ -248,7 +250,8 @@ class ToolExecutionTraceTest {
             () -> true,
             Schedulers.immediate(),
             mock(PersonalMemoryStore.class),
-            Set.of());
+            Set.of(),
+            null);
     ToolUseBlock tool =
         ToolUseBlock.builder()
             .id("call-cancel-1")

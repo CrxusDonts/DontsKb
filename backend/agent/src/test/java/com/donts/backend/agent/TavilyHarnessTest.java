@@ -23,6 +23,7 @@ import com.donts.backend.agent.infrastructure.engine.capture.CaptureTools;
 import com.donts.backend.agent.infrastructure.engine.checkpoint.ApprovalResumption;
 import com.donts.backend.agent.infrastructure.engine.mcp.*;
 import com.donts.backend.agent.infrastructure.engine.model.*;
+import com.donts.backend.agent.infrastructure.engine.observability.AgentTracer;
 import com.donts.backend.agent.infrastructure.engine.research.KnowledgeTools;
 import com.donts.backend.agent.infrastructure.engine.tavily.TavilyTools;
 import com.donts.backend.common.error.*;
@@ -172,7 +173,8 @@ class TavilyHarnessTest {
         mock(com.donts.backend.agent.infrastructure.engine.context.OutputInputMessages.class),
         null,
         null,
-        null);
+        null,
+        AgentTracer.noop());
   }
 
   @Test

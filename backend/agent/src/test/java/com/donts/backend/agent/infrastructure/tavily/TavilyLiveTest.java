@@ -20,7 +20,12 @@ class TavilyLiveTest {
     var connections =
         com.donts.backend.agent.ToolServiceFixtures.connections(
             Objects.requireNonNull(System.getenv("TEST_TAVILY_API_KEY")), null);
-    try (TavilyClient client = new TavilyClient(connections)) {
+    try (TavilyClient client =
+        new TavilyClient(
+            connections,
+            owner ->
+                com.donts.backend.agent.infrastructure.serviceconfig
+                    .ToolServiceOutboundProxyResolver.resolveFrom(connections, owner, false))) {
       TavilyResponse search =
           call(
               client,

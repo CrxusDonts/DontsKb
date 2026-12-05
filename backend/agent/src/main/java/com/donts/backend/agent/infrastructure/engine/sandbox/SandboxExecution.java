@@ -24,6 +24,7 @@ import com.donts.backend.agent.infrastructure.engine.AgentTool;
 import com.donts.backend.agent.infrastructure.engine.HarnessFactory;
 import com.donts.backend.agent.infrastructure.engine.TaskExecutionMiddleware;
 import com.donts.backend.agent.infrastructure.engine.context.ContextCompactionMiddleware;
+import com.donts.backend.agent.infrastructure.engine.observability.LangfuseAgentMiddleware;
 import com.donts.backend.agent.infrastructure.sandbox.DemandSandbox;
 import com.donts.backend.agent.infrastructure.sandbox.E2bRunSession;
 import com.donts.backend.agent.infrastructure.sandbox.E2bSessionBridge;
@@ -332,6 +333,7 @@ public class SandboxExecution {
         toolkit,
         execution,
         null,
+        null,
         lease,
         session,
         active,
@@ -345,6 +347,7 @@ public class SandboxExecution {
       Toolkit toolkit,
       TaskExecutionMiddleware execution,
       ContextCompactionMiddleware compaction,
+      LangfuseAgentMiddleware tracing,
       RunLease lease,
       DemandSandbox session,
       BooleanSupplier active,
@@ -356,7 +359,7 @@ public class SandboxExecution {
             || snapshot.toolNames().contains(AgentTool.SYNC_MATERIALS_TO_SANDBOX.getCode())
             || snapshot.toolNames().contains(AgentTool.INSPECT_SANDBOX_IMAGE.getCode()))) {
       effectiveWorkspaceTools =
-          new WorkspaceSandboxTools(workspaceOutputs, workspace, Schedulers.boundedElastic());
+          new WorkspaceSandboxTools(workspaceOutputs, workspace, Schedulers.boundedElastic(), null);
     }
     if (effectiveWorkspaceTools != null) {
       effectiveWorkspaceTools.attach(toolkit, lease, session, active, snapshot.toolNames());
@@ -390,6 +393,7 @@ public class SandboxExecution {
         toolkit,
         execution,
         compaction,
+        tracing,
         session,
         beforeMutation,
         repositories,

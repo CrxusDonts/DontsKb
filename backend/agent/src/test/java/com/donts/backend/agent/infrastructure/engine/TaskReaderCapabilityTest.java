@@ -69,7 +69,8 @@ class TaskReaderCapabilityTest {
             () -> true,
             Schedulers.immediate(),
             mock(PersonalMemoryStore.class),
-            Set.of());
+            Set.of(),
+            null);
     var input =
         new ActingInput(
             List.of(
@@ -104,7 +105,8 @@ class TaskReaderCapabilityTest {
             () -> true,
             Schedulers.immediate(),
             mock(PersonalMemoryStore.class),
-            Set.of());
+            Set.of(),
+            null);
     assertThatCode(
             () ->
                 allowedMiddleware
@@ -143,7 +145,8 @@ class TaskReaderCapabilityTest {
             () -> true,
             Schedulers.immediate(),
             mock(PersonalMemoryStore.class),
-            Set.of());
+            Set.of(),
+            null);
     List<String> order = new ArrayList<>();
     middleware.onSkillAccessed(skill -> order.add("activated:" + skill));
     var input =

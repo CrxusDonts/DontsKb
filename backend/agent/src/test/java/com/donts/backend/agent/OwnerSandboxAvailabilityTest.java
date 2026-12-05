@@ -20,12 +20,24 @@ class OwnerSandboxAvailabilityTest {
         .thenReturn(
             Optional.of(
                 new ToolServiceConnection(
-                    "owner", ToolServiceProvider.E2B, "v2", "new-key", "new-template")));
+                    "owner",
+                    ToolServiceProvider.E2B,
+                    "v2",
+                    "new-key",
+                    "new-template",
+                    false,
+                    null)));
     when(connections.forTask("owner", "task", ToolServiceProvider.E2B))
         .thenReturn(
             Optional.of(
                 new ToolServiceConnection(
-                    "owner", ToolServiceProvider.E2B, "v1", "old-key", "old-template")));
+                    "owner",
+                    ToolServiceProvider.E2B,
+                    "v1",
+                    "old-key",
+                    "old-template",
+                    false,
+                    null)));
     var properties = new SandboxProperties();
     properties.setStateMasterKey(Base64.getEncoder().encodeToString(new byte[32]));
     var availability = new OwnerSandboxAvailability(connections, properties);

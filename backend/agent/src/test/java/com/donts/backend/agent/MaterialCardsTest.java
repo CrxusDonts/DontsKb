@@ -187,7 +187,7 @@ class MaterialCardsTest {
         new KnowledgeMaterials(
             mock(KnowledgeApi.class),
             captures,
-            new MaterialContentReader(assets),
+            new MaterialContentReader(assets, null),
             mock(TaskMaterialStore.class),
             uploads,
             null);
@@ -296,7 +296,7 @@ class MaterialCardsTest {
 
     @SuppressWarnings("unchecked")
     ObjectProvider<AssetApi> assets = mock(ObjectProvider.class);
-    MaterialContentReader reader = new MaterialContentReader(assets);
+    MaterialContentReader reader = new MaterialContentReader(assets, null);
     MaterialPage pageWithCard = reader.page("u-1", contentWithCard, 0);
     assertThat(pageWithCard.card()).isEqualTo(card);
     assertThat(pageWithCard.material().card()).isEqualTo(card);

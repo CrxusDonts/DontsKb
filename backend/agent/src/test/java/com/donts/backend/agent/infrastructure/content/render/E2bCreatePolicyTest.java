@@ -69,7 +69,17 @@ class E2bCreatePolicyTest {
     var connections =
         org.mockito.Mockito.mock(
             com.donts.backend.agent.application.serviceconfig.port.ToolServiceConnections.class);
-    E2bRuntime runtime = new E2bRuntime(connections, new E2bControlClient(connections));
+    E2bRuntime runtime =
+        new E2bRuntime(
+            connections,
+            new E2bControlClient(
+                connections,
+                owner ->
+                    com.donts.backend.agent.infrastructure.serviceconfig
+                        .ToolServiceOutboundProxyResolver.resolveFrom(connections, owner, false)),
+            owner ->
+                com.donts.backend.agent.infrastructure.serviceconfig
+                    .ToolServiceOutboundProxyResolver.resolveFrom(connections, owner, false));
     E2bArtifactRenderer renderer = new E2bArtifactRenderer(runtime);
     assertThatThrownBy(
             () ->

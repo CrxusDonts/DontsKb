@@ -16,7 +16,7 @@
 
 在 GitHub Actions 的 `production` 环境 Secrets 中配置后端所需的 `PRODUCTION_SSH_KEY`、`PRODUCTION_KNOWN_HOSTS`、`PRODUCTION_HOST`、`PRODUCTION_PORT`、`PRODUCTION_USER`、`PRODUCTION_ROOT`，以及前端 Cloudflare 部署所需的 `CLOUDFLARE_API_TOKEN`、`CLOUDFLARE_ACCOUNT_ID`。`dontskb-proxy` 鉴权密钥通过 `wrangler secret put PROXY_AUTH_TOKEN` 写入 Cloudflare Secret，不进入仓库或 CI 明文。
 
-- 宿主机 `shared/backend.env` 权限保持 `0600`，只承载数据库、S3、origin 与加密主密钥等基础设施配置；模型、Tavily、E2B 与出站代理凭据在账号设置页面管理。
+- 宿主机 `shared/backend.env` 权限保持 `0600`，只承载数据库、S3、origin、加密主密钥与可选 Langfuse Cloud 追踪（`LANGFUSE_*` / `BACKEND_AGENT_LANGFUSE_*`）等基础设施配置；模型、Tavily、E2B 与出站代理凭据在账号设置页面管理。
 - 镜像 revision label 写入完整 SHA，Compose 确认健康后才写成功 marker；不传 `image.tar.gz`，不自动回退或回滚 Flyway，清理仅针对本组件不再使用的受管镜像，绝不触碰数据库、卷或 S3 附件。
 - 生产交付必须以指定 SHA、容器健康状态与公网 readiness 共同确认；不以缓存或历史验证冒充本次验收。
 
@@ -55,7 +55,7 @@ Java 认证采用用户名密码与不透明 Bearer 会话，不提供公开注�
 
 ## 健康检查与真实验证
 
-`/health/ready` 检查 Java 应用、PostgreSQL 与 Redis 连通性，不探测 S3 或大模型可用性；`/health/liveness` 仅反映进程活性。上线核验应同时覆盖真实登录、正文保存 CAS 与历史、私有附件直传与下载，以及博客预览与 Agent 基础任务。
+`/health/ready` 检查 Java 应用、PostgreSQL 与 Redis 连通性，不探测 S3、大模型或 Langfuse 可用性；`/health/liveness` 仅反映进程活性。上线核验应同时覆盖真实登录、正文保存 CAS 与历史、私有附件直传与下载，以及博客预览与 Agent 基础任务。
 
 ## 联合备份与空目标恢复
 

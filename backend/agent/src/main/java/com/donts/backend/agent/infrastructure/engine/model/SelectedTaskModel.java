@@ -13,6 +13,8 @@ import com.donts.backend.agent.domain.task.service.ContentDigests;
 import com.donts.backend.agent.infrastructure.engine.ModelDeadlines;
 import com.donts.backend.agent.infrastructure.engine.context.ResultReadTool;
 import com.donts.backend.agent.infrastructure.engine.context.ToolResultProjection;
+import com.donts.backend.agent.infrastructure.engine.observability.AgentTracer;
+import com.donts.backend.agent.infrastructure.engine.observability.ModelCallTraceContext;
 import com.donts.backend.agent.infrastructure.execution.task.AgentModelGate;
 import com.donts.backend.agent.infrastructure.execution.task.ModelGateTimeoutException;
 import com.donts.backend.common.error.BusinessException;
@@ -215,6 +217,9 @@ public class SelectedTaskModel implements Model {
   /** 应用共享的模型请求准入。 */
   private AgentModelGate modelGate;
 
+  /** 可选 Langfuse OTel 追踪门面，默认关闭态 no-op。 */
+  private AgentTracer tracer = AgentTracer.noop();
+
   /** 主 Harness 挂载 ContextCompactionMiddleware 时置为 true，超窗抛出可恢复异常。 */
   private volatile boolean overflowRecoveryEnabled;
 
@@ -223,6 +228,15 @@ public class SelectedTaskModel implements Model {
 
   public void setModelGate(AgentModelGate modelGate) {
     this.modelGate = modelGate;
+  }
+
+  /**
+   * 绑定模型生成调用的 Langfuse 追踪门面。
+   *
+   * @param tracer 追踪门面，为空时回退 no-op
+   */
+  public void setTracer(AgentTracer tracer) {
+    this.tracer = tracer == null ? AgentTracer.noop() : tracer;
   }
 
   /** 允许将上下文超窗映射为内部可恢复异常，供 ContextCompactionMiddleware 执行应急压缩重试。 */
@@ -297,6 +311,7 @@ public class SelectedTaskModel implements Model {
         new SelectedTaskModel(
             selections, factory, lease, childProjection, childReaderAuthorized, true);
     child.setModelGate(modelGate);
+    child.setTracer(tracer);
     return child;
   }
 
@@ -320,6 +335,7 @@ public class SelectedTaskModel implements Model {
     SelectedTaskModel compactionModel =
         new SelectedTaskModel(selections, factory, lease, null, false, true);
     compactionModel.setModelGate(modelGate);
+    compactionModel.setTracer(tracer);
     compactionModel.compaction = true;
     return compactionModel;
   }
@@ -447,14 +463,48 @@ public class SelectedTaskModel implements Model {
     if (retry != null) {
       provider = trackRecovery(provider, retry, tools, messages, binding.requestId());
     }
-    return ModelDeadlines.enforce(provider, total, idle)
-        .doOnError(error -> recordStreamFailure(binding, error))
-        .onErrorMap(this::classifyTransportError)
-        .map(part -> tagReasoningSource(binding, part))
-        .doOnNext(part -> observe(binding, part, responseIds, reasoningItems, model))
-        .doOnComplete(observation::complete)
-        .doOnError(observation::fail)
-        .doOnCancel(observation::cancel);
+    Flux<ChatResponse> observed =
+        ModelDeadlines.enforce(provider, total, idle)
+            .doOnError(error -> recordStreamFailure(binding, error))
+            .onErrorMap(this::classifyTransportError)
+            .map(part -> tagReasoningSource(binding, part))
+            .doOnNext(part -> observe(binding, part, responseIds, reasoningItems, model))
+            .doOnComplete(observation::complete)
+            .doOnError(observation::fail)
+            .doOnCancel(observation::cancel);
+    if (!tracer.isEnabled()) {
+      return observed;
+    }
+    return tracer.traceModelStream(
+        buildTraceContext(binding, model, observation), safeHistory, tools, effective, observed);
+  }
+
+  private ModelCallTraceContext buildTraceContext(
+      ModelRequestBinding binding, Model model, ModelRequestObservation observation) {
+    String modelName = observation.rawRequestedModel();
+    if (modelName == null || modelName.isBlank()) {
+      modelName = model.getModelName();
+    }
+    if ((modelName == null || modelName.isBlank()) && binding.model() != null) {
+      modelName = binding.model().name();
+    }
+    String apiStyle =
+        observation.transport() != null
+            ? observation.transport()
+            : binding.model() == null ? null : binding.model().apiStyle();
+    Map<String, Object> metadata = new HashMap<>();
+    metadata.put("task_id", lease.taskId());
+    metadata.put("run_id", lease.runId());
+    metadata.put("delegated", delegated);
+    metadata.put("compaction", compaction);
+    return ModelCallTraceContext.builder()
+        .modelName(modelName)
+        .apiStyle(apiStyle)
+        .requestId(binding.requestId())
+        .responseModelSupplier(observation::rawResponseModel)
+        .usageSupplier(observation::tokenBreakdown)
+        .metadata(metadata)
+        .build();
   }
 
   private Flux<ChatResponse> trackRecovery(

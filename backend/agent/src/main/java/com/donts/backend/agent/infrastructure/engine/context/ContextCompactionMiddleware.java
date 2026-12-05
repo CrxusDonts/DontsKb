@@ -14,6 +14,8 @@ import com.donts.backend.agent.infrastructure.engine.model.ContextOverflowDetect
 import com.donts.backend.agent.infrastructure.engine.model.ContextWindowOverflowException;
 import com.donts.backend.agent.infrastructure.engine.model.ModelContextWindows;
 import com.donts.backend.agent.infrastructure.engine.model.ModelWindowSpec;
+import com.donts.backend.agent.infrastructure.engine.observability.AgentTracer;
+import com.donts.backend.agent.infrastructure.engine.observability.TraceRequest;
 import com.donts.backend.agent.infrastructure.engine.prompt.AgentPrompt;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
@@ -160,41 +162,11 @@ public class ContextCompactionMiddleware implements MiddlewareBase {
   /** 独立于主阻塞池的 L2 摘要调用调度器。 */
   private final Scheduler compactionScheduler;
 
-  /**
-   * 构造任务内 L2 上下文自动压缩中间件。
-   *
-   * @param compactionModel 专用于摘要生成的受控模型实例
-   * @param projection L1 工具结果投影器，可为空
-   * @param readerAuthorized 任务是否允许调用 {@code read_execution_result}
-   * @param history 执行轨迹存储端口，可为空
-   * @param lease 当前运行租约
-   * @param windowSpecSupplier 当前模型窗口配置供应器
-   * @param active 运行活跃状态检查回调
-   * @param blocking 有界阻塞调度器
-   */
-  public ContextCompactionMiddleware(
-      Model compactionModel,
-      ToolResultProjection projection,
-      boolean readerAuthorized,
-      ExecutionHistoryStore history,
-      RunLease lease,
-      Supplier<ModelWindowSpec> windowSpecSupplier,
-      BooleanSupplier active,
-      Scheduler blocking) {
-    this(
-        compactionModel,
-        projection,
-        readerAuthorized,
-        history,
-        lease,
-        windowSpecSupplier,
-        active,
-        blocking,
-        DEFAULT_COMPACTION_SCHEDULER);
-  }
+  /** 可选 Langfuse OTel 追踪门面。 */
+  private final AgentTracer tracer;
 
   /**
-   * 构造显式指定独立摘要调度器的 L2 上下文自动压缩中间件。
+   * 构造带追踪门面的任务内 L2 上下文自动压缩中间件。
    *
    * @param compactionModel 专用于摘要生成的受控模型实例
    * @param projection L1 工具结果投影器，可为空
@@ -204,7 +176,7 @@ public class ContextCompactionMiddleware implements MiddlewareBase {
    * @param windowSpecSupplier 当前模型窗口配置供应器
    * @param active 运行活跃状态检查回调
    * @param blocking 有界阻塞调度器
-   * @param compactionScheduler 专用于摘要模型调用的独立虚拟线程调度器
+   * @param tracer Langfuse 追踪门面
    */
   public ContextCompactionMiddleware(
       Model compactionModel,
@@ -215,7 +187,45 @@ public class ContextCompactionMiddleware implements MiddlewareBase {
       Supplier<ModelWindowSpec> windowSpecSupplier,
       BooleanSupplier active,
       Scheduler blocking,
-      Scheduler compactionScheduler) {
+      AgentTracer tracer) {
+    this(
+        compactionModel,
+        projection,
+        readerAuthorized,
+        history,
+        lease,
+        windowSpecSupplier,
+        active,
+        blocking,
+        DEFAULT_COMPACTION_SCHEDULER,
+        tracer);
+  }
+
+  /**
+   * 构造显式指定摘要调度器与追踪门面的 L2 上下文自动压缩中间件。
+   *
+   * @param compactionModel 专用于摘要生成的受控模型实例
+   * @param projection L1 工具结果投影器，可为空
+   * @param readerAuthorized 任务是否允许调用 {@code read_execution_result}
+   * @param history 执行轨迹存储端口，可为空
+   * @param lease 当前运行租约
+   * @param windowSpecSupplier 当前模型窗口配置供应器
+   * @param active 运行活跃状态检查回调
+   * @param blocking 有界阻塞调度器
+   * @param compactionScheduler 专用于摘要模型调用的独立虚拟线程调度器
+   * @param tracer Langfuse 追踪门面
+   */
+  public ContextCompactionMiddleware(
+      Model compactionModel,
+      ToolResultProjection projection,
+      boolean readerAuthorized,
+      ExecutionHistoryStore history,
+      RunLease lease,
+      Supplier<ModelWindowSpec> windowSpecSupplier,
+      BooleanSupplier active,
+      Scheduler blocking,
+      Scheduler compactionScheduler,
+      AgentTracer tracer) {
     this.compactionModel = compactionModel;
     this.projection = projection;
     this.readerAuthorized = readerAuthorized;
@@ -226,6 +236,7 @@ public class ContextCompactionMiddleware implements MiddlewareBase {
     this.blocking = blocking;
     this.compactionScheduler =
         compactionScheduler == null ? DEFAULT_COMPACTION_SCHEDULER : compactionScheduler;
+    this.tracer = tracer == null ? AgentTracer.noop() : tracer;
   }
 
   @Override
@@ -441,43 +452,59 @@ public class ContextCompactionMiddleware implements MiddlewareBase {
   }
 
   private Mono<String> summarizeAsync(String transcript) {
-    return Mono.defer(
-            () -> {
-              if (active != null && !active.getAsBoolean()) {
-                return Mono.error(new CancellationException());
-              }
-              Msg system =
-                  Msg.builder()
-                      .role(MsgRole.SYSTEM)
-                      .textContent(AgentPrompt.CONTEXT_COMPACTION.text())
-                      .build();
-              Msg user = Msg.builder().role(MsgRole.USER).textContent(transcript).build();
-              List<Msg> prompt = List.of(system, user);
-              ModelWindowSpec spec = resolveWindowSpec();
-              int maxTokens =
-                  spec.options() == null
-                      ? COMPACTION_MAX_OUTPUT_TOKENS
-                      : Math.min(COMPACTION_MAX_OUTPUT_TOKENS, spec.options().maxOutputTokens());
-              String reasoningEffort =
-                  compactionReasoningEffort(
-                      spec.options() == null ? null : spec.options().reasoningEffort());
-              GenerateOptions.Builder optionsBuilder =
-                  GenerateOptions.builder().maxTokens(maxTokens);
-              if (reasoningEffort != null) {
-                optionsBuilder.reasoningEffort(reasoningEffort);
-              }
-              GenerateOptions options = optionsBuilder.build();
-              boolean strictTerminal =
-                  compactionModel instanceof GeminiChatModel
-                      || compactionModel instanceof OpenAIResponsesChatModel;
-              return compactionModel.stream(prompt, List.of(), options)
-                  .reduce(
-                      new CompactionSummaryAccumulator(strictTerminal),
-                      CompactionSummaryAccumulator::accept)
-                  .map(CompactionSummaryAccumulator::finish)
-                  .timeout(COMPACTION_CALL_TIMEOUT);
-            })
-        .subscribeOn(compactionScheduler);
+    Map<String, Object> metadata = new LinkedHashMap<>();
+    if (lease != null) {
+      metadata.put("task_id", lease.taskId());
+      metadata.put("run_id", lease.runId());
+    }
+    TraceRequest traceRequest =
+        TraceRequest.builder()
+            .spanName("dontskb.context.compaction")
+            .observationType("span")
+            .input(transcript)
+            .metadata(metadata)
+            .build();
+    return tracer.traceMono(
+        traceRequest,
+        ignoredSpan ->
+            Mono.defer(
+                    () -> {
+                      if (active != null && !active.getAsBoolean()) {
+                        return Mono.error(new CancellationException());
+                      }
+                      Msg system =
+                          Msg.builder()
+                              .role(MsgRole.SYSTEM)
+                              .textContent(AgentPrompt.CONTEXT_COMPACTION.text())
+                              .build();
+                      Msg user = Msg.builder().role(MsgRole.USER).textContent(transcript).build();
+                      List<Msg> prompt = List.of(system, user);
+                      ModelWindowSpec spec = resolveWindowSpec();
+                      int maxTokens =
+                          spec.options() == null
+                              ? COMPACTION_MAX_OUTPUT_TOKENS
+                              : Math.min(
+                                  COMPACTION_MAX_OUTPUT_TOKENS, spec.options().maxOutputTokens());
+                      String reasoningEffort =
+                          compactionReasoningEffort(
+                              spec.options() == null ? null : spec.options().reasoningEffort());
+                      GenerateOptions.Builder optionsBuilder =
+                          GenerateOptions.builder().maxTokens(maxTokens);
+                      if (reasoningEffort != null) {
+                        optionsBuilder.reasoningEffort(reasoningEffort);
+                      }
+                      GenerateOptions options = optionsBuilder.build();
+                      boolean strictTerminal =
+                          compactionModel instanceof GeminiChatModel
+                              || compactionModel instanceof OpenAIResponsesChatModel;
+                      return compactionModel.stream(prompt, List.of(), options)
+                          .reduce(
+                              new CompactionSummaryAccumulator(strictTerminal),
+                              CompactionSummaryAccumulator::accept)
+                          .map(CompactionSummaryAccumulator::finish)
+                          .timeout(COMPACTION_CALL_TIMEOUT);
+                    })
+                .subscribeOn(compactionScheduler));
   }
 
   /**

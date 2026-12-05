@@ -72,42 +72,23 @@ public class McpGateway {
   /** Renews expired OAuth credentials outside all persistence lease checks. */
   private final McpOAuthAuthorization oauth;
 
-  public McpGateway(McpProperties properties) {
-    this(properties, null, false);
-  }
-
   @Autowired
   public McpGateway(
       McpProperties properties,
       ObjectProvider<OutboundProxyResolver> proxyResolverProvider,
       ObjectProvider<AgentSkillProperties> skillPropertiesProvider,
       McpOAuthAuthorization oauth) {
-    this(
-        properties,
-        proxyResolverProvider == null ? null : proxyResolverProvider.getIfAvailable(),
-        skillPropertiesProvider != null
-            && skillPropertiesProvider.getIfAvailable() != null
-            && skillPropertiesProvider.getIfAvailable().isAllowLoopbackHttp(),
-        oauth);
-  }
-
-  McpGateway(
-      McpProperties properties, OutboundProxyResolver proxyResolver, boolean allowProxyLoopback) {
-    this(properties, proxyResolver, allowProxyLoopback, null);
-  }
-
-  private McpGateway(
-      McpProperties properties,
-      OutboundProxyResolver proxyResolver,
-      boolean allowProxyLoopback,
-      McpOAuthAuthorization oauth) {
     this.oauth = oauth;
     this.properties = properties;
     this.probes = new CatalogProbes(this);
     this.actions = new ActionExecutor(this);
     this.credentials = new CredentialCodec(properties);
-    this.proxyResolver = proxyResolver;
-    this.allowProxyLoopback = allowProxyLoopback;
+    this.proxyResolver =
+        proxyResolverProvider == null ? null : proxyResolverProvider.getIfAvailable();
+    this.allowProxyLoopback =
+        skillPropertiesProvider != null
+            && skillPropertiesProvider.getIfAvailable() != null
+            && skillPropertiesProvider.getIfAvailable().isAllowLoopbackHttp();
   }
 
   /** Stable GitHub profile identifier. */

@@ -26,9 +26,4 @@ public record SandboxTaskView(
   public SandboxTaskView {
     allowInternet = Boolean.TRUE.equals(allowInternet);
   }
-
-  public SandboxTaskView(
-      String status, String outcome, boolean resumable, Instant deadline, String executionStatus) {
-    this(status, outcome, resumable, deadline, executionStatus, Boolean.FALSE, null);
-  }
 }

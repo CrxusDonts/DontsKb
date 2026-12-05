@@ -6,6 +6,9 @@ import com.donts.backend.agent.application.execution.TraceText;
 import com.donts.backend.agent.application.model.dto.ModelExecutionOptions;
 import com.donts.backend.agent.infrastructure.engine.model.AgentModelFactory;
 import com.donts.backend.agent.infrastructure.engine.model.ContextOverflowDetector;
+import com.donts.backend.agent.infrastructure.engine.observability.AgentTracer;
+import com.donts.backend.agent.infrastructure.engine.observability.ModelCallTraceContext;
+import com.donts.backend.agent.infrastructure.engine.observability.TraceRequest;
 import com.donts.backend.agent.infrastructure.engine.prompt.AgentPrompt;
 import com.donts.backend.agent.infrastructure.execution.task.AgentModelGate;
 import com.donts.backend.common.error.BusinessException;
@@ -21,12 +24,14 @@ import io.agentscope.extensions.model.gemini.GeminiChatModel;
 import io.agentscope.extensions.model.openaiofficial.OpenAIResponsesChatModel;
 import java.time.Duration;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeoutException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
+import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 import reactor.core.scheduler.Scheduler;
 
@@ -68,6 +73,9 @@ public class AgentConversationCompactionSummarizer implements ConversationCompac
   /** 隔离阻塞模型流的有界阻塞调度器。 */
   private final Scheduler agentBlockingScheduler;
 
+  /** Langfuse OTel 追踪门面。 */
+  private final AgentTracer tracer;
+
   @Override
   public CompletableFuture<String> summarize(CompactionSummaryRequest request) {
     ModelExecutionOptions configured =
@@ -92,14 +100,35 @@ public class AgentConversationCompactionSummarizer implements ConversationCompac
                     error instanceof TimeoutException || error instanceof RejectedExecutionException
                         ? new BusinessException(ErrorCode.RATE_LIMITED)
                         : error);
-    return Mono.usingWhen(
-            permitAcquisition,
-            permit ->
-                invokeModel(
-                    request.ownerId(), request.modelVersion(), bounded, messages, timeoutSeconds),
-            permit -> Mono.fromRunnable(permit::close),
-            (permit, error) -> Mono.fromRunnable(permit::close),
-            permit -> Mono.fromRunnable(permit::close))
+    TraceRequest traceRequest =
+        TraceRequest.builder()
+            .spanName("dontskb.conversation.compaction")
+            .traceName("agent.conversation.compaction")
+            .observationType("span")
+            .sessionId(request.conversationId())
+            .userId(request.ownerId())
+            .input(request.sourceTranscript())
+            .metadata(
+                request.instruction() == null
+                    ? Map.of()
+                    : Map.of("instruction", request.instruction()))
+            .build();
+    return tracer
+        .traceMono(
+            traceRequest,
+            ignoredSpan ->
+                Mono.usingWhen(
+                    permitAcquisition,
+                    permit ->
+                        invokeModel(
+                            request.ownerId(),
+                            request.modelVersion(),
+                            bounded,
+                            messages,
+                            timeoutSeconds),
+                    permit -> Mono.fromRunnable(permit::close),
+                    (permit, error) -> Mono.fromRunnable(permit::close),
+                    permit -> Mono.fromRunnable(permit::close)))
         .subscribeOn(agentBlockingScheduler)
         .toFuture();
   }
@@ -122,7 +151,24 @@ public class AgentConversationCompactionSummarizer implements ConversationCompac
               }
               boolean strictTerminal =
                   model instanceof GeminiChatModel || model instanceof OpenAIResponsesChatModel;
-              return model.stream(messages, List.of(), null)
+              String apiStyle =
+                  model instanceof GeminiChatModel
+                      ? "gemini"
+                      : model instanceof OpenAIResponsesChatModel ? "responses" : null;
+              ModelCallTraceContext traceContext =
+                  ModelCallTraceContext.builder()
+                      .modelName(model.getModelName())
+                      .apiStyle(apiStyle)
+                      .metadata(Map.of("compaction", true))
+                      .build();
+              Flux<ChatResponse> stream =
+                  tracer.traceModelStream(
+                      traceContext,
+                      messages,
+                      List.of(),
+                      null,
+                      model.stream(messages, List.of(), null));
+              return stream
                   .reduce(new SummaryAccumulator(strictTerminal), SummaryAccumulator::accept)
                   .map(SummaryAccumulator::finish)
                   .timeout(Duration.ofSeconds(timeoutSeconds))

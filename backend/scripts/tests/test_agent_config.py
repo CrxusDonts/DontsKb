@@ -93,3 +93,31 @@ class AgentConfigTest(unittest.TestCase):
             (root / '.local/e2b-sandbox-state.key').symlink_to(root / 'master')
             with self.assertRaises(RuntimeError):
                 self.load().load_agent_config(root, {})
+
+    def test_langfuse_settings_load_from_file_and_environment(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            config = root / 'agent-model.env'
+            config.write_text(
+                'LANGFUSE_BASE_URL=https://cloud.langfuse.com\n'
+                'LANGFUSE_PUBLIC_KEY=pk-lf-file\n'
+                'LANGFUSE_SECRET_KEY=sk-lf-file\n'
+                'LANGFUSE_TRACING_ENVIRONMENT=local\n'
+            )
+            values = self.load().load_agent_config(
+                root,
+                {
+                    'LANGFUSE_PUBLIC_KEY': 'pk-lf-env',
+                    'BACKEND_AGENT_LANGFUSE_ENABLED': 'true',
+                },
+            )
+            self.assertEqual(
+                values,
+                {
+                    'LANGFUSE_BASE_URL': 'https://cloud.langfuse.com',
+                    'LANGFUSE_PUBLIC_KEY': 'pk-lf-env',
+                    'LANGFUSE_SECRET_KEY': 'sk-lf-file',
+                    'LANGFUSE_TRACING_ENVIRONMENT': 'local',
+                    'BACKEND_AGENT_LANGFUSE_ENABLED': 'true',
+                },
+            )

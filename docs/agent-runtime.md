@@ -153,6 +153,7 @@ Agent 不能跳过服务端直接改写你的知识库。凡是涉及正式文�
 - **模型服务商与模型档案**：在「设置 → 模型服务」添加 OpenAI Responses 或 Google Gemini 服务商（`/model-providers`），在服务商下维护多个独立模型档案（`/model-profiles`），可分别设置模型标识、显示名、图片能力、推理摘要开关（`reasoningSummary`，仅对支持模型启用）、最大输出 token（留空自动 16,384）和可选上下文窗口。账号默认模型只用于新会话；已有会话通过输入区选择模型（`/conversations/{id}/model`），按选择修订顺序提交，不改写正在运行任务的冻结绑定。
 - **工具服务与出站代理**：在「设置 → 连接与授权」配置 Tavily（联网搜索与网页提取）、E2B（API Key、模板和默认关闭的「允许沙箱访问公网」开关 `allowInternet`），以及账号级出站代理（`outbound_proxy`，通过自托管 [ops/cf-proxy](../ops/cf-proxy/src/index.ts) 中继受控外部请求；Gemini 服务商可单独启用代理，Responses 与 R2/S3 走直连）。所有 API Key 在服务端加密保存且不回显，修改端点或协议时需重新输入密钥。
 - **执行额度**：通过 `/execution-settings` 在部署上限内调整后续预算轮次的主动执行时长、模型请求数、工具调用数和输出 token 预留上限，默认值与服务端护栏见[后端 Agent 运行实现](../backend/docs/agent-runtime.md)。
+- **服务端可观测性（可选）**：部署环境配置 Langfuse Cloud（`LANGFUSE_BASE_URL` / `LANGFUSE_PUBLIC_KEY` / `LANGFUSE_SECRET_KEY`）后，后端通过独立受管 OpenTelemetry SDK 异步直连 OTLP v4 上报主/子 Agent、工具调用、上下文压缩及后台模型调用的完整追踪与互斥 Token 分桶；未配置或导出异常时静默降级，不阻断对话与任务执行。
 
 ## 公开 HTTP API 与 SSE 事件协议
 

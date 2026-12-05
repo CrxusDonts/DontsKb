@@ -95,7 +95,9 @@ class CaptureConfirmReplayTest {
             new ConversationEvents(
                 conversations,
                 taskMapper,
-                new com.donts.backend.agent.infrastructure.events.EventSignal()),
+                new com.donts.backend.agent.infrastructure.events.EventSignal(),
+                null,
+                null),
             mock(TaskFence.class),
             mock(ObjectProvider.class),
             null);

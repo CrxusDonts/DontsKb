@@ -39,6 +39,8 @@ import com.donts.backend.agent.infrastructure.engine.mcp.McpActionTools;
 import com.donts.backend.agent.infrastructure.engine.mcp.McpTools;
 import com.donts.backend.agent.infrastructure.engine.model.AgentModelFactory;
 import com.donts.backend.agent.infrastructure.engine.model.SelectedTaskModel;
+import com.donts.backend.agent.infrastructure.engine.observability.AgentTracer;
+import com.donts.backend.agent.infrastructure.engine.observability.TraceRequest;
 import com.donts.backend.agent.infrastructure.engine.research.KnowledgeTools;
 import com.donts.backend.agent.infrastructure.engine.sandbox.SandboxExecution;
 import com.donts.backend.agent.infrastructure.engine.sandbox.SandboxLeaseWatch;
@@ -52,10 +54,14 @@ import io.agentscope.core.state.AgentStateStore;
 import io.agentscope.core.tool.Toolkit;
 import io.agentscope.harness.agent.HarnessAgent;
 import io.agentscope.harness.agent.sandbox.SandboxContext;
+import io.opentelemetry.api.trace.Span;
+import io.opentelemetry.context.Scope;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.function.Function;
@@ -167,6 +173,9 @@ public class AgentScopeEngine implements AgentEngine {
   /** Bypass 模式下标记可自动入队的 MCP 操作的可选存储端口。 */
   private final ObjectProvider<ExternalActionStore> externalActions;
 
+  /** Langfuse OpenTelemetry 追踪门面。 */
+  private final AgentTracer tracer;
+
   @Override
   public EngineRunResult execute(
       RunInput input,
@@ -239,6 +248,66 @@ public class AgentScopeEngine implements AgentEngine {
       DemandSandbox session) {
     RunLease lease = runInput.lease();
     CapabilitySnapshot snapshot = runInput.capabilities();
+    Span rootSpan = startRunSpan(runInput, lease, snapshot);
+    try (Scope ignored = rootSpan.makeCurrent()) {
+      EngineRunResult result =
+          executeTracedLease(runInput, stream, control, deliveryCheck, session);
+      finishRunSpan(rootSpan, result);
+      return result;
+    } catch (RuntimeException | Error failure) {
+      tracer.failSpan(rootSpan, failure);
+      throw failure;
+    } finally {
+      rootSpan.end();
+    }
+  }
+
+  private Span startRunSpan(RunInput runInput, RunLease lease, CapabilitySnapshot snapshot) {
+    Map<String, Object> metadata = new LinkedHashMap<>();
+    metadata.put("task_id", lease.taskId());
+    metadata.put("run_id", lease.runId());
+    metadata.put("goal_revision", lease.goalRevision());
+    metadata.put("sandbox_enabled", snapshot.sandboxEnabled());
+    if (snapshot.approvalMode() != null) {
+      metadata.put("approval_mode", snapshot.approvalMode().getCode());
+    }
+    TraceRequest traceRequest =
+        TraceRequest.builder()
+            .spanName("dontskb.agent.run")
+            .traceName("agent.task")
+            .observationType("agent")
+            .sessionId(lease.conversationId())
+            .userId(lease.ownerId())
+            .input(runInput.goal())
+            .metadata(metadata)
+            .build();
+    return tracer.startSpan(traceRequest);
+  }
+
+  private void finishRunSpan(Span rootSpan, EngineRunResult result) {
+    if (result instanceof EngineRunResult.Completed completed) {
+      tracer.finishSpan(
+          rootSpan, completed.candidateAnswer(), AgentTracer.LEVEL_DEFAULT, "completed");
+    } else if (result instanceof EngineRunResult.PausedForDecision paused) {
+      tracer.finishSpan(
+          rootSpan, paused.summary(), AgentTracer.LEVEL_DEFAULT, "paused_for_decision");
+    } else if (result instanceof EngineRunResult.OutcomeUnknown unknown) {
+      tracer.finishSpan(
+          rootSpan, unknown.diagnostic(), AgentTracer.LEVEL_WARNING, "outcome_unknown");
+    } else if (result instanceof EngineRunResult.Failed failed) {
+      tracer.finishSpan(
+          rootSpan, failed.diagnostic(), AgentTracer.LEVEL_ERROR, failed.blockerCode());
+    }
+  }
+
+  private EngineRunResult executeTracedLease(
+      RunInput runInput,
+      StreamSink stream,
+      RunControl control,
+      Function<String, DeliveryProgress> deliveryCheck,
+      DemandSandbox session) {
+    RunLease lease = runInput.lease();
+    CapabilitySnapshot snapshot = runInput.capabilities();
     SelectedTaskModel selected =
         new SelectedTaskModel(
             Objects.requireNonNull(modelSelections),
@@ -247,6 +316,7 @@ public class AgentScopeEngine implements AgentEngine {
             resultProjection,
             snapshot.toolNames().contains(ResultReadTool.NAME));
     selected.setModelGate(modelGate);
+    selected.setTracer(tracer);
 
     List<Msg> messages = initialInput(runInput, session);
     FencedAgentStateStore guarded = executionState(lease, session);
@@ -281,7 +351,8 @@ public class AgentScopeEngine implements AgentEngine {
             toolDispatcher,
             toolBridge,
             delegateTasks,
-            approvalHandler());
+            approvalHandler(),
+            tracer);
     SettlementFeedback.Signal feedback = new SettlementFeedback.Signal();
     RuntimeContext context =
         RuntimeContext.builder().userId(lease.ownerId()).sessionId(lease.runId()).build();

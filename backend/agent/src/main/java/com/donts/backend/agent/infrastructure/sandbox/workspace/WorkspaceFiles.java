@@ -22,8 +22,8 @@ import com.donts.backend.knowledge.domain.content.editor.model.EditorAssetUsage;
 import com.donts.backend.knowledge.domain.content.editor.model.EditorNode;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
+import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
 
@@ -31,6 +31,7 @@ import org.springframework.stereotype.Component;
  * 明确授权的输入投影（可读文件名 + 文章内嵌图片 + 任务中途增量刷新）和固定版本装载；不遍历用户附件或源会话。
  */
 @Component
+@RequiredArgsConstructor
 public class WorkspaceFiles {
   /** 输入总字节上限 32 MiB。 */
   private static final long MAX_INPUT_BYTES = 33554432L;
@@ -85,34 +86,6 @@ public class WorkspaceFiles {
 
   /** 知识公开快照（用于同步挂载文档中的内嵌图片）。 */
   private final ObjectProvider<KnowledgeApi> knowledge;
-
-  @Autowired
-  public WorkspaceFiles(
-      SandboxStore options,
-      ObjectProvider<AssetApi> assets,
-      ObjectProvider<AssetUploadApi> uploads,
-      TaskFence fence,
-      TaskMaterialStore materialStore,
-      MaterialContentReader materials,
-      ObjectProvider<KnowledgeApi> knowledge) {
-    this.options = options;
-    this.assets = assets;
-    this.uploads = uploads;
-    this.fence = fence;
-    this.materialStore = materialStore;
-    this.materials = materials;
-    this.knowledge = knowledge;
-  }
-
-  public WorkspaceFiles(
-      SandboxStore options,
-      ObjectProvider<AssetApi> assets,
-      ObjectProvider<AssetUploadApi> uploads,
-      TaskFence fence,
-      TaskMaterialStore materialStore,
-      MaterialContentReader materials) {
-    this(options, assets, uploads, fence, materialStore, materials, null);
-  }
 
   public ExecutionInputs inputs(RunLease lease) {
     return options.options(lease.ownerId(), lease.taskId());

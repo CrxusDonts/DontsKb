@@ -110,7 +110,8 @@ class ExecutionPolicyTransportTest {
               () -> true,
               Schedulers.boundedElastic(),
               memories,
-              Set.of());
+              Set.of(),
+              null);
       try (var harness =
           HarnessFactory.create(
               ModelTestFactory.create(factory, runInput),
@@ -229,7 +230,8 @@ class ExecutionPolicyTransportTest {
               () -> true,
               Schedulers.boundedElastic(),
               memories,
-              Set.of());
+              Set.of(),
+              null);
       var factory = ModelTestFactory.factory(endpoint);
       try (var harness =
           HarnessFactory.create(

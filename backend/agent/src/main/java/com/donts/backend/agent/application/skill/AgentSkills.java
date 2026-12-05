@@ -94,43 +94,6 @@ public class AgentSkills {
   /** 技能 SKILL.md frontmatter 解析端口。 */
   private final SkillMarkdownParser markdownParser;
 
-  public AgentSkills(
-      BuiltInSkillCatalog builtIns,
-      AgentSkillStore store,
-      SkillUrlFetcher urlFetcher,
-      Clock clock,
-      SkillBundleStore bundles,
-      SkillMarkdownParser markdownParser) {
-    this(
-        builtIns,
-        store,
-        urlFetcher,
-        clock,
-        bundles,
-        null,
-        TransactionOperations.withoutTransaction(),
-        markdownParser);
-  }
-
-  public AgentSkills(
-      BuiltInSkillCatalog builtIns,
-      AgentSkillStore store,
-      SkillUrlFetcher urlFetcher,
-      Clock clock,
-      SkillBundleStore bundles,
-      ToolServiceConnections toolServices,
-      SkillMarkdownParser markdownParser) {
-    this(
-        builtIns,
-        store,
-        urlFetcher,
-        clock,
-        bundles,
-        toolServices,
-        TransactionOperations.withoutTransaction(),
-        markdownParser);
-  }
-
   @Autowired
   public AgentSkills(
       BuiltInSkillCatalog builtIns,
@@ -141,34 +104,13 @@ public class AgentSkills {
       ObjectProvider<ToolServiceConnections> toolServicesProvider,
       ObjectProvider<PlatformTransactionManager> transactionManagerProvider,
       SkillMarkdownParser markdownParser) {
-    this(
-        builtIns,
-        store,
-        urlFetcher,
-        clock,
-        bundles,
-        toolServicesProvider == null ? null : toolServicesProvider.getIfAvailable(),
-        toTransactionOperations(transactionManagerProvider),
-        markdownParser);
-  }
-
-  private AgentSkills(
-      BuiltInSkillCatalog builtIns,
-      AgentSkillStore store,
-      SkillUrlFetcher urlFetcher,
-      Clock clock,
-      SkillBundleStore bundles,
-      ToolServiceConnections toolServices,
-      TransactionOperations transactions,
-      SkillMarkdownParser markdownParser) {
     this.builtIns = builtIns;
     this.store = store;
     this.urlFetcher = urlFetcher;
     this.clock = clock;
     this.bundles = Objects.requireNonNull(bundles, "SkillBundleStore is required");
-    this.toolServices = toolServices;
-    this.transactions =
-        transactions == null ? TransactionOperations.withoutTransaction() : transactions;
+    this.toolServices = toolServicesProvider == null ? null : toolServicesProvider.getIfAvailable();
+    this.transactions = toTransactionOperations(transactionManagerProvider);
     this.markdownParser = Objects.requireNonNull(markdownParser, "SkillMarkdownParser is required");
   }
 

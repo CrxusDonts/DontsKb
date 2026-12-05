@@ -29,6 +29,7 @@ import com.donts.backend.agent.application.task.dto.TaskView;
 import com.donts.backend.agent.domain.task.model.HistoryWindow;
 import com.donts.backend.agent.infrastructure.engine.context.AgentConversationCompactionSummarizer;
 import com.donts.backend.agent.infrastructure.engine.model.AgentModelFactory;
+import com.donts.backend.agent.infrastructure.engine.observability.AgentTracer;
 import com.donts.backend.agent.infrastructure.execution.task.AgentModelGate;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
@@ -114,7 +115,7 @@ class ConversationCompactionServiceTest {
 
     ConversationCompactionService service =
         new ConversationCompactionService(
-            identity, conversations, workingSet, compactions, models, summarizer);
+            identity, conversations, workingSet, compactions, models, summarizer, null, null);
 
     String opId = UUID.randomUUID().toString();
     ConversationCompactionView result =
@@ -211,7 +212,7 @@ class ConversationCompactionServiceTest {
 
     ConversationCompactionService service =
         new ConversationCompactionService(
-            identity, conversations, workingSet, compactions, models, summarizer);
+            identity, conversations, workingSet, compactions, models, summarizer, null, null);
 
     ConversationCompactionView first =
         service.compact(SESSION, CONV, new CompactConversationCommand(opId, "重点 A")).join();
@@ -266,7 +267,7 @@ class ConversationCompactionServiceTest {
 
     ConversationCompactionService service =
         new ConversationCompactionService(
-            identity, conversations, workingSet, compactions, models, summarizer);
+            identity, conversations, workingSet, compactions, models, summarizer, null, null);
 
     // 1. 超过 500 字符的 instruction 返回 400。
     assertThatThrownBy(
@@ -400,12 +401,17 @@ class ConversationCompactionServiceTest {
 
     AgentConversationCompactionSummarizer summarizer =
         new AgentConversationCompactionSummarizer(
-            factory, new AgentModelGate(), Schedulers.immediate());
+            factory, new AgentModelGate(), Schedulers.immediate(), AgentTracer.noop());
     String summary =
         summarizer
             .summarize(
-                new CompactionSummaryRequest(
-                    OWNER, "ver-1", ModelExecutionOptions.defaults(), "历史正文", "保留重点"))
+                CompactionSummaryRequest.builder()
+                    .ownerId(OWNER)
+                    .modelVersion("ver-1")
+                    .options(ModelExecutionOptions.defaults())
+                    .sourceTranscript("历史正文")
+                    .instruction("保留重点")
+                    .build())
             .join();
     assertThat(summary).hasSize(AgentConversationCompactionSummarizer.MAX_SUMMARY_CHARS);
     verifyNoInteractions(mock(ConversationCompactionStore.class));
@@ -444,49 +450,49 @@ class ConversationCompactionServiceTest {
 
     AgentConversationCompactionSummarizer summarizer =
         new AgentConversationCompactionSummarizer(
-            factory, new AgentModelGate(), Schedulers.immediate());
+            factory, new AgentModelGate(), Schedulers.immediate(), AgentTracer.noop());
 
     // 1. OpenAI Responses + high effort + 32k output cap -> 降级为 low 且封顶 16,384。
     summarizer
         .summarize(
-            new CompactionSummaryRequest(
-                OWNER,
-                "ver-resp",
-                new ModelExecutionOptions("high", 32_768, 180, "explicit", 272_000),
-                "历史正文",
-                null))
+            CompactionSummaryRequest.builder()
+                .ownerId(OWNER)
+                .modelVersion("ver-resp")
+                .options(new ModelExecutionOptions("high", 32_768, 180, "explicit", 272_000))
+                .sourceTranscript("历史正文")
+                .build())
         .join();
     // 2. OpenAI Responses + medium effort + 6k output cap -> 降级为 low 且不突破用户 6k 上限。
     summarizer
         .summarize(
-            new CompactionSummaryRequest(
-                OWNER,
-                "ver-resp",
-                new ModelExecutionOptions("medium", 6_000, 120, "explicit", 128_000),
-                "历史正文",
-                null))
+            CompactionSummaryRequest.builder()
+                .ownerId(OWNER)
+                .modelVersion("ver-resp")
+                .options(new ModelExecutionOptions("medium", 6_000, 120, "explicit", 128_000))
+                .sourceTranscript("历史正文")
+                .build())
         .join();
     // 3. OpenAI Responses + none effort -> 保持 none 不变。
     summarizer
         .summarize(
-            new CompactionSummaryRequest(
-                OWNER,
-                "ver-resp",
-                new ModelExecutionOptions("none", 16_384, 90, "explicit", 128_000),
-                "历史正文",
-                null))
+            CompactionSummaryRequest.builder()
+                .ownerId(OWNER)
+                .modelVersion("ver-resp")
+                .options(new ModelExecutionOptions("none", 16_384, 90, "explicit", 128_000))
+                .sourceTranscript("历史正文")
+                .build())
         .join();
     // 4. Gemini + null effort -> 必须保持 null（AgentModelFactory 拒绝 Gemini 非空 reasoningEffort），且接受小写
     // "stop"。
     String geminiSummary =
         summarizer
             .summarize(
-                new CompactionSummaryRequest(
-                    OWNER,
-                    "ver-gem",
-                    new ModelExecutionOptions(null, 65_536, 180, "explicit", 1_000_000),
-                    "历史正文",
-                    null))
+                CompactionSummaryRequest.builder()
+                    .ownerId(OWNER)
+                    .modelVersion("ver-gem")
+                    .options(new ModelExecutionOptions(null, 65_536, 180, "explicit", 1_000_000))
+                    .sourceTranscript("历史正文")
+                    .build())
             .join();
     assertThat(geminiSummary).contains("Gemini");
 
@@ -517,8 +523,12 @@ class ConversationCompactionServiceTest {
                     "MAX_TOKENS")));
     CompletableFuture<String> truncated =
         summarizer.summarize(
-            new CompactionSummaryRequest(
-                OWNER, "ver-gem", ModelExecutionOptions.defaults(), "历史正文", null));
+            CompactionSummaryRequest.builder()
+                .ownerId(OWNER)
+                .modelVersion("ver-gem")
+                .options(ModelExecutionOptions.defaults())
+                .sourceTranscript("历史正文")
+                .build());
     assertThatThrownBy(truncated::join)
         .isInstanceOf(CompletionException.class)
         .hasCauseInstanceOf(BusinessException.class)
@@ -589,9 +599,20 @@ class ConversationCompactionServiceTest {
                   .build();
             });
 
+    @SuppressWarnings("unchecked")
+    org.springframework.beans.factory.ObjectProvider<java.util.concurrent.Executor>
+        executorProvider = mock(org.springframework.beans.factory.ObjectProvider.class);
+    when(executorProvider.getIfAvailable()).thenReturn(blockingExecutor);
     ConversationCompactionService service =
         new ConversationCompactionService(
-            identity, conversations, workingSet, compactions, models, summarizer, blockingExecutor);
+            identity,
+            conversations,
+            workingSet,
+            compactions,
+            models,
+            summarizer,
+            null,
+            executorProvider);
 
     // 1. 同一在途 operationId + 同指纹共享同一个 Future；异指纹立即 409。
     String opId = UUID.randomUUID().toString();

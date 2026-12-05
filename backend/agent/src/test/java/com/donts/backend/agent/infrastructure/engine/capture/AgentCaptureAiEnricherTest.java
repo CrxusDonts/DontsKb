@@ -25,6 +25,7 @@ import com.donts.backend.agent.application.tavily.dto.TavilyResponse;
 import com.donts.backend.agent.application.tavily.port.TavilyGateway;
 import com.donts.backend.agent.infrastructure.engine.capture.CaptureModelRunner.ModelResolution;
 import com.donts.backend.agent.infrastructure.engine.capture.CaptureWebLookup.ActiveLookup;
+import com.donts.backend.agent.infrastructure.engine.observability.AgentTracer;
 import com.donts.backend.capture.api.CaptureAiEnricher.EnrichmentOutcome;
 import com.donts.backend.capture.api.CaptureAiEnricher.EnrichmentRequest;
 import com.donts.backend.capture.api.CaptureAiEnricher.EnrichmentResult;
@@ -465,7 +466,8 @@ class AgentCaptureAiEnricherTest {
 
   private static AgentCaptureAiEnricher newEnricher(
       ModelProfileStore store, ModelCredentials credentials) {
-    return new AgentCaptureAiEnricher(store, credentials, emptyProvider(), emptyProvider());
+    return new AgentCaptureAiEnricher(
+        store, credentials, emptyProvider(), emptyProvider(), AgentTracer.noop());
   }
 
   private static <T> ObjectProvider<T> emptyProvider() {
@@ -652,7 +654,8 @@ class AgentCaptureAiEnricherTest {
       when(credentials.decrypt(OWNER, VERSION_ID, "cipher-text")).thenReturn(API_KEY);
 
       AgentCaptureAiEnricher deadlineEnricher =
-          new AgentCaptureAiEnricher(store, credentials, emptyProvider(), emptyProvider()) {
+          new AgentCaptureAiEnricher(
+              store, credentials, emptyProvider(), emptyProvider(), AgentTracer.noop()) {
             @Override
             java.time.Duration totalDeadline() {
               return java.time.Duration.ofMillis(450);
@@ -739,7 +742,13 @@ class AgentCaptureAiEnricherTest {
           .thenReturn(
               Optional.of(
                   new ToolServiceConnection(
-                      OWNER, ToolServiceProvider.TAVILY, "tvly-ver-1", "tvly-key", null)));
+                      OWNER,
+                      ToolServiceProvider.TAVILY,
+                      "tvly-ver-1",
+                      "tvly-key",
+                      null,
+                      false,
+                      null)));
 
       TavilyGateway tavilyGateway = mock(TavilyGateway.class);
       TavilyResponse extractResp = new TavilyResponse(null, "ok", "{\"sources\":[]}");
@@ -763,7 +772,11 @@ class AgentCaptureAiEnricherTest {
 
       AgentCaptureAiEnricher enricher =
           new AgentCaptureAiEnricher(
-              store, credentials, providerOf(toolServices), providerOf(tavilyGateway));
+              store,
+              credentials,
+              providerOf(toolServices),
+              providerOf(tavilyGateway),
+              AgentTracer.noop());
 
       EnrichmentRequest bareLink =
           EnrichmentRequest.builder()
@@ -856,12 +869,22 @@ class AgentCaptureAiEnricherTest {
           .thenReturn(
               Optional.of(
                   new ToolServiceConnection(
-                      OWNER, ToolServiceProvider.TAVILY, "tvly-ver-1", "tvly-key", null)));
+                      OWNER,
+                      ToolServiceProvider.TAVILY,
+                      "tvly-ver-1",
+                      "tvly-key",
+                      null,
+                      false,
+                      null)));
       TavilyGateway tavilyGateway = mock(TavilyGateway.class);
 
       AgentCaptureAiEnricher enricher =
           new AgentCaptureAiEnricher(
-              store, credentials, providerOf(toolServices), providerOf(tavilyGateway));
+              store,
+              credentials,
+              providerOf(toolServices),
+              providerOf(tavilyGateway),
+              AgentTracer.noop());
 
       // 子场景 A：正文充足时，虽挂载 Tavily 工具但模型单轮直接作答，不产生额外检索开销。
       EnrichmentRequest noteRequest =
@@ -969,7 +992,13 @@ class AgentCaptureAiEnricherTest {
           .thenReturn(
               Optional.of(
                   new ToolServiceConnection(
-                      OWNER, ToolServiceProvider.TAVILY, "tvly-ver-1", "tvly-key", null)));
+                      OWNER,
+                      ToolServiceProvider.TAVILY,
+                      "tvly-ver-1",
+                      "tvly-key",
+                      null,
+                      false,
+                      null)));
       TavilyGateway gateway = mock(TavilyGateway.class);
       String content =
           switch (scenario) {
@@ -993,7 +1022,11 @@ class AgentCaptureAiEnricherTest {
               });
       AgentCaptureAiEnricher enricher =
           new AgentCaptureAiEnricher(
-              store, credentials, providerOf(toolServices), providerOf(gateway));
+              store,
+              credentials,
+              providerOf(toolServices),
+              providerOf(gateway),
+              AgentTracer.noop());
       EnrichmentRequest request =
           EnrichmentRequest.builder()
               .ownerId(OWNER)
@@ -1147,7 +1180,13 @@ class AgentCaptureAiEnricherTest {
           .thenReturn(
               Optional.of(
                   new ToolServiceConnection(
-                      OWNER, ToolServiceProvider.TAVILY, "tvly-ver-1", "tvly-key", null)));
+                      OWNER,
+                      ToolServiceProvider.TAVILY,
+                      "tvly-ver-1",
+                      "tvly-key",
+                      null,
+                      false,
+                      null)));
       TavilyGateway tavilyGateway = mock(TavilyGateway.class);
       when(tavilyGateway.execute(eq(OWNER), eq("tvly-ver-1"), any(), any(), any()))
           .thenReturn(
@@ -1168,7 +1207,11 @@ class AgentCaptureAiEnricherTest {
 
       AgentCaptureAiEnricher enricher =
           new AgentCaptureAiEnricher(
-              store, credentials, providerOf(toolServices), providerOf(tavilyGateway));
+              store,
+              credentials,
+              providerOf(toolServices),
+              providerOf(tavilyGateway),
+              AgentTracer.noop());
 
       EnrichmentRequest request =
           EnrichmentRequest.builder()
@@ -1355,7 +1398,13 @@ class AgentCaptureAiEnricherTest {
         .thenReturn(
             Optional.of(
                 new ToolServiceConnection(
-                    OWNER, ToolServiceProvider.TAVILY, "tvly-ver-2", "tvly-secret", null)));
+                    OWNER,
+                    ToolServiceProvider.TAVILY,
+                    "tvly-ver-2",
+                    "tvly-secret",
+                    null,
+                    false,
+                    null)));
     TavilyGateway tavilyGateway = mock(TavilyGateway.class);
 
     CaptureWebLookup webLookup =

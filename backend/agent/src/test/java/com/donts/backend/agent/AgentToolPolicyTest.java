@@ -178,7 +178,8 @@ class AgentToolPolicyTest {
               () -> true,
               Schedulers.immediate(),
               mock(PersonalMemoryStore.class),
-              Set.of());
+              Set.of(),
+              null);
       ToolUseBlock call = ToolUseBlock.builder().id("call").name(code).input(Map.of()).build();
       var input = new ActingInput(List.of(call));
       AtomicInteger dispatches = new AtomicInteger();

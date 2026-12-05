@@ -4,7 +4,6 @@ import com.donts.backend.agent.application.sandbox.dto.*;
 import com.donts.backend.agent.application.sandbox.port.SandboxControl;
 import com.donts.backend.agent.application.serviceconfig.dto.ToolServiceProvider;
 import com.donts.backend.agent.application.serviceconfig.port.ToolServiceConnections;
-import com.donts.backend.agent.infrastructure.serviceconfig.ToolServiceOutboundProxyResolver;
 import com.donts.backend.common.json.JsonUtils;
 import com.donts.backend.common.net.OutboundProxyConfig;
 import com.donts.backend.common.net.OutboundProxyResolver;
@@ -60,23 +59,9 @@ public class E2bControlClient implements SandboxControl {
    */
   private final OutboundProxyResolver proxyResolver;
 
-  public E2bControlClient(ToolServiceConnections connections) {
-    this(
-        connections,
-        createDefaultHttpClient(),
-        owner -> ToolServiceOutboundProxyResolver.resolveFrom(connections, owner, false));
-  }
-
   @Autowired
   public E2bControlClient(ToolServiceConnections connections, OutboundProxyResolver proxyResolver) {
     this(connections, createDefaultHttpClient(), proxyResolver);
-  }
-
-  public E2bControlClient(ToolServiceConnections connections, OkHttpClient http) {
-    this(
-        connections,
-        http,
-        owner -> ToolServiceOutboundProxyResolver.resolveFrom(connections, owner, false));
   }
 
   public E2bControlClient(

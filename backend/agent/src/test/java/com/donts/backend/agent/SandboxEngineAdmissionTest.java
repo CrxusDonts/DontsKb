@@ -20,6 +20,7 @@ import com.donts.backend.agent.domain.task.model.DeliveryVerdict;
 import com.donts.backend.agent.infrastructure.engine.*;
 import com.donts.backend.agent.infrastructure.engine.checkpoint.ApprovalResumption;
 import com.donts.backend.agent.infrastructure.engine.model.*;
+import com.donts.backend.agent.infrastructure.engine.observability.AgentTracer;
 import com.donts.backend.agent.infrastructure.engine.sandbox.*;
 import com.donts.backend.agent.infrastructure.sandbox.*;
 import com.donts.backend.agent.infrastructure.sandbox.workspace.SandboxSkillProjector;
@@ -100,7 +101,8 @@ class SandboxEngineAdmissionTest {
         mock(com.donts.backend.agent.infrastructure.engine.context.OutputInputMessages.class),
         null,
         null,
-        null);
+        null,
+        AgentTracer.noop());
   }
 
   @Test

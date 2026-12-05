@@ -5,6 +5,8 @@ import shlex
 
 PRIVATE_TEST_SETTINGS = frozenset({'TEST_E2B_API_KEY', 'TEST_E2B_TEMPLATE_ID', 'TEST_TAVILY_API_KEY',
                                    'TEST_MODEL_BASE_URL', 'TEST_MODEL_API_KEY', 'TEST_MODEL_NAME'})
+LANGFUSE_SETTINGS = frozenset({'LANGFUSE_BASE_URL', 'LANGFUSE_PUBLIC_KEY', 'LANGFUSE_SECRET_KEY',
+                               'LANGFUSE_TRACING_ENVIRONMENT'})
 
 
 def retired_provider_setting(name: str) -> bool:
@@ -32,7 +34,9 @@ def read_agent_file(path: Path) -> dict[str, str]:
             tokens = tokens[1:]
         if len(tokens) == 1 and '=' in tokens[0]:
             name, value = tokens[0].split('=', 1)
-            if name in PRIVATE_TEST_SETTINGS or (name.startswith('BACKEND_AGENT_') and not retired_provider_setting(name)):
+            if name in PRIVATE_TEST_SETTINGS or name in LANGFUSE_SETTINGS or (
+                name.startswith('BACKEND_AGENT_') and not retired_provider_setting(name)
+            ):
                 values[name] = value
     return values
 
@@ -40,7 +44,10 @@ def read_agent_file(path: Path) -> dict[str, str]:
 def load_agent_config(root: Path, source: dict[str, str]) -> dict[str, str]:
     path = root / 'agent-model.env'
     values = read_agent_file(path) if path.exists() or path.is_symlink() else {}
-    values.update({name: value for name, value in source.items() if name.startswith('BACKEND_AGENT_')})
+    values.update({
+        name: value for name, value in source.items()
+        if name.startswith('BACKEND_AGENT_') or name in LANGFUSE_SETTINGS
+    })
     values = java_agent_environment(values)
     state_key = root / '.local/e2b-sandbox-state.key'
     if state_key.is_symlink():

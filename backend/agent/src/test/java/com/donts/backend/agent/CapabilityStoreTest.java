@@ -39,18 +39,18 @@ class CapabilityStoreTest {
   }
 
   private CapabilitySnapshot snapshot(String task) {
-    return new CapabilitySnapshot(
-        CapabilitySnapshot.CURRENT_SCHEMA_VERSION,
-        task,
-        1,
-        Set.of("search_knowledge"),
-        Set.of(),
-        Set.of(),
-        List.of(),
-        List.of(),
-        false,
-        ExecutionInputs.empty(),
-        List.of(),
-        null);
+    return CapabilitySnapshot.builder()
+        .schemaVersion(CapabilitySnapshot.CURRENT_SCHEMA_VERSION)
+        .taskId(task)
+        .admissionGoalRevision(1)
+        .toolNames(Set.of("search_knowledge"))
+        .askToolNames(Set.of())
+        .artifactKinds(Set.of())
+        .mcpScopes(List.of())
+        .skills(List.of())
+        .sandboxEnabled(false)
+        .executionInputs(ExecutionInputs.empty())
+        .inputOutputs(List.of())
+        .build();
   }
 }

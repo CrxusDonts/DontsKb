@@ -7,7 +7,6 @@ import com.donts.backend.agent.application.serviceconfig.port.ToolServiceConnect
 import com.donts.backend.agent.application.serviceconfig.port.ToolServiceConnections;
 import com.donts.backend.agent.infrastructure.sandbox.shared.SandboxSessionSpec;
 import com.donts.backend.agent.infrastructure.sandbox.shared.WorkspacePaths;
-import com.donts.backend.agent.infrastructure.serviceconfig.ToolServiceOutboundProxyResolver;
 import com.donts.backend.common.net.OutboundProxyConfig;
 import com.donts.backend.common.net.OutboundProxyResolver;
 import io.agentscope.extensions.sandbox.e2b.*;
@@ -16,14 +15,15 @@ import io.agentscope.harness.agent.sandbox.snapshot.NoopSnapshotSpec;
 import java.net.Proxy;
 import java.time.*;
 import java.util.Optional;
+import lombok.RequiredArgsConstructor;
 import okhttp3.OkHttpClient;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 /**
  * 所有远端程序共用一个SDK会话工厂和私有环境，无内容类型分支。
  */
 @Component
+@RequiredArgsConstructor
 public class E2bRuntime {
   /**
    * 按可信账号读取任务冻结的凭据和模板。
@@ -39,23 +39,6 @@ public class E2bRuntime {
    * 可选按账号解析 Cloudflare 出站代理配置。
    */
   private final OutboundProxyResolver proxyResolver;
-
-  public E2bRuntime(ToolServiceConnections connections, E2bControlClient control) {
-    this(
-        connections,
-        control,
-        owner -> ToolServiceOutboundProxyResolver.resolveFrom(connections, owner, false));
-  }
-
-  @Autowired
-  public E2bRuntime(
-      ToolServiceConnections connections,
-      E2bControlClient control,
-      OutboundProxyResolver proxyResolver) {
-    this.connections = connections;
-    this.control = control;
-    this.proxyResolver = proxyResolver;
-  }
 
   public E2bExecutionSession prepare(SandboxSessionSpec spec) {
     ToolServiceConnection connection =

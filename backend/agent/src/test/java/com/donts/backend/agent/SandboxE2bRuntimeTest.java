@@ -63,7 +63,12 @@ class SandboxE2bRuntimeTest {
               current.set(c.getArgument(0));
               return true;
             });
-    var control = new E2bControlClient(connections);
+    var control =
+        new E2bControlClient(
+            connections,
+            owner ->
+                com.donts.backend.agent.infrastructure.serviceconfig
+                    .ToolServiceOutboundProxyResolver.resolveFrom(connections, owner, false));
     var runs = new SandboxRuns(tasks, store, identity, availability, control, Clock.systemUTC());
     var commandLedger = mock(SandboxCommands.class);
     when(commandLedger.begin(any(), any(), any(), any(), any()))
@@ -76,7 +81,12 @@ class SandboxE2bRuntimeTest {
                     .build());
     var bridge =
         new E2bSessionBridge(
-            new E2bRuntime(connections, control),
+            new E2bRuntime(
+                connections,
+                control,
+                owner ->
+                    com.donts.backend.agent.infrastructure.serviceconfig
+                        .ToolServiceOutboundProxyResolver.resolveFrom(connections, owner, false)),
             runs,
             store,
             new SandboxStateVault(properties),
@@ -276,7 +286,12 @@ class SandboxE2bRuntimeTest {
               runsById.put(updated.id(), updated);
               return true;
             });
-    var control = new E2bControlClient(connections);
+    var control =
+        new E2bControlClient(
+            connections,
+            owner ->
+                com.donts.backend.agent.infrastructure.serviceconfig
+                    .ToolServiceOutboundProxyResolver.resolveFrom(connections, owner, false));
     var runs = new SandboxRuns(tasks, store, identity, availability, control, Clock.systemUTC());
     var commandLedger = mock(SandboxCommands.class);
     when(commandLedger.begin(any(), any(), any(), any(), any()))
@@ -289,7 +304,12 @@ class SandboxE2bRuntimeTest {
                     .build());
     var bridge =
         new E2bSessionBridge(
-            new E2bRuntime(connections, control),
+            new E2bRuntime(
+                connections,
+                control,
+                owner ->
+                    com.donts.backend.agent.infrastructure.serviceconfig
+                        .ToolServiceOutboundProxyResolver.resolveFrom(connections, owner, false)),
             runs,
             store,
             new SandboxStateVault(properties),

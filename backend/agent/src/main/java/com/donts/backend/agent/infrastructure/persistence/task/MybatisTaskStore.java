@@ -38,8 +38,8 @@ import com.donts.backend.asset.api.AssetMaintenanceApi;
 import com.donts.backend.identity.api.ExecutionIdentity.SessionReference;
 import java.util.List;
 import java.util.Optional;
+import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -47,6 +47,7 @@ import org.springframework.transaction.annotation.Transactional;
  * 任务聚合、准入、领取、CAS 状态迁移、租约心跳与逐项交付的 1-to-1 MyBatis 持久化适配器。
  */
 @Repository
+@RequiredArgsConstructor
 public class MybatisTaskStore implements TaskStore {
   /** 任务、运行与交付专属 Mapper。 */
   private final TaskMapper tasks;
@@ -116,107 +117,6 @@ public class MybatisTaskStore implements TaskStore {
 
   /** 可选注入的实时会话上下文占用解析端口。 */
   private final ObjectProvider<ConversationContextUsageResolver> contextUsageResolver;
-
-  /** 兼容测试构造（无实时上下文占用推送）。 */
-  public MybatisTaskStore(
-      TaskMapper tasks,
-      ConversationMapper conversations,
-      TaskStreamMapper streams,
-      TaskMaterialMapper materials,
-      ConversationEvents events,
-      ApprovalMapper approvals,
-      TaskFence fence,
-      McpConnectionStore connections,
-      ToolServiceConnections toolServices,
-      SandboxStore sandboxes,
-      SandboxTemplateResolver sandboxAdmissions,
-      TaskCapabilityAdmission capabilityAdmission,
-      CapabilityStore capabilityStore,
-      ExecutionPolicyAccess executionPolicies,
-      TaskContextFreezer contextFreezer,
-      ConversationWorkingSetStore workingSets,
-      ObjectProvider<SessionModelAdmission> modelSelections,
-      ObjectProvider<AssetMaintenanceApi> temporaryAssets,
-      ObjectProvider<AssetApi> ownedAssets,
-      ConversationStore conversationStore,
-      ObjectProvider<TaskQueueSignal> queueSignal,
-      ObjectProvider<ExternalActionStore> externalActions) {
-    this(
-        tasks,
-        conversations,
-        streams,
-        materials,
-        events,
-        approvals,
-        fence,
-        connections,
-        toolServices,
-        sandboxes,
-        sandboxAdmissions,
-        capabilityAdmission,
-        capabilityStore,
-        executionPolicies,
-        contextFreezer,
-        workingSets,
-        modelSelections,
-        temporaryAssets,
-        ownedAssets,
-        conversationStore,
-        queueSignal,
-        externalActions,
-        null);
-  }
-
-  /** Spring 主构造，注入可选实时上下文占用解析端口。 */
-  @Autowired
-  public MybatisTaskStore(
-      TaskMapper tasks,
-      ConversationMapper conversations,
-      TaskStreamMapper streams,
-      TaskMaterialMapper materials,
-      ConversationEvents events,
-      ApprovalMapper approvals,
-      TaskFence fence,
-      McpConnectionStore connections,
-      ToolServiceConnections toolServices,
-      SandboxStore sandboxes,
-      SandboxTemplateResolver sandboxAdmissions,
-      TaskCapabilityAdmission capabilityAdmission,
-      CapabilityStore capabilityStore,
-      ExecutionPolicyAccess executionPolicies,
-      TaskContextFreezer contextFreezer,
-      ConversationWorkingSetStore workingSets,
-      ObjectProvider<SessionModelAdmission> modelSelections,
-      ObjectProvider<AssetMaintenanceApi> temporaryAssets,
-      ObjectProvider<AssetApi> ownedAssets,
-      ConversationStore conversationStore,
-      ObjectProvider<TaskQueueSignal> queueSignal,
-      ObjectProvider<ExternalActionStore> externalActions,
-      ObjectProvider<ConversationContextUsageResolver> contextUsageResolver) {
-    this.tasks = tasks;
-    this.conversations = conversations;
-    this.streams = streams;
-    this.materials = materials;
-    this.events = events;
-    this.approvals = approvals;
-    this.fence = fence;
-    this.connections = connections;
-    this.toolServices = toolServices;
-    this.sandboxes = sandboxes;
-    this.sandboxAdmissions = sandboxAdmissions;
-    this.capabilityAdmission = capabilityAdmission;
-    this.capabilityStore = capabilityStore;
-    this.executionPolicies = executionPolicies;
-    this.contextFreezer = contextFreezer;
-    this.workingSets = workingSets;
-    this.modelSelections = modelSelections;
-    this.temporaryAssets = temporaryAssets;
-    this.ownedAssets = ownedAssets;
-    this.conversationStore = conversationStore;
-    this.queueSignal = queueSignal;
-    this.externalActions = externalActions;
-    this.contextUsageResolver = contextUsageResolver;
-  }
 
   private TaskDeliveryStore deliveryStore() {
     return new TaskDeliveryStore(tasks, conversations, events, fence, temporaryAssets, ownedAssets);

@@ -20,6 +20,7 @@ import com.donts.backend.agent.domain.task.model.TaskRef;
 import com.donts.backend.agent.infrastructure.engine.AgentScopeEngine;
 import com.donts.backend.agent.infrastructure.engine.checkpoint.ApprovalResumption;
 import com.donts.backend.agent.infrastructure.engine.model.AgentModelFactory;
+import com.donts.backend.agent.infrastructure.engine.observability.AgentTracer;
 import com.donts.backend.agent.infrastructure.sandbox.DemandSandbox;
 import com.donts.backend.common.json.JsonUtils;
 import io.agentscope.core.message.Msg;
@@ -68,7 +69,8 @@ class ContextInjectionTest {
         mock(com.donts.backend.agent.infrastructure.engine.context.OutputInputMessages.class),
         null,
         null,
-        null);
+        null,
+        AgentTracer.noop());
   }
 
   private static List<VisibleWorkRef> visibleRefs() {

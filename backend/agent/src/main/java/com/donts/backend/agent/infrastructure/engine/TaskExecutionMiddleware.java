@@ -85,42 +85,6 @@ public class TaskExecutionMiddleware implements MiddlewareBase {
   private Consumer<String> skillActivation;
 
   /**
-   * 构造绑定当前运行输入与能力快照的执行中间件（无防空转守卫的兼容入口）。
-   *
-   * @param budgets 预算存储端口
-   * @param history 执行轨迹存储端口
-   * @param lease 当前运行可信租约
-   * @param policy 当前冻结执行策略
-   * @param snapshot 当前冻结能力快照
-   * @param active 活跃状态检查回调
-   * @param blocking 阻塞调用调度器
-   * @param memories 个人记忆存储
-   * @param dispatchedToolNames 由 ToolDispatcher 接管的工具名称集合
-   */
-  public TaskExecutionMiddleware(
-      TaskBudgetStore budgets,
-      ExecutionHistoryStore history,
-      RunLease lease,
-      ExecutionPolicySnapshot policy,
-      CapabilitySnapshot snapshot,
-      BooleanSupplier active,
-      Scheduler blocking,
-      PersonalMemoryStore memories,
-      Set<String> dispatchedToolNames) {
-    this(
-        budgets,
-        history,
-        lease,
-        policy,
-        snapshot,
-        active,
-        blocking,
-        memories,
-        dispatchedToolNames,
-        null);
-  }
-
-  /**
    * 构造绑定当前运行输入、能力快照与统一防空转守卫的执行中间件。
    *
    * @param budgets 预算存储端口

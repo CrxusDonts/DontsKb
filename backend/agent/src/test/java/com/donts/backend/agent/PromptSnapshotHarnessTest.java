@@ -158,7 +158,7 @@ class PromptSnapshotHarnessTest {
     Toolkit toolkit = PromptFixtures.businessToolkit(snapshot, fixture);
     FencedSandbox remote = mock(FencedSandbox.class);
     new com.donts.backend.agent.infrastructure.engine.sandbox.WorkspaceSandboxTools(
-            null, mock(WorkspaceFiles.class), Schedulers.immediate())
+            null, mock(WorkspaceFiles.class), Schedulers.immediate(), null)
         .attach(toolkit, fixture.lease, null, () -> true, snapshot.toolNames());
     AgentSkillRepository repository = mock(AgentSkillRepository.class);
     when(repository.getAllSkills())
@@ -216,7 +216,8 @@ class PromptSnapshotHarnessTest {
         () -> true,
         Schedulers.immediate(),
         memory,
-        Set.of());
+        Set.of(),
+        null);
   }
 
   private static void run(HarnessAgent harness) {

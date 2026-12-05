@@ -31,6 +31,8 @@ import com.donts.backend.agent.infrastructure.engine.delegation.DelegateTasksToo
 import com.donts.backend.agent.infrastructure.engine.mcp.McpActionTools;
 import com.donts.backend.agent.infrastructure.engine.mcp.McpTools;
 import com.donts.backend.agent.infrastructure.engine.model.SelectedTaskModel;
+import com.donts.backend.agent.infrastructure.engine.observability.AgentTracer;
+import com.donts.backend.agent.infrastructure.engine.observability.LangfuseAgentMiddleware;
 import com.donts.backend.agent.infrastructure.engine.research.KnowledgeTools;
 import com.donts.backend.agent.infrastructure.engine.sandbox.SandboxExecution;
 import com.donts.backend.agent.infrastructure.engine.skill.UserSkillRepository;
@@ -152,6 +154,9 @@ public class LeaseStream {
   /** 审批及外部执行事件处理器。 */
   private final AgentApprovalEventHandler approvalHandler;
 
+  /** Langfuse OTel 追踪门面。 */
+  private final AgentTracer tracer;
+
   /** 桥接工具在并行工作线程中产生的首个待决策操作。 */
   private final AtomicReference<ToolOutcome.AwaitingDecision<?>> bridgedPending =
       new AtomicReference<>();
@@ -205,7 +210,9 @@ public class LeaseStream {
             lease,
             () -> model.resolveWindowSpec(fallbackOptions),
             control::keepRunning,
-            agentBlockingScheduler);
+            agentBlockingScheduler,
+            tracer);
+    LangfuseAgentMiddleware tracing = tracer == null ? null : tracer.middleware("DontsKb");
     model.enableOverflowRecovery();
     if (session != null) {
       return sandboxExecution.harness(
@@ -214,6 +221,7 @@ public class LeaseStream {
           toolkit,
           execution,
           compaction,
+          tracing,
           lease,
           session,
           control::keepRunning,
@@ -221,7 +229,7 @@ public class LeaseStream {
           skillRepositories);
     }
     return HarnessFactory.agent(
-        model, guarded, toolkit, execution, compaction, skillRepositories, snapshot);
+        model, guarded, toolkit, execution, compaction, tracing, skillRepositories, snapshot);
   }
 
   StreamResult runPhase(
@@ -268,22 +276,34 @@ public class LeaseStream {
         };
     RuntimeException failure = null;
     try {
-      harness
-          .streamEvents(nextInput, context)
-          .subscribeOn(agentBlockingScheduler)
-          .publishOn(agentBlockingScheduler, 1)
-          .takeUntilOther(cancellation)
-          .doOnNext(
-              event -> {
-                if (session != null) {
-                  session.throwIfFailed();
-                }
-                recovery.observe(event);
-                consume(
-                    event, input, control, stream, answer, stoppedSignal, external, modelCalled);
-              })
-          .contextWrite(Context.of("reactor.onErrorDropped.local", droppedErrorHandler))
-          .blockLast(budgets.remaining(lease).phaseDeadline());
+      io.opentelemetry.context.Context currentOtel = io.opentelemetry.context.Context.current();
+      Flux<AgentEvent> eventStream =
+          harness
+              .streamEvents(nextInput, context)
+              .subscribeOn(agentBlockingScheduler)
+              .publishOn(agentBlockingScheduler, 1)
+              .takeUntilOther(cancellation)
+              .doOnNext(
+                  event -> {
+                    if (session != null) {
+                      session.throwIfFailed();
+                    }
+                    recovery.observe(event);
+                    consume(
+                        event,
+                        input,
+                        control,
+                        stream,
+                        answer,
+                        stoppedSignal,
+                        external,
+                        modelCalled);
+                  })
+              .contextWrite(Context.of("reactor.onErrorDropped.local", droppedErrorHandler));
+      if (tracer != null && tracer.isEnabled()) {
+        eventStream = tracer.withOtelContext(eventStream, currentOtel);
+      }
+      eventStream.blockLast(budgets.remaining(lease).phaseDeadline());
     } catch (RuntimeException error) {
       if (!control.keepRunning()) {
         throw error;

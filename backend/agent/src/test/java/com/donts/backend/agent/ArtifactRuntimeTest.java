@@ -16,9 +16,20 @@ class ArtifactRuntimeTest {
   final com.donts.backend.agent.application.serviceconfig.port.ToolServiceConnections connections =
       com.donts.backend.agent.ToolServiceFixtures.connections(
           System.getenv("TEST_E2B_API_KEY"), System.getenv("TEST_E2B_TEMPLATE_ID"));
-  final E2bControlClient control = new E2bControlClient(connections);
+  final E2bControlClient control =
+      new E2bControlClient(
+          connections,
+          owner ->
+              com.donts.backend.agent.infrastructure.serviceconfig.ToolServiceOutboundProxyResolver
+                  .resolveFrom(connections, owner, false));
   final E2bArtifactRenderer renderer =
-      new E2bArtifactRenderer(new E2bRuntime(connections, control));
+      new E2bArtifactRenderer(
+          new E2bRuntime(
+              connections,
+              control,
+              owner ->
+                  com.donts.backend.agent.infrastructure.serviceconfig
+                      .ToolServiceOutboundProxyResolver.resolveFrom(connections, owner, false)));
   final NativeArtifactSources sources = new NativeArtifactSources();
 
   @AfterEach

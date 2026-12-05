@@ -318,7 +318,8 @@ class StructuredToolHarnessTest {
             () -> true,
             Schedulers.immediate(),
             mock(PersonalMemoryStore.class),
-            Set.of());
+            Set.of(),
+            null);
     var harness =
         HarnessFactory.agent(model, new InMemoryAgentStateStore(), toolkit, middleware, snapshot);
     try (harness) {

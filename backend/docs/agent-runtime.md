@@ -15,6 +15,7 @@
 - **官方发布依赖**：直接接入 Maven Central 发布的 AgentScope Java `2.0.5`（`agentscope-harness`、`agentscope-extensions-jdbc`、`agentscope-extensions-model-openai-official`、`agentscope-extensions-model-gemini`、`agentscope-extensions-sandbox-e2b`）与 `google-genai 1.58.0`，不重打包、不覆盖第三方类。
 - **序列化与日志隔离**：框架、OpenAI 与 MCP SDK 使用的 Jackson 2 留在 `agent` 基础设施层；产品 HTTP 与 JSONB 保持统一 Jackson 3（`common.json.JsonUtils`）。`application.yaml` 将 `io.agentscope`、`io.modelcontextprotocol` 与 `org.apache.hc.client5.http.{wire,headers}` 日志级别固定为 `OFF`，避免原始上游错误正文或凭据进入日志。
 - **提示词资源**：固定角色、能力引导与恢复提示以 Markdown 维护在 `agent/src/main/resources/agent-prompts/`，由 `AgentPromptConfiguration` 启动时校验并缓存（不热加载），详见 [提示词维护](features/agent-prompts.md)。
+- **Langfuse 可观测性**：`infrastructure.engine.observability` 维护独立受管的 `OpenTelemetrySdk`（`LangfuseSdkHandle`，不注册全局 OTel）、`AgentTracer` 与最外层中间件 `LangfuseAgentMiddleware`（`order = 20000`），覆盖主对话、L2 自动压缩、派生子 Agent、固定文档工作流与 4 类后台/辅助模型入口；完整上报业务载荷并按互斥分桶拆分缓存与推理 Token，异常与凭据安全剥离，未配置或导出失败自动降级。
 
 一次对话任务的完整运行路径如下：
 
@@ -184,6 +185,7 @@ OAuth 使用一次性 `state`（`agent_mcp_oauth_states`）、PKCE S256 与短�
 | `backend.agent.execution-bounds.*` | 见上表 | 部署者可下调的 `active-millis` / `model-requests` / `tool-calls` / `output-tokens` 硬上限 |
 | `backend.agent.memory-review.*` | `poll-delay=5s`, `quiet-period=30s`, `maintenance-interval=1m` | 后台分层记忆审阅轮询与静默窗口参数（`quiet-period` 上限 `5m`） |
 | `backend.agent.skills.allow-loopback-http` | `false` | 仅集成测试允许从回环 HTTP 导入技能 URL |
+| `LANGFUSE_BASE_URL` / `LANGFUSE_PUBLIC_KEY` / `LANGFUSE_SECRET_KEY` | 空（未配全即关闭） | 可选 Langfuse Cloud OTLP/HTTP（`/api/public/otel/v1/traces`，`x-langfuse-ingestion-version: 4`）全链路追踪配置，亦支持 `BACKEND_AGENT_LANGFUSE_*` 与 `LANGFUSE_TRACING_ENVIRONMENT` / `BACKEND_AGENT_LANGFUSE_ENABLED`；独立 `OpenTelemetrySdk` 异步直连上报主/子 Agent 与全部后台模型调用，非法或异常自动降级为 `no-op` 不阻断业务，凭据不进入 Span 与日志 |
 
 ### 出站代理路由（`OutboundProxyResolver`）
 

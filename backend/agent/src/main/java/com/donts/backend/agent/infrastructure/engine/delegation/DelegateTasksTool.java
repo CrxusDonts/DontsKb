@@ -33,6 +33,9 @@ import com.donts.backend.agent.infrastructure.engine.context.OutputInputMessages
 import com.donts.backend.agent.infrastructure.engine.context.ResultReadTool;
 import com.donts.backend.agent.infrastructure.engine.delegation.ActiveDelegatedRunRegistry.ActiveRunHandle;
 import com.donts.backend.agent.infrastructure.engine.delegation.DelegatedFailureClassifier.ClassifiedFailure;
+import com.donts.backend.agent.infrastructure.engine.observability.AgentTracer;
+import com.donts.backend.agent.infrastructure.engine.observability.LangfuseAgentMiddleware;
+import com.donts.backend.agent.infrastructure.engine.observability.TraceRequest;
 import com.donts.backend.agent.infrastructure.engine.prompt.AgentPrompt;
 import com.donts.backend.agent.infrastructure.engine.research.KnowledgeTools;
 import com.donts.backend.common.error.BusinessException;
@@ -68,6 +71,7 @@ import io.agentscope.core.tool.AgentTool;
 import io.agentscope.core.tool.ToolBase;
 import io.agentscope.core.tool.ToolCallParam;
 import io.agentscope.core.tool.Toolkit;
+import io.opentelemetry.api.trace.Span;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
@@ -202,6 +206,9 @@ public class DelegateTasksTool {
   /** 隔离 PostgreSQL 与工具阻塞 I/O 的有界调度器。 */
   private final Scheduler agentBlockingScheduler;
 
+  /** Langfuse OTel 追踪门面。 */
+  private final AgentTracer tracer;
+
   /**
    * 使用默认模型执行选项构造父模型可调用的并行委派工具。
    *
@@ -294,7 +301,7 @@ public class DelegateTasksTool {
                         : null;
                 return Mono.just(DelegatedToolResultItem.from(item, ref));
               }
-              return run(invocation, item, input.get(index));
+              return run(invocation, callId, item, input.get(index));
             },
             LIMIT)
         .collectList()
@@ -302,15 +309,23 @@ public class DelegateTasksTool {
   }
 
   private Mono<DelegatedToolResultItem> run(
-      Invocation invocation, DelegatedTaskView item, DelegatedAssignment assignment) {
-    return Mono.defer(
-            () -> {
+      Invocation invocation,
+      String callId,
+      DelegatedTaskView item,
+      DelegatedAssignment assignment) {
+    return Mono.deferContextual(
+            ctxView -> {
               // 1. 核验父运行仍存活，注册进程内单停句柄并计算本次子任务的动态超时上限。
               ensureActive(invocation);
               long startedNanos = System.nanoTime();
               Duration childTimeout = timeout(invocation.control(), invocation.modelOptions());
               ActiveRunHandle handle = activeRuns.register(item.id());
               StreamTracker tracker = new StreamTracker();
+              io.opentelemetry.context.Context parentOtel =
+                  tracer.resolveDelegatedToolParent(ctxView, callId);
+              Span childSpan = startChildSpan(invocation, item, assignment, parentOtel);
+              io.opentelemetry.context.Context childOtel = childSpan.storeInContext(parentOtel);
+              AtomicBoolean spanEnded = new AtomicBoolean(false);
               return Mono.using(
                       () -> createChild(invocation, item.id(), handle, tracker, childTimeout),
                       agent ->
@@ -322,7 +337,8 @@ public class DelegateTasksTool {
                               handle,
                               tracker,
                               childTimeout,
-                              startedNanos),
+                              startedNanos,
+                              childOtel),
                       agent -> {
                         activeRuns.unregister(item.id(), handle);
                         agent.close();
@@ -333,9 +349,66 @@ public class DelegateTasksTool {
                                   () ->
                                       handleFailure(
                                           invocation, item, handle, tracker, startedNanos, error))
-                              .subscribeOn(agentBlockingScheduler));
+                              .subscribeOn(agentBlockingScheduler))
+                  .doOnSuccess(
+                      done -> {
+                        if (spanEnded.compareAndSet(false, true)) {
+                          finishChildSpan(childSpan, done);
+                          childSpan.end();
+                        }
+                      })
+                  .doOnError(
+                      error -> {
+                        if (spanEnded.compareAndSet(false, true)) {
+                          tracer.failSpan(childSpan, error);
+                          childSpan.end();
+                        }
+                      })
+                  .doOnCancel(
+                      () -> {
+                        if (spanEnded.compareAndSet(false, true)) {
+                          tracer.finishSpan(
+                              childSpan, null, AgentTracer.LEVEL_WARNING, "cancelled");
+                          childSpan.end();
+                        }
+                      });
             })
         .subscribeOn(agentBlockingScheduler);
+  }
+
+  private Span startChildSpan(
+      Invocation invocation,
+      DelegatedTaskView item,
+      DelegatedAssignment assignment,
+      io.opentelemetry.context.Context parentOtel) {
+    String role = item.role() != null && !item.role().isBlank() ? item.role().strip() : "worker";
+    Map<String, Object> metadata = new LinkedHashMap<>();
+    metadata.put("child_id", item.id());
+    metadata.put("task_id", invocation.lease().taskId());
+    metadata.put("run_id", invocation.lease().runId());
+    metadata.put("role", role);
+    TraceRequest traceRequest =
+        TraceRequest.builder()
+            .spanName("dontskb.subagent." + role)
+            .observationType("agent")
+            .input(assignment)
+            .metadata(metadata)
+            .build();
+    return tracer.startSpan(traceRequest, parentOtel);
+  }
+
+  private void finishChildSpan(Span childSpan, DelegatedToolResultItem done) {
+    if (done == null) {
+      tracer.finishSpan(childSpan, null, AgentTracer.LEVEL_DEFAULT, null);
+      return;
+    }
+    String level =
+        FAILED.equals(done.status())
+            ? AgentTracer.LEVEL_ERROR
+            : CANCELLED.equals(done.status())
+                ? AgentTracer.LEVEL_WARNING
+                : AgentTracer.LEVEL_DEFAULT;
+    tracer.finishSpan(childSpan, done.summary(), level, done.errorCode());
   }
 
   private Mono<DelegatedToolResultItem> driveStream(
@@ -346,12 +419,15 @@ public class DelegateTasksTool {
       ActiveRunHandle handle,
       StreamTracker tracker,
       Duration childTimeout,
-      long startedNanos) {
+      long startedNanos,
+      io.opentelemetry.context.Context childOtel) {
     String payload = JsonUtils.toJson(assignment);
     Msg userMsg = Msg.builder().role(MsgRole.USER).textContent(payload).build();
     RuntimeContext runtimeContext =
         RuntimeContext.builder().userId(invocation.lease().ownerId()).build();
-    // 2. 直驱 ReActAgent.streamEvents，按单停信号中断子流并按步骤落库思考与工具进度。
+    // 2. 直驱 ReActAgent.streamEvents，按单停信号中断子流并按步骤落库思考与工具进度；
+    // 保留空上下文隔离的同时显式保留子 Span OTel Context，确保子模型与子工具正确挂接。
+    Context isolatedWithTrace = tracer.isolatedReactorContext(childOtel);
     return agent
         .streamEvents(List.of(userMsg), runtimeContext)
         .subscribeOn(agentBlockingScheduler)
@@ -364,7 +440,7 @@ public class DelegateTasksTool {
                 .subscribeOn(agentBlockingScheduler))
         .timeout(childTimeout)
         .publishOn(agentBlockingScheduler)
-        .contextWrite(ignored -> Context.empty());
+        .contextWrite(ignored -> isolatedWithTrace);
   }
 
   private void handleEvent(
@@ -652,16 +728,21 @@ public class DelegateTasksTool {
     Duration singleRequestTimeout = resolveRequestDeadline(invocation, childTimeout);
     ExecutionConfig modelExecution =
         ExecutionConfig.builder().maxAttempts(1).timeout(singleRequestTimeout).build();
-    return ReActAgent.builder()
-        .name("DontsKbDelegate")
-        .model(childModel(invocation, handle))
-        .sysPrompt(AgentPrompt.DELEGATED_TASK.text())
-        .toolkit(toolkit)
-        .permissionContext(permissionContext)
-        .modelExecutionConfig(modelExecution)
-        .maxIters(CHILD_ITERATIONS)
-        .stateStore(new InMemoryAgentStateStore())
-        .build();
+    ReActAgent.Builder childBuilder =
+        ReActAgent.builder()
+            .name("DontsKbDelegate")
+            .model(childModel(invocation, handle))
+            .sysPrompt(AgentPrompt.DELEGATED_TASK.text())
+            .toolkit(toolkit)
+            .permissionContext(permissionContext)
+            .modelExecutionConfig(modelExecution)
+            .maxIters(CHILD_ITERATIONS)
+            .stateStore(new InMemoryAgentStateStore());
+    LangfuseAgentMiddleware tracing = tracer.middleware("DontsKbDelegate");
+    if (tracing != null) {
+      childBuilder.middleware(tracing);
+    }
+    return childBuilder.build();
   }
 
   private Map<String, AgentTool> buildReadOnlyCandidates(

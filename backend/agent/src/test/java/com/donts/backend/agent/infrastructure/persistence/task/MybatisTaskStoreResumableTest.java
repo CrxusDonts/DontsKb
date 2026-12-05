@@ -210,6 +210,7 @@ class MybatisTaskStoreResumableTest {
             null,
             conversationStore,
             null,
+            null,
             null);
 
     when(conversations.conversationSequence("owner-1", "conv-1")).thenReturn(5L);

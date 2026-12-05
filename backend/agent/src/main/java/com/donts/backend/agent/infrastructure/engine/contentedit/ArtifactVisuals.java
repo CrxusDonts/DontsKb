@@ -10,12 +10,13 @@ import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
 import io.agentscope.core.message.*;
 import java.util.*;
+import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 /** 从已归属的作品附件读取有界图片，交给模型而不是暴露签名URL。 */
 @Component
+@RequiredArgsConstructor
 public class ArtifactVisuals {
   /** 私有附件读取边界。 */
   private final ObjectProvider<AssetApi> assets;
@@ -25,20 +26,6 @@ public class ArtifactVisuals {
 
   /** 当前会话模型视觉能力查询（可选；未注入时默认允许视觉回传）。 */
   private final ObjectProvider<TaskModelSelections> modelSelections;
-
-  @Autowired
-  public ArtifactVisuals(
-      ObjectProvider<AssetApi> assets,
-      TaskFence tasks,
-      ObjectProvider<TaskModelSelections> modelSelections) {
-    this.assets = assets;
-    this.tasks = tasks;
-    this.modelSelections = modelSelections;
-  }
-
-  public ArtifactVisuals(ObjectProvider<AssetApi> assets, TaskFence tasks) {
-    this(assets, tasks, null);
-  }
 
   /** 每次最多四页、总计8MiB；先查元数据再取字节。 */
   private static final long MAX_BYTES = 8L * 1024 * 1024;

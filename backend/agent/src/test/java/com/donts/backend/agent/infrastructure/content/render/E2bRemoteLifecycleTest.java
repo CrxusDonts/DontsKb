@@ -61,7 +61,12 @@ class E2bRemoteLifecycleTest {
     com.donts.backend.agent.application.serviceconfig.port.ToolServiceConnections connections =
         com.donts.backend.agent.ToolServiceFixtures.connections(
             System.getenv("TEST_E2B_API_KEY"), System.getenv("TEST_E2B_TEMPLATE_ID"));
-    E2bControlClient control = new E2bControlClient(connections);
+    E2bControlClient control =
+        new E2bControlClient(
+            connections,
+            owner ->
+                com.donts.backend.agent.infrastructure.serviceconfig
+                    .ToolServiceOutboundProxyResolver.resolveFrom(connections, owner, false));
     SandboxSessionSpec spec =
         SandboxSessionSpec.builder()
             .ownerId("owner")
@@ -70,7 +75,14 @@ class E2bRemoteLifecycleTest {
             .mayCreate(true)
             .deadline(Instant.now().plusSeconds(90))
             .build();
-    E2bExecutionSession remote = new E2bRuntime(connections, control).prepare(spec);
+    E2bExecutionSession remote =
+        new E2bRuntime(
+                connections,
+                control,
+                owner ->
+                    com.donts.backend.agent.infrastructure.serviceconfig
+                        .ToolServiceOutboundProxyResolver.resolveFrom(connections, owner, false))
+            .prepare(spec);
     remote.start();
     Sandbox sdk = remote.getSandbox();
     String originalId = ((E2bSandboxState) sdk.getState()).getSandboxId();
@@ -90,7 +102,12 @@ class E2bRemoteLifecycleTest {
     com.donts.backend.agent.application.serviceconfig.port.ToolServiceConnections connections =
         com.donts.backend.agent.ToolServiceFixtures.connections(
             System.getenv("TEST_E2B_API_KEY"), System.getenv("TEST_E2B_TEMPLATE_ID"));
-    E2bControlClient control = new E2bControlClient(connections);
+    E2bControlClient control =
+        new E2bControlClient(
+            connections,
+            owner ->
+                com.donts.backend.agent.infrastructure.serviceconfig
+                    .ToolServiceOutboundProxyResolver.resolveFrom(connections, owner, false));
     SandboxSessionSpec spec =
         SandboxSessionSpec.builder()
             .ownerId("owner")
@@ -99,7 +116,14 @@ class E2bRemoteLifecycleTest {
             .mayCreate(true)
             .deadline(Instant.now().plusSeconds(90))
             .build();
-    E2bExecutionSession remote = new E2bRuntime(connections, control).prepare(spec);
+    E2bExecutionSession remote =
+        new E2bRuntime(
+                connections,
+                control,
+                owner ->
+                    com.donts.backend.agent.infrastructure.serviceconfig
+                        .ToolServiceOutboundProxyResolver.resolveFrom(connections, owner, false))
+            .prepare(spec);
     remote.start();
     Sandbox sdk = remote.getSandbox();
     OkHttpClient http = field(remote, "http", OkHttpClient.class);

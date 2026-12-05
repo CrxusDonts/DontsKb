@@ -12,6 +12,9 @@ import com.donts.backend.agent.application.model.port.TaskModelSelectionStore;
 import com.donts.backend.agent.domain.memory.service.PreferenceEvidencePolicy;
 import com.donts.backend.agent.infrastructure.engine.model.AgentModelFactory;
 import com.donts.backend.agent.infrastructure.engine.model.CompleteJsonReply;
+import com.donts.backend.agent.infrastructure.engine.observability.AgentTracer;
+import com.donts.backend.agent.infrastructure.engine.observability.ModelCallTraceContext;
+import com.donts.backend.agent.infrastructure.engine.observability.TraceRequest;
 import com.donts.backend.agent.infrastructure.engine.prompt.AgentPrompt;
 import com.donts.backend.agent.infrastructure.execution.task.AgentModelGate;
 import com.donts.backend.common.error.BusinessException;
@@ -19,11 +22,15 @@ import com.donts.backend.common.error.ErrorCode;
 import com.donts.backend.common.json.JsonUtils;
 import io.agentscope.core.message.Msg;
 import io.agentscope.core.message.MsgRole;
+import io.agentscope.core.model.ChatResponse;
 import io.agentscope.core.model.Model;
+import io.opentelemetry.api.trace.Span;
+import io.opentelemetry.context.Scope;
 import java.time.Duration;
 import java.util.*;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
+import reactor.core.publisher.Flux;
 
 /** 无工具的后台偏好分析。输入和建议均不具备修改记忆的权限。 */
 @Component
@@ -40,6 +47,9 @@ public final class AgentPreferenceAnalyzer implements PreferenceAnalyzer {
 
   /** 与交互请求共享槽位，排队时间也计入本次调用。 */
   private final AgentModelGate gate;
+
+  /** Langfuse OTel 追踪门面。 */
+  private final AgentTracer tracer;
 
   /** 包括等待并发许可的分析时限，短于后台作业租约。 */
   private static final Duration DEADLINE = Duration.ofSeconds(45);
@@ -71,7 +81,26 @@ public final class AgentPreferenceAnalyzer implements PreferenceAnalyzer {
     List<Msg> messages = List.of(system, user);
 
     long deadline = System.nanoTime() + DEADLINE.toNanos();
-    try (AgentModelGate.Permit permit = gate.acquire().block(DEADLINE)) {
+    Map<String, Object> metadata = new LinkedHashMap<>();
+    if (source.taskId() != null) {
+      metadata.put("task_id", source.taskId());
+    }
+    if (source.messageId() != null) {
+      metadata.put("message_id", source.messageId());
+    }
+    TraceRequest traceRequest =
+        TraceRequest.builder()
+            .spanName("dontskb.memory.preference_review")
+            .traceName("agent.memory.preference_review")
+            .observationType("span")
+            .sessionId(source.conversationId())
+            .userId(source.ownerId())
+            .input(payload)
+            .metadata(metadata)
+            .build();
+    Span rootSpan = tracer.startSpan(traceRequest);
+    try (Scope ignored = rootSpan.makeCurrent();
+        AgentModelGate.Permit permit = gate.acquire().block(DEADLINE)) {
       Objects.requireNonNull(permit);
       // 等到槽位后才复查可信目的地。来源和配置失效时不向账号默认模型兜底。
       ModelSelection selection =
@@ -91,15 +120,32 @@ public final class AgentPreferenceAnalyzer implements PreferenceAnalyzer {
       if (remaining <= 0) {
         throw new PreferenceAnalysisException(Reason.MODEL_FAILED);
       }
+      String modelName =
+          model.getModelName() != null && !model.getModelName().isBlank()
+              ? model.getModelName()
+              : bound.name();
+      ModelCallTraceContext traceContext =
+          ModelCallTraceContext.builder()
+              .modelName(modelName)
+              .apiStyle(bound.apiStyle())
+              .metadata(metadata)
+              .build();
+      Flux<ChatResponse> stream =
+          tracer.traceModelStream(
+              traceContext, messages, List.of(), null, model.stream(messages, List.of(), null));
       Reply reply =
-          model.stream(messages, List.of(), null)
+          stream
               .reduce(new CompleteJsonReply(), CompleteJsonReply::append)
               .map(complete -> complete.value(Reply.class))
               .block(Duration.ofNanos(remaining));
-      return Objects.requireNonNull(reply).checked(input);
+      List<PreferenceSuggestion> suggestions = Objects.requireNonNull(reply).checked(input);
+      tracer.finishSpan(rootSpan, suggestions, AgentTracer.LEVEL_DEFAULT, null);
+      return suggestions;
     } catch (PreferenceAnalysisException classified) {
+      tracer.failSpan(rootSpan, classified);
       throw classified;
     } catch (BusinessException failed) {
+      tracer.failSpan(rootSpan, failed);
       ErrorCode code = failed.getCode();
       if (code == ErrorCode.AGENT_MODEL_UNAVAILABLE
           || code == ErrorCode.REVISION_CONFLICT
@@ -108,8 +154,11 @@ public final class AgentPreferenceAnalyzer implements PreferenceAnalyzer {
       }
       throw new PreferenceAnalysisException(Reason.MODEL_FAILED);
     } catch (RuntimeException failed) {
+      tracer.failSpan(rootSpan, failed);
       // 第三方异常和 JSON 错误可能带私有输入；后台作业只接收安全分类。
       throw new PreferenceAnalysisException(Reason.MODEL_FAILED);
+    } finally {
+      rootSpan.end();
     }
   }
 

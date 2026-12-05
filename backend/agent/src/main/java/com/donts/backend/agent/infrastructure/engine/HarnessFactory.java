@@ -5,6 +5,7 @@ import com.donts.backend.agent.application.task.dto.CapabilitySnapshot;
 import com.donts.backend.agent.application.task.dto.ExecutionBudgetRemaining;
 import com.donts.backend.agent.domain.task.model.AgentToolNames;
 import com.donts.backend.agent.infrastructure.engine.context.ContextCompactionMiddleware;
+import com.donts.backend.agent.infrastructure.engine.observability.LangfuseAgentMiddleware;
 import com.donts.backend.agent.infrastructure.engine.prompt.AgentPrompt;
 import com.donts.backend.agent.infrastructure.engine.prompt.AgentPromptComposer;
 import com.donts.backend.agent.infrastructure.engine.sandbox.AdmissionSandboxFilesystem;
@@ -121,17 +122,18 @@ public final class HarnessFactory {
       TaskExecutionMiddleware execution,
       List<AgentSkillRepository> repositories,
       CapabilitySnapshot snapshot) {
-    return agent(model, state, toolkit, execution, null, repositories, snapshot);
+    return agent(model, state, toolkit, execution, null, null, repositories, snapshot);
   }
 
   /**
-   * 正式非沙箱任务装配入口（支持任务内 L2 上下文自动压缩中间件与标准 Agent Skills）。
+   * 正式非沙箱任务装配入口（支持最外层 Langfuse 追踪中间件、任务内 L2 上下文自动压缩与标准 Agent Skills）。
    *
    * @param model 受控模型实例
    * @param state 租约隔离的状态存储
    * @param toolkit 已按快照过滤的业务工具箱
    * @param execution 预算、ACL 与轨迹中间件
    * @param compaction 任务内上下文自动压缩中间件，可为空
+   * @param tracing Langfuse OTel 追踪中间件，可为空
    * @param repositories 冻结技能只读仓储列表
    * @param snapshot 准入时冻结的能力快照
    * @return 已通过工具完整性校验的 HarnessAgent
@@ -142,6 +144,7 @@ public final class HarnessFactory {
       Toolkit toolkit,
       TaskExecutionMiddleware execution,
       ContextCompactionMiddleware compaction,
+      LangfuseAgentMiddleware tracing,
       List<AgentSkillRepository> repositories,
       CapabilitySnapshot snapshot) {
     Objects.requireNonNull(snapshot, "CapabilitySnapshot is required");
@@ -157,6 +160,9 @@ public final class HarnessFactory {
     }
     // 2. 逐项构建权限上下文（正式写入走 ASK，其余受控工具走 ALLOW），构建后移除隐式工具并二次核验。
     HarnessAgent.Builder agentBuilder = base(model, state, toolkit, false, execution);
+    if (tracing != null) {
+      agentBuilder.middleware(tracing);
+    }
     if (skills != null) {
       agentBuilder.skillsEnabled(true).middleware(skills);
     }
@@ -201,17 +207,27 @@ public final class HarnessFactory {
       List<AgentSkillRepository> repositories,
       CapabilitySnapshot snapshot) {
     return sandboxAgent(
-        model, state, toolkit, execution, null, sandbox, beforeMutation, repositories, snapshot);
+        model,
+        state,
+        toolkit,
+        execution,
+        null,
+        null,
+        sandbox,
+        beforeMutation,
+        repositories,
+        snapshot);
   }
 
   /**
-   * 正式沙箱任务装配入口（支持任务内 L2 上下文自动压缩中间件）。
+   * 正式沙箱任务装配入口（支持最外层 Langfuse 追踪与任务内 L2 上下文自动压缩中间件）。
    *
    * @param model 受控模型实例
    * @param state 租约隔离的状态存储
    * @param toolkit 已按快照过滤的业务与工作区增强工具箱（不含 7 个文件系统工具）
    * @param execution 预算、ACL 与轨迹中间件
    * @param compaction 任务内上下文自动压缩中间件，可为空
+   * @param tracing Langfuse OTel 追踪中间件，可为空
    * @param sandbox 按需创建的受围栏沙箱门面
    * @param beforeMutation 沙箱变更前材料同步与检查点回调
    * @param repositories 冻结技能只读仓储列表
@@ -224,6 +240,7 @@ public final class HarnessFactory {
       Toolkit toolkit,
       TaskExecutionMiddleware execution,
       ContextCompactionMiddleware compaction,
+      LangfuseAgentMiddleware tracing,
       ManagedSandbox sandbox,
       Consumer<ToolCallParam> beforeMutation,
       List<AgentSkillRepository> repositories,
@@ -245,6 +262,9 @@ public final class HarnessFactory {
     AdmissionSandboxFilesystem filesystem = new AdmissionSandboxFilesystem(sandbox);
     PermissionContextState context = permissions(snapshot);
     HarnessAgent.Builder builder = base(model, state, toolkit, true, execution);
+    if (tracing != null) {
+      builder.middleware(tracing);
+    }
     if (skills != null) {
       builder.skillsEnabled(true).middleware(skills);
     }

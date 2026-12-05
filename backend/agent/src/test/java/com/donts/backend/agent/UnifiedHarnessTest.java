@@ -56,6 +56,7 @@ import com.donts.backend.agent.infrastructure.engine.contentedit.ArtifactTools;
 import com.donts.backend.agent.infrastructure.engine.contentedit.DocumentReadTools;
 import com.donts.backend.agent.infrastructure.engine.mcp.*;
 import com.donts.backend.agent.infrastructure.engine.model.*;
+import com.donts.backend.agent.infrastructure.engine.observability.AgentTracer;
 import com.donts.backend.agent.infrastructure.engine.prompt.AgentPrompt;
 import com.donts.backend.agent.infrastructure.engine.research.KnowledgeTools;
 import com.donts.backend.agent.infrastructure.engine.sandbox.SandboxExecution;
@@ -347,7 +348,8 @@ class UnifiedHarnessTest {
         mock(com.donts.backend.agent.infrastructure.engine.context.OutputInputMessages.class),
         null,
         null,
-        null);
+        null,
+        AgentTracer.noop());
   }
 
   Toolkit toolkit() {
@@ -392,7 +394,8 @@ class UnifiedHarnessTest {
         () -> true,
         Schedulers.immediate(),
         mock(PersonalMemoryStore.class),
-        Set.of());
+        Set.of(),
+        null);
   }
 
   private static StreamSink textOnlySink(java.util.function.Consumer<String> onText) {
@@ -644,7 +647,8 @@ class UnifiedHarnessTest {
             () -> false,
             Schedulers.immediate(),
             mock(PersonalMemoryStore.class),
-            Set.of());
+            Set.of(),
+            null);
     var dispatched = new java.util.concurrent.atomic.AtomicBoolean();
     var input = new ActingInput(List.of(call("search_knowledge")));
     var context = RuntimeContext.builder().userId("owner").sessionId("run").build();

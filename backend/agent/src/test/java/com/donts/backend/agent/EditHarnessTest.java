@@ -116,7 +116,8 @@ class EditHarnessTest {
             () -> true,
             Schedulers.immediate(),
             mock(PersonalMemoryStore.class),
-            java.util.Set.of());
+            java.util.Set.of(),
+            null);
     try (var harness =
         HarnessFactory.agent(model, new InMemoryAgentStateStore(), toolkit, middleware, snapshot)) {
       var events =

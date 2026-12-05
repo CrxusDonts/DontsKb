@@ -356,7 +356,8 @@ class ConversationContextUsageTest {
             references,
             search,
             compactions,
-            modelSelections);
+            modelSelections,
+            null);
     ConversationSnapshot enriched = service.snapshot("conv-1");
 
     assertThat(enriched.contextUsage()).isNotNull();

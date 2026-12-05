@@ -32,8 +32,8 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CancellationException;
 import java.util.function.BooleanSupplier;
+import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 import reactor.core.publisher.Mono;
 import reactor.core.scheduler.Scheduler;
@@ -42,6 +42,7 @@ import reactor.core.scheduler.Scheduler;
  * 工作台与材料同步沙箱工具：主动发布产物至右侧工作台、将新读文章/收集材料增量同步进沙箱 inputs/、只读视觉检查沙箱图片。
  */
 @Component
+@RequiredArgsConstructor
 public class WorkspaceSandboxTools {
   /** 沙箱路径参数名。 */
   private static final String FIELD_SANDBOX_PATH = "sandboxPath";
@@ -71,23 +72,6 @@ public class WorkspaceSandboxTools {
 
   /** 当前会话模型视觉能力查询（可选；未注入时默认允许视觉回传）。 */
   private final ObjectProvider<TaskModelSelections> modelSelections;
-
-  @Autowired
-  public WorkspaceSandboxTools(
-      WorkspaceOutputs outputs,
-      WorkspaceFiles files,
-      Scheduler agentBlockingScheduler,
-      ObjectProvider<TaskModelSelections> modelSelections) {
-    this.outputs = outputs;
-    this.files = files;
-    this.agentBlockingScheduler = agentBlockingScheduler;
-    this.modelSelections = modelSelections;
-  }
-
-  public WorkspaceSandboxTools(
-      WorkspaceOutputs outputs, WorkspaceFiles files, Scheduler agentBlockingScheduler) {
-    this(outputs, files, agentBlockingScheduler, null);
-  }
 
   /** 按快照授权向工具箱注册工作台增强工具。 */
   public void attach(

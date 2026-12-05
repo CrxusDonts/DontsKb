@@ -36,7 +36,12 @@ class TavilyClientTest {
         com.donts.backend.agent.ToolServiceFixtures.connections("test-secret-never-in-body", null);
     client =
         new TavilyClient(
-            connections, URI.create("http://127.0.0.1:" + server.getAddress().getPort()), timeout);
+            connections,
+            URI.create("http://127.0.0.1:" + server.getAddress().getPort()),
+            timeout,
+            owner ->
+                com.donts.backend.agent.infrastructure.serviceconfig
+                    .ToolServiceOutboundProxyResolver.resolveFrom(connections, owner, false));
     return client;
   }
 
@@ -66,7 +71,8 @@ class TavilyClientTest {
                     com.donts.backend.common.error.ErrorCode.NOT_FOUND);
               }
               return new com.donts.backend.agent.application.serviceconfig.port
-                  .ToolServiceConnection(owner, i.getArgument(1), version, "old-owner-key", null);
+                  .ToolServiceConnection(
+                  owner, i.getArgument(1), version, "old-owner-key", null, false, null);
             });
     AtomicInteger count = new AtomicInteger();
     server.createContext(
@@ -85,7 +91,10 @@ class TavilyClientTest {
         new TavilyClient(
             connections,
             URI.create("http://127.0.0.1:" + server.getAddress().getPort()),
-            Duration.ofSeconds(2));
+            Duration.ofSeconds(2),
+            owner ->
+                com.donts.backend.agent.infrastructure.serviceconfig
+                    .ToolServiceOutboundProxyResolver.resolveFrom(connections, owner, false));
     TavilyRequest request = TavilyRequest.parse(TavilyOperation.SEARCH, Map.of("query", "q"));
     client.execute("owner", "old-version", request, () -> {}, () -> true);
     assertThatThrownBy(() -> client.execute("other", "old-version", request, () -> {}, () -> true))
@@ -109,7 +118,7 @@ class TavilyClientTest {
                     com.donts.backend.common.error.ErrorCode.DEPENDENCY_UNAVAILABLE);
               return new com.donts.backend.agent.application.serviceconfig.port
                   .ToolServiceConnection(
-                  i.getArgument(0), i.getArgument(1), i.getArgument(2), "key", null);
+                  i.getArgument(0), i.getArgument(1), i.getArgument(2), "key", null, false, null);
             });
     AtomicInteger count = new AtomicInteger();
     server.createContext(
@@ -124,7 +133,10 @@ class TavilyClientTest {
         new TavilyClient(
             connections,
             URI.create("http://127.0.0.1:" + server.getAddress().getPort()),
-            Duration.ofSeconds(2));
+            Duration.ofSeconds(2),
+            owner ->
+                com.donts.backend.agent.infrastructure.serviceconfig
+                    .ToolServiceOutboundProxyResolver.resolveFrom(connections, owner, false));
     TavilyRequest request = TavilyRequest.parse(TavilyOperation.SEARCH, Map.of("query", "q"));
     assertThatThrownBy(
             () -> client.execute("owner", "version", request, () -> enabled.set(false), () -> true))

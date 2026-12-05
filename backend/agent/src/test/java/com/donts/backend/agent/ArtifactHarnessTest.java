@@ -211,7 +211,8 @@ class ArtifactHarnessTest {
             () -> true,
             Schedulers.immediate(),
             mock(PersonalMemoryStore.class),
-            Set.of());
+            Set.of(),
+            null);
     try (var harness =
         HarnessFactory.agent(model, new InMemoryAgentStateStore(), toolkit, execution, snapshot)) {
       var events =
@@ -379,7 +380,8 @@ class ArtifactHarnessTest {
             () -> true,
             Schedulers.immediate(),
             mock(PersonalMemoryStore.class),
-            Set.of());
+            Set.of(),
+            null);
     try (var harness =
         HarnessFactory.agent(model, new InMemoryAgentStateStore(), toolkit, execution, snapshot)) {
       harness

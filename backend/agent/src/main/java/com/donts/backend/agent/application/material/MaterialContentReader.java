@@ -10,14 +10,15 @@ import com.donts.backend.asset.api.AssetApi;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
 import java.nio.charset.StandardCharsets;
+import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 /**
  * 材料正文的权威加载、完整性校验、UTF-16 分页协议与跨任务材料按引用回读入口。
  */
 @Service
+@RequiredArgsConstructor
 public class MaterialContentReader {
   /** 单页最大返回 UTF-16 代码单元数。 */
   public static final int MAX_PAGE_CHARS = 12000;
@@ -31,28 +32,6 @@ public class MaterialContentReader {
    * 冻结材料查询与跨任务阅读溯源持久化端口。
    */
   private final ObjectProvider<TaskMaterialStore> taskMaterials;
-
-  /**
-   * 供 Spring 装配的完整构造器。
-   *
-   * @param assets 可选私有附件读取入口
-   * @param taskMaterials 冻结材料与跨任务阅读溯源存储端口
-   */
-  @Autowired
-  public MaterialContentReader(
-      ObjectProvider<AssetApi> assets, ObjectProvider<TaskMaterialStore> taskMaterials) {
-    this.assets = assets;
-    this.taskMaterials = taskMaterials;
-  }
-
-  /**
-   * 供独立单元测试使用的精简构造器（仅验证内联/附件校验与分页）。
-   *
-   * @param assets 可选私有附件读取入口
-   */
-  public MaterialContentReader(ObjectProvider<AssetApi> assets) {
-    this(assets, null);
-  }
 
   /**
    * 加载并完整性校验冻结材料的权威正文。
