@@ -1,3 +1,5 @@
+import { isRecord } from '../ui/format-utils';
+
 export interface MobileFoldInfo {
   readonly x: number;
   readonly y: number;
@@ -23,16 +25,12 @@ let initializationCount = 0;
 const listeners = new Set<() => void>();
 const hingeProperties = ['x', 'y', 'width', 'height'] as const;
 
-function record(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
 function finite(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value);
 }
 
 function parse(value: unknown): MobileWindowInfo | null {
-  if (!record(value) || !finite(value.width) || !finite(value.height) || value.width <= 0 || value.height <= 0) {
+  if (!isRecord(value) || !finite(value.width) || !finite(value.height) || value.width <= 0 || value.height <= 0) {
     return null;
   }
   const { width, height, rotation } = value;
@@ -41,7 +39,7 @@ function parse(value: unknown): MobileWindowInfo | null {
   if (rotation !== 0 && rotation !== 90 && rotation !== 180 && rotation !== 270) return null;
   let fold: MobileFoldInfo | null = null;
   if (value.fold !== null) {
-    if (!record(value.fold)) return null;
+    if (!isRecord(value.fold)) return null;
     const feature = value.fold;
     if (!finite(feature.x) || !finite(feature.y) || !finite(feature.width) || !finite(feature.height)) return null;
     if (feature.x < 0 || feature.y < 0 || feature.width < 0 || feature.height < 0) return null;

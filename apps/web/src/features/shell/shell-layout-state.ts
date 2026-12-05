@@ -1,4 +1,5 @@
 import { useEffect, useReducer } from 'react';
+import { clamp } from '../../ui/format-utils';
 
 export type RightPanel = 'details' | 'agent' | null;
 
@@ -26,7 +27,7 @@ export const MAX_RIGHT_PANEL_WIDTH = 560;
 
 export function clampRightPanelWidth(width: number): number {
   if (!Number.isFinite(width)) return DEFAULT_RIGHT_PANEL_WIDTH;
-  return Math.min(MAX_RIGHT_PANEL_WIDTH, Math.max(MIN_RIGHT_PANEL_WIDTH, Math.round(width)));
+  return clamp(Math.round(width), MIN_RIGHT_PANEL_WIDTH, MAX_RIGHT_PANEL_WIDTH);
 }
 
 export function readInitialRightPanelWidth(storage?: Pick<Storage, 'getItem'>): number {

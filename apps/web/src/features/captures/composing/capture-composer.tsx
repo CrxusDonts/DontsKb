@@ -1,20 +1,8 @@
 import { backendData } from '@dontskb/api-client';
-import { isImeComposing } from '@dontskb/editor/browser/ime';
-import { Button, IconButton } from '@dontskb/ui/kit/button';
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogTitle } from '@dontskb/ui/kit/dialog';
-import { Input } from '@dontskb/ui/kit/input';
-import { Spinner } from '@dontskb/ui/kit/spinner';
-import { Textarea } from '@dontskb/ui/kit/textarea';
+import { IconButton } from '@dontskb/ui/kit/button';
+import { Dialog, DialogContent, DialogTitle } from '@dontskb/ui/kit/dialog';
 import { useRouter } from '@tanstack/react-router';
-import {
-  ChevronDown as CaretDownIcon,
-  CircleCheck as CheckCircleIcon,
-  Zap as LightningIcon,
-  Link as LinkIcon,
-  Paperclip as PlusIcon,
-  Inbox as TrayIcon,
-  X as XIcon,
-} from 'lucide-react';
+import { Zap as LightningIcon, X as XIcon } from 'lucide-react';
 import { type RefObject, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useBackendClient } from '../../../app/providers';
 import { registerDesktopDeparture } from '../../../platform/desktop-lifecycle';
@@ -24,9 +12,8 @@ import { type AssetApi, createAssetApi } from '../../assets/asset-api';
 import { authSession } from '../../auth/auth-client';
 import type { AuthSession } from '../../auth/auth-session';
 import { type CaptureWriterApi, createCaptureWriterApi } from '../capture-api';
-import { CaptureImage } from '../listing/capture-card';
+import { CaptureComposerBody, CaptureComposerLeaveDialog } from './capture-composer-form';
 import { CaptureStore } from './capture-store';
-import { LocalFileThumb } from './local-file-thumb';
 import { hasCaptureDraftContent, useCaptureDraftSession } from './use-capture-draft-session';
 import {
   codepointLength,
@@ -235,7 +222,6 @@ function OwnedCaptureComposer({
   const api = useMemo(() => override ?? createCaptureWriterApi(client), [client, override]);
   const assets = useMemo(() => assetOverride ?? createAssetApi(client), [client, assetOverride]);
   const input = useRef<HTMLTextAreaElement>(null);
-  const tagComposing = useRef(false);
   const [more, setMore] = useState(false);
   const [tagInput, setTagInput] = useState('');
   const [status, setStatus] = useState<'idle' | 'saving' | 'unknown' | 'saved'>('idle');
@@ -445,339 +431,40 @@ function OwnedCaptureComposer({
 
   return (
     <>
-      <Dialog
-        open={Boolean(leaveConfirmation)}
-        onOpenChange={next => {
-          if (!next) resolveLeave(false);
+      <CaptureComposerLeaveDialog message={leaveConfirmation?.message} onResolve={resolveLeave} />
+      <CaptureComposerBody
+        draft={draft}
+        status={status}
+        locked={locked}
+        error={error}
+        finalMessage={finalMessage}
+        pendingText={pendingText}
+        appendCombinedTooLong={appendCombinedTooLong}
+        urlPreview={urlPreview}
+        more={more}
+        onToggleMore={() => setMore(!more)}
+        effectiveTags={effectiveTags}
+        tagInput={tagInput}
+        onTagInputChange={setTagInput}
+        filteredSuggestions={filteredSuggestions}
+        completedByAssetId={completedByAssetId}
+        inputRef={input}
+        onEdit={edit}
+        onAddManualTag={raw => addManualTag(raw, false)}
+        onRemoveTag={tag => removeTag(tag, false)}
+        onAddImageFiles={files => addImageFiles(files, { filterImages: false, immediate: false })}
+        onRemoveUploadedAsset={assetId => removeUploadedAsset(assetId, false)}
+        onRetryUpload={uploadId => void uploadItem(uploadId, false)}
+        onRemovePendingUpload={uploadId => removePendingUpload(uploadId, false)}
+        onSubmit={textOnly => void submit(textOnly)}
+        onContinueCollecting={() => {
+          resetNewDraft();
+          setStatus('idle');
+          setFinalMessage('');
+          setTagInput('');
+          setMore(false);
         }}
-      >
-        <DialogContent size="sm" className="kb-reading-sheet rounded-kb-hero-panel">
-          <DialogTitle>有修改尚未保存</DialogTitle>
-          <DialogDescription>{leaveConfirmation?.message}</DialogDescription>
-          <DialogFooter>
-            <Button variant="ghost" onClick={() => resolveLeave(false)}>
-              继续收集
-            </Button>
-            <Button variant="primary" onClick={() => resolveLeave(true)}>
-              保留草稿并关闭
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-      {draft ? (
-        <form
-          onKeyDown={event => {
-            if (event.key === 'Enter' && isImeComposing(event)) event.preventDefault();
-          }}
-          onSubmit={event => {
-            event.preventDefault();
-            void submit();
-          }}
-        >
-          <div className="mb-3 flex flex-wrap items-center justify-between gap-2 text-xs text-kb-fg-muted [&>span]:inline-flex [&>span]:items-center [&>span]:gap-2">
-            <span>
-              <TrayIcon size={15} aria-hidden="true" />
-              快速收集 · 想法、链接、摘录与图片
-            </span>
-            <span>草稿保存在本机</span>
-          </div>
-          {pendingText ? (
-            <aside className="mb-3 rounded-kb-tile border-[0.5px] border-kb-hairline bg-kb-well/70 p-4">
-              <p className="m-0 mb-2 max-h-24 overflow-auto whitespace-pre-wrap text-sm text-kb-ink-2">
-                {pendingText.text}
-              </p>
-              <Button
-                type="button"
-                size="sm"
-                variant="secondary"
-                disabled={locked || appendCombinedTooLong}
-                onClick={() => {
-                  edit({ rawText: [draft.rawText, pendingText.text].filter(Boolean).join('\n\n') });
-                  pendingText.onApplied();
-                  input.current?.focus();
-                }}
-              >
-                追加到收集内容
-              </Button>
-            </aside>
-          ) : null}
-          <fieldset className="m-0 min-w-0 border-0 p-0">
-            <label htmlFor="capture-input" className="sr-only">
-              收集内容
-            </label>
-            <Textarea
-              className="min-h-40 resize-y rounded-kb-tile border-[0.5px] border-kb-hairline bg-kb-well/45 px-4 py-3 text-[15px] max-md:text-base leading-7 text-kb-ink shadow-none focus-visible:bg-kb-reading-surface-solid focus-visible:ring-2 focus-visible:ring-kb-ring"
-              id="capture-input"
-              ref={input}
-              readOnly={locked}
-              aria-describedby={error ? 'capture-composer-error' : undefined}
-              value={draft.rawText}
-              onChange={event => edit({ rawText: event.target.value })}
-              placeholder="粘贴链接、留下摘录，或写下一个念头…"
-              rows={5}
-            />
-            {urlPreview ? (
-              <div className="capture-composer-preview mt-3 flex items-center gap-2 rounded-kb-tile border-[0.5px] border-kb-hairline bg-kb-well/80 px-3.5 py-2.5 text-sm leading-6 text-kb-ink-2 [overflow-wrap:anywhere]">
-                <LinkIcon size={16} className="shrink-0 text-kb-amber" aria-hidden="true" />
-                <span>{urlPreview} · 将保存原始网址与材料，并自动提取网页正文快照</span>
-              </div>
-            ) : null}
-            <Button
-              className="mt-3"
-              variant="ghost"
-              size="sm"
-              type="button"
-              disabled={locked}
-              aria-expanded={more}
-              onClick={() => setMore(!more)}
-            >
-              标题、追记与图片
-              <CaretDownIcon size={14} className={more ? 'rotate-180' : ''} aria-hidden="true" />
-            </Button>
-            {more ? (
-              <div className="capture-composer-more mt-3.5 grid gap-4 border-0 border-t-[0.5px] border-solid border-kb-hairline pt-4 [&>label]:grid [&>label]:gap-1.5 [&>label]:text-[13px] [&>label]:text-kb-ink-2">
-                <label>
-                  自定义标题
-                  <Input
-                    className="text-sm max-md:text-base"
-                    readOnly={locked}
-                    value={draft.title}
-                    onChange={event => edit({ title: event.target.value })}
-                  />
-                </label>
-                <label>
-                  首条追记
-                  <Textarea
-                    className="resize-y rounded-kb-tile text-sm max-md:text-base leading-6"
-                    readOnly={locked}
-                    rows={2}
-                    value={draft.entry}
-                    onChange={event => edit({ entry: event.target.value })}
-                  />
-                </label>
-                <div className="grid gap-2 text-[13px] text-kb-ink-2">
-                  <span>标签</span>
-                  {effectiveTags.length > 0 && (
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      {effectiveTags.map(tag => (
-                        <span
-                          key={tag}
-                          className="inline-flex h-7 items-center gap-1 rounded-full border-0 bg-kb-well px-2.5 text-xs text-kb-ink-2"
-                        >
-                          <span>#{tag}</span>
-                          {!locked && (
-                            <button
-                              type="button"
-                              aria-label={`移除标签：${tag}`}
-                              onClick={() => removeTag(tag, false)}
-                              className="grid size-4 cursor-pointer appearance-none place-items-center rounded-full border-0 bg-transparent p-0 text-kb-ink-3 hover:bg-kb-hover hover:text-kb-ink"
-                            >
-                              <XIcon size={11} aria-hidden="true" />
-                            </button>
-                          )}
-                        </span>
-                      ))}
-                    </div>
-                  )}
-                  <div className="flex items-center gap-2">
-                    <Input
-                      className="text-sm max-md:text-base"
-                      readOnly={locked}
-                      value={tagInput}
-                      placeholder="输入标签后按回车添加…"
-                      aria-label="添加卡片标签"
-                      onCompositionStart={() => {
-                        tagComposing.current = true;
-                      }}
-                      onCompositionEnd={() => {
-                        tagComposing.current = false;
-                      }}
-                      onChange={event => setTagInput(event.target.value)}
-                      onKeyDown={event => {
-                        if (event.key !== 'Enter' || tagComposing.current || isImeComposing(event)) return;
-                        event.preventDefault();
-                        if (addManualTag(tagInput, false)) setTagInput('');
-                      }}
-                    />
-                  </div>
-                  {filteredSuggestions.length > 0 && (
-                    <div className="flex flex-wrap gap-1.5" aria-label="已有标签建议">
-                      {filteredSuggestions.map(tag => (
-                        <Button
-                          key={tag}
-                          type="button"
-                          size="sm"
-                          variant="ghost"
-                          disabled={locked}
-                          className="h-7 rounded-full border-0 bg-kb-well px-2.5 text-[12px] font-normal text-kb-ink-2 hover:bg-kb-hover hover:text-kb-ink"
-                          onClick={() => {
-                            if (addManualTag(tag, false)) setTagInput('');
-                          }}
-                        >
-                          #{tag}
-                        </Button>
-                      ))}
-                    </div>
-                  )}
-                </div>
-                <label className="capture-file grid gap-2 rounded-kb-tile border border-dashed border-kb-hairline-strong bg-kb-well/50 p-4 text-sm text-kb-ink-2">
-                  <span className="flex items-center gap-2 text-[13px] font-medium text-kb-ink">
-                    <PlusIcon size={15} aria-hidden="true" />
-                    添加图片
-                  </span>
-                  <input
-                    aria-label="添加图片"
-                    disabled={locked}
-                    className="w-full min-w-0 text-[13px] file:mr-3 file:cursor-pointer file:rounded-full file:border-0 file:bg-kb-reading-surface-solid file:px-3.5 file:py-1.5 file:text-[12.5px] file:font-medium file:text-kb-ink file:shadow-kb-glass hover:file:bg-kb-well"
-                    type="file"
-                    accept="image/*"
-                    multiple
-                    onChange={event => {
-                      const files = Array.from(event.target.files ?? []);
-                      event.target.value = '';
-                      if (files.length) addImageFiles(files, { filterImages: false, immediate: false });
-                    }}
-                  />
-                </label>
-              </div>
-            ) : null}
-          </fieldset>
-          {draft.assetIds.length ? (
-            <div className="mt-4 grid gap-2">
-              <p className="m-0 text-sm text-kb-ink-2">已上传 {draft.assetIds.length} 张图片</p>
-              <div className="flex flex-wrap gap-2" aria-label="已上传图片列表">
-                {draft.assetIds.map(assetId => {
-                  const localFile = completedByAssetId.get(assetId);
-                  return (
-                    <div
-                      key={assetId}
-                      className="group relative size-14 overflow-hidden rounded-kb-ribbon border-[0.5px] border-kb-hairline bg-kb-well"
-                    >
-                      {localFile ? (
-                        <LocalFileThumb file={localFile} />
-                      ) : (
-                        <CaptureImage assetId={assetId} alt="已上传图片" />
-                      )}
-                      {!locked && (
-                        <button
-                          type="button"
-                          aria-label="移除图片"
-                          onClick={() => removeUploadedAsset(assetId, false)}
-                          className="absolute top-0.5 right-0.5 grid size-5 cursor-pointer appearance-none place-items-center rounded-full border-0 bg-kb-float-bg/85 p-0 text-kb-float-fg opacity-85 transition-opacity hover:opacity-100"
-                        >
-                          <XIcon size={11} aria-hidden="true" />
-                        </button>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          ) : null}
-          {draft.uploads.length ? (
-            <ul className="capture-upload-list my-4 grid list-none gap-2 p-0 [&>li]:flex [&>li]:flex-wrap [&>li]:items-center [&>li]:gap-2.5 [&>li]:rounded-kb-tile [&>li]:border-[0.5px] [&>li]:border-kb-hairline [&>li]:bg-kb-well/65 [&>li]:p-3 [&>li]:text-sm [&>li>span:first-of-type]:flex-1 [&>li>span:first-of-type]:min-w-0 [&>li>span:first-of-type]:[overflow-wrap:anywhere]">
-              {draft.uploads.map(item => (
-                <li key={item.id}>
-                  <div className="size-10 shrink-0 overflow-hidden rounded-kb-ribbon border-[0.5px] border-kb-hairline bg-kb-reading-surface-solid">
-                    <LocalFileThumb file={item.file} />
-                  </div>
-                  <span>{item.file.name}</span>
-                  <span className="text-kb-ink-2">
-                    {item.status === 'uploading' && <Spinner className="me-1.5 align-middle" />}
-                    {item.status === 'uploading' ? '上传中…' : '上传失败'}
-                  </span>
-                  {item.status === 'failed' ? (
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="secondary"
-                      disabled={locked}
-                      onClick={() => void uploadItem(item.id, false)}
-                    >
-                      重试上传
-                    </Button>
-                  ) : null}
-                  {!locked && (
-                    <IconButton
-                      size="sm"
-                      label="取消上传"
-                      onClick={() => removePendingUpload(item.id, false)}
-                      icon={<XIcon size={14} aria-hidden="true" />}
-                    />
-                  )}
-                </li>
-              ))}
-            </ul>
-          ) : null}
-          {draft.uploads.some(item => item.status === 'uploading') ? (
-            <p role="status" className="mb-0 mt-4 text-sm leading-6 text-kb-ink-2">
-              {draft.rawText.trim() ? '图片上传完成后即可保存，也可以仅保存文字和链接。' : '图片上传完成后即可保存。'}
-            </p>
-          ) : null}
-          <footer className="mt-5 flex flex-wrap justify-end gap-2.5 border-t-[0.5px] border-kb-hairline pt-4">
-            {draft.uploads.length || draft.assetRecoveryRequired ? (
-              <Button
-                type="button"
-                variant="secondary"
-                disabled={locked || !draft.rawText.trim()}
-                onClick={() => void submit(true)}
-              >
-                仅保存文字和链接
-              </Button>
-            ) : null}
-            <Button
-              busy={status === 'saving'}
-              aria-label={status === 'saving' ? '保存中…' : undefined}
-              className="capture-composer-save min-w-24"
-              variant="primary"
-              type="submit"
-              disabled={
-                status === 'saving' ||
-                Boolean(draft.assetRecoveryRequired) ||
-                draft.uploads.length > 0 ||
-                (!draft.rawText.trim() && !draft.assetIds.length)
-              }
-            >
-              {status === 'unknown' ? '重试保存' : '保存'}
-            </Button>
-          </footer>
-        </form>
-      ) : status === 'saved' ? (
-        <div className="capture-composer-success flex flex-wrap items-center gap-3 py-8 [&>p]:w-full [&>p]:text-lg [&>p]:font-semibold">
-          <CheckCircleIcon size={36} aria-hidden="true" className="text-kb-amber" />
-          <p className="my-2 font-kb-ui text-kb-ink">内容已放进收集箱</p>
-          <Button
-            type="button"
-            variant="secondary"
-            onClick={() => {
-              resetNewDraft();
-              setStatus('idle');
-              setFinalMessage('');
-              setTagInput('');
-              setMore(false);
-            }}
-          >
-            继续收集
-          </Button>
-        </div>
-      ) : !error ? (
-        <p className="text-sm text-kb-ink-2" role="status">
-          <Spinner className="me-1.5 align-middle" />
-          正在恢复本机草稿…
-        </p>
-      ) : null}
-      {error ? (
-        <p
-          id="capture-composer-error"
-          className="capture-composer-error mb-0 mt-4 rounded-kb-tile border-[0.5px] border-solid border-kb-danger/30 bg-kb-danger-tint px-3.5 py-2.5 text-sm leading-6 text-kb-danger"
-          role="alert"
-        >
-          {error}
-        </p>
-      ) : null}
-      <p className="sr-only" aria-live="polite" aria-atomic="true">
-        {finalMessage}
-      </p>
+      />
     </>
   );
 }

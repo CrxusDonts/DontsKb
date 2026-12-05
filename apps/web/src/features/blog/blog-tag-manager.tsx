@@ -1,8 +1,6 @@
-import { isImeComposing } from '@dontskb/editor/browser/ime';
 import { Badge } from '@dontskb/ui/kit/badge';
 import { Button, IconButton } from '@dontskb/ui/kit/button';
 import { cn } from '@dontskb/ui/kit/cn';
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@dontskb/ui/kit/dialog';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -10,20 +8,18 @@ import {
   DropdownMenuTrigger,
 } from '@dontskb/ui/kit/dropdown-menu';
 import { Input } from '@dontskb/ui/kit/input';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@dontskb/ui/kit/select';
 import { Spinner } from '@dontskb/ui/kit/spinner';
 import { Tooltip, TooltipProvider } from '@dontskb/ui/kit/tooltip';
-import { Hash, Merge, MoreHorizontal, Pencil, RefreshCw, Search, Tag, Trash2, X } from 'lucide-react';
-import { type KeyboardEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Hash, Merge, MoreHorizontal, Pencil, RefreshCw, Search, Tag, Trash2 } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useBackendClient } from '../../app/providers';
 import { EmptyState } from '../../ui/empty-state';
 import { Field } from '../../ui/field';
 import { InlineNotice } from '../../ui/inline-notice';
 import { LoadingPlaceholder } from '../../ui/loading-placeholder';
 import { BlogApiError, type BlogPostRecord, type BlogTagPage, createBlogApi } from './blog-api';
+import { type BlogTagAction, BlogTagActionDialog } from './blog-tag-action-dialog';
 
-type TagAction = { slug: string; kind: 'rename' | 'merge' | 'remove' | 'inspect' };
-const actionTitles = { rename: '重命名标签', merge: '合并标签', remove: '移除标签', inspect: '关联文章' };
 export function BlogTagManager({
   onPostsChange,
   blocked = false,
@@ -37,21 +33,13 @@ export function BlogTagManager({
 }) {
   const client = useBackendClient();
   const api = useMemo(() => createBlogApi(client), [client]);
-  const [catalog, setCatalog] = useState<BlogTagPage>({
-    items: [],
-    total: 0,
-    nextCursor: null,
-  });
+  const [catalog, setCatalog] = useState<BlogTagPage>({ items: [], total: 0, nextCursor: null });
   const [catalogLoaded, setCatalogLoaded] = useState(false);
   const [readingCatalog, setReadingCatalog] = useState(true);
   const [catalogError, setCatalogError] = useState('');
   const [cursors, setCursors] = useState<(string | undefined)[]>([undefined]);
   const [association, setAssociation] = useState<{ items: BlogPostRecord[]; total: number; nextCursor: string | null }>(
-    {
-      items: [],
-      total: 0,
-      nextCursor: null,
-    },
+    { items: [], total: 0, nextCursor: null },
   );
   const [batchCursor, setBatchCursor] = useState<string | undefined>();
   const tags = catalog.items.map(value => ({
@@ -65,13 +53,14 @@ export function BlogTagManager({
   const [batchAttempt, setBatchAttempt] = useState(0);
   const [readingBatch, setReadingBatch] = useState(false);
   const [batchError, setBatchError] = useState('');
-  const [action, setAction] = useState<TagAction | null>(null);
+  const [action, setAction] = useState<BlogTagAction | null>(null);
   const [name, setName] = useState('');
   const [target, setTarget] = useState('');
   const [targetQuery, setTargetQuery] = useState('');
   const [targetTags, setTargetTags] = useState<BlogTagPage['items'] | null>(null);
   const [targetError, setTargetError] = useState('');
   const [targetAttempt, setTargetAttempt] = useState(0);
+
   useEffect(() => {
     if (action?.kind !== 'merge') return;
     const controller = new AbortController();
@@ -89,25 +78,21 @@ export function BlogTagManager({
       controller.abort();
     };
   }, [api, action?.kind, targetQuery, targetAttempt]);
+
   const [busy, setBusy] = useState(false);
   const [needsRefresh, setNeedsRefresh] = useState(false);
   const [notice, setNotice] = useState<{ text: string; tone: 'error' | 'success' } | null>(null);
   const active = useRef(false);
-  const composing = useRef(false);
-  const guardComposition = (event: KeyboardEvent) => {
-    if ((composing.current || isImeComposing(event)) && ['Escape', 'Enter'].includes(event.key)) {
-      event.preventDefault();
-      event.stopPropagation();
-    }
-  };
   const nameInput = useRef<HTMLInputElement>(null);
   const actionTrigger = useRef<HTMLElement | null>(null);
   useEffect(() => {
     if (action?.kind === 'rename' && !busy) nameInput.current?.focus();
   }, [action, busy]);
+
   const [selectedTag, setSelectedTag] = useState<(typeof tags)[number] | undefined>();
   const selected = selectedTag ? { ...selectedTag, posts: association.items } : undefined;
   const directoryCursor = cursors.at(-1);
+
   const readCatalog = useCallback(
     async (signal?: AbortSignal) => {
       const page = await api.tags(
@@ -127,6 +112,7 @@ export function BlogTagManager({
     },
     [api, query, directoryCursor],
   );
+
   useEffect(() => {
     if (!enabled) return;
     const controller = new AbortController();
@@ -143,6 +129,7 @@ export function BlogTagManager({
       controller.abort();
     };
   }, [readCatalog, enabled]);
+
   const readBatch = useCallback(
     async (slug: string, cursor?: string, signal?: AbortSignal) => {
       const page = await api.posts({ tag: slug, limit: 100, ...(cursor ? { cursor } : {}) }, signal);
@@ -153,6 +140,7 @@ export function BlogTagManager({
     },
     [api],
   );
+
   useEffect(() => {
     if (!action) return;
     const controller = new AbortController();
@@ -167,6 +155,7 @@ export function BlogTagManager({
       });
     return () => controller.abort();
   }, [action, requestedCursor, readBatch, batchAttempt]);
+
   const replacement =
     action?.kind === 'rename'
       ? { name: name.trim(), slug: action.slug }
@@ -183,7 +172,8 @@ export function BlogTagManager({
           (action?.kind !== 'rename' ||
             (replacement.name && (selected.names.length > 1 || replacement.name !== selected.tag.name))))),
   );
-  const start = (kind: TagAction['kind'], slug: string) => {
+
+  const start = (kind: BlogTagAction['kind'], slug: string) => {
     if (active.current || blocked) return;
     actionTrigger.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     setNotice(needsRefresh ? { tone: 'error', text: '请先重新读取标签，核对上次修改结果后再继续。' } : null);
@@ -196,6 +186,7 @@ export function BlogTagManager({
     setBatchCursor(undefined);
     setAction({ kind, slug });
   };
+
   const refresh = async () => {
     if (active.current) return;
     active.current = true;
@@ -215,6 +206,7 @@ export function BlogTagManager({
       onBusyChange?.(false);
     }
   };
+
   const submit = async () => {
     if (active.current || blocked || !canSubmit || !selected || !action) return;
     active.current = true;
@@ -253,6 +245,7 @@ export function BlogTagManager({
       onBusyChange?.(false);
     }
   };
+
   const catalogPending = readingCatalog || (busy && !action);
   const feedback = notice && <InlineNotice tone={notice.tone}>{notice.text}</InlineNotice>;
   const filtered = tags.filter(value =>
@@ -261,6 +254,7 @@ export function BlogTagManager({
     ),
   );
   const displayedTags = filtered.length > 0 ? filtered : catalogPending && tags.length > 0 ? tags : [];
+
   return (
     <TooltipProvider>
       <section className="min-w-0" aria-labelledby="blog-tags-heading">
@@ -461,210 +455,38 @@ export function BlogTagManager({
             下一页标签
           </Button>
         </nav>
-        <Dialog
-          open={Boolean(action)}
-          onOpenChange={value => {
-            if (!value && !busy) setAction(null);
+        <BlogTagActionDialog
+          action={action}
+          selected={selected}
+          associationTotal={association.total}
+          associationNextCursor={association.nextCursor}
+          busy={busy}
+          blocked={blocked}
+          needsRefresh={needsRefresh}
+          readingBatch={readingBatch}
+          batchError={batchError}
+          notice={notice}
+          feedback={feedback}
+          name={name}
+          onNameChange={setName}
+          nameInput={nameInput}
+          actionTrigger={actionTrigger}
+          target={target}
+          onTargetChange={setTarget}
+          targetQuery={targetQuery}
+          onTargetQueryChange={setTargetQuery}
+          targetTags={targetTags}
+          targetError={targetError}
+          onRetryTargetLookup={() => setTargetAttempt(value => value + 1)}
+          canSubmit={canSubmit}
+          onClose={() => setAction(null)}
+          onRetryBatch={() => setBatchAttempt(value => value + 1)}
+          onRefresh={() => void refresh()}
+          onNextBatch={() => {
+            if (association.nextCursor) setRequestedCursor(association.nextCursor);
           }}
-        >
-          <DialogContent
-            aria-labelledby="tag-action-title"
-            aria-describedby="tag-action-description"
-            showCloseButton={false}
-            className="gap-0 p-0"
-            onCompositionStart={() => {
-              composing.current = true;
-            }}
-            onCompositionEnd={() => {
-              composing.current = false;
-            }}
-            onKeyDownCapture={guardComposition}
-            onEscapeKeyDown={event => {
-              if (busy || composing.current || isImeComposing(event)) event.preventDefault();
-            }}
-            onInteractOutside={event => {
-              if (busy) event.preventDefault();
-            }}
-            onCloseAutoFocus={event => {
-              event.preventDefault();
-              actionTrigger.current?.focus();
-            }}
-            onOpenAutoFocus={event => {
-              if (action?.kind === 'rename') {
-                event.preventDefault();
-                nameInput.current?.focus();
-              }
-            }}
-          >
-            <header className="flex shrink-0 items-start justify-between gap-3 border-b-[0.5px] border-kb-hairline px-5 py-4">
-              <DialogTitle id="tag-action-title" className="m-0 text-lg font-semibold">
-                {action && actionTitles[action.kind]}
-                {selected && ` · ${selected.tag.name}`}
-              </DialogTitle>
-              <Tooltip content="关闭">
-                <IconButton
-                  variant="ghost"
-                  size="sm"
-                  label="关闭标签管理"
-                  icon={<X size={16} aria-hidden="true" />}
-                  disabled={busy}
-                  onClick={() => setAction(null)}
-                />
-              </Tooltip>
-            </header>
-            <DialogDescription id="tag-action-description" className="px-5 pt-3">
-              修改先保存到文章发布草稿，重新发布后才会公开。
-            </DialogDescription>
-            <div className="min-h-0 overflow-y-auto overscroll-contain px-5 py-4">
-              {feedback}
-              {selected ? (
-                <div className="grid gap-4">
-                  {action?.kind === 'rename' && (
-                    <Field label="标签名称" description="保持原标签网址，只修改显示名称。">
-                      {props => (
-                        <Input
-                          {...props}
-                          ref={nameInput}
-                          maxLength={50}
-                          value={name}
-                          disabled={busy}
-                          onChange={event => setName(event.target.value)}
-                        />
-                      )}
-                    </Field>
-                  )}
-                  {action?.kind === 'merge' && (
-                    <div className="grid gap-3">
-                      <Input
-                        aria-label="搜索目标标签"
-                        value={targetQuery}
-                        onChange={event => {
-                          setTargetQuery(event.target.value);
-                          setTarget('');
-                        }}
-                        placeholder="名称或标签网址"
-                      />
-                      {targetError && (
-                        <InlineNotice
-                          tone="error"
-                          action={
-                            <Button size="sm" variant="ghost" onClick={() => setTargetAttempt(value => value + 1)}>
-                              重试查找目标标签
-                            </Button>
-                          }
-                        >
-                          {targetError}
-                        </InlineNotice>
-                      )}
-                      <Field label="合并到" description="文章中已有目标标签会自动去重。">
-                        {props => (
-                          <Select value={target} disabled={busy || !targetTags} onValueChange={setTarget}>
-                            <SelectTrigger
-                              {...props}
-                              aria-label="合并到"
-                              className="w-full"
-                              onKeyDownCapture={guardComposition}
-                            >
-                              <SelectValue
-                                placeholder={targetTags || targetError ? '选择已有标签' : '正在查找目标标签…'}
-                              />
-                            </SelectTrigger>
-                            <SelectContent
-                              onKeyDownCapture={guardComposition}
-                              onEscapeKeyDown={event => {
-                                if (composing.current || isImeComposing(event)) event.preventDefault();
-                              }}
-                            >
-                              {targetTags
-                                ?.filter(value => value.slug !== action.slug)
-                                .map(value => (
-                                  <SelectItem key={value.slug} value={value.slug}>
-                                    {value.name}
-                                  </SelectItem>
-                                ))}
-                            </SelectContent>
-                          </Select>
-                        )}
-                      </Field>
-                    </div>
-                  )}
-                  {action?.kind !== 'inspect' && !readingBatch && !batchError && (
-                    <p className="m-0 text-sm leading-7 text-kb-fg-muted">
-                      将修改本批 {selected.posts.length} 篇文章的发布草稿（共 {association.total}{' '}
-                      篇关联）。已公开的版本保持原样，重新发布文章后才会生效。
-                    </p>
-                  )}
-                  <div>
-                    <h3 className="m-0 mb-2 text-sm font-medium">
-                      {action?.kind === 'inspect' ? '使用这个标签的文章' : '本次涉及的文章'}
-                    </h3>
-                    {readingBatch ? (
-                      <LoadingPlaceholder list compact label="正在读取关联文章…" />
-                    ) : batchError ? (
-                      <InlineNotice tone="error">{batchError}</InlineNotice>
-                    ) : !selected.posts.length ? (
-                      <p className="text-sm text-kb-fg-muted">暂无关联文章。</p>
-                    ) : (
-                      <ul className="m-0 list-none divide-y divide-kb-hairline p-0">
-                        {selected.posts.map(post => (
-                          <li key={post.id} className="py-2 text-sm">
-                            {post.sourceDocumentId ? (
-                              <a
-                                href={`/documents/${post.sourceDocumentId}`}
-                                className="break-words text-kb-amber hover:underline"
-                              >
-                                {post.metadata.title}
-                              </a>
-                            ) : (
-                              <span className="break-words">
-                                {post.metadata.title} <span className="text-xs text-kb-fg-muted">· 来源已删除</span>
-                              </span>
-                            )}
-                          </li>
-                        ))}
-                      </ul>
-                    )}
-                  </div>
-                </div>
-              ) : (
-                <p className="text-sm leading-7 text-kb-fg-muted">这个标签已变化，请重新读取后再操作。</p>
-              )}
-            </div>
-            <footer className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t-[0.5px] border-kb-hairline px-5 py-4">
-              <Button variant="ghost" disabled={busy} onClick={() => setAction(null)}>
-                取消
-              </Button>
-              {batchError && !needsRefresh && (
-                <Button size="sm" disabled={busy || blocked} onClick={() => setBatchAttempt(value => value + 1)}>
-                  重试读取关联文章
-                </Button>
-              )}
-              {notice?.tone === 'error' && (
-                <Button size="sm" disabled={busy || blocked || readingBatch} onClick={() => void refresh()}>
-                  重新读取标签
-                </Button>
-              )}
-              {action?.kind === 'inspect' && association.nextCursor && !batchError && (
-                <Button
-                  disabled={busy || blocked || readingBatch}
-                  onClick={() => setRequestedCursor(association.nextCursor!)}
-                >
-                  下一批关联文章
-                </Button>
-              )}
-              {action?.kind !== 'inspect' && (
-                <Button
-                  variant="primary"
-                  aria-busy={busy}
-                  disabled={busy || blocked || !canSubmit}
-                  onClick={() => void submit()}
-                >
-                  确认修改草稿
-                </Button>
-              )}
-            </footer>
-          </DialogContent>
-        </Dialog>
+          onSubmit={() => void submit()}
+        />
       </section>
     </TooltipProvider>
   );

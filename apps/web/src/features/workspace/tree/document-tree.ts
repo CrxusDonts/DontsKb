@@ -1,5 +1,7 @@
 import { getPlatform } from '../../../platform/runtime';
 
+import { clamp } from '../../../ui/format-utils';
+
 export interface DocumentTreeItem {
   id: string;
   ownerId?: string;
@@ -80,10 +82,6 @@ export function flattenDocumentTree(
   };
   append(null, 0);
   return flattened;
-}
-
-function clamp(value: number, minimum: number, maximum: number): number {
-  return Math.min(Math.max(value, minimum), maximum);
 }
 
 export function projectDocumentDrop(input: {

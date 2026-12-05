@@ -2,10 +2,8 @@ import type { EditorDocument } from '@dontskb/editor';
 import { useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { invalidateDocumentMutationQueries, queryKeys } from '../../../app/query-keys';
-import { updateNavigationTitle } from '../../navigation/use-document-navigation';
 import { publishDocumentUndo } from '../../trash/document-undo';
 import type { TrashApi } from '../../trash/trash-api';
-import type { DocumentTreeItem } from '../../workspace/tree/document-tree';
 import { documentTreeQueryKey } from '../../workspace/tree/use-document-tree';
 import { PageCreation } from '../creation/page-creation';
 import type { DocumentVersionApi } from '../history/use-document-versions';
@@ -21,6 +19,7 @@ import {
   operationBlockedMessage,
   requireServerSaved,
 } from './document-operation-policy';
+import { cacheDocumentSnapshot, useConflictComparison } from './document-session-helpers';
 import { type DocumentDraft, type DraftRepository, UnsupportedDraftContentVersionError } from './draft-store';
 import { SaveController } from './save-controller';
 
@@ -111,31 +110,7 @@ export function useDocumentEditingSession({
   const cacheSnapshot = (
     snapshot: Pick<DocumentSnapshot, 'content' | 'revision'> & { title?: string },
     fallback?: DocumentSnapshot,
-  ) => {
-    void queryClient.invalidateQueries({ queryKey: queryKeys.documents.backlinksRoot });
-    void queryClient.invalidateQueries({ queryKey: queryKeys.documents.allDocsRoot });
-    updateNavigationTitle(queryClient, document.id, snapshot.title);
-    queryClient.setQueryData<DocumentSnapshot>(queryKeys.documents.detail(document.id), cached => {
-      // 页面离开后完成的自动保存不能重建已清除的缓存；只有明确替换快照时才初始化缺失项。
-      const current = cached ?? fallback;
-      return current === undefined
-        ? undefined
-        : current.revision > snapshot.revision
-          ? current
-          : { ...current, ...snapshot };
-    });
-    queryClient.setQueryData<readonly DocumentTreeItem[]>(documentTreeQueryKey, items =>
-      items?.map(item =>
-        item.id !== document.id || (item.revision !== undefined && item.revision > snapshot.revision)
-          ? item
-          : {
-              ...item,
-              revision: snapshot.revision,
-              ...(snapshot.title === undefined ? {} : { title: snapshot.title }),
-            },
-      ),
-    );
-  };
+  ) => cacheDocumentSnapshot(queryClient, document.id, snapshot, fallback);
   const replaceEditorSnapshot = (snapshot: Pick<DocumentSnapshot, 'content' | 'title'>) => {
     editorSnapshotRef.current = snapshot;
     setEditorSnapshot(snapshot);
@@ -451,43 +426,15 @@ export function useDocumentEditingSession({
 
   const hasConflict = saveState.status === 'conflict' || revisionConflictDraft !== null;
   const conflictOpen = hasConflict && !conflictDismissed;
-  const [comparisonLocalDraft, setComparisonLocalDraft] = useState<DocumentDraft | null>(null);
-  const [comparisonServerSnapshot, setComparisonServerSnapshot] = useState<DocumentSnapshot | null>(null);
-  const [comparisonLoading, setComparisonLoading] = useState(false);
-  const [comparisonError, setComparisonError] = useState<string | undefined>();
-  const conflictDraftUnprotected = controller.hasUnprotectedChanges();
-  useEffect(() => {
-    if (!conflictOpen) return;
-    let active = true;
-    const abort = new AbortController();
-    setComparisonLoading(true);
-    setComparisonServerSnapshot(null);
-    setComparisonLocalDraft(revisionConflictDraft);
-    setComparisonError(undefined);
-    // 这里只读取内容供比较；用户确认前不替换编辑器、不确认草稿，也不更新文档缓存。
-    void Promise.allSettled([
-      Promise.resolve(
-        revisionConflictDraft ?? {
-          documentId: document.id,
-          baseRevision: controller.state().revision,
-          draftRevision: 'current',
-          updatedAt: Date.now(),
-          ...editorSnapshotRef.current,
-        },
-      ),
-      api.getDocument(document.id, abort.signal),
-    ]).then(([local, remote]) => {
-      if (!active) return;
-      if (local.status === 'fulfilled') setComparisonLocalDraft(local.value ?? revisionConflictDraft);
-      if (remote.status === 'fulfilled') setComparisonServerSnapshot(remote.value);
-      else setComparisonError('无法读取服务器版本；本机草稿仍会保留。可稍后重新打开对比。');
-      setComparisonLoading(false);
-    });
-    return () => {
-      active = false;
-      abort.abort();
-    };
-  }, [conflictOpen, document.id, drafts, api, revisionConflictDraft, conflictDraftUnprotected]);
+  const { comparisonLocalDraft, comparisonServerSnapshot, comparisonLoading, comparisonError } = useConflictComparison({
+    conflictOpen,
+    documentId: document.id,
+    drafts,
+    api,
+    controller,
+    editorSnapshotRef,
+    revisionConflictDraft,
+  });
   const operationBlock = (): DocumentOperationBlock | undefined => {
     if (draftCheckState === 'checking') return 'checking-draft';
     if (draftCheckState === 'error') return 'draft-error';

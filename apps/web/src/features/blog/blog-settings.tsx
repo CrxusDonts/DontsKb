@@ -1,20 +1,10 @@
 import { extractPlainText } from '@dontskb/editor';
-import { Badge } from '@dontskb/ui/kit/badge';
-import { Button, IconButton } from '@dontskb/ui/kit/button';
+import { Button } from '@dontskb/ui/kit/button';
 import { cn } from '@dontskb/ui/kit/cn';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@dontskb/ui/kit/dialog';
-import { Spinner } from '@dontskb/ui/kit/spinner';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@dontskb/ui/kit/tabs';
-import { Tooltip, TooltipProvider } from '@dontskb/ui/kit/tooltip';
+import { TooltipProvider } from '@dontskb/ui/kit/tooltip';
 import { useBlocker } from '@tanstack/react-router';
-import { Check, CheckCircle2, CircleUser, Copy, ExternalLink, RefreshCw } from 'lucide-react';
+import { CheckCircle2, ExternalLink } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useBackendClient } from '../../app/providers';
 import { confirmAction } from '../../ui/confirm-action';
@@ -22,9 +12,15 @@ import { InlineNotice } from '../../ui/inline-notice';
 import { LoadingPlaceholder } from '../../ui/loading-placeholder';
 import { createAssetApi } from '../assets/asset-api';
 import { BlogApiError, type BlogPostRecord, type BlogPreview, type BlogSiteDraft, createBlogApi } from './blog-api';
+import {
+  BlogDepartureDialog,
+  BlogSettingsActionBar,
+  BlogSettingsHeader,
+  type BlogSiteStep,
+  BlogSiteStepper,
+} from './blog-settings-chrome';
 import { BlogSettingsPosts } from './blog-settings-posts';
-import { BlogAvatar, BlogSiteFields } from './blog-site-fields';
-import { BlogSiteOverview } from './blog-site-overview';
+import { BlogSiteFields } from './blog-site-fields';
 import { BlogSitePreviewCard } from './blog-site-preview-card';
 import { BlogTagManager } from './blog-tag-manager';
 import { PreviewFrame } from './preview-frame';
@@ -42,12 +38,6 @@ const emptyDraft: BlogSiteDraft = {
   links: [],
 };
 type ManagementTab = 'site' | 'posts' | 'tags';
-type SiteStep = 'basic' | 'about' | 'preview' | 'complete';
-const siteSteps = [
-  { value: 'basic', label: '基本信息' },
-  { value: 'about', label: '关于' },
-  { value: 'preview', label: '预览' },
-] as const;
 
 export function BlogSettings({ initialTab, viewKey }: { initialTab?: ManagementTab; viewKey?: string } = {}) {
   const viewStorageKey = viewKey ? `dontskb:blog-view:v1:${viewKey}` : null;
@@ -66,7 +56,7 @@ export function BlogSettings({ initialTab, viewKey }: { initialTab?: ManagementT
   const [tab, setTab] = useState<ManagementTab>(
     initialTab ?? (['site', 'posts', 'tags'].includes(restored?.tab) ? restored.tab : 'site'),
   );
-  const [step, setStep] = useState<SiteStep>(restored?.step === 'about' ? 'about' : 'basic');
+  const [step, setStep] = useState<BlogSiteStep>(restored?.step === 'about' ? 'about' : 'basic');
   useEffect(() => {
     if (!viewStorageKey) return;
     try {
@@ -87,7 +77,6 @@ export function BlogSettings({ initialTab, viewKey }: { initialTab?: ManagementT
   const [draft, setDraft] = useState<BlogSiteDraft>(emptyDraft);
   const [revision, setRevision] = useState(0);
   const [origin, setOrigin] = useState<string | null>(null);
-  // Only mutation receipts are shared. Each listing owns its server page and total.
   const [postChanges, setPostChanges] = useState({ revision: 0, receipts: new Map<string, BlogPostRecord>() });
   const recordPostChanges = (changed: BlogPostRecord[]) => {
     setPostChanges(previous => {
@@ -160,7 +149,7 @@ export function BlogSettings({ initialTab, viewKey }: { initialTab?: ManagementT
       focusStep.current = false;
     }
   }, [step]);
-  const moveTo = (value: SiteStep) => {
+  const moveTo = (value: BlogSiteStep) => {
     setNotice('');
     focusStep.current = true;
     setStep(value);
@@ -341,123 +330,37 @@ export function BlogSettings({ initialTab, viewKey }: { initialTab?: ManagementT
     <TooltipProvider>
       <div className="flex min-h-full w-full min-w-0 flex-col @container" data-blog-settings>
         <div className="mx-auto w-full max-w-[980px] min-w-0 flex-1 px-6 pt-6 pb-6 max-sm:px-4 max-sm:pt-4 max-sm:pb-4">
-          <Dialog
+          <BlogDepartureDialog
             open={departureOpen}
-            onOpenChange={open => {
-              if (!open && !departureSaving) finishDeparture(true);
+            saving={departureSaving}
+            onKeepEditing={() => finishDeparture(true)}
+            onDiscardAndLeave={() => finishDeparture(false)}
+            onSaveAndLeave={() => {
+              setDepartureSaving(true);
+              void save()
+                .then(() => finishDeparture(false))
+                .catch(() => {
+                  setNoticeTone('error');
+                  setNotice('保存草稿失败，请重试。');
+                  finishDeparture(true);
+                })
+                .finally(() => setDepartureSaving(false));
             }}
-          >
-            <DialogContent showCloseButton={false}>
-              <DialogHeader>
-                <DialogTitle>站点资料尚未保存</DialogTitle>
-                <DialogDescription>保存草稿后可以离开，也可以继续编辑或放弃本次修改。</DialogDescription>
-              </DialogHeader>
-              <DialogFooter className="border-t border-kb-line pt-4">
-                <Button variant="ghost" disabled={departureSaving} onClick={() => finishDeparture(true)}>
-                  继续编辑
-                </Button>
-                <Button variant="ghost" disabled={departureSaving} onClick={() => finishDeparture(false)}>
-                  放弃并离开
-                </Button>
-                <Button
-                  variant="primary"
-                  disabled={departureSaving}
-                  onClick={() => {
-                    setDepartureSaving(true);
-                    void save()
-                      .then(() => finishDeparture(false))
-                      .catch(() => {
-                        setNoticeTone('error');
-                        setNotice('保存草稿失败，请重试。');
-                        finishDeparture(true);
-                      })
-                      .finally(() => setDepartureSaving(false));
-                  }}
-                >
-                  保存草稿并离开
-                </Button>
-              </DialogFooter>
-            </DialogContent>
-          </Dialog>
-
-          <header
-            className="kb-glass-panel mb-5 flex flex-col gap-4 rounded-kb-panel p-5 @2xl:flex-row @2xl:items-center @2xl:justify-between"
-            aria-label="站点状态"
-          >
-            <div className="flex min-w-0 items-start gap-4">
-              <div className="flex size-14 shrink-0 items-center justify-center overflow-hidden rounded-full border-0 bg-kb-well text-kb-ink-3">
-                {loaded && draft.avatarAssetId ? (
-                  <BlogAvatar assetId={draft.avatarAssetId} iconSize={28} />
-                ) : (
-                  <CircleUser size={28} aria-hidden="true" />
-                )}
-              </div>
-              <div className="min-w-0 flex-1">
-                <div className="flex flex-wrap items-center gap-2">
-                  <p className="m-0 font-kb-ui text-[19px] font-semibold tracking-[-0.015em] text-kb-ink">
-                    {loaded ? draft.name || '个人博客' : '个人博客'}
-                  </p>
-                  {loaded && draft.role.trim() && <Badge tone="neutral">{draft.role.trim()}</Badge>}
-                </div>
-                {loaded && draft.tagline.trim() && (
-                  <p className="mt-1 mb-0 break-words text-[13px] text-kb-ink-2">{draft.tagline.trim()}</p>
-                )}
-                <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                  <span className="break-all rounded-full border-0 bg-kb-well px-2.5 py-0.5 font-kb-mono text-[11.5px] text-kb-amber">
-                    {!loaded ? '读取站点配置后显示访问地址' : publicBlogUrl || origin || '博客地址尚未配置'}
-                  </span>
-                  {publicBlogUrl && (
-                    <>
-                      <Tooltip content={copiedUrl ? '已复制' : '复制博客地址'}>
-                        <IconButton
-                          type="button"
-                          size="sm"
-                          variant="ghost"
-                          label="复制博客地址"
-                          icon={
-                            copiedUrl ? <Check size={13} aria-hidden="true" /> : <Copy size={13} aria-hidden="true" />
-                          }
-                          onClick={() => void copyBlogUrl()}
-                        />
-                      </Tooltip>
-                      <Tooltip content="在新标签页打开公开博客">
-                        <Button asChild size="sm" variant="ghost" className="h-7 px-2 text-[11.5px] text-kb-ink-2">
-                          <a href={publicBlogUrl} target="_blank" rel="noopener noreferrer">
-                            访问博客
-                            <ExternalLink size={12} aria-hidden="true" />
-                          </a>
-                        </Button>
-                      </Tooltip>
-                    </>
-                  )}
-                </div>
-              </div>
-            </div>
-            <div className="flex shrink-0 flex-col items-start gap-2.5 border-0 border-t-[0.5px] border-solid border-kb-hairline pt-3 @2xl:items-end @2xl:border-t-0 @2xl:pt-0">
-              <div className="inline-flex items-center gap-1.5 rounded-full border-0 bg-kb-well px-3 py-1 text-[12px] text-kb-ink-2">
-                {loading ? (
-                  <Spinner />
-                ) : (
-                  <span
-                    aria-hidden="true"
-                    className={cn(
-                      'size-2 rounded-full',
-                      !loaded
-                        ? 'bg-kb-danger'
-                        : dirty
-                          ? 'bg-kb-warning'
-                          : revision > 0
-                            ? 'bg-kb-success'
-                            : 'bg-kb-ink-3',
-                    )}
-                  />
-                )}
-                <span>{statusLabel}</span>
-              </div>
-              <BlogSiteOverview read={api.overview} revision={postChanges.revision} />
-            </div>
-          </header>
-
+          />
+          <BlogSettingsHeader
+            loaded={loaded}
+            loading={loading}
+            dirty={dirty}
+            revision={revision}
+            draft={draft}
+            origin={origin}
+            publicBlogUrl={publicBlogUrl}
+            copiedUrl={copiedUrl}
+            statusLabel={statusLabel}
+            onCopyUrl={() => void copyBlogUrl()}
+            readOverview={api.overview}
+            overviewRevision={postChanges.revision}
+          />
           <Tabs value={tab} onValueChange={value => setTab(value as ManagementTab)}>
             <TabsList variant="underline" aria-label="博客管理" className="mb-4 w-full justify-start">
               {(
@@ -475,57 +378,14 @@ export function BlogSettings({ initialTab, viewKey }: { initialTab?: ManagementT
 
             <TabsContent value="site" forceMount hidden={tab !== 'site'} aria-label="站点资料管理">
               {step !== 'complete' && (
-                <nav aria-label="站点发布步骤" className="mb-5 flex flex-wrap items-center gap-2">
-                  {siteSteps.map((item, index) => {
-                    const isActive = step === item.value;
-                    const activeIndex = siteSteps.findIndex(entry => entry.value === step);
-                    const isDone = activeIndex > index;
-                    return (
-                      <div key={item.value} className="flex items-center gap-2">
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="sm"
-                          className={cn(
-                            'h-8.5 gap-1.5 rounded-full border-0 px-3 text-[12.5px] transition-all sm:gap-2 sm:px-3.5',
-                            isActive
-                              ? 'kb-glass-chrome font-semibold text-kb-ink'
-                              : isDone
-                                ? 'bg-kb-well/70 font-medium text-kb-ink hover:bg-kb-well'
-                                : 'bg-transparent font-normal text-kb-ink-3',
-                          )}
-                          aria-current={isActive ? 'step' : undefined}
-                          disabled={
-                            busy ||
-                            unknown ||
-                            !loaded ||
-                            (item.value === 'about' && step === 'basic') ||
-                            (item.value === 'preview' && !preview)
-                          }
-                          onClick={() => moveTo(item.value)}
-                        >
-                          <span
-                            className={cn(
-                              'inline-flex size-5 items-center justify-center rounded-full text-[11px] font-semibold',
-                              isActive
-                                ? 'bg-kb-amber text-kb-on-solid'
-                                : isDone
-                                  ? 'bg-kb-well text-kb-ink'
-                                  : 'bg-kb-well text-kb-ink-3',
-                            )}
-                            aria-hidden="true"
-                          >
-                            {index + 1}
-                          </span>
-                          {item.label}
-                        </Button>
-                        {index < siteSteps.length - 1 && (
-                          <span className="hidden h-[0.5px] w-6 bg-kb-hairline sm:inline-block" aria-hidden="true" />
-                        )}
-                      </div>
-                    );
-                  })}
-                </nav>
+                <BlogSiteStepper
+                  step={step}
+                  busy={busy}
+                  unknown={unknown}
+                  loaded={loaded}
+                  hasPreview={Boolean(preview)}
+                  onMoveTo={moveTo}
+                />
               )}
               {loading && !loaded ? (
                 <LoadingPlaceholder list label="正在读取博客设置…" />
@@ -659,152 +519,36 @@ export function BlogSettings({ initialTab, viewKey }: { initialTab?: ManagementT
           </Tabs>
         </div>
 
-        <div
-          className="kb-glass-chrome sticky bottom-0 z-20 mt-auto rounded-none border-0 border-t-[0.5px] border-solid border-kb-hairline px-4 py-2.5 sm:px-6 sm:py-3"
-          data-blog-settings-actions
-        >
-          <div className="mx-auto w-full max-w-[980px] min-w-0">
-            {notice && (
-              <div className="mb-3" data-blog-settings-notice>
-                <InlineNotice tone={noticeTone}>
-                  <span>{notice}</span>
-                  {unknown && <p className="mt-1 mb-0">操作结果尚未确认，请沿用原请求重试。</p>}
-                </InlineNotice>
-              </div>
-            )}
-            {unknown && withdrawal.current && (
-              <div className="flex flex-wrap items-center justify-end gap-3">
-                <span className="min-w-0 flex-1 text-xs break-words text-kb-fg-muted [overflow-wrap:anywhere]">
-                  确认「{withdrawal.current.post.metadata.title}」的撤回结果
-                </span>
-                <Button
-                  aria-label={busy ? '正在确认撤回…' : undefined}
-                  variant="primary"
-                  aria-busy={busy}
-                  disabled={busy}
-                  onClick={() => withdrawal.current && withdraw(withdrawal.current.post)}
-                >
-                  重试撤回
-                </Button>
-              </div>
-            )}
-            {tab === 'site' && (
-              <div className="flex flex-nowrap items-center justify-end gap-2 sm:flex-wrap sm:gap-3">
-                {step === 'complete' ? (
-                  <>
-                    <span className="text-xs text-kb-fg-muted">站点公开版本已确认</span>
-                    <Button ref={resultButton} onClick={() => moveTo('basic')}>
-                      继续编辑
-                    </Button>
-                  </>
-                ) : unknown && flow.pending ? (
-                  <>
-                    <span className="hidden text-xs text-kb-fg-muted sm:inline">请先确认站点发布结果</span>
-                    <Button
-                      aria-label={busy ? '正在确认站点发布…' : undefined}
-                      variant="primary"
-                      aria-busy={busy}
-                      disabled={busy}
-                      onClick={confirm}
-                    >
-                      重试并确认站点发布结果
-                    </Button>
-                  </>
-                ) : (
-                  <>
-                    {dirty && (
-                      <span className="mr-auto hidden text-[12px] font-medium text-kb-warning sm:inline">
-                        有未保存的修改
-                      </span>
-                    )}
-                    <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
-                      {step === 'about' && (
-                        <Button variant="ghost" disabled={busy} onClick={() => moveTo('basic')}>
-                          上一步
-                        </Button>
-                      )}
-                      {step === 'preview' && (
-                        <Button variant="ghost" disabled={busy || unknown} onClick={() => moveTo('about')}>
-                          返回修改
-                        </Button>
-                      )}
-                      {step !== 'preview' && (
-                        <Button
-                          busy={busy && busyLabel === '正在保存草稿…'}
-                          aria-label={busy && busyLabel === '正在保存草稿…' ? busyLabel : undefined}
-                          disabled={!loaded || busy || unknown || !dirty || !draft.name.trim()}
-                          onClick={() =>
-                            void run(async () => {
-                              await save();
-                              setNoticeTone('success');
-                              setNotice('草稿已保存，博客尚未更新。');
-                            }, '正在保存草稿…')
-                          }
-                        >
-                          保存草稿
-                        </Button>
-                      )}
-                      {step !== 'preview' && (
-                        <Button
-                          variant="ghost"
-                          aria-label="重新读取"
-                          className="max-sm:px-2"
-                          disabled={busy || unknown}
-                          onClick={reload}
-                        >
-                          <RefreshCw size={15} aria-hidden="true" />
-                          <span className="hidden sm:inline">重新读取</span>
-                        </Button>
-                      )}
-                    </div>
-                    {step === 'basic' ? (
-                      <Button
-                        variant="primary"
-                        className="shrink-0"
-                        disabled={!loaded || busy || unknown}
-                        onClick={next}
-                      >
-                        下一步
-                      </Button>
-                    ) : step === 'about' ? (
-                      <Button
-                        aria-label={busy && busyLabel === '正在保存草稿并生成预览…' ? busyLabel : undefined}
-                        variant="primary"
-                        className="shrink-0"
-                        busy={busy && busyLabel === '正在保存草稿并生成预览…'}
-                        disabled={!loaded || busy || unknown}
-                        onClick={prepare}
-                      >
-                        保存草稿并预览
-                      </Button>
-                    ) : (
-                      <Button
-                        aria-label={busy ? '正在确认站点发布…' : undefined}
-                        variant="primary"
-                        className="shrink-0"
-                        aria-busy={busy}
-                        disabled={busy || !previewReady || unknown}
-                        onClick={confirm}
-                      >
-                        确认发布站点资料
-                      </Button>
-                    )}
-                    {step !== 'preview' && (
-                      <p className="m-0 hidden w-full text-xs leading-5 text-kb-fg-muted sm:block">
-                        {dirty ? '' : revision > 0 ? '资料已保存为草稿，博客尚未更新' : '填写资料后可保存草稿'}
-                      </p>
-                    )}
-                  </>
-                )}
-              </div>
-            )}
-            {busy && tab !== 'site' && (
-              <p role="status" className="m-0 text-xs text-kb-fg-muted">
-                {busyLabel}
-              </p>
-            )}
-          </div>
-        </div>
+        <BlogSettingsActionBar
+          tab={tab}
+          step={step}
+          notice={notice}
+          noticeTone={noticeTone}
+          unknown={unknown}
+          hasPendingFlow={Boolean(flow.pending)}
+          pendingWithdrawal={withdrawal.current?.post ?? null}
+          busy={busy}
+          busyLabel={busyLabel}
+          dirty={dirty}
+          loaded={loaded}
+          revision={revision}
+          draftName={draft.name}
+          previewReady={previewReady}
+          resultButton={resultButton}
+          onRetryWithdraw={withdraw}
+          onMoveTo={moveTo}
+          onSaveDraft={() =>
+            void run(async () => {
+              await save();
+              setNoticeTone('success');
+              setNotice('草稿已保存，博客尚未更新。');
+            }, '正在保存草稿…')
+          }
+          onReload={reload}
+          onNext={next}
+          onPrepare={prepare}
+          onConfirm={confirm}
+        />
       </div>
     </TooltipProvider>
   );

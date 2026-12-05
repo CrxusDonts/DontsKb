@@ -8,6 +8,7 @@ import { useState } from 'react';
 import { useBackendClient } from '../../app/providers';
 import { queryKeys } from '../../app/query-keys';
 import { confirmAction } from '../../ui/confirm-action';
+import { formatLocalDateTime24 } from '../../ui/format-utils';
 import { LoadingPlaceholder } from '../../ui/loading-placeholder';
 import { SettingsGroup, SettingsRow } from './settings-layout';
 
@@ -17,10 +18,6 @@ function sessionStatus(item: DeviceSession): { label: string; active: boolean } 
   if (item.revokedAt !== null) return { label: '已撤销', active: false };
   if (new Date(item.expiresAt).getTime() <= Date.now()) return { label: '已过期', active: false };
   return { label: '已授权', active: true };
-}
-
-function formatTime(value: string): string {
-  return new Date(value).toLocaleString(undefined, { hour12: false });
 }
 
 function deviceIcon(clientName: string | null | undefined) {
@@ -141,7 +138,7 @@ export function DeviceSessionsSection() {
                   </div>
                 </div>
                 <p className="kb-tabular mt-1 mb-0 break-words text-[12px] text-kb-ink-3">
-                  授权于 {formatTime(item.createdAt)} · 有效期至 {formatTime(item.expiresAt)}
+                  授权于 {formatLocalDateTime24(item.createdAt)} · 有效期至 {formatLocalDateTime24(item.expiresAt)}
                 </p>
               </div>
             </div>

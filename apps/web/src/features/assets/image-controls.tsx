@@ -6,18 +6,19 @@ import { Segmented } from '@dontskb/ui/kit/segmented';
 import type { Editor } from '@tiptap/react';
 import { Settings2 } from 'lucide-react';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { clamp } from '../../ui/format-utils';
 import { BlockResizeCorner } from './block-resize-corner';
 import { MediaBlockActions } from './media-block-actions';
 import { MediaResizeHandle } from './media-resize-handle';
 import '../editor/editor-content.css';
 
 export function clampImageWidth(value: number) {
-  return Math.max(20, Math.min(100, Math.round(value)));
+  return clamp(Math.round(value), 20, 100);
 }
 
 type Alignment = 'left' | 'center' | 'right';
 export type BlockLayoutPatch = { widthPercent?: number; alignment?: Alignment; blockHeight?: number | null };
-const clampBlockHeight = (value: number) => Math.max(160, Math.min(1600, Math.round(value)));
+const clampBlockHeight = (value: number) => clamp(Math.round(value), 160, 1600);
 type Props = {
   width: number;
   alignment: Alignment;

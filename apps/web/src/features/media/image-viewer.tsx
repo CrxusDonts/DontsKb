@@ -4,6 +4,7 @@ import { Dialog, DialogContent } from '@dontskb/ui/kit/dialog';
 import { Tooltip, TooltipProvider } from '@dontskb/ui/kit/tooltip';
 import { Maximize2, RotateCcw, X, ZoomIn, ZoomOut } from 'lucide-react';
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { clamp } from '../../ui/format-utils';
 
 type ImageProps = {
   src: string;
@@ -17,7 +18,7 @@ const MIN_ZOOM = 0.1;
 const MAX_ZOOM = 5;
 
 function clampZoom(value: number) {
-  return Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, Math.round(value * 100) / 100));
+  return clamp(Math.round(value * 100) / 100, MIN_ZOOM, MAX_ZOOM);
 }
 
 function touchDistance(a: Touch, b: Touch) {
