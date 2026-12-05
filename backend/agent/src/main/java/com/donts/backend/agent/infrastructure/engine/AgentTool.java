@@ -1,160 +1,67 @@
 package com.donts.backend.agent.infrastructure.engine;
 
-import com.donts.backend.agent.application.tavily.dto.TavilyOperation;
 import com.donts.backend.agent.domain.task.model.AgentToolNames;
-import com.donts.backend.agent.infrastructure.engine.capture.CaptureTools;
-import com.donts.backend.agent.infrastructure.engine.mcp.McpActionTools;
-import com.donts.backend.agent.infrastructure.engine.mcp.McpTools;
 import com.donts.backend.agent.infrastructure.engine.prompt.AgentPrompt;
-import com.donts.backend.agent.infrastructure.engine.research.KnowledgeTools;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
 import java.util.Optional;
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 
-/**
- * 引擎认可的固定工具身份；能力工具仍负责schema/执行，目录统一负责分组与任务ACL。
- */
+/** 引擎认可的 21 个固定原语工具身份；能力工具负责 Schema 与执行，本枚举统一管理提示词挂载与协议查找。 */
 @Getter
 @RequiredArgsConstructor
 public enum AgentTool {
-  /**
-   * 远端工作区读取。
-   */
-  READ_FILE(AgentToolNames.READ_FILE, "读取沙箱文件"),
-  /**
-   * 远端工作区写入。
-   */
-  WRITE_FILE(AgentToolNames.WRITE_FILE, "写入沙箱文件"),
-  /**
-   * 远端工作区局部编辑。
-   */
-  EDIT_FILE(AgentToolNames.EDIT_FILE, "修正沙箱文件"),
-  /**
-   * 明确授权的远端代码执行。
-   */
-  EXECUTE(AgentToolNames.EXECUTE, "执行沙箱代码"),
-
-  /**
-   * 读取知识文档。
-   */
+  /** 读取知识文档。 */
   READ_DOC(AgentToolNames.READ_DOC, "读取知识文档"),
-  /**
-   * 一步新建知识文档。
-   */
-  WRITE_DOC(AgentToolNames.WRITE_DOC, "新建知识文档", AgentPrompt.DOCUMENT),
-  /**
-   * 局部编辑知识文档。
-   */
+  /** 一步新建知识文档。 */
+  WRITE_DOC(AgentToolNames.WRITE_DOC, "新建知识文档"),
+  /** 局部编辑知识文档。 */
   EDIT_DOC(AgentToolNames.EDIT_DOC, "编辑知识文档"),
-  /**
-   * 离线渲染图表并自检预览。
-   */
-  RENDER_DIAGRAM(AgentToolNames.RENDER_DIAGRAM, "渲染图表", AgentPrompt.DOCUMENT_ARTIFACT),
-  /**
-   * 搜索本人知识库。
-   */
-  SEARCH_KNOWLEDGE(KnowledgeTools.SEARCH, "搜索知识库"),
-  /**
-   * 读取冻结知识材料。
-   */
-  READ_DOCUMENT(KnowledgeTools.READ, "读取知识材料", AgentPrompt.KNOWLEDGE),
-  /**
-   * 读取收集上下文。
-   */
-  READ_CAPTURE(CaptureTools.READ, "读取收集条目"),
-  /**
-   * 准备受控收集写入。
-   */
-  CREATE_CAPTURE(CaptureTools.CREATE, "创建收集条目"),
-  /**
-   * 查看已授权只读连接目录。
-   */
-  LIST_CONNECTION_TOOLS(McpTools.LIST, "查看连接查询工具"),
-  /**
-   * 执行受控只读连接查询。
-   */
-  QUERY_CONNECTION(McpTools.QUERY, "查询连接"),
-  /**
-   * 查看受控连接操作目录。
-   */
-  LIST_CONNECTION_ACTIONS(McpActionTools.LIST, "查看连接操作"),
-  /**
-   * 准备外部操作提案。
-   */
-  PREPARE_CONNECTION_ACTION(McpActionTools.PREPARE, "准备连接操作提案"),
-
-  /** 按需申请当前任务的连接业务授权。 */
-  REQUEST_MCP_ACCESS(AgentToolNames.REQUEST_MCP_ACCESS, "申请连接业务授权"),
-
+  /** 离线渲染图表并自检预览。 */
+  RENDER_DIAGRAM(AgentToolNames.RENDER_DIAGRAM, "渲染图表"),
+  /** 远端工作区读取。 */
+  READ_FILE(AgentToolNames.READ_FILE, "读取沙箱文件"),
+  /** 远端工作区写入。 */
+  WRITE_FILE(AgentToolNames.WRITE_FILE, "写入沙箱文件"),
+  /** 远端工作区局部编辑。 */
+  EDIT_FILE(AgentToolNames.EDIT_FILE, "修正沙箱文件"),
+  /** 明确授权的远端代码与命令执行。 */
+  EXECUTE(AgentToolNames.EXECUTE, "执行沙箱代码"),
+  /** 主动推送工作区文件至右侧工作台产物区。 */
+  PUBLISH_OUTPUT(AgentToolNames.PUBLISH_OUTPUT, "发布工作区产物", AgentPrompt.SANDBOX),
+  /** 统一检索知识、收集与会话引用。 */
+  SEARCH(AgentToolNames.SEARCH, "检索知识与引用"),
+  /** 按短句柄、收集 ID 或文档 ID 分页读取引用材料。 */
+  READ_REF(AgentToolNames.READ_REF, "读取引用材料"),
+  /** 创建纯文字收集条目。 */
+  CREATE_CAPTURE(AgentToolNames.CREATE_CAPTURE, "创建收集条目"),
+  /** 公开互联网搜索。 */
+  WEB_SEARCH(AgentToolNames.WEB_SEARCH, "搜索互联网"),
+  /** 公开网页正文提取。 */
+  WEB_FETCH(AgentToolNames.WEB_FETCH, "提取公开网页"),
+  /** 向用户发起结构化确认或澄清。 */
+  ASK_USER(AgentToolNames.ASK_USER, "向用户确认"),
+  /** 按独立任务分工的单层只读子 Agent。 */
+  DELEGATE_TASKS(AgentToolNames.DELEGATE_TASKS, "委派并行子任务"),
   /** 管理本会话的定时任务。 */
   MANAGE_SCHEDULE(AgentToolNames.MANAGE_SCHEDULE, "管理定时任务", AgentPrompt.SCHEDULE),
-
-  /** 按独立任务分工的单层子 Agent。 */
-  DELEGATE_TASKS(AgentToolNames.DELEGATE_TASKS, "委派并行子任务", AgentPrompt.DELEGATE_TASKS),
-  /**
-   * Tavily有界搜索。
-   */
-  TAVILY_SEARCH(TavilyOperation.SEARCH.getCode(), "搜索互联网", AgentPrompt.TAVILY),
-  /**
-   * Tavily网页提取。
-   */
-  TAVILY_EXTRACT(TavilyOperation.EXTRACT.getCode(), "提取公开网页"),
-  /**
-   * Tavily同站爬取。
-   */
-  TAVILY_CRAWL(TavilyOperation.CRAWL.getCode(), "爬取公开站点"),
-  /**
-   * Tavily异步研究。
-   */
-  TAVILY_RESEARCH(TavilyOperation.RESEARCH.getCode(), "发起网络研究"),
-  /**
-   * Tavily研究结果读取。
-   */
-  TAVILY_RESEARCH_RESULT(TavilyOperation.RESULT.getCode(), "读取网络研究结果"),
-  /**
-   * 加载受信任的固定个人技能。
-   */
+  /** 按需加载受信任个人技能及其附带文件。 */
   LOAD_SKILL(AgentToolNames.LOAD_SKILL, "加载可信技能", AgentPrompt.AGENT_SKILLS),
-  /**
-   * 主动推送工作区文件至右侧工作台产物区。
-   */
-  PUBLISH_OUTPUT(AgentToolNames.PUBLISH_OUTPUT, "发布工作区产物", AgentPrompt.SANDBOX),
-  /**
-   * 按服务端签发的短句柄统一只读打开或检索本会话中的工作对象。
-   */
-  OPEN_REFERENCE(AgentToolNames.OPEN_REFERENCE, "打开本会话引用"),
-  /** 按标题和类型检索会话引用。 */
-  SEARCH_REFERENCES(AgentToolNames.SEARCH_REFERENCES, "检索本会话引用"),
-  /**
-   * 向用户发起结构化确认或补充信息请求。
-   */
-  ASK_USER(AgentToolNames.ASK_USER, "向用户确认"),
+  /** 管理个人长期偏好与情景记忆。 */
+  MEMORY(AgentToolNames.MEMORY, "管理个人记忆"),
+  /** 发现当前账号与任务可用的外部服务工具。 */
+  MCP_DISCOVER(AgentToolNames.MCP_DISCOVER, "查看外部服务"),
+  /** 执行外部服务只读查询、操作提案或权限申请。 */
+  MCP_CALL(AgentToolNames.MCP_CALL, "调用外部服务");
 
-  /** 观察长期个人偏好。 */
-  MEMORY_SAVE(AgentToolNames.MEMORY_SAVE, "记住个人偏好", AgentPrompt.LAYERED_MEMORY),
-
-  /** 修正长期个人偏好。 */
-  MEMORY_CORRECT(AgentToolNames.MEMORY_CORRECT, "修正个人偏好"),
-
-  /** 撤回长期个人偏好。 */
-  MEMORY_FORGET(AgentToolNames.MEMORY_FORGET, "忘记个人偏好"),
-
-  /** 召回本人其他会话的任务经历。 */
-  RECALL_EPISODES(AgentToolNames.RECALL_EPISODES, "回查以往任务");
-
-  /**
-   * 原有模型工具协议编码，复用能力端定义，不向SDK发送枚举名或序号。
-   */
+  /** 原有模型工具协议编码，不向 SDK 发送枚举名或序号。 */
   private final String code;
 
-  /**
-   * 固定身份的中文含义；详细工具描述仍由所属能力维护。
-   */
+  /** 固定身份的中文含义。 */
   private final String desc;
 
-  /** 只有需要跨工具做选择时才向主角色贡献指引。 */
+  /** 仅 3 类按需条件能力向系统提示词贡献精简规则片段。 */
   private final AgentPrompt guidance;
 
   AgentTool(String code, String desc) {
@@ -172,7 +79,10 @@ public enum AgentTool {
   }
 
   /**
-   * 边界查找；未知或空名称由任务ACL明确拒绝，绝不回退默认工具。
+   * 边界查找；未知或空名称由任务 ACL 明确拒绝，绝不回退默认工具。
+   *
+   * @param code 工具协议编码
+   * @return 匹配到的工具枚举
    */
   public static Optional<AgentTool> find(String code) {
     for (AgentTool tool : values()) {

@@ -102,7 +102,8 @@ public final class ToolExecutionTrace {
               case DENIED -> ExecutionItemStatus.REJECTED;
               case INTERRUPTED -> ExecutionItemStatus.INTERRUPTED;
               case RUNNING ->
-                  AgentToolNames.ASK_USER.equals(end.getToolCallName())
+                  (AgentToolNames.ASK_USER.equals(end.getToolCallName())
+                          || AgentToolNames.WRITES.contains(end.getToolCallName()))
                       ? ExecutionItemStatus.WAITING_CONFIRMATION
                       : ExecutionItemStatus.UNKNOWN;
             };

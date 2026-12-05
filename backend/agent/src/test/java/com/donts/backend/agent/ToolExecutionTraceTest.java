@@ -115,7 +115,7 @@ class ToolExecutionTraceTest {
     var call =
         ToolUseBlock.builder()
             .id("call-1")
-            .name("search_knowledge")
+            .name("search")
             .input(Map.of("query", "MySQL", "apiKey", "synthetic-secret"))
             .content("{}")
             .build();
@@ -141,7 +141,7 @@ class ToolExecutionTraceTest {
     toolkit.registerTool(
         new ToolBase(
             ToolBase.builder()
-                .name("search_knowledge")
+                .name("search")
                 .description("read")
                 .readOnly(true)
                 .inputSchema(Map.of("type", "object", "properties", Map.of()))) {
@@ -255,7 +255,7 @@ class ToolExecutionTraceTest {
     ToolUseBlock tool =
         ToolUseBlock.builder()
             .id("call-cancel-1")
-            .name("search_knowledge")
+            .name("search")
             .input(Map.of("query", "cancel-test"))
             .content("{}")
             .build();
@@ -294,14 +294,14 @@ class ToolExecutionTraceTest {
     ToolUseBlock doneCall =
         ToolUseBlock.builder()
             .id("call-done")
-            .name("search_knowledge")
+            .name("search")
             .input(Map.of("query", "ok"))
             .content("{}")
             .build();
     ToolUseBlock openCall =
         ToolUseBlock.builder()
             .id("call-open")
-            .name("read_document")
+            .name("read_doc")
             .input(Map.of("documentId", "doc-1"))
             .content("{}")
             .build();
@@ -309,7 +309,7 @@ class ToolExecutionTraceTest {
     ToolExecutionTrace trace = new ToolExecutionTrace(history, lease, List.of(doneCall, openCall));
     trace.accept(
         new io.agentscope.core.event.ToolResultEndEvent(
-            "reply-1", "call-done", "search_knowledge", ToolResultState.SUCCESS));
+            "reply-1", "call-done", "search", ToolResultState.SUCCESS));
 
     assertThatCode(trace::cancelled).doesNotThrowAnyException();
     assertThat(details)

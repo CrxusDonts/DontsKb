@@ -8,7 +8,6 @@ import com.donts.backend.agent.application.mcp.dto.McpToolView;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
 import com.donts.backend.common.json.JsonUtils;
-import io.agentscope.core.tool.ToolCallParam;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.IntStream;
@@ -44,10 +43,11 @@ class McpToolDiscoveryTest {
                 .map(tool -> new McpScope("a", "fixture", tool.name(), "hash", "grant"))
                 .toList());
     scopes.addFirst(scopes.getFirst());
-    var request = ToolCallParam.builder().input(Map.of("query", "issue")).build();
-    var output =
+    List<Map<String, Object>> selected =
         McpToolDiscovery.find(
-            request,
+            "issue",
+            null,
+            "read",
             scopes,
             (id, tool) -> {
               if ("issue_1".equals(tool)) {
@@ -55,8 +55,8 @@ class McpToolDiscoveryTest {
               }
               return connection;
             },
-            false);
-    List<?> selected = JsonUtils.fromJson(output, List.class);
+            null);
+    String output = JsonUtils.toJson(selected);
     assertThat(selected).hasSize(5);
     assertThat(output)
         .contains("issue_0", "issue_2", "issue_5")

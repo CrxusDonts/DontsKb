@@ -16,11 +16,7 @@ import com.donts.backend.agent.application.task.dto.DocumentWorkflowInput;
 import com.donts.backend.agent.application.task.dto.DocumentWorkflowView;
 import com.donts.backend.agent.application.task.dto.RunInput;
 import com.donts.backend.agent.application.task.dto.RunLease;
-import com.donts.backend.agent.application.task.port.TaskFence;
 import com.donts.backend.agent.application.task.port.TaskStore;
-import com.donts.backend.agent.application.tavily.dto.TavilyResearchJob;
-import com.donts.backend.agent.application.tavily.dto.TavilyResearchState;
-import com.donts.backend.agent.application.tavily.port.TavilyResearchStore;
 import com.donts.backend.agent.domain.task.model.ActionRequirement;
 import com.donts.backend.agent.domain.task.model.AgentToolNames;
 import com.donts.backend.agent.domain.task.model.AnswerEvidence;
@@ -89,14 +85,8 @@ public class TaskDelivery {
   /** 工作区产物存储端口。 */
   private final WorkspaceOutputStore workspaceOutputs;
 
-  /** 联网研究任务状态存储端口。 */
-  private final TavilyResearchStore tavilyResearch;
-
   /** 冻结材料及跨任务阅读溯源端口。 */
   private final TaskMaterialStore materials;
-
-  /** 租约围栏端口（读取受目标修订约束的研究事实）。 */
-  private final TaskFence fence;
 
   /**
    * 确保当前目标修订至少存在一组明确的交付要求；缺失时按工作流类型或默认答复要求持久化初始化。
@@ -197,17 +187,12 @@ public class TaskDelivery {
         + missing.size()
         + " 个材料引用缺少本轮阅读证据"
         + listed
-        + "。从工作集或 search_references（refType=material）取得匹配的 handle，用 open_reference 读取正文。"
-        + "若已知来源文章或收集卡片，可用 read_document(documentId) 或 read_capture(captureId) 读取。"
+        + "。请从工作集或 search(scope=\"references\", refType=\"material\") 取得匹配的 handle，用 read_ref 读取正文。"
+        + "若已知来源文章或收集卡片，可用 read_doc(documentId) 或 read_ref(captureId) 读取。"
         + "按返回的材料 ID 引用能支持结论的正文。无法核实时，删除对应引用并收窄结论或说明缺口。";
   }
 
   private static String outstandingWork(AuthoritativeFacts facts, List<DeliveryItem> items) {
-    // 2. 联网研究仍在进行中时提示模型先查询结果，避免过早宣告完成。
-    if (facts.researchJob().isPresent()
-        && isResearchInProgress(facts.researchJob().get().state())) {
-      return "联网研究任务仍在进行中，请先调用 tavily_research_result 获取完整结果后再总结回答。";
-    }
     if (facts.nextEdit().isPresent()) {
       OperationReceipt receipt = facts.nextEdit().get().receipt();
       return "文章 "
@@ -295,16 +280,13 @@ public class TaskDelivery {
 
   private static DeliveryAssessment committedStop(
       AuthoritativeFacts facts, List<DeliveryItem> items, List<DeliveryRequirement> requirements) {
-    boolean researchUnknown =
-        facts.researchJob().filter(job -> job.state() == TavilyResearchState.UNKNOWN).isPresent();
     boolean unresolvedWrite =
         facts.proposals().stream()
             .anyMatch(
                 p ->
                     ProposalStatus.UNKNOWN.getCode().equals(p.status())
                         || ProposalStatus.EXECUTING.getCode().equals(p.status()));
-    if (researchUnknown
-        || unresolvedWrite
+    if (unresolvedWrite
         || items.stream().anyMatch(item -> item.statusEnum() == DeliveryStatus.UNKNOWN)) {
       return unknownAssessment(items, requirements, hasSubstantiveDelivery(items));
     }
@@ -368,7 +350,7 @@ public class TaskDelivery {
     if (committed != null) {
       return committed;
     }
-    String trailingBlocker = detectTrailingBlocker(facts, items);
+    String trailingBlocker = detectTrailingBlocker(facts);
     boolean allRequiredDelivered =
         items.stream().filter(DeliveryItem::required).allMatch(DeliveryItem::isDelivered);
     if (allRequiredDelivered && trailingBlocker == null && !invalidCitations) {
@@ -398,17 +380,11 @@ public class TaskDelivery {
             .toList();
     List<WorkspaceOutputView> outputs =
         workspaceOutputs.list(lease.ownerId(), lease.taskId(), lease.goalRevision());
-    Optional<TavilyResearchJob> research;
-    try {
-      research = fence.fenced(lease, () -> tavilyResearch.find(lease));
-    } catch (RuntimeException leaseLost) {
-      research = Optional.empty();
-    }
     Set<String> readMaterialIds =
         materials.readMaterialIds(lease.ownerId(), lease.taskId(), lease.goalRevision());
     Optional<ProposalSummary> nextEdit =
         EditSegments.nextOpen(EditSegments.saved(goalProposals, lease.goalRevision()));
-    return new AuthoritativeFacts(nextEdit, goalProposals, outputs, research, readMaterialIds);
+    return new AuthoritativeFacts(nextEdit, goalProposals, outputs, readMaterialIds);
   }
 
   private RequirementBundle collectRequirementsAndEvidence(
@@ -679,14 +655,7 @@ public class TaskDelivery {
     return List.copyOf(items);
   }
 
-  private static String detectTrailingBlocker(AuthoritativeFacts facts, List<DeliveryItem> items) {
-    if (facts.researchJob().isPresent()
-        && facts.researchJob().get().state() != TavilyResearchState.COMPLETED) {
-      TavilyResearchState state = facts.researchJob().get().state();
-      return state == TavilyResearchState.UNKNOWN
-          ? TaskBlockerCode.EXTERNAL_OUTCOME_UNKNOWN.getCode()
-          : TaskBlockerCode.RESEARCH_CHECK_FAILED.getCode();
-    }
+  private static String detectTrailingBlocker(AuthoritativeFacts facts) {
     return facts.nextEdit().isPresent() ? TaskBlockerCode.PARTIAL_DELIVERY.getCode() : null;
   }
 
@@ -700,10 +669,6 @@ public class TaskDelivery {
       }
     }
     return Optional.empty();
-  }
-
-  private static boolean isResearchInProgress(TavilyResearchState state) {
-    return state == TavilyResearchState.PREPARED || state == TavilyResearchState.SUBMITTED;
   }
 
   private static String extractAnswer(EngineRunResult result) {
@@ -727,14 +692,12 @@ public class TaskDelivery {
    * @param nextEdit 当前目标中尚有下一段的正式编辑回执
    * @param proposals 本目标修订下的审批及交互提案列表
    * @param outputs 本目标修订下已记录的工作区产物列表
-   * @param researchJob 本目标修订下的联网研究任务记录（可选）
    * @param readMaterialIds 具备阅读证据的全部材料标识集合（含跨任务溯源）
    */
   private record AuthoritativeFacts(
       Optional<ProposalSummary> nextEdit,
       List<ProposalSummary> proposals,
       List<WorkspaceOutputView> outputs,
-      Optional<TavilyResearchJob> researchJob,
       Set<String> readMaterialIds) {}
 
   /**

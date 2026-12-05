@@ -4,10 +4,9 @@ import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 import com.donts.backend.agent.application.approval.port.ApprovalStore;
+import com.donts.backend.agent.application.conversation.ConversationDocumentReads;
 import com.donts.backend.agent.application.execution.dto.DeliveryProgress;
 import com.donts.backend.agent.application.execution.dto.EngineRunResult;
-import com.donts.backend.agent.application.execution.tool.OpenReferenceToolHandler;
-import com.donts.backend.agent.application.execution.tool.SearchReferencesToolHandler;
 import com.donts.backend.agent.application.execution.tool.ToolDispatcher;
 import com.donts.backend.agent.application.memory.port.PersonalMemoryStore;
 import com.donts.backend.agent.application.sandbox.*;
@@ -22,10 +21,14 @@ import com.donts.backend.agent.infrastructure.engine.*;
 import com.donts.backend.agent.infrastructure.engine.checkpoint.ApprovalResumption;
 import com.donts.backend.agent.infrastructure.engine.model.*;
 import com.donts.backend.agent.infrastructure.engine.observability.AgentTracer;
+import com.donts.backend.agent.infrastructure.engine.research.UnifiedReadRefTool;
+import com.donts.backend.agent.infrastructure.engine.research.UnifiedSearchTool;
 import com.donts.backend.agent.infrastructure.engine.sandbox.*;
 import com.donts.backend.agent.infrastructure.sandbox.*;
 import com.donts.backend.agent.infrastructure.sandbox.workspace.SandboxSkillProjector;
 import com.donts.backend.agent.infrastructure.sandbox.workspace.WorkspaceFiles;
+import com.donts.backend.capture.api.CaptureSearchApi;
+import com.donts.backend.knowledge.api.KnowledgeApi;
 import io.agentscope.core.message.*;
 import io.agentscope.core.model.ChatResponse;
 import io.agentscope.core.state.InMemoryAgentStateStore;
@@ -60,12 +63,18 @@ class SandboxEngineAdmissionTest {
       AgentModelFactory models,
       SandboxExecution sandbox) {
     var references = mock(com.donts.backend.agent.application.conversation.OpenReference.class);
+    ObjectProvider<CaptureSearchApi> captureSearch = mock(ObjectProvider.class);
     var approvals = mock(ApprovalStore.class);
     var dispatcher =
         new ToolDispatcher(
             List.of(
-                new OpenReferenceToolHandler(references),
-                new SearchReferencesToolHandler(references)),
+                new UnifiedSearchTool(fixture.search, captureSearch, references),
+                new UnifiedReadRefTool(
+                    references,
+                    fixture.materials,
+                    fixture.materialStore,
+                    mock(KnowledgeApi.class),
+                    mock(ConversationDocumentReads.class))),
             fixture.budgets,
             fixture.history,
             approvals,
@@ -77,12 +86,11 @@ class SandboxEngineAdmissionTest {
     when(approvalProvider.getIfAvailable()).thenReturn(approvals);
     return new AgentScopeEngine(
         memory,
-        fixture.knowledge,
-        fixture.mcp,
-        fixture.action,
+        fixture.mcpDiscover,
+        fixture.mcpCall,
         fixture.authoringTools,
         fixture.diagramRenderTool,
-        fixture.capture,
+        fixture.createCapture,
         fixture.tavily,
         new ApprovalResumption(approvals),
         new InMemoryAgentStateStore(),
@@ -149,7 +157,6 @@ class SandboxEngineAdmissionTest {
             null,
             null);
     Set<String> frozenNames = new HashSet<>(UnifiedHarnessTest.EXPECTED);
-    frozenNames.add(AgentToolNames.REQUEST_MCP_ACCESS);
     frozenNames.addAll(AgentToolNames.SANDBOX_NAMES);
     var modelCalls = new java.util.concurrent.atomic.AtomicInteger();
     var models = mock(AgentModelFactory.class);
@@ -260,7 +267,6 @@ class SandboxEngineAdmissionTest {
                 }));
     var memory = mock(PersonalMemoryStore.class);
     Set<String> frozenNames = new HashSet<>(UnifiedHarnessTest.EXPECTED);
-    frozenNames.add(AgentToolNames.REQUEST_MCP_ACCESS);
     frozenNames.addAll(AgentToolNames.SANDBOX_NAMES);
     var snapshot =
         CapabilitySnapshot.builder()

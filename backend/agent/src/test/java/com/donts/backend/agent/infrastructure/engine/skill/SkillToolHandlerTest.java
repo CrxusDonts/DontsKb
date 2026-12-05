@@ -153,11 +153,7 @@ class SkillToolHandlerTest {
 
   @Test
   void promptComposerRendersFrozenAvailableSkillsWithoutSourceSuffix() {
-    Set<String> tools = new HashSet<>(AgentToolNames.STANDARD_NAMES);
-    tools.removeAll(AgentToolNames.MCP_READ_NAMES);
-    tools.removeAll(AgentToolNames.MCP_ACTION_NAMES);
-    tools.remove(AgentToolNames.RENDER_DIAGRAM);
-    tools.remove(AgentToolNames.REQUEST_MCP_ACCESS);
+    Set<String> tools = new HashSet<>(AgentToolNames.CORE_NAMES);
     tools.add(AgentToolNames.LOAD_SKILL);
 
     FrozenSkill customSkill =

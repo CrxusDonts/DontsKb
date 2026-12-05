@@ -37,12 +37,11 @@ class ContextInjectionTest {
   private static AgentScopeEngine engine(UnifiedHarnessTest fixture, AgentStateStore checkpoint) {
     return new AgentScopeEngine(
         mock(PersonalMemoryStore.class),
-        fixture.knowledge,
-        fixture.mcp,
-        fixture.action,
+        fixture.mcpDiscover,
+        fixture.mcpCall,
         fixture.authoringTools,
         fixture.diagramRenderTool,
-        fixture.capture,
+        fixture.createCapture,
         fixture.tavily,
         new ApprovalResumption(mock(ApprovalStore.class)),
         checkpoint,
@@ -156,7 +155,7 @@ class ContextInjectionTest {
     List<Msg> input = initialInput(engine, runInput);
     assertThat(input.getLast().getTextContent()).isEqualTo("精简刚才那篇");
     assertThat(input.getFirst().getTextContent())
-        .contains("history_recap", "earlier", "周报归档", "旧图表", "open_reference");
+        .contains("history_recap", "earlier", "周报归档", "旧图表", "read_ref");
     assertThat(input.get(1).getTextContent()).isEqualTo("上次问题");
     assertThat(input)
         .filteredOn(message -> message.getRole() == MsgRole.USER)

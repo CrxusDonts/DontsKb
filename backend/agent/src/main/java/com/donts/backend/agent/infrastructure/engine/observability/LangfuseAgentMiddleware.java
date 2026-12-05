@@ -3,6 +3,7 @@ package com.donts.backend.agent.infrastructure.engine.observability;
 import io.agentscope.core.agent.Agent;
 import io.agentscope.core.agent.RuntimeContext;
 import io.agentscope.core.event.AgentEvent;
+import io.agentscope.core.event.RequireExternalExecutionEvent;
 import io.agentscope.core.event.ToolResultDataDeltaEvent;
 import io.agentscope.core.event.ToolResultEndEvent;
 import io.agentscope.core.event.ToolResultTextDeltaEvent;
@@ -17,23 +18,27 @@ import io.agentscope.core.message.URLSource;
 import io.agentscope.core.middleware.ActingInput;
 import io.agentscope.core.middleware.AgentInput;
 import io.agentscope.core.middleware.MiddlewareBase;
+import io.agentscope.core.tool.ToolSuspendException;
 import io.opentelemetry.api.trace.Span;
 import io.opentelemetry.api.trace.StatusCode;
 import io.opentelemetry.context.Context;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Function;
+import java.util.function.LongConsumer;
+import org.apache.commons.lang3.exception.ExceptionUtils;
 import reactor.core.publisher.Flux;
 
 /**
  * 挂载在 AgentScope 洋葱最外层（{@code order = 20000}）的 Langfuse 追踪中间件。
  *
- * <p>在 {@code onAgent} 透传外层 Agent 根 Span（无外层 Span 时自动补建）；在 {@code onActing} 为每个工具调用建立独立
- * {@code tool} Span 并记录完整参数、返回值与状态，同时把工具 Span 映射写入 OTel Context 供 {@code delegate_tasks}
- * 精准挂载子 Agent。
+ * <p>在 {@code onAgent} 透传外层 Agent 根 Span；在 {@code onActing} 为每个工具调用建立独立 {@code tool}
+ * Span，精准区分挂起审批（{@code DEFAULT} + {@code awaiting_approval}）与真实错误，并记录单工具真实毫秒耗时。
  */
 public final class LangfuseAgentMiddleware implements MiddlewareBase {
   /** 中间件优先级：AgentScope 2.0.5 数值越大越靠最外层，位于 TaskExecutionMiddleware (10000) 之外。 */
@@ -47,6 +52,9 @@ public final class LangfuseAgentMiddleware implements MiddlewareBase {
 
   /** OpenTelemetry GenAI 工具调用标识键。 */
   private static final String ATTR_GEN_AI_TOOL_CALL_ID = "gen_ai.tool.call.id";
+
+  /** 等待人工审批或外部澄清挂起时的标准状态消息。 */
+  private static final String STATUS_AWAITING_APPROVAL = "awaiting_approval";
 
   /** 统一追踪门面。 */
   private final AgentTracer tracer;
@@ -146,6 +154,7 @@ public final class LangfuseAgentMiddleware implements MiddlewareBase {
           List<ToolSpanHandle> allHandles = new ArrayList<>(calls.size());
           Map<String, ToolSpanHandle> handles = new LinkedHashMap<>();
           Map<String, Span> spanByCallId = new LinkedHashMap<>();
+          Map<String, LongConsumer> durationRecorders = new LinkedHashMap<>();
           for (int index = 0; index < calls.size(); index++) {
             ToolUseBlock call = calls.get(index);
             String toolName = call.getName() == null ? "unknown" : call.getName();
@@ -156,8 +165,12 @@ public final class LangfuseAgentMiddleware implements MiddlewareBase {
             allHandles.add(handle);
             handles.put(callId, handle);
             spanByCallId.put(callId, toolSpan);
+            durationRecorders.put(callId, handle::recordActualDuration);
           }
-          Context enriched = parent.with(AgentTracer.ACTIVE_TOOL_SPANS, Map.copyOf(spanByCallId));
+          Context enriched =
+              parent
+                  .with(AgentTracer.ACTIVE_TOOL_SPANS, Map.copyOf(spanByCallId))
+                  .with(AgentTracer.ACTIVE_TOOL_DURATION_RECORDERS, Map.copyOf(durationRecorders));
           if (allHandles.size() == 1) {
             Span onlySpan = allHandles.getFirst().span();
             enriched = onlySpan.storeInContext(enriched);
@@ -216,6 +229,14 @@ public final class LangfuseAgentMiddleware implements MiddlewareBase {
       if (handle != null) {
         handle.finishWithState(end.getState());
       }
+    } else if (event instanceof RequireExternalExecutionEvent pending
+        && pending.getToolCalls() != null) {
+      for (ToolUseBlock call : pending.getToolCalls()) {
+        ToolSpanHandle handle = handles.get(call.getId());
+        if (handle != null) {
+          handle.finishAwaitingApproval();
+        }
+      }
     }
   }
 
@@ -260,16 +281,28 @@ public final class LangfuseAgentMiddleware implements MiddlewareBase {
     }
   }
 
-  /** 单个工具调用 Span 的输出缓冲与幂等收口句柄。 */
+  private static boolean isToolSuspend(Throwable error) {
+    return error != null
+        && ExceptionUtils.getThrowableList(error).stream()
+            .anyMatch(ToolSuspendException.class::isInstance);
+  }
+
+  /** 单个工具调用 Span 的输出缓冲、真实耗时追踪与幂等收口句柄。 */
   private static final class ToolSpanHandle {
     /** 工具调用对应的 OTel Span。 */
     private final Span span;
+
+    /** 单调时钟起点，用于在工具未显式上报真实耗时时提供精确兜底。 */
+    private final long startedNanos = System.nanoTime();
 
     /** 完整累积的工具返回值文本。 */
     private final StringBuilder output = new StringBuilder();
 
     /** 防止重复结束 Span 的原子标记。 */
     private final AtomicBoolean ended = new AtomicBoolean(false);
+
+    /** 是否已由内层调度器或包装层记录单工具真实毫秒耗时。 */
+    private final AtomicBoolean actualDurationRecorded = new AtomicBoolean(false);
 
     private ToolSpanHandle(Span span) {
       this.span = span;
@@ -279,8 +312,17 @@ public final class LangfuseAgentMiddleware implements MiddlewareBase {
       return span;
     }
 
+    void recordActualDuration(long durationMs) {
+      actualDurationRecorded.set(true);
+      span.setAttribute(AgentTracer.ATTR_TOOL_ACTUAL_DURATION_MS, Math.max(0L, durationMs));
+    }
+
     synchronized void appendOutput(String chunk) {
       output.append(chunk);
+    }
+
+    synchronized void finishAwaitingApproval() {
+      finishIfOpen(AgentTracer.LEVEL_DEFAULT, STATUS_AWAITING_APPROVAL, StatusCode.OK);
     }
 
     synchronized void finishWithState(ToolResultState state) {
@@ -289,10 +331,16 @@ public final class LangfuseAgentMiddleware implements MiddlewareBase {
       }
       try {
         flushOutput();
+        ensureActualDurationRecorded();
         ToolResultState resolved = state == null ? ToolResultState.SUCCESS : state;
         switch (resolved) {
           case SUCCESS -> {
             span.setAttribute(AgentTracer.ATTR_OBS_LEVEL, AgentTracer.LEVEL_DEFAULT);
+            span.setStatus(StatusCode.OK);
+          }
+          case RUNNING -> {
+            span.setAttribute(AgentTracer.ATTR_OBS_LEVEL, AgentTracer.LEVEL_DEFAULT);
+            span.setAttribute(AgentTracer.ATTR_OBS_STATUS_MSG, STATUS_AWAITING_APPROVAL);
             span.setStatus(StatusCode.OK);
           }
           case ERROR -> {
@@ -300,8 +348,8 @@ public final class LangfuseAgentMiddleware implements MiddlewareBase {
             span.setAttribute(AgentTracer.ATTR_OBS_STATUS_MSG, "tool_error");
             span.setStatus(StatusCode.ERROR, "tool_error");
           }
-          case DENIED, INTERRUPTED, RUNNING -> {
-            String status = resolved.name().toLowerCase(java.util.Locale.ROOT);
+          case DENIED, INTERRUPTED -> {
+            String status = resolved.name().toLowerCase(Locale.ROOT);
             span.setAttribute(AgentTracer.ATTR_OBS_LEVEL, AgentTracer.LEVEL_WARNING);
             span.setAttribute(AgentTracer.ATTR_OBS_STATUS_MSG, status);
             span.setStatus(StatusCode.UNSET);
@@ -320,6 +368,7 @@ public final class LangfuseAgentMiddleware implements MiddlewareBase {
       }
       try {
         flushOutput();
+        ensureActualDurationRecorded();
         span.setAttribute(AgentTracer.ATTR_OBS_LEVEL, level);
         if (statusMessage != null) {
           span.setAttribute(AgentTracer.ATTR_OBS_STATUS_MSG, statusMessage);
@@ -342,11 +391,26 @@ public final class LangfuseAgentMiddleware implements MiddlewareBase {
       }
       try {
         flushOutput();
-        SafeErrorRecorder.recordError(span, error);
+        ensureActualDurationRecorded();
+        if (isToolSuspend(error)) {
+          span.setAttribute(AgentTracer.ATTR_OBS_LEVEL, AgentTracer.LEVEL_DEFAULT);
+          span.setAttribute(AgentTracer.ATTR_OBS_STATUS_MSG, STATUS_AWAITING_APPROVAL);
+          span.setStatus(StatusCode.OK);
+        } else {
+          SafeErrorRecorder.recordError(span, error);
+        }
       } catch (RuntimeException ignored) {
         /* 观测异常记录失败不覆盖业务异常。 */
       } finally {
         span.end();
+      }
+    }
+
+    private void ensureActualDurationRecorded() {
+      if (actualDurationRecorded.compareAndSet(false, true)) {
+        long elapsedMs =
+            Math.max(0L, TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedNanos));
+        span.setAttribute(AgentTracer.ATTR_TOOL_ACTUAL_DURATION_MS, elapsedMs);
       }
     }
 

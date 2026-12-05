@@ -7,8 +7,8 @@ import lombok.Getter;
 /** 固定产品提示词目录与具名参数；正文在同版本 Markdown 资源中维护。 */
 @Getter
 public enum AgentPrompt {
-  /** personal-agent-v2.md。 */
-  PERSONAL_AGENT_V2("personal-agent-v2.md"),
+  /** personal-agent-v3.md 主提示词（≤ 1,000 字）。 */
+  PERSONAL_AGENT_V3("personal-agent-v3.md"),
   /** 核对单条用户原话与已有偏好。 */
   PREFERENCE_ANALYSIS("preference-analysis.md"),
   /** 只读生成博客发布资料。 */
@@ -23,41 +23,17 @@ public enum AgentPrompt {
   CAPTURE_ENRICHMENT("capture-enrichment.md"),
   /** 卡片理解启用网页查询时追加的规则。 */
   CAPTURE_ENRICHMENT_WEB("capabilities/capture-enrichment-web.md"),
-  /** 按实际目录装配的跨工具指导。 */
-  KNOWLEDGE("capabilities/knowledge.md"),
-  /** capabilities/document.md。 */
-  DOCUMENT("capabilities/document.md"),
-  /** 按需查询的聊天与文档富文本格式。 */
-  RICH_BLOCK_FORMATS("reference/rich-blocks.md"),
-  /** capabilities/document-artifact.md。 */
-  DOCUMENT_ARTIFACT("capabilities/document-artifact.md"),
-  /** 会话定时任务与日期解释。 */
+  /** 会话定时任务与时区解释（≤ 150 字）。 */
   SCHEDULE("capabilities/schedule.md", "device_zone"),
-  /** 父 Agent 何时以及如何并行委派子任务。 */
-  DELEGATE_TASKS("capabilities/delegate-tasks.md"),
-  /** capabilities/delegated-task.md。 */
+  /** 并行只读子 Agent 系统提示词。 */
   DELEGATED_TASK("capabilities/delegated-task.md"),
-  /** capabilities/tavily.md。 */
-  TAVILY("capabilities/tavily.md"),
-  /** 独立文件的生成、检查与交付。 */
+  /** 沙箱工作区与产物交付条件片段（≤ 150 字）。 */
   SANDBOX("sandbox.md"),
-  /** capabilities/agent-skills.md。 */
+  /** Agent Skills 条件片段（≤ 150 字）。 */
   AGENT_SKILLS("capabilities/agent-skills.md"),
-  /** capabilities/memory.md。 */
-  LAYERED_MEMORY("capabilities/memory.md"),
-  /** capabilities/approval-bypass.md。 */
+  /** Bypass 免审批模式条件片段（≤ 150 字）。 */
   APPROVAL_BYPASS("capabilities/approval-bypass.md"),
-  /** completion/settlement-feedback.md。 */
-  SETTLEMENT_FEEDBACK("completion/settlement-feedback.md"),
-  /** 工具参数输出达到上限后的单次改策指令。 */
-  TRUNCATED_TOOL_RECOVERY("completion/truncated-tool-recovery.md"),
-  /** 尚未形成完整工具调用或答复时，从已确认边界推进一个步骤。 */
-  TRUNCATED_STEP_RECOVERY("completion/truncated-step-recovery.md"),
-  /** 恢复时修改已读取的沙箱文件。 */
-  TRUNCATED_FILE_EDIT_RECOVERY("completion/truncated-file-edit-recovery.md"),
-  /** 恢复时复用已读取的受控作品源码。 */
-  TRUNCATED_ARTIFACT_EDIT_RECOVERY("completion/truncated-artifact-edit-recovery.md"),
-  /** completion/response-language.md。 */
+  /** 回复语言约束片段。 */
   RESPONSE_LANGUAGE("completion/response-language.md"),
   /** 任务内 L2 自动上下文压缩提示词。 */
   CONTEXT_COMPACTION("completion/context-compaction.md"),
@@ -65,8 +41,6 @@ public enum AgentPrompt {
   CONVERSATION_COMPACTION("completion/conversation-compaction.md"),
   /** context/previous-output.md。 */
   PREVIOUS_OUTPUT("context/previous-output.md", "previous_output"),
-  /** 正式编辑回执和可接续的候选引用。 */
-  EDIT_CHECKPOINT("context/edit-checkpoint.md", "edit_checkpoint"),
   /** context/materials.md。 */
   MATERIAL_CONTEXT("context/materials.md", "materials"),
   /** context/execution-inputs.md。 */
@@ -95,10 +69,21 @@ public enum AgentPrompt {
     this.parameters = Set.of(parameters);
   }
 
+  /**
+   * 渲染无参提示词正文。
+   *
+   * @return 提示词正文
+   */
   public String text() {
     return render(Map.of());
   }
 
+  /**
+   * 按具名占位符渲染提示词正文。
+   *
+   * @param values 占位符参数表
+   * @return 渲染后的提示词正文
+   */
   public String render(Map<String, String> values) {
     return AgentPrompts.bundled().render(this, values);
   }

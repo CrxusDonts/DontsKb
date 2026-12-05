@@ -34,21 +34,6 @@ public final class ToolTracePreview {
   /** 沙箱短工作区路径前缀（用于兼容相对根目录写法）。 */
   private static final String SHORT_WORKSPACE_PREFIX = "/workspace/";
 
-  /** Tavily 搜索工具名。 */
-  private static final String TAVILY_SEARCH = "tavily_search";
-
-  /** Tavily 网页提取工具名。 */
-  private static final String TAVILY_EXTRACT = "tavily_extract";
-
-  /** Tavily 站点爬取工具名。 */
-  private static final String TAVILY_CRAWL = "tavily_crawl";
-
-  /** Tavily 异步研究工具名。 */
-  private static final String TAVILY_RESEARCH = "tavily_research";
-
-  /** Tavily 异步研究结果查询工具名。 */
-  private static final String TAVILY_RESEARCH_RESULT = "tavily_research_result";
-
   /** 常见路径字段名 path。 */
   private static final String FIELD_PATH = "path";
 
@@ -313,11 +298,15 @@ public final class ToolTracePreview {
       case AgentToolNames.EXECUTE -> firstText(input, FIELD_COMMAND, "cmd");
       case AgentToolNames.PUBLISH_OUTPUT -> extractWorkspaceOutput(input);
       case AgentToolNames.LOAD_SKILL -> extractSkillLoad(input);
-      case TAVILY_SEARCH, AgentToolNames.SEARCH_KNOWLEDGE -> firstText(input, FIELD_QUERY, FIELD_Q);
-      case TAVILY_EXTRACT, TAVILY_CRAWL, TAVILY_RESEARCH, TAVILY_RESEARCH_RESULT ->
-          extractTavily(input);
-      case AgentToolNames.QUERY_CONNECTION, AgentToolNames.PREPARE_CONNECTION_ACTION ->
-          firstText(input, FIELD_TOOL_NAME, FIELD_TOOL, FIELD_ACTION, FIELD_CONNECTION_ID);
+      case AgentToolNames.WEB_SEARCH, AgentToolNames.SEARCH ->
+          firstText(input, FIELD_QUERY, FIELD_Q);
+      case AgentToolNames.WEB_FETCH -> extractWebFetch(input);
+      case AgentToolNames.READ_REF ->
+          firstText(input, "handle", FIELD_CAPTURE_ID, FIELD_DOCUMENT_ID);
+      case AgentToolNames.MCP_DISCOVER -> firstText(input, FIELD_QUERY, FIELD_CONNECTION_ID);
+      case AgentToolNames.MCP_CALL ->
+          firstText(input, FIELD_TOOL_NAME, FIELD_TOOL, "service", FIELD_CONNECTION_ID, "mode");
+      case AgentToolNames.MEMORY -> firstText(input, "topic", FIELD_QUERY, FIELD_ACTION);
       case AgentToolNames.ASK_USER -> firstText(input, FIELD_TITLE);
       default -> isDocumentTool(name) ? extractDocument(input) : extractFallback(input);
     };
@@ -327,17 +316,7 @@ public final class ToolTracePreview {
     return AgentToolNames.READ_DOC.equals(name)
         || AgentToolNames.WRITE_DOC.equals(name)
         || AgentToolNames.EDIT_DOC.equals(name)
-        || AgentToolNames.RENDER_DIAGRAM.equals(name)
-        || name.startsWith("read_document");
-  }
-
-  private static String extractSearchFiles(Map<?, ?> input) {
-    String pattern = firstText(input, FIELD_PATTERN, "glob");
-    String path = normalizeWorkspacePath(firstText(input, FIELD_PATH, FIELD_DIRECTORY, FIELD_DIR));
-    if (!pattern.isEmpty() && !path.isEmpty() && !".".equals(path)) {
-      return pattern + SEPARATOR + path;
-    }
-    return !pattern.isEmpty() ? pattern : path;
+        || AgentToolNames.RENDER_DIAGRAM.equals(name);
   }
 
   private static String extractWorkspaceOutput(Map<?, ?> input) {
@@ -346,16 +325,12 @@ public final class ToolTracePreview {
     return combine(title, sandboxPath);
   }
 
-  private static String extractTavily(Map<?, ?> input) {
+  private static String extractWebFetch(Map<?, ?> input) {
     String url = text(input, FIELD_URL);
     if (!url.isEmpty()) {
       return url;
     }
-    String firstUrl = firstListText(input, FIELD_URLS);
-    if (!firstUrl.isEmpty()) {
-      return firstUrl;
-    }
-    return firstText(input, FIELD_INPUT, FIELD_QUERY, FIELD_RESEARCH_ID);
+    return firstListText(input, FIELD_URLS);
   }
 
   private static String extractDocument(Map<?, ?> input) {

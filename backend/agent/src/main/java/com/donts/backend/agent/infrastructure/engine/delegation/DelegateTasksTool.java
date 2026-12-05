@@ -6,8 +6,6 @@ import com.donts.backend.agent.application.execution.TraceText;
 import com.donts.backend.agent.application.execution.dto.ToolCall;
 import com.donts.backend.agent.application.execution.dto.ToolOutcome;
 import com.donts.backend.agent.application.execution.port.RunControl;
-import com.donts.backend.agent.application.execution.tool.OpenReferenceToolHandler;
-import com.donts.backend.agent.application.execution.tool.SearchReferencesToolHandler;
 import com.donts.backend.agent.application.execution.tool.ToolHandler;
 import com.donts.backend.agent.application.execution.tool.ToolSchemas;
 import com.donts.backend.agent.application.material.ExecutionResults;
@@ -28,7 +26,7 @@ import com.donts.backend.agent.domain.task.model.DelegatedErrorCode;
 import com.donts.backend.agent.domain.task.model.DelegatedStepKind;
 import com.donts.backend.agent.domain.task.model.DelegatedStepStatus;
 import com.donts.backend.agent.domain.task.service.ContentDigests;
-import com.donts.backend.agent.infrastructure.engine.capture.CaptureTools;
+import com.donts.backend.agent.infrastructure.engine.contentedit.DocumentAuthoringTools;
 import com.donts.backend.agent.infrastructure.engine.context.OutputInputMessages;
 import com.donts.backend.agent.infrastructure.engine.delegation.ActiveDelegatedRunRegistry.ActiveRunHandle;
 import com.donts.backend.agent.infrastructure.engine.delegation.DelegatedFailureClassifier.ClassifiedFailure;
@@ -36,7 +34,8 @@ import com.donts.backend.agent.infrastructure.engine.observability.AgentTracer;
 import com.donts.backend.agent.infrastructure.engine.observability.LangfuseAgentMiddleware;
 import com.donts.backend.agent.infrastructure.engine.observability.TraceRequest;
 import com.donts.backend.agent.infrastructure.engine.prompt.AgentPrompt;
-import com.donts.backend.agent.infrastructure.engine.research.KnowledgeTools;
+import com.donts.backend.agent.infrastructure.engine.research.UnifiedReadRefTool;
+import com.donts.backend.agent.infrastructure.engine.research.UnifiedSearchTool;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
 import com.donts.backend.common.json.JsonUtils;
@@ -159,14 +158,9 @@ public class DelegateTasksTool {
   /** 子任务动态超时封顶上限（秒）。 */
   private static final long MAX_CHILD_TIMEOUT_SECONDS = 600L;
 
-  /** 允许在父能力快照交集内开放给子 Agent 的只读、零审批工具白名单。 */
+  /** 允许在父能力快照交集内开放给子 Agent 的只读、零审批工具白名单（仅 search / read_doc / read_ref）。 */
   private static final List<String> ALLOWED_READ_TOOLS =
-      List.of(
-          AgentToolNames.SEARCH_KNOWLEDGE,
-          AgentToolNames.READ_DOCUMENT,
-          AgentToolNames.READ_CAPTURE,
-          AgentToolNames.SEARCH_REFERENCES,
-          AgentToolNames.OPEN_REFERENCE);
+      List.of(AgentToolNames.SEARCH, AgentToolNames.READ_DOC, AgentToolNames.READ_REF);
 
   /** 允许传入分工对象的键集合。 */
   private static final Set<String> ASSIGNMENT_KEYS = Set.of(GOAL, CONTEXT, ROLE);
@@ -174,17 +168,14 @@ public class DelegateTasksTool {
   /** 子任务准入、轨迹落库与终态存储端口。 */
   private final DelegatedTaskStore tasks;
 
-  /** 本人知识检索与冻结文档读取工具。 */
-  private final KnowledgeTools knowledge;
+  /** 统一只读检索工具（search）。 */
+  private final UnifiedSearchTool unifiedSearch;
 
-  /** 本人收集卡片只读冻结工具（仅取 read_capture，绝不暴露写入）。 */
-  private final CaptureTools captures;
+  /** 只读文档读取工具来源（仅取 read_doc，绝不暴露写入）。 */
+  private final DocumentAuthoringTools documentAuthoring;
 
-  /** 会话引用只读检索处理器。 */
-  private final SearchReferencesToolHandler searchReferences;
-
-  /** 会话引用只读打开处理器。 */
-  private final OpenReferenceToolHandler openReference;
+  /** 统一只读引用分页读取工具（read_ref）。 */
+  private final UnifiedReadRefTool unifiedReadRef;
 
   /** 超长子任务产出的完整正文持久化入口。 */
   private final ExecutionResults executionResults;
@@ -744,22 +735,19 @@ public class DelegateTasksTool {
       Invocation invocation, String childId, ActiveRunHandle handle) {
     Map<String, AgentTool> candidates = new LinkedHashMap<>();
     RunLease lease = invocation.lease();
-    if (knowledge != null) {
-      Toolkit knowledgeToolkit = knowledge.toolkit(lease);
-      putIfPresent(candidates, knowledgeToolkit, AgentToolNames.SEARCH_KNOWLEDGE);
-      putIfPresent(candidates, knowledgeToolkit, AgentToolNames.READ_DOCUMENT);
+    if (unifiedSearch != null) {
+      AgentTool searchTool = wrapReadOnlyHandler(invocation, childId, handle, unifiedSearch);
+      candidates.put(unifiedSearch.name(), searchTool);
     }
-    if (captures != null) {
-      Toolkit captureToolkit = captures.toolkit(lease);
-      putIfPresent(candidates, captureToolkit, AgentToolNames.READ_CAPTURE);
+    if (documentAuthoring != null) {
+      Toolkit docToolkit =
+          documentAuthoring.readOnlyToolkit(
+              lease, () -> !handle.isCancelled() && invocation.control().keepRunning());
+      putIfPresent(candidates, docToolkit, AgentToolNames.READ_DOC);
     }
-    if (searchReferences != null) {
-      AgentTool searchTool = wrapReadOnlyHandler(invocation, childId, handle, searchReferences);
-      candidates.put(searchReferences.name(), searchTool);
-    }
-    if (openReference != null) {
-      AgentTool openTool = wrapReadOnlyHandler(invocation, childId, handle, openReference);
-      candidates.put(openReference.name(), openTool);
+    if (unifiedReadRef != null) {
+      AgentTool readRefTool = wrapReadOnlyHandler(invocation, childId, handle, unifiedReadRef);
+      candidates.put(unifiedReadRef.name(), readRefTool);
     }
     return candidates;
   }
@@ -1187,9 +1175,7 @@ public class DelegateTasksTool {
     if (rawOutput == null || rawOutput.isBlank()) {
       return null;
     }
-    if (!AgentToolNames.READ_DOCUMENT.equals(toolName)
-        && !AgentToolNames.READ_CAPTURE.equals(toolName)
-        && !AgentToolNames.OPEN_REFERENCE.equals(toolName)) {
+    if (!AgentToolNames.READ_REF.equals(toolName) && !AgentToolNames.READ_DOC.equals(toolName)) {
       return null;
     }
     try {

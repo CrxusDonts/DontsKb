@@ -113,9 +113,7 @@ public class ApprovalResumption {
             && ProposalKind.USER_INPUT.getCode().equals(resolution.receipt().action()))) {
       return userInputResultBlock(lease, call, resolution);
     }
-    if (AgentToolNames.REQUEST_MCP_ACCESS.equals(call.getName())
-        || (resolution.receipt() != null
-            && ProposalKind.MCP_ACCESS.getCode().equals(resolution.receipt().action()))) {
+    if (isMcpAccessCall(call, resolution)) {
       return mcpAccessResultBlock(call, status, resolution);
     }
     Map<String, Object> body = new LinkedHashMap<>();
@@ -126,6 +124,16 @@ public class ApprovalResumption {
     return ToolResultBlock.text(JsonUtils.toJson(body))
         .withState(ToolResultState.SUCCESS)
         .withIdAndName(call.getId(), call.getName());
+  }
+
+  private static boolean isMcpAccessCall(ToolUseBlock call, ProposalResolution resolution) {
+    if (resolution.receipt() != null
+        && ProposalKind.MCP_ACCESS.getCode().equals(resolution.receipt().action())) {
+      return true;
+    }
+    return AgentToolNames.MCP_CALL.equals(call.getName())
+        && call.getInput() != null
+        && "request_access".equals(call.getInput().get("mode"));
   }
 
   private ContentBlock mcpAccessResultBlock(

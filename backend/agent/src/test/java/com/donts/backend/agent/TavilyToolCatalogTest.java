@@ -8,20 +8,16 @@ import org.junit.jupiter.api.Test;
 
 class TavilyToolCatalogTest {
   @Test
-  void fixedDirectoryIncludesTheFourCapabilitiesAndResearchResultLookup() {
+  void fixedDirectoryIncludesOnlyWebSearchAndWebFetch() {
     assertThat(TaskToolCatalog.NON_SANDBOX_TOOLS)
-        .contains(
-            "tavily_search",
-            "tavily_extract",
-            "tavily_crawl",
-            "tavily_research",
-            "tavily_research_result");
-    assertThat(AgentToolNames.WRITES)
+        .contains(AgentToolNames.WEB_SEARCH, AgentToolNames.WEB_FETCH)
         .doesNotContain(
             "tavily_search",
             "tavily_extract",
             "tavily_crawl",
             "tavily_research",
             "tavily_research_result");
+    assertThat(AgentToolNames.WRITES)
+        .doesNotContain(AgentToolNames.WEB_SEARCH, AgentToolNames.WEB_FETCH);
   }
 }

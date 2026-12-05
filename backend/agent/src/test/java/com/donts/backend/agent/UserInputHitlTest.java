@@ -23,6 +23,7 @@ import com.donts.backend.agent.application.capture.port.CaptureGrantStore;
 import com.donts.backend.agent.application.content.DocumentAuthoringService;
 import com.donts.backend.agent.application.content.artifact.port.ArtifactRenderer;
 import com.donts.backend.agent.application.content.artifact.port.ArtifactSources;
+import com.donts.backend.agent.application.conversation.ConversationDocumentReads;
 import com.donts.backend.agent.application.conversation.dto.ConversationEventKind;
 import com.donts.backend.agent.application.execution.dto.EngineRunResult;
 import com.donts.backend.agent.application.execution.dto.ExecutionItem;
@@ -30,8 +31,6 @@ import com.donts.backend.agent.application.execution.dto.ExecutionItemDetail;
 import com.donts.backend.agent.application.execution.dto.ExecutionItemKind;
 import com.donts.backend.agent.application.execution.dto.ExecutionItemStatus;
 import com.donts.backend.agent.application.execution.port.ExecutionHistoryStore;
-import com.donts.backend.agent.application.execution.tool.OpenReferenceToolHandler;
-import com.donts.backend.agent.application.execution.tool.SearchReferencesToolHandler;
 import com.donts.backend.agent.application.execution.tool.ToolDispatcher;
 import com.donts.backend.agent.application.material.KnowledgeMaterials;
 import com.donts.backend.agent.application.material.port.TaskMaterialStore;
@@ -52,15 +51,16 @@ import com.donts.backend.agent.domain.task.model.HistoryWindow;
 import com.donts.backend.agent.infrastructure.engine.AgentScopeEngine;
 import com.donts.backend.agent.infrastructure.engine.AgentScopeToolBridge;
 import com.donts.backend.agent.infrastructure.engine.approval.UserInputTools;
-import com.donts.backend.agent.infrastructure.engine.capture.CaptureTools;
+import com.donts.backend.agent.infrastructure.engine.capture.CreateCaptureTool;
 import com.donts.backend.agent.infrastructure.engine.checkpoint.ApprovalResumption;
 import com.donts.backend.agent.infrastructure.engine.contentedit.DiagramRenderTool;
 import com.donts.backend.agent.infrastructure.engine.contentedit.DocumentAuthoringTools;
-import com.donts.backend.agent.infrastructure.engine.mcp.McpActionTools;
-import com.donts.backend.agent.infrastructure.engine.mcp.McpTools;
+import com.donts.backend.agent.infrastructure.engine.mcp.McpCallToolHandler;
+import com.donts.backend.agent.infrastructure.engine.mcp.McpDiscoverToolHandler;
 import com.donts.backend.agent.infrastructure.engine.model.AgentModelFactory;
 import com.donts.backend.agent.infrastructure.engine.observability.AgentTracer;
-import com.donts.backend.agent.infrastructure.engine.research.KnowledgeTools;
+import com.donts.backend.agent.infrastructure.engine.research.UnifiedReadRefTool;
+import com.donts.backend.agent.infrastructure.engine.research.UnifiedSearchTool;
 import com.donts.backend.agent.infrastructure.engine.sandbox.SandboxExecution;
 import com.donts.backend.agent.infrastructure.engine.tavily.TavilyTools;
 import com.donts.backend.agent.infrastructure.execution.task.AgentModelGate;
@@ -75,6 +75,7 @@ import com.donts.backend.agent.infrastructure.persistence.execution.ExecutionIte
 import com.donts.backend.agent.infrastructure.persistence.task.TaskMapper;
 import com.donts.backend.agent.infrastructure.persistence.task.TaskRow;
 import com.donts.backend.capture.api.CaptureAgentApi;
+import com.donts.backend.capture.api.CaptureSearchApi;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
 import com.donts.backend.common.json.JsonUtils;
@@ -412,11 +413,18 @@ class UserInputHitlTest {
                     .build());
 
     var references = mock(com.donts.backend.agent.application.conversation.OpenReference.class);
+    @SuppressWarnings("unchecked")
+    ObjectProvider<CaptureSearchApi> captureSearch = mock(ObjectProvider.class);
     var dispatcher =
         new ToolDispatcher(
             List.of(
-                new OpenReferenceToolHandler(references),
-                new SearchReferencesToolHandler(references)),
+                new UnifiedSearchTool(mock(KnowledgeSearchApi.class), captureSearch, references),
+                new UnifiedReadRefTool(
+                    references,
+                    materials,
+                    materialStore,
+                    mock(KnowledgeApi.class),
+                    mock(ConversationDocumentReads.class))),
             budgets,
             history,
             approvalStore,
@@ -431,26 +439,20 @@ class UserInputHitlTest {
     AgentScopeEngine engine =
         new AgentScopeEngine(
             memory,
-            new KnowledgeTools(mock(KnowledgeSearchApi.class), materials, Schedulers.immediate()),
-            new McpTools(
+            new McpDiscoverToolHandler(
+                mock(McpConnectionStore.class), fence, Schedulers.immediate()),
+            new McpCallToolHandler(
                 mock(McpConnectionStore.class),
                 mock(McpGateway.class),
                 fence,
                 materialStore,
                 materials,
-                Schedulers.immediate(),
-                org.mockito.Mockito.mock(
-                    com.donts.backend.agent.application.mcp.McpBusinessAccess.class)),
-            new McpActionTools(
-                mock(McpConnectionStore.class),
-                mock(McpGateway.class),
-                fence,
                 approvalService,
-                Schedulers.immediate(),
                 org.mockito.Mockito.mock(
                     com.donts.backend.agent.application.mcp.McpBusinessAccess.class),
                 org.mockito.Mockito.mock(
-                    com.donts.backend.agent.application.mcp.McpAccessRequests.class)),
+                    com.donts.backend.agent.application.mcp.McpAccessRequests.class),
+                Schedulers.immediate()),
             new DocumentAuthoringTools(
                 mock(DocumentAuthoringService.class),
                 mock(KnowledgeApi.class),
@@ -463,8 +465,8 @@ class UserInputHitlTest {
                 null,
                 fence,
                 Schedulers.immediate()),
-            new CaptureTools(
-                mock(CaptureAgentApi.class), materials, approvalService, Schedulers.immediate()),
+            new CreateCaptureTool(
+                mock(CaptureAgentApi.class), approvalService, Schedulers.immediate()),
             tavily,
             new ApprovalResumption(approvalStore),
             new InMemoryAgentStateStore(),

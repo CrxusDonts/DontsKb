@@ -10,6 +10,7 @@ import com.donts.backend.agent.application.sandbox.port.SandboxFiles;
 import com.donts.backend.agent.application.task.dto.CapabilitySnapshot;
 import com.donts.backend.agent.application.task.dto.RunLease;
 import com.donts.backend.agent.infrastructure.engine.context.OutputInputMessages;
+import com.donts.backend.agent.infrastructure.engine.observability.AgentTracer;
 import com.donts.backend.common.json.JsonUtils;
 import io.agentscope.core.message.TextBlock;
 import io.agentscope.core.message.ToolResultBlock;
@@ -22,6 +23,7 @@ import io.agentscope.core.tool.Toolkit;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -109,17 +111,24 @@ public class AgentScopeToolBridge {
       AtomicReference<ToolOutcome.AwaitingDecision<?>> pendingDecision,
       AtomicReference<ToolOutcome.OutcomeUnknown<?>> unknownOutcome) {
     ToolUseBlock call = param.getToolUseBlock();
-    // 1. 交由统一调度器完成鉴权、解码、预算与执行。
-    ToolOutcome<?> outcome =
-        dispatcher.dispatch(
-            lease,
-            snapshot,
-            call.getId(),
-            handler.name(),
-            param.getInput(),
-            control,
-            false,
-            sandboxFiles);
+    long startedNanos = System.nanoTime();
+    ToolOutcome<?> outcome;
+    try {
+      // 1. 交由统一调度器完成鉴权、解码、预算与执行。
+      outcome =
+          dispatcher.dispatch(
+              lease,
+              snapshot,
+              call.getId(),
+              handler.name(),
+              param.getInput(),
+              control,
+              false,
+              sandboxFiles);
+    } finally {
+      long actualMs = Math.max(0L, TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedNanos));
+      AgentTracer.recordToolActualDuration(call.getId(), actualMs);
+    }
     // 2. 将封闭的 ToolOutcome 转换为框架可消费的 ToolResultBlock 或原生挂起异常。
     return toResultBlock(call, outcome, handler.unwrappedResult(), pendingDecision, unknownOutcome);
   }

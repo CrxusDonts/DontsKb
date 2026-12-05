@@ -73,15 +73,14 @@ class PromptContextTest {
 
   @Test
   void approvalInstructionsDistinguishPendingFromAppliedReceipt() {
-    assertThat(AgentPrompt.DOCUMENT.text()).contains("批准前只说已准备", "status=applied", "正式回执后继续");
+    assertThat(AgentPrompt.APPROVAL_BYPASS.text()).contains("自动直写", "回执", "ask_user");
     assertThat(AgentPrompt.SANDBOX.text()).doesNotContain("正文或MCP正式写入依旧只准备提案");
   }
 
   @Test
   void personalAgentExplainsUserResultsWithoutTurningTheReplyIntoAnAuditLog() {
-    assertThat(AgentPrompt.PERSONAL_AGENT_V2.text())
-        .contains("结果与入口", "内部引用和操作流水留在工具详情", "技术细节按用户需要")
-        .contains("未完成时说清已完成什么、还差什么", "保存以正式回执为准", "结果未知先核实")
+    assertThat(AgentPrompt.PERSONAL_AGENT_V3.text())
+        .contains("结果与入口", "写入以正式回执为准", "结果未知先核实", "未完成如实说明缺口")
         .doesNotContain("candidateRef", "artifactRef");
   }
 

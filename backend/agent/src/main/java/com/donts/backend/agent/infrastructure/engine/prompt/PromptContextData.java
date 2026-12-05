@@ -11,7 +11,6 @@ public final class PromptContextData {
   public static String render(AgentPrompt prompt, Object data) {
     String kind =
         switch (prompt) {
-          case EDIT_CHECKPOINT -> "edit_checkpoint";
           case PREVIOUS_OUTPUT -> "previous_output";
           case MATERIAL_CONTEXT -> "materials";
           case EXECUTION_INPUTS -> "inputs";

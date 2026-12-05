@@ -39,7 +39,7 @@ class PromptRequestTransportTest {
       Msg rules =
           Msg.builder()
               .role(MsgRole.SYSTEM)
-              .textContent(AgentPrompt.PERSONAL_AGENT_V2.text())
+              .textContent(AgentPrompt.PERSONAL_AGENT_V3.text())
               .build();
       Msg goal = Msg.builder().role(MsgRole.USER).textContent("修改刚才那篇").build();
       ToolUseBlock call =

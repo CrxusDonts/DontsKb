@@ -7,105 +7,59 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
-import java.util.UUID;
+import org.apache.commons.lang3.StringUtils;
 
 /**
- * 已验证的Tavily输入；只包含各能力允许的有界参数。
+ * 已验证的 Tavily 输入；仅包含 {@code web_search} 与 {@code web_fetch} 允许的有界参数。
  *
- * @param operation  固定能力
+ * @param operation 固定能力
  * @param parameters 不可变供应商参数
  */
 public record TavilyRequest(TavilyOperation operation, Map<String, Object> parameters) {
-  /**
-   * 异步研究标识参数名，供客户端发起结果查询。
-   */
-  public static final String PARAM_RESEARCH_ID = "researchId";
-
-  /**
-   * 搜索关键词、网页定位焦点或研究辅助查询参数名。
-   */
+  /** 搜索关键词参数名。 */
   private static final String QUERY = "query";
 
-  /**
-   * 搜索时间窗口过滤参数名。
-   */
+  /** 搜索时间窗口过滤参数名。 */
   private static final String TIME_RANGE = "timeRange";
 
-  /**
-   * 网页提取目标链接列表参数名。
-   */
+  /** 网页提取目标链接列表参数名。 */
   private static final String URLS = "urls";
 
-  /**
-   * 站点爬取起始链接参数名。
-   */
-  private static final String URL = "url";
-
-  /**
-   * 站点爬取聚焦指令参数名。
-   */
-  private static final String INSTRUCTIONS = "instructions";
-
-  /**
-   * 站点爬取最大页面数量参数名。
-   */
-  private static final String LIMIT = "limit";
-
-  /**
-   * 异步研究主题描述输入参数名。
-   */
-  private static final String INPUT = "input";
-
-  /**
-   * 固定低成本基础抓取或搜索深度取值。
-   */
+  /** 固定低成本基础抓取或搜索深度取值。 */
   private static final String BASIC = "basic";
 
-  /**
-   * 供应商请求中禁止附带图片的布尔开关字段。
-   */
+  /** 供应商请求中禁止附带图片的布尔开关字段。 */
   private static final String INCLUDE_IMAGES = "include_images";
 
-  /**
-   * 拒绝内网或本地非公开目标地址时的校验异常提示。
-   */
+  /** 拒绝内网或本地非公开目标地址时的校验异常提示。 */
   private static final String PRIVATE_URL_DENIED = "Private URL denied";
 
   public TavilyRequest {
     parameters = Map.copyOf(parameters);
   }
 
+  /**
+   * 校验并构造不可变 Tavily 请求。
+   *
+   * @param operation 目标联网能力
+   * @param input 模型传入的原始参数表
+   * @return 校验后的不可变请求
+   */
   public static TavilyRequest parse(TavilyOperation operation, Map<String, Object> input) {
+    Map<String, Object> safeInput = input == null ? Map.of() : input;
     Set<String> allowed =
         switch (operation) {
           case SEARCH -> Set.of(QUERY, "maxResults", TIME_RANGE);
           case EXTRACT -> Set.of(URLS);
-          case CRAWL -> Set.of(URL, INSTRUCTIONS, LIMIT);
-          case RESEARCH -> Set.of(INPUT);
-          case RESULT -> Set.of(PARAM_RESEARCH_ID);
         };
-    if (!allowed.containsAll(input.keySet())) {
+    if (!allowed.containsAll(safeInput.keySet())) {
       throw new IllegalArgumentException("Unexpected Tavily parameter");
     }
     Map<String, Object> values = new LinkedHashMap<>();
     values.put("include_usage", true);
     switch (operation) {
-      case SEARCH -> search(input, values);
-      case EXTRACT -> extract(input, values);
-      case CRAWL -> crawl(input, values);
-      case RESEARCH -> {
-        values.put(INPUT, text(input, INPUT, 3000));
-        values.put("model", "mini");
-        values.put("stream", false);
-        values.put("output_length", "short");
-        values.put("citation_format", "numbered");
-        values.remove("include_usage");
-      }
-      case RESULT -> {
-        values.clear();
-        values.put(
-            PARAM_RESEARCH_ID, UUID.fromString(text(input, PARAM_RESEARCH_ID, 36)).toString());
-      }
+      case SEARCH -> search(safeInput, values);
+      case EXTRACT -> extract(safeInput, values);
     }
     return new TavilyRequest(operation, values);
   }
@@ -139,24 +93,9 @@ public record TavilyRequest(TavilyOperation operation, Map<String, Object> param
     values.put("timeout", 20);
   }
 
-  private static void crawl(Map<String, Object> input, Map<String, Object> values) {
-    values.put(URL, publicUrl(text(input, URL, 2048)));
-    values.put(LIMIT, integer(input, LIMIT, 3, 5));
-    values.put("max_depth", 1);
-    values.put("max_breadth", 5);
-    values.put("allow_external", false);
-    values.put("extract_depth", BASIC);
-    values.put("format", "markdown");
-    values.put(INCLUDE_IMAGES, false);
-    values.put("timeout", 45);
-    if (input.containsKey(INSTRUCTIONS)) {
-      values.put(INSTRUCTIONS, text(input, INSTRUCTIONS, 500));
-    }
-  }
-
   private static String text(Map<String, Object> input, String key, int max) {
     if (!(input.get(key) instanceof String value)
-        || value.isBlank()
+        || StringUtils.isBlank(value)
         || value.codePointCount(0, value.length()) > max
         || value.indexOf('\0') >= 0) {
       throw new IllegalArgumentException("Invalid Tavily text parameter");
@@ -176,6 +115,12 @@ public record TavilyRequest(TavilyOperation operation, Map<String, Object> param
     return n.intValue();
   }
 
+  /**
+   * 校验目标链接必须为公开 HTTP(S) URL，拒绝本地/内网地址及携带凭据查询参数。
+   *
+   * @param value 待校验链接
+   * @return 规范化后的 ASCII 公开链接
+   */
   public static String publicUrl(String value) {
     URI uri = URI.create(value);
     validateOrigin(uri, value);

@@ -25,7 +25,7 @@ public final class AgentPromptComposer {
       }
     }
     StringJoiner sections = new StringJoiner("\n\n");
-    sections.add(AgentPrompt.PERSONAL_AGENT_V2.text());
+    sections.add(AgentPrompt.PERSONAL_AGENT_V3.text());
     for (AgentPrompt rule : guidance) {
       if (rule == AgentPrompt.SCHEDULE) {
         String zone = snapshot.executionInputs().timeZone();

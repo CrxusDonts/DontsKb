@@ -10,7 +10,6 @@ import com.donts.backend.agent.application.task.dto.RunLease;
 import com.donts.backend.agent.application.task.port.AgentEngine;
 import com.donts.backend.agent.application.task.port.StreamSink;
 import com.donts.backend.agent.application.task.port.TaskStore;
-import com.donts.backend.agent.application.tavily.dto.TavilyResearchIncompleteException;
 import com.donts.backend.agent.domain.task.model.DeliveryAssessment;
 import com.donts.backend.agent.domain.task.model.DeliveryRequirement;
 import com.donts.backend.agent.domain.task.model.TaskBlockerCode;
@@ -185,9 +184,6 @@ public class TaskRunner {
     }
     if (isSessionExplicitlyRevoked(lease)) {
       return TaskBlockerCode.SESSION_REVOKED.getCode();
-    }
-    if (error instanceof TavilyResearchIncompleteException research) {
-      return research.code();
     }
     if (error instanceof SandboxFailure sandbox) {
       return sandbox.getCode();

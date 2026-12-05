@@ -5,26 +5,8 @@ import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.Set;
 
-/** 引擎与准入共用的稳定工具协议名常量；不含框架依赖。 */
+/** 引擎与准入共用的 21 原语稳定工具协议名常量；不含框架依赖。 */
 public final class AgentToolNames {
-  /** 远端工作区读取工具。 */
-  public static final String READ_FILE = "read_file";
-
-  /** 远端工作区写入工具。 */
-  public static final String WRITE_FILE = "write_file";
-
-  /** 远端工作区编辑工具。 */
-  public static final String EDIT_FILE = "edit_file";
-
-  /** 远端受控代码执行工具。 */
-  public static final String EXECUTE = "execute";
-
-  /** 加载 Agent Skill 工具。 */
-  public static final String LOAD_SKILL = "load_skill";
-
-  /** 主动将沙箱文件推送至右侧工作台产物视图。 */
-  public static final String PUBLISH_OUTPUT = "publish_output";
-
   /** 读取知识文档正文、大纲或单块工具。 */
   public static final String READ_DOC = "read_doc";
 
@@ -37,127 +19,106 @@ public final class AgentToolNames {
   /** 离线渲染 Mermaid / DrawIO / HTML 预览图并生成永久资产工具（仅 E2B 配置时挂载）。 */
   public static final String RENDER_DIAGRAM = "render_diagram";
 
-  /** 搜索知识库工具。 */
-  public static final String SEARCH_KNOWLEDGE = "search_knowledge";
+  /** 远端工作区读取工具。 */
+  public static final String READ_FILE = "read_file";
 
-  /** 读取冻结知识材料工具。 */
-  public static final String READ_DOCUMENT = "read_document";
+  /** 远端工作区写入工具。 */
+  public static final String WRITE_FILE = "write_file";
 
-  /** 读取收集条目工具。 */
-  public static final String READ_CAPTURE = "read_capture";
+  /** 远端工作区局部编辑工具。 */
+  public static final String EDIT_FILE = "edit_file";
 
-  /** 创建收集条目提案工具。 */
-  public static final String CREATE_CAPTURE_NOTE = "create_capture_note";
+  /** 远端受控代码与 Shell 命令执行工具。 */
+  public static final String EXECUTE = "execute";
 
-  /** 查看已授权只读连接工具目录。 */
-  public static final String LIST_CONNECTION_TOOLS = "list_connection_tools";
+  /** 主动将沙箱文件推送至右侧工作台产物视图。 */
+  public static final String PUBLISH_OUTPUT = "publish_output";
 
-  /** 执行受控只读连接查询工具。 */
-  public static final String QUERY_CONNECTION = "query_connection";
+  /** 统一检索本人知识文档、收集卡片与会话工作集引用。 */
+  public static final String SEARCH = "search";
 
-  /** 查看受控连接操作工具目录。 */
-  public static final String LIST_CONNECTION_ACTIONS = "list_connection_actions";
+  /** 按工作集短句柄、收集 ID 或文档 ID 分页读取引用材料并附来源链接。 */
+  public static final String READ_REF = "read_ref";
 
-  /** 准备受控连接操作提案工具。 */
-  public static final String PREPARE_CONNECTION_ACTION = "prepare_connection_action";
+  /** 创建纯文字收集条目工具（Bypass/授权直写，否则挂起审批）。 */
+  public static final String CREATE_CAPTURE = "create_capture";
 
-  /** 申请任务所需外部连接业务范围。 */
-  public static final String REQUEST_MCP_ACCESS = "request_mcp_access";
+  /** 基于 Tavily 的公开互联网搜索工具。 */
+  public static final String WEB_SEARCH = "web_search";
 
-  /** 一层并行子任务工具。 */
-  public static final String DELEGATE_TASKS = "delegate_tasks";
-
-  /** 创建或管理原会话的定时任务。 */
-  public static final String MANAGE_SCHEDULE = "manage_schedule";
+  /** 基于 Tavily Extract 的公开网页正文提取工具（最多 3 个 URL）。 */
+  public static final String WEB_FETCH = "web_fetch";
 
   /** 向用户发起结构化确认或澄清工具。 */
   public static final String ASK_USER = "ask_user";
 
-  /** 按服务端签发的可见短引用统一只读打开材料、文档、收集、产物、提案或任务。 */
-  public static final String OPEN_REFERENCE = "open_reference";
+  /** 一层只读并行子任务委派工具。 */
+  public static final String DELEGATE_TASKS = "delegate_tasks";
 
-  /** 检索会话已登记的工作对象。 */
-  public static final String SEARCH_REFERENCES = "search_references";
+  /** 创建或管理本会话的定时任务工具。 */
+  public static final String MANAGE_SCHEDULE = "manage_schedule";
 
-  /** 从本轮用户原话观察稳定偏好。 */
-  public static final String MEMORY_SAVE = "memory_save";
+  /** 按需加载 Agent Skill 及其附带文件工具。 */
+  public static final String LOAD_SKILL = "load_skill";
 
-  /** 用本轮用户原话修正指定版本的偏好。 */
-  public static final String MEMORY_CORRECT = "memory_correct";
+  /** 统一管理个人偏好记忆与跨会话情景召回工具。 */
+  public static final String MEMORY = "memory";
 
-  /** 按本轮用户明确要求撤回指定版本的偏好。 */
-  public static final String MEMORY_FORGET = "memory_forget";
+  /** 发现当前账号与任务可用的 MCP 连接及工具 Schema。 */
+  public static final String MCP_DISCOVER = "mcp_discover";
 
-  /** 有界检索其他会话的已结束任务。 */
-  public static final String RECALL_EPISODES = "recall_episodes";
-
-  /** 新任务成组冻结的分层记忆工具。 */
-  public static final Set<String> MEMORY_NAMES =
-      Set.of(MEMORY_SAVE, MEMORY_CORRECT, MEMORY_FORGET, RECALL_EPISODES);
+  /** 统一执行 MCP 只读查询、写入提案或权限申请工具。 */
+  public static final String MCP_CALL = "mcp_call";
 
   /** 框架在远端文件系统上注册的四个核心工具（目录检索由 execute shell 命令替代）。 */
   public static final Set<String> SANDBOX_FILESYSTEM_NAMES =
       Set.of(READ_FILE, WRITE_FILE, EDIT_FILE, EXECUTE);
 
-  /** 通用任务按需使用的受限远端工具目录。 */
+  /** 通用任务按需使用的受限远端沙箱工具目录（5 个）。 */
   public static final Set<String> SANDBOX_NAMES =
       union(SANDBOX_FILESYSTEM_NAMES, Set.of(PUBLISH_OUTPUT));
 
-  /** 需产品审批或授权边界确认的正式写入工具。 */
-  public static final Set<String> WRITES =
-      Set.of(
-          WRITE_DOC, EDIT_DOC, CREATE_CAPTURE_NOTE, PREPARE_CONNECTION_ACTION, REQUEST_MCP_ACCESS);
-
-  /** 通用任务的基础必需业务工具集合。 */
-  public static final Set<String> CORE_NAMES =
-      Set.of(
-          OPEN_REFERENCE,
-          READ_DOC,
-          WRITE_DOC,
-          EDIT_DOC,
-          RENDER_DIAGRAM,
-          SEARCH_KNOWLEDGE,
-          READ_DOCUMENT,
-          READ_CAPTURE,
-          CREATE_CAPTURE_NOTE,
-          LIST_CONNECTION_TOOLS,
-          QUERY_CONNECTION,
-          LIST_CONNECTION_ACTIONS,
-          PREPARE_CONNECTION_ACTION);
-
-  /** 只读连接查询工具名集合。 */
-  public static final Set<String> MCP_READ_NAMES = Set.of(LIST_CONNECTION_TOOLS, QUERY_CONNECTION);
-
-  /** 外部连接操作提案工具名集合。 */
-  public static final Set<String> MCP_ACTION_NAMES =
-      Set.of(LIST_CONNECTION_ACTIONS, PREPARE_CONNECTION_ACTION);
-
-  /** 仅在配置 E2B 渲染环境时挂载的图表离线渲染工具集合。 */
+  /** 仅在配置 E2B 渲染环境时挂载的图表离线渲染工具集合（1 个）。 */
   public static final Set<String> DIAGRAM_RENDER_NAMES = Set.of(RENDER_DIAGRAM);
 
-  /** 不依赖联网、技能或沙箱的当前产品工具目录，图表渲染工具另按 E2B 可用性裁剪。 */
-  public static final Set<String> STANDARD_NAMES =
-      union(
-          CORE_NAMES,
-          union(
-              MEMORY_NAMES,
-              Set.of(
-                  ASK_USER,
-                  REQUEST_MCP_ACCESS,
-                  DELEGATE_TASKS,
-                  SEARCH_REFERENCES,
-                  MANAGE_SCHEDULE)));
+  /** 仅在账号配置 Tavily 时挂载的联网检索工具集合（2 个）。 */
+  public static final Set<String> WEB_NAMES = Set.of(WEB_SEARCH, WEB_FETCH);
+
+  /** 仅在账号存在 MCP 连接或任务授权时挂载的外部连接工具集合（2 个）。 */
+  public static final Set<String> MCP_NAMES = Set.of(MCP_DISCOVER, MCP_CALL);
+
+  /** 需产品审批或授权边界确认的正式写入工具集合。 */
+  public static final Set<String> WRITES = Set.of(WRITE_DOC, EDIT_DOC, CREATE_CAPTURE, MCP_CALL);
+
+  /** 所有任务必选的 6 个核心知识、引用与收集原语工具（交互、子任务与定时任务按准入策略附加）。 */
+  public static final Set<String> MANDATORY_CORE_NAMES =
+      Set.of(READ_DOC, WRITE_DOC, EDIT_DOC, SEARCH, READ_REF, CREATE_CAPTURE);
+
+  /** 非定时任务默认常驻的 9 个核心原语工具集合。 */
+  public static final Set<String> CORE_NAMES =
+      union(MANDATORY_CORE_NAMES, Set.of(ASK_USER, DELEGATE_TASKS, MANAGE_SCHEDULE));
 
   private AgentToolNames() {}
 
-  /** 取本次已授权工具中需要产品审批的子集。 */
+  /**
+   * 取本次已授权工具中需要产品审批或授权确认的子集。
+   *
+   * @param toolNames 本次准入冻结的工具名集合
+   * @return 对应的正式写入审批工具子集
+   */
   public static Set<String> approvalsFor(Set<String> toolNames) {
     Set<String> approvals = new HashSet<>(WRITES);
     approvals.retainAll(toolNames);
     return Set.copyOf(approvals);
   }
 
-  /** 合并两个不可变字符串集合。 */
+  /**
+   * 合并两个不可变字符串集合并保持顺序。
+   *
+   * @param first 第一个集合
+   * @param second 第二个集合
+   * @return 不可变并集
+   */
   public static Set<String> union(Set<String> first, Set<String> second) {
     Set<String> combined = new LinkedHashSet<>(first);
     combined.addAll(second);

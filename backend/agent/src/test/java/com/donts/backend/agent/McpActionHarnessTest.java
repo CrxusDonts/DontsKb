@@ -66,7 +66,7 @@ class McpActionHarnessTest {
             .build();
     var baseSnapshot = CurrentEngineFixtures.snapshot(lease, false, false);
     Set<String> names = new HashSet<>(baseSnapshot.toolNames());
-    names.addAll(Set.of("list_connection_actions", "prepare_connection_action"));
+    names.addAll(AgentToolNames.MCP_NAMES);
     Set<String> asks = new HashSet<>(names);
     asks.retainAll(AgentToolNames.WRITES);
     CapabilitySnapshot snapshot =
@@ -86,7 +86,7 @@ class McpActionHarnessTest {
           new ToolBase(def) {
             @Override
             public Mono<ToolResultBlock> callAsync(ToolCallParam param) {
-              if ("prepare_connection_action".equals(name)) {
+              if (AgentToolNames.MCP_CALL.equals(name)) {
                 return Mono.error(new ToolSuspendException("awaiting_approval"));
               }
               return Mono.just(ToolResultBlock.text("{}"));
@@ -118,7 +118,7 @@ class McpActionHarnessTest {
                         List.of(
                             ToolUseBlock.builder()
                                 .id("propose")
-                                .name("prepare_connection_action")
+                                .name(AgentToolNames.MCP_CALL)
                                 .input(Map.of())
                                 .content("{}")
                                 .build()))
@@ -156,7 +156,7 @@ class McpActionHarnessTest {
                           .role(MsgRole.TOOL)
                           .content(
                               ToolResultBlock.text("正式业务回执")
-                                  .withIdAndName("propose", "prepare_connection_action"))
+                                  .withIdAndName("propose", AgentToolNames.MCP_CALL))
                           .build()),
                   ctx)
               .collectList()

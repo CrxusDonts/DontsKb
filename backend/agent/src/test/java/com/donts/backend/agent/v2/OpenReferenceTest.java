@@ -28,8 +28,6 @@ import com.donts.backend.agent.application.conversation.dto.VisibleWorkRef;
 import com.donts.backend.agent.application.conversation.dto.WorkRefSummary;
 import com.donts.backend.agent.application.conversation.port.ConversationStore;
 import com.donts.backend.agent.application.conversation.port.ConversationWorkingSetStore;
-import com.donts.backend.agent.application.execution.tool.OpenReferenceToolHandler;
-import com.donts.backend.agent.application.execution.tool.SearchReferencesToolHandler;
 import com.donts.backend.agent.application.material.KnowledgeMaterials;
 import com.donts.backend.agent.application.material.MaterialContentReader;
 import com.donts.backend.agent.application.material.dto.MaterialContent;
@@ -55,11 +53,14 @@ import com.donts.backend.agent.domain.task.model.TaskStatus;
 import com.donts.backend.agent.domain.task.model.WorkRef;
 import com.donts.backend.agent.domain.task.model.WorkRefType;
 import com.donts.backend.agent.domain.task.service.ContentDigests;
+import com.donts.backend.agent.infrastructure.engine.research.UnifiedReadRefTool;
+import com.donts.backend.agent.infrastructure.engine.research.UnifiedSearchTool;
 import com.donts.backend.asset.api.AssetApi;
 import com.donts.backend.capture.api.CaptureAgentApi;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
 import com.donts.backend.knowledge.api.KnowledgeApi;
+import com.donts.backend.knowledge.api.KnowledgeSearchApi;
 import com.donts.backend.knowledge.domain.content.editor.model.text.DocNode;
 import com.donts.backend.knowledge.domain.content.editor.model.text.ParagraphNode;
 import com.donts.backend.knowledge.domain.content.editor.model.text.TextNode;
@@ -230,16 +231,25 @@ class OpenReferenceTest {
   }
 
   @Test
+  @SuppressWarnings("unchecked")
   void searchAndReadRejectMixedModesAndInvalidPageSizesBeforeDispatch() {
-    var search = new SearchReferencesToolHandler(openReference).schema(false);
-    var open = new OpenReferenceToolHandler(openReference).schema(false);
-    assertThat(search.decode(Map.of()).limit()).isEqualTo(10);
+    var search =
+        new UnifiedSearchTool(
+                mock(KnowledgeSearchApi.class), mock(ObjectProvider.class), openReference)
+            .schema(false);
+    var open =
+        new UnifiedReadRefTool(
+                openReference, knowledgeMaterials, taskMaterials, knowledge, documentReads)
+            .schema(false);
+    assertThat(search.decode(Map.of("scope", "references")).limit()).isEqualTo(10);
     assertThat(open.decode(Map.of("handle", HANDLE_M1)).offset()).isZero();
     assertThatThrownBy(() -> search.decode(Map.of("offset", 1)))
         .isInstanceOf(IllegalArgumentException.class);
-    assertThatThrownBy(() -> search.decode(Map.of("limit", 21)))
+    assertThatThrownBy(() -> search.decode(Map.of("scope", "references", "limit", 21)))
         .isInstanceOf(IllegalArgumentException.class);
     assertThatThrownBy(() -> open.decode(Map.of("query", "文章")))
+        .isInstanceOf(IllegalArgumentException.class);
+    assertThatThrownBy(() -> open.decode(Map.of("handle", HANDLE_M1, "captureId", CAPTURE_UUID)))
         .isInstanceOf(IllegalArgumentException.class);
     for (Object invalidSize : List.of(1, 1.5, Long.MAX_VALUE, "2")) {
       assertThatThrownBy(() -> open.decode(Map.of("handle", HANDLE_M1, "limit", invalidSize)))

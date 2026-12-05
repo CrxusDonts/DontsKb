@@ -24,20 +24,19 @@ import com.donts.backend.agent.application.task.port.TaskStreamStore;
 import com.donts.backend.agent.domain.task.model.DeliveryVerdict;
 import com.donts.backend.agent.domain.task.model.TaskBlockerCode;
 import com.donts.backend.agent.infrastructure.engine.approval.UserInputTools;
-import com.donts.backend.agent.infrastructure.engine.capture.CaptureTools;
+import com.donts.backend.agent.infrastructure.engine.capture.CreateCaptureTool;
 import com.donts.backend.agent.infrastructure.engine.checkpoint.ApprovalResumption;
 import com.donts.backend.agent.infrastructure.engine.checkpoint.FencedAgentStateStore;
 import com.donts.backend.agent.infrastructure.engine.contentedit.DiagramRenderTool;
 import com.donts.backend.agent.infrastructure.engine.contentedit.DocumentAuthoringTools;
 import com.donts.backend.agent.infrastructure.engine.context.OutputInputMessages;
 import com.donts.backend.agent.infrastructure.engine.delegation.DelegateTasksTool;
-import com.donts.backend.agent.infrastructure.engine.mcp.McpActionTools;
-import com.donts.backend.agent.infrastructure.engine.mcp.McpTools;
+import com.donts.backend.agent.infrastructure.engine.mcp.McpCallToolHandler;
+import com.donts.backend.agent.infrastructure.engine.mcp.McpDiscoverToolHandler;
 import com.donts.backend.agent.infrastructure.engine.model.AgentModelFactory;
 import com.donts.backend.agent.infrastructure.engine.model.SelectedTaskModel;
 import com.donts.backend.agent.infrastructure.engine.observability.AgentTracer;
 import com.donts.backend.agent.infrastructure.engine.observability.TraceRequest;
-import com.donts.backend.agent.infrastructure.engine.research.KnowledgeTools;
 import com.donts.backend.agent.infrastructure.engine.sandbox.SandboxExecution;
 import com.donts.backend.agent.infrastructure.engine.tavily.TavilyTools;
 import com.donts.backend.agent.infrastructure.engine.trace.ExecutionMessages;
@@ -79,14 +78,11 @@ public class AgentScopeEngine implements AgentEngine {
   /** 用户主动确认的个人记忆存储，每次模型请求实时读取。 */
   private final PersonalMemoryStore personalMemory;
 
-  /** 本人知识检索与冻结材料读取工具。 */
-  private final KnowledgeTools knowledgeTools;
+  /** MCP 服务与工具发现工具（mcp_discover）。 */
+  private final McpDiscoverToolHandler mcpDiscoverTool;
 
-  /** 任务授权范围内的只读远程查询工具。 */
-  private final McpTools mcpTools;
-
-  /** 只能生成远程操作提案的工具适配。 */
-  private final McpActionTools actionTools;
+  /** MCP 统一调用与授权申请工具（mcp_call）。 */
+  private final McpCallToolHandler mcpCallTool;
 
   /** 无状态文档读写与局部编辑工具（read_doc / write_doc / edit_doc）。 */
   private final DocumentAuthoringTools documentAuthoringTools;
@@ -94,10 +90,10 @@ public class AgentScopeEngine implements AgentEngine {
   /** E2B 离线图表与 HTML 渲染自检工具（render_diagram）。 */
   private final DiagramRenderTool diagramRenderTool;
 
-  /** 收集材料读取及新建条目提案工具。 */
-  private final CaptureTools captureTools;
+  /** 纯文字收集箱创建工具（create_capture）。 */
+  private final CreateCaptureTool createCaptureTool;
 
-  /** 按配置装配的联网工具。 */
+  /** 按配置装配的精简联网工具（web_search / web_fetch）。 */
   private final TavilyTools tavilyTools;
 
   /** 将产品审批决议与正式回执接回框架断点。 */
@@ -345,12 +341,11 @@ public class AgentScopeEngine implements AgentEngine {
             session,
             guarded,
             personalMemory,
-            knowledgeTools,
-            mcpTools,
-            actionTools,
+            mcpDiscoverTool,
+            mcpCallTool,
             documentAuthoringTools,
             diagramRenderTool,
-            captureTools,
+            createCaptureTool,
             tavilyTools,
             approvalResumption,
             fence,

@@ -3,45 +3,38 @@ package com.donts.backend.agent;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 
+import com.donts.backend.agent.application.mcp.McpAccessRequests;
+import com.donts.backend.agent.application.mcp.McpBusinessAccess;
 import com.donts.backend.agent.application.task.dto.RunLease;
-import com.donts.backend.agent.infrastructure.engine.mcp.McpActionTools;
-import com.donts.backend.agent.infrastructure.engine.mcp.McpTools;
+import com.donts.backend.agent.domain.task.model.AgentToolNames;
+import com.donts.backend.agent.domain.task.model.ApprovalMode;
+import com.donts.backend.agent.infrastructure.engine.mcp.McpCallToolHandler;
+import com.donts.backend.agent.infrastructure.engine.mcp.McpDiscoverToolHandler;
 import io.agentscope.core.tool.Toolkit;
-import java.lang.reflect.Method;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 
 class StructuredToolInputTest {
   @Test
-  void schemasExposeCurrentObjects() throws Exception {
-    McpTools reads =
-        new McpTools(
+  void schemasExposeCurrentObjects() {
+    McpDiscoverToolHandler discover = new McpDiscoverToolHandler(null, null, null);
+    McpCallToolHandler call =
+        new McpCallToolHandler(
             null,
             null,
             null,
             null,
             null,
             null,
-            org.mockito.Mockito.mock(
-                com.donts.backend.agent.application.mcp.McpBusinessAccess.class));
-    McpActionTools actions =
-        new McpActionTools(
-            null,
-            null,
-            null,
-            null,
-            null,
-            org.mockito.Mockito.mock(
-                com.donts.backend.agent.application.mcp.McpBusinessAccess.class),
-            org.mockito.Mockito.mock(
-                com.donts.backend.agent.application.mcp.McpAccessRequests.class));
+            mock(McpBusinessAccess.class),
+            mock(McpAccessRequests.class),
+            null);
     RunLease lease = mock(RunLease.class);
-    Method read = McpTools.class.getMethod("toolkit", RunLease.class);
-    Method action = McpActionTools.class.getMethod("toolkit", RunLease.class);
-    Toolkit readToolkit = (Toolkit) read.invoke(reads, lease);
-    Toolkit actionToolkit = (Toolkit) action.invoke(actions, lease);
-    assertThat(property(readToolkit, McpTools.QUERY, "args")).containsEntry("type", "object");
-    assertThat(property(actionToolkit, McpActionTools.PREPARE, "args"))
+    Toolkit discoverToolkit = discover.toolkit(lease);
+    Toolkit callToolkit = call.toolkit(lease, ApprovalMode.DEFAULT, null);
+    assertThat(property(discoverToolkit, AgentToolNames.MCP_DISCOVER, "query"))
+        .containsEntry("type", "string");
+    assertThat(property(callToolkit, AgentToolNames.MCP_CALL, "arguments"))
         .containsEntry("type", "object");
   }
 

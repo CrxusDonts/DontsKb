@@ -11,7 +11,6 @@ import com.donts.backend.agent.application.material.port.TaskMaterialStore;
 import com.donts.backend.agent.application.task.dto.RunLease;
 import com.donts.backend.agent.application.task.port.TaskBudgetStore;
 import com.donts.backend.agent.application.task.port.TaskFence;
-import com.donts.backend.agent.application.tavily.TavilyResearch;
 import com.donts.backend.agent.application.tavily.dto.TavilyCallException;
 import com.donts.backend.agent.application.tavily.dto.TavilyResponse;
 import com.donts.backend.agent.application.tavily.port.TavilyGateway;
@@ -28,13 +27,7 @@ class CaptureExtractTest {
   final TaskBudgetStore budgets = mock(TaskBudgetStore.class);
   final ExecutionHistoryStore history = mock(ExecutionHistoryStore.class);
   final TavilyTools tavily =
-      new TavilyTools(
-          gateway,
-          mock(TavilyResearch.class),
-          materials,
-          fence,
-          materialStore,
-          Schedulers.immediate());
+      new TavilyTools(gateway, materials, fence, materialStore, Schedulers.immediate());
   final RunLease lease = RunLease.builder().ownerId("owner").taskId("task").build();
   final String url = "https://example.com/article";
 
@@ -70,8 +63,7 @@ class CaptureExtractTest {
         evidence, tavily.captureExtract(lease, url, () -> true, budgets, history).orElseThrow());
     verify(gateway, times(1)).execute(eq("owner"), any(), any(), any(), any());
     verify(budgets, times(1))
-        .reserveTool(
-            eq(lease), eq("tavily_extract"), anyString(), anyString(), eq(false), eq(false));
+        .reserveTool(eq(lease), eq("web_fetch"), anyString(), anyString(), eq(false), eq(false));
     verify(history)
         .toolExecution(eq(lease), argThat(detail -> "completed".equals(detail.item().status())));
   }

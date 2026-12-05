@@ -18,18 +18,12 @@ import com.donts.backend.agent.application.sandbox.port.WorkspaceOutputStore;
 import com.donts.backend.agent.application.task.dto.DocumentEditProgress;
 import com.donts.backend.agent.application.task.dto.RunInput;
 import com.donts.backend.agent.application.task.dto.RunLease;
-import com.donts.backend.agent.application.task.port.TaskFence;
 import com.donts.backend.agent.application.task.port.TaskStore;
-import com.donts.backend.agent.application.tavily.dto.TavilyResearchJob;
-import com.donts.backend.agent.application.tavily.dto.TavilyResearchState;
-import com.donts.backend.agent.application.tavily.port.TavilyResearchStore;
 import com.donts.backend.agent.domain.task.model.*;
 import com.donts.backend.agent.domain.task.model.RequestedOutput;
 import com.donts.backend.agent.domain.task.service.RequestedOutputs;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Optional;
-import java.util.function.Supplier;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -42,17 +36,12 @@ class FileDeliveryTest {
   private final TaskStore tasks = mock(TaskStore.class);
   private final WorkspaceOutputStore outputs = mock(WorkspaceOutputStore.class);
   private final ApprovalStore approvals = mock(ApprovalStore.class);
-  private final TavilyResearchStore research = mock(TavilyResearchStore.class);
-  private final TaskFence fence = mock(TaskFence.class);
   private final TaskDelivery delivery =
-      new TaskDelivery(tasks, approvals, outputs, research, mock(TaskMaterialStore.class), fence);
+      new TaskDelivery(tasks, approvals, outputs, mock(TaskMaterialStore.class));
   private final EngineRunResult.Completed answer = new EngineRunResult.Completed("已处理。", List.of());
 
   @BeforeEach
-  void setUp() {
-    when(fence.fenced(eq(lease), any()))
-        .thenAnswer(call -> call.getArgument(1, Supplier.class).get());
-  }
+  void setUp() {}
 
   @ParameterizedTest
   @EnumSource(
@@ -81,13 +70,15 @@ class FileDeliveryTest {
     assertThat(delivery.assess(run, interrupted).verdict())
         .isEqualTo(DeliveryVerdict.AWAITING_DECISION);
 
-    when(research.find(lease))
-        .thenReturn(
-            Optional.of(
-                TavilyResearchJob.builder()
-                    .id("submitted-once")
-                    .state(TavilyResearchState.UNKNOWN)
-                    .build()));
+    var unknownProposal =
+        ProposalSummary.builder()
+            .id("ext-unknown")
+            .goalRevision(1L)
+            .kind(
+                com.donts.backend.agent.application.approval.dto.ProposalKind.MCP_ACTION.getCode())
+            .status(ProposalStatus.UNKNOWN.getCode())
+            .build();
+    when(approvals.listForTask("owner", "task")).thenReturn(List.of(unrelated, unknownProposal));
     assertThat(delivery.assessProgress(run, null).blockerCode())
         .isEqualTo(TaskBlockerCode.EXTERNAL_OUTCOME_UNKNOWN.getCode());
     assertThat(delivery.assess(run, interrupted).blockerCode())
@@ -106,7 +97,7 @@ class FileDeliveryTest {
     var progress = delivery.assessProgress(input, invalid);
     assertThat(progress.discardCandidate()).isTrue();
     assertThat(progress.retryInstruction())
-        .contains("1 个材料引用", "open_reference")
+        .contains("1 个材料引用", "read_ref")
         .doesNotContain("INJECT", "伪造");
     var report = delivery.assess(input, new EngineRunResult.Completed(invalid, List.of()));
     assertThat(report.verdict()).isEqualTo(DeliveryVerdict.PARTIAL_DELIVERED);

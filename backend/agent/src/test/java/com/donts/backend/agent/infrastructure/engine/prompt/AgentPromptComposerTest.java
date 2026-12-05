@@ -15,8 +15,7 @@ class AgentPromptComposerTest {
   void minimumCatalogOnlyDescribesAvailableCapabilities() {
     String prompt = AgentPromptComposer.compose(snapshot(Set.of(), false, false, false));
     assertThat(prompt)
-        .contains(
-            "分清举例、咨询和执行请求", "## 文档编辑", "replace_text", "edit_table", "get_document_capabilities")
+        .contains("DontsKb 个人助手", "write_doc", "edit_doc", "read_doc")
         .doesNotContain(
             "horizontal-bar",
             "## 收集",
@@ -26,60 +25,57 @@ class AgentPromptComposerTest {
             "prepare_connection_action",
             "prepare_document_artifact",
             "load_skill",
-            "skills/");
-    assertThat(prompt.codePointCount(0, prompt.length())).isLessThanOrEqualTo(950);
+            "skills/",
+            "## 沙箱工作区");
+    assertThat(prompt.codePointCount(0, prompt.length())).isLessThanOrEqualTo(1000);
   }
 
   @Test
-  void artifactGuidanceUsesActualPreviewWithoutAssumingAParticularFormat() {
+  void artifactGuidanceLivesInToolSchemaWithoutBloatingSystemPrompt() {
     String prompt = AgentPromptComposer.compose(snapshot(Set.of("html"), false, false, false));
-    assertThat(prompt)
-        .contains("## 文章中的作品", "每份原件分别准备", "有可读预览", "结构校验")
-        .doesNotContain("## 图形检查", "mermaid", "drawio");
+    assertThat(prompt).doesNotContain("## 文章中的作品", "## 图形检查", "drawio");
   }
 
   @Test
-  void graphicsAndSkillsAreConditionalAndOrderingIsStable() {
+  void sandboxAndSkillsAreConditionalAndOrderingIsStable() {
     CapabilitySnapshot snapshot = snapshot(Set.of("drawio", "html", "mermaid"), true, true, true);
     String prompt = AgentPromptComposer.compose(snapshot);
-    assertThat(prompt).contains("## 文章中的作品", "## 可用技能（Agent Skills）", "load_skill", "## 公开联网");
-    assertThat(prompt).doesNotContain("## 连接查询", "## 连接写入");
-    assertThat(prompt.indexOf("## 执行环境")).isLessThan(prompt.indexOf("## 可用技能（Agent Skills）"));
-    assertThat(prompt.codePointCount(0, prompt.length())).isLessThanOrEqualTo(1850);
+    assertThat(prompt).contains("## 沙箱工作区", "## 可用技能", "load_skill", "<available_skills>");
+    assertThat(prompt).doesNotContain("## 连接查询", "## 连接写入", "## 公开联网");
+    assertThat(prompt.indexOf("## 沙箱工作区")).isLessThan(prompt.indexOf("## 可用技能"));
+    assertThat(prompt.codePointCount(0, prompt.length())).isLessThanOrEqualTo(1500);
     List<String> reversed = new ArrayList<>(snapshot.toolNames());
     Collections.reverse(reversed);
     CapabilitySnapshot reordered =
         snapshot.toBuilder().toolNames(new LinkedHashSet<>(reversed)).build();
     assertThat(AgentPromptComposer.compose(reordered)).isEqualTo(prompt);
-    assertThat(prompt.split("## 文档编辑", -1)).hasSize(2);
   }
 
   @Test
   void sandboxWithoutSkillsDoesNotInviteSkillDiscovery() {
     String prompt = AgentPromptComposer.compose(snapshot(Set.of(), true, false, false));
     assertThat(prompt)
-        .containsSubsequence(
-            "## 执行环境", "edit_file", "write_file 只建新文件", "另存新路径", "验证", "publish_output")
-        .doesNotContain("## 可用技能（Agent Skills）", "load_skill");
+        .containsSubsequence("## 沙箱工作区", "write_file", "edit_file", "execute", "publish_output")
+        .doesNotContain("## 可用技能", "load_skill");
   }
 
   @Test
   void nonSandboxWithSkillsIncludesAgentSkillsSection() {
     String prompt = AgentPromptComposer.compose(snapshot(Set.of(), false, true, false));
     assertThat(prompt)
-        .contains("## 可用技能（Agent Skills）", "load_skill", "<available_skills>")
-        .doesNotContain("## 执行环境", "write_file", "edit_file", "_dontskb-agent-skills-v1");
+        .contains("## 可用技能", "load_skill", "<available_skills>")
+        .doesNotContain("## 沙箱工作区", "write_file", "edit_file", "_dontskb-agent-skills-v1");
   }
 
   @Test
-  void admittedFormatsLiveInTheToolSchemaAndShareOneReviewPolicy() {
+  void admittedFormatsLiveInTheToolSchemaAndKeepSystemPromptCompact() {
     String graphics = AgentPromptComposer.compose(snapshot(Set.of("mermaid"), false, false, false));
     assertThat(graphics)
         .isEqualTo(AgentPromptComposer.compose(snapshot(Set.of("html"), false, false, false)));
     String all =
         AgentPromptComposer.compose(
             snapshot(Set.of("mermaid", "drawio", "html"), false, false, true));
-    assertThat(all.codePointCount(0, all.length())).isLessThanOrEqualTo(1250);
+    assertThat(all.codePointCount(0, all.length())).isLessThanOrEqualTo(1000);
   }
 
   @Test
@@ -104,10 +100,10 @@ class AgentPromptComposerTest {
   }
 
   @Test
-  void memoryAndDeviceTimeAreOnlyAddedWhenTheirToolsAreAvailable() {
+  void deviceTimeGuidanceIsOnlyAddedWhenManageScheduleIsAvailable() {
     var base = snapshot(Set.of(), false, false, false);
     var names = new HashSet<>(base.toolNames());
-    names.addAll(AgentToolNames.MEMORY_NAMES);
+    names.add(AgentToolNames.MEMORY);
     names.add(AgentToolNames.MANAGE_SCHEDULE);
     var inputs = new ExecutionInputs(List.of(), "Asia/Shanghai");
     var enabled =
@@ -116,28 +112,15 @@ class AgentPromptComposerTest {
             .askToolNames(AgentToolNames.approvalsFor(names))
             .executionInputs(inputs)
             .build();
-    assertThat(AgentPromptComposer.compose(enabled))
-        .contains("Asia/Shanghai", "memory_correct", "recall_episodes");
-    assertThat(AgentPromptComposer.compose(base))
-        .doesNotContain("Asia/Shanghai", "memory_correct", "recall_episodes");
-  }
-
-  @Test
-  void delegateTasksGuidanceIsOnlyAddedWhenDelegateTasksIsAdmitted() {
-    var base = snapshot(Set.of(), false, false, false);
-    var names = new HashSet<>(base.toolNames());
-    names.add(AgentToolNames.DELEGATE_TASKS);
-    var enabled =
-        base.toBuilder().toolNames(names).askToolNames(AgentToolNames.approvalsFor(names)).build();
-    assertThat(AgentPromptComposer.compose(enabled))
-        .contains("## 并行子任务", "delegate_tasks", "summary");
-    assertThat(AgentPromptComposer.compose(base)).doesNotContain("## 并行子任务", "delegate_tasks");
+    assertThat(AgentPromptComposer.compose(enabled)).contains("## 定时计划", "Asia/Shanghai");
+    assertThat(AgentPromptComposer.compose(base)).doesNotContain("## 定时计划", "Asia/Shanghai");
   }
 
   @Test
   void malformedFrozenCatalogIsRejectedInsteadOfSilentlyAddingCapabilities() {
     CapabilitySnapshot valid = snapshot(Set.of(), false, false, false);
-    for (String missing : List.of("read_capture", "create_capture_note", "write_doc")) {
+    for (String missing :
+        List.of(AgentToolNames.READ_REF, AgentToolNames.CREATE_CAPTURE, AgentToolNames.WRITE_DOC)) {
       Set<String> names = new HashSet<>(valid.toolNames());
       names.remove(missing);
       Set<String> asks = new HashSet<>(valid.askToolNames());
@@ -147,7 +130,7 @@ class AgentPromptComposerTest {
           .isInstanceOf(IllegalStateException.class);
     }
     Set<String> names = new HashSet<>(valid.toolNames());
-    names.add("query_connection");
+    names.add(AgentToolNames.MCP_DISCOVER);
     CapabilitySnapshot halfGroup = valid.toBuilder().toolNames(names).build();
     assertThatThrownBy(() -> AgentPromptComposer.compose(halfGroup))
         .isInstanceOf(IllegalStateException.class);

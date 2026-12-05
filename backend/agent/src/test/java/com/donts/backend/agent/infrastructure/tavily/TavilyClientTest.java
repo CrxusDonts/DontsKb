@@ -145,7 +145,7 @@ class TavilyClientTest {
   }
 
   @Test
-  void usesBearerHeaderAndTheRealFiveEndpointShapes() {
+  void usesBearerHeaderAndTheRealTwoEndpointShapes() {
     AtomicInteger calls = new AtomicInteger();
     server.createContext(
         "/",
@@ -155,25 +155,14 @@ class TavilyClientTest {
           String body =
               new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
           assertThat(body).doesNotContain("test-secret", "api_key");
-          String path = exchange.getRequestURI().getPath();
-          if (!exchange.getRequestMethod().equals("GET")) {
-            JsonNode json = JsonUtils.fromJson(body, JsonNode.class);
-            if (!path.equals("/research"))
-              assertThat(json.path("include_usage").asBoolean()).isTrue();
-            if (path.equals("/research")) assertThat(json.path("model").asText()).isEqualTo("mini");
-          } else {
-            assertThat(path).isEqualTo("/research/00000000-0000-4000-8000-000000000001");
-          }
+          JsonNode json = JsonUtils.fromJson(body, JsonNode.class);
+          assertThat(json.path("include_usage").asBoolean()).isTrue();
           calls.incrementAndGet();
           String result =
-              path.startsWith("/research")
-                  ? "{\"request_id\":\"00000000-0000-4000-8000-000000000001\",\"status\":\"pending\"}"
-                  : "{\"request_id\":\"fixture\",\"results\":[{\"title\":\"Source\",\"url\":\"https://example.org/\",\"content\":\"Verified source\",\"raw_content\":\"Extracted text\"}]}";
+              "{\"request_id\":\"fixture\",\"results\":[{\"title\":\"Source\",\"url\":\"https://example.org/\",\"content\":\"Verified source\",\"raw_content\":\"Extracted text\"}]}";
           byte[] bytes = result.getBytes(StandardCharsets.UTF_8);
           exchange.getResponseHeaders().set("Content-Type", "application/json");
-          exchange.sendResponseHeaders(
-              path.equals("/research") ? 201 : path.startsWith("/research/") ? 202 : 200,
-              bytes.length);
+          exchange.sendResponseHeaders(200, bytes.length);
           exchange.getResponseBody().write(bytes);
           exchange.close();
         });
@@ -191,27 +180,7 @@ class TavilyClientTest {
             TavilyOperation.EXTRACT, Map.of("urls", List.of("https://example.org/"))),
         () -> {},
         () -> true);
-    api.execute(
-        "owner",
-        "version",
-        TavilyRequest.parse(TavilyOperation.CRAWL, Map.of("url", "https://example.org/")),
-        () -> {},
-        () -> true);
-    TavilyResponse research =
-        api.execute(
-            "owner",
-            "version",
-            TavilyRequest.parse(TavilyOperation.RESEARCH, Map.of("input", "test")),
-            () -> {},
-            () -> true);
-    assertThat(research.requestId()).isEqualTo("00000000-0000-4000-8000-000000000001");
-    api.execute(
-        "owner",
-        "version",
-        TavilyRequest.parse(TavilyOperation.RESULT, Map.of("researchId", research.requestId())),
-        () -> {},
-        () -> true);
-    assertThat(calls).hasValue(5);
+    assertThat(calls).hasValue(2);
   }
 
   @Test

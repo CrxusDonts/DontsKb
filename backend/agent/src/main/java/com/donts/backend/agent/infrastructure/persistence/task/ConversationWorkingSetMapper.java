@@ -26,7 +26,8 @@ public interface ConversationWorkingSetMapper {
   @Select(
       "SELECT jsonb_build_object("
           + "'ref',jsonb_build_object('refType','material','sourceTaskId',m.task_id,'materialId',m.id,'sha256',m.sha256),"
-          + "'title',m.title,'versionLabel','r'||m.revision,'sourceTaskId',m.task_id,'goalRevision',0,'touchedAt',m.last_touched_at"
+          + "'title',m.title,'versionLabel','r'||m.revision,'sourceTaskId',m.task_id,'goalRevision',0,'touchedAt',m.last_touched_at,"
+          + "'sourceUrl',m.card_json->>'url'"
           + ")::text "
           + "FROM agent_task_materials m JOIN agent_tasks t ON t.id=m.task_id AND t.owner_id=m.owner_id "
           + "WHERE m.owner_id=#{owner} AND t.conversation_id=#{conversation} "

@@ -20,7 +20,7 @@ class TavilyRequestTest {
   }
 
   @Test
-  void fourOperationsUseBoundedServerOwnedParameters() {
+  void twoOperationsUseBoundedServerOwnedParameters() {
     assertThat(TavilyRequest.parse(TavilyOperation.SEARCH, Map.of("query", "Java 25")).parameters())
         .containsEntry("search_depth", "basic")
         .containsEntry("max_results", 5)
@@ -32,21 +32,6 @@ class TavilyRequestTest {
                 .parameters())
         .containsEntry("extract_depth", "basic")
         .containsEntry("format", "markdown");
-    assertThat(
-            TavilyRequest.parse(
-                    TavilyOperation.CRAWL, Map.of("url", "https://example.org/", "limit", 2))
-                .parameters())
-        .containsEntry("max_depth", 1)
-        .containsEntry("max_breadth", 5)
-        .containsEntry("allow_external", false)
-        .containsEntry("limit", 2);
-    assertThat(
-            TavilyRequest.parse(
-                    TavilyOperation.RESEARCH, Map.of("input", "Explain Java 25 virtual threads"))
-                .parameters())
-        .containsEntry("model", "mini")
-        .containsEntry("stream", false)
-        .containsEntry("output_length", "short");
   }
 
   @Test
@@ -62,11 +47,6 @@ class TavilyRequestTest {
     assertThatThrownBy(
             () ->
                 TavilyRequest.parse(TavilyOperation.SEARCH, Map.of("query", "q", "maxResults", 6)))
-        .isInstanceOf(IllegalArgumentException.class);
-    assertThatThrownBy(
-            () ->
-                TavilyRequest.parse(
-                    TavilyOperation.CRAWL, Map.of("url", "https://example.org/", "limit", 1.5)))
         .isInstanceOf(IllegalArgumentException.class);
     assertThatThrownBy(
             () ->

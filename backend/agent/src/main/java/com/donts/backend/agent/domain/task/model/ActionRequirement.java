@@ -106,7 +106,7 @@ public record ActionRequirement(
         .required(required)
         .status(DeliveryStatus.INCOMPLETE.getCode())
         .reason(TaskBlockerCode.COMPLETION_CHECK_FAILED.getCode())
-        .nextAction(AgentToolNames.PREPARE_CONNECTION_ACTION)
+        .nextAction(AgentToolNames.MCP_CALL)
         .build();
   }
 }

@@ -23,34 +23,24 @@ import reactor.core.scheduler.Schedulers;
 
 class AgentToolPolicyTest {
   /**
-   * 单独列出通用工具名称，用于检查模型目录。
+   * 单独列出核心常驻原语工具名称，用于检查模型目录。
    */
   static final Set<String> CORE =
       Set.of(
-          "open_reference",
-          "search_knowledge",
-          "read_document",
-          "read_capture",
-          "create_capture_note",
-          "list_connection_tools",
-          "query_connection",
-          "list_connection_actions",
-          "prepare_connection_action",
           "read_doc",
           "write_doc",
           "edit_doc",
-          "render_diagram");
+          "search",
+          "read_ref",
+          "create_capture",
+          "ask_user",
+          "delegate_tasks",
+          "manage_schedule");
 
   /**
-   * 可选的 Tavily 工具名称，用于检查未启用时的权限。
+   * 可选联网原语工具名称，用于检查未启用时的权限。
    */
-  static final Set<String> TAVILY =
-      Set.of(
-          "tavily_search",
-          "tavily_extract",
-          "tavily_crawl",
-          "tavily_research",
-          "tavily_research_result");
+  static final Set<String> TAVILY = Set.of("web_search", "web_fetch");
 
   /**
    * 仅单轨个人助手保留的可信技能加载工具名。
@@ -62,12 +52,9 @@ class AgentToolPolicyTest {
     Set<String> expected = new HashSet<>(CORE);
     expected.addAll(TAVILY);
     expected.addAll(SKILL);
-    expected.add("ask_user");
-    expected.add("request_mcp_access");
-    expected.add("delegate_tasks");
-    expected.add("search_references");
-    expected.add("manage_schedule");
-    expected.addAll(Set.of("memory_save", "memory_correct", "memory_forget", "recall_episodes"));
+    expected.add("render_diagram");
+    expected.add("memory");
+    expected.addAll(Set.of("mcp_discover", "mcp_call"));
     expected.addAll(List.of("read_file", "write_file", "edit_file", "execute", "publish_output"));
     assertThat(AgentTool.values())
         .extracting(AgentTool::getCode)
@@ -90,7 +77,9 @@ class AgentToolPolicyTest {
             "revise_document_artifact",
             "discard_document_candidate",
             "discard_document_artifact",
-            "ask_user",
+            "search_knowledge",
+            "open_reference",
+            "tavily_search",
             "unknown_tool",
             "shell",
             "plan_enter",
@@ -100,7 +89,6 @@ class AgentToolPolicyTest {
     allowed.addAll(TAVILY);
     allowed.addAll(SKILL);
     allowed.addAll(AgentToolNames.SANDBOX_NAMES);
-    allowed.add("ask_user");
     Set<String> asks = new HashSet<>(allowed);
     asks.retainAll(AgentToolNames.WRITES);
     CapabilitySnapshot snapshot =
@@ -185,26 +173,18 @@ class AgentToolPolicyTest {
   @Test
   void nativeApprovalAndOptionalCatalogHaveExactToolNames() {
     assertThat(AgentToolNames.CORE_NAMES).containsExactlyInAnyOrderElementsOf(CORE);
-    Set<String> v2 = new HashSet<>(CORE);
-    v2.addAll(TAVILY);
-    v2.addAll(SKILL);
-    v2.add("ask_user");
-    v2.add("request_mcp_access");
-    v2.add("delegate_tasks");
-    v2.add("search_references");
-    v2.add("manage_schedule");
-    v2.addAll(Set.of("memory_save", "memory_correct", "memory_forget", "recall_episodes"));
-    assertThat(TaskToolCatalog.NON_SANDBOX_TOOLS).containsExactlyInAnyOrderElementsOf(v2);
-    Set<String> implemented = new HashSet<>(v2);
+    Set<String> v3 = new HashSet<>(CORE);
+    v3.addAll(TAVILY);
+    v3.addAll(SKILL);
+    v3.add("render_diagram");
+    v3.add("memory");
+    v3.addAll(Set.of("mcp_discover", "mcp_call"));
+    assertThat(TaskToolCatalog.NON_SANDBOX_TOOLS).containsExactlyInAnyOrderElementsOf(v3);
+    Set<String> implemented = new HashSet<>(v3);
     implemented.addAll(AgentToolNames.SANDBOX_NAMES);
     assertThat(Arrays.stream(AgentTool.values()).map(AgentTool::getCode))
         .containsExactlyInAnyOrderElementsOf(implemented);
     assertThat(AgentToolNames.WRITES)
-        .containsExactlyInAnyOrder(
-            "write_doc",
-            "edit_doc",
-            "create_capture_note",
-            "prepare_connection_action",
-            "request_mcp_access");
+        .containsExactlyInAnyOrder("write_doc", "edit_doc", "create_capture", "mcp_call");
   }
 }

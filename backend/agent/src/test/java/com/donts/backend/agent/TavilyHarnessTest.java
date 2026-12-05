@@ -15,16 +15,15 @@ import com.donts.backend.agent.application.task.port.StreamSink;
 import com.donts.backend.agent.application.task.port.TaskBudgetStore;
 import com.donts.backend.agent.application.task.port.TaskFence;
 import com.donts.backend.agent.application.task.port.TaskStreamStore;
-import com.donts.backend.agent.application.tavily.TavilyResearch;
 import com.donts.backend.agent.application.tavily.dto.*;
 import com.donts.backend.agent.application.tavily.port.TavilyGateway;
+import com.donts.backend.agent.domain.task.model.AgentToolNames;
 import com.donts.backend.agent.infrastructure.engine.*;
-import com.donts.backend.agent.infrastructure.engine.capture.CaptureTools;
 import com.donts.backend.agent.infrastructure.engine.checkpoint.ApprovalResumption;
+import com.donts.backend.agent.infrastructure.engine.contentedit.DocumentAuthoringTools;
 import com.donts.backend.agent.infrastructure.engine.mcp.*;
 import com.donts.backend.agent.infrastructure.engine.model.*;
 import com.donts.backend.agent.infrastructure.engine.observability.AgentTracer;
-import com.donts.backend.agent.infrastructure.engine.research.KnowledgeTools;
 import com.donts.backend.agent.infrastructure.engine.tavily.TavilyTools;
 import com.donts.backend.common.error.*;
 import io.agentscope.core.message.*;
@@ -46,11 +45,10 @@ class TavilyHarnessTest {
   final ExecutionHistoryStore history = mock(ExecutionHistoryStore.class);
   final TaskMaterialStore materialStore = mock(TaskMaterialStore.class);
   final TavilyGateway gateway = mock(TavilyGateway.class);
-  final TavilyResearch research = mock(TavilyResearch.class);
   final KnowledgeMaterials materials = mock(KnowledgeMaterials.class);
   final AtomicInteger rounds = new AtomicInteger();
   final TavilyTools tavily =
-      new TavilyTools(gateway, research, materials, fence, materialStore, Schedulers.immediate());
+      new TavilyTools(gateway, materials, fence, materialStore, Schedulers.immediate());
   RunLease lease;
   RunInput runInput;
 
@@ -100,7 +98,7 @@ class TavilyHarnessTest {
                     ToolUseBlock call =
                         ToolUseBlock.builder()
                             .id("call")
-                            .name("tavily_search")
+                            .name(AgentToolNames.WEB_SEARCH)
                             .input(Map.of("query", "Java25"))
                             .content("{\"query\":\"Java25\"}")
                             .build();
@@ -133,24 +131,18 @@ class TavilyHarnessTest {
     AgentModelFactory factory = mock(AgentModelFactory.class);
     when(factory.createBound(any(), any())).thenReturn(model);
     PersonalMemoryStore memory = mock(PersonalMemoryStore.class);
-    KnowledgeTools knowledge = mock(KnowledgeTools.class);
     Toolkit core = CurrentEngineFixtures.core(lease, true);
-    when(knowledge.toolkit(any())).thenReturn(core);
-    McpTools mcp = CurrentEngineFixtures.mcp(lease);
-    McpActionTools action = CurrentEngineFixtures.action(lease);
-    CaptureTools capture = mock(CaptureTools.class);
-    when(capture.toolkit(any(), any())).thenReturn(new Toolkit());
-    when(capture.toolkit(any())).thenReturn(new Toolkit());
+    DocumentAuthoringTools authoring = mock(DocumentAuthoringTools.class);
+    when(authoring.toolkit(eq(lease), any(), any(), any(), any())).thenReturn(core);
     ApprovalResumption approval = mock(ApprovalResumption.class);
     when(approval.input(any(), any(), any())).thenAnswer(i -> i.getArgument(2));
     return new AgentScopeEngine(
         memory,
-        knowledge,
-        mcp,
-        action,
-        CurrentEngineFixtures.documentAuthoringTools(lease),
+        CurrentEngineFixtures.mcpDiscover(lease),
+        CurrentEngineFixtures.mcpCall(lease),
+        authoring,
         CurrentEngineFixtures.diagramRenderTool(lease),
-        capture,
+        CurrentEngineFixtures.createCaptureTool(lease),
         tavily,
         approval,
         new InMemoryAgentStateStore(),
@@ -190,7 +182,12 @@ class TavilyHarnessTest {
             completed -> assertThat(completed.candidateAnswer()).isEqualTo("依据工具材料给出回答"));
     verify(budgets)
         .reserveTool(
-            eq(lease), eq("tavily_search"), anyString(), anyString(), eq(false), eq(false));
+            eq(lease),
+            eq(AgentToolNames.WEB_SEARCH),
+            anyString(),
+            anyString(),
+            eq(false),
+            eq(false));
     verify(gateway).execute(any(), any(), any(), any(), any());
     verify(materials)
         .external(eq(lease), anyString(), startsWith("tavily:"), anyString(), anyString(), any());
@@ -202,7 +199,12 @@ class TavilyHarnessTest {
     doThrow(new BusinessException(ErrorCode.AGENT_BUDGET_EXHAUSTED))
         .when(budgets)
         .reserveTool(
-            eq(lease), eq("tavily_search"), anyString(), anyString(), eq(false), eq(false));
+            eq(lease),
+            eq(AgentToolNames.WEB_SEARCH),
+            anyString(),
+            anyString(),
+            eq(false),
+            eq(false));
     assertThatThrownBy(
             () ->
                 engine(true)
@@ -213,24 +215,5 @@ class TavilyHarnessTest {
                         CurrentEngineFixtures.completeDelivery()))
         .isInstanceOf(BusinessException.class);
     verify(gateway, never()).execute(any(), any(), any(), any(), any());
-  }
-
-  @Test
-  void modelFinalAnswerCannotCompleteAnUnfinishedRemoteResearch() {
-    doThrow(new TavilyResearchIncompleteException(TavilyResearchState.SUBMITTED))
-        .when(research)
-        .requireSettled(lease);
-    assertThatThrownBy(
-            () ->
-                engine(false)
-                    .execute(
-                        runInput,
-                        mock(StreamSink.class),
-                        () -> true,
-                        answer -> {
-                          research.requireSettled(lease);
-                          return CurrentEngineFixtures.completeDelivery().apply(answer);
-                        }))
-        .isInstanceOf(TavilyResearchIncompleteException.class);
   }
 }

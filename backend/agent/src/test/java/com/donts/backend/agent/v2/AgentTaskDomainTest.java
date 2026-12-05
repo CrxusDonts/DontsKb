@@ -2,7 +2,6 @@ package com.donts.backend.agent.v2;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -15,9 +14,7 @@ import com.donts.backend.agent.application.sandbox.dto.WorkspaceOutputView;
 import com.donts.backend.agent.application.sandbox.port.WorkspaceOutputStore;
 import com.donts.backend.agent.application.task.dto.RunInput;
 import com.donts.backend.agent.application.task.dto.RunLease;
-import com.donts.backend.agent.application.task.port.TaskFence;
 import com.donts.backend.agent.application.task.port.TaskStore;
-import com.donts.backend.agent.application.tavily.port.TavilyResearchStore;
 import com.donts.backend.agent.domain.task.model.AgentTask;
 import com.donts.backend.agent.domain.task.model.DeliveryAssessment;
 import com.donts.backend.agent.domain.task.model.DeliveryItem;
@@ -41,9 +38,7 @@ import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
 import java.time.Instant;
 import java.util.List;
-import java.util.Optional;
 import java.util.Set;
-import java.util.function.Supplier;
 import org.junit.jupiter.api.Test;
 
 class AgentTaskDomainTest {
@@ -572,9 +567,7 @@ class AgentTaskDomainTest {
     TaskStore taskStore = mock(TaskStore.class);
     ApprovalStore approvalStore = mock(ApprovalStore.class);
     WorkspaceOutputStore outputStore = mock(WorkspaceOutputStore.class);
-    TavilyResearchStore researchStore = mock(TavilyResearchStore.class);
     TaskMaterialStore materialStore = mock(TaskMaterialStore.class);
-    TaskFence fence = mock(TaskFence.class);
 
     RunLease lease =
         RunLease.builder()
@@ -605,13 +598,9 @@ class AgentTaskDomainTest {
 
     when(approvalStore.listForTask(OWNER_ID, TASK_ID)).thenReturn(List.of());
     when(outputStore.list(OWNER_ID, TASK_ID, 1L)).thenReturn(List.of(publishedView));
-    when(researchStore.find(lease)).thenReturn(Optional.empty());
     when(materialStore.readMaterialIds(OWNER_ID, TASK_ID, 1L)).thenReturn(Set.of());
-    when(fence.fenced(any(), any())).thenAnswer(inv -> ((Supplier<?>) inv.getArgument(1)).get());
 
-    TaskDelivery delivery =
-        new TaskDelivery(
-            taskStore, approvalStore, outputStore, researchStore, materialStore, fence);
+    TaskDelivery delivery = new TaskDelivery(taskStore, approvalStore, outputStore, materialStore);
     RunInput input =
         RunInput.builder()
             .lease(lease)

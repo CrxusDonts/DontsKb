@@ -119,6 +119,19 @@ public class DocumentAuthoringTools {
     return toolkit;
   }
 
+  /**
+   * 构造仅包含只读 {@code read_doc} 的工具箱，供并行只读子 Agent（{@code delegate_tasks}）复用，绝不暴露写入。
+   *
+   * @param lease 当前运行可信租约
+   * @param active 取消与活跃状态检查回调
+   * @return 仅含 read_doc 的 Toolkit
+   */
+  public Toolkit readOnlyToolkit(RunLease lease, BooleanSupplier active) {
+    Toolkit toolkit = new Toolkit();
+    registerReadDoc(toolkit, lease, active);
+    return toolkit;
+  }
+
   private void registerReadDoc(Toolkit toolkit, RunLease lease, BooleanSupplier active) {
     ToolBase.Builder def = DocumentReadHandler.definition();
     toolkit.registerTool(

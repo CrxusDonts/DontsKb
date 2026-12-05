@@ -47,6 +47,14 @@ public class AgentTracer {
   static final ContextKey<Map<String, Span>> ACTIVE_TOOL_SPANS =
       ContextKey.named("dontskb.langfuse.active_tool_spans");
 
+  /** 在当前 OTel Context 中保存工具真实耗时回调映射的键，避免并行批处理时延掩盖单工具真实耗时。 */
+  static final ContextKey<Map<String, java.util.function.LongConsumer>>
+      ACTIVE_TOOL_DURATION_RECORDERS =
+          ContextKey.named("dontskb.langfuse.active_tool_duration_recorders");
+
+  /** 单工具真实执行毫秒耗时 OTel 属性名。 */
+  public static final String ATTR_TOOL_ACTUAL_DURATION_MS = "dontskb.tool.actual_duration_ms";
+
   /** Langfuse 观察类型属性键。 */
   static final String ATTR_OBS_TYPE = "langfuse.observation.type";
 
@@ -412,6 +420,40 @@ public class AgentTracer {
    */
   public LangfuseAgentMiddleware middleware(String agentName) {
     return enabled ? new LangfuseAgentMiddleware(this, agentName) : null;
+  }
+
+  /**
+   * 将单工具真实执行毫秒耗时写入当前调用对应的 OTel Span（优先命中并行批次的精确 {@code callId}）。
+   *
+   * @param callId 当前工具调用 ID，可为空
+   * @param durationMs 真实执行毫秒耗时
+   */
+  public static void recordToolActualDuration(String callId, long durationMs) {
+    long safeDuration = Math.max(0L, durationMs);
+    Context current = Context.current();
+    if (hasText(callId)) {
+      Map<String, java.util.function.LongConsumer> recorders =
+          current.get(ACTIVE_TOOL_DURATION_RECORDERS);
+      if (recorders != null) {
+        java.util.function.LongConsumer recorder = recorders.get(callId);
+        if (recorder != null) {
+          recorder.accept(safeDuration);
+          return;
+        }
+      }
+      Map<String, Span> toolSpans = current.get(ACTIVE_TOOL_SPANS);
+      if (toolSpans != null) {
+        Span matched = toolSpans.get(callId);
+        if (matched != null && matched.getSpanContext().isValid()) {
+          matched.setAttribute(ATTR_TOOL_ACTUAL_DURATION_MS, safeDuration);
+          return;
+        }
+      }
+    }
+    Span active = Span.fromContext(current);
+    if (active.getSpanContext().isValid()) {
+      active.setAttribute(ATTR_TOOL_ACTUAL_DURATION_MS, safeDuration);
+    }
   }
 
   /**

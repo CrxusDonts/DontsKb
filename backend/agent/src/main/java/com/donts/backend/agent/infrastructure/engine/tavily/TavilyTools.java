@@ -9,22 +9,26 @@ import com.donts.backend.agent.application.material.port.TaskMaterialStore;
 import com.donts.backend.agent.application.task.dto.RunLease;
 import com.donts.backend.agent.application.task.port.TaskBudgetStore;
 import com.donts.backend.agent.application.task.port.TaskFence;
-import com.donts.backend.agent.application.tavily.TavilyResearch;
 import com.donts.backend.agent.application.tavily.dto.TavilyCallException;
 import com.donts.backend.agent.application.tavily.dto.TavilyOperation;
 import com.donts.backend.agent.application.tavily.dto.TavilyRequest;
-import com.donts.backend.agent.application.tavily.dto.TavilyResearchJob;
-import com.donts.backend.agent.application.tavily.dto.TavilyResearchState;
 import com.donts.backend.agent.application.tavily.dto.TavilyResponse;
 import com.donts.backend.agent.application.tavily.dto.TavilyTimeRange;
 import com.donts.backend.agent.application.tavily.port.TavilyGateway;
 import com.donts.backend.agent.domain.task.service.ContentDigests;
+import com.donts.backend.agent.infrastructure.engine.context.BoundedToolOutput;
 import com.donts.backend.agent.infrastructure.engine.trace.ToolExecutionTrace;
 import com.donts.backend.common.json.JsonUtils;
 import io.agentscope.core.message.ToolResultBlock;
 import io.agentscope.core.message.ToolUseBlock;
-import io.agentscope.core.tool.*;
-import java.util.*;
+import io.agentscope.core.tool.ToolBase;
+import io.agentscope.core.tool.ToolCallParam;
+import io.agentscope.core.tool.Toolkit;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
 import java.util.concurrent.CancellationException;
 import java.util.function.BooleanSupplier;
 import lombok.RequiredArgsConstructor;
@@ -33,116 +37,49 @@ import reactor.core.publisher.Mono;
 import reactor.core.scheduler.Scheduler;
 
 /**
- * 四类Tavily能力的框架适配；工具预算由既有中间件在执行前预留。
+ * 精简后的公开联网原语适配：仅暴露 {@code web_search} 与 {@code web_fetch}，产出时按 16 KiB UTF-8
+ * 有界截断并冻结带 {@code sourceUrl} 的任务材料；保留 {@code captureExtract} 供固定收集工作流复用。
  */
 @Component
 @RequiredArgsConstructor
 public class TavilyTools {
-  /**
-   * 工具结果中的状态字段键名。
-   */
-  private static final String STATUS = "status";
-
-  /**
-   * 搜索与网页提取共用的查询词字段名。
-   */
+  /** 搜索查询词字段名。 */
   private static final String QUERY = "query";
 
-  /** 网页提取的链接列表。 */
+  /** 网页提取目标链接数组字段名。 */
   private static final String URLS = "urls";
 
-  /**
-   * 证据卡片与材料引用的内容字段名。
-   */
+  /** 证据返回字段：正文内容。 */
   private static final String FIELD_CONTENT = "content";
 
-  /**
-   * 证据卡片与研究结果中的材料标识字段名。
-   */
+  /** 证据返回字段：冻结材料标识。 */
   private static final String FIELD_MATERIAL_ID = "materialId";
 
-  /**
-   * 受控供应商HTTP端口，不向模型暴露凭据。
-   */
+  /** 证据返回字段：主要来源链接。 */
+  private static final String FIELD_SOURCE_URL = "sourceUrl";
+
+  /** 受控供应商 HTTP 端口，不向模型暴露凭据。 */
   private final TavilyGateway gateway;
 
-  /**
-   * 持久研究身份、幂等与恢复决策。
-   */
-  private final TavilyResearch research;
-
-  /**
-   * 复用本人任务的冻结证据、私有附件与引用。
-   */
+  /** 复用本人任务的冻结证据、私有附件与引用。 */
   private final KnowledgeMaterials materials;
 
-  /**
-   * 执行前后可信会话和租约围栏校验。
-   */
+  /** 执行前后可信会话和租约围栏校验。 */
   private final TaskFence fence;
 
-  /**
-   * 任务冻结材料存储端口。
-   */
+  /** 任务冻结材料存储端口。 */
   private final TaskMaterialStore materialStore;
 
-  /**
-   * 保持HTTP/JDBC工具调用离开Servlet与Reactor事件线程。
-   */
+  /** 保持 HTTP/JDBC 工具调用离开 Servlet 与 Reactor 事件线程。 */
   private final Scheduler agentBlockingScheduler;
 
-  private static String hash(String value) {
-    return ContentDigests.sha256(value);
-  }
-
-  private static String title(TavilyOperation operation) {
-    return TavilyMaterialFormatter.defaultTitle(operation);
-  }
-
-  private static String description(TavilyOperation operation) {
-    return switch (operation) {
-      case SEARCH -> "搜索公开网页，返回来源链接和摘要。";
-      case EXTRACT -> "已知公开网址时直接提取各页正文，分别报告读取失败的页面。";
-      case CRAWL -> "用户要求了解整个站点时，读取指定公开页面及同站链接。";
-      case RESEARCH -> "需要研究报告时发起付费异步研究。用返回的研究 ID 查询结果，同一目标只提交一次。";
-      case RESULT -> "用本任务已有的研究 ID 查询进度或领取报告。进行中或结果未知时继续查原研究，只有取得完整报告才可交付。";
-    };
-  }
-
-  private static Map<String, Object> schema(TavilyOperation operation) {
-    Map<String, Object> properties = new LinkedHashMap<>();
-    List<String> required;
-    Map<String, Object> text = ToolSchemas.string();
-    switch (operation) {
-      case SEARCH -> {
-        properties.put(QUERY, ToolSchemas.stringMax(400));
-        properties.put("maxResults", ToolSchemas.integerRange(1, 5));
-        properties.put("timeRange", ToolSchemas.stringEnum(TavilyTimeRange.CODES));
-        required = List.of(QUERY);
-      }
-      case EXTRACT -> {
-        properties.put(URLS, ToolSchemas.arrayRange(text, 1, 3));
-        required = List.of(URLS);
-      }
-      case CRAWL -> {
-        properties.put("url", text);
-        properties.put("instructions", text);
-        properties.put("limit", ToolSchemas.integerRange(1, 5));
-        required = List.of("url");
-      }
-      case RESEARCH -> {
-        properties.put("input", ToolSchemas.stringMax(3000));
-        required = List.of("input");
-      }
-      case RESULT -> {
-        properties.put(TavilyRequest.PARAM_RESEARCH_ID, text);
-        required = List.of(TavilyRequest.PARAM_RESEARCH_ID);
-      }
-      default -> throw new IllegalArgumentException("Unknown Tavily operation");
-    }
-    return ToolSchemas.object(properties, required);
-  }
-
+  /**
+   * 构造联网原语工具箱（仅在账号配置 Tavily 时注册 {@code web_search} 与 {@code web_fetch}）。
+   *
+   * @param lease 当前运行可信租约
+   * @param active 取消与活跃状态回调
+   * @return 装配好的 Toolkit
+   */
   public Toolkit toolkit(RunLease lease, BooleanSupplier active) {
     Toolkit toolkit = new Toolkit();
     if (!gateway.available(lease.ownerId(), lease.taskId())) {
@@ -154,7 +91,7 @@ public class TavilyTools {
               .name(operation.getCode())
               .description(description(operation))
               .readOnly(true)
-              .concurrencySafe(operation == TavilyOperation.SEARCH)
+              .concurrencySafe(true)
               .inputSchema(schema(operation));
       toolkit.registerTool(
           new ToolBase(definition) {
@@ -168,7 +105,16 @@ public class TavilyTools {
     return toolkit;
   }
 
-  /** 读取工作流已冻结的单个 URL；成功材料以稳定来源身份复用。 */
+  /**
+   * 读取工作流已冻结的单个公开 URL；成功材料以稳定来源身份复用。
+   *
+   * @param lease 当前运行租约
+   * @param url 目标公开网页链接
+   * @param active 活跃状态检查回调
+   * @param budgets 任务工具预算端口
+   * @param history 执行轨迹存储端口
+   * @return 已提取的网页证据文本，账号未配置 Tavily 时返回空
+   */
   public Optional<String> captureExtract(
       RunLease lease,
       String url,
@@ -177,7 +123,7 @@ public class TavilyTools {
       ExecutionHistoryStore history) {
     Map<String, Object> input = Map.of(URLS, List.of(url));
     TavilyRequest request = TavilyRequest.parse(TavilyOperation.EXTRACT, input);
-    String source = "tavily:extract:capture:" + hash(url);
+    String source = "tavily:extract:capture:" + ContentDigests.sha256(url);
     Optional<MaterialContent> saved = materialStore.material(lease, source);
     if (saved.isPresent()) {
       authorize(lease, active);
@@ -189,7 +135,7 @@ public class TavilyTools {
     authorize(lease, active);
     String tool = TavilyOperation.EXTRACT.getCode();
     String call = UUID.randomUUID().toString();
-    budgets.reserveTool(lease, tool, call, hash(url), false, false);
+    budgets.reserveTool(lease, tool, call, ContentDigests.sha256(url), false, false);
     ToolUseBlock toolUse = ToolUseBlock.builder().name(tool).id(call).input(input).build();
     ToolExecutionTrace trace = new ToolExecutionTrace(history, lease, List.of(toolUse));
     try {
@@ -222,7 +168,7 @@ public class TavilyTools {
             .noneMatch(
                 item ->
                     item instanceof Map<?, ?> entry
-                        && entry.get("content") instanceof String body
+                        && entry.get(FIELD_CONTENT) instanceof String body
                         && !body.isBlank())) {
       throw new TavilyCallException("empty_content", false);
     }
@@ -233,7 +179,7 @@ public class TavilyTools {
             lease,
             UUID.randomUUID().toString(),
             source,
-            title(TavilyOperation.EXTRACT),
+            TavilyMaterialFormatter.defaultTitle(TavilyOperation.EXTRACT),
             response.text(),
             card);
     return materials.content(lease.ownerId(), material);
@@ -244,43 +190,25 @@ public class TavilyTools {
     try {
       TavilyRequest request = TavilyRequest.parse(operation, call.getInput());
       authorize(lease, active);
-      Object result;
-      if (operation == TavilyOperation.RESEARCH) {
-        TavilyResearchJob job = research.start(lease, request, active);
-        result =
-            Map.of(
-                TavilyRequest.PARAM_RESEARCH_ID,
-                job.id(),
-                STATUS,
-                job.state().getCode(),
-                "nextAction",
-                "使用tavily_research_result查询本研究；可能需数分钟。不要再次发起同一研究。没有实际报告不能声称任务完成。");
-      } else if (operation == TavilyOperation.RESULT) {
-        result =
-            researchResult(
-                lease, (String) request.parameters().get(TavilyRequest.PARAM_RESEARCH_ID), active);
-      } else {
-        TavilyResponse response =
-            gateway.execute(
-                lease.ownerId(),
-                gateway.credentialVersion(lease.ownerId(), lease.taskId()),
-                request,
-                () -> authorize(lease, active),
-                active);
-        authorize(lease, active);
-        result =
-            freeze(
-                lease,
-                operation,
-                request,
-                "tavily:" + operation.getSourceKey() + ":" + hash(response.text()),
-                response.text());
-      }
+      TavilyResponse response =
+          gateway.execute(
+              lease.ownerId(),
+              gateway.credentialVersion(lease.ownerId(), lease.taskId()),
+              request,
+              () -> authorize(lease, active),
+              active);
+      authorize(lease, active);
+      Map<String, Object> result =
+          freezeAndBound(
+              lease,
+              operation,
+              request,
+              "tavily:" + operation.getSourceKey() + ":" + ContentDigests.sha256(response.text()),
+              response.text());
       return ToolResultBlock.text(JsonUtils.toJson(result))
           .withIdAndName(call.getToolUseBlock().getId(), operation.getCode());
     } catch (TavilyCallException error) {
-      return ToolResultBlock.error(
-              "tavily_" + error.getReason() + (error.isOutcomeUnknown() ? ";研究提交结果未知，禁止重发。" : ""))
+      return ToolResultBlock.error("tavily_" + error.getReason())
           .withIdAndName(call.getToolUseBlock().getId(), operation.getCode());
     } catch (IllegalArgumentException error) {
       return ToolResultBlock.error("invalid_input")
@@ -288,61 +216,47 @@ public class TavilyTools {
     }
   }
 
-  private Object researchResult(RunLease lease, String id, BooleanSupplier active) {
-    TavilyResearchJob job = research.bound(lease, id);
-    String source = "tavily:research:" + job.id();
-    Optional<MaterialContent> stored = materialStore.material(lease, source);
-    if (job.state() == TavilyResearchState.COMPLETED && stored.isPresent()) {
-      MaterialContent material = stored.orElseThrow();
-      return Map.of(
-          TavilyRequest.PARAM_RESEARCH_ID,
-          id,
-          STATUS,
-          TavilyResearchState.COMPLETED.getCode(),
-          FIELD_MATERIAL_ID,
-          material.metadata().id(),
-          FIELD_CONTENT,
-          materials.content(lease.ownerId(), material));
-    }
-    TavilyResponse response = research.result(lease, id, active);
-    if (!TavilyResearchState.COMPLETED.getCode().equals(response.status())) {
-      return Map.of(
-          TavilyRequest.PARAM_RESEARCH_ID,
-          id,
-          STATUS,
-          response.status(),
-          "nextAction",
-          "研究尚未完成或结果未知。不要重复提交；稍后继续原任务查询，不能伪造已完成报告。");
-    }
-    authorize(lease, active);
-    Object evidence = freeze(lease, TavilyOperation.RESEARCH, null, source, response.text());
-    research.completed(lease, id);
-    return evidence;
-  }
-
-  private Object freeze(
+  private Map<String, Object> freezeAndBound(
       RunLease lease,
       TavilyOperation operation,
       TavilyRequest request,
       String source,
-      String text) {
+      String rawText) {
     String id = UUID.randomUUID().toString();
-    String materialTitle = TavilyMaterialFormatter.title(operation, request, text);
-    String materialBody = TavilyMaterialFormatter.body(operation, text);
-    MaterialCard card = TavilyMaterialFormatter.card(operation, request, text);
+    String materialTitle = TavilyMaterialFormatter.title(operation, request, rawText);
+    String materialBody = TavilyMaterialFormatter.body(operation, rawText);
+    MaterialCard card = TavilyMaterialFormatter.card(operation, request, rawText);
     MaterialContent saved =
-        operation == TavilyOperation.EXTRACT || operation == TavilyOperation.CRAWL
+        operation == TavilyOperation.EXTRACT
             ? materials.webpage(lease, id, source, materialTitle, materialBody, card)
             : materials.external(lease, id, source, materialTitle, materialBody, card);
-    return Map.of(
-        FIELD_MATERIAL_ID,
-        saved.metadata().id(),
-        "title",
-        saved.metadata().title(),
-        FIELD_CONTENT,
-        text,
-        "citation",
-        "dontskb-material:" + saved.metadata().id());
+    List<String> urls = TavilyMaterialFormatter.sourceUrls(rawText);
+    String primaryUrl =
+        saved.metadata().sourceUrl() != null
+            ? saved.metadata().sourceUrl()
+            : (urls.isEmpty() ? null : urls.getFirst());
+
+    // 产出时按 16 KiB UTF-8 码点安全截断，全文已持久冻结于任务材料，可凭 read_ref 按 offset 续读。
+    String responseBody = operation == TavilyOperation.EXTRACT ? materialBody : rawText;
+    BoundedToolOutput.TextSlice slice = BoundedToolOutput.readText(responseBody, 0);
+
+    Map<String, Object> payload = new LinkedHashMap<>();
+    payload.put(FIELD_MATERIAL_ID, saved.metadata().id());
+    payload.put("title", saved.metadata().title());
+    if (primaryUrl != null) {
+      payload.put(FIELD_SOURCE_URL, primaryUrl);
+    }
+    if (!urls.isEmpty()) {
+      payload.put("sourceUrls", urls);
+    }
+    payload.put("citation", "dontskb-material:" + saved.metadata().id());
+    payload.put(FIELD_CONTENT, slice.text());
+    if (slice.truncated()) {
+      payload.put("truncated", true);
+      payload.put("totalChars", slice.totalChars());
+      payload.put("nextOffset", slice.nextOffset());
+    }
+    return payload;
   }
 
   private void authorize(RunLease lease, BooleanSupplier active) {
@@ -350,5 +264,38 @@ public class TavilyTools {
       throw new CancellationException();
     }
     fence.fenced(lease, () -> true);
+  }
+
+  private static String description(TavilyOperation operation) {
+    return switch (operation) {
+      case SEARCH -> "搜索公开互联网，返回标题、原始 sourceUrl、精简摘要与可引用的冻结材料 ID。";
+      case EXTRACT ->
+          "批量提取 1～3 个公开 HTTP(S) 网页正文（产出时 16 KiB 有界截断），全文冻结为带 sourceUrl 的任务材料，超长时可凭工作集 handle 用 read_ref 续读。";
+    };
+  }
+
+  private static Map<String, Object> schema(TavilyOperation operation) {
+    Map<String, Object> properties = new LinkedHashMap<>();
+    List<String> required;
+    switch (operation) {
+      case SEARCH -> {
+        properties.put(QUERY, ToolSchemas.described(ToolSchemas.stringMax(400), "公开搜索关键词"));
+        properties.put(
+            "maxResults", ToolSchemas.described(ToolSchemas.integerRange(1, 5), "最多返回结果条数（1..5）"));
+        properties.put(
+            "timeRange",
+            ToolSchemas.described(ToolSchemas.stringEnum(TavilyTimeRange.CODES), "可选时间范围过滤"));
+        required = List.of(QUERY);
+      }
+      case EXTRACT -> {
+        properties.put(
+            URLS,
+            ToolSchemas.described(
+                ToolSchemas.arrayRange(ToolSchemas.string(), 1, 3), "1～3 个公开 HTTP(S) 网页链接"));
+        required = List.of(URLS);
+      }
+      default -> throw new IllegalArgumentException("Unknown Tavily operation");
+    }
+    return ToolSchemas.object(properties, required);
   }
 }

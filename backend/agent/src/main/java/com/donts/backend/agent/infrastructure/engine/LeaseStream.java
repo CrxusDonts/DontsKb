@@ -19,7 +19,7 @@ import com.donts.backend.agent.application.task.port.TaskFence;
 import com.donts.backend.agent.domain.task.model.AgentToolNames;
 import com.donts.backend.agent.infrastructure.engine.AgentScopeEngine.StreamResult;
 import com.donts.backend.agent.infrastructure.engine.approval.UserInputTools;
-import com.donts.backend.agent.infrastructure.engine.capture.CaptureTools;
+import com.donts.backend.agent.infrastructure.engine.capture.CreateCaptureTool;
 import com.donts.backend.agent.infrastructure.engine.checkpoint.ApprovalRequiredException;
 import com.donts.backend.agent.infrastructure.engine.checkpoint.ApprovalResumption;
 import com.donts.backend.agent.infrastructure.engine.checkpoint.FencedAgentStateStore;
@@ -27,12 +27,11 @@ import com.donts.backend.agent.infrastructure.engine.contentedit.DiagramRenderTo
 import com.donts.backend.agent.infrastructure.engine.contentedit.DocumentAuthoringTools;
 import com.donts.backend.agent.infrastructure.engine.context.ContextCompactionMiddleware;
 import com.donts.backend.agent.infrastructure.engine.delegation.DelegateTasksTool;
-import com.donts.backend.agent.infrastructure.engine.mcp.McpActionTools;
-import com.donts.backend.agent.infrastructure.engine.mcp.McpTools;
+import com.donts.backend.agent.infrastructure.engine.mcp.McpCallToolHandler;
+import com.donts.backend.agent.infrastructure.engine.mcp.McpDiscoverToolHandler;
 import com.donts.backend.agent.infrastructure.engine.model.SelectedTaskModel;
 import com.donts.backend.agent.infrastructure.engine.observability.AgentTracer;
 import com.donts.backend.agent.infrastructure.engine.observability.LangfuseAgentMiddleware;
-import com.donts.backend.agent.infrastructure.engine.research.KnowledgeTools;
 import com.donts.backend.agent.infrastructure.engine.sandbox.SandboxExecution;
 import com.donts.backend.agent.infrastructure.engine.skill.SkillToolHandler;
 import com.donts.backend.agent.infrastructure.engine.tavily.TavilyTools;
@@ -85,14 +84,11 @@ public class LeaseStream {
   /** 个人长期记忆存储端口。 */
   private final PersonalMemoryStore personalMemory;
 
-  /** 本人知识检索与冻结材料读取工具。 */
-  private final KnowledgeTools knowledgeTools;
+  /** MCP 服务与工具发现工具（mcp_discover）。 */
+  private final McpDiscoverToolHandler mcpDiscoverTool;
 
-  /** 任务授权范围内的只读远程查询工具。 */
-  private final McpTools mcpTools;
-
-  /** 只能生成远程操作提案的工具适配。 */
-  private final McpActionTools actionTools;
+  /** MCP 统一调用与授权申请工具（mcp_call）。 */
+  private final McpCallToolHandler mcpCallTool;
 
   /** 无状态文档读写与局部编辑工具（read_doc / write_doc / edit_doc）。 */
   private final DocumentAuthoringTools documentAuthoringTools;
@@ -100,10 +96,10 @@ public class LeaseStream {
   /** E2B 离线图表与 HTML 渲染自检工具（render_diagram）。 */
   private final DiagramRenderTool diagramRenderTool;
 
-  /** 收集材料读取及新建条目提案工具。 */
-  private final CaptureTools captureTools;
+  /** 纯文字收集箱创建工具（create_capture）。 */
+  private final CreateCaptureTool createCaptureTool;
 
-  /** 按配置装配的联网工具。 */
+  /** 按配置装配的精简联网工具（web_search / web_fetch）。 */
   private final TavilyTools tavilyTools;
 
   /** 将产品审批决议与正式回执接回框架断点。 */
@@ -298,7 +294,7 @@ public class LeaseStream {
       AtomicReference<ToolOutcome.AwaitingDecision<?>> bridgedPending,
       AtomicReference<ToolOutcome.OutcomeUnknown<?>> bridgedUnknown) {
     BooleanSupplier active = control::keepRunning;
-    Toolkit toolkit = knowledgeTools.toolkit(lease);
+    Toolkit toolkit = new Toolkit();
     List<Toolkit> sources = new java.util.ArrayList<>();
     if (documentAuthoringTools != null) {
       sources.add(
@@ -308,10 +304,18 @@ public class LeaseStream {
     if (diagramRenderTool != null && snapshot.toolNames().contains(AgentToolNames.RENDER_DIAGRAM)) {
       sources.add(diagramRenderTool.toolkit(lease, active, session, () -> true));
     }
-    sources.add(captureTools.toolkit(lease, snapshot.approvalMode()));
-    sources.add(mcpTools.toolkit(lease));
-    sources.add(actionTools.toolkit(lease, snapshot.approvalMode(), externalActions));
-    sources.add(tavilyTools.toolkit(lease, active));
+    if (createCaptureTool != null) {
+      sources.add(createCaptureTool.toolkit(lease, snapshot.approvalMode()));
+    }
+    if (mcpDiscoverTool != null && snapshot.toolNames().contains(AgentToolNames.MCP_DISCOVER)) {
+      sources.add(mcpDiscoverTool.toolkit(lease));
+    }
+    if (mcpCallTool != null && snapshot.toolNames().contains(AgentToolNames.MCP_CALL)) {
+      sources.add(mcpCallTool.toolkit(lease, snapshot.approvalMode(), externalActions));
+    }
+    if (tavilyTools != null) {
+      sources.add(tavilyTools.toolkit(lease, active));
+    }
     for (Toolkit source : sources) {
       for (String name : source.getToolNames()) {
         toolkit.registerAgentTool(source.getTool(name));

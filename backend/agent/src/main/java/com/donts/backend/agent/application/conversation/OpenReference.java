@@ -191,6 +191,7 @@ public class OpenReference {
           .title(page.material().title())
           .versionLabel(REVISION_PREFIX + page.material().revision())
           .status("frozen")
+          .sourceUrl(page.material().sourceUrl())
           .content(page.text())
           .offset(page.offset())
           .nextOffset(next)
@@ -243,6 +244,7 @@ public class OpenReference {
           .title(snapshot.title())
           .versionLabel(REVISION_PREFIX + snapshot.revision())
           .status("current")
+          .sourceUrl(snapshot.sourceUrl())
           .content(slice.text())
           .offset(offset)
           .nextOffset(slice.nextOffset())
@@ -374,6 +376,7 @@ public class OpenReference {
         .sourceTaskId(summary.sourceTaskId())
         .goalRevision(summary.goalRevision())
         .touchedAt(summary.touchedAt())
+        .sourceUrl(summary.sourceUrl())
         .build();
   }
 

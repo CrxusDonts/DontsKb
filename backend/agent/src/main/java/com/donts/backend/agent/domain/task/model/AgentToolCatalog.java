@@ -6,7 +6,7 @@ import java.util.Map;
 import java.util.Optional;
 
 /**
- * Agent 全部内置工具与执行项的单一服务端权威元数据目录。
+ * Agent 全部 21 个原语工具与内置执行项的单一服务端权威元数据目录。
  *
  * <p>集中维护每个工具的中文展示标签、语义分类与只读批处理折叠标记，避免 Web、Flutter 与后端各自漂移。
  */
@@ -19,27 +19,6 @@ public final class AgentToolCatalog {
 
   /** 动态 MCP 工具的默认展示标签。 */
   private static final String DYNAMIC_MCP_LABEL = "调用外部服务";
-
-  /** Tavily 搜索工具协议名。 */
-  public static final String TAVILY_SEARCH = "tavily_search";
-
-  /** Tavily 网页提取工具协议名。 */
-  public static final String TAVILY_EXTRACT = "tavily_extract";
-
-  /** Tavily 同站爬取工具协议名。 */
-  public static final String TAVILY_CRAWL = "tavily_crawl";
-
-  /** Tavily 异步研究工具协议名。 */
-  public static final String TAVILY_RESEARCH = "tavily_research";
-
-  /** Tavily 异步研究结果读取工具协议名。 */
-  public static final String TAVILY_RESEARCH_RESULT = "tavily_research_result";
-
-  /** 框架进入任务规划模式工具名。 */
-  public static final String PLAN_ENTER = "plan_enter";
-
-  /** 框架更新任务计划工具名。 */
-  public static final String PLAN_WRITE = "plan_write";
 
   /** 任务内 L2 自动上下文压缩执行项固定名称。 */
   public static final String CONTEXT_COMPACTION = "context_compaction";
@@ -106,48 +85,34 @@ public final class AgentToolCatalog {
 
   private static Map<String, AgentToolMetadata> buildEntries() {
     Map<String, AgentToolMetadata> map = new LinkedHashMap<>();
-    // 1. 可连续折叠的只读批处理工具。
+    // 1. 可连续折叠的只读批处理工具（7 个）。
     register(map, AgentToolNames.READ_DOC, "读取文档", ToolCategory.READ, true);
-    register(map, AgentToolNames.READ_DOCUMENT, "读取材料", ToolCategory.READ, true);
-    register(map, AgentToolNames.SEARCH_KNOWLEDGE, "搜索知识库", ToolCategory.SEARCH, true);
-    register(map, AgentToolNames.READ_CAPTURE, "读取收集条目", ToolCategory.READ, true);
-    register(map, AgentToolNames.SEARCH_REFERENCES, "检索会话引用", ToolCategory.SEARCH, true);
-    register(map, AgentToolNames.OPEN_REFERENCE, "打开引用对象", ToolCategory.READ, true);
+    register(map, AgentToolNames.SEARCH, "检索知识与引用", ToolCategory.SEARCH, true);
+    register(map, AgentToolNames.READ_REF, "读取引用材料", ToolCategory.READ, true);
     register(map, AgentToolNames.READ_FILE, "读取代码文件", ToolCategory.READ, true);
-    register(map, TAVILY_SEARCH, "搜索互联网", ToolCategory.SEARCH, true);
-    register(map, TAVILY_EXTRACT, "提取网页", ToolCategory.READ, true);
-    register(map, TAVILY_CRAWL, "爬取站点", ToolCategory.SEARCH, true);
-    register(map, AgentToolNames.LIST_CONNECTION_TOOLS, "查看可用服务", ToolCategory.MCP, true);
-    register(map, AgentToolNames.LIST_CONNECTION_ACTIONS, "检查可用服务操作", ToolCategory.MCP, true);
-    register(map, AgentToolNames.QUERY_CONNECTION, "查询服务", ToolCategory.MCP, true);
+    register(map, AgentToolNames.WEB_SEARCH, "搜索互联网", ToolCategory.SEARCH, true);
+    register(map, AgentToolNames.WEB_FETCH, "提取网页", ToolCategory.READ, true);
+    register(map, AgentToolNames.MCP_DISCOVER, "查看外部服务", ToolCategory.MCP, true);
 
-    // 2. 沙箱写入、终端执行与工作区产物工具。
+    // 2. 沙箱写入、终端执行与工作区产物工具（4 个）。
     register(map, AgentToolNames.WRITE_FILE, "编写代码文件", ToolCategory.WRITE, false);
     register(map, AgentToolNames.EDIT_FILE, "修改代码文件", ToolCategory.WRITE, false);
     register(map, AgentToolNames.EXECUTE, "运行代码", ToolCategory.TERMINAL, false);
     register(map, AgentToolNames.PUBLISH_OUTPUT, "发布工作区产物", ToolCategory.WRITE, false);
 
-    // 3. 文档直写、局部编辑、图表渲染与收集写入工具。
+    // 3. 文档直写、局部编辑、图表渲染与收集写入工具（4 个）。
     register(map, AgentToolNames.WRITE_DOC, "创建文档", ToolCategory.WRITE, false);
     register(map, AgentToolNames.EDIT_DOC, "编辑文档", ToolCategory.WRITE, false);
     register(map, AgentToolNames.RENDER_DIAGRAM, "渲染图表", ToolCategory.WRITE, false);
-    register(map, AgentToolNames.CREATE_CAPTURE_NOTE, "整理收集条目", ToolCategory.WRITE, false);
+    register(map, AgentToolNames.CREATE_CAPTURE, "整理收集条目", ToolCategory.WRITE, false);
 
-    // 4. 外部连接操作、联网研究、子任务委派、定时任务、个人记忆、交互与压缩。
-    register(map, AgentToolNames.PREPARE_CONNECTION_ACTION, "准备服务操作提案", ToolCategory.MCP, false);
-    register(map, AgentToolNames.REQUEST_MCP_ACCESS, "申请服务授权", ToolCategory.MCP, false);
-    register(map, TAVILY_RESEARCH, "发起网络研究", ToolCategory.SEARCH, false);
-    register(map, TAVILY_RESEARCH_RESULT, "查询研究结果", ToolCategory.READ, false);
+    // 4. 外部服务调用、子任务委派、定时任务、个人记忆、交互、技能与压缩（6 工具 + 1 内部项）。
+    register(map, AgentToolNames.MCP_CALL, DYNAMIC_MCP_LABEL, ToolCategory.MCP, false);
     register(map, AgentToolNames.DELEGATE_TASKS, "分派子任务", ToolCategory.DELEGATION, false);
     register(map, AgentToolNames.MANAGE_SCHEDULE, "管理定时计划", ToolCategory.SCHEDULE, false);
-    register(map, AgentToolNames.MEMORY_SAVE, "记住个人偏好", ToolCategory.MEMORY, false);
-    register(map, AgentToolNames.MEMORY_CORRECT, "修正个人偏好", ToolCategory.MEMORY, false);
-    register(map, AgentToolNames.MEMORY_FORGET, "忘记个人偏好", ToolCategory.MEMORY, false);
-    register(map, AgentToolNames.RECALL_EPISODES, "回查以往任务", ToolCategory.MEMORY, false);
+    register(map, AgentToolNames.MEMORY, "管理个人记忆", ToolCategory.MEMORY, false);
     register(map, AgentToolNames.ASK_USER, "向用户确认", ToolCategory.OTHER, false);
     register(map, AgentToolNames.LOAD_SKILL, "加载技能", ToolCategory.OTHER, false);
-    register(map, PLAN_ENTER, "梳理任务目标", ToolCategory.OTHER, false);
-    register(map, PLAN_WRITE, "更新工作计划", ToolCategory.OTHER, false);
     register(map, CONTEXT_COMPACTION, "自动压缩上下文", ToolCategory.COMPACTION, false);
     return Collections.unmodifiableMap(map);
   }

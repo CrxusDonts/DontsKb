@@ -65,7 +65,7 @@ class TaskReaderCapabilityTest {
             history,
             lease,
             policy,
-            snapshotWith(Set.of("search_knowledge")),
+            snapshotWith(Set.of("search")),
             () -> true,
             Schedulers.immediate(),
             mock(PersonalMemoryStore.class),
@@ -73,8 +73,7 @@ class TaskReaderCapabilityTest {
             null);
     var input =
         new ActingInput(
-            List.of(
-                ToolUseBlock.builder().id("call").name("read_document").input(Map.of()).build()));
+            List.of(ToolUseBlock.builder().id("call").name("read_doc").input(Map.of()).build()));
     var dispatch = new AtomicInteger();
     assertThatThrownBy(
             () ->
@@ -97,7 +96,7 @@ class TaskReaderCapabilityTest {
             history,
             lease,
             policy,
-            snapshotWith(Set.of("search_knowledge", "read_document")),
+            snapshotWith(Set.of("search", "read_doc")),
             () -> true,
             Schedulers.immediate(),
             mock(PersonalMemoryStore.class),
@@ -119,7 +118,7 @@ class TaskReaderCapabilityTest {
     assertThat(dispatch).hasValue(1);
     verify(budgets)
         .reserveTool(
-            eq(lease), eq("read_document"), anyString(), anyString(), anyBoolean(), anyBoolean());
+            eq(lease), eq("read_doc"), anyString(), anyString(), anyBoolean(), anyBoolean());
   }
 
   @Test

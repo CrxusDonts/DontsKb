@@ -229,6 +229,9 @@ public class DocumentMarkdownCompiler {
     if (view == null) {
       return null;
     }
+    if (StringUtils.isNotBlank(view.sourceUrl())) {
+      return view.sourceUrl().strip();
+    }
     if (view.card() != null && view.card().url() != null && !view.card().url().isBlank()) {
       return view.card().url().strip();
     }

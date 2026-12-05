@@ -152,8 +152,6 @@ public final class TavilyClient implements TavilyGateway, AutoCloseable {
       throw new TavilyCallException("busy", false);
     }
     CompletableFuture<HttpResponse<byte[]>> future = null;
-    boolean dispatched = false;
-    boolean creating = request.operation() == TavilyOperation.RESEARCH;
     try {
       Optional<OutboundProxyConfig> proxy = resolveProxyIfHttps(owner);
       if (proxy.isPresent() && !proxy.get().isLoopbackHttp()) {
@@ -165,17 +163,16 @@ public final class TavilyClient implements TavilyGateway, AutoCloseable {
       }
       authorize.run();
       connections.pinned(owner, ToolServiceProvider.TAVILY, credentialVersion);
-      dispatched = true;
       future = client.sendAsync(outgoing, info -> new LimitedBody());
       pending.add(future);
       HttpResponse<byte[]> response = await(future, active);
       int status = response.statusCode();
       if (status < 200 || status >= 300) {
-        throw new TavilyCallException(reason(status), creating && status >= 500);
+        throw new TavilyCallException(reason(status), false);
       }
       String body = new String(response.body(), StandardCharsets.UTF_8);
       if (body.contains(connection.apiKey())) {
-        throw new TavilyCallException("invalid_response", creating);
+        throw new TavilyCallException("invalid_response", false);
       }
       return TavilyResponseReader.read(request.operation(), body);
     } catch (InterruptedException error) {
@@ -186,8 +183,7 @@ public final class TavilyClient implements TavilyGateway, AutoCloseable {
         | IllegalArgumentException
         | UnknownHostException error) {
       throw new TavilyCallException(
-          error instanceof TimeoutException ? "timeout" : "transport_failed",
-          creating && dispatched);
+          error instanceof TimeoutException ? "timeout" : "transport_failed", false);
     } finally {
       if (future != null) {
         future.cancel(true);
@@ -205,28 +201,19 @@ public final class TavilyClient implements TavilyGateway, AutoCloseable {
   }
 
   private HttpRequest request(TavilyRequest request, String apiKey, OutboundProxyConfig proxy) {
-    String path = request.operation().getPath();
-    if (request.operation() == TavilyOperation.RESULT) {
-      path += UUID.fromString((String) request.parameters().get(TavilyRequest.PARAM_RESEARCH_ID));
-    }
-    URI targetUri = endpoint.resolve(path);
+    URI targetUri = endpoint.resolve(request.operation().getPath());
     URI actualUri = proxy == null ? targetUri : proxy.proxyUri(targetUri.toString());
     HttpRequest.Builder builder =
         HttpRequest.newBuilder(actualUri)
             .timeout(timeout)
             .header(HttpHeaders.AUTHORIZATION, "Bearer " + apiKey)
-            .header(HttpHeaders.ACCEPT, MediaType.APPLICATION_JSON_VALUE);
+            .header(HttpHeaders.ACCEPT, MediaType.APPLICATION_JSON_VALUE)
+            .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
+            .POST(
+                HttpRequest.BodyPublishers.ofString(
+                    JsonUtils.toJson(request.parameters()), StandardCharsets.UTF_8));
     if (proxy != null) {
       builder.header(OutboundProxyConfig.PROXY_AUTH_HEADER, proxy.bearerHeaderValue());
-    }
-    if (request.operation() == TavilyOperation.RESULT) {
-      builder.GET();
-    } else {
-      builder
-          .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
-          .POST(
-              HttpRequest.BodyPublishers.ofString(
-                  JsonUtils.toJson(request.parameters()), StandardCharsets.UTF_8));
     }
     return builder.build();
   }

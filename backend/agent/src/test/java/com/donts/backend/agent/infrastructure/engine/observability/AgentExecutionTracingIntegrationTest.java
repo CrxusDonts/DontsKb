@@ -17,8 +17,6 @@ import com.donts.backend.agent.application.approval.dto.ProposalSummary;
 import com.donts.backend.agent.application.conversation.OpenReference;
 import com.donts.backend.agent.application.execution.dto.EngineRunResult;
 import com.donts.backend.agent.application.execution.port.ExecutionHistoryStore;
-import com.donts.backend.agent.application.execution.tool.OpenReferenceToolHandler;
-import com.donts.backend.agent.application.execution.tool.SearchReferencesToolHandler;
 import com.donts.backend.agent.application.material.ExecutionResults;
 import com.donts.backend.agent.application.model.TaskModelSelections;
 import com.donts.backend.agent.application.model.dto.ModelExecutionOptions;
@@ -38,8 +36,9 @@ import com.donts.backend.agent.application.task.dto.RunLease;
 import com.donts.backend.agent.application.task.port.DelegatedTaskStore;
 import com.donts.backend.agent.application.task.port.TaskBudgetStore;
 import com.donts.backend.agent.application.task.port.TaskFence;
+import com.donts.backend.agent.domain.task.model.AgentToolNames;
 import com.donts.backend.agent.domain.task.model.ApprovalMode;
-import com.donts.backend.agent.infrastructure.engine.capture.CaptureTools;
+import com.donts.backend.agent.infrastructure.engine.contentedit.DocumentAuthoringTools;
 import com.donts.backend.agent.infrastructure.engine.context.ContextCompactionMiddleware;
 import com.donts.backend.agent.infrastructure.engine.delegation.ActiveDelegatedRunRegistry;
 import com.donts.backend.agent.infrastructure.engine.delegation.DelegateTasksTool;
@@ -47,7 +46,8 @@ import com.donts.backend.agent.infrastructure.engine.model.AgentModelFactory;
 import com.donts.backend.agent.infrastructure.engine.model.ModelRequestObservation;
 import com.donts.backend.agent.infrastructure.engine.model.ModelWindowSpec;
 import com.donts.backend.agent.infrastructure.engine.model.SelectedTaskModel;
-import com.donts.backend.agent.infrastructure.engine.research.KnowledgeTools;
+import com.donts.backend.agent.infrastructure.engine.research.UnifiedReadRefTool;
+import com.donts.backend.agent.infrastructure.engine.research.UnifiedSearchTool;
 import com.donts.backend.agent.infrastructure.engine.workflow.DocumentWorkflow;
 import com.donts.backend.agent.infrastructure.engine.workflow.DocumentWorkflowExecutor;
 import com.donts.backend.agent.infrastructure.execution.task.AgentModelGate;
@@ -85,6 +85,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.function.Supplier;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.ObjectProvider;
 import reactor.core.publisher.Flux;
 import reactor.core.scheduler.Schedulers;
 
@@ -191,7 +192,7 @@ class AgentExecutionTracingIntegrationTest {
               .taskId("task-2")
               .schemaVersion(CapabilitySnapshot.CURRENT_SCHEMA_VERSION)
               .admissionGoalRevision(1)
-              .toolNames(Set.of("delegate_tasks", "search_knowledge"))
+              .toolNames(Set.of(AgentToolNames.DELEGATE_TASKS, AgentToolNames.SEARCH))
               .askToolNames(Set.of())
               .artifactKinds(Set.of())
               .mcpScopes(List.of())
@@ -201,13 +202,13 @@ class AgentExecutionTracingIntegrationTest {
       DelegatedTaskStore store = mock(DelegatedTaskStore.class);
       OpenReference openRef = mock(OpenReference.class);
       var scheduler = Schedulers.boundedElastic();
+      @SuppressWarnings("unchecked")
       DelegateTasksTool delegateTasks =
           new DelegateTasksTool(
               store,
-              new KnowledgeTools(null, null, scheduler),
-              new CaptureTools(null, null, null, scheduler),
-              new SearchReferencesToolHandler(openRef),
-              new OpenReferenceToolHandler(openRef),
+              new UnifiedSearchTool(null, mock(ObjectProvider.class), openRef),
+              new DocumentAuthoringTools(null, null, null, null, scheduler),
+              new UnifiedReadRefTool(openRef, null, null, null, null),
               mock(ExecutionResults.class),
               mock(TaskBudgetStore.class),
               mock(TaskFence.class),

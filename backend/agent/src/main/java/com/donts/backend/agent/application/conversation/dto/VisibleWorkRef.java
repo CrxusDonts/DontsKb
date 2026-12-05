@@ -7,7 +7,7 @@ import java.time.Instant;
 import lombok.Builder;
 
 /**
- * 服务端签发并冻结在某次运行上下文中的可见短引用句柄；模型仅能通过短句柄请求 open_reference，裸 UUID 不构成权限。
+ * 服务端签发并冻结在某次运行上下文中的可见短引用句柄；模型仅能通过短句柄请求 {@code read_ref}，裸 UUID 不构成权限。
  *
  * @param handle 服务端签发的确定性短句柄（如 m1、d2、o3、c4、p5、t6）
  * @param ref 对应的强类型工作引用
@@ -17,6 +17,7 @@ import lombok.Builder;
  * @param sourceTaskId 关联来源任务标识，可为空
  * @param goalRevision 来源目标修订号
  * @param touchedAt 最近触达时刻
+ * @param sourceUrl 外部网页或链接卡片对应的原始公开 URL，可为空
  */
 @Builder(toBuilder = true)
 public record VisibleWorkRef(
@@ -27,7 +28,8 @@ public record VisibleWorkRef(
     String status,
     String sourceTaskId,
     long goalRevision,
-    Instant touchedAt) {
+    Instant touchedAt,
+    String sourceUrl) {
   public VisibleWorkRef {
     if (handle == null
         || handle.isBlank()
@@ -39,6 +41,7 @@ public record VisibleWorkRef(
     }
     handle = handle.strip();
     title = title.strip();
+    sourceUrl = sourceUrl == null || sourceUrl.isBlank() ? null : sourceUrl.strip();
   }
 
   /**
@@ -55,6 +58,7 @@ public record VisibleWorkRef(
         .sourceTaskId(sourceTaskId)
         .goalRevision(goalRevision)
         .touchedAt(touchedAt)
+        .sourceUrl(sourceUrl)
         .build();
   }
 }

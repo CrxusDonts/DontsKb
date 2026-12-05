@@ -88,13 +88,11 @@ class AgentSemanticContractsAndReliabilityTest {
                 assertThat(meta.category()).isNotNull();
               });
     }
-    assertThat(AgentToolCatalog.find(AgentToolCatalog.PLAN_ENTER)).isPresent();
-    assertThat(AgentToolCatalog.find(AgentToolCatalog.PLAN_WRITE)).isPresent();
     assertThat(AgentToolCatalog.find(AgentToolCatalog.CONTEXT_COMPACTION)).isPresent();
 
     long batchableCount =
         AgentToolCatalog.all().values().stream().filter(AgentToolMetadata::batchable).count();
-    assertThat(batchableCount).isEqualTo(13L);
+    assertThat(batchableCount).isEqualTo(7L);
 
     assertThat(AgentToolCatalog.resolve("preparing:" + AgentToolNames.READ_FILE).displayLabel())
         .isEqualTo("读取代码文件");
@@ -135,9 +133,7 @@ class AgentSemanticContractsAndReliabilityTest {
             ToolTracePreview.extractWorkspacePath(
                 AgentToolNames.READ_FILE, Map.of("file_path", "/home/user/workspace/./report.md")))
         .isEqualTo("report.md");
-    assertThat(
-            ToolTracePreview.extractWorkspacePath(
-                AgentToolNames.SEARCH_KNOWLEDGE, Map.of("query", "测试")))
+    assertThat(ToolTracePreview.extractWorkspacePath(AgentToolNames.SEARCH, Map.of("query", "测试")))
         .isNull();
 
     assertThat(
@@ -287,7 +283,7 @@ class AgentSemanticContractsAndReliabilityTest {
             .schemaVersion(CapabilitySnapshot.CURRENT_SCHEMA_VERSION)
             .taskId("task-loop")
             .admissionGoalRevision(1L)
-            .toolNames(Set.of(AgentToolNames.SEARCH_KNOWLEDGE, AgentToolNames.OPEN_REFERENCE))
+            .toolNames(Set.of(AgentToolNames.SEARCH, AgentToolNames.READ_REF))
             .askToolNames(Set.of())
             .artifactKinds(Set.of())
             .mcpScopes(List.of())
@@ -296,7 +292,7 @@ class AgentSemanticContractsAndReliabilityTest {
             .executionInputs(ExecutionInputs.empty())
             .approvalMode(ApprovalMode.DEFAULT)
             .build();
-    // open_reference 由 ToolDispatcher 接管，search_knowledge 走原生路径。
+    // read_ref 由 ToolDispatcher 接管，search 走原生路径。
     TaskExecutionMiddleware middleware =
         new TaskExecutionMiddleware(
             budgets,
@@ -307,14 +303,14 @@ class AgentSemanticContractsAndReliabilityTest {
             () -> true,
             Schedulers.immediate(),
             memories,
-            Set.of(AgentToolNames.OPEN_REFERENCE),
+            Set.of(AgentToolNames.READ_REF),
             guard);
 
     // 1. 已由 ToolDispatcher 接管的工具不重复记录轨迹也不重复扣 LoopProgressGuard。
     ToolUseBlock dispatchedCall =
         ToolUseBlock.builder()
             .id("disp-1")
-            .name(AgentToolNames.OPEN_REFERENCE)
+            .name(AgentToolNames.READ_REF)
             .input(Map.of("handle", "ref-1"))
             .build();
     middleware
@@ -325,7 +321,7 @@ class AgentSemanticContractsAndReliabilityTest {
             in ->
                 Flux.just(
                     new ToolResultEndEvent(
-                        "reply-0", "disp-1", AgentToolNames.OPEN_REFERENCE, ToolResultState.ERROR)))
+                        "reply-0", "disp-1", AgentToolNames.READ_REF, ToolResultState.ERROR)))
         .collectList()
         .block();
     verify(history, never()).toolExecution(any(), any());
@@ -336,7 +332,7 @@ class AgentSemanticContractsAndReliabilityTest {
       ToolUseBlock call =
           ToolUseBlock.builder()
               .id(callId)
-              .name(AgentToolNames.SEARCH_KNOWLEDGE)
+              .name(AgentToolNames.SEARCH)
               .input(Map.of("query", "same-broken-query"))
               .build();
       middleware
@@ -347,22 +343,16 @@ class AgentSemanticContractsAndReliabilityTest {
               in ->
                   Flux.just(
                       new ToolResultTextDeltaEvent(
-                          "reply-" + callId,
-                          callId,
-                          AgentToolNames.SEARCH_KNOWLEDGE,
-                          "search failed"),
+                          "reply-" + callId, callId, AgentToolNames.SEARCH, "search failed"),
                       new ToolResultEndEvent(
-                          "reply-" + callId,
-                          callId,
-                          AgentToolNames.SEARCH_KNOWLEDGE,
-                          ToolResultState.ERROR)))
+                          "reply-" + callId, callId, AgentToolNames.SEARCH, ToolResultState.ERROR)))
           .collectList()
           .block();
     }
     ToolUseBlock thirdCall =
         ToolUseBlock.builder()
             .id("call-3")
-            .name(AgentToolNames.SEARCH_KNOWLEDGE)
+            .name(AgentToolNames.SEARCH)
             .input(Map.of("query", "same-broken-query"))
             .build();
     assertThatThrownBy(
@@ -375,14 +365,11 @@ class AgentSemanticContractsAndReliabilityTest {
                         in ->
                             Flux.just(
                                 new ToolResultTextDeltaEvent(
-                                    "reply-3",
-                                    "call-3",
-                                    AgentToolNames.SEARCH_KNOWLEDGE,
-                                    "search failed"),
+                                    "reply-3", "call-3", AgentToolNames.SEARCH, "search failed"),
                                 new ToolResultEndEvent(
                                     "reply-3",
                                     "call-3",
-                                    AgentToolNames.SEARCH_KNOWLEDGE,
+                                    AgentToolNames.SEARCH,
                                     ToolResultState.ERROR)))
                     .collectList()
                     .block())
@@ -395,7 +382,7 @@ class AgentSemanticContractsAndReliabilityTest {
     verify(history, times(6)).toolExecution(eq(lease), itemCaptor.capture());
     ExecutionItem last = itemCaptor.getAllValues().getLast().item();
     assertThat(last.errorCode()).isEqualTo(TaskBlockerCode.NO_PROGRESS_STOPPED.getCode());
-    assertThat(last.displayLabel()).isEqualTo("搜索知识库");
+    assertThat(last.displayLabel()).isEqualTo("检索知识与引用");
     assertThat(last.category()).isEqualTo("search");
     assertThat(last.batchable()).isTrue();
   }

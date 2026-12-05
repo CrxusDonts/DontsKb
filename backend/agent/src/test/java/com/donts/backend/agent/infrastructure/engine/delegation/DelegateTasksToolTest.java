@@ -14,12 +14,7 @@ import static org.mockito.Mockito.when;
 
 import com.donts.backend.agent.application.conversation.OpenReference;
 import com.donts.backend.agent.application.conversation.dto.OpenReferenceResult;
-import com.donts.backend.agent.application.execution.tool.OpenReferenceToolHandler;
-import com.donts.backend.agent.application.execution.tool.SearchReferencesToolHandler;
 import com.donts.backend.agent.application.material.ExecutionResults;
-import com.donts.backend.agent.application.material.KnowledgeMaterials;
-import com.donts.backend.agent.application.material.dto.MaterialPage;
-import com.donts.backend.agent.application.material.dto.MaterialView;
 import com.donts.backend.agent.application.model.dto.ModelExecutionOptions;
 import com.donts.backend.agent.application.sandbox.dto.ExecutionInputs;
 import com.donts.backend.agent.application.task.dto.CapabilitySnapshot;
@@ -31,12 +26,14 @@ import com.donts.backend.agent.application.task.dto.RunLease;
 import com.donts.backend.agent.application.task.port.DelegatedTaskStore;
 import com.donts.backend.agent.application.task.port.TaskBudgetStore;
 import com.donts.backend.agent.application.task.port.TaskFence;
+import com.donts.backend.agent.domain.task.model.AgentToolNames;
 import com.donts.backend.agent.domain.task.model.DelegatedErrorCode;
 import com.donts.backend.agent.domain.task.model.MaterialRef;
-import com.donts.backend.agent.infrastructure.engine.capture.CaptureTools;
+import com.donts.backend.agent.infrastructure.engine.contentedit.DocumentAuthoringTools;
 import com.donts.backend.agent.infrastructure.engine.observability.AgentTracer;
 import com.donts.backend.agent.infrastructure.engine.prompt.AgentPrompt;
-import com.donts.backend.agent.infrastructure.engine.research.KnowledgeTools;
+import com.donts.backend.agent.infrastructure.engine.research.UnifiedReadRefTool;
+import com.donts.backend.agent.infrastructure.engine.research.UnifiedSearchTool;
 import com.donts.backend.agent.infrastructure.execution.task.ModelGateTimeoutException;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
@@ -61,6 +58,7 @@ import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.springframework.beans.factory.ObjectProvider;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 import reactor.core.publisher.Sinks;
@@ -83,15 +81,13 @@ class DelegateTasksToolTest {
             .admissionGoalRevision(1)
             .toolNames(
                 Set.of(
-                    "delegate_tasks",
-                    "search_knowledge",
-                    "read_document",
-                    "read_capture",
-                    "search_references",
-                    "open_reference",
-                    "execute",
-                    "query_connection",
-                    "create_capture_note"))
+                    AgentToolNames.DELEGATE_TASKS,
+                    AgentToolNames.SEARCH,
+                    AgentToolNames.READ_DOC,
+                    AgentToolNames.READ_REF,
+                    AgentToolNames.EXECUTE,
+                    AgentToolNames.MCP_CALL,
+                    AgentToolNames.CREATE_CAPTURE))
             .askToolNames(Set.of())
             .artifactKinds(Set.of())
             .mcpScopes(List.of())
@@ -99,23 +95,10 @@ class DelegateTasksToolTest {
             .build();
     var store = mock(DelegatedTaskStore.class);
     var scheduler = Schedulers.boundedElastic();
-    var knowledge = new KnowledgeTools(null, null, scheduler);
-    var captures = new CaptureTools(null, null, null, scheduler);
     var openRefService = mock(OpenReference.class);
     var registry = new ActiveDelegatedRunRegistry();
     var tasks =
-        new DelegateTasksTool(
-            store,
-            knowledge,
-            captures,
-            new SearchReferencesToolHandler(openRefService),
-            new OpenReferenceToolHandler(openRefService),
-            mock(ExecutionResults.class),
-            mock(TaskBudgetStore.class),
-            mock(TaskFence.class),
-            registry,
-            scheduler,
-            AgentTracer.noop());
+        createTool(store, mock(ExecutionResults.class), openRefService, registry, scheduler);
     var primary = runningView(CHILD_ONE, "first only", "知识调研");
     var secondary = runningView(CHILD_TWO, "second only", null);
     when(store.start(eq(lease), eq("batch"), anyList()))
@@ -153,11 +136,7 @@ class DelegateTasksToolTest {
             assertThat(tools)
                 .extracting(ToolSchema::getName)
                 .containsExactlyInAnyOrder(
-                    "search_knowledge",
-                    "read_document",
-                    "read_capture",
-                    "search_references",
-                    "open_reference");
+                    AgentToolNames.SEARCH, AgentToolNames.READ_DOC, AgentToolNames.READ_REF);
             assertThat(messages.getFirst().getRole()).isEqualTo(MsgRole.SYSTEM);
             assertThat(messages.getFirst().getTextContent())
                 .contains(AgentPrompt.DELEGATED_TASK.text())
@@ -221,7 +200,7 @@ class DelegateTasksToolTest {
     CapabilitySnapshot snapshot = minimalSnapshot(Set.of("delegate_tasks"));
     var store = mock(DelegatedTaskStore.class);
     var scheduler = Schedulers.boundedElastic();
-    var tasks = createTool(store, null, null, null, new ActiveDelegatedRunRegistry(), scheduler);
+    var tasks = createTool(store, null, null, new ActiveDelegatedRunRegistry(), scheduler);
     when(store.start(eq(lease), eq("cancel"), anyList()))
         .thenReturn(
             new DelegatedTaskBatch(
@@ -265,7 +244,7 @@ class DelegateTasksToolTest {
     var store = mock(DelegatedTaskStore.class);
     var scheduler = Schedulers.boundedElastic();
     var registry = new ActiveDelegatedRunRegistry();
-    var tasks = createTool(store, null, null, null, registry, scheduler);
+    var tasks = createTool(store, null, null, registry, scheduler);
     var slow = runningView(CHILD_ONE, "slow branch", "深度调研");
     var fast = runningView(CHILD_TWO, "fast branch", "快速对照");
     when(store.start(eq(lease), eq("single-cancel"), anyList()))
@@ -346,35 +325,28 @@ class DelegateTasksToolTest {
   void recordsThinkingAndToolStepsWithMaterialIdAndStoresOverlongOutputInExecutionResults() {
     RunLease lease =
         RunLease.builder().taskId("task").runId("run").ownerId("owner").goalRevision(1).build();
-    CapabilitySnapshot snapshot = minimalSnapshot(Set.of("delegate_tasks", "read_document"));
+    CapabilitySnapshot snapshot =
+        minimalSnapshot(Set.of(AgentToolNames.DELEGATE_TASKS, AgentToolNames.READ_REF));
     var store = mock(DelegatedTaskStore.class);
     var scheduler = Schedulers.boundedElastic();
-    var materials = mock(KnowledgeMaterials.class);
-    var materialView =
-        MaterialView.builder()
-            .id(MATERIAL_ID)
-            .documentId("00000000-0000-4000-8000-000000000010")
-            .title("设计文档")
-            .revision(3L)
-            .sha256("a".repeat(64))
-            .characters(500)
-            .readCharacters(500)
-            .byteSize(500)
-            .build();
-    when(materials.read(eq(lease), eq("00000000-0000-4000-8000-000000000010"), eq(0)))
-        .thenReturn(new MaterialPage(materialView, 0, "材料正文", null));
+    var openReference = mock(OpenReference.class);
+    when(openReference.open(eq(lease), eq("m1"), eq(0), anyInt()))
+        .thenReturn(
+            OpenReferenceResult.builder()
+                .handle("m1")
+                .ref(new MaterialRef("source-task", MATERIAL_ID, "a".repeat(64)))
+                .title("设计文档")
+                .versionLabel("r3")
+                .status("frozen")
+                .content("材料正文")
+                .build());
     var executionResults = mock(ExecutionResults.class);
     String longAnswer = "完整分析正文".repeat(900);
     when(executionResults.store(eq(lease), eq("delegated:" + CHILD_ONE), eq(longAnswer)))
         .thenReturn(RESULT_REF);
     var tasks =
         createTool(
-            store,
-            new KnowledgeTools(null, materials, scheduler),
-            executionResults,
-            null,
-            new ActiveDelegatedRunRegistry(),
-            scheduler);
+            store, executionResults, openReference, new ActiveDelegatedRunRegistry(), scheduler);
     var item = runningView(CHILD_ONE, "读取并总结长文档", "内容审阅");
     when(store.start(eq(lease), eq("trace-call"), anyList()))
         .thenReturn(new DelegatedTaskBatch(List.of(item), true));
@@ -387,7 +359,7 @@ class DelegateTasksToolTest {
                 .stepNo(2)
                 .kind("tool_call")
                 .status("running")
-                .title("读取知识材料")
+                .title("读取引用材料")
                 .startedAt(Instant.now())
                 .build());
     when(store.finish(eq(lease), eq(CHILD_ONE), any(DelegatedTaskOutcome.class)))
@@ -425,9 +397,8 @@ class DelegateTasksToolTest {
                           List.of(
                               ToolUseBlock.builder()
                                   .id("tool-1")
-                                  .name("read_document")
-                                  .input(
-                                      Map.of("documentId", "00000000-0000-4000-8000-000000000010"))
+                                  .name(AgentToolNames.READ_REF)
+                                  .input(Map.of("handle", "m1"))
                                   .build()))
                       .finishReason("tool_calls")
                       .build());
@@ -496,9 +467,9 @@ class DelegateTasksToolTest {
                     .status("frozen")
                     .content("正文")
                     .build()));
-    assertThat(DelegateTasksTool.extractMaterialId("open_reference", openRefJson))
+    assertThat(DelegateTasksTool.extractMaterialId(AgentToolNames.READ_REF, openRefJson))
         .isEqualTo(MATERIAL_ID);
-    assertThat(DelegateTasksTool.extractMaterialId("search_knowledge", openRefJson)).isNull();
+    assertThat(DelegateTasksTool.extractMaterialId(AgentToolNames.SEARCH, openRefJson)).isNull();
 
     // 默认 180s * 2 = 360s；小超时 60s 下限抬到 300s；大超时 400s * 2 封顶 600s；受父剩余时间约束。
     assertThat(DelegateTasksTool.timeout(() -> true, new ModelExecutionOptions(null, 8192, 60)))
@@ -548,19 +519,18 @@ class DelegateTasksToolTest {
         .isEqualTo(DelegatedErrorCode.MODEL_ERROR);
   }
 
+  @SuppressWarnings("unchecked")
   private static DelegateTasksTool createTool(
       DelegatedTaskStore store,
-      KnowledgeTools knowledge,
       ExecutionResults executionResults,
       OpenReference openReference,
       ActiveDelegatedRunRegistry registry,
       reactor.core.scheduler.Scheduler scheduler) {
     return new DelegateTasksTool(
         store,
-        knowledge == null ? new KnowledgeTools(null, null, scheduler) : knowledge,
-        null,
-        openReference == null ? null : new SearchReferencesToolHandler(openReference),
-        openReference == null ? null : new OpenReferenceToolHandler(openReference),
+        new UnifiedSearchTool(null, mock(ObjectProvider.class), openReference),
+        new DocumentAuthoringTools(null, null, null, null, scheduler),
+        new UnifiedReadRefTool(openReference, null, null, null, null),
         executionResults,
         mock(TaskBudgetStore.class),
         mock(TaskFence.class),

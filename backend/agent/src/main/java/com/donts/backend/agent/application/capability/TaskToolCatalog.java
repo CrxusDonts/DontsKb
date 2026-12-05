@@ -2,55 +2,57 @@ package com.donts.backend.agent.application.capability;
 
 import com.donts.backend.agent.application.content.artifact.dto.ArtifactKind;
 import com.donts.backend.agent.application.task.dto.CapabilitySnapshot;
-import com.donts.backend.agent.application.tavily.dto.TavilyOperation;
 import com.donts.backend.agent.domain.task.model.AgentToolNames;
 import java.util.Collections;
-import java.util.HashSet;
 import java.util.Set;
 
-/** 根据产品工具分组与服务能力校验任务冻结的工具和审批角色。 */
+/** 根据 21 原语产品工具分组与服务能力校验任务冻结的工具和审批集合。 */
 public final class TaskToolCatalog {
-  /** 引擎可实现的全部非沙箱工具，由领域分组和供应方目录派生。 */
+  /** 引擎可实现的全部 16 个非沙箱工具，由领域分组派生。 */
   public static final Set<String> NON_SANDBOX_TOOLS =
       AgentToolNames.union(
-          AgentToolNames.STANDARD_NAMES,
-          AgentToolNames.union(TavilyOperation.NAMES, Set.of(AgentToolNames.LOAD_SKILL)));
+          AgentToolNames.CORE_NAMES,
+          AgentToolNames.union(
+              AgentToolNames.DIAGRAM_RENDER_NAMES,
+              AgentToolNames.union(
+                  AgentToolNames.WEB_NAMES,
+                  AgentToolNames.union(
+                      AgentToolNames.MCP_NAMES,
+                      Set.of(AgentToolNames.LOAD_SKILL, AgentToolNames.MEMORY)))));
 
-  /** 所有允许派发的固定工具。 */
+  /** 所有允许派发的 21 个固定原语工具。 */
   private static final Set<String> ALL_TOOLS =
       AgentToolNames.union(NON_SANDBOX_TOOLS, AgentToolNames.SANDBOX_NAMES);
 
   private TaskToolCatalog() {}
 
-  /** 未在平台注册的协议名不能进入框架派发。 */
+  /**
+   * 未在平台 21 原语目录注册的协议名不能进入框架派发。
+   *
+   * @param name 工具协议名
+   * @return 属于平台注册原语返回 true
+   */
   public static boolean allows(String name) {
     return name != null && ALL_TOOLS.contains(name);
   }
 
   /**
-   * 校验冻结能力快照中的工具名集合、审批集合与分组完整性。
+   * 校验冻结能力快照中的工具名集合、审批集合与条件分组完整性。
    *
    * @param snapshot 准入时冻结的能力快照
    * @return 校验通过的工具名集合
    */
   public static Set<String> expected(CapabilitySnapshot snapshot) {
-    // 核心文档/检索工具必选，连接、图表渲染、技能与沙箱由任务冻结的能力决定。
     Set<String> names = snapshot.toolNames();
-    Set<String> mandatory = new HashSet<>(AgentToolNames.CORE_NAMES);
-    mandatory.removeAll(AgentToolNames.MCP_READ_NAMES);
-    mandatory.removeAll(AgentToolNames.MCP_ACTION_NAMES);
-    mandatory.removeAll(AgentToolNames.DIAGRAM_RENDER_NAMES);
-
-    // 沙箱、图表渲染和技能与配置严格匹配，网络、记忆和连接能力须成组出现。
     boolean hasSkills = !snapshot.skills().isEmpty();
+    boolean mcpValid =
+        completeGroup(names, AgentToolNames.MCP_NAMES)
+            && (snapshot.mcpScopes().isEmpty() || names.containsAll(AgentToolNames.MCP_NAMES));
     if (!ALL_TOOLS.containsAll(names)
-        || !names.containsAll(mandatory)
+        || !names.containsAll(AgentToolNames.MANDATORY_CORE_NAMES)
         || !AgentToolNames.approvalsFor(names).equals(snapshot.askToolNames())
-        || !completeGroup(names, AgentToolNames.MCP_READ_NAMES)
-        || !completeGroup(names, AgentToolNames.MCP_ACTION_NAMES)
-        || !completeGroup(names, TavilyOperation.NAMES)
-        || !completeGroup(names, AgentToolNames.MEMORY_NAMES)
-        || !connectionToolsValid(snapshot, names)
+        || !completeGroup(names, AgentToolNames.WEB_NAMES)
+        || !mcpValid
         || !ArtifactKind.CODES.containsAll(snapshot.artifactKinds())
         || !matchesCapability(
             names, AgentToolNames.DIAGRAM_RENDER_NAMES, !snapshot.artifactKinds().isEmpty())
@@ -59,16 +61,6 @@ public final class TaskToolCatalog {
       throw new IllegalStateException("Invalid task tool catalog");
     }
     return names;
-  }
-
-  private static boolean connectionToolsValid(CapabilitySnapshot snapshot, Set<String> names) {
-    if (names.contains(AgentToolNames.REQUEST_MCP_ACCESS)) {
-      return names.containsAll(AgentToolNames.MCP_READ_NAMES)
-          && names.containsAll(AgentToolNames.MCP_ACTION_NAMES);
-    }
-    return !snapshot.mcpScopes().isEmpty()
-        || Collections.disjoint(names, AgentToolNames.MCP_READ_NAMES)
-            && Collections.disjoint(names, AgentToolNames.MCP_ACTION_NAMES);
   }
 
   private static boolean matchesCapability(Set<String> names, Set<String> group, boolean enabled) {

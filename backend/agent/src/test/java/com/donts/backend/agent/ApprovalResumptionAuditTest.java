@@ -84,12 +84,12 @@ class ApprovalResumptionAuditTest {
         .when(tasks)
         .reserveTool(
             eq(lease),
-            eq("search_knowledge"),
+            eq(AgentToolNames.SEARCH),
             anyString(),
             anyString(),
             anyBoolean(),
             anyBoolean());
-    var call = call("search_knowledge", ToolCallState.PENDING);
+    var call = call(AgentToolNames.SEARCH, ToolCallState.PENDING);
     var model =
         model(
             messages ->
@@ -148,7 +148,7 @@ class ApprovalResumptionAuditTest {
       verify(tasks, times(2))
           .reserveTool(
               eq(lease),
-              eq("search_knowledge"),
+              eq(AgentToolNames.SEARCH),
               eq("call-audit"),
               argThat(hash -> hash != null && hash.matches("[0-9a-f]{64}")),
               eq(false),

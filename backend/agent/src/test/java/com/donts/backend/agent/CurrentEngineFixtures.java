@@ -10,6 +10,7 @@ import com.donts.backend.agent.application.task.dto.*;
 import com.donts.backend.agent.domain.task.model.AgentToolNames;
 import com.donts.backend.agent.domain.task.model.DeliveryVerdict;
 import com.donts.backend.agent.infrastructure.engine.*;
+import com.donts.backend.agent.infrastructure.engine.capture.CreateCaptureTool;
 import com.donts.backend.agent.infrastructure.engine.contentedit.*;
 import com.donts.backend.agent.infrastructure.engine.mcp.*;
 import io.agentscope.core.message.ToolResultBlock;
@@ -23,20 +24,14 @@ final class CurrentEngineFixtures {
   private CurrentEngineFixtures() {}
 
   static CapabilitySnapshot snapshot(RunLease lease, boolean sandbox, boolean tavily) {
-    Set<String> names = new HashSet<>(AgentToolNames.CORE_NAMES);
-    names.removeAll(
-        Set.of(
-            AgentToolNames.RENDER_DIAGRAM,
-            "list_connection_tools",
-            "query_connection",
-            "list_connection_actions",
-            "prepare_connection_action"));
-    if (tavily) names.addAll(com.donts.backend.agent.application.tavily.dto.TavilyOperation.NAMES);
+    Set<String> names = new HashSet<>(AgentToolNames.MANDATORY_CORE_NAMES);
+    if (tavily) {
+      names.addAll(AgentToolNames.WEB_NAMES);
+    }
     if (sandbox) {
       names.addAll(AgentToolNames.SANDBOX_NAMES);
     }
-    Set<String> asks = new HashSet<>(names);
-    asks.retainAll(AgentToolNames.WRITES);
+    Set<String> asks = AgentToolNames.approvalsFor(names);
     return CapabilitySnapshot.builder()
         .schemaVersion(CapabilitySnapshot.CURRENT_SCHEMA_VERSION)
         .taskId(lease.taskId())
@@ -125,7 +120,7 @@ final class CurrentEngineFixtures {
     var snapshot = snapshot(lease, false, tavily);
     Toolkit toolkit = new Toolkit();
     Set<String> names = new HashSet<>(snapshot.toolNames());
-    names.removeAll(com.donts.backend.agent.application.tavily.dto.TavilyOperation.NAMES);
+    names.removeAll(AgentToolNames.WEB_NAMES);
     for (String name : names) {
       ToolBase.Builder def =
           ToolBase.builder()
@@ -146,6 +141,7 @@ final class CurrentEngineFixtures {
   static DocumentAuthoringTools documentAuthoringTools(RunLease lease) {
     var tools = mock(DocumentAuthoringTools.class);
     when(tools.toolkit(eq(lease), any(), any(), any(), any())).thenReturn(new Toolkit());
+    when(tools.readOnlyToolkit(eq(lease), any())).thenReturn(new Toolkit());
     return tools;
   }
 
@@ -155,16 +151,21 @@ final class CurrentEngineFixtures {
     return tool;
   }
 
-  static McpTools mcp(RunLease lease) {
-    var mcp = mock(McpTools.class);
+  static CreateCaptureTool createCaptureTool(RunLease lease) {
+    var tool = mock(CreateCaptureTool.class);
+    when(tool.toolkit(eq(lease), any())).thenReturn(new Toolkit());
+    return tool;
+  }
+
+  static McpDiscoverToolHandler mcpDiscover(RunLease lease) {
+    var mcp = mock(McpDiscoverToolHandler.class);
     when(mcp.toolkit(lease)).thenReturn(new Toolkit());
     return mcp;
   }
 
-  static McpActionTools action(RunLease lease) {
-    var action = mock(McpActionTools.class);
-    when(action.toolkit(eq(lease), any(), any())).thenReturn(new Toolkit());
-    when(action.toolkit(lease)).thenReturn(new Toolkit());
-    return action;
+  static McpCallToolHandler mcpCall(RunLease lease) {
+    var call = mock(McpCallToolHandler.class);
+    when(call.toolkit(eq(lease), any(), any())).thenReturn(new Toolkit());
+    return call;
   }
 }

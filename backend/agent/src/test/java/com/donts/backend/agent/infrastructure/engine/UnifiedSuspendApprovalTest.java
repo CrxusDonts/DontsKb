@@ -51,8 +51,8 @@ class UnifiedSuspendApprovalTest {
             AgentToolNames.READ_DOC,
             AgentToolNames.WRITE_DOC,
             AgentToolNames.EDIT_DOC,
-            AgentToolNames.CREATE_CAPTURE_NOTE,
-            AgentToolNames.PREPARE_CONNECTION_ACTION,
+            AgentToolNames.CREATE_CAPTURE,
+            AgentToolNames.MCP_CALL,
             AgentToolNames.ASK_USER);
     CapabilitySnapshot snapshot =
         CapabilitySnapshot.builder()
@@ -109,8 +109,8 @@ class UnifiedSuspendApprovalTest {
         List.of(
             suspendedCall("call-write", AgentToolNames.WRITE_DOC),
             suspendedCall("call-edit", AgentToolNames.EDIT_DOC),
-            suspendedCall("call-cap", AgentToolNames.CREATE_CAPTURE_NOTE),
-            suspendedCall("call-mcp", AgentToolNames.PREPARE_CONNECTION_ACTION),
+            suspendedCall("call-cap", AgentToolNames.CREATE_CAPTURE),
+            suspendedCall("call-mcp", AgentToolNames.MCP_CALL),
             suspendedCall("call-ask", AgentToolNames.ASK_USER));
     Msg assistant =
         Msg.builder()

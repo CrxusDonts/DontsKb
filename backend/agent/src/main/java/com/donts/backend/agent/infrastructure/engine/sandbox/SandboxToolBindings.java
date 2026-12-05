@@ -13,6 +13,7 @@ import com.donts.backend.agent.application.skill.dto.FrozenSkill;
 import com.donts.backend.agent.domain.task.model.AgentToolNames;
 import com.donts.backend.agent.infrastructure.engine.context.BoundedToolOutput;
 import com.donts.backend.agent.infrastructure.engine.context.ImageDownscaler;
+import com.donts.backend.agent.infrastructure.engine.observability.AgentTracer;
 import com.donts.backend.agent.infrastructure.sandbox.DemandSandbox;
 import com.donts.backend.agent.infrastructure.sandbox.FencedSandbox;
 import com.donts.backend.agent.infrastructure.sandbox.shared.WorkspacePaths;
@@ -66,7 +67,7 @@ public final class SandboxToolBindings {
   private static final String FIELD_PATH = "path";
 
   /** 单工具真实执行毫秒耗时 OTel 属性名。 */
-  public static final String ATTR_ACTUAL_DURATION_MS = "dontskb.tool.actual_duration_ms";
+  public static final String ATTR_ACTUAL_DURATION_MS = AgentTracer.ATTR_TOOL_ACTUAL_DURATION_MS;
 
   /** 图片文件最大字节数（6 MiB）。 */
   private static final int MAX_IMAGE_BYTES = 6 * 1024 * 1024;
@@ -269,14 +270,21 @@ public final class SandboxToolBindings {
                                   sink.next(boundOutput(name, result));
                                 });
                   }
+                  String callId =
+                      parameter.getToolUseBlock() == null
+                          ? null
+                          : parameter.getToolUseBlock().getId();
                   return execution.doFinally(
-                      ignored ->
-                          activeSpan.setAttribute(
-                              ATTR_ACTUAL_DURATION_MS,
-                              Math.max(
-                                  0L,
-                                  TimeUnit.NANOSECONDS.toMillis(
-                                      System.nanoTime() - startedNanos))));
+                      ignored -> {
+                        long actualMs =
+                            Math.max(
+                                0L,
+                                TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedNanos));
+                        AgentTracer.recordToolActualDuration(callId, actualMs);
+                        if (activeSpan.getSpanContext().isValid()) {
+                          activeSpan.setAttribute(ATTR_ACTUAL_DURATION_MS, actualMs);
+                        }
+                      });
                 })
             .doOnError(fatal);
       }

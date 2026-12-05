@@ -182,6 +182,7 @@ public class ConversationWorkingSet implements TaskContextFreezer {
                 .sourceTaskId(task.id())
                 .goalRevision(task.goalRevision())
                 .touchedAt(task.updatedAt())
+                .sourceUrl(material.sourceUrl())
                 .build();
         summaries.add(fact);
       }
@@ -272,6 +273,7 @@ public class ConversationWorkingSet implements TaskContextFreezer {
               .sourceTaskId(summary.sourceTaskId())
               .goalRevision(summary.goalRevision())
               .touchedAt(summary.touchedAt())
+              .sourceUrl(summary.sourceUrl())
               .build();
       result.add(visible);
     }

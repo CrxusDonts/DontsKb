@@ -21,8 +21,7 @@ public final class PromptFixtures {
   public static CapabilitySnapshot snapshot(
       Set<String> kinds, boolean sandbox, boolean skills, boolean external) {
     Set<String> names = new HashSet<>(TaskToolCatalog.NON_SANDBOX_TOOLS);
-    names.removeAll(AgentToolNames.MEMORY_NAMES);
-    names.remove(AgentToolNames.REQUEST_MCP_ACCESS);
+    names.remove(AgentToolNames.MEMORY);
     names.remove(AgentToolNames.DELEGATE_TASKS);
     names.remove(AgentToolNames.MANAGE_SCHEDULE);
     if (kinds.isEmpty()) {
@@ -30,12 +29,7 @@ public final class PromptFixtures {
     }
     if (!external) {
       names.removeAll(TavilyOperation.NAMES);
-      names.removeAll(
-          Set.of(
-              "list_connection_tools",
-              "query_connection",
-              "list_connection_actions",
-              "prepare_connection_action"));
+      names.removeAll(AgentToolNames.MCP_NAMES);
     }
     if (!skills) {
       names.remove(AgentToolNames.LOAD_SKILL);

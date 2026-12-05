@@ -21,12 +21,12 @@ import com.donts.backend.agent.application.memory.dto.PreferenceEvidence;
 import com.donts.backend.agent.application.memory.dto.PreferenceOutcome;
 import com.donts.backend.agent.application.memory.port.PersonalMemoryStore;
 import com.donts.backend.agent.application.task.dto.CapabilitySnapshot;
+import com.donts.backend.agent.domain.task.model.AgentToolNames;
 import com.donts.backend.agent.infrastructure.engine.AgentScopeToolBridge;
 import com.donts.backend.agent.infrastructure.engine.HarnessFactory;
 import com.donts.backend.agent.infrastructure.engine.TaskExecutionMiddleware;
-import com.donts.backend.agent.infrastructure.engine.memory.MemoryToolHandlers;
+import com.donts.backend.agent.infrastructure.engine.memory.MemoryToolHandler;
 import com.donts.backend.agent.infrastructure.engine.memory.NativePreferenceSave;
-import com.donts.backend.agent.infrastructure.engine.prompt.AgentPromptComposer;
 import com.donts.backend.identity.api.ExecutionIdentity;
 import io.agentscope.core.agent.RuntimeContext;
 import io.agentscope.core.event.AgentResultEvent;
@@ -42,7 +42,6 @@ import java.time.Instant;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
@@ -51,29 +50,24 @@ import org.mockito.ArgumentCaptor;
 import reactor.core.scheduler.Schedulers;
 
 class LayeredMemoryHarnessTest {
-  private static final Set<String> MEMORY_TOOLS =
-      Set.of("memory_save", "memory_correct", "memory_forget", "recall_episodes");
-
   @Test
-  void frozenCatalogAdmitsAndDescribesMemoryToolsOnlyWhenPresent() {
+  void frozenCatalogAdmitsSingleUnifiedMemoryToolOnlyWhenPresent() {
     var base = new UnifiedHarnessTest().currentSnapshot();
-    var snapshot = withMemoryTools(base);
-    assertThat(TaskToolCatalog.expected(snapshot)).containsAll(MEMORY_TOOLS);
-    assertThat(AgentPromptComposer.compose(snapshot))
-        .contains("memory_save", "memory_correct", "memory_forget", "recall_episodes");
-    assertThat(AgentPromptComposer.compose(base)).doesNotContain("memory_save", "recall_episodes");
+    var snapshot = withMemoryTool(base);
+    assertThat(TaskToolCatalog.expected(snapshot)).contains(AgentToolNames.MEMORY);
+    assertThat(TaskToolCatalog.expected(base)).doesNotContain(AgentToolNames.MEMORY);
 
-    var partial = new HashSet<>(snapshot.toolNames());
-    partial.remove("memory_forget");
-    var broken = snapshot.toBuilder().toolNames(partial).build();
+    var legacy = new HashSet<>(base.toolNames());
+    legacy.add("memory_save");
+    var broken = base.toBuilder().toolNames(legacy).build();
     assertThatThrownBy(() -> TaskToolCatalog.expected(broken))
         .isInstanceOf(IllegalStateException.class);
   }
 
   @Test
-  void actualHarnessShowsEveryMemorySchemaAndReturnsBudgetedProductReceipts() {
+  void actualHarnessShowsUnifiedMemorySchemaAndReturnsBudgetedProductReceipts() {
     var fixture = new UnifiedHarnessTest();
-    var snapshot = withMemoryTools(fixture.currentSnapshot());
+    var snapshot = withMemoryTool(fixture.currentSnapshot());
     UUID owner = UUID.randomUUID();
     UUID conversation = UUID.randomUUID();
     var lease =
@@ -83,18 +77,14 @@ class LayeredMemoryHarnessTest {
             .build();
     var preferences = mock(PersonalMemoryStore.class);
     var episodes = mock(EpisodeMemorySearch.class);
-    var handlers =
-        new MemoryToolHandlers(preferences, new NativePreferenceSave(preferences), episodes);
+    var memoryHandler =
+        new MemoryToolHandler(preferences, new NativePreferenceSave(preferences), episodes);
     var identity = mock(ExecutionIdentity.class);
     when(identity.isActive(new ExecutionIdentity.SessionReference(owner.toString(), "digest")))
         .thenReturn(true);
     var dispatcher =
         new ToolDispatcher(
-            List.of(
-                handlers.observePersonalPreference(),
-                handlers.correctPersonalPreference(),
-                handlers.forgetPersonalPreference(),
-                handlers.recallAgentEpisodes()),
+            List.of(memoryHandler),
             fixture.budgets,
             fixture.history,
             mock(ApprovalStore.class),
@@ -154,8 +144,15 @@ class LayeredMemoryHarnessTest {
             (messages, tools) -> {
               assertThat(tools)
                   .extracting(ToolSchema::getName)
-                  .containsAll(MEMORY_TOOLS)
-                  .doesNotContain("memory_get", "memory_search", "write_file");
+                  .contains(AgentToolNames.MEMORY)
+                  .doesNotContain(
+                      "memory_save",
+                      "memory_correct",
+                      "memory_forget",
+                      "recall_episodes",
+                      "memory_get",
+                      "memory_search",
+                      "write_file");
               int step = turn.getAndIncrement();
               String outputs =
                   messages.stream()
@@ -165,27 +162,38 @@ class LayeredMemoryHarnessTest {
                       .toString();
               return switch (step) {
                 case 0 -> {
-                  ToolSchema save =
+                  ToolSchema memorySchema =
                       tools.stream()
-                          .filter(tool -> "memory_save".equals(tool.getName()))
+                          .filter(tool -> AgentToolNames.MEMORY.equals(tool.getName()))
                           .findFirst()
                           .orElseThrow();
-                  Map<?, ?> fields = (Map<?, ?>) save.getParameters().get("properties");
+                  Map<?, ?> fields = (Map<?, ?>) memorySchema.getParameters().get("properties");
                   Map<?, ?> quote = (Map<?, ?>) fields.get("quote");
-                  assertThat(String.valueOf(quote.get("description"))).contains("本轮用户本人", "完整原话");
+                  assertThat(String.valueOf(quote.get("description"))).contains("本轮用户原话", "保留原有标点");
                   assertThat(quote.get("maxLength")).isEqualTo(1024);
                   yield call(
-                      "memory_save",
+                      "save",
                       Map.of(
-                          "topic", "周报", "scope", "周报", "assertion", "先列风险", "quote", saveQuote));
+                          "action",
+                          "save",
+                          "topic",
+                          "周报",
+                          "scope",
+                          "周报",
+                          "assertion",
+                          "先列风险",
+                          "quote",
+                          saveQuote));
                 }
                 case 1 -> {
                   assertThat(outputs).contains("SAVED");
                   assertThat(messages)
                       .anySatisfy(message -> assertThat(message.getTextContent()).contains("旧偏好"));
                   yield call(
-                      "memory_correct",
+                      "correct",
                       Map.of(
+                          "action",
+                          "correct",
                           "id",
                           id,
                           "revision",
@@ -201,14 +209,16 @@ class LayeredMemoryHarnessTest {
                 }
                 case 2 -> {
                   assertThat(outputs).contains("SAVED");
-                  yield call("memory_forget", Map.of("id", id, "revision", 2, "quote", withdrawal));
+                  yield call(
+                      "forget",
+                      Map.of("action", "forget", "id", id, "revision", 2, "quote", withdrawal));
                 }
                 case 3 -> {
                   assertThat(outputs).contains("FORGOTTEN");
                   assertThat(messages)
                       .noneMatch(
                           message -> String.valueOf(message.getTextContent()).contains("刚更正后的样本"));
-                  yield call("recall_episodes", Map.of("query", "周报"));
+                  yield call("recall", Map.of("action", "recall", "query", "周报"));
                 }
                 case 4 -> {
                   assertThat(outputs)
@@ -232,10 +242,9 @@ class LayeredMemoryHarnessTest {
           .noneMatch(RequireUserConfirmEvent.class::isInstance);
     }
     assertThat(turn).hasValue(5);
-    for (String name : MEMORY_TOOLS) {
-      verify(fixture.budgets)
-          .reserveTool(eq(lease), eq(name), anyString(), anyString(), eq(false), eq(false));
-    }
+    verify(fixture.budgets, times(4))
+        .reserveTool(
+            eq(lease), eq(AgentToolNames.MEMORY), anyString(), anyString(), eq(false), eq(false));
     verify(preferences).observe(lease, observed);
     verify(preferences).correct(lease, id, 1, corrected);
     verify(preferences).forget(lease, id, 2, withdrawal);
@@ -245,7 +254,8 @@ class LayeredMemoryHarnessTest {
     var items = ArgumentCaptor.forClass(ExecutionItemDetail.class);
     verify(fixture.history, org.mockito.Mockito.atLeast(8)).toolExecution(any(), items.capture());
     assertThat(
-            items.getAllValues().stream().filter(item -> MEMORY_TOOLS.contains(item.item().name())))
+            items.getAllValues().stream()
+                .filter(item -> AgentToolNames.MEMORY.equals(item.item().name())))
         .hasSize(8)
         .allSatisfy(
             item ->
@@ -253,14 +263,15 @@ class LayeredMemoryHarnessTest {
                     .doesNotContain(saveQuote, correction, withdrawal, "历史交付摘要"));
   }
 
-  private static CapabilitySnapshot withMemoryTools(CapabilitySnapshot base) {
+  private static CapabilitySnapshot withMemoryTool(CapabilitySnapshot base) {
     var names = new HashSet<>(base.toolNames());
-    names.addAll(MEMORY_TOOLS);
+    names.add(AgentToolNames.MEMORY);
     return base.toBuilder().toolNames(names).build();
   }
 
-  private static ChatResponse call(String name, Map<String, Object> args) {
-    var tool = ToolUseBlock.builder().id("call-" + name).name(name).input(args).build();
+  private static ChatResponse call(String suffix, Map<String, Object> args) {
+    var tool =
+        ToolUseBlock.builder().id("call-" + suffix).name(AgentToolNames.MEMORY).input(args).build();
     return ChatResponse.builder().content(List.of(tool)).finishReason("tool_calls").build();
   }
 }

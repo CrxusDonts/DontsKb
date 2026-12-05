@@ -108,9 +108,8 @@ class PromptSnapshotHarnessTest {
               requests.incrementAndGet();
               assertThat(messages.getFirst().getTextContent())
                   .startsWith(AgentPromptComposer.compose(snapshot))
-                  .contains("## 文章中的作品", "get_document_capabilities")
-                  .doesNotContain(
-                      "## 图形检查", "## 可用技能（Agent Skills）", "query_connection", "horizontal-bar");
+                  .contains("write_doc", "edit_doc", "read_doc")
+                  .doesNotContain("## 图形检查", "## 可用技能", "query_connection", "horizontal-bar");
               assertThat(tools)
                   .extracting(ToolSchema::getName)
                   .containsExactlyInAnyOrderElementsOf(snapshot.toolNames());
@@ -162,16 +161,14 @@ class PromptSnapshotHarnessTest {
               String prompt = messages.getFirst().getTextContent();
               assertThat(prompt)
                   .startsWith(AgentPromptComposer.compose(snapshot))
-                  .contains("## 执行环境");
+                  .contains("## 沙箱工作区");
               assertThat(tools)
                   .extracting(ToolSchema::getName)
                   .containsExactlyInAnyOrderElementsOf(snapshot.toolNames());
               if (skills) {
-                assertThat(prompt)
-                    .contains("## 可用技能（Agent Skills）", "<available_skills>", "fixture skill");
+                assertThat(prompt).contains("## 可用技能", "<available_skills>", "fixture skill");
               } else {
-                assertThat(prompt)
-                    .doesNotContain("## 可用技能（Agent Skills）", "<available_skills>", "load_skill");
+                assertThat(prompt).doesNotContain("## 可用技能", "<available_skills>", "load_skill");
               }
               return fixture.text();
             });

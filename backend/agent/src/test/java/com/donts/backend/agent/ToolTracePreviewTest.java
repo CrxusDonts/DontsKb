@@ -76,30 +76,20 @@ class ToolTracePreviewTest {
   }
 
   @Test
-  void extractsSearchAndTavilyPreviewsWithUrlScrubbing() {
-    assertThat(ToolTracePreview.inputPreview("tavily_search", Map.of("query", "Java 25 虚拟线程")))
+  void extractsSearchAndWebPreviewsWithUrlScrubbing() {
+    assertThat(ToolTracePreview.inputPreview("web_search", Map.of("query", "Java 25 虚拟线程")))
         .isEqualTo("Java 25 虚拟线程");
-    assertThat(ToolTracePreview.inputPreview("search_knowledge", Map.of("q", "分布式事务")))
-        .isEqualTo("分布式事务");
-    assertThat(ToolTracePreview.inputPreview("search_knowledge", Map.of("query", "MySQL")))
+    assertThat(ToolTracePreview.inputPreview("search", Map.of("query", "MySQL")))
         .isEqualTo("MySQL");
     assertThat(
             ToolTracePreview.inputPreview(
-                "tavily_extract",
+                "web_fetch",
                 Map.of(
                     "urls",
                     List.of(
                         "https://example.test/post?token=secret-value",
                         "https://example.test/second"))))
         .isEqualTo("https://example.test/post?token=[redacted]");
-    assertThat(
-            ToolTracePreview.inputPreview(
-                "tavily_crawl", Map.of("url", "https://docs.example.test/guide", "limit", 5)))
-        .isEqualTo("https://docs.example.test/guide");
-    assertThat(
-            ToolTracePreview.inputPreview(
-                "tavily_research", Map.of("input", "Compare PostgreSQL\n  and MySQL indexing")))
-        .isEqualTo("Compare PostgreSQL and MySQL indexing");
   }
 
   @Test
@@ -129,36 +119,29 @@ class ToolTracePreviewTest {
             ToolTracePreview.inputPreview(
                 "edit_doc", Map.of("documentId", "doc-1", "sandboxPath", "outputs/v2.md")))
         .isEqualTo("outputs/v2.md");
-    assertThat(
-            ToolTracePreview.inputPreview(
-                "apply_document_candidate", Map.of("candidateRef", "cand-9")))
-        .isEqualTo("cand-9");
-    assertThat(ToolTracePreview.inputPreview("read_document", Map.of("documentId", "doc-123")))
+    assertThat(ToolTracePreview.inputPreview("read_doc", Map.of("documentId", "doc-123")))
         .isEqualTo("doc-123");
-    assertThat(
-            ToolTracePreview.inputPreview(
-                "read_document_blocks", Map.of("documentId", "doc-456", "view", "outline")))
-        .isEqualTo("doc-456");
+    assertThat(ToolTracePreview.inputPreview("read_ref", Map.of("handle", "m1"))).isEqualTo("m1");
 
     assertThat(
             ToolTracePreview.inputPreview(
-                "query_connection",
+                "mcp_call",
                 Map.of(
-                    "connectionId", "conn-1", "tool", "list_issues", "args", Map.of("q", "bug"))))
-        .isEqualTo("list_issues");
-    assertThat(
-            ToolTracePreview.inputPreview(
-                "query_connection", Map.of("connectionId", "conn-1", "toolName", "search_docs")))
+                    "mode",
+                    "query",
+                    "connectionId",
+                    "conn-1",
+                    "toolName",
+                    "search_docs",
+                    "arguments",
+                    Map.of("q", "bug"))))
         .isEqualTo("search_docs");
     assertThat(
             ToolTracePreview.inputPreview(
-                "prepare_connection_action",
-                Map.of("connectionId", "conn-2", "action", "create_issue")))
-        .isEqualTo("create_issue");
-    assertThat(
-            ToolTracePreview.inputPreview(
-                "prepare_connection_action", Map.of("connectionId", "conn-2")))
+                "mcp_call", Map.of("mode", "action", "connectionId", "conn-2")))
         .isEqualTo("conn-2");
+    assertThat(ToolTracePreview.inputPreview("mcp_discover", Map.of("query", "linear")))
+        .isEqualTo("linear");
   }
 
   @Test
@@ -172,7 +155,7 @@ class ToolTracePreviewTest {
     onlyContent.put("content", "very long content ".repeat(100));
     onlyContent.put("body", "more body");
     assertThat(ToolTracePreview.inputPreview("custom_tool", onlyContent)).isEmpty();
-    assertThat(ToolTracePreview.inputPreview("list_connection_tools", Map.of())).isEmpty();
+    assertThat(ToolTracePreview.inputPreview("mcp_discover", Map.of())).isEmpty();
     assertThat(ToolTracePreview.inputPreview("custom_tool", null)).isEmpty();
   }
 

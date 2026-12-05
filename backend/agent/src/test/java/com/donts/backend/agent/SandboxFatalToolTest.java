@@ -167,25 +167,21 @@ class SandboxFatalToolTest {
     doAnswer(record).when(state).save(any(), any(), any(), any(State.class));
     doAnswer(record).when(state).saveIfVersion(any(), any(), any(), any(State.class), anyLong());
     var memory = mock(PersonalMemoryStore.class);
-    var knowledge =
-        mock(com.donts.backend.agent.infrastructure.engine.research.KnowledgeTools.class);
+    var authoring =
+        mock(
+            com.donts.backend.agent.infrastructure.engine.contentedit.DocumentAuthoringTools.class);
     var currentCore = CurrentEngineFixtures.core(fixture.lease, false);
-    when(knowledge.toolkit(fixture.lease)).thenReturn(currentCore);
-    var capture = mock(com.donts.backend.agent.infrastructure.engine.capture.CaptureTools.class);
-    when(capture.toolkit(eq(fixture.lease), any()))
-        .thenReturn(new io.agentscope.core.tool.Toolkit());
-    when(capture.toolkit(fixture.lease)).thenReturn(new io.agentscope.core.tool.Toolkit());
+    when(authoring.toolkit(eq(fixture.lease), any(), any(), any(), any())).thenReturn(currentCore);
     var snapshot = CurrentEngineFixtures.snapshot(fixture.lease, true, false);
     RunInput input = fixture.runInput(snapshot);
     var engine =
         new AgentScopeEngine(
             memory,
-            knowledge,
-            CurrentEngineFixtures.mcp(fixture.lease),
-            CurrentEngineFixtures.action(fixture.lease),
-            CurrentEngineFixtures.documentAuthoringTools(fixture.lease),
+            CurrentEngineFixtures.mcpDiscover(fixture.lease),
+            CurrentEngineFixtures.mcpCall(fixture.lease),
+            authoring,
             CurrentEngineFixtures.diagramRenderTool(fixture.lease),
-            capture,
+            CurrentEngineFixtures.createCaptureTool(fixture.lease),
             fixture.tavily,
             new ApprovalResumption(mock(ApprovalStore.class)),
             state,

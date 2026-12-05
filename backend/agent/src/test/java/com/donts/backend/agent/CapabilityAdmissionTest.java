@@ -6,10 +6,14 @@ import static org.mockito.Mockito.*;
 import com.donts.backend.agent.application.capability.CapabilityAdmission;
 import com.donts.backend.agent.application.capability.TaskToolCatalog;
 import com.donts.backend.agent.application.capability.port.CapabilityStore;
+import com.donts.backend.agent.application.mcp.port.McpConnectionStore;
+import com.donts.backend.agent.application.memory.dto.MemorySettings;
+import com.donts.backend.agent.application.memory.port.PersonalMemoryStore;
 import com.donts.backend.agent.application.sandbox.dto.ExecutionInputs;
 import com.donts.backend.agent.application.sandbox.port.SandboxAvailability;
 import com.donts.backend.agent.application.skill.AgentSkills;
 import com.donts.backend.agent.application.task.dto.CapabilitySnapshot;
+import com.donts.backend.agent.domain.task.model.AgentToolNames;
 import com.donts.backend.identity.api.ExecutionIdentity.SessionReference;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -24,13 +28,22 @@ class CapabilityAdmissionTest {
         mock(com.donts.backend.agent.application.serviceconfig.port.ToolServiceConnections.class);
     var skills = mock(AgentSkills.class);
     when(skills.freezeForTask(eq("owner"), any())).thenReturn(List.of());
+    var memoryStore = mock(PersonalMemoryStore.class);
+    when(memoryStore.settings("owner")).thenReturn(new MemorySettings(true, 1L));
+    @SuppressWarnings("unchecked")
+    ObjectProvider<PersonalMemoryStore> memoryProvider = mock(ObjectProvider.class);
+    when(memoryProvider.getIfAvailable()).thenReturn(memoryStore);
+    @SuppressWarnings("unchecked")
+    ObjectProvider<McpConnectionStore> mcpProvider = mock(ObjectProvider.class);
     var admission =
         new CapabilityAdmission(
             store,
             mock(SandboxAvailability.class),
             skills,
             connections,
-            mock(ObjectProvider.class));
+            mock(ObjectProvider.class),
+            memoryProvider,
+            mcpProvider);
     admission.freeze(
         new SessionReference("owner", "session"),
         "task",
@@ -54,11 +67,17 @@ class CapabilityAdmissionTest {
     verify(store).insert(eq("owner"), captured.capture());
     assertThat(captured.getValue().sandboxEnabled()).isFalse();
     assertThat(captured.getValue().toolNames())
-        .contains("memory_save", "memory_correct", "memory_forget", "recall_episodes")
-        .doesNotContain("execute", "tavily_search", "tavily_research");
+        .contains(AgentToolNames.MEMORY, AgentToolNames.SEARCH, AgentToolNames.READ_REF)
+        .doesNotContain(
+            AgentToolNames.EXECUTE,
+            AgentToolNames.WEB_SEARCH,
+            AgentToolNames.WEB_FETCH,
+            AgentToolNames.MCP_DISCOVER,
+            AgentToolNames.MCP_CALL);
   }
 
   @Test
+  @SuppressWarnings("unchecked")
   void sandboxWithoutSkillsDoesNotExposeSkillLoader() {
     CapabilityStore store = mock(CapabilityStore.class);
     SandboxAvailability sandbox = mock(SandboxAvailability.class);
@@ -71,6 +90,8 @@ class CapabilityAdmissionTest {
             sandbox,
             skills,
             com.donts.backend.agent.ToolServiceFixtures.connections(),
+            mock(ObjectProvider.class),
+            mock(ObjectProvider.class),
             mock(ObjectProvider.class));
     admission.freeze(
         new SessionReference("owner", "session"),
@@ -84,28 +105,29 @@ class CapabilityAdmissionTest {
     ArgumentCaptor<CapabilitySnapshot> captured = ArgumentCaptor.forClass(CapabilitySnapshot.class);
     verify(store).insert(eq("owner"), captured.capture());
     assertThat(captured.getValue().toolNames())
-        .contains("execute", "open_reference")
-        .doesNotContain("load_skill_through_path");
+        .contains(AgentToolNames.EXECUTE, AgentToolNames.READ_REF)
+        .doesNotContain(AgentToolNames.LOAD_SKILL);
     var snapshot = captured.getValue();
     assertThat(snapshot.schemaVersion()).isEqualTo(CapabilitySnapshot.CURRENT_SCHEMA_VERSION);
-    assertThat(snapshot.toolNames()).contains("read_doc", "write_doc", "edit_doc");
+    assertThat(snapshot.toolNames())
+        .contains(AgentToolNames.READ_DOC, AgentToolNames.WRITE_DOC, AgentToolNames.EDIT_DOC);
     assertThat(snapshot.toolNames())
         .doesNotContain("read_execution_result", "revise_document_candidate");
     var inFlightNames = new java.util.HashSet<>(snapshot.toolNames());
-    inFlightNames.remove("read_doc");
+    inFlightNames.remove(AgentToolNames.READ_DOC);
     assertThatThrownBy(
             () -> TaskToolCatalog.expected(snapshot.toBuilder().toolNames(inFlightNames).build()))
         .isInstanceOf(IllegalStateException.class);
     assertThatCode(() -> TaskToolCatalog.expected(snapshot)).doesNotThrowAnyException();
     var legacyNames = new java.util.HashSet<>(snapshot.toolNames());
-    legacyNames.remove("read_doc");
+    legacyNames.remove(AgentToolNames.READ_DOC);
     assertThatThrownBy(() -> snapshot.toBuilder().schemaVersion(1).toolNames(legacyNames).build())
         .isInstanceOf(IllegalArgumentException.class);
     assertThatThrownBy(
             () -> TaskToolCatalog.expected(snapshot.toBuilder().toolNames(legacyNames).build()))
         .isInstanceOf(IllegalStateException.class);
     var missing = new java.util.HashSet<>(snapshot.toolNames());
-    missing.remove("search_knowledge");
+    missing.remove(AgentToolNames.SEARCH);
     assertThatThrownBy(
             () -> TaskToolCatalog.expected(snapshot.toBuilder().toolNames(missing).build()))
         .isInstanceOf(IllegalStateException.class);

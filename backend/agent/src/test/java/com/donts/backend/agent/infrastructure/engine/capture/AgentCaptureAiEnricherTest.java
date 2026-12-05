@@ -703,7 +703,7 @@ class AgentCaptureAiEnricherTest {
             writeSseToolCallResponse(
                 exchange,
                 "call_ext_1",
-                "tavily_extract",
+                "web_fetch",
                 "{\"urls\":[\"https://github.com/cathrynlavery/diagram-design\"]}");
             return;
           }
@@ -711,7 +711,7 @@ class AgentCaptureAiEnricherTest {
             writeSseToolCallResponse(
                 exchange,
                 "call_search_1",
-                "tavily_search",
+                "web_search",
                 "{\"query\":\"cathrynlavery/diagram-design github\",\"maxResults\":3}");
             return;
           }
@@ -799,7 +799,7 @@ class AgentCaptureAiEnricherTest {
       assertThat(sentRequests.get(0).get("store")).isEqualTo(false);
       assertThat(((Number) sentRequests.get(0).get("temperature")).doubleValue()).isEqualTo(0.2);
       String req1Json = JsonUtils.toJson(sentRequests.get(0));
-      assertThat(req1Json).contains("tavily_extract", "tavily_search", "禁止上传私有笔记或敏感信息");
+      assertThat(req1Json).contains("web_fetch", "web_search", "禁止上传私有笔记或敏感信息");
       String req3Json = JsonUtils.toJson(sentRequests.get(2));
       assertThat(req3Json)
           .contains(
@@ -918,7 +918,7 @@ class AgentCaptureAiEnricherTest {
       assertThat(sentRequests).hasSize(1);
       assertThat(sentRequests.getFirst().containsKey("tools")).isFalse();
       String reqJson = JsonUtils.toJson(sentRequests.getFirst());
-      assertThat(reqJson).doesNotContain("tavily_extract");
+      assertThat(reqJson).doesNotContain("web_fetch");
       assertThat(reqJson).contains("不拿素材缺失的说明充当摘要");
       sentRequests.clear();
       EnrichmentRequest metadataOnly =
@@ -954,10 +954,7 @@ class AgentCaptureAiEnricherTest {
               new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
           if (requests.size() == 1) {
             writeSseToolCallResponse(
-                exchange,
-                "call_lookup",
-                "tavily_extract",
-                "{\"urls\":[\"https://example.com/guide\"]}");
+                exchange, "call_lookup", "web_fetch", "{\"urls\":[\"https://example.com/guide\"]}");
             return;
           }
           if (requests.size() == 2 && scenario.equals("fallback")) {
@@ -1149,7 +1146,7 @@ class AgentCaptureAiEnricherTest {
             writeSseReasoningAndToolCallResponse(
                 exchange,
                 "call_ext_reasoning",
-                "tavily_extract",
+                "web_fetch",
                 "{\"urls\":[\"https://pi-visualizer-lemon.vercel.app/\"]}");
             return;
           }
@@ -1414,7 +1411,7 @@ class AgentCaptureAiEnricherTest {
 
     // 1. 私网地址必须被 TavilyRequest 拒绝并映射为 invalid_input，不触发网关调用。
     Map<String, Object> privateInput = Map.of("urls", List.of("http://127.0.0.1/internal"));
-    ToolResultBlock privateResult = invokeToolkitTool(toolkit, "tavily_extract", privateInput);
+    ToolResultBlock privateResult = invokeToolkitTool(toolkit, "web_fetch", privateInput);
     assertThat(privateResult.getOutput().toString()).contains("invalid_input");
     verifyNoInteractions(tavilyGateway);
 
@@ -1422,13 +1419,13 @@ class AgentCaptureAiEnricherTest {
     when(tavilyGateway.execute(eq(OWNER), eq("tvly-ver-2"), any(), any(), any()))
         .thenThrow(new TavilyCallException("rate_limited", false));
     Map<String, Object> searchInput = Map.of("query", "Java 25", "maxResults", 2);
-    ToolResultBlock rateLimited = invokeToolkitTool(toolkit, "tavily_search", searchInput);
+    ToolResultBlock rateLimited = invokeToolkitTool(toolkit, "web_search", searchInput);
     assertThat(rateLimited.getOutput().toString()).contains("tavily_rate_limited");
 
     // 3. 未知运行时异常降级为 tavily_unavailable，不泄露原始异常敏感信息。
     when(tavilyGateway.execute(eq(OWNER), eq("tvly-ver-2"), any(), any(), any()))
         .thenThrow(new IllegalStateException("upstream leaked " + API_KEY));
-    ToolResultBlock unavailable = invokeToolkitTool(toolkit, "tavily_search", searchInput);
+    ToolResultBlock unavailable = invokeToolkitTool(toolkit, "web_search", searchInput);
     assertThat(unavailable.getOutput().toString())
         .contains("tavily_unavailable")
         .doesNotContain(API_KEY);

@@ -16,6 +16,7 @@ import lombok.Builder;
  * @param sourceTaskId 关联的来源任务标识，独立对象可为空
  * @param goalRevision 来源目标修订号，非任务专属对象可为 0
  * @param touchedAt 最近触达或更新时刻
+ * @param sourceUrl 外部网页或链接收集卡片对应的原始公开 URL，可为空
  */
 @Builder(toBuilder = true)
 public record WorkRefSummary(
@@ -25,11 +26,13 @@ public record WorkRefSummary(
     String status,
     String sourceTaskId,
     long goalRevision,
-    Instant touchedAt) {
+    Instant touchedAt,
+    String sourceUrl) {
   public WorkRefSummary {
     if (ref == null || title == null || title.isBlank() || goalRevision < 0) {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
     }
     title = title.strip();
+    sourceUrl = sourceUrl == null || sourceUrl.isBlank() ? null : sourceUrl.strip();
   }
 }

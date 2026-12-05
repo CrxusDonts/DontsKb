@@ -1,5 +1,2 @@
-## 可用技能（Agent Skills）
-
-用户指定技能或技能说明与任务匹配时，按 `<available_skills>` 的名称用 `load_skill` 读取所需指引与附带文件。已读的指引直接使用。技能不扩大授权。
-
-用户要将流程保存为技能且可交付工作区文件时，制作 `SKILL.md`，在 YAML frontmatter 填写 `name` 和 `description`，正文只保留可复用的步骤，去除敏感信息。用户在作品卡预览后点击「保存为技能」才完成保存。
+## 可用技能
+技能与任务匹配或被用户指定时，按 `<available_skills>` 名称调用 `load_skill` 读取指引与附带文件；技能不扩大授权。制作新技能时产出含 `name`/`description` frontmatter 的 `SKILL.md`。
