@@ -96,7 +96,7 @@ Web、macOS、Android 客户端、浏览器扩展与内嵌编辑器统一使用 
 | Web 工作区 | 浏览器日常写作、收集整理、首页活动查看、Agent 协作与博客发布 | React 19、Vite 8、Tiptap 3、Tailwind 4、Cloudflare Workers / Caddy | [Web 工作区](apps/web/README.md) · [使用指南](docs/user-guide.md) |
 | Flutter macOS | 原生 macOS 桌面端，内嵌编辑器宿主、钥匙串安全会话与 Sparkle 自动更新 | Flutter 3.50、Pigeon、`@dontskb/editor-host` | [Flutter 客户端](apps/flutter_client/README.md) · [编辑器宿主](apps/editor-host/README.md) |
 | Flutter Android | 手机与折叠屏适配、系统分享收件箱、本地草稿与 Keystore 隔离会话 | Flutter 3.50、Android SDK 36、Hybrid Composition WebView | [Android 客户端](docs/android.md) · [Flutter 客户端](apps/flutter_client/README.md) |
-| Chromium 扩展 | MV3 扩展（`v0.1.3`），一键保存当前页渲染快照与选区摘录，带设备授权和本地队列 | Manifest V3、Chrome >=120、`@dontskb/sdk` | [浏览器扩展](apps/browser-extension/README.md) |
+| Chromium 扩展 | MV3 扩展（`v0.1.4`），一键保存当前页渲染快照与选区摘录，带设备授权和本地队列 | Manifest V3、Chrome >=120、`@dontskb/sdk` | [浏览器扩展](apps/browser-extension/README.md) |
 | CLI 与 TypeScript SDK | `dontskb`（`v0.6.0`，自带 5 项外部 Agent 技能与自更新）及 `@dontskb/sdk` | Node.js >=22.22、TypeScript 5.9、OpenAPI 生成类型 | [CLI](apps/cli/README.md) · [CLI 指南](docs/cli.md) · [SDK](packages/sdk/README.md) |
 | 独立公开博客 | 只读个人博客站点与发布预览，静态资源随 Java 后端同版本打包 | Java 服务端模板、Vite 静态资源（`@dontskb/blog`） | [个人博客](docs/personal-blog.md) · [博客资源包](backend/blog/frontend/README.md) |
 
@@ -169,7 +169,7 @@ apps/
   web/                React 19 + Tiptap 3 Web 工作区与 Cloudflare Worker 配置
   flutter_client/     Flutter macOS 与 Android 统一原生客户端
   editor-host/        供原生壳 WebView 复用的独立块编辑器宿主
-  browser-extension/  Chromium MV3 收集扩展（v0.1.3）
+  browser-extension/  Chromium MV3 收集扩展（v0.1.4）
   cli/                dontskb CLI（v0.6.0，内置 5 项 Skills 与自更新）
 backend/              Java 25 八模块单体（common / identity / asset / knowledge / capture / blog / agent / backend-app）
 packages/
