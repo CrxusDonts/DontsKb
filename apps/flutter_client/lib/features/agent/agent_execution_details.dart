@@ -143,6 +143,42 @@ String _cleanPreview(String? raw) {
   return trimmed.replaceAll(RegExp(r'\s+'), ' ');
 }
 
+const _capabilityTopicLabels = <String, String>{
+  'media': '媒体与附件',
+  'rich_blocks': '图表与思维导图',
+  'rich-blocks': '图表与思维导图',
+  'structure': '正文结构',
+  'markdown': 'Markdown 语法',
+  'links': '双向引用',
+  'tables': '表格格式',
+  'code': '代码块',
+  'all': '全部格式能力',
+  'overview': '全部格式能力',
+};
+
+String _humanizePreview(Object? toolName, String? raw) {
+  final cleaned = _cleanPreview(raw);
+  if (cleaned.isEmpty) return '';
+  final normalized = toolName is String && toolName.startsWith('preparing:')
+      ? toolName.substring('preparing:'.length)
+      : '$toolName';
+  if (normalized == 'get_document_capabilities') {
+    final tokens = cleaned
+        .split(RegExp(r'[,，、/\s]+'))
+        .map((part) => part.trim())
+        .where((part) => part.isNotEmpty)
+        .toList();
+    if (tokens.isNotEmpty &&
+        tokens.every((t) => _capabilityTopicLabels.containsKey(t.toLowerCase()))) {
+      return tokens
+          .map((t) => _capabilityTopicLabels[t.toLowerCase()]!)
+          .toSet()
+          .join('、');
+    }
+  }
+  return cleaned;
+}
+
 /// Shared vertical-rail framing for one timeline row (1.5px left rail line +
 /// compact status marker centered on the rail + borderless content column).
 class _ExecutionRailFrame extends StatelessWidget {
@@ -292,7 +328,6 @@ class _AgentExecutionBatchStepState extends State<AgentExecutionBatchStep> {
     final compact = isCompactViewport(context);
     final batch = widget.batch;
     final firstItem = batch.items.first;
-    final category = agentExecutionCategory(firstItem);
     final label =
         '${agentExecutionItemLabel(firstItem)} · ${batch.items.length} 次';
     final totalMs = batch.totalDurationMillis;
@@ -324,13 +359,7 @@ class _AgentExecutionBatchStepState extends State<AgentExecutionBatchStep> {
                 alignment: Alignment.centerLeft,
                 child: Row(
                   children: <Widget>[
-                    Icon(
-                      agentExecutionCategoryIcon(category),
-                      size: 13,
-                      color: kb.fgMuted,
-                    ),
-                    const SizedBox(width: 6),
-                    Expanded(
+                    Flexible(
                       child: Text(
                         label,
                         maxLines: 1,
@@ -342,6 +371,27 @@ class _AgentExecutionBatchStepState extends State<AgentExecutionBatchStep> {
                         ),
                       ),
                     ),
+                    if (!_open) ...<Widget>[
+                      const SizedBox(width: 6),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 6,
+                          vertical: 1.5,
+                        ),
+                        decoration: BoxDecoration(
+                          color: kb.well,
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                        child: Text(
+                          '已折叠',
+                          style: kb.uiTextStyle(
+                            fontSize: 10.5,
+                            color: kb.fgMuted,
+                          ),
+                        ),
+                      ),
+                    ],
+                    const Spacer(),
                     if (totalMs != null) ...<Widget>[
                       const SizedBox(width: 8),
                       Text(
@@ -456,7 +506,7 @@ class _AgentExecutionStepState extends State<AgentExecutionStep> {
     final status = item['status'];
     final path = tool ? agentExecutionFilePath(item) : null;
     final preview = item['preview'] as String? ?? '';
-    final cleanPreview = _cleanPreview(preview);
+    final cleanPreview = _humanizePreview(item['name'], preview);
     final result = item['outputPreview'] as String? ?? '';
     final error = item['errorCode'] as String?;
 
@@ -619,7 +669,6 @@ class _AgentExecutionStepState extends State<AgentExecutionStep> {
 
     final failed = _failedCall(item);
     final humanLabel = agentExecutionItemLabel(item);
-    final category = agentExecutionCategory(item);
     final nestedPrimary = cleanPreview.isNotEmpty
         ? cleanPreview
         : widget.nestedIndex != null
@@ -660,12 +709,6 @@ class _AgentExecutionStepState extends State<AgentExecutionStep> {
                       ),
                     )
                   else ...<Widget>[
-                    Icon(
-                      agentExecutionCategoryIcon(category),
-                      size: 13,
-                      color: failed ? kb.danger : kb.fgMuted,
-                    ),
-                    const SizedBox(width: 6),
                     ConstrainedBox(
                       constraints: const BoxConstraints(maxWidth: 164),
                       child: Text(

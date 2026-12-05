@@ -213,7 +213,13 @@ export function WorkspacePane({
     const hasOutputsSection = outputCount > 0 || showingReview || selection?.kind === 'output';
     const hasFilesSection = fileItemCount > 0 || activeTab === 'files';
     const hasSubagentsSection = delegatedCount > 0 || activeTab === 'subagents' || selection?.kind === 'subagent';
-    const hasTraceSection = activeTab === 'trace' || (rawTask !== null && (rawTaskToolCount > 0 || delegatedCount > 0));
+    const hasTraceSection =
+      activeTab === 'trace' ||
+      (rawTask !== null &&
+        (rawTaskToolCount > 0 ||
+          delegatedCount > 0 ||
+          (rawTask.modelRequests ?? 0) > 0 ||
+          rawTask.materials.length > 0));
     const hasTerminalSection =
       commandCount > 0 ||
       activeTab === 'terminal' ||
@@ -240,7 +246,7 @@ export function WorkspacePane({
       });
     }
     if (hasTraceSection) {
-      list.push({ value: 'trace', shortLabel: '轨迹', label: '轨迹', running });
+      list.push({ value: 'trace', shortLabel: '执行过程', label: '执行过程', running });
     }
     if (hasTerminalSection) {
       const countSuffix = commandCount > 0 ? ` (${commandCount})` : undefined;
@@ -376,7 +382,7 @@ export function WorkspacePane({
       : effectiveTab === 'subagents'
         ? '子任务详情'
         : effectiveTab === 'trace'
-          ? '执行轨迹'
+          ? '执行过程'
           : '文件与终端';
 
   const HeaderIcon = showingReview
@@ -412,7 +418,7 @@ export function WorkspacePane({
             ? resolveDelegatedDisplayTitle(selectedSubagent)
             : '子任务'
           : effectiveTab === 'trace'
-            ? '执行轨迹'
+            ? '执行过程'
             : '终端输出';
 
   const headerTitleTooltip = showingReview
@@ -867,12 +873,22 @@ export function WorkspacePane({
               )}
 
               {showTaskSwitcher && current ? (
-                <div className="ml-auto flex shrink-0 items-center gap-1 py-1">
+                <div
+                  className={cn(
+                    'flex min-w-0 items-center gap-1 py-1',
+                    showOutputSwitcher || showSubagentSwitcher ? 'ml-auto shrink-0' : 'w-full',
+                  )}
+                >
                   <Select value={current.taskId} onValueChange={onSelectTask}>
                     <SelectTrigger
                       aria-label="切换任务"
                       size="sm"
-                      className="h-6 min-w-0 max-w-36 gap-1 rounded-full border-0 bg-kb-well px-2.5 text-[11.5px] shadow-none @[520px]:max-w-44 [&>[data-slot=select-value]]:block [&>[data-slot=select-value]]:min-w-0 [&>[data-slot=select-value]]:truncate"
+                      className={cn(
+                        'h-6 min-w-0 gap-1 rounded-full border-0 bg-kb-well px-2.5 text-[11.5px] shadow-none [&>[data-slot=select-value]]:block [&>[data-slot=select-value]]:min-w-0 [&>[data-slot=select-value]]:truncate',
+                        showOutputSwitcher || showSubagentSwitcher
+                          ? 'max-w-36 @[520px]:max-w-44'
+                          : 'max-w-full flex-1',
+                      )}
                     >
                       <SelectValue />
                     </SelectTrigger>
@@ -1026,6 +1042,10 @@ export function WorkspacePane({
                         onSelectItem({ kind: 'file', path: filePath });
                       }
                 }
+                onOpenMaterial={(_taskId, materialId) => {
+                  onTabChange('files');
+                  onSelectItem({ kind: 'material', id: materialId });
+                }}
               />
             )}
           </TabsContent>

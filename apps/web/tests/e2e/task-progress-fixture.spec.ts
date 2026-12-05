@@ -2,15 +2,14 @@ import { join } from 'node:path';
 import { expect, test } from '@playwright/test';
 
 test.skip(process.env.E2E_LAYOUT_FIXTURE !== 'true', 'Requires isolated Vite fixture');
-test('preserves steps and recovers a failed earlier page', async ({ page }, testInfo) => {
+test('preserves steps and recovers a failed earlier page inline', async ({ page }, testInfo) => {
   await page.goto('/tests/e2e/fixtures/task-progress.html');
   await page.getByText('处理完成 · 1 秒').click();
-  await page.getByRole('button', { name: '查看完整记录' }).click();
-  await expect(page.getByRole('dialog').getByRole('status')).toContainText('正在读取执行详情');
+  await expect(page.getByRole('status')).toContainText('正在读取执行详情');
   await expect(
     page.locator('[data-execution-record="one"]').getByRole('button', { name: /读取材料/ }),
   ).toBeVisible();
-  await page.getByRole('button', { name: '查看更早步骤' }).click();
+  await page.getByRole('button', { name: '展开更早步骤' }).click();
   await expect(page.getByRole('alert')).toContainText('其余步骤未能加载');
   await expect(
     page.locator('[data-execution-record="one"]').getByRole('button', { name: /读取材料/ }),
@@ -32,17 +31,16 @@ test('preserves steps and recovers a failed earlier page', async ({ page }, test
 
 test('closing the outer panel invalidates an in-flight detail', async ({ page }) => {
   await page.goto('/tests/e2e/fixtures/task-progress.html');
-  await page.getByText('处理完成 · 1 秒').click();
-  const record = page.getByRole('button', { name: '查看完整记录' });
-  await record.click();
+  const outer = page.getByText('处理完成 · 1 秒');
+  await outer.click();
   await page
     .locator('[data-execution-record="one"]')
     .getByRole('button', { name: /读取材料/ })
     .click();
   await expect(page.getByText('正在读取详情…')).toBeVisible();
-  await page.getByRole('button', { name: '关闭', exact: true }).click();
+  await outer.click();
   await page.evaluate(() => Reflect.get(window, 'resolveFixtureDetail')());
-  await record.click();
+  await outer.click();
   await page
     .locator('[data-execution-record="one"]')
     .getByRole('button', { name: /读取材料/ })

@@ -169,7 +169,7 @@ function TraceWaterfall<TMeta = unknown>({
       <div
         data-slot="trace-waterfall"
         className={cn(
-          'kb-reading-sheet flex min-w-0 max-w-full flex-col items-center justify-center gap-2 overflow-hidden rounded-kb-panel px-6 py-10 text-center text-sm text-kb-ink-2',
+          'kb-reading-sheet flex min-w-0 max-w-full flex-col items-center justify-center gap-2 overflow-hidden rounded-[14px] px-6 py-10 text-center text-sm text-kb-ink-2',
           className,
         )}
         {...props}
@@ -223,14 +223,14 @@ function TraceWaterfall<TMeta = unknown>({
   };
 
   return (
-    <div
-      data-slot="trace-waterfall"
-      className={cn(
-        'kb-reading-sheet min-w-0 max-w-full overflow-hidden rounded-kb-panel text-sm text-kb-ink',
-        className,
-      )}
-      {...props}
-    >
+      <div
+        data-slot="trace-waterfall"
+        className={cn(
+          'kb-reading-sheet min-w-0 max-w-full overflow-hidden rounded-[14px] text-sm text-kb-ink',
+          className,
+        )}
+        {...props}
+      >
       {/* Header Ruler */}
       <div
         className={cn(ROW_GRID_CLASS, 'border-b-[0.5px] border-kb-hairline bg-kb-well/45 text-[11px] text-kb-ink-2')}
@@ -239,12 +239,13 @@ function TraceWaterfall<TMeta = unknown>({
         <div className="relative col-start-2 min-w-0 overflow-hidden">
           {visibleLabelTicks.map(t => {
             const pct = (t / domain) * 100;
+            const alignLeft = pct >= 80;
             return (
               <span
                 key={t}
                 data-slot="trace-ruler-tick"
                 className="kb-tabular absolute top-2 whitespace-nowrap text-[11px] text-kb-ink-2"
-                style={{ left: `calc(${pct}% + 4px)` }}
+                style={alignLeft ? { right: `calc(${100 - pct}% + 4px)` } : { left: `calc(${pct}% + 4px)` }}
               >
                 {formatTickLabel(t)}
               </span>
@@ -426,9 +427,11 @@ function TraceWaterfall<TMeta = unknown>({
             <span>{LEGEND_LABEL[kind]}</span>
           </span>
         ))}
-        <span className="kb-tabular ms-auto text-kb-ink-2">
-          {summaryFooter ?? (totalTokens > 0 ? `${totalTokens.toLocaleString('zh-CN')} tok` : null)}
-        </span>
+        {summaryFooter !== '' && (summaryFooter != null || totalTokens > 0) && (
+          <span className="kb-tabular ms-auto text-kb-ink-2">
+            {summaryFooter ?? `${totalTokens.toLocaleString('zh-CN')} tok`}
+          </span>
+        )}
       </div>
     </div>
   );

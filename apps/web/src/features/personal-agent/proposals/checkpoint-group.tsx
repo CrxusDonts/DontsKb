@@ -190,55 +190,55 @@ export function CheckpointGroup({
   };
 
   return (
-    <div data-slot="checkpoint-group" className="cuelark-agent my-2.5 grid min-w-0 max-w-[580px] grid-cols-1 gap-1">
+    <div data-slot="checkpoint-group" className="cuelark-agent grid w-full min-w-0 max-w-[580px] grid-cols-1 gap-1.5">
       <div
         data-slot="checkpoint-group-header"
         role="separator"
-        className="flex min-w-0 max-w-full items-center gap-3 text-xs text-kb-ink-2"
+        className="flex w-full min-w-0 max-w-full items-center text-xs text-kb-ink-2"
       >
-        <span aria-hidden="true" className="h-[0.5px] flex-1 bg-kb-hairline" />
-        <span
+        <div
           data-slot="checkpoint-group-pill"
-          className="kb-glass-chrome inline-flex max-w-full min-w-0 flex-wrap items-center gap-1.5 rounded-kb-tile py-1 ps-3 pe-2 sm:flex-nowrap sm:rounded-full"
+          className="flex w-full min-w-0 flex-wrap items-center gap-x-2 gap-y-1.5 rounded-[12px] border-[0.5px] border-kb-hairline bg-kb-well/40 px-3 py-2 sm:flex-nowrap"
         >
-          <BookmarkIcon aria-hidden="true" className="size-3 shrink-0 text-kb-amber" />
-          <span title={summaryLabel} className="min-w-0 truncate font-medium text-kb-ink">
+          <BookmarkIcon aria-hidden="true" className="size-3.5 shrink-0 text-kb-amber" />
+          <span title={summaryLabel} className="min-w-0 flex-1 truncate font-medium text-kb-ink">
             {summaryLabel}
           </span>
-          {timeRange ? <span className="kb-tabular shrink-0 text-[11px] text-kb-ink-2">{timeRange}</span> : null}
-          <button
-            ref={inspectLatestRef}
-            type="button"
-            onClick={() => handleInspectProposal(latestProposal.id, inspectLatestRef.current ?? undefined)}
-            className="relative ms-1 inline-flex h-5 shrink-0 cursor-pointer items-center gap-1 rounded-full border-0 bg-transparent px-2 font-medium text-kb-ink-2 outline-none transition-colors after:absolute after:-inset-y-2 after:inset-x-0 hover:bg-kb-well hover:text-kb-ink focus-visible:ring-[3px] focus-visible:ring-kb-ring"
-          >
-            <EyeIcon aria-hidden="true" className="size-3" />
-            查看变更
-          </button>
-          <button
-            type="button"
-            aria-expanded={expanded}
-            onClick={() => setExpanded(value => !value)}
-            className="relative ms-0.5 inline-flex h-5 shrink-0 cursor-pointer items-center gap-1 rounded-full border-0 bg-transparent px-2 font-medium text-kb-ink outline-none transition-colors after:absolute after:-inset-y-2 after:inset-x-0 hover:bg-kb-well focus-visible:ring-[3px] focus-visible:ring-kb-ring"
-          >
-            <span>{expanded ? '收起' : '展开明细'}</span>
-            <ChevronDownIcon
-              aria-hidden="true"
-              className={cn(
-                'size-3 shrink-0 text-kb-ink-2 transition-transform duration-(--kb-dur-fast)',
-                expanded && 'rotate-180',
-              )}
-            />
-          </button>
-        </span>
-        <span aria-hidden="true" className="h-[0.5px] flex-1 bg-kb-hairline" />
+          {timeRange ? <span className="kb-tabular shrink-0 font-mono text-[11px] text-kb-ink-3">{timeRange}</span> : null}
+          <div className="flex shrink-0 items-center gap-0.5">
+            <button
+              ref={inspectLatestRef}
+              type="button"
+              onClick={() => handleInspectProposal(latestProposal.id, inspectLatestRef.current ?? undefined)}
+              className="relative inline-flex h-6 shrink-0 cursor-pointer items-center gap-1 rounded-full border-0 bg-transparent px-2 font-medium text-kb-ink-2 outline-none transition-colors after:absolute after:-inset-y-1.5 after:inset-x-0 hover:bg-kb-well hover:text-kb-ink focus-visible:ring-[3px] focus-visible:ring-kb-ring"
+            >
+              <EyeIcon aria-hidden="true" className="size-3" />
+              查看变更
+            </button>
+            <button
+              type="button"
+              aria-expanded={expanded}
+              onClick={() => setExpanded(value => !value)}
+              className="relative inline-flex h-6 shrink-0 cursor-pointer items-center gap-1 rounded-full border-0 bg-transparent px-2 font-medium text-kb-ink outline-none transition-colors after:absolute after:-inset-y-1.5 after:inset-x-0 hover:bg-kb-well focus-visible:ring-[3px] focus-visible:ring-kb-ring"
+            >
+              <span>{expanded ? '收起' : '展开明细'}</span>
+              <ChevronDownIcon
+                aria-hidden="true"
+                className={cn(
+                  'size-3 shrink-0 text-kb-ink-2 transition-transform duration-(--kb-dur-fast)',
+                  expanded && 'rotate-180',
+                )}
+              />
+            </button>
+          </div>
+        </div>
       </div>
 
       <DisclosureBody open={expanded}>
         <div
           role="region"
           aria-label="自动编辑明细"
-          className="kb-glass-panel mt-1 min-w-0 max-w-full overflow-hidden rounded-kb-tile divide-y-[0.5px] divide-kb-hairline"
+          className="kb-glass-panel min-w-0 max-w-full overflow-hidden rounded-[16px] divide-y-[0.5px] divide-kb-hairline"
         >
           {proposals.map((proposal, index) => {
             const docId = proposal.receipt?.targetId ?? proposal.targetId;

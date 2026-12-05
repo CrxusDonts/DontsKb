@@ -102,7 +102,7 @@ export function TaskBanner({
   deliveries?: DeliveryItem[] | undefined;
   editProgress?: PersonalTask['editProgress'];
   busy: boolean;
-  onEdit: () => void;
+  onEdit?: (() => void) | undefined;
   cancel: () => void;
   resume?: (() => void) | undefined;
   workflow?: PersonalTask['workflow'];
@@ -164,18 +164,18 @@ export function TaskBanner({
       <div
         role="status"
         data-slot="task-banner"
-        className="my-1 flex flex-wrap items-center gap-2 py-0.5 text-xs text-kb-fg-muted"
+        className="flex w-full min-w-0 max-w-[580px] flex-wrap items-center gap-2 rounded-[14px] border-[0.5px] border-kb-hairline bg-kb-well/40 px-3.5 py-2 text-xs text-kb-ink-2"
       >
-        <span title="当前任务完成后自动开始" className="inline-flex items-center gap-1.5 text-kb-fg-faint">
-          <Clock aria-hidden className="size-3.5 shrink-0" />
+        <span title="当前任务完成后自动开始" className="inline-flex items-center gap-1.5 text-kb-ink-2">
+          <Clock aria-hidden className="size-3.5 shrink-0 text-kb-ink-3" />
           <span>{headline}</span>
         </span>
         <div className="ml-auto flex items-center gap-1">
-          {!workflow && (
+          {!workflow && onEdit && (
             <Button
               variant="ghost"
               size="sm"
-              className="h-6 px-2 text-[11.5px] text-kb-fg-muted hover:text-kb-fg"
+              className="h-6 px-2 text-[11.5px] text-kb-ink-2 hover:text-kb-ink"
               disabled={busy}
               onClick={onEdit}
             >
@@ -185,7 +185,7 @@ export function TaskBanner({
           <Button
             variant="ghost"
             size="sm"
-            className="h-6 px-2 text-[11.5px] text-kb-fg-muted hover:text-kb-fg"
+            className="h-6 px-2 text-[11.5px] text-kb-ink-2 hover:text-kb-ink"
             disabled={busy}
             onClick={cancel}
           >
@@ -200,7 +200,7 @@ export function TaskBanner({
     <div
       role="status"
       data-slot="task-banner"
-      className={`my-2 min-w-0 rounded-kb-tile px-4 text-xs ${compact ? 'py-2.5' : 'py-3'} ${warning ? 'bg-kb-warning-tint text-kb-warning' : 'bg-kb-well text-kb-ink-2'}`}
+      className={`w-full min-w-0 max-w-[580px] rounded-[14px] px-4 text-xs ${compact ? 'py-2.5' : 'py-3'} ${warning ? 'bg-kb-warning-tint text-kb-warning' : 'bg-kb-well text-kb-ink-2'}`}
     >
       <div className="flex min-w-0 flex-wrap items-center gap-2">
         <Icon aria-hidden className="size-4 shrink-0" />

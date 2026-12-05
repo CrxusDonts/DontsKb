@@ -48,7 +48,7 @@ function Terminal({ lines, title = 'Terminal', streaming = false, className, ...
     <div
       data-slot="terminal"
       className={cn(
-        'min-w-0 max-w-full overflow-hidden rounded-kb-tile bg-kb-float-bg text-kb-float-fg shadow-kb-glass ring-1 ring-white/10',
+        'min-w-0 max-w-full overflow-hidden rounded-[12px] bg-kb-float-bg text-kb-float-fg shadow-kb-glass ring-1 ring-white/10',
         className,
       )}
       {...props}

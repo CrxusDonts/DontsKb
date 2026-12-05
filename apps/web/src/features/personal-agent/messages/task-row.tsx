@@ -1,9 +1,8 @@
 import type { BackendComponents } from '@dontskb/api-client';
-import { Button, IconButton } from '@dontskb/ui/kit/button';
-import { Dialog, DialogContent, DialogTitle } from '@dontskb/ui/kit/dialog';
+import { Button } from '@dontskb/ui/kit/button';
+import { Sheet, SheetContent, SheetTitle } from '@dontskb/ui/kit/sheet';
 import { Textarea } from '@dontskb/ui/kit/textarea';
-import { Tooltip, TooltipProvider } from '@dontskb/ui/kit/tooltip';
-import { FileText as FileTextIcon, Info, X as XIcon } from 'lucide-react';
+import { Terminal } from 'lucide-react';
 import { memo, useCallback, useMemo, useRef, useState } from 'react';
 import type { AgentInsertMode } from '../../editor/selection/ask-agent-context';
 import { AgentInternalLink } from '../navigation';
@@ -20,22 +19,12 @@ import type { ActionOutcome } from '../runtime/operation-outcome';
 import type { ConversationMessage, PersonalTask, WorkRef, WorkRefSummary } from '../runtime/task-stream';
 import { ScheduleReceipt } from '../schedules/schedule-receipt';
 import type { Schedule, ScheduleChange } from '../schedules/use-conversation-schedules';
+import { TraceTab } from '../workspace/trace-tab';
 import type { WorkspaceOutputSelection } from '../workspace/workspace-types';
 import { DelegatedTaskList } from './delegated-task-list';
 import type { AgentDelegatedTask } from './delegated-task-meta';
 import { MaterialViewer } from './material-viewer';
 import { TaskMessage } from './task-message';
-
-const sandboxStatusLabels: Record<string, string> = {
-  not_started: '尚未使用执行环境',
-  creating: '正在创建隔离环境',
-  running: '正在隔离环境中运行',
-  idle: '执行环境热保持中',
-  closing: '正在释放执行环境',
-  closed: '执行环境已释放',
-  failed: '执行环境启动失败',
-  unknown: '执行结果尚未核实',
-};
 
 const NOOP = () => {};
 
@@ -112,8 +101,7 @@ export const TaskRow = memo(function TaskRow({
 }) {
   const [selected, setSelected] = useState<string | null>(null);
   const row = useRef<HTMLElement | null>(null);
-  const detailsTrigger = useRef<HTMLButtonElement>(null);
-  const [detailsOpen, setDetailsOpen] = useState(false);
+  const [processSheetOpen, setProcessSheetOpen] = useState(false);
   const [supplement, setSupplement] = useState(false);
   const [providedText, setProvidedText] = useState('');
   const [recoveryBusy, setRecoveryBusy] = useState(false);
@@ -157,7 +145,13 @@ export const TaskRow = memo(function TaskRow({
     [onModifyOutput, task.id],
   );
   const handleOpenWorkspaceFiles = useCallback(() => onOpenWorkspaceFiles?.(task.id), [onOpenWorkspaceFiles, task.id]);
-  const handleOpenWorkspaceTrace = useCallback(() => onOpenWorkspaceTrace?.(task.id), [onOpenWorkspaceTrace, task.id]);
+  const handleOpenWorkspaceTrace = useCallback(() => {
+    if (onOpenWorkspaceTrace) {
+      onOpenWorkspaceTrace(task.id);
+    } else {
+      setProcessSheetOpen(true);
+    }
+  }, [onOpenWorkspaceTrace, task.id]);
   const handleSave = useCallback((goal: string) => action(task, 'edit', goal), [action, task]);
   const handleCancel = useCallback(() => {
     void cancel(task);
@@ -195,30 +189,18 @@ export const TaskRow = memo(function TaskRow({
   );
   const hasSandboxFiles = Boolean(onOpenWorkspaceFiles && task.sandbox && task.sandbox.status !== 'not_started');
   const executionActions = useMemo(
-    () => (
-      <TooltipProvider>
-        {hasSandboxFiles && (
-          <Button
-            size="sm"
-            variant="ghost"
-            className="h-6 px-2 text-xs text-kb-fg-muted hover:text-kb-fg"
-            onClick={handleOpenWorkspaceFiles}
-          >
-            查看文件与终端
-          </Button>
-        )}
-        <Tooltip content="执行详情">
-          <IconButton
-            ref={detailsTrigger}
-            size="sm"
-            className="size-6 text-kb-fg-faint opacity-45 transition-opacity hover:text-kb-fg-muted hover:opacity-100 focus-visible:opacity-100 group-hover/cot:opacity-75 group-focus-within/cot:opacity-100 pointer-coarse:opacity-80 [&_svg]:size-3!"
-            label="执行详情"
-            icon={<Info aria-hidden />}
-            onClick={() => setDetailsOpen(true)}
-          />
-        </Tooltip>
-      </TooltipProvider>
-    ),
+    () =>
+      hasSandboxFiles ? (
+        <Button
+          size="sm"
+          variant="ghost"
+          className="h-6 shrink-0 gap-1 rounded-full border-[0.5px] border-kb-hairline bg-kb-well/55 px-2.5 text-[11.5px] font-medium text-kb-ink-2 hover:bg-kb-well hover:text-kb-ink"
+          onClick={handleOpenWorkspaceFiles}
+        >
+          <Terminal aria-hidden className="size-3!" />
+          查看文件与终端
+        </Button>
+      ) : undefined,
     [hasSandboxFiles, handleOpenWorkspaceFiles],
   );
   function renderProposal(item: NonNullable<PersonalTask['proposals']>[number]) {
@@ -296,7 +278,7 @@ export const TaskRow = memo(function TaskRow({
         approvalScope={approvalScope}
         onOpenWorkspaceOutput={onOpenWorkspaceOutput}
         onOpenWorkspaceFile={onOpenWorkspaceFile ? handleOpenWorkspaceFile : undefined}
-        onOpenWorkspaceTrace={onOpenWorkspaceTrace ? handleOpenWorkspaceTrace : undefined}
+        onOpenWorkspaceTrace={handleOpenWorkspaceTrace}
         onOpenWorkRef={onOpenWorkRef}
         onModifyOutput={onModifyOutput ? handleModifyOutput : undefined}
         activeWorkspaceOutput={activeWorkspaceOutput}
@@ -375,19 +357,23 @@ export const TaskRow = memo(function TaskRow({
           ) : undefined
         }
         executionActions={executionActions}
+        assistantExtras={
+          <>
+            {changeSchedule &&
+              schedules?.map(schedule => (
+                <ScheduleReceipt key={schedule.id} schedule={schedule} change={changeSchedule}>
+                  <AgentInternalLink
+                    className="shrink-0 text-xs font-medium text-kb-amber hover:underline"
+                    href={'/agent?view=runs&schedule=' + encodeURIComponent(schedule.id)}
+                  >
+                    查看运行记录
+                  </AgentInternalLink>
+                </ScheduleReceipt>
+              ))}
+            {task.proposals?.filter(item => !isArticleProposal(item)).map(renderProposal)}
+          </>
+        }
       />
-      {changeSchedule &&
-        schedules?.map(schedule => (
-          <ScheduleReceipt key={schedule.id} schedule={schedule} change={changeSchedule}>
-            <AgentInternalLink
-              className="mt-2 inline-block text-xs text-kb-amber hover:underline"
-              href={'/agent?view=runs&schedule=' + encodeURIComponent(schedule.id)}
-            >
-              查看运行记录
-            </AgentInternalLink>
-          </ScheduleReceipt>
-        ))}
-      {task.proposals?.filter(item => !isArticleProposal(item)).map(renderProposal)}
       {selected ? (
         <MaterialViewer
           key={selected}
@@ -397,192 +383,39 @@ export const TaskRow = memo(function TaskRow({
           close={handleCloseMaterial}
         />
       ) : null}
-      {detailsOpen ? (
-        <Dialog open onOpenChange={setDetailsOpen}>
-          <DialogContent
-            size="lg"
-            showCloseButton={false}
+      {processSheetOpen ? (
+        <Sheet open onOpenChange={setProcessSheetOpen}>
+          <SheetContent
+            side="right"
             aria-describedby={undefined}
-            onCloseAutoFocus={event => {
-              event.preventDefault();
-              detailsTrigger.current?.focus({ preventScroll: true });
-            }}
+            className="cuelark-agent flex w-full max-w-[34rem] flex-col gap-0 overflow-hidden border-0 p-0 sm:border-l"
           >
-            <IconButton
-              className="absolute right-3 top-3"
-              label="关闭任务详情"
-              icon={<XIcon aria-hidden />}
-              onClick={() => setDetailsOpen(false)}
-            />
-            <header className="min-w-0 pr-10">
-              <DialogTitle>任务详情</DialogTitle>
-              <p className="mt-1 line-clamp-2 break-words [overflow-wrap:anywhere] text-[13px] text-kb-fg-muted">
+            <header className="shrink-0 border-b-[0.5px] border-kb-hairline px-4 py-4 sm:px-6">
+              <SheetTitle>执行过程</SheetTitle>
+              <p className="mt-1 mb-0 line-clamp-2 break-words [overflow-wrap:anywhere] text-[13px] text-kb-fg-muted">
                 {task.goal}
               </p>
             </header>
-            <div className="max-h-[65dvh] min-w-0 space-y-5 overflow-x-hidden overflow-y-auto text-[13px] leading-relaxed [&_h3]:mb-2 [&_h3]:text-xs [&_h3]:font-medium [&_h3]:text-kb-fg-muted">
-              <DelegatedTaskList
-                taskId={task.id}
-                tasks={task.delegatedTasks}
-                mode="details"
-                activeChildId={activeDelegatedChildId}
-                onOpenDelegatedTask={
-                  onOpenDelegatedTask
-                    ? (tid, cid) => {
-                        setDetailsOpen(false);
-                        onOpenDelegatedTask(tid, cid);
-                      }
-                    : undefined
-                }
-                onCancelDelegatedTask={onCancelDelegatedTask}
-                onRetryDelegatedTask={
-                  handleRetryDelegated
-                    ? child => {
-                        setDetailsOpen(false);
-                        handleRetryDelegated(child);
-                      }
-                    : undefined
-                }
-              />
-              <section>
-                <h3>{task.executionUsage ? '本次处理用量' : '用量'}</h3>
-                <dl
-                  aria-label={task.executionUsage ? '本次处理请求次数' : '任务用量'}
-                  className="grid grid-cols-2 gap-2"
-                >
-                  {[
-                    ['模型请求', `${task.executionUsage?.modelAttempts ?? task.modelRequests} 次`],
-                    ['工具调用', `${task.executionUsage?.toolAttempts ?? task.toolCalls} 次`],
-                  ].map(([label, value]) => (
-                    <div key={label} className="rounded-kb-tile bg-kb-well px-3.5 py-2.5">
-                      <dt className="text-xs text-kb-ink-2">{label}</dt>
-                      <dd className="kb-tabular m-0 mt-0.5 text-base font-semibold text-kb-ink">{value}</dd>
-                    </div>
-                  ))}
-                </dl>
-                {task.executionUsage && typeof task.executionUsage.outputTokensReserved === 'number' && (
-                  <div role="group" aria-label="输出用量" className="mt-3">
-                    <dl className="m-0 divide-y-[0.5px] divide-kb-hairline text-xs">
-                      {[
-                        ['保留额度', `${task.executionUsage.outputTokensReserved.toLocaleString('zh-CN')} tokens`],
-                        task.executionUsage.outputUsageUnknownAttempts > 0
-                          ? ['用量未知', `${task.executionUsage.outputUsageUnknownAttempts} 次请求`]
-                          : ['已核对输出', `${task.executionUsage.outputTokensUsed.toLocaleString('zh-CN')} tokens`],
-                      ].map(([label, value]) => (
-                        <div key={label} className="flex justify-between gap-4 py-2">
-                          <dt className="text-kb-ink-2">{label}</dt>
-                          <dd className="kb-tabular m-0">{value}</dd>
-                        </div>
-                      ))}
-                    </dl>
-                  </div>
-                )}
-                <p className="mt-2 text-xs text-kb-ink-2">任务累计用时 {Math.ceil(task.activeMillis / 1000)} 秒</p>
-                {task.executionPolicy && (
-                  <div className="mt-4">
-                    <h3>执行上限</h3>
-                    <dl className="m-0 divide-y-[0.5px] divide-kb-hairline text-xs">
-                      {[
-                        ['模型请求', `${task.executionPolicy.limits.modelRequests} 次`],
-                        ['工具调用', `${task.executionPolicy.limits.toolCalls} 次`],
-                        ['主动执行时间', `${task.executionPolicy.limits.activeMillis / 60000} 分钟`],
-                        ['输出 tokens', task.executionPolicy.limits.outputTokens.toLocaleString('zh-CN')],
-                      ].map(([label, value]) => (
-                        <div key={label} className="flex justify-between gap-4 py-2">
-                          <dt className="text-kb-ink-2">{label}</dt>
-                          <dd className="kb-tabular m-0">{value}</dd>
-                        </div>
-                      ))}
-                    </dl>
-                  </div>
-                )}
-              </section>
-              {task.sandbox != null && (
-                <section>
-                  <h3>执行记录</h3>
-                  <p>
-                    {sandboxStatusLabels[task.sandbox.status] ?? '执行状态暂不可用'} ·{' '}
-                    {task.sandbox.resumable ? '工作区检查点可恢复' : '没有可恢复的工作区检查点'}
-                  </p>
-                </section>
-              )}
-              <section>
-                <h3>任务</h3>
-                <dl className="m-0 divide-y-[0.5px] divide-kb-hairline rounded-kb-tile border-[0.5px] border-kb-hairline bg-kb-well/50">
-                  {[
-                    ['目标版本', `第 ${task.goalRevision} 版`],
-                    ...(task.sourceRef
-                      ? [
-                          [
-                            '来源版本',
-                            `《${task.sourceRef.title}》${task.sourceRef.versionLabel ? ` ${task.sourceRef.versionLabel}` : ''}`,
-                          ],
-                        ]
-                      : []),
-                    ...(task.deliveries?.length
-                      ? [
-                          [
-                            '交付进度',
-                            `${task.deliveries.filter(d => d.status === 'delivered').length}/${task.deliveries.length} 项已交付`,
-                          ],
-                        ]
-                      : []),
-                    [
-                      '对话上下文',
-                      `${task.historyTurns} 轮${task.historyOmitted ? `，省略了 ${task.historyOmitted} 轮较早内容` : ''}`,
-                    ],
-                  ].map(([label, value]) => (
-                    <div key={label} className="flex items-baseline justify-between gap-4 px-3.5 py-2.5">
-                      <dt className="text-kb-ink-2">{label}</dt>
-                      <dd className="kb-tabular m-0 text-right">{value}</dd>
-                    </div>
-                  ))}
-                </dl>
-              </section>
-              <section>
-                <h3>任务材料</h3>
-                {task.materials.length ? (
-                  <ul className="m-0 list-none space-y-1 p-0">
-                    {task.materials.map(item => (
-                      <li key={item.id}>
-                        <button
-                          type="button"
-                          className="flex w-full cursor-pointer items-center gap-2 rounded-full border-0 bg-transparent px-3 py-1.5 text-left text-kb-ink hover:bg-kb-well"
-                          onClick={() => {
-                            setDetailsOpen(false);
-                            setSelected(item.id);
-                          }}
-                        >
-                          <FileTextIcon aria-hidden className="size-4 shrink-0 text-kb-fg-muted" />
-                          <span className="min-w-0 flex-1 truncate">{item.title}</span>
-                          <span className="shrink-0 text-xs text-kb-fg-faint">第 {item.revision} 版</span>
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                ) : (
-                  <p className="text-kb-fg-faint">此任务没有已保存的材料。</p>
-                )}
-              </section>
-              {task.proposals.some(p => p.receipt && p.kind !== 'user_input' && p.kind !== 'mcp_access') && (
-                <section>
-                  <h3>写入回执</h3>
-                  {task.proposals
-                    .filter(p => p.receipt && p.kind !== 'user_input' && p.kind !== 'mcp_access')
-                    .map(p => (
-                      <p key={p.id} className="text-xs text-kb-fg-muted">
-                        {p.kind === 'mcp_action'
-                          ? '服务已返回成功回执'
-                          : p.kind === 'document_create'
-                            ? `已新建文章 · 第 ${p.receipt?.revision ?? 1} 版`
-                            : `已写入文章 · 第 ${p.receipt?.revision ?? 1} 版`}
-                      </p>
-                    ))}
-                </section>
-              )}
-            </div>
-          </DialogContent>
-        </Dialog>
+            <TraceTab
+              task={task}
+              active
+              scope={approvalScope}
+              executionApi={proposalApi}
+              onOpenWorkspaceFile={
+                onOpenWorkspaceFile
+                  ? (_tid, filePath) => {
+                      setProcessSheetOpen(false);
+                      onOpenWorkspaceFile(task.id, filePath);
+                    }
+                  : undefined
+              }
+              onOpenMaterial={(_tid, materialId) => {
+                setProcessSheetOpen(false);
+                setSelected(materialId);
+              }}
+            />
+          </SheetContent>
+        </Sheet>
       ) : null}
     </article>
   );

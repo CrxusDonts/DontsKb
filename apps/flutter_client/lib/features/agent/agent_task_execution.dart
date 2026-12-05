@@ -51,7 +51,6 @@ class _AgentTaskExecutionState extends State<AgentTaskExecution> {
   bool _expandedFor(Map<String, dynamic> task) =>
       _manualExpansion ??
       (_isActive(task) ||
-          task['status'] == 'waiting_confirmation' ||
           (task['status'] == 'blocked' &&
               !const {
                 'model_output_limit',
@@ -235,185 +234,347 @@ class _AgentTaskExecutionState extends State<AgentTaskExecution> {
       );
     }
 
+    final entries = groupAgentExecutionItems(rows);
+    final stepTotal = entries.length;
+    final stepDone = entries.where((entry) {
+      if (entry is AgentExecutionBatchEntry) return true;
+      final item = entry.items.first;
+      final s = item['status'];
+      return item['kind'] == 'message' ||
+          s == 'completed' ||
+          s == 'final_candidate';
+    }).length;
+    final hasPlan =
+        widget.task['plan'] is String &&
+        (widget.task['plan'] as String).trim().isNotEmpty;
+    final hasExpandableBody =
+        rows.isNotEmpty || hasPlan || _history.failed || _history.nextCursor != null;
+    final activeIdle = _active && !hasExpandableBody && !_history.loading;
+    final hasFailedStep = entries.any((entry) {
+      if (entry is AgentExecutionBatchEntry) return false;
+      final item = entry.items.first;
+      return item['kind'] == 'tool' &&
+          const {
+            'failed',
+            'needs_correction',
+            'rejected',
+          }.contains(item['status']);
+    });
+    final showProgressRail = (_expanded || _active) && stepTotal > 0;
+    final progressRatio = _active
+        ? (stepDone / stepTotal).clamp(0.12, 0.95)
+        : hasFailedStep
+        ? (stepDone > 0 ? stepDone / stepTotal : 1.0)
+        : (stepDone / stepTotal).clamp(0.0, 1.0);
+    final progressColor = hasFailedStep
+        ? kb.danger.withValues(alpha: 0.72)
+        : (!_active && stepDone < stepTotal)
+        ? kb.ink3
+        : kb.amber;
+    final activeMillis = widget.task['activeMillis'];
+    final activeSeconds = activeMillis is int && activeMillis >= 1000
+        ? (activeMillis / 1000).floor()
+        : 0;
+    final durationLabel = activeSeconds >= 60
+        ? '${activeSeconds ~/ 60} 分 ${activeSeconds % 60} 秒'
+        : activeSeconds > 0
+        ? '$activeSeconds 秒'
+        : null;
+    final executionUsage = agentMap(widget.task['executionUsage']);
+    final outputTokensUsed = executionUsage['outputTokensUsed'];
+    final footerSummary = <String>[
+      if (outputTokensUsed is int && outputTokensUsed > 0)
+        '$outputTokensUsed tokens'
+      else if (stepTotal > 0)
+        '$stepTotal 步',
+      ?durationLabel,
+    ].join(' · ');
+    final canOpenProcess =
+        !_active &&
+        widget.onOpenTrace != null &&
+        (rows.isNotEmpty ||
+            (widget.task['toolCalls'] is int &&
+                (widget.task['toolCalls'] as int) > 0) ||
+            (widget.task['modelRequests'] is int &&
+                (widget.task['modelRequests'] as int) > 0) ||
+            agentList(widget.task['delegatedTasks']).isNotEmpty ||
+            agentList(widget.task['materials']).isNotEmpty);
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         buildThinkingSlot(),
-        Semantics(
-          button: true,
-          expanded: _expanded,
-          child: InkWell(
-            key: const ValueKey('agent-execution-toggle'),
-            borderRadius: kb.borderRadiusControl,
-            onTap: () {
-              const AgentTimelineRead().dispatch(context);
-              setState(() => _manualExpansion = !_expanded);
-              if (!_expanded) {
-                _history.cancel();
-              } else if (!_history.loaded && !_history.loading) {
-                _load();
-              }
-            },
-            child: Container(
-              constraints: BoxConstraints(minHeight: compact ? 44 : 0),
-              padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
-              alignment: Alignment.centerLeft,
-              child: Row(
-                children: [
-                  if (!_active) ...[
-                    Icon(LucideIcons.listTree, size: 15, color: kb.fgMuted),
-                    const SizedBox(width: 8),
-                  ],
-                  Flexible(
-                    child: Text(
-                      '执行过程',
-                      style: kb.uiTextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w600,
+        if (activeIdle)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 4),
+            child: Row(
+              children: [
+                Container(
+                  width: 6,
+                  height: 6,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: kb.amber,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(child: buildHeaderStatusText()),
+              ],
+            ),
+          )
+        else ...[
+          Semantics(
+            button: true,
+            expanded: _expanded,
+            child: InkWell(
+              key: const ValueKey('agent-execution-toggle'),
+              borderRadius: kb.borderRadiusControl,
+              onTap: () {
+                const AgentTimelineRead().dispatch(context);
+                setState(() => _manualExpansion = !_expanded);
+                if (!_expanded) {
+                  _history.cancel();
+                } else if (!_history.loaded && !_history.loading) {
+                  _load();
+                }
+              },
+              child: Container(
+                constraints: BoxConstraints(minHeight: compact ? 44 : 0),
+                padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
+                alignment: Alignment.centerLeft,
+                child: Row(
+                  children: [
+                    if (_active) ...[
+                      Container(
+                        width: 6,
+                        height: 6,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: kb.amber,
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                    ],
+                    Flexible(
+                      child: Text(
+                        '执行过程',
+                        style: kb.uiTextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                        ),
                       ),
                     ),
-                  ),
-                  const SizedBox(width: 8),
-                  if (_active) ...[
-                    KbSpinner(color: kb.amber),
+                    const SizedBox(width: 8),
+                    Flexible(flex: 2, child: buildHeaderStatusText()),
+                    if (stepTotal > 0 && (_expanded || _active)) ...[
+                      const SizedBox(width: 8),
+                      Text(
+                        '$stepDone/$stepTotal',
+                        style: kb
+                            .monoTextStyle(fontSize: 11.5, color: kb.fgMuted)
+                            .copyWith(
+                              fontFeatures: const <FontFeature>[
+                                FontFeature.tabularFigures(),
+                              ],
+                            ),
+                      ),
+                    ],
                     const SizedBox(width: 4),
-                  ],
-                  Flexible(flex: 2, child: buildHeaderStatusText()),
-                  const SizedBox(width: 4),
-                  AnimatedRotation(
-                    turns: _expanded ? 0.5 : 0,
-                    duration: KbMotion.viewOf(context),
-                    curve: KbMotion.easeOut,
-                    child: Icon(
-                      LucideIcons.chevronDown,
-                      size: 14,
-                      color: kb.fgMuted,
+                    AnimatedRotation(
+                      turns: _expanded ? 0.5 : 0,
+                      duration: KbMotion.viewOf(context),
+                      curve: KbMotion.easeOut,
+                      child: Icon(
+                        LucideIcons.chevronDown,
+                        size: 14,
+                        color: kb.fgMuted,
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),
-        ),
-        KbAnimatedDisclosure(
-          expanded: _expanded,
-          child: _expanded
-              ? Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  mainAxisSize: MainAxisSize.min,
+          if (showProgressRail)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 6),
+              child: SizedBox(
+                height: 1,
+                child: Stack(
+                  fit: StackFit.expand,
                   children: [
-                    if (widget.task['plan'] case final String plan
-                        when plan.trim().isNotEmpty)
-                      _RunPlan(plan: plan),
-                    if (_history.loading)
-                      KbLoadingStatus(
-                        '正在读取…',
-                        style: kb.uiTextStyle(fontSize: 12, color: kb.fgMuted),
-                      )
-                    else if (_history.failed || _history.nextCursor != null)
-                      Align(
-                        alignment: Alignment.centerLeft,
-                        child: ShadButton.ghost(
-                          size: ShadButtonSize.sm,
-                          onPressed: _readEarlier,
-                          leading: Icon(
-                            _history.failed
-                                ? LucideIcons.rotateCw
-                                : LucideIcons.arrowUp,
-                            size: 13,
-                          ),
-                          child: Text(_history.failed ? '重试读取步骤' : '查看更早步骤'),
-                        ),
-                      ),
-                    if (rows.isEmpty && _history.loaded)
-                      Text(
-                        '暂无执行步骤',
-                        style: kb.uiTextStyle(fontSize: 12, color: kb.fgMuted),
-                      ),
-                    if (rows.isNotEmpty)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 2, bottom: 4),
-                        child: Builder(
-                          builder: (_) {
-                            final entries = groupAgentExecutionItems(rows);
-                            return Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: <Widget>[
-                                for (final (index, entry) in entries.indexed)
-                                  Column(
-                                    key: ValueKey(
-                                      'agent-execution-item-${entry.keyId}',
-                                    ),
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.stretch,
-                                    children: <Widget>[
-                                      SizedBox(
-                                        height: 0,
-                                        key:
-                                            entry.items.any(
-                                              (e) => e['id'] == _anchorId,
-                                            )
-                                            ? _pageAnchor
-                                            : null,
-                                      ),
-                                      switch (entry) {
-                                        AgentExecutionSingleEntry(
-                                          :final item,
-                                        ) =>
-                                          AgentExecutionStep(
-                                            api: widget.api,
-                                            item: item,
-                                            taskId: _taskId,
-                                            historyVersion:
-                                                widget.historyVersion,
-                                            onOpenFile: widget.onOpenFile,
-                                            isFirst: index == 0,
-                                            isLast: index == entries.length - 1,
-                                          ),
-                                        AgentExecutionBatchEntry() =>
-                                          AgentExecutionBatchStep(
-                                            api: widget.api,
-                                            batch: entry,
-                                            taskId: _taskId,
-                                            historyVersion:
-                                                widget.historyVersion,
-                                            onOpenFile: widget.onOpenFile,
-                                            isFirst: index == 0,
-                                            isLast: index == entries.length - 1,
-                                          ),
-                                      },
-                                    ],
-                                  ),
-                              ],
-                            );
-                          },
-                        ),
-                      ),
-                    if (widget.onOpenTrace != null)
-                      Align(
-                        alignment: Alignment.centerLeft,
-                        child: ShadButton.ghost(
-                          key: const ValueKey('agent-execution-open-trace'),
-                          size: ShadButtonSize.sm,
-                          onPressed: widget.onOpenTrace,
-                          leading: Icon(
-                            LucideIcons.activity,
-                            size: 13,
+                    ColoredBox(color: kb.hairline),
+                    FractionallySizedBox(
+                      alignment: Alignment.centerLeft,
+                      widthFactor: progressRatio,
+                      child: ColoredBox(color: progressColor),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          KbAnimatedDisclosure(
+            expanded: _expanded,
+            child: _expanded
+                ? Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (widget.task['plan'] case final String plan
+                          when plan.trim().isNotEmpty)
+                        _RunPlan(plan: plan),
+                      if (_history.loading)
+                        KbLoadingStatus(
+                          '正在读取…',
+                          style: kb.uiTextStyle(
+                            fontSize: 12,
                             color: kb.fgMuted,
                           ),
-                          child: Text(
-                            '查看轨迹瀑布图',
-                            style: kb.uiTextStyle(
-                              fontSize: 12,
-                              color: kb.fgMuted,
+                        )
+                      else if (_history.failed || _history.nextCursor != null)
+                        Padding(
+                          padding: const EdgeInsets.only(left: 22),
+                          child: Align(
+                            alignment: Alignment.centerLeft,
+                            child: ShadButton.ghost(
+                              size: ShadButtonSize.sm,
+                              onPressed: _readEarlier,
+                              leading: Icon(
+                                _history.failed
+                                    ? LucideIcons.rotateCw
+                                    : LucideIcons.chevronsUpDown,
+                                size: 13,
+                              ),
+                              child: Text(
+                                _history.failed ? '重试读取步骤' : '展开更早步骤',
+                              ),
                             ),
                           ),
                         ),
-                      ),
-                  ],
-                )
-              : null,
-        ),
+                      if (rows.isEmpty &&
+                          _history.loaded &&
+                          widget.task['toolCalls'] is int &&
+                          (widget.task['toolCalls'] as int) > 0)
+                        Text(
+                          '详细调用记录暂未同步。',
+                          style: kb.uiTextStyle(
+                            fontSize: 12,
+                            color: kb.fgMuted,
+                          ),
+                        ),
+                      if (rows.isNotEmpty)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 2, bottom: 4),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: <Widget>[
+                              for (final (index, entry) in entries.indexed)
+                                Column(
+                                  key: ValueKey(
+                                    'agent-execution-item-${entry.keyId}',
+                                  ),
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  children: <Widget>[
+                                    SizedBox(
+                                      height: 0,
+                                      key:
+                                          entry.items.any(
+                                            (e) => e['id'] == _anchorId,
+                                          )
+                                          ? _pageAnchor
+                                          : null,
+                                    ),
+                                    switch (entry) {
+                                      AgentExecutionSingleEntry(:final item) =>
+                                        AgentExecutionStep(
+                                          api: widget.api,
+                                          item: item,
+                                          taskId: _taskId,
+                                          historyVersion:
+                                              widget.historyVersion,
+                                          onOpenFile: widget.onOpenFile,
+                                          isFirst: index == 0,
+                                          isLast: index == entries.length - 1,
+                                        ),
+                                      AgentExecutionBatchEntry() =>
+                                        AgentExecutionBatchStep(
+                                          api: widget.api,
+                                          batch: entry,
+                                          taskId: _taskId,
+                                          historyVersion:
+                                              widget.historyVersion,
+                                          onOpenFile: widget.onOpenFile,
+                                          isFirst: index == 0,
+                                          isLast: index == entries.length - 1,
+                                        ),
+                                    },
+                                  ],
+                                ),
+                            ],
+                          ),
+                        ),
+                      if (canOpenProcess)
+                        Container(
+                          margin: EdgeInsets.only(
+                            left: rows.isNotEmpty ? 22 : 0,
+                            top: 4,
+                          ),
+                          padding: const EdgeInsets.only(top: 6),
+                          decoration: BoxDecoration(
+                            border: Border(
+                              top: BorderSide(color: kb.hairline, width: 0.5),
+                            ),
+                          ),
+                          child: Row(
+                            children: [
+                              if (footerSummary.isNotEmpty)
+                                Expanded(
+                                  child: Text(
+                                    footerSummary,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: kb
+                                        .monoTextStyle(
+                                          fontSize: 11.5,
+                                          color: kb.fgMuted,
+                                        )
+                                        .copyWith(
+                                          fontFeatures: const <FontFeature>[
+                                            FontFeature.tabularFigures(),
+                                          ],
+                                        ),
+                                  ),
+                                )
+                              else
+                                const Spacer(),
+                              ShadButton.ghost(
+                                key: const ValueKey(
+                                  'agent-execution-open-trace',
+                                ),
+                                size: ShadButtonSize.sm,
+                                onPressed: widget.onOpenTrace,
+                                trailing: Icon(
+                                  LucideIcons.arrowUpRight,
+                                  size: 13,
+                                  color: kb.fgMuted,
+                                ),
+                                child: Text(
+                                  '过程与耗时',
+                                  style: kb.uiTextStyle(
+                                    fontSize: 12,
+                                    color: kb.fgMuted,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                    ],
+                  )
+                : null,
+          ),
+        ],
       ],
     );
   }

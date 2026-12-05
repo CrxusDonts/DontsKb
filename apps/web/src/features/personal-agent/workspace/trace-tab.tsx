@@ -1,6 +1,6 @@
 import { cn } from '@dontskb/ui/kit/cn';
 import { Spinner } from '@dontskb/ui/kit/spinner';
-import { Activity, ArrowUpRight, FileCode2, X } from 'lucide-react';
+import { Activity, ArrowUpRight, ChevronRight, ChevronsUpDown, FileCode2, FileText, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { InlineNotice } from '../../../ui/inline-notice';
 import { Button } from '../cuelark/button';
@@ -13,7 +13,13 @@ import {
   formatExecutionDuration,
   isExecutionFailure,
 } from '../messages/execution-item';
-import { cleanPreview, extractWorkspaceFilePreview, formatRawJson } from '../messages/execution-semantics';
+import {
+  cleanPreview,
+  extractWorkspaceFilePreview,
+  formatHumanExecutionPreview,
+  formatRawJson,
+} from '../messages/execution-semantics';
+import { toolDisplayLabel } from '../messages/task-progress';
 import { formatCompactDuration } from '../overview/overview-summary';
 import type { PersonalAgentApi } from '../personal-agent-api';
 import type { PersonalTask } from '../runtime/task-stream';
@@ -25,6 +31,17 @@ interface CachedExecutionPage {
   loaded: boolean;
 }
 
+const SANDBOX_STATUS_LABELS: Record<string, string> = {
+  not_started: '尚未使用执行环境',
+  creating: '正在创建隔离环境',
+  running: '正在隔离环境中运行',
+  idle: '执行环境热保持中',
+  closing: '正在释放执行环境',
+  closed: '执行环境已释放',
+  failed: '执行环境启动失败',
+  unknown: '执行结果尚未核实',
+};
+
 export interface TraceTabProps {
   task: PersonalTask | null;
   active: boolean;
@@ -33,6 +50,7 @@ export interface TraceTabProps {
   readDelegatedTaskDetail?: PersonalAgentApi['delegatedTaskDetail'] | undefined;
   onSelectSubagent?: ((taskId: string, childId: string) => void) | undefined;
   onOpenWorkspaceFile?: ((taskId: string, filePath: string) => void) | undefined;
+  onOpenMaterial?: ((taskId: string, materialId: string) => void) | undefined;
 }
 
 export function TraceTab({
@@ -43,6 +61,7 @@ export function TraceTab({
   readDelegatedTaskDetail,
   onSelectSubagent,
   onOpenWorkspaceFile,
+  onOpenMaterial,
 }: TraceTabProps) {
   const cacheKey = task ? `${scope ?? ''}:${task.id}:${task.goalRevision}` : '';
   const [cacheByKey, setCacheByKey] = useState<Record<string, CachedExecutionPage>>({});
@@ -246,9 +265,9 @@ export function TraceTab({
       <div className="flex flex-1 items-center justify-center bg-transparent p-6">
         <div className="kb-reading-sheet max-w-72 rounded-kb-panel p-6 text-center">
           <Activity aria-hidden className="mx-auto mb-2.5 size-6 text-kb-ink-3" />
-          <h3 className="m-0 text-[13.5px] font-semibold text-kb-ink">暂无执行轨迹</h3>
+          <h3 className="m-0 text-[13.5px] font-semibold text-kb-ink">暂无执行过程</h3>
           <p className="m-0 mt-1.5 text-xs leading-5 text-kb-ink-2">
-            发起任务后，可在此查看模型调用、工具执行与并行子智能体的时间分布。
+            发起任务后，可在此查看每步耗时分布、参数结果、用量与关联材料。
           </p>
         </div>
       </div>
@@ -265,17 +284,11 @@ export function TraceTab({
     built.totalTokens ? `${built.totalTokens.toLocaleString('zh-CN')} tok` : null,
   ].filter(Boolean);
 
-  const footerText = [
-    `模型 ${built.modelAttempts} 次 · 工具 ${built.toolAttempts} 次`,
-    built.totalTokens ? `${built.totalTokens.toLocaleString('zh-CN')} tok` : null,
-  ]
-    .filter(Boolean)
-    .join(' · ');
-
   const selectedFilePreview = selectedItem
     ? extractWorkspaceFilePreview(selectedItem.name, selectedItem.preview, selectedItem.workspacePath)
     : null;
   const selectedFilePath = selectedItem?.workspacePath || selectedFilePreview?.filePath || null;
+  const selectedStepLabel = selectedItem ? toolDisplayLabel(selectedItem.name, selectedItem.displayLabel) : '';
 
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-transparent">
@@ -299,11 +312,12 @@ export function TraceTab({
             {cachedPage?.nextCursor && (
               <Button
                 size="xs"
-                variant="ghost"
+                variant="outline"
                 loading={loadingMore}
-                className="h-6 px-2 text-[11.5px] text-kb-ink-2 hover:text-kb-ink"
+                className="h-6 gap-1 rounded-full border-[0.5px] border-kb-hairline bg-kb-well/50 px-2.5 text-[11.5px] text-kb-ink-2 hover:bg-kb-well hover:text-kb-ink"
                 onClick={() => void loadEarlier()}
               >
+                <ChevronsUpDown aria-hidden className="size-3" />
                 加载更早步骤
               </Button>
             )}
@@ -319,7 +333,7 @@ export function TraceTab({
               </Button>
             }
           >
-            无法读取执行轨迹，请稍后重试。
+            无法读取执行过程，请稍后重试。
           </InlineNotice>
         )}
 
@@ -327,28 +341,34 @@ export function TraceTab({
         <TraceWaterfall
           spans={built.spans}
           active={active}
+          emptyLabel="暂无执行步骤"
           selectedSpanId={selectedItem ? `item:${selectedItem.id}` : null}
           onSelectSpan={handleSelectSpan}
           onExpandSpan={handleExpandSpan}
-          summaryFooter={footerText}
+          summaryFooter=""
         />
 
         {/* Selected Execution Item Inspector Card */}
         {selectedItem && (
           <section
             aria-label="步骤详情"
-            className="kb-reading-sheet grid min-w-0 max-w-full grid-cols-1 gap-2 rounded-kb-tile p-3.5 text-xs"
+            className="kb-reading-sheet grid min-w-0 max-w-full grid-cols-1 gap-2 rounded-[14px] p-3.5 text-xs"
           >
             <div className="flex min-w-0 items-center justify-between gap-2">
-              <div className="flex min-w-0 items-center gap-2">
+              <div className="flex min-w-0 flex-wrap items-center gap-1.5">
                 <span
                   className={cn(
                     'min-w-0 truncate font-semibold',
                     isExecutionFailure(selectedItem.status) ? 'text-kb-danger' : 'text-kb-ink',
                   )}
                 >
-                  {selectedItem.displayLabel?.trim() || selectedItem.name}
+                  {selectedStepLabel}
                 </span>
+                {selectedStepLabel !== selectedItem.name && (
+                  <code className="max-w-full truncate rounded-full bg-kb-well px-2 py-0.5 font-mono text-[10.5px] text-kb-ink-2">
+                    {selectedItem.name}
+                  </code>
+                )}
                 {executionStatusLabels[selectedItem.status] && (
                   <span className="shrink-0 rounded-full bg-kb-well px-2 py-0.5 text-[11px] text-kb-ink-2">
                     {executionStatusLabels[selectedItem.status]}
@@ -370,9 +390,9 @@ export function TraceTab({
               </button>
             </div>
 
-            {cleanPreview(selectedItem.preview) && (
+            {formatHumanExecutionPreview(selectedItem.name, selectedItem.preview) && (
               <p className="m-0 min-w-0 break-words [overflow-wrap:anywhere] text-kb-ink-2">
-                输入摘要：{cleanPreview(selectedItem.preview)}
+                输入摘要：{formatHumanExecutionPreview(selectedItem.name, selectedItem.preview)}
               </p>
             )}
             {cleanPreview(selectedItem.outputPreview) && (
@@ -430,7 +450,180 @@ export function TraceTab({
             )}
           </section>
         )}
+
+        {/* Unified Task Metadata, Materials & Receipts (consolidates legacy Task Details dialog) */}
+        <TaskInspectorMetadata task={task} onOpenMaterial={onOpenMaterial} />
       </div>
     </div>
+  );
+}
+
+function TaskInspectorMetadata({
+  task,
+  onOpenMaterial,
+}: {
+  task: PersonalTask;
+  onOpenMaterial?: ((taskId: string, materialId: string) => void) | undefined;
+}) {
+  const receipts = (task.proposals ?? []).filter(p => p.receipt && p.kind !== 'user_input' && p.kind !== 'mcp_access');
+  const materials = task.materials ?? [];
+
+  return (
+    <section
+      aria-label="任务信息与材料"
+      className="kb-reading-sheet grid min-w-0 max-w-full grid-cols-1 gap-3 rounded-[14px] p-3.5 text-xs"
+    >
+      {materials.length > 0 && (
+        <div className="grid min-w-0 grid-cols-1 gap-1.5">
+          <h4 className="cue-label m-0">关联材料</h4>
+          <ul className="m-0 list-none space-y-0.5 p-0">
+            {materials.map(item => (
+              <li key={item.id}>
+                {onOpenMaterial ? (
+                  <button
+                    type="button"
+                    className="flex w-full cursor-pointer items-center gap-2 rounded-lg border-0 bg-transparent px-2 py-1.5 text-left text-kb-ink transition-colors hover:bg-kb-well/70"
+                    onClick={() => onOpenMaterial(task.id, item.id)}
+                  >
+                    <FileText aria-hidden className="size-3.5 shrink-0 text-kb-ink-2" />
+                    <span className="min-w-0 flex-1 truncate">{item.title}</span>
+                    <span className="shrink-0 text-[11px] text-kb-ink-3">第 {item.revision} 版</span>
+                  </button>
+                ) : (
+                  <div className="flex items-center gap-2 px-2 py-1 text-kb-ink">
+                    <FileText aria-hidden className="size-3.5 shrink-0 text-kb-ink-2" />
+                    <span className="min-w-0 flex-1 truncate">{item.title}</span>
+                    <span className="shrink-0 text-[11px] text-kb-ink-3">第 {item.revision} 版</span>
+                  </div>
+                )}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      {receipts.length > 0 && (
+        <div className="grid min-w-0 grid-cols-1 gap-1 border-t-[0.5px] border-kb-hairline pt-2.5 first:border-t-0 first:pt-0">
+          <h4 className="cue-label m-0">写入回执</h4>
+          {receipts.map(p => (
+            <p key={p.id} className="m-0 text-xs text-kb-ink-2">
+              {p.kind === 'mcp_action'
+                ? '服务已返回成功回执'
+                : p.kind === 'document_create'
+                  ? `已新建文章 · 第 ${p.receipt?.revision ?? 1} 版`
+                  : `已写入文章 · 第 ${p.receipt?.revision ?? 1} 版`}
+            </p>
+          ))}
+        </div>
+      )}
+
+      <details
+        className={cn(
+          'group/meta min-w-0',
+          (materials.length > 0 || receipts.length > 0) && 'border-t-[0.5px] border-kb-hairline pt-2.5',
+        )}
+      >
+        <summary className="flex cursor-pointer list-none items-center gap-1.5 text-xs font-medium text-kb-ink-2 outline-none hover:text-kb-ink [&::-webkit-details-marker]:hidden">
+          <ChevronRight
+            aria-hidden
+            className="size-3.5 shrink-0 transition-transform duration-200 group-open/meta:rotate-90"
+          />
+          用量与任务信息
+        </summary>
+        <div className="mt-2.5 grid min-w-0 grid-cols-1 gap-3">
+          <dl
+            aria-label={task.executionUsage ? '本次处理请求次数' : '任务用量'}
+            className="m-0 grid grid-cols-2 gap-2"
+          >
+            {[
+              ['模型请求', `${task.executionUsage?.modelAttempts ?? task.modelRequests} 次`],
+              ['工具调用', `${task.executionUsage?.toolAttempts ?? task.toolCalls} 次`],
+            ].map(([label, value]) => (
+              <div key={label} className="rounded-kb-ribbon bg-kb-well/70 px-3 py-2">
+                <dt className="text-[11px] text-kb-ink-2">{label}</dt>
+                <dd className="kb-tabular m-0 mt-0.5 text-sm font-semibold text-kb-ink">{value}</dd>
+              </div>
+            ))}
+          </dl>
+
+          {task.executionUsage && typeof task.executionUsage.outputTokensReserved === 'number' && (
+            <dl aria-label="输出用量" className="m-0 divide-y-[0.5px] divide-kb-hairline text-xs">
+              {[
+                ['保留额度', `${task.executionUsage.outputTokensReserved.toLocaleString('zh-CN')} tokens`],
+                task.executionUsage.outputUsageUnknownAttempts > 0
+                  ? ['用量未知', `${task.executionUsage.outputUsageUnknownAttempts} 次请求`]
+                  : ['已核对输出', `${task.executionUsage.outputTokensUsed.toLocaleString('zh-CN')} tokens`],
+              ].map(([label, value]) => (
+                <div key={label} className="flex justify-between gap-4 py-1.5">
+                  <dt className="text-kb-ink-2">{label}</dt>
+                  <dd className="kb-tabular m-0 text-kb-ink">{value}</dd>
+                </div>
+              ))}
+            </dl>
+          )}
+
+          {task.sandbox != null && (
+            <div className="grid min-w-0 grid-cols-1 gap-1">
+              <h5 className="cue-label m-0">执行环境</h5>
+              <p className="m-0 text-xs text-kb-ink-2">
+                {SANDBOX_STATUS_LABELS[task.sandbox.status] ?? '执行状态暂不可用'} ·{' '}
+                {task.sandbox.resumable ? '工作区检查点可恢复' : '没有可恢复的工作区检查点'}
+              </p>
+            </div>
+          )}
+
+          <dl className="m-0 divide-y-[0.5px] divide-kb-hairline rounded-kb-ribbon border-[0.5px] border-kb-hairline bg-kb-well/40">
+            {[
+              ['累计用时', `${Math.ceil(task.activeMillis / 1000)} 秒`],
+              ['目标版本', `第 ${task.goalRevision} 版`],
+              ...(task.sourceRef
+                ? [
+                    [
+                      '来源版本',
+                      `《${task.sourceRef.title}》${task.sourceRef.versionLabel ? ` ${task.sourceRef.versionLabel}` : ''}`,
+                    ],
+                  ]
+                : []),
+              ...(task.deliveries?.length
+                ? [
+                    [
+                      '交付进度',
+                      `${task.deliveries.filter(d => d.status === 'delivered').length}/${task.deliveries.length} 项已交付`,
+                    ],
+                  ]
+                : []),
+              [
+                '对话上下文',
+                `${task.historyTurns} 轮${task.historyOmitted ? `，省略了 ${task.historyOmitted} 轮较早内容` : ''}`,
+              ],
+            ].map(([label, value]) => (
+              <div key={label} className="flex items-baseline justify-between gap-4 px-3 py-2">
+                <dt className="text-kb-ink-2">{label}</dt>
+                <dd className="kb-tabular m-0 text-right text-kb-ink">{value}</dd>
+              </div>
+            ))}
+          </dl>
+
+          {task.executionPolicy && (
+            <div className="grid min-w-0 grid-cols-1 gap-1">
+              <h5 className="cue-label m-0">执行上限</h5>
+              <dl className="m-0 divide-y-[0.5px] divide-kb-hairline text-xs">
+                {[
+                  ['模型请求', `${task.executionPolicy.limits.modelRequests} 次`],
+                  ['工具调用', `${task.executionPolicy.limits.toolCalls} 次`],
+                  ['主动执行时间', `${task.executionPolicy.limits.activeMillis / 60000} 分钟`],
+                  ['输出 tokens', task.executionPolicy.limits.outputTokens.toLocaleString('zh-CN')],
+                ].map(([label, value]) => (
+                  <div key={label} className="flex justify-between gap-4 py-1.5">
+                    <dt className="text-kb-ink-2">{label}</dt>
+                    <dd className="kb-tabular m-0 text-kb-ink">{value}</dd>
+                  </div>
+                ))}
+              </dl>
+            </div>
+          )}
+        </div>
+      </details>
+    </section>
   );
 }

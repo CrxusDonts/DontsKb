@@ -168,7 +168,7 @@ class _AgentWorkspaceHeaderState extends State<AgentWorkspaceHeader> {
     } else if (isTraceTab) {
       titleIcon = LucideIcons.activity;
       iconColor = kb.fgMuted;
-      title = '执行轨迹';
+      title = '执行过程';
     } else if (resolvedTab == AgentWorkspaceTab.terminal) {
       titleIcon = LucideIcons.terminal;
       iconColor = kb.fgMuted;

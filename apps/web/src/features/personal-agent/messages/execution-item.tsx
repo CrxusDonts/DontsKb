@@ -14,6 +14,7 @@ import {
   type DiagnosticEntry,
   extractInlineExitCode,
   extractWorkspaceFilePreview,
+  formatHumanExecutionPreview,
   formatRawJson,
   type ParsedExecutionDetail,
   parseExecutionDetail,
@@ -153,7 +154,7 @@ function DiagnosticsBlock({ entries }: { entries: DiagnosticEntry[] }) {
   return (
     <div
       data-slot="execution-diagnostics"
-      className="min-w-0 space-y-1 rounded-kb-tile bg-kb-warning-tint/75 px-3.5 py-2.5 text-xs [overflow-wrap:anywhere]"
+      className="min-w-0 space-y-1 rounded-[12px] bg-kb-warning-tint/75 px-3.5 py-2.5 text-xs [overflow-wrap:anywhere]"
     >
       {entries.map((entry, idx) => (
         <div key={`${entry.path ?? ''}:${idx}`} className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 leading-5">
@@ -211,7 +212,7 @@ function SemanticDetailBody({
     const hasCode = parsed.code !== undefined;
     return (
       <div className="min-w-0 space-y-2">
-        <div data-detail-view="file" className="kb-reading-sheet min-w-0 overflow-hidden rounded-kb-tile">
+        <div data-detail-view="file" className="kb-reading-sheet min-w-0 overflow-hidden rounded-[12px]">
           <div className="flex min-w-0 items-center justify-between gap-2 border-b-[0.5px] border-kb-hairline bg-kb-well/50 px-3.5 py-2 text-[11.5px]">
             <span className="flex min-w-0 items-center gap-1.5">
               <FileCode2 aria-hidden className="size-3! shrink-0 text-kb-ink-2" />
@@ -273,7 +274,7 @@ function SemanticDetailBody({
       <div className="min-w-0 space-y-2">
         <div
           data-detail-view="search"
-          className="min-w-0 space-y-2 overflow-hidden rounded-kb-tile bg-kb-well/55 p-3 text-xs"
+          className="min-w-0 space-y-2 overflow-hidden rounded-[12px] bg-kb-well/55 p-3 text-xs"
         >
           {(parsed.query || parsed.urls.length > 0) && (
             <div className="flex min-w-0 flex-wrap items-center gap-1.5 border-b-[0.5px] border-kb-hairline pb-2">
@@ -314,7 +315,7 @@ function SemanticDetailBody({
               {parsed.items.map((entry, idx) => (
                 <li
                   key={`${entry.url ?? entry.title}:${idx}`}
-                  className="min-w-0 rounded-kb-tile bg-kb-reading-surface px-3.5 py-2.5"
+                  className="min-w-0 rounded-[12px] bg-kb-reading-surface px-3.5 py-2.5"
                 >
                   <div className="flex min-w-0 items-baseline justify-between gap-2">
                     {entry.url ? (
@@ -375,7 +376,7 @@ function RawPayloadSections({
       {input !== undefined && (
         <section className="grid min-w-0 grid-cols-1 gap-1">
           <h4 className="cue-label m-0">参数</h4>
-          <pre className="m-0 max-h-48 min-w-0 max-w-full overflow-auto rounded-kb-tile bg-kb-well/65 p-3 font-mono text-[11.5px] leading-5 text-foreground">
+          <pre className="m-0 max-h-48 min-w-0 max-w-full overflow-auto whitespace-pre-wrap break-words [overflow-wrap:anywhere] rounded-[12px] bg-kb-well/65 p-3 font-mono text-[11.5px] leading-5 text-foreground">
             {input}
           </pre>
         </section>
@@ -385,7 +386,7 @@ function RawPayloadSections({
           <h4 className={cn('cue-label m-0', failed && 'text-destructive')}>{failed ? '错误' : '结果'}</h4>
           <pre
             className={cn(
-              'm-0 max-h-48 min-w-0 max-w-full overflow-auto rounded-kb-tile bg-kb-well/65 p-3 font-mono text-[11.5px] leading-5 text-foreground',
+              'm-0 max-h-48 min-w-0 max-w-full overflow-auto whitespace-pre-wrap break-words [overflow-wrap:anywhere] rounded-[12px] bg-kb-well/65 p-3 font-mono text-[11.5px] leading-5 text-foreground',
               failed && 'bg-kb-danger-tint/45 text-destructive',
             )}
           >
@@ -595,7 +596,7 @@ export function ExecutionItemView({
   const isRunning = item.status === 'running';
   const toolStatus = failed ? 'error' : isRunning ? 'running' : item.status === 'completed' ? 'success' : 'pending';
   const { category: iconCategory, Icon: SemanticIcon } = resolveToolIcon(item.name, item.category);
-  const inlinePreview = cleanPreview(item.preview);
+  const inlinePreview = formatHumanExecutionPreview(item.name, item.preview);
   const previewFallback = !detail?.input && inlinePreview;
   const resultPreview = !detail?.output && cleanPreview(item.outputPreview);
   const file = extractWorkspaceFilePreview(item.name, item.preview, item.workspacePath);
@@ -634,20 +635,20 @@ export function ExecutionItemView({
         data-slot="execution-step-trigger"
         aria-description={description}
         className={cn(
-          'flex w-full min-w-0 cursor-pointer items-center gap-2 rounded-full border-0 bg-transparent px-2 text-left outline-none transition-colors hover:bg-kb-well/70 focus-visible:ring-2 focus-visible:ring-ring/60',
+          'flex w-full min-w-0 cursor-pointer items-center gap-2 rounded-lg border-0 bg-transparent px-1.5 text-left outline-none transition-colors hover:bg-kb-well/55 focus-visible:ring-2 focus-visible:ring-ring/60',
           compactBatchChild
             ? 'min-h-6 py-0.5 text-xs text-muted-foreground hover:text-foreground'
             : 'min-h-7 py-0.5 text-[13px] text-foreground',
         )}
       >
-        {!compactBatchChild && (
+        {!compactBatchChild && !inTimelineRail && (
           <span
             className={cn(
               'inline-flex shrink-0 items-center [&_svg]:size-3.5',
               isRunning ? 'text-kb-amber' : 'text-muted-foreground',
             )}
           >
-            {isRunning && !inTimelineRail ? (
+            {isRunning ? (
               <Spinner size="sm" className="text-kb-amber" label="执行中" />
             ) : (
               <SemanticIcon aria-hidden data-tool-icon={iconCategory} />
@@ -679,7 +680,7 @@ export function ExecutionItemView({
           {durationText && <span className="font-mono text-[11.5px] tabular-nums">{durationText}</span>}
           <ChevronDown
             aria-hidden
-            className="size-3.5! shrink-0 text-muted-foreground/75 transition-transform duration-200 ease-cue group-data-[state=open]/step-row:rotate-180"
+            className="size-3.5! shrink-0 text-muted-foreground/60 opacity-60 transition-[transform,opacity] duration-200 ease-cue group-hover/step-row:opacity-100 group-data-[state=open]/step-row:rotate-180 group-data-[state=open]/step-row:opacity-100"
           />
         </span>
       </CollapsibleTrigger>
@@ -761,7 +762,7 @@ export function ExecutionItemView({
           )}
 
           {(formattedInput !== undefined || formattedOutput !== undefined) &&
-            (hasRichSemantic && !failed ? (
+            (hasRichSemantic ? (
               <details className="group/raw text-xs text-muted-foreground">
                 <summary className="w-fit cursor-pointer rounded-sm text-[11.5px] text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring">
                   原始参数与返回
@@ -791,6 +792,7 @@ export function ExecutionBatchView({
   scope,
   visible = true,
   showHistoryMetadata = false,
+  inTimelineRail = false,
   controlledOpen,
   onControlledOpenChange,
   onOpenWorkspaceFile,
@@ -803,6 +805,7 @@ export function ExecutionBatchView({
   scope?: string | undefined;
   visible?: boolean;
   showHistoryMetadata?: boolean;
+  inTimelineRail?: boolean;
   controlledOpen?: boolean | undefined;
   onControlledOpenChange?: ((open: boolean) => void) | undefined;
   onOpenWorkspaceFile?: ((filePath: string) => void) | undefined;
@@ -826,19 +829,26 @@ export function ExecutionBatchView({
       <CollapsibleTrigger
         type="button"
         data-slot="execution-batch-trigger"
-        className="flex min-h-7 w-full min-w-0 cursor-pointer items-center gap-2 rounded-full border-0 bg-transparent px-2 py-0.5 text-left text-[13px] text-foreground outline-none transition-colors hover:bg-kb-well/70 focus-visible:ring-2 focus-visible:ring-ring/60"
+        className="flex min-h-7 w-full min-w-0 cursor-pointer items-center gap-2 rounded-lg border-0 bg-transparent px-1.5 py-0.5 text-left text-[13px] text-foreground outline-none transition-colors hover:bg-kb-well/55 focus-visible:ring-2 focus-visible:ring-ring/60"
       >
-        <span className="inline-flex shrink-0 items-center text-muted-foreground [&_svg]:size-3.5">
-          <SemanticIcon aria-hidden data-tool-icon={iconCategory} />
-        </span>
+        {!inTimelineRail && (
+          <span className="inline-flex shrink-0 items-center text-muted-foreground [&_svg]:size-3.5">
+            <SemanticIcon aria-hidden data-tool-icon={iconCategory} />
+          </span>
+        )}
         <span className="min-w-0 truncate font-medium text-foreground">
           {resolvedLabel} · {items.length} 次
         </span>
+        {!open && (
+          <span className="shrink-0 rounded-full bg-kb-well/80 px-1.5 py-0.5 text-[10.5px] font-medium text-kb-ink-2">
+            已折叠
+          </span>
+        )}
         <span className="ms-auto flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground">
           {durationText && <span className="font-mono text-[11.5px] tabular-nums">{durationText}</span>}
           <ChevronDown
             aria-hidden
-            className="size-3.5! shrink-0 text-muted-foreground/75 transition-transform duration-200 ease-cue group-data-[state=open]/batch:rotate-180"
+            className="size-3.5! shrink-0 text-muted-foreground/60 opacity-60 transition-[transform,opacity] duration-200 ease-cue group-hover/batch:opacity-100 group-data-[state=open]/batch:rotate-180 group-data-[state=open]/batch:opacity-100"
           />
         </span>
       </CollapsibleTrigger>

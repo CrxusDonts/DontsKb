@@ -152,7 +152,7 @@ List<({AgentWorkspaceTab tab, String label, int count})> _visibleTabs(
         label: '子任务',
         count: view.delegatedTasks.length,
       ),
-    if (hasTrace) (tab: AgentWorkspaceTab.trace, label: '轨迹', count: 0),
+    if (hasTrace) (tab: AgentWorkspaceTab.trace, label: '执行过程', count: 0),
     if (hasTerminal)
       (
         tab: AgentWorkspaceTab.terminal,

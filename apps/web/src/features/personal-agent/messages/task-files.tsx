@@ -202,12 +202,12 @@ export function TaskFiles({
     );
   }
   return (
-    <section aria-label="任务产物" className="my-2.5 grid min-w-0 max-w-[580px] grid-cols-1 gap-2">
+    <section aria-label="任务产物" className="grid w-full min-w-0 max-w-[580px] grid-cols-1 gap-2">
       {primary && (
-        <div className="kb-glass-panel min-w-0 overflow-hidden rounded-kb-tile">{fileRow(primary, false)}</div>
+        <div className="kb-glass-panel min-w-0 overflow-hidden rounded-[14px]">{fileRow(primary, false)}</div>
       )}
       {rest.length > 0 && (
-        <div className="kb-glass-panel min-w-0 overflow-hidden rounded-kb-tile">
+        <div className="kb-glass-panel min-w-0 overflow-hidden rounded-[14px]">
           <button
             type="button"
             aria-label={`任务文件（${rest.length}）`}

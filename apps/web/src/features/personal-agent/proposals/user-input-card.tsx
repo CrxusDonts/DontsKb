@@ -219,36 +219,45 @@ export function UserInputCard({
       <div
         tabIndex={-1}
         data-slot="ask-card"
-        className="kb-glass-panel max-w-[580px] rounded-kb-panel px-5 py-3.5 text-xs outline-none"
+        className="w-full max-w-[580px] rounded-[14px] border-[0.5px] border-kb-hairline bg-kb-well/35 px-4 py-3 text-xs outline-none"
       >
         <div className="flex flex-wrap items-center gap-2">
           <Check aria-hidden className="size-3.5 shrink-0 text-kb-success" />
-          <span className="min-w-0 flex-1 truncate text-[13px] font-medium text-kb-fg">{headerTitle}</span>
+          <span className="min-w-0 flex-1 truncate text-[13px] font-medium text-kb-ink">{headerTitle}</span>
           <span
             role="status"
-            className={`rounded-full px-2 py-0.5 text-[11px] font-medium no-underline ${STATUS_TONES[status]}`}
+            className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium no-underline ${STATUS_TONES[status]}`}
           >
             {STATUS_LABELS[status]}
           </span>
         </div>
         {response.skipped ? (
-          <p className="m-0 mt-1.5 pl-5.5 text-kb-fg-muted">已跳过确认，交由助手结合上下文自行决定。</p>
+          <p className="m-0 mt-2 border-t-[0.5px] border-kb-hairline/60 pt-2 pl-5.5 text-kb-ink-2">
+            已跳过确认，交由助手结合上下文自行决定。
+          </p>
         ) : (
-          <dl className="m-0 mt-2 space-y-1 pl-5.5">
+          <dl className="m-0 mt-2 space-y-1.5 border-t-[0.5px] border-kb-hairline/60 pt-2 pl-5.5">
             {questions.map(q => {
               const ans = response.answers.find(item => item.questionId === q.id);
               const chosenLabels = (ans?.selectedOptionIds ?? []).map(
                 optId => q.options.find(opt => opt.id === optId)?.label ?? optId,
               );
               const text = ans?.customText?.trim();
+              const cleanedPrompt = q.prompt.replace(/[：:]\s*$/, '');
               return (
-                <div key={q.id} className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 leading-5">
-                  <dt className="text-kb-fg-muted">{q.prompt}</dt>
-                  <dd className="m-0 font-medium text-kb-fg">
-                    {chosenLabels.length > 0 && <span>{chosenLabels.join('、')}</span>}
-                    {chosenLabels.length > 0 && text && <span className="text-kb-fg-faint"> · </span>}
-                    {text && <span>{text}</span>}
-                    {chosenLabels.length === 0 && !text && <span className="font-normal text-kb-fg-faint">未作答</span>}
+                <div key={q.id} className="grid min-w-0 grid-cols-1 gap-1 leading-5">
+                  <dt className="min-w-0 break-words text-[11.5px] text-kb-ink-2">{cleanedPrompt}</dt>
+                  <dd className="m-0 flex flex-wrap items-center gap-1.5 text-xs font-medium text-kb-ink">
+                    {chosenLabels.map(label => (
+                      <span
+                        key={label}
+                        className="inline-flex items-center rounded-md bg-kb-well px-2 py-0.5 text-xs font-medium text-kb-ink"
+                      >
+                        {label}
+                      </span>
+                    ))}
+                    {text && <span className="break-words text-kb-ink">{text}</span>}
+                    {chosenLabels.length === 0 && !text && <span className="font-normal text-kb-ink-3">未作答</span>}
                   </dd>
                 </div>
               );
@@ -265,7 +274,7 @@ export function UserInputCard({
       tabIndex={-1}
       data-slot="ask-card"
       onKeyDown={handleCardKeyDown}
-      className="max-w-[580px] outline-none"
+      className="w-full max-w-[580px] outline-none"
       indicator={
         <div className="flex flex-wrap items-center justify-end gap-2">
           {' '}
@@ -382,7 +391,7 @@ export function UserInputCard({
                     <div
                       role={question.options.length > 0 && !isMulti ? 'radiogroup' : undefined}
                       aria-label={question.options.length > 0 && !isMulti ? question.prompt : undefined}
-                      className="divide-y-[0.5px] divide-kb-hairline overflow-hidden rounded-kb-tile bg-kb-well/40"
+                      className="divide-y-[0.5px] divide-kb-hairline overflow-hidden rounded-[12px] bg-kb-well/40"
                     >
                       {question.options.map((option, optIndex) => {
                         const checked = selected.includes(option.id);
@@ -531,7 +540,7 @@ export function UserInputCard({
       </div>
 
       {interactive && (
-        <footer className="flex flex-wrap items-center justify-between gap-2 border-t-[0.5px] border-kb-hairline px-5 py-3">
+        <footer className="flex flex-col-reverse gap-2 border-t-[0.5px] border-kb-hairline pt-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
           <div className="flex flex-wrap items-center gap-1">
             <Button
               size="sm"
@@ -555,7 +564,7 @@ export function UserInputCard({
               取消任务
             </Button>
           </div>
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center justify-end gap-1.5">
             {isStepMode && safeStep > 0 && (
               <Button size="sm" variant="secondary" disabled={busy} onClick={handlePrevStep}>
                 <ArrowLeft aria-hidden className="size-3.5" />

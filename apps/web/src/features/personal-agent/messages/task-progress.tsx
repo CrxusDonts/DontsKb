@@ -1,13 +1,13 @@
 import { Button } from '@dontskb/ui/kit/button';
 import { cn } from '@dontskb/ui/kit/cn';
-import { Sheet, SheetContent, SheetTitle, SheetTrigger } from '@dontskb/ui/kit/sheet';
 import { Spinner } from '@dontskb/ui/kit/spinner';
 import { QueryClient, QueryClientContext, QueryClientProvider } from '@tanstack/react-query';
-import { Activity, ArrowRight, ArrowUp, MessageSquare } from 'lucide-react';
+import { ArrowUpRight, ChevronsUpDown, MessageSquare } from 'lucide-react';
 import { type ReactNode, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ChainOfThought, ChainOfThoughtStep } from '../cuelark/chain-of-thought';
 import { Plan } from '../cuelark/plan';
 import { Reasoning } from '../cuelark/reasoning';
+import { TextShimmer } from '../cuelark/text-shimmer';
 import type { PersonalTask } from '../runtime/task-stream';
 import {
   type ExecutionApi,
@@ -116,53 +116,39 @@ export function TaskProgress({
   const taskKey = JSON.stringify([scope, task.id]);
   const historyKey = JSON.stringify([scope, task.id, task.goalRevision]);
   const [expansion, setExpansion] = useState<{ key: string; open: boolean }>();
-  const [recordOpen, setRecordOpen] = useState(false);
-  const [inlineStepChoices, setInlineStepChoices] = useState<{
+  const [stepChoices, setStepChoices] = useState<{
     key: string;
     map: Record<string, { failureRevision: number; open: boolean }>;
   }>({ key: historyKey, map: {} });
-  const [sheetStepChoices, setSheetStepChoices] = useState<{
-    key: string;
-    map: Record<string, { failureRevision: number; open: boolean }>;
-  }>({ key: historyKey, map: {} });
-  const activeStepMap = recordOpen
-    ? sheetStepChoices.key === historyKey
-      ? sheetStepChoices.map
-      : {}
-    : inlineStepChoices.key === historyKey
-      ? inlineStepChoices.map
-      : {};
+  const activeStepMap = stepChoices.key === historyKey ? stepChoices.map : {};
   const setStepOpenState = (id: string, failureRevision: number, nextOpen: boolean) => {
-    const updater = (previous: { key: string; map: Record<string, { failureRevision: number; open: boolean }> }) => ({
+    setStepChoices(previous => ({
       key: historyKey,
       map: {
         ...(previous.key === historyKey ? previous.map : {}),
         [id]: { failureRevision, open: nextOpen },
       },
-    });
-    if (recordOpen) setSheetStepChoices(updater);
-    else setInlineStepChoices(updater);
+    }));
   };
   const expanded =
     expansion?.key === taskKey
       ? expansion.open
       : active ||
-        task.status === 'waiting_confirmation' ||
         (task.status === 'blocked' &&
           !['model_output_limit', 'model_request_timeout', 'answer_citations_unverified'].includes(task.blocker ?? ''));
   const inlineTrace = useRef<HTMLDivElement>(null);
-  const [inlineHeight, setInlineHeight] = useState(0);
-  const recordScroll = useRef<HTMLDivElement>(null);
-  const recordTail = useRef<HTMLDivElement>(null);
-  const recordTrigger = useRef<HTMLButtonElement>(null);
   const paginationButton = useRef<HTMLButtonElement>(null);
-  const historyAnchor = useRef<{ element: Element; top: number; restoreFocus: boolean } | null>(null);
+  const historyAnchor = useRef<{
+    container: HTMLElement | null;
+    element: Element;
+    top: number;
+    restoreFocus: boolean;
+  } | null>(null);
   const [history, setHistory] = useState<{
     key: string;
     items: ExecutionItem[];
-    latestCount: number;
     nextCursor?: string | undefined;
-  }>({ key: historyKey, items: [], latestCount: 0 });
+  }>({ key: historyKey, items: [] });
   const cursor = history.key === historyKey ? history.nextCursor : undefined;
   const [historyError, setHistoryError] = useState<'initial' | 'more' | null>(null);
   const historyRequest = useRef(0);
@@ -185,7 +171,7 @@ export function TaskProgress({
   }, [historyKey]);
 
   useEffect(() => {
-    if (!expanded || !api?.executionItems) return;
+    if ((!expanded && !active) || !api?.executionItems) return;
     if (earlierAbort.current) {
       refreshAfterEarlier.current = true;
       return;
@@ -199,16 +185,15 @@ export function TaskProgress({
       .then(page => {
         if (abort.signal.aborted || request !== historyRequest.current) return;
         setHistory(previous => {
-          // A refresh may overlap pages the reader has already opened.
+          // A refresh may overlap pages the reader has already opened inline.
           const boundary = page.items.at(-1);
           const index =
             previous.key === historyKey && page.nextCursor && boundary
               ? previous.items.findIndex(item => item.id === boundary.id)
               : -1;
-          if (index < 0) return { ...page, key: historyKey, latestCount: page.items.length };
+          if (index < 0) return { ...page, key: historyKey };
           return {
             ...previous,
-            latestCount: page.items.length,
             items: [...page.items, ...previous.items.slice(index + 1)],
           };
         });
@@ -233,19 +218,31 @@ export function TaskProgress({
   const visibleItems = useMemo(() => {
     const merged = new Map<string, ExecutionItem>();
     const historyItems = history.key === historyKey ? history.items : [];
-    const pageItems = recordOpen ? historyItems : historyItems.slice(0, history.latestCount);
-    for (const item of [...[...pageItems].reverse(), ...live]) {
+    for (const item of [...[...historyItems].reverse(), ...live]) {
       const previous = merged.get(item.id);
       if (!previous || item.revision >= previous.revision) merged.set(item.id, item);
     }
     const items = [...merged.values()].sort((a, b) => Date.parse(a.startedAt) - Date.parse(b.startedAt));
     return items.filter(item => item.status !== 'final_candidate' || !hasText);
-  }, [history, historyKey, recordOpen, live, hasText]);
+  }, [history, historyKey, live, hasText]);
   const timelineEntries = useMemo(() => groupExecutionItems(visibleItems), [visibleItems]);
   const hasItems = timelineEntries.length > 0;
 
+  function findScrollContainer(node: HTMLElement | null): HTMLElement | null {
+    let parent = node?.parentElement ?? null;
+    while (parent) {
+      const overflowY = getComputedStyle(parent).overflowY;
+      if ((overflowY === 'auto' || overflowY === 'scroll') && parent.scrollHeight > parent.clientHeight) {
+        return parent;
+      }
+      parent = parent.parentElement;
+    }
+    return null;
+  }
+
   async function earlier() {
     if (!api || !cursor || loading || earlierAbort.current) return;
+    setExpansion({ key: taskKey, open: true });
     const abort = new AbortController();
     earlierAbort.current = abort;
     setLoading(true);
@@ -253,24 +250,18 @@ export function TaskProgress({
     try {
       const page = await api.executionItems(task.id, cursor, abort.signal);
       if (abort.signal.aborted) return;
-      const viewport = recordScroll.current;
-      if (viewport) {
-        const bounds = viewport.getBoundingClientRect();
-        const firstVisible = Array.from(viewport.querySelectorAll('[data-execution-record]')).find(element => {
-          const step = element.getBoundingClientRect();
-          return step.bottom > bounds.top && step.top < bounds.bottom;
-        });
-        if (firstVisible) {
-          historyAnchor.current = {
-            element: firstVisible,
-            top: firstVisible.getBoundingClientRect().top,
-            restoreFocus: !page.nextCursor && document.activeElement === paginationButton.current,
-          };
-        }
+      const traceNode = inlineTrace.current;
+      const firstRecord = traceNode?.querySelector('[data-execution-record]') ?? null;
+      if (firstRecord) {
+        historyAnchor.current = {
+          container: findScrollContainer(traceNode),
+          element: firstRecord,
+          top: firstRecord.getBoundingClientRect().top,
+          restoreFocus: !page.nextCursor && document.activeElement === paginationButton.current,
+        };
       }
       setHistory(previous => ({
         key: historyKey,
-        latestCount: previous.latestCount,
         items: [...previous.items, ...page.items],
         nextCursor: page.nextCursor,
       }));
@@ -291,28 +282,21 @@ export function TaskProgress({
   useLayoutEffect(() => {
     const anchor = historyAnchor.current;
     historyAnchor.current = null;
-    const viewport = recordScroll.current;
-    if (!anchor?.element.isConnected || !viewport) return;
-    const nextTop = viewport.scrollTop + anchor.element.getBoundingClientRect().top - anchor.top;
-    const missingSpace = Math.ceil(nextTop - (viewport.scrollHeight - viewport.clientHeight));
-    if (missingSpace > 0) {
-      // A short recent page may have empty space below its last event.
-      // Keep that space available so the browser can restore the reading position.
-      const tail = recordTail.current;
-      if (tail) {
-        const previousHeight = tail.offsetHeight;
-        tail.hidden = false;
-        tail.style.height = `${previousHeight + missingSpace}px`;
-      }
+    if (!anchor?.element.isConnected) return;
+    const delta = anchor.element.getBoundingClientRect().top - anchor.top;
+    if (anchor.container && delta !== 0) {
+      anchor.container.scrollTop += delta;
     }
-    viewport.scrollTop = nextTop;
-    if (anchor.restoreFocus) viewport.focus({ preventScroll: true });
+    if (anchor.restoreFocus) {
+      const focusable = anchor.element.querySelector<HTMLElement>('button, [tabindex]');
+      focusable?.focus({ preventScroll: true });
+    }
   }, [history]);
 
   function handleOpenChange(next: boolean) {
     setExpansion({ key: taskKey, open: next });
     if (!next) {
-      setRecordOpen(false);
+      setStepChoices({ key: historyKey, map: {} });
       earlierAbort.current?.abort();
       earlierAbort.current = null;
       refreshAfterEarlier.current = false;
@@ -417,44 +401,113 @@ export function TaskProgress({
 
   const hasMessageItems = visibleItems.some(item => item.kind === 'message');
   const showMessageHistoryFallback = !hasMessageItems && (!api?.executionItems || resolvedHistory === historyKey);
-  const completedCollapsed = task.status === 'completed' && !expanded;
-  const mayHaveRecords =
-    !!api?.executionItems ||
+  const hasMessageFallbackContent =
+    showMessageHistoryFallback &&
+    hasText &&
+    Boolean(task.closedMessages?.length || task.messageHistory?.items.length || task.messageHistory?.nextCursor);
+  const hasExpandableContent =
     hasItems ||
-    !!thinking ||
-    !!task.plan ||
-    !!task.messageHistory?.items.length ||
-    !!task.messageHistory?.nextCursor ||
-    !!task.closedMessages?.length;
-
-  function handleRecordChange(next: boolean) {
-    setRecordOpen(next);
-    if (next) {
-      setExpansion({ key: taskKey, open: true });
-      setSheetStepChoices({
-        key: historyKey,
-        map: inlineStepChoices.key === historyKey ? { ...inlineStepChoices.map } : {},
-      });
-      setInlineHeight(inlineTrace.current?.getBoundingClientRect().height ?? 0);
-    } else {
-      setSheetStepChoices({ key: historyKey, map: {} });
-    }
-    if (!next && earlierAbort.current) {
-      earlierAbort.current.abort();
-      earlierAbort.current = null;
-      setLoading(false);
-      if (refreshAfterEarlier.current) {
-        refreshAfterEarlier.current = false;
-        setReload(value => value + 1);
-      }
-    }
-  }
+    Boolean(thinking) ||
+    Boolean(task.plan) ||
+    hasMessageFallbackContent ||
+    Boolean(cursor) ||
+    historyError !== null;
+  const activeIdleThinking = active && !hasExpandableContent;
+  const completedCollapsed = task.status === 'completed' && !expanded;
+  const stepTotal = timelineEntries.length;
+  const stepDone = timelineEntries.filter(
+    entry =>
+      entry.kind === 'batch' ||
+      entry.item.kind === 'message' ||
+      entry.item.status === 'completed' ||
+      entry.item.status === 'final_candidate',
+  ).length;
+  const hasFailedStep = timelineEntries.some(
+    entry => entry.kind === 'single' && entry.item.kind === 'tool' && isExecutionFailure(entry.item.status),
+  );
+  const headerMeta = active
+    ? [stepTotal > 0 ? `${stepDone}/${stepTotal}` : null, seconds > 0 ? formattedDuration : null]
+        .filter(Boolean)
+        .join(' · ') || undefined
+    : expanded && stepTotal > 0
+      ? `${stepDone}/${stepTotal}`
+      : undefined;
+  const headerProgress = active
+    ? stepTotal > 0
+      ? Math.min(0.95, Math.max(0.12, stepDone / stepTotal))
+      : undefined
+    : expanded && stepTotal > 0
+      ? hasFailedStep
+        ? stepDone > 0
+          ? stepDone / stepTotal
+          : 1
+        : stepDone / stepTotal
+      : undefined;
+  const headerProgressTone: 'amber' | 'danger' | 'muted' = hasFailedStep
+    ? 'danger'
+    : !active && stepDone < stepTotal
+      ? 'muted'
+      : 'amber';
+  const canOpenProcess =
+    !active &&
+    Boolean(onOpenWorkspaceTrace) &&
+    (hasItems ||
+      (task.toolCalls ?? 0) > 0 ||
+      (task.modelRequests ?? 0) > 0 ||
+      (task.delegatedTasks?.length ?? 0) > 0 ||
+      (task.materials?.length ?? 0) > 0);
+  const settledEmptyDirectReply =
+    !active && !loading && !hasExpandableContent && !canOpenProcess && !task.workflow && (task.toolCalls ?? 0) === 0;
+  const outputTokens =
+    task.executionUsage && typeof task.executionUsage.outputTokensUsed === 'number' && task.executionUsage.outputTokensUsed > 0
+      ? task.executionUsage.outputTokensUsed
+      : null;
+  const footerSummary = [
+    outputTokens !== null ? `${outputTokens.toLocaleString('zh-CN')} tokens` : stepTotal > 0 ? `${stepTotal} 步` : null,
+    seconds > 0 ? formattedDuration : null,
+  ]
+    .filter(Boolean)
+    .join(' · ');
 
   const timeline = (
-    <div key={historyKey} className="grid min-w-0 grid-cols-1 gap-3">
+    <div key={historyKey} className="grid min-w-0 grid-cols-1 gap-2.5">
       {thinking && <Reasoning streaming={isThinkingStreaming}>{thinking}</Reasoning>}
-      {showMessageHistoryFallback && (recordOpen || hasText) && (
-        <MessageHistory key={historyKey} task={task} api={api} />
+      {showMessageHistoryFallback && hasText && <MessageHistory key={historyKey} task={task} api={api} />}
+      {(cursor || historyError === 'more') && (
+        <div
+          role="group"
+          aria-label="执行记录分页"
+          className="flex flex-wrap items-center gap-2 ps-8 text-xs text-kb-ink-2"
+        >
+          {!loading && historyError === 'more' && (
+            <span role="alert" className="text-xs text-kb-warning">
+              其余步骤未能加载。
+            </span>
+          )}
+          <Button
+            ref={paginationButton}
+            data-timeline-read=""
+            size="sm"
+            variant="ghost"
+            className="h-6 gap-1 px-1.5 text-xs text-kb-ink-2 hover:text-kb-ink"
+            aria-busy={loading}
+            aria-label={loading ? '正在读取更早步骤' : undefined}
+            aria-disabled={loading}
+            onClick={() => {
+              if (loading) return;
+              void earlier();
+            }}
+          >
+            {historyError === 'more' ? (
+              '重试'
+            ) : (
+              <>
+                <ChevronsUpDown aria-hidden className="size-3.5" />
+                展开更早步骤
+              </>
+            )}
+          </Button>
+        </div>
       )}
       {hasItems ? (
         <ol aria-label="执行时间线" className="m-0 flex min-w-0 list-none flex-col p-0">
@@ -462,7 +515,6 @@ export function TaskProgress({
             const handleOpenFile =
               onOpenWorkspaceFile &&
               ((path: string) => {
-                if (recordOpen) handleRecordChange(false);
                 onOpenWorkspaceFile(path);
               });
             if (entry.kind === 'batch') {
@@ -471,7 +523,7 @@ export function TaskProgress({
                 <ChainOfThoughtStep
                   key={entry.id}
                   status="complete"
-                  className="pb-2 last:pb-0"
+                  className="pb-1.5 last:pb-0"
                   data-execution-record={entry.id}
                   data-execution-batch={entry.toolName}
                   data-execution-count={entry.items.length}
@@ -484,7 +536,7 @@ export function TaskProgress({
                     api={api}
                     scope={scope}
                     visible={expanded}
-                    showHistoryMetadata={recordOpen}
+                    inTimelineRail
                     controlledOpen={batchChoice?.open}
                     onControlledOpenChange={nextOpen => setStepOpenState(entry.id, 0, nextOpen)}
                     onOpenWorkspaceFile={handleOpenFile}
@@ -505,7 +557,6 @@ export function TaskProgress({
                 scope={scope}
                 label={item.displayLabel?.trim() || tools[item.name] || item.name}
                 visible={expanded}
-                showHistoryMetadata={recordOpen}
                 inTimelineRail
                 controlledOpen={controlledOpen}
                 onControlledOpenChange={nextOpen => setStepOpenState(item.id, itemFailureRev, nextOpen)}
@@ -519,7 +570,7 @@ export function TaskProgress({
                   key={item.id}
                   status="recorded"
                   icon={<MessageSquare aria-hidden />}
-                  className="pb-2.5 last:pb-0"
+                  className="pb-2 last:pb-0"
                   data-execution-record={item.id}
                   data-execution-kind="message"
                 >
@@ -543,7 +594,7 @@ export function TaskProgress({
               <ChainOfThoughtStep
                 key={item.id}
                 status={stepStatus}
-                className="pb-2 last:pb-0"
+                className="pb-1.5 last:pb-0"
                 data-execution-record={item.id}
                 data-execution-kind={item.kind}
               >
@@ -558,40 +609,78 @@ export function TaskProgress({
         !thinking &&
         !task.plan &&
         !task.closedMessages?.length &&
-        !task.messageHistory?.items.length ? (
-        <p className="m-0 text-xs text-kb-fg-muted">
-          {task.toolCalls > 0 ? '详细调用记录暂未同步。' : '尚无工具调用记录。'}
-        </p>
+        !task.messageHistory?.items.length &&
+        task.toolCalls > 0 ? (
+        <p className="m-0 text-xs text-kb-fg-muted">详细调用记录暂未同步。</p>
       ) : null}
       {task.plan && <Plan text={task.plan} />}
     </div>
   );
 
-  const body = (
+  const body = activeIdleThinking ? (
+    <div
+      role="group"
+      aria-label="执行步骤"
+      className="flex w-full min-w-0 max-w-[580px] items-center gap-2 py-0.5 text-sm font-medium text-kb-ink"
+    >
+      {Boolean(moving) && (
+        <span
+          data-testid="agent-activity-indicator"
+          aria-hidden="true"
+          className="relative inline-flex size-2 shrink-0 items-center justify-center"
+        >
+          <span className="absolute inset-0 animate-ping rounded-full bg-kb-amber/55 motion-reduce:hidden" />
+          <span className="relative size-1.5 rounded-full bg-kb-amber" />
+        </span>
+      )}
+      <span role={moving ? 'status' : undefined} className="min-w-0 truncate">
+        {moving ? <TextShimmer>{title}</TextShimmer> : title}
+      </span>
+      {seconds > 0 && (
+        <span className="kb-tabular shrink-0 font-mono text-xs font-normal text-kb-ink-2">
+          · {formattedDuration}
+        </span>
+      )}
+      {executionActions && <div className="ms-auto flex shrink-0 items-center gap-1">{executionActions}</div>}
+    </div>
+  ) : settledEmptyDirectReply ? (
+    <div
+      role="group"
+      aria-label="执行步骤"
+      data-completed-collapsed="true"
+      className="flex w-full min-w-0 max-w-[580px] items-center gap-2 py-0.5 text-xs text-kb-ink-2 opacity-80"
+    >
+      <span className="min-w-0 truncate">{title}</span>
+      {executionActions && <div className="ms-auto flex shrink-0 items-center gap-1">{executionActions}</div>}
+    </div>
+  ) : (
     <div
       role="group"
       aria-label="执行步骤"
       data-completed-collapsed={completedCollapsed ? 'true' : undefined}
       className={cn(
-        'min-w-0 text-[13px] text-kb-fg-muted transition-opacity duration-(--kb-dur-fast)',
-        completedCollapsed ? 'my-1' : 'my-2',
+        'w-full min-w-0 max-w-[580px] text-[13px] text-kb-fg-muted transition-opacity duration-(--kb-dur-fast)',
+        completedCollapsed ? 'opacity-80 hover:opacity-100' : '',
       )}
     >
       <ChainOfThought
         open={expanded}
         onOpenChange={handleOpenChange}
         title={title}
+        meta={headerMeta}
+        progress={headerProgress}
+        progressTone={headerProgressTone}
         actions={executionActions}
         active={Boolean(moving)}
       >
         <div className="min-w-0">
-          {!recordOpen && loading && !hasItems && (
+          {loading && !hasItems && (
             <p role="status" className="m-0 text-xs text-kb-fg-muted">
               <Spinner className="me-1.5 align-middle" />
               正在读取执行详情…
             </p>
           )}
-          {historyError === 'initial' && !recordOpen && (
+          {historyError === 'initial' && (
             <div role="alert" className="flex items-center gap-2 text-xs">
               读取执行记录失败
               <Button size="sm" variant="ghost" onClick={() => setReload(value => value + 1)}>
@@ -603,119 +692,28 @@ export function TaskProgress({
             ref={inlineTrace}
             className="min-w-0"
             onFocusCapture={() => {
-              if (!recordOpen && expansion?.key !== taskKey) setExpansion({ key: taskKey, open: true });
+              if (expansion?.key !== taskKey) setExpansion({ key: taskKey, open: true });
             }}
-            style={recordOpen ? { height: inlineHeight } : undefined}
           >
-            {!recordOpen && timeline}
+            {timeline}
           </div>
-          {(mayHaveRecords || onOpenWorkspaceTrace) && (
-            <div className="mt-2 flex flex-wrap items-center gap-2">
-              {mayHaveRecords && (
-                <Sheet open={recordOpen} onOpenChange={handleRecordChange}>
-                  <SheetTrigger asChild>
-                    <Button
-                      ref={recordTrigger}
-                      data-timeline-read=""
-                      size="sm"
-                      variant="ghost"
-                      className="h-8 px-1 text-xs text-kb-ink-2 hover:text-kb-amber"
-                    >
-                      查看完整记录
-                      <ArrowRight aria-hidden className="size-3.5" />
-                    </Button>
-                  </SheetTrigger>
-                  <SheetContent
-                    side="right"
-                    aria-describedby={undefined}
-                    onCloseAutoFocus={event => {
-                      event.preventDefault();
-                      recordTrigger.current?.focus({ preventScroll: true });
-                    }}
-                    onPointerDown={event => event.stopPropagation()}
-                    onTouchStart={event => event.stopPropagation()}
-                    onWheel={event => event.stopPropagation()}
-                    onKeyDown={event => event.stopPropagation()}
-                    className="cuelark-agent w-full max-w-[34rem] gap-0 overflow-hidden border-0 p-0 sm:border-l"
-                  >
-                    <header className="shrink-0 border-b-[0.5px] border-kb-hairline px-4 py-4 sm:px-6">
-                      <SheetTitle>完整执行记录</SheetTitle>
-                    </header>
-                    {cursor && (
-                      <div
-                        role="group"
-                        aria-label="执行记录分页"
-                        className="flex min-h-11 shrink-0 items-center justify-center gap-2 border-b-[0.5px] border-kb-hairline px-4 sm:px-6"
-                      >
-                        {!loading && historyError && (
-                          <span role="alert" className="text-xs text-kb-warning">
-                            {historyError === 'more' ? '其余步骤未能加载。' : '暂时无法加载执行步骤。'}
-                          </span>
-                        )}
-                        <Button
-                          ref={paginationButton}
-                          size="sm"
-                          variant="secondary"
-                          className="kb-glass-chrome rounded-full"
-                          aria-busy={loading}
-                          aria-label={loading ? '正在读取更早步骤' : undefined}
-                          aria-disabled={loading}
-                          onClick={() => {
-                            if (loading) return;
-                            if (historyError === 'initial') setReload(value => value + 1);
-                            else void earlier();
-                          }}
-                        >
-                          {historyError ? (
-                            '重试'
-                          ) : (
-                            <>
-                              <ArrowUp aria-hidden className="size-3.5" />
-                              查看更早步骤
-                            </>
-                          )}
-                        </Button>
-                      </div>
-                    )}
-                    <div
-                      ref={recordScroll}
-                      data-slot="execution-record-scroll"
-                      role="region"
-                      aria-label="执行时间线"
-                      tabIndex={0}
-                      className="min-h-0 min-w-0 flex-1 space-y-3 overflow-x-hidden overflow-y-auto overscroll-contain px-4 py-4 [overflow-anchor:none] sm:px-6"
-                    >
-                      {!cursor && loading && resolvedHistory !== historyKey && (
-                        <p role="status" className="m-0">
-                          <Spinner className="me-1.5 align-middle" />
-                          正在读取执行详情…
-                        </p>
-                      )}
-                      {!cursor && historyError === 'initial' && (
-                        <div role="alert" className="flex items-center gap-2 text-xs text-kb-warning">
-                          暂时无法加载执行步骤。
-                          <Button size="sm" variant="ghost" onClick={() => setReload(value => value + 1)}>
-                            重试
-                          </Button>
-                        </div>
-                      )}
-                      {timeline}
-                      <div ref={recordTail} aria-hidden hidden className="mt-0!" />
-                    </div>
-                  </SheetContent>
-                </Sheet>
+          {canOpenProcess && (
+            <div
+              className={cn(
+                'mt-2 flex flex-wrap items-center justify-between gap-2 border-t-[0.5px] border-kb-hairline/70 pt-2 text-xs text-kb-ink-2',
+                hasItems && 'ms-8',
               )}
-              {onOpenWorkspaceTrace && (
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  className="h-8 px-1.5 text-xs text-kb-ink-2 hover:text-kb-amber"
-                  onClick={onOpenWorkspaceTrace}
-                >
-                  <Activity aria-hidden className="size-3.5" />
-                  查看轨迹瀑布图
-                </Button>
-              )}
+            >
+              <span className="kb-tabular font-mono text-[11.5px] text-kb-ink-2">{footerSummary}</span>
+              <Button
+                size="sm"
+                variant="ghost"
+                className="h-7 gap-1 px-1.5 text-xs text-kb-ink-2 hover:text-kb-amber"
+                onClick={onOpenWorkspaceTrace}
+              >
+                过程与耗时
+                <ArrowUpRight aria-hidden className="size-3.5" />
+              </Button>
             </div>
           )}
         </div>

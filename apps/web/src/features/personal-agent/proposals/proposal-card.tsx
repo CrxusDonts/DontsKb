@@ -205,7 +205,7 @@ export function ProposalCard({
         }
       >
         <div className="space-y-3 text-sm leading-relaxed">
-          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-kb-fg-faint">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-kb-ink-2">
             {document && !create && (
               <>
                 <span>基于第 {proposal.baseRevision} 版</span>
@@ -308,7 +308,7 @@ export function ProposalCard({
                   tabIndex={-1}
                   className="outline-none focus-visible:ring-2 focus-visible:ring-kb-primary"
                 >
-                  <details open className="kb-disclosure group/params overflow-hidden rounded-kb-tile bg-kb-well/55">
+                  <details open className="kb-disclosure group/params overflow-hidden rounded-[12px] bg-kb-well/55">
                     <summary className="cursor-pointer select-none px-3.5 py-2 text-xs font-medium text-kb-ink-2 hover:text-kb-ink group-open/params:border-b-[0.5px] group-open/params:border-kb-hairline">
                       调用参数
                     </summary>

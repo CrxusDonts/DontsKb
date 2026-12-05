@@ -894,7 +894,7 @@ class _AgentWorkspaceTraceState extends State<AgentWorkspaceTrace> {
           Padding(
             padding: const EdgeInsets.only(bottom: 8),
             child: KbLoadingStatus(
-              '正在同步最新轨迹…',
+              '正在同步最新步骤…',
               style: kb.uiTextStyle(fontSize: 12, color: kb.fgMuted),
             ),
           ),
@@ -902,7 +902,7 @@ class _AgentWorkspaceTraceState extends State<AgentWorkspaceTrace> {
           Padding(
             padding: const EdgeInsets.only(bottom: 10),
             child: KbBanner(
-              message: '无法读取完整执行轨迹。',
+              message: '无法读取完整执行过程。',
               tone: KbStatusTone.warning,
               rounded: true,
               margin: EdgeInsets.zero,

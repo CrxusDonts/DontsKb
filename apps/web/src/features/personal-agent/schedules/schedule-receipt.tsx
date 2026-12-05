@@ -3,7 +3,6 @@ import { isImeComposing } from '@dontskb/editor/browser/ime';
 import { Clock3 } from 'lucide-react';
 import { type ReactNode, useRef, useState } from 'react';
 import { Button } from '../cuelark/button';
-import { Card } from '../cuelark/card';
 import { Dialog, DialogContent, DialogTitle, DialogTrigger } from '../cuelark/dialog';
 import { Input } from '../cuelark/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../cuelark/select';
@@ -39,7 +38,11 @@ export function ScheduleReceipt({
   const next = schedule.status === 'active' ? schedule.nextRunAt : null;
   const when = next ?? (schedule.type === 'once' ? schedule.runAt : null);
   return (
-    <Card role="region" aria-label="定时任务" className="my-3 w-full gap-0 px-[18px] py-4">
+    <div
+      role="region"
+      aria-label="定时任务"
+      className="kb-glass-panel flex w-full min-w-0 max-w-[580px] flex-col gap-3 rounded-[16px] px-4 py-3.5 text-kb-ink"
+    >
       <div className="flex items-start gap-3">
         <Clock3 aria-hidden className="mt-0.5 size-[18px] shrink-0 text-kb-amber" />
         <div className="min-w-0 flex-1">
@@ -49,7 +52,7 @@ export function ScheduleReceipt({
           >
             {schedule.instruction}
           </p>
-          <p className="mt-0.5 text-xs text-kb-ink-2">
+          <p className="m-0 mt-0.5 text-xs text-kb-ink-2">
             {statuses[schedule.status]} · {period}
             {schedule.type === 'cron' && ` · 计划时区 ${zone}`}
           </p>
@@ -83,20 +86,22 @@ export function ScheduleReceipt({
           )}
         </Dialog>
       </div>
-      <p className="mt-3 border-t-[0.5px] border-kb-hairline pt-2.5 text-xs leading-relaxed text-kb-ink-2">
-        {when && (
-          <>
-            {next ? '下次执行' : '原定时间'}{' '}
-            <time dateTime={when} className="kb-tabular font-medium text-kb-ink">
-              {formatLocalScheduleDate(when)}
-            </time>
-          </>
-        )}
-        {schedule.type === 'once' && <span className="block">计划时区 {zone}</span>}
-        {pauseMessage && <span className="mt-1 block">{pauseMessage}</span>}
-      </p>
-      {children}
-    </Card>
+      <div className="flex flex-wrap items-center justify-between gap-2 border-t-[0.5px] border-kb-hairline pt-2.5 text-xs leading-relaxed text-kb-ink-2">
+        <p className="m-0 min-w-0">
+          {when && (
+            <>
+              {next ? '下次执行' : '原定时间'}{' '}
+              <time dateTime={when} className="kb-tabular font-medium text-kb-ink">
+                {formatLocalScheduleDate(when)}
+              </time>
+            </>
+          )}
+          {schedule.type === 'once' && <span className="block">计划时区 {zone}</span>}
+          {pauseMessage && <span className="mt-1 block">{pauseMessage}</span>}
+        </p>
+        {children}
+      </div>
+    </div>
   );
 }
 

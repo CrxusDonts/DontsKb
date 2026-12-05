@@ -7,16 +7,34 @@ vi.mock('../../../../../src/features/personal-agent/messages/task-message', () =
   TaskMessage: ({
     executionActions,
     delegatedTasks,
+    onOpenWorkspaceTrace,
+    assistantExtras,
   }: {
     executionActions: React.ReactNode;
     delegatedTasks?: React.ReactNode;
+    onOpenWorkspaceTrace?: () => void;
+    assistantExtras?: React.ReactNode;
   }) => (
     <div>
       {executionActions}
       {delegatedTasks}
+      {onOpenWorkspaceTrace && (
+        <button type="button" onClick={onOpenWorkspaceTrace}>
+          过程与耗时
+        </button>
+      )}
+      {assistantExtras}
     </div>
   ),
 }));
+
+function openProcessDetails() {
+  fireEvent.click(screen.getByRole('button', { name: '过程与耗时' }));
+  const sheet = screen.getByRole('dialog', { name: '执行过程' });
+  fireEvent.click(within(sheet).getByText('用量与任务信息'));
+  return sheet;
+}
+
 for (const [status, label] of [
   ['not_started', '尚未使用执行环境'],
   ['creating', '正在创建隔离环境'],
@@ -26,7 +44,7 @@ for (const [status, label] of [
   ['failed', '执行环境启动失败'],
   ['unknown', '执行结果尚未核实'],
 ] as const) {
-  it(`shows the factual ${status} state in task details`, () => {
+  it(`shows the factual ${status} state in unified process details`, () => {
     const task = {
       id: 'task',
       goal: '代码任务',
@@ -55,12 +73,13 @@ for (const [status, label] of [
         refreshAfterWrite={vi.fn()}
       />,
     );
-    fireEvent.click(screen.getByRole('button', { name: '执行详情' }));
-    expect(within(screen.getByRole('dialog', { name: '任务详情' })).getByText(new RegExp(label))).toBeVisible();
+    const sheet = openProcessDetails();
+    expect(within(sheet).getByText(new RegExp(label))).toBeVisible();
     expect(screen.queryByText(/正在处理沙箱状态/)).not.toBeInTheDocument();
   });
 }
-it('leaves stopping to the composer instead of duplicating it in the message', () => {
+
+it('omits noisy info details icon and leaves stopping to the composer', () => {
   render(
     <TaskRow
       task={{ id: 't', goal: '运行任务', status: 'running', materials: [], proposals: [] } as unknown as PersonalTask}
@@ -75,10 +94,10 @@ it('leaves stopping to the composer instead of duplicating it in the message', (
     />,
   );
   expect(screen.queryByRole('button', { name: /^停止$/ })).not.toBeInTheDocument();
-  expect(screen.getByRole('button', { name: '执行详情' })).toBeVisible();
+  expect(screen.queryByRole('button', { name: '执行详情' })).not.toBeInTheDocument();
 });
 
-it('shows the task frozen limits and current-round actual attempts instead of legacy constants', () => {
+it('shows the task frozen limits and current-round actual attempts in unified process panel', () => {
   const task = {
     id: 'task',
     goal: '架构图',
@@ -111,11 +130,9 @@ it('shows the task frozen limits and current-round actual attempts instead of le
       refreshAfterWrite={vi.fn()}
     />,
   );
-  fireEvent.click(screen.getByRole('button', { name: '执行详情' }));
-  const details = screen.getByRole('dialog', { name: '任务详情' });
-  expect(within(details).getByText('本次处理用量')).toBeVisible();
+  const details = openProcessDetails();
   expect(within(details).getByLabelText('本次处理请求次数')).not.toHaveTextContent('用时');
-  expect(within(details).getByText('任务累计用时 2 秒')).toBeVisible();
+  expect(within(details).getByText('2 秒')).toBeVisible();
   expect(within(details).getByText('3 次')).toBeVisible();
   expect(within(details).getByText('5 次')).toBeVisible();
   expect(within(details).getByText('128 次')).toBeVisible();
@@ -161,8 +178,8 @@ it('shows retained output allowance and unknown requests without presenting zero
       refreshAfterWrite={vi.fn()}
     />,
   );
-  fireEvent.click(screen.getByRole('button', { name: '执行详情' }));
-  const usage = within(screen.getByRole('dialog', { name: '任务详情' })).getByRole('group', { name: '输出用量' });
+  const sheet = openProcessDetails();
+  const usage = within(sheet).getByLabelText('输出用量');
   expect(within(usage).getByText('保留额度')).toBeVisible();
   expect(within(usage).getByText('49,152 tokens')).toBeVisible();
   expect(within(usage).getByText('用量未知')).toBeVisible();
@@ -171,7 +188,7 @@ it('shows retained output allowance and unknown requests without presenting zero
   expect(within(usage).queryByText('0 tokens')).not.toBeInTheDocument();
 });
 
-it('shows delegated goals and authoritative results on the parent card and its open details', () => {
+it('renders delegated goals and authoritative results inside assistantExtras', () => {
   const base = {
     id: 'parent',
     goal: '整理调查',
@@ -223,10 +240,6 @@ it('shows delegated goals and authoritative results on the parent card and its o
   expect(list.getByText('正在执行…')).toBeVisible();
   expect(list.getByText('子任务执行失败')).toBeVisible();
   expect(list.getByText('已手动停止')).toBeVisible();
-
-  fireEvent.click(screen.getByRole('button', { name: '执行详情' }));
-  const details = within(screen.getByRole('dialog', { name: '任务详情' }));
-  expect(details.getByText('核对韩文来源')).toBeVisible();
   rerender(
     row({
       ...active,
@@ -236,9 +249,6 @@ it('shows delegated goals and authoritative results on the parent card and its o
       ],
     }),
   );
-  expect(details.getByText('核对韩文来源').closest('[data-slot="subagent-row"]')).toHaveAttribute(
-    'data-status',
-    'done',
-  );
-  expect(details.queryByText('已确认原始出处。')).not.toBeInTheDocument();
+  expect(list.getByText('核对韩文来源').closest('[data-slot="subagent-row"]')).toHaveAttribute('data-status', 'done');
+  expect(list.queryByText('已确认原始出处。')).not.toBeInTheDocument();
 });

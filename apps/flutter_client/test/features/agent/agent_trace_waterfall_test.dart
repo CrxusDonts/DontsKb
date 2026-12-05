@@ -472,7 +472,7 @@ void main() {
   );
 
   testWidgets(
-    'AgentTaskExecution exposes 查看轨迹瀑布图 shortcut inside expanded rail',
+    'AgentTaskExecution exposes unified 过程与耗时 footer inside expanded completed rail and hides clutter while idle running',
     (tester) async {
       final task = <String, dynamic>{
         'id': 't1',
@@ -505,6 +505,8 @@ void main() {
       await tester.pumpAndSettle();
       final traceBtn = find.byKey(const ValueKey('agent-execution-open-trace'));
       expect(traceBtn, findsOneWidget);
+      expect(find.text('过程与耗时'), findsOneWidget);
+      expect(find.text('查看轨迹瀑布图'), findsNothing);
       await tester.tap(traceBtn);
       await tester.pump();
       expect(traceOpened, isTrue);

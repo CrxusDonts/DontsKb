@@ -589,7 +589,7 @@ function ProposalViewerInstance({
         role="region"
         data-state={status}
         data-reviewing={open ? 'true' : undefined}
-        className="cuelark-agent my-2.5 min-w-0 max-w-[580px] outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        className="cuelark-agent w-full min-w-0 max-w-[580px] outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
         <Checkpoint
           label={`已自动编辑《${checkpointTitle}》`}
@@ -614,7 +614,8 @@ function ProposalViewerInstance({
           delete event.currentTarget.dataset.locationFocus;
         }}
         className={cn(
-          'kb-glass-panel my-3 min-w-0 max-w-[580px] overflow-hidden rounded-kb-panel text-sm text-kb-ink outline-none transition-all duration-(--kb-dur-fast) focus-visible:ring-2 focus-visible:ring-kb-ring data-[location-focus=true]:focus:ring-2',
+          'kb-glass-panel w-full min-w-0 max-w-[580px] overflow-hidden text-sm text-kb-ink outline-none transition-all duration-(--kb-dur-fast) focus-visible:ring-2 focus-visible:ring-kb-ring data-[location-focus=true]:focus:ring-2',
+          articleReceipt(current) && current.receipt ? 'rounded-[14px]' : 'rounded-[16px]',
           open && 'ring-1 ring-kb-amber/40',
         )}
       >
@@ -831,7 +832,7 @@ function ProposalViewerInstance({
       aria-label={label}
       role="region"
       data-state={status}
-      className="@container/proposal my-3 min-w-0 max-w-[580px] rounded-kb-panel outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      className="@container/proposal w-full min-w-0 max-w-[580px] rounded-2xl outline-none focus-visible:ring-2 focus-visible:ring-ring"
     >
       {content}
     </section>

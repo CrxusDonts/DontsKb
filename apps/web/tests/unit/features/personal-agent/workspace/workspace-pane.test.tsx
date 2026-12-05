@@ -808,7 +808,7 @@ describe('WorkspacePane v2 canvas and external ReviewHost', () => {
       '产物 (1)',
       '文件 (2)',
       '子任务 (1)',
-      '轨迹',
+      '执行过程',
       '终端 (1)',
     ]);
     // Inactive tabs get @max-[560px]:hidden on count suffix when >= 4 tabs visible

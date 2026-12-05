@@ -209,6 +209,39 @@ export function cleanPreview(text?: string): string {
   return trimmed.replace(/\s+/g, ' ');
 }
 
+const CAPABILITY_TOPIC_LABELS: Record<string, string> = {
+  media: '媒体与附件',
+  rich_blocks: '图表与思维导图',
+  'rich-blocks': '图表与思维导图',
+  structure: '正文结构',
+  markdown: 'Markdown 语法',
+  links: '双向引用',
+  tables: '表格格式',
+  code: '代码块',
+  all: '全部格式能力',
+  overview: '全部格式能力',
+};
+
+/**
+ * Turns raw internal capability slugs (e.g. `get_document_capabilities` preview `"media"`)
+ * into readable Chinese without altering real user queries, titles, or file paths.
+ */
+export function formatHumanExecutionPreview(toolName: string, preview?: string): string {
+  const cleaned = cleanPreview(preview);
+  if (!cleaned) return '';
+  const normalizedTool = toolName.startsWith('preparing:') ? toolName.slice('preparing:'.length) : toolName;
+  if (normalizedTool === 'get_document_capabilities') {
+    const tokens = cleaned
+      .split(/[,，、/\s]+/)
+      .map(part => part.trim())
+      .filter(Boolean);
+    if (tokens.length > 0 && tokens.every(token => CAPABILITY_TOPIC_LABELS[token.toLowerCase()] !== undefined)) {
+      return [...new Set(tokens.map(token => CAPABILITY_TOPIC_LABELS[token.toLowerCase()]!))].join('、');
+    }
+  }
+  return cleaned;
+}
+
 export function normalizeWorkspacePath(raw: string): string {
   let path = raw.trim();
   path = path.replace(/^\/home\/user\/workspace\/+/i, '');

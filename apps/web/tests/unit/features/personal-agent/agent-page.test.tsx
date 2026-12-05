@@ -558,8 +558,8 @@ it('does not refetch task workspace on tab switches and preserves mounted Worksp
   // Switching across Outputs / Files / Trace / Terminal does NOT re-trigger workspaceApi.
   fireEvent.mouseDown(screen.getByRole('tab', { name: /文件/ }));
   fireEvent.click(screen.getByRole('tab', { name: /文件/ }));
-  fireEvent.mouseDown(screen.getByRole('tab', { name: '轨迹' }));
-  fireEvent.click(screen.getByRole('tab', { name: '轨迹' }));
+  fireEvent.mouseDown(screen.getByRole('tab', { name: '执行过程' }));
+  fireEvent.click(screen.getByRole('tab', { name: '执行过程' }));
   fireEvent.mouseDown(screen.getByRole('tab', { name: /终端/ }));
   fireEvent.click(screen.getByRole('tab', { name: /终端/ }));
   expect(workspaceApi).toHaveBeenCalledTimes(1);

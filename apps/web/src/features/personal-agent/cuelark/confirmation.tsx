@@ -36,7 +36,7 @@ function Confirmation({
       data-slot="confirmation"
       data-risk={risk}
       className={cn(
-        'kb-glass-panel grid min-w-0 grid-cols-1 gap-3 rounded-kb-panel p-4.5 text-kb-ink data-[risk=high]:border-kb-danger/35',
+        'kb-glass-panel grid w-full min-w-0 grid-cols-1 gap-3 rounded-[16px] p-4.5 text-kb-ink data-[risk=high]:border-kb-danger/35',
         className,
       )}
       {...props}

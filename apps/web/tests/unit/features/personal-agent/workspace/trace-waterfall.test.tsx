@@ -210,7 +210,7 @@ describe('TraceWaterfall primitive', () => {
     );
 
     const root = container.querySelector('[data-slot="trace-waterfall"]')!;
-    expect(root).toHaveClass('kb-reading-sheet', 'rounded-kb-panel', 'min-w-0', 'max-w-full', 'overflow-hidden');
+    expect(root).toHaveClass('kb-reading-sheet', 'rounded-[14px]', 'min-w-0', 'max-w-full', 'overflow-hidden');
     expect(root).not.toHaveClass('rounded-xl');
     expect(root.textContent).not.toContain('$');
 

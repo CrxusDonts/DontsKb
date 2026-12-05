@@ -183,7 +183,7 @@ describe('Agent Bypass mode & Checkpoint', () => {
     expect(separator).toHaveTextContent('已自动编辑《架构设计》');
     const pill = separator.querySelector('[data-slot="checkpoint-pill"]');
     expect(pill).not.toBeNull();
-    expect(pill).toHaveClass('sm:flex-nowrap', 'rounded-kb-tile', 'sm:rounded-full');
+    expect(pill).toHaveClass('sm:flex-nowrap', 'rounded-[12px]');
     const titleSpan = screen.getByText('已自动编辑《架构设计》');
     expect(titleSpan).toHaveClass('min-w-0', 'truncate');
     expect(titleSpan).toHaveAttribute('title', '已自动编辑《架构设计》');

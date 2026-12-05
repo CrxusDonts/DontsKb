@@ -121,8 +121,41 @@ it('does not display sources without materials and copies Markdown verbatim', as
   await waitFor(() => expect(writeText).toHaveBeenCalledWith('**原文**'));
 });
 it('opens active processing details and lets the reader collapse them', () => {
-  const view = render(<TaskMessage {...props} task={{ ...task, status: 'running', currentAction: 'read_document' }} />);
-  const trigger = screen.getByText('读取材料').closest('[data-slot="chain-of-thought-trigger"]')!;
+  const activeWithStep: PersonalTask = {
+    ...task,
+    status: 'running',
+    currentAction: 'read_document',
+    activityEvents: [
+      {
+        schemaVersion: 2,
+        eventId: 'step-1',
+        conversationId: 'conv-1',
+        taskId: task.id,
+        sequence: 1,
+        occurredAt: '2026-11-14T00:00:00Z',
+        kind: 'activity',
+        payload: {
+          executionItem: {
+            id: 'item-1',
+            taskId: task.id,
+            callId: 'call-1',
+            kind: 'tool',
+            name: 'read_document',
+            status: 'running',
+            preview: '文章甲',
+            outputPreview: '',
+            startedAt: '2026-11-14T00:00:00Z',
+            durationMillis: 0,
+            revision: 1,
+          },
+        },
+      },
+    ],
+  };
+  const view = render(<TaskMessage {...props} task={activeWithStep} />);
+  const trigger = screen.getByText('读取材料', { selector: '[data-slot="chain-of-thought-trigger"] span' }).closest(
+    '[data-slot="chain-of-thought-trigger"]',
+  )!;
   expect(trigger).toHaveAttribute('aria-expanded', 'true');
   fireEvent.click(trigger);
   expect(trigger).toHaveAttribute('aria-expanded', 'false');

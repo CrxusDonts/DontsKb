@@ -1236,15 +1236,14 @@ test('05-04 messages: sources, queued inline edit, follow-latest, and responsive
     .locator('[data-slot="chain-of-thought-trigger"]')
     .first()
     .click();
-  const details = log.getByRole('button', { name: '执行详情', exact: true }).first();
-  await expect(
-    log.getByRole('group', { name: '执行步骤' }).first().getByRole('button', { name: '执行详情', exact: true }),
-  ).toBeVisible();
-  await details.click();
-  await expect(page.getByRole('dialog', { name: '任务详情' })).toBeVisible();
-  await page.getByRole('dialog', { name: '任务详情' }).screenshot({ path: `${shots}/agent-task-details.png` });
-  await page.keyboard.press('Escape');
-  await expect(details).toBeFocused();
+  const openProcess = log
+    .getByRole('group', { name: '执行步骤' })
+    .first()
+    .getByRole('button', { name: '过程与耗时' });
+  await expect(openProcess).toBeVisible();
+  await openProcess.click();
+  await expect(page.getByRole('tab', { name: '执行过程' })).toHaveAttribute('aria-selected', 'true');
+  await page.getByRole('button', { name: '关闭' }).first().click();
   const queued = log.locator('[data-row-key="queued-message"]');
   await queued.hover();
   await queued.getByRole('button', { name: '编辑消息' }).click();
@@ -1329,7 +1328,8 @@ test('05-04 running steps start open and only the composer stops execution', asy
   );
   const steps = page.getByRole('group', { name: '执行步骤' }).first();
   await expect(steps.getByRole('button', { name: '停止', exact: true })).toHaveCount(0);
-  await expect(steps.getByRole('button', { name: '执行详情', exact: true })).toBeVisible();
+  await expect(steps.getByRole('button', { name: '执行详情', exact: true })).toHaveCount(0);
+  await expect(steps.getByRole('button', { name: '过程与耗时' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: '停止', exact: true })).toHaveCount(1);
 
   const cursor = page.getByLabel('正在输出');
@@ -2759,28 +2759,18 @@ test('27-step inline execution timeline, anchored pagination, raw logs and a dis
   await expect(log.getByRole('list', { name: '操作摘要' })).toHaveCount(0);
   await expect(page.getByRole('textbox', { name: '给 Agent 发送消息' })).toBeInViewport();
   await expect.poll(async () => Math.abs((await header.boundingBox())!.y - anchorY)).toBeLessThanOrEqual(2);
-  const openRecord = page.getByRole('button', { name: '查看完整记录' });
-  await openRecord.scrollIntoViewIfNeeded();
+  await expect(page.getByRole('button', { name: '查看完整记录' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: '查看轨迹瀑布图' })).toHaveCount(0);
+  const firstRecent = inlineTimeline.locator('[data-execution-record="routine-12"]');
+  await expect(firstRecent).toBeInViewport();
   await page.screenshot({ path: `${shots}/agent-progress-summary.png` });
-  await openRecord.click();
-  const record = page.getByRole('dialog', { name: '完整执行记录' });
-  const timeline = record.getByRole('region', { name: '执行时间线' });
-  const firstRecent = record.locator('[data-execution-record="routine-12"]');
+  await log.getByRole('button', { name: '展开更早步骤' }).click();
+  await expect(log.getByRole('alert')).toHaveText('其余步骤未能加载。');
   await expect(firstRecent).toBeInViewport();
-  await record.evaluate(el => Promise.all(el.getAnimations().map(animation => animation.finished)));
-  const firstRecentY = (await firstRecent.boundingBox())!.y;
-  const outerScroll = await log.evaluate(el => el.scrollTop);
-  await page.screenshot({ path: `${shots}/agent-progress-pagination.png` });
-  await record.getByRole('button', { name: '查看更早步骤' }).click();
-  await expect(record.getByRole('alert')).toHaveText('其余步骤未能加载。');
-  await expect(firstRecent).toBeInViewport();
-  await record.getByRole('button', { name: '重试' }).click();
-  await expect(record.locator('[data-execution-record="routine-0"]')).toBeAttached();
-  await expect(record.getByRole('button', { name: '查看更早步骤' })).toHaveCount(0);
-  await expect.poll(async () => Math.abs((await firstRecent.boundingBox())!.y - firstRecentY)).toBeLessThanOrEqual(2);
-  await expect.poll(() => log.evaluate(el => el.scrollTop)).toBe(outerScroll);
-  await expect(record.locator('[data-execution-record]')).toHaveCount(28);
-  expect(await timeline.evaluate(el => el.scrollHeight > el.clientHeight)).toBe(true);
+  await log.getByRole('button', { name: '重试' }).click();
+  await expect(inlineTimeline.locator('[data-execution-record="routine-0"]')).toBeAttached();
+  await expect(log.getByRole('button', { name: '展开更早步骤' })).toHaveCount(0);
+  await expect(inlineTimeline.locator('[data-execution-record]')).toHaveCount(28);
   await expect(firstRecent.locator('[data-slot="command-pill"]')).toHaveCount(0);
   await firstRecent.getByRole('button', { expanded: false }).first().click();
   await expect(firstRecent.locator('[data-detail-view="terminal"]')).toContainText('synthetic output');
@@ -2788,15 +2778,14 @@ test('27-step inline execution timeline, anchored pagination, raw logs and a dis
   const terminalResult = firstRecent.locator('[data-slot="execution-raw-detail"] pre').last();
   await expect(terminalResult).toContainText('synthetic output');
   await expect(terminalResult).toContainText('exitCode');
-  await expect(record.getByText(narration.preview)).toBeVisible();
+  await expect(inlineTimeline.getByText(narration.preview)).toBeVisible();
   await expect(page.getByText('旧说明不会拼进正文。')).toHaveCount(0);
-  const correction = record.locator('[data-execution-record="failed-attempt"]');
+  const correction = inlineTimeline.locator('[data-execution-record="failed-attempt"]');
   await expect(correction.locator('[data-slot="execution-step-trigger"]')).toHaveAttribute('aria-expanded', 'true');
   await expect(correction.getByRole('heading', { name: '参数', exact: true })).toBeVisible();
   await expect(correction.getByRole('heading', { name: '错误', exact: true })).toBeVisible();
   await expect(correction.locator('[data-slot="execution-raw-detail"] pre').last()).toContainText('table.columns');
   await expect(correction.getByText('table.columns', { exact: true })).toBeVisible();
-  await expect.poll(() => log.evaluate(el => el.scrollTop)).toBe(outerScroll);
   await page.screenshot({ path: `${shots}/agent-timeline-running.png` });
   finished = true;
   release();
@@ -2805,12 +2794,9 @@ test('27-step inline execution timeline, anchored pagination, raw logs and a dis
   await expect(header).toHaveAttribute('aria-expanded', 'true');
   await expect(correction.locator('[data-slot="execution-step"]')).toHaveAttribute('data-status', 'error');
   await expect(page.getByText('已返回', { exact: true })).toHaveCount(0);
+  await expect(log.getByRole('button', { name: '过程与耗时' })).toBeVisible();
   await page.setViewportSize({ width: 375, height: 812 });
-  await expect(record).toHaveCSS('width', '375px');
-  expect(await timeline.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
   await page.screenshot({ path: `${shots}/agent-timeline-mobile.png` });
-  await page.keyboard.press('Escape');
-  await expect(openRecord).toBeFocused();
   await expect(page.getByRole('textbox', { name: '给 Agent 发送消息' })).toBeInViewport();
   await header.click();
   await expect(header).toHaveAttribute('aria-expanded', 'false');

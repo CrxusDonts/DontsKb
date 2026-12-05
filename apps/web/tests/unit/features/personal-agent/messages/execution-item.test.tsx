@@ -185,12 +185,14 @@ it('shows recorded JSON on failure without turning incomplete previews into argu
   };
   render(<ExecutionItemView item={item} label="编写代码文件" api={api} />);
   expect(screen.getByRole('button', { name: /编写代码文件/ })).toHaveAttribute('aria-expanded', 'true');
-  expect(await screen.findByText(/"path": "draw_arch.py"/)).toBeVisible();
-  expect(screen.getByText(/"message": "missing"/)).toBeVisible();
-  const fileCard = document.querySelector('[data-detail-view="file"]') as HTMLElement;
+  const fileCard = (await screen.findByText('missing')).closest('[data-slot="execution-step"]')?.querySelector('[data-detail-view="file"]') as HTMLElement;
   expect(fileCard).toBeVisible();
   expect(fileCard.textContent).toContain('import matplotlib.pyplot as plt\nplt.savefig("out.png")');
   expect(screen.getByText('missing')).toBeVisible();
+  // Raw JSON stays tucked inside 原始参数与返回 so rich semantic diagnostics aren't duplicated
+  fireEvent.click(screen.getByText('原始参数与返回'));
+  expect(screen.getByText(/"path": "draw_arch.py"/)).toBeVisible();
+  expect(screen.getByText(/"message": "missing"/)).toBeVisible();
 });
 
 it('keeps successful commands quiet until opened and highlights nonzero exit status', async () => {
