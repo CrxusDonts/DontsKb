@@ -57,9 +57,6 @@ public class DocumentAuthoringTools {
   /** 字段常量：沙箱文件路径。 */
   private static final String FIELD_SANDBOX_PATH = "sandboxPath";
 
-  /** 字段常量：父页面 ID。 */
-  private static final String FIELD_PARENT_ID = "parentId";
-
   /** 字段常量：局部编辑操作列表。 */
   private static final String FIELD_OPERATIONS = "operations";
 
@@ -170,7 +167,6 @@ public class DocumentAuthoringTools {
           FIELD_SANDBOX_PATH,
           ToolSchemas.described(ToolSchemas.string(), "可选：从沙箱工作区 Markdown 文件读取正文（与 markdown 二选一）"));
     }
-    properties.put(FIELD_PARENT_ID, ToolSchemas.described(ToolSchemas.string(), "可选父页面 ID"));
     ToolBase.Builder def =
         ToolBase.builder()
             .name(AgentToolNames.WRITE_DOC)
@@ -270,7 +266,6 @@ public class DocumentAuthoringTools {
             .title(optionalString(input, FIELD_TITLE))
             .markdown(optionalString(input, FIELD_MARKDOWN))
             .sandboxPath(optionalString(input, FIELD_SANDBOX_PATH))
-            .parentId(optionalString(input, FIELD_PARENT_ID))
             .draftScope(draftScope)
             .build();
     DocumentWriteResult result = authoring.write(lease, callId, command, approvalMode, sandbox);

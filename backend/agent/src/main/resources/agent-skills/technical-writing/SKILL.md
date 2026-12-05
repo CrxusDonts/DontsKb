@@ -26,6 +26,6 @@ description: 编写结构清晰、权衡充分的技术方案、架构设计文�
 ## 3. 知识库文章适配
 
 - 若用户需要将方案直接写入或更新为知识库文章：
-  - 先按需调用 `get_document_capabilities` / `read_document_blocks` 确认目标文档结构。
-  - 再通过 `prepare_document_create` / `prepare_document_edit` 准备候选稿，经 `inspect_document_candidate` 核验无误后提交 `apply_document_candidate` 走用户审批。
+  - 先按需调用 `read_doc` 确认目标文档结构与最新 `baseRevision`。
+  - 再通过 `write_doc`（新建）或 `edit_doc`（局部修改）写入知识库；若包含复杂架构图或 HTML 嵌入，可先用 `render_diagram` 离线渲染自检。
 - 若用户仅需在对话中审阅方案，则直接以结构化 Markdown 回复，不擅自触发写入审批。

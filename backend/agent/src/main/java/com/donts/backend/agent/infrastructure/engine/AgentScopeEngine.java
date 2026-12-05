@@ -360,6 +360,7 @@ public class AgentScopeEngine implements AgentEngine {
             delegateTasks,
             approvalHandler(),
             externalActionStore,
+            () -> supportsVision(lease),
             tracer);
     RuntimeContext context =
         RuntimeContext.builder().userId(lease.ownerId()).sessionId(lease.runId()).build();
@@ -474,6 +475,10 @@ public class AgentScopeEngine implements AgentEngine {
     return toolOutcome != null && !(committed instanceof EngineRunResult.Failed)
         ? toolOutcome
         : committed;
+  }
+
+  private boolean supportsVision(RunLease lease) {
+    return modelSelections == null || modelSelections.supportsVision(lease);
   }
 
   private static EngineRunResult stoppedForDeliveryOutcome(DeliveryProgress assessment) {

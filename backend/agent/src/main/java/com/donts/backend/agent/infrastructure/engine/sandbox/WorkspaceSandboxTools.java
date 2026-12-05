@@ -7,6 +7,7 @@ import com.donts.backend.agent.application.sandbox.dto.SandboxFailureCode;
 import com.donts.backend.agent.application.sandbox.dto.WorkspaceOutputView;
 import com.donts.backend.agent.application.task.dto.RunLease;
 import com.donts.backend.agent.infrastructure.engine.AgentTool;
+import com.donts.backend.agent.infrastructure.engine.observability.AgentTracer;
 import com.donts.backend.agent.infrastructure.sandbox.DemandSandbox;
 import com.donts.backend.agent.infrastructure.sandbox.E2bRunSession;
 import com.donts.backend.common.error.BusinessException;
@@ -17,10 +18,12 @@ import io.agentscope.core.message.ToolResultState;
 import io.agentscope.core.tool.ToolBase;
 import io.agentscope.core.tool.ToolCallParam;
 import io.agentscope.core.tool.Toolkit;
+import io.opentelemetry.context.Context;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CancellationException;
+import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -86,9 +89,27 @@ public class WorkspaceSandboxTools {
         new ToolBase(definition) {
           @Override
           public Mono<ToolResultBlock> callAsync(ToolCallParam call) {
-            return Mono.fromCallable(() -> publish(lease, sandbox, active, call))
-                .doOnError(sandbox::recordFatal)
-                .subscribeOn(agentBlockingScheduler);
+            return Mono.deferContextual(
+                ctxView -> {
+                  Context otelContext = AgentTracer.resolveOtelContext(ctxView);
+                  long startedNanos = System.nanoTime();
+                  String callId =
+                      call == null || call.getToolUseBlock() == null
+                          ? null
+                          : call.getToolUseBlock().getId();
+                  return Mono.fromCallable(() -> publish(lease, sandbox, active, call))
+                      .doOnError(sandbox::recordFatal)
+                      .subscribeOn(agentBlockingScheduler)
+                      .doFinally(
+                          ignored -> {
+                            long actualMs =
+                                Math.max(
+                                    0L,
+                                    TimeUnit.NANOSECONDS.toMillis(
+                                        System.nanoTime() - startedNanos));
+                            AgentTracer.recordToolActualDuration(otelContext, callId, actualMs);
+                          });
+                });
           }
         });
   }

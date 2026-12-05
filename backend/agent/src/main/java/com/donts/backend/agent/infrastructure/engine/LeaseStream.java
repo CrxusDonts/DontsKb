@@ -32,6 +32,7 @@ import com.donts.backend.agent.infrastructure.engine.mcp.McpDiscoverToolHandler;
 import com.donts.backend.agent.infrastructure.engine.model.SelectedTaskModel;
 import com.donts.backend.agent.infrastructure.engine.observability.AgentTracer;
 import com.donts.backend.agent.infrastructure.engine.observability.LangfuseAgentMiddleware;
+import com.donts.backend.agent.infrastructure.engine.observability.MeasuredAgentTools;
 import com.donts.backend.agent.infrastructure.engine.sandbox.SandboxExecution;
 import com.donts.backend.agent.infrastructure.engine.skill.SkillToolHandler;
 import com.donts.backend.agent.infrastructure.engine.tavily.TavilyTools;
@@ -141,6 +142,9 @@ public class LeaseStream {
   /** Bypass 模式下标记可自动入队的 MCP 操作存储端口。 */
   private final ExternalActionStore externalActions;
 
+  /** 当前会话模型是否支持视觉图像输入（透传给 render_diagram 等多模态预览工具）。 */
+  private final BooleanSupplier visionSupported;
+
   /** Langfuse OTel 追踪门面。 */
   private final AgentTracer tracer;
 
@@ -178,7 +182,8 @@ public class LeaseStream {
               ? ModelExecutionOptions.defaults()
               : input.policy().initialOptions();
       toolkit.registerAgentTool(
-          delegateTasks.tool(lease, snapshot, control, childModel, childOptions));
+          MeasuredAgentTools.wrap(
+              delegateTasks.tool(lease, snapshot, control, childModel, childOptions)));
     }
     ModelExecutionOptions fallbackOptions =
         input.policy() == null ? ModelExecutionOptions.defaults() : input.policy().initialOptions();
@@ -301,8 +306,9 @@ public class LeaseStream {
           documentAuthoringTools.toolkit(
               lease, active, snapshot.approvalMode(), snapshot.documentDraft(), session));
     }
+    BooleanSupplier vision = visionSupported == null ? () -> true : visionSupported;
     if (diagramRenderTool != null && snapshot.toolNames().contains(AgentToolNames.RENDER_DIAGRAM)) {
-      sources.add(diagramRenderTool.toolkit(lease, active, session, () -> true));
+      sources.add(diagramRenderTool.toolkit(lease, active, session, vision));
     }
     if (createCaptureTool != null) {
       sources.add(createCaptureTool.toolkit(lease, snapshot.approvalMode()));
@@ -318,30 +324,32 @@ public class LeaseStream {
     }
     for (Toolkit source : sources) {
       for (String name : source.getToolNames()) {
-        toolkit.registerAgentTool(source.getTool(name));
+        toolkit.registerAgentTool(MeasuredAgentTools.wrap(source.getTool(name)));
       }
     }
     if (snapshot.toolNames().contains(AgentToolNames.LOAD_SKILL)) {
       if (agentSkills == null) {
         throw new IllegalStateException("AgentSkills unavailable for task with frozen skills");
       }
-      toolkit.registerTool(
+      SkillToolHandler skillTool =
           new SkillToolHandler(
               agentSkills,
               lease,
               snapshot.skills(),
               snapshot.sandboxEnabled(),
               session,
-              agentBlockingScheduler));
+              agentBlockingScheduler);
+      toolkit.registerAgentTool(MeasuredAgentTools.wrap(skillTool));
     }
     if (snapshot.toolNames().contains(UserInputTools.ASK_USER)) {
       if (userInputTools == null) {
         throw new IllegalStateException("UserInputTools unavailable");
       }
       Toolkit userInput = userInputTools.toolkit(lease);
-      toolkit.registerAgentTool(userInput.getTool(UserInputTools.ASK_USER));
+      toolkit.registerAgentTool(
+          MeasuredAgentTools.wrap(userInput.getTool(UserInputTools.ASK_USER)));
     }
-    // 将统一应用层 ToolDispatcher 管理的全部工具（如 open_reference）桥接注册到工具箱。
+    // 将统一应用层 ToolDispatcher 管理的全部工具（如 search / read_ref / memory）桥接注册到工具箱。
     if (toolBridge != null) {
       toolBridge.attach(toolkit, lease, snapshot, control, session, bridgedPending, bridgedUnknown);
     }

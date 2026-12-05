@@ -26,7 +26,6 @@ import io.agentscope.core.agent.RuntimeContext;
 import io.agentscope.core.event.AgentEvent;
 import io.agentscope.core.event.AgentResultEvent;
 import io.agentscope.core.event.RequireExternalExecutionEvent;
-import io.agentscope.core.event.RequireUserConfirmEvent;
 import io.agentscope.core.event.TextBlockDeltaEvent;
 import io.agentscope.core.event.ToolCallStartEvent;
 import io.agentscope.core.message.ContentBlock;
@@ -883,7 +882,6 @@ public class ContextCompactionMiddleware implements MiddlewareBase {
     }
     return event instanceof ToolCallStartEvent
         || event instanceof AgentResultEvent
-        || event instanceof RequireUserConfirmEvent
         || event instanceof RequireExternalExecutionEvent;
   }
 

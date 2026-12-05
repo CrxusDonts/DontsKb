@@ -34,6 +34,17 @@ class BuiltInSkillCatalogTest {
               assertThat(skill.description()).isNotBlank();
               assertThat(skill.skillMd()).startsWith("---");
               assertThat(skill.fileCount()).isEqualTo(skill.files().size());
+              assertThat(skill.skillMd())
+                  .doesNotContain("get_document_capabilities")
+                  .doesNotContain("read_document_blocks")
+                  .doesNotContain("prepare_document_create")
+                  .doesNotContain("prepare_document_edit")
+                  .doesNotContain("prepare_document_artifact")
+                  .doesNotContain("inspect_document_candidate")
+                  .doesNotContain("apply_document_candidate")
+                  .doesNotContain("search_knowledge")
+                  .doesNotContain("read_document")
+                  .doesNotContain("read_capture");
             });
 
     AgentSkillDetail chart = catalog.findById("builtin:data-analysis-chart").orElseThrow();

@@ -132,7 +132,7 @@ public final class HarnessFactory {
     if (snapshot.sandboxEnabled() || !expected.equals(toolkit.getToolNames())) {
       throw new IllegalStateException(UNEXPECTED);
     }
-    // 2. 逐项构建权限上下文（正式写入走 ASK，其余受控工具走 ALLOW），构建后移除隐式工具并二次核验。
+    // 2. 逐项构建权限上下文（全部冻结工具走 ALLOW，写入审批与用户追问通过 ToolSuspendException 单跳挂起），构建后移除隐式工具并二次核验。
     HarnessAgent.Builder agentBuilder = base(model, state, toolkit, false, execution);
     if (tracing != null) {
       agentBuilder.middleware(tracing);

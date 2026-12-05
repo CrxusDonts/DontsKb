@@ -29,6 +29,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import reactor.core.publisher.Mono;
 import reactor.core.scheduler.Scheduler;
+import reactor.util.context.ContextView;
 
 /**
  * AgentScope 工具协议桥接器；将应用层 ToolHandler + ToolDispatcher 适配为 SDK 的 ToolBase，
@@ -83,18 +84,21 @@ public class AgentScopeToolBridge {
           new ToolBase(definition) {
             @Override
             public Mono<ToolResultBlock> callAsync(ToolCallParam param) {
-              return Mono.fromCallable(
-                      () ->
-                          invoke(
-                              handler,
-                              lease,
-                              snapshot,
-                              control,
-                              sandboxFiles,
-                              param,
-                              pendingDecision,
-                              unknownOutcome))
-                  .subscribeOn(agentBlockingScheduler);
+              return Mono.deferContextual(
+                  ctxView ->
+                      Mono.fromCallable(
+                              () ->
+                                  invoke(
+                                      handler,
+                                      lease,
+                                      snapshot,
+                                      control,
+                                      sandboxFiles,
+                                      param,
+                                      ctxView,
+                                      pendingDecision,
+                                      unknownOutcome))
+                          .subscribeOn(agentBlockingScheduler));
             }
           };
       toolkit.registerTool(bridged);
@@ -108,6 +112,7 @@ public class AgentScopeToolBridge {
       RunControl control,
       SandboxFiles sandboxFiles,
       ToolCallParam param,
+      ContextView ctxView,
       AtomicReference<ToolOutcome.AwaitingDecision<?>> pendingDecision,
       AtomicReference<ToolOutcome.OutcomeUnknown<?>> unknownOutcome) {
     ToolUseBlock call = param.getToolUseBlock();
@@ -127,7 +132,7 @@ public class AgentScopeToolBridge {
               sandboxFiles);
     } finally {
       long actualMs = Math.max(0L, TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedNanos));
-      AgentTracer.recordToolActualDuration(call.getId(), actualMs);
+      AgentTracer.recordToolActualDuration(ctxView, call.getId(), actualMs);
     }
     // 2. 将封闭的 ToolOutcome 转换为框架可消费的 ToolResultBlock 或原生挂起异常。
     return toResultBlock(call, outcome, handler.unwrappedResult(), pendingDecision, unknownOutcome);

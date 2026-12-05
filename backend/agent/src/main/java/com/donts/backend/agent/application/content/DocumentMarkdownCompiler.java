@@ -197,12 +197,15 @@ public class DocumentMarkdownCompiler {
           ticks++;
         }
         String delim = line.substring(i, i + ticks);
-        int close = line.indexOf(delim, i + ticks);
+        int close = findClosingBacktickRun(line, i + ticks, ticks);
         if (close >= 0) {
           result.append(line, i, close + ticks);
           i = close + ticks;
           continue;
         }
+        result.append(delim);
+        i += ticks;
+        continue;
       }
       int nextTick = line.indexOf('`', i);
       int segEnd = nextTick < 0 ? len : nextTick;
@@ -223,6 +226,26 @@ public class DocumentMarkdownCompiler {
       i = segEnd;
     }
     return result.toString();
+  }
+
+  private static int findClosingBacktickRun(String line, int from, int ticks) {
+    int len = line.length();
+    int pos = from;
+    while (pos < len) {
+      int tickStart = line.indexOf('`', pos);
+      if (tickStart < 0) {
+        return -1;
+      }
+      int runLen = 0;
+      while (tickStart + runLen < len && line.charAt(tickStart + runLen) == '`') {
+        runLen++;
+      }
+      if (runLen == ticks) {
+        return tickStart;
+      }
+      pos = tickStart + runLen;
+    }
+    return -1;
   }
 
   private static String extractMaterialUrl(MaterialView view) {

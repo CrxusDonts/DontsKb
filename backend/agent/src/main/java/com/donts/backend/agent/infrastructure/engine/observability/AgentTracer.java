@@ -429,11 +429,36 @@ public class AgentTracer {
    * @param durationMs 真实执行毫秒耗时
    */
   public static void recordToolActualDuration(String callId, long durationMs) {
+    recordToolActualDuration(Context.current(), callId, durationMs);
+  }
+
+  /**
+   * 结合 Reactor {@link ContextView} 将单工具真实执行毫秒耗时写入当前调用对应的 OTel Span，
+   * 避免异步调度切换线程后丢失并行批次的精确 Span 映射。
+   *
+   * @param ctxView 当前 Reactor 上下文视图，可为空
+   * @param callId 当前工具调用 ID，可为空
+   * @param durationMs 真实执行毫秒耗时
+   */
+  public static void recordToolActualDuration(ContextView ctxView, String callId, long durationMs) {
+    recordToolActualDuration(resolveOtelContext(ctxView), callId, durationMs);
+  }
+
+  /**
+   * 基于显式捕获的 OTel {@link Context} 写入单工具真实执行毫秒耗时；并行多工具批次未命中精确 {@code callId}
+   * 时绝不回退写入外层父 Agent Span。
+   *
+   * @param otelContext 捕获的 OTel 上下文，可为空
+   * @param callId 当前工具调用 ID，可为空
+   * @param durationMs 真实执行毫秒耗时
+   */
+  public static void recordToolActualDuration(Context otelContext, String callId, long durationMs) {
     long safeDuration = Math.max(0L, durationMs);
-    Context current = Context.current();
+    Context current = otelContext == null ? Context.current() : otelContext;
+    Map<String, java.util.function.LongConsumer> recorders =
+        current.get(ACTIVE_TOOL_DURATION_RECORDERS);
+    Map<String, Span> toolSpans = current.get(ACTIVE_TOOL_SPANS);
     if (hasText(callId)) {
-      Map<String, java.util.function.LongConsumer> recorders =
-          current.get(ACTIVE_TOOL_DURATION_RECORDERS);
       if (recorders != null) {
         java.util.function.LongConsumer recorder = recorders.get(callId);
         if (recorder != null) {
@@ -441,7 +466,6 @@ public class AgentTracer {
           return;
         }
       }
-      Map<String, Span> toolSpans = current.get(ACTIVE_TOOL_SPANS);
       if (toolSpans != null) {
         Span matched = toolSpans.get(callId);
         if (matched != null && matched.getSpanContext().isValid()) {
@@ -450,10 +474,28 @@ public class AgentTracer {
         }
       }
     }
+    if ((recorders != null && recorders.size() > 1)
+        || (toolSpans != null && toolSpans.size() > 1)) {
+      return;
+    }
     Span active = Span.fromContext(current);
     if (active.getSpanContext().isValid()) {
       active.setAttribute(ATTR_TOOL_ACTUAL_DURATION_MS, safeDuration);
     }
+  }
+
+  /**
+   * 从 Reactor ContextView 与线程本地上下文解析当前 OTel Context（供异步工具包装捕获精确 Span 上下文）。
+   *
+   * @param ctxView Reactor 上下文视图，可为空
+   * @return 生效的 OTel Context
+   */
+  public static Context resolveOtelContext(ContextView ctxView) {
+    if (ctxView == null) {
+      return Context.current();
+    }
+    return ContextPropagationOperator.getOpenTelemetryContextFromContextView(
+        ctxView, Context.current());
   }
 
   /**
@@ -463,11 +505,7 @@ public class AgentTracer {
    * @return 生效的 OTel Context
    */
   Context resolveCurrentContext(ContextView ctxView) {
-    if (ctxView == null) {
-      return Context.current();
-    }
-    return ContextPropagationOperator.getOpenTelemetryContextFromContextView(
-        ctxView, Context.current());
+    return resolveOtelContext(ctxView);
   }
 
   /**

@@ -64,9 +64,6 @@ public final class TaskBlockerCatalog {
     map.put("budget_exhausted_before_dispatch", "本次处理已达到执行上限，这项操作尚未执行。");
     map.put("agent_budget_exhausted", "本次处理已达到执行上限，当前结果已保留。");
     map.put("payload_too_large", "生成内容已达到本次长度上限，当前结果已保留。");
-    map.put("tavily_research_pending", "Tavily 研究仍在运行，可稍后继续原任务获取报告。");
-    map.put("tavily_research_unknown", "Tavily 研究提交结果未知，不能自动重发；请先核实远端状态。");
-    map.put("tavily_research_failed", "Tavily 研究失败，已有材料已保留。");
     map.put("tavily_not_configured", "连接网页读取服务后，可以重新抓取并读取该网页。");
     map.put("agent_model_unavailable", "模型配置已变化或暂不可用。");
     map.put("agent_vision_required", "本任务包含图片。请选择支持图片输入的模型，再继续任务。");

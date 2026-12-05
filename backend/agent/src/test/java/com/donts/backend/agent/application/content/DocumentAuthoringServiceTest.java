@@ -36,8 +36,10 @@ import com.donts.backend.agent.application.sandbox.port.SandboxFiles;
 import com.donts.backend.agent.application.sandbox.port.WorkspaceOutputStore;
 import com.donts.backend.agent.application.task.dto.RunLease;
 import com.donts.backend.agent.application.task.port.TaskFence;
+import com.donts.backend.agent.domain.task.model.AgentToolNames;
 import com.donts.backend.agent.domain.task.model.ApprovalMode;
 import com.donts.backend.agent.infrastructure.content.source.NativeArtifactSources;
+import com.donts.backend.agent.infrastructure.engine.contentedit.DocumentAuthoringTools;
 import com.donts.backend.asset.api.AssetApi;
 import com.donts.backend.asset.api.AssetUploadApi;
 import com.donts.backend.knowledge.api.KnowledgeApi;
@@ -70,8 +72,10 @@ import java.util.function.Supplier;
 import javax.imageio.ImageIO;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.ObjectProvider;
+import reactor.core.scheduler.Schedulers;
 
 class DocumentAuthoringServiceTest {
   private static final RunLease LEASE =
@@ -558,6 +562,136 @@ class DocumentAuthoringServiceTest {
             .orElseThrow();
     assertThat(firstHtml.attributes().assetId().value()).isEqualTo(HTML_ASSET_ID);
     assertThat(firstHtml.attributes().externalResources().value()).isFalse();
+  }
+
+  @Test
+  @Timeout(5)
+  void writeRewritesMaterialLinksWithUnmatchedBackticksWithoutHanging() {
+    MaterialCard card =
+        new MaterialCard(
+            MaterialCardKind.WEB_PAGE,
+            "docs.example.com",
+            "摘要",
+            "https://docs.example.com/guide",
+            List.of());
+    MaterialView material =
+        MaterialView.builder()
+            .id(MATERIAL_ID)
+            .title("指南")
+            .externalSource("tavily:https://docs.example.com/guide")
+            .card(card)
+            .build();
+    when(materialStore.materialViews(LEASE)).thenReturn(List.of(material));
+    OperationReceipt receipt =
+        OperationReceipt.builder()
+            .action(ProposalKind.DOCUMENT_CREATE.getCode())
+            .targetId(DOC_ID)
+            .operationId("op-bt")
+            .revision(1L)
+            .changedBlockIds(List.of("blk-bt"))
+            .build();
+    when(approvals.createAutoApprovedCreate(eq(LEASE), eq("call-bt"), any())).thenReturn(receipt);
+
+    String markdown =
+        "未闭合反引号 ` 示例与 [外部指南](dontskb-material:"
+            + MATERIAL_ID
+            + ")\n"
+            + "未闭合双反引号 `` 与 `[行内代码保留](dontskb-material:"
+            + MATERIAL_ID
+            + ")` 及 [第二链接](dontskb-material:"
+            + MATERIAL_ID
+            + ") 结束。";
+    DocumentWriteCommand cmd =
+        DocumentWriteCommand.builder().title("反引号边界测试").markdown(markdown).build();
+    DocumentWriteResult result = service.write(LEASE, "call-bt", cmd, ApprovalMode.BYPASS, null);
+
+    assertThat(result).isInstanceOf(DocumentWriteResult.Applied.class);
+    ArgumentCaptor<String> parsedMarkdown = ArgumentCaptor.forClass(String.class);
+    verify(knowledge).parseMarkdown(parsedMarkdown.capture(), any());
+    assertThat(parsedMarkdown.getValue())
+        .contains("[外部指南](https://docs.example.com/guide)")
+        .contains("[第二链接](https://docs.example.com/guide)")
+        .contains("`[行内代码保留](dontskb-material:" + MATERIAL_ID + ")`");
+  }
+
+  @Test
+  void editReplaceTextIgnoresBlocksWithoutBlockId() {
+    ParagraphNode orphanBlock = mock(ParagraphNode.class);
+    when(orphanBlock.blockId()).thenReturn(null);
+    when(orphanBlock.children()).thenReturn(List.of(new TextNode("待替换关键字 仅无ID块文本", null)));
+    ParagraphNode validBlock =
+        new ParagraphNode("blk-valid", List.of(new TextNode("待替换关键字", null)));
+    DocumentContent current = new DocumentContent(4, new DocNode(List.of(orphanBlock, validBlock)));
+    KnowledgeApi.DocumentSnapshot snapshot =
+        KnowledgeApi.DocumentSnapshot.builder()
+            .id(DOC_ID)
+            .title("标题")
+            .content(current)
+            .revision(3L)
+            .updatedAt(Instant.now())
+            .tags(List.of())
+            .build();
+    when(knowledge.readSnapshot("owner-1", DOC_ID)).thenReturn(snapshot);
+
+    DocumentEditCommand orphanOnlyCmd =
+        DocumentEditCommand.builder()
+            .documentId(DOC_ID)
+            .baseRevision(3L)
+            .operations(List.of(new DocumentEditOp.ReplaceText(null, "仅无ID块文本", "新文本")))
+            .build();
+    DocumentWriteResult orphanOnlyResult =
+        service.edit(LEASE, "call-orphan-only", orphanOnlyCmd, ApprovalMode.BYPASS, null);
+    assertThat(orphanOnlyResult).isInstanceOf(DocumentWriteResult.Rejected.class);
+    assertThat(((DocumentWriteResult.Rejected) orphanOnlyResult).code()).isEqualTo("not_found");
+
+    ContentEditPreview preview =
+        ContentEditPreview.builder()
+            .digest("digest-null-blk")
+            .changedBlockIds(List.of("blk-valid"))
+            .warnings(List.of())
+            .build();
+    KnowledgeEditApi.PreparedEdit prepared =
+        new KnowledgeEditApi.PreparedEdit(
+            snapshot, new KnowledgeEditApi.ProposedDocument("标题", current), preview);
+    ArgumentCaptor<ContentEditPlan> planCaptor = ArgumentCaptor.forClass(ContentEditPlan.class);
+    when(edits.preview(eq("owner-1"), eq(DOC_ID), planCaptor.capture())).thenReturn(prepared);
+    OperationReceipt receipt =
+        OperationReceipt.builder()
+            .action(ProposalKind.DOCUMENT_EDIT.getCode())
+            .targetId(DOC_ID)
+            .operationId("op-null-blk")
+            .revision(4L)
+            .changedBlockIds(List.of("blk-valid"))
+            .build();
+    when(approvals.createAutoApprovedEdit(
+            eq(LEASE), eq("call-null-blk"), eq(DOC_ID), any(EditProposalContent.class)))
+        .thenReturn(Optional.of(receipt));
+
+    DocumentEditCommand cmd =
+        DocumentEditCommand.builder()
+            .documentId(DOC_ID)
+            .baseRevision(3L)
+            .operations(List.of(new DocumentEditOp.ReplaceText(null, "待替换关键字", "已替换关键字")))
+            .build();
+    DocumentWriteResult result =
+        service.edit(LEASE, "call-null-blk", cmd, ApprovalMode.BYPASS, null);
+
+    assertThat(result).isInstanceOf(DocumentWriteResult.Applied.class);
+    assertThat(planCaptor.getValue().operations())
+        .singleElement()
+        .isEqualTo(new ContentEditOperation.Text("blk-valid", "待替换关键字", "已替换关键字", 1));
+  }
+
+  @Test
+  void writeDocToolSchemaDoesNotExposeUnusedParentId() {
+    DocumentAuthoringTools tools =
+        new DocumentAuthoringTools(service, knowledge, fence, null, Schedulers.immediate());
+    var toolkit = tools.toolkit(LEASE, () -> true, ApprovalMode.DEFAULT, null, null);
+    @SuppressWarnings("unchecked")
+    Map<String, Object> properties =
+        (Map<String, Object>)
+            toolkit.getTool(AgentToolNames.WRITE_DOC).getParameters().get("properties");
+    assertThat(properties).containsKeys("title", "markdown").doesNotContainKey("parentId");
   }
 
   private static KnowledgeApi.MarkdownConversion simpleParse(String markdown) {

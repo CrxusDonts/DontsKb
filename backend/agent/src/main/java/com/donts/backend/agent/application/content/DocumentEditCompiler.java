@@ -134,15 +134,16 @@ final class DocumentEditCompiler {
     int totalMatches = 0;
     List<String> matchedBlockIds = new ArrayList<>();
     for (EditorNode candidate : textBlocks) {
+      if (candidate.blockId() == null) {
+        continue;
+      }
       int count = countOccurrencesInBlock(candidate, op.oldText());
       if (count > 0) {
         totalMatches += count;
-        if (candidate.blockId() != null) {
-          matchedBlockIds.add(candidate.blockId());
-        }
+        matchedBlockIds.add(candidate.blockId());
       }
     }
-    if (totalMatches == 0) {
+    if (totalMatches == 0 || matchedBlockIds.isEmpty()) {
       throw new CompileFailure(CODE_NOT_FOUND, "文档中未找到待替换文本，请核对最新正文。", Map.of());
     }
     if (totalMatches > 1) {
@@ -305,24 +306,11 @@ final class DocumentEditCompiler {
       if (child instanceof TextNode textNode && textNode.text() != null) {
         run.append(textNode.text());
       } else {
-        count += countNonOverlapping(run.toString(), needle);
+        count += StringUtils.countMatches(run.toString(), needle);
         run.setLength(0);
       }
     }
-    count += countNonOverlapping(run.toString(), needle);
-    return count;
-  }
-
-  private static int countNonOverlapping(String haystack, String needle) {
-    if (haystack.isEmpty() || needle.isEmpty()) {
-      return 0;
-    }
-    int count = 0;
-    int index = 0;
-    while ((index = haystack.indexOf(needle, index)) >= 0) {
-      count++;
-      index += needle.length();
-    }
+    count += StringUtils.countMatches(run.toString(), needle);
     return count;
   }
 

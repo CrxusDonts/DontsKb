@@ -29,7 +29,7 @@ import io.agentscope.core.tool.AgentTool;
 import io.agentscope.core.tool.ToolBase;
 import io.agentscope.core.tool.ToolCallParam;
 import io.agentscope.core.tool.Toolkit;
-import io.opentelemetry.api.trace.Span;
+import io.opentelemetry.context.Context;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.Collections;
@@ -225,10 +225,10 @@ public final class SandboxToolBindings {
     return new ToolBase(definition) {
       @Override
       public Mono<ToolResultBlock> callAsync(ToolCallParam parameter) {
-        return Mono.defer(
-                () -> {
+        return Mono.deferContextual(
+                ctxView -> {
                   long startedNanos = System.nanoTime();
-                  Span activeSpan = Span.current();
+                  Context otelContext = AgentTracer.resolveOtelContext(ctxView);
                   if (mutation && targetsReadOnlyDirectory(parameter)) {
                     return Mono.error(
                         new IllegalArgumentException(
@@ -280,10 +280,7 @@ public final class SandboxToolBindings {
                             Math.max(
                                 0L,
                                 TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedNanos));
-                        AgentTracer.recordToolActualDuration(callId, actualMs);
-                        if (activeSpan.getSpanContext().isValid()) {
-                          activeSpan.setAttribute(ATTR_ACTUAL_DURATION_MS, actualMs);
-                        }
+                        AgentTracer.recordToolActualDuration(otelContext, callId, actualMs);
                       });
                 })
             .doOnError(fatal);

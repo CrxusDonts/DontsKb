@@ -39,6 +39,10 @@ public record ExecutionItemRow(
           AgentToolNames.READ_FILE,
           AgentToolNames.PUBLISH_OUTPUT);
 
+  /** 与审批提案表联合投影状态的工具集合（正式写入与用户追问）。 */
+  private static final Set<String> PROPOSAL_TOOLS =
+      AgentToolNames.union(AgentToolNames.WRITES, Set.of(AgentToolNames.ASK_USER));
+
   /** 兼容历史轨迹时提取终端退出码的匹配模式。 */
   private static final Pattern EXIT_CODE_PATTERN =
       Pattern.compile("(?i)(?:exit[ _]?code|exit|status)\\s*[:=]?\\s*(-?\\d+)");
@@ -59,14 +63,11 @@ public record ExecutionItemRow(
   }
 
   private static boolean isProposalTool(String name) {
-    return "apply_document_candidate".equals(name)
-        || "ask_user".equals(name)
-        || "create_capture_note".equals(name)
-        || "prepare_connection_action".equals(name);
+    return name != null && PROPOSAL_TOOLS.contains(name);
   }
 
   private static String previewFor(String toolName, ProposalStatus decision, Boolean autoApproved) {
-    if ("ask_user".equals(toolName)) {
+    if (AgentToolNames.ASK_USER.equals(toolName)) {
       return switch (decision) {
         case PENDING -> "等待用户回复";
         case APPLIED -> "用户已回复";

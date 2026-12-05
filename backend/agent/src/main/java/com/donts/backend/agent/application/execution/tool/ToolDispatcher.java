@@ -31,7 +31,6 @@ import com.donts.backend.common.error.ErrorCode;
 import com.donts.backend.common.json.JsonUtils;
 import com.donts.backend.identity.api.ExecutionIdentity;
 import com.donts.backend.identity.api.ExecutionIdentity.SessionReference;
-import io.opentelemetry.api.trace.Span;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Duration;
@@ -45,7 +44,6 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CancellationException;
-import java.util.concurrent.TimeUnit;
 import org.springframework.stereotype.Component;
 
 /**
@@ -54,9 +52,6 @@ import org.springframework.stereotype.Component;
  */
 @Component
 public class ToolDispatcher {
-  /** 单工具真实执行毫秒耗时 OTel 属性名。 */
-  public static final String ATTR_ACTUAL_DURATION_MS = "dontskb.tool.actual_duration_ms";
-
   /** 执行记录条目类型：工具调用。 */
   private static final String ITEM_KIND_TOOL = "tool";
 
@@ -303,7 +298,7 @@ public class ToolDispatcher {
             .deadline(control == null ? null : control.deadline())
             .active(() -> control == null || control.keepRunning())
             .build();
-    ToolOutcome<?> rawOutcome = invokeMeasured(handler, decoded, call);
+    ToolOutcome<?> rawOutcome = invokeSafely(handler, decoded, call);
     ToolOutcome<?> finalOutcome =
         applyLoopGuard(lease, toolName, extractTargetKey(safeArgs), inputHash, rawOutcome);
     recordTerminal(
@@ -352,21 +347,6 @@ public class ToolDispatcher {
               callId, proposal.id(), proposal.kind(), proposal.summary()));
     }
     return Optional.empty();
-  }
-
-  private ToolOutcome<?> invokeMeasured(
-      ToolHandler<?, ?> handler, Object decodedInput, ToolCall call) {
-    long invokeStartNanos = System.nanoTime();
-    try {
-      return invokeSafely(handler, decodedInput, call);
-    } finally {
-      Span activeSpan = Span.current();
-      if (activeSpan.getSpanContext().isValid()) {
-        long actualMs =
-            Math.max(0L, TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - invokeStartNanos));
-        activeSpan.setAttribute(ATTR_ACTUAL_DURATION_MS, actualMs);
-      }
-    }
   }
 
   @SuppressWarnings("unchecked")

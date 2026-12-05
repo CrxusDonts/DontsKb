@@ -32,10 +32,12 @@ import com.donts.backend.agent.application.mcp.port.ExternalActionStore;
 import com.donts.backend.agent.application.task.dto.CapabilitySnapshot;
 import com.donts.backend.agent.application.task.dto.RunLease;
 import com.donts.backend.agent.application.task.port.TaskFence;
+import com.donts.backend.agent.domain.task.model.AgentToolNames;
 import com.donts.backend.agent.domain.task.model.ApprovalMode;
 import com.donts.backend.agent.infrastructure.engine.AgentScopeEngine;
 import com.donts.backend.agent.infrastructure.engine.prompt.AgentPrompt;
 import com.donts.backend.agent.infrastructure.engine.prompt.AgentPromptComposer;
+import com.donts.backend.agent.infrastructure.persistence.execution.ExecutionHistoryMapper;
 import com.donts.backend.agent.infrastructure.persistence.execution.ExecutionItemRow;
 import com.donts.backend.capture.api.CaptureAgentApi;
 import com.donts.backend.capture.api.CaptureAgentApi.Note;
@@ -229,7 +231,7 @@ class BypassApprovalTest {
             .taskId("task-1")
             .callId("call-1")
             .kind("tool")
-            .name("prepare_connection_action")
+            .name(AgentToolNames.MCP_CALL)
             .status("running")
             .preview("conn-1")
             .revision(1)
@@ -256,6 +258,28 @@ class BypassApprovalTest {
     ExecutionItemRow appliedRow =
         new ExecutionItemRow(summaryJson, detailJson, false, "applied", receiptJson, true);
     assertThat(appliedRow.item().outputPreview()).isEqualTo("已自动应用（Bypass）");
+
+    for (String proposalTool :
+        List.of(
+            AgentToolNames.WRITE_DOC,
+            AgentToolNames.EDIT_DOC,
+            AgentToolNames.CREATE_CAPTURE,
+            AgentToolNames.MCP_CALL,
+            AgentToolNames.ASK_USER)) {
+      ExecutionItem toolItem = base.toBuilder().name(proposalTool).build();
+      ExecutionItemRow pendingRow =
+          new ExecutionItemRow(JsonUtils.toJson(toolItem), null, false, "pending", null, false);
+      assertThat(pendingRow.item().status()).isEqualTo("waiting_confirmation");
+      assertThat(ExecutionHistoryMapper.EXECUTION_FROM).contains("'" + proposalTool + "'");
+    }
+    assertThat(ExecutionHistoryMapper.EXECUTION_FROM)
+        .doesNotContain("apply_document_candidate")
+        .doesNotContain("create_capture_note")
+        .doesNotContain("prepare_connection_action");
+    ExecutionItem readOnlyItem = base.toBuilder().name(AgentToolNames.READ_DOC).build();
+    ExecutionItemRow readOnlyRow =
+        new ExecutionItemRow(JsonUtils.toJson(readOnlyItem), null, true, "pending", null, false);
+    assertThat(readOnlyRow.item().status()).isEqualTo("running");
 
     CapabilitySnapshot baseCaps =
         PromptFixtures.snapshot(Set.of(), false, false, false).toBuilder()
