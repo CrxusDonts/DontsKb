@@ -32,7 +32,7 @@
 | SeaweedFS `4.52` | Compose 与测试 / 已使用 | [官方仓库](https://github.com/seaweedfs/seaweedfs) | `chrislusf/seaweedfs:4.52`；开发与验收用私有 S3 兼容服务 |
 | AWS SDK for Java v2 `2.57.4` | `aws-sdk.version` BOM / `asset` 已使用 | [官方文档](https://docs.aws.amazon.com/sdk-for-java/latest/developer-guide/home.html) | `s3` + `url-connection-client`；`S3Presigner` 短时条件直传、path-style、显式凭据、单次尝试；样例见 [S3DirectUploadStorage](../asset/src/main/java/com/donts/backend/asset/infrastructure/storage/S3DirectUploadStorage.java) |
 | ArchUnit `1.5.1` | `archunit.version` / 测试 | [用户指南](https://www.archunit.org/userguide/html/000_Index.html) | [ArchitectureTest](../backend-app/src/test/java/com/donts/backend/bootstrap/ArchitectureTest.java) 及 `bootstrap/` 守卫测试 |
-| Checkstyle `13.5.0` / Maven 插件 `3.6.0` | 插件固定 / `validate` 强制 | [圈复杂度](https://checkstyle.org/checks/metrics/cyclomaticcomplexity.html)、[重复字符串](https://checkstyle.org/checks/coding/multiplestringliterals.html) | [checkstyle.xml](../config/checkstyle.xml) 与 [checkstyle-agent.xml](../config/checkstyle-agent.xml) |
+| Checkstyle `13.5.0` / Maven 插件 `3.6.0` | 插件固定 / `validate` 强制 | [单文件行数](https://checkstyle.org/checks/sizes/filelength.html)、[圈复杂度](https://checkstyle.org/checks/metrics/cyclomaticcomplexity.html)、[重复字符串](https://checkstyle.org/checks/coding/multiplestringliterals.html) | [checkstyle.xml](../config/checkstyle.xml) 与 [checkstyle-agent.xml](../config/checkstyle-agent.xml) |
 | Spotless `3.11.0` | `spotless.version` / `validate` 强制 | [Maven 文档](https://github.com/diffplug/spotless/tree/main/plugin-maven) | `google-java-format 1.30.0` + Markdown/YAML 去尾随空格与末尾换行 |
 
 ## 业务组件与基础工具
