@@ -19,6 +19,13 @@ type ModelSelectorProps = {
   pending: boolean;
   unavailable: boolean;
   notice?: React.ReactNode;
+  suffix?: React.ReactNode;
+  footer?: React.ReactNode;
+  keepOpenOnSelect?: boolean | undefined;
+  title?: string | undefined;
+  ariaLabel?: string | undefined;
+  labelClassName?: string | undefined;
+  popoverClassName?: string | undefined;
   onValueChange: (id: string) => void;
   className?: string;
 };
@@ -29,7 +36,7 @@ function ProviderMark({ provider, compact = false }: { provider: string; compact
       aria-hidden
       className={cn(
         'grid shrink-0 place-items-center rounded-full bg-kb-well font-semibold text-kb-ink-2 ring-[0.5px] ring-inset ring-kb-hairline',
-        compact ? 'size-4 text-[0.5625rem]' : 'size-5 text-[0.625rem]',
+        compact ? 'size-4 text-[0.5625rem] @max-[380px]:hidden' : 'size-5 text-[0.625rem]',
       )}
     >
       {provider[0]}
@@ -50,6 +57,13 @@ function ModelSelector({
   pending,
   unavailable,
   notice,
+  suffix,
+  footer,
+  keepOpenOnSelect = false,
+  title,
+  ariaLabel,
+  labelClassName,
+  popoverClassName,
   onValueChange,
   className,
 }: ModelSelectorProps) {
@@ -63,7 +77,7 @@ function ModelSelector({
       <PopoverTrigger asChild>
         <button
           type="button"
-          aria-label="选择会话模型"
+          aria-label={ariaLabel ?? '选择会话模型'}
           aria-describedby={description}
           onKeyDown={event => {
             if (event.key === 'ArrowDown') {
@@ -71,7 +85,7 @@ function ModelSelector({
               setOpen(true);
             }
           }}
-          title={label}
+          title={title ?? label}
           disabled={disabled}
           aria-busy={pending || undefined}
           className={cn(
@@ -80,8 +94,9 @@ function ModelSelector({
           )}
         >
           {pending ? <Spinner /> : current && <ProviderMark provider={current.name} compact />}
-          <span id={description} className="min-w-0 truncate font-medium">
-            {label}
+          <span id={description} className="flex min-w-0 items-center gap-1">
+            <span className={cn('min-w-0 truncate font-medium', labelClassName)}>{label}</span>
+            {suffix}
           </span>
           {notice && !pending && (
             <span role="alert" className="shrink-0 text-xs text-destructive">
@@ -98,12 +113,15 @@ function ModelSelector({
             search.current?.focus();
           }}
           align={align}
-          className="w-72 max-w-[calc(100vw-2rem)] p-0"
+          className={cn(
+            'flex max-h-[min(70dvh,420px)] w-[296px] max-w-[calc(100vw-2rem)] flex-col overflow-hidden p-0',
+            popoverClassName,
+          )}
         >
           {notice}
-          <Command {...(value ? { defaultValue: value } : {})}>
+          <Command className="min-h-0 flex-1 rounded-none" {...(value ? { defaultValue: value } : {})}>
             <CommandInput ref={search} aria-label="搜索模型" placeholder="搜索模型…" />
-            <CommandList>
+            <CommandList className="max-h-60 min-h-0 flex-1 overflow-y-auto">
               <CommandEmpty>没有符合条件的模型。</CommandEmpty>
               {groups.map(group => (
                 <CommandGroup key={group.id} heading={group.name}>
@@ -116,7 +134,7 @@ function ModelSelector({
                       disabled={unavailable}
                       onSelect={() => {
                         if (m.id !== value) onValueChange(m.id);
-                        setOpen(false);
+                        if (!keepOpenOnSelect) setOpen(false);
                       }}
                     >
                       <ProviderMark provider={group.name} />
@@ -131,6 +149,7 @@ function ModelSelector({
               ))}
             </CommandList>
           </Command>
+          {footer ? <div className="shrink-0">{footer}</div> : null}
         </PopoverContent>
       )}
     </Popover>

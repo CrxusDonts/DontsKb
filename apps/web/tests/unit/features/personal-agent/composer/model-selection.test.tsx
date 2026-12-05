@@ -8,6 +8,7 @@ const state = vi.hoisted(() => ({
   unbound: false,
   backend: {},
   select: vi.fn(),
+  updateReasoningEffort: vi.fn(),
   create: vi.fn(),
   postMessage: vi.fn(),
   snapshot: vi.fn(),
@@ -28,6 +29,7 @@ vi.mock('../../../../../src/features/personal-agent/personal-agent-api', () => (
     create: state.create,
     postMessage: state.postMessage,
     selectConversationModel: state.select,
+    updateReasoningEffort: state.updateReasoningEffort,
     conversationModel: state.readModel,
     observe: async function* () {
       await new Promise(() => {});
@@ -84,6 +86,7 @@ beforeEach(() => {
   state.readModel.mockReset();
   state.snapshot.mockResolvedValue({ conversation: { id: 'c' }, messages: [], references: [], sequence: 1, tasks: [] });
   state.select.mockReset();
+  state.updateReasoningEffort.mockReset();
   state.create.mockReset();
   state.postMessage.mockReset();
   state.setQueryData.mockReset();
@@ -495,4 +498,55 @@ it('keeps target-conversation error on null -> createdId transition and never le
   expect(view.result.current.conversationId).toBe('other-conversation');
   expect(view.result.current.error).toBeNull();
   expect(view.result.current.busy).toBe(false);
+});
+
+it('persists __new__ draft reasoning effort atomically on create, resets on new conversation, and updates existing conversations via PUT /reasoning-effort', async () => {
+  state.create.mockResolvedValueOnce({ id: 'created-effort', reasoningEffort: 'high' });
+  const view = renderHook(({ id }: { id: string | null }) => usePersonalAgent(id), {
+    initialProps: { id: null as string | null },
+  });
+
+  expect(view.result.current.reasoningEffort).toBeNull();
+  await act(async () => {
+    expect(await view.result.current.setReasoningEffort('high')).toBe(true);
+  });
+  expect(view.result.current.reasoningEffort).toBe('high');
+  expect(state.updateReasoningEffort).not.toHaveBeenCalled();
+
+  await act(async () => {
+    await view.result.current.create(undefined, () => true);
+  });
+  expect(state.create).toHaveBeenCalledWith(expect.any(String), undefined, undefined, 'high');
+  expect(view.result.current.reasoningEffort).toBeNull();
+
+  // Existing conversation updates via PUT /reasoning-effort and exposes inline error on failure
+  state.snapshot.mockResolvedValue({
+    conversation: { id: 'c', reasoningEffort: 'medium', sequence: 1, updatedAt: '2026-12-05T10:00:00Z' },
+    messages: [],
+    references: [],
+    sequence: 1,
+    tasks: [],
+  });
+  state.updateReasoningEffort
+    .mockResolvedValueOnce({ id: 'c', reasoningEffort: 'high', updatedAt: '2026-12-05T10:01:00Z' })
+    .mockRejectedValueOnce(new BackendApiError(400, 'invalid_input', '当前模型不支持所选思考强度'));
+
+  view.rerender({ id: 'c' });
+  await waitFor(() => expect(view.result.current.reasoningEffort).toBe('medium'));
+
+  await act(async () => {
+    expect(await view.result.current.setReasoningEffort('high')).toBe(true);
+  });
+  expect(state.updateReasoningEffort).toHaveBeenCalledWith('c', 'high');
+  expect(view.result.current.reasoningEffort).toBe('high');
+
+  await act(async () => {
+    expect(await view.result.current.setReasoningEffort('xhigh')).toBe(false);
+  });
+  expect(view.result.current.reasoningEffortError).toBe('当前模型不支持所选思考强度');
+
+  // Switching back to new conversation clears draft effort and errors
+  view.rerender({ id: null });
+  expect(view.result.current.reasoningEffort).toBeNull();
+  expect(view.result.current.reasoningEffortError).toBeNull();
 });

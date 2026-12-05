@@ -611,6 +611,14 @@ function AgentConversationContent({
               Icon: PenLine,
             },
           ];
+  const hasReasoningModels = Boolean(
+    catalog?.items.some(item => item.enabled && !item.archived && (item.effectiveSupportedEfforts?.length ?? 0) >= 2),
+  );
+  const activeConversationProfile = changingModel && pendingProfile ? pendingProfile : selectedProfile;
+  const activeProfile = agent.conversationId ? activeConversationProfile : selectedInitialProfile;
+  const activeEffectiveSupportedEfforts = activeProfile?.effectiveSupportedEfforts ?? [];
+  const activeModelDefaultEffort = activeProfile?.options?.reasoningEffort ?? null;
+  const sessionEffort = agent.reasoningEffort ?? null;
   const composerModelChoice = catalog
     ? agent.conversationId
       ? {
@@ -623,6 +631,13 @@ function AgentConversationContent({
           unresolved: !!agent.pendingModel && !!agent.modelError,
           loading: agent.conversationModel?.data === undefined,
           onRetry: agent.retryModel,
+          effectiveSupportedEfforts: activeEffectiveSupportedEfforts,
+          modelDefaultEffort: activeModelDefaultEffort,
+          sessionEffort,
+          onChooseEffort: agent.setReasoningEffort,
+          effortPending: Boolean(agent.reasoningEffortBusy),
+          effortError: agent.reasoningEffortError ?? null,
+          hasReasoningModels,
         }
       : {
           label: selectedInitialProfile?.name ?? '选择模型',
@@ -630,11 +645,23 @@ function AgentConversationContent({
           groups: modelGroups,
           onChoose: async (id: string) => {
             setInitialModel(id);
+            const nextProfile = catalog.items.find(item => item.id === id && item.enabled && !item.archived);
+            const nextSupported = nextProfile?.effectiveSupportedEfforts ?? [];
+            if (sessionEffort && !nextSupported.includes(sessionEffort)) {
+              await agent.setReasoningEffort?.(null);
+            }
           },
           pending: false,
           error: null,
           unresolved: !!agent.pendingCreate,
           loading: !!agent.pendingCreate,
+          effectiveSupportedEfforts: activeEffectiveSupportedEfforts,
+          modelDefaultEffort: activeModelDefaultEffort,
+          sessionEffort,
+          onChooseEffort: agent.setReasoningEffort,
+          effortPending: false,
+          effortError: null,
+          hasReasoningModels,
         }
     : undefined;
   const composerAvailable = agent.conversationId

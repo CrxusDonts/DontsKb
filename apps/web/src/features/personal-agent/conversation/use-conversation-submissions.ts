@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { notify } from '../../../ui/notifications';
 import type { SendOptions } from '../composer/agent-composer';
 import { type AgentDraft, handoffAgentDraft, readAgentDraft, writeAgentDraft } from '../composer/agent-draft-storage';
+import type { ReasoningEffort } from '../composer/effort-options';
 import {
   clearFrozenRequest,
   movePendingMessage,
@@ -229,6 +230,11 @@ export function useConversationSubmissions(
           ('approvalMode' in agent && (agent.approvalMode === 'bypass' || agent.approvalMode === 'default')
             ? agent.approvalMode
             : undefined);
+        const draftReasoningEffort =
+          agent.pendingCreate?.initialReasoningEffort ??
+          ('reasoningEffort' in agent && typeof agent.reasoningEffort === 'string'
+            ? (agent.reasoningEffort as ReasoningEffort)
+            : undefined);
         const createdId = await agent.create(
           effectiveSelection,
           id => {
@@ -244,6 +250,7 @@ export function useConversationSubmissions(
             return true;
           },
           draftApprovalMode,
+          ...(draftReasoningEffort ? [draftReasoningEffort] : []),
         );
         if (createdId) {
           const nextOptions = options ? { ...options, expectedSelectionRevision: undefined } : undefined;

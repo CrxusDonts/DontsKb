@@ -4,7 +4,18 @@ import { TaskRow } from '../../../../../src/features/personal-agent/messages/tas
 import type { PersonalTask } from '../../../../../src/features/personal-agent/runtime/task-stream';
 
 vi.mock('../../../../../src/features/personal-agent/messages/task-message', () => ({
-  TaskMessage: ({ executionActions }: { executionActions: React.ReactNode }) => <div>{executionActions}</div>,
+  TaskMessage: ({
+    executionActions,
+    delegatedTasks,
+  }: {
+    executionActions: React.ReactNode;
+    delegatedTasks?: React.ReactNode;
+  }) => (
+    <div>
+      {executionActions}
+      {delegatedTasks}
+    </div>
+  ),
 }));
 for (const [status, label] of [
   ['not_started', '尚未使用执行环境'],
@@ -199,16 +210,20 @@ it('shows delegated goals and authoritative results on the parent card and its o
   rerender(row(active));
   const list = within(screen.getByRole('region', { name: '子任务' }));
   expect(list.getByRole('list').children).toHaveLength(4);
-  for (const [goal, label] of [
-    ['核对韩文来源', '运行中'],
-    ['汇总四月数据', '已完成'],
-    ['读取旧记录', '失败'],
-    ['分析备用来源', '已取消'],
+  for (const [goal, status] of [
+    ['核对韩文来源', 'running'],
+    ['汇总四月数据', 'done'],
+    ['读取旧记录', 'error'],
+    ['分析备用来源', 'cancelled'],
   ] as const) {
-    expect(list.getByText(goal).closest('li')).toHaveTextContent(label);
+    const rowEl = list.getByText(goal).closest('[data-slot="subagent-row"]');
+    expect(rowEl).toHaveAttribute('data-status', status);
   }
-  fireEvent.click(list.getByRole('button', { name: /汇总四月数据/ }));
-  expect(list.getByText('共核对三份报表。')).toBeVisible();
+  expect(list.queryByText('共核对三份报表。')).not.toBeInTheDocument();
+  expect(list.getByText('正在执行…')).toBeVisible();
+  expect(list.getByText('子任务执行失败')).toBeVisible();
+  expect(list.getByText('已手动停止')).toBeVisible();
+
   fireEvent.click(screen.getByRole('button', { name: '执行详情' }));
   const details = within(screen.getByRole('dialog', { name: '任务详情' }));
   expect(details.getByText('核对韩文来源')).toBeVisible();
@@ -221,7 +236,9 @@ it('shows delegated goals and authoritative results on the parent card and its o
       ],
     }),
   );
-  fireEvent.click(details.getByRole('button', { name: /核对韩文来源/ }));
-  expect(details.getByText('已确认原始出处。')).toBeVisible();
-  expect(details.getByText('核对韩文来源').closest('li')).toHaveTextContent('已完成');
+  expect(details.getByText('核对韩文来源').closest('[data-slot="subagent-row"]')).toHaveAttribute(
+    'data-status',
+    'done',
+  );
+  expect(details.queryByText('已确认原始出处。')).not.toBeInTheDocument();
 });

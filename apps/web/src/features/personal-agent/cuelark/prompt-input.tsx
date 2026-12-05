@@ -119,11 +119,11 @@ function PromptInput({
             title={sendLabel}
             className={cn(
               "relative inline-flex h-8 shrink-0 cursor-pointer items-center justify-center gap-1 rounded-full border-[0.5px] border-kb-rim-flat bg-kb-glow text-[13px] font-semibold text-kb-on-glow shadow-[inset_0_0.5px_0_0_var(--kb-rim-top),var(--kb-shadow-glass-layer)] outline-none transition-[background-color,opacity,transform] duration-(--kb-dur-fast) ease-(--kb-ease-out) hover:bg-kb-glow-hover focus-visible:ring-[3px] focus-visible:ring-kb-ring active:scale-[0.97] active:opacity-70 disabled:pointer-events-none disabled:border-transparent disabled:bg-kb-well disabled:text-kb-ink-3 disabled:shadow-none pointer-coarse:after:absolute pointer-coarse:after:-inset-1.5 pointer-coarse:after:content-['']",
-              !busy && sendLabel === '发送' ? 'min-w-8 px-2 @min-[320px]:px-3.5' : 'size-8 px-0',
+              !busy && sendLabel === '发送' ? 'min-w-8 px-2 @min-[400px]:px-3.5' : 'size-8 px-0',
             )}
           >
             {!busy && sendLabel === '发送' && (
-              <span aria-hidden="true" className="hidden @min-[320px]:inline">
+              <span aria-hidden="true" className="hidden @min-[400px]:inline">
                 发送
               </span>
             )}

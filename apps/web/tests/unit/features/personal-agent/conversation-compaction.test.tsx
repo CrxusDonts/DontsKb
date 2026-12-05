@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -6,13 +6,10 @@ import {
   type ConversationContextUsage,
   getConversationCompactionState,
 } from '../../../../src/features/personal-agent/conversation/conversation-compaction-popover';
-import {
-  ContextMeter,
-  formatTokenCount,
-} from '../../../../src/features/personal-agent/cuelark/context-meter';
+import { ContextMeter, formatTokenCount } from '../../../../src/features/personal-agent/cuelark/context-meter';
 import { CompactionSummaryDivider } from '../../../../src/features/personal-agent/messages/compaction-summary-divider';
 import type { ConversationMessage, PersonalTask } from '../../../../src/features/personal-agent/runtime/task-stream';
-import { clearNotifications, NotificationViewport } from '../../../../src/ui/notifications';
+import { clearNotifications } from '../../../../src/ui/notifications';
 
 function makeTask(overrides: Partial<PersonalTask> = {}): PersonalTask {
   return {
@@ -185,16 +182,24 @@ describe('ContextMeter', () => {
 });
 
 describe('ConversationCompactionPopover', () => {
-  it('keeps the unified ContextMeter trigger interactive and shows disabled compaction reason + session usage inside popover', async () => {
+  it('renders a lean read-only telemetry popover (no form or yellow submit button) with disabled compaction reason and session usage', async () => {
     const user = userEvent.setup();
     const { rerender } = render(
-      <ConversationCompactionPopover tasks={[]} messages={[]} hasSnapshot compacting={false} onCompact={vi.fn()} />,
+      <ConversationCompactionPopover
+        tasks={[]}
+        messages={[]}
+        hasSnapshot
+        compacting={false}
+        onCompact={vi.fn()}
+        onPrefillCompact={vi.fn()}
+      />,
     );
     const trigger = screen.getByRole('button', { name: '上下文占用 0%' });
     expect(trigger).toBeEnabled();
     await user.click(trigger);
     expect(screen.getByRole('status')).toHaveTextContent('当前暂无可压缩的对话历史');
-    expect(screen.getByRole('button', { name: '压缩上下文' })).toBeDisabled();
+    expect(screen.queryByRole('button', { name: '压缩上下文' })).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('保留重点（可选）')).not.toBeInTheDocument();
     expect(screen.getByText('模型请求 0 次')).toBeVisible();
     expect(screen.getByText('0 次任务')).toBeVisible();
 
@@ -205,18 +210,20 @@ describe('ConversationCompactionPopover', () => {
         hasSnapshot
         compacting={false}
         onCompact={vi.fn()}
+        onPrefillCompact={vi.fn()}
       />,
     );
     expect(screen.getByRole('status')).toHaveTextContent('当前有任务运行、排队或等待确认，完成后可压缩上下文');
-    expect(screen.getByRole('button', { name: '压缩上下文' })).toBeDisabled();
+    expect(screen.queryByRole('button', { name: /输入 \/compact/ })).not.toBeInTheDocument();
     expect(screen.getByText('模型请求 2 次')).toBeVisible();
     expect(screen.getByText('工具调用 4 次')).toBeVisible();
     expect(screen.getByText('用时 01:05')).toBeVisible();
     expect(screen.getByText('1 次任务')).toBeVisible();
   });
 
-  it('displays exact/estimated badge, window policy subtitles, breakdown, historyOmitted amber warning, lastCompaction, and respects server-authoritative canCompact', async () => {
+  it('displays single-column breakdown, modelName subtitle, exact/estimated badge, warnings, and ghost /compact prefill action', async () => {
     const user = userEvent.setup();
+    const onPrefillCompact = vi.fn();
     const usage = makeContextUsage({
       usedTokens: 78_000,
       meterMaxTokens: 100_000,
@@ -224,6 +231,7 @@ describe('ConversationCompactionPopover', () => {
       triggerTokens: 80_000,
       windowSource: 'configured',
       estimationMode: 'exact',
+      modelName: 'gpt-5',
       historyTurns: 8,
       historyOmitted: 3,
       canCompact: false,
@@ -244,6 +252,7 @@ describe('ConversationCompactionPopover', () => {
         compacting={false}
         contextUsage={usage}
         onCompact={vi.fn()}
+        onPrefillCompact={onPrefillCompact}
       />,
     );
 
@@ -254,19 +263,22 @@ describe('ConversationCompactionPopover', () => {
     expect(screen.getByText('上下文窗口')).toBeVisible();
     expect(screen.getByText('实测')).toBeVisible();
     expect(screen.getByText('78k / 100k')).toBeVisible();
-    expect(screen.getByText('已配窗口 128k · 约 80k 自动压缩')).toBeVisible();
+    expect(screen.getByText('已配窗口 128k · 约 80k 自动压缩 · gpt-5')).toBeVisible();
+    const breakdown = document.querySelector('[data-slot="context-meter-breakdown"]');
+    expect(breakdown?.className).toContain('grid-cols-1');
+    expect(breakdown?.className).not.toContain('grid-cols-2');
     expect(screen.getByText('系统与工具')).toBeVisible();
     expect(screen.getByText('压缩摘要')).toBeVisible();
     expect(screen.getByText('(8 轮)')).toBeVisible();
     expect(screen.getByText('工作集')).toBeVisible();
     expect(screen.getByText('当前任务')).toBeVisible();
-    expect(screen.getByText('已有 3 轮较早对话超出原文窗口，建议压缩保留要点')).toBeVisible();
+    expect(screen.getByText('已有 3 轮较早对话超出原文窗口，建议 /compact 保留要点')).toBeVisible();
     expect(screen.getByText('上次压缩：涵盖 6 轮 · 释放约 4.5k tokens')).toBeVisible();
-    // Server-authoritative canCompact=false overrides local fallback (which would allow compacting)
+    // Server-authoritative canCompact=false overrides local fallback
     expect(screen.getByText('服务端限制：等待本轮摘要落盘')).toBeVisible();
-    expect(screen.getByRole('button', { name: '压缩上下文' })).toBeDisabled();
+    expect(screen.queryByRole('button', { name: /输入 \/compact/ })).not.toBeInTheDocument();
 
-    // Soft-cap inferred window + estimated badge
+    // Soft-cap inferred window + estimated badge + enabled ghost /compact action
     rerender(
       <ConversationCompactionPopover
         tasks={[makeTask()]}
@@ -280,37 +292,25 @@ describe('ConversationCompactionPopover', () => {
           triggerTokens: 90_000,
           windowSource: 'inferred',
           estimationMode: 'estimated',
+          modelName: 'gemini-4-neon',
           canCompact: true,
         })}
         onCompact={vi.fn()}
+        onPrefillCompact={onPrefillCompact}
       />,
     );
     expect(screen.getByRole('button', { name: '上下文占用 92%' })).toHaveAttribute('data-tone', 'danger');
     expect(screen.getByText('估算')).toBeVisible();
-    expect(screen.getByText('模型窗口 200k · 约 90k 自动压缩')).toBeVisible();
-    expect(screen.getByRole('button', { name: '压缩上下文' })).toBeEnabled();
+    expect(screen.getByText('模型窗口 200k · 约 90k 自动压缩 · gemini-4-neon')).toBeVisible();
+    expect(screen.queryByLabelText('保留重点（可选）')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '压缩上下文' })).not.toBeInTheDocument();
 
-    // Honest 1M window where meterMaxTokens === hardWindowTokens and triggerTokens < hardWindowTokens
-    rerender(
-      <ConversationCompactionPopover
-        tasks={[makeTask()]}
-        messages={[]}
-        hasSnapshot
-        compacting={false}
-        contextUsage={makeContextUsage({
-          usedTokens: 2_800,
-          meterMaxTokens: 1_000_000,
-          hardWindowTokens: 1_000_000,
-          triggerTokens: 160_000,
-          windowSource: 'inferred',
-        })}
-        onCompact={vi.fn()}
-      />,
-    );
-    expect(screen.getByText('2.8k / 1M')).toBeVisible();
-    expect(screen.getByText('模型窗口 1M · 约 160k 自动压缩')).toBeVisible();
+    const ghostBtn = screen.getByRole('button', { name: '输入 /compact 压缩较早上下文' });
+    await user.click(ghostBtn);
+    expect(onPrefillCompact).toHaveBeenCalledOnce();
+    await waitFor(() => expect(screen.queryByText('上下文窗口')).not.toBeInTheDocument());
 
-    // Inferred window where triggerTokens equals hardWindowTokens
+    // Honest 1M window where triggerTokens equals hardWindowTokens omits auto-compact clause
     rerender(
       <ConversationCompactionPopover
         tasks={[makeTask()]}
@@ -323,94 +323,136 @@ describe('ConversationCompactionPopover', () => {
           hardWindowTokens: 128_000,
           triggerTokens: 128_000,
           windowSource: 'inferred',
+          modelName: null,
+        })}
+        onCompact={vi.fn()}
+        onPrefillCompact={onPrefillCompact}
+      />,
+    );
+    await user.click(screen.getByRole('button', { name: '上下文占用 8%' }));
+    expect(screen.getByText('模型窗口 128k')).toBeVisible();
+  });
+
+  it('renders honest 3-state promptCache telemetry (omitted, hit with >=50% green / <50% neutral, and quiet 0% miss)', async () => {
+    const user = userEvent.setup();
+    const { rerender } = render(
+      <ConversationCompactionPopover
+        tasks={[makeTask()]}
+        messages={[]}
+        hasSnapshot
+        compacting={false}
+        contextUsage={makeContextUsage({ promptCache: null })}
+        onCompact={vi.fn()}
+      />,
+    );
+
+    await user.click(screen.getByRole('button', { name: '上下文占用 24%' }));
+    // State 1: null -> omitted
+    expect(screen.queryByText('缓存命中率')).not.toBeInTheDocument();
+    expect(document.querySelector('[data-slot="prompt-cache-usage"]')).toBeNull();
+
+    // State 1b: inputTokens <= 0 -> omitted
+    rerender(
+      <ConversationCompactionPopover
+        tasks={[makeTask()]}
+        messages={[]}
+        hasSnapshot
+        compacting={false}
+        contextUsage={makeContextUsage({
+          promptCache: { inputTokens: 0, cachedTokens: 0, settledRequests: 1 },
         })}
         onCompact={vi.fn()}
       />,
     );
-    expect(screen.getByText('模型窗口 128k')).toBeVisible();
-  });
+    expect(screen.queryByText('缓存命中率')).not.toBeInTheDocument();
 
-  it('guards IME composition, validates 500-char limit, shows spinner while compacting, handles error retry, and notifies on success', async () => {
-    const user = userEvent.setup();
-    let resolveSecond!: (value: any) => void;
-    const onCompact = vi
-      .fn()
-      .mockRejectedValueOnce(new Error('当前有任务正在执行，请等待任务结束后再压缩。'))
-      .mockImplementationOnce(
-        () =>
-          new Promise(resolve => {
-            resolveSecond = resolve;
-          }),
-      );
-
-    render(
-      <>
-        <NotificationViewport />
-        <ConversationCompactionPopover
-          tasks={[makeTask()]}
-          messages={[]}
-          hasSnapshot
-          compacting={false}
-          contextUsage={makeContextUsage({ usedTokens: 40_000, meterMaxTokens: 100_000 })}
-          onCompact={onCompact}
-        />
-      </>,
+    // State 2a: cachedTokens > 0 with >= 50% -> green hit rate + bar + latest rate
+    rerender(
+      <ConversationCompactionPopover
+        tasks={[makeTask()]}
+        messages={[]}
+        hasSnapshot
+        compacting={false}
+        contextUsage={makeContextUsage({
+          promptCache: {
+            inputTokens: 528_000,
+            cachedTokens: 412_000,
+            settledRequests: 6,
+            latestInputTokens: 100_000,
+            latestCachedTokens: 84_000,
+          },
+        })}
+        onCompact={vi.fn()}
+      />,
     );
+    const hitBlock = document.querySelector('[data-slot="prompt-cache-usage"]');
+    expect(hitBlock).toHaveAttribute('data-state', 'hit');
+    const pctEl = screen.getByText('78%');
+    expect(pctEl.className).toContain('text-kb-success');
+    expect(document.querySelector('[data-part="cache-bar-fill"]')?.className).toContain('bg-kb-success');
+    expect(screen.getByText('本会话已命中 412k / 528k 输入 · 最近 84%')).toBeVisible();
 
-    const trigger = screen.getByRole('button', { name: '上下文占用 40%' });
-    expect(trigger).toBeEnabled();
-    expect(trigger).toHaveAttribute('aria-expanded', 'false');
+    // State 2b: cachedTokens > 0 with 1%-49% -> neutral ink, not green
+    rerender(
+      <ConversationCompactionPopover
+        tasks={[makeTask()]}
+        messages={[]}
+        hasSnapshot
+        compacting={false}
+        contextUsage={makeContextUsage({
+          promptCache: {
+            inputTokens: 100_000,
+            cachedTokens: 25_000,
+            settledRequests: 1,
+          },
+        })}
+        onCompact={vi.fn()}
+      />,
+    );
+    const lowPctEl = screen.getByText('25%');
+    expect(lowPctEl.className).toContain('text-kb-ink');
+    expect(lowPctEl.className).not.toContain('text-kb-success');
+    expect(screen.getByText('本会话已命中 25k / 100k 输入')).toBeVisible();
 
-    await user.click(trigger);
-    expect(trigger).toHaveAttribute('aria-expanded', 'true');
-    expect(screen.getByText('上下文窗口')).toBeVisible();
+    // State 3: cachedTokens === 0 && settledRequests >= 1 -> quiet neutral 0% miss, no bar, no red/warning
+    rerender(
+      <ConversationCompactionPopover
+        tasks={[makeTask()]}
+        messages={[]}
+        hasSnapshot
+        compacting={false}
+        contextUsage={makeContextUsage({
+          promptCache: {
+            inputTokens: 12_400,
+            cachedTokens: 0,
+            settledRequests: 2,
+          },
+        })}
+        onCompact={vi.fn()}
+      />,
+    );
+    const missBlock = document.querySelector('[data-slot="prompt-cache-usage"]');
+    expect(missBlock).toHaveAttribute('data-state', 'miss');
+    const missLabel = screen.getByText('0% · 未命中');
+    expect(missLabel.className).toContain('text-kb-ink-2');
+    expect(missLabel.className).not.toContain('danger');
+    expect(missLabel.className).not.toContain('warning');
+    expect(document.querySelector('[data-slot="prompt-cache-bar"]')).toBeNull();
+    expect(screen.getByText('本会话已统计 12k 输入 · 尚无缓存命中')).toBeVisible();
 
-    const input = screen.getByPlaceholderText('保留重点（可选），例如：保留接口与架构决策');
-
-    // Too long (> 500 chars) disables submit and shows inline alert
-    fireEvent.change(input, { target: { value: '字'.repeat(501) } });
-    expect(screen.getByRole('alert')).toHaveTextContent('保留重点最多 500 字');
-    expect(screen.getByRole('button', { name: '压缩上下文' })).toBeDisabled();
-
-    // IME composing Enter does not submit
-    fireEvent.change(input, { target: { value: '保留接口与架构决策' } });
-    fireEvent.compositionStart(input);
-    fireEvent.keyDown(input, { key: 'Enter', isComposing: true });
-    expect(onCompact).not.toHaveBeenCalled();
-    fireEvent.compositionEnd(input);
-
-    // First attempt fails -> inline error shown & input preserved
-    await user.click(screen.getByRole('button', { name: '压缩上下文' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('当前有任务正在执行');
-    expect(input).toHaveValue('保留接口与架构决策');
-    expect(onCompact).toHaveBeenCalledWith('保留接口与架构决策');
-
-    // Second attempt shows spinner & blocks duplicate submits
-    await user.click(screen.getByRole('button', { name: '压缩上下文' }));
-    const busyButton = screen.getByRole('button', { name: '正在压缩…' });
-    expect(busyButton).toBeDisabled();
-    expect(busyButton).toHaveAttribute('aria-busy', 'true');
-    expect(busyButton.querySelector('[data-slot="spinner"]')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: '取消' })).toBeDisabled();
-    expect(onCompact).toHaveBeenCalledTimes(2);
-
-    // Resolve -> closes popover and emits gentle toast notification
-    await act(async () => {
-      resolveSecond({
-        id: 'comp-2',
-        conversationId: 'conv-1',
-        messageId: 'msg-comp-2',
-        compactedTurns: 5,
-        sourceChars: 14000,
-        summaryChars: 700,
-        instruction: '保留接口与架构决策',
-        summary: '## 交接摘要',
-        createdAt: '2026-12-04T10:10:00Z',
-        sequence: 9,
-      });
-    });
-    await waitFor(() => expect(screen.queryByText('上下文窗口')).not.toBeInTheDocument());
-    expect(screen.getByText('已压缩较早上下文（涵盖 5 轮）')).toBeVisible();
+    // Compacting spinner inside popover footer
+    rerender(
+      <ConversationCompactionPopover
+        tasks={[makeTask()]}
+        messages={[]}
+        hasSnapshot
+        compacting
+        contextUsage={makeContextUsage()}
+        onCompact={vi.fn()}
+        onPrefillCompact={vi.fn()}
+      />,
+    );
+    expect(screen.getByText('正在压缩较早上下文…')).toBeVisible();
   });
 });
 

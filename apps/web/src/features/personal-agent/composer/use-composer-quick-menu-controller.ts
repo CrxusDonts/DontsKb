@@ -1,13 +1,16 @@
 import { QueryClient, QueryClientContext, skipToken, useQuery } from '@tanstack/react-query';
 import { type RefObject, useContext, useEffect, useId, useMemo, useState } from 'react';
+import { notify } from '../../../ui/notifications';
 import { type AgentSkillsApi, agentSkillsQueryKey } from '../skills/agent-skills-api';
 import { MAX_SELECTED_SKILLS } from '../skills/skill-frontmatter';
 import type { AgentDraft, SendOptions } from './agent-draft-storage';
 import type { SearchAttachments } from './attachment-picker';
 import {
   detectQuickMenuTrigger,
+  type QuickMenuCommandAvailability,
   type QuickMenuItem,
   removeQuickMenuToken,
+  replaceQuickMenuToken,
   useComposerQuickMenu,
 } from './composer-quick-menu';
 
@@ -18,6 +21,8 @@ export function useComposerQuickMenuController({
   full,
   skillsApi,
   skillsScope,
+  hasSystemCommands = true,
+  commandAvailability,
   onSearch,
   onSearchCaptures,
   persist,
@@ -30,6 +35,8 @@ export function useComposerQuickMenuController({
   full: boolean;
   skillsApi?: AgentSkillsApi | undefined;
   skillsScope: string;
+  hasSystemCommands?: boolean | undefined;
+  commandAvailability?: QuickMenuCommandAvailability | undefined;
   onSearch?: SearchAttachments | undefined;
   onSearchCaptures?: SearchAttachments | undefined;
   persist: (nextOrUpdater: AgentDraft | ((prev: AgentDraft) => AgentDraft)) => boolean;
@@ -49,13 +56,17 @@ export function useComposerQuickMenuController({
   const attachedCaptureIds = useMemo(() => new Set(captures.map(item => item.id)), [captures]);
   const attachedSkillIds = useMemo(() => new Set(selectedSkills.map(item => item.id)), [selectedSkills]);
 
-  const rawQuickTrigger =
+  const detectedTrigger =
     frozenInput || !!workflow || isComposingState
       ? null
       : detectQuickMenuTrigger(draft.text, caret, {
           mention: Boolean(onSearch || onSearchCaptures),
-          skill: Boolean(skillsApi),
+          slash: Boolean(skillsApi || hasSystemCommands),
         });
+  const atStartOfInput = Boolean(detectedTrigger && draft.text.slice(0, detectedTrigger.start).trim().length === 0);
+  // Without skillsApi, mid-sentence `/` has neither skills nor system commands to show.
+  const rawQuickTrigger =
+    detectedTrigger && detectedTrigger.mode === 'skill' && !skillsApi && !atStartOfInput ? null : detectedTrigger;
   const rawTriggerKey = rawQuickTrigger ? `${rawQuickTrigger.mode}:${rawQuickTrigger.start}` : null;
   const quickTrigger = rawTriggerKey && rawTriggerKey === dismissedTrigger ? null : rawQuickTrigger;
 
@@ -79,11 +90,13 @@ export function useComposerQuickMenuController({
 
   const quickMenu = useComposerQuickMenu({
     trigger: quickTrigger,
+    atStartOfInput: hasSystemCommands && atStartOfInput,
+    commandAvailability,
     onSearch,
     onSearchCaptures,
     skills: skillCatalog.data,
-    skillsLoading: skillCatalog.isLoading,
-    skillsError: skillCatalog.isError && !skillCatalog.data,
+    skillsLoading: Boolean(skillsApi) && skillCatalog.isLoading,
+    skillsError: Boolean(skillsApi) && skillCatalog.isError && !skillCatalog.data,
     attachedPageIds,
     attachedCaptureIds,
     attachedSkillIds,
@@ -91,6 +104,31 @@ export function useComposerQuickMenuController({
 
   function selectQuickMenuItem(item: QuickMenuItem) {
     if (frozenInput || !quickTrigger) return;
+    if (item.kind === 'command') {
+      if (item.disabled) {
+        notify({
+          topic: 'agent-conversation-compaction',
+          message: item.disabledReason ?? '当前无法压缩上下文',
+          tone: 'error',
+        });
+        inputRef.current?.focus({ preventScroll: true });
+        return;
+      }
+      let nextCaret = caret;
+      persist(prev => {
+        const replaced = replaceQuickMenuToken(prev.text, quickTrigger, item.insertText);
+        nextCaret = replaced.caret;
+        return { ...prev, text: replaced.text };
+      });
+      setCaret(nextCaret);
+      setDismissedTrigger(null);
+      inputRef.current?.focus({ preventScroll: true });
+      requestAnimationFrame(() => {
+        inputRef.current?.focus({ preventScroll: true });
+        inputRef.current?.setSelectionRange(nextCaret, nextCaret);
+      });
+      return;
+    }
     if ((item.kind === 'page' || item.kind === 'capture') && !item.attached && full) {
       setAttachmentError('最多挂载 5 个页面或收集卡片。');
       setDismissedTrigger(`${quickTrigger.mode}:${quickTrigger.start}`);

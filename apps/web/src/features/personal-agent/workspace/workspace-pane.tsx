@@ -39,7 +39,11 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '.
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../cuelark/tabs';
 import { ToggleGroup, ToggleGroupItem } from '../cuelark/toggle-group';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '../cuelark/tooltip';
-import { type AgentDelegatedTaskMaterial, delegatedRoleLabel } from '../messages/delegated-task-meta';
+import {
+  type AgentDelegatedTaskMaterial,
+  delegatedRoleLabel,
+  resolveDelegatedDisplayTitle,
+} from '../messages/delegated-task-meta';
 import type { ExecutionApi } from '../messages/execution-item';
 import type { PersonalAgentApi } from '../personal-agent-api';
 import { FilesTab, matchWorkspaceFile, TerminalTab } from './files-terminal-tab';
@@ -404,7 +408,9 @@ export function WorkspacePane({
       : effectiveTab === 'files'
         ? selectedMaterial?.title || selectedFile?.fileName || '文件'
         : effectiveTab === 'subagents'
-          ? selectedSubagent?.goal || '子任务'
+          ? selectedSubagent
+            ? resolveDelegatedDisplayTitle(selectedSubagent)
+            : '子任务'
           : effectiveTab === 'trace'
             ? '执行轨迹'
             : '终端输出';

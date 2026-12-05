@@ -3,8 +3,8 @@ import {
   applyTaskEvent,
   mergeCompactionReceipt,
   mergeMessageReceipt,
-  parseTaskEvents,
   type PersonalTask,
+  parseTaskEvents,
   retainActivity,
   type TaskEvent,
   TaskResyncRequired,
@@ -868,4 +868,46 @@ it('reconciles live contextUsage from active task latestInputTokens and ignores 
   expect(next.contextUsage?.usedTokens).toBe(6_400);
   expect(next.contextUsage?.estimationMode).toBe('exact');
   expect(next.contextUsage?.breakdown.currentTask).toBe(4_500);
+});
+
+it('parses and applies reasoning_effort_changed SSE events, treating omitted payload.reasoningEffort as null reset', async () => {
+  const setEffortEvent: TaskEvent = {
+    ...event,
+    eventId: 'effort-1',
+    taskId: null,
+    sequence: 3,
+    occurredAt: '2026-12-05T10:00:00Z',
+    kind: 'reasoning_effort_changed',
+    payload: { reasoningEffort: 'high' },
+  };
+  const resetEffortEvent: TaskEvent = {
+    ...event,
+    eventId: 'effort-2',
+    taskId: null,
+    sequence: 4,
+    occurredAt: '2026-12-05T10:01:00Z',
+    kind: 'reasoning_effort_changed',
+    payload: {},
+  };
+
+  const parsed: TaskEvent[] = [];
+  for await (const item of parseTaskEvents(
+    frames(
+      `event: reasoning_effort_changed\ndata: ${JSON.stringify(setEffortEvent)}\n\nevent: reasoning_effort_changed\ndata: ${JSON.stringify(resetEffortEvent)}\n\n`,
+    ),
+    'c',
+  )) {
+    parsed.push(item);
+  }
+  expect(parsed).toEqual([setEffortEvent, resetEffortEvent]);
+
+  const afterSet = applyTaskEvent(snapshot, parsed[0]!);
+  expect(afterSet.conversation.reasoningEffort).toBe('high');
+  expect(afterSet.conversation.updatedAt).toBe('2026-12-05T10:00:00Z');
+  expect(afterSet.sequence).toBe(3);
+
+  const afterReset = applyTaskEvent(afterSet, parsed[1]!);
+  expect(afterReset.conversation.reasoningEffort).toBeNull();
+  expect(afterReset.conversation.updatedAt).toBe('2026-12-05T10:01:00Z');
+  expect(afterReset.sequence).toBe(4);
 });

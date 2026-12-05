@@ -1,17 +1,16 @@
 import type { BackendComponents } from '@dontskb/api-client';
-import { isImeComposing } from '@dontskb/editor/browser/ime';
-import { useEffect, useId, useRef, useState } from 'react';
-import { notify } from '../../../ui/notifications';
-import { Button } from '../cuelark/button';
+import { cn } from '@dontskb/ui/kit/cn';
+import { Spinner } from '@dontskb/ui/kit/spinner';
+import { ChevronRight } from 'lucide-react';
+import { useRef, useState } from 'react';
 import { ContextMeter, type ContextMeterSlice, formatTokenCount } from '../cuelark/context-meter';
-import { Input } from '../cuelark/input';
 import type { ConversationMessage, PersonalTask } from '../runtime/task-stream';
 
 const ACTIVE_TASK_STATUSES = new Set(['queued', 'running', 'stopping', 'waiting_confirmation']);
 const TERMINAL_TASK_STATUSES = new Set(['completed', 'blocked', 'cancelled']);
-const MAX_INSTRUCTION_LENGTH = 500;
 
 export type ConversationContextUsage = BackendComponents['schemas']['AgentConversationContextUsage'];
+export type ConversationPromptCacheUsage = BackendComponents['schemas']['AgentConversationPromptCacheUsage'];
 
 export interface ConversationSessionUsage {
   models: number;
@@ -23,6 +22,12 @@ export interface ConversationSessionUsage {
 export interface ConversationCompactionState {
   disabled: boolean;
   reason: string | null;
+}
+
+export interface CompactionAvailability {
+  canCompact: boolean;
+  compacting: boolean;
+  disabledReason: string | null;
 }
 
 function taskTimestamp(task: PersonalTask): number {
@@ -61,7 +66,11 @@ function windowPolicySubtitle(usage: ConversationContextUsage): string {
       : usage.windowSource === 'inferred'
         ? `模型窗口 ${hard}`
         : `默认窗口 ${hard}`;
-  return hasTrigger ? `${sourcePrefix} · 约 ${trigger} 自动压缩` : sourcePrefix;
+  const parts = [sourcePrefix];
+  if (hasTrigger) parts.push(`约 ${trigger} 自动压缩`);
+  const model = usage.modelName?.trim();
+  if (model) parts.push(model);
+  return parts.join(' · ');
 }
 
 function buildContextBreakdown(usage: ConversationContextUsage): ContextMeterSlice[] {
@@ -82,6 +91,81 @@ function buildContextBreakdown(usage: ConversationContextUsage): ContextMeterSli
     slices.push({ label: '当前任务', tokens: breakdown.currentTask });
   }
   return slices;
+}
+
+function computeCacheHitRate(cachedTokens: number, inputTokens: number): number {
+  if (!Number.isFinite(inputTokens) || inputTokens <= 0) return 0;
+  const safeCached = Number.isFinite(cachedTokens) ? cachedTokens : 0;
+  return Math.round(Math.min(1, Math.max(0, safeCached / inputTokens)) * 100);
+}
+
+function PromptCacheBlock({ cache }: { cache: ConversationPromptCacheUsage }) {
+  if (cache.inputTokens <= 0 || cache.settledRequests < 1) return null;
+
+  const isHit = cache.cachedTokens > 0;
+  const hitRate = computeCacheHitRate(cache.cachedTokens, cache.inputTokens);
+  const highHit = hitRate >= 50;
+  const hasLatest =
+    isHit &&
+    cache.settledRequests > 1 &&
+    typeof cache.latestInputTokens === 'number' &&
+    cache.latestInputTokens > 0 &&
+    typeof cache.latestCachedTokens === 'number';
+  const latestRate = hasLatest ? computeCacheHitRate(cache.latestCachedTokens!, cache.latestInputTokens!) : null;
+  const detailText = isHit
+    ? `本会话已命中 ${formatTokenCount(cache.cachedTokens)} / ${formatTokenCount(cache.inputTokens)} 输入${
+        latestRate !== null ? ` · 最近 ${latestRate}%` : ''
+      }`
+    : `本会话已统计 ${formatTokenCount(cache.inputTokens)} 输入 · 尚无缓存命中`;
+
+  return (
+    <div
+      data-slot="prompt-cache-usage"
+      data-state={isHit ? 'hit' : 'miss'}
+      className="grid gap-1.5 border-t-[0.5px] border-kb-hairline pt-2.5 text-left"
+    >
+      <div className="flex items-center justify-between gap-2 text-xs">
+        <span className="flex items-center gap-1.5 text-kb-ink-2">
+          {isHit ? (
+            <span
+              aria-hidden="true"
+              className={cn('size-1.5 shrink-0 rounded-full', highHit ? 'bg-kb-success' : 'bg-kb-ink-3')}
+            />
+          ) : null}
+          <span>缓存命中率</span>
+        </span>
+        {isHit ? (
+          <span className={cn('font-mono tabular-nums font-medium', highHit ? 'text-kb-success' : 'text-kb-ink')}>
+            {hitRate}%
+          </span>
+        ) : (
+          <span className="font-mono tabular-nums text-kb-ink-2">0% · 未命中</span>
+        )}
+      </div>
+      {isHit ? (
+        <div
+          data-slot="prompt-cache-bar"
+          className="h-[3px] w-full overflow-hidden rounded-full bg-kb-well"
+          aria-hidden="true"
+        >
+          <div
+            data-part="cache-bar-fill"
+            className={cn(
+              'h-full rounded-full transition-[width] duration-300 ease-cue',
+              highHit ? 'bg-kb-success' : 'bg-kb-ink-2',
+            )}
+            style={{ width: `${hitRate}%` }}
+          />
+        </div>
+      ) : null}
+      <p
+        className="m-0 truncate text-left font-mono text-[11px] leading-4 tabular-nums text-kb-ink-2"
+        title={detailText}
+      >
+        {detailText}
+      </p>
+    </div>
+  );
 }
 
 export function getConversationCompactionState({
@@ -131,6 +215,52 @@ export function getConversationCompactionState({
   return { disabled: false, reason: null };
 }
 
+export function resolveCompactionAvailability(
+  control:
+    | {
+        tasks: readonly PersonalTask[];
+        messages: readonly ConversationMessage[];
+        hasSnapshot: boolean;
+        compacting: boolean;
+        contextUsage?: ConversationContextUsage | null | undefined;
+        onCompact?: unknown;
+      }
+    | undefined,
+): CompactionAvailability {
+  if (!control) {
+    return { canCompact: false, compacting: false, disabledReason: '开始对话后可压缩上下文' };
+  }
+  if (control.compacting) {
+    return { canCompact: false, compacting: true, disabledReason: '正在压缩上下文…' };
+  }
+  if (!control.onCompact) {
+    return { canCompact: false, compacting: false, disabledReason: '当前暂不支持压缩上下文' };
+  }
+  if (!control.hasSnapshot) {
+    return { canCompact: false, compacting: false, disabledReason: '正在读取会话记录' };
+  }
+  const fallback = getConversationCompactionState({
+    tasks: control.tasks,
+    messages: control.messages,
+    hasSnapshot: control.hasSnapshot,
+    compacting: false,
+  });
+  if (control.contextUsage != null) {
+    return control.contextUsage.canCompact
+      ? { canCompact: true, compacting: false, disabledReason: null }
+      : {
+          canCompact: false,
+          compacting: false,
+          disabledReason: control.contextUsage.compactDisabledReason || fallback.reason || '当前暂无可压缩的对话历史',
+        };
+  }
+  return {
+    canCompact: !fallback.disabled,
+    compacting: false,
+    disabledReason: fallback.reason,
+  };
+}
+
 export interface ConversationCompactionPopoverProps {
   tasks: readonly PersonalTask[];
   messages: readonly ConversationMessage[];
@@ -141,6 +271,7 @@ export interface ConversationCompactionPopoverProps {
   onCompact?:
     | ((instruction?: string | null) => Promise<BackendComponents['schemas']['AgentConversationCompaction']>)
     | undefined;
+  onPrefillCompact?: (() => void) | undefined;
   buttonSize?: 'icon' | 'icon-sm';
   popoverSide?: 'top' | 'bottom';
   hidePercentOnNarrow?: boolean | undefined;
@@ -154,89 +285,28 @@ export function ConversationCompactionPopover({
   contextUsage,
   sessionUsage: providedSessionUsage,
   onCompact,
+  onPrefillCompact,
   buttonSize = 'icon',
   popoverSide = 'top',
   hidePercentOnNarrow = false,
 }: ConversationCompactionPopoverProps) {
   const [open, setOpen] = useState(false);
-  const [instruction, setInstruction] = useState('');
-  const [submitting, setSubmitting] = useState(false);
-  const [submitError, setSubmitError] = useState<string | null>(null);
-  const submittingRef = useRef(false);
-  const composingRef = useRef(false);
-  const mountedRef = useRef(true);
-  const inputId = useId();
-  const feedbackId = useId();
+  const prefillingCompactRef = useRef(false);
 
-  useEffect(() => {
-    mountedRef.current = true;
-    return () => {
-      mountedRef.current = false;
-    };
-  }, []);
-
-  const busy = submitting || compacting;
-  const fallbackState = getConversationCompactionState({ tasks, messages, hasSnapshot, compacting: busy });
-
-  let compactionDisabled: boolean;
-  let disabledReason: string | null;
-  if (busy) {
-    compactionDisabled = true;
-    disabledReason = '正在压缩上下文…';
-  } else if (!onCompact) {
-    compactionDisabled = true;
-    disabledReason = '当前暂不支持压缩上下文';
-  } else if (!hasSnapshot) {
-    compactionDisabled = true;
-    disabledReason = '正在读取会话记录';
-  } else if (contextUsage != null) {
-    compactionDisabled = !contextUsage.canCompact;
-    disabledReason = contextUsage.canCompact
-      ? null
-      : contextUsage.compactDisabledReason || fallbackState.reason || '当前暂无可压缩的对话历史';
-  } else {
-    compactionDisabled = fallbackState.disabled;
-    disabledReason = fallbackState.reason;
-  }
-
-  const trimmed = instruction.trim();
-  const instructionLength = [...trimmed].length;
-  const tooLong = instructionLength > MAX_INSTRUCTION_LENGTH;
-  const canSubmit = !busy && !tooLong && !compactionDisabled && Boolean(onCompact);
+  const availability = resolveCompactionAvailability({
+    tasks,
+    messages,
+    hasSnapshot,
+    compacting,
+    contextUsage,
+    onCompact,
+  });
 
   const usedTokens = contextUsage?.usedTokens ?? 0;
   const meterMaxTokens = contextUsage && contextUsage.meterMaxTokens > 0 ? contextUsage.meterMaxTokens : 0;
   const breakdown = contextUsage ? buildContextBreakdown(contextUsage) : undefined;
   const sessionUsage = providedSessionUsage ?? summarizeSessionUsage(tasks);
-  const showCompactionForm = !compactionDisabled || busy || Boolean(submitError);
-
-  async function submit() {
-    if (!canSubmit || submittingRef.current || composingRef.current || !onCompact) return;
-    submittingRef.current = true;
-    setSubmitting(true);
-    setSubmitError(null);
-    try {
-      const result = await onCompact(trimmed || null);
-      if (!mountedRef.current) return;
-      setOpen(false);
-      setInstruction('');
-      setSubmitError(null);
-      notify({
-        topic: 'agent-conversation-compaction',
-        message:
-          result && typeof result.compactedTurns === 'number' && result.compactedTurns > 0
-            ? `已压缩较早上下文（涵盖 ${result.compactedTurns} 轮）`
-            : '已压缩较早上下文',
-        tone: 'success',
-      });
-    } catch (error) {
-      if (!mountedRef.current) return;
-      setSubmitError(error instanceof Error && error.message ? error.message : '压缩上下文失败，请稍后重试。');
-    } finally {
-      submittingRef.current = false;
-      if (mountedRef.current) setSubmitting(false);
-    }
-  }
+  const promptCache = contextUsage?.promptCache;
 
   const headerBadge = contextUsage ? (
     <span className="rounded-full bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">
@@ -246,18 +316,18 @@ export function ConversationCompactionPopover({
 
   const notice =
     contextUsage && (contextUsage.historyOmitted > 0 || contextUsage.lastCompaction) ? (
-      <div className="grid gap-1.5">
+      <div className="grid gap-1.5 text-left">
         {contextUsage.historyOmitted > 0 && (
           <p
             role="status"
             data-slot="context-omitted-warning"
-            className="m-0 rounded-kb-ribbon bg-kb-warning-tint/85 px-2.5 py-1.5 text-[11.5px] leading-4.5 text-kb-warning"
+            className="m-0 rounded-kb-ribbon bg-kb-warning-tint/85 px-2.5 py-1.5 text-left text-[11.5px] leading-4.5 text-kb-warning"
           >
-            已有 {contextUsage.historyOmitted} 轮较早对话超出原文窗口，建议压缩保留要点
+            已有 {contextUsage.historyOmitted} 轮较早对话超出原文窗口，建议 /compact 保留要点
           </p>
         )}
         {contextUsage.lastCompaction && (
-          <p className="m-0 text-[11px] leading-4.5 text-muted-foreground">
+          <p className="m-0 text-left text-[11px] leading-4.5 text-muted-foreground">
             上次压缩：涵盖 {contextUsage.lastCompaction.compactedTurns} 轮 · 释放约{' '}
             {formatTokenCount(contextUsage.lastCompaction.savedTokensEstimate)} tokens
           </p>
@@ -266,18 +336,49 @@ export function ConversationCompactionPopover({
     ) : undefined;
 
   const footer = (
-    <div
-      data-slot="session-usage-footer"
-      className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 border-t-[0.5px] border-kb-hairline pt-2.5 text-[11px] tabular-nums text-muted-foreground"
-    >
-      <span className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
-        <span>模型请求 {sessionUsage.models} 次</span>
-        <span aria-hidden="true">·</span>
-        <span>工具调用 {sessionUsage.tools} 次</span>
-        <span aria-hidden="true">·</span>
-        <span>用时 {sessionUsage.duration}</span>
-      </span>
-      <span>{sessionUsage.taskCount} 次任务</span>
+    <div className="grid gap-2 text-left">
+      <div
+        data-slot="session-usage-footer"
+        className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 border-t-[0.5px] border-kb-hairline pt-2.5 text-left text-[11px] tabular-nums text-kb-ink-3"
+      >
+        <span className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
+          <span>模型请求 {sessionUsage.models} 次</span>
+          <span aria-hidden="true">·</span>
+          <span>工具调用 {sessionUsage.tools} 次</span>
+          <span aria-hidden="true">·</span>
+          <span>用时 {sessionUsage.duration}</span>
+        </span>
+        <span>{sessionUsage.taskCount} 次任务</span>
+      </div>
+
+      <div className="border-t-[0.5px] border-kb-hairline pt-2">
+        {availability.compacting ? (
+          <div role="status" className="flex items-center gap-1.5 px-1 py-1 text-left text-[11.5px] text-kb-ink-2">
+            <Spinner className="size-3 shrink-0" />
+            <span>正在压缩较早上下文…</span>
+          </div>
+        ) : availability.canCompact && onPrefillCompact ? (
+          <button
+            type="button"
+            data-slot="context-meter-compact-action"
+            onClick={() => {
+              prefillingCompactRef.current = true;
+              setOpen(false);
+              onPrefillCompact();
+            }}
+            className="flex w-full cursor-pointer items-center justify-between gap-2 rounded-kb-ribbon border-0 bg-transparent px-1.5 py-1.5 text-left text-[11.5px] text-kb-ink-2 transition-colors duration-(--kb-dur-fast) hover:bg-kb-well hover:text-kb-ink focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-kb-ring"
+          >
+            <span>输入 /compact 压缩较早上下文</span>
+            <ChevronRight aria-hidden="true" className="size-3.5 shrink-0 text-kb-ink-3" />
+          </button>
+        ) : !availability.canCompact ? (
+          <p role="status" className="m-0 px-1 py-0.5 text-left text-[11px] leading-4 text-kb-ink-3">
+            {availability.disabledReason ?? '当前暂无可压缩的对话历史'}
+          </p>
+        ) : (
+          <p className="m-0 px-1 py-0.5 text-left text-[11px] leading-4 text-kb-ink-3">输入 /compact 压缩较早上下文</p>
+        )}
+      </div>
     </div>
   );
 
@@ -289,11 +390,7 @@ export function ConversationCompactionPopover({
       compact={buttonSize === 'icon-sm'}
       hidePercentOnNarrow={hidePercentOnNarrow}
       open={open}
-      onOpenChange={next => {
-        if (submittingRef.current || compacting) return;
-        if (next) setSubmitError(null);
-        setOpen(next);
-      }}
+      onOpenChange={setOpen}
       headerBadge={headerBadge}
       summaryText={
         contextUsage
@@ -303,100 +400,29 @@ export function ConversationCompactionPopover({
             : '统计中…'
       }
       subtitle={contextUsage ? windowPolicySubtitle(contextUsage) : undefined}
-      notice={notice}
+      notice={
+        promptCache && promptCache.inputTokens > 0 && promptCache.settledRequests >= 1 ? (
+          <>
+            <PromptCacheBlock cache={promptCache} />
+            {notice}
+          </>
+        ) : (
+          notice
+        )
+      }
       footer={footer}
       contentClassName="max-w-[calc(100vw-1.5rem)]"
       contentProps={{
         side: popoverSide,
         align: 'end',
-        onEscapeKeyDown: event => {
-          if (submittingRef.current || compacting || composingRef.current || isImeComposing(event)) {
+        onCloseAutoFocus: event => {
+          if (prefillingCompactRef.current) {
+            prefillingCompactRef.current = false;
             event.preventDefault();
           }
         },
-        onPointerDownOutside: event => {
-          if (submittingRef.current || compacting) event.preventDefault();
-        },
-        onInteractOutside: event => {
-          if (submittingRef.current || compacting) event.preventDefault();
-        },
       }}
-    >
-      <div className="border-t-[0.5px] border-kb-hairline pt-3">
-        {showCompactionForm ? (
-          <form
-            className="grid gap-2.5"
-            onSubmit={event => {
-              event.preventDefault();
-              void submit();
-            }}
-          >
-            <div className="grid gap-1.5">
-              <label htmlFor={inputId} className="text-xs font-medium text-foreground">
-                保留重点（可选）
-              </label>
-              <Input
-                id={inputId}
-                size="sm"
-                value={instruction}
-                readOnly={busy}
-                placeholder="保留重点（可选），例如：保留接口与架构决策"
-                aria-invalid={tooLong || undefined}
-                aria-describedby={tooLong || submitError ? feedbackId : undefined}
-                onCompositionStart={() => {
-                  composingRef.current = true;
-                }}
-                onCompositionEnd={() => {
-                  composingRef.current = false;
-                }}
-                onKeyDown={event => {
-                  if (
-                    (composingRef.current || isImeComposing(event)) &&
-                    (event.key === 'Enter' || event.key === 'Escape')
-                  ) {
-                    event.preventDefault();
-                    event.stopPropagation();
-                  }
-                }}
-                onChange={event => {
-                  setInstruction(event.target.value);
-                  setSubmitError(null);
-                }}
-              />
-              {(tooLong || submitError) && (
-                <p id={feedbackId} role="alert" className="m-0 text-xs text-destructive">
-                  {tooLong ? `保留重点最多 ${MAX_INSTRUCTION_LENGTH} 字。` : submitError}
-                </p>
-              )}
-            </div>
-            <div className="flex items-center justify-end gap-2">
-              <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={() => setOpen(false)}>
-                取消
-              </Button>
-              <Button
-                type="submit"
-                size="sm"
-                variant="primary"
-                loading={busy}
-                aria-label={busy ? '正在压缩…' : '压缩上下文'}
-                disabled={!canSubmit}
-              >
-                压缩上下文
-              </Button>
-            </div>
-          </form>
-        ) : (
-          <div className="flex items-center justify-between gap-2">
-            <p role="status" className="m-0 min-w-0 flex-1 text-[11.5px] leading-4.5 text-muted-foreground">
-              {disabledReason ?? '当前暂无可压缩的对话历史'}
-            </p>
-            <Button type="button" size="sm" variant="secondary" disabled aria-description={disabledReason ?? undefined}>
-              压缩上下文
-            </Button>
-          </div>
-        )}
-      </div>
-    </ContextMeter>
+    />
   );
 }
 

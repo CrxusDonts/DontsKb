@@ -5,9 +5,10 @@ import { TaskResyncRequired } from '../../../../src/features/personal-agent/runt
 
 it('posts unified conversation messages with typed WorkRefs and queries conversation references', async () => {
   const POST = vi.fn().mockResolvedValue({ response: { ok: true }, data: { code: 'success', desc: '', data: {} } });
+  const PUT = vi.fn().mockResolvedValue({ response: { ok: true }, data: { code: 'success', desc: '', data: {} } });
   const GET = vi.fn().mockResolvedValue({ response: { ok: true }, data: { code: 'success', desc: '', data: [] } });
   const api = createPersonalAgentApi(
-    { POST, GET } as unknown as ReturnType<typeof createBackendClient>,
+    { POST, PUT, GET } as unknown as ReturnType<typeof createBackendClient>,
     fetch,
     'http://local',
   );
@@ -66,6 +67,27 @@ it('posts unified conversation messages with typed WorkRefs and queries conversa
     params: { path: { id: 'c' } },
     body: { operationId: 'op-compact-1', instruction: '保留接口与架构决策' },
     signal: expect.any(AbortSignal),
+  });
+
+  await api.updateReasoningEffort('c', 'xhigh');
+  expect(PUT).toHaveBeenCalledWith('/api/v1/agent/conversations/{id}/reasoning-effort', {
+    params: { path: { id: 'c' } },
+    body: { reasoningEffort: 'xhigh' },
+  });
+
+  await api.updateReasoningEffort('c', null);
+  expect(PUT).toHaveBeenCalledWith('/api/v1/agent/conversations/{id}/reasoning-effort', {
+    params: { path: { id: 'c' } },
+    body: { reasoningEffort: null },
+  });
+
+  await api.create('op-create-effort', undefined, 'bypass', 'high');
+  expect(POST).toHaveBeenCalledWith('/api/v1/agent/conversations', {
+    body: {
+      operationId: 'op-create-effort',
+      initialApprovalMode: 'bypass',
+      initialReasoningEffort: 'high',
+    },
   });
 });
 

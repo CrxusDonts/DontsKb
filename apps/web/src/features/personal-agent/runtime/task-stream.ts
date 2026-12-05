@@ -41,6 +41,7 @@ const VALID_EVENT_KINDS = new Set([
   'message',
   'schedule_changed',
   'approval_mode_changed',
+  'reasoning_effort_changed',
   'delivery',
   'task',
   'message_delta',
@@ -83,6 +84,7 @@ function eventValue(value: unknown, conversationId: string): TaskEvent {
     event.kind !== 'message' &&
     event.kind !== 'schedule_changed' &&
     event.kind !== 'approval_mode_changed' &&
+    event.kind !== 'reasoning_effort_changed' &&
     (typeof event.taskId !== 'string' || !event.taskId)
   )
     throw new TaskResyncRequired();
@@ -347,6 +349,20 @@ export function applyTaskEvent(snapshot: TaskSnapshot, event: TaskEvent): TaskSn
       conversation: {
         ...snapshot.conversation,
         ...(nextMode ? { approvalMode: nextMode } : {}),
+        ...(event.occurredAt ? { updatedAt: event.occurredAt } : {}),
+        sequence: event.sequence,
+      },
+      ...contextUsagePatch,
+      sequence: event.sequence,
+    };
+  }
+  if (event.kind === 'reasoning_effort_changed') {
+    const nextEffort = event.payload.reasoningEffort ?? null;
+    return {
+      ...snapshot,
+      conversation: {
+        ...snapshot.conversation,
+        reasoningEffort: nextEffort,
         ...(event.occurredAt ? { updatedAt: event.occurredAt } : {}),
         sequence: event.sequence,
       },

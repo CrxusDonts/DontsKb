@@ -1,4 +1,5 @@
 import { BackendApiError, type BackendComponents, backendData, createBackendClient } from '@dontskb/api-client';
+import type { ReasoningEffort } from './composer/effort-options';
 import { parseTaskEvents, TaskResyncRequired } from './runtime/task-stream';
 
 const SSE_WATCHDOG_TIMEOUT_MS = 30_000;
@@ -110,6 +111,7 @@ export function createPersonalAgentApi(
       operationId: string,
       initialModelSelection?: BackendComponents['schemas']['AgentModelSelection'],
       initialApprovalMode?: 'default' | 'bypass',
+      initialReasoningEffort?: ReasoningEffort | null,
     ) {
       return backendData(
         await client.POST('/api/v1/agent/conversations', {
@@ -117,6 +119,9 @@ export function createPersonalAgentApi(
             operationId,
             ...(initialModelSelection ? { initialModelSelection } : {}),
             ...(initialApprovalMode ? { initialApprovalMode } : {}),
+            ...(initialReasoningEffort !== undefined && initialReasoningEffort !== null
+              ? { initialReasoningEffort }
+              : {}),
           },
         }),
       );
@@ -126,6 +131,14 @@ export function createPersonalAgentApi(
         await client.PUT('/api/v1/agent/conversations/{id}/approval-mode', {
           params: { path: { id } },
           body: { approvalMode },
+        }),
+      );
+    },
+    async updateReasoningEffort(id: string, reasoningEffort: ReasoningEffort | null) {
+      return backendData(
+        await client.PUT('/api/v1/agent/conversations/{id}/reasoning-effort', {
+          params: { path: { id } },
+          body: { reasoningEffort },
         }),
       );
     },

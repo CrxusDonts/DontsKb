@@ -14,7 +14,7 @@ import { type AgentModelChoice, AgentModelControl } from './agent-model-control'
 
 export type ComposerCompactionControl = Omit<
   ConversationCompactionPopoverProps,
-  'buttonSize' | 'popoverSide' | 'hidePercentOnNarrow'
+  'buttonSize' | 'popoverSide' | 'hidePercentOnNarrow' | 'onPrefillCompact'
 > & {
   scopeKey: string;
 };
@@ -37,6 +37,8 @@ export function ComposerToolbar({
   modelChoice,
   modelName,
   compactionControl,
+  compactingLocal = false,
+  onPrefillCompact,
   onSelectLocalFiles,
   onOpenPicker,
   onSupplement,
@@ -65,6 +67,8 @@ export function ComposerToolbar({
   modelChoice?: AgentModelChoice | undefined;
   modelName?: string | undefined;
   compactionControl?: ComposerCompactionControl | undefined;
+  compactingLocal?: boolean | undefined;
+  onPrefillCompact?: (() => void) | undefined;
   onSelectLocalFiles: () => void;
   onOpenPicker: (kind: 'page' | 'capture') => void;
   onSupplement: () => void;
@@ -174,10 +178,11 @@ export function ComposerToolbar({
             tasks={compactionControl.tasks}
             messages={compactionControl.messages}
             hasSnapshot={compactionControl.hasSnapshot}
-            compacting={compactionControl.compacting}
+            compacting={compactionControl.compacting || compactingLocal}
             contextUsage={compactionControl.contextUsage}
             sessionUsage={compactionControl.sessionUsage}
             onCompact={compactionControl.onCompact}
+            onPrefillCompact={onPrefillCompact}
             buttonSize="icon-sm"
             popoverSide="top"
             hidePercentOnNarrow={narrowCompact}

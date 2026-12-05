@@ -3,6 +3,11 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ReviewHost } from '../../../src/features/personal-agent/approval/review-host';
+import { AgentComposer } from '../../../src/features/personal-agent/composer/agent-composer';
+import type { AgentModelChoice } from '../../../src/features/personal-agent/composer/agent-model-control';
+import type { ReasoningEffort } from '../../../src/features/personal-agent/composer/effort-options';
+import type { ConversationContextUsage } from '../../../src/features/personal-agent/conversation/conversation-compaction-popover';
+import { ChainOfThought } from '../../../src/features/personal-agent/cuelark/chain-of-thought';
 import { TooltipProvider } from '../../../src/features/personal-agent/cuelark/tooltip';
 import { DelegatedTaskList } from '../../../src/features/personal-agent/messages/delegated-task-list';
 import type { AgentDelegatedTaskDetail } from '../../../src/features/personal-agent/messages/delegated-task-meta';
@@ -12,9 +17,11 @@ import { buildConversationOverview } from '../../../src/features/personal-agent/
 import type { PersonalAgentApi } from '../../../src/features/personal-agent/personal-agent-api';
 import { CheckpointGroup } from '../../../src/features/personal-agent/proposals/checkpoint-group';
 import type { PersonalTask, WorkRefSummary } from '../../../src/features/personal-agent/runtime/task-stream';
+import type { AgentSkillsApi } from '../../../src/features/personal-agent/skills/agent-skills-api';
 import { WorkspacePane } from '../../../src/features/personal-agent/workspace/workspace-pane';
 import { buildWorkspaceTaskData } from '../../../src/features/personal-agent/workspace/workspace-state';
 import type { WorkspaceSelection, WorkspaceTab } from '../../../src/features/personal-agent/workspace/workspace-types';
+import { NotificationViewport } from '../../../src/ui/notifications';
 import '../../../src/styles/tailwind.css';
 import '../../../src/styles/base.css';
 
@@ -25,6 +32,7 @@ const theme = params.get('theme') === 'dark' ? 'dark' : 'light';
 const mode = (params.get('mode') as 'desktop' | 'mobile' | 'companion' | null) ?? 'desktop';
 const initialWorkspaceOpen = params.get('workspace') === 'open';
 const initialTab = (params.get('tab') as WorkspaceTab | null) ?? 'trace';
+const cacheStateParam = (params.get('cache') as 'hit' | 'miss' | 'none' | null) ?? 'hit';
 
 document.documentElement.dataset.theme = theme;
 
@@ -85,13 +93,45 @@ const references: WorkRefSummary[] = [
   },
 ];
 
+const completedTurnDelegatedTasks: NonNullable<PersonalTask['delegatedTasks']> = [
+  {
+    id: 'done-child-1',
+    role: '读者视角审阅（第02篇）',
+    goal: '请先用 read_document 通读第 02 篇全文（注意检查 hasMore 续读），以第一次接触 Pi 的后端开发者视角审阅结构与代码示例',
+    status: 'succeeded',
+    summary: '以下复审基于全文精读第 02 篇《读懂 Pi AI：一套接口怎么接住多家模型》（材料 ID：`88131fac-5918-4...',
+    iterationCount: 7,
+    maxIterations: 12,
+    toolCallCount: 8,
+    durationMs: 216_000,
+    traceVersion: 4,
+    startedAt: isoAt(4),
+    finishedAt: isoAt(220),
+  },
+  {
+    id: 'done-child-2',
+    role: '连载读者复审（第01篇与衔接）',
+    goal: '请先用 read_document 通读第 01 篇全文，比对与第 02 篇之间的术语和节奏衔接',
+    status: 'succeeded',
+    summary: '以下以**连载读者**视角完成第 01 篇与第 02 篇衔接复审。',
+    iterationCount: 4,
+    maxIterations: 12,
+    toolCallCount: 5,
+    durationMs: 116_000,
+    traceVersion: 3,
+    startedAt: isoAt(5),
+    finishedAt: isoAt(121),
+  },
+];
+
 const delegatedTasks: NonNullable<PersonalTask['delegatedTasks']> = [
   {
     id: 'child-1',
     role: '读者视角毒舌审阅',
-    goal: '以第一次接触 Pi 但写过 LLM 工具调用的后端工程师视角逐段审阅两篇长文（materialId: dd9e9a68-bee3-47a3-ab58-091fa548f7a3）',
+    goal: '请先用 read_document 以第一次接触 Pi 但写过 LLM 工具调用的后端工程师视角逐段审阅两篇长文（materialId: dd9e9a68-bee3-47a3-ab58-091fa548f7a3）',
     status: 'succeeded',
-    summary: '已完成 2 篇文稿逐段读者视角批注，标记 4 处衔接生硬段落并生成改写建议。',
+    summary:
+      '已完成 **2 篇文稿**逐段读者视角批注（材料 ID：`dd9e9a68-bee3-47a3-ab58-091fa548f7a3`），标记 4 处衔接生硬段落并生成改写建议。',
     iterationCount: 4,
     maxIterations: 8,
     toolCallCount: 6,
@@ -105,7 +145,7 @@ const delegatedTasks: NonNullable<PersonalTask['delegatedTasks']> = [
     role: '结构与去AI味复审',
     goal: '比对第 3 节「上下文压缩边界」的过渡句式与高频 AI 连接词并提出重构建议',
     status: 'running',
-    currentActivity: '正在比对第 3 节「上下文压缩边界」的过渡句式与高频 AI 连接词…',
+    currentActivity: 'read_document · 第 2/3 页',
     iterationCount: 2,
     maxIterations: 8,
     toolCallCount: 3,
@@ -118,7 +158,7 @@ const delegatedTasks: NonNullable<PersonalTask['delegatedTasks']> = [
     goal: '核对 OpenAPI v1 契约中 AgentExecutionItem 与 AgentDelegatedTask 所有枚举值一致性',
     status: 'failed',
     errorCode: 'timeout',
-    errorMessage: '执行达到 180 秒上限，已保留前 2 份冻结材料',
+    errorMessage: '已保留前 2 份冻结材料',
     iterationCount: 3,
     maxIterations: 8,
     toolCallCount: 4,
@@ -132,7 +172,8 @@ const delegatedTasks: NonNullable<PersonalTask['delegatedTasks']> = [
     role: '历史版本对照',
     goal: '检查第 01 篇和第 02 篇之间的术语衔接',
     status: 'cancelled',
-    errorMessage: '已手动停止该子任务',
+    errorCode: 'cancelled_by_user',
+    errorMessage: '已手动停止',
     durationMs: 12_000,
     traceVersion: 1,
     startedAt: isoAt(8),
@@ -374,12 +415,186 @@ const proposalApi = {
   restoreDocumentVersion: async () => ({ id: 'doc-loop', revision: 5 }),
 } as unknown as PersonalAgentApi;
 
+const fixtureModels = [
+  {
+    id: 'm-gemini-4',
+    providerId: 'google',
+    providerName: 'Google',
+    name: 'Gemini 4 Neon',
+    modelName: 'gemini-4-neon',
+    effectiveSupportedEfforts: ['low', 'medium', 'high'] as const,
+    modelDefaultEffort: 'high' as ReasoningEffort | null,
+  },
+  {
+    id: 'm-gemini-25-flash',
+    providerId: 'google',
+    providerName: 'Google',
+    name: 'Gemini 2.5 Flash',
+    modelName: 'gemini-2.5-flash',
+    effectiveSupportedEfforts: ['none', 'low', 'medium', 'high'] as const,
+    modelDefaultEffort: null as ReasoningEffort | null,
+  },
+  {
+    id: 'm-gpt-54',
+    providerId: 'openai',
+    providerName: 'OpenAI',
+    name: 'GPT-5.4',
+    modelName: 'gpt-5.4',
+    effectiveSupportedEfforts: ['low', 'medium', 'high', 'xhigh'] as const,
+    modelDefaultEffort: 'medium' as ReasoningEffort | null,
+  },
+  {
+    id: 'm-gpt-4o',
+    providerId: 'openai',
+    providerName: 'OpenAI',
+    name: 'GPT-4o',
+    modelName: 'gpt-4o',
+    effectiveSupportedEfforts: [] as const,
+    modelDefaultEffort: null as ReasoningEffort | null,
+  },
+] as const;
+
+const fixtureModelGroups = [
+  {
+    id: 'google',
+    name: 'Google',
+    models: fixtureModels.filter(m => m.providerId === 'google').map(m => ({ id: m.id, name: m.name })),
+  },
+  {
+    id: 'openai',
+    name: 'OpenAI',
+    models: fixtureModels.filter(m => m.providerId === 'openai').map(m => ({ id: m.id, name: m.name })),
+  },
+];
+
+const fixtureSkillsApi = {
+  list: async () => [
+    {
+      id: 'builtin:diagram-design',
+      name: 'diagram-design',
+      description: '绘制清晰美观的架构图与流程图',
+      builtin: true,
+      enabled: true,
+      sourceKind: 'builtin' as const,
+      sourceRef: null,
+      fileCount: 0,
+      files: [],
+      revision: 1,
+      createdAt: null,
+      updatedAt: null,
+    },
+    {
+      id: 'builtin:humanizer',
+      name: 'humanizer',
+      description: '去除文稿高频 AI 连接词，保留作者声音',
+      builtin: true,
+      enabled: true,
+      sourceKind: 'builtin' as const,
+      sourceRef: null,
+      fileCount: 0,
+      files: [],
+      revision: 1,
+      createdAt: null,
+      updatedAt: null,
+    },
+  ],
+} as unknown as AgentSkillsApi;
+
+function buildFixtureContextUsage(modelName: string): ConversationContextUsage {
+  const promptCache =
+    cacheStateParam === 'none'
+      ? null
+      : cacheStateParam === 'miss'
+        ? {
+            inputTokens: 12_400,
+            cachedTokens: 0,
+            settledRequests: 2,
+            latestInputTokens: 6_400,
+            latestCachedTokens: 0,
+          }
+        : {
+            inputTokens: 528_000,
+            cachedTokens: 412_000,
+            settledRequests: 6,
+            latestInputTokens: 96_000,
+            latestCachedTokens: 80_640,
+          };
+  return {
+    usedTokens: 142_000,
+    meterMaxTokens: 1_000_000,
+    hardWindowTokens: 1_000_000,
+    triggerTokens: 826_000,
+    reservedOutputTokens: 16_384,
+    windowSource: 'inferred',
+    estimationMode: 'exact',
+    modelName,
+    historyTurns: 8,
+    historyOmitted: 0,
+    compactableTurns: 8,
+    canCompact: true,
+    compactDisabledReason: null,
+    breakdown: {
+      systemAndTools: 2_800,
+      compactionSummary: 1_400,
+      history: 128_400,
+      workingSet: 10_800,
+      currentTask: 0,
+    },
+    lastCompaction: {
+      compactedAt: isoAt(120),
+      compactedTurns: 6,
+      sourceChars: 64_000,
+      summaryChars: 3_200,
+      savedTokensEstimate: 48_000,
+    },
+    promptCache,
+  };
+}
+
 function FixtureApp() {
   const [workspaceOpen, setWorkspaceOpen] = useState(initialWorkspaceOpen);
   const [activeTab, setActiveTab] = useState<WorkspaceTab>(initialTab);
   const [selection, setSelection] = useState<WorkspaceSelection | null>(null);
   const [activeReviewProposalId, setActiveReviewProposalId] = useState<string | null>(null);
   const [reviewPortalTarget, setReviewPortalTarget] = useState<HTMLDivElement | null>(null);
+  const [selectedModelId, setSelectedModelId] = useState<string>('m-gemini-4');
+  const [sessionEffort, setSessionEffort] = useState<ReasoningEffort | null>(null);
+  const [approvalMode, setApprovalMode] = useState<'default' | 'bypass'>('bypass');
+
+  const activeFixtureModel = fixtureModels.find(m => m.id === selectedModelId) ?? fixtureModels[0];
+  const fixtureContextUsage = useMemo(
+    () => buildFixtureContextUsage(activeFixtureModel.modelName),
+    [activeFixtureModel.modelName],
+  );
+  const fixtureModelChoice: AgentModelChoice = useMemo(
+    () => ({
+      label: activeFixtureModel.name,
+      selectedId: activeFixtureModel.id,
+      groups: fixtureModelGroups,
+      pending: false,
+      onChoose: async id => {
+        setSelectedModelId(id);
+        const nextModel = fixtureModels.find(m => m.id === id);
+        if (
+          sessionEffort &&
+          nextModel &&
+          !(nextModel.effectiveSupportedEfforts as readonly string[]).includes(sessionEffort)
+        ) {
+          setSessionEffort(null);
+        }
+      },
+      effectiveSupportedEfforts: activeFixtureModel.effectiveSupportedEfforts,
+      modelDefaultEffort: activeFixtureModel.modelDefaultEffort,
+      sessionEffort,
+      onChooseEffort: async next => {
+        setSessionEffort(next);
+      },
+      effortPending: false,
+      effortError: null,
+      hasReasoningModels: true,
+    }),
+    [activeFixtureModel, sessionEffort],
+  );
 
   const summary = useMemo(
     () =>
@@ -452,54 +667,128 @@ function FixtureApp() {
         </header>
 
         <div className="flex min-h-0 min-w-0 flex-1 overflow-hidden">
-          <main className="min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto px-4 py-5 sm:px-6">
-            <ReviewHost
-              externalHost={
-                !isCompanion
-                  ? {
-                      target: reviewPortalTarget,
-                      onOpen: id => {
-                        setActiveTab('outputs');
-                        setActiveReviewProposalId(id);
-                        setWorkspaceOpen(true);
-                      },
-                      onClose: () => setActiveReviewProposalId(null),
-                    }
-                  : undefined
-              }
-            >
-              <div className="mx-auto grid w-full min-w-0 max-w-[660px] grid-cols-1 gap-4">
-                <p className="m-0 text-[15px] leading-[1.8] text-kb-ink">
-                  已完成《读懂 Pi AI》与《展开一次编码循环》两篇文稿的交叉核对与润色，并并行派发子智能体进行读者手感与去
-                  AI 味复审。你可以随时展开下方的编辑记录或通过右上角概览查看完整变更与执行轨迹。
-                </p>
-
-                <CheckpointGroup
-                  proposals={autoProposals}
-                  references={references}
-                  api={proposalApi}
-                  scope="fixture"
-                  refresh={() => {}}
-                />
-
-                <DelegatedTaskList
-                  taskId="task-main"
-                  tasks={delegatedTasks}
-                  activeChildId={selection?.kind === 'subagent' ? selection.childId : null}
-                  onOpenDelegatedTask={
-                    !isCompanion
-                      ? (taskId, childId) => {
-                          setActiveReviewProposalId(null);
-                          setSelection({ kind: 'subagent', taskId, childId });
-                          setActiveTab('subagents');
+          <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+            <main role="log" className="min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto px-4 py-5 sm:px-6">
+              <ReviewHost
+                externalHost={
+                  !isCompanion
+                    ? {
+                        target: reviewPortalTarget,
+                        onOpen: id => {
+                          setActiveTab('outputs');
+                          setActiveReviewProposalId(id);
                           setWorkspaceOpen(true);
-                        }
-                      : undefined
-                  }
-                />
-              </div>
-            </ReviewHost>
-          </main>
+                        },
+                        onClose: () => setActiveReviewProposalId(null),
+                      }
+                    : undefined
+                }
+              >
+                <div className="mx-auto grid w-full min-w-0 max-w-[660px] grid-cols-1 gap-6">
+                  {/* Turn 1: Completed turn with quiet 1-line subagent summary chronologically above answer */}
+                  <section aria-label="已完成回合" className="grid min-w-0 max-w-full grid-cols-1 gap-1.5">
+                    <ChainOfThought title="已回复 · 24 秒" defaultOpen={false}>
+                      <p className="m-0 text-xs text-kb-ink-2">已完成 2 篇文稿读取与并行审阅分派。</p>
+                    </ChainOfThought>
+                    <DelegatedTaskList
+                      taskId="task-completed-demo"
+                      tasks={completedTurnDelegatedTasks}
+                      activeChildId={selection?.kind === 'subagent' ? selection.childId : null}
+                      onOpenDelegatedTask={
+                        !isCompanion
+                          ? (_taskId, _childId) => {
+                              setActiveReviewProposalId(null);
+                              setSelection({ kind: 'subagent', taskId: 'task-main', childId: 'child-1' });
+                              setActiveTab('subagents');
+                              setWorkspaceOpen(true);
+                            }
+                          : undefined
+                      }
+                    />
+                    <div aria-label="Agent 回答" className="min-w-0 text-[15px] leading-[1.8] text-kb-ink">
+                      <p className="m-0">
+                        已完成《读懂 Pi
+                        AI》与《展开一次编码循环》两篇长文的交叉复审，两份报告已汇总为改稿建议并同步至右侧工作区。
+                      </p>
+                    </div>
+                  </section>
+
+                  {/* Turn 2: Active / mixed subagent batch chronologically above answer and CheckpointGroup */}
+                  <section aria-label="进行中回合" className="grid min-w-0 max-w-full grid-cols-1 gap-3">
+                    <DelegatedTaskList
+                      taskId="task-main"
+                      tasks={delegatedTasks}
+                      activeChildId={selection?.kind === 'subagent' ? selection.childId : null}
+                      onOpenDelegatedTask={
+                        !isCompanion
+                          ? (taskId, childId) => {
+                              setActiveReviewProposalId(null);
+                              setSelection({ kind: 'subagent', taskId, childId });
+                              setActiveTab('subagents');
+                              setWorkspaceOpen(true);
+                            }
+                          : undefined
+                      }
+                      onCancelDelegatedTask={async () => {}}
+                      onRetryDelegatedTask={() => {}}
+                    />
+
+                    <p className="m-0 text-[15px] leading-[1.8] text-kb-ink">
+                      已完成《读懂 Pi
+                      AI》与《展开一次编码循环》两篇文稿的交叉核对与润色，并并行派发子智能体进行读者手感与去 AI
+                      味复审。你可以随时展开下方的编辑记录或通过右上角概览查看完整变更与执行轨迹。
+                    </p>
+
+                    <CheckpointGroup
+                      proposals={autoProposals}
+                      references={references}
+                      api={proposalApi}
+                      scope="fixture"
+                      refresh={() => {}}
+                    />
+                  </section>
+                </div>
+              </ReviewHost>
+            </main>
+
+            <div className="mx-auto w-full min-w-0 max-w-[692px] shrink-0">
+              <AgentComposer
+                scope={`fixture-overview-${mode}`}
+                running={false}
+                available
+                busy={false}
+                onSend={async () => true}
+                skillsApi={fixtureSkillsApi}
+                skillsScope="fixture-overview"
+                modelChoice={fixtureModelChoice}
+                approvalControl={{
+                  mode: approvalMode,
+                  onChange: next => setApprovalMode(next),
+                }}
+                compactionControl={{
+                  scopeKey: 'fixture-overview-compaction',
+                  tasks: [mainTask],
+                  messages: [],
+                  hasSnapshot: true,
+                  compacting: false,
+                  contextUsage: fixtureContextUsage,
+                  onCompact: async instruction => ({
+                    id: 'comp-fixture',
+                    conversationId: 'conv-fixture',
+                    messageId: 'msg-comp-fixture',
+                    anchorTaskId: mainTask.id,
+                    compactedTurns: 8,
+                    sourceChars: 64_000,
+                    summaryChars: 3_200,
+                    instruction: instruction ?? null,
+                    summary: '## 阶段交接摘要',
+                    createdAt: new Date().toISOString(),
+                    sequence: 12,
+                  }),
+                }}
+              />
+            </div>
+          </div>
 
           {workspaceOpen && !isMobile && !isCompanion && (
             <aside className="flex h-full w-[540px] shrink-0 p-2 pl-0">
@@ -527,6 +816,7 @@ function FixtureApp() {
           )}
         </div>
       </div>
+      <NotificationViewport />
     </TooltipProvider>
   );
 }

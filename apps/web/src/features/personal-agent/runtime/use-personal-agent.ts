@@ -9,6 +9,7 @@ import { authenticatedFetch } from '../../auth/auth-client';
 import { createModelProfilesApi } from '../../settings/model-profiles-api';
 import type { ApprovalMode } from '../composer/agent-approval-control';
 import type { SendOptions } from '../composer/agent-composer';
+import type { ReasoningEffort } from '../composer/effort-options';
 import { submissionReferences } from '../composer/submission-references';
 import { useConversationList } from '../conversation/use-conversation-list';
 import { createPersonalAgentApi } from '../personal-agent-api';
@@ -52,10 +53,7 @@ export function usePersonalAgent(
   const profileApi = useMemo(() => createModelProfilesApi(backend), [backend]);
   const skillsApi = useMemo(() => createAgentSkillsApi(backend, authenticatedFetch, origin), [backend, origin]);
   const cache = useQueryClient();
-  const conversationsQueryKey = useMemo(
-    () => queryKeys.personalAgent.conversations(origin, owner),
-    [origin, owner],
-  );
+  const conversationsQueryKey = useMemo(() => queryKeys.personalAgent.conversations(origin, owner), [origin, owner]);
 
   const selectionKey = selectionStorageKey(origin, owner, selectionContext);
   const [restoredSelectionKey, setRestoredSelectionKey] = useState<string | null>(null);
@@ -88,7 +86,7 @@ export function usePersonalAgent(
   const scopeGeneration = currentScope.current.generation;
 
   const writes = useRef(new Map<string, Promise<unknown>>());
-  const inOrder = useCallback(<T,>(key: string, action: () => Promise<T>): Promise<T> => {
+  const inOrder = useCallback(<T>(key: string, action: () => Promise<T>): Promise<T> => {
     const previous = writes.current.get(key);
     const next = previous ? previous.then(action, action) : action();
     writes.current.set(key, next);
@@ -108,7 +106,7 @@ export function usePersonalAgent(
   const {
     catalog,
     conversationModel,
-    chooseModel,
+    chooseModel: baseChooseModel,
     retryModel,
     modelBusy,
     modelError,
@@ -128,6 +126,20 @@ export function usePersonalAgent(
     currentScope,
     inOrder,
   });
+
+  const [draftEffortOverride, setDraftEffortOverride] = useState<{
+    scope: string;
+    value: ReasoningEffort | null;
+  }>({ scope: selectionKey, value: null });
+  const draftReasoningEffort = draftEffortOverride.scope === selectionKey ? draftEffortOverride.value : null;
+  const [reasoningEffortBusy, setReasoningEffortBusy] = useState(false);
+  const [reasoningEffortError, setReasoningEffortError] = useState<string | null>(null);
+
+  const handleResetModelState = useCallback(() => {
+    resetModelState();
+    setReasoningEffortBusy(false);
+    setReasoningEffortError(null);
+  }, [resetModelState]);
 
   const refreshSchedulesRef = useRef<() => Promise<unknown> | void>(() => {});
   const stableRefreshSchedules = useCallback(() => refreshSchedulesRef.current(), []);
@@ -156,7 +168,7 @@ export function usePersonalAgent(
     refreshSchedules: stableRefreshSchedules,
     inFlightTarget,
     scopedErrorOwner,
-    onResetModelState: resetModelState,
+    onResetModelState: handleResetModelState,
     setBusy,
   });
 
@@ -177,17 +189,20 @@ export function usePersonalAgent(
 
   const listedConversation = list.data?.find(item => item.id === conversationId);
   const snapshotConversation = selectedSnapshot?.conversation;
-  // Live task events advance stream sequence and approvalMode without refreshing conversation title.
+  // Live task events advance stream sequence, approvalMode, and reasoningEffort without refreshing conversation title.
   const conversation = useMemo(() => {
     if (!snapshotConversation) return listedConversation;
     if (!listedConversation) return snapshotConversation;
     const snapshotNewerByTime = Date.parse(snapshotConversation.updatedAt) > Date.parse(listedConversation.updatedAt);
     if (snapshotNewerByTime) return snapshotConversation;
     const snapshotNewerBySequence = snapshotConversation.sequence >= (listedConversation.sequence ?? -1);
-    if (snapshotNewerBySequence && snapshotConversation.approvalMode) {
+    if (snapshotNewerBySequence) {
       return {
         ...listedConversation,
-        approvalMode: snapshotConversation.approvalMode,
+        ...(snapshotConversation.approvalMode ? { approvalMode: snapshotConversation.approvalMode } : {}),
+        ...('reasoningEffort' in snapshotConversation
+          ? { reasoningEffort: snapshotConversation.reasoningEffort ?? null }
+          : {}),
         sequence: Math.max(listedConversation.sequence ?? 0, snapshotConversation.sequence),
       };
     }
@@ -255,11 +270,24 @@ export function usePersonalAgent(
     (id: string | null) => {
       selection.current = id;
       if (owner) writeStoredSelection(selectionKey, id);
+      if (id === null) {
+        setDraftEffortOverride({ scope: selectionKey, value: null });
+        setReasoningEffortError(null);
+      }
       select(id);
       if (id) onSelectRef.current?.(id);
     },
     [owner, selectionKey],
   );
+
+  const prevConversationIdRef = useRef<string | null>(conversationId);
+  useEffect(() => {
+    if (prevConversationIdRef.current !== null && conversationId === null) {
+      setDraftEffortOverride({ scope: selectionKey, value: null });
+      setReasoningEffortError(null);
+    }
+    prevConversationIdRef.current = conversationId;
+  }, [conversationId, selectionKey]);
 
   const fork = useCallback(
     async (anchor: BackendComponents['schemas']['AgentConversationForkAnchor']) => {
@@ -431,6 +459,111 @@ export function usePersonalAgent(
       : 'default'
     : (draftApprovalOverride ?? pendingCreate?.initialApprovalMode ?? accountDefaultMode);
 
+  const reasoningEffort: ReasoningEffort | null = conversationId
+    ? (conversation?.reasoningEffort ?? null)
+    : (pendingCreate?.initialReasoningEffort ?? draftReasoningEffort ?? null);
+
+  const setReasoningEffort = useCallback(
+    async (next: ReasoningEffort | null) => {
+      if (!owner) return false;
+      setReasoningEffortError(null);
+      if (!conversationId) {
+        setDraftEffortOverride({ scope: selectionKey, value: next });
+        return true;
+      }
+      const targetId = conversationId;
+      const targetScope = currentScope.current.generation;
+      const writeScope = JSON.stringify([selectionKey, targetId]);
+      setReasoningEffortBusy(true);
+      try {
+        const saved = await inOrder(writeScope, async () => {
+          if (currentScope.current.generation !== targetScope || selection.current !== targetId) {
+            return null;
+          }
+          return api.updateReasoningEffort(targetId, next);
+        });
+        if (!saved) return false;
+        const resolvedEffort: ReasoningEffort | null = saved.reasoningEffort ?? null;
+        if (currentScope.current.generation === targetScope) {
+          setSnapshot(previous =>
+            previous && previous.conversation.id === targetId
+              ? {
+                  ...previous,
+                  conversation: {
+                    ...previous.conversation,
+                    reasoningEffort: resolvedEffort,
+                    ...(saved.updatedAt ? { updatedAt: saved.updatedAt } : {}),
+                  },
+                }
+              : previous,
+          );
+        }
+        cache.setQueryData?.<AgentConversation[]>(conversationsQueryKey, previous =>
+          previous?.map(item =>
+            item.id === targetId
+              ? {
+                  ...item,
+                  reasoningEffort: resolvedEffort,
+                  ...(saved.updatedAt ? { updatedAt: saved.updatedAt } : {}),
+                }
+              : item,
+          ),
+        );
+        void cache.invalidateQueries({ queryKey: conversationsQueryKey });
+        return true;
+      } catch (failure) {
+        if (currentScope.current.generation === targetScope) {
+          setReasoningEffortError(
+            failure instanceof BackendApiError && failure.message ? failure.message : '切换思考强度失败，请稍后重试。',
+          );
+        }
+        return false;
+      } finally {
+        if (currentScope.current.generation === targetScope) {
+          setReasoningEffortBusy(false);
+        }
+      }
+    },
+    [owner, conversationId, selectionKey, inOrder, api, setSnapshot, cache, conversationsQueryKey],
+  );
+
+  const chooseModel = useCallback(
+    async (id: string) => {
+      setReasoningEffortError(null);
+      const targetId = conversationId;
+      const targetScope = currentScope.current.generation;
+      const switched = await baseChooseModel(id);
+      if (switched && targetId && currentScope.current.generation === targetScope && id !== '__retry') {
+        const nextProfile = catalog.data?.items.find(item => item.id === id);
+        if (nextProfile && Array.isArray(nextProfile.effectiveSupportedEfforts)) {
+          const supported = nextProfile.effectiveSupportedEfforts;
+          setSnapshot(previous => {
+            if (!previous || previous.conversation.id !== targetId) return previous;
+            const currentEffort = previous.conversation.reasoningEffort;
+            if (!currentEffort || supported.includes(currentEffort)) return previous;
+            return {
+              ...previous,
+              conversation: {
+                ...previous.conversation,
+                reasoningEffort: null,
+              },
+            };
+          });
+          cache.setQueryData?.<AgentConversation[]>(conversationsQueryKey, previous =>
+            previous?.map(item => {
+              if (item.id !== targetId || !item.reasoningEffort || supported.includes(item.reasoningEffort)) {
+                return item;
+              }
+              return { ...item, reasoningEffort: null };
+            }),
+          );
+        }
+      }
+      return switched;
+    },
+    [baseChooseModel, conversationId, catalog.data, setSnapshot, cache, conversationsQueryKey],
+  );
+
   const setApprovalMode = useCallback(
     async (next: ApprovalMode) => {
       if (!owner) return false;
@@ -483,6 +616,7 @@ export function usePersonalAgent(
       initialModelSelection: BackendComponents['schemas']['AgentModelSelection'] | undefined,
       handoff: (id: string) => boolean,
       initialApprovalMode?: ApprovalMode,
+      initialReasoningEffort?: ReasoningEffort | null,
     ) => {
       const isCurrentAction = beginAction();
       const sourceConversationId = selection.current;
@@ -493,6 +627,8 @@ export function usePersonalAgent(
       try {
         const previous = localStorage.getItem(key);
         const effectiveMode = initialApprovalMode ?? draftApprovalOverride ?? undefined;
+        const effectiveEffort =
+          initialReasoningEffort !== undefined ? initialReasoningEffort : (draftReasoningEffort ?? undefined);
         let intent: PendingCreateIntent;
         if (previous) {
           try {
@@ -510,17 +646,22 @@ export function usePersonalAgent(
             operationId: crypto.randomUUID(),
             ...(initialModelSelection ? { initialModelSelection } : {}),
             ...(effectiveMode ? { initialApprovalMode: effectiveMode } : {}),
+            ...(effectiveEffort ? { initialReasoningEffort: effectiveEffort } : {}),
           };
         }
         const encoded = JSON.stringify(intent);
         encodedIntent = encoded;
         localStorage.setItem(key, encoded);
         setPendingCreateEntry({ key: selectionKey, value: intent });
-        const createdConversation = await api.create(
-          intent.operationId,
-          intent.initialModelSelection,
-          intent.initialApprovalMode,
-        );
+        const createdConversation =
+          intent.initialReasoningEffort !== undefined
+            ? await api.create(
+                intent.operationId,
+                intent.initialModelSelection,
+                intent.initialApprovalMode,
+                intent.initialReasoningEffort,
+              )
+            : await api.create(intent.operationId, intent.initialModelSelection, intent.initialApprovalMode);
         const normalizedConversation = { ...createdConversation, attention: createdConversation.attention ?? [] };
         cache.setQueryData?.<AgentConversation[]>(conversationsQueryKey, previousList =>
           previousList
@@ -534,6 +675,7 @@ export function usePersonalAgent(
           return;
         }
         setDraftApprovalOverride(null);
+        setDraftEffortOverride({ scope: selectionKey, value: null });
         try {
           if (localStorage.getItem(key) === encoded) {
             localStorage.removeItem(key);
@@ -567,6 +709,7 @@ export function usePersonalAgent(
       setError,
       selectionKey,
       draftApprovalOverride,
+      draftReasoningEffort,
       api,
       cache,
       conversationsQueryKey,
@@ -937,6 +1080,8 @@ export function usePersonalAgent(
 
   const effectiveModelBusy = stateGeneration === scopeGeneration && modelBusy;
   const effectiveModelError = stateGeneration === scopeGeneration ? modelError : null;
+  const effectiveReasoningEffortBusy = stateGeneration === scopeGeneration && reasoningEffortBusy;
+  const effectiveReasoningEffortError = stateGeneration === scopeGeneration ? reasoningEffortError : null;
   const switchingModel = modelFlight.current?.generation === scopeGeneration ? modelFlight.current.input : undefined;
   const effectiveConnected = stateGeneration === scopeGeneration && connected;
   const effectiveError =
@@ -1001,6 +1146,10 @@ export function usePersonalAgent(
       setApprovalMode,
       approvalModeBusy,
       approvalModeError,
+      reasoningEffort,
+      setReasoningEffort,
+      reasoningEffortBusy: effectiveReasoningEffortBusy,
+      reasoningEffortError: effectiveReasoningEffortError,
       searchContext: api.searchContext,
       retry,
     }),
@@ -1052,6 +1201,10 @@ export function usePersonalAgent(
       setApprovalMode,
       approvalModeBusy,
       approvalModeError,
+      reasoningEffort,
+      setReasoningEffort,
+      effectiveReasoningEffortBusy,
+      effectiveReasoningEffortError,
       retry,
     ],
   );

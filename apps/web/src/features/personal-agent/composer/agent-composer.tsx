@@ -1,8 +1,12 @@
 import { isImeComposing } from '@dontskb/editor/browser/ime';
+import { cn } from '@dontskb/ui/kit/cn';
+import { Spinner } from '@dontskb/ui/kit/spinner';
+import { Minimize2 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { notify } from '../../../ui/notifications';
 import { matchesMediaQuery } from '../../../ui/use-media-query';
 import type { AssetApi } from '../../assets/asset-api';
+import { resolveCompactionAvailability } from '../conversation/conversation-compaction-popover';
 import { PromptInput } from '../cuelark/prompt-input';
 import type { AgentSkillsApi } from '../skills/agent-skills-api';
 import { MAX_SELECTED_SKILLS } from '../skills/skill-frontmatter';
@@ -14,6 +18,7 @@ import { ComposerContextArea, ComposerStatusNotices } from './composer-context-c
 import { ComposerQuickMenu } from './composer-quick-menu';
 import { type ComposerCompactionControl, ComposerToolbar } from './composer-toolbar';
 import { ComposerDropOverlay } from './file-upload-bar';
+import { MAX_COMPACT_INSTRUCTION_CODE_POINTS, parseAgentSlashCommand } from './slash-commands';
 import { useComposerAttachments } from './use-composer-attachments';
 import { useComposerDraft } from './use-composer-draft';
 import { useComposerQuickMenuController } from './use-composer-quick-menu-controller';
@@ -96,6 +101,8 @@ export function AgentComposer({
 }) {
   const [sending, setSending] = useState(false);
   const sendingNow = useRef(0);
+  const [compactingLocal, setCompactingLocal] = useState(false);
+  const compactingRef = useRef(false);
   const composing = useRef(false);
   const [isComposingState, setIsComposingState] = useState(false);
   const input = useRef<HTMLTextAreaElement>(null);
@@ -197,26 +204,32 @@ export function AgentComposer({
     inputRef: input,
   });
 
-  const {
-    quickMenuId,
-    setCaret,
-    setDismissedTrigger,
-    quickTrigger,
-    quickMenu,
-    selectQuickMenuItem,
-  } = useComposerQuickMenuController({
-    draft,
-    frozenInput,
-    isComposingState,
-    full,
-    skillsApi,
-    skillsScope,
-    onSearch,
-    onSearchCaptures,
-    persist,
-    setAttachmentError,
-    inputRef: input,
-  });
+  const compactingNow = Boolean(compactionControl?.compacting || compactingLocal);
+  const compactionAvailability = resolveCompactionAvailability(
+    compactionControl ? { ...compactionControl, compacting: compactingNow } : undefined,
+  );
+  const parsedSlashCommand = parseAgentSlashCommand(draft.text);
+  const isCompactCommand = parsedSlashCommand?.kind === 'compact';
+
+  const { quickMenuId, setCaret, setDismissedTrigger, quickTrigger, quickMenu, selectQuickMenuItem } =
+    useComposerQuickMenuController({
+      draft,
+      frozenInput,
+      isComposingState,
+      full,
+      skillsApi,
+      skillsScope,
+      hasSystemCommands: true,
+      commandAvailability: {
+        compactDisabled: !compactionAvailability.canCompact,
+        compactDisabledReason: compactionAvailability.disabledReason,
+      },
+      onSearch,
+      onSearchCaptures,
+      persist,
+      setAttachmentError,
+      inputRef: input,
+    });
 
   draftCallbacksRef.current = {
     onPersist: clearAutoSendStarter,
@@ -243,6 +256,7 @@ export function AgentComposer({
   const isRework = Boolean(draft.options?.rework);
   const canSupplement =
     !!activeTask &&
+    !isCompactCommand &&
     !frozenInput &&
     !isComposingState &&
     !!draft.text.trim() &&
@@ -296,9 +310,85 @@ export function AgentComposer({
     input.current?.focus({ preventScroll: true });
   }
 
+  function handlePrefillCompact() {
+    if (frozenInput) return;
+    const currentText = draftRef.current.text;
+    const trimmed = currentText.trim();
+    const isEmptyOrCompact = trimmed.length === 0 || parseAgentSlashCommand(trimmed) !== null;
+    if (!isEmptyOrCompact) {
+      notify({
+        topic: 'agent-compact-prefill-blocked',
+        message: '输入框已有未发送草稿，清空后输入 /compact 即可压缩',
+        tone: 'error',
+      });
+      return;
+    }
+    const nextText = trimmed.length === 0 || trimmed.toLowerCase() === '/compact' ? '/compact ' : currentText;
+    if (nextText !== currentText) {
+      persist(prev => ({ ...prev, text: nextText }));
+    }
+    setCaret(nextText.length);
+    setDismissedTrigger(null);
+    input.current?.focus({ preventScroll: true });
+    requestAnimationFrame(() => {
+      input.current?.focus({ preventScroll: true });
+      input.current?.setSelectionRange(nextText.length, nextText.length);
+    });
+  }
+
   async function send(supplement = false, refocusInput = false) {
-    if (composing.current || (supplement && !canSupplement)) return;
+    if (composing.current) return;
     const currentDraft = draftRef.current;
+    const slashCommand = parseAgentSlashCommand(currentDraft.text);
+    if (slashCommand?.kind === 'compact') {
+      if (compactingRef.current || compactionControl?.compacting) return;
+      if (slashCommand.tooLong) {
+        notify({
+          topic: 'agent-conversation-compaction',
+          message: `保留重点最多 ${MAX_COMPACT_INSTRUCTION_CODE_POINTS} 字（当前 ${slashCommand.instructionCodePoints} / ${MAX_COMPACT_INSTRUCTION_CODE_POINTS}）`,
+          tone: 'error',
+        });
+        return;
+      }
+      if (!compactionAvailability.canCompact || !compactionControl?.onCompact) {
+        notify({
+          topic: 'agent-conversation-compaction',
+          message: compactionAvailability.disabledReason ?? '当前无法压缩上下文',
+          tone: 'error',
+        });
+        return;
+      }
+      compactingRef.current = true;
+      setCompactingLocal(true);
+      const commandScope = scopeRef.current;
+      try {
+        const result = await compactionControl.onCompact(slashCommand.instruction);
+        if (scopeRef.current === commandScope) {
+          persist(prev => ({ ...prev, text: '' }));
+          setCaret(0);
+          if (refocusInput) input.current?.focus({ preventScroll: true });
+        }
+        notify({
+          topic: 'agent-conversation-compaction',
+          message:
+            result && typeof result.compactedTurns === 'number' && result.compactedTurns > 0
+              ? `已压缩较早上下文（涵盖 ${result.compactedTurns} 轮）`
+              : '已压缩较早上下文',
+          tone: 'success',
+        });
+      } catch (error) {
+        notify({
+          topic: 'agent-conversation-compaction',
+          message: error instanceof Error && error.message ? error.message : '压缩上下文失败，请稍后重试。',
+          tone: 'error',
+        });
+      } finally {
+        compactingRef.current = false;
+        setCompactingLocal(false);
+      }
+      return;
+    }
+    if (supplement && !canSupplement) return;
     const text = currentDraft.text.trim()
       ? currentDraft.text
       : articleDraftPrompt(currentDraft.options?.documentDraft?.request.kind, approvalControl?.mode);
@@ -374,14 +464,16 @@ export function AgentComposer({
 
   const sendLabel = draft.operationId ? '核实并重试' : running ? '排队为新任务' : '发送';
   const hasSendTarget = !!draft.text.trim() || !!articlePrompt;
-  const sendDisabled =
-    (sending && !concurrentSend) ||
-    (busy && !concurrentSend) ||
-    !available ||
-    !hasSendTarget ||
-    storageError ||
-    !!articleTargetSource ||
-    hasPendingUploads;
+  const compactTooLong = Boolean(parsedSlashCommand?.tooLong);
+  const sendDisabled = isCompactCommand
+    ? compactTooLong || compactingNow || frozenInput || storageError
+    : (sending && !concurrentSend) ||
+      (busy && !concurrentSend) ||
+      !available ||
+      !hasSendTarget ||
+      storageError ||
+      !!articleTargetSource ||
+      hasPendingUploads;
 
   return (
     <div className="@container shrink-0 px-3 pb-3 pt-1 @min-[420px]:px-4">
@@ -414,7 +506,7 @@ export function AgentComposer({
               ? '描述你想怎样修改这张图…'
               : running
                 ? '输入新的任务…'
-                : '输入消息…（@ 引用，/ 技能）'),
+                : '输入消息…（@ 引用，/ 命令与技能）'),
           'onPaste': handlePaste,
           'onChange': event => {
             const nextValue = event.target.value;
@@ -491,6 +583,8 @@ export function AgentComposer({
             modelChoice={modelChoice}
             modelName={modelName}
             compactionControl={compactionControl}
+            compactingLocal={compactingLocal}
+            onPrefillCompact={handlePrefillCompact}
             onSelectLocalFiles={() => fileInput.current?.click()}
             onOpenPicker={kind => setPicker(kind)}
             onSupplement={() => void send(true)}
@@ -517,12 +611,52 @@ export function AgentComposer({
             items={quickMenu.items}
             loading={quickMenu.loading}
             error={quickMenu.error}
+            hasSkillsCapability={Boolean(skillsApi)}
             activeIndex={quickMenu.activeIndex}
             contextLimitReached={full}
             skillLimitReached={selectedSkills.length >= MAX_SELECTED_SKILLS}
             onHoverIndex={quickMenu.setActiveIndex}
             onSelect={selectQuickMenuItem}
           />
+        )}
+        {parsedSlashCommand && (
+          <div
+            data-slot="composer-slash-command-bar"
+            role={parsedSlashCommand.tooLong ? 'alert' : 'status'}
+            className={cn(
+              'mx-1 flex items-center justify-between gap-2 rounded-kb-ribbon px-2.5 py-1.5 text-xs',
+              parsedSlashCommand.tooLong ? 'bg-kb-danger-tint text-kb-danger' : 'bg-kb-well/65 text-kb-ink-2',
+            )}
+          >
+            <span className="flex min-w-0 items-center gap-1.5">
+              {compactingNow ? (
+                <>
+                  <Spinner className="size-3 shrink-0" />
+                  <span className="truncate">正在压缩较早上下文…</span>
+                </>
+              ) : parsedSlashCommand.tooLong ? (
+                <span className="truncate font-medium">
+                  保留重点最多 {MAX_COMPACT_INSTRUCTION_CODE_POINTS} 字（当前 {parsedSlashCommand.instructionCodePoints}{' '}
+                  / {MAX_COMPACT_INSTRUCTION_CODE_POINTS}）
+                </span>
+              ) : !compactionAvailability.canCompact ? (
+                <>
+                  <Minimize2 aria-hidden="true" className="size-3.5 shrink-0 text-kb-ink-3" />
+                  <span className="truncate">{compactionAvailability.disabledReason ?? '当前无法压缩上下文'}</span>
+                </>
+              ) : (
+                <>
+                  <Minimize2 aria-hidden="true" className="size-3.5 shrink-0 text-kb-amber" />
+                  <span className="truncate text-kb-ink">压缩上下文 · Enter 立即执行</span>
+                </>
+              )}
+            </span>
+            {!compactingNow && !parsedSlashCommand.tooLong && parsedSlashCommand.instructionCodePoints > 0 && (
+              <span className="kb-tabular shrink-0 font-mono text-[11px] text-kb-ink-2">
+                {parsedSlashCommand.instructionCodePoints} / {MAX_COMPACT_INSTRUCTION_CODE_POINTS}
+              </span>
+            )}
+          </div>
         )}
         <ComposerContextArea
           workflow={workflow}

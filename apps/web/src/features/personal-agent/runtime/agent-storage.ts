@@ -1,5 +1,6 @@
 import type { BackendComponents } from '@dontskb/api-client';
 import type { ApprovalMode } from '../composer/agent-approval-control';
+import type { ReasoningEffort } from '../composer/effort-options';
 
 export type AgentQueueAction = BackendComponents['schemas']['AgentQueueAction'];
 
@@ -7,6 +8,7 @@ export interface PendingCreateIntent {
   operationId: string;
   initialModelSelection?: BackendComponents['schemas']['AgentModelSelection'];
   initialApprovalMode?: ApprovalMode;
+  initialReasoningEffort?: ReasoningEffort | null;
 }
 
 export interface PendingTaskActionRecord {

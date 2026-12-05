@@ -24,8 +24,8 @@ import { Popover, PopoverContent, PopoverTrigger } from '../cuelark/popover';
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from '../cuelark/sheet';
 import {
   delegatedErrorShortLabel,
-  delegatedRoleLabel,
   formatDelegatedDuration,
+  resolveDelegatedDisplayTitle,
   useLiveElapsedMs,
 } from '../messages/delegated-task-meta';
 import type {
@@ -83,8 +83,7 @@ function OverviewSubagentRow({
 
   const elapsedMs = useLiveElapsedMs(running, child.startedAt, child.durationMs);
   const durationLabel = formatDelegatedDuration(elapsedMs, { live: running && Boolean(child.startedAt) });
-  const role = delegatedRoleLabel(child);
-  const displayTitle = role !== '子任务' ? `${role} · ${child.goal}` : child.goal;
+  const displayTitle = resolveDelegatedDisplayTitle(child);
 
   let trailingText = '';
   if (running) {
@@ -109,7 +108,7 @@ function OverviewSubagentRow({
   return (
     <button
       type="button"
-      title={child.goal}
+      title={displayTitle}
       onClick={onSelect}
       className={cn(
         'flex w-full min-w-0 max-w-full cursor-pointer items-center gap-2.5 rounded-kb-ribbon border-0 text-left transition-colors duration-(--kb-dur-fast) focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-kb-ring',

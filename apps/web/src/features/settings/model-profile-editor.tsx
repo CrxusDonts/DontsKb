@@ -1,6 +1,7 @@
 import { BackendApiError } from '@dontskb/api-client';
 import { isImeComposing } from '@dontskb/editor/browser/ime';
 import { Button } from '@dontskb/ui/kit/button';
+import { cn } from '@dontskb/ui/kit/cn';
 import { Input } from '@dontskb/ui/kit/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@dontskb/ui/kit/select';
 import { Switch } from '@dontskb/ui/kit/switch';
@@ -9,6 +10,14 @@ import { useBlocker } from '@tanstack/react-router';
 import { ArrowLeft, ChevronRight } from 'lucide-react';
 import { type KeyboardEvent, useEffect, useId, useRef, useState } from 'react';
 import { confirmAction } from '../../ui/confirm-action';
+import {
+  canonicalizeEfforts,
+  EFFORT_AUTO_VALUE,
+  EFFORT_PRESETS,
+  effortShortLabel,
+  previewModelEfforts,
+  type ReasoningEffort,
+} from '../personal-agent/composer/effort-options';
 import { clearModelIntent, writeModelIntent } from './model-intent-storage';
 import { type ProfileSaveIntent, profileIntentKey, readProfileIntents } from './model-profile-intent';
 import type { AgentModelProvider, ModelProfile, ModelProfileMutation, ModelProfilesApi } from './model-profiles-api';
@@ -75,13 +84,21 @@ export function ModelProfileEditor({
   const [providerId, setProviderId] = useState(
     savedBody?.providerId ?? profile?.providerId ?? initialProviderId ?? providers[0]?.id ?? '',
   );
-  const isGemini = providers.find(item => item.id === providerId)?.apiStyle === 'gemini';
+  const providerStyle = providers.find(item => item.id === providerId)?.apiStyle ?? 'responses';
+  const isGemini = providerStyle === 'gemini';
   const [modelName, setModelName] = useState(savedBody?.modelName ?? profile?.modelName ?? '');
   const [enabled, setEnabled] = useState(savedBody?.enabled ?? profile?.enabled ?? true);
   const [summary, setSummary] = useState(savedBody?.reasoningSummary ?? profile?.reasoningSummary ?? false);
   const [effort, setEffort] = useState(savedBody?.reasoningEffort ?? profile?.options.reasoningEffort ?? '');
-  const [supportedEfforts, setSupportedEfforts] = useState(
-    savedBody?.supportedEfforts?.join(',') ?? profile?.supportedEfforts.join(',') ?? '',
+  const [customSupportedEfforts, setCustomSupportedEfforts] = useState<string[]>(() =>
+    canonicalizeEfforts(savedBody?.supportedEfforts ?? profile?.supportedEfforts ?? []),
+  );
+  const effortPreview = previewModelEfforts(providerStyle, modelName, customSupportedEfforts);
+  const geminiUnsupported = isGemini && effortPreview.allowedEfforts.length === 0;
+  const effectiveEfforts = geminiUnsupported ? [] : effortPreview.efforts;
+  const effectiveDefaultEffort = !geminiUnsupported && effort && effectiveEfforts.includes(effort) ? effort : '';
+  const availablePresets = EFFORT_PRESETS.filter(preset =>
+    preset.efforts.every(item => effortPreview.allowedEfforts.includes(item)),
   );
   const [vision, setVision] = useState(
     (savedBody?.supportsVision ?? profile?.supportsVision) === true
@@ -124,7 +141,8 @@ export function ModelProfileEditor({
     maxTokens !== editableOutputCap(profile) ||
     contextWindow !== editableContextWindow(profile) ||
     timeout !== (profile?.options.requestTimeoutSeconds ?? 180) ||
-    supportedEfforts !== (profile?.supportedEfforts.join(',') ?? '') ||
+    canonicalizeEfforts(customSupportedEfforts).join(',') !==
+      canonicalizeEfforts(profile?.supportedEfforts).join(',') ||
     vision !==
       (profile?.supportsVision === true ? 'supported' : profile?.supportsVision === false ? 'unsupported' : 'unknown');
   useBlocker({
@@ -180,6 +198,10 @@ export function ModelProfileEditor({
         return;
       }
     }
+    const allowedSet = new Set<string>(effortPreview.allowedEfforts);
+    const sanitizedCustomEfforts = geminiUnsupported
+      ? []
+      : canonicalizeEfforts(customSupportedEfforts).filter(value => allowedSet.has(value));
     const input = pending.current
       ? pending.current
       : {
@@ -189,21 +211,12 @@ export function ModelProfileEditor({
           providerId,
           modelName,
           enabled,
-          reasoningSummary: isGemini ? false : summary,
-          reasoningEffort: isGemini ? null : effort || null,
+          reasoningSummary: geminiUnsupported ? false : summary,
+          reasoningEffort: effectiveDefaultEffort || null,
           maxOutputTokens: trimmedMaxTokens === '' ? null : Number(trimmedMaxTokens),
           contextWindowTokens: trimmedContextWindow === '' ? null : Number(trimmedContextWindow),
           requestTimeoutSeconds: timeout,
-          supportedEfforts: isGemini
-            ? []
-            : [
-                ...new Set(
-                  supportedEfforts
-                    .split(',')
-                    .map(value => value.trim())
-                    .filter(Boolean),
-                ),
-              ],
+          supportedEfforts: sanitizedCustomEfforts,
           supportsVision: vision === 'unknown' ? null : vision === 'supported',
         };
     const safeBody = input;
@@ -277,7 +290,7 @@ export function ModelProfileEditor({
       setEnabled(current.enabled);
       setSummary(current.reasoningSummary ?? false);
       setEffort(current.options.reasoningEffort ?? '');
-      setSupportedEfforts(current.supportedEfforts.join(','));
+      setCustomSupportedEfforts(canonicalizeEfforts(current.supportedEfforts));
       setVision(
         current.supportsVision === true ? 'supported' : current.supportsVision === false ? 'unsupported' : 'unknown',
       );
@@ -301,6 +314,41 @@ export function ModelProfileEditor({
       event.stopPropagation();
     }
   };
+  function syncEffortsForTarget(nextStyle: string, nextModelName: string, nextCustom: string[]) {
+    const nextPreview = previewModelEfforts(nextStyle, nextModelName, nextCustom);
+    const nextAllowed = new Set<string>(nextPreview.allowedEfforts);
+    const filteredCustom =
+      nextStyle === 'gemini' && nextPreview.allowedEfforts.length === 0
+        ? []
+        : canonicalizeEfforts(nextCustom).filter(item => nextAllowed.has(item));
+    setCustomSupportedEfforts(filteredCustom);
+    const finalPreview = previewModelEfforts(nextStyle, nextModelName, filteredCustom);
+    const finalEfforts = nextStyle === 'gemini' && finalPreview.allowedEfforts.length === 0 ? [] : finalPreview.efforts;
+    if (effort && !finalEfforts.includes(effort)) {
+      setEffort('');
+    }
+  }
+  function applyEffortPreset(presetEfforts: readonly ReasoningEffort[]) {
+    edit();
+    const next = canonicalizeEfforts(presetEfforts);
+    setCustomSupportedEfforts(next);
+    const nextEffective = previewModelEfforts(providerStyle, modelName, next).efforts;
+    if (effort && !nextEffective.includes(effort)) {
+      setEffort('');
+    }
+  }
+  function toggleEffortChip(effortValue: ReasoningEffort) {
+    edit();
+    const base = customSupportedEfforts.length > 0 ? customSupportedEfforts : effectiveEfforts;
+    const next = base.includes(effortValue)
+      ? base.filter(item => item !== effortValue)
+      : canonicalizeEfforts([...base, effortValue]);
+    setCustomSupportedEfforts(next);
+    const nextEffective = previewModelEfforts(providerStyle, modelName, next).efforts;
+    if (effort && !nextEffective.includes(effort)) {
+      setEffort('');
+    }
+  }
   return (
     <TooltipProvider>
       <form
@@ -366,6 +414,8 @@ export function ModelProfileEditor({
               onValueChange={value => {
                 edit();
                 setProviderId(value);
+                const nextStyle = providers.find(item => item.id === value)?.apiStyle ?? 'responses';
+                syncEffortsForTarget(nextStyle, modelName, customSupportedEfforts);
               }}
             >
               <SelectTrigger id={`${id}-provider`} aria-label="服务商" className="w-full">
@@ -397,7 +447,9 @@ export function ModelProfileEditor({
               disabled={inputDisabled}
               onChange={e => {
                 edit();
-                setModelName(e.target.value);
+                const nextModel = e.target.value;
+                setModelName(nextModel);
+                syncEffortsForTarget(providerStyle, nextModel, customSupportedEfforts);
               }}
             />
           </SettingsRow>
@@ -427,39 +479,141 @@ export function ModelProfileEditor({
                   />
                 }
               />
-              {!isGemini && (
-                <>
-                  <SettingsRow
-                    label="显示推理摘要"
-                    control={
-                      <Switch
-                        aria-label="显示推理摘要"
-                        checked={summary}
-                        disabled={inputDisabled}
-                        onCheckedChange={value => {
-                          edit();
-                          setSummary(value);
-                        }}
-                      />
-                    }
+              <SettingsRow
+                label="显示推理摘要"
+                {...(geminiUnsupported ? { description: '当前模型不支持思考强度配置' } : {})}
+                control={
+                  <Switch
+                    aria-label="显示推理摘要"
+                    checked={geminiUnsupported ? false : summary}
+                    disabled={inputDisabled || geminiUnsupported}
+                    onCheckedChange={value => {
+                      edit();
+                      setSummary(value);
+                    }}
                   />
-                  <SettingsRow
-                    label="已支持的推理强度"
-                    htmlFor={`${id}-supported`}
-                    description="由你依据提供方能力声明，多个值用逗号分隔。"
+                }
+              />
+              <SettingsRow
+                label="支持的思考强度"
+                description={
+                  geminiUnsupported
+                    ? '当前模型不支持思考强度配置'
+                    : customSupportedEfforts.length > 0
+                      ? `已自定义：${customSupportedEfforts.map(effortShortLabel).join(' / ')}`
+                      : effectiveEfforts.length > 0
+                        ? `自动识别：${effectiveEfforts.map(effortShortLabel).join(' / ')}`
+                        : '未自动识别（未知模型），可一键启用预设'
+                }
+              >
+                {!geminiUnsupported && (
+                  <div className="grid gap-2.5">
+                    <div role="group" aria-label="思考强度预设" className="flex flex-wrap items-center gap-1.5">
+                      {availablePresets.map(preset => {
+                        const active =
+                          preset.efforts.length === 0
+                            ? customSupportedEfforts.length === 0
+                            : customSupportedEfforts.join(',') === preset.efforts.join(',');
+                        return (
+                          <button
+                            key={preset.id}
+                            type="button"
+                            disabled={inputDisabled}
+                            aria-pressed={active}
+                            onClick={() => applyEffortPreset(preset.efforts)}
+                            className={cn(
+                              'inline-flex h-7 cursor-pointer items-center rounded-full border-0 px-3 text-[13px] font-medium transition-colors duration-(--kb-dur-fast) disabled:cursor-not-allowed disabled:opacity-45',
+                              active
+                                ? 'bg-kb-accent-soft text-kb-accent-fg'
+                                : 'bg-kb-well text-kb-ink-2 hover:text-kb-ink',
+                            )}
+                          >
+                            {preset.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                    <div role="group" aria-label="自定义思考强度档位" className="flex flex-wrap items-center gap-1.5">
+                      {effortPreview.allowedEfforts.map(item => {
+                        const active = effectiveEfforts.includes(item);
+                        return (
+                          <button
+                            key={item}
+                            type="button"
+                            data-effort={item}
+                            disabled={inputDisabled}
+                            aria-pressed={active}
+                            title={item}
+                            onClick={() => toggleEffortChip(item)}
+                            className={cn(
+                              'inline-flex h-7 cursor-pointer items-center rounded-full border-0 px-3 text-[13px] font-medium transition-colors duration-(--kb-dur-fast) disabled:cursor-not-allowed disabled:opacity-45',
+                              active
+                                ? 'bg-(--kb-segment-thumb) text-kb-ink shadow-kb-segment'
+                                : 'bg-kb-well text-kb-ink-2 hover:text-kb-ink',
+                            )}
+                          >
+                            {effortShortLabel(item)}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+              </SettingsRow>
+              <SettingsRow
+                label="默认思考强度"
+                htmlFor={`${id}-effort`}
+                description={
+                  geminiUnsupported
+                    ? '当前模型不支持思考强度配置'
+                    : effectiveEfforts.length > 0
+                      ? '会话未单独覆盖时沿用此默认值。'
+                      : '先启用支持的思考强度后可指定默认值。'
+                }
+              >
+                <Select
+                  value={effectiveDefaultEffort || EFFORT_AUTO_VALUE}
+                  disabled={inputDisabled || geminiUnsupported || effectiveEfforts.length === 0}
+                  onValueChange={value => {
+                    edit();
+                    setEffort(value === EFFORT_AUTO_VALUE ? '' : value);
+                  }}
+                >
+                  <SelectTrigger
+                    id={`${id}-effort`}
+                    aria-label="默认思考强度"
+                    className="w-full max-w-[240px]"
+                    onCompositionStart={() => {
+                      selectComposing.current = true;
+                    }}
+                    onCompositionEnd={() => {
+                      selectComposing.current = false;
+                    }}
+                    onKeyDownCapture={guardSelectComposition}
                   >
-                    <Input
-                      id={`${id}-supported`}
-                      value={supportedEfforts}
-                      disabled={inputDisabled}
-                      onChange={e => {
-                        edit();
-                        setSupportedEfforts(e.target.value);
-                      }}
-                    />
-                  </SettingsRow>
-                </>
-              )}
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent
+                    onCompositionStart={() => {
+                      selectComposing.current = true;
+                    }}
+                    onCompositionEnd={() => {
+                      selectComposing.current = false;
+                    }}
+                    onKeyDownCapture={guardSelectComposition}
+                    onEscapeKeyDown={event => {
+                      if (selectComposing.current || isImeComposing(event)) event.preventDefault();
+                    }}
+                  >
+                    <SelectItem value={EFFORT_AUTO_VALUE}>自动（由模型决定）</SelectItem>
+                    {effectiveEfforts.map(item => (
+                      <SelectItem key={item} value={item}>
+                        {effortShortLabel(item)}（{item}）
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </SettingsRow>
               <SettingsRow label="图片输入能力" htmlFor={`${id}-vision`} description="未声明时带图请求会等待确认能力。">
                 <Select
                   value={vision}
@@ -500,21 +654,6 @@ export function ModelProfileEditor({
                   </SelectContent>
                 </Select>
               </SettingsRow>
-              {!isGemini && (
-                <>
-                  <SettingsRow label="推理强度" htmlFor={`${id}-effort`} description="支持状态由服务端验证。">
-                    <Input
-                      id={`${id}-effort`}
-                      value={effort}
-                      disabled={inputDisabled}
-                      onChange={e => {
-                        edit();
-                        setEffort(e.target.value);
-                      }}
-                    />
-                  </SettingsRow>
-                </>
-              )}
               <SettingsRow label="最大输出 token" htmlFor={`${id}-tokens`}>
                 <Input
                   id={`${id}-tokens`}

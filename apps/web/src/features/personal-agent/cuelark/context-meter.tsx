@@ -117,7 +117,8 @@ export function ContextMeter({
   const color = contextMeterColor(pct);
   const tone = pct > 0.9 ? 'danger' : pct > 0.7 ? 'warning' : 'normal';
   const resolvedAriaLabel = ariaLabel ?? `上下文占用 ${pctRounded}%`;
-  const resolvedSummary = summaryText ?? (safeMax > 0 ? `${formatTokenCount(safeUsed)} / ${formatTokenCount(safeMax)}` : '统计中…');
+  const resolvedSummary =
+    summaryText ?? (safeMax > 0 ? `${formatTokenCount(safeUsed)} / ${formatTokenCount(safeMax)}` : '统计中…');
 
   const trigger = (
     <button
@@ -134,18 +135,23 @@ export function ContextMeter({
       )}
     >
       <ContextMeterRing pct={pct} color={color} />
-      <span className={cn('font-mono text-xs tabular-nums', hidePercentOnNarrow && '@max-[380px]:hidden')}>
+      <span
+        className={cn(
+          'font-mono text-xs tabular-nums',
+          hidePercentOnNarrow ? '@max-[380px]:hidden' : '@max-[320px]:hidden',
+        )}
+      >
         {pctRounded}%
       </span>
     </button>
   );
 
   const panelBody = (
-    <div className="grid gap-3 text-xs">
+    <div className="grid gap-3 text-left text-xs">
       <div className="grid gap-1.5">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-1.5">
-            <span className="font-medium text-foreground">上下文窗口</span>
+            <span className="font-semibold text-foreground">上下文窗口</span>
             {headerBadge}
           </div>
           <span className="font-mono text-xs tabular-nums text-muted-foreground">{resolvedSummary}</span>
@@ -161,18 +167,20 @@ export function ContextMeter({
             style={{ width: `${pct * 100}%`, backgroundColor: color }}
           />
         </div>
-        {subtitle && <p className="m-0 text-[11px] leading-4 text-muted-foreground">{subtitle}</p>}
+        {subtitle && <p className="m-0 text-left text-[11px] leading-4 text-muted-foreground">{subtitle}</p>}
       </div>
 
       {breakdown && breakdown.length > 0 && (
-        <dl className="m-0 grid grid-cols-2 gap-x-4 gap-y-1 text-xs">
+        <dl data-slot="context-meter-breakdown" className="m-0 grid grid-cols-1 gap-1.5 text-left text-xs">
           {breakdown.map(slice => (
-            <div key={slice.label} className="flex items-baseline justify-between gap-2">
-              <dt className="min-w-0 truncate text-muted-foreground">
+            <div key={slice.label} className="flex items-baseline justify-between gap-3">
+              <dt className="min-w-0 truncate text-left text-muted-foreground">
                 {slice.label}
                 {slice.detail ? <span className="ms-1 text-[11px] opacity-80">{slice.detail}</span> : null}
               </dt>
-              <dd className="m-0 shrink-0 font-mono tabular-nums text-foreground">{formatTokenCount(slice.tokens)}</dd>
+              <dd className="m-0 shrink-0 text-right font-mono tabular-nums text-foreground">
+                {formatTokenCount(slice.tokens)}
+              </dd>
             </div>
           ))}
         </dl>
@@ -188,7 +196,7 @@ export function ContextMeter({
     return (
       <HoverCard>
         <HoverCardTrigger asChild>{trigger}</HoverCardTrigger>
-        <HoverCardContent align="end" className={cn('w-72 p-3.5', contentClassName)}>
+        <HoverCardContent align="end" className={cn('w-[312px] p-3.5 text-left', contentClassName)}>
           {panelBody}
         </HoverCardContent>
       </HoverCard>
@@ -196,14 +204,11 @@ export function ContextMeter({
   }
 
   return (
-    <Popover
-      {...(open !== undefined ? { open } : {})}
-      {...(onOpenChange ? { onOpenChange } : {})}
-    >
+    <Popover {...(open !== undefined ? { open } : {})} {...(onOpenChange ? { onOpenChange } : {})}>
       <PopoverTrigger asChild>{trigger}</PopoverTrigger>
       <PopoverContent
         align="end"
-        className={cn('w-80 max-w-[calc(100vw-1.5rem)] p-3.5 text-xs', contentClassName)}
+        className={cn('w-[312px] max-w-[calc(100vw-1.5rem)] p-3.5 text-left text-xs', contentClassName)}
         {...contentProps}
       >
         {panelBody}

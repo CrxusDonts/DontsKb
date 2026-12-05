@@ -171,6 +171,28 @@ export const TaskRow = memo(function TaskRow({
     [onRetryDelegatedTask, task],
   );
   const activeDelegatedChildId = activeDelegatedTask?.taskId === task.id ? activeDelegatedTask.childId : null;
+  const delegatedTasksNode = useMemo(
+    () =>
+      task.delegatedTasks?.length ? (
+        <DelegatedTaskList
+          taskId={task.id}
+          tasks={task.delegatedTasks}
+          mode="timeline"
+          activeChildId={activeDelegatedChildId}
+          onOpenDelegatedTask={onOpenDelegatedTask}
+          onCancelDelegatedTask={onCancelDelegatedTask}
+          onRetryDelegatedTask={handleRetryDelegated}
+        />
+      ) : undefined,
+    [
+      task.id,
+      task.delegatedTasks,
+      activeDelegatedChildId,
+      onOpenDelegatedTask,
+      onCancelDelegatedTask,
+      handleRetryDelegated,
+    ],
+  );
   const hasSandboxFiles = Boolean(onOpenWorkspaceFiles && task.sandbox && task.sandbox.status !== 'not_started');
   const executionActions = useMemo(
     () => (
@@ -265,6 +287,7 @@ export const TaskRow = memo(function TaskRow({
       data-state={task.status}
     >
       <TaskMessage
+        delegatedTasks={delegatedTasksNode}
         articleProposals={articleProposalNodes}
         task={task}
         createdSchedules={schedules?.length}
@@ -364,14 +387,6 @@ export const TaskRow = memo(function TaskRow({
             </AgentInternalLink>
           </ScheduleReceipt>
         ))}
-      <DelegatedTaskList
-        taskId={task.id}
-        tasks={task.delegatedTasks}
-        activeChildId={activeDelegatedChildId}
-        onOpenDelegatedTask={onOpenDelegatedTask}
-        onCancelDelegatedTask={onCancelDelegatedTask}
-        onRetryDelegatedTask={handleRetryDelegated}
-      />
       {task.proposals?.filter(item => !isArticleProposal(item)).map(renderProposal)}
       {selected ? (
         <MaterialViewer
@@ -409,6 +424,7 @@ export const TaskRow = memo(function TaskRow({
               <DelegatedTaskList
                 taskId={task.id}
                 tasks={task.delegatedTasks}
+                mode="details"
                 activeChildId={activeDelegatedChildId}
                 onOpenDelegatedTask={
                   onOpenDelegatedTask

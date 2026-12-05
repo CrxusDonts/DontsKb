@@ -1,6 +1,14 @@
 import { BackendApiError, type BackendComponents } from '@dontskb/api-client';
 import { type QueryClient, type QueryKey } from '@tanstack/react-query';
-import { type Dispatch, type MutableRefObject, type SetStateAction, useCallback, useEffect, useRef, useState } from 'react';
+import {
+  type Dispatch,
+  type MutableRefObject,
+  type SetStateAction,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from 'react';
 import { queryKeys, workspaceContentQueryRoots } from '../../../app/query-keys';
 import { publishAgentWrite } from '../approval/write-recovery';
 import type { PersonalAgentApi } from '../personal-agent-api';
@@ -194,6 +202,22 @@ export function useConversationStream({
                     ? {
                         ...item,
                         ...(nextMode ? { approvalMode: nextMode } : {}),
+                        sequence: Math.max(item.sequence ?? 0, event.sequence),
+                      }
+                    : item,
+                ),
+              );
+              void cache.invalidateQueries({ queryKey: conversationsQueryKey });
+            }
+            if (event.kind === 'reasoning_effort_changed') {
+              const nextEffort = event.payload.reasoningEffort ?? null;
+              cache.setQueryData?.<AgentConversation[]>(conversationsQueryKey, previous =>
+                previous?.map(item =>
+                  item.id === conversationId
+                    ? {
+                        ...item,
+                        reasoningEffort: nextEffort,
+                        ...(event.occurredAt ? { updatedAt: event.occurredAt } : {}),
                         sequence: Math.max(item.sequence ?? 0, event.sequence),
                       }
                     : item,

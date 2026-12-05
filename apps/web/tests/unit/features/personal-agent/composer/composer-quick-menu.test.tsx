@@ -227,4 +227,100 @@ describe('AgentComposer @ and / quick menu interactions', () => {
     await queryClient.invalidateQueries({ queryKey: agentSkillsQueryKey });
     await waitFor(() => expect(list).toHaveBeenCalledTimes(2));
   });
+
+  it('shows /compact in top 命令 section at start of input (even without skillsApi or when skill fetch fails), omits mid-sentence, and inserts /compact with trailing space', async () => {
+    const failingSkillsApi = {
+      list: vi.fn(async () => {
+        throw new Error('skills offline');
+      }),
+    } as unknown as AgentSkillsApi;
+    const completedTask = {
+      id: 't-1',
+      status: 'completed',
+      modelRequests: 1,
+      toolCalls: 0,
+      activeMillis: 1000,
+      createdAt: '2026-12-04T10:00:00Z',
+      updatedAt: '2026-12-04T10:01:00Z',
+    };
+    const onSend = vi.fn(async () => true as const);
+
+    const view = render(
+      <AgentComposer
+        scope="quick-slash-commands"
+        running={false}
+        available
+        busy={false}
+        onSend={onSend}
+        skillsApi={failingSkillsApi}
+        compactionControl={{
+          scopeKey: 'conv-slash',
+          tasks: [completedTask as never],
+          messages: [],
+          hasSnapshot: true,
+          compacting: false,
+          onCompact: vi.fn(),
+        }}
+      />,
+    );
+
+    const textbox = screen.getByRole('textbox', { name: '给 Agent 发送消息' }) as HTMLTextAreaElement;
+    // Typing `/` at start of input shows `/compact` even when skillsApi rejects!
+    fireEvent.change(textbox, { target: { value: '/', selectionStart: 1 } });
+    const menu = await screen.findByRole('listbox', { name: '快捷命令与技能' });
+    expect(within(menu).getByText('命令')).toBeVisible();
+    const compactOption = within(menu).getByRole('option', { name: /\/compact/ });
+    expect(compactOption).toBeVisible();
+    expect(compactOption).toHaveTextContent('可选：保留重点');
+    expect(within(menu).getByText(/Enter \/ Tab 补全命令/)).toBeVisible();
+    await waitFor(() => expect(within(menu).getByText('技能列表加载失败')).toBeVisible());
+    // `/compact` stays visible despite skill load error
+    expect(within(menu).getByRole('option', { name: /\/compact/ })).toBeVisible();
+
+    // Chinese alias matches `/compact`
+    fireEvent.change(textbox, { target: { value: '/压缩', selectionStart: 3 } });
+    expect(within(menu).getByRole('option', { name: /\/compact/ })).toBeVisible();
+
+    // Selecting `/compact` replaces token with `/compact `, keeps focus, closes menu
+    fireEvent.keyDown(textbox, { key: 'Tab' });
+    expect(textbox).toHaveValue('/compact ');
+    expect(textbox).toHaveFocus();
+    expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
+    expect(onSend).not.toHaveBeenCalled();
+
+    // Mid-sentence `/` does NOT show system commands
+    const okSkillsApi = { list: vi.fn(async () => sampleSkills) } as unknown as AgentSkillsApi;
+    view.rerender(
+      <AgentComposer
+        scope="quick-slash-mid"
+        running={false}
+        available
+        busy={false}
+        onSend={onSend}
+        skillsApi={okSkillsApi}
+        compactionControl={{
+          scopeKey: 'conv-slash-mid',
+          tasks: [completedTask as never],
+          messages: [],
+          hasSnapshot: true,
+          compacting: false,
+          onCompact: vi.fn(),
+        }}
+      />,
+    );
+    const midBox = screen.getByRole('textbox', { name: '给 Agent 发送消息' }) as HTMLTextAreaElement;
+    fireEvent.change(midBox, { target: { value: '帮我 /', selectionStart: 4 } });
+    const midMenu = await screen.findByRole('listbox', { name: '快捷选择技能' });
+    expect(within(midMenu).queryByRole('option', { name: /\/compact/ })).not.toBeInTheDocument();
+    expect(await within(midMenu).findByRole('option', { name: /diagram-design/ })).toBeVisible();
+
+    // Without skillsApi and on __new__ (disabled), `/` still shows disabled `/compact` with reason
+    view.rerender(<AgentComposer scope="quick-slash-new" running={false} available busy={false} onSend={onSend} />);
+    const newBox = screen.getByRole('textbox', { name: '给 Agent 发送消息' }) as HTMLTextAreaElement;
+    fireEvent.change(newBox, { target: { value: '/com', selectionStart: 4 } });
+    const newMenu = await screen.findByRole('listbox', { name: '快捷命令与技能' });
+    const disabledOpt = within(newMenu).getByRole('option', { name: /\/compact/ });
+    expect(disabledOpt).toBeDisabled();
+    expect(disabledOpt).toHaveTextContent('开始对话后可压缩上下文');
+  });
 });

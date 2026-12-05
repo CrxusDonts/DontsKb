@@ -482,14 +482,15 @@ describe('AgentOverviewHub', () => {
     expect(within(popover).getByText('18 次调用 · 42.3s')).toBeVisible();
     expect(within(popover).getByText('收起工作区')).toBeVisible();
 
-    // Subagent folding: 6 shown by default + 展开其余 2 个子智能体
-    expect(within(popover).getByText(/知识调研 · 子任务目标 1/)).toBeVisible();
+    // Subagent folding: 6 shown by default + 展开其余 2 个子智能体 (human role title only, zero raw goal leakage)
+    expect(within(popover).getByText('知识调研')).toBeVisible();
+    expect(within(popover).queryByText(/子任务目标 1/)).not.toBeInTheDocument();
     expect(within(popover).getByText('超时')).toBeVisible();
     expect(within(popover).getByText('已取消')).toBeVisible();
-    expect(within(popover).queryByText(/子任务目标 7/)).not.toBeInTheDocument();
+    expect(within(popover).queryByText('分析员 7')).not.toBeInTheDocument();
     fireEvent.click(within(popover).getByRole('button', { name: '展开其余 2 个子智能体' }));
-    expect(within(popover).getByText(/子任务目标 7/)).toBeVisible();
-    expect(within(popover).getByText(/子任务目标 8/)).toBeVisible();
+    expect(within(popover).getByText('分析员 7')).toBeVisible();
+    expect(within(popover).getByText('分析员 8')).toBeVisible();
 
     // Inline 技能与连接 disclosure (no nested popover)
     fireEvent.click(within(popover).getByRole('button', { name: /技能与连接/ }));

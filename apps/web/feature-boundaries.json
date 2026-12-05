@@ -45,6 +45,7 @@
     "features/personal-agent/agent-page.tsx",
     "features/personal-agent/agent-panel.tsx",
     "features/personal-agent/approval/use-agent-document-write.ts",
+    "features/personal-agent/composer/effort-options.ts",
     "features/personal-agent/conversation/agent-selection.ts",
     "features/personal-agent/conversation/conversation-location.ts",
     "features/personal-agent/personal-agent-api.ts",

@@ -19,9 +19,9 @@ import {
   computeAfterStep,
   delegatedErrorBannerTitle,
   delegatedErrorShortLabel,
-  delegatedRoleLabel,
   formatDelegatedDuration,
   mergeDelegatedSteps,
+  resolveDelegatedDisplayTitle,
   useLiveElapsedMs,
 } from '../messages/delegated-task-meta';
 import { InterimMarkdown } from '../messages/message-history';
@@ -360,7 +360,7 @@ export function SubagentInspector({
   const cancelled = effectiveTask.status === 'cancelled';
   const succeeded = effectiveTask.status === 'succeeded';
 
-  const role = delegatedRoleLabel(effectiveTask);
+  const displayTitle = resolveDelegatedDisplayTitle(effectiveTask);
   const elapsedMs = useLiveElapsedMs(running, effectiveTask.startedAt, effectiveTask.durationMs);
   const durationLabel = formatDelegatedDuration(elapsedMs, { live: running && Boolean(effectiveTask.startedAt) });
 
@@ -434,28 +434,30 @@ export function SubagentInspector({
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-transparent">
       <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-4 overflow-x-hidden overflow-y-auto px-4 py-4">
-        {/* Top Meta & Local Control Bar */}
-        <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
-          <div className="flex min-w-0 flex-wrap items-center gap-2">
+        {/* Primary Heading (role) + Local Controls + Meta */}
+        <div className="flex min-w-0 items-start justify-between gap-2">
+          <div className="grid min-w-0 flex-1 grid-cols-1 gap-1.5">
             {!compact && (
-              <span className="inline-flex h-6 max-w-full items-center rounded-full bg-kb-well px-2.5 text-xs font-medium text-kb-ink-2">
-                <span className="truncate">{role}</span>
-              </span>
+              <h3 className="m-0 min-w-0 break-words [overflow-wrap:anywhere] text-[15px] font-semibold leading-snug text-kb-ink">
+                {displayTitle}
+              </h3>
             )}
-            {failed ? (
-              <Badge variant="destructive" size="md" className="max-w-full whitespace-normal text-left tabular-nums">
-                {metaParts.join(' · ')}
-              </Badge>
-            ) : cancelled ? (
-              <Badge variant="neutral" size="md" className="max-w-full whitespace-normal text-left tabular-nums">
-                {metaParts.join(' · ')}
-              </Badge>
-            ) : (
-              <span className="inline-flex min-w-0 flex-wrap items-center gap-1.5 text-xs tabular-nums text-kb-fg-muted">
-                {succeeded && <Check aria-hidden className="size-3.5 shrink-0 text-kb-success" />}
-                <span className="min-w-0 break-words">{metaParts.join(' · ')}</span>
-              </span>
-            )}
+            <div className="flex min-w-0 flex-wrap items-center gap-2">
+              {failed ? (
+                <Badge variant="destructive" size="md" className="max-w-full whitespace-normal text-left tabular-nums">
+                  {metaParts.join(' · ')}
+                </Badge>
+              ) : cancelled ? (
+                <Badge variant="neutral" size="md" className="max-w-full whitespace-normal text-left tabular-nums">
+                  {metaParts.join(' · ')}
+                </Badge>
+              ) : (
+                <span className="inline-flex min-w-0 flex-wrap items-center gap-1.5 text-xs tabular-nums text-kb-fg-muted">
+                  {succeeded && <Check aria-hidden className="size-3.5 shrink-0 text-kb-success" />}
+                  <span className="min-w-0 break-words">{metaParts.join(' · ')}</span>
+                </span>
+              )}
+            </div>
           </div>
 
           <div className="flex shrink-0 items-center gap-1.5">
@@ -486,9 +488,10 @@ export function SubagentInspector({
 
         {cancelError && <InlineNotice tone="error">停止请求尚未确认，请稍后重试。</InlineNotice>}
 
-        {/* Full Goal */}
-        <div className={cn('min-w-0', compact && 'kb-reading-sheet rounded-kb-tile px-4 py-3')}>
-          <p className="m-0 min-w-0 whitespace-pre-wrap break-words [overflow-wrap:anywhere] text-[14.5px] font-medium leading-relaxed text-kb-ink">
+        {/* Full Delegated Goal (Secondary Block) */}
+        <div className="min-w-0 rounded-kb-tile bg-kb-well/55 px-3.5 py-2.5">
+          <div className="mb-1 text-[11px] font-medium text-kb-ink-2">委派指令</div>
+          <p className="m-0 min-w-0 whitespace-pre-wrap break-words [overflow-wrap:anywhere] text-[13px] leading-relaxed text-kb-ink-2">
             {effectiveTask.goal}
           </p>
         </div>

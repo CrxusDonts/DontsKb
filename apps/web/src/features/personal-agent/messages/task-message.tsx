@@ -273,6 +273,7 @@ export const TaskMessage = memo(function TaskMessage({
   executionActions,
   executionApi,
   approvalScope,
+  delegatedTasks,
   articleProposals,
   recovery,
   onOpenWorkspaceOutput,
@@ -290,6 +291,7 @@ export const TaskMessage = memo(function TaskMessage({
   createdSchedules?: number | undefined;
   triggerMessage?: ConversationMessage | undefined;
   approvalScope?: string | undefined;
+  delegatedTasks?: ReactNode;
   articleProposals?: ReactNode;
   recovery?: ReactNode;
   onOpenWorkspaceOutput?: ((selection: WorkspaceOutputSelection) => void) | undefined;
@@ -528,6 +530,7 @@ export const TaskMessage = memo(function TaskMessage({
             onOpenWorkspaceFile={onOpenWorkspaceFile}
             onOpenWorkspaceTrace={onOpenWorkspaceTrace}
           />
+          {delegatedTasks}
           <div className="group min-w-0">
             {(closedMessages.length > 0 || unclosedText) && (
               <div data-slot="interim-prose" className="my-2 space-y-2.5">

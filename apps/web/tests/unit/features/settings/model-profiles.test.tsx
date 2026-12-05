@@ -193,14 +193,18 @@ it('pauses one profile without changing another profile or the default', async (
   );
   expect(api.selectDefault).not.toHaveBeenCalled();
 });
-it('declares image capability and supported reasoning choices without guessing from the model name', async () => {
+it('declares image capability and supported reasoning choices via preset/effort chips and default effort select', async () => {
   const { api } = setup();
   fireEvent.click(await screen.findByRole('button', { name: '添加模型' }));
   fireEvent.change(screen.getByLabelText('名称'), { target: { value: '模型C' } });
   fireEvent.change(screen.getByLabelText('模型标识'), { target: { value: 'model-c' } });
   fireEvent.click(screen.getByText('高级设置'));
-  fireEvent.change(screen.getByLabelText('已支持的推理强度'), { target: { value: 'low,high' } });
-  fireEvent.change(screen.getByLabelText('推理强度'), { target: { value: 'high' } });
+  expect(screen.getByText('未自动识别（未知模型），可一键启用预设')).toBeVisible();
+  const chipsGroup = screen.getByRole('group', { name: '自定义思考强度档位' });
+  fireEvent.click(within(chipsGroup).getByRole('button', { name: '低' }));
+  fireEvent.click(within(chipsGroup).getByRole('button', { name: '高' }));
+  fireEvent.click(screen.getByLabelText('默认思考强度'));
+  fireEvent.click(await screen.findByRole('option', { name: '高（high）' }));
   fireEvent.click(screen.getByLabelText('图片输入能力'));
   fireEvent.click(await screen.findByRole('option', { name: '支持' }));
   fireEvent.click(screen.getByRole('button', { name: '保存配置' }));
@@ -620,18 +624,19 @@ it('requires a new key after changing a provider endpoint', async () => {
   expect(screen.getByLabelText('API Key')).toBeRequired();
 });
 
-it('hides reasoning controls for Gemini and saves neutral reasoning options', async () => {
+it('disables reasoning controls on non-reasoning Gemini models and unlocks preset chips + reasoning summary on Gemini thinking models', async () => {
   const create = vi.fn().mockResolvedValue(a);
-  setup({
+  const first = setup({
     create,
     listProviders: vi.fn().mockResolvedValue({ revision: 5, items: [{ ...provider, apiStyle: 'gemini' }] }),
   });
   fireEvent.click(await screen.findByRole('button', { name: '添加模型' }));
-  fireEvent.change(screen.getByLabelText('名称'), { target: { value: 'Gemini' } });
-  fireEvent.change(screen.getByLabelText('模型标识'), { target: { value: 'gemini-model' } });
+  fireEvent.change(screen.getByLabelText('名称'), { target: { value: 'Gemini 2.0' } });
+  fireEvent.change(screen.getByLabelText('模型标识'), { target: { value: 'gemini-2.0-flash' } });
   fireEvent.click(screen.getByText('高级设置'));
-  expect(screen.queryByLabelText('推理强度')).not.toBeInTheDocument();
-  expect(screen.queryByLabelText('显示推理摘要')).not.toBeInTheDocument();
+  expect(screen.getAllByText('当前模型不支持思考强度配置').length).toBeGreaterThan(0);
+  expect(screen.getByRole('switch', { name: '显示推理摘要' })).toBeDisabled();
+  expect(screen.getByLabelText('默认思考强度')).toBeDisabled();
   expect(screen.getByLabelText('图片输入能力')).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: '保存配置' }));
   await waitFor(() =>
@@ -640,6 +645,42 @@ it('hides reasoning controls for Gemini and saves neutral reasoning options', as
         providerId: 'p',
         reasoningSummary: false,
         reasoningEffort: null,
+        supportedEfforts: [],
+      }),
+    ),
+  );
+
+  // Now test a Gemini thinking model (gemini-4-neon): auto-inferred efforts + reasoning summary + default effort unlocked!
+  first.unmount();
+  const createThinking = vi.fn().mockResolvedValue(a);
+  setup({
+    create: createThinking,
+    listProviders: vi.fn().mockResolvedValue({ revision: 5, items: [{ ...provider, apiStyle: 'gemini' }] }),
+  });
+  fireEvent.click(await screen.findByRole('button', { name: '添加模型' }));
+  fireEvent.change(screen.getByLabelText('名称'), { target: { value: 'Gemini 4 Neon' } });
+  fireEvent.change(screen.getByLabelText('模型标识'), { target: { value: 'gemini-4-neon' } });
+  fireEvent.click(screen.getByText('高级设置'));
+  expect(screen.getByText('自动识别：低 / 中 / 高')).toBeVisible();
+  expect(screen.getByRole('switch', { name: '显示推理摘要' })).toBeEnabled();
+  // `无 / 低 / 中 / 高` is not offered on Gemini THINKING_LEVEL models
+  const presets = screen.getByRole('group', { name: '思考强度预设' });
+  expect(within(presets).getByRole('button', { name: '恢复自动' })).toBeVisible();
+  expect(within(presets).getByRole('button', { name: '低 / 中 / 高' })).toBeVisible();
+  expect(within(presets).queryByRole('button', { name: '无 / 低 / 中 / 高' })).not.toBeInTheDocument();
+
+  // Keep supportedEfforts auto ([]) while selecting default effort "高" and enabling reasoningSummary
+  fireEvent.click(screen.getByRole('switch', { name: '显示推理摘要' }));
+  fireEvent.click(screen.getByLabelText('默认思考强度'));
+  fireEvent.click(await screen.findByRole('option', { name: '高（high）' }));
+  fireEvent.click(screen.getByRole('button', { name: '保存配置' }));
+  await waitFor(() =>
+    expect(createThinking).toHaveBeenCalledWith(
+      expect.objectContaining({
+        providerId: 'p',
+        modelName: 'gemini-4-neon',
+        reasoningSummary: true,
+        reasoningEffort: 'high',
         supportedEfforts: [],
       }),
     ),
