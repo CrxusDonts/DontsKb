@@ -329,7 +329,6 @@ public final class HarnessFactory {
             .stateStore(state)
             .toolkit(toolkit)
             .middleware(new ResponseLanguage())
-            .middleware(new SettlementFeedback())
             .maxIters(remaining == null ? (sandbox ? 30 : 12) : remaining.maxIterations())
             .maxRetries(1);
     ExecutionConfig modelExecution =

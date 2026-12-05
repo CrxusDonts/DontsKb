@@ -354,21 +354,7 @@ class ModelSwitchingTest {
   }
 
   @Test
-  @SuppressWarnings("unchecked")
-  void actualModelBoundaryFoldsOnlyWhenReaderIsInFrozenToolList() throws Exception {
-    var store = new ExecutionResultReadTest.MemoryResultStore();
-    var assets =
-        (org.springframework.beans.factory.ObjectProvider<
-                com.donts.backend.asset.api.AssetMaintenanceApi>)
-            mock(org.springframework.beans.factory.ObjectProvider.class);
-    var results =
-        new com.donts.backend.agent.application.material.ExecutionResults(
-            store,
-            assets,
-            java.time.Clock.fixed(
-                java.time.Instant.parse("2026-11-15T00:00:00Z"), java.time.ZoneOffset.UTC));
-    var projection =
-        new com.donts.backend.agent.infrastructure.engine.context.ToolResultProjection(results);
+  void actualModelBoundaryPreservesImmutableToolResultHistoryWithoutFolding() {
     var selections = mock(TaskModelSelections.class);
     var factory = mock(AgentModelFactory.class);
     var lease = lease();
@@ -383,7 +369,7 @@ class ModelSwitchingTest {
     when(target.stream(anyList(), anyList(), any())).thenReturn(Flux.empty());
     var model =
         new com.donts.backend.agent.infrastructure.engine.model.SelectedTaskModel(
-            selections, factory, lease, projection, true);
+            selections, factory, lease);
     model.setModelGate(new com.donts.backend.agent.infrastructure.execution.task.AgentModelGate());
     String original = "content-".repeat(1200);
     List<Msg> history = new java.util.ArrayList<>();
@@ -407,23 +393,6 @@ class ModelSwitchingTest {
       history.add(
           Msg.builder().role(io.agentscope.core.message.MsgRole.TOOL).content(result).build());
     }
-    var reader = ToolSchema.builder().name("read_execution_result").description("read").build();
-    model.stream(history, List.of(reader), GenerateOptions.builder().build()).collectList().block();
-    var captor = org.mockito.ArgumentCaptor.forClass(List.class);
-    verify(target).stream(captor.capture(), anyList(), any());
-    var projected = (List<Msg>) captor.getValue();
-    var first =
-        projected
-            .get(1)
-            .getContentBlocks(io.agentscope.core.message.ToolResultBlock.class)
-            .getFirst();
-    String summary =
-        ((io.agentscope.core.message.TextBlock) first.getOutput().getFirst()).getText();
-    Map<?, ?> parsed = com.donts.backend.common.json.JsonUtils.fromJson(summary, Map.class);
-    assertThat(results.read(lease, String.valueOf(parsed.get("resultRef")), 0, 16384).content())
-        .isEqualTo(original);
-    reset(target);
-    when(target.stream(anyList(), anyList(), any())).thenReturn(Flux.empty());
     model.stream(history, List.of(), GenerateOptions.builder().build()).collectList().block();
     verify(target).stream(eq(history), anyList(), any());
   }

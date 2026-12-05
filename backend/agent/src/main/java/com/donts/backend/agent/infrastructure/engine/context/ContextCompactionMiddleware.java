@@ -133,14 +133,14 @@ public class ContextCompactionMiddleware implements MiddlewareBase {
   /** 压缩交接消息前缀标记。 */
   private static final String HANDOFF_PREFIX = "【已自动压缩的较早执行上下文摘要】\n";
 
+  /** 单任务内联保留的最大图片数量，超出后仅在 L2 压缩边界替换较早图片。 */
+  public static final int MAX_INLINE_IMAGES = 4;
+
+  /** L2 压缩边界替换历史旧图片时使用的文字说明。 */
+  public static final String COMPACTED_IMAGE_PLACEHOLDER = "[已压缩历史图片]";
+
   /** 专用于单次摘要压缩的模型实例（独立记账，不覆写父在途投影）。 */
   private final Model compactionModel;
-
-  /** L1 只读结果投影器，用于准确估算发往模型的净 token 占用。 */
-  private final ToolResultProjection projection;
-
-  /** 当前任务是否授权结果读取工具。 */
-  private final boolean readerAuthorized;
 
   /** 结构化执行轨迹持久化端口。 */
   private final ExecutionHistoryStore history;
@@ -167,8 +167,6 @@ public class ContextCompactionMiddleware implements MiddlewareBase {
    * 构造带追踪门面的任务内 L2 上下文自动压缩中间件。
    *
    * @param compactionModel 专用于摘要生成的受控模型实例
-   * @param projection L1 工具结果投影器，可为空
-   * @param readerAuthorized 任务是否允许调用 {@code read_execution_result}
    * @param history 执行轨迹存储端口，可为空
    * @param lease 当前运行租约
    * @param windowSpecSupplier 当前模型窗口配置供应器
@@ -178,8 +176,6 @@ public class ContextCompactionMiddleware implements MiddlewareBase {
    */
   public ContextCompactionMiddleware(
       Model compactionModel,
-      ToolResultProjection projection,
-      boolean readerAuthorized,
       ExecutionHistoryStore history,
       RunLease lease,
       Supplier<ModelWindowSpec> windowSpecSupplier,
@@ -188,8 +184,6 @@ public class ContextCompactionMiddleware implements MiddlewareBase {
       AgentTracer tracer) {
     this(
         compactionModel,
-        projection,
-        readerAuthorized,
         history,
         lease,
         windowSpecSupplier,
@@ -203,8 +197,6 @@ public class ContextCompactionMiddleware implements MiddlewareBase {
    * 构造显式指定摘要调度器与追踪门面的 L2 上下文自动压缩中间件。
    *
    * @param compactionModel 专用于摘要生成的受控模型实例
-   * @param projection L1 工具结果投影器，可为空
-   * @param readerAuthorized 任务是否允许调用 {@code read_execution_result}
    * @param history 执行轨迹存储端口，可为空
    * @param lease 当前运行租约
    * @param windowSpecSupplier 当前模型窗口配置供应器
@@ -215,8 +207,6 @@ public class ContextCompactionMiddleware implements MiddlewareBase {
    */
   public ContextCompactionMiddleware(
       Model compactionModel,
-      ToolResultProjection projection,
-      boolean readerAuthorized,
       ExecutionHistoryStore history,
       RunLease lease,
       Supplier<ModelWindowSpec> windowSpecSupplier,
@@ -225,8 +215,6 @@ public class ContextCompactionMiddleware implements MiddlewareBase {
       Scheduler compactionScheduler,
       AgentTracer tracer) {
     this.compactionModel = compactionModel;
-    this.projection = projection;
-    this.readerAuthorized = readerAuthorized;
     this.history = history;
     this.lease = lease;
     this.windowSpecSupplier = windowSpecSupplier;
@@ -263,12 +251,17 @@ public class ContextCompactionMiddleware implements MiddlewareBase {
   }
 
   private Mono<ReasoningInput> tryProactiveCompaction(AgentState state, ReasoningInput input) {
-    if (compactionModel == null || input == null || input.messages() == null) {
+    if (input == null || input.messages() == null) {
       return Mono.justOrEmpty(input);
     }
     List<Msg> rawMessages = input.messages();
     if (rawMessages.isEmpty()) {
       return Mono.just(input);
+    }
+    if (compactionModel == null) {
+      return countInlineImages(rawMessages) > MAX_INLINE_IMAGES
+          ? Mono.just(applyInlineImageBound(state, input, splitMessages(rawMessages)))
+          : Mono.just(input);
     }
     int schemaTokens = estimateSchemaTokens(input.tools());
     ModelWindowSpec spec = resolveWindowSpec();
@@ -276,7 +269,10 @@ public class ContextCompactionMiddleware implements MiddlewareBase {
         ModelContextWindows.proactiveTrigger(spec.modelName(), spec.options(), schemaTokens);
     int beforeTokens = estimateTokens(rawMessages, schemaTokens);
     if (beforeTokens <= trigger) {
-      return Mono.just(input);
+      if (countInlineImages(rawMessages) <= MAX_INLINE_IMAGES) {
+        return Mono.just(input);
+      }
+      return Mono.just(applyInlineImageBound(state, input, splitMessages(rawMessages)));
     }
     SplitMessages split = splitMessages(rawMessages);
     List<List<Msg>> units = partitionAtomicTurns(split.turns());
@@ -285,7 +281,9 @@ public class ContextCompactionMiddleware implements MiddlewareBase {
     int splitIndex =
         selectSplitIndex(units, PROACTIVE_MIN_TAIL_UNITS, PROACTIVE_MIN_PREFIX_UNITS, tailBudget);
     if (splitIndex < PROACTIVE_MIN_PREFIX_UNITS) {
-      return Mono.just(input);
+      return countInlineImages(rawMessages) > MAX_INLINE_IMAGES
+          ? Mono.just(applyInlineImageBound(state, input, split))
+          : Mono.just(input);
     }
     return compactAndApply(
             state, input, split, units, splitIndex, beforeTokens, schemaTokens, REASON_THRESHOLD)
@@ -407,10 +405,9 @@ public class ContextCompactionMiddleware implements MiddlewareBase {
       int schemaTokens,
       String reason) {
     Instant startedAt = Instant.now();
-    // 1. 收集前缀原子单元并先过 L1 投影，保留 resultRef 存根同时避免摘要输入膨胀。
+    // 1. 收集前缀原子单元并格式化转录文本（不做 L1 原地改写，保持不可变追加前缀）。
     List<Msg> prefixMessages = flatten(units.subList(0, splitIndex));
-    List<Msg> projectedPrefix = projectReadOnly(prefixMessages);
-    String transcript = formatTranscript(projectedPrefix);
+    String transcript = formatTranscript(prefixMessages);
     if (transcript.isBlank()) {
       return Mono.just(input);
     }
@@ -421,16 +418,19 @@ public class ContextCompactionMiddleware implements MiddlewareBase {
               if (summaryText == null || summaryText.isBlank()) {
                 throw new IllegalStateException("Compaction summary is empty");
               }
-              // 3. 拼装压缩后的上下文消息并原地写回 AgentState.contextMutable()，同时重建 ReasoningInput。
+              // 3. 拼装压缩后的上下文消息，在 L2 边界将尾部超出 4 张的历史图片替换为文字说明并原地写回 AgentState。
               Msg handoff =
                   Msg.builder()
                       .role(MsgRole.USER)
                       .textContent(HANDOFF_PREFIX + summaryText)
                       .build();
+              List<Msg> tailMessages =
+                  pruneExcessInlineImages(
+                      flatten(units.subList(splitIndex, units.size())), MAX_INLINE_IMAGES);
               List<Msg> compactedContext = new ArrayList<>();
               compactedContext.addAll(split.internalSystems());
               compactedContext.add(handoff);
-              compactedContext.addAll(flatten(units.subList(splitIndex, units.size())));
+              compactedContext.addAll(tailMessages);
               if (state != null) {
                 List<Msg> mutable = state.contextMutable();
                 mutable.clear();
@@ -733,16 +733,127 @@ public class ContextCompactionMiddleware implements MiddlewareBase {
     return new SplitMessages(leadingSystem, List.copyOf(internalSystems), List.copyOf(turns));
   }
 
-  private List<Msg> projectReadOnly(List<Msg> messages) {
-    if (!readerAuthorized || projection == null || lease == null) {
+  private ReasoningInput applyInlineImageBound(
+      AgentState state, ReasoningInput input, SplitMessages split) {
+    List<Msg> boundedTurns = pruneExcessInlineImages(split.turns(), MAX_INLINE_IMAGES);
+    List<Msg> compactedContext = new ArrayList<>();
+    compactedContext.addAll(split.internalSystems());
+    compactedContext.addAll(boundedTurns);
+    if (state != null) {
+      List<Msg> mutable = state.contextMutable();
+      mutable.clear();
+      mutable.addAll(compactedContext);
+    }
+    List<Msg> rebuiltMessages = new ArrayList<>(compactedContext.size() + 1);
+    if (split.leadingSystem() != null) {
+      rebuiltMessages.add(split.leadingSystem());
+    }
+    rebuiltMessages.addAll(compactedContext);
+    return new ReasoningInput(rebuiltMessages, input.tools(), input.options());
+  }
+
+  /**
+   * 统计消息列表中直接附带或嵌套在工具回执中的内联图片总数。
+   *
+   * @param messages 待统计消息序列
+   * @return 内联图片数量
+   */
+  static int countInlineImages(List<Msg> messages) {
+    if (messages == null || messages.isEmpty()) {
+      return 0;
+    }
+    int count = 0;
+    for (Msg message : messages) {
+      for (ContentBlock block : message.getContent()) {
+        if (block instanceof ImageBlock) {
+          count++;
+        } else if (block instanceof ToolResultBlock result && result.getOutput() != null) {
+          for (ContentBlock outputBlock : result.getOutput()) {
+            if (outputBlock instanceof ImageBlock) {
+              count++;
+            }
+          }
+        }
+      }
+    }
+    return count;
+  }
+
+  /**
+   * 在 L2 压缩边界保留最近的 {@code maxKeep} 张内联图片，将更早超出的图片替换为简短文字说明。
+   *
+   * @param messages 待处理消息序列
+   * @param maxKeep 最多保留的内联图片数
+   * @return 处理后的消息列表
+   */
+  static List<Msg> pruneExcessInlineImages(List<Msg> messages, int maxKeep) {
+    int total = countInlineImages(messages);
+    if (total <= maxKeep) {
       return messages;
     }
-    return projection.project(lease, messages, true, false);
+    int[] remainingToReplace = {total - maxKeep};
+    List<Msg> result = new ArrayList<>(messages.size());
+    for (Msg message : messages) {
+      if (remainingToReplace[0] <= 0) {
+        result.add(message);
+        continue;
+      }
+      result.add(replaceOldImagesInMessage(message, remainingToReplace));
+    }
+    return List.copyOf(result);
+  }
+
+  private static Msg replaceOldImagesInMessage(Msg message, int[] remainingToReplace) {
+    List<ContentBlock> updated = new ArrayList<>(message.getContent().size());
+    boolean changed = false;
+    for (ContentBlock block : message.getContent()) {
+      if (remainingToReplace[0] > 0 && block instanceof ImageBlock) {
+        TextBlock placeholder = TextBlock.builder().text(COMPACTED_IMAGE_PLACEHOLDER).build();
+        updated.add(placeholder);
+        remainingToReplace[0]--;
+        changed = true;
+      } else if (remainingToReplace[0] > 0 && block instanceof ToolResultBlock toolResult) {
+        ToolResultBlock replaced = replaceOldImagesInToolResult(toolResult, remainingToReplace);
+        updated.add(replaced);
+        changed |= replaced != toolResult;
+      } else {
+        updated.add(block);
+      }
+    }
+    return changed ? message.withContent(updated) : message;
+  }
+
+  private static ToolResultBlock replaceOldImagesInToolResult(
+      ToolResultBlock result, int[] remainingToReplace) {
+    if (result.getOutput() == null || result.getOutput().isEmpty()) {
+      return result;
+    }
+    List<ContentBlock> output = new ArrayList<>(result.getOutput().size());
+    boolean changed = false;
+    for (ContentBlock item : result.getOutput()) {
+      if (remainingToReplace[0] > 0 && item instanceof ImageBlock) {
+        TextBlock placeholder = TextBlock.builder().text(COMPACTED_IMAGE_PLACEHOLDER).build();
+        output.add(placeholder);
+        remainingToReplace[0]--;
+        changed = true;
+      } else {
+        output.add(item);
+      }
+    }
+    if (!changed) {
+      return result;
+    }
+    return ToolResultBlock.builder()
+        .id(result.getId())
+        .name(result.getName())
+        .state(result.getState())
+        .metadata(result.getMetadata())
+        .output(output)
+        .build();
   }
 
   private int estimateTokens(List<Msg> messages, int schemaTokens) {
-    List<Msg> projected = projectReadOnly(messages);
-    return TokenCounterUtil.calculateToken(projected) + schemaTokens;
+    return TokenCounterUtil.calculateToken(messages) + schemaTokens;
   }
 
   private static int estimateSchemaTokens(List<ToolSchema> tools) {

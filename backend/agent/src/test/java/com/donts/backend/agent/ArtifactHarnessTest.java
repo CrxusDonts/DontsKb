@@ -34,9 +34,7 @@ import reactor.core.scheduler.Schedulers;
 
 class ArtifactHarnessTest {
   private static CapabilitySnapshot artifactSnapshot(Toolkit toolkit) {
-    for (String name :
-        Set.of(
-            "revise_document_candidate", "discard_document_candidate", "read_execution_result")) {
+    for (String name : Set.of("revise_document_candidate", "discard_document_candidate")) {
       if (!toolkit.getToolNames().contains(name)) {
         toolkit.registerTool(
             new SchemaOnlyTool(

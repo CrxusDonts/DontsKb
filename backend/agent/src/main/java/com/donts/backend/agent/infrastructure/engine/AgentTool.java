@@ -79,8 +79,6 @@ public enum AgentTool {
    * 读取收集上下文。
    */
   READ_CAPTURE(CaptureTools.READ, "读取收集条目"),
-  /** 读取本任务内已持久化的原始只读结果。 */
-  READ_EXECUTION_RESULT(AgentToolNames.READ_EXECUTION_RESULT, "读取历史只读结果"),
   /**
    * 准备受控收集写入。
    */

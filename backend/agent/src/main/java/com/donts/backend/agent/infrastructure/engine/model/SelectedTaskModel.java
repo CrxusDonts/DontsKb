@@ -9,11 +9,7 @@ import com.donts.backend.agent.application.model.dto.ModelProfileView;
 import com.donts.backend.agent.application.model.dto.ModelRequestBinding;
 import com.donts.backend.agent.application.model.dto.ModelTokenUsage;
 import com.donts.backend.agent.application.task.dto.RunLease;
-import com.donts.backend.agent.domain.task.model.AgentToolNames;
-import com.donts.backend.agent.domain.task.service.ContentDigests;
 import com.donts.backend.agent.infrastructure.engine.ModelDeadlines;
-import com.donts.backend.agent.infrastructure.engine.context.ResultReadTool;
-import com.donts.backend.agent.infrastructure.engine.context.ToolResultProjection;
 import com.donts.backend.agent.infrastructure.engine.observability.AgentTracer;
 import com.donts.backend.agent.infrastructure.engine.observability.ModelCallTraceContext;
 import com.donts.backend.agent.infrastructure.execution.task.AgentModelGate;
@@ -30,7 +26,6 @@ import io.agentscope.core.message.ContentBlock;
 import io.agentscope.core.message.DataBlock;
 import io.agentscope.core.message.ImageBlock;
 import io.agentscope.core.message.Msg;
-import io.agentscope.core.message.MsgRole;
 import io.agentscope.core.message.TextBlock;
 import io.agentscope.core.message.ThinkingBlock;
 import io.agentscope.core.message.ToolResultBlock;
@@ -90,135 +85,8 @@ public class SelectedTaskModel implements Model {
   /** 当前运行租约。 */
   private final RunLease lease;
 
-  /** 只投影允许恢复的旧只读结果。 */
-  private final ToolResultProjection projection;
-
-  /** 此次任务受理快照是否包含结果读取工具。 */
-  private final boolean readerAuthorized;
-
   /** 子模型仅计费，不改写父模型在途状态。 */
   private final boolean delegated;
-
-  /** 仅在当前运行内保存恢复指令和只读调用指纹。 */
-  private final AtomicReference<RecoveryRequest> recovery = new AtomicReference<>();
-
-  /**
-   * 只读工具返回后，下一次请求仍可复用同一编辑目标和指令。
-   *
-   * @param policy 已核实的目标与工具范围，通用恢复时为空
-   * @param instruction 本次出站请求使用的临时反馈
-   * @param readOnlyTools 当前工具实例实际声明为只读的工具名
-   * @param lookupRounds 本次恢复已完成的只读查询批数
-   * @param lookupsById 稳定查询的调用 ID 与参数指纹，用来核对成功回执
-   */
-  private record RecoveryRequest(
-      RecoveryToolPolicy policy,
-      String instruction,
-      Set<String> readOnlyTools,
-      int lookupRounds,
-      Map<String, String> lookupsById) {
-    /** 恢复时最多连续三批只读定位，再交还给用户决定。 */
-    private static final int MAX_LOOKUP_ROUNDS = 3;
-
-    /** 纯查询之间工作区文件和冻结材料保持稳定；外部查询可随时间变化。 */
-    private static final Set<String> STABLE_READS =
-        Set.of(
-            AgentToolNames.LIST_FILES,
-            AgentToolNames.GLOB_FILES,
-            AgentToolNames.GREP_FILES,
-            AgentToolNames.READ_FILE,
-            AgentToolNames.READ_BLOCK_SOURCE,
-            AgentToolNames.READ_EXECUTION_RESULT);
-
-    List<Msg> withInstruction(List<Msg> history) {
-      List<Msg> messages = new ArrayList<>(history);
-      Msg feedback = Msg.builder().role(MsgRole.SYSTEM).textContent(instruction).build();
-      messages.add(feedback);
-      return messages;
-    }
-
-    RecoveryRequest afterLookups(List<ToolUseBlock> calls, List<Msg> history) {
-      if (calls.isEmpty()) {
-        return null;
-      }
-      if (calls.stream().anyMatch(call -> !readOnlyTools.contains(call.getName()))) {
-        if (calls.size() != 1 || repeatsConfirmedAction(calls.getFirst(), history)) {
-          throw new IncompleteModelOutputException(Reason.RECOVERY_NO_PROGRESS, true);
-        }
-        return null;
-      }
-      if (lookupRounds >= MAX_LOOKUP_ROUNDS) {
-        throw new IncompleteModelOutputException(Reason.RECOVERY_NO_PROGRESS, true);
-      }
-      Map<String, String> next = new HashMap<>(lookupsById);
-      Set<String> prior = new HashSet<>();
-      for (Msg message : history) {
-        for (ToolResultBlock result : message.getContentBlocks(ToolResultBlock.class)) {
-          String key = result.getId() == null ? null : lookupsById.get(result.getId());
-          if (key != null && RecoveryToolPolicy.confirmed(result)) {
-            prior.add(key);
-          }
-        }
-      }
-      boolean allRepeated = true;
-      for (ToolUseBlock call : calls) {
-        if (!STABLE_READS.contains(call.getName())
-            || call.getId() == null
-            || call.getInput() == null) {
-          allRepeated = false;
-          continue;
-        }
-        String key =
-            ContentDigests.sha256(
-                JsonUtils.toCanonicalJson(List.of(call.getName(), call.getInput())));
-        next.put(call.getId(), key);
-        allRepeated &= prior.contains(key);
-      }
-      if (allRepeated) {
-        throw new IncompleteModelOutputException(Reason.RECOVERY_NO_PROGRESS, true);
-      }
-      return new RecoveryRequest(
-          policy, instruction, readOnlyTools, lookupRounds + 1, Map.copyOf(next));
-    }
-
-    private static boolean repeatsConfirmedAction(ToolUseBlock next, List<Msg> history) {
-      Set<String> matchingCalls = new HashSet<>();
-      for (Msg message : history) {
-        for (ToolUseBlock previous : message.getContentBlocks(ToolUseBlock.class)) {
-          if (previous.getId() != null && repeatsAction(next, previous)) {
-            matchingCalls.add(previous.getId());
-          }
-        }
-        for (ToolResultBlock receipt : message.getContentBlocks(ToolResultBlock.class)) {
-          if (matchingCalls.contains(receipt.getId()) && RecoveryToolPolicy.confirmed(receipt)) {
-            return true;
-          }
-        }
-      }
-      return false;
-    }
-
-    private static boolean repeatsAction(ToolUseBlock next, ToolUseBlock previous) {
-      if (next.getInput() == null || previous.getInput() == null) {
-        return false;
-      }
-      if (AgentToolNames.WRITE_FILE.equals(next.getName())
-          && (AgentToolNames.WRITE_FILE.equals(previous.getName())
-              || AgentToolNames.EDIT_FILE.equals(previous.getName()))
-          && next.getInput().get(PATH) instanceof String path
-          && previous.getInput().get(PATH) instanceof String priorPath) {
-        String target = RecoveryToolPolicy.editablePath(path);
-        return target != null && target.equals(RecoveryToolPolicy.editablePath(priorPath));
-      }
-      return next.getName().equals(previous.getName())
-          && next.getInput().equals(previous.getInput());
-    }
-  }
-
-  public void recoverNextRequest(
-      RecoveryToolPolicy policy, String instruction, Set<String> readOnlyTools) {
-    recovery.set(new RecoveryRequest(policy, instruction, Set.copyOf(readOnlyTools), 0, Map.of()));
-  }
 
   /** 应用共享的模型请求准入。 */
   private AgentModelGate modelGate;
@@ -275,24 +143,6 @@ public class SelectedTaskModel implements Model {
   }
 
   /**
-   * 返回当前模型绑定的 L1 工具结果投影器。
-   *
-   * @return 工具结果投影器，未配置时为 null
-   */
-  public ToolResultProjection projection() {
-    return projection;
-  }
-
-  /**
-   * 返回本次任务是否已授权使用结果读取工具。
-   *
-   * @return 允许执行结果投影折叠时返回 true
-   */
-  public boolean isReaderAuthorized() {
-    return readerAuthorized;
-  }
-
-  /**
    * 读取当前会话绑定模型的实时模型名与窗口选项，缺失时回退到任务初始执行选项。
    *
    * @param fallback 策略冻结的默认执行选项
@@ -315,34 +165,16 @@ public class SelectedTaskModel implements Model {
 
   public SelectedTaskModel(
       TaskModelSelections selections, AgentModelFactory factory, RunLease lease) {
-    this(selections, factory, lease, null, false);
-  }
-
-  public SelectedTaskModel(
-      TaskModelSelections selections,
-      AgentModelFactory factory,
-      RunLease lease,
-      ToolResultProjection projection,
-      boolean readerAuthorized) {
-    this(selections, factory, lease, projection, readerAuthorized, false);
-  }
-
-  public SelectedTaskModel forDelegation() {
-    return forDelegation(projection, readerAuthorized);
+    this(selections, factory, lease, false);
   }
 
   /**
-   * 为当前运行内的只读子 Agent 构造共享父预算的模型实例；仅当子工具箱包含结果读取工具时开启历史只读折叠。
+   * 为当前运行内的只读子 Agent 构造共享父预算的模型实例，不改写父流状态。
    *
-   * @param childProjection 子任务使用的只读结果投影器，为空时禁用折叠
-   * @param childReaderAuthorized 子工具箱是否已装配 {@code read_execution_result}
-   * @return 计入父预算且不覆盖父流状态的派生模型实例
+   * @return 计入父预算的派生模型实例
    */
-  public SelectedTaskModel forDelegation(
-      ToolResultProjection childProjection, boolean childReaderAuthorized) {
-    SelectedTaskModel child =
-        new SelectedTaskModel(
-            selections, factory, lease, childProjection, childReaderAuthorized, true);
+  public SelectedTaskModel forDelegation() {
+    SelectedTaskModel child = new SelectedTaskModel(selections, factory, lease, true);
     child.setModelGate(modelGate);
     child.setTracer(tracer);
     child.setKeepRunning(keepRunning);
@@ -351,24 +183,13 @@ public class SelectedTaskModel implements Model {
   }
 
   /**
-   * 复用当前模型的只读结果投影器为子 Agent 构造派生模型实例。
-   *
-   * @param childReaderAuthorized 子工具箱是否已装配 {@code read_execution_result}
-   * @return 计入父预算且按需启用只读折叠的派生模型实例
-   */
-  public SelectedTaskModel forDelegation(boolean childReaderAuthorized) {
-    return forDelegation(projection, childReaderAuthorized);
-  }
-
-  /**
    * 为任务内 L2 上下文自动摘要压缩构造独立记账的派生模型实例；走共享模型门禁与父预算，
-   * 不覆盖父在途投影、不推进主回答流，也不参与截断恢复或递归超窗恢复。
+   * 不覆盖父在途投影、不推进主回答流，也不参与递归超窗恢复。
    *
    * @return 专用于上下文摘要生成的派生模型实例
    */
   public SelectedTaskModel forCompaction() {
-    SelectedTaskModel compactionModel =
-        new SelectedTaskModel(selections, factory, lease, null, false, true);
+    SelectedTaskModel compactionModel = new SelectedTaskModel(selections, factory, lease, true);
     compactionModel.setModelGate(modelGate);
     compactionModel.setTracer(tracer);
     compactionModel.setKeepRunning(keepRunning);
@@ -383,24 +204,11 @@ public class SelectedTaskModel implements Model {
     Flux<ChatResponse> request =
         Flux.defer(
             () -> {
-              RecoveryRequest retry = recovery.getAndSet(null);
-              List<ToolSchema> schemas =
-                  retry == null || retry.policy() == null ? tools : retry.policy().schemas(tools);
-              boolean canRead =
-                  readerAuthorized
-                      && projection != null
-                      && schemas != null
-                      && schemas.stream()
-                          .anyMatch(tool -> ResultReadTool.NAME.equals(tool.getName()));
-              List<Msg> projected =
-                  canRead ? projection.project(lease, messages, true, delegated) : messages;
-              List<Msg> requestMessages =
-                  retry == null ? projected : retry.withInstruction(projected);
               boolean images =
-                  requestMessages.stream()
+                  messages.stream()
                       .flatMap(message -> message.getContent().stream())
                       .anyMatch(this::containsImage);
-              return executeWithTransientRetry(requestMessages, schemas, options, images, retry, 0);
+              return executeWithTransientRetry(messages, tools, options, images, 0);
             });
     if (modelGate == null) {
       return Flux.error(new IllegalStateException("Shared model gate is required"));
@@ -440,7 +248,6 @@ public class SelectedTaskModel implements Model {
       List<ToolSchema> schemas,
       GenerateOptions options,
       boolean images,
-      RecoveryRequest retry,
       int attempt) {
     return Flux.defer(
         () -> {
@@ -464,8 +271,7 @@ public class SelectedTaskModel implements Model {
               };
           // 2. 先在出错前通过 doOnError 释放旧 requestId，确保重试申请新绑定前已解除在途占位。
           Flux<ChatResponse> singleAttempt =
-              Flux.defer(
-                      () -> dispatch(binding, requestMessages, schemas, options, retry, rawFailure))
+              Flux.defer(() -> dispatch(binding, requestMessages, schemas, options, rawFailure))
                   .doOnNext(chunk -> emittedAnyChunk.set(true))
                   .onErrorMap(this::classifyContextError)
                   .doOnError(ignored -> finishOnce.run())
@@ -491,7 +297,7 @@ public class SelectedTaskModel implements Model {
                     Flux.defer(
                         () ->
                             executeWithTransientRetry(
-                                requestMessages, schemas, options, images, retry, attempt + 1)));
+                                requestMessages, schemas, options, images, attempt + 1)));
               });
         });
   }
@@ -549,7 +355,6 @@ public class SelectedTaskModel implements Model {
       List<Msg> messages,
       List<ToolSchema> tools,
       GenerateOptions options,
-      RecoveryRequest retry,
       AtomicReference<Throwable> rawFailure) {
     if (binding.options() == null || binding.remaining() == null) {
       throw new IllegalStateException("Current request policy binding is required");
@@ -584,18 +389,13 @@ public class SelectedTaskModel implements Model {
     ModelExecutionOptions selected = binding.options();
     Duration total = selected.requestDeadline(binding.remaining().activeMillis());
     Duration idle = selected.idleDeadline(binding.remaining().activeMillis());
-    RecoveryToolPolicy policy = retry == null ? null : retry.policy();
-    GenerateOptions effective =
-        requestOptions(options, binding, total, policy == null ? null : policy.toolChoice(tools));
+    GenerateOptions effective = requestOptions(options, binding, total);
     Flux<ChatResponse> provider =
         Flux.defer(() -> model.stream(safeHistory, tools, effective))
             .doOnNext(observation::acceptResponse);
     boolean gemini = model instanceof GeminiChatModel;
     if (gemini || model instanceof OpenAIResponsesChatModel) {
       provider = requireProviderTerminal(provider, gemini);
-    }
-    if (retry != null) {
-      provider = trackRecovery(provider, retry, tools, messages, binding.requestId());
     }
     Flux<ChatResponse> observed =
         ModelDeadlines.enforce(provider, total, idle)
@@ -643,44 +443,6 @@ public class SelectedTaskModel implements Model {
         .usageSupplier(observation::tokenBreakdown)
         .metadata(metadata)
         .build();
-  }
-
-  private Flux<ChatResponse> trackRecovery(
-      Flux<ChatResponse> provider,
-      RecoveryRequest retry,
-      List<ToolSchema> tools,
-      List<Msg> messages,
-      String requestId) {
-    ToolCallsAccumulator calls = new ToolCallsAccumulator();
-    return provider
-        .doOnNext(
-            part -> {
-              if (part.getContent() != null) {
-                for (ContentBlock block : part.getContent()) {
-                  if (block instanceof ToolUseBlock call) {
-                    calls.add(call);
-                  }
-                }
-              }
-            })
-        .concatWith(
-            Mono.fromRunnable(
-                () -> {
-                  List<ToolUseBlock> completed = calls.buildAllToolCalls();
-                  if (retry.policy() != null) {
-                    retry.policy().validate(completed, tools);
-                  }
-                  RecoveryRequest retained = retry.afterLookups(completed, messages);
-                  if (retained != null) {
-                    recovery.set(retained);
-                    log.info(
-                        "Agent 截断恢复保留至查询后：taskId={}, runId={}, requestId={}, mode={}",
-                        lease.taskId(),
-                        lease.runId(),
-                        requestId,
-                        retry.policy() == null ? "tool_replan" : retry.policy().mode());
-                  }
-                }));
   }
 
   private Flux<ChatResponse> requireProviderTerminal(Flux<ChatResponse> provider, boolean gemini) {
@@ -894,10 +656,7 @@ public class SelectedTaskModel implements Model {
   }
 
   private GenerateOptions requestOptions(
-      GenerateOptions original,
-      ModelRequestBinding binding,
-      Duration deadline,
-      ToolChoice recoveryChoice) {
+      GenerateOptions original, ModelRequestBinding binding, Duration deadline) {
     ExecutionConfig execution = ExecutionConfig.builder().maxAttempts(1).timeout(deadline).build();
     int maxTokens =
         original != null && original.getMaxTokens() != null && original.getMaxTokens() > 0
@@ -911,7 +670,7 @@ public class SelectedTaskModel implements Model {
             .reasoningEffort(effectiveEffort)
             .executionConfig(execution);
     if (original == null) {
-      return options.toolChoice(recoveryChoice).build();
+      return options.build();
     }
     Map<String, Object> body =
         original.getAdditionalBodyParams() == null
@@ -929,7 +688,7 @@ public class SelectedTaskModel implements Model {
         .frequencyPenalty(original.getFrequencyPenalty())
         .presencePenalty(original.getPresencePenalty())
         .thinkingBudget(original.getThinkingBudget())
-        .toolChoice(recoveryChoice == null ? original.getToolChoice() : recoveryChoice)
+        .toolChoice(original.getToolChoice())
         .topK(original.getTopK())
         .seed(original.getSeed())
         .cacheControl(original.getCacheControl())

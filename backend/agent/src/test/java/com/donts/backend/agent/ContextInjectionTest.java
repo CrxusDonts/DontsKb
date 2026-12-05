@@ -62,8 +62,6 @@ class ContextInjectionTest {
         new com.donts.backend.agent.infrastructure.execution.task.AgentModelGate(),
         null,
         null,
-        null,
-        null,
         CurrentEngineFixtures.emptyDispatcher(),
         CurrentEngineFixtures.emptyBridge(),
         mock(com.donts.backend.agent.infrastructure.engine.context.OutputInputMessages.class),

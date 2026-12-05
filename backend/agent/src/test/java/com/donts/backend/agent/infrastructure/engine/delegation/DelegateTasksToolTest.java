@@ -34,7 +34,6 @@ import com.donts.backend.agent.application.task.port.TaskFence;
 import com.donts.backend.agent.domain.task.model.DelegatedErrorCode;
 import com.donts.backend.agent.domain.task.model.MaterialRef;
 import com.donts.backend.agent.infrastructure.engine.capture.CaptureTools;
-import com.donts.backend.agent.infrastructure.engine.context.ResultReadTool;
 import com.donts.backend.agent.infrastructure.engine.observability.AgentTracer;
 import com.donts.backend.agent.infrastructure.engine.prompt.AgentPrompt;
 import com.donts.backend.agent.infrastructure.engine.research.KnowledgeTools;
@@ -90,7 +89,6 @@ class DelegateTasksToolTest {
                     "read_capture",
                     "search_references",
                     "open_reference",
-                    "read_execution_result",
                     "execute",
                     "query_connection",
                     "create_capture_note"))
@@ -112,7 +110,6 @@ class DelegateTasksToolTest {
             captures,
             new SearchReferencesToolHandler(openRefService),
             new OpenReferenceToolHandler(openRefService),
-            new ResultReadTool(mock(ExecutionResults.class), scheduler),
             mock(ExecutionResults.class),
             mock(TaskBudgetStore.class),
             mock(TaskFence.class),
@@ -160,8 +157,7 @@ class DelegateTasksToolTest {
                     "read_document",
                     "read_capture",
                     "search_references",
-                    "open_reference",
-                    "read_execution_result");
+                    "open_reference");
             assertThat(messages.getFirst().getRole()).isEqualTo(MsgRole.SYSTEM);
             assertThat(messages.getFirst().getTextContent())
                 .contains(AgentPrompt.DELEGATED_TASK.text())
@@ -350,8 +346,7 @@ class DelegateTasksToolTest {
   void recordsThinkingAndToolStepsWithMaterialIdAndStoresOverlongOutputInExecutionResults() {
     RunLease lease =
         RunLease.builder().taskId("task").runId("run").ownerId("owner").goalRevision(1).build();
-    CapabilitySnapshot snapshot =
-        minimalSnapshot(Set.of("delegate_tasks", "read_document", "read_execution_result"));
+    CapabilitySnapshot snapshot = minimalSnapshot(Set.of("delegate_tasks", "read_document"));
     var store = mock(DelegatedTaskStore.class);
     var scheduler = Schedulers.boundedElastic();
     var materials = mock(KnowledgeMaterials.class);
@@ -566,7 +561,6 @@ class DelegateTasksToolTest {
         null,
         openReference == null ? null : new SearchReferencesToolHandler(openReference),
         openReference == null ? null : new OpenReferenceToolHandler(openReference),
-        executionResults == null ? null : new ResultReadTool(executionResults, scheduler),
         executionResults,
         mock(TaskBudgetStore.class),
         mock(TaskFence.class),

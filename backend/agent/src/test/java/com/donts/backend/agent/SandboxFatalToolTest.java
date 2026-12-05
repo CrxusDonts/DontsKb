@@ -197,8 +197,6 @@ class SandboxFatalToolTest {
             CurrentEngineFixtures.selections(fixture.lease),
             CurrentEngineFixtures.gate(),
             null,
-            CurrentEngineFixtures.resultReader(),
-            null,
             null,
             CurrentEngineFixtures.emptyDispatcher(),
             CurrentEngineFixtures.emptyBridge(),

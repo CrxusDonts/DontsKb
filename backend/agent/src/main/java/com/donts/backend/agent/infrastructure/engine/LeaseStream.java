@@ -26,7 +26,6 @@ import com.donts.backend.agent.infrastructure.engine.checkpoint.FencedAgentState
 import com.donts.backend.agent.infrastructure.engine.contentedit.ArtifactTools;
 import com.donts.backend.agent.infrastructure.engine.contentedit.DocumentReadTools;
 import com.donts.backend.agent.infrastructure.engine.context.ContextCompactionMiddleware;
-import com.donts.backend.agent.infrastructure.engine.context.ResultReadTool;
 import com.donts.backend.agent.infrastructure.engine.delegation.DelegateTasksTool;
 import com.donts.backend.agent.infrastructure.engine.mcp.McpActionTools;
 import com.donts.backend.agent.infrastructure.engine.mcp.McpTools;
@@ -132,9 +131,6 @@ public class LeaseStream {
   /** 显式授权任务的远端沙箱生命周期与作品交付。 */
   private final SandboxExecution sandboxExecution;
 
-  /** 受理时显式允许的只读结果恢复工具。 */
-  private final ResultReadTool resultReadTool;
-
   /** 标准 Agent Skills 服务。 */
   private final AgentSkills agentSkills;
 
@@ -188,9 +184,7 @@ public class LeaseStream {
     Toolkit toolkit =
         unifiedToolkit(lease, control, snapshot, session, bridgedPending, bridgedUnknown);
     if (snapshot.toolNames().contains(AgentToolNames.DELEGATE_TASKS)) {
-      boolean childReader =
-          resultReadTool != null && snapshot.toolNames().contains(ResultReadTool.NAME);
-      SelectedTaskModel childModel = model.forDelegation(childReader);
+      SelectedTaskModel childModel = model.forDelegation();
       ModelExecutionOptions childOptions =
           input.policy() == null
               ? ModelExecutionOptions.defaults()
@@ -203,8 +197,6 @@ public class LeaseStream {
     ContextCompactionMiddleware compaction =
         new ContextCompactionMiddleware(
             model.forCompaction(),
-            model.projection(),
-            model.isReaderAuthorized(),
             history,
             lease,
             () -> model.resolveWindowSpec(fallbackOptions),
@@ -231,11 +223,7 @@ public class LeaseStream {
         model, guarded, toolkit, execution, compaction, tracing, skillRepositories, snapshot);
   }
 
-  StreamResult runPhase(
-      HarnessAgent harness,
-      List<Msg> messages,
-      RuntimeContext context,
-      TruncationRecovery recovery) {
+  StreamResult runPhase(HarnessAgent harness, List<Msg> messages, RuntimeContext context) {
     RunLease lease = input.lease();
     List<Msg> nextInput;
     try {
@@ -287,7 +275,6 @@ public class LeaseStream {
                     if (session != null) {
                       session.throwIfFailed();
                     }
-                    recovery.observe(event);
                     consume(
                         event,
                         input,
@@ -367,13 +354,6 @@ public class LeaseStream {
       }
       Toolkit userInput = userInputTools.toolkit(lease);
       toolkit.registerAgentTool(userInput.getTool(UserInputTools.ASK_USER));
-    }
-    if (snapshot.toolNames().contains(ResultReadTool.NAME)) {
-      if (resultReadTool == null) {
-        throw new IllegalStateException("Result reader unavailable");
-      }
-      Toolkit reader = resultReadTool.toolkit(lease);
-      toolkit.registerAgentTool(reader.getTool(ResultReadTool.NAME));
     }
     // 将统一应用层 ToolDispatcher 管理的全部工具（如 open_reference）桥接注册到工具箱。
     if (toolBridge != null) {

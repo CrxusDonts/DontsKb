@@ -107,11 +107,7 @@ class AgentWorkerReactorCancellationTest {
                 "query_connection",
                 "list_connection_actions",
                 "prepare_connection_action"));
-        names.addAll(
-            java.util.Set.of(
-                "revise_document_candidate",
-                "discard_document_candidate",
-                "read_execution_result"));
+        names.addAll(java.util.Set.of("revise_document_candidate", "discard_document_candidate"));
         var asks = new java.util.HashSet<String>(names);
         asks.retainAll(AgentToolNames.WRITES);
         var snapshot =
@@ -140,13 +136,11 @@ class AgentWorkerReactorCancellationTest {
         when(tasks.loadRunInput(lease)).thenReturn(runInput);
         var core = new io.agentscope.core.tool.Toolkit();
         for (String name : names) {
-          if (!name.equals("read_execution_result")) {
-            core.registerTool(
-                new io.agentscope.core.tool.SchemaOnlyTool(
-                    name,
-                    "test",
-                    java.util.Map.of("type", "object", "properties", java.util.Map.of())));
-          }
+          core.registerTool(
+              new io.agentscope.core.tool.SchemaOnlyTool(
+                  name,
+                  "test",
+                  java.util.Map.of("type", "object", "properties", java.util.Map.of())));
         }
         var knowledge =
             mock(com.donts.backend.agent.infrastructure.engine.research.KnowledgeTools.class);
@@ -162,15 +156,6 @@ class AgentWorkerReactorCancellationTest {
         when(mcp.toolkit(lease)).thenReturn(new io.agentscope.core.tool.Toolkit());
         var action = mock(com.donts.backend.agent.infrastructure.engine.mcp.McpActionTools.class);
         when(action.toolkit(lease)).thenReturn(new io.agentscope.core.tool.Toolkit());
-        var reader =
-            mock(com.donts.backend.agent.infrastructure.engine.context.ResultReadTool.class);
-        var readerTools = new io.agentscope.core.tool.Toolkit();
-        readerTools.registerTool(
-            new io.agentscope.core.tool.SchemaOnlyTool(
-                "read_execution_result",
-                "test",
-                java.util.Map.of("type", "object", "properties", java.util.Map.of())));
-        when(reader.toolkit(lease)).thenReturn(readerTools);
         var selections = mock(com.donts.backend.agent.application.model.TaskModelSelections.class);
         var binding =
             com.donts.backend.agent.application.model.dto.ModelRequestBinding.builder()
@@ -209,8 +194,6 @@ class AgentWorkerReactorCancellationTest {
                 mock(com.donts.backend.agent.infrastructure.engine.sandbox.SandboxExecution.class),
                 selections,
                 new com.donts.backend.agent.infrastructure.execution.task.AgentModelGate(),
-                null,
-                reader,
                 null,
                 null,
                 CurrentEngineFixtures.emptyDispatcher(),

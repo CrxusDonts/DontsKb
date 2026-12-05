@@ -35,7 +35,6 @@ import com.donts.backend.agent.application.execution.dto.ExecutionItemStatus;
 import com.donts.backend.agent.application.execution.port.ExecutionHistoryStore;
 import com.donts.backend.agent.application.execution.tool.OpenReferenceToolHandler;
 import com.donts.backend.agent.application.execution.tool.SearchReferencesToolHandler;
-import com.donts.backend.agent.application.material.ExecutionResults;
 import com.donts.backend.agent.application.material.KnowledgeMaterials;
 import com.donts.backend.agent.application.material.MaterialContentReader;
 import com.donts.backend.agent.application.material.port.TaskMaterialStore;
@@ -63,7 +62,6 @@ import com.donts.backend.agent.infrastructure.engine.contentedit.ArtifactTools;
 import com.donts.backend.agent.infrastructure.engine.contentedit.ArtifactVisuals;
 import com.donts.backend.agent.infrastructure.engine.contentedit.BlockSourceTool;
 import com.donts.backend.agent.infrastructure.engine.contentedit.DocumentReadTools;
-import com.donts.backend.agent.infrastructure.engine.context.ResultReadTool;
 import com.donts.backend.agent.infrastructure.engine.mcp.McpActionTools;
 import com.donts.backend.agent.infrastructure.engine.mcp.McpTools;
 import com.donts.backend.agent.infrastructure.engine.model.AgentModelFactory;
@@ -500,8 +498,6 @@ class UserInputHitlTest {
             mock(SandboxExecution.class),
             selections,
             new AgentModelGate(),
-            null,
-            new ResultReadTool(mock(ExecutionResults.class), Schedulers.immediate()),
             null,
             userInputTools,
             dispatcher,

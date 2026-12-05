@@ -67,7 +67,6 @@ class AgentToolPolicyTest {
     Set<String> expected = new HashSet<>(CORE);
     expected.addAll(TAVILY);
     expected.addAll(SKILL);
-    expected.add("read_execution_result");
     expected.add("revise_document_candidate");
     expected.add("revise_document_artifact");
     expected.add("discard_document_candidate");
@@ -111,7 +110,6 @@ class AgentToolPolicyTest {
             "revise_document_artifact",
             "discard_document_candidate",
             "discard_document_artifact",
-            "read_execution_result",
             "ask_user",
             "unknown_tool",
             "shell",
@@ -216,7 +214,6 @@ class AgentToolPolicyTest {
     Set<String> v2 = new HashSet<>(CORE);
     v2.addAll(TAVILY);
     v2.addAll(SKILL);
-    v2.add("read_execution_result");
     v2.add("revise_document_candidate");
     v2.add("revise_document_artifact");
     v2.add("discard_document_candidate");

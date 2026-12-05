@@ -114,7 +114,6 @@ public final class AgentToolCatalog {
     register(map, AgentToolNames.READ_CAPTURE, "读取收集条目", ToolCategory.READ, true);
     register(map, AgentToolNames.SEARCH_REFERENCES, "检索会话引用", ToolCategory.SEARCH, true);
     register(map, AgentToolNames.OPEN_REFERENCE, "打开引用对象", ToolCategory.READ, true);
-    register(map, AgentToolNames.READ_EXECUTION_RESULT, "读取执行结果", ToolCategory.READ, true);
     register(map, AgentToolNames.READ_FILE, "读取代码文件", ToolCategory.READ, true);
     register(map, AgentToolNames.LIST_FILES, "查看工作区", ToolCategory.READ, true);
     register(map, AgentToolNames.GLOB_FILES, "查找工作区文件", ToolCategory.SEARCH, true);

@@ -33,6 +33,8 @@ import com.google.genai.errors.ApiException;
 import io.agentscope.core.agent.RuntimeContext;
 import io.agentscope.core.event.AgentEvent;
 import io.agentscope.core.event.TextBlockDeltaEvent;
+import io.agentscope.core.message.Base64Source;
+import io.agentscope.core.message.ImageBlock;
 import io.agentscope.core.message.Msg;
 import io.agentscope.core.message.MsgRole;
 import io.agentscope.core.message.TextBlock;
@@ -124,8 +126,6 @@ class ContextCompactionMiddlewareTest {
     ContextCompactionMiddleware middleware =
         new ContextCompactionMiddleware(
             summaryModel,
-            null,
-            false,
             history,
             lease,
             () -> smallWindow,
@@ -233,8 +233,6 @@ class ContextCompactionMiddlewareTest {
         new ContextCompactionMiddleware(
             summaryModel,
             null,
-            false,
-            null,
             RunLease.builder().ownerId("owner").taskId("task-8k").runId("run-8k").build(),
             () -> reasoningWindow,
             () -> true,
@@ -284,8 +282,6 @@ class ContextCompactionMiddlewareTest {
     ContextCompactionMiddleware middleware =
         new ContextCompactionMiddleware(
             summaryModel,
-            null,
-            false,
             history,
             lease,
             () -> hugeWindow,
@@ -337,8 +333,6 @@ class ContextCompactionMiddlewareTest {
     ContextCompactionMiddleware middleware =
         new ContextCompactionMiddleware(
             summaryModel,
-            null,
-            false,
             null,
             RunLease.builder().ownerId("owner").taskId("t").runId("r").build(),
             () -> hugeWindow,
@@ -483,8 +477,6 @@ class ContextCompactionMiddlewareTest {
           new ContextCompactionMiddleware(
               summaryModel,
               null,
-              false,
-              null,
               RunLease.builder().ownerId("owner").taskId("task-ded").runId("run-ded").build(),
               () -> highEffortWindow,
               () -> true,
@@ -538,5 +530,116 @@ class ContextCompactionMiddlewareTest {
     } finally {
       dedicatedPool.shutdownNow();
     }
+  }
+
+  @Test
+  void imageBudgetKeepsFourOrFewerUntouchedAndReplacesOlderExcessImagesWithPlaceholder() {
+    Model summaryModel = mock(Model.class);
+    ModelWindowSpec hugeWindow =
+        new ModelWindowSpec(
+            "gemini-2.5-pro", new ModelExecutionOptions(null, 8_192, 180, "explicit", 1_000_000));
+    ContextCompactionMiddleware middleware =
+        new ContextCompactionMiddleware(
+            summaryModel,
+            null,
+            RunLease.builder().ownerId("owner").taskId("task-img").runId("run-img").build(),
+            () -> hugeWindow,
+            () -> true,
+            Schedulers.immediate(),
+            AgentTracer.noop());
+
+    // 1. 不超过 4 张图片时不改写历史前缀，保护 Prompt Prefix Cache。
+    List<Msg> fourImages = new ArrayList<>();
+    for (int i = 0; i < 4; i++) {
+      fourImages.add(userImageMsg("img-" + i));
+    }
+    ReasoningInput fourInput = new ReasoningInput(fourImages, List.of(), null);
+    AtomicReference<ReasoningInput> fourForwarded = new AtomicReference<>();
+    middleware
+        .onReasoning(
+            null,
+            RuntimeContext.empty(),
+            fourInput,
+            next -> {
+              fourForwarded.set(next);
+              return Flux.empty();
+            })
+        .blockLast();
+    assertThat(fourForwarded.get()).isSameAs(fourInput);
+    assertThat(ContextCompactionMiddleware.countInlineImages(fourForwarded.get().messages()))
+        .isEqualTo(4);
+
+    // 2. 超出 4 张（共 6 张，含用户消息与工具回执）时，将最早的 2 张替换为文字占位，保留最新 4 张。
+    List<Msg> sixImages = new ArrayList<>();
+    sixImages.add(userImageMsg("img-0"));
+    sixImages.add(
+        Msg.builder()
+            .role(MsgRole.ASSISTANT)
+            .content(ToolUseBlock.builder().id("c1").name("read_file").input(Map.of()).build())
+            .build());
+    sixImages.add(toolImageMsg("c1", "img-1"));
+    for (int i = 2; i < 6; i++) {
+      sixImages.add(userImageMsg("img-" + i));
+    }
+    AgentState state = AgentState.builder().sessionId("run-img").userId("owner").build();
+    state.contextMutable().addAll(sixImages);
+    RuntimeContext ctx = RuntimeContext.builder().agentState(state).build();
+    AtomicReference<ReasoningInput> sixForwarded = new AtomicReference<>();
+    middleware
+        .onReasoning(
+            null,
+            ctx,
+            new ReasoningInput(sixImages, List.of(), null),
+            next -> {
+              sixForwarded.set(next);
+              return Flux.empty();
+            })
+        .blockLast();
+
+    List<Msg> result = sixForwarded.get().messages();
+    assertThat(ContextCompactionMiddleware.countInlineImages(result)).isEqualTo(4);
+    assertThat(result.get(0).getTextContent())
+        .contains(ContextCompactionMiddleware.COMPACTED_IMAGE_PLACEHOLDER);
+    assertThat(result.get(0).getContentBlocks(ImageBlock.class)).isEmpty();
+    ToolResultBlock prunedToolResult =
+        result.get(2).getContentBlocks(ToolResultBlock.class).getFirst();
+    assertThat(prunedToolResult.getOutput())
+        .anyMatch(
+            b ->
+                b instanceof TextBlock tb
+                    && ContextCompactionMiddleware.COMPACTED_IMAGE_PLACEHOLDER.equals(
+                        tb.getText()));
+    assertThat(prunedToolResult.getOutput()).noneMatch(b -> b instanceof ImageBlock);
+    for (int i = 3; i < 7; i++) {
+      assertThat(result.get(i).getContentBlocks(ImageBlock.class)).hasSize(1);
+    }
+    assertThat(ContextCompactionMiddleware.countInlineImages(state.getContext())).isEqualTo(4);
+    verify(summaryModel, never()).stream(anyList(), anyList(), any());
+  }
+
+  private static Msg userImageMsg(String label) {
+    ImageBlock image =
+        ImageBlock.builder()
+            .source(Base64Source.builder().mediaType("image/png").data("iVBORw0KGgo=").build())
+            .build();
+    return Msg.builder()
+        .role(MsgRole.USER)
+        .content(TextBlock.builder().text(label).build(), image)
+        .build();
+  }
+
+  private static Msg toolImageMsg(String callId, String label) {
+    ImageBlock image =
+        ImageBlock.builder()
+            .source(Base64Source.builder().mediaType("image/png").data("iVBORw0KGgo=").build())
+            .build();
+    ToolResultBlock block =
+        ToolResultBlock.builder()
+            .id(callId)
+            .name("read_file")
+            .state(ToolResultState.SUCCESS)
+            .output(List.of(TextBlock.builder().text(label).build(), image))
+            .build();
+    return Msg.builder().role(MsgRole.TOOL).content(block).build();
   }
 }

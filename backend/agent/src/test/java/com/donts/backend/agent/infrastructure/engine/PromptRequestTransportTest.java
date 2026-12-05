@@ -57,35 +57,18 @@ class PromptRequestTransportTest {
       ModelCallInput input =
           new ModelCallInput(stored, List.of(), GenerateOptions.builder().build(), model);
       RuntimeContext context = RuntimeContext.builder().userId("owner").sessionId("run").build();
-      SettlementFeedback.Signal signal = new SettlementFeedback.Signal();
-      context.put(SettlementFeedback.Signal.class, signal);
-      SettlementFeedback feedback = new SettlementFeedback();
       ResponseLanguage language = new ResponseLanguage();
-      signal.request();
-      for (int i = 0; i < 2; i++) {
-        language
-            .onModelCall(
-                null,
-                context,
-                input,
-                localized ->
-                    feedback.onModelCall(
-                        null,
-                        context,
-                        localized,
-                        revised ->
-                            model.stream(revised.messages(), revised.tools(), revised.options())
-                                .thenMany(reactor.core.publisher.Flux.empty())))
-            .blockLast(Duration.ofSeconds(10));
-      }
-      assertThat(requests).hasSize(2);
-      List<?> corrected = (List<?>) requests.getFirst().get("input");
-      List<?> plain = (List<?>) requests.getLast().get("input");
-      assertThat(corrected.subList(0, plain.size())).isEqualTo(plain);
-      Map<?, ?> last = (Map<?, ?>) corrected.getLast();
-      assertThat(last.get("role")).isEqualTo("system");
-      assertThat(JsonUtils.toJson(last)).contains(AgentPrompt.SETTLEMENT_FEEDBACK.text());
-      assertThat(JsonUtils.toJson(plain)).doesNotContain("服务端核对");
+      language
+          .onModelCall(
+              null,
+              context,
+              input,
+              localized ->
+                  model.stream(localized.messages(), localized.tools(), localized.options())
+                      .thenMany(reactor.core.publisher.Flux.empty()))
+          .blockLast(Duration.ofSeconds(10));
+      assertThat(requests).hasSize(1);
+      List<?> plain = (List<?>) requests.getFirst().get("input");
       assertThat(((Map<?, ?>) plain.getLast()).get("role")).isEqualTo("system");
       assertThat(JsonUtils.toJson(plain.getLast())).contains("简体中文", "过程说明");
       Map<?, ?> mappedCall = (Map<?, ?>) plain.get(2);

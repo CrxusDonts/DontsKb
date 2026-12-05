@@ -30,7 +30,6 @@ import com.donts.backend.agent.domain.task.model.DelegatedStepStatus;
 import com.donts.backend.agent.domain.task.service.ContentDigests;
 import com.donts.backend.agent.infrastructure.engine.capture.CaptureTools;
 import com.donts.backend.agent.infrastructure.engine.context.OutputInputMessages;
-import com.donts.backend.agent.infrastructure.engine.context.ResultReadTool;
 import com.donts.backend.agent.infrastructure.engine.delegation.ActiveDelegatedRunRegistry.ActiveRunHandle;
 import com.donts.backend.agent.infrastructure.engine.delegation.DelegatedFailureClassifier.ClassifiedFailure;
 import com.donts.backend.agent.infrastructure.engine.observability.AgentTracer;
@@ -167,8 +166,7 @@ public class DelegateTasksTool {
           AgentToolNames.READ_DOCUMENT,
           AgentToolNames.READ_CAPTURE,
           AgentToolNames.SEARCH_REFERENCES,
-          AgentToolNames.OPEN_REFERENCE,
-          AgentToolNames.READ_EXECUTION_RESULT);
+          AgentToolNames.OPEN_REFERENCE);
 
   /** 允许传入分工对象的键集合。 */
   private static final Set<String> ASSIGNMENT_KEYS = Set.of(GOAL, CONTEXT, ROLE);
@@ -187,9 +185,6 @@ public class DelegateTasksTool {
 
   /** 会话引用只读打开处理器。 */
   private final OpenReferenceToolHandler openReference;
-
-  /** 历史被折叠执行结果的只读恢复工具。 */
-  private final ResultReadTool resultReadTool;
 
   /** 超长子任务产出的完整正文持久化入口。 */
   private final ExecutionResults executionResults;
@@ -260,7 +255,7 @@ public class DelegateTasksTool {
         ToolBase.builder()
             .name(AgentToolNames.DELEGATE_TASKS)
             .description(
-                "并行委派 1～3 项互不依赖的只读分析、调研或草拟工作。子 Agent 仅可读取本人知识库、收集与会话引用，无外网、执行、写入、外部连接或再委派权限。返回后核对每项状态、errorCode 与依据，若 truncated 为真可用 read_execution_result 读取 fullResultRef。")
+                "并行委派 1～3 项互不依赖的只读分析、调研或草拟工作。子 Agent 仅可读取本人知识库、收集与会话引用，无外网、执行、写入、外部连接或再委派权限。返回后核对每项状态、errorCode 与依据。")
             .inputSchema(schema);
     return new ToolBase(definition) {
       @Override
@@ -765,10 +760,6 @@ public class DelegateTasksTool {
     if (openReference != null) {
       AgentTool openTool = wrapReadOnlyHandler(invocation, childId, handle, openReference);
       candidates.put(openReference.name(), openTool);
-    }
-    if (resultReadTool != null) {
-      Toolkit readerToolkit = resultReadTool.toolkit(lease);
-      putIfPresent(candidates, readerToolkit, AgentToolNames.READ_EXECUTION_RESULT);
     }
     return candidates;
   }

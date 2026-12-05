@@ -42,7 +42,6 @@ import com.donts.backend.agent.application.task.port.TaskFence;
 import com.donts.backend.agent.domain.task.model.ApprovalMode;
 import com.donts.backend.agent.infrastructure.engine.capture.CaptureTools;
 import com.donts.backend.agent.infrastructure.engine.context.ContextCompactionMiddleware;
-import com.donts.backend.agent.infrastructure.engine.context.ResultReadTool;
 import com.donts.backend.agent.infrastructure.engine.delegation.ActiveDelegatedRunRegistry;
 import com.donts.backend.agent.infrastructure.engine.delegation.DelegateTasksTool;
 import com.donts.backend.agent.infrastructure.engine.model.AgentModelFactory;
@@ -210,7 +209,6 @@ class AgentExecutionTracingIntegrationTest {
               new CaptureTools(null, null, null, scheduler),
               new SearchReferencesToolHandler(openRef),
               new OpenReferenceToolHandler(openRef),
-              new ResultReadTool(mock(ExecutionResults.class), scheduler),
               mock(ExecutionResults.class),
               mock(TaskBudgetStore.class),
               mock(TaskFence.class),
@@ -441,8 +439,6 @@ class AgentExecutionTracingIntegrationTest {
       ContextCompactionMiddleware compaction =
           new ContextCompactionMiddleware(
               compactionModel,
-              null,
-              false,
               mock(ExecutionHistoryStore.class),
               lease,
               () -> smallWindow,

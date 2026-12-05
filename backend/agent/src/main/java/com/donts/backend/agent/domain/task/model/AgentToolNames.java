@@ -67,9 +67,6 @@ public final class AgentToolNames {
   /** 创建收集条目提案工具。 */
   public static final String CREATE_CAPTURE_NOTE = "create_capture_note";
 
-  /** 读取历史只读执行结果工具。 */
-  public static final String READ_EXECUTION_RESULT = "read_execution_result";
-
   /** 查看已授权只读连接工具目录。 */
   public static final String LIST_CONNECTION_TOOLS = "list_connection_tools";
 
@@ -196,7 +193,6 @@ public final class AgentToolNames {
       Set.of(
           REVISE_DOCUMENT_CANDIDATE,
           REVISE_DOCUMENT_ARTIFACT,
-          READ_EXECUTION_RESULT,
           DISCARD_DOCUMENT_CANDIDATE,
           DISCARD_DOCUMENT_ARTIFACT);
 

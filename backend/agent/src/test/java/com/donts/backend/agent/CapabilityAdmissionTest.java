@@ -90,12 +90,7 @@ class CapabilityAdmissionTest {
     assertThat(snapshot.schemaVersion()).isEqualTo(CapabilitySnapshot.CURRENT_SCHEMA_VERSION);
     assertThat(snapshot.toolNames()).contains("revise_document_candidate");
     assertThat(snapshot.toolNames()).contains("discard_document_candidate");
-    assertThat(snapshot.toolNames()).contains("read_execution_result");
-    var oldSnapshot = new java.util.HashSet<>(snapshot.toolNames());
-    oldSnapshot.remove("read_execution_result");
-    assertThatThrownBy(
-            () -> TaskToolCatalog.expected(snapshot.toBuilder().toolNames(oldSnapshot).build()))
-        .isInstanceOf(IllegalStateException.class);
+    assertThat(snapshot.toolNames()).doesNotContain("read_execution_result");
     var inFlightNames = new java.util.HashSet<>(snapshot.toolNames());
     inFlightNames.remove("discard_document_candidate");
     assertThatThrownBy(
@@ -105,7 +100,6 @@ class CapabilityAdmissionTest {
     var legacyNames = new java.util.HashSet<>(snapshot.toolNames());
     legacyNames.remove("revise_document_candidate");
     legacyNames.remove("discard_document_candidate");
-    legacyNames.remove("read_execution_result");
     assertThatThrownBy(() -> snapshot.toBuilder().schemaVersion(1).toolNames(legacyNames).build())
         .isInstanceOf(IllegalArgumentException.class);
     assertThatThrownBy(

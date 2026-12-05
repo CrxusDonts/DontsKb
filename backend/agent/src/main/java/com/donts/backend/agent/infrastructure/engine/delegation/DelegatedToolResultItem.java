@@ -12,7 +12,7 @@ import lombok.Builder;
  * @param status 终态编码：succeeded、failed 或 cancelled
  * @param summary 回传摘要（上限 4000 字）或未完成原因，可为空
  * @param truncated 摘要是否相对完整正文发生截断
- * @param fullResultRef 截断时供父 Agent 通过 read_execution_result 读取全文的引用 ID，未截断为空
+ * @param fullResultRef 截断时记录的执行结果引用 ID，未截断为空
  * @param fullResultChars 完整正文字符数，未产出时为空
  * @param errorCode 结构化失败或取消原因编码，成功时为空
  * @param errorMessage 面向用户的脱敏中文诊断说明，成功时为空

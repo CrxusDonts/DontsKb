@@ -288,7 +288,6 @@ class CandidateEngineTest {
             McpActionTools.PREPARE));
     names.add("revise_document_candidate");
     names.add("discard_document_candidate");
-    names.add("read_execution_result");
     var asks = new HashSet<>(names);
     asks.retainAll(AgentToolNames.WRITES);
     var snapshot =
@@ -331,11 +330,7 @@ class CandidateEngineTest {
     Toolkit core = new Toolkit();
     for (String name : names)
       if (!DocumentTool.NAMES.contains(name)
-          && !Set.of(
-                  "revise_document_candidate",
-                  "discard_document_candidate",
-                  "read_execution_result")
-              .contains(name))
+          && !Set.of("revise_document_candidate", "discard_document_candidate").contains(name))
         core.registerTool(
             new SchemaOnlyTool(
                 name, "unrelated", Map.of("type", "object", "properties", Map.of())));
@@ -391,10 +386,6 @@ class CandidateEngineTest {
             mock(com.donts.backend.agent.infrastructure.engine.sandbox.SandboxExecution.class),
             selections,
             new com.donts.backend.agent.infrastructure.execution.task.AgentModelGate(),
-            null,
-            new com.donts.backend.agent.infrastructure.engine.context.ResultReadTool(
-                mock(com.donts.backend.agent.application.material.ExecutionResults.class),
-                Schedulers.immediate()),
             null,
             null,
             dispatcher,

@@ -248,19 +248,12 @@ class SelectedModelTransportTest {
               .dispatchAllowed(true)
               .build();
       when(selections.beginRequest(any(), anyString(), eq(false))).thenReturn(binding);
-      var results = mock(com.donts.backend.agent.application.material.ExecutionResults.class);
-      when(results.store(any(), eq("call-0"), anyString()))
-          .thenReturn("123e4567-e89b-12d3-a456-426614174000");
-      var projection =
-          new com.donts.backend.agent.infrastructure.engine.context.ToolResultProjection(results);
       var lease = RunLease.builder().ownerId("owner").taskId("task").goalRevision(1).build();
       var model =
           new SelectedTaskModel(
               selections,
               new AgentModelFactory(settings, owner -> java.util.Optional.empty()),
-              lease,
-              projection,
-              true);
+              lease);
       model.setModelGate(
           new com.donts.backend.agent.infrastructure.execution.task.AgentModelGate());
       var messages = new ArrayList<Msg>();
@@ -289,17 +282,10 @@ class SelectedModelTransportTest {
                         .build())
                 .build());
       }
-      var reader =
-          io.agentscope.core.model.ToolSchema.builder()
-              .name("read_execution_result")
-              .description("read")
-              .build();
-      model.stream(messages, List.of(reader), GenerateOptions.builder().build())
+      model.stream(messages, List.of(), GenerateOptions.builder().build())
           .collectList()
           .block(Duration.ofSeconds(10));
       String payload = captured.get();
-      assertThat(payload.getBytes(StandardCharsets.UTF_8).length).isBetween(36000, 42000);
-      assertThat(payload).contains("execution_result_ref", "123e4567-e89b-12d3-a456-426614174000");
       Map<?, ?> request = JsonUtils.fromJson(payload, Map.class);
       var input = (List<?>) request.get("input");
       for (int i = 0; i < 5; i++) {
@@ -323,11 +309,9 @@ class SelectedModelTransportTest {
                     .count())
             .isEqualTo(1);
         assertThat(payload).contains("doc-" + i);
+        assertThat(payload).contains("document-" + i + "x".repeat(200));
       }
-      assertThat(payload).contains("\\\"preview\\\":");
-      assertThat(payload).doesNotContain("document-0" + "x".repeat(200));
-      for (int i = 1; i < 5; i++) assertThat(payload).contains("document-" + i + "x".repeat(200));
-      verify(results).store(eq(lease), eq("call-0"), startsWith("document-0"));
+      assertThat(payload).doesNotContain("execution_result_ref");
     } finally {
       server.stop(0);
     }

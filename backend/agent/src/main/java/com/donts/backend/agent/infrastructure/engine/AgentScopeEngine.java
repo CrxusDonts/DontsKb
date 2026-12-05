@@ -24,7 +24,6 @@ import com.donts.backend.agent.application.task.port.TaskFence;
 import com.donts.backend.agent.application.task.port.TaskStreamStore;
 import com.donts.backend.agent.domain.task.model.DeliveryVerdict;
 import com.donts.backend.agent.domain.task.model.TaskBlockerCode;
-import com.donts.backend.agent.infrastructure.engine.TruncationRecovery.RecoveryPlan;
 import com.donts.backend.agent.infrastructure.engine.approval.UserInputTools;
 import com.donts.backend.agent.infrastructure.engine.capture.CaptureTools;
 import com.donts.backend.agent.infrastructure.engine.checkpoint.ApprovalResumption;
@@ -32,8 +31,6 @@ import com.donts.backend.agent.infrastructure.engine.checkpoint.FencedAgentState
 import com.donts.backend.agent.infrastructure.engine.contentedit.ArtifactTools;
 import com.donts.backend.agent.infrastructure.engine.contentedit.DocumentReadTools;
 import com.donts.backend.agent.infrastructure.engine.context.OutputInputMessages;
-import com.donts.backend.agent.infrastructure.engine.context.ResultReadTool;
-import com.donts.backend.agent.infrastructure.engine.context.ToolResultProjection;
 import com.donts.backend.agent.infrastructure.engine.delegation.DelegateTasksTool;
 import com.donts.backend.agent.infrastructure.engine.mcp.McpActionTools;
 import com.donts.backend.agent.infrastructure.engine.mcp.McpTools;
@@ -49,8 +46,8 @@ import com.donts.backend.agent.infrastructure.execution.task.AgentModelGate;
 import com.donts.backend.agent.infrastructure.sandbox.DemandSandbox;
 import io.agentscope.core.agent.RuntimeContext;
 import io.agentscope.core.message.Msg;
+import io.agentscope.core.message.MsgRole;
 import io.agentscope.core.state.AgentStateStore;
-import io.agentscope.core.tool.Toolkit;
 import io.agentscope.harness.agent.HarnessAgent;
 import io.agentscope.harness.agent.sandbox.SandboxContext;
 import io.opentelemetry.api.trace.Span;
@@ -62,10 +59,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 import java.util.concurrent.CancellationException;
 import java.util.function.Function;
-import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
@@ -144,12 +139,6 @@ public class AgentScopeEngine implements AgentEngine {
 
   /** 同进程全部模型请求共享的有界准入。 */
   private final AgentModelGate modelGate;
-
-  /** 只读结果请求投影。 */
-  private final ToolResultProjection resultProjection;
-
-  /** 受理时显式允许的只读结果恢复工具。 */
-  private final ResultReadTool resultReadTool;
 
   /** 标准 Agent Skills 服务（普通与沙箱任务共享）。 */
   private final AgentSkills agentSkills;
@@ -341,23 +330,14 @@ public class AgentScopeEngine implements AgentEngine {
       Function<String, DeliveryProgress> deliveryCheck,
       DemandSandbox session) {
     RunLease lease = runInput.lease();
-    CapabilitySnapshot snapshot = runInput.capabilities();
     SelectedTaskModel selected =
-        new SelectedTaskModel(
-            Objects.requireNonNull(modelSelections),
-            modelFactory,
-            lease,
-            resultProjection,
-            snapshot.toolNames().contains(ResultReadTool.NAME));
+        new SelectedTaskModel(Objects.requireNonNull(modelSelections), modelFactory, lease);
     selected.setModelGate(modelGate);
     selected.setTracer(tracer);
     selected.setKeepRunning(control::keepRunning);
 
     List<Msg> messages = initialInput(runInput, session);
     FencedAgentStateStore guarded = executionState(lease, session);
-    TruncationRecovery recovery =
-        new TruncationRecovery(
-            budgets, modelSelections, fence, guarded, runInput, messages.getLast());
     LeaseStream execution =
         new LeaseStream(
             runInput,
@@ -380,7 +360,6 @@ public class AgentScopeEngine implements AgentEngine {
             history,
             agentBlockingScheduler,
             sandboxExecution,
-            resultReadTool,
             agentSkills,
             userInputTools,
             toolDispatcher,
@@ -388,10 +367,8 @@ public class AgentScopeEngine implements AgentEngine {
             delegateTasks,
             approvalHandler(),
             tracer);
-    SettlementFeedback.Signal feedback = new SettlementFeedback.Signal();
     RuntimeContext context =
         RuntimeContext.builder().userId(lease.ownerId()).sessionId(lease.runId()).build();
-    context.put(SettlementFeedback.Signal.class, feedback);
     context.put(FrozenPreferenceScope.class, FrozenPreferenceScope.from(runInput.history()));
     if (session != null) {
       SandboxContext sandboxContext = SandboxContext.builder().externalSandbox(session).build();
@@ -404,7 +381,7 @@ public class AgentScopeEngine implements AgentEngine {
       while (true) {
         ExecutionMessages.Pending candidateTrace = new ExecutionMessages.Pending();
         context.put(ExecutionMessages.Pending.class, candidateTrace);
-        StreamResult phase = execution.runPhase(harness, messages, context, recovery);
+        StreamResult phase = execution.runPhase(harness, messages, context);
         if (phase.failure() != null) {
           IncompleteModelOutputException incomplete =
               IncompleteModelOutputException.findIn(phase.failure());
@@ -413,26 +390,7 @@ public class AgentScopeEngine implements AgentEngine {
           if (stopped != null) {
             return stopped;
           }
-          RecoveryPlan plan = recovery.replan(incomplete, phase.external());
-          if (plan == null) {
-            throw phase.failure();
-          }
-          recovery.disable();
-          stream.boundary();
-          recovery.closePartialAnswer(streams);
-          Toolkit toolkit = harness.getToolkit();
-          Set<String> readOnlyTools =
-              toolkit.getToolNames().stream()
-                  .filter(name -> toolkit.getTool(name).isReadOnly())
-                  .collect(Collectors.toUnmodifiableSet());
-          selected.recoverNextRequest(plan.tools(), plan.instruction(), readOnlyTools);
-          messages = List.of();
-          log.info(
-              "Agent 输出截断后重新规划：taskId={}, runId={}, mode={}",
-              lease.taskId(),
-              lease.runId(),
-              plan.tools() != null ? plan.tools().mode() : "checkpoint_replan");
-          continue;
+          throw phase.failure();
         }
 
         // 结果未知或需用户决策时，即使同一流还报告了可自动处理的外部请求，也必须先停下。
@@ -462,12 +420,17 @@ public class AgentScopeEngine implements AgentEngine {
           if (progress.verdict() == DeliveryVerdict.NEEDS_WORK && !deliveryRetried) {
             deliveryRetried = true;
             externalPhases = 0;
-            recovery.disable();
             if (!progress.discardCandidate()) {
               streams.retryAnswer(lease);
             }
-            feedback.request(progress.retryInstruction());
-            messages = List.of();
+            String instruction = progress.retryInstruction();
+            if (instruction != null && !instruction.isBlank()) {
+              Msg reminder =
+                  Msg.builder().role(MsgRole.USER).textContent(instruction.strip()).build();
+              messages = List.of(reminder);
+            } else {
+              messages = List.of();
+            }
             continue;
           }
         }

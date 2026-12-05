@@ -165,8 +165,6 @@ class TavilyHarnessTest {
         CurrentEngineFixtures.selections(lease),
         CurrentEngineFixtures.gate(),
         null,
-        CurrentEngineFixtures.resultReader(),
-        null,
         null,
         CurrentEngineFixtures.emptyDispatcher(),
         CurrentEngineFixtures.emptyBridge(),

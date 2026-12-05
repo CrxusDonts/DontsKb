@@ -91,10 +91,6 @@ class SandboxEngineAdmissionTest {
         selections(),
         new com.donts.backend.agent.infrastructure.execution.task.AgentModelGate(),
         null,
-        new com.donts.backend.agent.infrastructure.engine.context.ResultReadTool(
-            mock(com.donts.backend.agent.application.material.ExecutionResults.class),
-            Schedulers.immediate()),
-        null,
         null,
         dispatcher,
         bridge,
@@ -153,8 +149,7 @@ class SandboxEngineAdmissionTest {
             "revise_document_candidate",
             "discard_document_candidate",
             "revise_document_artifact",
-            "discard_document_artifact",
-            "read_execution_result"));
+            "discard_document_artifact"));
     var modelCalls = new java.util.concurrent.atomic.AtomicInteger();
     var models = mock(AgentModelFactory.class);
     when(models.createBound(any(), any()))
@@ -284,8 +279,7 @@ class SandboxEngineAdmissionTest {
             "revise_document_candidate",
             "discard_document_candidate",
             "revise_document_artifact",
-            "discard_document_artifact",
-            "read_execution_result"));
+            "discard_document_artifact"));
     var snapshot =
         CapabilitySnapshot.builder()
             .schemaVersion(CapabilitySnapshot.CURRENT_SCHEMA_VERSION)

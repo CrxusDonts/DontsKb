@@ -31,8 +31,7 @@ final class CurrentEngineFixtures {
             "query_connection",
             "list_connection_actions",
             "prepare_connection_action"));
-    names.addAll(
-        Set.of("revise_document_candidate", "discard_document_candidate", "read_execution_result"));
+    names.addAll(Set.of("revise_document_candidate", "discard_document_candidate"));
     if (tavily) names.addAll(com.donts.backend.agent.application.tavily.dto.TavilyOperation.NAMES);
     if (sandbox) {
       names.addAll(AgentToolNames.SANDBOX_NAMES);
@@ -124,17 +123,10 @@ final class CurrentEngineFixtures {
     return new com.donts.backend.agent.infrastructure.execution.task.AgentModelGate();
   }
 
-  static com.donts.backend.agent.infrastructure.engine.context.ResultReadTool resultReader() {
-    return new com.donts.backend.agent.infrastructure.engine.context.ResultReadTool(
-        mock(com.donts.backend.agent.application.material.ExecutionResults.class),
-        Schedulers.immediate());
-  }
-
   static Toolkit core(RunLease lease, boolean tavily) {
     var snapshot = snapshot(lease, false, tavily);
     Toolkit toolkit = new Toolkit();
     Set<String> names = new HashSet<>(snapshot.toolNames());
-    names.remove("read_execution_result");
     names.removeAll(com.donts.backend.agent.application.tavily.dto.TavilyOperation.NAMES);
     for (String name : names)
       toolkit.registerTool(

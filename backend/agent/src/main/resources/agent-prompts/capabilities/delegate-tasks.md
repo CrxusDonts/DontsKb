@@ -4,4 +4,4 @@
 每项明确 `goal`，按需补充简短 `role`（如“知识调研”“协议对照”“内容审阅”）和必要 `context`。单次最多 3 项，同一目标修订累计最多 9 项。
 
 子 Agent 仅拥有本人知识库、收集与会话引用的只读工具，不能写入、外网、连接外部服务或再派发。
-返回后必须核对每项 `status`、`errorCode` 和 `summary`；若 `truncated` 为真且需要完整正文，通过 `read_execution_result` 读取 `fullResultRef`；失败或被用户停止的子项由你结合缺口补查或重派。
+返回后必须核对每项 `status`、`errorCode` 和 `summary`；失败或被用户停止的子项由你结合缺口补查或重派。

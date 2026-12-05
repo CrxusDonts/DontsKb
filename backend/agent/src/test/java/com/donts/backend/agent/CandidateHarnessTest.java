@@ -154,7 +154,6 @@ class CandidateHarnessTest {
             "query_connection",
             "list_connection_actions",
             "prepare_connection_action"));
-    extra.add("read_execution_result");
     for (String name : extra) {
       if (!toolkit.getToolNames().contains(name)) {
         toolkit.registerTool(
