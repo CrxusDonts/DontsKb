@@ -1,7 +1,7 @@
 import 'agent_protocol.dart';
 import 'agent_workspace_data.dart';
 
-enum AgentWorkspaceTab { outputs, files, subagents, terminal }
+enum AgentWorkspaceTab { outputs, files, subagents, trace, terminal }
 
 typedef AgentWorkspaceSelection = ({
   String taskId,
@@ -89,6 +89,16 @@ List<Map<String, dynamic>> _docProposals(AgentWorkspaceData view) => view
     )
     .toList();
 
+bool _taskHasTraceActivity(Map<String, dynamic> task) {
+  final usage = agentMap(task['executionUsage']);
+  final toolAttempts = usage['toolAttempts'] ?? task['toolCalls'];
+  if (toolAttempts is num && toolAttempts > 0) return true;
+  if (agentList(task['liveExecutionItems']).isNotEmpty) return true;
+  final modelAttempts = usage['modelAttempts'] ?? task['modelRequests'];
+  if (modelAttempts is num && modelAttempts > 0) return true;
+  return false;
+}
+
 List<({AgentWorkspaceTab tab, String label, int count})> _visibleTabs(
   AgentWorkspaceData view,
   List<Map<String, dynamic>> docProposals,
@@ -112,6 +122,10 @@ List<({AgentWorkspaceTab tab, String label, int count})> _visibleTabs(
   final hasSubagents =
       view.delegatedTasks.isNotEmpty ||
       activeTab == AgentWorkspaceTab.subagents;
+  final hasTrace =
+      activeTab == AgentWorkspaceTab.trace ||
+      view.delegatedTasks.isNotEmpty ||
+      _taskHasTraceActivity(view.task);
   final hasTerminal =
       view.commands.isNotEmpty || activeTab == AgentWorkspaceTab.terminal;
   final hasOutputs =
@@ -120,6 +134,7 @@ List<({AgentWorkspaceTab tab, String label, int count})> _visibleTabs(
       (activeTab == AgentWorkspaceTab.outputs &&
           !hasFiles &&
           !hasSubagents &&
+          !hasTrace &&
           !hasTerminal);
 
   final outputsLabel = view.outputs.isEmpty && docProposals.isNotEmpty
@@ -137,6 +152,7 @@ List<({AgentWorkspaceTab tab, String label, int count})> _visibleTabs(
         label: '子任务',
         count: view.delegatedTasks.length,
       ),
+    if (hasTrace) (tab: AgentWorkspaceTab.trace, label: '轨迹', count: 0),
     if (hasTerminal)
       (
         tab: AgentWorkspaceTab.terminal,
@@ -179,7 +195,7 @@ _AgentWorkspaceObject _resolveActiveObject(
   AgentWorkspaceSelection selection, {
   required bool canReviewProposal,
 }) {
-  if (tab == AgentWorkspaceTab.terminal) {
+  if (tab == AgentWorkspaceTab.terminal || tab == AgentWorkspaceTab.trace) {
     return _noActiveObject;
   }
   if (tab == AgentWorkspaceTab.subagents) {

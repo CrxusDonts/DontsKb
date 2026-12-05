@@ -11,6 +11,7 @@ import '../../ui/core/ui_core.dart';
 import 'agent_controller.dart';
 import 'agent_material_viewer.dart';
 import 'agent_protocol.dart';
+import 'agent_trace_waterfall.dart';
 import 'agent_ui_kit.dart';
 import 'agent_workspace_article_flow.dart';
 import 'agent_workspace_asset.dart';
@@ -54,6 +55,7 @@ class AgentWorkspace extends StatefulWidget {
     this.onDelegatedRedelegate,
     this.onDelegatedAdjust,
     this.onDelegatedFollowUp,
+    this.onWorkspaceLoaded,
   });
 
   final ApiClient api;
@@ -77,6 +79,8 @@ class AgentWorkspace extends StatefulWidget {
   final ValueChanged<Map<String, dynamic>>? onDelegatedRedelegate;
   final ValueChanged<Map<String, dynamic>>? onDelegatedAdjust;
   final ValueChanged<Map<String, dynamic>>? onDelegatedFollowUp;
+  final void Function(String taskId, Map<String, dynamic> detail)?
+  onWorkspaceLoaded;
 
   @override
   State<AgentWorkspace> createState() => _AgentWorkspaceState();
@@ -297,6 +301,15 @@ class _AgentWorkspaceState extends State<AgentWorkspace> {
         data = result;
         loading = false;
       });
+      if (result.task['id'] case final String loadedTaskId) {
+        widget.onWorkspaceLoaded?.call(loadedTaskId, <String, dynamic>{
+          'sandbox': result.sandbox,
+          'outputs': result.outputs,
+          'inputAssets': result.inputs,
+          'files': result.files,
+          'commands': result.commands,
+        });
+      }
       _syncActiveAsset(force: reloadAsset);
       final latest = task;
       if (latest != null &&
@@ -322,8 +335,9 @@ class _AgentWorkspaceState extends State<AgentWorkspace> {
     }
     if (base == null) {
       _cachedCurrent = null;
-      if (_selection.tab == AgentWorkspaceTab.subagents &&
-          agentList(latest['delegatedTasks']).isNotEmpty) {
+      if ((_selection.tab == AgentWorkspaceTab.subagents &&
+              agentList(latest['delegatedTasks']).isNotEmpty) ||
+          _selection.tab == AgentWorkspaceTab.trace) {
         return AgentWorkspaceData.fromJson(latest, {
           'taskId': latest['id'],
           'goalRevision': latest['goalRevision'],
@@ -338,8 +352,9 @@ class _AgentWorkspaceState extends State<AgentWorkspace> {
     }
     if (base.task['id'] != latest['id']) {
       _cachedCurrent = null;
-      if (_selection.tab == AgentWorkspaceTab.subagents &&
-          agentList(latest['delegatedTasks']).isNotEmpty) {
+      if ((_selection.tab == AgentWorkspaceTab.subagents &&
+              agentList(latest['delegatedTasks']).isNotEmpty) ||
+          _selection.tab == AgentWorkspaceTab.trace) {
         return AgentWorkspaceData.fromJson(latest, {
           'taskId': latest['id'],
           'goalRevision': latest['goalRevision'],
@@ -617,6 +632,19 @@ class _AgentWorkspaceState extends State<AgentWorkspace> {
                                 onRedelegate: widget.onDelegatedRedelegate,
                                 onAdjustAndRerun: widget.onDelegatedAdjust,
                                 onFollowUp: widget.onDelegatedFollowUp,
+                              ),
+                            )
+                          : const SizedBox.shrink(),
+                      _mountedTabs.contains(AgentWorkspaceTab.trace)
+                          ? ExcludeFocus(
+                              excluding: resolvedTab != AgentWorkspaceTab.trace,
+                              child: AgentWorkspaceTrace(
+                                api: widget.api,
+                                controller: widget.controller,
+                                task: view.task,
+                                active: resolvedTab == AgentWorkspaceTab.trace,
+                                onOpenSubagent: _selectDelegatedTask,
+                                onOpenFile: _selectFile,
                               ),
                             )
                           : const SizedBox.shrink(),

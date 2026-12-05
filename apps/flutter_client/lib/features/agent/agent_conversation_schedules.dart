@@ -86,6 +86,7 @@ class AgentConversationSchedules {
   Iterable<AgentSchedule> forTask(Object? id) => isCurrent()
       ? _records.values.where((record) => record.taskId == id)
       : const [];
+  int get count => isCurrent() ? _records.length : 0;
   bool busy(String id) => _pending.contains(id);
 
   void _accept(AgentSchedule record) {

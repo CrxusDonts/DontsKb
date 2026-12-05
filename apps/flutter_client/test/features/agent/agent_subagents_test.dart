@@ -4,9 +4,11 @@ import 'dart:convert';
 import 'package:dio/dio.dart';
 import 'package:dontskb_client/data/api_client.dart';
 import 'package:dontskb_client/features/agent/agent_controller.dart';
+import 'package:dontskb_client/features/agent/agent_delegated_tasks.dart';
 import 'package:dontskb_client/features/agent/agent_location.dart';
 import 'package:dontskb_client/features/agent/agent_protocol.dart';
 import 'package:dontskb_client/features/agent/agent_screen.dart';
+import 'package:dontskb_client/features/agent/agent_ui_kit.dart';
 import 'package:dontskb_client/features/agent/agent_workspace.dart';
 import 'package:dontskb_client/features/agent/agent_workspace_subagents.dart';
 import 'package:dontskb_client/ui/core/ui_core.dart';
@@ -14,6 +16,7 @@ import 'package:dontskb_client/ui/core/ui_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shadcn_ui/shadcn_ui.dart';
 
 class _DelegatedTestApi extends ApiClient {
   _DelegatedTestApi({
@@ -1014,6 +1017,86 @@ void main() {
       await tester.pump();
       expect(find.textContaining('子任务一已加载轨迹'), findsOneWidget);
       expect(api.detailRequests, hasLength(2));
+    },
+  );
+
+  testWidgets(
+    'Cuelark Subagent card uses KbTextShimmer safely under pumpAndSettle, renders Clock icon for timeout, supports independent chevron inline dashed rail, and settles running->succeeded transition',
+    (tester) async {
+      final inspected = <String>[];
+      final tasksNotifier = ValueNotifier<List<Map<String, dynamic>>>(
+        _sampleDelegatedTasks(),
+      );
+      addTearDown(tasksNotifier.dispose);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: ValueListenableBuilder<List<Map<String, dynamic>>>(
+                  valueListenable: tasksNotifier,
+                  builder: (context, items, _) => AgentDelegatedTasks(
+                    tasks: items,
+                    onSelect: inspected.add,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Running card renders KbTextShimmer safely with zero pumpAndSettle hang
+      expect(find.byType(KbTextShimmer), findsOneWidget);
+      // Timeout card renders Clock icon + 超时 label
+      final failedCard = find.byKey(const ValueKey('c-failed'));
+      expect(
+        find.descendant(
+          of: failedCard,
+          matching: find.byIcon(LucideIcons.clock),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: failedCard, matching: find.text('超时 180s')),
+        findsOneWidget,
+      );
+
+      // Tapping chevron expands inline dashed rail WITHOUT firing onSelect
+      await tester.tap(
+        find.byKey(const ValueKey('agent-delegated-expand-c-done')),
+      );
+      await tester.pumpAndSettle();
+      expect(inspected, isEmpty);
+      expect(
+        find.byKey(const ValueKey('agent-delegated-inline-rail-c-done')),
+        findsOneWidget,
+      );
+      expect(find.text('在右侧查看完整轨迹与产出 →'), findsOneWidget);
+
+      // Tapping inline inspect link fires onSelect
+      await tester.tap(
+        find.byKey(const ValueKey('agent-delegated-inline-inspect-c-done')),
+      );
+      await tester.pump();
+      expect(inspected, <String>['c-done']);
+
+      // Transition running -> succeeded triggers completion pop and settles cleanly
+      tasksNotifier.value = [
+        {
+          ...tasksNotifier.value.first,
+          'status': 'succeeded',
+          'currentActivity': null,
+          'summary': '调研完成',
+        },
+        ...tasksNotifier.value.skip(1),
+      ];
+      await tester.pumpAndSettle();
+      expect(find.byType(KbTextShimmer), findsNothing);
+      expect(find.text('调研完成'), findsOneWidget);
     },
   );
 }

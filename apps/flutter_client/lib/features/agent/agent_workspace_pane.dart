@@ -236,6 +236,20 @@ class AgentWorkspacePane extends ChangeNotifier {
     return true;
   }
 
+  bool openTrace(String taskId) {
+    final next = selectTask(taskId, tab: AgentWorkspaceTab.trace);
+    if (next == null) return false;
+    show(next);
+    return true;
+  }
+
+  bool openTerminal(String taskId) {
+    final next = selectTask(taskId, tab: AgentWorkspaceTab.terminal);
+    if (next == null) return false;
+    show(next);
+    return true;
+  }
+
   AgentWorkspaceSelection? selectTask(
     String taskId, {
     AgentWorkspaceTab? tab,

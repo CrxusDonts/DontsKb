@@ -589,17 +589,20 @@ class _AgentInlineCitationChipState extends State<AgentInlineCitationChip> {
             Container(
               constraints: const BoxConstraints(minWidth: 22, minHeight: 22),
               padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-              alignment: Alignment.center,
               decoration: BoxDecoration(
                 color: kb.well,
                 borderRadius: kb.borderRadiusRibbon,
               ),
-              child: Text(
-                '${widget.number}',
-                style: kb.monoTextStyle(
-                  fontSize: 11,
-                  fontWeight: FontWeight.w600,
-                  color: kb.fg,
+              child: Center(
+                widthFactor: 1,
+                heightFactor: 1,
+                child: Text(
+                  '${widget.number}',
+                  style: kb.monoTextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                    color: kb.fg,
+                  ),
                 ),
               ),
             ),

@@ -97,7 +97,6 @@ class _CaptureActionButtonState extends State<CaptureActionButton> {
               duration: KbMotion.overlayOf(context),
               curve: KbMotion.curve,
               height: widget.compact ? 30 : 34,
-              alignment: Alignment.center,
               padding: EdgeInsets.symmetric(
                 horizontal: widget.compact ? 12 : 14,
               ),
@@ -107,20 +106,24 @@ class _CaptureActionButtonState extends State<CaptureActionButton> {
                 border: Border.all(color: border, width: 0.5),
                 boxShadow: shadows,
               ),
-              child: KbBusyLabel(
-                busy: widget.busy,
-                label: widget.label,
-                busyLabel: widget.busyLabel ?? widget.label,
-                leading: widget.icon == null
-                    ? null
-                    : Icon(widget.icon, size: 14, color: fg),
-                style: kb.uiTextStyle(
-                  fontSize: widget.compact ? 12 : 13,
-                  fontWeight: widget.primary
-                      ? FontWeight.w600
-                      : FontWeight.w500,
-                  height: 1.2,
-                  color: fg,
+              child: Center(
+                widthFactor: 1,
+                heightFactor: 1,
+                child: KbBusyLabel(
+                  busy: widget.busy,
+                  label: widget.label,
+                  busyLabel: widget.busyLabel ?? widget.label,
+                  leading: widget.icon == null
+                      ? null
+                      : Icon(widget.icon, size: 14, color: fg),
+                  style: kb.uiTextStyle(
+                    fontSize: widget.compact ? 12 : 13,
+                    fontWeight: widget.primary
+                        ? FontWeight.w600
+                        : FontWeight.w500,
+                    height: 1.2,
+                    color: fg,
+                  ),
                 ),
               ),
             ),

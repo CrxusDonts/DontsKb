@@ -961,21 +961,25 @@ void main() {
       );
       await tester.tap(find.text('之前的对话'));
       await tester.pumpAndSettle();
+      final newChatButton = find.descendant(
+        of: find.byKey(const ValueKey('agent-sidebar-context')),
+        matching: find.text('新对话'),
+      );
       await tester.enterText(composer, '旧会话草稿');
-      await tester.tap(find.byTooltip('新对话'));
+      await tester.tap(newChatButton);
       await tester.pumpAndSettle();
 
       expect(api.createCount, 0);
       expect(tester.widget<TextField>(composer).controller!.text, isEmpty);
       await tester.enterText(composer, '尚未发送的新会话草稿');
-      await tester.tap(find.byTooltip('新对话'));
+      await tester.tap(newChatButton);
       await tester.pumpAndSettle();
       expect(api.createCount, 0);
 
       await tester.tap(find.text('之前的对话'));
       await tester.pumpAndSettle();
       expect(tester.widget<TextField>(composer).controller!.text, '旧会话草稿');
-      await tester.tap(find.byTooltip('新对话'));
+      await tester.tap(newChatButton);
       await tester.pumpAndSettle();
       expect(tester.widget<TextField>(composer).controller!.text, '尚未发送的新会话草稿');
       expect(api.createCount, 0);
@@ -987,7 +991,7 @@ void main() {
       createGate.complete();
       await tester.pumpAndSettle();
       expect(api.submittedMessages.single['content'], '尚未发送的新会话草稿');
-      await tester.tap(find.byTooltip('新对话'));
+      await tester.tap(newChatButton);
       await tester.pumpAndSettle();
       expect(api.createCount, 1);
       expect(tester.widget<TextField>(composer).controller!.text, isEmpty);
@@ -1175,13 +1179,17 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('纯问答'));
       await tester.pumpAndSettle();
-      expect(find.byKey(const ValueKey('agent-canvas-toggle')), findsNothing);
+      expect(
+        find.byKey(const ValueKey('agent-overview-trigger')),
+        findsOneWidget,
+      );
+      expect(find.text('概览'), findsOneWidget);
       expect(find.textContaining('工作台'), findsNothing);
       await tester.pumpWidget(const SizedBox.shrink());
       await qaApi.events.close();
       await tester.pump(const Duration(seconds: 31));
 
-      // 2. Deliverables conversation -> shows `产物 · 2` pill and opens 2-level split canvas.
+      // 2. Deliverables conversation -> Overview popover shows `2 项产物` and opens 2-level split canvas.
       final artifactApi = _HeroRedesignApi(
         conversations: [
           {'id': 'c-art', 'title': '产物会话', 'updatedAt': now},
@@ -1232,10 +1240,17 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('产物会话'));
       await tester.pumpAndSettle();
-      expect(find.byKey(const ValueKey('agent-canvas-toggle')), findsOneWidget);
-      expect(find.text('产物 · 2'), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('agent-overview-trigger')),
+        findsOneWidget,
+      );
       expect(find.byKey(const ValueKey('agent-workspace-pane')), findsNothing);
-      await tester.tap(find.byKey(const ValueKey('agent-canvas-toggle')));
+      await tester.tap(find.byKey(const ValueKey('agent-overview-trigger')));
+      await tester.pumpAndSettle();
+      expect(find.text('2 项产物'), findsOneWidget);
+      await tester.tap(
+        find.byKey(const ValueKey('agent-overview-row-outputs')),
+      );
       await tester.pumpAndSettle();
       expect(
         find.byKey(const ValueKey('agent-workspace-pane')),
@@ -1247,7 +1262,7 @@ void main() {
       await artifactApi.events.close();
       await tester.pump(const Duration(seconds: 31));
 
-      // 3. Pending proposal -> shows `审阅 · 1` pill.
+      // 3. Pending proposal -> trigger shows `概览 · 1` attention badge.
       final reviewApi = _HeroRedesignApi(
         conversations: [
           {'id': 'c-rev', 'title': '审阅会话', 'updatedAt': now},
@@ -1284,12 +1299,12 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('审阅会话'));
       await tester.pumpAndSettle();
-      expect(find.text('审阅 · 1'), findsOneWidget);
+      expect(find.text('概览 · 1'), findsOneWidget);
       await tester.pumpWidget(const SizedBox.shrink());
       await reviewApi.events.close();
       await tester.pump(const Duration(seconds: 31));
 
-      // 4. Sandbox commands only -> shows `文件 · 1` pill.
+      // 4. Sandbox commands only -> Overview popover shows `1 条命令` on Terminal row.
       final fileApi = _HeroRedesignApi(
         conversations: [
           {'id': 'c-file', 'title': '沙箱会话', 'updatedAt': now},
@@ -1318,7 +1333,9 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('沙箱会话'));
       await tester.pumpAndSettle();
-      expect(find.text('文件 · 1'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('agent-overview-trigger')));
+      await tester.pumpAndSettle();
+      expect(find.text('1 条命令'), findsOneWidget);
       await tester.pumpWidget(const SizedBox.shrink());
       await fileApi.events.close();
       await tester.pump(const Duration(seconds: 31));

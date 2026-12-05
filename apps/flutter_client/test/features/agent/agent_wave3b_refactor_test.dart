@@ -711,7 +711,11 @@ void main() {
         expect(find.byType(AgentScreen), findsOneWidget);
 
         // Priority 2: Open workspace overlay while drawer is open -> Back closes workspace overlay first.
-        await tester.tap(find.byKey(const ValueKey('agent-canvas-toggle')));
+        await tester.tap(find.byKey(const ValueKey('agent-overview-trigger')));
+        await tester.pumpAndSettle();
+        await tester.tap(
+          find.byKey(const ValueKey('agent-overview-row-outputs')),
+        );
         await tester.pumpAndSettle();
         expect(
           find.byKey(const ValueKey('agent-workspace-pane')),

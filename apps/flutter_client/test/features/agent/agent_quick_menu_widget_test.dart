@@ -1275,7 +1275,11 @@ void main() {
       );
       await tester.pump();
       await tapLabel(tester, '测试会话');
-      await tester.tap(find.byKey(const ValueKey('agent-canvas-toggle')));
+      await tester.tap(find.byKey(const ValueKey('agent-overview-trigger')));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.byKey(const ValueKey('agent-overview-row-outputs')),
+      );
       await tester.pumpAndSettle();
       final materials = find.descendant(
         of: find.byType(AgentWorkspace),
@@ -2352,7 +2356,11 @@ void main() {
       });
       await tester.pumpAndSettle();
       expect(pane, findsNothing);
-      await tester.tap(find.byKey(const ValueKey('agent-canvas-toggle')));
+      await tester.tap(find.byKey(const ValueKey('agent-overview-trigger')));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.byKey(const ValueKey('agent-overview-row-outputs')),
+      );
       await tester.pumpAndSettle();
       expect(pane, findsOneWidget);
       expect(find.text('研究产物', findRichText: true), findsOneWidget);
@@ -2404,7 +2412,11 @@ void main() {
       );
       await tester.tap(find.byTooltip('关闭预览'));
       await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const ValueKey('agent-canvas-toggle')));
+      await tester.tap(find.byKey(const ValueKey('agent-overview-trigger')));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.byKey(const ValueKey('agent-overview-row-outputs')),
+      );
       await tester.pumpAndSettle();
       expect(pane, findsOneWidget);
       expect(
@@ -2528,7 +2540,11 @@ void main() {
       expect(paneDivider, findsNothing);
       expect(pane, findsNothing);
       expect(composer.hitTestable(), findsOneWidget);
-      await tester.tap(find.byKey(const ValueKey('agent-canvas-toggle')));
+      await tester.tap(find.byKey(const ValueKey('agent-overview-trigger')));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.byKey(const ValueKey('agent-overview-row-outputs')),
+      );
       await tester.pumpAndSettle();
       expect(composer.hitTestable(), findsNothing);
       expect(find.text('研究产物', findRichText: true), findsOneWidget);

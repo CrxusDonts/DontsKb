@@ -25,6 +25,7 @@ class AgentTaskExecution extends StatefulWidget {
     required this.task,
     required this.historyVersion,
     required this.onOpenFile,
+    this.onOpenTrace,
     this.createdSchedule = false,
     this.taskStream,
   });
@@ -34,6 +35,7 @@ class AgentTaskExecution extends StatefulWidget {
   final int historyVersion;
   final bool createdSchedule;
   final ValueChanged<String> onOpenFile;
+  final VoidCallback? onOpenTrace;
   final ValueListenable<AgentTaskStreamState>? taskStream;
 
   @override
@@ -385,6 +387,27 @@ class _AgentTaskExecutionState extends State<AgentTaskExecution> {
                               ],
                             );
                           },
+                        ),
+                      ),
+                    if (widget.onOpenTrace != null)
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: ShadButton.ghost(
+                          key: const ValueKey('agent-execution-open-trace'),
+                          size: ShadButtonSize.sm,
+                          onPressed: widget.onOpenTrace,
+                          leading: Icon(
+                            LucideIcons.activity,
+                            size: 13,
+                            color: kb.fgMuted,
+                          ),
+                          child: Text(
+                            '查看轨迹瀑布图',
+                            style: kb.uiTextStyle(
+                              fontSize: 12,
+                              color: kb.fgMuted,
+                            ),
+                          ),
                         ),
                       ),
                   ],

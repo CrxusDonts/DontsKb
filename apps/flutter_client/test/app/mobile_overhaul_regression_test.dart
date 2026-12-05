@@ -273,6 +273,76 @@ void main() {
   );
 
   testWidgets(
+    'CaptureActionButton shrink-wraps inside Center, Align, and Wrap without expanding to full width',
+    (tester) async {
+      tester.view.physicalSize = const Size(720, 800);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      await tester.pumpWidget(
+        _wrapViewport(
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Center(
+                child: CaptureActionButton(label: '加载更多', onPressed: () {}),
+              ),
+              const SizedBox(height: 12),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: CaptureActionButton(
+                  label: '打开原链接',
+                  compact: true,
+                  onPressed: () {},
+                ),
+              ),
+              const SizedBox(height: 12),
+              Wrap(
+                spacing: 8,
+                children: [
+                  CaptureActionButton(
+                    label: '重试',
+                    compact: true,
+                    onPressed: () {},
+                  ),
+                  CaptureActionButton(
+                    label: '返回',
+                    compact: true,
+                    onPressed: () {},
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+
+      final loadMoreRect = tester.getRect(
+        find.widgetWithText(CaptureActionButton, '加载更多'),
+      );
+      final openLinkRect = tester.getRect(
+        find.widgetWithText(CaptureActionButton, '打开原链接'),
+      );
+      final retryRect = tester.getRect(
+        find.widgetWithText(CaptureActionButton, '重试'),
+      );
+      final backRect = tester.getRect(
+        find.widgetWithText(CaptureActionButton, '返回'),
+      );
+
+      expect(loadMoreRect.width, lessThan(160.0));
+      expect(openLinkRect.width, lessThan(160.0));
+      expect(retryRect.width, lessThan(120.0));
+      expect(backRect.width, lessThan(120.0));
+      expect((retryRect.center.dy - backRect.center.dy).abs(), lessThan(2.0));
+      expect(retryRect.right, lessThanOrEqualTo(backRect.left + 0.5));
+    },
+  );
+
+  testWidgets(
     'AgentInlineCitationChip renders tightly inline (< 60px wide) at 360x800 without stretching',
     (tester) async {
       tester.view.physicalSize = const Size(360, 800);

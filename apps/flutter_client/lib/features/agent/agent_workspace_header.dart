@@ -113,6 +113,7 @@ class _AgentWorkspaceHeaderState extends State<AgentWorkspaceHeader> {
     final activeProposal = active.proposal;
     final activeDelegated = active.delegatedTask;
     final isSubagentsTab = resolvedTab == AgentWorkspaceTab.subagents;
+    final isTraceTab = resolvedTab == AgentWorkspaceTab.trace;
     final isOutput = active.isOutput;
     final outputPath = active.outputPath;
     final kb = context.kb;
@@ -164,6 +165,10 @@ class _AgentWorkspaceHeaderState extends State<AgentWorkspaceHeader> {
           : compactViewport
           ? agentDelegatedRoleLabel(activeDelegated)
           : '${activeDelegated['goal'] ?? agentDelegatedRoleLabel(activeDelegated)}';
+    } else if (isTraceTab) {
+      titleIcon = LucideIcons.activity;
+      iconColor = kb.fgMuted;
+      title = '执行轨迹';
     } else if (resolvedTab == AgentWorkspaceTab.terminal) {
       titleIcon = LucideIcons.terminal;
       iconColor = kb.fgMuted;
@@ -456,7 +461,9 @@ class _AgentWorkspaceHeaderState extends State<AgentWorkspaceHeader> {
         view != null &&
         (view.delegatedTasks.isNotEmpty || widget.onLocateTask != null);
     final showSecondaryStrip =
-        !isSubagentsTab && (showMultiOutputPills || hasActionToolbar);
+        !isSubagentsTab &&
+        !isTraceTab &&
+        (showMultiOutputPills || hasActionToolbar);
 
     return Material(
       color: Colors.transparent,
@@ -466,113 +473,120 @@ class _AgentWorkspaceHeaderState extends State<AgentWorkspaceHeader> {
           WindowDragArea(
             child: SizedBox(
               height: widget.fullScreen ? kMacTitlebarHeight : 44,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 12),
-                child: Row(
-                  children: [
-                    if (widget.fullScreen &&
-                        WorkspaceSidebarChromeScope.isCollapsedOf(
-                          context,
-                        )) ...const [
-                      MacTrafficLightSpacer(),
-                      SizedBox(width: 44),
-                    ],
-                    Icon(titleIcon, size: 16, color: iconColor),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Row(
-                        children: [
-                          Flexible(
-                            child: Text(
-                              title,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: kb.uiTextStyle(
-                                fontSize: 13.5,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                          ),
-                          if (activeProposal != null) ...[
-                            const SizedBox(width: 6),
-                            _proposalStatusPill(activeProposal['status']),
-                          ] else if (isSubagentsTab &&
-                              activeDelegated != null &&
-                              activeDelegated['status'] == 'running') ...[
-                            const SizedBox(width: 6),
-                            const KbStatusPill(
-                              label: '执行中',
-                              tone: KbStatusTone.primary,
-                              padding: EdgeInsets.symmetric(
-                                horizontal: 7,
-                                vertical: 2,
-                              ),
-                            ),
-                          ] else if (isOutput &&
-                              activeItem?['version'] is int) ...[
-                            const SizedBox(width: 6),
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 7,
-                                vertical: 1.5,
-                              ),
-                              decoration: BoxDecoration(
-                                color: kb.well,
-                                borderRadius: kb.borderRadiusFull,
-                              ),
-                              child: Text(
-                                'v${activeItem!['version']}',
-                                style: kb
-                                    .monoTextStyle(
-                                      fontSize: 11,
-                                      color: kb.fgMuted,
-                                    )
-                                    .copyWith(
-                                      fontFeatures: const [
-                                        FontFeature.tabularFigures(),
-                                      ],
-                                    ),
-                              ),
-                            ),
-                          ],
-                          if (widget.loading) ...[
-                            const SizedBox(width: 6),
-                            KbSpinner(size: 12, color: kb.fgFaint),
-                          ],
+              child: LayoutBuilder(
+                builder: (context, headerConstraints) {
+                  final hideInactiveCounts =
+                      tabs.length >= 4 && headerConstraints.maxWidth < 560;
+                  return Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                    child: Row(
+                      children: [
+                        if (widget.fullScreen &&
+                            WorkspaceSidebarChromeScope.isCollapsedOf(
+                              context,
+                            )) ...const [
+                          MacTrafficLightSpacer(),
+                          SizedBox(width: 44),
                         ],
-                      ),
+                        Icon(titleIcon, size: 16, color: iconColor),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Row(
+                            children: [
+                              Flexible(
+                                child: Text(
+                                  title,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: kb.uiTextStyle(
+                                    fontSize: 13.5,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ),
+                              if (activeProposal != null) ...[
+                                const SizedBox(width: 6),
+                                _proposalStatusPill(activeProposal['status']),
+                              ] else if (isSubagentsTab &&
+                                  activeDelegated != null &&
+                                  activeDelegated['status'] == 'running') ...[
+                                const SizedBox(width: 6),
+                                const KbStatusPill(
+                                  label: '执行中',
+                                  tone: KbStatusTone.primary,
+                                  padding: EdgeInsets.symmetric(
+                                    horizontal: 7,
+                                    vertical: 2,
+                                  ),
+                                ),
+                              ] else if (isOutput &&
+                                  activeItem?['version'] is int) ...[
+                                const SizedBox(width: 6),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 7,
+                                    vertical: 1.5,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: kb.well,
+                                    borderRadius: kb.borderRadiusFull,
+                                  ),
+                                  child: Text(
+                                    'v${activeItem!['version']}',
+                                    style: kb
+                                        .monoTextStyle(
+                                          fontSize: 11,
+                                          color: kb.fgMuted,
+                                        )
+                                        .copyWith(
+                                          fontFeatures: const [
+                                            FontFeature.tabularFigures(),
+                                          ],
+                                        ),
+                                  ),
+                                ),
+                              ],
+                              if (widget.loading) ...[
+                                const SizedBox(width: 6),
+                                KbSpinner(size: 12, color: kb.fgFaint),
+                              ],
+                            ],
+                          ),
+                        ),
+                        if (showCompactTabs) ...[
+                          const SizedBox(width: 8),
+                          _HeaderSegmentedTabs(
+                            tabs: tabs,
+                            resolvedTab: resolvedTab,
+                            hideInactiveCounts: hideInactiveCounts,
+                            onSelectTab: widget.onSelectTab,
+                          ),
+                        ],
+                        if (tasks.length > 1) ...[
+                          const SizedBox(width: 4),
+                          _buildTaskSwitcher(context, tasks),
+                        ],
+                        if (widget.onToggleFullScreen != null)
+                          WorkspaceIconButton(
+                            tooltip: widget.fullScreen ? '退出全屏' : '全屏预览',
+                            icon: widget.fullScreen
+                                ? LucideIcons.minimize2
+                                : LucideIcons.maximize2,
+                            size: 28,
+                            iconSize: 15,
+                            onPressed: widget.onToggleFullScreen,
+                          ),
+                        WorkspaceIconButton(
+                          tooltip: '关闭预览',
+                          icon: LucideIcons.x,
+                          size: 28,
+                          iconSize: 16,
+                          onPressed: widget.onClose,
+                        ),
+                      ],
                     ),
-                    if (showCompactTabs) ...[
-                      const SizedBox(width: 8),
-                      _HeaderSegmentedTabs(
-                        tabs: tabs,
-                        resolvedTab: resolvedTab,
-                        onSelectTab: widget.onSelectTab,
-                      ),
-                    ],
-                    if (tasks.length > 1) ...[
-                      const SizedBox(width: 4),
-                      _buildTaskSwitcher(context, tasks),
-                    ],
-                    if (widget.onToggleFullScreen != null)
-                      WorkspaceIconButton(
-                        tooltip: widget.fullScreen ? '退出全屏' : '全屏预览',
-                        icon: widget.fullScreen
-                            ? LucideIcons.minimize2
-                            : LucideIcons.maximize2,
-                        size: 28,
-                        iconSize: 15,
-                        onPressed: widget.onToggleFullScreen,
-                      ),
-                    WorkspaceIconButton(
-                      tooltip: '关闭预览',
-                      icon: LucideIcons.x,
-                      size: 28,
-                      iconSize: 16,
-                      onPressed: widget.onClose,
-                    ),
-                  ],
-                ),
+                  );
+                },
               ),
             ),
           ),
@@ -802,11 +816,13 @@ class _HeaderSegmentedTabs extends StatelessWidget {
     required this.tabs,
     required this.resolvedTab,
     required this.onSelectTab,
+    this.hideInactiveCounts = false,
   });
 
   final List<({AgentWorkspaceTab tab, String label, int count})> tabs;
   final AgentWorkspaceTab resolvedTab;
   final ValueChanged<AgentWorkspaceTab> onSelectTab;
+  final bool hideInactiveCounts;
 
   @override
   Widget build(BuildContext context) {
@@ -834,7 +850,11 @@ class _HeaderSegmentedTabs extends StatelessWidget {
             _HeaderSegmentedTabItem(
               key: ValueKey('agent-canvas-tab-${entry.tab.name}'),
               label: entry.label,
-              count: entry.tab == AgentWorkspaceTab.subagents ? entry.count : 0,
+              count:
+                  entry.tab == AgentWorkspaceTab.subagents &&
+                      (!hideInactiveCounts || entry.tab == resolvedTab)
+                  ? entry.count
+                  : 0,
               selected: entry.tab == resolvedTab,
               onTap: () => onSelectTab(entry.tab),
             ),

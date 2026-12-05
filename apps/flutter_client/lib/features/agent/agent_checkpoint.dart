@@ -8,6 +8,16 @@ import '../../data/api_client.dart';
 import '../../ui/core/ui_core.dart';
 import 'agent_protocol.dart';
 
+/// Formats an ISO-8601 timestamp into local `HH:mm` for checkpoint capsules.
+String? formatAgentCheckpointTime(Object? raw) {
+  if (raw is! String || raw.isEmpty) return null;
+  final parsed = DateTime.tryParse(raw)?.toLocal();
+  if (parsed == null) return null;
+  final h = parsed.hour.toString().padLeft(2, '0');
+  final m = parsed.minute.toString().padLeft(2, '0');
+  return '$h:$m';
+}
+
 /// Restores a document revision against [baseRevision] via the documents API.
 Future<Map<String, dynamic>> restoreDocumentVersionApi(
   ApiClient api,
@@ -122,15 +132,8 @@ class _AgentCheckpointState extends State<AgentCheckpoint> {
     }
   }
 
-  String? _formattedTime() {
-    final raw = widget.proposal['updatedAt'];
-    if (raw is! String || raw.isEmpty) return null;
-    final parsed = DateTime.tryParse(raw)?.toLocal();
-    if (parsed == null) return null;
-    final h = parsed.hour.toString().padLeft(2, '0');
-    final m = parsed.minute.toString().padLeft(2, '0');
-    return '$h:$m';
-  }
+  String? _formattedTime() =>
+      formatAgentCheckpointTime(widget.proposal['updatedAt']);
 
   String _resolveTitle(Map<String, dynamic>? detail) {
     if (widget.articleTitle case final explicit?
@@ -159,24 +162,36 @@ class _AgentCheckpointState extends State<AgentCheckpoint> {
       padding: const EdgeInsets.symmetric(vertical: 8),
       child: LayoutBuilder(
         builder: (context, constraints) {
+          final singleLine =
+              !constraints.maxWidth.isFinite || constraints.maxWidth >= 420;
           final maxPillWidth = constraints.maxWidth.isFinite
-              ? (constraints.maxWidth - 44).clamp(180.0, 520.0)
-              : 520.0;
+              ? (constraints.maxWidth >= 280
+                    ? (constraints.maxWidth - 40).clamp(240.0, 680.0)
+                    : (constraints.maxWidth - 20).clamp(0.0, 240.0))
+              : 680.0;
+          Widget buildHairline() => Expanded(
+            child: SizedBox(height: 0.5, child: ColoredBox(color: kb.hairline)),
+          );
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             mainAxisSize: MainAxisSize.min,
             children: <Widget>[
               Row(
                 children: <Widget>[
-                  Expanded(child: _DashedLine(color: kb.line)),
+                  buildHairline(),
                   const SizedBox(width: 10),
                   ConstrainedBox(
                     constraints: BoxConstraints(maxWidth: maxPillWidth),
                     child: Container(
-                      padding: const EdgeInsets.fromLTRB(12, 6, 8, 6),
+                      key: const ValueKey('agent-checkpoint-pill'),
+                      padding: singleLine
+                          ? const EdgeInsets.fromLTRB(12, 4, 8, 4)
+                          : const EdgeInsets.fromLTRB(12, 6, 8, 6),
                       decoration: BoxDecoration(
                         color: kb.glassSolid,
-                        borderRadius: kb.borderRadiusTile,
+                        borderRadius: singleLine
+                            ? BorderRadius.circular(999)
+                            : kb.borderRadiusTile,
                         border: Border.all(color: kb.rimFlat, width: 0.5),
                         boxShadow: kb.shadowGlass,
                       ),
@@ -184,62 +199,91 @@ class _AgentCheckpointState extends State<AgentCheckpoint> {
                         future: _detail,
                         builder: (context, snapshot) {
                           final title = _resolveTitle(snapshot.data);
+                          final bookmarkIcon = Icon(
+                            LucideIcons.bookmark,
+                            size: 13,
+                            color: kb.warning,
+                          );
+                          final titleText = Text(
+                            '已自动编辑《$title》',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: kb.uiTextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w500,
+                              color: kb.fg,
+                            ),
+                          );
+                          final timeText = time == null
+                              ? null
+                              : Text(
+                                  time,
+                                  maxLines: 1,
+                                  softWrap: false,
+                                  style: kb.monoTextStyle(
+                                    fontSize: 11,
+                                    color: kb.fgMuted,
+                                  ),
+                                );
+                          final inspectButton = AgentCheckpointPillButton(
+                            key: const ValueKey('agent-checkpoint-inspect'),
+                            icon: LucideIcons.eye,
+                            label: '查看变更',
+                            fgColor: kb.fgMuted,
+                            onTap: widget.onInspect,
+                          );
+                          final restoreButton = AgentCheckpointPillButton(
+                            key: const ValueKey('agent-checkpoint-restore'),
+                            icon: LucideIcons.rotateCcw,
+                            label: _restored
+                                ? '已恢复改前'
+                                : _restoring
+                                ? '恢复中…'
+                                : '恢复改前',
+                            fgColor: _restoring || _restored
+                                ? kb.fgFaint
+                                : kb.fg,
+                            spinning: _restoring,
+                            onTap: _restoring || _restored
+                                ? null
+                                : _handleRestore,
+                          );
+
+                          if (singleLine) {
+                            return Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: <Widget>[
+                                bookmarkIcon,
+                                const SizedBox(width: 6),
+                                Flexible(child: titleText),
+                                if (timeText != null) ...<Widget>[
+                                  const SizedBox(width: 6),
+                                  timeText,
+                                ],
+                                const SizedBox(width: 6),
+                                inspectButton,
+                                const SizedBox(width: 2),
+                                restoreButton,
+                              ],
+                            );
+                          }
+
                           return Wrap(
                             spacing: 6,
                             runSpacing: 4,
                             crossAxisAlignment: WrapCrossAlignment.center,
                             children: <Widget>[
-                              Icon(
-                                LucideIcons.bookmark,
-                                size: 13,
-                                color: kb.warning,
+                              Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: <Widget>[
+                                  bookmarkIcon,
+                                  const SizedBox(width: 6),
+                                  Flexible(child: titleText),
+                                ],
                               ),
-                              ConstrainedBox(
-                                constraints: const BoxConstraints(
-                                  maxWidth: 220,
-                                ),
-                                child: Text(
-                                  '已自动编辑《$title》',
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: kb.uiTextStyle(
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w500,
-                                    color: kb.fg,
-                                  ),
-                                ),
-                              ),
-                              if (time != null)
-                                Text(
-                                  time,
-                                  style: kb.monoTextStyle(
-                                    fontSize: 11,
-                                    color: kb.fgMuted,
-                                  ),
-                                ),
-                              _CheckpointPillButton(
-                                key: const ValueKey('agent-checkpoint-inspect'),
-                                icon: LucideIcons.eye,
-                                label: '查看变更',
-                                fgColor: kb.fgMuted,
-                                onTap: widget.onInspect,
-                              ),
-                              _CheckpointPillButton(
-                                key: const ValueKey('agent-checkpoint-restore'),
-                                icon: LucideIcons.rotateCcw,
-                                label: _restored
-                                    ? '已恢复改前'
-                                    : _restoring
-                                    ? '恢复中…'
-                                    : '恢复改前',
-                                fgColor: _restoring || _restored
-                                    ? kb.fgFaint
-                                    : kb.fg,
-                                spinning: _restoring,
-                                onTap: _restoring || _restored
-                                    ? null
-                                    : _handleRestore,
-                              ),
+                              ?timeText,
+                              inspectButton,
+                              restoreButton,
                             ],
                           );
                         },
@@ -247,7 +291,7 @@ class _AgentCheckpointState extends State<AgentCheckpoint> {
                     ),
                   ),
                   const SizedBox(width: 10),
-                  Expanded(child: _DashedLine(color: kb.line)),
+                  buildHairline(),
                 ],
               ),
               if (_error case final message?) ...<Widget>[
@@ -266,114 +310,110 @@ class _AgentCheckpointState extends State<AgentCheckpoint> {
   }
 }
 
-class _CheckpointPillButton extends StatefulWidget {
-  const _CheckpointPillButton({
+/// Shrink-wrapped capsule action button shared by [AgentCheckpoint] and
+/// [AgentCheckpointGroup]. Uses `Center(widthFactor: 1, heightFactor: 1)` so
+/// buttons never stretch to full pill width inside `Wrap` or bounded rows.
+class AgentCheckpointPillButton extends StatefulWidget {
+  const AgentCheckpointPillButton({
     super.key,
-    required this.icon,
     required this.label,
     required this.fgColor,
     required this.onTap,
+    this.icon,
+    this.trailing,
     this.spinning = false,
   });
 
-  final IconData icon;
+  final IconData? icon;
+  final Widget? trailing;
   final String label;
   final Color fgColor;
   final VoidCallback? onTap;
   final bool spinning;
 
   @override
-  State<_CheckpointPillButton> createState() => _CheckpointPillButtonState();
+  State<AgentCheckpointPillButton> createState() =>
+      _AgentCheckpointPillButtonState();
 }
 
-class _CheckpointPillButtonState extends State<_CheckpointPillButton> {
+class _AgentCheckpointPillButtonState extends State<AgentCheckpointPillButton> {
   bool _hovered = false;
+  bool _pressed = false;
 
   @override
   Widget build(BuildContext context) {
     final kb = context.kb;
     final compact = isCompactViewport(context);
     final enabled = widget.onTap != null;
+    final reduced = KbMotion.isReduced(context);
+    final fg = enabled && (_hovered || _pressed) ? kb.fg : widget.fgColor;
     return MouseRegion(
       cursor: enabled ? SystemMouseCursors.click : SystemMouseCursors.basic,
       onEnter: (_) => setState(() => _hovered = true),
-      onExit: (_) => setState(() => _hovered = false),
+      onExit: (_) => setState(() {
+        _hovered = false;
+        _pressed = false;
+      }),
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
+        onTapDown: enabled ? (_) => setState(() => _pressed = true) : null,
+        onTapUp: enabled ? (_) => setState(() => _pressed = false) : null,
+        onTapCancel: enabled ? () => setState(() => _pressed = false) : null,
         onTap: widget.onTap,
-        child: Container(
-          constraints: BoxConstraints(
-            minHeight: compact ? 44 : 0,
-            minWidth: compact ? 44 : 0,
-          ),
-          padding: EdgeInsets.symmetric(
-            horizontal: compact ? 10 : 8,
-            vertical: compact ? 8 : 3,
-          ),
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            color: enabled && _hovered ? kb.subtle : Colors.transparent,
-            borderRadius: BorderRadius.circular(999),
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: <Widget>[
-              if (widget.spinning)
-                KbSpinner(color: widget.fgColor, label: widget.label)
-              else
-                Icon(widget.icon, size: 12, color: widget.fgColor),
-              const SizedBox(width: 4),
-              Text(
-                widget.label,
-                style: kb.uiTextStyle(
-                  fontSize: 11.5,
-                  fontWeight: FontWeight.w500,
-                  color: widget.fgColor,
-                ),
+        child: AnimatedScale(
+          scale: _pressed && enabled && !reduced ? 0.97 : 1.0,
+          duration: KbMotion.pressOf(context),
+          curve: KbMotion.curve,
+          child: AnimatedContainer(
+            duration: KbMotion.fastOf(context),
+            curve: KbMotion.curve,
+            constraints: BoxConstraints(
+              minHeight: compact ? 44 : 0,
+              minWidth: compact ? 44 : 0,
+            ),
+            padding: EdgeInsets.symmetric(
+              horizontal: compact ? 10 : 8,
+              vertical: compact ? 8 : 3,
+            ),
+            decoration: BoxDecoration(
+              color: enabled && (_hovered || _pressed)
+                  ? kb.well
+                  : Colors.transparent,
+              borderRadius: BorderRadius.circular(999),
+            ),
+            child: Center(
+              widthFactor: 1,
+              heightFactor: 1,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  if (widget.spinning) ...<Widget>[
+                    KbSpinner(color: fg, label: widget.label),
+                    const SizedBox(width: 4),
+                  ] else if (widget.icon case final iconData?) ...<Widget>[
+                    Icon(iconData, size: 12, color: fg),
+                    const SizedBox(width: 4),
+                  ],
+                  Text(
+                    widget.label,
+                    maxLines: 1,
+                    softWrap: false,
+                    style: kb.uiTextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w500,
+                      color: fg,
+                    ),
+                  ),
+                  if (widget.trailing case final trailing?) ...<Widget>[
+                    const SizedBox(width: 3),
+                    trailing,
+                  ],
+                ],
               ),
-            ],
+            ),
           ),
         ),
       ),
     );
   }
-}
-
-class _DashedLine extends StatelessWidget {
-  const _DashedLine({required this.color});
-
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) {
-    return SizedBox(
-      height: 1,
-      child: CustomPaint(painter: _DashedLinePainter(color)),
-    );
-  }
-}
-
-class _DashedLinePainter extends CustomPainter {
-  const _DashedLinePainter(this.color);
-
-  final Color color;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final paint = Paint()
-      ..color = color
-      ..strokeWidth = 0.5;
-    const dash = 4.0;
-    const gap = 4.0;
-    var x = 0.0;
-    while (x < size.width) {
-      final end = (x + dash).clamp(0.0, size.width);
-      canvas.drawLine(Offset(x, 0.5), Offset(end, 0.5), paint);
-      x += dash + gap;
-    }
-  }
-
-  @override
-  bool shouldRepaint(covariant _DashedLinePainter oldDelegate) =>
-      oldDelegate.color != color;
 }

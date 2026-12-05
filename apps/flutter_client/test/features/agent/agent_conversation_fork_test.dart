@@ -528,7 +528,7 @@ void main() {
       final api = _ForkApi()..gate = Completer<void>();
       await _open(tester, api);
       await _fork(tester);
-      await tester.tap(find.byTooltip('新对话').first);
+      await tester.tap(find.text('新对话').first);
       await tester.pumpAndSettle();
       await _selectSource(tester);
       api.gate!.complete();

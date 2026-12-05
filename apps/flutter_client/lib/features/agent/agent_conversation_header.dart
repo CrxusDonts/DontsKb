@@ -7,9 +7,10 @@ import '../../app/responsive_layout.dart';
 import '../../app/workspace_shell.dart';
 import '../../platform/window_chrome.dart';
 import '../../ui/core/ui_core.dart';
+import 'agent_overview_hub.dart';
+import 'agent_overview_summary.dart';
 import 'agent_protocol.dart';
 import 'agent_ui_kit.dart';
-import 'agent_workspace_data.dart';
 
 class AgentConversationHeader extends StatefulWidget {
   const AgentConversationHeader({
@@ -22,10 +23,24 @@ class AgentConversationHeader extends StatefulWidget {
     required this.heroEmpty,
     required this.workspaceOpen,
     required this.onToggleSidebar,
-    required this.onToggleWorkspace,
     required this.onSelectConversation,
     required this.onCreateConversation,
     required this.onSettings,
+    this.overviewSummary,
+    this.cachedWorkspaces = const <String, Map<String, dynamic>>{},
+    this.approvalMode,
+    this.schedulesCount = 0,
+    this.activeSubagent,
+    this.onOpenReview,
+    this.onLocatePendingOther,
+    this.onOpenOutputsOrFiles,
+    this.onOpenTerminal,
+    this.onOpenTrace,
+    this.onOpenSubagent,
+    this.onOpenSkills,
+    this.onOpenConnections,
+    this.onOpenSchedules,
+    this.onCloseWorkspace,
     this.onRenameConversation,
     this.compacting = false,
     this.switching = false,
@@ -46,11 +61,24 @@ class AgentConversationHeader extends StatefulWidget {
       compacting,
       switching,
       hasPendingSubmission;
-  final VoidCallback onToggleSidebar,
-      onToggleWorkspace,
-      onCreateConversation,
-      onSettings;
+  final VoidCallback onToggleSidebar, onCreateConversation, onSettings;
   final ValueChanged<String> onSelectConversation;
+  final AgentOverviewSummary? overviewSummary;
+  final Map<String, Map<String, dynamic>> cachedWorkspaces;
+  final String? approvalMode;
+  final int schedulesCount;
+  final ({String taskId, String childId})? activeSubagent;
+  final void Function(String taskId, String proposalId)? onOpenReview;
+  final void Function(String taskId, String proposalId)? onLocatePendingOther;
+  final void Function(String taskId, {required bool openOutputs})?
+  onOpenOutputsOrFiles;
+  final ValueChanged<String>? onOpenTerminal;
+  final ValueChanged<String>? onOpenTrace;
+  final void Function(String taskId, String childId)? onOpenSubagent;
+  final VoidCallback? onOpenSkills,
+      onOpenConnections,
+      onOpenSchedules,
+      onCloseWorkspace;
   final VoidCallback? onExpand, onClose, onOpenHistory, onRenameConversation;
   final Future<Map<String, dynamic>?> Function({String? instruction})?
   onCompactConversation;
@@ -71,66 +99,47 @@ class _AgentConversationHeaderState extends State<AgentConversationHeader> {
     super.dispose();
   }
 
-  ({String label, String kindLabel, IconData icon, bool emphasize})?
-  _canvasToggleMeta(List<Map<String, dynamic>> tasks) {
-    var pendingReviews = 0;
-    var totalReviews = 0;
-    var deliverableCount = 0;
-    var fileCount = 0;
-    var hasSandbox = false;
-    for (final task in tasks) {
-      for (final proposal in agentList(task['proposals'])) {
-        if (proposal['kind'] == 'document_create' ||
-            proposal['kind'] == 'document_edit') {
-          totalReviews++;
-          if (proposal['status'] == 'pending') pendingReviews++;
-        }
-      }
-      deliverableCount += agentList(task['workspaceOutputs'])
-          .where(isWorkspaceDeliverable)
-          .length;
-      fileCount +=
-          agentList(task['inputAssets']).length +
-          agentList(task['sandboxCommands']).length;
-      final sandbox = agentMap(task['sandbox']);
-      if (sandbox.isNotEmpty && sandbox['status'] != 'not_started') {
-        hasSandbox = true;
-      }
+  AgentOverviewSummary _resolveOverviewSummary() {
+    if (widget.overviewSummary case final explicit?) {
+      return explicit;
     }
-    if (pendingReviews > 0) {
-      return (
-        label: '审阅 · $pendingReviews',
-        kindLabel: '变更审阅',
-        icon: LucideIcons.fileDiff,
-        emphasize: true,
-      );
-    }
-    if (deliverableCount > 0) {
-      return (
-        label: '产物 · $deliverableCount',
-        kindLabel: '产物预览',
-        icon: LucideIcons.layers,
-        emphasize: false,
-      );
-    }
-    if (totalReviews > 0) {
-      return (
-        label: '审阅 · $totalReviews',
-        kindLabel: '变更审阅',
-        icon: LucideIcons.fileDiff,
-        emphasize: false,
-      );
-    }
-    if (fileCount > 0 || hasSandbox) {
-      return (
-        label: fileCount > 0 ? '文件 · $fileCount' : '文件',
-        kindLabel: '文件与终端',
-        icon: LucideIcons.folderOpen,
-        emphasize: false,
-      );
-    }
-    return null;
+    final tasks = widget.snapshot?.tasks ?? const <Map<String, dynamic>>[];
+    return AgentOverviewSummary.fromTasks(
+      tasks,
+      cachedWorkspaces: widget.cachedWorkspaces,
+      approvalMode:
+          widget.approvalMode ??
+          widget.snapshot?.conversation['approvalMode'] as String?,
+      schedulesCount: widget.schedulesCount,
+    );
   }
+
+  Widget _buildOverviewHub(
+    AgentOverviewSummary summary, {
+    required bool companion,
+    required bool iconOnly,
+    required bool narrowBadge,
+  }) => AgentOverviewHub(
+    summary: summary,
+    workspaceOpen: widget.workspaceOpen,
+    avoidBackdropBlur: widget.workspaceOpen || companion,
+    companion: companion,
+    iconOnly: iconOnly,
+    narrowBadge: narrowBadge,
+    activeSubagent: widget.activeSubagent,
+    onOpenReview: widget.onOpenReview ?? (_, _) {},
+    onLocatePendingOther: widget.onLocatePendingOther,
+    onOpenOutputsOrFiles:
+        widget.onOpenOutputsOrFiles ?? (_, {required bool openOutputs}) {},
+    onOpenTerminal: widget.onOpenTerminal ?? (_) {},
+    onOpenTrace: widget.onOpenTrace ?? (_) {},
+    onOpenSubagent: widget.onOpenSubagent ?? (_, _) {},
+    onOpenSkills: widget.onOpenSkills ?? widget.onSettings,
+    onOpenConnections: widget.onOpenConnections ?? widget.onSettings,
+    onOpenSchedules: widget.onOpenSchedules ?? () {},
+    onOpenSettings: widget.onSettings,
+    onCloseWorkspace: widget.onCloseWorkspace,
+  );
 
   Widget _renameButton({double width = 28}) => SizedBox(
     width: width,
@@ -147,6 +156,7 @@ class _AgentConversationHeaderState extends State<AgentConversationHeader> {
     final kb = context.kb;
     final currentTitle = '${widget.snapshot?.conversation['title'] ?? 'Agent'}';
     final openHistory = widget.onOpenHistory;
+    final summary = _resolveOverviewSummary();
     final conversations = List<Map<String, dynamic>>.of(widget.conversations)
       ..sort(
         (a, b) =>
@@ -156,6 +166,7 @@ class _AgentConversationHeaderState extends State<AgentConversationHeader> {
     return LayoutBuilder(
       builder: (context, constraints) {
         final tight = constraints.maxWidth < 260;
+        final iconOnlyOverview = constraints.maxWidth < 300;
         final actionSize = tight ? 24.0 : 28.0;
         final gap = tight ? 0.0 : 2.0;
         final popoverMaxWidth = (constraints.maxWidth - 20).clamp(196.0, 280.0);
@@ -289,7 +300,15 @@ class _AgentConversationHeaderState extends State<AgentConversationHeader> {
               if (widget.onRenameConversation != null)
                 _renameButton(width: actionSize),
               SizedBox(width: tight ? 2 : 6),
-              if (openHistory != null)
+              if (summary.activeTaskCount > 0) ...<Widget>[
+                _buildOverviewHub(
+                  summary,
+                  companion: true,
+                  iconOnly: iconOnlyOverview,
+                  narrowBadge: true,
+                ),
+                SizedBox(width: gap),
+              ] else if (openHistory != null)
                 WorkspaceIconButton(
                   tooltip: 'Agent 设置',
                   icon: LucideIcons.slidersHorizontal,
@@ -334,8 +353,7 @@ class _AgentConversationHeaderState extends State<AgentConversationHeader> {
       return _buildCompanionHeader(context);
     }
     final compact = isCompactViewport(context);
-    final tasks = widget.snapshot?.tasks ?? const <Map<String, dynamic>>[];
-    final canvasMeta = _canvasToggleMeta(tasks);
+    final summary = _resolveOverviewSummary();
     final openHistory = widget.onOpenHistory;
     final sidebarCollapsed =
         WorkspaceSidebarChromeScope.isCollapsedOf(context) ||
@@ -414,20 +432,13 @@ class _AgentConversationHeaderState extends State<AgentConversationHeader> {
                 ),
               ),
               if (compact) ...<Widget>[
-                if (canvasMeta != null) ...<Widget>[
-                  _TopbarCanvasTogglePill(
-                    key: const ValueKey('agent-canvas-toggle'),
-                    icon: canvasMeta.icon,
-                    label: canvasMeta.label,
-                    tooltip: widget.workspaceOpen
-                        ? '收起预览'
-                        : '打开${canvasMeta.kindLabel}',
-                    open: widget.workspaceOpen,
-                    emphasize: canvasMeta.emphasize,
-                    onTap: widget.onToggleWorkspace,
-                  ),
-                  SizedBox(width: gap),
-                ],
+                _buildOverviewHub(
+                  summary,
+                  companion: false,
+                  iconOnly: false,
+                  narrowBadge: true,
+                ),
+                SizedBox(width: gap),
                 PopupMenuButton<String>(
                   key: const ValueKey('agent-mobile-header-overflow'),
                   tooltip: '更多操作',
@@ -443,8 +454,6 @@ class _AgentConversationHeaderState extends State<AgentConversationHeader> {
                         widget.onRenameConversation?.call();
                       case 'new':
                         widget.onCreateConversation();
-                      case 'settings':
-                        widget.onSettings();
                     }
                   },
                   itemBuilder: (menuContext) => <PopupMenuEntry<String>>[
@@ -461,102 +470,20 @@ class _AgentConversationHeaderState extends State<AgentConversationHeader> {
                       icon: LucideIcons.squarePen,
                       label: '新对话',
                     ),
-                    kbPopupMenuItem<String>(
-                      menuContext,
-                      value: 'settings',
-                      icon: LucideIcons.slidersHorizontal,
-                      label: 'Agent 设置',
-                    ),
                   ],
                 ),
               ] else ...<Widget>[
-                WorkspaceIconButton(
-                  tooltip: 'Agent 设置',
-                  icon: LucideIcons.slidersHorizontal,
-                  size: actionSize,
-                  iconSize: 15,
-                  onPressed: widget.onSettings,
+                _buildOverviewHub(
+                  summary,
+                  companion: false,
+                  iconOnly: tight,
+                  narrowBadge: constraints.maxWidth < 460,
                 ),
-                SizedBox(width: gap),
-                WorkspaceIconButton(
-                  tooltip: '新对话',
-                  icon: LucideIcons.squarePen,
-                  size: actionSize,
-                  iconSize: 15,
-                  onPressed: widget.onCreateConversation,
-                ),
-                if (canvasMeta != null) ...<Widget>[
-                  SizedBox(width: tight ? 2 : 6),
-                  _TopbarCanvasTogglePill(
-                    key: const ValueKey('agent-canvas-toggle'),
-                    icon: canvasMeta.icon,
-                    label: canvasMeta.label,
-                    tooltip: widget.workspaceOpen
-                        ? '收起预览'
-                        : '打开${canvasMeta.kindLabel}',
-                    open: widget.workspaceOpen,
-                    emphasize: canvasMeta.emphasize,
-                    onTap: widget.onToggleWorkspace,
-                  ),
-                ],
               ],
             ],
           ),
         );
       },
-    );
-  }
-}
-
-class _TopbarCanvasTogglePill extends StatelessWidget {
-  const _TopbarCanvasTogglePill({
-    super.key,
-    required this.icon,
-    required this.label,
-    required this.tooltip,
-    required this.open,
-    required this.emphasize,
-    required this.onTap,
-  });
-  final IconData icon;
-  final String label, tooltip;
-  final bool open, emphasize;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final kb = context.kb;
-    final compact = isCompactViewport(context);
-    return Semantics(
-      selected: open,
-      label: tooltip,
-      child: Tooltip(
-        message: tooltip,
-        child: TextButton.icon(
-          style: TextButton.styleFrom(
-            foregroundColor: emphasize ? kb.accentFg : kb.ink,
-            backgroundColor: emphasize
-                ? kb.accentSoft
-                : open
-                ? kb.well
-                : kb.glassFallback,
-            side: BorderSide(color: kb.rimFlat, width: 0.5),
-            padding: const EdgeInsets.symmetric(horizontal: 11),
-            minimumSize: Size(compact ? 44 : 32, compact ? 44 : 32),
-            shape: const StadiumBorder(),
-          ),
-          icon: Icon(icon, size: 15, color: emphasize ? kb.amber : kb.ink2),
-          label: Text(
-            label,
-            style: kb.tabularTextStyle(
-              fontSize: 12.5,
-              fontWeight: FontWeight.w600,
-              color: emphasize ? kb.accentFg : kb.ink,
-            ),
-          ),
-          onPressed: onTap,
-        ),
-      ),
     );
   }
 }

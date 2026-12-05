@@ -38,12 +38,14 @@ class AgentSettings extends StatefulWidget {
     this.conversationId,
     this.inline = false,
     this.tabs = AgentSettingsTab.values,
+    this.initialTab,
   });
 
   final ApiClient api;
   final String? conversationId;
   final bool inline;
   final List<AgentSettingsTab> tabs;
+  final AgentSettingsTab? initialTab;
 
   @override
   State<AgentSettings> createState() => _AgentSettingsState();
@@ -51,7 +53,10 @@ class AgentSettings extends StatefulWidget {
 
 class _AgentSettingsState extends State<AgentSettings> {
   late final Map<AgentSettingsTab, AgentSettingsSection> sections;
-  late AgentSettingsTab tab = widget.tabs.first;
+  late AgentSettingsTab tab =
+      widget.initialTab != null && widget.tabs.contains(widget.initialTab)
+      ? widget.initialTab!
+      : widget.tabs.first;
   AgentSettingsSection? get section => sections[tab];
   bool get loading => section?.loading ?? false;
 

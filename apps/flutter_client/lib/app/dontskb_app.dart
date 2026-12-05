@@ -297,6 +297,7 @@ class _DontsKbAppState extends State<DontsKbApp> {
                 api: widget.session.api,
                 authenticatedScope: _authenticatedAccount,
                 onOpenSettings: _openAgentSettings,
+                onOpenSettingsSection: _openAgentSettingsSection,
                 documentId: state.uri.queryParameters['document'],
                 captureId: switch (state.uri.queryParametersAll['capture']) {
                   [final single] => single,
@@ -373,19 +374,34 @@ class _DontsKbAppState extends State<DontsKbApp> {
     }
   }
 
-  Future<void> _openAgentSettings(String? conversationId) async {
+  Future<void> _openAgentSettings(String? conversationId) =>
+      _openAgentSettingsSection(conversationId, 'agent');
+
+  Future<void> _openAgentSettingsSection(
+    String? conversationId,
+    String section,
+  ) async {
     if (!await _canLeave() || !mounted) return;
     await _router.push<void>(
       _location('/settings', {
-        'section': 'agent',
+        'section': section,
         'conversation': ?conversationId,
       }),
     );
   }
 
-  Future<void> _openContextAgentSettings(String? conversationId) async {
+  Future<void> _openContextAgentSettings(String? conversationId) =>
+      _openContextAgentSettingsSection(conversationId, 'agent');
+
+  Future<void> _openContextAgentSettingsSection(
+    String? conversationId,
+    String section,
+  ) async {
     final context = _navigator.currentContext;
     if (!mounted || context == null) return;
+    final category = section == 'connections'
+        ? SettingsCategory.connections
+        : SettingsCategory.agent;
     await showKbDialog<void>(
       context: context,
       builder: (context) {
@@ -408,7 +424,7 @@ class _DontsKbAppState extends State<DontsKbApp> {
               accountPreferences: _preferences,
               onImported: _refreshImportedDocuments,
               onTrashRestored: _refreshRestoredItems,
-              initialCategory: SettingsCategory.agent,
+              initialCategory: category,
               conversationId: conversationId,
               onClose: () => Navigator.pop(context),
               onOpenAgent: () {
@@ -1011,6 +1027,7 @@ class _DontsKbAppState extends State<DontsKbApp> {
           draftBook: _agentDrafts,
           authenticatedScope: _authenticatedAccount,
           onOpenSettings: _openContextAgentSettings,
+          onOpenSettingsSection: _openContextAgentSettingsSection,
           documentId: document ? target : null,
           captureId: document || selection.captureIds.length != 1
               ? null

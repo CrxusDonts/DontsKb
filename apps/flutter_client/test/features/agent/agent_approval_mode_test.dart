@@ -5,9 +5,11 @@ import 'package:dio/dio.dart';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shadcn_ui/shadcn_ui.dart';
 
 import 'package:dontskb_client/data/api_client.dart';
 import 'package:dontskb_client/features/agent/agent_approval_mode_picker.dart';
+import 'package:dontskb_client/features/agent/agent_checkpoint.dart';
 import 'package:dontskb_client/features/agent/agent_controller.dart';
 import 'package:dontskb_client/features/agent/agent_protocol.dart';
 import 'package:dontskb_client/features/agent/agent_run_turn.dart';
@@ -631,6 +633,164 @@ void main() {
       await api.events.close();
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pump();
+    },
+  );
+
+  testWidgets(
+    'AgentCheckpoint renders single-line capsule pill on desktop widths (720px and 900px) with truncated long Chinese title',
+    (tester) async {
+      const longTitle = '读懂 Pi AI: 一套接口怎么同时驾驭十几个不同大模型厂商的流式协议与工具调用架构解析';
+      final proposal = <String, dynamic>{
+        'id': 'prop-layout-desktop',
+        'kind': 'document_edit',
+        'targetId': 'doc-long',
+        'baseRevision': 2,
+        'summary': '更新文章',
+        'digest': 'd-layout',
+        'status': 'applied',
+        'autoApproved': true,
+        'updatedAt': '2026-12-04T08:21:00Z',
+        'receipt': {
+          'action': 'document_edit',
+          'targetId': 'doc-long',
+          'revision': 3,
+          'operationId': 'op-layout',
+        },
+      };
+      final local = DateTime.parse('2026-12-04T08:21:00Z').toLocal();
+      final expectedTime =
+          '${local.hour.toString().padLeft(2, '0')}:${local.minute.toString().padLeft(2, '0')}';
+
+      for (final viewportWidth in const <double>[720, 900]) {
+        tester.view.physicalSize = Size(viewportWidth, 800);
+        tester.view.devicePixelRatio = 1.0;
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: Align(
+                alignment: Alignment.topCenter,
+                child: SizedBox(
+                  width: viewportWidth,
+                  child: AgentCheckpoint(
+                    proposal: proposal,
+                    articleTitle: longTitle,
+                    loadDetail: (_) async => const <String, dynamic>{},
+                    restoreVersion: (_, _, _) async =>
+                        const <String, dynamic>{},
+                    onInspect: () {},
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+
+        final pillFinder = find.byKey(const ValueKey('agent-checkpoint-pill'));
+        final bookmarkFinder = find.byIcon(LucideIcons.bookmark);
+        final titleFinder = find.text('已自动编辑《$longTitle》');
+        final timeFinder = find.text(expectedTime);
+        final inspectFinder = find.byKey(
+          const ValueKey('agent-checkpoint-inspect'),
+        );
+        final restoreFinder = find.byKey(
+          const ValueKey('agent-checkpoint-restore'),
+        );
+
+        final pillRect = tester.getRect(pillFinder);
+        final bookmarkRect = tester.getRect(bookmarkFinder);
+        final titleRect = tester.getRect(titleFinder);
+        final timeRect = tester.getRect(timeFinder);
+        final inspectRect = tester.getRect(inspectFinder);
+        final restoreRect = tester.getRect(restoreFinder);
+
+        expect(pillRect.height, lessThanOrEqualTo(40.0));
+        expect(inspectRect.width, lessThan(120.0));
+        expect(restoreRect.width, lessThan(120.0));
+
+        // All elements lie on the exact same horizontal row.
+        final baselineY = bookmarkRect.center.dy;
+        expect((titleRect.center.dy - baselineY).abs(), lessThan(2.0));
+        expect((timeRect.center.dy - baselineY).abs(), lessThan(2.0));
+        expect((inspectRect.center.dy - baselineY).abs(), lessThan(2.0));
+        expect((restoreRect.center.dy - baselineY).abs(), lessThan(2.0));
+
+        // Left-to-right single-line ordering without overlap.
+        expect(bookmarkRect.right, lessThanOrEqualTo(titleRect.left + 0.5));
+        expect(titleRect.right, lessThanOrEqualTo(timeRect.left + 0.5));
+        expect(timeRect.right, lessThanOrEqualTo(inspectRect.left + 0.5));
+        expect(inspectRect.right, lessThanOrEqualTo(restoreRect.left + 0.5));
+
+        final pillContainer = tester.widget<Container>(pillFinder);
+        final decoration = pillContainer.decoration! as BoxDecoration;
+        expect(decoration.borderRadius, BorderRadius.circular(999));
+      }
+
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    },
+  );
+
+  testWidgets(
+    'AgentCheckpoint wraps cleanly at 320px narrow width with zero overflow and compact buttons',
+    (tester) async {
+      tester.view.physicalSize = const Size(320, 800);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      const longTitle = '读懂 Pi AI: 一套接口怎么同时驾驭十几个不同大模型厂商的流式协议';
+      final proposal = <String, dynamic>{
+        'id': 'prop-layout-narrow',
+        'kind': 'document_edit',
+        'targetId': 'doc-narrow',
+        'baseRevision': 2,
+        'summary': '更新文章',
+        'digest': 'd-layout-narrow',
+        'status': 'applied',
+        'autoApproved': true,
+        'updatedAt': '2026-12-04T08:21:00Z',
+        'receipt': {
+          'action': 'document_edit',
+          'targetId': 'doc-narrow',
+          'revision': 3,
+          'operationId': 'op-layout-narrow',
+        },
+      };
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: AgentCheckpoint(
+              proposal: proposal,
+              articleTitle: longTitle,
+              loadDetail: (_) async => const <String, dynamic>{},
+              restoreVersion: (_, _, _) async => const <String, dynamic>{},
+              onInspect: () {},
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+
+      final inspectRect = tester.getRect(
+        find.byKey(const ValueKey('agent-checkpoint-inspect')),
+      );
+      final restoreRect = tester.getRect(
+        find.byKey(const ValueKey('agent-checkpoint-restore')),
+      );
+
+      expect(inspectRect.width, lessThan(120.0));
+      expect(restoreRect.width, lessThan(120.0));
+      // Compact buttons sit side-by-side instead of stretching to full pill width.
+      expect(
+        (inspectRect.center.dy - restoreRect.center.dy).abs(),
+        lessThan(2.0),
+      );
+      expect(inspectRect.right, lessThanOrEqualTo(restoreRect.left + 0.5));
     },
   );
 }

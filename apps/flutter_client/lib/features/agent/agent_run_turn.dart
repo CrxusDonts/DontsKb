@@ -7,6 +7,7 @@ import '../../app/responsive_layout.dart';
 import '../../data/api_client.dart';
 import '../../ui/core/ui_core.dart';
 import 'agent_checkpoint.dart';
+import 'agent_checkpoint_group.dart';
 import 'agent_controller.dart';
 import 'agent_delegated_tasks.dart';
 import 'agent_mcp_access_card.dart';
@@ -122,6 +123,7 @@ class AgentRunView extends StatelessWidget {
     this.onOpenDocument,
     this.onBusinessApplied,
     this.onModifyOutput,
+    this.onOpenTrace,
   });
 
   final Widget? answer;
@@ -152,6 +154,7 @@ class AgentRunView extends StatelessWidget {
   final ValueChanged<String>? onOpenDocument;
   final VoidCallback? onBusinessApplied;
   final ValueChanged<Map<String, dynamic>>? onModifyOutput;
+  final VoidCallback? onOpenTrace;
 
   bool get _hasTrace =>
       (task['toolCalls'] is int && (task['toolCalls'] as int) > 0) ||
@@ -203,11 +206,26 @@ class AgentRunView extends StatelessWidget {
     String? articleTitle(Map<String, dynamic> proposal) {
       final ref = appliedArticleRef(proposal);
       if (ref == null) return null;
+      final visibleRefs = controller.snapshot?.visibleRefs ?? const [];
       final key = agentWorkRefKey(ref);
-      final title = controller.snapshot?.visibleRefs
+      final exactTitle = visibleRefs
           .where((r) => agentWorkRefKey(agentMap(r['ref'])) == key)
           .firstOrNull?['title'];
-      return title is String && title.trim().isNotEmpty ? title : null;
+      if (exactTitle is String && exactTitle.trim().isNotEmpty) {
+        return exactTitle.trim();
+      }
+      final docId = ref['documentId'];
+      if (docId is String && docId.isNotEmpty) {
+        final sameDocTitle = visibleRefs.where((r) {
+          final candidate = agentMap(r['ref']);
+          return candidate['refType'] == 'document' &&
+              candidate['documentId'] == docId;
+        }).firstOrNull?['title'];
+        if (sameDocTitle is String && sameDocTitle.trim().isNotEmpty) {
+          return sameDocTitle.trim();
+        }
+      }
+      return null;
     }
 
     final children = <Widget>[
@@ -372,6 +390,7 @@ class AgentRunView extends StatelessWidget {
                 ? controller.taskStreamListenable(task['id'] as String)
                 : null,
             onOpenFile: onOpenWorkspaceFile,
+            onOpenTrace: onOpenTrace,
           ),
         ),
       if (delegatedTasks.isNotEmpty)
@@ -390,36 +409,14 @@ class AgentRunView extends StatelessWidget {
           onRetry: onRetryDelegatedTask,
         ),
       ?answer,
-      for (final proposal in proposals)
-        if (proposal['kind'] == 'mcp_access')
-          Padding(
-            padding: const EdgeInsets.only(top: 10),
-            child: AgentMcpAccessCard(
-              key: ValueKey(proposal['id']),
-              controller: controller,
-              proposal: proposal,
-            ),
-          )
-        else if (proposal['kind'] == 'user_input')
-          Padding(
-            padding: const EdgeInsets.only(top: 10),
-            child: AgentUserInputCard(
-              key: ValueKey(proposal['id']),
-              controller: controller,
-              proposal: proposal,
-            ),
-          )
-        else if (proposal['kind'] == 'document_edit' &&
-            proposal['status'] == 'applied' &&
-            proposal['autoApproved'] == true &&
-            proposal['baseRevision'] is int &&
-            (proposal['baseRevision'] as int) >= 1 &&
-            appliedArticleRef(proposal) != null)
-          AgentCheckpoint(
-            key: ValueKey('checkpoint-${proposal['id']}'),
-            proposal: proposal,
-            articleTitle: articleTitle(proposal),
-            loadDetail: controller.proposal,
+      for (final segment in groupAgentTaskProposals(proposals))
+        if (segment case AgentCheckpointGroupSegment(
+          proposals: final groupProposals,
+        ))
+          AgentCheckpointGroup(
+            key: ValueKey('checkpoint-group-${groupProposals.first['id']}'),
+            proposals: groupProposals,
+            resolveTitle: articleTitle,
             restoreVersion: (documentId, revision, baseRevision) =>
                 restoreDocumentVersionApi(
                   controller.api,
@@ -427,25 +424,60 @@ class AgentRunView extends StatelessWidget {
                   revision,
                   baseRevision,
                 ),
-            onInspect: () => onShowProposal(proposal),
+            onInspect: onShowProposal,
             onRestored: onBusinessApplied,
           )
-        else
-          Padding(
-            padding: const EdgeInsets.only(top: 10),
-            child: AgentTaskProposalSummary(
-              key: ValueKey(proposal['id']),
-              loadDetail: controller.proposal,
+        else if (segment case AgentSingleProposalSegment(:final proposal))
+          if (proposal['kind'] == 'mcp_access')
+            Padding(
+              padding: const EdgeInsets.only(top: 10),
+              child: AgentMcpAccessCard(
+                key: ValueKey(proposal['id']),
+                controller: controller,
+                proposal: proposal,
+              ),
+            )
+          else if (proposal['kind'] == 'user_input')
+            Padding(
+              padding: const EdgeInsets.only(top: 10),
+              child: AgentUserInputCard(
+                key: ValueKey(proposal['id']),
+                controller: controller,
+                proposal: proposal,
+              ),
+            )
+          else if (isAutoAppliedCheckpointProposal(proposal))
+            AgentCheckpoint(
+              key: ValueKey('checkpoint-${proposal['id']}'),
               proposal: proposal,
               articleTitle: articleTitle(proposal),
-              onOpenArticle: switch (appliedArticleRef(proposal)) {
-                {'documentId': final String id} when onOpenDocument != null =>
-                  () => onOpenDocument!(id),
-                _ => null,
-              },
-              onTap: () => onShowProposal(proposal),
+              loadDetail: controller.proposal,
+              restoreVersion: (documentId, revision, baseRevision) =>
+                  restoreDocumentVersionApi(
+                    controller.api,
+                    documentId,
+                    revision,
+                    baseRevision,
+                  ),
+              onInspect: () => onShowProposal(proposal),
+              onRestored: onBusinessApplied,
+            )
+          else
+            Padding(
+              padding: const EdgeInsets.only(top: 10),
+              child: AgentTaskProposalSummary(
+                key: ValueKey(proposal['id']),
+                loadDetail: controller.proposal,
+                proposal: proposal,
+                articleTitle: articleTitle(proposal),
+                onOpenArticle: switch (appliedArticleRef(proposal)) {
+                  {'documentId': final String id} when onOpenDocument != null =>
+                    () => onOpenDocument!(id),
+                  _ => null,
+                },
+                onTap: () => onShowProposal(proposal),
+              ),
             ),
-          ),
       if (deliveries.hasOpenable)
         AgentTaskDeliveryEntries(
           key: ValueKey((task['id'], task['goalRevision'])),

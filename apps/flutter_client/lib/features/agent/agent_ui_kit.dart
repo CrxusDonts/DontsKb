@@ -501,20 +501,23 @@ class _AgentMarkdownTable extends StatelessWidget {
                         horizontal: 8,
                         vertical: 3,
                       ),
-                      alignment: Alignment.center,
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: <Widget>[
-                          Icon(LucideIcons.copy, size: 12, color: kb.ink2),
-                          const SizedBox(width: 4),
-                          Text(
-                            '复制',
-                            style: kb.uiTextStyle(
-                              fontSize: 11.5,
-                              color: kb.ink2,
+                      child: Center(
+                        widthFactor: 1,
+                        heightFactor: 1,
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: <Widget>[
+                            Icon(LucideIcons.copy, size: 12, color: kb.ink2),
+                            const SizedBox(width: 4),
+                            Text(
+                              '复制',
+                              style: kb.uiTextStyle(
+                                fontSize: 11.5,
+                                color: kb.ink2,
+                              ),
                             ),
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
                     ),
                   ),
@@ -865,6 +868,121 @@ class _AgentMenuOptionState extends State<AgentMenuOption> {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// Subtle Native text shimmer sweep matching Cuelark `TextShimmer`.
+///
+/// Strictly guarded by [KbMotion.shouldAnimateAmbient]: degrades to plain
+/// static [Text] with zero active tickers under reduced motion or
+/// `KbMotion.disableContinuousAnimations = true` so `pumpAndSettle()` never
+/// hangs.
+class KbTextShimmer extends StatefulWidget {
+  const KbTextShimmer({
+    super.key,
+    required this.text,
+    this.style,
+    this.maxLines = 1,
+    this.overflow = TextOverflow.ellipsis,
+    this.active = true,
+    this.duration = const Duration(milliseconds: 1800),
+  });
+
+  final String text;
+  final TextStyle? style;
+  final int? maxLines;
+  final TextOverflow overflow;
+  final bool active;
+  final Duration duration;
+
+  @override
+  State<KbTextShimmer> createState() => _KbTextShimmerState();
+}
+
+class _KbTextShimmerState extends State<KbTextShimmer>
+    with SingleTickerProviderStateMixin {
+  AnimationController? _controller;
+  bool _animating = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _syncController();
+  }
+
+  @override
+  void didUpdateWidget(covariant KbTextShimmer oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.active != widget.active ||
+        oldWidget.duration != widget.duration) {
+      if (_controller != null && oldWidget.duration != widget.duration) {
+        _controller!.duration = widget.duration;
+      }
+      _syncController();
+    }
+  }
+
+  void _syncController() {
+    final animate = widget.active && KbMotion.shouldAnimateAmbient(context);
+    _animating = animate;
+    if (animate) {
+      final controller = _controller ??= AnimationController(
+        vsync: this,
+        duration: widget.duration,
+      );
+      if (!controller.isAnimating) {
+        controller.repeat();
+      }
+    } else {
+      _controller?.stop(canceled: true);
+      _controller?.reset();
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller?.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final kb = context.kb;
+    final resolvedStyle =
+        widget.style ?? kb.uiTextStyle(fontSize: 12, color: kb.fgMuted);
+    final child = Text(
+      widget.text,
+      maxLines: widget.maxLines,
+      overflow: widget.overflow,
+      style: resolvedStyle,
+    );
+    final controller = _controller;
+    if (!_animating || controller == null) {
+      return child;
+    }
+    final baseColor = resolvedStyle.color ?? kb.fgMuted;
+    final highlightColor = Color.lerp(baseColor, kb.ink, 0.78) ?? kb.ink;
+    return AnimatedBuilder(
+      animation: controller,
+      child: child,
+      builder: (context, inner) {
+        final sweep = -0.6 + controller.value * 2.2;
+        return ShaderMask(
+          blendMode: BlendMode.srcATop,
+          shaderCallback: (bounds) => LinearGradient(
+            begin: Alignment.centerLeft,
+            end: Alignment.centerRight,
+            stops: <double>[
+              (sweep - 0.25).clamp(0.0, 1.0),
+              sweep.clamp(0.0, 1.0),
+              (sweep + 0.25).clamp(0.0, 1.0),
+            ],
+            colors: <Color>[baseColor, highlightColor, baseColor],
+          ).createShader(bounds),
+          child: inner,
+        );
+      },
     );
   }
 }

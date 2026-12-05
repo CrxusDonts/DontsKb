@@ -68,6 +68,7 @@ class AgentScreen extends StatefulWidget {
     this.onClose,
     this.onOpenFullPage,
     this.onOpenSettings,
+    this.onOpenSettingsSection,
     this.beforeSend,
     this.excerpt,
     this.workflow,
@@ -95,6 +96,8 @@ class AgentScreen extends StatefulWidget {
   final VoidCallback? onClose;
   final VoidCallback? onOpenFullPage;
   final Future<void> Function(String? conversationId)? onOpenSettings;
+  final Future<void> Function(String? conversationId, String section)?
+  onOpenSettingsSection;
   final Future<bool> Function()? beforeSend;
   final AgentExcerpt? excerpt;
   final AgentWorkflow? workflow;
@@ -149,6 +152,12 @@ class _AgentScreenState extends State<AgentScreen> {
   late final AgentComposerModel _model;
 
   late final AgentWorkspacePane _workspacePane;
+  ({String? conversation, Object? owner}) _workspaceCacheScope = (
+    conversation: null,
+    owner: null,
+  );
+  final Map<String, Map<String, dynamic>> _cachedWorkspaces =
+      <String, Map<String, dynamic>>{};
 
   @override
   void initState() {
@@ -491,6 +500,14 @@ class _AgentScreenState extends State<AgentScreen> {
     if (!mounted) return;
     _composer.observeSnapshot();
     final workspaceCurrent = vm.hasCurrentConversation;
+    final nextCacheScope = (
+      conversation: workspaceCurrent ? vm.id : null,
+      owner: widget.authenticatedScope?.call(),
+    );
+    if (_workspaceCacheScope != nextCacheScope) {
+      _workspaceCacheScope = nextCacheScope;
+      _cachedWorkspaces.clear();
+    }
     _workspacePane.updateConversation(
       workspaceCurrent ? vm.id : null,
       widget.authenticatedScope?.call(),
@@ -749,12 +766,64 @@ class _AgentScreenState extends State<AgentScreen> {
                         unifiedSidebar: unifiedSidebar,
                         heroEmpty: heroEmpty,
                         workspaceOpen: taskId != null,
+                        cachedWorkspaces: _cachedWorkspaces,
+                        approvalMode: vm.approvalMode,
+                        schedulesCount: vm.schedules?.count ?? 0,
+                        activeSubagent:
+                            selection != null &&
+                                selection.tab == AgentWorkspaceTab.subagents &&
+                                selection.delegatedTaskId != null
+                            ? (
+                                taskId: selection.taskId,
+                                childId: selection.delegatedTaskId!,
+                              )
+                            : null,
                         onOpenHistory: compact ? _openHistory : null,
                         onToggleSidebar: () =>
                             setState(() => showHistory = !showHistory),
-                        onToggleWorkspace: taskId != null
-                            ? _closeWorkspace
-                            : _workspacePane.reopen,
+                        onOpenReview: (targetTaskId, proposalId) => unawaited(
+                          _openTaskWorkspace(
+                            targetTaskId,
+                            tab: AgentWorkspaceTab.outputs,
+                            proposalId: proposalId,
+                          ),
+                        ),
+                        onLocatePendingOther: (targetTaskId, _) =>
+                            _scrollToTask(targetTaskId),
+                        onOpenOutputsOrFiles:
+                            (targetTaskId, {required openOutputs}) => unawaited(
+                              _openTaskWorkspace(
+                                targetTaskId,
+                                tab: openOutputs
+                                    ? AgentWorkspaceTab.outputs
+                                    : AgentWorkspaceTab.files,
+                              ),
+                            ),
+                        onOpenTerminal: (targetTaskId) => unawaited(
+                          _openTaskWorkspace(
+                            targetTaskId,
+                            tab: AgentWorkspaceTab.terminal,
+                          ),
+                        ),
+                        onOpenTrace: (targetTaskId) => unawaited(
+                          _openTaskWorkspace(
+                            targetTaskId,
+                            tab: AgentWorkspaceTab.trace,
+                          ),
+                        ),
+                        onOpenSubagent: (targetTaskId, childId) => unawaited(
+                          _openDelegatedTask(targetTaskId, childId),
+                        ),
+                        onOpenSkills: () => unawaited(
+                          _openSettings(initialTab: AgentSettingsTab.skills),
+                        ),
+                        onOpenConnections: () => unawaited(
+                          _openSettings(
+                            initialTab: AgentSettingsTab.connections,
+                          ),
+                        ),
+                        onOpenSchedules: _openSchedulesFromOverview,
+                        onCloseWorkspace: _closeWorkspace,
                         onSelectConversation: _selectConversation,
                         onRenameConversation:
                             vm.hasCurrentConversation && !_navigation.switching
@@ -1160,6 +1229,16 @@ class _AgentScreenState extends State<AgentScreen> {
                             closeModal: modal,
                           );
                         },
+                        onWorkspaceLoaded: (loadedTaskId, detail) {
+                          if (_navigation.matchesScope(
+                            workspaceConversation,
+                            workspaceAccount,
+                          )) {
+                            setState(
+                              () => _cachedWorkspaces[loadedTaskId] = detail,
+                            );
+                          }
+                        },
                         onArticleRequest: (request) async {
                           final staged = await _stageWorkspaceArticle(
                             request,
@@ -1265,8 +1344,48 @@ class _AgentScreenState extends State<AgentScreen> {
     );
   }
 
-  Future<void> _openSettings() async {
-    if (widget.onOpenSettings case final open?) {
+  void _openSchedulesFromOverview() {
+    if (widget.onClose != null) {
+      final router = GoRouter.maybeOf(context);
+      if (router != null) {
+        widget.onClose?.call();
+        router.go(agentLocationPath(agentLocation(AgentView.schedules)));
+        return;
+      }
+    }
+    unawaited(_go(agentLocation(AgentView.schedules)));
+  }
+
+  Future<void> _openSettings({AgentSettingsTab? initialTab}) async {
+    if (initialTab == AgentSettingsTab.connections) {
+      if (widget.onOpenSettingsSection case final openSection?) {
+        await openSection(vm.id, 'connections');
+      } else {
+        await showKbDialog<void>(
+          context: context,
+          builder: (_) => AgentSettings(
+            api: widget.api,
+            conversationId: vm.id,
+            initialTab: AgentSettingsTab.connections,
+          ),
+        );
+      }
+    } else if (initialTab == AgentSettingsTab.skills) {
+      if (widget.onOpenSettingsSection case final openSection?) {
+        await openSection(vm.id, 'agent');
+      } else if (widget.onOpenSettings case final open?) {
+        await open(vm.id);
+      } else {
+        await showKbDialog<void>(
+          context: context,
+          builder: (_) => AgentSettings(
+            api: widget.api,
+            conversationId: vm.id,
+            initialTab: AgentSettingsTab.skills,
+          ),
+        );
+      }
+    } else if (widget.onOpenSettings case final open?) {
       await open(vm.id);
     } else {
       await showKbDialog<void>(
@@ -1498,6 +1617,11 @@ class _AgentScreenState extends State<AgentScreen> {
               _prefillDelegatedPrompt(agentDelegatedFollowUpPrompt(child));
             }
           },
+          onWorkspaceLoaded: (loadedTaskId, detail) {
+            if (mounted && _navigation.matchesScope(conversationId, account)) {
+              setState(() => _cachedWorkspaces[loadedTaskId] = detail);
+            }
+          },
         ),
       ),
     );
@@ -1594,6 +1718,8 @@ class _AgentScreenState extends State<AgentScreen> {
       onModifyOutput: _workspaceArticle.canUseOutput
           ? (output) => _composer.selectOutputAsTarget(task, output)
           : null,
+      onOpenTrace: () =>
+          unawaited(_openTaskWorkspace(taskId, tab: AgentWorkspaceTab.trace)),
     );
   }
 

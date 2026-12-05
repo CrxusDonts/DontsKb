@@ -496,14 +496,18 @@ class _ConversationTileState extends State<_ConversationTile> {
                   borderRadius: kb.borderRadiusMenuItem,
                   onTap: () => widget.onLocateAttention(singleItem),
                   child: Container(
-                    alignment: Alignment.centerLeft,
                     constraints: BoxConstraints(
                       minHeight: widget.touch ? 48 : 0,
                     ),
                     padding: isApproval
                         ? EdgeInsets.zero
                         : const EdgeInsets.all(4),
-                    child: indicator,
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      widthFactor: 1,
+                      heightFactor: 1,
+                      child: indicator,
+                    ),
                   ),
                 )
               : indicator,
