@@ -9,6 +9,7 @@ import shlex
 import shutil
 import subprocess
 import sys
+import time
 
 REMOTE = 'git@github.com:CrxusDonts/DontsKb.git'
 COMPONENTS = {'backend': ('backend/deploy', 'backend/deploy/Dockerfile'),
@@ -25,6 +26,7 @@ def git(source: Path, *arguments, environment, capture=False):
 def checkout(root: Path, sha: str, environment):
     source = root / 'source'
     marker = source / '.git/dontskb-managed-source'
+    existing = False
     if source.exists() or source.is_symlink():
         if source.is_symlink() or not marker.is_file() or marker.is_symlink() or marker.read_text().strip() != REMOTE:
             raise RuntimeError('Refusing an unknown source directory; provision a new owned checkout')
@@ -34,16 +36,32 @@ def checkout(root: Path, sha: str, environment):
             raise RuntimeError('Source origin does not match the product repository')
         if git(source, 'status', '--porcelain', '--untracked-files=all', '--ignored=matching', environment=environment, capture=True):
             raise RuntimeError('Refusing a dirty source checkout')
+        existing = True
     else:
         source.mkdir(mode=0o700)
         subprocess.run(['git', 'init', '--initial-branch=main', str(source)], env=environment, check=True)
         git(source, 'remote', 'add', 'origin', REMOTE, environment=environment)
         marker.write_text(REMOTE + '\n')
         marker.chmod(0o600)
-    git(source, 'fetch', '--depth=1', '--no-tags', 'origin', sha, environment=environment)
+    if existing:
+        head = subprocess.run(
+            ['git', '-c', 'core.hooksPath=/dev/null', '-C', str(source), 'rev-parse', '--verify', '-q', 'HEAD'],
+            env=environment, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+        previous = head.stdout.strip() if head.returncode == 0 else ''
+        if re.fullmatch('[0-9a-f]{40}', previous):
+            git(source, 'update-ref', 'refs/remotes/origin/current', previous, environment=environment)
+    for attempt in range(3):
+        try:
+            git(source, 'fetch', '--depth=1', '--no-tags', 'origin', sha, environment=environment)
+            break
+        except subprocess.CalledProcessError:
+            if attempt == 2:
+                raise
+            time.sleep(2)
     git(source, 'checkout', '--detach', sha, environment=environment)
     if git(source, 'rev-parse', 'HEAD', environment=environment, capture=True) != sha:
         raise RuntimeError('Checked out revision does not match the requested commit')
+    git(source, 'update-ref', 'refs/remotes/origin/current', sha, environment=environment)
     return source
 
 
@@ -64,6 +82,7 @@ def release(root: Path, component: str, sha: str):
     environment.update({'GIT_TERMINAL_PROMPT': '0', 'DOCKER_BUILDKIT': '1',
                         'GIT_SSH_COMMAND': shlex.join(['ssh', '-i', str(key), '-o', 'BatchMode=yes',
                             '-o', 'IdentitiesOnly=yes', '-o', 'StrictHostKeyChecking=yes',
+                            '-o', 'ServerAliveInterval=15', '-o', 'ServerAliveCountMax=4',
                             '-o', 'UserKnownHostsFile=' + str(known_hosts)])})
     lock_path = root / '.deploy.lock'
     if lock_path.is_symlink():

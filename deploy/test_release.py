@@ -41,7 +41,15 @@ if Path(sys.argv[0]).name=='git':
     if 'get-url' in args:print(os.environ.get('REMOTE','git@github.com:CrxusDonts/DontsKb.git'))
     if 'status' in args:print(os.environ.get('DIRTY',''),end='')
     if 'rev-parse' in args:print(os.environ.get('FETCH_SHA',os.environ['EXPECTED_SHA']))
-    if 'fetch' in args and os.environ.get('FAIL_FETCH'):sys.exit(23)
+    if 'fetch' in args:
+        fail_times=int(os.environ.get('FAIL_FETCH_TIMES','0'))
+        if fail_times>0:
+            counter=Path(os.environ['COMMANDS']).with_name('fetch-attempts.txt')
+            attempts=int(counter.read_text()) if counter.exists() else 0
+            attempts+=1
+            counter.write_text(str(attempts))
+            if attempts<=fail_times:sys.exit(128)
+        if os.environ.get('FAIL_FETCH'):sys.exit(23)
     if 'checkout' in args:
         import shutil
         source=Path(args[args.index('-C')+1])
@@ -212,3 +220,19 @@ if Path(sys.argv[0]).name=='docker':
         (self.root / 'shared/repository_known_hosts').unlink()
         self.assertNotEqual(0, self.release().returncode)
         self.assertEqual([], self.commands())
+
+    def test_existing_checkout_records_head_ref_before_incremental_fetch(self):
+        self.prepare_checkout()
+        result = self.release()
+        self.assertEqual(0, result.returncode, result.stderr)
+        commands = self.commands()
+        update_before = next(i for i, c in enumerate(commands) if 'update-ref' in c)
+        fetch_index = next(i for i, c in enumerate(commands) if 'fetch' in c)
+        self.assertLess(update_before, fetch_index)
+        self.assertEqual(['update-ref', 'refs/remotes/origin/current', SHA], commands[update_before][-3:])
+
+    def test_transient_fetch_failure_retries_and_succeeds(self):
+        self.env['FAIL_FETCH_TIMES'] = '1'
+        result = self.release()
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertEqual(2, sum('fetch' in command for command in self.commands()))
