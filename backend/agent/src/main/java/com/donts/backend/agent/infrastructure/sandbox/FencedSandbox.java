@@ -6,17 +6,12 @@ import com.donts.backend.agent.application.sandbox.WorkspaceCheckpoints;
 import com.donts.backend.agent.application.sandbox.dto.*;
 import com.donts.backend.agent.application.skill.dto.SkillMountTarget;
 import com.donts.backend.agent.application.task.dto.RunLease;
-import com.donts.backend.agent.domain.task.service.ContentDigests;
-import com.donts.backend.agent.infrastructure.engine.context.BoundedToolOutput;
 import com.donts.backend.agent.infrastructure.sandbox.shared.WorkspacePaths;
 import com.donts.backend.common.error.*;
-import com.donts.backend.common.json.JsonUtils;
 import io.agentscope.core.agent.RuntimeContext;
 import io.agentscope.extensions.sandbox.e2b.E2bSandboxState;
 import io.agentscope.harness.agent.sandbox.*;
 import java.io.InputStream;
-import java.nio.charset.StandardCharsets;
-import java.time.*;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -26,12 +21,10 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Consumer;
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 
 /**
  * SDK执行的任务围栏；秘密状态和原始archive永不交给框架持久化。
  */
-@Slf4j
 @RequiredArgsConstructor
 public final class FencedSandbox implements ManagedSandbox {
   /**
@@ -295,7 +288,7 @@ public final class FencedSandbox implements ManagedSandbox {
     enterIo();
     try {
       try {
-        return execute(context, command, timeout);
+        return commandExecutor().execute(context, command, timeout);
       } catch (RuntimeException failure) {
         recordFatal(failure);
         throw failure;
@@ -306,99 +299,9 @@ public final class FencedSandbox implements ManagedSandbox {
     }
   }
 
-  private ExecResult execute(RuntimeContext context, String command, Integer timeout)
-      throws Exception {
-    authorize();
-    if (Thread.currentThread().isInterrupted()) {
-      throw new CancellationException();
-    }
-    Instant deadline =
-        run.taskDeadline() == null
-            ? run.deadline()
-            : runs.require(lease.ownerId(), run.id()).deadline();
-    long remaining = Duration.between(Instant.now(), deadline).toSeconds();
-    if (remaining < 1) {
-      SandboxFailure exhausted =
-          new SandboxFailure(SandboxFailureCode.BUDGET_EXHAUSTED_BEFORE_DISPATCH);
-      recordFatal(exhausted);
-      throw exhausted;
-    }
-    int requested =
-        timeout == null || timeout <= 0
-            ? DEFAULT_COMMAND_TIMEOUT_SECONDS
-            : Math.min(timeout, MAX_COMMAND_TIMEOUT_SECONDS);
-    int limit = (int) Math.min(remaining, requested);
-    Instant startedAt = Instant.now();
-    SandboxCommand tracked = track(context, command, requested, startedAt);
-    if (tracked != null && tracked.exitCode() != null) {
-      runs.execution(
-          lease,
-          run.id(),
-          tracked.exitCode() == 0
-              ? SandboxExecutionStatus.SUCCEEDED.getCode()
-              : SandboxExecutionStatus.FAILED.getCode());
-      return new ExecResult(
-          tracked.exitCode(), tracked.stdout(), tracked.stderr(), tracked.truncated());
-    }
-    ExecResult result;
-    try {
-      result = bounded(delegate.exec(context, command, limit));
-    } catch (SandboxException.ExecTimeoutException timedOut) {
-      String message =
-          timedOut.getMessage() != null && !timedOut.getMessage().isBlank()
-              ? timedOut.getMessage()
-              : "Command timed out after " + limit + "s";
-      ExecResult failed = bounded(new ExecResult(124, "", message, false));
-      record(tracked, failed, startedAt);
-      runs.execution(lease, run.id(), SandboxExecutionStatus.FAILED.getCode());
-      authorize();
-      throw timedOut;
-    } catch (SandboxException.ExecException exited) {
-      ExecResult failed =
-          bounded(
-              new ExecResult(exited.getExitCode(), exited.getStdout(), exited.getStderr(), false));
-      record(tracked, failed, startedAt);
-      runs.execution(lease, run.id(), SandboxExecutionStatus.FAILED.getCode());
-      throw exited;
-    } catch (Exception lostResponse) {
-      long elapsedMs = Math.max(0L, Duration.between(startedAt, Instant.now()).toMillis());
-      log.warn(
-          "Sandbox command execution unconfirmed: taskId={}, sandboxRunId={}, callId={}, elapsedMs={}, cause={}",
-          lease.taskId(),
-          run.id(),
-          tracked == null ? null : tracked.callId(),
-          elapsedMs,
-          describeFailure(lostResponse));
-      if (tracked != null) {
-        Instant finishedAt = Instant.now();
-        SandboxCommand unknown =
-            tracked.toBuilder()
-                .state(SandboxCommandState.UNKNOWN.getCode())
-                .finishedAt(finishedAt)
-                .durationMs(Math.max(0L, Duration.between(startedAt, finishedAt).toMillis()))
-                .build();
-        commands.finish(lease, run.id(), unknown);
-        notifyCommand(unknown);
-      }
-      runs.unknown(lease.ownerId(), run.id(), SandboxFailureCode.SANDBOX_COMMAND_UNKNOWN.getCode());
-      SandboxFailure unknown = new SandboxFailure(SandboxFailureCode.SANDBOX_COMMAND_UNKNOWN);
-      recordFatal(unknown);
-      throw unknown;
-    }
-    record(tracked, result, startedAt);
-    authorize();
-    if (tracked != null) {
-      runs.execution(
-          lease,
-          run.id(),
-          result.ok()
-              ? SandboxExecutionStatus.SUCCEEDED.getCode()
-              : SandboxExecutionStatus.FAILED.getCode());
-    }
-    if (context != null && Boolean.TRUE.equals(context.get(MUTATION))) {
-      runs.execution(lease, run.id(), SandboxExecutionStatus.NOT_RUN.getCode());
-    }
-    return result;
+  private FencedCommandExecutor commandExecutor() {
+    return new FencedCommandExecutor(
+        delegate, lease, run, runs, commands, commandListener, this::authorize, this::recordFatal);
   }
 
   private void authorize() {
@@ -412,102 +315,6 @@ public final class FencedSandbox implements ManagedSandbox {
       recordFatal(denied);
       throw denied;
     }
-  }
-
-  private SandboxCommand track(
-      RuntimeContext context, String command, int requested, Instant startedAt) {
-    if (context == null || context.get(COMMAND) == null) {
-      return null;
-    }
-    if (commands == null || !(context.get(COMMAND) instanceof String call)) {
-      throw new SandboxFailure(SandboxFailureCode.SANDBOX_COMMAND_TRACKING_UNAVAILABLE);
-    }
-    runs.execution(lease, run.id(), SandboxExecutionStatus.DISPATCHING.getCode());
-    String hash =
-        ContentDigests.sha256(
-            JsonUtils.toJson(List.of(command, requested)).getBytes(StandardCharsets.UTF_8));
-    String boundedCommand = boundedCommand(command);
-    Runnable noopBefore = () -> {};
-    SandboxCommand started =
-        commands.begin(lease, run.id(), call, hash, boundedCommand, startedAt, noopBefore);
-    if (started == null) {
-      started = commands.begin(lease, run.id(), call, hash, noopBefore);
-    }
-    return started;
-  }
-
-  private void record(SandboxCommand tracked, ExecResult result, Instant startedAt) {
-    if (tracked == null) {
-      return;
-    }
-    Instant finishedAt = Instant.now();
-    Instant start = tracked.startedAt() != null ? tracked.startedAt() : startedAt;
-    long durationMs = Math.max(0L, Duration.between(start, finishedAt).toMillis());
-    SandboxCommand received =
-        tracked.toBuilder()
-            .state(
-                result.ok()
-                    ? SandboxCommandState.SUCCEEDED.getCode()
-                    : SandboxCommandState.FAILED.getCode())
-            .exitCode(result.exitCode())
-            .stdout(result.stdout())
-            .stderr(result.stderr())
-            .truncated(result.truncated())
-            .durationMs(durationMs)
-            .finishedAt(finishedAt)
-            .build();
-    commands.finish(lease, run.id(), received);
-    notifyCommand(received);
-  }
-
-  private void notifyCommand(SandboxCommand command) {
-    if (commandListener != null) {
-      try {
-        commandListener.accept(command);
-      } catch (RuntimeException ignored) {
-        /* 事件推送异常不破坏已提交的命令账本。 */
-      }
-    }
-  }
-
-  private static String boundedCommand(String command) {
-    if (command == null) {
-      return null;
-    }
-    if (command.length() <= 4096) {
-      return command;
-    }
-    int end = 4096;
-    if (Character.isHighSurrogate(command.charAt(end - 1))) {
-      end--;
-    }
-    return command.substring(0, end);
-  }
-
-  private static String describeFailure(Throwable failure) {
-    if (failure instanceof SandboxFailure sandboxFailure) {
-      return sandboxFailure.getCode();
-    }
-    Throwable root = failure;
-    while (root.getCause() != null && root.getCause() != root) {
-      root = root.getCause();
-      if (root instanceof SandboxFailure sandboxFailure) {
-        return failure.getClass().getSimpleName() + ":" + sandboxFailure.getCode();
-      }
-      if (root instanceof BusinessException business) {
-        return failure.getClass().getSimpleName() + ":" + business.getCode().getCode();
-      }
-    }
-    return root.getClass().getSimpleName();
-  }
-
-  private ExecResult bounded(ExecResult result) {
-    String out = result.stdout() == null ? "" : result.stdout();
-    String err = result.stderr() == null ? "" : result.stderr();
-    String boundedOut = BoundedToolOutput.commandOutput(out);
-    String boundedErr = BoundedToolOutput.commandOutput(err);
-    boolean truncated = result.truncated() || !boundedOut.equals(out) || !boundedErr.equals(err);
-    return new ExecResult(result.exitCode(), boundedOut, boundedErr, truncated);
   }
 
   @Override

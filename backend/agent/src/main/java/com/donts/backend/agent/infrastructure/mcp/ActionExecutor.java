@@ -9,12 +9,13 @@ import com.donts.backend.agent.domain.mcp.model.ExternalReceipt;
 import com.donts.backend.agent.domain.mcp.model.ExternalReceiptStatus;
 import com.donts.backend.agent.domain.mcp.model.McpToolResult;
 import com.donts.backend.agent.domain.mcp.service.McpActionPolicy;
+import com.donts.backend.agent.domain.task.service.ContentDigests;
 import com.donts.backend.agent.domain.task.service.ResearchPolicy;
 import com.donts.backend.agent.infrastructure.mcp.McpProperties.Profile;
-import com.donts.backend.agent.infrastructure.persistence.mcp.MybatisMcpConnectionStore;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
 import com.donts.backend.common.json.JsonUtils;
+import com.google.common.base.Utf8;
 import io.agentscope.core.tool.ToolCallParam;
 import io.agentscope.core.tool.mcp.McpClientWrapper;
 import io.modelcontextprotocol.spec.McpSchema;
@@ -36,7 +37,7 @@ final class ActionExecutor {
   public McpActionContent actionContent(
       McpConnectionData c, String tool, Map<String, Object> args) {
     McpActionPolicy.arguments(args);
-    if (JsonUtils.toJson(args).getBytes(StandardCharsets.UTF_8).length > 12288) {
+    if (Utf8.encodedLength(JsonUtils.toJson(args)) > 12288) {
       throw new BusinessException(ErrorCode.PAYLOAD_TOO_LARGE);
     }
     McpToolView definition = definition(c, tool);
@@ -60,7 +61,7 @@ final class ActionExecutor {
         .profile(c.profile())
         .tool(tool)
         .risk(definition.risk())
-        .catalogHash(MybatisMcpConnectionStore.hash(c.catalog()))
+        .catalogHash(ContentDigests.sha256(c.catalog()))
         .contractHash(contract)
         .arguments(args)
         .inputHash(inputHash)
@@ -185,7 +186,7 @@ final class ActionExecutor {
     Object structured =
         result.structuredContent() == null ? null : TraceText.clean(result.structuredContent());
     McpToolResult safe = new McpToolResult(text, links, structured);
-    if (JsonUtils.toJson(safe).getBytes(StandardCharsets.UTF_8).length > 65536) {
+    if (Utf8.encodedLength(JsonUtils.toJson(safe)) > 65536) {
       throw new BusinessException(ErrorCode.PAYLOAD_TOO_LARGE);
     }
     return safe;
@@ -200,6 +201,6 @@ final class ActionExecutor {
   }
 
   private static String hash(Object value) {
-    return MybatisMcpConnectionStore.hash(JsonUtils.toCanonicalJson(value));
+    return ContentDigests.sha256(JsonUtils.toCanonicalJson(value));
   }
 }

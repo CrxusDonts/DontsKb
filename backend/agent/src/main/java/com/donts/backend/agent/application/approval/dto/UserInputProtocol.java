@@ -3,7 +3,7 @@ package com.donts.backend.agent.application.approval.dto;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
 import com.donts.backend.common.json.JsonUtils;
-import java.nio.charset.StandardCharsets;
+import com.google.common.base.Utf8;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -88,7 +88,7 @@ public final class UserInputProtocol {
       normalizedQuestions.add(normalizeQuestion(rawQuestions.get(i), i, seenQuestionIds));
     }
     UserInputContent normalized = new UserInputContent(title, context, normalizedQuestions);
-    if (JsonUtils.toJson(normalized).getBytes(StandardCharsets.UTF_8).length > MAX_BODY_BYTES) {
+    if (Utf8.encodedLength(JsonUtils.toJson(normalized)) > MAX_BODY_BYTES) {
       throw new IllegalArgumentException("serialized ask_user payload exceeds size limit");
     }
     return normalized;

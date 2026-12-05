@@ -4,18 +4,19 @@ import com.donts.backend.agent.infrastructure.mcp.transport.BoundedMcpHttpClient
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
 import com.donts.backend.common.json.JsonUtils;
+import com.google.common.base.Utf8;
 import io.agentscope.core.tool.mcp.McpAsyncClientWrapper;
 import io.modelcontextprotocol.client.McpAsyncClient;
 import io.modelcontextprotocol.spec.McpSchema;
 import io.modelcontextprotocol.spec.McpSchema.ListToolsResult;
 import io.modelcontextprotocol.spec.McpSchema.Tool;
 import java.net.http.HttpClient;
-import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import org.apache.commons.lang3.StringUtils;
 import reactor.core.publisher.Mono;
 
 /**
@@ -158,15 +159,14 @@ final class BoundedMcpClientWrapper extends McpAsyncClientWrapper {
       if (result.tools() == null) {
         throw new BusinessException(ErrorCode.DEPENDENCY_UNAVAILABLE);
       }
-      int pageBytes = JsonUtils.toJson(result).getBytes(StandardCharsets.UTF_8).length;
+      int pageBytes = Utf8.encodedLength(JsonUtils.toJson(result));
       if (result.tools().size() > MAX_TOOLS - tools.size()
           || pageBytes > MAX_DIRECTORY_BYTES - bytes) {
         throw new BusinessException(ErrorCode.PAYLOAD_TOO_LARGE);
       }
       for (Tool tool : result.tools()) {
         if (tool == null
-            || tool.name() == null
-            || tool.name().isBlank()
+            || StringUtils.isBlank(tool.name())
             || !names.add(tool.name())
             || tool.name().length() > 200
             || tool.description() != null && tool.description().length() > 2000) {

@@ -39,11 +39,13 @@ import com.donts.backend.capture.api.CaptureAgentApi.Note;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
 import com.donts.backend.common.json.JsonUtils;
+import com.google.common.base.Utf8;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
@@ -115,10 +117,6 @@ public class MybatisApprovalStore implements ApprovalStore {
     };
   }
 
-  private static String sha256(String data) {
-    return ContentDigests.sha256(data);
-  }
-
   @Override
   @Transactional
   public ProposalSummary prepare(PrepareProposalCommand command) {
@@ -132,14 +130,14 @@ public class MybatisApprovalStore implements ApprovalStore {
 
   private ProposalSummary prepareFenced(PrepareProposalCommand command, RunLease lease) {
     String callId = command.callId();
-    if (callId == null || callId.isBlank() || callId.length() > 200) {
+    if (StringUtils.isBlank(callId) || callId.length() > 200) {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
     }
     String body = encodeBody(command.content());
-    if (body.getBytes(StandardCharsets.UTF_8).length > MAX_BODY_BYTES) {
+    if (Utf8.encodedLength(body) > MAX_BODY_BYTES) {
       throw new BusinessException(ErrorCode.PAYLOAD_TOO_LARGE);
     }
-    String digest = sha256(body);
+    String digest = ContentDigests.sha256(body);
     PreparedProposalBody staged = command.body();
     if (staged != null && !digest.equals(staged.digest())) {
       throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
@@ -148,9 +146,7 @@ public class MybatisApprovalStore implements ApprovalStore {
     ProposalKind kind = command.content().kind();
     String proposalId = staged == null ? UUID.randomUUID().toString() : staged.id();
     String targetId =
-        command.targetId() == null || command.targetId().isBlank()
-            ? proposalId
-            : command.targetId().strip();
+        StringUtils.isBlank(command.targetId()) ? proposalId : command.targetId().strip();
     ProposalRow previous = mapper.byCall(lease.taskId(), lease.goalRevision(), callId);
     if (previous != null) {
       verifyMatchingPrevious(previous, kind, targetId, digest);
@@ -452,7 +448,7 @@ public class MybatisApprovalStore implements ApprovalStore {
       }
       data = new String(api.read(ownerId, row.getAssetId()).bytes(), StandardCharsets.UTF_8);
     }
-    if (!sha256(data).equals(row.getDigest())) {
+    if (!ContentDigests.sha256(data).equals(row.getDigest())) {
       throw new BusinessException(ErrorCode.DEPENDENCY_UNAVAILABLE);
     }
     return data;

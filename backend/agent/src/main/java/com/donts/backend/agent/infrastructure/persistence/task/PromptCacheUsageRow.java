@@ -21,13 +21,13 @@ public record PromptCacheUsageRow(
     if (settledRequests <= 0 || inputTokens <= 0L) {
       return null;
     }
-    long safeCached = Math.min(inputTokens, Math.max(0L, cachedTokens));
+    long safeCached = Math.clamp(cachedTokens, 0L, inputTokens);
     Long safeLatestInput =
         latestInputTokens != null && latestInputTokens > 0L ? latestInputTokens : null;
     Long safeLatestCached =
         safeLatestInput == null || latestCachedTokens == null
             ? null
-            : Math.min(safeLatestInput, Math.max(0L, latestCachedTokens));
+            : Math.clamp(latestCachedTokens, 0L, safeLatestInput);
     return ConversationPromptCacheUsage.builder()
         .inputTokens(inputTokens)
         .cachedTokens(safeCached)

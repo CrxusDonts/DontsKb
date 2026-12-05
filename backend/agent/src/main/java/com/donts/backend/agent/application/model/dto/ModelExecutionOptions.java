@@ -71,7 +71,7 @@ public record ModelExecutionOptions(
   public Duration idleDeadline(long remainingMillis) {
     long requestMillis = requestDeadline(remainingMillis).toMillis();
     long configuredIdleMillis =
-        Math.min(MAX_IDLE_MILLIS, Math.max(MIN_IDLE_MILLIS, requestTimeoutSeconds * 1000L));
+        Math.clamp(requestTimeoutSeconds * 1000L, MIN_IDLE_MILLIS, MAX_IDLE_MILLIS);
     return Duration.ofMillis(Math.min(requestMillis, configuredIdleMillis));
   }
 

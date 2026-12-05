@@ -81,19 +81,14 @@ public class ModelProfiles {
   @Transactional
   public ModelProfileView create(String owner, ModelProfileCommand command) {
     String operation = UuidStrings.require(command.operationId());
-    String hash = hash(owner + ":" + operation + ":" + JsonUtils.toCanonicalJson(command));
+    String hash =
+        ContentDigests.sha256(owner + ":" + operation + ":" + JsonUtils.toCanonicalJson(command));
     long catalogRevision = store.lock(owner);
-    if (store.providerOperationHash(owner, operation).isPresent()) {
-      throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
-    }
-    Optional<ModelProfileReceipt> previous = store.operation(owner, operation);
+    Optional<ModelProfileReceipt> previous = checkReplay(owner, operation, hash);
     if (previous.isPresent()) {
-      if (!previous.get().requestHash().equals(hash)) {
-        throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
-      }
       return enrich(owner, previous.get().result());
     }
-    validate(command);
+    ModelProfileValidator.validateCommand(command);
     if (command.baseRevision() != 0) {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
     }
@@ -104,9 +99,10 @@ public class ModelProfiles {
       throw new BusinessException(ErrorCode.DEPENDENCY_UNAVAILABLE);
     }
     ModelProviderRecord provider = requireProvider(owner, command.providerId());
-    boolean reasoningSummary = resolveCreateReasoningSummary(provider, command);
-    ValidatedEffortOptions validatedEfforts =
-        validateModelOptions(
+    boolean reasoningSummary =
+        ModelProfileValidator.resolveCreateReasoningSummary(provider, command);
+    ModelProfileValidator.ValidatedEffortOptions validatedEfforts =
+        ModelProfileValidator.validateModelOptions(
             provider.apiStyle(),
             command.modelName().strip(),
             reasoningSummary,
@@ -115,7 +111,8 @@ public class ModelProfiles {
     String profileId = UUID.randomUUID().toString();
     String versionId = UUID.randomUUID().toString();
     long revision = store.nextConfigurationRevision(owner);
-    ModelExecutionOptions options = options(command, validatedEfforts.defaultEffort());
+    ModelExecutionOptions options =
+        ModelProfileValidator.buildExecutionOptions(command, validatedEfforts.defaultEffort());
     ModelConfiguration configuration =
         ModelConfiguration.builder()
             .id(versionId)
@@ -196,7 +193,7 @@ public class ModelProfiles {
     String operation = UuidStrings.require(command.operationId());
     UuidStrings.require(profileId);
     String fingerprint =
-        hash(
+        ContentDigests.sha256(
             owner
                 + ":update:"
                 + profileId
@@ -205,17 +202,11 @@ public class ModelProfiles {
                 + ":"
                 + JsonUtils.toCanonicalJson(command));
     long catalogRevision = store.lock(owner);
-    if (store.providerOperationHash(owner, operation).isPresent()) {
-      throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
-    }
-    Optional<ModelProfileReceipt> replay = store.operation(owner, operation);
+    Optional<ModelProfileReceipt> replay = checkReplay(owner, operation, fingerprint);
     if (replay.isPresent()) {
-      if (!replay.get().requestHash().equals(fingerprint)) {
-        throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
-      }
       return enrich(owner, replay.get().result());
     }
-    validate(command);
+    ModelProfileValidator.validateCommand(command);
     ModelProfileView previous =
         store.find(owner, profileId).orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
     if (previous.archived() || command.baseRevision() != previous.revision()) {
@@ -228,7 +219,8 @@ public class ModelProfiles {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
     }
     ModelProviderRecord provider = requireProvider(owner, previous.providerId());
-    ValidatedEffortOptions validatedEfforts = validateProviderOptions(provider, command);
+    ModelProfileValidator.ValidatedEffortOptions validatedEfforts =
+        ModelProfileValidator.validateProviderOptions(provider, command);
     String versionId = UUID.randomUUID().toString();
     ModelConfiguration configuration =
         ModelConfiguration.builder()
@@ -254,7 +246,9 @@ public class ModelProfiles {
             .enabled(configuration.enabled())
             .archived(false)
             .reasoningSummary(configuration.reasoningSummary())
-            .options(options(command, validatedEfforts.defaultEffort()))
+            .options(
+                ModelProfileValidator.buildExecutionOptions(
+                    command, validatedEfforts.defaultEffort()))
             .supportedEfforts(validatedEfforts.configuredEfforts())
             .supportsVision(command.supportsVision())
             .effectiveSupportedEfforts(validatedEfforts.resolved().efforts())
@@ -268,18 +262,13 @@ public class ModelProfiles {
   /** 默认变更独立于配置保存，按目录修订并发控制。 */
   @Transactional
   public ModelCatalogHead selectDefault(String owner, ModelDefaultCommand command) {
-    String operation = operationId(command.operationId());
+    String operation = UuidStrings.require(command.operationId());
     String fingerprint =
-        hash(owner + ":default:" + operation + ":" + JsonUtils.toCanonicalJson(command));
+        ContentDigests.sha256(
+            owner + ":default:" + operation + ":" + JsonUtils.toCanonicalJson(command));
     long revision = store.lock(owner);
-    if (store.providerOperationHash(owner, operation).isPresent()) {
-      throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
-    }
-    Optional<ModelProfileReceipt> replay = store.operation(owner, operation);
+    Optional<ModelProfileReceipt> replay = checkReplay(owner, operation, fingerprint);
     if (replay.isPresent()) {
-      if (!replay.get().requestHash().equals(fingerprint)) {
-        throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
-      }
       return replay.get().defaultResult();
     }
     if (command.catalogRevision() == null || command.catalogRevision() != revision) {
@@ -296,19 +285,14 @@ public class ModelProfiles {
   /** 归档默认项时必须同事务选择已确认的可用替代项。 */
   @Transactional
   public ModelProfileView archive(String owner, String id, ModelArchiveCommand command) {
-    String operation = operationId(command.operationId());
-    operationId(id);
+    String operation = UuidStrings.require(command.operationId());
+    UuidStrings.require(id);
     String fingerprint =
-        hash(owner + ":archive:" + id + ":" + operation + ":" + JsonUtils.toCanonicalJson(command));
+        ContentDigests.sha256(
+            owner + ":archive:" + id + ":" + operation + ":" + JsonUtils.toCanonicalJson(command));
     long revision = store.lock(owner);
-    if (store.providerOperationHash(owner, operation).isPresent()) {
-      throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
-    }
-    Optional<ModelProfileReceipt> replay = store.operation(owner, operation);
+    Optional<ModelProfileReceipt> replay = checkReplay(owner, operation, fingerprint);
     if (replay.isPresent()) {
-      if (!replay.get().requestHash().equals(fingerprint)) {
-        throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
-      }
       return enrich(owner, replay.get().result());
     }
     if (command.catalogRevision() == null || command.catalogRevision() != revision) {
@@ -332,8 +316,9 @@ public class ModelProfiles {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
     }
     store.archive(owner, profile, revision, command.replacement());
-    ModelProfileView result =
-        enrich(owner, profile.toBuilder().archived(true).revision(profile.revision() + 1).build());
+    ModelProfileView archived =
+        profile.toBuilder().archived(true).revision(profile.revision() + 1).build();
+    ModelProfileView result = enrich(owner, archived);
     store.record(owner, operation, new ModelProfileReceipt(fingerprint, result, null));
     return result;
   }
@@ -466,131 +451,16 @@ public class ModelProfiles {
     }
   }
 
-  private static String operationId(String value) {
-    return UuidStrings.require(value);
-  }
-
-  private ModelExecutionOptions options(ModelProfileCommand command, String normalizedEffort) {
-    ModelExecutionOptions defaults = ModelExecutionOptions.defaults();
-    Integer requested = command.maxOutputTokens();
-    int output = requested == null ? defaults.maxOutputTokens() : requested;
-    String source = requested == null ? defaults.outputCapSource() : "explicit";
-    int timeout =
-        command.requestTimeoutSeconds() == null
-            ? defaults.requestTimeoutSeconds()
-            : command.requestTimeoutSeconds();
-    try {
-      return new ModelExecutionOptions(
-          normalizedEffort, output, timeout, source, command.contextWindowTokens());
-    } catch (IllegalArgumentException invalid) {
-      throw new BusinessException(ErrorCode.INVALID_INPUT);
+  private Optional<ModelProfileReceipt> checkReplay(
+      String owner, String operation, String requestHash) {
+    if (store.providerOperationHash(owner, operation).isPresent()) {
+      throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
     }
-  }
-
-  private void validate(ModelProfileCommand command) {
-    validateIdentity(command);
-    validateEffortSyntax(command);
-  }
-
-  private void validateIdentity(ModelProfileCommand command) {
-    if (command.baseRevision() == null
-        || command.baseRevision() < 0
-        || command.name() == null
-        || command.name().isBlank()
-        || command.name().codePointCount(0, command.name().length()) > 80
-        || command.modelName() == null
-        || command.modelName().isBlank()
-        || command.modelName().length() > 200
-        || command.enabled() == null
-        || command.name().codePoints().anyMatch(Character::isISOControl)
-        || command.modelName().codePoints().anyMatch(Character::isISOControl)) {
-      throw new BusinessException(ErrorCode.INVALID_INPUT);
+    Optional<ModelProfileReceipt> replay = store.operation(owner, operation);
+    if (replay.isPresent() && !replay.get().requestHash().equals(requestHash)) {
+      throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
     }
-  }
-
-  private void validateEffortSyntax(ModelProfileCommand command) {
-    if (command.reasoningEffort() != null
-        && !ModelReasoningEffortPolicy.isCanonicalEffort(command.reasoningEffort())) {
-      throw new BusinessException(ErrorCode.INVALID_INPUT);
-    }
-    if (command.supportedEfforts() != null) {
-      for (String effort : command.supportedEfforts()) {
-        if (!ModelReasoningEffortPolicy.isCanonicalEffort(effort)) {
-          throw new BusinessException(ErrorCode.INVALID_INPUT);
-        }
-      }
-    }
-  }
-
-  private static boolean resolveCreateReasoningSummary(
-      ModelProviderRecord provider, ModelProfileCommand command) {
-    if (command.reasoningSummary() != null) {
-      return command.reasoningSummary();
-    }
-    if (!ModelReasoningEffortPolicy.API_STYLE_GEMINI.equals(provider.apiStyle())) {
-      return false;
-    }
-    String modelName = command.modelName().strip();
-    return ModelReasoningEffortPolicy.geminiThinkingMode(modelName)
-        != ModelReasoningEffortPolicy.GeminiThinkingMode.UNSUPPORTED;
-  }
-
-  private ValidatedEffortOptions validateProviderOptions(
-      ModelProviderRecord provider, ModelProfileCommand command) {
-    return validateModelOptions(
-        provider.apiStyle(),
-        command.modelName().strip(),
-        Boolean.TRUE.equals(command.reasoningSummary()),
-        command.reasoningEffort(),
-        command.supportedEfforts());
-  }
-
-  /**
-   * 校验模型名、推理摘要开关、显式支持档位与默认思考强度是否与目标协议及模型族能力兼容。
-   *
-   * @param apiStyle 服务商协议风格（responses | gemini）
-   * @param modelName 已去除首尾空白的模型名称
-   * @param reasoningSummary 是否开启推理摘要
-   * @param rawReasoningEffort 可选默认思考强度
-   * @param rawSupportedEfforts 可选用户显式声明的支持档位集合
-   * @return 规范化后的配置档位、默认思考强度与三级解析结果
-   */
-  static ValidatedEffortOptions validateModelOptions(
-      String apiStyle,
-      String modelName,
-      boolean reasoningSummary,
-      String rawReasoningEffort,
-      Collection<String> rawSupportedEfforts) {
-    boolean isGemini = ModelReasoningEffortPolicy.API_STYLE_GEMINI.equals(apiStyle);
-    if (isGemini && !validGeminiModelName(modelName)) {
-      throw new BusinessException(ErrorCode.INVALID_INPUT);
-    }
-    ModelReasoningEffortPolicy.GeminiThinkingMode geminiMode =
-        ModelReasoningEffortPolicy.geminiThinkingMode(modelName);
-    if (isGemini
-        && reasoningSummary
-        && geminiMode == ModelReasoningEffortPolicy.GeminiThinkingMode.UNSUPPORTED) {
-      throw new BusinessException(ErrorCode.INVALID_INPUT);
-    }
-    Set<String> configuredEfforts = new LinkedHashSet<>();
-    if (rawSupportedEfforts != null && !rawSupportedEfforts.isEmpty()) {
-      for (String effort : rawSupportedEfforts) {
-        if (!ModelReasoningEffortPolicy.isAllowedEffort(apiStyle, modelName, effort)) {
-          throw new BusinessException(ErrorCode.INVALID_INPUT);
-        }
-        configuredEfforts.add(ModelReasoningEffortPolicy.normalizeEffort(effort));
-      }
-    }
-    ModelReasoningEffortPolicy.ResolvedEfforts resolved =
-        ModelReasoningEffortPolicy.resolve(apiStyle, modelName, configuredEfforts);
-    String defaultEffort = null;
-    if (rawReasoningEffort != null) {
-      defaultEffort = ModelReasoningEffortPolicy.normalizeEffort(rawReasoningEffort);
-      if (defaultEffort.isEmpty() || !resolved.efforts().contains(defaultEffort)) {
-        throw new BusinessException(ErrorCode.INVALID_INPUT);
-      }
-    }
-    return new ValidatedEffortOptions(Set.copyOf(configuredEfforts), defaultEffort, resolved);
+    return replay;
   }
 
   private ModelProfileView enrich(String owner, ModelProfileView profile) {
@@ -630,12 +500,8 @@ public class ModelProfiles {
     return null;
   }
 
-  static boolean validGeminiModelName(String name) {
-    return name != null && name.matches("[A-Za-z0-9_-][A-Za-z0-9._-]*") && !name.contains("..");
-  }
-
   private ModelProviderRecord requireProvider(String owner, String id) {
-    operationId(id);
+    UuidStrings.require(id);
     ModelProviderRecord provider =
         store.provider(owner, id).orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
     if (provider.archived()) {
@@ -643,20 +509,4 @@ public class ModelProfiles {
     }
     return provider;
   }
-
-  private static String hash(String input) {
-    return ContentDigests.sha256(input);
-  }
-
-  /**
-   * 模型配置校验完成后的规范化思考强度与三级解析结果。
-   *
-   * @param configuredEfforts 用户显式声明的规范化思考强度集合
-   * @param defaultEffort 规范化后的默认思考强度，未指定时为 null
-   * @param resolved 三级策略解析结果
-   */
-  record ValidatedEffortOptions(
-      Set<String> configuredEfforts,
-      String defaultEffort,
-      ModelReasoningEffortPolicy.ResolvedEfforts resolved) {}
 }

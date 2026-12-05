@@ -14,16 +14,13 @@ import com.donts.backend.agent.application.conversation.port.ConversationCompact
 import com.donts.backend.agent.application.conversation.port.ConversationCompactionSummarizer;
 import com.donts.backend.agent.application.conversation.port.ConversationStore;
 import com.donts.backend.agent.application.conversation.port.ConversationWorkingSetStore;
-import com.donts.backend.agent.application.execution.TraceText;
 import com.donts.backend.agent.application.model.dto.ModelExecutionOptions;
 import com.donts.backend.agent.application.model.dto.ModelProfileView;
 import com.donts.backend.agent.application.model.dto.ModelView;
 import com.donts.backend.agent.application.model.port.SessionModelAdmission;
 import com.donts.backend.agent.application.task.dto.TaskView;
 import com.donts.backend.agent.application.task.port.TaskBudgetStore;
-import com.donts.backend.agent.domain.task.model.ConversationExchange;
 import com.donts.backend.agent.domain.task.model.TaskStatus;
-import com.donts.backend.agent.domain.task.service.ContentDigests;
 import com.donts.backend.agent.domain.task.service.UuidStrings;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
@@ -40,6 +37,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executor;
+import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -66,12 +64,6 @@ public class ConversationCompactionService {
 
   /** 落库摘要正文的最大允许字符数。 */
   public static final int MAX_SUMMARY_CHARS = 8_000;
-
-  /** 喂给摘要模型的历史文本最大字符数，防止超长历史触发模型自身超窗。 */
-  private static final int MAX_TRANSCRIPT_CHARS = 200_000;
-
-  /** 单条问答文本在摘要输入中的最大字符数。 */
-  private static final int MAX_SINGLE_TURN_CHARS = 12_000;
 
   /** 视为会话存在活动任务（禁止并发压缩）的任务状态集合。 */
   private static final Set<String> ACTIVE_TASK_STATUSES =
@@ -192,12 +184,14 @@ public class ConversationCompactionService {
    */
   public CompletableFuture<ConversationCompactionView> compact(
       SessionReference session, String conversationId, CompactConversationCommand command) {
-    if (session == null || conversationId == null || conversationId.isBlank() || command == null) {
+    if (session == null || StringUtils.isBlank(conversationId) || command == null) {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
     }
     String operationId = UuidStrings.require(command.operationId());
-    String instruction = normalizeInstruction(command.instruction());
-    String requestHash = fingerprint(session.ownerId(), conversationId, operationId, instruction);
+    String instruction = CompactionTranscriptFormatter.normalizeInstruction(command.instruction());
+    String requestHash =
+        CompactionTranscriptFormatter.fingerprint(
+            session.ownerId(), conversationId, operationId, instruction);
     String dedupKey = session.ownerId() + ":" + conversationId + ":" + operationId;
 
     // 1. 本实例在途 operationId 去重：同指纹复用同一在途 Future，异指纹立即拒绝 409。
@@ -325,8 +319,8 @@ public class ConversationCompactionService {
         activeProfileOpt == null || activeProfileOpt.isEmpty()
             ? List.of()
             : activeProfileOpt.get().effectiveSupportedEfforts();
-    int sourceChars = measureSourceChars(slice);
-    String transcript = formatSourceTranscript(slice);
+    int sourceChars = CompactionTranscriptFormatter.measureSourceChars(slice);
+    String transcript = CompactionTranscriptFormatter.formatSourceTranscript(slice);
     PreparedCompaction prepared =
         new PreparedCompaction(
             model.version(),
@@ -376,7 +370,7 @@ public class ConversationCompactionService {
       throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
     }
 
-    String summary = normalizeSummary(rawSummary);
+    String summary = CompactionTranscriptFormatter.normalizeSummary(rawSummary);
     String compactionId = UUID.randomUUID().toString();
     String messageId = UUID.randomUUID().toString();
     ConversationContextUsage postUsage =
@@ -479,95 +473,6 @@ public class ConversationCompactionService {
         throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
       }
     }
-  }
-
-  private static String normalizeInstruction(String raw) {
-    if (raw == null) {
-      return null;
-    }
-    String stripped = raw.strip();
-    if (stripped.isEmpty()) {
-      return null;
-    }
-    if (stripped.codePointCount(0, stripped.length()) > MAX_INSTRUCTION_CODE_POINTS
-        || stripped.indexOf('\u0000') >= 0) {
-      throw new BusinessException(ErrorCode.INVALID_INPUT);
-    }
-    return stripped;
-  }
-
-  private static String normalizeSummary(String raw) {
-    if (raw == null) {
-      throw new BusinessException(ErrorCode.DEPENDENCY_UNAVAILABLE);
-    }
-    String clean = TraceText.limit(TraceText.scrub(raw.strip()), MAX_SUMMARY_CHARS);
-    if (clean.isBlank()) {
-      throw new BusinessException(ErrorCode.DEPENDENCY_UNAVAILABLE);
-    }
-    return clean;
-  }
-
-  private static String fingerprint(
-      String ownerId, String conversationId, String operationId, String instruction) {
-    String normalized = instruction == null ? "" : instruction;
-    return ContentDigests.sha256(
-        ownerId + ":" + conversationId + ":" + operationId + ":" + normalized);
-  }
-
-  private static int measureSourceChars(CompactableHistory slice) {
-    long total = slice.priorSummary() == null ? 0L : slice.priorSummary().length();
-    for (ConversationExchange exchange : slice.exchanges()) {
-      total += exchange.question() == null ? 0L : exchange.question().length();
-      total += exchange.answer() == null ? 0L : exchange.answer().length();
-      total += exchange.reason() == null ? 0L : exchange.reason().length();
-    }
-    return (int) Math.min(Integer.MAX_VALUE, total);
-  }
-
-  private static String formatSourceTranscript(CompactableHistory slice) {
-    StringBuilder out = new StringBuilder();
-    if (slice.priorSummary() != null && !slice.priorSummary().isBlank()) {
-      out.append("### 前序压缩摘要\n").append(boundTurnText(slice.priorSummary())).append("\n\n");
-    }
-    int turn = 0;
-    for (ConversationExchange exchange : slice.exchanges()) {
-      turn++;
-      if (out.length() >= MAX_TRANSCRIPT_CHARS) {
-        break;
-      }
-      StringBuilder block = new StringBuilder();
-      block.append("### 第 ").append(turn).append(" 轮");
-      if (exchange.status() != null && !"completed".equals(exchange.status())) {
-        block.append("（状态：").append(exchange.status());
-        if (exchange.reason() != null && !exchange.reason().isBlank()) {
-          block.append("，原因：").append(exchange.reason());
-        }
-        block.append("）");
-      }
-      block.append('\n');
-      if (exchange.question() != null && !exchange.question().isBlank()) {
-        block.append("用户：").append(boundTurnText(exchange.question())).append('\n');
-      }
-      if (exchange.answer() != null && !exchange.answer().isBlank()) {
-        block.append("助手：").append(boundTurnText(exchange.answer())).append('\n');
-      }
-      block.append('\n');
-      int remaining = MAX_TRANSCRIPT_CHARS - out.length();
-      if (block.length() > remaining) {
-        out.append(TraceText.limit(block.toString(), remaining));
-        break;
-      }
-      out.append(block);
-    }
-    return out.toString().strip();
-  }
-
-  private static String boundTurnText(String text) {
-    String safe = TraceText.scrub(text);
-    if (safe.length() <= MAX_SINGLE_TURN_CHARS) {
-      return safe;
-    }
-    return TraceText.limit(safe, MAX_SINGLE_TURN_CHARS) + "…[已截断]";
   }
 
   private static TransactionOperations toTransactionOperations(

@@ -10,6 +10,8 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.function.Predicate;
 import java.util.regex.Pattern;
+import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 
 /**
  * 纯应用层模型上下文窗口与压缩触发阈值策略，供 L2 任务内压缩与会话上下文计量共享同一真源。
@@ -305,7 +307,7 @@ public final class ModelContextWindowPolicy {
   }
 
   private static WindowProfile inferWindow(String rawModelName) {
-    if (rawModelName == null || rawModelName.isBlank()) {
+    if (StringUtils.isBlank(rawModelName)) {
       return new WindowProfile(DEFAULT_WINDOW, false);
     }
     String trimmed = rawModelName.strip().toLowerCase(Locale.ROOT);
@@ -423,7 +425,7 @@ public final class ModelContextWindowPolicy {
       for (Map.Entry<String, Integer> entry : snapshot.models().entrySet()) {
         String key = entry.getKey();
         Integer value = entry.getValue();
-        if (key == null || key.isBlank() || value == null) {
+        if (StringUtils.isBlank(key) || value == null) {
           continue;
         }
         if (value < MIN_CATALOG_WINDOW || value > MAX_CATALOG_WINDOW) {
@@ -462,16 +464,7 @@ public final class ModelContextWindowPolicy {
    */
   private record FamilyRule(Predicate<String> matcher, int hardWindow) {
     private static FamilyRule prefix(int hardWindow, String... prefixes) {
-      return new FamilyRule(
-          name -> {
-            for (String prefix : prefixes) {
-              if (name.startsWith(prefix)) {
-                return true;
-              }
-            }
-            return false;
-          },
-          hardWindow);
+      return new FamilyRule(name -> Strings.CS.startsWithAny(name, prefixes), hardWindow);
     }
 
     private static FamilyRule pattern(Pattern pattern, int hardWindow) {

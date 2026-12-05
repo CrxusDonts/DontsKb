@@ -24,7 +24,7 @@ import com.donts.backend.agent.domain.task.model.ProposalRef;
 import com.donts.backend.agent.domain.task.model.TaskRef;
 import com.donts.backend.agent.domain.task.model.WorkRef;
 import com.donts.backend.common.json.JsonUtils;
-import java.nio.charset.StandardCharsets;
+import com.google.common.base.Utf8;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
@@ -32,6 +32,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
+import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
 
@@ -247,8 +248,7 @@ public class ConversationWorkingSet implements TaskContextFreezer {
       ConversationContextSnapshot probe =
           new ConversationContextSnapshot(candidateVisible, ordered.size(), OMISSION_REASON);
       if (selectedSummaries.size() < MAX_VISIBLE_REFS
-          && JsonUtils.toJson(probe).getBytes(StandardCharsets.UTF_8).length
-              <= MAX_SNAPSHOT_BYTES) {
+          && Utf8.encodedLength(JsonUtils.toJson(probe)) <= MAX_SNAPSHOT_BYTES) {
         selectedSummaries = candidateSummaries;
       } else {
         omitted++;
@@ -281,10 +281,9 @@ public class ConversationWorkingSet implements TaskContextFreezer {
   }
 
   private static String trimTitle(String raw, String fallback) {
-    if (raw == null || raw.isBlank()) {
+    if (StringUtils.isBlank(raw)) {
       return fallback;
     }
-    String stripped = raw.strip();
-    return stripped.length() > 160 ? stripped.substring(0, 160) : stripped;
+    return StringUtils.left(raw.strip(), 160);
   }
 }

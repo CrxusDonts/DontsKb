@@ -153,7 +153,9 @@ public final class ConversationContextUsageCalculator {
     int compactionSummary = estimateTokens(historyWindow.compactionSummary());
     int history = estimateHistoryTokens(historyWindow);
     int workingSet = estimateWorkingSetTokens(references, activeTask);
-    int baseTokens = clampToInt((long) systemAndTools + compactionSummary + history + workingSet);
+    int baseTokens =
+        Math.clamp(
+            (long) systemAndTools + compactionSummary + history + workingSet, 0, Integer.MAX_VALUE);
 
     String estimationMode = MODE_ESTIMATED;
     int currentTask = 0;
@@ -161,7 +163,7 @@ public final class ConversationContextUsageCalculator {
     ConversationContextBreakdown breakdown;
     Long exactInputRaw = activeTask == null ? null : resolveExactInputTokens(activeTask);
     if (exactInputRaw != null) {
-      int exactInput = clampToInt(exactInputRaw);
+      int exactInput = Math.clamp(exactInputRaw, 0, Integer.MAX_VALUE);
       estimationMode = MODE_EXACT;
       usedTokens = exactInput;
       if (exactInput >= baseTokens) {
@@ -183,7 +185,7 @@ public final class ConversationContextUsageCalculator {
       if (activeTask != null) {
         currentTask = estimateActiveTaskTokens(activeTask, activeTaskItems);
       }
-      usedTokens = clampToInt((long) baseTokens + currentTask);
+      usedTokens = Math.clamp((long) baseTokens + currentTask, 0, Integer.MAX_VALUE);
       breakdown =
           ConversationContextBreakdown.builder()
               .systemAndTools(systemAndTools)
@@ -406,7 +408,7 @@ public final class ConversationContextUsageCalculator {
         total += estimateTokens(label);
       }
     }
-    return clampToInt(total);
+    return Math.clamp(total, 0, Integer.MAX_VALUE);
   }
 
   private static int estimateWorkingSetTokens(
@@ -433,7 +435,7 @@ public final class ConversationContextUsageCalculator {
         total += estimateTokens(material.externalSource());
       }
     }
-    return clampToInt(total);
+    return Math.clamp(total, 0, Integer.MAX_VALUE);
   }
 
   private static int estimateActiveTaskTokens(TaskView task, List<ExecutionItem> activeTaskItems) {
@@ -469,7 +471,7 @@ public final class ConversationContextUsageCalculator {
         total += estimateTokens(item.outputPreview());
       }
     }
-    return clampToInt(total);
+    return Math.clamp(total, 0, Integer.MAX_VALUE);
   }
 
   private static ConversationLastCompactionView buildLastCompaction(
@@ -489,12 +491,5 @@ public final class ConversationContextUsageCalculator {
         .summaryChars(latestCompaction.summaryChars())
         .savedTokensEstimate(savedTokensEstimate)
         .build();
-  }
-
-  private static int clampToInt(long value) {
-    if (value <= 0L) {
-      return 0;
-    }
-    return (int) Math.min(Integer.MAX_VALUE, value);
   }
 }

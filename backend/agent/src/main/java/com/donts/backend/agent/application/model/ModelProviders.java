@@ -155,7 +155,7 @@ public class ModelProviders {
     List<ModelProfileView> profiles = store.providerProfiles(owner, providerId);
     for (ModelProfileView profile : profiles) {
       if (GEMINI.equals(result.apiStyle())) {
-        ModelProfiles.validateModelOptions(
+        ModelProfileValidator.validateModelOptions(
             GEMINI,
             profile.modelName(),
             profile.reasoningSummary(),

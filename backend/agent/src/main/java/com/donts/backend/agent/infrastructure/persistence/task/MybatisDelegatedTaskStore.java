@@ -14,7 +14,6 @@ import com.donts.backend.agent.application.task.dto.RunLease;
 import com.donts.backend.agent.application.task.port.DelegatedRunCancellation;
 import com.donts.backend.agent.application.task.port.DelegatedTaskStore;
 import com.donts.backend.agent.domain.task.model.DelegatedErrorCode;
-import com.donts.backend.agent.domain.task.model.DelegatedStepKind;
 import com.donts.backend.agent.domain.task.model.DelegatedStepStatus;
 import com.donts.backend.agent.domain.task.service.ContentDigests;
 import com.donts.backend.agent.domain.task.service.UuidStrings;
@@ -24,7 +23,6 @@ import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
 import com.donts.backend.common.json.JsonUtils;
 import java.time.Clock;
-import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
@@ -34,14 +32,14 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
-import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.util.CollectionUtils;
 
 /**
  * 在父任务租约保护下管理派生子任务的准入、轨迹步骤落库、按需详情读取与运行中单停。
@@ -68,31 +66,6 @@ public class MybatisDelegatedTaskStore implements DelegatedTaskStore {
    * 详情接口从 ExecutionResults 回读完整产出时的 UTF-8 字节上限（64KiB）。
    */
   private static final int MAX_FULL_OUTPUT_BYTES = 64 * 1024;
-
-  /**
-   * 尚在执行的分工状态编码。
-   */
-  private static final String RUNNING = "running";
-
-  /**
-   * 成功完成的分工状态编码。
-   */
-  private static final String SUCCEEDED = "succeeded";
-
-  /**
-   * 执行失败的分工状态编码。
-   */
-  private static final String FAILED = "failed";
-
-  /**
-   * 被用户或父任务取消的分工状态编码。
-   */
-  private static final String CANCELLED = "cancelled";
-
-  /**
-   * 允许通过终态接口提交的状态集合。
-   */
-  private static final Set<String> TERMINAL_STATUSES = Set.of(SUCCEEDED, FAILED, CANCELLED);
 
   /**
    * 用户手动单停时的脱敏中文说明。
@@ -144,15 +117,14 @@ public class MybatisDelegatedTaskStore implements DelegatedTaskStore {
   public DelegatedTaskBatch start(
       RunLease lease, String callId, List<DelegatedAssignment> assignments) {
     // 1. 校验调用标识、单批数量上限与每项分工字段，拒绝同批重复指纹。
-    String call = validatedText(callId, 200);
+    String call = DelegatedTaskSupport.validatedText(callId, 200);
     if (call.isBlank()
-        || assignments == null
-        || assignments.isEmpty()
+        || CollectionUtils.isEmpty(assignments)
         || assignments.size() > MAX_PER_CALL) {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
     }
     List<DelegatedAssignment> normalized =
-        assignments.stream().map(MybatisDelegatedTaskStore::normalize).toList();
+        assignments.stream().map(DelegatedTaskSupport::normalizeAssignment).toList();
     List<String> fingerprints =
         normalized.stream().map(value -> ContentDigests.sha256(JsonUtils.toJson(value))).toList();
     if (new HashSet<>(fingerprints).size() != fingerprints.size()) {
@@ -164,7 +136,7 @@ public class MybatisDelegatedTaskStore implements DelegatedTaskStore {
     DelegationCall existingCall = delegated.call(lease, call);
     String fingerprint = ContentDigests.sha256(String.join("", fingerprints));
     if (existingCall != null) {
-      return replay(fingerprint, existingCall, current);
+      return DelegatedTaskSupport.replayBatch(fingerprint, existingCall, current);
     }
     return allocate(lease, call, normalized, fingerprints, fingerprint, current);
   }
@@ -175,7 +147,7 @@ public class MybatisDelegatedTaskStore implements DelegatedTaskStore {
     if (childId == null || childId.length() != 36 || iteration < 1) {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
     }
-    String safeActivity = optionalTrimmed(activity, 200);
+    String safeActivity = DelegatedTaskSupport.optionalTrimmed(activity, 200);
     lockLease(lease);
     if (delegated.updateIteration(lease, childId, iteration, safeActivity) == 1) {
       appendProgress(lease);
@@ -195,39 +167,15 @@ public class MybatisDelegatedTaskStore implements DelegatedTaskStore {
     if (childId == null || childId.length() != 36 || kind == null || title == null) {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
     }
-    String safeTitle = clipText(title.strip(), 200);
+    String safeTitle = DelegatedTaskSupport.clipText(title.strip(), 200);
     if (safeTitle.isEmpty()) {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
     }
-    // 1. 锁定父会话并核实子任务仍属于当前运行且处于 running 状态。
+    // 锁定父会话并核实子任务仍属于当前运行且处于 running 状态后，写入新步骤并推送摘要事件。
     lockLease(lease);
-    DelegatedTaskRow child = delegated.get(lease, childId);
-    if (child == null || !lease.runId().equals(child.runId()) || !RUNNING.equals(child.status())) {
-      return null;
-    }
-    // 2. 写入新步骤并原子递增工具计数、轨迹版本与轻量当前活动，再推送 TASK 摘要事件。
-    int stepNo = delegated.nextStepNo(childId);
-    Instant now = nowMicros();
-    DelegatedTaskStepRow step =
-        DelegatedTaskStepRow.builder()
-            .id(UUID.randomUUID().toString())
-            .stepNo(stepNo)
-            .kind(kind)
-            .status(DelegatedStepStatus.RUNNING.getCode())
-            .title(safeTitle)
-            .detailSummary(optionalClipped(detailSummary, 1000))
-            .inputJson(optionalClipped(inputJson, 8192))
-            .outputPreview(null)
-            .materialId(null)
-            .durationMs(null)
-            .startedAt(now)
-            .finishedAt(null)
-            .build();
-    delegated.insertStep(childId, lease.taskId(), lease.ownerId(), step);
-    int toolDelta = DelegatedStepKind.TOOL_CALL.getCode().equals(kind) ? 1 : 0;
-    delegated.touchProgress(lease, childId, toolDelta, optionalTrimmed(activity, 200));
-    appendProgress(lease);
-    return step.view();
+    return steps()
+        .startStep(
+            lease, childId, kind, safeTitle, detailSummary, inputJson, activity, nowMicros());
   }
 
   @Override
@@ -250,29 +198,18 @@ public class MybatisDelegatedTaskStore implements DelegatedTaskStore {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
     }
     lockLease(lease);
-    DelegatedTaskRow child = delegated.get(lease, childId);
-    if (child == null || !lease.runId().equals(child.runId())) {
-      return;
-    }
-    Instant finishedAt = nowMicros();
-    String safeMaterial =
-        materialId != null && materialId.length() == 36 ? materialId.strip() : null;
-    int updated =
-        delegated.finishStep(
+    steps()
+        .finishStep(
+            lease,
             childId,
-            lease.taskId(),
-            lease.ownerId(),
             stepId,
             status,
-            optionalClipped(detailSummary, 1000),
-            optionalClipped(outputPreview, 4096),
-            safeMaterial,
-            toBoundedInt(durationMs),
-            finishedAt);
-    if (updated == 1) {
-      delegated.touchProgress(lease, childId, 0, optionalTrimmed(nextActivity, 200));
-      appendProgress(lease);
-    }
+            detailSummary,
+            outputPreview,
+            materialId,
+            durationMs,
+            nextActivity,
+            nowMicros());
   }
 
   @Override
@@ -284,40 +221,13 @@ public class MybatisDelegatedTaskStore implements DelegatedTaskStore {
       String detailSummary,
       String thinkingText,
       Long durationMs) {
-    if (childId == null
-        || childId.length() != 36
-        || thinkingText == null
-        || thinkingText.isBlank()) {
+    if (childId == null || childId.length() != 36 || StringUtils.isBlank(thinkingText)) {
       return;
     }
     lockLease(lease);
-    DelegatedTaskRow child = delegated.get(lease, childId);
-    if (child == null || !lease.runId().equals(child.runId()) || !RUNNING.equals(child.status())) {
-      return;
-    }
-    int stepNo = delegated.nextStepNo(childId);
-    Instant finishedAt = nowMicros();
-    long millis = durationMs == null || durationMs < 0 ? 0L : durationMs;
-    Instant startedAt = finishedAt.minusMillis(millis);
-    String safeTitle = clipText(title == null || title.isBlank() ? "思考分析" : title.strip(), 200);
-    DelegatedTaskStepRow step =
-        DelegatedTaskStepRow.builder()
-            .id(UUID.randomUUID().toString())
-            .stepNo(stepNo)
-            .kind(DelegatedStepKind.THINKING.getCode())
-            .status(DelegatedStepStatus.COMPLETED.getCode())
-            .title(safeTitle)
-            .detailSummary(optionalClipped(detailSummary, 500))
-            .inputJson(null)
-            .outputPreview(optionalClipped(thinkingText, 4096))
-            .materialId(null)
-            .durationMs(millis)
-            .startedAt(startedAt)
-            .finishedAt(finishedAt)
-            .build();
-    delegated.insertStep(childId, lease.taskId(), lease.ownerId(), step);
-    delegated.touchProgress(lease, childId, 0, null);
-    appendProgress(lease);
+    steps()
+        .recordThinking(
+            lease, childId, title, detailSummary, thinkingText, durationMs, nowMicros());
   }
 
   @Override
@@ -333,22 +243,7 @@ public class MybatisDelegatedTaskStore implements DelegatedTaskStore {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
     }
     lockLease(lease);
-    DelegatedTaskRow child = delegated.get(lease, childId);
-    if (child == null || !lease.runId().equals(child.runId())) {
-      return;
-    }
-    insertErrorStep(
-        childId,
-        lease.taskId(),
-        lease.ownerId(),
-        status,
-        title,
-        detailSummary,
-        diagnostic,
-        nowMicros());
-    if (delegated.touchProgress(lease, childId, 0, null) == 1) {
-      appendProgress(lease);
-    }
+    steps().recordError(lease, childId, status, title, detailSummary, diagnostic, nowMicros());
   }
 
   @Override
@@ -363,7 +258,7 @@ public class MybatisDelegatedTaskStore implements DelegatedTaskStore {
   @Transactional
   public DelegatedTaskView finish(RunLease lease, String id, DelegatedTaskOutcome outcome) {
     // 1. 校验终态入参与各字段长度上限。
-    DelegatedTaskOutcome normalized = validateOutcome(id, outcome);
+    DelegatedTaskOutcome normalized = DelegatedTaskSupport.validateOutcome(id, outcome);
     // 2. 锁定父会话并校验租约，已终态时按幂等语义核对，运行中则原子更新终态并闭合残余步骤。
     lockLease(lease);
     DelegatedTaskRow child = delegated.get(lease, id);
@@ -373,7 +268,7 @@ public class MybatisDelegatedTaskStore implements DelegatedTaskStore {
     if (!lease.runId().equals(child.runId())) {
       throw new BusinessException(ErrorCode.AGENT_LEASE_LOST);
     }
-    if (!RUNNING.equals(child.status())) {
+    if (!DelegatedTaskSupport.RUNNING.equals(child.status())) {
       if (!normalized.status().equals(child.status())
           || !Objects.equals(normalized.summary(), child.summary())) {
         throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
@@ -381,81 +276,6 @@ public class MybatisDelegatedTaskStore implements DelegatedTaskStore {
       return child.view();
     }
     return persistTerminalOutcome(lease, child, normalized);
-  }
-
-  private static DelegatedTaskOutcome validateOutcome(String id, DelegatedTaskOutcome outcome) {
-    if (id == null
-        || id.length() != 36
-        || outcome == null
-        || outcome.status() == null
-        || !TERMINAL_STATUSES.contains(outcome.status())) {
-      throw new BusinessException(ErrorCode.INVALID_INPUT);
-    }
-    String text =
-        outcome.summary() == null || outcome.summary().isBlank()
-            ? null
-            : validatedText(outcome.summary(), 4000);
-    String fullResultRef =
-        outcome.fullResultRef() == null || outcome.fullResultRef().isBlank()
-            ? null
-            : UuidStrings.require(outcome.fullResultRef());
-    return DelegatedTaskOutcome.builder()
-        .status(outcome.status())
-        .summary(text)
-        .errorCode(optionalTrimmed(outcome.errorCode(), 48))
-        .errorMessage(optionalTrimmed(outcome.errorMessage(), 500))
-        .errorDiagnostic(optionalTrimmed(outcome.errorDiagnostic(), 500))
-        .truncated(outcome.truncated())
-        .fullResultRef(fullResultRef)
-        .fullResultChars(outcome.fullResultChars())
-        .durationMs(outcome.durationMs())
-        .build();
-  }
-
-  private DelegatedTaskView persistTerminalOutcome(
-      RunLease lease, DelegatedTaskRow child, DelegatedTaskOutcome outcome) {
-    Instant finishedAt = nowMicros();
-    Integer durationMs = resolveDurationMs(outcome.durationMs(), child.startedAt(), finishedAt);
-    int updated =
-        delegated.finish(
-            lease,
-            child.id(),
-            outcome.status(),
-            outcome.summary(),
-            outcome.errorCode(),
-            outcome.errorMessage(),
-            outcome.errorDiagnostic(),
-            outcome.truncated(),
-            outcome.fullResultRef(),
-            outcome.fullResultChars(),
-            finishedAt,
-            durationMs);
-    if (updated != 1) {
-      throw new BusinessException(ErrorCode.AGENT_LEASE_LOST);
-    }
-    String stepTerminal =
-        CANCELLED.equals(outcome.status())
-            ? DelegatedStepStatus.CANCELLED.getCode()
-            : DelegatedStepStatus.FAILED.getCode();
-    delegated.closeRunningSteps(
-        child.id(), lease.taskId(), lease.ownerId(), stepTerminal, finishedAt);
-    if (!SUCCEEDED.equals(outcome.status())
-        && (outcome.errorCode() != null || outcome.errorMessage() != null)) {
-      String errorTitle = resolveErrorTitle(outcome.errorCode(), outcome.status());
-      String detail = outcome.errorMessage() != null ? outcome.errorMessage() : outcome.summary();
-      insertErrorStep(
-          child.id(),
-          lease.taskId(),
-          lease.ownerId(),
-          stepTerminal,
-          errorTitle,
-          detail,
-          outcome.errorDiagnostic(),
-          finishedAt);
-    }
-    appendProgress(lease);
-    DelegatedTaskRow saved = delegated.get(lease, child.id());
-    return saved == null ? child.view() : saved.view();
   }
 
   @Override
@@ -475,7 +295,7 @@ public class MybatisDelegatedTaskStore implements DelegatedTaskStore {
       return Optional.empty();
     }
     DelegatedTaskRow row = delegated.get(lease, id);
-    if (row == null || row.fullResultRef() == null || row.fullResultRef().isBlank()) {
+    if (row == null || StringUtils.isBlank(row.fullResultRef())) {
       return Optional.empty();
     }
     return Optional.of(row.fullResultRef());
@@ -486,11 +306,7 @@ public class MybatisDelegatedTaskStore implements DelegatedTaskStore {
   public DelegatedTaskDetailView detail(
       String ownerId, String taskId, String childId, int afterStep) {
     // 1. 校验账号、任务、子任务标识及增量步骤游标。
-    if (ownerId == null
-        || ownerId.isBlank()
-        || taskId == null
-        || taskId.isBlank()
-        || afterStep < 0) {
+    if (StringUtils.isBlank(ownerId) || StringUtils.isBlank(taskId) || afterStep < 0) {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
     }
     String validChildId = UuidStrings.require(childId);
@@ -499,7 +315,7 @@ public class MybatisDelegatedTaskStore implements DelegatedTaskStore {
       throw new BusinessException(ErrorCode.NOT_FOUND);
     }
     // 2. 按需拉取增量步骤与关联冻结材料列表。
-    List<DelegatedTaskStepView> steps =
+    List<DelegatedTaskStepView> stepViews =
         delegated.stepsAfter(ownerId, taskId, validChildId, afterStep).stream()
             .map(DelegatedTaskStepRow::view)
             .toList();
@@ -533,7 +349,7 @@ public class MybatisDelegatedTaskStore implements DelegatedTaskStore {
         .outputTruncated(outputTruncated)
         .fullResultRef(child.fullResultRef())
         .errorDiagnostic(child.errorDiagnostic())
-        .steps(steps)
+        .steps(stepViews)
         .materials(materials)
         .build();
   }
@@ -542,7 +358,7 @@ public class MybatisDelegatedTaskStore implements DelegatedTaskStore {
   @Transactional
   public DelegatedTaskView cancel(String ownerId, String taskId, String childId) {
     // 1. 校验归属并按统一锁序锁定父会话，已终态时幂等返回当前视图。
-    if (ownerId == null || ownerId.isBlank() || taskId == null || taskId.isBlank()) {
+    if (StringUtils.isBlank(ownerId) || StringUtils.isBlank(taskId)) {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
     }
     String validChildId = UuidStrings.require(childId);
@@ -557,12 +373,13 @@ public class MybatisDelegatedTaskStore implements DelegatedTaskStore {
     if (child == null) {
       throw new BusinessException(ErrorCode.NOT_FOUND);
     }
-    if (!RUNNING.equals(child.status())) {
+    if (!DelegatedTaskSupport.RUNNING.equals(child.status())) {
       return child.view();
     }
     // 2. 原子将子任务标记为 cancelled、闭合运行中步骤、追加取消步骤并推送轻量 TASK 事件。
     Instant finishedAt = nowMicros();
-    Integer durationMs = resolveDurationMs(null, child.startedAt(), finishedAt);
+    Integer durationMs =
+        DelegatedTaskSupport.resolveDurationMs(null, child.startedAt(), finishedAt);
     String errorCode = DelegatedErrorCode.CANCELLED_BY_USER.getCode();
     int updated =
         delegated.cancelOwned(
@@ -576,19 +393,69 @@ public class MybatisDelegatedTaskStore implements DelegatedTaskStore {
     if (updated == 1) {
       String cancelledStep = DelegatedStepStatus.CANCELLED.getCode();
       delegated.closeRunningSteps(validChildId, taskId, ownerId, cancelledStep, finishedAt);
-      insertErrorStep(
-          validChildId,
-          taskId,
-          ownerId,
-          cancelledStep,
-          DelegatedErrorCode.CANCELLED_BY_USER.getDesc(),
-          USER_CANCELLED_MESSAGE,
-          null,
-          finishedAt);
+      steps()
+          .insertErrorStep(
+              validChildId,
+              taskId,
+              ownerId,
+              cancelledStep,
+              DelegatedErrorCode.CANCELLED_BY_USER.getDesc(),
+              USER_CANCELLED_MESSAGE,
+              null,
+              finishedAt);
       events.appendTask(ownerId, taskId, ConversationEventKind.TASK);
       notifyActiveRunCancelled(validChildId);
     }
     DelegatedTaskRow saved = delegated.findOwned(ownerId, taskId, validChildId);
+    return saved == null ? child.view() : saved.view();
+  }
+
+  private DelegatedTaskView persistTerminalOutcome(
+      RunLease lease, DelegatedTaskRow child, DelegatedTaskOutcome outcome) {
+    Instant finishedAt = nowMicros();
+    Integer durationMs =
+        DelegatedTaskSupport.resolveDurationMs(outcome.durationMs(), child.startedAt(), finishedAt);
+    int updated =
+        delegated.finish(
+            lease,
+            child.id(),
+            outcome.status(),
+            outcome.summary(),
+            outcome.errorCode(),
+            outcome.errorMessage(),
+            outcome.errorDiagnostic(),
+            outcome.truncated(),
+            outcome.fullResultRef(),
+            outcome.fullResultChars(),
+            finishedAt,
+            durationMs);
+    if (updated != 1) {
+      throw new BusinessException(ErrorCode.AGENT_LEASE_LOST);
+    }
+    String stepTerminal =
+        DelegatedTaskSupport.CANCELLED.equals(outcome.status())
+            ? DelegatedStepStatus.CANCELLED.getCode()
+            : DelegatedStepStatus.FAILED.getCode();
+    delegated.closeRunningSteps(
+        child.id(), lease.taskId(), lease.ownerId(), stepTerminal, finishedAt);
+    if (!DelegatedTaskSupport.SUCCEEDED.equals(outcome.status())
+        && (outcome.errorCode() != null || outcome.errorMessage() != null)) {
+      String errorTitle =
+          DelegatedTaskSupport.resolveErrorTitle(outcome.errorCode(), outcome.status());
+      String detail = outcome.errorMessage() != null ? outcome.errorMessage() : outcome.summary();
+      steps()
+          .insertErrorStep(
+              child.id(),
+              lease.taskId(),
+              lease.ownerId(),
+              stepTerminal,
+              errorTitle,
+              detail,
+              outcome.errorDiagnostic(),
+              finishedAt);
+    }
+    appendProgress(lease);
+    DelegatedTaskRow saved = delegated.get(lease, child.id());
     return saved == null ? child.view() : saved.view();
   }
 
@@ -602,7 +469,8 @@ public class MybatisDelegatedTaskStore implements DelegatedTaskStore {
     // 仅索引 running 与 succeeded 行，与部分唯一索引语义一致，允许失败或取消后重派同一目标。
     Map<String, DelegatedTaskRow> activeOrSucceeded = new HashMap<>();
     for (DelegatedTaskRow row : current) {
-      if (RUNNING.equals(row.status()) || SUCCEEDED.equals(row.status())) {
+      if (DelegatedTaskSupport.RUNNING.equals(row.status())
+          || DelegatedTaskSupport.SUCCEEDED.equals(row.status())) {
         activeOrSucceeded.put(row.fingerprint(), row);
       }
     }
@@ -613,7 +481,7 @@ public class MybatisDelegatedTaskStore implements DelegatedTaskStore {
         && fingerprints.stream()
             .map(activeOrSucceeded::get)
             .filter(Objects::nonNull)
-            .anyMatch(row -> RUNNING.equals(row.status()))) {
+            .anyMatch(row -> DelegatedTaskSupport.RUNNING.equals(row.status()))) {
       throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
     }
     int ordinal = delegated.countInGoalRevision(lease);
@@ -628,33 +496,7 @@ public class MybatisDelegatedTaskStore implements DelegatedTaskStore {
       if (row == null) {
         DelegatedAssignment item = assignments.get(i);
         row =
-            DelegatedTaskRow.builder()
-                .id(UUID.randomUUID().toString())
-                .parentTaskId(lease.taskId())
-                .ownerId(lease.ownerId())
-                .goalRevision(lease.goalRevision())
-                .runId(lease.runId())
-                .fingerprint(key)
-                .goal(item.goal())
-                .role(item.role())
-                .contextText(item.context())
-                .status(RUNNING)
-                .summary(null)
-                .currentActivity(null)
-                .iterationCount(0)
-                .maxIterations(DEFAULT_MAX_ITERATIONS)
-                .toolCallCount(0)
-                .traceVersion(0)
-                .errorCode(null)
-                .errorMessage(null)
-                .errorDiagnostic(null)
-                .truncated(false)
-                .fullResultRef(null)
-                .fullResultChars(null)
-                .startedAt(startedAt)
-                .finishedAt(null)
-                .durationMs(null)
-                .build();
+            DelegatedTaskSupport.newRunningRow(lease, key, item, DEFAULT_MAX_ITERATIONS, startedAt);
         delegated.insert(lease, ++ordinal, row);
       }
       views.add(row.view());
@@ -665,48 +507,6 @@ public class MybatisDelegatedTaskStore implements DelegatedTaskStore {
       appendProgress(lease);
     }
     return new DelegatedTaskBatch(views, started);
-  }
-
-  private static DelegatedTaskBatch replay(
-      String fingerprint, DelegationCall call, List<DelegatedTaskRow> current) {
-    if (!fingerprint.equals(call.fingerprint())) {
-      throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
-    }
-    Map<String, DelegatedTaskView> children = new HashMap<>();
-    for (DelegatedTaskRow row : current) {
-      children.put(row.id(), row.view());
-    }
-    List<String> ids = List.of(JsonUtils.fromJson(call.childIds(), String[].class));
-    return new DelegatedTaskBatch(ids.stream().map(children::get).toList(), false);
-  }
-
-  private void insertErrorStep(
-      String childId,
-      String parentTaskId,
-      String ownerId,
-      String status,
-      String title,
-      String detailSummary,
-      String diagnostic,
-      Instant now) {
-    int stepNo = delegated.nextStepNo(childId);
-    String safeTitle = clipText(title == null || title.isBlank() ? "异常记录" : title.strip(), 200);
-    DelegatedTaskStepRow step =
-        DelegatedTaskStepRow.builder()
-            .id(UUID.randomUUID().toString())
-            .stepNo(stepNo)
-            .kind(DelegatedStepKind.ERROR.getCode())
-            .status(status)
-            .title(safeTitle)
-            .detailSummary(optionalClipped(detailSummary, 500))
-            .inputJson(null)
-            .outputPreview(optionalClipped(diagnostic, 500))
-            .materialId(null)
-            .durationMs(null)
-            .startedAt(now)
-            .finishedAt(now)
-            .build();
-    delegated.insertStep(childId, parentTaskId, ownerId, step);
   }
 
   private void notifyActiveRunCancelled(String childId) {
@@ -728,6 +528,10 @@ public class MybatisDelegatedTaskStore implements DelegatedTaskStore {
     }
   }
 
+  private DelegatedTaskSteps steps() {
+    return new DelegatedTaskSteps(delegated, events);
+  }
+
   private void lockLease(RunLease lease) {
     if (lease == null
         || conversations.lockConversation(lease.ownerId(), lease.conversationId()) == null) {
@@ -744,88 +548,5 @@ public class MybatisDelegatedTaskStore implements DelegatedTaskStore {
 
   private Instant nowMicros() {
     return clock.instant().truncatedTo(ChronoUnit.MICROS);
-  }
-
-  private static Integer resolveDurationMs(Long explicit, Instant startedAt, Instant finishedAt) {
-    if (explicit != null && explicit >= 0) {
-      return toBoundedInt(explicit);
-    }
-    if (startedAt == null || finishedAt == null) {
-      return null;
-    }
-    long millis = Math.max(0L, Duration.between(startedAt, finishedAt).toMillis());
-    return toBoundedInt(millis);
-  }
-
-  private static Integer toBoundedInt(Long value) {
-    if (value == null || value < 0) {
-      return null;
-    }
-    return value > Integer.MAX_VALUE ? Integer.MAX_VALUE : value.intValue();
-  }
-
-  private static String resolveErrorTitle(String errorCode, String status) {
-    if (errorCode != null) {
-      for (DelegatedErrorCode code : DelegatedErrorCode.values()) {
-        if (code.getCode().equals(errorCode)) {
-          return code.getDesc();
-        }
-      }
-    }
-    return CANCELLED.equals(status) ? "已取消" : "执行失败";
-  }
-
-  private static DelegatedAssignment normalize(DelegatedAssignment assignment) {
-    if (assignment == null) {
-      throw new BusinessException(ErrorCode.INVALID_INPUT);
-    }
-    String goal = validatedText(assignment.goal(), 2000);
-    if (goal.isBlank()) {
-      throw new BusinessException(ErrorCode.INVALID_INPUT);
-    }
-    String rawContext = assignment.context();
-    String context =
-        rawContext == null || rawContext.isBlank() ? null : validatedText(rawContext, 12000);
-    String rawRole = assignment.role();
-    String role = rawRole == null || rawRole.isBlank() ? null : validatedText(rawRole, 40);
-    return new DelegatedAssignment(goal, context, role);
-  }
-
-  private static String validatedText(String value, int max) {
-    if (value == null
-        || value.codePointCount(0, value.length()) > max
-        || value
-            .codePoints()
-            .anyMatch(
-                point ->
-                    point == 0
-                        || (point >= Character.MIN_SURROGATE
-                            && point <= Character.MAX_SURROGATE))) {
-      throw new BusinessException(ErrorCode.INVALID_INPUT);
-    }
-    return value.strip();
-  }
-
-  private static String optionalTrimmed(String value, int maxCodePoints) {
-    if (value == null || value.isBlank()) {
-      return null;
-    }
-    String clean = value.replace("\u0000", "").strip();
-    return clean.isEmpty() ? null : clipText(clean, maxCodePoints);
-  }
-
-  private static String optionalClipped(String value, int maxCodePoints) {
-    if (value == null || value.isEmpty()) {
-      return null;
-    }
-    String clean = value.replace("\u0000", "");
-    return clean.isBlank() ? null : clipText(clean, maxCodePoints);
-  }
-
-  private static String clipText(String value, int maxCodePoints) {
-    if (value.codePointCount(0, value.length()) <= maxCodePoints) {
-      return value;
-    }
-    return value.substring(0, value.offsetByCodePoints(0, maxCodePoints));
   }
 }

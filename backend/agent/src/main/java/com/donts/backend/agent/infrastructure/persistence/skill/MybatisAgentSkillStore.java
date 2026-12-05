@@ -7,7 +7,7 @@ import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
 import com.donts.backend.common.json.JsonUtils;
 import com.donts.backend.identity.api.OwnerLockApi;
-import java.nio.charset.StandardCharsets;
+import com.google.common.base.Utf8;
 import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -118,7 +118,7 @@ public class MybatisAgentSkillStore implements AgentSkillStore {
 
   private static String encodeBoundedManifest(StoredAgentSkill skill) {
     String manifestJson = JsonUtils.toJson(skill.fileManifest());
-    if (manifestJson.getBytes(StandardCharsets.UTF_8).length > MAX_FILE_MANIFEST_BYTES) {
+    if (Utf8.encodedLength(manifestJson) > MAX_FILE_MANIFEST_BYTES) {
       throw new BusinessException(ErrorCode.PAYLOAD_TOO_LARGE);
     }
     return manifestJson;

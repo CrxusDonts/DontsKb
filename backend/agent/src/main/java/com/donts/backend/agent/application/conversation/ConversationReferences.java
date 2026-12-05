@@ -27,6 +27,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
+import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Service;
 
 /**
@@ -243,10 +244,9 @@ public class ConversationReferences {
   }
 
   private static String fallbackTitle(String candidate, String fallback) {
-    if (candidate == null || candidate.isBlank()) {
+    if (StringUtils.isBlank(candidate)) {
       return fallback;
     }
-    String trimmed = candidate.strip();
-    return trimmed.length() > 160 ? trimmed.substring(0, 160) : trimmed;
+    return StringUtils.left(candidate.strip(), 160);
   }
 }

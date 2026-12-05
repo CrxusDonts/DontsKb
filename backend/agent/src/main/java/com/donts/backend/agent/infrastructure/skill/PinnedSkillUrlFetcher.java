@@ -23,6 +23,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import lombok.Builder;
 import lombok.RequiredArgsConstructor;
+import org.apache.commons.lang3.StringUtils;
 import org.apache.hc.client5.http.classic.methods.HttpGet;
 import org.apache.hc.client5.http.config.RequestConfig;
 import org.apache.hc.client5.http.impl.DefaultSchemePortResolver;
@@ -265,7 +266,7 @@ public class PinnedSkillUrlFetcher implements SkillUrlFetcher {
   }
 
   private static String requireBoundedInput(String rawUrl) {
-    if (rawUrl == null || rawUrl.isBlank()) {
+    if (StringUtils.isBlank(rawUrl)) {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
     }
     String trimmed = rawUrl.strip();
@@ -290,17 +291,7 @@ public class PinnedSkillUrlFetcher implements SkillUrlFetcher {
   }
 
   private static String trimSlashes(String value) {
-    if (value == null || value.isBlank()) {
-      return "";
-    }
-    String result = value.strip();
-    while (result.startsWith("/")) {
-      result = result.substring(1);
-    }
-    while (result.endsWith("/")) {
-      result = result.substring(0, result.length() - 1);
-    }
-    return result;
+    return StringUtils.strip(StringUtils.stripToEmpty(value), "/");
   }
 
   private static boolean isZipPathUrl(String url) {

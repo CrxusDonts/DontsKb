@@ -11,8 +11,6 @@ import com.donts.backend.agent.application.approval.dto.LockedProposalContext;
 import com.donts.backend.agent.application.approval.dto.McpAccessProposalContent;
 import com.donts.backend.agent.application.approval.dto.McpActionProposalContent;
 import com.donts.backend.agent.application.approval.dto.OperationReceipt;
-import com.donts.backend.agent.application.approval.dto.PrepareProposalCommand;
-import com.donts.backend.agent.application.approval.dto.ProposalContent;
 import com.donts.backend.agent.application.approval.dto.ProposalKind;
 import com.donts.backend.agent.application.approval.dto.ProposalStatus;
 import com.donts.backend.agent.application.approval.dto.ProposalSummary;
@@ -31,18 +29,13 @@ import com.donts.backend.agent.domain.task.model.TaskBlockerCode;
 import com.donts.backend.agent.domain.task.model.TaskStatus;
 import com.donts.backend.agent.domain.task.service.ContentDigests;
 import com.donts.backend.capture.api.CaptureAgentApi;
-import com.donts.backend.capture.api.CaptureAgentApi.Note;
-import com.donts.backend.capture.api.CaptureAgentApi.Snapshot;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
 import com.donts.backend.common.json.JsonUtils;
 import com.donts.backend.identity.api.ExecutionIdentity;
 import com.donts.backend.identity.api.ExecutionIdentity.SessionReference;
 import com.donts.backend.knowledge.api.KnowledgeApi;
-import com.donts.backend.knowledge.api.KnowledgeApi.DocumentSnapshot;
 import com.donts.backend.knowledge.api.KnowledgeEditApi;
-import com.donts.backend.knowledge.api.KnowledgeEditApi.EditReceipt;
-import com.donts.backend.knowledge.api.edit.CommitContentEdit;
 import java.time.Instant;
 import java.util.EnumSet;
 import java.util.List;
@@ -195,54 +188,7 @@ public class ProposalDecisions {
   @Transactional
   public boolean autoCapture(RunLease lease, String proposalId, boolean bypass) {
     return fence.fenced(
-        lease,
-        () -> {
-          // 1. 核对提案归属当前运行目标修订且确为收集条目类型。
-          ProposalSummary proposal = approvals.inspect(lease.ownerId(), proposalId);
-          if (!proposal.taskId().equals(lease.taskId())
-              || proposal.goalRevision() != lease.goalRevision()
-              || ProposalKind.fromCode(proposal.kind()) != ProposalKind.CAPTURE_NOTE) {
-            throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
-          }
-          ProposalStatus status = ProposalStatus.fromCode(proposal.status());
-          if (status == ProposalStatus.APPLIED) {
-            return true;
-          }
-          if (status != ProposalStatus.PENDING) {
-            throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
-          }
-          String grantId = null;
-          if (bypass) {
-            if (!identity.isActive(new SessionReference(lease.ownerId(), lease.sessionDigest()))) {
-              throw new BusinessException(ErrorCode.UNAUTHENTICATED);
-            }
-          } else {
-            // 2. 仅消费准入时冻结且当前设备仍有效的收集授权；无有效授权则暂停等待人工确认。
-            Optional<String> grant = captureGrants.lockActive(lease);
-            if (grant.isEmpty()) {
-              return false;
-            }
-            grantId = grant.get();
-          }
-          if (!proposal.expiresAt().isAfter(Instant.now())) {
-            throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
-          }
-          // 3. 通过公开收集 API 创建条目并同事务提交回执、授权/自动批准记录与事件。
-          ProposalContent content = approvals.readContent(lease.ownerId(), proposalId);
-          if (!(content instanceof CaptureNoteContent captureContent)) {
-            throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
-          }
-          OperationReceipt receipt =
-              applyCaptureWrite(lease.ownerId(), proposalId, captureContent.note());
-          if (bypass) {
-            approvals.markAutoApplied(proposalId, receipt);
-          } else {
-            approvals.markResolved(proposalId, ProposalStatus.APPLIED, receipt, null);
-            approvals.recordUsedGrant(proposalId, grantId);
-          }
-          approvals.appendTaskEvent(lease.ownerId(), lease.taskId(), ConversationEventKind.RESULT);
-          return true;
-        });
+        lease, () -> writeApplier().autoCaptureInsideFence(lease, proposalId, bypass));
   }
 
   /**
@@ -256,52 +202,7 @@ public class ProposalDecisions {
   @Transactional
   public AutoApplyDocumentResult autoApplyDocument(RunLease lease, String proposalId) {
     return fence.fenced(
-        lease,
-        () -> {
-          if (!identity.isActive(new SessionReference(lease.ownerId(), lease.sessionDigest()))) {
-            throw new BusinessException(ErrorCode.UNAUTHENTICATED);
-          }
-          ProposalSummary proposal = approvals.inspect(lease.ownerId(), proposalId);
-          ProposalKind kind = ProposalKind.fromCode(proposal.kind());
-          if (!proposal.taskId().equals(lease.taskId())
-              || proposal.goalRevision() != lease.goalRevision()
-              || (kind != ProposalKind.DOCUMENT_CREATE && kind != ProposalKind.DOCUMENT_EDIT)) {
-            throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
-          }
-          ProposalStatus status = ProposalStatus.fromCode(proposal.status());
-          if (status == ProposalStatus.APPLIED) {
-            return AutoApplyDocumentResult.APPLIED;
-          }
-          if (status == ProposalStatus.CONFLICTED) {
-            return AutoApplyDocumentResult.CONFLICTED;
-          }
-          if (status != ProposalStatus.PENDING || !proposal.expiresAt().isAfter(Instant.now())) {
-            throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
-          }
-          ProposalContent content = approvals.readContent(lease.ownerId(), proposalId);
-          OperationReceipt receipt =
-              switch (content) {
-                case DocumentCreateContent createContent ->
-                    applyDocumentCreateWrite(lease.ownerId(), proposalId, createContent.payload());
-                case DocumentEditContent editContent -> {
-                  if (!edits.currentRevision(
-                      lease.ownerId(), editContent.documentId(), proposal.baseRevision())) {
-                    approvals.markResolved(proposalId, ProposalStatus.CONFLICTED, null, null);
-                    approvals.invalidatePending(proposal.taskId(), ProposalStatus.CANCELLED);
-                    yield null;
-                  }
-                  yield applyDocumentEditWrite(
-                      lease.ownerId(), proposalId, editContent.documentId(), editContent.payload());
-                }
-                default -> throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
-              };
-          if (receipt == null) {
-            return AutoApplyDocumentResult.CONFLICTED;
-          }
-          approvals.markAutoApplied(proposalId, receipt);
-          approvals.appendTaskEvent(lease.ownerId(), lease.taskId(), ConversationEventKind.RESULT);
-          return AutoApplyDocumentResult.APPLIED;
-        });
+        lease, () -> writeApplier().autoApplyDocumentInsideFence(lease, proposalId));
   }
 
   /**
@@ -316,32 +217,7 @@ public class ProposalDecisions {
   public OperationReceipt createAutoApprovedCreate(
       RunLease lease, String callId, CreateProposalContent content) {
     return fence.fenced(
-        lease,
-        () -> {
-          if (!identity.isActive(new SessionReference(lease.ownerId(), lease.sessionDigest()))) {
-            throw new BusinessException(ErrorCode.UNAUTHENTICATED);
-          }
-          content.content();
-          PrepareProposalCommand command =
-              PrepareProposalCommand.builder()
-                  .lease(lease)
-                  .callId(callId)
-                  .targetId(content.operationId())
-                  .baseRevision(0L)
-                  .summary("新建页面：" + content.title())
-                  .content(new DocumentCreateContent(content))
-                  .build();
-          ProposalSummary proposal = approvals.prepare(command);
-          if (ProposalStatus.APPLIED.getCode().equals(proposal.status())
-              && proposal.receipt() != null) {
-            return proposal.receipt();
-          }
-          OperationReceipt receipt =
-              applyDocumentCreateWrite(lease.ownerId(), proposal.id(), content);
-          approvals.markAutoApplied(proposal.id(), receipt);
-          approvals.appendTaskEvent(lease.ownerId(), lease.taskId(), ConversationEventKind.RESULT);
-          return receipt;
-        });
+        lease, () -> writeApplier().createAutoApprovedCreateInsideFence(lease, callId, content));
   }
 
   /**
@@ -359,34 +235,7 @@ public class ProposalDecisions {
       RunLease lease, String callId, String documentId, EditProposalContent content) {
     return fence.fenced(
         lease,
-        () -> {
-          if (!identity.isActive(new SessionReference(lease.ownerId(), lease.sessionDigest()))) {
-            throw new BusinessException(ErrorCode.UNAUTHENTICATED);
-          }
-          if (!edits.currentRevision(lease.ownerId(), documentId, content.plan().baseRevision())) {
-            return Optional.empty();
-          }
-          String summary = "修改文章：" + content.prepared().before().title();
-          PrepareProposalCommand command =
-              PrepareProposalCommand.builder()
-                  .lease(lease)
-                  .callId(callId)
-                  .targetId(documentId)
-                  .baseRevision(content.plan().baseRevision())
-                  .summary(summary)
-                  .content(new DocumentEditContent(documentId, content))
-                  .build();
-          ProposalSummary proposal = approvals.prepare(command);
-          if (ProposalStatus.APPLIED.getCode().equals(proposal.status())
-              && proposal.receipt() != null) {
-            return Optional.of(proposal.receipt());
-          }
-          OperationReceipt receipt =
-              applyDocumentEditWrite(lease.ownerId(), proposal.id(), documentId, content);
-          approvals.markAutoApplied(proposal.id(), receipt);
-          approvals.appendTaskEvent(lease.ownerId(), lease.taskId(), ConversationEventKind.RESULT);
-          return Optional.of(receipt);
-        });
+        () -> writeApplier().createAutoApprovedEditInsideFence(lease, callId, documentId, content));
   }
 
   /**
@@ -527,9 +376,10 @@ public class ProposalDecisions {
   private OperationReceipt executeConfirmWrite(
       SessionReference session, LockedProposalContext ctx, String operationId, String digest) {
     ProposalSummary proposal = ctx.proposal();
+    ProposalWriteApplier applier = writeApplier();
     return switch (ctx.content()) {
       case DocumentCreateContent createContent ->
-          applyDocumentCreateWrite(session.ownerId(), proposal.id(), createContent.payload());
+          applier.applyDocumentCreate(session.ownerId(), createContent.payload());
       case DocumentEditContent editContent -> {
         // 既有文章编辑严格复核基准修订，修订漂移时标记 CONFLICTED 并阻塞任务，不覆盖他人修改。
         if (!edits.currentRevision(
@@ -540,11 +390,11 @@ public class ProposalDecisions {
               session.ownerId(), proposal, ProposalStatus.CONFLICTED, REASON_REVISION_CONFLICT);
           yield null;
         }
-        yield applyDocumentEditWrite(
-            session.ownerId(), proposal.id(), editContent.documentId(), editContent.payload());
+        yield applier.applyDocumentEdit(
+            session.ownerId(), editContent.documentId(), editContent.payload());
       }
       case CaptureNoteContent captureContent ->
-          applyCaptureWrite(session.ownerId(), proposal.id(), captureContent.note());
+          applier.applyCapture(session.ownerId(), proposal.id(), captureContent.note());
       case McpActionProposalContent ignored ->
           throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
       case McpAccessProposalContent ignored ->
@@ -554,52 +404,8 @@ public class ProposalDecisions {
     };
   }
 
-  private OperationReceipt applyDocumentCreateWrite(
-      String ownerId, String proposalId, CreateProposalContent create) {
-    DocumentSnapshot saved =
-        knowledge.createDocument(
-            ownerId, create.operationId(), create.title(), create.content(), null, null);
-    String resultHash =
-        ContentDigests.sha256(
-            JsonUtils.toCanonicalJson(Map.of("title", saved.title(), "content", saved.content())));
-    return OperationReceipt.builder()
-        .action(ProposalKind.DOCUMENT_CREATE.getCode())
-        .targetId(saved.id())
-        .operationId(create.operationId())
-        .revision(saved.revision())
-        .resultHash(resultHash)
-        .changedBlockIds(
-            saved.content().editor().children().stream().map(n -> n.blockId()).toList())
-        .build();
-  }
-
-  private OperationReceipt applyDocumentEditWrite(
-      String ownerId, String proposalId, String documentId, EditProposalContent edit) {
-    CommitContentEdit command =
-        new CommitContentEdit(edit.plan(), edit.prepared().preview().digest());
-    EditReceipt saved = edits.commit(ownerId, documentId, command);
-    return OperationReceipt.builder()
-        .action(ProposalKind.DOCUMENT_EDIT.getCode())
-        .targetId(saved.documentId())
-        .operationId(saved.operationId())
-        .revision(saved.revision())
-        .resultHash(saved.resultHash())
-        .changedBlockIds(saved.changedBlockIds())
-        .segment(edit.segment())
-        .build();
-  }
-
-  private OperationReceipt applyCaptureWrite(String ownerId, String proposalId, Note note) {
-    // 使用提案标识作为业务幂等键，收集条目创建与提案回执在调用方事务中原子提交。
-    Snapshot saved = captures.createNote(ownerId, proposalId, note);
-    return OperationReceipt.builder()
-        .action(ProposalKind.CAPTURE_NOTE.getCode())
-        .targetId(saved.id())
-        .operationId(proposalId)
-        .revision(saved.revision())
-        .resultHash(ContentDigests.sha256(JsonUtils.toJson(saved)))
-        .changedBlockIds(List.of())
-        .build();
+  private ProposalWriteApplier writeApplier() {
+    return new ProposalWriteApplier(approvals, knowledge, edits, captures, captureGrants, identity);
   }
 
   private void validateActiveDecisionState(
