@@ -4,10 +4,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
+import 'kb_glass.dart';
 import 'kb_tokens.dart';
 
-/// Diffused-shadow 18px-radius settings card container matching Light Editorial
-/// Paper `SettingsGroup` (`docs/design/design-system.md`).
+/// Native 26px floating frosted-glass settings group container (`DESIGN.md` §4).
 class SettingsGroup extends StatelessWidget {
   const SettingsGroup({
     super.key,
@@ -16,23 +16,27 @@ class SettingsGroup extends StatelessWidget {
     this.footer,
     required this.children,
     this.margin = const EdgeInsets.only(bottom: 14),
+    this.enableBlur = true,
   });
 
-  /// Optional 12px muted header above the group card.
+  /// Optional 15px/w600 `ink2` section label above the glass panel.
   final String? title;
 
   /// Optional widget aligned to the right of [title].
   final Widget? trailing;
 
-  /// Optional muted caption rendered below the group card.
+  /// Optional muted caption rendered below the glass panel.
   final String? footer;
 
-  /// Rows rendered inside the group; 1px hairlines are inserted between items
+  /// Rows rendered inside the group; 0.5px hairlines are inserted between items
   /// with no trailing divider after the final row.
   final List<Widget> children;
 
   /// Outer spacing around the group. Defaults to `14px` bottom gap.
   final EdgeInsetsGeometry margin;
+
+  /// Whether backdrop blur is active on the glass panel.
+  final bool enableBlur;
 
   @override
   Widget build(BuildContext context) {
@@ -47,7 +51,7 @@ class SettingsGroup extends StatelessWidget {
         children: <Widget>[
           if (title != null || trailing != null)
             Padding(
-              padding: const EdgeInsets.only(left: 2, right: 2, bottom: 6),
+              padding: const EdgeInsets.only(left: 18, right: 18, bottom: 8),
               child: Row(
                 children: <Widget>[
                   if (title != null)
@@ -55,9 +59,10 @@ class SettingsGroup extends StatelessWidget {
                       child: Text(
                         title!,
                         style: kb.uiTextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w500,
-                          color: kb.fgMuted,
+                          fontSize: 15,
+                          fontWeight: FontWeight.w600,
+                          height: 1.3,
+                          color: kb.ink2,
                         ),
                       ),
                     ),
@@ -65,13 +70,10 @@ class SettingsGroup extends StatelessWidget {
                 ],
               ),
             ),
-          Container(
-            decoration: BoxDecoration(
-              color: kb.surface,
-              borderRadius: kb.borderRadiusGroup,
-              boxShadow: kb.shadowCard,
-            ),
-            clipBehavior: Clip.antiAlias,
+          KbGlassPanel(
+            radius: kb.radiusPanel,
+            enableBlur: enableBlur,
+            padding: const EdgeInsets.symmetric(vertical: 4),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               mainAxisSize: MainAxisSize.min,
@@ -80,9 +82,10 @@ class SettingsGroup extends StatelessWidget {
                   visibleChildren[i],
                   if (i < visibleChildren.length - 1)
                     Divider(
-                      height: 1,
-                      thickness: 1,
-                      color: kb.line.withValues(alpha: 0.7),
+                      height: 0.5,
+                      thickness: 0.5,
+                      indent: 18,
+                      color: kb.hairline,
                     ),
                 ],
               ],
@@ -90,13 +93,13 @@ class SettingsGroup extends StatelessWidget {
           ),
           if (footer != null)
             Padding(
-              padding: const EdgeInsets.only(left: 2, right: 2, top: 6),
+              padding: const EdgeInsets.only(left: 18, right: 18, top: 8),
               child: Text(
                 footer!,
                 style: kb.uiTextStyle(
-                  fontSize: 11.5,
+                  fontSize: 12.5,
                   height: 1.45,
-                  color: kb.fgFaint,
+                  color: kb.ink2,
                 ),
               ),
             ),
@@ -106,9 +109,8 @@ class SettingsGroup extends StatelessWidget {
   }
 }
 
-/// Single row inside a [SettingsGroup]: 13px label + optional 11.5px
-/// description on the left, control on the right, and optional inline
-/// [expandedChild] rendered beneath the row.
+/// Single row inside a [SettingsGroup]: system-UI title + optional description
+/// on the left, control on the right, and optional inline [expandedChild].
 class SettingsRow extends StatefulWidget {
   const SettingsRow({
     super.key,
@@ -119,7 +121,7 @@ class SettingsRow extends StatefulWidget {
     this.trailing,
     this.expandedChild,
     this.onTap,
-    this.padding = const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+    this.padding = const EdgeInsets.symmetric(horizontal: 18, vertical: 13),
   });
 
   final String title;
@@ -151,10 +153,10 @@ class _SettingsRowState extends State<SettingsRow> {
         Text(
           widget.title,
           style: kb.uiTextStyle(
-            fontSize: 13,
+            fontSize: 15,
             fontWeight: FontWeight.w500,
             height: 1.35,
-            color: kb.fg,
+            color: kb.ink,
           ),
         ),
         if (widget.description != null) ...<Widget>[
@@ -166,10 +168,10 @@ class _SettingsRowState extends State<SettingsRow> {
                 ? TextOverflow.ellipsis
                 : null,
             style: kb.uiTextStyle(
-              fontSize: 11.5,
+              fontSize: 13,
               fontWeight: FontWeight.w400,
               height: 1.4,
-              color: kb.fgMuted,
+              color: kb.ink2,
             ),
           ),
         ],
@@ -187,7 +189,7 @@ class _SettingsRowState extends State<SettingsRow> {
               children: <Widget>[
                 if (widget.leading != null) ...<Widget>[
                   widget.leading!,
-                  const SizedBox(width: 10),
+                  const SizedBox(width: 12),
                 ],
                 Expanded(child: labelColumn),
                 if (widget.trailing != null) ...<Widget>[
@@ -206,7 +208,7 @@ class _SettingsRowState extends State<SettingsRow> {
                     children: <Widget>[
                       if (widget.leading != null) ...<Widget>[
                         widget.leading!,
-                        const SizedBox(width: 10),
+                        const SizedBox(width: 12),
                       ],
                       Expanded(child: labelColumn),
                       const SizedBox(width: 12),
@@ -223,7 +225,7 @@ class _SettingsRowState extends State<SettingsRow> {
                       children: <Widget>[
                         if (widget.leading != null) ...<Widget>[
                           widget.leading!,
-                          const SizedBox(width: 10),
+                          const SizedBox(width: 12),
                         ],
                         Expanded(child: labelColumn),
                       ],
@@ -262,7 +264,7 @@ class _SettingsRowState extends State<SettingsRow> {
               decoration: BoxDecoration(
                 color: _hovered ? kb.hover : Colors.transparent,
                 border: _focused
-                    ? Border.all(color: kb.primary, width: 1.5)
+                    ? Border.all(color: kb.amber, width: 1.5)
                     : null,
               ),
               child: rowContent,
@@ -283,12 +285,10 @@ class _SettingsRowState extends State<SettingsRow> {
         rowContent,
         Container(
           decoration: BoxDecoration(
-            color: kb.paper,
-            border: Border(
-              top: BorderSide(color: kb.line.withValues(alpha: 0.7)),
-            ),
+            color: kb.well.withValues(alpha: 0.55),
+            border: Border(top: BorderSide(color: kb.hairline, width: 0.5)),
           ),
-          padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+          padding: const EdgeInsets.fromLTRB(18, 12, 18, 12),
           child: widget.expandedChild,
         ),
       ],

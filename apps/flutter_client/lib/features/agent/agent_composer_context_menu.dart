@@ -151,16 +151,7 @@ class _AgentComposerContextMenuState extends State<AgentComposerContextMenu> {
           targetAnchor: Alignment.bottomCenter,
         ),
       ),
-      padding: const EdgeInsets.all(4),
-      decoration: ShadDecoration(
-        color: kb.surface,
-        shadows: kb.shadowOverlay,
-        border: ShadBorder.all(
-          radius: kb.borderRadiusCard,
-          color: kb.lineStrong,
-          width: 1,
-        ),
-      ),
+      padding: const EdgeInsets.all(6),
       popover: (_) => SizedBox(
         width: 176,
         child: _buildOptions(close: _contextPopover.hide),

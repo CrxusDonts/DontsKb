@@ -238,7 +238,7 @@ void main() {
   tearDown(() => KbMotion.disableContinuousAnimations = false);
 
   testWidgets(
-    'CaptureEditorialButton centers label text vertically inside button bounds',
+    'CaptureActionButton centers label text vertically inside button bounds',
     (tester) async {
       await tester.pumpWidget(
         _wrapViewport(
@@ -246,13 +246,13 @@ void main() {
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                CaptureEditorialButton(
+                CaptureActionButton(
                   label: '保存',
                   primary: true,
                   onPressed: () {},
                 ),
                 const SizedBox(width: 8),
-                CaptureEditorialButton(label: '取消', onPressed: () {}),
+                CaptureActionButton(label: '取消', onPressed: () {}),
               ],
             ),
           ),
@@ -260,7 +260,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      final saveButton = find.widgetWithText(CaptureEditorialButton, '保存');
+      final saveButton = find.widgetWithText(CaptureActionButton, '保存');
       final saveText = find.descendant(
         of: saveButton,
         matching: find.text('保存'),

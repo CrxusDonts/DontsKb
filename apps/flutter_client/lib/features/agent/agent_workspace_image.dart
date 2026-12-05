@@ -47,9 +47,9 @@ class _AgentWorkspaceImageState extends State<AgentWorkspaceImage> {
   bool get _isShowingSource => _isSvg && (widget.showSource ?? _showSource);
 
   Color get _background => switch (_backdrop) {
-    _Backdrop.theme => context.kb.surface,
-    _Backdrop.light => const Color(0xfffaf8f5),
-    _Backdrop.dark => const Color(0xff191715),
+    _Backdrop.theme => context.kb.readingSurfaceSolid,
+    _Backdrop.light => KbTokens.light.readingSurfaceSolid,
+    _Backdrop.dark => KbTokens.dark.readingSurfaceSolid,
   };
 
   int get _rgb => _background.toARGB32() & 0xffffff;
@@ -179,8 +179,10 @@ class _AgentWorkspaceImageState extends State<AgentWorkspaceImage> {
                   : const EdgeInsets.only(bottom: 8),
               decoration: widget.framed
                   ? BoxDecoration(
-                      color: kb.panel,
-                      border: Border(bottom: BorderSide(color: kb.line)),
+                      color: kb.well.withValues(alpha: 0.35),
+                      border: Border(
+                        bottom: BorderSide(color: kb.hairline, width: 0.5),
+                      ),
                     )
                   : null,
               child: Wrap(
@@ -203,56 +205,26 @@ class _AgentWorkspaceImageState extends State<AgentWorkspaceImage> {
                           onChanged: _setShowSource,
                         ),
                       if (!_isShowingSource)
-                        Container(
-                          padding: const EdgeInsets.all(2),
-                          decoration: BoxDecoration(
-                            color: kb.subtle,
-                            borderRadius: kb.borderRadiusControl,
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: <Widget>[
-                              for (final option in const [
-                                (_Backdrop.theme, '跟随主题'),
-                                (_Backdrop.light, '浅色底'),
-                                (_Backdrop.dark, '深色底'),
-                              ])
-                                MouseRegion(
-                                  cursor: SystemMouseCursors.click,
-                                  child: GestureDetector(
-                                    behavior: HitTestBehavior.opaque,
-                                    onTap: () => _selectBackdrop(option.$1),
-                                    child: Container(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 8,
-                                        vertical: 3,
-                                      ),
-                                      decoration: BoxDecoration(
-                                        color: _backdrop == option.$1
-                                            ? kb.surface
-                                            : Colors.transparent,
-                                        borderRadius: kb.borderRadiusMenuItem,
-                                        boxShadow: _backdrop == option.$1
-                                            ? kb.shadowCard
-                                            : null,
-                                      ),
-                                      child: Text(
-                                        option.$2,
-                                        style: kb.uiTextStyle(
-                                          fontSize: 11.5,
-                                          fontWeight: _backdrop == option.$1
-                                              ? FontWeight.w600
-                                              : FontWeight.w400,
-                                          color: _backdrop == option.$1
-                                              ? kb.fg
-                                              : kb.fgMuted,
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                            ],
-                          ),
+                        KbSegmentedControl<_Backdrop>(
+                          value: _backdrop,
+                          compact: true,
+                          fontSize: 11.5,
+                          selectedFontWeight: FontWeight.w600,
+                          options: const [
+                            KbSegmentedOption(
+                              value: _Backdrop.theme,
+                              label: '跟随主题',
+                            ),
+                            KbSegmentedOption(
+                              value: _Backdrop.light,
+                              label: '浅色底',
+                            ),
+                            KbSegmentedOption(
+                              value: _Backdrop.dark,
+                              label: '深色底',
+                            ),
+                          ],
+                          onChanged: _selectBackdrop,
                         ),
                     ],
                   ),
@@ -274,10 +246,16 @@ class _AgentWorkspaceImageState extends State<AgentWorkspaceImage> {
                             padding: const EdgeInsets.symmetric(horizontal: 4),
                             child: Text(
                               '$_zoomPercent%',
-                              style: kb.monoTextStyle(
-                                fontSize: 11,
-                                color: kb.fgMuted,
-                              ),
+                              style: kb
+                                  .monoTextStyle(
+                                    fontSize: 11,
+                                    color: kb.fgMuted,
+                                  )
+                                  .copyWith(
+                                    fontFeatures: const [
+                                      FontFeature.tabularFigures(),
+                                    ],
+                                  ),
                             ),
                           ),
                         WorkspaceIconButton(

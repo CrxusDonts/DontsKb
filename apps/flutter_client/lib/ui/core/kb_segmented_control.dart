@@ -1,4 +1,4 @@
-// Shares Flutter Material colors and cursors with Warm Editorial controls.
+// Shares Flutter Material colors and cursors with Native controls.
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
@@ -20,8 +20,8 @@ class KbSegmentedOption<T> {
   final Key? key;
 }
 
-/// Shared Warm Editorial segmented toggle control supporting icons, compact
-/// sizing, disabled state, and custom track styling.
+/// Native full-capsule segmented control (`well` track + raised `segmentThumb`
+/// pill with `shadowSegment`, `DESIGN.md` §4).
 class KbSegmentedControl<T> extends StatelessWidget {
   const KbSegmentedControl({
     super.key,
@@ -30,6 +30,7 @@ class KbSegmentedControl<T> extends StatelessWidget {
     required this.onChanged,
     this.enabled = true,
     this.compact = false,
+    this.expand = false,
     this.semanticLabel,
     this.trackColor,
     this.trackBorder,
@@ -45,6 +46,7 @@ class KbSegmentedControl<T> extends StatelessWidget {
   final ValueChanged<T>? onChanged;
   final bool enabled;
   final bool compact;
+  final bool expand;
   final String? semanticLabel;
   final Color? trackColor;
   final BoxBorder? trackBorder;
@@ -58,41 +60,46 @@ class KbSegmentedControl<T> extends StatelessWidget {
   Widget build(BuildContext context) {
     final kb = context.kb;
     final interactive = enabled && onChanged != null;
-    final effectiveTrackPadding =
-        trackPadding ?? EdgeInsets.all(compact ? 2 : 2.5);
+    final effectiveTrackPadding = trackPadding ?? const EdgeInsets.all(2);
     final effectiveItemPadding =
         itemPadding ??
         (compact
-            ? const EdgeInsets.symmetric(horizontal: 10, vertical: 3.5)
-            : const EdgeInsets.symmetric(horizontal: 9, vertical: 4));
+            ? const EdgeInsets.symmetric(horizontal: 10, vertical: 4)
+            : const EdgeInsets.symmetric(horizontal: 12, vertical: 5));
+
+    final children = <Widget>[
+      for (final option in options)
+        _KbSegmentItem(
+          key: option.key,
+          label: option.label,
+          icon: option.icon,
+          selected: option.value == value,
+          enabled: interactive,
+          expand: expand,
+          padding: effectiveItemPadding,
+          fontSize: fontSize ?? (compact ? 12 : 13),
+          selectedFontWeight: selectedFontWeight ?? FontWeight.w600,
+          onTap: interactive
+              ? () {
+                  if (option.value != value) onChanged!(option.value);
+                }
+              : null,
+        ),
+    ];
 
     final control = Container(
+      constraints: BoxConstraints(minHeight: compact ? 28 : 32),
       padding: effectiveTrackPadding,
       decoration: BoxDecoration(
-        color: trackColor ?? kb.subtle,
-        borderRadius: trackRadius ?? kb.borderRadiusControl,
+        color: trackColor ?? kb.well,
+        borderRadius: trackRadius ?? kb.borderRadiusFull,
         border: trackBorder,
       ),
       child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: <Widget>[
-          for (final option in options)
-            _KbSegmentItem(
-              key: option.key,
-              label: option.label,
-              icon: option.icon,
-              selected: option.value == value,
-              enabled: interactive,
-              padding: effectiveItemPadding,
-              fontSize: fontSize ?? 12,
-              selectedFontWeight: selectedFontWeight ?? FontWeight.w500,
-              onTap: interactive
-                  ? () {
-                      if (option.value != value) onChanged!(option.value);
-                    }
-                  : null,
-            ),
-        ],
+        mainAxisSize: expand ? MainAxisSize.max : MainAxisSize.min,
+        children: expand
+            ? <Widget>[for (final child in children) Expanded(child: child)]
+            : children,
       ),
     );
     if (semanticLabel == null) return control;
@@ -106,6 +113,7 @@ class _KbSegmentItem extends StatefulWidget {
     required this.label,
     required this.selected,
     required this.enabled,
+    required this.expand,
     required this.padding,
     required this.fontSize,
     required this.selectedFontWeight,
@@ -117,6 +125,7 @@ class _KbSegmentItem extends StatefulWidget {
   final IconData? icon;
   final bool selected;
   final bool enabled;
+  final bool expand;
   final EdgeInsetsGeometry padding;
   final double fontSize;
   final FontWeight selectedFontWeight;
@@ -133,15 +142,17 @@ class _KbSegmentItemState extends State<_KbSegmentItem> {
   Widget build(BuildContext context) {
     final kb = context.kb;
     final bg = widget.selected
-        ? kb.surface
+        ? kb.segmentThumb
         : _hovered && widget.enabled
         ? kb.hover
         : Colors.transparent;
     final fg = !widget.enabled
-        ? kb.fgFaint
+        ? kb.ink3
         : widget.selected
-        ? kb.fg
-        : kb.fgMuted;
+        ? kb.ink
+        : _hovered
+        ? kb.ink
+        : kb.ink2;
 
     return Semantics(
       button: true,
@@ -157,30 +168,36 @@ class _KbSegmentItemState extends State<_KbSegmentItem> {
           behavior: HitTestBehavior.opaque,
           onTap: widget.onTap,
           child: AnimatedContainer(
-            duration: KbMotion.fastOf(context),
+            duration: KbMotion.tabOf(context),
             curve: KbMotion.curve,
             padding: widget.padding,
+            alignment: widget.expand ? Alignment.center : null,
             decoration: BoxDecoration(
               color: bg,
-              borderRadius: kb.borderRadiusMenuItem,
-              boxShadow: widget.selected ? kb.shadowCard : null,
+              borderRadius: kb.borderRadiusFull,
+              boxShadow: widget.selected ? kb.shadowSegment : null,
             ),
             child: Row(
               mainAxisSize: MainAxisSize.min,
+              mainAxisAlignment: MainAxisAlignment.center,
               children: <Widget>[
                 if (widget.icon != null) ...<Widget>[
                   Icon(widget.icon, size: 13, color: fg),
                   const SizedBox(width: 5),
                 ],
-                Text(
-                  widget.label,
-                  style: kb.uiTextStyle(
-                    fontSize: widget.fontSize,
-                    fontWeight: widget.selected
-                        ? widget.selectedFontWeight
-                        : FontWeight.w400,
-                    height: 1.25,
-                    color: fg,
+                Flexible(
+                  child: Text(
+                    widget.label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: kb.uiTextStyle(
+                      fontSize: widget.fontSize,
+                      fontWeight: widget.selected
+                          ? widget.selectedFontWeight
+                          : FontWeight.w500,
+                      height: 1.25,
+                      color: fg,
+                    ),
                   ),
                 ),
               ],

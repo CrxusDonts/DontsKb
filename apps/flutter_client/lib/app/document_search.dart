@@ -44,7 +44,7 @@ class DocumentSearchDialog extends StatefulWidget {
 
 class _DocumentSearchDialogState extends State<DocumentSearchDialog> {
   static const double _headerHeight = 28.0;
-  static const double _rowHeight = 50.0;
+  static const double _rowHeight = 52.0;
 
   final _input = TextEditingController();
   final _scroll = ScrollController();
@@ -204,9 +204,7 @@ class _DocumentSearchDialogState extends State<DocumentSearchDialog> {
   Widget _scopeSegmented(KbTokens kb) {
     return KbSegmentedControl<String>(
       value: _search.scope,
-      trackColor: kb.sidebar,
-      trackPadding: const EdgeInsets.all(2),
-      selectedFontWeight: FontWeight.w500,
+      compact: true,
       options: const [
         KbSegmentedOption(
           key: ValueKey('search-scope-all'),
@@ -229,86 +227,52 @@ class _DocumentSearchDialogState extends State<DocumentSearchDialog> {
   }
 
   Widget _filterDropdown<T>({
-    required KbTokens kb,
     required T value,
     required IconData icon,
-    required List<DropdownMenuItem<T>> items,
+    required List<KbSelectOption<T>> options,
     required ValueChanged<T?> onChanged,
   }) {
-    return Container(
-      height: 30,
-      padding: const EdgeInsets.symmetric(horizontal: 8),
-      decoration: BoxDecoration(
-        color: kb.surface,
-        borderRadius: kb.borderRadiusMenuItem,
-        boxShadow: kb.shadowCard,
-      ),
-      child: Row(
-        children: <Widget>[
-          Icon(icon, size: 13, color: kb.fgMuted),
-          const SizedBox(width: 6),
-          Expanded(
-            child: DropdownButtonHideUnderline(
-              child: DropdownButton<T>(
-                value: value,
-                isExpanded: true,
-                isDense: true,
-                dropdownColor: kb.surface,
-                borderRadius: kb.borderRadiusCard,
-                style: kb.uiTextStyle(fontSize: 12, color: kb.fg),
-                icon: Icon(
-                  LucideIcons.chevronsUpDown,
-                  size: 12,
-                  color: kb.fgFaint,
-                ),
-                items: items,
-                onChanged: onChanged,
-              ),
-            ),
-          ),
-        ],
-      ),
+    return KbSelect<T>(
+      value: value,
+      leadingIcon: icon,
+      variant: KbSelectVariant.well,
+      options: options,
+      onChanged: onChanged,
     );
   }
 
   Widget _filterRow(KbTokens kb, {required bool compact}) {
     final tagDropdown = _filterDropdown<String>(
-      kb: kb,
       value: _search.tag,
       icon: LucideIcons.tag,
-      items: <DropdownMenuItem<String>>[
-        const DropdownMenuItem(value: '', child: Text('全部标签')),
+      options: <KbSelectOption<String>>[
+        const KbSelectOption<String>(value: '', label: '全部标签'),
         for (final name in _search.tags)
-          DropdownMenuItem(value: name, child: Text(name)),
+          KbSelectOption<String>(value: name, label: name),
       ],
       onChanged: (value) {
         _resetSearch(tag: value ?? '');
       },
     );
     final rootDropdown = _filterDropdown<String>(
-      kb: kb,
       value: _search.rootDocumentId,
       icon: LucideIcons.folder,
-      items: <DropdownMenuItem<String>>[
-        const DropdownMenuItem(value: '', child: Text('全部位置')),
+      options: <KbSelectOption<String>>[
+        const KbSelectOption<String>(value: '', label: '全部位置'),
         for (final entry in _search.rootTitles.entries)
-          DropdownMenuItem(
-            value: entry.key,
-            child: Text(entry.value, overflow: TextOverflow.ellipsis),
-          ),
+          KbSelectOption<String>(value: entry.key, label: entry.value),
       ],
       onChanged: (value) {
         _resetSearch(rootDocumentId: value ?? '');
       },
     );
     final dateDropdown = _filterDropdown<int>(
-      kb: kb,
       value: _search.updatedWithinDays,
       icon: LucideIcons.calendar,
-      items: const <DropdownMenuItem<int>>[
-        DropdownMenuItem(value: 0, child: Text('任意时间')),
-        DropdownMenuItem(value: 7, child: Text('最近 7 天')),
-        DropdownMenuItem(value: 30, child: Text('最近 30 天')),
+      options: const <KbSelectOption<int>>[
+        KbSelectOption<int>(value: 0, label: '任意时间'),
+        KbSelectOption<int>(value: 7, label: '最近 7 天'),
+        KbSelectOption<int>(value: 30, label: '最近 30 天'),
       ],
       onChanged: (value) {
         _resetSearch(updatedWithinDays: value ?? 0);
@@ -316,12 +280,14 @@ class _DocumentSearchDialogState extends State<DocumentSearchDialog> {
     );
 
     return Container(
-      padding: EdgeInsets.fromLTRB(compact ? 12 : 14, 8, compact ? 12 : 14, 8),
+      padding: EdgeInsets.fromLTRB(
+        compact ? 14 : 16,
+        10,
+        compact ? 14 : 16,
+        10,
+      ),
       decoration: BoxDecoration(
-        color: kb.panel,
-        border: Border(
-          bottom: BorderSide(color: kb.line.withValues(alpha: 0.65)),
-        ),
+        border: Border(bottom: BorderSide(color: kb.hairline, width: 0.5)),
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -332,12 +298,12 @@ class _DocumentSearchDialogState extends State<DocumentSearchDialog> {
               child: Row(
                 children: <Widget>[
                   if (_search.scope != 'captures') ...<Widget>[
-                    SizedBox(width: 124, child: tagDropdown),
+                    SizedBox(width: 130, child: tagDropdown),
                     const SizedBox(width: 8),
-                    SizedBox(width: 124, child: rootDropdown),
+                    SizedBox(width: 130, child: rootDropdown),
                     const SizedBox(width: 8),
                   ],
-                  SizedBox(width: 124, child: dateDropdown),
+                  SizedBox(width: 130, child: dateDropdown),
                 ],
               ),
             )
@@ -415,7 +381,7 @@ class _DocumentSearchDialogState extends State<DocumentSearchDialog> {
     final rows = _buildRows(entries);
     return ListView.builder(
       controller: _scroll,
-      padding: const EdgeInsets.fromLTRB(8, 6, 8, 8),
+      padding: const EdgeInsets.fromLTRB(10, 6, 10, 10),
       itemCount: rows.length,
       itemBuilder: (context, index) {
         final row = rows[index];
@@ -427,9 +393,9 @@ class _DocumentSearchDialogState extends State<DocumentSearchDialog> {
             child: Text(
               header,
               style: kb.uiTextStyle(
-                fontSize: 11,
-                fontWeight: FontWeight.w500,
-                color: kb.fgFaint,
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+                color: kb.ink2,
               ),
             ),
           );
@@ -466,7 +432,7 @@ class _DocumentSearchDialogState extends State<DocumentSearchDialog> {
           padding: const EdgeInsets.all(16),
           child: Text(
             '选择结果以查看摘要',
-            style: kb.uiTextStyle(fontSize: 12, color: kb.fgFaint),
+            style: kb.uiTextStyle(fontSize: 12.5, color: kb.ink3),
           ),
         ),
       );
@@ -522,7 +488,8 @@ class _DocumentSearchDialogState extends State<DocumentSearchDialog> {
           autofocus: true,
           controller: _input,
           maxLength: 200,
-          style: kb.uiTextStyle(fontSize: 14, height: 1.4, color: kb.fg),
+          cursorColor: kb.amber,
+          style: kb.uiTextStyle(fontSize: 15, height: 1.4, color: kb.ink),
           decoration: InputDecoration(
             isDense: true,
             filled: false,
@@ -531,7 +498,7 @@ class _DocumentSearchDialogState extends State<DocumentSearchDialog> {
             focusedBorder: InputBorder.none,
             contentPadding: const EdgeInsets.symmetric(vertical: 4),
             hintText: '搜索或执行命令',
-            hintStyle: kb.uiTextStyle(fontSize: 14, color: kb.fgFaint),
+            hintStyle: kb.uiTextStyle(fontSize: 15, color: kb.ink3),
             counterText: '',
           ),
           onSubmitted: (_) => _openSelected(),
@@ -543,7 +510,7 @@ class _DocumentSearchDialogState extends State<DocumentSearchDialog> {
       tooltip: '筛选',
       icon: LucideIcons.slidersHorizontal,
       selected: _showFilters || hasActiveFilters,
-      size: 28,
+      size: 30,
       iconSize: 14,
       onPressed: () {
         setState(() => _showFilters = !_showFilters);
@@ -551,6 +518,24 @@ class _DocumentSearchDialogState extends State<DocumentSearchDialog> {
           unawaited(_search.loadFilterOptions());
         }
       },
+    );
+
+    final searchPill = Container(
+      height: 42,
+      padding: const EdgeInsets.symmetric(horizontal: 14),
+      decoration: BoxDecoration(
+        color: kb.well,
+        borderRadius: kb.borderRadiusFull,
+      ),
+      child: Row(
+        children: <Widget>[
+          (_search.loading || (_showFilters && _search.loadingFilters))
+              ? KbSpinner(color: kb.ink2, label: '正在搜索')
+              : Icon(LucideIcons.search, size: 16, color: kb.ink2),
+          const SizedBox(width: 10),
+          inputField,
+        ],
+      ),
     );
 
     return Dialog(
@@ -562,29 +547,25 @@ class _DocumentSearchDialogState extends State<DocumentSearchDialog> {
       child: ConstrainedBox(
         constraints: BoxConstraints(
           maxWidth: 780,
-          maxHeight: compact ? math.min(viewport.height - 32, 620.0) : 500,
+          maxHeight: compact ? math.min(viewport.height - 32, 620.0) : 520,
         ),
-        child: Container(
-          decoration: BoxDecoration(
-            color: kb.surface,
-            borderRadius: kb.borderRadiusDialog,
-            boxShadow: kb.shadowOverlay,
-          ),
-          clipBehavior: Clip.antiAlias,
+        // WebView-safe modal panel: 28px readingSurface (~0.92), no BackdropFilter.
+        child: KbGlassPanel.reading(
+          radius: kb.radiusHeroPanel,
+          shadows: kb.shadowOverlay,
           child: Column(
             children: <Widget>[
-              // Top search input bar
+              // Top capsule search bar
               Container(
                 padding: EdgeInsets.fromLTRB(
+                  compact ? 14 : 16,
+                  14,
                   compact ? 12 : 14,
-                  10,
-                  compact ? 10 : 12,
-                  10,
+                  12,
                 ),
                 decoration: BoxDecoration(
-                  color: kb.surface,
                   border: Border(
-                    bottom: BorderSide(color: kb.line.withValues(alpha: 0.65)),
+                    bottom: BorderSide(color: kb.hairline, width: 0.5),
                   ),
                 ),
                 child: compact
@@ -594,29 +575,20 @@ class _DocumentSearchDialogState extends State<DocumentSearchDialog> {
                         children: <Widget>[
                           Row(
                             children: <Widget>[
-                              (_search.loading ||
-                                      (_showFilters && _search.loadingFilters))
-                                  ? KbSpinner(color: kb.fgMuted, label: '正在搜索')
-                                  : Icon(
-                                      LucideIcons.search,
-                                      size: 17,
-                                      color: kb.fgMuted,
-                                    ),
-                              const SizedBox(width: 10),
-                              inputField,
+                              Expanded(child: searchPill),
                               const SizedBox(width: 6),
                               filterButton,
                               const SizedBox(width: 2),
                               WorkspaceIconButton(
                                 tooltip: '关闭',
                                 icon: LucideIcons.x,
-                                size: 28,
+                                size: 30,
                                 iconSize: 15,
                                 onPressed: () => Navigator.pop(context),
                               ),
                             ],
                           ),
-                          const SizedBox(height: 8),
+                          const SizedBox(height: 10),
                           Align(
                             alignment: Alignment.centerLeft,
                             child: _scopeSegmented(kb),
@@ -625,17 +597,8 @@ class _DocumentSearchDialogState extends State<DocumentSearchDialog> {
                       )
                     : Row(
                         children: <Widget>[
-                          (_search.loading ||
-                                  (_showFilters && _search.loadingFilters))
-                              ? KbSpinner(color: kb.fgMuted, label: '正在搜索')
-                              : Icon(
-                                  LucideIcons.search,
-                                  size: 17,
-                                  color: kb.fgMuted,
-                                ),
+                          Expanded(child: searchPill),
                           const SizedBox(width: 10),
-                          inputField,
-                          const SizedBox(width: 8),
                           _scopeSegmented(kb),
                           const SizedBox(width: 6),
                           filterButton,
@@ -657,14 +620,11 @@ class _DocumentSearchDialogState extends State<DocumentSearchDialog> {
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: <Widget>[
                         Expanded(child: list),
-                        Container(
-                          width: 1,
-                          color: kb.line.withValues(alpha: 0.65),
-                        ),
+                        Container(width: 0.5, color: kb.hairline),
                         SizedBox(
-                          width: 244,
+                          width: 248,
                           child: ColoredBox(
-                            color: kb.panel,
+                            color: kb.well.withValues(alpha: 0.35),
                             child: _resultPanel(kb, item),
                           ),
                         ),
@@ -680,10 +640,12 @@ class _DocumentSearchDialogState extends State<DocumentSearchDialog> {
                   width: double.infinity,
                   padding: const EdgeInsets.symmetric(
                     horizontal: 14,
-                    vertical: 4,
+                    vertical: 6,
                   ),
                   decoration: BoxDecoration(
-                    border: Border(top: BorderSide(color: kb.line)),
+                    border: Border(
+                      top: BorderSide(color: kb.hairline, width: 0.5),
+                    ),
                   ),
                   child: Align(
                     alignment: Alignment.centerLeft,
@@ -697,10 +659,12 @@ class _DocumentSearchDialogState extends State<DocumentSearchDialog> {
               if (showQuickCreate)
                 Container(
                   width: double.infinity,
-                  padding: const EdgeInsets.fromLTRB(12, 6, 12, 6),
+                  padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
                   decoration: BoxDecoration(
-                    color: kb.panel,
-                    border: Border(top: BorderSide(color: kb.line)),
+                    color: kb.well.withValues(alpha: 0.35),
+                    border: Border(
+                      top: BorderSide(color: kb.hairline, width: 0.5),
+                    ),
                   ),
                   child: Align(
                     alignment: Alignment.centerLeft,
@@ -721,11 +685,13 @@ class _DocumentSearchDialogState extends State<DocumentSearchDialog> {
               // Subtle keyboard hint footer (desktop only)
               if (!compact)
                 Container(
-                  height: 34,
-                  padding: const EdgeInsets.symmetric(horizontal: 14),
+                  height: 36,
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
                   decoration: BoxDecoration(
-                    color: kb.sidebar,
-                    border: Border(top: BorderSide(color: kb.line)),
+                    color: kb.well.withValues(alpha: 0.45),
+                    border: Border(
+                      top: BorderSide(color: kb.hairline, width: 0.5),
+                    ),
                   ),
                   child: Row(
                     children: <Widget>[
@@ -733,30 +699,21 @@ class _DocumentSearchDialogState extends State<DocumentSearchDialog> {
                       const SizedBox(width: 6),
                       Text(
                         '选择',
-                        style: kb.uiTextStyle(
-                          fontSize: 11.5,
-                          color: kb.fgMuted,
-                        ),
+                        style: kb.uiTextStyle(fontSize: 11.5, color: kb.ink2),
                       ),
                       const SizedBox(width: 14),
                       const KbKbd('↵', fontSize: 10),
                       const SizedBox(width: 6),
                       Text(
                         '打开',
-                        style: kb.uiTextStyle(
-                          fontSize: 11.5,
-                          color: kb.fgMuted,
-                        ),
+                        style: kb.uiTextStyle(fontSize: 11.5, color: kb.ink2),
                       ),
                       const Spacer(),
                       const KbKbd('Esc', fontSize: 10),
                       const SizedBox(width: 6),
                       Text(
                         '关闭',
-                        style: kb.uiTextStyle(
-                          fontSize: 11.5,
-                          color: kb.fgMuted,
-                        ),
+                        style: kb.uiTextStyle(fontSize: 11.5, color: kb.ink2),
                       ),
                     ],
                   ),
@@ -807,7 +764,7 @@ class _CommandPaletteRowState extends State<_CommandPaletteRow> {
     final kb = context.kb;
     final active = widget.selected;
     final bg = active
-        ? kb.subtle
+        ? kb.well
         : _hovered
         ? kb.hover
         : Colors.transparent;
@@ -828,15 +785,15 @@ class _CommandPaletteRowState extends State<_CommandPaletteRow> {
           height: _DocumentSearchDialogState._rowHeight,
           decoration: BoxDecoration(
             color: bg,
-            borderRadius: kb.borderRadiusMenuItem,
+            borderRadius: kb.borderRadiusRibbon,
           ),
           child: Row(
             children: <Widget>[
-              const SizedBox(width: 10),
+              const SizedBox(width: 12),
               Icon(
                 widget.item.icon,
-                size: 15,
-                color: active ? kb.fg : kb.fgMuted,
+                size: 16,
+                color: active ? kb.amber : kb.ink2,
               ),
               const SizedBox(width: 10),
               Expanded(
@@ -849,10 +806,10 @@ class _CommandPaletteRowState extends State<_CommandPaletteRow> {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: kb.uiTextStyle(
-                        fontSize: 13,
-                        fontWeight: active ? FontWeight.w500 : FontWeight.w400,
+                        fontSize: 13.5,
+                        fontWeight: active ? FontWeight.w600 : FontWeight.w400,
                         height: 1.3,
-                        color: active ? kb.fg : kb.fg,
+                        color: kb.ink,
                       ),
                     ),
                     if (widget.item.snippet case final snippet?)
@@ -863,9 +820,9 @@ class _CommandPaletteRowState extends State<_CommandPaletteRow> {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: kb.uiTextStyle(
-                            fontSize: 11.5,
+                            fontSize: 12,
                             height: 1.25,
-                            color: kb.fgMuted,
+                            color: kb.ink2,
                           ),
                         ),
                       ),
@@ -877,7 +834,7 @@ class _CommandPaletteRowState extends State<_CommandPaletteRow> {
                 WorkspaceIconButton(
                   tooltip: '就地预览',
                   icon: LucideIcons.eye,
-                  size: 28,
+                  size: 30,
                   iconSize: 15,
                   onPressed: widget.onPreview,
                 ),
@@ -885,7 +842,7 @@ class _CommandPaletteRowState extends State<_CommandPaletteRow> {
                 const SizedBox(width: 6),
                 const KbKbd('↵', fontSize: 10),
               ],
-              const SizedBox(width: 8),
+              const SizedBox(width: 10),
             ],
           ),
         ),
@@ -921,15 +878,15 @@ class _QuickCreateRowState extends State<_QuickCreateRow> {
         child: AnimatedContainer(
           duration: KbMotion.fastOf(context),
           curve: KbMotion.curve,
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
           decoration: BoxDecoration(
-            color: _hovered ? kb.subtle : Colors.transparent,
-            borderRadius: kb.borderRadiusMenuItem,
+            color: _hovered ? kb.well : Colors.transparent,
+            borderRadius: kb.borderRadiusFull,
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: <Widget>[
-              Icon(LucideIcons.plus, size: 15, color: kb.accent),
+              Icon(LucideIcons.plus, size: 15, color: kb.amber),
               const SizedBox(width: 7),
               Flexible(
                 child: Text(
@@ -937,9 +894,9 @@ class _QuickCreateRowState extends State<_QuickCreateRow> {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: kb.uiTextStyle(
-                    fontSize: 13,
+                    fontSize: 13.5,
                     fontWeight: FontWeight.w500,
-                    color: kb.fg,
+                    color: kb.ink,
                   ),
                 ),
               ),
@@ -961,7 +918,7 @@ class _SearchSkeletonRow extends StatelessWidget {
       padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 8),
       child: Row(
         children: <Widget>[
-          Icon(LucideIcons.fileText, size: 15, color: kb.fgFaint),
+          Icon(LucideIcons.fileText, size: 15, color: kb.ink3),
           const SizedBox(width: 10),
           Expanded(
             child: Column(
@@ -969,12 +926,12 @@ class _SearchSkeletonRow extends StatelessWidget {
               children: <Widget>[
                 Text(
                   '搜索结果加载占位标题',
-                  style: kb.uiTextStyle(fontSize: 13, color: kb.fg),
+                  style: kb.uiTextStyle(fontSize: 13.5, color: kb.ink),
                 ),
                 const SizedBox(height: 3),
                 Text(
                   '正在从工作区检索匹配的文档与摘要内容',
-                  style: kb.uiTextStyle(fontSize: 11.5, color: kb.fgMuted),
+                  style: kb.uiTextStyle(fontSize: 12, color: kb.ink2),
                 ),
               ],
             ),
@@ -1098,11 +1055,11 @@ class _PreviewButtonState extends State<_PreviewButton> {
         child: AnimatedContainer(
           duration: KbMotion.fastOf(context),
           curve: KbMotion.curve,
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
           decoration: BoxDecoration(
-            color: _hovered ? kb.subtle : kb.surface,
-            borderRadius: kb.borderRadiusControl,
-            boxShadow: _hovered ? kb.shadowSurface : kb.shadowCard,
+            color: _hovered ? kb.well : kb.glassSolid,
+            borderRadius: kb.borderRadiusFull,
+            border: Border.all(color: kb.hairline, width: 0.5),
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
@@ -1110,7 +1067,7 @@ class _PreviewButtonState extends State<_PreviewButton> {
               Icon(
                 LucideIcons.eye,
                 size: 14,
-                color: _hovered ? kb.fg : kb.fgMuted,
+                color: _hovered ? kb.ink : kb.ink2,
               ),
               const SizedBox(width: 6),
               Text(
@@ -1118,7 +1075,7 @@ class _PreviewButtonState extends State<_PreviewButton> {
                 style: kb.uiTextStyle(
                   fontSize: 12.5,
                   fontWeight: FontWeight.w500,
-                  color: kb.fg,
+                  color: kb.ink,
                 ),
               ),
             ],
@@ -1165,14 +1122,14 @@ class _SearchSummary extends StatelessWidget {
         children: <Widget>[
           Row(
             children: <Widget>[
-              Icon(icon, size: 13, color: kb.fgMuted),
+              Icon(icon, size: 13, color: kb.ink2),
               const SizedBox(width: 6),
               Expanded(
                 child: Text(
                   location,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: kb.uiTextStyle(fontSize: 11.5, color: kb.fgMuted),
+                  style: kb.uiTextStyle(fontSize: 12, color: kb.ink2),
                 ),
               ),
             ],
@@ -1183,10 +1140,10 @@ class _SearchSummary extends StatelessWidget {
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
             style: kb.uiTextStyle(
-              fontSize: 14,
+              fontSize: 15,
               fontWeight: FontWeight.w600,
               height: 1.35,
-              color: kb.fg,
+              color: kb.ink,
             ),
           ),
           if (metadata.isNotEmpty)
@@ -1194,7 +1151,7 @@ class _SearchSummary extends StatelessWidget {
               padding: const EdgeInsets.only(top: 6),
               child: Text(
                 metadata.join(' · '),
-                style: kb.uiTextStyle(fontSize: 11.5, color: kb.fgFaint),
+                style: kb.tabularTextStyle(fontSize: 12, color: kb.ink2),
               ),
             ),
           if (hasBlockMatch)
@@ -1203,7 +1160,7 @@ class _SearchSummary extends StatelessWidget {
               child: KbStatusPill(
                 label: '命中正文段落',
                 tone: KbStatusTone.primary,
-                padding: EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                padding: EdgeInsets.symmetric(horizontal: 9, vertical: 3),
               ),
             ),
           if (summary case final text?)
@@ -1214,9 +1171,9 @@ class _SearchSummary extends StatelessWidget {
                 maxLines: 8,
                 overflow: TextOverflow.ellipsis,
                 style: kb.uiTextStyle(
-                  fontSize: 12.5,
+                  fontSize: 13,
                   height: 1.55,
-                  color: kb.fgMuted,
+                  color: kb.ink2,
                 ),
               ),
             ),

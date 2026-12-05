@@ -240,6 +240,19 @@ class _AgentSkillEditorState extends State<AgentSkillEditor> {
     bool mono = false,
   }) {
     final kb = context.kb;
+    final multiline = lines > 1;
+    final outline = multiline
+        ? OutlineInputBorder(
+            borderRadius: kb.borderRadiusTile,
+            borderSide: BorderSide(color: kb.hairline, width: 0.5),
+          )
+        : null;
+    final focusedOutline = multiline
+        ? OutlineInputBorder(
+            borderRadius: kb.borderRadiusTile,
+            borderSide: BorderSide(color: kb.amber, width: 1.2),
+          )
+        : null;
     return TextField(
       controller: controller,
       readOnly: _readOnly || _saving,
@@ -248,7 +261,12 @@ class _AgentSkillEditorState extends State<AgentSkillEditor> {
       style: mono
           ? kb.monoTextStyle(fontSize: 12.5, height: 1.55, color: kb.fg)
           : kb.uiTextStyle(fontSize: 13.5, height: 1.5, color: kb.fg),
-      decoration: InputDecoration(labelText: label),
+      decoration: InputDecoration(
+        labelText: label,
+        border: outline,
+        enabledBorder: outline,
+        focusedBorder: focusedOutline,
+      ),
     );
   }
 
@@ -344,21 +362,18 @@ class _AgentSkillEditorState extends State<AgentSkillEditor> {
             ),
           )
         else ...<Widget>[
-          DropdownButtonFormField<String>(
+          KbSelect<String>(
             key: ValueKey((_selected, filter)),
-            initialValue: visible.contains(_selected) ? _selected : null,
-            isExpanded: true,
-            items: <DropdownMenuItem<String>>[
+            label: '附带文件',
+            value: visible.contains(_selected) ? _selected : null,
+            enabled: !_saving,
+            options: <KbSelectOption<String>>[
               for (final path in visible)
-                DropdownMenuItem<String>(
-                  value: path,
-                  child: Text(path, overflow: TextOverflow.ellipsis),
-                ),
+                KbSelectOption<String>(value: path, label: path),
             ],
             onChanged: _saving
                 ? null
                 : (path) => setState(() => _selectFile(path)),
-            decoration: const InputDecoration(labelText: '附带文件'),
           ),
           const SizedBox(height: 12),
           TextField(
@@ -369,7 +384,21 @@ class _AgentSkillEditorState extends State<AgentSkillEditor> {
             onChanged: (value) {
               if (_selected case final path?) _files[path] = value;
             },
-            decoration: const InputDecoration(labelText: '文件内容'),
+            decoration: InputDecoration(
+              labelText: '文件内容',
+              border: OutlineInputBorder(
+                borderRadius: context.kb.borderRadiusTile,
+                borderSide: BorderSide(color: context.kb.hairline, width: 0.5),
+              ),
+              enabledBorder: OutlineInputBorder(
+                borderRadius: context.kb.borderRadiusTile,
+                borderSide: BorderSide(color: context.kb.hairline, width: 0.5),
+              ),
+              focusedBorder: OutlineInputBorder(
+                borderRadius: context.kb.borderRadiusTile,
+                borderSide: BorderSide(color: context.kb.amber, width: 1.2),
+              ),
+            ),
           ),
         ],
         if (!_readOnly) ...<Widget>[

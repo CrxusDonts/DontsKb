@@ -733,7 +733,7 @@ class _AgentScreenState extends State<AgentScreen> {
                 _location.view == AgentView.runs
             ? _buildScheduleLibrary(context)
             : ColoredBox(
-                color: kb.paper,
+                color: Colors.transparent,
                 child: Column(
                   children: <Widget>[
                     if (!home)
@@ -796,8 +796,8 @@ class _AgentScreenState extends State<AgentScreen> {
                           ),
                         ],
                       ),
-                    if (!heroEmpty || widget.onClose != null)
-                      Divider(height: 1, thickness: 1, color: kb.line),
+                    if (widget.onClose != null)
+                      Divider(height: 0.5, thickness: 0.5, color: kb.hairline),
                     for (final notice in vm.feedback.notices)
                       KbBanner(
                         message: notice.message,
@@ -991,19 +991,26 @@ class _AgentScreenState extends State<AgentScreen> {
                 content: content,
               )
             : ColoredBox(
-                color: kb.paper,
+                color: Colors.transparent,
                 child: Row(
                   children: <Widget>[
                     if (sidebarVisible)
-                      SizedBox(
-                        width: narrow ? 196 : 220,
-                        child: _buildSidebarWidget(
-                          header: widget.sidebarHeader,
-                          footer: widget.sidebarFooter,
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(
+                          kWorkspaceFloatingMargin,
+                          kWorkspaceFloatingMargin,
+                          0,
+                          kWorkspaceFloatingMargin,
+                        ),
+                        child: KbGlassPanel(
+                          width: narrow ? 196 : 220,
+                          radius: kb.radiusPanel,
+                          child: _buildSidebarWidget(
+                            header: widget.sidebarHeader,
+                            footer: widget.sidebarFooter,
+                          ),
                         ),
                       ),
-                    if (sidebarVisible)
-                      VerticalDivider(width: 1, thickness: 1, color: kb.line),
                     Expanded(child: content),
                   ],
                 ),
@@ -1028,15 +1035,26 @@ class _AgentScreenState extends State<AgentScreen> {
             if (taskId != null)
               Positioned(
                 key: const ValueKey('agent-workspace-pane'),
-                top: 0,
-                bottom: 0,
-                right: 0,
-                width: paneWidth,
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: modal ? kb.surface : kb.paper,
-                    boxShadow: modal ? kb.shadowOverlay : null,
-                  ),
+                top: docked ? kWorkspaceFloatingMargin : 0,
+                bottom: docked ? kWorkspaceFloatingMargin : 0,
+                right: docked ? kWorkspaceFloatingMargin : 0,
+                width: docked
+                    ? (paneWidth - kWorkspaceFloatingMargin).clamp(
+                        180.0,
+                        paneWidth,
+                      )
+                    : paneWidth,
+                child: KbGlassPanel.reading(
+                  borderRadius: fullScreen
+                      ? BorderRadius.zero
+                      : modal
+                      ? BorderRadius.horizontal(
+                          left: Radius.circular(kb.radiusHeroPanel),
+                        )
+                      : kb.borderRadiusPanel,
+                  solid: fullScreen,
+                  showShadow: !fullScreen,
+                  shadows: modal ? kb.shadowOverlay : kb.shadowGlass,
                   child: Material(
                     color: Colors.transparent,
                     child: FocusScope(
@@ -1221,7 +1239,7 @@ class _AgentScreenState extends State<AgentScreen> {
   }
 
   Widget _buildScheduleLibrary(BuildContext context) => ColoredBox(
-    color: context.kb.paper,
+    color: Colors.transparent,
     child: AgentScheduleLibrary(
       api: widget.api,
       location: _location,
@@ -1258,7 +1276,7 @@ class _AgentScreenState extends State<AgentScreen> {
     if (widget.onOpenSettings case final open?) {
       await open(vm.id);
     } else {
-      await showDialog<void>(
+      await showKbDialog<void>(
         context: context,
         builder: (_) => AgentSettings(api: widget.api, conversationId: vm.id),
       );
@@ -1431,7 +1449,7 @@ class _AgentScreenState extends State<AgentScreen> {
       return;
     }
     var selection = initial;
-    final request = await showDialog<AgentWorkspaceArticleRequest>(
+    final request = await showKbDialog<AgentWorkspaceArticleRequest>(
       context: context,
       builder: (_) => StatefulBuilder(
         builder: (context, setDialogState) => AgentWorkspace(

@@ -304,7 +304,7 @@ class SettingsScreenState extends State<SettingsScreen> {
                   children: <Widget>[
                     SettingsRow(
                       title: '外观',
-                      description: '切换浅色棉纸、深色暖炭或跟随系统',
+                      description: '切换浅色、深色或跟随系统',
                       trailing: SizedBox(width: 148, height: 28),
                     ),
                     SettingsRow(
@@ -324,26 +324,34 @@ class SettingsScreenState extends State<SettingsScreen> {
               SettingsGroup(
                 title: '外观与阅读',
                 children: <Widget>[
-                  _preferenceRow(
-                    label: '外观',
-                    description: '浅色棉纸、暖深炭或跟随系统',
-                    field: 'theme',
-                    choices: const <String, String>{
-                      'system': '跟随系统',
-                      'light': '浅色',
-                      'dark': '深色',
-                    },
-                    preferences: preferences,
+                  SettingsRow(
+                    title: '外观',
+                    description: '纯净浅色、黑曜深色或跟随系统',
+                    expandedChild: _ThemeThumbnailPicker(
+                      value: preferences['theme'] as String,
+                      onChanged: (value) => _preferences.update('theme', value),
+                    ),
                   ),
-                  _preferenceRow(
-                    label: '文章字体',
+                  SettingsRow(
+                    title: '文章字体',
                     description: '控制正文编辑与阅读的字体风格',
-                    field: 'documentFont',
-                    choices: const <String, String>{
-                      'sans': '无衬线',
-                      'serif': '衬线',
-                    },
-                    preferences: preferences,
+                    trailing: KbSegmentedControl<String>(
+                      value: preferences['documentFont'] as String,
+                      fontSize: 12.5,
+                      itemPadding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 4.5,
+                      ),
+                      options: const [
+                        KbSegmentedOption(value: 'sans', label: '无衬线'),
+                        KbSegmentedOption(value: 'serif', label: '衬线'),
+                      ],
+                      onChanged: (value) =>
+                          _preferences.update('documentFont', value),
+                    ),
+                    expandedChild: _ReadingFontSpecimen(
+                      serif: preferences['documentFont'] == 'serif',
+                    ),
                   ),
                   _preferenceRow(
                     label: '文章宽度',
@@ -485,17 +493,16 @@ class SettingsScreenState extends State<SettingsScreen> {
           ),
         )
       else if (devices.isEmpty && deviceError == null)
-        Container(
-          margin: const EdgeInsets.only(bottom: 14),
-          decoration: BoxDecoration(
-            color: kb.surface,
-            borderRadius: kb.borderRadiusGroup,
-            boxShadow: kb.shadowCard,
-          ),
-          child: const KbEmptyState(
-            icon: LucideIcons.monitorSmartphone,
-            title: '暂无设备',
-            description: '当前账号下没有已记录的设备会话。',
+        Padding(
+          padding: const EdgeInsets.only(bottom: 14),
+          child: KbGlassPanel(
+            radius: kb.radiusPanel,
+            enableBlur: false,
+            child: const KbEmptyState(
+              icon: LucideIcons.monitorSmartphone,
+              title: '暂无设备',
+              description: '当前账号下没有已记录的设备会话。',
+            ),
           ),
         )
       else if (devices.isNotEmpty)
@@ -539,7 +546,9 @@ class SettingsScreenState extends State<SettingsScreen> {
           else
             Text(
               '第 $page 页 · 共 $total 台',
-              style: kb.uiTextStyle(fontSize: 12, color: kb.fgMuted),
+              style: kb
+                  .uiTextStyle(fontSize: 12, color: kb.fgMuted)
+                  .copyWith(fontFeatures: const [FontFeature.tabularFigures()]),
             ),
           const Spacer(),
           ShadButton.outline(
@@ -723,13 +732,7 @@ class SettingsScreenState extends State<SettingsScreen> {
     final sidebarCollapsed = WorkspaceSidebarChromeScope.isCollapsedOf(context);
     return WindowDragArea(
       child: Container(
-        height: kMacTitlebarHeight,
-        decoration: BoxDecoration(
-          color: kb.paper,
-          border: Border(
-            bottom: BorderSide(color: kb.line.withValues(alpha: 0.7)),
-          ),
-        ),
+        height: compact ? 58 : kMacTitlebarHeight,
         padding: EdgeInsets.fromLTRB(
           compact || sidebarCollapsed ? 16 : 24,
           0,
@@ -745,9 +748,11 @@ class SettingsScreenState extends State<SettingsScreen> {
             ],
             Text(
               '设置',
-              style: kb.serifTextStyle(
-                fontSize: 18,
-                fontWeight: FontWeight.w600,
+              style: kb.uiTextStyle(
+                fontSize: compact ? 34 : 18,
+                fontWeight: FontWeight.w700,
+                letterSpacing: compact ? -0.7 : -0.25,
+                height: 1.05,
                 color: kb.fg,
               ),
             ),
@@ -782,12 +787,8 @@ class SettingsScreenState extends State<SettingsScreen> {
             _category == SettingsCategory.shortcuts)
           entry,
     ];
-    return Container(
-      decoration: BoxDecoration(
-        color: kb.sidebar,
-        border: Border(bottom: BorderSide(color: kb.line)),
-      ),
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
       child: ShadSelect<SettingsCategory>(
         key: const ValueKey('settings-category-select'),
         controller: _categorySelectController,
@@ -799,7 +800,7 @@ class SettingsScreenState extends State<SettingsScreen> {
         selectedOptionBuilder: (context, value) => Row(
           mainAxisSize: MainAxisSize.min,
           children: <Widget>[
-            Icon(value.icon, size: 15, color: kb.tintFg),
+            Icon(value.icon, size: 15, color: kb.amber),
             const SizedBox(width: 8),
             Text(
               value.label,
@@ -831,54 +832,65 @@ class SettingsScreenState extends State<SettingsScreen> {
 
   Widget _buildLeftNav(BuildContext context) {
     final kb = context.kb;
-    return Container(
-      width: _navWidth,
-      decoration: BoxDecoration(
-        color: kb.sidebar,
-        border: Border(
-          right: BorderSide(color: kb.line.withValues(alpha: 0.7)),
-        ),
-      ),
-      child: ListView(
-        padding: const EdgeInsets.fromLTRB(10, 12, 10, 16),
-        children: <Widget>[
-          Focus(
-            onKeyEvent: (_, event) {
-              final composing = _filter.value.composing;
-              if (composing.isValid &&
-                  !composing.isCollapsed &&
-                  (event.logicalKey == LogicalKeyboardKey.escape ||
-                      event.logicalKey == LogicalKeyboardKey.enter ||
-                      event.logicalKey == LogicalKeyboardKey.numpadEnter)) {
-                return KeyEventResult.handled;
-              }
-              return KeyEventResult.ignored;
-            },
-            child: ShadInput(
-              key: const ValueKey('settings-filter-input'),
-              controller: _filter,
-              onChanged: (_) => setState(() {}),
-              autocorrect: false,
-              placeholder: const Text('筛选设置'),
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-              leading: Icon(LucideIcons.search, size: 14, color: kb.fgFaint),
-              trailing: _filter.text.isEmpty
-                  ? null
-                  : Tooltip(
-                      message: '清空设置筛选',
-                      child: ShadButton.ghost(
-                        height: 22,
-                        width: 22,
-                        padding: EdgeInsets.zero,
-                        onPressed: () => setState(_filter.clear),
-                        child: Icon(LucideIcons.x, size: 13, color: kb.fgMuted),
-                      ),
-                    ),
-            ),
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 4, 0, 16),
+      child: SizedBox(
+        width: _navWidth,
+        child: KbGlassPanel(
+          radius: kb.radiusPanel,
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(10, 12, 10, 14),
+            children: <Widget>[
+              Focus(
+                onKeyEvent: (_, event) {
+                  final composing = _filter.value.composing;
+                  if (composing.isValid &&
+                      !composing.isCollapsed &&
+                      (event.logicalKey == LogicalKeyboardKey.escape ||
+                          event.logicalKey == LogicalKeyboardKey.enter ||
+                          event.logicalKey == LogicalKeyboardKey.numpadEnter)) {
+                    return KeyEventResult.handled;
+                  }
+                  return KeyEventResult.ignored;
+                },
+                child: ShadInput(
+                  key: const ValueKey('settings-filter-input'),
+                  controller: _filter,
+                  onChanged: (_) => setState(() {}),
+                  autocorrect: false,
+                  placeholder: const Text('筛选设置'),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 6,
+                  ),
+                  leading: Icon(
+                    LucideIcons.search,
+                    size: 14,
+                    color: kb.fgFaint,
+                  ),
+                  trailing: _filter.text.isEmpty
+                      ? null
+                      : Tooltip(
+                          message: '清空设置筛选',
+                          child: ShadButton.ghost(
+                            height: 22,
+                            width: 22,
+                            padding: EdgeInsets.zero,
+                            onPressed: () => setState(_filter.clear),
+                            child: Icon(
+                              LucideIcons.x,
+                              size: 13,
+                              color: kb.fgMuted,
+                            ),
+                          ),
+                        ),
+                ),
+              ),
+              const SizedBox(height: 6),
+              ..._navigationItems(context),
+            ],
           ),
-          const SizedBox(height: 4),
-          ..._navigationItems(context),
-        ],
+        ),
       ),
     );
   }
@@ -896,9 +908,11 @@ class SettingsScreenState extends State<SettingsScreen> {
                 excluding: _category != entry,
                 child: SingleChildScrollView(
                   key: PageStorageKey(entry),
-                  padding: EdgeInsets.symmetric(
-                    horizontal: compact ? 16 : 36,
-                    vertical: compact ? 18 : 28,
+                  padding: EdgeInsets.fromLTRB(
+                    compact ? 16 : 36,
+                    compact ? 12 : 16,
+                    compact ? 16 : 36,
+                    compact ? 108 : 28,
                   ),
                   child: Center(
                     child: ConstrainedBox(
@@ -922,11 +936,10 @@ class SettingsScreenState extends State<SettingsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final kb = context.kb;
     return ensureKbShadTheme(
       context,
       child: ColoredBox(
-        color: kb.paper,
+        color: Colors.transparent,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
@@ -980,12 +993,12 @@ class _SettingsNavItemState extends State<_SettingsNavItem> {
   Widget build(BuildContext context) {
     final kb = context.kb;
     final bg = widget.selected
-        ? kb.surface
+        ? kb.well
         : _hovered
         ? kb.hover
         : Colors.transparent;
-    final fg = widget.selected ? kb.fg : kb.fg;
-    final iconColor = widget.selected ? kb.primary : kb.fgMuted;
+    final fg = widget.selected ? kb.fg : kb.fgMuted;
+    final iconColor = widget.selected ? kb.amber : kb.fgMuted;
 
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 1.5),
@@ -1002,11 +1015,13 @@ class _SettingsNavItemState extends State<_SettingsNavItem> {
             child: AnimatedContainer(
               duration: KbMotion.fastOf(context),
               curve: KbMotion.curve,
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+              padding: const EdgeInsets.symmetric(
+                horizontal: 12,
+                vertical: 7.5,
+              ),
               decoration: BoxDecoration(
                 color: bg,
-                borderRadius: kb.borderRadiusMenuItem,
-                boxShadow: widget.selected ? kb.shadowCard : null,
+                borderRadius: kb.borderRadiusFull,
               ),
               child: Row(
                 children: <Widget>[
@@ -1031,6 +1046,230 @@ class _SettingsNavItemState extends State<_SettingsNavItem> {
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _ThemeThumbnailPicker extends StatelessWidget {
+  const _ThemeThumbnailPicker({required this.value, required this.onChanged});
+
+  final String value;
+  final ValueChanged<String> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: <Widget>[
+        for (final (id, label) in const [
+          ('system', '跟随系统'),
+          ('light', '浅色'),
+          ('dark', '深色'),
+        ]) ...<Widget>[
+          if (id != 'system') const SizedBox(width: 10),
+          Expanded(
+            child: _ThemeThumbnailCard(
+              mode: id,
+              label: label,
+              selected: value == id,
+              onTap: () => onChanged(id),
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+class _ThemeThumbnailCard extends StatefulWidget {
+  const _ThemeThumbnailCard({
+    required this.mode,
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String mode;
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  State<_ThemeThumbnailCard> createState() => _ThemeThumbnailCardState();
+}
+
+class _ThemeThumbnailCardState extends State<_ThemeThumbnailCard> {
+  bool _hovered = false;
+
+  Widget _miniScene(KbTokens palette) {
+    return Container(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: <Color>[
+            palette.mist,
+            palette.canvas,
+            palette.glow.withValues(alpha: 0.45),
+          ],
+        ),
+      ),
+      padding: const EdgeInsets.all(3),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          Row(
+            children: <Widget>[
+              Container(
+                width: 12,
+                height: 2.5,
+                decoration: BoxDecoration(
+                  color: palette.ink.withValues(alpha: 0.25),
+                  borderRadius: BorderRadius.circular(999),
+                ),
+              ),
+              const Spacer(),
+              Container(
+                width: 7,
+                height: 2.5,
+                decoration: BoxDecoration(
+                  color: palette.glow,
+                  borderRadius: BorderRadius.circular(999),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 2),
+          Expanded(
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+              decoration: BoxDecoration(
+                color: palette.readingSurfaceSolid,
+                borderRadius: BorderRadius.circular(4),
+                border: Border.all(color: palette.rimFlat, width: 0.5),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: <Widget>[
+                  Container(
+                    width: 22,
+                    height: 2.5,
+                    decoration: BoxDecoration(
+                      color: palette.ink.withValues(alpha: 0.65),
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Container(
+                    width: 32,
+                    height: 2,
+                    decoration: BoxDecoration(
+                      color: palette.ink3.withValues(alpha: 0.5),
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final kb = context.kb;
+    final preview = switch (widget.mode) {
+      'light' => _miniScene(KbTokens.light),
+      'dark' => _miniScene(KbTokens.dark),
+      _ => Row(
+        children: <Widget>[
+          Expanded(child: _miniScene(KbTokens.light)),
+          Expanded(child: _miniScene(KbTokens.dark)),
+        ],
+      ),
+    };
+
+    return Semantics(
+      button: true,
+      selected: widget.selected,
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        onEnter: (_) => setState(() => _hovered = true),
+        onExit: (_) => setState(() => _hovered = false),
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: widget.onTap,
+          child: AnimatedContainer(
+            duration: KbMotion.fastOf(context),
+            curve: KbMotion.curve,
+            padding: const EdgeInsets.all(4),
+            decoration: BoxDecoration(
+              color: widget.selected
+                  ? kb.well
+                  : _hovered
+                  ? kb.hover
+                  : Colors.transparent,
+              borderRadius: kb.borderRadiusRibbon,
+              border: Border.all(
+                color: widget.selected ? kb.amber : kb.hairline,
+                width: widget.selected ? 1.5 : 0.5,
+              ),
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(5),
+                  child: SizedBox(height: 30, child: preview),
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  widget.label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: kb.uiTextStyle(
+                    fontSize: 11.5,
+                    fontWeight: widget.selected
+                        ? FontWeight.w600
+                        : FontWeight.w500,
+                    color: widget.selected ? kb.fg : kb.fgMuted,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ReadingFontSpecimen extends StatelessWidget {
+  const _ReadingFontSpecimen({required this.serif});
+
+  final bool serif;
+
+  @override
+  Widget build(BuildContext context) {
+    final kb = context.kb;
+    final style = serif
+        ? kb.serifTextStyle(fontSize: 12.5, height: 1.45, color: kb.fg)
+        : kb.uiTextStyle(fontSize: 12.5, height: 1.45, color: kb.fg);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      decoration: BoxDecoration(
+        color: kb.well.withValues(alpha: 0.45),
+        borderRadius: kb.borderRadiusRibbon,
+        border: Border.all(color: kb.hairline, width: 0.5),
+      ),
+      child: Text(
+        '长文阅读示例：字距与行高保持呼吸感，专注记录当下思考。',
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: style,
       ),
     );
   }

@@ -43,11 +43,11 @@ class CaptureImageGallery extends StatelessWidget {
       children: [
         Container(
           decoration: BoxDecoration(
-            color: kb.surface,
-            borderRadius: kb.borderRadiusSurface,
-            boxShadow: kb.shadowCard,
+            color: kb.well.withValues(alpha: 0.5),
+            borderRadius: kb.borderRadiusTile,
+            border: Border.all(color: kb.hairline, width: 0.5),
           ),
-          padding: const EdgeInsets.all(10),
+          padding: const EdgeInsets.all(12),
           child: Column(
             children: [
               CaptureAttachmentView(
@@ -70,9 +70,9 @@ class CaptureImageGallery extends StatelessWidget {
                       child: Text(
                         size.isEmpty ? counter : '$counter · $size',
                         textAlign: TextAlign.center,
-                        style: kb.monoTextStyle(
-                          fontSize: 11.5,
-                          color: kb.fgMuted,
+                        style: kb.tabularTextStyle(
+                          fontSize: 12,
+                          color: kb.ink2,
                         ),
                       ),
                     ),
@@ -90,7 +90,7 @@ class CaptureImageGallery extends StatelessWidget {
                   padding: const EdgeInsets.only(top: 6),
                   child: Text(
                     size,
-                    style: kb.monoTextStyle(fontSize: 11.5, color: kb.fgFaint),
+                    style: kb.tabularTextStyle(fontSize: 11.5, color: kb.ink3),
                   ),
                 ),
             ],
@@ -114,14 +114,14 @@ class CaptureImageGallery extends StatelessWidget {
                         child: Container(
                           padding: const EdgeInsets.all(2),
                           decoration: BoxDecoration(
-                            borderRadius: kb.borderRadiusMenuItem,
+                            borderRadius: kb.borderRadiusRibbon,
                             border: Border.all(
-                              color: i == index ? kb.primary : kb.line,
-                              width: i == index ? 2 : 1,
+                              color: i == index ? kb.amber : kb.hairline,
+                              width: i == index ? 2 : 0.5,
                             ),
                           ),
                           child: ClipRRect(
-                            borderRadius: BorderRadius.circular(4),
+                            borderRadius: BorderRadius.circular(6),
                             child: SizedBox.square(
                               dimension: 52,
                               child: CaptureImageThumbnail(
@@ -174,8 +174,8 @@ class CaptureAttachmentView extends StatelessWidget {
                 child: Container(
                   height: 160,
                   decoration: BoxDecoration(
-                    color: kb.line,
-                    borderRadius: kb.borderRadiusCard,
+                    color: kb.well,
+                    borderRadius: kb.borderRadiusTile,
                   ),
                 ),
               ),
@@ -185,7 +185,7 @@ class CaptureAttachmentView extends StatelessWidget {
         if (snapshot.hasError) {
           return KbBanner(
             message: '附件加载失败',
-            trailing: CaptureEditorialButton(
+            trailing: CaptureActionButton(
               label: '点击重试',
               compact: true,
               onPressed: () => onRetryAsset(id),
@@ -212,7 +212,7 @@ class CaptureAttachmentView extends StatelessWidget {
                 cursor: SystemMouseCursors.zoomIn,
                 child: GestureDetector(
                   onTap: () => unawaited(
-                    showDialog<void>(
+                    showKbDialog<void>(
                       context: context,
                       builder: (_) => CaptureImageViewer(
                         bytes: bytes,
@@ -222,7 +222,7 @@ class CaptureAttachmentView extends StatelessWidget {
                     ),
                   ),
                   child: ClipRRect(
-                    borderRadius: kb.borderRadiusCard,
+                    borderRadius: kb.borderRadiusRibbon,
                     child: image,
                   ),
                 ),
@@ -230,28 +230,28 @@ class CaptureAttachmentView extends StatelessWidget {
             );
           },
           errorBuilder: (_, _, _) => Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
             decoration: BoxDecoration(
-              color: kb.surface,
-              borderRadius: kb.borderRadiusCard,
-              border: Border.all(color: kb.line),
+              color: kb.well.withValues(alpha: 0.6),
+              borderRadius: kb.borderRadiusTile,
+              border: Border.all(color: kb.hairline, width: 0.5),
             ),
             child: Row(
               children: [
-                Icon(LucideIcons.paperclip, size: 16, color: kb.fgMuted),
+                Icon(LucideIcons.paperclip, size: 16, color: kb.ink2),
                 const SizedBox(width: 10),
                 Expanded(
                   child: Text(
                     '文件附件',
                     style: kb.uiTextStyle(
-                      fontSize: 13,
+                      fontSize: 13.5,
                       fontWeight: FontWeight.w500,
-                      color: kb.fg,
+                      color: kb.ink,
                     ),
                   ),
                 ),
                 IconButton(
-                  icon: Icon(LucideIcons.download, size: 16, color: kb.fgMuted),
+                  icon: Icon(LucideIcons.download, size: 16, color: kb.ink2),
                   tooltip: '保存附件',
                   onPressed: () async {
                     final location = await getSaveLocation(

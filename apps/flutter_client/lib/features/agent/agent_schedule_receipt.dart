@@ -1,6 +1,7 @@
 // Shares Flutter Material primitives with workspace screens.
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
+import 'package:shadcn_ui/shadcn_ui.dart';
 
 import '../../ui/core/ui_core.dart';
 import 'agent_conversation_schedules.dart';
@@ -20,7 +21,7 @@ class AgentScheduleReceipt extends StatelessWidget {
 
   Future<void> _change(BuildContext context, String action) async {
     if (action == 'cancel') {
-      final confirmed = await showDialog<bool>(
+      final confirmed = await showKbDialog<bool>(
         context: context,
         builder: (context) => scopeScheduleDialog(
           store,
@@ -33,6 +34,10 @@ class AgentScheduleReceipt extends StatelessWidget {
                 child: const Text('保留'),
               ),
               FilledButton(
+                style: FilledButton.styleFrom(
+                  backgroundColor: context.kb.dangerSolid,
+                  foregroundColor: context.kb.onDanger,
+                ),
                 onPressed: () => Navigator.pop(context, true),
                 child: const Text('确认取消'),
               ),
@@ -98,14 +103,31 @@ class AgentScheduleReceipt extends StatelessWidget {
           tooltip: '定时任务更多操作',
           enabled: !busy,
           iconSize: 17,
+          icon: Icon(LucideIcons.ellipsis, size: 17, color: kb.ink2),
           onSelected: (action) => _change(context, action),
-          itemBuilder: (_) => [
+          itemBuilder: (menuContext) => [
             if (record.status == 'paused' &&
                 record.pauseReason != 'conversation_full')
-              const PopupMenuItem(value: 'resume', child: Text('恢复')),
+              kbPopupMenuItem<String>(
+                menuContext,
+                value: 'resume',
+                icon: LucideIcons.play,
+                label: '恢复',
+              ),
             if (record.status == 'active')
-              const PopupMenuItem(value: 'pause', child: Text('暂停')),
-            const PopupMenuItem(value: 'cancel', child: Text('取消定时任务')),
+              kbPopupMenuItem<String>(
+                menuContext,
+                value: 'pause',
+                icon: LucideIcons.pause,
+                label: '暂停',
+              ),
+            kbPopupMenuItem<String>(
+              menuContext,
+              value: 'cancel',
+              icon: LucideIcons.trash2,
+              label: '取消定时任务',
+              destructive: true,
+            ),
           ],
         ),
       ],
@@ -124,9 +146,10 @@ class AgentScheduleReceipt extends StatelessWidget {
         margin: const EdgeInsets.symmetric(vertical: 6),
         padding: const EdgeInsets.fromLTRB(14, 9, 12, 12),
         decoration: BoxDecoration(
-          color: kb.surface,
-          border: Border.all(color: kb.line),
-          borderRadius: kb.borderRadiusControl,
+          color: kb.glassSolid,
+          border: Border.all(color: kb.rimFlat, width: 0.5),
+          borderRadius: kb.borderRadiusTile,
+          boxShadow: kb.shadowGlass,
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -144,28 +167,15 @@ class AgentScheduleReceipt extends StatelessWidget {
                 }
                 return Row(
                   children: [
-                    DecoratedBox(
-                      decoration: BoxDecoration(
-                        color: kb.accentSoft,
-                        borderRadius: kb.borderRadiusControl,
-                      ),
-                      child: Padding(
-                        padding: const EdgeInsets.all(6),
-                        child: Icon(
-                          Icons.schedule_outlined,
-                          size: 15,
-                          color: kb.primary,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
+                    Icon(Icons.schedule_outlined, size: 18, color: kb.amber),
+                    const SizedBox(width: 10),
                     Expanded(child: title),
                     ...actions,
                   ],
                 );
               },
             ),
-            Divider(height: 16, color: kb.line),
+            Divider(height: 16, thickness: 0.5, color: kb.hairline),
             Text(
               summary,
               style: kb.uiTextStyle(

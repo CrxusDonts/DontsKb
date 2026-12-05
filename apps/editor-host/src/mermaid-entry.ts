@@ -1,4 +1,31 @@
-import { renderMermaid } from '@dontskb/editor/browser/mermaid-renderer';
+import {
+  createMermaidRenderer,
+  type MermaidTheme,
+  type MermaidThemeVariables,
+} from '@dontskb/editor/browser/mermaid-renderer';
+
+const NATIVE_MERMAID_THEME_VARIABLES: Readonly<Record<MermaidTheme, MermaidThemeVariables>> = {
+  light: {
+    primaryColor: '#ecece9',
+    primaryTextColor: '#111113',
+    primaryBorderColor: '#b4791f',
+    lineColor: '#6e6e73',
+    secondaryColor: '#f7ead7',
+    tertiaryColor: '#fbfbfa',
+  },
+  dark: {
+    primaryColor: '#2a2a2e',
+    primaryTextColor: '#f5f5f7',
+    primaryBorderColor: '#e9b45c',
+    lineColor: '#98989f',
+    secondaryColor: '#241c12',
+    tertiaryColor: '#151518',
+  },
+};
+
+const renderNativeMermaid = createMermaidRenderer({
+  themeVariables: NATIVE_MERMAID_THEME_VARIABLES,
+});
 
 interface MermaidPngResult {
   pngBase64: string;
@@ -40,9 +67,10 @@ async function renderMermaidPng(
   if (source.length > 50_000) {
     throw new Error('Mermaid source exceeds the preview limit.');
   }
-  document.documentElement.dataset.theme = theme === 'dark' ? 'dark' : 'light';
+  const resolvedTheme: MermaidTheme = theme === 'dark' ? 'dark' : 'light';
+  document.documentElement.dataset.theme = resolvedTheme;
 
-  const svg = await renderMermaid(source);
+  const svg = await renderNativeMermaid(source, resolvedTheme);
   const { width: cssW, height: cssH } = parseSvgSize(svg);
   const dpr = Math.min(3, Math.max(1, Number.isFinite(pixelRatio) ? pixelRatio : 2));
   const maxDimScale = MAX_RASTER_DIM / Math.max(cssW, cssH);
@@ -81,6 +109,6 @@ async function renderMermaidPng(
 }
 
 Object.assign(window, {
-  dontskbMermaidRender: renderMermaid,
+  dontskbMermaidRender: renderNativeMermaid,
   dontskbMermaidRenderPng: renderMermaidPng,
 });

@@ -184,7 +184,7 @@ private class EditorPlatformView(
         private const val MAX_MESSAGE_BYTES = 9 * 1024 * 1024
 
         fun paperColor(dark: Boolean): Int =
-            if (dark) Color.rgb(0x19, 0x17, 0x15) else Color.rgb(0xFA, 0xF8, 0xF5)
+            if (dark) Color.rgb(0x15, 0x15, 0x18) else Color.rgb(0xFB, 0xFB, 0xFA)
     }
 
     init {

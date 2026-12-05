@@ -4,6 +4,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
+import '../../ui/core/ui_core.dart';
 import 'agent_controller.dart';
 import 'agent_conversation_draft.dart';
 import 'agent_excerpt.dart';
@@ -136,7 +137,7 @@ class AgentComposerRequests extends ChangeNotifier {
                       ).hasMatch(raw)
                   ? ''
                   : raw);
-        providedText = await showDialog<String>(
+        providedText = await showKbDialog<String>(
           context: context,
           builder: (context) => _CaptureSourceDialog(initialText: existing),
         );
@@ -185,6 +186,15 @@ class _CaptureSourceDialogState extends State<_CaptureSourceDialog> {
 
   @override
   Widget build(BuildContext context) {
+    final kb = context.kb;
+    final outline = OutlineInputBorder(
+      borderRadius: kb.borderRadiusTile,
+      borderSide: BorderSide(color: kb.hairline, width: 0.5),
+    );
+    final focusedOutline = OutlineInputBorder(
+      borderRadius: kb.borderRadiusTile,
+      borderSide: BorderSide(color: kb.amber, width: 1.2),
+    );
     return ensureKbShadTheme(
       context,
       child: AlertDialog(
@@ -197,7 +207,12 @@ class _CaptureSourceDialogState extends State<_CaptureSourceDialog> {
             minLines: 5,
             maxLines: 12,
             maxLength: 20000,
-            decoration: const InputDecoration(labelText: '补充正文'),
+            decoration: InputDecoration(
+              labelText: '补充正文',
+              border: outline,
+              enabledBorder: outline,
+              focusedBorder: focusedOutline,
+            ),
             onChanged: (_) => setState(() {}),
           ),
         ),

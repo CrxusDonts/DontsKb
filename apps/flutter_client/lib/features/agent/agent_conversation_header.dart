@@ -161,7 +161,7 @@ class _AgentConversationHeaderState extends State<AgentConversationHeader> {
         final popoverMaxWidth = (constraints.maxWidth - 20).clamp(196.0, 280.0);
         return Container(
           height: _topbarHeight,
-          color: kb.paper,
+          color: Colors.transparent,
           padding: EdgeInsets.symmetric(horizontal: tight ? 6 : 10),
           child: Row(
             children: <Widget>[
@@ -182,16 +182,7 @@ class _AgentConversationHeaderState extends State<AgentConversationHeader> {
                         )
                       : ShadPopover(
                           controller: _companionConversationPopover,
-                          padding: const EdgeInsets.all(4),
-                          decoration: ShadDecoration(
-                            color: kb.surface,
-                            shadows: kb.shadowOverlay,
-                            border: ShadBorder.all(
-                              radius: kb.borderRadiusCard,
-                              color: Colors.transparent,
-                              width: 0,
-                            ),
-                          ),
+                          padding: const EdgeInsets.all(6),
                           popover: (_) => ConstrainedBox(
                             constraints: BoxConstraints(
                               minWidth: 196,
@@ -263,8 +254,8 @@ class _AgentConversationHeaderState extends State<AgentConversationHeader> {
                                   ),
                                 Divider(
                                   height: 8,
-                                  thickness: 1,
-                                  color: kb.line,
+                                  thickness: 0.5,
+                                  color: kb.hairline,
                                 ),
                                 _CompanionMenuAction(
                                   icon: LucideIcons.plus,
@@ -359,10 +350,10 @@ class _AgentConversationHeaderState extends State<AgentConversationHeader> {
         final actionSize = compact ? 44.0 : (tight ? 24.0 : 28.0);
         final gap = tight ? 0.0 : 2.0;
         return Container(
-          height: compact ? 52.0 : _topbarHeight,
-          color: kb.paper,
+          height: compact ? 52.0 : _topbarHeight + 4,
+          color: Colors.transparent,
           padding: EdgeInsets.symmetric(
-            horizontal: tight ? 4 : (compact ? 6 : 10),
+            horizontal: tight ? 4 : (compact ? 10 : 14),
           ),
           child: Row(
             children: <Widget>[
@@ -456,19 +447,25 @@ class _AgentConversationHeaderState extends State<AgentConversationHeader> {
                         widget.onSettings();
                     }
                   },
-                  itemBuilder: (_) => <PopupMenuEntry<String>>[
+                  itemBuilder: (menuContext) => <PopupMenuEntry<String>>[
                     if (widget.onRenameConversation != null)
-                      const PopupMenuItem<String>(
+                      kbPopupMenuItem<String>(
+                        menuContext,
                         value: 'rename',
-                        child: Text('重命名对话'),
+                        icon: LucideIcons.pencil,
+                        label: '重命名对话',
                       ),
-                    const PopupMenuItem<String>(
+                    kbPopupMenuItem<String>(
+                      menuContext,
                       value: 'new',
-                      child: Text('新对话'),
+                      icon: LucideIcons.squarePen,
+                      label: '新对话',
                     ),
-                    const PopupMenuItem<String>(
+                    kbPopupMenuItem<String>(
+                      menuContext,
                       value: 'settings',
-                      child: Text('Agent 设置'),
+                      icon: LucideIcons.slidersHorizontal,
+                      label: 'Agent 设置',
                     ),
                   ],
                 ),
@@ -537,14 +534,26 @@ class _TopbarCanvasTogglePill extends StatelessWidget {
         message: tooltip,
         child: TextButton.icon(
           style: TextButton.styleFrom(
-            foregroundColor: emphasize ? kb.accentFg : kb.fg,
-            backgroundColor: open ? kb.subtle : null,
-            padding: const EdgeInsets.symmetric(horizontal: 9),
+            foregroundColor: emphasize ? kb.accentFg : kb.ink,
+            backgroundColor: emphasize
+                ? kb.accentSoft
+                : open
+                ? kb.well
+                : kb.glassFallback,
+            side: BorderSide(color: kb.rimFlat, width: 0.5),
+            padding: const EdgeInsets.symmetric(horizontal: 11),
             minimumSize: Size(compact ? 44 : 32, compact ? 44 : 32),
             shape: const StadiumBorder(),
           ),
-          icon: Icon(icon, size: 15),
-          label: Text(label),
+          icon: Icon(icon, size: 15, color: emphasize ? kb.amber : kb.ink2),
+          label: Text(
+            label,
+            style: kb.tabularTextStyle(
+              fontSize: 12.5,
+              fontWeight: FontWeight.w600,
+              color: emphasize ? kb.accentFg : kb.ink,
+            ),
+          ),
           onPressed: onTap,
         ),
       ),

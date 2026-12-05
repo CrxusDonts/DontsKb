@@ -12,7 +12,6 @@ import 'package:dontskb_client/app/workspace_theme.dart';
 import 'package:dontskb_client/data/api_client.dart';
 import 'package:dontskb_client/features/documents/document_session.dart';
 import 'package:dontskb_client/features/documents/document_title_formatter.dart';
-import 'package:dontskb_client/features/documents/document_ui_helpers.dart';
 import 'package:dontskb_client/features/documents/documents_screen.dart';
 import 'package:dontskb_client/platform/editor_messages.g.dart';
 import 'package:dontskb_client/platform/editor_view.dart';
@@ -93,9 +92,12 @@ class _FakeEditorHostApi extends EditorPlatformApi {
 }
 
 class _FakePlatformEditor extends StatefulWidget {
-  const _FakePlatformEditor({required this.viewId, required this.onCreated});
+  const _FakePlatformEditor({
+    required this.allocateViewId,
+    required this.onCreated,
+  });
 
-  final int viewId;
+  final int Function() allocateViewId;
   final void Function(int) onCreated;
 
   @override
@@ -103,17 +105,19 @@ class _FakePlatformEditor extends StatefulWidget {
 }
 
 class _FakePlatformEditorState extends State<_FakePlatformEditor> {
+  late final int _viewId = widget.allocateViewId();
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) widget.onCreated(widget.viewId);
+      if (mounted) widget.onCreated(_viewId);
     });
   }
 
   @override
   Widget build(BuildContext context) =>
-      SizedBox.expand(key: ValueKey('fake-editor-${widget.viewId}'));
+      SizedBox.expand(key: ValueKey('fake-editor-$_viewId'));
 }
 
 class DocumentTitleApi extends ApiClient {
@@ -234,7 +238,10 @@ void main() {
     host = _FakeEditorHostApi();
     EditorView.testHostOverride = host;
     EditorView.testPlatformViewBuilder = (context, widget, onCreated) =>
-        _FakePlatformEditor(viewId: ++nextViewId, onCreated: onCreated);
+        _FakePlatformEditor(
+          allocateViewId: () => ++nextViewId,
+          onCreated: onCreated,
+        );
   });
 
   tearDown(() {
@@ -308,7 +315,7 @@ void main() {
       }
 
       final favorite = find.byWidgetPredicate(
-        (w) => w is DocumentIconButton && w.tooltip == '收藏',
+        (w) => w is KbGlassCircleButton && w.tooltip == '收藏',
       );
       await open('page');
       await tester.tap(favorite);
@@ -319,7 +326,7 @@ void main() {
       await open('other');
       api.favoriteReceipt.complete({'documentId': 'page', 'favorite': true});
       await tester.pumpAndSettle();
-      expect(tester.widget<DocumentIconButton>(favorite).active, isFalse);
+      expect(tester.widget<KbGlassCircleButton>(favorite).selected, isFalse);
     },
   );
 
@@ -341,7 +348,7 @@ void main() {
       );
       await tester.pumpAndSettle();
       final favorite = find.byWidgetPredicate(
-        (w) => w is DocumentIconButton && w.tooltip == '收藏',
+        (w) => w is KbGlassCircleButton && w.tooltip == '收藏',
       );
       await tester.tap(favorite);
       final page = tester.state<DocumentsScreenState>(
@@ -351,11 +358,11 @@ void main() {
       await tester.pumpAndSettle();
       page.toggleFocusMode();
       await tester.pumpAndSettle();
-      expect(tester.widget<DocumentIconButton>(favorite).onPressed, isNull);
+      expect(tester.widget<KbGlassCircleButton>(favorite).onPressed, isNull);
       api.favoriteReceipt.complete({'documentId': 'page', 'favorite': false});
       await tester.pumpAndSettle();
-      expect(tester.widget<DocumentIconButton>(favorite).onPressed, isNotNull);
-      expect(tester.widget<DocumentIconButton>(favorite).active, isFalse);
+      expect(tester.widget<KbGlassCircleButton>(favorite).onPressed, isNotNull);
+      expect(tester.widget<KbGlassCircleButton>(favorite).selected, isFalse);
     },
   );
 

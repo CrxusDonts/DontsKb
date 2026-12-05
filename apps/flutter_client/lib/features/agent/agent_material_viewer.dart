@@ -57,16 +57,8 @@ Future<void> showAgentMaterial(
   if (!current()) return;
   final compact = isCompactViewport(context);
   final documentId = compact
-      ? await showModalBottomSheet<String>(
+      ? await showKbBottomSheet<String>(
           context: context,
-          useRootNavigator: true,
-          isScrollControlled: true,
-          useSafeArea: true,
-          backgroundColor: context.kb.surface,
-          barrierColor: context.kb.scrim,
-          shape: const RoundedRectangleBorder(
-            borderRadius: BorderRadius.vertical(top: Radius.circular(18)),
-          ),
           builder: (_) => _MaterialViewer(
             repository: repository,
             taskId: taskId,
@@ -78,7 +70,7 @@ Future<void> showAgentMaterial(
             asBottomSheet: true,
           ),
         )
-      : await showDialog<String>(
+      : await showKbDialog<String>(
           context: context,
           builder: (_) => _MaterialViewer(
             repository: repository,
@@ -230,17 +222,7 @@ class _MaterialViewerState extends State<_MaterialViewer> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: <Widget>[
-              Center(
-                child: Container(
-                  width: 36,
-                  height: 4,
-                  margin: const EdgeInsets.only(top: 10, bottom: 4),
-                  decoration: BoxDecoration(
-                    color: kb.lineStrong,
-                    borderRadius: BorderRadius.circular(999),
-                  ),
-                ),
-              ),
+              const KbSheetGrabber(margin: EdgeInsets.only(top: 10, bottom: 4)),
               Flexible(fit: FlexFit.loose, child: child),
             ],
           ),
@@ -248,13 +230,13 @@ class _MaterialViewerState extends State<_MaterialViewer> {
       );
     }
     return Dialog(
-      backgroundColor: kb.surface,
+      backgroundColor: kb.readingSurfaceSolid,
       surfaceTintColor: Colors.transparent,
       elevation: 0,
       insetPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
       shape: RoundedRectangleBorder(
-        borderRadius: kb.borderRadiusDialog,
-        side: BorderSide(color: kb.line),
+        borderRadius: kb.borderRadiusHeroPanel,
+        side: BorderSide(color: kb.rimFlat, width: 0.5),
       ),
       child: ConstrainedBox(
         constraints: BoxConstraints(maxWidth: maxWidth, maxHeight: maxHeight),
@@ -295,7 +277,7 @@ class _MaterialViewerState extends State<_MaterialViewer> {
                 ),
               ),
             ),
-            Divider(height: 1, color: kb.line),
+            Divider(height: 0.5, thickness: 0.5, color: kb.hairline),
             Padding(
               padding: const EdgeInsets.fromLTRB(18, 14, 18, 14),
               child: Text(
@@ -307,7 +289,7 @@ class _MaterialViewerState extends State<_MaterialViewer> {
                 ),
               ),
             ),
-            Divider(height: 1, color: kb.line),
+            Divider(height: 0.5, thickness: 0.5, color: kb.hairline),
             Padding(
               padding: const EdgeInsets.fromLTRB(18, 10, 18, 12),
               child: Row(
@@ -373,7 +355,7 @@ class _MaterialViewerState extends State<_MaterialViewer> {
               ],
             ),
           ),
-          Divider(height: 1, color: kb.line),
+          Divider(height: 0.5, thickness: 0.5, color: kb.hairline),
           Flexible(
             fit: FlexFit.loose,
             child: SingleChildScrollView(
@@ -437,9 +419,9 @@ class _MaterialViewerState extends State<_MaterialViewer> {
                         width: double.infinity,
                         padding: const EdgeInsets.all(12),
                         decoration: BoxDecoration(
-                          color: kb.paper,
-                          borderRadius: kb.borderRadiusCard,
-                          border: Border.all(color: kb.line),
+                          color: kb.well.withValues(alpha: 0.45),
+                          borderRadius: kb.borderRadiusTile,
+                          border: Border.all(color: kb.hairline, width: 0.5),
                         ),
                         child: SelectableText(
                           _text,
@@ -483,7 +465,7 @@ class _MaterialViewerState extends State<_MaterialViewer> {
               ),
             ),
           ),
-          Divider(height: 1, color: kb.line),
+          Divider(height: 0.5, thickness: 0.5, color: kb.hairline),
           Padding(
             padding: const EdgeInsets.fromLTRB(18, 10, 18, 12),
             child: Row(
@@ -524,9 +506,9 @@ class _MaterialViewerState extends State<_MaterialViewer> {
     final url = _sourceUrl(item['url']);
     return Container(
       decoration: BoxDecoration(
-        color: kb.paper,
-        border: Border.all(color: kb.line),
-        borderRadius: kb.borderRadiusCard,
+        color: kb.glassSolid,
+        border: Border.all(color: kb.hairline, width: 0.5),
+        borderRadius: kb.borderRadiusTile,
       ),
       padding: const EdgeInsets.all(12),
       child: Row(

@@ -384,10 +384,15 @@ class _AgentTaskDeliveryEntriesState extends State<AgentTaskDeliveryEntries> {
               key: ValueKey('agent-artifact-modify-$id'),
               tooltip: '文件操作',
               iconSize: 16,
-              icon: const Icon(LucideIcons.ellipsis),
+              icon: Icon(LucideIcons.ellipsis, size: 16, color: kb.ink2),
               onSelected: (_) => widget.onModifyOutput!(output!),
-              itemBuilder: (_) => [
-                const PopupMenuItem(value: 'modify', child: Text('基于此版本继续修改')),
+              itemBuilder: (menuContext) => [
+                kbPopupMenuItem<String>(
+                  menuContext,
+                  value: 'modify',
+                  icon: LucideIcons.pencil,
+                  label: '基于此版本继续修改',
+                ),
               ],
             ),
         ],
@@ -540,11 +545,12 @@ class _DeliveryRefEntryCardState extends State<_DeliveryRefEntryCard> {
           ? ValueKey('agent-delivery-ref-${delivery['deliveryId']}')
           : null,
       duration: KbMotion.fastOf(context),
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
       decoration: BoxDecoration(
-        color: _hovered && interactive ? kb.subtle : kb.surface,
-        borderRadius: kb.borderRadiusControl,
-        boxShadow: kb.shadowCard,
+        color: _hovered && interactive ? kb.well : kb.glassSolid,
+        borderRadius: kb.borderRadiusFull,
+        border: Border.all(color: kb.rimFlat, width: 0.5),
+        boxShadow: kb.shadowGlass,
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -586,9 +592,9 @@ class _DeliveryRefEntryCardState extends State<_DeliveryRefEntryCard> {
       onExit: (_) => setState(() => _hovered = false),
       child: Material(
         color: Colors.transparent,
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: kb.borderRadiusFull,
         child: InkWell(
-          borderRadius: BorderRadius.circular(10),
+          borderRadius: kb.borderRadiusFull,
           onTap: widget.onTap,
           child: chip,
         ),

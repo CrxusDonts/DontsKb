@@ -50,7 +50,7 @@ void main() {
   });
 
   testWidgets(
-    'DocumentOutlinePanel renders floating borderless white card on paper',
+    'DocumentOutlinePanel renders Native transparent chrome with 0.5px hairline',
     (tester) async {
       String? jumped;
       await tester.pumpWidget(
@@ -82,18 +82,18 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      final card = tester.widget<Container>(
+      final header = tester.widget<Container>(
         find.byWidgetPredicate((widget) {
           if (widget is! Container) return false;
           final d = widget.decoration;
           return d is BoxDecoration &&
-              d.color == KbTokens.light.surface &&
-              d.border == null &&
-              d.boxShadow != null &&
-              d.boxShadow!.isNotEmpty;
+              d.border is Border &&
+              (d.border! as Border).bottom.color == KbTokens.light.hairline &&
+              (d.border! as Border).bottom.width == 0.5;
         }),
       );
-      expect(card, isNotNull);
+      expect(header, isNotNull);
+      expect(find.text('1'), findsOneWidget);
       await tester.tap(find.text('轻透暖纸标题'));
       expect(jumped, 'h1');
     },

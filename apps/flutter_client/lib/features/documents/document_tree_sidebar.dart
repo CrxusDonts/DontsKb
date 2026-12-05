@@ -77,12 +77,12 @@ class _DocumentTreeSidebarState extends State<DocumentTreeSidebar> {
     final treeItems = _tree.visibleItems;
     final useUnifiedHeader = widget.header != null || widget.unifiedShell;
     return Material(
-      color: kb.sidebar,
+      color: Colors.transparent,
       child: Column(
         children: [
           if (widget.header != null) widget.header!,
           Padding(
-            padding: const EdgeInsets.fromLTRB(10, 8, 8, 6),
+            padding: const EdgeInsets.fromLTRB(10, 6, 8, 6),
             child: Row(
               children: [
                 Expanded(
@@ -92,26 +92,25 @@ class _DocumentTreeSidebarState extends State<DocumentTreeSidebar> {
                           child: Text(
                             '页面',
                             style: kb.uiTextStyle(
-                              fontSize: 11.5,
-                              fontWeight: FontWeight.w500,
-                              color: kb.fgMuted,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                              color: kb.ink2,
                             ),
                           ),
                         )
                       : Container(
-                          height: 30,
+                          height: 32,
                           decoration: BoxDecoration(
-                            color: kb.surface,
-                            borderRadius: kb.borderRadiusControl,
-                            boxShadow: kb.shadowCard,
+                            color: kb.well,
+                            borderRadius: kb.borderRadiusFull,
                           ),
-                          padding: const EdgeInsets.symmetric(horizontal: 8),
+                          padding: const EdgeInsets.symmetric(horizontal: 10),
                           child: Row(
                             children: [
                               Icon(
                                 LucideIcons.search,
                                 size: 13.5,
-                                color: kb.fgFaint,
+                                color: kb.ink2,
                               ),
                               const SizedBox(width: 6),
                               Expanded(
@@ -121,7 +120,7 @@ class _DocumentTreeSidebarState extends State<DocumentTreeSidebar> {
                                     hintText: '搜索文档',
                                     hintStyle: kb.uiTextStyle(
                                       fontSize: 12.5,
-                                      color: kb.fgFaint,
+                                      color: kb.ink3,
                                     ),
                                     isDense: true,
                                     filled: false,
@@ -130,7 +129,10 @@ class _DocumentTreeSidebarState extends State<DocumentTreeSidebar> {
                                     focusedBorder: InputBorder.none,
                                     contentPadding: EdgeInsets.zero,
                                   ),
-                                  style: kb.uiTextStyle(fontSize: 12.5),
+                                  style: kb.uiTextStyle(
+                                    fontSize: 12.5,
+                                    color: kb.ink,
+                                  ),
                                   onSubmitted: (_) => _tree.refresh(),
                                 ),
                               ),
@@ -141,67 +143,51 @@ class _DocumentTreeSidebarState extends State<DocumentTreeSidebar> {
                 if (widget.onShowAllDocuments != null)
                   ShadButton.ghost(
                     size: ShadButtonSize.sm,
-                    padding: const EdgeInsets.symmetric(horizontal: 7),
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
                     onPressed: widget.onShowAllDocuments,
                     child: Text(
                       '全部',
-                      style: kb.uiTextStyle(fontSize: 12, color: kb.fgMuted),
+                      style: kb.uiTextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w500,
+                        color: kb.ink2,
+                      ),
                     ),
                   ),
                 PopupMenuButton<String>(
                   tooltip: '文档操作',
-                  color: kb.surface,
-                  surfaceTintColor: Colors.transparent,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: kb.borderRadiusCard,
-                  ),
                   padding: EdgeInsets.zero,
                   constraints: const BoxConstraints.tightFor(
                     width: 28,
                     height: 28,
                   ),
-                  icon: Icon(LucideIcons.ellipsis, size: 15, color: kb.fgMuted),
+                  icon: Icon(LucideIcons.ellipsis, size: 15, color: kb.ink2),
                   onSelected: (value) {
                     if (value == 'import') widget.onImportMarkdown();
                     if (value == 'importHtml') widget.onImportHtml();
                     if (value == 'trash') widget.onTrash();
                   },
-                  itemBuilder: (context) => [
-                    PopupMenuItem(
+                  itemBuilder: (menuContext) => [
+                    kbPopupMenuItem<String>(
+                      menuContext,
                       value: 'import',
+                      icon: LucideIcons.fileUp,
+                      label: '导入 Markdown',
                       height: 34,
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(LucideIcons.fileUp, size: 14, color: kb.fgMuted),
-                          const SizedBox(width: 8),
-                          const Text('导入 Markdown'),
-                        ],
-                      ),
                     ),
-                    PopupMenuItem(
+                    kbPopupMenuItem<String>(
+                      menuContext,
                       value: 'importHtml',
+                      icon: LucideIcons.code,
+                      label: '导入 HTML',
                       height: 34,
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(LucideIcons.code, size: 14, color: kb.fgMuted),
-                          const SizedBox(width: 8),
-                          const Text('导入 HTML'),
-                        ],
-                      ),
                     ),
-                    PopupMenuItem(
+                    kbPopupMenuItem<String>(
+                      menuContext,
                       value: 'trash',
+                      icon: LucideIcons.trash2,
+                      label: '回收站',
                       height: 34,
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(LucideIcons.trash2, size: 14, color: kb.fgMuted),
-                          const SizedBox(width: 8),
-                          const Text('回收站'),
-                        ],
-                      ),
                     ),
                   ],
                 ),
@@ -286,24 +272,30 @@ class _DocumentTreeSidebarState extends State<DocumentTreeSidebar> {
                     vertical: 8,
                   ),
                   decoration: BoxDecoration(
-                    borderRadius: kb.borderRadiusMenuItem,
-                    color: active ? kb.subtle : kb.surface,
-                    border: active ? Border.all(color: kb.primary) : null,
-                    boxShadow: kb.shadowCard,
+                    borderRadius: kb.borderRadiusFull,
+                    color: active ? kb.well : kb.readingSurface,
+                    border: Border.all(
+                      color: active ? kb.amber : kb.rimFlat,
+                      width: active ? 1.5 : 0.5,
+                    ),
+                    boxShadow: kb.shadowGlass,
                   ),
                   child: Row(
                     children: [
                       Icon(
                         LucideIcons.folderUp,
                         size: 14,
-                        color: active ? kb.fg : kb.fgMuted,
+                        color: active ? kb.amber : kb.ink2,
                       ),
                       const SizedBox(width: 8),
                       Text(
                         '移到根目录',
                         style: kb.uiTextStyle(
-                          fontSize: 12,
-                          color: active ? kb.fg : kb.fgMuted,
+                          fontSize: 12.5,
+                          fontWeight: active
+                              ? FontWeight.w600
+                              : FontWeight.w400,
+                          color: active ? kb.ink : kb.ink2,
                         ),
                       ),
                     ],
@@ -318,7 +310,6 @@ class _DocumentTreeSidebarState extends State<DocumentTreeSidebar> {
   }
 
   Future<void> _showTreeMenu(DocumentTreeItem item, Offset anchor) async {
-    final kb = context.kb;
     final overlay =
         Overlay.of(context).context.findRenderObject()! as RenderBox;
     final position = overlay.globalToLocal(anchor);
@@ -327,48 +318,20 @@ class _DocumentTreeSidebarState extends State<DocumentTreeSidebar> {
       required IconData icon,
       required String label,
       bool enabled = true,
-    }) => PopupMenuItem<_PageTreeAction>(
+    }) => kbPopupMenuItem<_PageTreeAction>(
+      context,
       value: value,
+      icon: icon,
+      label: label,
       enabled: enabled,
       height: 34,
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, size: 14, color: enabled ? kb.fgMuted : kb.fgFaint),
-          const SizedBox(width: 8),
-          Text(
-            label,
-            style: kb.uiTextStyle(
-              fontSize: 13,
-              color: enabled ? kb.fg : kb.fgFaint,
-            ),
-          ),
-        ],
-      ),
     );
     final action = await showMenu<_PageTreeAction>(
       context: context,
-      color: kb.surface,
-      surfaceTintColor: Colors.transparent,
-      elevation: 6,
-      shape: RoundedRectangleBorder(borderRadius: kb.borderRadiusCard),
       semanticLabel: '页面操作：${item.title}',
       position: RelativeRect.fromSize(position & Size.zero, overlay.size),
       items: [
-        PopupMenuItem<_PageTreeAction>(
-          enabled: false,
-          height: 28,
-          child: Text(
-            item.title,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: kb.uiTextStyle(
-              fontSize: 11.5,
-              fontWeight: FontWeight.w500,
-              color: kb.fgMuted,
-            ),
-          ),
-        ),
+        kbPopupMenuHeader<_PageTreeAction>(context, item.title),
         menuItem(
           value: _PageTreeAction.open,
           icon: LucideIcons.fileText,

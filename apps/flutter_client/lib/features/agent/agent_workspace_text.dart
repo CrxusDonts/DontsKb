@@ -35,8 +35,8 @@ class AgentWorkspacePreviewMode extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.all(2),
         decoration: BoxDecoration(
-          color: kb.subtle,
-          borderRadius: kb.borderRadiusControl,
+          color: kb.well,
+          borderRadius: kb.borderRadiusFull,
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
@@ -83,13 +83,13 @@ class _PreviewSegment extends StatelessWidget {
         onTap: onTap,
         child: Container(
           padding: EdgeInsets.symmetric(
-            horizontal: compact ? 8 : 10,
+            horizontal: compact ? 9 : 11,
             vertical: compact ? 3 : 4,
           ),
           decoration: BoxDecoration(
-            color: selected ? kb.surface : Colors.transparent,
-            borderRadius: kb.borderRadiusMenuItem,
-            boxShadow: selected ? kb.shadowCard : null,
+            color: selected ? kb.segmentThumb : Colors.transparent,
+            borderRadius: kb.borderRadiusFull,
+            boxShadow: selected ? kb.shadowSegment : null,
           ),
           child: Text(
             label,
@@ -227,8 +227,10 @@ class _AgentWorkspaceSourceState extends State<AgentWorkspaceSource> {
                   : const EdgeInsets.only(bottom: 8),
               decoration: widget.framed
                   ? BoxDecoration(
-                      color: kb.panel,
-                      border: Border(bottom: BorderSide(color: kb.line)),
+                      color: kb.well.withValues(alpha: 0.35),
+                      border: Border(
+                        bottom: BorderSide(color: kb.hairline, width: 0.5),
+                      ),
                     )
                   : null,
               child: Wrap(
@@ -253,12 +255,12 @@ class _AgentWorkspaceSourceState extends State<AgentWorkspaceSource> {
             ),
             Expanded(
               child: widget.framed
-                  ? ColoredBox(color: kb.surface, child: scroller)
+                  ? ColoredBox(color: kb.readingSurfaceSolid, child: scroller)
                   : DecoratedBox(
                       decoration: BoxDecoration(
-                        color: kb.surface,
-                        border: Border.all(color: kb.line),
-                        borderRadius: kb.borderRadiusCard,
+                        color: kb.readingSurfaceSolid,
+                        border: Border.all(color: kb.hairline, width: 0.5),
+                        borderRadius: kb.borderRadiusTile,
                       ),
                       child: scroller,
                     ),
@@ -380,8 +382,10 @@ class _AgentWorkspaceMarkdownState extends State<AgentWorkspaceMarkdown> {
                 : const EdgeInsets.only(bottom: 8),
             decoration: widget.framed
                 ? BoxDecoration(
-                    color: kb.panel,
-                    border: Border(bottom: BorderSide(color: kb.line)),
+                    color: kb.well.withValues(alpha: 0.35),
+                    border: Border(
+                      bottom: BorderSide(color: kb.hairline, width: 0.5),
+                    ),
                   )
                 : null,
             child: Wrap(

@@ -1,63 +1,86 @@
-import 'dart:ui' show lerpDouble;
+import 'dart:ui' show FontFeature, lerpDouble;
 
 // Shares Flutter Material ThemeExtension with MaterialApp.router.
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
-/// Light Editorial Paper (方案 2 轻透暖纸风) design tokens matching
-/// `packages/ui/src/kit/theme.css` and `docs/design/design-system.md`.
+/// Stringers Native design tokens matching `DESIGN.md`,
+/// `docs/superpowers/specs/2026-12-05-native-redesign-design.md`, and
+/// `packages/ui/src/kit/theme.css`.
+///
+/// Contrast guardrail: [primary] / [onPrimary] remain high-contrast Ink so
+/// existing `primary` foreground/border call sites never lose readability.
+/// Native primary capsule CTAs bind explicitly to [glow], [glowHover], and
+/// [onGlow] (`#111113` in both light and dark appearances).
 @immutable
 class KbTokens extends ThemeExtension<KbTokens> {
   const KbTokens({
     required this.brightness,
-    required this.paper,
-    required this.sidebar,
-    required this.panel,
-    required this.shellFrom,
-    required this.shellTo,
-    required this.surface,
-    required this.subtle,
-    required this.fg,
-    required this.fgMuted,
-    required this.fgFaint,
-    required this.primary,
-    required this.primaryHover,
+    // Native atomic palette
+    required this.canvas,
+    required this.well,
+    required this.hairline,
+    required this.ink,
+    required this.ink2,
+    required this.ink3,
+    required this.amber,
+    required this.glow,
+    required this.glowHover,
+    required this.onGlow,
+    required this.mist,
+    required this.dusk,
+    required this.glass,
+    required this.glassChrome,
+    required this.glassFallback,
+    required this.glassClear,
+    required this.glassClearSolid,
+    required this.glassSolid,
+    required this.readingSurface,
+    required this.readingSurfaceSolid,
+    required this.rimTop,
+    required this.rimBottom,
+    required this.rimFlat,
+    required this.dangerSolid,
+    required this.onDanger,
+    required this.segmentThumb,
+    // Primary Ink foreground & rationed Amber companions
     required this.onPrimary,
-    required this.accent,
     required this.accentSoft,
     required this.accentFg,
-    required this.tint,
-    required this.tintFg,
-    required this.line,
+    // Borders & interactive states
     required this.lineStrong,
     required this.control,
     required this.hover,
     required this.ring,
-    required this.overlay,
     required this.scrim,
+    // Floating dark tooltips / batch pills
     required this.floatBg,
     required this.floatFg,
+    // Code blocks
     required this.codeBg,
     required this.codeFg,
     required this.codeHead,
     required this.codeMuted,
+    // Semantic status
     required this.danger,
     required this.dangerTint,
-    required this.warning,
     required this.warningTint,
     required this.success,
     required this.successTint,
-    this.radiusMenuItem = 8,
-    this.radiusControl = 10,
-    this.radiusCard = 14,
-    this.radiusSurface = 16,
-    this.radiusDialog = 18,
-    this.radiusGroup = 18,
-    this.radiusComposer = 22,
-    required this.shadowSurface,
-    required this.shadowCard,
-    required this.shadowComposer,
+    // Blur & radii
+    this.blurGlass = 24,
+    this.blurChrome = 26,
+    this.radiusTrack = 4,
+    this.radiusRibbon = 8,
+    this.radiusTile = 24,
+    this.radiusPanel = 26,
+    this.radiusHeroPanel = 28,
+    this.radiusFull = 9999,
+    // Shadows
+    required this.shadowGlass,
+    required this.shadowSegment,
     required this.shadowOverlay,
+    // Local system font stacks
     this.fontUi = defaultFontUi,
     this.fontUiFallback = defaultFontUiFallback,
     this.fontSerif = defaultFontSerif,
@@ -93,70 +116,78 @@ class KbTokens extends ThemeExtension<KbTokens> {
 
   final Brightness brightness;
 
-  // Surfaces
-  final Color paper;
-  final Color sidebar;
-  final Color panel;
-  final Color shellFrom;
-  final Color shellTo;
-  final Color surface;
-  final Color subtle;
+  // Native atomic palette
+  final Color canvas;
+  final Color well;
+  final Color hairline;
+  final Color ink;
+  final Color ink2;
+  final Color ink3;
+  final Color amber;
+  final Color glow;
+  final Color glowHover;
+  final Color onGlow;
+  final Color mist;
+  final Color dusk;
+  final Color glass;
+  final Color glassChrome;
+  final Color glassFallback;
+  final Color glassClear;
+  final Color glassClearSolid;
+  final Color glassSolid;
+  final Color readingSurface;
+  final Color readingSurfaceSolid;
+  final Color rimTop;
+  final Color rimBottom;
+  final Color rimFlat;
+  final Color dangerSolid;
+  final Color onDanger;
+  final Color segmentThumb;
 
-  // Typography / Ink
-  final Color fg;
-  final Color fgMuted;
-  final Color fgFaint;
-
-  // Primary Ink & 1% Terracotta Accent
-  final Color primary;
-  final Color primaryHover;
+  // Primary Ink foreground & rationed Amber companions
   final Color onPrimary;
-  final Color accent;
   final Color accentSoft;
   final Color accentFg;
-  final Color tint;
-  final Color tintFg;
 
-  // Borders & Interactive States
-  final Color line;
+  // Borders & interactive states
   final Color lineStrong;
   final Color control;
   final Color hover;
   final Color ring;
-  final Color overlay;
   final Color scrim;
 
-  // Floating Surfaces (Tooltips, Toasts, Floating Toolbars)
+  // Floating dark tooltips / batch pills
   final Color floatBg;
   final Color floatFg;
 
-  // Code Blocks
+  // Code blocks
   final Color codeBg;
   final Color codeFg;
   final Color codeHead;
   final Color codeMuted;
 
-  // Semantic Status
+  // Semantic status
   final Color danger;
   final Color dangerTint;
-  final Color warning;
   final Color warningTint;
   final Color success;
   final Color successTint;
 
-  // Radii
-  final double radiusMenuItem;
-  final double radiusControl;
-  final double radiusCard;
-  final double radiusSurface;
-  final double radiusDialog;
-  final double radiusGroup;
-  final double radiusComposer;
+  // Blur radii
+  final double blurGlass;
+  final double blurChrome;
 
-  // Shadows
-  final List<BoxShadow> shadowSurface;
-  final List<BoxShadow> shadowCard;
-  final List<BoxShadow> shadowComposer;
+  // Native radius scale (nothing between 8 and 24)
+  final double radiusTrack;
+  final double radiusRibbon;
+  final double radiusTile;
+  final double radiusPanel;
+  final double radiusHeroPanel;
+  final double radiusFull;
+
+  // Shadows (Light: single soft glass shadow; Dark: empty, rim defines depth)
+  final List<BoxShadow> shadowGlass;
+  final List<BoxShadow> shadowSegment;
   final List<BoxShadow> shadowOverlay;
 
   // Local System Font Stacks (no remote font fetching)
@@ -167,15 +198,35 @@ class KbTokens extends ThemeExtension<KbTokens> {
   final String fontMono;
   final List<String> fontMonoFallback;
 
+  // Legacy 1-to-1 semantic aliases (computed getters prevent light/dark drift)
+  Color get paper => canvas;
+  Color get sidebar => glass;
+  Color get panel => glass;
+  Color get surface => glassSolid;
+  Color get subtle => well;
+  Color get fg => ink;
+  Color get fgMuted => ink2;
+  Color get fgFaint => ink3;
+  Color get primary => ink;
+  Color get accent => amber;
+  Color get tint => well;
+  Color get tintFg => ink;
+  Color get line => hairline;
+  Color get overlay => glass;
+  Color get warning => amber;
+  double get radiusMenuItem => radiusRibbon;
+  double get radiusControl => radiusFull;
+
+  BorderRadius get borderRadiusTrack => BorderRadius.circular(radiusTrack);
+  BorderRadius get borderRadiusRibbon => BorderRadius.circular(radiusRibbon);
   BorderRadius get borderRadiusMenuItem =>
       BorderRadius.circular(radiusMenuItem);
   BorderRadius get borderRadiusControl => BorderRadius.circular(radiusControl);
-  BorderRadius get borderRadiusCard => BorderRadius.circular(radiusCard);
-  BorderRadius get borderRadiusSurface => BorderRadius.circular(radiusSurface);
-  BorderRadius get borderRadiusDialog => BorderRadius.circular(radiusDialog);
-  BorderRadius get borderRadiusGroup => BorderRadius.circular(radiusGroup);
-  BorderRadius get borderRadiusComposer =>
-      BorderRadius.circular(radiusComposer);
+  BorderRadius get borderRadiusTile => BorderRadius.circular(radiusTile);
+  BorderRadius get borderRadiusPanel => BorderRadius.circular(radiusPanel);
+  BorderRadius get borderRadiusHeroPanel =>
+      BorderRadius.circular(radiusHeroPanel);
+  BorderRadius get borderRadiusFull => BorderRadius.circular(radiusFull);
 
   TextStyle uiTextStyle({
     double? fontSize,
@@ -183,6 +234,7 @@ class KbTokens extends ThemeExtension<KbTokens> {
     double? height,
     double? letterSpacing,
     Color? color,
+    List<FontFeature>? fontFeatures,
   }) {
     return TextStyle(
       fontFamily: fontUi,
@@ -191,10 +243,31 @@ class KbTokens extends ThemeExtension<KbTokens> {
       fontWeight: fontWeight,
       height: height,
       letterSpacing: letterSpacing,
-      color: color ?? fg,
+      color: color ?? ink,
+      fontFeatures: fontFeatures,
     );
   }
 
+  /// System UI text style with tabular numerals enabled for rows, stamps, and
+  /// metrics (`tabular-nums`).
+  TextStyle tabularTextStyle({
+    double? fontSize,
+    FontWeight? fontWeight,
+    double? height,
+    double? letterSpacing,
+    Color? color,
+  }) {
+    return uiTextStyle(
+      fontSize: fontSize,
+      fontWeight: fontWeight,
+      height: height,
+      letterSpacing: letterSpacing,
+      color: color,
+      fontFeatures: const <FontFeature>[FontFeature.tabularFigures()],
+    );
+  }
+
+  /// Serif text style reserved exclusively for optional long-form reading prose.
   TextStyle serifTextStyle({
     double? fontSize,
     FontWeight? fontWeight,
@@ -209,7 +282,7 @@ class KbTokens extends ThemeExtension<KbTokens> {
       fontWeight: fontWeight,
       height: height,
       letterSpacing: letterSpacing,
-      color: color ?? fg,
+      color: color ?? ink,
     );
   }
 
@@ -227,194 +300,144 @@ class KbTokens extends ThemeExtension<KbTokens> {
       fontWeight: fontWeight,
       height: height,
       letterSpacing: letterSpacing,
-      color: color ?? fg,
+      color: color ?? ink,
     );
   }
 
+  static const List<BoxShadow> _lightGlassShadow = <BoxShadow>[
+    BoxShadow(
+      color: Color.fromRGBO(17, 17, 19, 0.07),
+      offset: Offset(0, 10),
+      blurRadius: 30,
+    ),
+  ];
+
+  static const List<BoxShadow> _darkGlassShadow = <BoxShadow>[];
+
   static const KbTokens light = KbTokens(
     brightness: Brightness.light,
-    paper: Color(0xFFFCFAF6),
-    sidebar: Color(0xFFF5F3EE),
-    panel: Color(0xFFF9F7F3),
-    shellFrom: Color(0xFFF5F3EE),
-    shellTo: Color(0xFFFCFAF6),
-    surface: Color(0xFFFFFFFF),
-    subtle: Color(0xFFF1EFE9),
-    fg: Color(0xFF181816),
-    fgMuted: Color(0xFF66635C),
-    fgFaint: Color(0xFF9B968D),
-    primary: Color(0xFF1A1918),
-    primaryHover: Color(0xFF312F2C),
+    canvas: Color(0xFFF6F6F4),
+    well: Color(0xFFECECE9),
+    hairline: Color(0xFFDCDCD8),
+    ink: Color(0xFF111113),
+    ink2: Color(0xFF6E6E73),
+    ink3: Color(0xFFB4B4B9),
+    amber: Color(0xFFB4791F),
+    glow: Color(0xFFF2C97A),
+    glowHover: Color(0xFFE9BC64),
+    onGlow: Color(0xFF111113),
+    mist: Color(0xFFDCE5EB),
+    dusk: Color(0xFFF4E2C8),
+    glass: Color.fromRGBO(255, 255, 255, 0.72),
+    glassChrome: Color.fromRGBO(255, 255, 255, 0.82),
+    glassFallback: Color.fromRGBO(255, 255, 255, 0.78),
+    glassClear: Color.fromRGBO(255, 255, 255, 0.50),
+    glassClearSolid: Color(0xFFF8F8F6),
+    glassSolid: Color(0xFFFBFBFA),
+    readingSurface: Color.fromRGBO(255, 255, 255, 0.92),
+    readingSurfaceSolid: Color(0xFFFBFBFA),
+    rimTop: Color.fromRGBO(255, 255, 255, 0.95),
+    rimBottom: Color.fromRGBO(255, 255, 255, 0.25),
+    rimFlat: Color.fromRGBO(255, 255, 255, 0.80),
+    dangerSolid: Color(0xFFC2452D),
+    onDanger: Color(0xFFFFFFFF),
+    segmentThumb: Color(0xFFFFFFFF),
     onPrimary: Color(0xFFFFFFFF),
-    accent: Color(0xFFC4573A),
-    accentSoft: Color(0xFFF9EDE9),
-    accentFg: Color(0xFF9E3E26),
-    tint: Color(0xFFF1EFE9),
-    tintFg: Color(0xFF181816),
-    line: Color(0xFFEBE8E1),
-    lineStrong: Color(0xFFDDD8CE),
-    control: Color(0xFFDFDBD2),
-    hover: Color.fromRGBO(24, 24, 22, 0.042),
-    ring: Color.fromRGBO(26, 25, 24, 0.14),
-    overlay: Color.fromRGBO(255, 255, 255, 0.96),
-    scrim: Color.fromRGBO(24, 20, 18, 0.32),
-    floatBg: Color(0xFF1A1918),
-    floatFg: Color(0xFFFCFAF6),
-    codeBg: Color(0xFF1B1A18),
-    codeFg: Color(0xFFEFECE6),
-    codeHead: Color(0xFF24221F),
-    codeMuted: Color(0xFF9A958C),
-    danger: Color(0xFFC0392B),
-    dangerTint: Color(0xFFFDF0EE),
-    warning: Color(0xFFB35C0E),
-    warningTint: Color(0xFFFEF5E7),
-    success: Color(0xFF2C6E49),
-    successTint: Color(0xFFECF6F0),
-    shadowSurface: <BoxShadow>[
+    accentSoft: Color.fromRGBO(242, 201, 122, 0.22),
+    accentFg: Color(0xFF8C5C14),
+    lineStrong: Color(0xFFC8C8C3),
+    control: Color(0xFFD4D4CF),
+    hover: Color.fromRGBO(17, 17, 19, 0.045),
+    ring: Color.fromRGBO(180, 121, 31, 0.28),
+    scrim: Color.fromRGBO(17, 17, 19, 0.24),
+    floatBg: Color(0xFF1C1C1E),
+    floatFg: Color(0xFFF5F5F7),
+    codeBg: Color(0xFF161618),
+    codeFg: Color(0xFFEFEFF2),
+    codeHead: Color(0xFF202024),
+    codeMuted: Color(0xFF98989F),
+    danger: Color(0xFFC2452D),
+    dangerTint: Color.fromRGBO(194, 69, 45, 0.11),
+    warningTint: Color.fromRGBO(242, 201, 122, 0.22),
+    success: Color(0xFF3F7D58),
+    successTint: Color.fromRGBO(63, 125, 88, 0.11),
+    shadowGlass: _lightGlassShadow,
+    shadowSegment: <BoxShadow>[
       BoxShadow(
-        color: Color.fromRGBO(24, 22, 18, 0.045),
-        offset: Offset(0, 2),
-        blurRadius: 10,
-      ),
-      BoxShadow(
-        color: Color.fromRGBO(24, 22, 18, 0.045),
-        blurRadius: 0,
-        spreadRadius: 1,
-      ),
-    ],
-    shadowCard: <BoxShadow>[
-      BoxShadow(
-        color: Color.fromRGBO(24, 22, 18, 0.04),
-        offset: Offset(0, 1),
-        blurRadius: 4,
-      ),
-      BoxShadow(
-        color: Color.fromRGBO(24, 22, 18, 0.04),
-        blurRadius: 0,
-        spreadRadius: 1,
-      ),
-    ],
-    shadowComposer: <BoxShadow>[
-      BoxShadow(
-        color: Color.fromRGBO(24, 22, 18, 0.06),
-        offset: Offset(0, 6),
-        blurRadius: 24,
-      ),
-      BoxShadow(
-        color: Color.fromRGBO(24, 22, 18, 0.04),
+        color: Color.fromRGBO(0, 0, 0, 0.08),
         offset: Offset(0, 1),
         blurRadius: 3,
-      ),
-      BoxShadow(
-        color: Color.fromRGBO(24, 22, 18, 0.06),
-        blurRadius: 0,
-        spreadRadius: 1,
       ),
     ],
     shadowOverlay: <BoxShadow>[
       BoxShadow(
-        color: Color.fromRGBO(24, 22, 18, 0.11),
-        offset: Offset(0, 18),
-        blurRadius: 44,
-      ),
-      BoxShadow(
-        color: Color.fromRGBO(24, 22, 18, 0.05),
-        offset: Offset(0, 4),
-        blurRadius: 12,
-      ),
-      BoxShadow(
-        color: Color.fromRGBO(24, 22, 18, 0.05),
-        blurRadius: 0,
-        spreadRadius: 1,
+        color: Color.fromRGBO(17, 17, 19, 0.10),
+        offset: Offset(0, 14),
+        blurRadius: 36,
       ),
     ],
   );
 
   static const KbTokens dark = KbTokens(
     brightness: Brightness.dark,
-    paper: Color(0xFF141312),
-    sidebar: Color(0xFF100F0E),
-    panel: Color(0xFF121110),
-    shellFrom: Color(0xFF100F0E),
-    shellTo: Color(0xFF141312),
-    surface: Color(0xFF1C1B19),
-    subtle: Color(0xFF22201D),
-    fg: Color(0xFFF2EFEA),
-    fgMuted: Color(0xFF9A958C),
-    fgFaint: Color(0xFF68635B),
-    primary: Color(0xFFF2EFEA),
-    primaryHover: Color(0xFFE2DDD5),
-    onPrimary: Color(0xFF141312),
-    accent: Color(0xFFDF7358),
-    accentSoft: Color(0xFF2A1E1B),
-    accentFg: Color(0xFFEEA08C),
-    tint: Color(0xFF252320),
-    tintFg: Color(0xFFF2EFEA),
-    line: Color(0xFF262421),
-    lineStrong: Color(0xFF36332E),
-    control: Color(0xFF302D29),
-    hover: Color.fromRGBO(242, 239, 234, 0.055),
-    ring: Color.fromRGBO(242, 239, 234, 0.22),
-    overlay: Color.fromRGBO(28, 27, 25, 0.96),
-    scrim: Color.fromRGBO(8, 7, 6, 0.62),
-    floatBg: Color(0xFF24221F),
-    floatFg: Color(0xFFF2EFEA),
-    codeBg: Color(0xFF100F0E),
-    codeFg: Color(0xFFEAE5DD),
-    codeHead: Color(0xFF191816),
-    codeMuted: Color(0xFF878178),
-    danger: Color(0xFFE67E73),
-    dangerTint: Color(0xFF2E1B19),
-    warning: Color(0xFFE5A55A),
-    warningTint: Color(0xFF2B2116),
-    success: Color(0xFF74C198),
-    successTint: Color(0xFF182920),
-    shadowSurface: <BoxShadow>[
+    canvas: Color(0xFF0B0B0D),
+    well: Color(0xFF2A2A2E),
+    hairline: Color(0xFF303034),
+    ink: Color(0xFFF5F5F7),
+    ink2: Color(0xFF98989F),
+    ink3: Color(0xFF4A4A50),
+    amber: Color(0xFFE9B45C),
+    glow: Color(0xFFF3CB84),
+    glowHover: Color(0xFFF7D698),
+    onGlow: Color(0xFF111113),
+    mist: Color(0xFF141A20),
+    dusk: Color(0xFF241C12),
+    glass: Color.fromRGBO(44, 44, 48, 0.60),
+    glassChrome: Color.fromRGBO(44, 44, 48, 0.78),
+    glassFallback: Color.fromRGBO(44, 44, 48, 0.82),
+    glassClear: Color.fromRGBO(44, 44, 48, 0.40),
+    glassClearSolid: Color(0xFF17171A),
+    glassSolid: Color(0xFF1E1E22),
+    readingSurface: Color.fromRGBO(24, 24, 27, 0.92),
+    readingSurfaceSolid: Color(0xFF151518),
+    rimTop: Color.fromRGBO(255, 255, 255, 0.18),
+    rimBottom: Color.fromRGBO(255, 255, 255, 0.04),
+    rimFlat: Color.fromRGBO(255, 255, 255, 0.16),
+    dangerSolid: Color(0xFFB83B24),
+    onDanger: Color(0xFFFFFFFF),
+    segmentThumb: Color(0xFF3A3A40),
+    onPrimary: Color(0xFF111113),
+    accentSoft: Color.fromRGBO(233, 180, 92, 0.18),
+    accentFg: Color(0xFFF3CB84),
+    lineStrong: Color(0xFF3F3F46),
+    control: Color(0xFF3A3A40),
+    hover: Color.fromRGBO(245, 245, 247, 0.065),
+    ring: Color.fromRGBO(233, 180, 92, 0.34),
+    scrim: Color.fromRGBO(0, 0, 0, 0.56),
+    floatBg: Color(0xFF2C2C30),
+    floatFg: Color(0xFFF5F5F7),
+    codeBg: Color(0xFF101012),
+    codeFg: Color(0xFFEFEFF2),
+    codeHead: Color(0xFF18181C),
+    codeMuted: Color(0xFF8E8E96),
+    danger: Color(0xFFE8745E),
+    dangerTint: Color.fromRGBO(232, 116, 94, 0.16),
+    warningTint: Color.fromRGBO(233, 180, 92, 0.16),
+    success: Color(0xFF63B583),
+    successTint: Color.fromRGBO(99, 181, 131, 0.16),
+    shadowGlass: _darkGlassShadow,
+    shadowSegment: <BoxShadow>[
       BoxShadow(
-        color: Color.fromRGBO(0, 0, 0, 0.36),
-        offset: Offset(0, 4),
-        blurRadius: 16,
-      ),
-      BoxShadow(
-        color: Color.fromRGBO(255, 255, 255, 0.065),
-        blurRadius: 0,
-        spreadRadius: 1,
-      ),
-    ],
-    shadowCard: <BoxShadow>[
-      BoxShadow(
-        color: Color.fromRGBO(0, 0, 0, 0.28),
+        color: Color.fromRGBO(0, 0, 0, 0.30),
         offset: Offset(0, 1),
         blurRadius: 3,
-      ),
-      BoxShadow(
-        color: Color.fromRGBO(255, 255, 255, 0.06),
-        blurRadius: 0,
-        spreadRadius: 1,
-      ),
-    ],
-    shadowComposer: <BoxShadow>[
-      BoxShadow(
-        color: Color.fromRGBO(0, 0, 0, 0.48),
-        offset: Offset(0, 10),
-        blurRadius: 30,
-      ),
-      BoxShadow(
-        color: Color.fromRGBO(255, 255, 255, 0.08),
-        blurRadius: 0,
-        spreadRadius: 1,
       ),
     ],
     shadowOverlay: <BoxShadow>[
       BoxShadow(
-        color: Color.fromRGBO(0, 0, 0, 0.58),
-        offset: Offset(0, 20),
-        blurRadius: 48,
-      ),
-      BoxShadow(
-        color: Color.fromRGBO(255, 255, 255, 0.08),
-        blurRadius: 0,
-        spreadRadius: 1,
+        color: Color.fromRGBO(0, 0, 0, 0.38),
+        offset: Offset(0, 12),
+        blurRadius: 32,
       ),
     ],
   );
@@ -430,30 +453,39 @@ class KbTokens extends ThemeExtension<KbTokens> {
   @override
   KbTokens copyWith({
     Brightness? brightness,
-    Color? paper,
-    Color? sidebar,
-    Color? panel,
-    Color? shellFrom,
-    Color? shellTo,
-    Color? surface,
-    Color? subtle,
-    Color? fg,
-    Color? fgMuted,
-    Color? fgFaint,
-    Color? primary,
-    Color? primaryHover,
+    Color? canvas,
+    Color? well,
+    Color? hairline,
+    Color? ink,
+    Color? ink2,
+    Color? ink3,
+    Color? amber,
+    Color? glow,
+    Color? glowHover,
+    Color? onGlow,
+    Color? mist,
+    Color? dusk,
+    Color? glass,
+    Color? glassChrome,
+    Color? glassFallback,
+    Color? glassClear,
+    Color? glassClearSolid,
+    Color? glassSolid,
+    Color? readingSurface,
+    Color? readingSurfaceSolid,
+    Color? rimTop,
+    Color? rimBottom,
+    Color? rimFlat,
+    Color? dangerSolid,
+    Color? onDanger,
+    Color? segmentThumb,
     Color? onPrimary,
-    Color? accent,
     Color? accentSoft,
     Color? accentFg,
-    Color? tint,
-    Color? tintFg,
-    Color? line,
     Color? lineStrong,
     Color? control,
     Color? hover,
     Color? ring,
-    Color? overlay,
     Color? scrim,
     Color? floatBg,
     Color? floatFg,
@@ -463,20 +495,19 @@ class KbTokens extends ThemeExtension<KbTokens> {
     Color? codeMuted,
     Color? danger,
     Color? dangerTint,
-    Color? warning,
     Color? warningTint,
     Color? success,
     Color? successTint,
-    double? radiusMenuItem,
-    double? radiusControl,
-    double? radiusCard,
-    double? radiusSurface,
-    double? radiusDialog,
-    double? radiusGroup,
-    double? radiusComposer,
-    List<BoxShadow>? shadowSurface,
-    List<BoxShadow>? shadowCard,
-    List<BoxShadow>? shadowComposer,
+    double? blurGlass,
+    double? blurChrome,
+    double? radiusTrack,
+    double? radiusRibbon,
+    double? radiusTile,
+    double? radiusPanel,
+    double? radiusHeroPanel,
+    double? radiusFull,
+    List<BoxShadow>? shadowGlass,
+    List<BoxShadow>? shadowSegment,
     List<BoxShadow>? shadowOverlay,
     String? fontUi,
     List<String>? fontUiFallback,
@@ -487,30 +518,39 @@ class KbTokens extends ThemeExtension<KbTokens> {
   }) {
     return KbTokens(
       brightness: brightness ?? this.brightness,
-      paper: paper ?? this.paper,
-      sidebar: sidebar ?? this.sidebar,
-      panel: panel ?? this.panel,
-      shellFrom: shellFrom ?? this.shellFrom,
-      shellTo: shellTo ?? this.shellTo,
-      surface: surface ?? this.surface,
-      subtle: subtle ?? this.subtle,
-      fg: fg ?? this.fg,
-      fgMuted: fgMuted ?? this.fgMuted,
-      fgFaint: fgFaint ?? this.fgFaint,
-      primary: primary ?? this.primary,
-      primaryHover: primaryHover ?? this.primaryHover,
+      canvas: canvas ?? this.canvas,
+      well: well ?? this.well,
+      hairline: hairline ?? this.hairline,
+      ink: ink ?? this.ink,
+      ink2: ink2 ?? this.ink2,
+      ink3: ink3 ?? this.ink3,
+      amber: amber ?? this.amber,
+      glow: glow ?? this.glow,
+      glowHover: glowHover ?? this.glowHover,
+      onGlow: onGlow ?? this.onGlow,
+      mist: mist ?? this.mist,
+      dusk: dusk ?? this.dusk,
+      glass: glass ?? this.glass,
+      glassChrome: glassChrome ?? this.glassChrome,
+      glassFallback: glassFallback ?? this.glassFallback,
+      glassClear: glassClear ?? this.glassClear,
+      glassClearSolid: glassClearSolid ?? this.glassClearSolid,
+      glassSolid: glassSolid ?? this.glassSolid,
+      readingSurface: readingSurface ?? this.readingSurface,
+      readingSurfaceSolid: readingSurfaceSolid ?? this.readingSurfaceSolid,
+      rimTop: rimTop ?? this.rimTop,
+      rimBottom: rimBottom ?? this.rimBottom,
+      rimFlat: rimFlat ?? this.rimFlat,
+      dangerSolid: dangerSolid ?? this.dangerSolid,
+      onDanger: onDanger ?? this.onDanger,
+      segmentThumb: segmentThumb ?? this.segmentThumb,
       onPrimary: onPrimary ?? this.onPrimary,
-      accent: accent ?? this.accent,
       accentSoft: accentSoft ?? this.accentSoft,
       accentFg: accentFg ?? this.accentFg,
-      tint: tint ?? this.tint,
-      tintFg: tintFg ?? this.tintFg,
-      line: line ?? this.line,
       lineStrong: lineStrong ?? this.lineStrong,
       control: control ?? this.control,
       hover: hover ?? this.hover,
       ring: ring ?? this.ring,
-      overlay: overlay ?? this.overlay,
       scrim: scrim ?? this.scrim,
       floatBg: floatBg ?? this.floatBg,
       floatFg: floatFg ?? this.floatFg,
@@ -520,20 +560,19 @@ class KbTokens extends ThemeExtension<KbTokens> {
       codeMuted: codeMuted ?? this.codeMuted,
       danger: danger ?? this.danger,
       dangerTint: dangerTint ?? this.dangerTint,
-      warning: warning ?? this.warning,
       warningTint: warningTint ?? this.warningTint,
       success: success ?? this.success,
       successTint: successTint ?? this.successTint,
-      radiusMenuItem: radiusMenuItem ?? this.radiusMenuItem,
-      radiusControl: radiusControl ?? this.radiusControl,
-      radiusCard: radiusCard ?? this.radiusCard,
-      radiusSurface: radiusSurface ?? this.radiusSurface,
-      radiusDialog: radiusDialog ?? this.radiusDialog,
-      radiusGroup: radiusGroup ?? this.radiusGroup,
-      radiusComposer: radiusComposer ?? this.radiusComposer,
-      shadowSurface: shadowSurface ?? this.shadowSurface,
-      shadowCard: shadowCard ?? this.shadowCard,
-      shadowComposer: shadowComposer ?? this.shadowComposer,
+      blurGlass: blurGlass ?? this.blurGlass,
+      blurChrome: blurChrome ?? this.blurChrome,
+      radiusTrack: radiusTrack ?? this.radiusTrack,
+      radiusRibbon: radiusRibbon ?? this.radiusRibbon,
+      radiusTile: radiusTile ?? this.radiusTile,
+      radiusPanel: radiusPanel ?? this.radiusPanel,
+      radiusHeroPanel: radiusHeroPanel ?? this.radiusHeroPanel,
+      radiusFull: radiusFull ?? this.radiusFull,
+      shadowGlass: shadowGlass ?? this.shadowGlass,
+      shadowSegment: shadowSegment ?? this.shadowSegment,
       shadowOverlay: shadowOverlay ?? this.shadowOverlay,
       fontUi: fontUi ?? this.fontUi,
       fontUiFallback: fontUiFallback ?? this.fontUiFallback,
@@ -549,30 +588,43 @@ class KbTokens extends ThemeExtension<KbTokens> {
     if (other is! KbTokens) return this;
     return KbTokens(
       brightness: t < 0.5 ? brightness : other.brightness,
-      paper: Color.lerp(paper, other.paper, t)!,
-      sidebar: Color.lerp(sidebar, other.sidebar, t)!,
-      panel: Color.lerp(panel, other.panel, t)!,
-      shellFrom: Color.lerp(shellFrom, other.shellFrom, t)!,
-      shellTo: Color.lerp(shellTo, other.shellTo, t)!,
-      surface: Color.lerp(surface, other.surface, t)!,
-      subtle: Color.lerp(subtle, other.subtle, t)!,
-      fg: Color.lerp(fg, other.fg, t)!,
-      fgMuted: Color.lerp(fgMuted, other.fgMuted, t)!,
-      fgFaint: Color.lerp(fgFaint, other.fgFaint, t)!,
-      primary: Color.lerp(primary, other.primary, t)!,
-      primaryHover: Color.lerp(primaryHover, other.primaryHover, t)!,
+      canvas: Color.lerp(canvas, other.canvas, t)!,
+      well: Color.lerp(well, other.well, t)!,
+      hairline: Color.lerp(hairline, other.hairline, t)!,
+      ink: Color.lerp(ink, other.ink, t)!,
+      ink2: Color.lerp(ink2, other.ink2, t)!,
+      ink3: Color.lerp(ink3, other.ink3, t)!,
+      amber: Color.lerp(amber, other.amber, t)!,
+      glow: Color.lerp(glow, other.glow, t)!,
+      glowHover: Color.lerp(glowHover, other.glowHover, t)!,
+      onGlow: Color.lerp(onGlow, other.onGlow, t)!,
+      mist: Color.lerp(mist, other.mist, t)!,
+      dusk: Color.lerp(dusk, other.dusk, t)!,
+      glass: Color.lerp(glass, other.glass, t)!,
+      glassChrome: Color.lerp(glassChrome, other.glassChrome, t)!,
+      glassFallback: Color.lerp(glassFallback, other.glassFallback, t)!,
+      glassClear: Color.lerp(glassClear, other.glassClear, t)!,
+      glassClearSolid: Color.lerp(glassClearSolid, other.glassClearSolid, t)!,
+      glassSolid: Color.lerp(glassSolid, other.glassSolid, t)!,
+      readingSurface: Color.lerp(readingSurface, other.readingSurface, t)!,
+      readingSurfaceSolid: Color.lerp(
+        readingSurfaceSolid,
+        other.readingSurfaceSolid,
+        t,
+      )!,
+      rimTop: Color.lerp(rimTop, other.rimTop, t)!,
+      rimBottom: Color.lerp(rimBottom, other.rimBottom, t)!,
+      rimFlat: Color.lerp(rimFlat, other.rimFlat, t)!,
+      dangerSolid: Color.lerp(dangerSolid, other.dangerSolid, t)!,
+      onDanger: Color.lerp(onDanger, other.onDanger, t)!,
+      segmentThumb: Color.lerp(segmentThumb, other.segmentThumb, t)!,
       onPrimary: Color.lerp(onPrimary, other.onPrimary, t)!,
-      accent: Color.lerp(accent, other.accent, t)!,
       accentSoft: Color.lerp(accentSoft, other.accentSoft, t)!,
       accentFg: Color.lerp(accentFg, other.accentFg, t)!,
-      tint: Color.lerp(tint, other.tint, t)!,
-      tintFg: Color.lerp(tintFg, other.tintFg, t)!,
-      line: Color.lerp(line, other.line, t)!,
       lineStrong: Color.lerp(lineStrong, other.lineStrong, t)!,
       control: Color.lerp(control, other.control, t)!,
       hover: Color.lerp(hover, other.hover, t)!,
       ring: Color.lerp(ring, other.ring, t)!,
-      overlay: Color.lerp(overlay, other.overlay, t)!,
       scrim: Color.lerp(scrim, other.scrim, t)!,
       floatBg: Color.lerp(floatBg, other.floatBg, t)!,
       floatFg: Color.lerp(floatFg, other.floatFg, t)!,
@@ -582,25 +634,22 @@ class KbTokens extends ThemeExtension<KbTokens> {
       codeMuted: Color.lerp(codeMuted, other.codeMuted, t)!,
       danger: Color.lerp(danger, other.danger, t)!,
       dangerTint: Color.lerp(dangerTint, other.dangerTint, t)!,
-      warning: Color.lerp(warning, other.warning, t)!,
       warningTint: Color.lerp(warningTint, other.warningTint, t)!,
       success: Color.lerp(success, other.success, t)!,
       successTint: Color.lerp(successTint, other.successTint, t)!,
-      radiusMenuItem: lerpDouble(radiusMenuItem, other.radiusMenuItem, t)!,
-      radiusControl: lerpDouble(radiusControl, other.radiusControl, t)!,
-      radiusCard: lerpDouble(radiusCard, other.radiusCard, t)!,
-      radiusSurface: lerpDouble(radiusSurface, other.radiusSurface, t)!,
-      radiusDialog: lerpDouble(radiusDialog, other.radiusDialog, t)!,
-      radiusGroup: lerpDouble(radiusGroup, other.radiusGroup, t)!,
-      radiusComposer: lerpDouble(radiusComposer, other.radiusComposer, t)!,
-      shadowSurface:
-          BoxShadow.lerpList(shadowSurface, other.shadowSurface, t) ??
+      blurGlass: lerpDouble(blurGlass, other.blurGlass, t)!,
+      blurChrome: lerpDouble(blurChrome, other.blurChrome, t)!,
+      radiusTrack: lerpDouble(radiusTrack, other.radiusTrack, t)!,
+      radiusRibbon: lerpDouble(radiusRibbon, other.radiusRibbon, t)!,
+      radiusTile: lerpDouble(radiusTile, other.radiusTile, t)!,
+      radiusPanel: lerpDouble(radiusPanel, other.radiusPanel, t)!,
+      radiusHeroPanel: lerpDouble(radiusHeroPanel, other.radiusHeroPanel, t)!,
+      radiusFull: lerpDouble(radiusFull, other.radiusFull, t)!,
+      shadowGlass:
+          BoxShadow.lerpList(shadowGlass, other.shadowGlass, t) ??
           const <BoxShadow>[],
-      shadowCard:
-          BoxShadow.lerpList(shadowCard, other.shadowCard, t) ??
-          const <BoxShadow>[],
-      shadowComposer:
-          BoxShadow.lerpList(shadowComposer, other.shadowComposer, t) ??
+      shadowSegment:
+          BoxShadow.lerpList(shadowSegment, other.shadowSegment, t) ??
           const <BoxShadow>[],
       shadowOverlay:
           BoxShadow.lerpList(shadowOverlay, other.shadowOverlay, t) ??

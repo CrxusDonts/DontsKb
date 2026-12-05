@@ -80,28 +80,25 @@ class _DocumentTreeDropRowState extends State<DocumentTreeDropRow> {
             onDragEnd: (_) => widget.onDraggingChanged(false),
             feedback: Material(
               color: Colors.transparent,
-              child: Container(
+              child: KbGlassPanel.reading(
                 constraints: const BoxConstraints(maxWidth: 220),
+                borderRadius: kb.borderRadiusFull,
+                shadows: kb.shadowOverlay,
                 padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
+                  horizontal: 12,
                   vertical: 6,
-                ),
-                decoration: BoxDecoration(
-                  color: kb.surface,
-                  borderRadius: kb.borderRadiusMenuItem,
-                  boxShadow: kb.shadowOverlay,
                 ),
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Icon(LucideIcons.fileText, size: 13.5, color: kb.fgMuted),
+                    Icon(LucideIcons.fileText, size: 13.5, color: kb.amber),
                     const SizedBox(width: 6),
                     Flexible(
                       child: Text(
                         widget.title,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: kb.uiTextStyle(fontSize: 13),
+                        style: kb.uiTextStyle(fontSize: 13, color: kb.ink),
                       ),
                     ),
                   ],
@@ -116,21 +113,21 @@ class _DocumentTreeDropRowState extends State<DocumentTreeDropRow> {
               child: IgnorePointer(
                 child: DecoratedBox(
                   decoration: BoxDecoration(
-                    color: hover == TreeDropKind.inside ? kb.subtle : null,
+                    color: hover == TreeDropKind.inside ? kb.well : null,
                     border: switch (hover) {
                       TreeDropKind.before => Border(
-                        top: BorderSide(color: kb.primary, width: 2),
+                        top: BorderSide(color: kb.amber, width: 2),
                       ),
                       TreeDropKind.after => Border(
-                        bottom: BorderSide(color: kb.primary, width: 2),
+                        bottom: BorderSide(color: kb.amber, width: 2),
                       ),
                       TreeDropKind.inside => Border.all(
-                        color: kb.primary.withValues(alpha: 0.45),
+                        color: kb.amber.withValues(alpha: 0.65),
                         width: 1,
                       ),
                       _ => null,
                     },
-                    borderRadius: kb.borderRadiusMenuItem,
+                    borderRadius: kb.borderRadiusFull,
                   ),
                 ),
               ),

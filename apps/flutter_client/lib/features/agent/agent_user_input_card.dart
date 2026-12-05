@@ -244,9 +244,10 @@ class _AgentUserInputCardState extends State<AgentUserInputCard> {
             margin: const EdgeInsets.symmetric(vertical: 4),
             clipBehavior: Clip.antiAlias,
             decoration: BoxDecoration(
-              color: kb.surface,
-              borderRadius: kb.borderRadiusCard,
-              border: Border.all(color: kb.line),
+              color: kb.glassSolid,
+              borderRadius: kb.borderRadiusPanel,
+              border: Border.all(color: kb.rimFlat, width: 0.5),
+              boxShadow: kb.shadowGlass,
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -389,7 +390,7 @@ class _AgentUserInputCardState extends State<AgentUserInputCard> {
                     ],
                   ),
                 ),
-                Divider(height: 1, color: kb.line.withValues(alpha: 0.7)),
+                Divider(height: 0.5, thickness: 0.5, color: kb.hairline),
                 Padding(
                   padding: EdgeInsets.fromLTRB(
                     18,
@@ -573,11 +574,11 @@ class _AgentUserInputCardState extends State<AgentUserInputCard> {
                 width: i == activeStep ? 22 : 8,
                 decoration: BoxDecoration(
                   color: i == activeStep
-                      ? kb.primary
+                      ? kb.amber
                       : _answers.isAnswered(questions[i])
                       ? kb.success
-                      : kb.lineStrong,
-                  borderRadius: BorderRadius.circular(999),
+                      : kb.hairline,
+                  borderRadius: kb.borderRadiusFull,
                 ),
               ),
             ),
@@ -601,7 +602,7 @@ class _AgentUserInputCardState extends State<AgentUserInputCard> {
       margin: const EdgeInsets.only(top: 14),
       padding: const EdgeInsets.only(top: 12),
       decoration: BoxDecoration(
-        border: Border(top: BorderSide(color: kb.line.withValues(alpha: 0.8))),
+        border: Border(top: BorderSide(color: kb.hairline, width: 0.5)),
       ),
       child: LayoutBuilder(
         builder: (context, constraints) {
@@ -782,11 +783,7 @@ class _AgentUserInputCardState extends State<AgentUserInputCard> {
             children: <Widget>[
               for (final (optionIndex, option) in options.indexed) ...<Widget>[
                 if (optionIndex > 0)
-                  Divider(
-                    height: 1,
-                    thickness: 1,
-                    color: kb.line.withValues(alpha: 0.65),
-                  ),
+                  Divider(height: 0.5, thickness: 0.5, color: kb.hairline),
                 _OptionTile(
                   option: option,
                   checked: _answers.isSelected(id, option['id']),
@@ -802,11 +799,7 @@ class _AgentUserInputCardState extends State<AgentUserInputCard> {
                 ),
               ],
               if (question['allowCustomInput'] == true) ...<Widget>[
-                Divider(
-                  height: 1,
-                  thickness: 1,
-                  color: kb.line.withValues(alpha: 0.65),
-                ),
+                Divider(height: 0.5, thickness: 0.5, color: kb.hairline),
                 _inlineCustomInputRow(
                   questionId: id,
                   placeholder: placeholder,
@@ -897,11 +890,15 @@ class _AgentUserInputCardState extends State<AgentUserInputCard> {
         child: AnimatedContainer(
           duration: KbMotion.fastOf(context),
           constraints: const BoxConstraints(minHeight: 56),
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
           decoration: BoxDecoration(
-            color: focusNode.hasFocus ? kb.surface : kb.subtle,
-            borderRadius: kb.borderRadiusControl,
-            boxShadow: focusNode.hasFocus ? kb.shadowCard : null,
+            color: focusNode.hasFocus ? kb.readingSurfaceSolid : kb.well,
+            borderRadius: kb.borderRadiusTile,
+            border: Border.all(
+              color: focusNode.hasFocus ? kb.amber : kb.hairline,
+              width: focusNode.hasFocus ? 1.2 : 0.5,
+            ),
+            boxShadow: focusNode.hasFocus ? kb.shadowGlass : null,
           ),
           child: field,
         ),
@@ -1036,7 +1033,7 @@ class _OptionTileState extends State<_OptionTile> {
                               ),
                               decoration: BoxDecoration(
                                 color: kb.accentSoft,
-                                borderRadius: BorderRadius.circular(5),
+                                borderRadius: kb.borderRadiusFull,
                               ),
                               child: Text(
                                 '推荐',

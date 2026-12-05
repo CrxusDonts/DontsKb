@@ -591,9 +591,8 @@ class _AgentInlineCitationChipState extends State<AgentInlineCitationChip> {
               padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
               alignment: Alignment.center,
               decoration: BoxDecoration(
-                color: kb.subtle,
-                borderRadius: BorderRadius.circular(6),
-                border: Border.all(color: kb.line),
+                color: kb.well,
+                borderRadius: kb.borderRadiusRibbon,
               ),
               child: Text(
                 '${widget.number}',
@@ -753,16 +752,7 @@ class _AgentInlineCitationChipState extends State<AgentInlineCitationChip> {
       child: ShadPopover(
         controller: _popover,
         closeOnTapOutside: true,
-        padding: const EdgeInsets.all(12),
-        decoration: ShadDecoration(
-          color: kb.surface,
-          shadows: kb.shadowOverlay,
-          border: ShadBorder.all(
-            radius: kb.borderRadiusCard,
-            color: kb.line,
-            width: 1,
-          ),
-        ),
+        padding: const EdgeInsets.all(14),
         popover: (popoverContext) => ConstrainedBox(
           constraints: const BoxConstraints(minWidth: 220, maxWidth: 310),
           child: _buildPreviewContent(

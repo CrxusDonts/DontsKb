@@ -168,7 +168,7 @@ class _AgentWorkspaceFileTreeState extends State<AgentWorkspaceFileTree> {
                       )
                     : null,
               ),
-              Icon(icon, size: 15, color: selected ? kb.primary : kb.fgMuted),
+              Icon(icon, size: 15, color: selected ? kb.amber : kb.fgMuted),
               const SizedBox(width: 6),
               Expanded(
                 child: Text(
@@ -224,9 +224,14 @@ class _AgentWorkspaceFileTreeState extends State<AgentWorkspaceFileTree> {
             },
           },
           child: Ink(
-            color: selected ? kb.subtle : null,
+            decoration: selected
+                ? BoxDecoration(
+                    color: kb.well,
+                    borderRadius: kb.borderRadiusRibbon,
+                  )
+                : null,
             child: InkWell(
-              borderRadius: kb.borderRadiusMenuItem,
+              borderRadius: kb.borderRadiusRibbon,
               onTap: activate,
               excludeFromSemantics: true,
               child: Builder(
@@ -249,7 +254,9 @@ class _AgentWorkspaceFileTreeState extends State<AgentWorkspaceFileTree> {
     final scale = MediaQuery.textScalerOf(context);
     final extent = math.max(widget.compact ? 48.0 : 34.0, scale.scale(14) + 16);
     return Material(
-      color: kb.panel,
+      color: widget.compact
+          ? Colors.transparent
+          : kb.well.withValues(alpha: 0.3),
       child: FocusTraversalGroup(
         child: CustomScrollView(
           primary: false,

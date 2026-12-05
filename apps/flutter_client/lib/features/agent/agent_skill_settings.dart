@@ -91,7 +91,7 @@ class AgentSkillSettings extends AgentSettingsSection {
       leading: Icon(
         LucideIcons.sparkles,
         size: 16,
-        color: skill['enabled'] == true ? kb.primary : kb.fgFaint,
+        color: skill['enabled'] == true ? kb.amber : kb.fgFaint,
       ),
       title: '${skill['name']}',
       description: descriptionText.isEmpty ? null : descriptionText,
@@ -109,11 +109,10 @@ class AgentSkillSettings extends AgentSettingsSection {
             Padding(
               padding: const EdgeInsets.only(right: 8),
               child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                 decoration: BoxDecoration(
-                  color: kb.subtle,
-                  borderRadius: kb.borderRadiusMenuItem,
-                  border: Border.all(color: kb.line),
+                  color: kb.well,
+                  borderRadius: kb.borderRadiusFull,
                 ),
                 child: Text(
                   sourceSummary,

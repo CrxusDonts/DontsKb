@@ -64,11 +64,11 @@ class BlogSitePane extends StatelessWidget {
                   children: <Widget>[
                     Text(
                       '站点资料',
-                      style: kb.serifTextStyle(
+                      style: kb.uiTextStyle(
                         fontSize: 22,
-                        fontWeight: FontWeight.w600,
-                        height: 1.3,
-                        letterSpacing: -0.2,
+                        fontWeight: FontWeight.w700,
+                        height: 1.25,
+                        letterSpacing: -0.35,
                         color: kb.fg,
                       ),
                     ),

@@ -1,11 +1,12 @@
-import CodeBlock from '@tiptap/extension-code-block';
-import { Plugin, PluginKey, NodeSelection } from '@tiptap/pm/state';
-import { Decoration, DecorationSet } from '@tiptap/pm/view';
-import type { Editor } from '@tiptap/core';
-import type { Node as ProseMirrorNode } from '@tiptap/pm/model';
-import { isDontskbRichBlockLanguage } from '@dontskb/editor/rich-blocks';
 import { renderRichBlockElement } from '@dontskb/editor/browser/rich-block-renderer';
+import { isDontskbRichBlockLanguage } from '@dontskb/editor/rich-blocks';
+import type { Editor } from '@tiptap/core';
+import CodeBlock from '@tiptap/extension-code-block';
+import type { Node as ProseMirrorNode } from '@tiptap/pm/model';
+import { NodeSelection, Plugin, PluginKey } from '@tiptap/pm/state';
+import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import { copyEditorText } from './copy-text';
+import { createNativeSelect, type NativeSelectOption } from './native-select';
 
 type SyntaxNode = { value?: string; children?: SyntaxNode[]; properties?: { className?: string[] } };
 type SyntaxApi = {
@@ -135,6 +136,15 @@ export const NativeCodeBlock = CodeBlock.configure({ enableTabIndentation: true,
   },
 });
 
+const NATIVE_CHART_PALETTE: readonly string[] = [
+  'var(--kb-amber)',
+  'var(--kb-ink)',
+  'var(--kb-ink-2)',
+  'var(--kb-glow)',
+  'var(--kb-ink-3)',
+  'color-mix(in srgb, var(--kb-amber) 55%, transparent)',
+];
+
 function isVisualLanguage(language: string): boolean {
   return language === 'mermaid' || isDontskbRichBlockLanguage(language);
 }
@@ -158,15 +168,35 @@ function makeCodeView(initial: ProseMirrorNode, editor: Editor, getPos: () => nu
   const toolbar = document.createElement('div');
   toolbar.className = 'native-code-toolbar';
   toolbar.contentEditable = 'false';
-  const language = document.createElement('select');
-  language.setAttribute('aria-label', '代码语言');
+  const languageSelect = createNativeSelect({
+    ariaLabel: '代码语言',
+    className: 'native-code-select',
+    onChange: nextValue => {
+      const position = getPos();
+      if (!editor.isEditable || typeof position !== 'number' || editor.view.composing) {
+        refresh();
+        return;
+      }
+      const current = editor.state.doc.nodeAt(position);
+      if (!current || current.type.name !== 'codeBlock' || current.attrs.blockId !== node.attrs.blockId) return;
+      const value = nextValue || null;
+      editor.view.dispatch(editor.state.tr.setNodeMarkup(position, undefined, { ...current.attrs, language: value }));
+      const normalized = String(value ?? '')
+        .trim()
+        .toLowerCase();
+      previewMode = isVisualLanguage(normalized) && !!node.textContent.trim();
+      refresh();
+      if (previewMode) renderPreview();
+      else clearPreview();
+    },
+  });
   const languageLabel = document.createElement('span');
   languageLabel.className = 'native-code-language';
   const viewToggle = button('查看图表');
   const wrapToggle = button('自动换行');
   const copy = button('复制代码');
   const collapse = button('收起代码');
-  toolbar.append(language, languageLabel, viewToggle, wrapToggle, copy, collapse);
+  toolbar.append(languageSelect.trigger, languageLabel, viewToggle, wrapToggle, copy, collapse);
   const notice = document.createElement('div');
   notice.className = 'native-code-notice';
   notice.contentEditable = 'false';
@@ -206,7 +236,7 @@ function makeCodeView(initial: ProseMirrorNode, editor: Editor, getPos: () => nu
         preview.textContent = '在源码中输入 JSON 数据，再切换到视图。';
         return;
       }
-      const rendered = renderRichBlockElement(current, source);
+      const rendered = renderRichBlockElement(current, source, { chartPalette: NATIVE_CHART_PALETTE });
       preview.replaceChildren(rendered.element);
       return;
     }
@@ -262,22 +292,16 @@ function makeCodeView(initial: ProseMirrorNode, editor: Editor, getPos: () => nu
   function fillLanguages(): void {
     const api = window.dontskbCodeSyntax;
     const value = currentLanguage();
-    language.replaceChildren();
-    const options = api?.languages ?? [{ value: '', label: '纯文本' }];
-    if (value && !options.some(option => option.value === value)) {
-      const item = document.createElement('option');
-      item.value = value;
-      item.textContent = `${value}（未启用高亮）`;
-      language.append(item);
+    const baseOptions = api?.languages ?? [{ value: '', label: '纯文本' }];
+    const items: NativeSelectOption[] = [];
+    if (value && !baseOptions.some(option => option.value === value)) {
+      items.push({ value, label: `${value}（未启用高亮）` });
     }
-    for (const option of options) {
-      const item = document.createElement('option');
-      item.value = option.value;
-      item.textContent = option.label;
-      language.append(item);
+    for (const option of baseOptions) {
+      items.push({ value: option.value, label: option.label });
     }
-    language.value = value;
-    languageLabel.textContent = options.find(option => option.value === value)?.label ?? (value || '纯文本');
+    languageSelect.setOptions(items, value);
+    languageLabel.textContent = baseOptions.find(option => option.value === value)?.label ?? (value || '纯文本');
   }
   function refresh(): void {
     const current = currentLanguage();
@@ -300,7 +324,7 @@ function makeCodeView(initial: ProseMirrorNode, editor: Editor, getPos: () => nu
     dom.style.marginLeft = node.attrs.alignment === 'center' || node.attrs.alignment === 'right' ? 'auto' : '';
     dom.style.marginRight = node.attrs.alignment === 'center' ? 'auto' : '';
     fillLanguages();
-    language.hidden = !editor.isEditable;
+    languageSelect.setHidden(!editor.isEditable);
     languageLabel.hidden = editor.isEditable;
     viewToggle.hidden = !isVisual;
     viewToggle.textContent = previewMode ? '查看源码' : isRich ? '查看视图' : '查看图表';
@@ -317,24 +341,6 @@ function makeCodeView(initial: ProseMirrorNode, editor: Editor, getPos: () => nu
     preview.hidden = !(isVisual && previewMode);
     footer.textContent = `${count} 行代码 · ${new TextEncoder().encode(node.textContent).length} 字节 · UTF-8`;
   }
-  language.addEventListener('change', () => {
-    const position = getPos();
-    if (!editor.isEditable || typeof position !== 'number' || editor.view.composing) {
-      refresh();
-      return;
-    }
-    const current = editor.state.doc.nodeAt(position);
-    if (!current || current.type.name !== 'codeBlock' || current.attrs.blockId !== node.attrs.blockId) return;
-    const value = language.value || null;
-    editor.view.dispatch(editor.state.tr.setNodeMarkup(position, undefined, { ...current.attrs, language: value }));
-    const normalized = String(value ?? '')
-      .trim()
-      .toLowerCase();
-    previewMode = isVisualLanguage(normalized) && !!node.textContent.trim();
-    refresh();
-    if (previewMode) renderPreview();
-    else clearPreview();
-  });
   viewToggle.addEventListener('click', () => {
     if (editor.view.composing) return;
     dom.dataset.viewInteracted = 'true';
@@ -392,6 +398,16 @@ function makeCodeView(initial: ProseMirrorNode, editor: Editor, getPos: () => nu
       refresh();
     }
   };
+  let lastRenderedTheme = document.documentElement.dataset.theme ?? 'light';
+  const themeObserver = new MutationObserver(() => {
+    const nextTheme = document.documentElement.dataset.theme ?? 'light';
+    if (nextTheme === lastRenderedTheme) return;
+    lastRenderedTheme = nextTheme;
+    if (!destroyed && previewMode && currentLanguage() === 'mermaid') {
+      renderPreview();
+    }
+  });
+  themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
   editor.on('selectionUpdate', reveal);
   editor.on('focus', reveal);
   editor.on('update', refresh);
@@ -432,6 +448,8 @@ function makeCodeView(initial: ProseMirrorNode, editor: Editor, getPos: () => nu
     },
     destroy() {
       destroyed = true;
+      languageSelect.destroy();
+      themeObserver.disconnect();
       clearPreview();
       editor.off('selectionUpdate', reveal);
       editor.off('focus', reveal);

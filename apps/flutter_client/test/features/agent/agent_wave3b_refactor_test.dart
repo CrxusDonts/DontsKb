@@ -18,7 +18,6 @@ import 'package:dontskb_client/features/agent/agent_location.dart';
 import 'package:dontskb_client/features/agent/agent_proposal_review.dart';
 import 'package:dontskb_client/features/agent/agent_protocol.dart';
 import 'package:dontskb_client/features/agent/agent_screen.dart';
-import 'package:dontskb_client/features/agent/agent_surface.dart';
 import 'package:dontskb_client/features/agent/agent_task_deliveries.dart';
 import 'package:dontskb_client/features/agent/agent_ui_kit.dart';
 import 'package:dontskb_client/ui/core/ui_core.dart';
@@ -747,22 +746,20 @@ void main() {
     );
 
     testWidgets(
-      'AgentSurface preserves distinct fgFaint token and renders Markdown tables with copy button',
+      'Workspace theme preserves distinct fgFaint token and renders Markdown tables with copy button',
       (tester) async {
         KbTokens? captured;
         await tester.pumpWidget(
           _wrapApp(
-            AgentSurface(
-              child: Builder(
-                builder: (context) {
-                  captured = context.kb;
-                  return const SingleChildScrollView(
-                    child: AgentMarkdownView(
-                      data: '| 列甲 | 列乙 |\n| --- | ---: |\n| 数值 | 42 |',
-                    ),
-                  );
-                },
-              ),
+            Builder(
+              builder: (context) {
+                captured = context.kb;
+                return const SingleChildScrollView(
+                  child: AgentMarkdownView(
+                    data: '| 列甲 | 列乙 |\n| --- | ---: |\n| 数值 | 42 |',
+                  ),
+                );
+              },
             ),
           ),
         );

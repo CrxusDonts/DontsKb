@@ -11,10 +11,10 @@ import 'capture_models.dart';
 import 'capture_repository.dart';
 import 'capture_widgets.dart';
 
-/// Full-width Light Editorial Paper quick capture composer card (`radiusComposer`,
-/// borderless pure-white `kb.surface`, diffused `kb.shadowComposer`, focus ring
-/// `kb.ring`, auto-growing input up to 132px, inline image thumbnail strip,
-/// extracted `#tag` chips, and bottom action bar with ink-black primary save).
+/// Full-width Native frosted-glass quick capture composer panel (`radiusPanel`
+/// 26px `KbGlassPanel`, focus/drop ring, auto-growing input up to 132px, inline
+/// image thumbnail strip, extracted `#tag` chips, and bottom action bar with
+/// Glow primary capsule save).
 class CaptureQuickBar extends StatefulWidget {
   const CaptureQuickBar({
     super.key,
@@ -113,7 +113,6 @@ class _CaptureQuickBarState extends State<CaptureQuickBar> {
   @override
   Widget build(BuildContext context) {
     final kb = context.kb;
-    final bgColor = widget.dragging ? kb.subtle : kb.surface;
     final assignedLower = widget.tags.map((t) => t.toLowerCase()).toSet();
     final pickableTags = widget.availableTags
         .where((item) => !assignedLower.contains(item.name.toLowerCase()))
@@ -121,7 +120,7 @@ class _CaptureQuickBarState extends State<CaptureQuickBar> {
         .toList();
 
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
       child: DropTarget(
         enable: widget.dropEnabled && !_locked,
         onDragEntered: (_) => widget.onDragChanged(true),
@@ -131,323 +130,318 @@ class _CaptureQuickBarState extends State<CaptureQuickBar> {
           duration: KbMotion.overlayOf(context),
           curve: KbMotion.curve,
           decoration: BoxDecoration(
-            color: bgColor,
-            borderRadius: kb.borderRadiusComposer,
-            boxShadow: [
-              ...kb.shadowComposer,
-              if (_hasFocus || widget.dragging)
-                BoxShadow(color: kb.ring, blurRadius: 0, spreadRadius: 2),
-            ],
+            borderRadius: kb.borderRadiusPanel,
+            boxShadow: _hasFocus || widget.dragging
+                ? <BoxShadow>[
+                    BoxShadow(
+                      color: kb.amber.withValues(alpha: 0.32),
+                      blurRadius: 0,
+                      spreadRadius: 1.5,
+                    ),
+                  ]
+                : const <BoxShadow>[],
           ),
-          padding: const EdgeInsets.fromLTRB(18, 14, 16, 10),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Focus(
-                onKeyEvent: (_, event) {
-                  final keyboard = HardwareKeyboard.instance;
-                  if (event is KeyDownEvent &&
-                      event.logicalKey == LogicalKeyboardKey.keyV &&
-                      (keyboard.isMetaPressed || keyboard.isControlPressed) &&
-                      !keyboard.isAltPressed &&
-                      !keyboard.isShiftPressed) {
+          child: KbGlassPanel(
+            radius: kb.radiusPanel,
+            material: widget.dragging
+                ? KbGlassMaterial.chrome
+                : KbGlassMaterial.glass,
+            padding: const EdgeInsets.fromLTRB(20, 14, 16, 10),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Focus(
+                  onKeyEvent: (_, event) {
+                    final keyboard = HardwareKeyboard.instance;
+                    if (event is KeyDownEvent &&
+                        event.logicalKey == LogicalKeyboardKey.keyV &&
+                        (keyboard.isMetaPressed || keyboard.isControlPressed) &&
+                        !keyboard.isAltPressed &&
+                        !keyboard.isShiftPressed) {
+                      if (_isTextComposing) return KeyEventResult.ignored;
+                      widget.onPaste();
+                      return KeyEventResult.handled;
+                    }
+                    if (event is! KeyDownEvent ||
+                        event.logicalKey != LogicalKeyboardKey.enter ||
+                        keyboard.isShiftPressed) {
+                      return KeyEventResult.ignored;
+                    }
                     if (_isTextComposing) return KeyEventResult.ignored;
-                    widget.onPaste();
+                    widget.onSubmit();
                     return KeyEventResult.handled;
-                  }
-                  if (event is! KeyDownEvent ||
-                      event.logicalKey != LogicalKeyboardKey.enter ||
-                      keyboard.isShiftPressed) {
-                    return KeyEventResult.ignored;
-                  }
-                  if (_isTextComposing) return KeyEventResult.ignored;
-                  widget.onSubmit();
-                  return KeyEventResult.handled;
-                },
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxHeight: 132),
-                  child: TextField(
-                    controller: widget.textController,
-                    focusNode: widget.focusNode,
-                    readOnly: _locked,
-                    minLines: 2,
-                    maxLines: null,
-                    style: kb.uiTextStyle(
-                      fontSize: 14,
-                      height: 1.65,
-                      color: kb.fg,
-                    ),
-                    decoration: InputDecoration(
-                      hintText: '粘贴链接、留下摘录，或写下一个念头…',
-                      hintStyle: kb.uiTextStyle(
-                        fontSize: 14,
-                        height: 1.65,
-                        color: kb.fgFaint,
-                      ),
-                      border: InputBorder.none,
-                      enabledBorder: InputBorder.none,
-                      focusedBorder: InputBorder.none,
-                      filled: false,
-                      isDense: true,
-                      contentPadding: const EdgeInsets.symmetric(vertical: 4),
-                    ),
-                  ),
-                ),
-              ),
-              if (widget.files.isNotEmpty) ...[
-                const SizedBox(height: 8),
-                SizedBox(
-                  height: 84,
-                  child: ListView.separated(
-                    scrollDirection: Axis.horizontal,
-                    itemCount: widget.files.length,
-                    separatorBuilder: (_, _) => const SizedBox(width: 8),
-                    itemBuilder: (context, index) =>
-                        _stagedFileCard(context, widget.files[index]),
-                  ),
-                ),
-              ],
-              if (widget.tags.isNotEmpty) ...[
-                const SizedBox(height: 8),
-                Wrap(
-                  spacing: 6,
-                  runSpacing: 6,
-                  children: [
-                    for (final name in widget.tags)
-                      CaptureTagChip(
-                        label: name,
-                        active: true,
-                        deleteTooltip: '移除标签：$name',
-                        onDelete: _locked
-                            ? null
-                            : () => widget.onRemoveTag(name),
-                      ),
-                  ],
-                ),
-              ],
-              const SizedBox(height: 6),
-              Row(
-                children: [
-                  Icon(LucideIcons.hash, size: 13, color: kb.fgFaint),
-                  const SizedBox(width: 6),
-                  Expanded(
+                  },
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxHeight: 132),
                     child: TextField(
-                      controller: widget.tagController,
-                      enabled: !_locked,
-                      textInputAction: TextInputAction.done,
-                      onSubmitted: (_) => widget.onAddTag(),
+                      controller: widget.textController,
+                      focusNode: widget.focusNode,
+                      readOnly: _locked,
+                      minLines: 2,
+                      maxLines: null,
                       style: kb.uiTextStyle(
-                        fontSize: 12.5,
-                        height: 1.35,
-                        color: kb.fg,
+                        fontSize: 14.5,
+                        height: 1.65,
+                        color: kb.ink,
                       ),
                       decoration: InputDecoration(
-                        labelText: '添加收集标签',
-                        labelStyle: kb.uiTextStyle(
-                          fontSize: 12,
-                          color: kb.fgFaint,
+                        hintText: '粘贴链接、留下摘录，或写下一个念头…',
+                        hintStyle: kb.uiTextStyle(
+                          fontSize: 14.5,
+                          height: 1.65,
+                          color: kb.ink3,
                         ),
-                        floatingLabelBehavior: FloatingLabelBehavior.never,
-                        isDense: true,
-                        filled: false,
                         border: InputBorder.none,
                         enabledBorder: InputBorder.none,
                         focusedBorder: InputBorder.none,
+                        filled: false,
+                        isDense: true,
                         contentPadding: const EdgeInsets.symmetric(vertical: 4),
                       ),
                     ),
                   ),
-                  IconButton(
-                    onPressed: _locked ? null : widget.onAddTag,
-                    icon: Icon(LucideIcons.plus, size: 15, color: kb.fgMuted),
-                    tooltip: '添加收集标签',
-                    visualDensity: VisualDensity.compact,
-                    constraints: const BoxConstraints(
-                      minWidth: 28,
-                      minHeight: 28,
+                ),
+                if (widget.files.isNotEmpty) ...[
+                  const SizedBox(height: 8),
+                  SizedBox(
+                    height: 84,
+                    child: ListView.separated(
+                      scrollDirection: Axis.horizontal,
+                      itemCount: widget.files.length,
+                      separatorBuilder: (_, _) => const SizedBox(width: 8),
+                      itemBuilder: (context, index) =>
+                          _stagedFileCard(context, widget.files[index]),
                     ),
-                    padding: EdgeInsets.zero,
                   ),
                 ],
-              ),
-              if (widget.error != null) ...[
+                if (widget.tags.isNotEmpty) ...[
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: [
+                      for (final name in widget.tags)
+                        CaptureTagChip(
+                          label: name,
+                          active: true,
+                          deleteTooltip: '移除标签：$name',
+                          onDelete: _locked
+                              ? null
+                              : () => widget.onRemoveTag(name),
+                        ),
+                    ],
+                  ),
+                ],
                 const SizedBox(height: 6),
-                KbBanner(
-                  message: widget.error!,
-                  tone: KbStatusTone.danger,
-                  rounded: true,
-                  bordered: true,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 8,
+                Row(
+                  children: [
+                    Icon(LucideIcons.hash, size: 13, color: kb.ink3),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: TextField(
+                        controller: widget.tagController,
+                        enabled: !_locked,
+                        textInputAction: TextInputAction.done,
+                        onSubmitted: (_) => widget.onAddTag(),
+                        style: kb.uiTextStyle(
+                          fontSize: 12.5,
+                          height: 1.35,
+                          color: kb.ink,
+                        ),
+                        decoration: InputDecoration(
+                          labelText: '添加收集标签',
+                          labelStyle: kb.uiTextStyle(
+                            fontSize: 12,
+                            color: kb.ink3,
+                          ),
+                          floatingLabelBehavior: FloatingLabelBehavior.never,
+                          isDense: true,
+                          filled: false,
+                          border: InputBorder.none,
+                          enabledBorder: InputBorder.none,
+                          focusedBorder: InputBorder.none,
+                          contentPadding: const EdgeInsets.symmetric(
+                            vertical: 4,
+                          ),
+                        ),
+                      ),
+                    ),
+                    IconButton(
+                      onPressed: _locked ? null : widget.onAddTag,
+                      icon: Icon(LucideIcons.plus, size: 15, color: kb.ink2),
+                      tooltip: '添加收集标签',
+                      visualDensity: VisualDensity.compact,
+                      constraints: const BoxConstraints(
+                        minWidth: 28,
+                        minHeight: 28,
+                      ),
+                      padding: EdgeInsets.zero,
+                    ),
+                  ],
+                ),
+                if (widget.error != null) ...[
+                  const SizedBox(height: 6),
+                  KbBanner(
+                    message: widget.error!,
+                    tone: KbStatusTone.danger,
+                    rounded: true,
+                    bordered: true,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 8,
+                    ),
+                  ),
+                ],
+                Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      border: Border(
+                        top: BorderSide(color: kb.hairline, width: 0.5),
+                      ),
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.only(top: 8),
+                      child: LayoutBuilder(
+                        builder: (context, constraints) {
+                          final showShortcutHint = constraints.maxWidth >= 460;
+                          return Row(
+                            children: [
+                              IconButton(
+                                onPressed: _locked ? null : widget.onPickFiles,
+                                icon: Icon(
+                                  LucideIcons.paperclip,
+                                  size: 16,
+                                  color: kb.ink2,
+                                ),
+                                tooltip: '添加文件',
+                                visualDensity: VisualDensity.compact,
+                                constraints: const BoxConstraints(
+                                  minWidth: 30,
+                                  minHeight: 30,
+                                ),
+                                padding: EdgeInsets.zero,
+                              ),
+                              if (pickableTags.isNotEmpty)
+                                PopupMenuButton<String>(
+                                  tooltip: '选择标签',
+                                  enabled: !_locked,
+                                  icon: Icon(
+                                    LucideIcons.hash,
+                                    size: 15,
+                                    color: kb.ink2,
+                                  ),
+                                  onSelected: widget.onPickTag,
+                                  itemBuilder: (menuContext) => [
+                                    for (final item in pickableTags)
+                                      kbPopupMenuItem<String>(
+                                        menuContext,
+                                        value: item.name,
+                                        label: '#${item.name}',
+                                        height: 34,
+                                        trailing: item.count > 0
+                                            ? Text(
+                                                '${item.count}',
+                                                style: kb.tabularTextStyle(
+                                                  fontSize: 11.5,
+                                                  color: kb.ink3,
+                                                ),
+                                              )
+                                            : null,
+                                      ),
+                                  ],
+                                ),
+                              IconButton(
+                                onPressed: _locked
+                                    ? null
+                                    : widget.onExpandFullForm,
+                                icon: Icon(
+                                  LucideIcons.slidersHorizontal,
+                                  size: 15,
+                                  color: kb.ink2,
+                                ),
+                                tooltip: '标题、追记与图片',
+                                visualDensity: VisualDensity.compact,
+                                constraints: const BoxConstraints(
+                                  minWidth: 30,
+                                  minHeight: 30,
+                                ),
+                                padding: EdgeInsets.zero,
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: widget.confirmationMessage != null
+                                    ? Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          Icon(
+                                            LucideIcons.check,
+                                            size: 13,
+                                            color: kb.success,
+                                          ),
+                                          const SizedBox(width: 4),
+                                          Flexible(
+                                            child: Text(
+                                              widget.confirmationMessage!,
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: kb.uiTextStyle(
+                                                fontSize: 12,
+                                                fontWeight: FontWeight.w500,
+                                                color: kb.success,
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      )
+                                    : showShortcutHint
+                                    ? Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          const KbKbd('Enter'),
+                                          const SizedBox(width: 5),
+                                          Text(
+                                            '快速收集',
+                                            style: kb.uiTextStyle(
+                                              fontSize: 11.5,
+                                              color: kb.ink3,
+                                            ),
+                                          ),
+                                          const SizedBox(width: 8),
+                                          const KbKbd.combo(['Shift', 'Enter']),
+                                          const SizedBox(width: 5),
+                                          Flexible(
+                                            child: Text(
+                                              '换行',
+                                              overflow: TextOverflow.ellipsis,
+                                              style: kb.uiTextStyle(
+                                                fontSize: 11.5,
+                                                color: kb.ink3,
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      )
+                                    : const SizedBox.shrink(),
+                              ),
+                              const SizedBox(width: 8),
+                              CaptureActionButton(
+                                label: '保存',
+                                busyLabel: '正在保存',
+                                primary: true,
+                                busy: widget.saving,
+                                compact: true,
+                                onPressed: _locked ? null : widget.onSubmit,
+                              ),
+                            ],
+                          );
+                        },
+                      ),
+                    ),
                   ),
                 ),
               ],
-              Padding(
-                padding: const EdgeInsets.only(top: 6),
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    border: Border(
-                      top: BorderSide(color: kb.line.withValues(alpha: 0.65)),
-                    ),
-                  ),
-                  child: Padding(
-                    padding: const EdgeInsets.only(top: 8),
-                    child: LayoutBuilder(
-                      builder: (context, constraints) {
-                        final showShortcutHint = constraints.maxWidth >= 460;
-                        return Row(
-                          children: [
-                            IconButton(
-                              onPressed: _locked ? null : widget.onPickFiles,
-                              icon: Icon(
-                                LucideIcons.paperclip,
-                                size: 16,
-                                color: kb.fgMuted,
-                              ),
-                              tooltip: '添加文件',
-                              visualDensity: VisualDensity.compact,
-                              constraints: const BoxConstraints(
-                                minWidth: 30,
-                                minHeight: 30,
-                              ),
-                              padding: EdgeInsets.zero,
-                            ),
-                            if (pickableTags.isNotEmpty)
-                              PopupMenuButton<String>(
-                                tooltip: '选择标签',
-                                enabled: !_locked,
-                                color: kb.surface,
-                                surfaceTintColor: Colors.transparent,
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: kb.borderRadiusCard,
-                                  side: BorderSide(color: kb.lineStrong),
-                                ),
-                                icon: Icon(
-                                  LucideIcons.hash,
-                                  size: 15,
-                                  color: kb.fgMuted,
-                                ),
-                                onSelected: widget.onPickTag,
-                                itemBuilder: (_) => [
-                                  for (final item in pickableTags)
-                                    PopupMenuItem<String>(
-                                      value: item.name,
-                                      height: 32,
-                                      child: Row(
-                                        children: [
-                                          Expanded(
-                                            child: Text(
-                                              '#${item.name}',
-                                              overflow: TextOverflow.ellipsis,
-                                              style: kb.uiTextStyle(
-                                                fontSize: 12.5,
-                                              ),
-                                            ),
-                                          ),
-                                          if (item.count > 0)
-                                            Text(
-                                              '${item.count}',
-                                              style: kb.uiTextStyle(
-                                                fontSize: 11,
-                                                color: kb.fgFaint,
-                                              ),
-                                            ),
-                                        ],
-                                      ),
-                                    ),
-                                ],
-                              ),
-                            IconButton(
-                              onPressed: _locked
-                                  ? null
-                                  : widget.onExpandFullForm,
-                              icon: Icon(
-                                LucideIcons.slidersHorizontal,
-                                size: 15,
-                                color: kb.fgMuted,
-                              ),
-                              tooltip: '标题、追记与图片',
-                              visualDensity: VisualDensity.compact,
-                              constraints: const BoxConstraints(
-                                minWidth: 30,
-                                minHeight: 30,
-                              ),
-                              padding: EdgeInsets.zero,
-                            ),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: widget.confirmationMessage != null
-                                  ? Row(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        Icon(
-                                          LucideIcons.check,
-                                          size: 13,
-                                          color: kb.success,
-                                        ),
-                                        const SizedBox(width: 4),
-                                        Flexible(
-                                          child: Text(
-                                            widget.confirmationMessage!,
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: kb.uiTextStyle(
-                                              fontSize: 12,
-                                              fontWeight: FontWeight.w500,
-                                              color: kb.success,
-                                            ),
-                                          ),
-                                        ),
-                                      ],
-                                    )
-                                  : showShortcutHint
-                                  ? Row(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        const KbKbd('Enter'),
-                                        const SizedBox(width: 5),
-                                        Text(
-                                          '快速收集',
-                                          style: kb.uiTextStyle(
-                                            fontSize: 11.5,
-                                            color: kb.fgFaint,
-                                          ),
-                                        ),
-                                        const SizedBox(width: 8),
-                                        const KbKbd.combo(['Shift', 'Enter']),
-                                        const SizedBox(width: 5),
-                                        Flexible(
-                                          child: Text(
-                                            '换行',
-                                            overflow: TextOverflow.ellipsis,
-                                            style: kb.uiTextStyle(
-                                              fontSize: 11.5,
-                                              color: kb.fgFaint,
-                                            ),
-                                          ),
-                                        ),
-                                      ],
-                                    )
-                                  : const SizedBox.shrink(),
-                            ),
-                            const SizedBox(width: 8),
-                            CaptureEditorialButton(
-                              label: '保存',
-                              busyLabel: '正在保存',
-                              primary: true,
-                              busy: widget.saving,
-                              compact: true,
-                              onPressed: _locked ? null : widget.onSubmit,
-                            ),
-                          ],
-                        );
-                      },
-                    ),
-                  ),
-                ),
-              ),
-            ],
+            ),
           ),
         ),
       ),
@@ -459,8 +453,9 @@ class _CaptureQuickBarState extends State<CaptureQuickBar> {
     return Container(
       width: 108,
       decoration: BoxDecoration(
-        color: kb.subtle,
-        borderRadius: kb.borderRadiusCard,
+        color: kb.well,
+        borderRadius: kb.borderRadiusRibbon,
+        border: Border.all(color: kb.hairline, width: 0.5),
       ),
       clipBehavior: Clip.antiAlias,
       child: Stack(
@@ -477,7 +472,7 @@ class _CaptureQuickBarState extends State<CaptureQuickBar> {
                           child: Icon(
                             LucideIcons.image,
                             size: 18,
-                            color: kb.fgFaint,
+                            color: kb.ink3,
                           ),
                         ),
                       )
@@ -485,18 +480,18 @@ class _CaptureQuickBarState extends State<CaptureQuickBar> {
                         child: Icon(
                           LucideIcons.paperclip,
                           size: 18,
-                          color: kb.fgMuted,
+                          color: kb.ink2,
                         ),
                       ),
               ),
               Container(
-                color: kb.surface.withValues(alpha: 0.92),
+                color: kb.readingSurface.withValues(alpha: 0.94),
                 padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
                 child: Text(
                   file.file.name,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: kb.uiTextStyle(fontSize: 11, color: kb.fgMuted),
+                  style: kb.uiTextStyle(fontSize: 11, color: kb.ink2),
                 ),
               ),
             ],
@@ -516,11 +511,12 @@ class _CaptureQuickBarState extends State<CaptureQuickBar> {
                     width: 20,
                     height: 20,
                     decoration: BoxDecoration(
-                      color: kb.floatBg.withValues(alpha: 0.85),
+                      color: kb.glassChrome,
                       shape: BoxShape.circle,
+                      border: Border.all(color: kb.rimFlat, width: 0.5),
                     ),
                     alignment: Alignment.center,
-                    child: Icon(LucideIcons.x, size: 12, color: kb.floatFg),
+                    child: Icon(LucideIcons.x, size: 12, color: kb.ink),
                   ),
                 ),
               ),

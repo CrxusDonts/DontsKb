@@ -173,12 +173,12 @@ class _AgentCheckpointState extends State<AgentCheckpoint> {
                   ConstrainedBox(
                     constraints: BoxConstraints(maxWidth: maxPillWidth),
                     child: Container(
-                      padding: const EdgeInsets.fromLTRB(10, 5, 6, 5),
+                      padding: const EdgeInsets.fromLTRB(12, 6, 8, 6),
                       decoration: BoxDecoration(
-                        color: kb.surface,
-                        borderRadius: BorderRadius.circular(20),
-                        border: Border.all(color: kb.line),
-                        boxShadow: kb.shadowCard,
+                        color: kb.glassSolid,
+                        borderRadius: kb.borderRadiusTile,
+                        border: Border.all(color: kb.rimFlat, width: 0.5),
+                        boxShadow: kb.shadowGlass,
                       ),
                       child: FutureBuilder<Map<String, dynamic>>(
                         future: _detail,
@@ -362,7 +362,7 @@ class _DashedLinePainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final paint = Paint()
       ..color = color
-      ..strokeWidth = 1;
+      ..strokeWidth = 0.5;
     const dash = 4.0;
     const gap = 4.0;
     var x = 0.0;

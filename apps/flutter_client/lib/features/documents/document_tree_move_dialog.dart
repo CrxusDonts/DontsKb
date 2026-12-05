@@ -36,19 +36,15 @@ Future<String?> showDocumentTreeMoveDialog(
           button: true,
           child: InkWell(
             key: key,
-            borderRadius: kb.borderRadiusMenuItem,
+            borderRadius: kb.borderRadiusRibbon,
             hoverColor: kb.hover,
             splashFactory: NoSplash.splashFactory,
             onTap: enabled ? () => Navigator.pop(context, value) : null,
             child: Padding(
-              padding: EdgeInsets.fromLTRB(12 + indent, 8, 12, 8),
+              padding: EdgeInsets.fromLTRB(12 + indent, 9, 12, 9),
               child: Row(
                 children: [
-                  Icon(
-                    icon,
-                    size: 14,
-                    color: enabled ? kb.fgMuted : kb.fgFaint,
-                  ),
+                  Icon(icon, size: 15, color: enabled ? kb.ink2 : kb.ink3),
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
@@ -56,15 +52,15 @@ Future<String?> showDocumentTreeMoveDialog(
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: kb.uiTextStyle(
-                        fontSize: 13,
-                        color: enabled ? kb.fg : kb.fgFaint,
+                        fontSize: 13.5,
+                        color: enabled ? kb.ink : kb.ink3,
                       ),
                     ),
                   ),
                   if (!enabled)
                     Text(
                       '当前位置',
-                      style: kb.uiTextStyle(fontSize: 11, color: kb.fgFaint),
+                      style: kb.uiTextStyle(fontSize: 11.5, color: kb.ink3),
                     ),
                 ],
               ),

@@ -273,7 +273,7 @@ class _AgentTaskExecutionState extends State<AgentTaskExecution> {
                   ),
                   const SizedBox(width: 8),
                   if (_active) ...[
-                    KbSpinner(color: kb.fgMuted),
+                    KbSpinner(color: kb.amber),
                     const SizedBox(width: 4),
                   ],
                   Flexible(flex: 2, child: buildHeaderStatusText()),
@@ -535,10 +535,11 @@ class _AgentTaskExecutionState extends State<AgentTaskExecution> {
                             begin: Alignment.topCenter,
                             end: Alignment.bottomCenter,
                             stops: <double>[0.0, 0.62, 1.0],
+                            // Pure alpha mask for BlendMode.dstIn fade preview.
                             colors: <Color>[
-                              Color(0xFFFFFFFF),
-                              Color(0xFFFFFFFF),
-                              Color(0x28FFFFFF),
+                              Color.fromRGBO(255, 255, 255, 1.0),
+                              Color.fromRGBO(255, 255, 255, 1.0),
+                              Color.fromRGBO(255, 255, 255, 0.16),
                             ],
                           ).createShader(bounds),
                           blendMode: BlendMode.dstIn,
@@ -675,25 +676,36 @@ class _RunPlan extends StatelessWidget {
   Widget build(BuildContext context) {
     final kb = context.kb;
     final shape = RoundedRectangleBorder(
-      borderRadius: kb.borderRadiusCard,
-      side: BorderSide(color: kb.line),
+      borderRadius: kb.borderRadiusTile,
+      side: BorderSide(color: kb.rimFlat, width: 0.5),
     );
-    return Material(
-      color: kb.surface,
-      shape: shape,
-      clipBehavior: Clip.antiAlias,
-      child: ExpansionTile(
-        dense: true,
-        shape: const Border(),
-        collapsedShape: const Border(),
-        leading: Icon(LucideIcons.listChecks, size: 16, color: kb.fgMuted),
-        title: Text(
-          '执行计划',
-          style: kb.uiTextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+    return Container(
+      margin: const EdgeInsets.symmetric(vertical: 4),
+      decoration: BoxDecoration(
+        borderRadius: kb.borderRadiusTile,
+        boxShadow: kb.shadowGlass,
+      ),
+      child: Material(
+        color: kb.glassSolid,
+        shape: shape,
+        clipBehavior: Clip.antiAlias,
+        child: ExpansionTile(
+          dense: true,
+          shape: const Border(),
+          collapsedShape: const Border(),
+          leading: Icon(LucideIcons.listChecks, size: 16, color: kb.ink2),
+          title: Text(
+            '执行计划',
+            style: kb.uiTextStyle(
+              fontSize: 14,
+              fontWeight: FontWeight.w600,
+              color: kb.ink,
+            ),
+          ),
+          childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+          expandedCrossAxisAlignment: CrossAxisAlignment.start,
+          children: [AgentMarkdownView(data: plan, compact: true)],
         ),
-        childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-        expandedCrossAxisAlignment: CrossAxisAlignment.start,
-        children: [AgentMarkdownView(data: plan, compact: true)],
       ),
     );
   }

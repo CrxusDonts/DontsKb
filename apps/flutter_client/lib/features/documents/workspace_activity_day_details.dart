@@ -3,8 +3,8 @@ import 'package:dio/dio.dart' show CancelToken;
 import 'package:flutter/material.dart';
 import 'package:shadcn_ui/shadcn_ui.dart' show LucideIcons;
 
-import '../../ui/core/ui_core.dart';
 import '../../data/api_client.dart';
+import '../../ui/core/ui_core.dart';
 import 'workspace_activity_controls.dart';
 import 'workspace_activity_data.dart';
 
@@ -81,32 +81,19 @@ class _ActivityDayState extends State<WorkspaceActivityDayDetails> {
   }
 
   Widget _item(WorkspaceActivityItem item) {
-    final kb = context.kb;
-    return ListTile(
+    return KbListRow(
       key: ValueKey('workspace-activity-item-${item.kind.name}-${item.id}'),
-      onTap: widget.authorized() ? widget.openItem(item) : null,
-      contentPadding: EdgeInsets.zero,
       dense: true,
-      leading: Icon(
-        switch (item.kind) {
-          WorkspaceActivityKind.document => LucideIcons.fileText,
-          WorkspaceActivityKind.capture => LucideIcons.inbox,
-          WorkspaceActivityKind.conversation => LucideIcons.messagesSquare,
-        },
-        size: 16,
-        color: kb.fgMuted,
-      ),
-      title: Text(
-        item.title.trim().isEmpty ? '未命名${item.kind.label}' : item.title,
-        maxLines: 2,
-        overflow: TextOverflow.ellipsis,
-        style: kb.uiTextStyle(fontSize: 13),
-      ),
-      subtitle: Text(
-        item.kind.label,
-        style: kb.uiTextStyle(fontSize: 11, color: kb.fgMuted),
-      ),
-      trailing: Icon(LucideIcons.chevronRight, size: 14, color: kb.fgMuted),
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
+      icon: switch (item.kind) {
+        WorkspaceActivityKind.document => LucideIcons.fileText,
+        WorkspaceActivityKind.capture => LucideIcons.inbox,
+        WorkspaceActivityKind.conversation => LucideIcons.messagesSquare,
+      },
+      title: item.title.trim().isEmpty ? '未命名${item.kind.label}' : item.title,
+      subtitle: item.kind.label,
+      showChevron: true,
+      onTap: widget.authorized() ? widget.openItem(item) : null,
     );
   }
 
@@ -116,14 +103,19 @@ class _ActivityDayState extends State<WorkspaceActivityDayDetails> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Divider(color: kb.line, height: 1),
+        const SizedBox(height: 10),
+        Divider(color: kb.hairline, height: 0.5, thickness: 0.5),
         Padding(
-          padding: const EdgeInsets.only(top: 10),
+          padding: const EdgeInsets.only(top: 10, bottom: 4),
           child: Semantics(
             header: true,
             child: Text(
               '${widget.dateLabel}活动明细',
-              style: kb.uiTextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+              style: kb.uiTextStyle(
+                fontSize: 13.5,
+                fontWeight: FontWeight.w600,
+                color: kb.ink,
+              ),
             ),
           ),
         ),
@@ -149,48 +141,57 @@ class _ActivityDayState extends State<WorkspaceActivityDayDetails> {
                     padding: const EdgeInsets.symmetric(vertical: 10),
                     child: Text(
                       '当天暂无活动。',
-                      style: kb.uiTextStyle(fontSize: 12, color: kb.fgMuted),
+                      style: kb.uiTextStyle(fontSize: 12.5, color: kb.ink2),
                     ),
                   ),
                 if (data.items.isNotEmpty)
                   ConstrainedBox(
                     constraints: const BoxConstraints(maxHeight: 264),
-                    child: ListView.builder(
+                    child: ListView.separated(
                       key: ValueKey(data.page),
                       shrinkWrap: true,
                       primary: false,
                       padding: EdgeInsets.zero,
                       itemCount: data.items.length,
+                      separatorBuilder: (_, _) => Divider(
+                        height: 0.5,
+                        thickness: 0.5,
+                        indent: 48,
+                        color: kb.hairline,
+                      ),
                       itemBuilder: (context, index) => _item(data.items[index]),
                     ),
                   ),
                 if (data.page > 1 || data.hasNext)
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          '第 ${data.page} / ${data.totalPages} 页 · 共 ${data.total} 项',
-                          style: kb.uiTextStyle(
-                            fontSize: 11,
-                            color: kb.fgMuted,
+                  Padding(
+                    padding: const EdgeInsets.only(top: 6),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            '第 ${data.page} / ${data.totalPages} 页 · 共 ${data.total} 项',
+                            style: kb.tabularTextStyle(
+                              fontSize: 11.5,
+                              color: kb.ink2,
+                            ),
                           ),
                         ),
-                      ),
-                      WorkspaceActivityArrow(
-                        label: '上一页',
-                        icon: LucideIcons.chevronLeft,
-                        onPressed: data.page > 1
-                            ? () => _goTo(data.page - 1)
-                            : null,
-                      ),
-                      WorkspaceActivityArrow(
-                        label: '下一页',
-                        icon: LucideIcons.chevronRight,
-                        onPressed: data.hasNext
-                            ? () => _goTo(data.page + 1)
-                            : null,
-                      ),
-                    ],
+                        WorkspaceActivityArrow(
+                          label: '上一页',
+                          icon: LucideIcons.chevronLeft,
+                          onPressed: data.page > 1
+                              ? () => _goTo(data.page - 1)
+                              : null,
+                        ),
+                        WorkspaceActivityArrow(
+                          label: '下一页',
+                          icon: LucideIcons.chevronRight,
+                          onPressed: data.hasNext
+                              ? () => _goTo(data.page + 1)
+                              : null,
+                        ),
+                      ],
+                    ),
                   ),
               ],
             );

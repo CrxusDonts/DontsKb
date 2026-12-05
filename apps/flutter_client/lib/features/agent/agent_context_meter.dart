@@ -379,16 +379,7 @@ class _AgentContextMeterState extends State<AgentContextMeter> {
           targetAnchor: Alignment.bottomCenter,
         ),
       ),
-      padding: const EdgeInsets.all(14),
-      decoration: ShadDecoration(
-        color: kb.surface,
-        shadows: kb.shadowOverlay,
-        border: ShadBorder.all(
-          radius: kb.borderRadiusCard,
-          color: kb.line,
-          width: 1,
-        ),
-      ),
+      padding: const EdgeInsets.all(16),
       popover: (popoverContext) => ConstrainedBox(
         constraints: BoxConstraints(
           maxWidth: 324,
@@ -695,8 +686,8 @@ class _AgentContextMeterPanelState extends State<_AgentContextMeterPanel> {
                     vertical: 7,
                   ),
                   decoration: BoxDecoration(
-                    color: kb.warning.withValues(alpha: 0.1),
-                    borderRadius: kb.borderRadiusControl,
+                    color: kb.warningTint,
+                    borderRadius: kb.borderRadiusRibbon,
                   ),
                   child: Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -737,7 +728,7 @@ class _AgentContextMeterPanelState extends State<_AgentContextMeterPanel> {
               ],
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 10),
-                child: Divider(height: 1, thickness: 1, color: kb.line),
+                child: Divider(height: 0.5, thickness: 0.5, color: kb.hairline),
               ),
               if (showForm) ...<Widget>[
                 Text(
@@ -810,7 +801,7 @@ class _AgentContextMeterPanelState extends State<_AgentContextMeterPanel> {
               ],
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 10),
-                child: Divider(height: 1, thickness: 1, color: kb.line),
+                child: Divider(height: 0.5, thickness: 0.5, color: kb.hairline),
               ),
               Text(
                 '模型请求 $modelRequests 次 · 工具调用 $toolCalls 次 · 用时 ${formatAgentSessionDuration(activeMillis)} · ${tasks.length} 个任务',

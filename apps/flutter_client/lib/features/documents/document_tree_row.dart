@@ -57,10 +57,14 @@ class _DocumentTreeRowState extends State<DocumentTreeRow>
     final drop = widget.keyboardDrop;
     final item = widget.item;
     final isHighlighted = widget.selected || drop == TreeDropKind.inside;
-    final mark = BorderSide(color: kb.primary, width: 2);
+    final mark = BorderSide(color: kb.amber, width: 2);
     final showActions = _hovered || _focused || widget.selected;
-    final fg = widget.selected ? kb.fg : kb.fg;
-    final iconColor = widget.selected ? kb.fg : kb.fgMuted;
+    final fg = widget.selected || _hovered ? kb.ink : kb.ink2;
+    final iconColor = widget.selected
+        ? kb.amber
+        : _hovered
+        ? kb.ink
+        : kb.ink2;
 
     return Padding(
       padding: const EdgeInsets.only(bottom: 2),
@@ -82,16 +86,16 @@ class _DocumentTreeRowState extends State<DocumentTreeRow>
             selected: widget.selected,
             expanded: item.hasChildren ? widget.expanded : null,
             child: Material(
-              color: isHighlighted ? kb.subtle : Colors.transparent,
-              borderRadius: kb.borderRadiusMenuItem,
+              color: isHighlighted ? kb.well : Colors.transparent,
+              borderRadius: kb.borderRadiusFull,
               child: DecoratedBox(
                 decoration: BoxDecoration(
-                  borderRadius: kb.borderRadiusMenuItem,
+                  borderRadius: kb.borderRadiusFull,
                   border: switch (drop) {
                     TreeDropKind.before => Border(top: mark),
                     TreeDropKind.after => Border(bottom: mark),
                     TreeDropKind.inside => Border.all(
-                      color: kb.primary.withValues(alpha: 0.45),
+                      color: kb.amber.withValues(alpha: 0.65),
                       width: 1,
                     ),
                     _ => null,
@@ -99,7 +103,7 @@ class _DocumentTreeRowState extends State<DocumentTreeRow>
                 ),
                 child: InkWell(
                   focusNode: widget.focus,
-                  borderRadius: kb.borderRadiusMenuItem,
+                  borderRadius: kb.borderRadiusFull,
                   hoverColor: isHighlighted ? Colors.transparent : kb.hover,
                   focusColor: kb.ring,
                   splashFactory: NoSplash.splashFactory,
@@ -129,7 +133,7 @@ class _DocumentTreeRowState extends State<DocumentTreeRow>
                                   child: Icon(
                                     LucideIcons.chevronRight,
                                     size: 13,
-                                    color: iconColor,
+                                    color: kb.ink3,
                                   ),
                                 ),
                               ),
@@ -156,7 +160,7 @@ class _DocumentTreeRowState extends State<DocumentTreeRow>
                           style: kb.uiTextStyle(
                             fontSize: 13,
                             fontWeight: widget.selected
-                                ? FontWeight.w500
+                                ? FontWeight.w600
                                 : FontWeight.w400,
                             color: fg,
                           ),
@@ -255,13 +259,13 @@ class _TreeInlineActionState extends State<_TreeInlineAction> {
               height: 24,
               decoration: BoxDecoration(
                 color: _hovered ? kb.hover : Colors.transparent,
-                borderRadius: kb.borderRadiusMenuItem,
+                borderRadius: kb.borderRadiusFull,
               ),
               alignment: Alignment.center,
               child: Icon(
                 widget.icon,
                 size: 13.5,
-                color: _hovered ? kb.fg : widget.color,
+                color: _hovered ? kb.ink : kb.ink2,
               ),
             ),
           ),
@@ -291,25 +295,22 @@ class _AgentReferenceGrip extends StatelessWidget {
       dragAnchorStrategy: pointerDragAnchorStrategy,
       feedback: Material(
         color: Colors.transparent,
-        child: Container(
+        child: KbGlassPanel.reading(
           constraints: const BoxConstraints(maxWidth: 220),
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-          decoration: BoxDecoration(
-            color: kb.surface,
-            borderRadius: kb.borderRadiusMenuItem,
-            boxShadow: kb.shadowOverlay,
-          ),
+          borderRadius: kb.borderRadiusFull,
+          shadows: kb.shadowOverlay,
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(LucideIcons.fileText, size: 13, color: kb.fgMuted),
+              Icon(LucideIcons.fileText, size: 13, color: kb.amber),
               const SizedBox(width: 6),
               Flexible(
                 child: Text(
                   reference.title,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: kb.uiTextStyle(fontSize: 12.5),
+                  style: kb.uiTextStyle(fontSize: 12.5, color: kb.ink),
                 ),
               ),
             ],

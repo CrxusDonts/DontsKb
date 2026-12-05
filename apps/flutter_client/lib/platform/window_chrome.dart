@@ -5,7 +5,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
-/// Height of the unified Warm Editorial workspace top bar / macOS titlebar strip.
+/// Height of the unified Native workspace top bar / macOS titlebar strip.
 const double kMacTitlebarHeight = 46.0;
 
 /// Safe leading horizontal inset that clears macOS traffic-light window buttons

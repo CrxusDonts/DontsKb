@@ -11,16 +11,17 @@ Future<void> showAgentScheduleEditor(
   BuildContext context,
   AgentSchedule record,
   AgentConversationSchedules store,
-) => showModalBottomSheet<void>(
-  context: context,
-  useRootNavigator: true,
-  isScrollControlled: true,
-  useSafeArea: true,
-  showDragHandle: true,
-  constraints: const BoxConstraints(maxWidth: 520),
-  builder: (_) =>
-      scopeScheduleDialog(store, _ScheduleEditor(record: record, store: store)),
-);
+) {
+  return showKbBottomSheet<void>(
+    context: context,
+    showDragHandle: true,
+    constraints: const BoxConstraints(maxWidth: 520),
+    builder: (_) => scopeScheduleDialog(
+      store,
+      _ScheduleEditor(record: record, store: store),
+    ),
+  );
+}
 
 /// A modal route outlives its originating task card when the chat is switched.
 Widget scopeScheduleDialog(AgentConversationSchedules store, Widget child) =>
@@ -181,7 +182,16 @@ class _ScheduleEditorState extends State<_ScheduleEditor> {
 
   @override
   Widget build(BuildContext context) {
+    final kb = context.kb;
     final time = _once ? _onceTime : _recurringTime;
+    final multilineOutline = OutlineInputBorder(
+      borderRadius: kb.borderRadiusTile,
+      borderSide: BorderSide(color: kb.hairline, width: 0.5),
+    );
+    final multilineFocusedOutline = OutlineInputBorder(
+      borderRadius: kb.borderRadiusTile,
+      borderSide: BorderSide(color: kb.amber, width: 1.2),
+    );
     return Padding(
       padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
       child: SafeArea(
@@ -192,7 +202,14 @@ class _ScheduleEditorState extends State<_ScheduleEditor> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text('编辑定时任务', style: Theme.of(context).textTheme.titleLarge),
+              Text(
+                '编辑定时任务',
+                style: kb.uiTextStyle(
+                  fontSize: 20,
+                  fontWeight: FontWeight.w700,
+                  color: kb.fg,
+                ),
+              ),
               const SizedBox(height: 16),
               TextField(
                 key: const ValueKey('schedule-instruction'),
@@ -200,30 +217,38 @@ class _ScheduleEditorState extends State<_ScheduleEditor> {
                 enabled: !_saving,
                 minLines: 1,
                 maxLines: 4,
-                decoration: const InputDecoration(labelText: '任务指令'),
+                decoration: InputDecoration(
+                  labelText: '任务指令',
+                  border: multilineOutline,
+                  enabledBorder: multilineOutline,
+                  focusedBorder: multilineFocusedOutline,
+                ),
               ),
               const SizedBox(height: 16),
-              SegmentedButton<bool>(
-                showSelectedIcon: false,
-                segments: const [
-                  ButtonSegment(value: true, label: Text('单次执行')),
-                  ButtonSegment(value: false, label: Text('定期执行')),
-                ],
-                selected: {_once},
-                onSelectionChanged: _saving
-                    ? null
-                    : (value) => setState(() => _once = value.first),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: KbSegmentedControl<bool>(
+                  value: _once,
+                  options: const [
+                    KbSegmentedOption(value: true, label: '单次执行'),
+                    KbSegmentedOption(value: false, label: '定期执行'),
+                  ],
+                  onChanged: _saving
+                      ? (_) {}
+                      : (value) => setState(() => _once = value),
+                ),
               ),
               const SizedBox(height: 12),
-              if (!_once)
-                DropdownButtonFormField<ScheduleFrequency>(
-                  initialValue: _frequency,
-                  decoration: const InputDecoration(labelText: '重复频率'),
-                  items: [
+              if (!_once) ...<Widget>[
+                KbSelect<ScheduleFrequency>(
+                  label: '重复频率',
+                  value: _frequency,
+                  enabled: !_saving,
+                  options: <KbSelectOption<ScheduleFrequency>>[
                     for (final frequency in ScheduleFrequency.values)
-                      DropdownMenuItem(
+                      KbSelectOption<ScheduleFrequency>(
                         value: frequency,
-                        child: Text(frequency.label),
+                        label: frequency.label,
                       ),
                   ],
                   onChanged: _saving
@@ -245,30 +270,27 @@ class _ScheduleEditorState extends State<_ScheduleEditor> {
                           });
                         },
                 ),
+                const SizedBox(height: 12),
+              ],
               if (!_once &&
                   (_frequency == ScheduleFrequency.weekly ||
-                      _frequency == ScheduleFrequency.monthly))
-                DropdownButtonFormField<int>(
+                      _frequency == ScheduleFrequency.monthly)) ...<Widget>[
+                KbSelect<int>(
                   key: ValueKey(_frequency),
-                  initialValue: _day,
-                  decoration: InputDecoration(
-                    labelText: _frequency == ScheduleFrequency.weekly
-                        ? '星期'
-                        : '日期',
-                  ),
-                  items: [
+                  label: _frequency == ScheduleFrequency.weekly ? '星期' : '日期',
+                  value: _day,
+                  enabled: !_saving,
+                  options: <KbSelectOption<int>>[
                     for (
                       var day = 1;
                       day <= (_frequency == ScheduleFrequency.weekly ? 7 : 31);
                       day++
                     )
-                      DropdownMenuItem(
+                      KbSelectOption<int>(
                         value: day,
-                        child: Text(
-                          _frequency == ScheduleFrequency.weekly
-                              ? scheduleWeekdays[day - 1]
-                              : '$day 日',
-                        ),
+                        label: _frequency == ScheduleFrequency.weekly
+                            ? scheduleWeekdays[day - 1]
+                            : '$day 日',
                       ),
                   ],
                   onChanged: _saving
@@ -277,6 +299,8 @@ class _ScheduleEditorState extends State<_ScheduleEditor> {
                           if (day != null) setState(() => _day = day);
                         },
                 ),
+                const SizedBox(height: 12),
+              ],
               if (!_once && _frequency == ScheduleFrequency.custom)
                 TextField(
                   key: const ValueKey('schedule-cron'),

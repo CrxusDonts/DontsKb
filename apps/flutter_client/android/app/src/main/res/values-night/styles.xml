@@ -6,5 +6,5 @@
     <style name="NormalTheme" parent="@android:style/Theme.Black.NoTitleBar">
         <item name="android:windowBackground">@color/kb_paper</item>
     </style>
-    <color name="kb_paper">#141312</color>
+    <color name="kb_paper">#0B0B0D</color>
 </resources>

@@ -1,17 +1,17 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 
-/// Shared Warm Editorial motion timings, easing curve, reduced-motion lookup,
-/// and test-safe ambient animation control.
+/// Shared Native motion timings, spring-like easing curve, reduced-motion
+/// lookup, and test-safe ambient animation control.
 ///
 /// Guardrails:
-/// - Never wrap an `AppKitView` (`WKWebView`) host in opacity/scale/clip
-///   animations.
+/// - Never wrap an `AppKitView` (`WKWebView`) or `AndroidViewSurface` host in
+///   opacity, scale, or dynamic clip animations.
 /// - Always check [shouldAnimateAmbient] before starting repeating pulses or
 ///   shimmers so reduced motion and `flutter test`'s `pumpAndSettle()` stay
 ///   clean.
 abstract final class KbMotion {
-  /// Hover fades, subtle press feedback, inline action visibility, rings.
+  /// Hover fades, subtle press feedback (`scale 0.97 + opacity 0.7`), rings.
   static const Duration fast = Duration(milliseconds: 110);
 
   /// Popovers, menus, tooltips, command palette, toasts, batch bar.
@@ -23,11 +23,17 @@ abstract final class KbMotion {
   /// Inline form expansion (e.g. Capture notes editor).
   static const Duration expand = Duration(milliseconds: 180);
 
-  /// Sidebar collapse/expand, right sheet, hero->docked transitions.
-  static const Duration panel = Duration(milliseconds: 220);
+  /// Segmented control thumb and mobile floating tab capsule transitions.
+  static const Duration tab = Duration(milliseconds: 250);
 
-  /// Matches CSS `--kb-ease-out: cubic-bezier(0.2, 0.8, 0.2, 1)`.
-  static const Curve curve = Cubic(0.2, 0.8, 0.2, 1.0);
+  /// Glass panel entrance (8pt rise + fade), sidebar collapse/expand, sheets.
+  static const Duration panel = Duration(milliseconds: 300);
+
+  /// Hero figure count-up / numeric reveal transitions.
+  static const Duration figure = Duration(milliseconds: 400);
+
+  /// Matches CSS `--kb-ease-out: cubic-bezier(0.22, 1, 0.36, 1)`.
+  static const Curve curve = Cubic(0.22, 1.0, 0.36, 1.0);
 
   /// Test-friendly hook to disable repeating ambient animations (breathing dots
   /// and skeleton pulses) so widget tests using `pumpAndSettle()` never hang.
@@ -39,7 +45,7 @@ abstract final class KbMotion {
   }
 
   /// Returns whether continuous ambient animations (breathing dots, skeleton
-  /// shimmer/pulse) should run.
+  /// shimmer/pulse, now-marker glow) should run.
   static bool shouldAnimateAmbient(BuildContext context) {
     if (disableContinuousAnimations) return false;
     return !isReduced(context);
@@ -55,7 +61,23 @@ abstract final class KbMotion {
   static Duration crossFadeOf(BuildContext context) =>
       resolve(context, crossFade);
   static Duration expandOf(BuildContext context) => resolve(context, expand);
+  static Duration tabOf(BuildContext context) => resolve(context, tab);
   static Duration panelOf(BuildContext context) => resolve(context, panel);
+  static Duration figureOf(BuildContext context) => resolve(context, figure);
+
+  /// Declarative `flutter_animate` entrance for Native glass panels (8pt rise).
+  static List<Effect<dynamic>> panelInEffects(BuildContext context) {
+    if (isReduced(context)) return const <Effect<dynamic>>[];
+    return const <Effect<dynamic>>[
+      FadeEffect(duration: panel, curve: curve),
+      MoveEffect(
+        begin: Offset(0, 8),
+        end: Offset.zero,
+        duration: panel,
+        curve: curve,
+      ),
+    ];
+  }
 
   /// Declarative `flutter_animate` entrance for lightweight overlays/popovers.
   static List<Effect<dynamic>> overlayInEffects(BuildContext context) {

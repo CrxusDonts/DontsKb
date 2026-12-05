@@ -219,17 +219,16 @@ void main() {
         lessThan(tester.getTopLeft(searchTab).dx),
       );
 
-      // Switch to 收集箱 tab: single + 随手记 FAB without duplicate topbar/inline create bars.
+      // Switch to 收集箱 tab: single 62px Glow '+' circle without duplicate topbar/inline create bars.
       await tester.tap(capturesTab);
       await tester.pumpAndSettle();
       expect(find.byType(CapturesScreen), findsOneWidget);
       expect(find.text('+ 收集'), findsNothing);
       final fab = find.byKey(const ValueKey('mobile-quick-capture-fab'));
       expect(fab, findsOneWidget);
-      expect(
-        find.descendant(of: fab, matching: find.text('随手记')),
-        findsOneWidget,
-      );
+      final fabWidget = tester.widget<KbGlassCircleButton>(fab);
+      expect(fabWidget.glow, isTrue);
+      expect(fabWidget.tooltip, '随手记');
       await tester.tap(fab);
       await tester.pumpAndSettle();
       expect(find.text('快速收集'), findsOneWidget);

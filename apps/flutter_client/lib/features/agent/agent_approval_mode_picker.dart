@@ -52,10 +52,10 @@ class _AgentApprovalModePickerState extends State<AgentApprovalModePicker> {
         ? kb.warningTint
         : (_hovered && !disabled ? kb.hover : Colors.transparent);
     final fgColor = disabled
-        ? kb.fgFaint
+        ? kb.ink3
         : bypass
-        ? kb.warning
-        : kb.fgMuted;
+        ? kb.accentFg
+        : kb.ink2;
     final triggerLabel = compact
         ? (bypass ? 'Bypass' : '审批')
         : (bypass ? 'Bypass 免审批' : '默认审批');
@@ -92,26 +92,26 @@ class _AgentApprovalModePickerState extends State<AgentApprovalModePicker> {
                 ),
               ),
             if (showHeader) ...<Widget>[
-              Divider(height: 1, thickness: 1, color: kb.line),
+              Divider(height: 0.5, thickness: 0.5, color: kb.hairline),
               const SizedBox(height: 4),
             ],
             _ApprovalOptionRow(
               icon: LucideIcons.shieldCheck,
-              iconColor: kb.fgMuted,
+              iconColor: kb.ink2,
               title: '默认审批',
               description: '新建、修改文章和外部写入前先暂停确认',
               selected: !bypass,
-              checkColor: kb.primary,
+              checkColor: kb.amber,
               onTap: () => _selectMode('default', close: close),
             ),
             const SizedBox(height: 4),
             _ApprovalOptionRow(
               icon: LucideIcons.zap,
-              iconColor: kb.warning,
+              iconColor: kb.amber,
               title: 'Bypass 免审批',
               description: '文章写入、收集和已授权操作自动执行；提问澄清与新授权仍暂停',
               selected: bypass,
-              checkColor: kb.warning,
+              checkColor: kb.amber,
               onTap: () => _selectMode('bypass', close: close),
             ),
           ],
@@ -208,16 +208,7 @@ class _AgentApprovalModePickerState extends State<AgentApprovalModePicker> {
           targetAnchor: Alignment.bottomCenter,
         ),
       ),
-      padding: const EdgeInsets.all(6),
-      decoration: ShadDecoration(
-        color: kb.surface,
-        shadows: kb.shadowOverlay,
-        border: ShadBorder.all(
-          radius: kb.borderRadiusCard,
-          color: kb.line,
-          width: 1,
-        ),
-      ),
+      padding: const EdgeInsets.all(8),
       popover: (_) => ConstrainedBox(
         constraints: const BoxConstraints(minWidth: 236, maxWidth: 268),
         child: buildOptions(),

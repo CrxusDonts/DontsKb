@@ -344,16 +344,7 @@ class _AgentModelPickerState extends State<AgentModelPicker> {
                       targetAnchor: Alignment.bottomCenter,
                     ),
                   ),
-                  padding: const EdgeInsets.all(4),
-                  decoration: ShadDecoration(
-                    color: kb.surface,
-                    shadows: kb.shadowOverlay,
-                    border: ShadBorder.all(
-                      radius: kb.borderRadiusCard,
-                      color: Colors.transparent,
-                      width: 0,
-                    ),
-                  ),
+                  padding: const EdgeInsets.all(6),
                   popover: (_) => ConstrainedBox(
                     constraints: const BoxConstraints(
                       minWidth: 168,

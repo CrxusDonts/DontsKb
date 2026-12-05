@@ -1,7 +1,7 @@
 import 'package:flutter/widgets.dart';
 
-import 'kb_motion.dart';
 import 'kb_loading.dart';
+import 'kb_motion.dart';
 import 'kb_tokens.dart';
 
 /// Semantic tones for [KbStatusPill] and status indicators.
@@ -111,8 +111,8 @@ class _KbBreathingDotState extends State<KbBreathingDot>
   }
 }
 
-/// Editorial status pill (`8px` radius + soft tinted fill)
-/// that always pairs status color with visible [label] text.
+/// Native capsule status pill (`9999px` radius + soft tinted fill) that always
+/// pairs semantic color with visible [label] text.
 class KbStatusPill extends StatelessWidget {
   const KbStatusPill({
     super.key,
@@ -121,7 +121,7 @@ class KbStatusPill extends StatelessWidget {
     this.showDot = false,
     this.breathing = false,
     this.icon,
-    this.padding = const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+    this.padding = const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
   });
 
   final String label;
@@ -133,11 +133,11 @@ class KbStatusPill extends StatelessWidget {
 
   ({Color bg, Color fg, Color dot}) _palette(KbTokens kb) {
     return switch (tone) {
-      KbStatusTone.neutral => (bg: kb.subtle, fg: kb.fgMuted, dot: kb.fgMuted),
+      KbStatusTone.neutral => (bg: kb.well, fg: kb.ink2, dot: kb.ink2),
       KbStatusTone.primary => (
         bg: kb.accentSoft,
         fg: kb.accentFg,
-        dot: kb.accent,
+        dot: kb.amber,
       ),
       KbStatusTone.success => (
         bg: kb.successTint,
@@ -146,8 +146,8 @@ class KbStatusPill extends StatelessWidget {
       ),
       KbStatusTone.warning => (
         bg: kb.warningTint,
-        fg: kb.warning,
-        dot: kb.warning,
+        fg: kb.accentFg,
+        dot: kb.amber,
       ),
       KbStatusTone.danger => (bg: kb.dangerTint, fg: kb.danger, dot: kb.danger),
     };
@@ -162,7 +162,7 @@ class KbStatusPill extends StatelessWidget {
       padding: padding,
       decoration: BoxDecoration(
         color: palette.bg,
-        borderRadius: kb.borderRadiusMenuItem,
+        borderRadius: kb.borderRadiusFull,
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -180,7 +180,7 @@ class KbStatusPill extends StatelessWidget {
           Text(
             label,
             style: kb.uiTextStyle(
-              fontSize: 11.5,
+              fontSize: 12,
               fontWeight: FontWeight.w500,
               height: 1.2,
               color: palette.fg,
@@ -198,7 +198,7 @@ class KbDiffStatPill extends StatelessWidget {
     super.key,
     required this.label,
     required this.added,
-    this.horizontalPadding = 6,
+    this.horizontalPadding = 7,
   });
 
   final String label;
@@ -211,14 +211,8 @@ class KbDiffStatPill extends StatelessWidget {
     final bg = added ? kb.successTint : kb.dangerTint;
     final fg = added ? kb.success : kb.danger;
     return Container(
-      padding: EdgeInsets.symmetric(
-        horizontal: horizontalPadding,
-        vertical: 1.5,
-      ),
-      decoration: BoxDecoration(
-        color: bg,
-        borderRadius: BorderRadius.circular(5),
-      ),
+      padding: EdgeInsets.symmetric(horizontal: horizontalPadding, vertical: 2),
+      decoration: BoxDecoration(color: bg, borderRadius: kb.borderRadiusRibbon),
       child: Text(
         label,
         style: kb.monoTextStyle(

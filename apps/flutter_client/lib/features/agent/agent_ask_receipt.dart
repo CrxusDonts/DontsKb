@@ -36,7 +36,7 @@ class AgentAskReceipt extends StatelessWidget {
           else
             for (final (index, question) in questions.indexed) ...<Widget>[
               if (index > 0)
-                Divider(height: 14, color: kb.line.withValues(alpha: 0.65)),
+                Divider(height: 14, thickness: 0.5, color: kb.hairline),
               _recordedAnswer(
                 context,
                 question,

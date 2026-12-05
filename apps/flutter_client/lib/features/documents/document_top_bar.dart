@@ -13,8 +13,9 @@ import 'document_favorite.dart';
 import 'document_session.dart';
 import 'document_ui_helpers.dart';
 
-/// Top bar for an open document, including breadcrumbs, save status, focus
-/// toggle, outline/favorite/agent actions, and the overflow action menu.
+/// Native transparent top bar for an open document: sits directly on the
+/// atmospheric canvas with breadcrumbs and floating glass circle/capsule
+/// actions (`DESIGN.md` §4 & Stitch Screen 1).
 class DocumentTopBar extends StatelessWidget {
   const DocumentTopBar({
     super.key,
@@ -75,27 +76,47 @@ class DocumentTopBar extends StatelessWidget {
     if (focusMode) {
       return WindowDragArea(
         child: Container(
-          height: kMacTitlebarHeight,
+          height: kMacTitlebarHeight + 4,
           padding: const EdgeInsets.symmetric(horizontal: 16),
           child: Row(
             children: [
               const Spacer(),
-              ShadButton.secondary(
-                size: ShadButtonSize.sm,
-                decoration: ShadDecoration(
-                  shadows: kb.shadowCard,
-                  border: ShadBorder.all(
-                    radius: kb.borderRadiusControl,
-                    width: 0,
+              Tooltip(
+                message: '退出专注',
+                child: Semantics(
+                  button: true,
+                  label: '退出专注',
+                  child: MouseRegion(
+                    cursor: SystemMouseCursors.click,
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: () => onToggleFocusMode(false),
+                      child: KbGlassCapsule(
+                        height: 34,
+                        padding: const EdgeInsets.symmetric(horizontal: 14),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              LucideIcons.minimize2,
+                              size: 13.5,
+                              color: kb.ink2,
+                            ),
+                            const SizedBox(width: 6),
+                            Text(
+                              '退出专注',
+                              style: kb.uiTextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w500,
+                                color: kb.ink,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
                   ),
                 ),
-                onPressed: () => onToggleFocusMode(false),
-                leading: Icon(
-                  LucideIcons.minimize2,
-                  size: 13.5,
-                  color: kb.fgMuted,
-                ),
-                child: const Text('退出专注'),
               ),
             ],
           ),
@@ -106,31 +127,26 @@ class DocumentTopBar extends StatelessWidget {
     return WindowDragArea(
       child: LayoutBuilder(
         builder: (context, constraints) {
-          final compact =
-              isCompactViewport(context) || constraints.maxWidth < 600;
-          final hideDesktopShortcuts = compact || Platform.isAndroid;
-          final horizontalPadding = compact ? 8.0 : 16.0;
+          final compactViewport = isCompactViewport(context);
+          final compact = compactViewport || constraints.maxWidth < 460;
+          final hideDesktopShortcuts = compactViewport || Platform.isAndroid;
+          final horizontalPadding = compact ? 10.0 : 14.0;
           final beforeStatusGap = compact ? 6.0 : 12.0;
-          final afterStatusGap = compact ? 4.0 : 8.0;
-          final buttonGap = compact ? 2.0 : 2.0;
-          final buttonSize = compact ? 30.0 : 30.0;
-          final iconSize = compact ? 16.0 : 16.0;
+          final afterStatusGap = compact ? 6.0 : 10.0;
+          final buttonGap = compact ? 6.0 : 7.0;
+          final buttonSize = compact ? 36.0 : 34.0;
+          final iconSize = compact ? 17.0 : 16.0;
           final shownAncestors = compact
               ? const <Map<String, dynamic>>[]
               : visibleAncestors;
 
           return Container(
-            height: kMacTitlebarHeight,
+            height: compact ? 52.0 : kMacTitlebarHeight + 4,
             padding: EdgeInsets.symmetric(horizontal: horizontalPadding),
-            decoration: BoxDecoration(
-              color: kb.paper,
-              border: Border(
-                bottom: BorderSide(color: kb.line.withValues(alpha: 0.55)),
-              ),
-            ),
+            color: Colors.transparent,
             child: Row(
               children: [
-                const WorkspaceMobileDrawerButton(),
+                WorkspaceMobileDrawerButton(size: buttonSize),
                 if (showTrafficLightSpacer) ...const [
                   MacTrafficLightSpacer(),
                   SizedBox(width: 44),
@@ -145,7 +161,7 @@ class DocumentTopBar extends StatelessWidget {
                                 ? '无标题'
                                 : ancestor['title'] as String,
                             child: InkWell(
-                              borderRadius: kb.borderRadiusMenuItem,
+                              borderRadius: kb.borderRadiusRibbon,
                               hoverColor: kb.hover,
                               splashFactory: NoSplash.splashFactory,
                               onTap: () => onNavigate(ancestor['id'] as String),
@@ -162,7 +178,7 @@ class DocumentTopBar extends StatelessWidget {
                                   overflow: TextOverflow.ellipsis,
                                   style: kb.uiTextStyle(
                                     fontSize: 13,
-                                    color: kb.fgMuted,
+                                    color: kb.ink2,
                                   ),
                                 ),
                               ),
@@ -173,10 +189,7 @@ class DocumentTopBar extends StatelessWidget {
                           padding: const EdgeInsets.symmetric(horizontal: 2),
                           child: Text(
                             '/',
-                            style: kb.uiTextStyle(
-                              fontSize: 13,
-                              color: kb.fgFaint,
-                            ),
+                            style: kb.uiTextStyle(fontSize: 13, color: kb.ink3),
                           ),
                         ),
                       ],
@@ -193,9 +206,9 @@ class DocumentTopBar extends StatelessWidget {
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: kb.uiTextStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w500,
-                              color: kb.fg,
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w600,
+                              color: kb.ink,
                             ),
                           ),
                         ),
@@ -211,7 +224,7 @@ class DocumentTopBar extends StatelessWidget {
                 ),
                 SizedBox(width: afterStatusGap),
                 if (!compact) ...[
-                  DocumentIconButton(
+                  KbGlassCircleButton(
                     tooltip: '专注模式',
                     icon: LucideIcons.maximize2,
                     size: buttonSize,
@@ -221,40 +234,46 @@ class DocumentTopBar extends StatelessWidget {
                       onToggleFocusMode(true);
                     },
                   ),
-                  if (buttonGap > 0) SizedBox(width: buttonGap),
-                  DocumentIconButton(
+                  SizedBox(width: buttonGap),
+                  KbGlassCircleButton(
                     tooltip: '页面目录',
                     icon: LucideIcons.listTree,
-                    active: outlineOpen,
+                    selected: outlineOpen,
                     size: buttonSize,
                     iconSize: iconSize,
                     onPressed: onToggleOutline,
                   ),
-                  if (buttonGap > 0) SizedBox(width: buttonGap),
+                  SizedBox(width: buttonGap),
                 ],
                 ListenableBuilder(
                   listenable: favorite,
-                  builder: (context, _) => DocumentIconButton(
+                  builder: (context, _) => KbGlassCircleButton(
                     tooltip: favorite.value == null && !favorite.busy
                         ? '重新读取收藏状态'
                         : '收藏',
                     icon: LucideIcons.star,
-                    active: favorite.value == true,
-                    activeColor: kb.warning,
+                    selected: favorite.value == true,
                     size: buttonSize,
                     iconSize: iconSize,
                     onPressed: favorite.busy ? null : favorite.activate,
                   ),
                 ),
-                if (buttonGap > 0) SizedBox(width: buttonGap),
-                DocumentIconButton(
-                  tooltip: '询问助手',
-                  icon: LucideIcons.sparkles,
-                  size: buttonSize,
-                  iconSize: iconSize,
-                  onPressed: onOpenAgent,
-                ),
-                if (buttonGap > 0) SizedBox(width: buttonGap),
+                SizedBox(width: buttonGap),
+                if (!compact && constraints.maxWidth >= 720)
+                  _AgentGlassPillButton(
+                    tooltip: '询问助手',
+                    height: buttonSize,
+                    onPressed: onOpenAgent,
+                  )
+                else
+                  KbGlassCircleButton(
+                    tooltip: '询问助手',
+                    icon: LucideIcons.sparkles,
+                    size: buttonSize,
+                    iconSize: iconSize,
+                    onPressed: onOpenAgent,
+                  ),
+                SizedBox(width: buttonGap),
                 DocumentMoreMenu(
                   session: session,
                   controller: moreMenuController,
@@ -279,6 +298,101 @@ class DocumentTopBar extends StatelessWidget {
             ),
           );
         },
+      ),
+    );
+  }
+}
+
+class _AgentGlassPillButton extends StatefulWidget {
+  const _AgentGlassPillButton({
+    required this.tooltip,
+    required this.height,
+    required this.onPressed,
+  });
+
+  final String tooltip;
+  final double height;
+  final VoidCallback onPressed;
+
+  @override
+  State<_AgentGlassPillButton> createState() => _AgentGlassPillButtonState();
+}
+
+class _AgentGlassPillButtonState extends State<_AgentGlassPillButton> {
+  bool _hovered = false;
+  bool _pressed = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final kb = context.kb;
+    final reduced = KbMotion.isReduced(context);
+    final duration = KbMotion.fastOf(context);
+    final pill = KbGlassCapsule(
+      height: widget.height,
+      padding: const EdgeInsets.symmetric(horizontal: 12),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: _hovered ? kb.hover : Colors.transparent,
+          borderRadius: kb.borderRadiusFull,
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 6,
+              height: 6,
+              decoration: BoxDecoration(
+                color: kb.amber,
+                shape: BoxShape.circle,
+              ),
+            ),
+            const SizedBox(width: 7),
+            Text(
+              'Agent',
+              style: kb.uiTextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+                height: 1.2,
+                color: kb.ink,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+    return Tooltip(
+      message: widget.tooltip,
+      child: Semantics(
+        button: true,
+        label: widget.tooltip,
+        child: MouseRegion(
+          cursor: SystemMouseCursors.click,
+          onEnter: (_) => setState(() => _hovered = true),
+          onExit: (_) => setState(() {
+            _hovered = false;
+            _pressed = false;
+          }),
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTapDown: (_) => setState(() => _pressed = true),
+            onTapUp: (_) => setState(() => _pressed = false),
+            onTapCancel: () => setState(() => _pressed = false),
+            onTap: widget.onPressed,
+            child: reduced
+                ? pill
+                : AnimatedScale(
+                    scale: _pressed ? 0.97 : 1.0,
+                    duration: duration,
+                    curve: KbMotion.curve,
+                    child: AnimatedOpacity(
+                      opacity: _pressed ? 0.7 : 1.0,
+                      duration: duration,
+                      curve: KbMotion.curve,
+                      child: pill,
+                    ),
+                  ),
+          ),
+        ),
       ),
     );
   }
@@ -321,18 +435,18 @@ class DocumentSaveStatusIndicator extends StatelessWidget {
       SaveStatus.saved => Icon(
         LucideIcons.check,
         key: const ValueKey(SaveStatus.saved),
-        size: 13,
-        color: kb.fgFaint.withValues(alpha: 0.75),
+        size: 13.5,
+        color: kb.ink3,
       ),
       SaveStatus.dirty => KbBreathingDot(
         key: const ValueKey(SaveStatus.dirty),
-        color: kb.fgFaint,
-        size: 6,
+        color: kb.amber,
+        size: 6.5,
         breathing: false,
       ),
       SaveStatus.saving => KbSpinner(
         key: const ValueKey(SaveStatus.saving),
-        color: kb.accent,
+        color: kb.amber,
       ),
       SaveStatus.conflict ||
       SaveStatus.unknown ||
@@ -344,8 +458,8 @@ class DocumentSaveStatusIndicator extends StatelessWidget {
         showDot: true,
         breathing: false,
         padding: compact
-            ? const EdgeInsets.symmetric(horizontal: 6, vertical: 2.5)
-            : const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+            ? const EdgeInsets.symmetric(horizontal: 7, vertical: 3)
+            : const EdgeInsets.symmetric(horizontal: 9, vertical: 3.5),
       ),
     };
     final VoidCallback? onTap = switch (session.status) {
@@ -391,6 +505,9 @@ class DocumentSaveStatusIndicator extends StatelessWidget {
 }
 
 /// Overflow popover menu for document actions inside [DocumentTopBar].
+///
+/// Uses WebView-safe `kb.readingSurface` (zero `BackdropFilter`) because this
+/// popover floats directly above the embedded `EditorView`.
 class DocumentMoreMenu extends StatelessWidget {
   const DocumentMoreMenu({
     super.key,
@@ -443,12 +560,7 @@ class DocumentMoreMenu extends StatelessWidget {
 
     return ShadPopover(
       controller: controller,
-      padding: const EdgeInsets.all(6),
-      decoration: ShadDecoration(
-        color: kb.surface,
-        shadows: kb.shadowOverlay,
-        border: ShadBorder.all(radius: kb.borderRadiusCard, width: 0),
-      ),
+      padding: const EdgeInsets.all(8),
       popover: (_) => SizedBox(
         width: 224,
         child: Column(
@@ -487,8 +599,8 @@ class DocumentMoreMenu extends StatelessWidget {
               onPressed: () => runAction(onCopyPageLink),
             ),
             Padding(
-              padding: const EdgeInsets.symmetric(vertical: 4),
-              child: Divider(height: 1, thickness: 1, color: kb.line),
+              padding: const EdgeInsets.symmetric(vertical: 5),
+              child: Divider(height: 0.5, thickness: 0.5, color: kb.hairline),
             ),
             DocumentMenuItem(
               icon: LucideIcons.search,
@@ -521,8 +633,8 @@ class DocumentMoreMenu extends StatelessWidget {
                 onPressed: () => runAction(onOpenBlog!),
               ),
             Padding(
-              padding: const EdgeInsets.symmetric(vertical: 4),
-              child: Divider(height: 1, thickness: 1, color: kb.line),
+              padding: const EdgeInsets.symmetric(vertical: 5),
+              child: Divider(height: 0.5, thickness: 0.5, color: kb.hairline),
             ),
             DocumentMenuItem(
               icon: LucideIcons.trash2,
@@ -533,7 +645,7 @@ class DocumentMoreMenu extends StatelessWidget {
           ],
         ),
       ),
-      child: DocumentIconButton(
+      child: KbGlassCircleButton(
         tooltip: '更多操作',
         icon: LucideIcons.ellipsis,
         size: buttonSize,

@@ -383,16 +383,8 @@ class CaptureComposerController extends ChangeNotifier {
       },
     );
     if (compact) {
-      await showModalBottomSheet<void>(
+      await showKbBottomSheet<void>(
         context: context,
-        useRootNavigator: true,
-        isScrollControlled: true,
-        useSafeArea: true,
-        backgroundColor: context.kb.surface,
-        barrierColor: context.kb.scrim,
-        shape: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(top: Radius.circular(18)),
-        ),
         builder: (sheetContext) => ensureKbShadTheme(
           sheetContext,
           child: buildForm(asBottomSheet: true),
@@ -735,32 +727,22 @@ class _CaptureCreateFormState extends State<_CaptureCreateForm> {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Center(
-                    child: Container(
-                      width: 36,
-                      height: 4,
-                      margin: const EdgeInsets.only(top: 10, bottom: 8),
-                      decoration: BoxDecoration(
-                        color: kb.lineStrong,
-                        borderRadius: BorderRadius.circular(999),
-                      ),
-                    ),
-                  ),
+                  const KbSheetGrabber(),
                   Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 2, 12, 10),
+                    padding: const EdgeInsets.fromLTRB(18, 2, 14, 10),
                     child: Row(
                       children: [
                         Expanded(
                           child: Text(
                             '快速收集',
                             style: kb.uiTextStyle(
-                              fontSize: 16,
-                              fontWeight: FontWeight.w600,
-                              color: kb.fg,
+                              fontSize: 17,
+                              fontWeight: FontWeight.w700,
+                              color: kb.ink,
                             ),
                           ),
                         ),
-                        CaptureEditorialButton(
+                        CaptureActionButton(
                           label: '取消',
                           compact: true,
                           onPressed: _saving
@@ -768,7 +750,7 @@ class _CaptureCreateFormState extends State<_CaptureCreateForm> {
                               : () => Navigator.pop(context),
                         ),
                         const SizedBox(width: 8),
-                        CaptureEditorialButton(
+                        CaptureActionButton(
                           label: '保存',
                           busyLabel: '保存中',
                           primary: true,
@@ -779,7 +761,7 @@ class _CaptureCreateFormState extends State<_CaptureCreateForm> {
                       ],
                     ),
                   ),
-                  Divider(height: 1, thickness: 1, color: kb.line),
+                  Divider(height: 0.5, thickness: 0.5, color: kb.hairline),
                   Flexible(
                     child: SingleChildScrollView(
                       padding: const EdgeInsets.fromLTRB(16, 14, 16, 18),
@@ -795,9 +777,19 @@ class _CaptureCreateFormState extends State<_CaptureCreateForm> {
     }
 
     return AlertDialog(
+      backgroundColor: kb.readingSurfaceSolid,
+      surfaceTintColor: Colors.transparent,
+      shape: RoundedRectangleBorder(
+        borderRadius: kb.borderRadiusHeroPanel,
+        side: BorderSide(color: kb.rimFlat, width: 0.5),
+      ),
       title: Text(
         '快速收集',
-        style: kb.uiTextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+        style: kb.uiTextStyle(
+          fontSize: 17,
+          fontWeight: FontWeight.w700,
+          color: kb.ink,
+        ),
       ),
       scrollable: true,
       content: SizedBox(width: 520, child: fields),

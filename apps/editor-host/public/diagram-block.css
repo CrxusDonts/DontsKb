@@ -1,12 +1,12 @@
-/* Warm Editorial Draw.io diagram block */
+/* Stringers Native Draw.io 图表块 */
 .native-diagram {
   box-sizing: border-box;
   margin: 1em 0;
-  border: 1px solid var(--kb-line);
-  border-radius: var(--kb-radius-surface);
+  border: 0.5px solid var(--kb-hairline);
+  border-radius: var(--kb-radius-tile);
   overflow: hidden;
-  background: var(--kb-surface);
-  box-shadow: var(--kb-shadow-card);
+  background: var(--kb-reading-surface-solid);
+  box-shadow: var(--kb-shadow-glass);
   transition: border-color var(--kb-dur-fast) var(--kb-ease-out);
 }
 .native-diagram:hover {
@@ -18,26 +18,26 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 7px 12px;
-  background: var(--kb-sidebar);
-  border-bottom: 1px solid var(--kb-line);
+  padding: 8px 14px;
+  background: color-mix(in srgb, var(--kb-well) 60%, transparent);
+  border-bottom: 0.5px solid var(--kb-hairline);
   font-family: var(--kb-font-ui);
   font-size: 13px;
-  color: var(--kb-fg);
+  color: var(--kb-ink);
 }
 .native-diagram-toolbar strong {
-  font-weight: 550;
+  font-weight: 600;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 .native-diagram-toolbar button {
-  height: 26px;
-  padding: 0 10px;
-  color: var(--kb-fg);
-  background: var(--kb-surface);
-  border: 1px solid var(--kb-line);
-  border-radius: var(--kb-radius-control);
+  height: 28px;
+  padding: 0 12px;
+  color: var(--kb-ink);
+  background: var(--kb-reading-surface-solid);
+  border: 0.5px solid var(--kb-hairline);
+  border-radius: var(--kb-radius-full);
   font-family: var(--kb-font-ui);
   font-size: 12px;
   font-weight: 500;
@@ -52,7 +52,7 @@
 }
 .native-diagram-toolbar button:focus-visible {
   outline: none;
-  border-color: var(--kb-primary);
+  border-color: var(--kb-amber);
   box-shadow: 0 0 0 3px var(--kb-ring);
 }
 .native-diagram-toolbar button:disabled {
@@ -67,8 +67,8 @@
   min-height: 176px;
   overflow: auto;
   padding: 14px 16px;
-  background-color: var(--kb-paper);
-  background-image: radial-gradient(var(--kb-line-strong) 1px, transparent 1px);
+  background-color: var(--kb-canvas);
+  background-image: radial-gradient(var(--kb-hairline) 1px, transparent 1px);
   background-size: 14px 14px;
 }
 .native-diagram-canvas img {
@@ -80,9 +80,16 @@
   display: none;
 }
 .native-diagram-placeholder {
-  color: var(--kb-fg-muted);
+  color: var(--kb-ink-2);
   font-family: var(--kb-font-ui);
   font-size: 13px;
+}
+
+@media (pointer: coarse) {
+  .native-diagram-toolbar button {
+    min-height: 44px;
+    padding: 0 14px;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -4,10 +4,9 @@ import 'package:skeletonizer/skeletonizer.dart';
 import 'kb_motion.dart';
 import 'kb_tokens.dart';
 
-/// Warm Editorial wrapper around [Skeletonizer] that renders low-contrast warm
-/// pulse placeholders and automatically degrades to a static [SolidColorEffect]
-/// (zero tickers) when reduced motion or
-/// [KbMotion.disableContinuousAnimations] is active.
+/// Native wrapper around [Skeletonizer] that renders low-contrast `well` pulse
+/// placeholders and degrades to a static [SolidColorEffect] (zero tickers) when
+/// reduced motion or [KbMotion.disableContinuousAnimations] is active.
 class KbSkeleton extends StatelessWidget {
   const KbSkeleton({
     super.key,
@@ -48,8 +47,8 @@ class KbSkeleton extends StatelessWidget {
   final _KbSkeletonMode _mode;
 
   static PaintingEffect effectFor(BuildContext context, KbTokens kb) {
-    final baseColor = kb.subtle;
-    final highlightColor = kb.lineStrong;
+    final baseColor = kb.well;
+    final highlightColor = kb.hairline;
     if (!KbMotion.shouldAnimateAmbient(context)) {
       return SolidColorEffect(color: baseColor);
     }
@@ -64,7 +63,7 @@ class KbSkeleton extends StatelessWidget {
   Widget build(BuildContext context) {
     final kb = context.kb;
     final effect = effectFor(context, kb);
-    final textRadius = TextBoneBorderRadius(kb.borderRadiusMenuItem);
+    final textRadius = TextBoneBorderRadius(kb.borderRadiusRibbon);
 
     final skeleton = switch (_mode) {
       _KbSkeletonMode.standard => Skeletonizer(
@@ -143,17 +142,16 @@ class KbDetailLoading extends StatelessWidget {
                 value,
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
-                style: kb.serifTextStyle(
+                style: kb.uiTextStyle(
                   fontSize: 18,
                   fontWeight: FontWeight.w600,
+                  height: 1.35,
+                  color: kb.ink,
                 ),
               ),
               const SizedBox(height: 8),
             ],
-            Text(
-              label,
-              style: kb.uiTextStyle(fontSize: 12.5, color: kb.fgMuted),
-            ),
+            Text(label, style: kb.uiTextStyle(fontSize: 13, color: kb.ink2)),
             const SizedBox(height: 20),
             const ExcludeSemantics(
               child: KbSkeleton.zone(

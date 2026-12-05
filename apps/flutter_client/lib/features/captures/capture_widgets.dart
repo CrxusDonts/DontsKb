@@ -6,9 +6,10 @@ import 'package:dontskb_client/ui/core/ui_core.dart';
 
 import 'capture_models.dart';
 
-/// Quiet Warm Editorial pill button with hover state and zero Material ripple.
-class CaptureEditorialButton extends StatefulWidget {
-  const CaptureEditorialButton({
+/// Native capsule button with Glow primary CTA, frosted glass secondary,
+/// quiet hover state, and zero Material ripple.
+class CaptureActionButton extends StatefulWidget {
+  const CaptureActionButton({
     super.key,
     required this.label,
     required this.onPressed,
@@ -30,10 +31,10 @@ class CaptureEditorialButton extends StatefulWidget {
   final bool compact;
 
   @override
-  State<CaptureEditorialButton> createState() => _CaptureEditorialButtonState();
+  State<CaptureActionButton> createState() => _CaptureActionButtonState();
 }
 
-class _CaptureEditorialButtonState extends State<CaptureEditorialButton> {
+class _CaptureActionButtonState extends State<CaptureActionButton> {
   bool _hovered = false;
 
   @override
@@ -43,27 +44,27 @@ class _CaptureEditorialButtonState extends State<CaptureEditorialButton> {
 
     final Color bg;
     final Color fg;
-    final Color? border;
+    final Color border;
     final List<BoxShadow>? shadows;
     if (widget.primary) {
       bg = !enabled
-          ? kb.primary.withValues(alpha: 0.45)
+          ? kb.glow.withValues(alpha: 0.45)
           : _hovered
-          ? kb.primaryHover
-          : kb.primary;
-      fg = kb.onPrimary;
-      border = null;
-      shadows = enabled ? kb.shadowCard : null;
+          ? kb.glowHover
+          : kb.glow;
+      fg = enabled ? kb.onGlow : kb.onGlow.withValues(alpha: 0.55);
+      border = kb.rimFlat;
+      shadows = enabled ? kb.shadowGlass : null;
     } else if (widget.danger) {
-      bg = _hovered && enabled ? kb.dangerTint : kb.surface;
+      bg = _hovered && enabled ? kb.dangerTint : kb.glassChrome;
       fg = enabled ? kb.danger : kb.danger.withValues(alpha: 0.45);
-      border = kb.danger.withValues(alpha: enabled ? 0.25 : 0.14);
-      shadows = kb.shadowCard;
+      border = kb.danger.withValues(alpha: enabled ? 0.3 : 0.14);
+      shadows = kb.shadowGlass;
     } else {
-      bg = _hovered && enabled ? kb.subtle : kb.surface;
-      fg = enabled ? kb.fg : kb.fgFaint;
-      border = null;
-      shadows = kb.shadowCard;
+      bg = _hovered && enabled ? kb.well : kb.glassChrome;
+      fg = enabled ? kb.ink : kb.ink3;
+      border = kb.rimFlat;
+      shadows = kb.shadowGlass;
     }
 
     return MouseRegion(
@@ -83,13 +84,13 @@ class _CaptureEditorialButtonState extends State<CaptureEditorialButton> {
           child: AnimatedContainer(
             duration: KbMotion.fastOf(context),
             curve: KbMotion.curve,
-            height: widget.compact ? 28 : 32,
+            height: widget.compact ? 30 : 34,
             alignment: Alignment.center,
-            padding: EdgeInsets.symmetric(horizontal: widget.compact ? 10 : 12),
+            padding: EdgeInsets.symmetric(horizontal: widget.compact ? 12 : 14),
             decoration: BoxDecoration(
               color: bg,
-              borderRadius: kb.borderRadiusControl,
-              border: border == null ? null : Border.all(color: border),
+              borderRadius: kb.borderRadiusFull,
+              border: Border.all(color: border, width: 0.5),
               boxShadow: shadows,
             ),
             child: KbBusyLabel(
@@ -100,8 +101,8 @@ class _CaptureEditorialButtonState extends State<CaptureEditorialButton> {
                   ? null
                   : Icon(widget.icon, size: 14, color: fg),
               style: kb.uiTextStyle(
-                fontSize: widget.compact ? 12 : 12.5,
-                fontWeight: FontWeight.w500,
+                fontSize: widget.compact ? 12 : 13,
+                fontWeight: widget.primary ? FontWeight.w600 : FontWeight.w500,
                 height: 1.2,
                 color: fg,
               ),
@@ -113,7 +114,7 @@ class _CaptureEditorialButtonState extends State<CaptureEditorialButton> {
   }
 }
 
-/// Editorial 6px tag chip with optional filter click, AI badge, and delete button.
+/// Native capsule tag chip with optional filter click, AI badge, and delete button.
 class CaptureTagChip extends StatefulWidget {
   const CaptureTagChip({
     super.key,
@@ -147,15 +148,15 @@ class _CaptureTagChipState extends State<CaptureTagChip> {
     final bg = widget.suggested
         ? kb.accentSoft
         : widget.active
-        ? kb.tint
+        ? kb.segmentThumb
         : _hovered && widget.onTap != null
         ? kb.hover
-        : kb.subtle;
+        : kb.well;
     final fg = widget.suggested
         ? kb.accentFg
         : widget.active
-        ? kb.tintFg
-        : kb.fgMuted;
+        ? kb.ink
+        : kb.ink2;
 
     return MouseRegion(
       cursor: widget.onTap != null
@@ -168,7 +169,11 @@ class _CaptureTagChipState extends State<CaptureTagChip> {
         curve: KbMotion.curve,
         decoration: BoxDecoration(
           color: bg,
-          borderRadius: kb.borderRadiusMenuItem,
+          borderRadius: kb.borderRadiusFull,
+          border: widget.active
+              ? Border.all(color: kb.rimFlat, width: 0.5)
+              : null,
+          boxShadow: widget.active ? kb.shadowSegment : const <BoxShadow>[],
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
@@ -178,23 +183,25 @@ class _CaptureTagChipState extends State<CaptureTagChip> {
               onTap: widget.onTap,
               child: Padding(
                 padding: EdgeInsets.fromLTRB(
-                  8,
-                  3.5,
-                  widget.onDelete == null ? 8 : 4,
-                  3.5,
+                  10,
+                  4.5,
+                  widget.onDelete == null ? 10 : 4,
+                  4.5,
                 ),
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     if (widget.suggested) ...[
-                      Icon(LucideIcons.sparkles, size: 11, color: kb.accent),
+                      Icon(LucideIcons.sparkles, size: 11, color: kb.amber),
                       const SizedBox(width: 4),
                     ],
                     Text(
                       '${widget.prefix}${widget.label}',
                       style: kb.uiTextStyle(
-                        fontSize: 11.5,
-                        fontWeight: FontWeight.w500,
+                        fontSize: 12,
+                        fontWeight: widget.active
+                            ? FontWeight.w600
+                            : FontWeight.w500,
                         height: 1.25,
                         color: fg,
                       ),
@@ -212,8 +219,8 @@ class _CaptureTagChipState extends State<CaptureTagChip> {
                     behavior: HitTestBehavior.opaque,
                     onTap: widget.onDelete,
                     child: Padding(
-                      padding: const EdgeInsets.fromLTRB(2, 4, 5, 4),
-                      child: Icon(LucideIcons.x, size: 11, color: kb.fgFaint),
+                      padding: const EdgeInsets.fromLTRB(2, 4, 7, 4),
+                      child: Icon(LucideIcons.x, size: 11, color: kb.ink3),
                     ),
                   ),
                 ),
@@ -225,7 +232,7 @@ class _CaptureTagChipState extends State<CaptureTagChip> {
   }
 }
 
-/// Controlled floating dark pill toast (undo receipts & quick confirmations).
+/// Controlled floating frosted-glass capsule toast (undo receipts & quick confirmations).
 ///
 /// Works identically inside [ShadApp] and standalone [MaterialApp] widget tests.
 class CaptureFloatingToast extends StatelessWidget {
@@ -243,83 +250,77 @@ class CaptureFloatingToast extends StatelessWidget {
     final kb = context.kb;
     return Material(
       color: Colors.transparent,
-      child: Container(
+      child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 420),
-        padding: const EdgeInsets.fromLTRB(14, 9, 10, 9),
-        decoration: BoxDecoration(
-          color: kb.floatBg,
-          borderRadius: kb.borderRadiusSurface,
-          border: Border.all(color: kb.lineStrong.withValues(alpha: 0.22)),
-          boxShadow: kb.shadowOverlay,
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Flexible(
-              child: Text(
-                notice.message,
-                style: kb.uiTextStyle(
-                  fontSize: 12.5,
-                  fontWeight: FontWeight.w500,
-                  height: 1.35,
-                  color: kb.floatFg,
+        child: KbGlassCapsule(
+          material: KbGlassMaterial.chrome,
+          shadows: kb.shadowOverlay,
+          padding: const EdgeInsets.fromLTRB(16, 8, 10, 8),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Flexible(
+                child: Text(
+                  notice.message,
+                  style: kb.uiTextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w500,
+                    height: 1.35,
+                    color: kb.ink,
+                  ),
                 ),
               ),
-            ),
-            if (notice.actionLabel != null && notice.onAction != null) ...[
-              const SizedBox(width: 12),
+              if (notice.actionLabel != null && notice.onAction != null) ...[
+                const SizedBox(width: 12),
+                MouseRegion(
+                  cursor: SystemMouseCursors.click,
+                  child: GestureDetector(
+                    onTap: notice.onAction,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 11,
+                        vertical: 5,
+                      ),
+                      decoration: BoxDecoration(
+                        color: kb.glow,
+                        borderRadius: kb.borderRadiusFull,
+                      ),
+                      child: Text(
+                        notice.actionLabel!,
+                        style: kb.uiTextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          height: 1.2,
+                          color: kb.onGlow,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+              const SizedBox(width: 6),
               MouseRegion(
                 cursor: SystemMouseCursors.click,
                 child: GestureDetector(
-                  onTap: notice.onAction,
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 9,
-                      vertical: 4,
-                    ),
-                    decoration: BoxDecoration(
-                      color: kb.primary,
-                      borderRadius: kb.borderRadiusMenuItem,
-                    ),
-                    child: Text(
-                      notice.actionLabel!,
-                      style: kb.uiTextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                        height: 1.2,
-                        color: kb.onPrimary,
-                      ),
+                  onTap: onDismiss,
+                  child: Tooltip(
+                    message: '关闭通知',
+                    child: Padding(
+                      padding: const EdgeInsets.all(4),
+                      child: Icon(LucideIcons.x, size: 14, color: kb.ink2),
                     ),
                   ),
                 ),
               ),
             ],
-            const SizedBox(width: 6),
-            MouseRegion(
-              cursor: SystemMouseCursors.click,
-              child: GestureDetector(
-                onTap: onDismiss,
-                child: Tooltip(
-                  message: '关闭通知',
-                  child: Padding(
-                    padding: const EdgeInsets.all(4),
-                    child: Icon(
-                      LucideIcons.x,
-                      size: 13,
-                      color: kb.floatFg.withValues(alpha: 0.72),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ],
+          ),
         ),
       ),
     );
   }
 }
 
-/// Warm Editorial skeleton card list used during initial inbox loading.
+/// Native glass skeleton card list used during initial inbox loading.
 class CaptureLoadingSkeleton extends StatelessWidget {
   const CaptureLoadingSkeleton({
     super.key,
@@ -334,58 +335,59 @@ class CaptureLoadingSkeleton extends StatelessWidget {
   Widget build(BuildContext context) {
     final kb = context.kb;
     final columns = masonry ? (width >= 840 ? 3 : (width >= 540 ? 2 : 1)) : 1;
-    Widget card(int lines) => Container(
-      margin: const EdgeInsets.only(bottom: 12),
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: kb.surface,
-        borderRadius: kb.borderRadiusCard,
-        boxShadow: kb.shadowCard,
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Container(
-                width: 48,
-                height: 12,
-                decoration: BoxDecoration(
-                  color: kb.subtle,
-                  borderRadius: kb.borderRadiusMenuItem,
+    Widget card(int lines) => Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: KbGlassPanel(
+        radius: kb.radiusPanel,
+        padding: const EdgeInsets.all(18),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Container(
+                  width: 48,
+                  height: 12,
+                  decoration: BoxDecoration(
+                    color: kb.well,
+                    borderRadius: kb.borderRadiusFull,
+                  ),
                 ),
-              ),
-              const Spacer(),
-              Container(
-                width: 24,
-                height: 12,
-                decoration: BoxDecoration(
-                  color: kb.subtle,
-                  borderRadius: kb.borderRadiusMenuItem,
+                const Spacer(),
+                Container(
+                  width: 24,
+                  height: 12,
+                  decoration: BoxDecoration(
+                    color: kb.well,
+                    borderRadius: kb.borderRadiusFull,
+                  ),
                 ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          Text(
-            '这是一条正在加载中的收藏卡片标题占位内容',
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: kb.uiTextStyle(fontSize: 14, fontWeight: FontWeight.w600),
-          ),
-          const SizedBox(height: 8),
-          for (var i = 0; i < lines; i++) ...[
+              ],
+            ),
+            const SizedBox(height: 12),
             Text(
-              i == lines - 1
-                  ? '用于保持温润纸感加载节奏的简短摘要占位。'
-                  : '卡片正文摘要占位行，模拟收集箱真实阅读密度与行距节奏。',
+              '这是一条正在加载中的收藏卡片标题占位内容',
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: kb.uiTextStyle(fontSize: 12.5, color: kb.fgMuted),
+              style: kb.uiTextStyle(
+                fontSize: 14.5,
+                fontWeight: FontWeight.w600,
+              ),
             ),
-            if (i + 1 < lines) const SizedBox(height: 4),
+            const SizedBox(height: 8),
+            for (var i = 0; i < lines; i++) ...[
+              Text(
+                i == lines - 1
+                    ? '用于保持安静阅读加载节奏的简短摘要占位。'
+                    : '卡片正文摘要占位行，模拟收集箱真实阅读密度与行距节奏。',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: kb.uiTextStyle(fontSize: 12.5, color: kb.ink2),
+              ),
+              if (i + 1 < lines) const SizedBox(height: 4),
+            ],
           ],
-        ],
+        ),
       ),
     );
 

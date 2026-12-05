@@ -250,7 +250,7 @@ void main() {
     expect(api.patchBody, {'theme': 'dark'});
 
     final heading = tester.widget<Text>(find.text('通用').last);
-    expect(heading.style?.fontFamily, KbTokens.light.fontSerif);
+    expect(heading.style?.fontFamily, KbTokens.light.fontUi);
   });
   testWidgets('workspace settings opens Agent and model pages inline', (
     tester,

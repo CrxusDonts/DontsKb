@@ -48,11 +48,13 @@ class AgentWaitingQueue extends StatelessWidget {
       alignment: Alignment.center,
       child: Container(
         constraints: const BoxConstraints(maxWidth: 740),
-        margin: const EdgeInsets.fromLTRB(16, 0, 16, 4),
-        padding: const EdgeInsets.fromLTRB(10, 5, 6, 3),
+        margin: const EdgeInsets.fromLTRB(16, 0, 16, 6),
+        padding: const EdgeInsets.fromLTRB(14, 8, 8, 6),
         decoration: BoxDecoration(
-          color: kb.subtle,
-          borderRadius: BorderRadius.circular(10),
+          color: kb.readingSurface,
+          borderRadius: kb.borderRadiusTile,
+          border: Border.all(color: kb.rimFlat, width: 0.5),
+          boxShadow: kb.shadowGlass,
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -60,7 +62,11 @@ class AgentWaitingQueue extends StatelessWidget {
           children: [
             Text(
               '待执行 · ${tasks.length}',
-              style: kb.uiTextStyle(fontSize: 11, color: kb.fgMuted),
+              style: kb.tabularTextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+                color: kb.ink2,
+              ),
             ),
             ConstrainedBox(
               constraints: BoxConstraints(maxHeight: maxHeight),
@@ -88,9 +94,9 @@ class AgentWaitingQueue extends StatelessWidget {
                           width: 22,
                           child: Text(
                             '${index + 1}',
-                            style: kb.uiTextStyle(
-                              fontSize: 11,
-                              color: kb.fgMuted,
+                            style: kb.tabularTextStyle(
+                              fontSize: 11.5,
+                              color: kb.ink2,
                             ),
                           ),
                         ),

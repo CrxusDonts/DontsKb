@@ -41,7 +41,7 @@ class AgentThreadController {
 }
 
 /// Native Flutter scrollable message stream reading directly from
-/// [AgentSnapshot] inside a [SelectionArea], with Warm Editorial user bubbles,
+/// [AgentSnapshot] inside a [SelectionArea], with Native `well` user bubbles,
 /// bubbleless `GptMarkdown` assistant prose, keyed task cards, and a separate
 /// jump-to-latest control below the scrolling transcript.
 class AgentThreadView extends StatefulWidget {
@@ -433,8 +433,13 @@ class _AgentThreadViewState extends State<AgentThreadView> {
             enabled: widget.forkEnabled,
             icon: Icon(LucideIcons.ellipsis, size: 16, color: kb.fgMuted),
             onSelected: onFork,
-            itemBuilder: (_) => [
-              PopupMenuItem(value: anchor, child: const Text('从这里另开对话')),
+            itemBuilder: (menuContext) => [
+              kbPopupMenuItem<AgentForkAnchor>(
+                menuContext,
+                value: anchor,
+                icon: LucideIcons.gitFork,
+                label: '从这里另开对话',
+              ),
             ],
           );
   }
@@ -653,7 +658,7 @@ class _AgentThreadViewState extends State<AgentThreadView> {
                     padding: const EdgeInsets.only(left: 11),
                     decoration: BoxDecoration(
                       border: Border(
-                        left: BorderSide(color: kb.line, width: 1),
+                        left: BorderSide(color: kb.hairline, width: 0.5),
                       ),
                     ),
                     child: AgentMarkdownView(
@@ -876,24 +881,20 @@ class _GoalBubbleState extends State<_GoalBubble> {
     final bubble = ConstrainedBox(
       constraints: BoxConstraints(maxWidth: widget.maxBubbleWidth),
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
         decoration: BoxDecoration(
-          color: widget.authoredByUser ? kb.subtle : kb.paper,
-          borderRadius: widget.authoredByUser
-              ? const BorderRadiusDirectional.only(
-                  topStart: Radius.circular(16),
-                  topEnd: Radius.circular(6),
-                  bottomStart: Radius.circular(16),
-                  bottomEnd: Radius.circular(16),
-                )
-              : kb.borderRadiusControl,
+          color: widget.authoredByUser ? kb.well : kb.glassSolid,
+          borderRadius: kb.borderRadiusTile,
+          border: widget.authoredByUser
+              ? null
+              : Border.all(color: kb.rimFlat, width: 0.5),
         ),
         child: Text(
           widget.text,
           style: kb.uiTextStyle(
             fontSize: widget.compact ? 13.5 : 14.5,
             height: 1.62,
-            color: kb.fg,
+            color: kb.ink,
           ),
         ),
       ),
@@ -1073,22 +1074,24 @@ class _MessageWorkRefPillState extends State<_MessageWorkRefPill> {
     final version = widget.versionLabel?.trim() ?? '';
     final label = '${widget.prefix ?? ''}《${widget.title}》$version';
     final interactive = widget.onTap != null;
-    final bg = _hovered ? kb.subtle : kb.surface;
-    final fg = kb.fg;
+    final bg = _hovered ? kb.well : kb.glassSolid;
+    final fg = kb.ink;
+    final chipRadius = kb.borderRadiusTile;
 
     final chip = Container(
       constraints: const BoxConstraints(maxWidth: 280),
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5.5),
+      padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 7),
       decoration: BoxDecoration(
         color: bg,
-        borderRadius: kb.borderRadiusControl,
-        boxShadow: kb.shadowCard,
+        borderRadius: chipRadius,
+        border: Border.all(color: kb.rimFlat, width: 0.5),
+        boxShadow: kb.shadowGlass,
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: <Widget>[
-          Icon(icon, size: 12.5, color: kb.fgMuted),
-          const SizedBox(width: 6),
+          Icon(icon, size: 13, color: kb.ink2),
+          const SizedBox(width: 7),
           Flexible(
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -1100,7 +1103,7 @@ class _MessageWorkRefPillState extends State<_MessageWorkRefPill> {
                       ?widget.prefix,
                       if (version.isNotEmpty) version,
                     ].join(' · '),
-                    style: kb.uiTextStyle(fontSize: 11, color: kb.fgMuted),
+                    style: kb.tabularTextStyle(fontSize: 11, color: kb.ink2),
                   ),
                 Text(
                   widget.title,
@@ -1132,9 +1135,9 @@ class _MessageWorkRefPillState extends State<_MessageWorkRefPill> {
         onExit: (_) => setState(() => _hovered = false),
         child: Material(
           color: Colors.transparent,
-          borderRadius: kb.borderRadiusControl,
+          borderRadius: chipRadius,
           child: InkWell(
-            borderRadius: kb.borderRadiusControl,
+            borderRadius: chipRadius,
             onTap: widget.onTap,
             child: chip,
           ),
@@ -1170,10 +1173,11 @@ class _JumpToLatestPillState extends State<_JumpToLatestPill> {
           onTap: widget.onPressed,
           child: Container(
             key: const ValueKey('agent-jump-to-latest'),
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
             decoration: BoxDecoration(
-              color: _hovered ? kb.surface : kb.overlay,
-              borderRadius: BorderRadius.circular(999),
+              color: _hovered ? kb.glassSolid : kb.glassChrome,
+              borderRadius: kb.borderRadiusFull,
+              border: Border.all(color: kb.rimFlat, width: 0.5),
               boxShadow: kb.shadowOverlay,
             ),
             child: Row(
@@ -1387,8 +1391,8 @@ class _CompactionSummaryDividerState extends State<_CompactionSummaryDivider> {
         onEnter: (_) => setState(() => _hovered = true),
         onExit: (_) => setState(() => _hovered = false),
         child: Material(
-          color: _hovered || _expanded ? kb.subtle : kb.panel,
-          shape: StadiumBorder(side: BorderSide(color: kb.line)),
+          color: _hovered || _expanded ? kb.well : kb.glassSolid,
+          shape: StadiumBorder(side: BorderSide(color: kb.rimFlat, width: 0.5)),
           clipBehavior: Clip.antiAlias,
           child: InkWell(
             key: ValueKey('agent-compaction-summary-toggle-${widget.entryId}'),
@@ -1442,14 +1446,14 @@ class _CompactionSummaryDividerState extends State<_CompactionSummaryDivider> {
             );
             return Row(
               children: <Widget>[
-                Expanded(child: Container(height: 1, color: kb.line)),
+                Expanded(child: Container(height: 0.5, color: kb.hairline)),
                 const SizedBox(width: 10),
                 ConstrainedBox(
                   constraints: BoxConstraints(maxWidth: maxPillWidth),
                   child: pill,
                 ),
                 const SizedBox(width: 10),
-                Expanded(child: Container(height: 1, color: kb.line)),
+                Expanded(child: Container(height: 0.5, color: kb.hairline)),
               ],
             );
           },
@@ -1458,11 +1462,12 @@ class _CompactionSummaryDividerState extends State<_CompactionSummaryDivider> {
           const SizedBox(height: 10),
           Container(
             key: ValueKey('agent-compaction-summary-body-${widget.entryId}'),
-            padding: const EdgeInsets.all(14),
+            padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
-              color: kb.panel,
-              borderRadius: kb.borderRadiusCard,
-              border: Border.all(color: kb.line),
+              color: kb.readingSurfaceSolid,
+              borderRadius: kb.borderRadiusTile,
+              border: Border.all(color: kb.rimFlat, width: 0.5),
+              boxShadow: kb.shadowGlass,
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -1477,8 +1482,8 @@ class _CompactionSummaryDividerState extends State<_CompactionSummaryDivider> {
                       vertical: 6,
                     ),
                     decoration: BoxDecoration(
-                      color: kb.subtle,
-                      borderRadius: kb.borderRadiusMenuItem,
+                      color: kb.well,
+                      borderRadius: kb.borderRadiusRibbon,
                     ),
                     child: Text(
                       '保留重点：$focus',

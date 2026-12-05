@@ -9,8 +9,8 @@ import '../../ui/core/ui_core.dart';
 
 export '../../app/workspace_theme.dart' show ensureKbShadTheme;
 
-/// Quiet 28–30px Warm Editorial icon button with 6px radius, subtle hover tint,
-/// zero Material splash, and accessible [Tooltip].
+/// Quiet Native circular icon button with `well` active pill, amber active
+/// tint, `scale 0.97 + opacity 0.7` press feedback, and accessible [Tooltip].
 class DocumentIconButton extends StatefulWidget {
   const DocumentIconButton({
     super.key,
@@ -41,47 +41,70 @@ class DocumentIconButton extends StatefulWidget {
 
 class _DocumentIconButtonState extends State<DocumentIconButton> {
   bool _hovered = false;
+  bool _pressed = false;
 
   @override
   Widget build(BuildContext context) {
     final kb = context.kb;
     final enabled = widget.onPressed != null;
     final bg = widget.active
-        ? kb.subtle
+        ? kb.well
         : (_hovered && enabled ? kb.hover : Colors.transparent);
     final fg = !enabled
-        ? kb.fgFaint
+        ? kb.ink3
         : widget.active
-        ? (widget.activeColor ?? kb.fg)
-        : (widget.iconColor ?? (_hovered ? kb.fg : kb.fgMuted));
+        ? (widget.activeColor ?? kb.amber)
+        : (widget.iconColor ?? (_hovered ? kb.ink : kb.ink2));
+    final reduced = KbMotion.isReduced(context);
+    final duration = KbMotion.fastOf(context);
+
+    final button = AnimatedContainer(
+      duration: duration,
+      curve: KbMotion.curve,
+      width: widget.size,
+      height: widget.size,
+      decoration: BoxDecoration(color: bg, borderRadius: kb.borderRadiusFull),
+      alignment: Alignment.center,
+      child: widget.busy
+          ? KbSpinner(color: fg)
+          : Icon(widget.icon, size: widget.iconSize, color: fg),
+    );
 
     return Tooltip(
       message: widget.tooltip,
       child: Semantics(
         button: true,
         enabled: enabled,
+        selected: widget.active,
         label: widget.tooltip,
         child: MouseRegion(
           cursor: enabled ? SystemMouseCursors.click : SystemMouseCursors.basic,
           onEnter: (_) => setState(() => _hovered = true),
-          onExit: (_) => setState(() => _hovered = false),
+          onExit: (_) => setState(() {
+            _hovered = false;
+            _pressed = false;
+          }),
           child: GestureDetector(
             behavior: HitTestBehavior.opaque,
+            onTapDown: enabled ? (_) => setState(() => _pressed = true) : null,
+            onTapUp: enabled ? (_) => setState(() => _pressed = false) : null,
+            onTapCancel: enabled
+                ? () => setState(() => _pressed = false)
+                : null,
             onTap: widget.onPressed,
-            child: AnimatedContainer(
-              duration: KbMotion.fastOf(context),
-              curve: KbMotion.curve,
-              width: widget.size,
-              height: widget.size,
-              decoration: BoxDecoration(
-                color: bg,
-                borderRadius: kb.borderRadiusMenuItem,
-              ),
-              alignment: Alignment.center,
-              child: widget.busy
-                  ? KbSpinner(color: fg)
-                  : Icon(widget.icon, size: widget.iconSize, color: fg),
-            ),
+            child: reduced
+                ? button
+                : AnimatedScale(
+                    scale: _pressed ? 0.97 : 1.0,
+                    duration: duration,
+                    curve: KbMotion.curve,
+                    child: AnimatedOpacity(
+                      opacity: _pressed ? 0.7 : 1.0,
+                      duration: duration,
+                      curve: KbMotion.curve,
+                      child: button,
+                    ),
+                  ),
           ),
         ),
       ),
@@ -89,8 +112,8 @@ class _DocumentIconButtonState extends State<DocumentIconButton> {
   }
 }
 
-/// Styled popover/dropdown menu item with 6px radius, Lucide icon, and optional
-/// shortcut keycap or danger tone.
+/// Native popover/dropdown menu item with 8px ribbon highlight, bare ink2 icon,
+/// and optional shortcut keycap or danger tone.
 class DocumentMenuItem extends StatefulWidget {
   const DocumentMenuItem({
     super.key,
@@ -120,20 +143,20 @@ class _DocumentMenuItemState extends State<DocumentMenuItem> {
   Widget build(BuildContext context) {
     final kb = context.kb;
     final fg = !widget.enabled
-        ? kb.fgFaint
+        ? kb.ink3
         : widget.danger
         ? kb.danger
-        : kb.fg;
+        : kb.ink;
     final iconFg = !widget.enabled
-        ? kb.fgFaint
+        ? kb.ink3
         : widget.danger
         ? kb.danger
-        : kb.fgMuted;
+        : kb.ink2;
     final bg = !widget.enabled || !_hovered
         ? Colors.transparent
         : widget.danger
         ? kb.dangerTint
-        : kb.hover;
+        : kb.well;
 
     return MouseRegion(
       cursor: widget.enabled
@@ -150,12 +173,12 @@ class _DocumentMenuItemState extends State<DocumentMenuItem> {
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
           decoration: BoxDecoration(
             color: bg,
-            borderRadius: kb.borderRadiusMenuItem,
+            borderRadius: kb.borderRadiusRibbon,
           ),
           child: Row(
             children: [
               if (widget.icon != null) ...[
-                Icon(widget.icon, size: 14, color: iconFg),
+                Icon(widget.icon, size: 15, color: iconFg),
                 const SizedBox(width: 9),
               ],
               Expanded(
@@ -164,7 +187,7 @@ class _DocumentMenuItemState extends State<DocumentMenuItem> {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: kb.uiTextStyle(
-                    fontSize: 13,
+                    fontSize: 13.5,
                     fontWeight: FontWeight.w400,
                     color: fg,
                   ),
@@ -213,8 +236,8 @@ Future<R?> showDocumentListDialog<R>({
   ),
 );
 
-/// Solid Warm Editorial modal dialog frame (`kb.surface`, `12px` radius,
-/// `1px kb.line`, `kb.shadowOverlay`).
+/// Native 28px WebView-safe modal dialog frame (`KbGlassPanel.reading`, zero
+/// `BackdropFilter`, 0.5px top-lit white rim, `0.5px` hairline dividers).
 class DocumentDialogFrame extends StatelessWidget {
   const DocumentDialogFrame({
     super.key,
@@ -246,17 +269,13 @@ class DocumentDialogFrame extends StatelessWidget {
         surfaceTintColor: Colors.transparent,
         elevation: 0,
         insetPadding: EdgeInsets.all(compact ? 12 : 20),
-        child: Container(
+        child: KbGlassPanel.reading(
           width: width,
           height: height,
-          decoration: BoxDecoration(
-            borderRadius: kb.borderRadiusDialog,
-            boxShadow: kb.shadowOverlay,
-          ),
+          radius: kb.radiusHeroPanel,
+          shadows: kb.shadowOverlay,
           child: Material(
-            color: kb.surface,
-            borderRadius: kb.borderRadiusDialog,
-            clipBehavior: Clip.antiAlias,
+            color: Colors.transparent,
             child: Column(
               mainAxisSize: height == null
                   ? MainAxisSize.min
@@ -264,7 +283,7 @@ class DocumentDialogFrame extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 14, 14, 14),
+                  padding: const EdgeInsets.fromLTRB(22, 16, 16, 14),
                   child: Row(
                     children: [
                       Expanded(
@@ -276,9 +295,10 @@ class DocumentDialogFrame extends StatelessWidget {
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: kb.uiTextStyle(
-                                fontSize: 16,
+                                fontSize: 17,
                                 fontWeight: FontWeight.w600,
                                 height: 1.3,
+                                color: kb.ink,
                               ),
                             ),
                             if (subtitle != null) ...[
@@ -286,8 +306,8 @@ class DocumentDialogFrame extends StatelessWidget {
                               Text(
                                 subtitle!,
                                 style: kb.uiTextStyle(
-                                  fontSize: 12,
-                                  color: kb.fgMuted,
+                                  fontSize: 12.5,
+                                  color: kb.ink2,
                                 ),
                               ),
                             ],
@@ -298,23 +318,15 @@ class DocumentDialogFrame extends StatelessWidget {
                     ],
                   ),
                 ),
-                Divider(
-                  height: 1,
-                  thickness: 1,
-                  color: kb.line.withValues(alpha: 0.65),
-                ),
+                Divider(height: 0.5, thickness: 0.5, color: kb.hairline),
                 if (height != null)
                   Expanded(child: body)
                 else
                   Flexible(child: body),
                 if (actions != null && actions!.isNotEmpty) ...[
-                  Divider(
-                    height: 1,
-                    thickness: 1,
-                    color: kb.line.withValues(alpha: 0.65),
-                  ),
+                  Divider(height: 0.5, thickness: 0.5, color: kb.hairline),
                   Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 12, 20, 12),
+                    padding: const EdgeInsets.fromLTRB(22, 12, 22, 14),
                     child: Wrap(
                       alignment: WrapAlignment.end,
                       spacing: 8,
@@ -332,8 +344,7 @@ class DocumentDialogFrame extends StatelessWidget {
   }
 }
 
-/// Editorial segmented toggle pill (`kb.sidebar` track + `kb.surface` active
-/// thumb with `kb.shadowCard`).
+/// Native capsule segmented toggle (`well` track + `segmentThumb` raised pill).
 class DocumentSegmentedToggle<T> extends StatelessWidget {
   const DocumentSegmentedToggle({
     super.key,
@@ -350,10 +361,11 @@ class DocumentSegmentedToggle<T> extends StatelessWidget {
   Widget build(BuildContext context) {
     final kb = context.kb;
     return Container(
-      padding: const EdgeInsets.all(3),
+      constraints: const BoxConstraints(minHeight: 32),
+      padding: const EdgeInsets.all(2),
       decoration: BoxDecoration(
-        color: kb.sidebar,
-        borderRadius: kb.borderRadiusControl,
+        color: kb.well,
+        borderRadius: kb.borderRadiusFull,
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -403,26 +415,26 @@ class _SegmentedChipState extends State<_SegmentedChip> {
       child: GestureDetector(
         onTap: widget.onTap,
         child: AnimatedContainer(
-          duration: KbMotion.fastOf(context),
+          duration: KbMotion.tabOf(context),
           curve: KbMotion.curve,
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
           decoration: BoxDecoration(
             color: widget.selected
-                ? kb.surface
+                ? kb.segmentThumb
                 : (_hovered && widget.enabled ? kb.hover : Colors.transparent),
-            borderRadius: kb.borderRadiusMenuItem,
-            boxShadow: widget.selected ? kb.shadowCard : null,
+            borderRadius: kb.borderRadiusFull,
+            boxShadow: widget.selected ? kb.shadowSegment : null,
           ),
           child: Text(
             widget.label,
             style: kb.uiTextStyle(
-              fontSize: 12,
-              fontWeight: widget.selected ? FontWeight.w500 : FontWeight.w400,
+              fontSize: 12.5,
+              fontWeight: widget.selected ? FontWeight.w600 : FontWeight.w500,
               color: !widget.enabled
-                  ? kb.fgFaint
+                  ? kb.ink3
                   : widget.selected
-                  ? kb.fg
-                  : kb.fgMuted,
+                  ? kb.ink
+                  : kb.ink2,
             ),
           ),
         ),

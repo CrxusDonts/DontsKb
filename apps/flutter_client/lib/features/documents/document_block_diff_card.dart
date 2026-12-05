@@ -43,7 +43,7 @@ class DocumentDiffBlockLine extends StatelessWidget {
       width: double.infinity,
       decoration: BoxDecoration(
         color: bg,
-        borderRadius: borderRadius ?? kb.borderRadiusMenuItem,
+        borderRadius: borderRadius ?? kb.borderRadiusRibbon,
         border: Border(left: BorderSide(color: accent, width: 3)),
       ),
       padding: padding,
@@ -160,7 +160,7 @@ class DocumentBlockDiffCard extends StatelessWidget {
             bg: kb.dangerTint,
             accent: kb.danger,
             strike: strikeModifiedBefore || change.kind == '移除',
-            borderRadius: framed ? null : kb.borderRadiusCard,
+            borderRadius: kb.borderRadiusRibbon,
             padding: framed
                 ? const EdgeInsets.symmetric(horizontal: 10, vertical: 8)
                 : const EdgeInsets.fromLTRB(12, 8, 12, 9),
@@ -174,7 +174,7 @@ class DocumentBlockDiffCard extends StatelessWidget {
             text: versionBlockText(node),
             bg: kb.successTint,
             accent: kb.success,
-            borderRadius: framed ? null : kb.borderRadiusCard,
+            borderRadius: kb.borderRadiusRibbon,
             padding: framed
                 ? const EdgeInsets.symmetric(horizontal: 10, vertical: 8)
                 : const EdgeInsets.fromLTRB(12, 8, 12, 9),
@@ -190,11 +190,11 @@ class DocumentBlockDiffCard extends StatelessWidget {
     return Container(
       margin: margin,
       decoration: BoxDecoration(
-        color: kb.paper,
-        borderRadius: kb.borderRadiusCard,
-        boxShadow: kb.shadowCard,
+        color: kb.well.withValues(alpha: 0.55),
+        borderRadius: kb.borderRadiusTile,
+        border: Border.all(color: kb.hairline, width: 0.5),
       ),
-      padding: const EdgeInsets.all(12),
+      padding: const EdgeInsets.all(14),
       child: content,
     );
   }

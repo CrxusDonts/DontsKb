@@ -184,7 +184,7 @@ class _HtmlRuntimePreviewState extends State<HtmlRuntimePreview> {
             Positioned.fill(
               child: IgnorePointer(
                 child: ColoredBox(
-                  color: kb.surface,
+                  color: kb.readingSurfaceSolid,
                   child: Padding(
                     padding: const EdgeInsets.all(18),
                     child: KbSkeleton(
@@ -198,12 +198,12 @@ class _HtmlRuntimePreviewState extends State<HtmlRuntimePreview> {
                                 height: 12,
                                 width: 132,
                                 decoration: BoxDecoration(
-                                  color: kb.line,
-                                  borderRadius: kb.borderRadiusMenuItem,
+                                  color: kb.hairline,
+                                  borderRadius: kb.borderRadiusRibbon,
                                 ),
                               ),
                               const Spacer(),
-                              KbSpinner(size: 13, color: kb.fgMuted),
+                              KbSpinner(size: 13, color: kb.ink2),
                             ],
                           ),
                           const SizedBox(height: 14),
@@ -211,8 +211,8 @@ class _HtmlRuntimePreviewState extends State<HtmlRuntimePreview> {
                             child: Container(
                               width: double.infinity,
                               decoration: BoxDecoration(
-                                color: kb.subtle,
-                                borderRadius: kb.borderRadiusControl,
+                                color: kb.well,
+                                borderRadius: kb.borderRadiusTile,
                               ),
                             ),
                           ),
@@ -230,9 +230,9 @@ class _HtmlRuntimePreviewState extends State<HtmlRuntimePreview> {
               bottom: 12,
               child: Container(
                 decoration: BoxDecoration(
-                  color: kb.surface,
-                  borderRadius: kb.borderRadiusCard,
-                  border: Border.all(color: kb.lineStrong),
+                  color: kb.readingSurface,
+                  borderRadius: kb.borderRadiusTile,
+                  border: Border.all(color: kb.rimFlat, width: 0.5),
                   boxShadow: kb.shadowOverlay,
                 ),
                 padding: const EdgeInsets.symmetric(

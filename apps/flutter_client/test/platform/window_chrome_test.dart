@@ -1,4 +1,5 @@
 import 'package:dontskb_client/platform/window_chrome.dart';
+import 'package:dontskb_client/ui/core/ui_core.dart';
 import 'package:flutter/gestures.dart';
 // Shares Flutter Material types with MaterialApp.router in app shell.
 // ignore: deprecated_member_use
@@ -45,7 +46,7 @@ void main() {
             child: Container(
               width: 400,
               height: kMacTitlebarHeight,
-              decoration: const BoxDecoration(color: Color(0xFFFCFAF6)),
+              decoration: BoxDecoration(color: KbTokens.light.canvas),
               child: Row(
                 children: <Widget>[
                   IconButton(

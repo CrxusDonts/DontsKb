@@ -7,16 +7,16 @@ import 'package:flutter/material.dart';
 import '../../../ui/core/ui_core.dart';
 import 'rich_block_schema.dart';
 
-const List<Color> _chartPalette = <Color>[
-  Color(0xFFC4573A),
-  Color(0xFF3B6EA5),
-  Color(0xFF2C6E49),
-  Color(0xFFB35C0E),
-  Color(0xFF7945A0),
-  Color(0xFF66635C),
+List<Color> _chartPaletteFor(KbTokens kb) => <Color>[
+  kb.amber,
+  kb.ink,
+  kb.ink2,
+  kb.glow,
+  kb.ink3,
+  kb.amber.withValues(alpha: 0.55),
 ];
 
-/// Warm Editorial native chart renderer for `dontskb-chart` supporting
+/// Native-style chart renderer for `dontskb-chart` supporting
 /// vertical bars, horizontal bars, line series, donut pie, and a data table toggle.
 class RichChartBlock extends StatefulWidget {
   const RichChartBlock({super.key, required this.data});
@@ -78,14 +78,7 @@ class _RichChartBlockState extends State<RichChartBlock> {
             ),
             KbSegmentedControl<bool>(
               value: _showTable,
-              trackColor: kb.sidebar,
-              trackRadius: kb.borderRadiusMenuItem,
-              trackBorder: Border.all(color: kb.line),
-              trackPadding: const EdgeInsets.all(2),
-              itemPadding: const EdgeInsets.symmetric(
-                horizontal: 10,
-                vertical: 4,
-              ),
+              compact: true,
               fontSize: 11.5,
               selectedFontWeight: FontWeight.w600,
               options: const [
@@ -111,12 +104,16 @@ class _RichChartBlockState extends State<RichChartBlock> {
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
               decoration: BoxDecoration(
-                color: kb.subtle,
-                borderRadius: kb.borderRadiusMenuItem,
+                color: kb.well,
+                borderRadius: kb.borderRadiusRibbon,
               ),
               child: Text(
                 activeText,
-                style: kb.uiTextStyle(fontSize: 12, color: kb.fg),
+                style: kb
+                    .uiTextStyle(fontSize: 12, color: kb.fg)
+                    .copyWith(
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
               ),
             ),
           ],
@@ -148,6 +145,7 @@ class _RichChartBlockState extends State<RichChartBlock> {
 
   Widget _buildHorizontalBars(BuildContext context) {
     final kb = context.kb;
+    final palette = _chartPaletteFor(kb);
     final items = widget.data.data!;
     final maxAbs = items.fold<double>(
       1.0,
@@ -206,16 +204,15 @@ class _RichChartBlockState extends State<RichChartBlock> {
                         child: Stack(
                           fit: StackFit.expand,
                           children: <Widget>[
-                            ColoredBox(color: kb.subtle),
+                            ColoredBox(color: kb.well),
                             FractionallySizedBox(
                               alignment: Alignment.centerLeft,
                               widthFactor: (items[i].value.abs() / maxAbs)
                                   .clamp(0.02, 1.0),
                               child: ColoredBox(
-                                color: _chartPalette[i % _chartPalette.length]
-                                    .withValues(
-                                      alpha: items[i].value < 0 ? 0.55 : 0.9,
-                                    ),
+                                color: palette[i % palette.length].withValues(
+                                  alpha: items[i].value < 0 ? 0.55 : 0.92,
+                                ),
                               ),
                             ),
                           ],
@@ -244,6 +241,7 @@ class _RichChartBlockState extends State<RichChartBlock> {
 
   Widget _buildPie(BuildContext context) {
     final kb = context.kb;
+    final palette = _chartPaletteFor(kb);
     final items = widget.data.data!;
     final total = items.fold<double>(0.0, (sum, item) => sum + item.value);
 
@@ -257,7 +255,8 @@ class _RichChartBlockState extends State<RichChartBlock> {
             painter: _PieChartPainter(
               items: items,
               total: total,
-              surfaceColor: kb.surface,
+              palette: palette,
+              surfaceColor: kb.readingSurfaceSolid,
               activeIndex: _activeIndex,
             ),
           ),
@@ -268,7 +267,7 @@ class _RichChartBlockState extends State<RichChartBlock> {
           children: <Widget>[
             for (var i = 0; i < items.length; i++)
               InkWell(
-                borderRadius: kb.borderRadiusMenuItem,
+                borderRadius: kb.borderRadiusRibbon,
                 onTap: () => setState(() => _activeIndex = i),
                 child: Padding(
                   padding: const EdgeInsets.symmetric(
@@ -281,7 +280,7 @@ class _RichChartBlockState extends State<RichChartBlock> {
                         width: 9,
                         height: 9,
                         decoration: BoxDecoration(
-                          color: _chartPalette[i % _chartPalette.length],
+                          color: palette[i % palette.length],
                           shape: BoxShape.circle,
                         ),
                       ),
@@ -372,9 +371,10 @@ class _RichChartBlockState extends State<RichChartBlock> {
                   painter: _BarChartPainter(
                     categories: categories,
                     series: series,
+                    palette: _chartPaletteFor(kb),
                     singleSeriesColored: !data.isMultiSeries,
                     activeIndex: _activeIndex,
-                    gridColor: kb.line,
+                    gridColor: kb.hairline,
                     labelColor: kb.fgMuted,
                     highlightColor: kb.fg,
                   ),
@@ -449,9 +449,10 @@ class _RichChartBlockState extends State<RichChartBlock> {
                   painter: _LineChartPainter(
                     categories: categories,
                     series: series,
+                    palette: _chartPaletteFor(kb),
                     activeIndex: _activeIndex,
-                    gridColor: kb.line,
-                    surfaceColor: kb.surface,
+                    gridColor: kb.hairline,
+                    surfaceColor: kb.readingSurfaceSolid,
                   ),
                 ),
               );
@@ -492,6 +493,7 @@ class _RichChartBlockState extends State<RichChartBlock> {
     List<RichChartSeries> series,
   ) {
     final kb = context.kb;
+    final palette = _chartPaletteFor(kb);
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
       child: Wrap(
@@ -506,7 +508,7 @@ class _RichChartBlockState extends State<RichChartBlock> {
                   width: 9,
                   height: 9,
                   decoration: BoxDecoration(
-                    color: _chartPalette[i % _chartPalette.length],
+                    color: palette[i % palette.length],
                     borderRadius: BorderRadius.circular(2.5),
                   ),
                 ),
@@ -555,8 +557,8 @@ class _RichChartBlockState extends State<RichChartBlock> {
       scrollDirection: Axis.horizontal,
       child: Container(
         decoration: BoxDecoration(
-          border: Border.all(color: kb.line),
-          borderRadius: kb.borderRadiusControl,
+          border: Border.all(color: kb.hairline, width: 0.5),
+          borderRadius: kb.borderRadiusTile,
         ),
         clipBehavior: Clip.antiAlias,
         child: DataTable(
@@ -565,8 +567,8 @@ class _RichChartBlockState extends State<RichChartBlock> {
           dataRowMaxHeight: 44,
           horizontalMargin: 12,
           columnSpacing: 18,
-          headingRowColor: WidgetStatePropertyAll(kb.sidebar),
-          dividerThickness: 0.7,
+          headingRowColor: WidgetStatePropertyAll(kb.well),
+          dividerThickness: 0.5,
           columns: <DataColumn>[
             for (final header in headers)
               DataColumn(
@@ -588,7 +590,13 @@ class _RichChartBlockState extends State<RichChartBlock> {
                     DataCell(
                       Text(
                         cell,
-                        style: kb.uiTextStyle(fontSize: 12.5, color: kb.fg),
+                        style: kb
+                            .uiTextStyle(fontSize: 12.5, color: kb.fg)
+                            .copyWith(
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
+                            ),
                       ),
                     ),
                 ],
@@ -604,6 +612,7 @@ class _BarChartPainter extends CustomPainter {
   _BarChartPainter({
     required this.categories,
     required this.series,
+    required this.palette,
     required this.singleSeriesColored,
     required this.activeIndex,
     required this.gridColor,
@@ -613,6 +622,7 @@ class _BarChartPainter extends CustomPainter {
 
   final List<String> categories;
   final List<RichChartSeries> series;
+  final List<Color> palette;
   final bool singleSeriesColored;
   final int? activeIndex;
   final Color gridColor;
@@ -642,7 +652,7 @@ class _BarChartPainter extends CustomPainter {
 
     final gridPaint = Paint()
       ..color = gridColor
-      ..strokeWidth = 1;
+      ..strokeWidth = 0.5;
     for (var i = 0; i <= 3; i++) {
       final y = topPad + (chartHeight * i) / 3;
       canvas.drawLine(Offset(0, y), Offset(size.width, y), gridPaint);
@@ -666,22 +676,35 @@ class _BarChartPainter extends CustomPainter {
         final top = math.min(y, zeroY);
         final height = math.max(2.0, (y - zeroY).abs());
         final color = singleSeriesColored
-            ? _chartPalette[c % _chartPalette.length]
-            : _chartPalette[s % _chartPalette.length];
+            ? palette[c % palette.length]
+            : palette[s % palette.length];
         final isActive = activeIndex == c;
         final paint = Paint()
           ..color = color.withValues(
             alpha: activeIndex == null || isActive ? 0.92 : 0.45,
           );
-        final rect = RRect.fromRectAndRadius(
-          Rect.fromLTWH(
-            startX + s * (barWidth + barGap),
-            top,
-            barWidth,
-            height,
-          ),
-          const Radius.circular(4),
-        );
+        const capRadius = Radius.circular(6);
+        final rect = v >= 0
+            ? RRect.fromRectAndCorners(
+                Rect.fromLTWH(
+                  startX + s * (barWidth + barGap),
+                  top,
+                  barWidth,
+                  height,
+                ),
+                topLeft: capRadius,
+                topRight: capRadius,
+              )
+            : RRect.fromRectAndCorners(
+                Rect.fromLTWH(
+                  startX + s * (barWidth + barGap),
+                  top,
+                  barWidth,
+                  height,
+                ),
+                bottomLeft: capRadius,
+                bottomRight: capRadius,
+              );
         canvas.drawRRect(rect, paint);
       }
     }
@@ -691,13 +714,16 @@ class _BarChartPainter extends CustomPainter {
   bool shouldRepaint(covariant _BarChartPainter oldDelegate) =>
       oldDelegate.activeIndex != activeIndex ||
       oldDelegate.series != series ||
-      oldDelegate.categories != categories;
+      oldDelegate.categories != categories ||
+      oldDelegate.palette != palette ||
+      oldDelegate.gridColor != gridColor;
 }
 
 class _LineChartPainter extends CustomPainter {
   _LineChartPainter({
     required this.categories,
     required this.series,
+    required this.palette,
     required this.activeIndex,
     required this.gridColor,
     required this.surfaceColor,
@@ -705,6 +731,7 @@ class _LineChartPainter extends CustomPainter {
 
   final List<String> categories;
   final List<RichChartSeries> series;
+  final List<Color> palette;
   final int? activeIndex;
   final Color gridColor;
   final Color surfaceColor;
@@ -737,7 +764,7 @@ class _LineChartPainter extends CustomPainter {
 
     final gridPaint = Paint()
       ..color = gridColor
-      ..strokeWidth = 1;
+      ..strokeWidth = 0.5;
     for (var i = 0; i <= 3; i++) {
       final y = topPad + (chartHeight * i) / 3;
       canvas.drawLine(Offset(0, y), Offset(size.width, y), gridPaint);
@@ -751,7 +778,7 @@ class _LineChartPainter extends CustomPainter {
     }
 
     for (var s = 0; s < series.length; s++) {
-      final color = _chartPalette[s % _chartPalette.length];
+      final color = palette[s % palette.length];
       final linePaint = Paint()
         ..color = color
         ..strokeWidth = 2.2
@@ -775,9 +802,16 @@ class _LineChartPainter extends CustomPainter {
 
       for (var c = 0; c < points.length; c++) {
         final isActive = activeIndex == c;
+        if (isActive) {
+          canvas.drawCircle(
+            points[c],
+            8.0,
+            Paint()..color = color.withValues(alpha: 0.22),
+          );
+        }
         canvas.drawCircle(
           points[c],
-          isActive ? 5.0 : 3.5,
+          isActive ? 5.5 : 3.5,
           Paint()..color = surfaceColor,
         );
         canvas.drawCircle(
@@ -793,19 +827,24 @@ class _LineChartPainter extends CustomPainter {
   bool shouldRepaint(covariant _LineChartPainter oldDelegate) =>
       oldDelegate.activeIndex != activeIndex ||
       oldDelegate.series != series ||
-      oldDelegate.categories != categories;
+      oldDelegate.categories != categories ||
+      oldDelegate.palette != palette ||
+      oldDelegate.gridColor != gridColor ||
+      oldDelegate.surfaceColor != surfaceColor;
 }
 
 class _PieChartPainter extends CustomPainter {
   _PieChartPainter({
     required this.items,
     required this.total,
+    required this.palette,
     required this.surfaceColor,
     required this.activeIndex,
   });
 
   final List<RichChartDatum> items;
   final double total;
+  final List<Color> palette;
   final Color surfaceColor;
   final int? activeIndex;
 
@@ -825,7 +864,7 @@ class _PieChartPainter extends CustomPainter {
       final sweep = (items[i].value / total) * math.pi * 2;
       final isActive = activeIndex == i;
       final paint = Paint()
-        ..color = _chartPalette[i % _chartPalette.length].withValues(
+        ..color = palette[i % palette.length].withValues(
           alpha: activeIndex == null || isActive ? 0.95 : 0.48,
         )
         ..style = PaintingStyle.stroke
@@ -844,5 +883,8 @@ class _PieChartPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _PieChartPainter oldDelegate) =>
-      oldDelegate.activeIndex != activeIndex || oldDelegate.items != items;
+      oldDelegate.activeIndex != activeIndex ||
+      oldDelegate.items != items ||
+      oldDelegate.palette != palette ||
+      oldDelegate.surfaceColor != surfaceColor;
 }

@@ -154,9 +154,10 @@ class _BlogAboutEditorState extends State<BlogAboutEditor> {
                       ),
                       decoration: BoxDecoration(
                         color: kb.dangerTint,
-                        borderRadius: kb.borderRadiusSurface,
+                        borderRadius: kb.borderRadiusRibbon,
                         border: Border.all(
                           color: kb.danger.withValues(alpha: 0.28),
+                          width: 0.5,
                         ),
                       ),
                       child: Text(
@@ -164,14 +165,12 @@ class _BlogAboutEditorState extends State<BlogAboutEditor> {
                         style: kb.uiTextStyle(fontSize: 12.5, color: kb.danger),
                       ),
                     ),
-                  // Do not wrap EditorView (WKWebView) in opacity/scale/clip animations.
+                  // Do not wrap EditorView (WKWebView) in opacity/scale/clip/blur.
                   Expanded(
                     child: DecoratedBox(
                       decoration: BoxDecoration(
-                        color: kb.surface,
-                        border: Border.all(
-                          color: kb.line.withValues(alpha: 0.7),
-                        ),
+                        color: kb.readingSurfaceSolid,
+                        border: Border.all(color: kb.hairline, width: 0.5),
                       ),
                       child: Padding(
                         padding: const EdgeInsets.all(1),

@@ -2,7 +2,7 @@ import 'package:flutter/widgets.dart';
 
 import 'kb_tokens.dart';
 
-/// Monospace keyboard shortcut badge (`@dontskb/ui/kit/kbd`).
+/// Monospace keyboard shortcut badge (`@dontskb/ui/kit/kbd`, 8px well pill).
 class KbKbd extends StatelessWidget {
   const KbKbd(this.label, {super.key, this.fontSize = 11}) : keys = null;
 
@@ -33,11 +33,10 @@ class KbKbd extends StatelessWidget {
 
   Widget _buildCap(KbTokens kb, String text) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
       decoration: BoxDecoration(
-        color: kb.subtle,
-        borderRadius: kb.borderRadiusMenuItem,
-        border: Border.all(color: kb.line.withValues(alpha: 0.7)),
+        color: kb.well,
+        borderRadius: kb.borderRadiusRibbon,
       ),
       child: Text(
         text,
@@ -45,7 +44,7 @@ class KbKbd extends StatelessWidget {
           fontSize: fontSize,
           fontWeight: FontWeight.w500,
           height: 1.2,
-          color: kb.fgMuted,
+          color: kb.ink2,
         ),
       ),
     );

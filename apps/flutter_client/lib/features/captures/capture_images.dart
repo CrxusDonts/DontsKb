@@ -70,9 +70,9 @@ class CaptureCardImages extends StatelessWidget {
         : fallbackRatio;
     final firstPair = visible.length == 3 ? 1 : 0;
     return ClipRRect(
-      borderRadius: kb.borderRadiusCard,
+      borderRadius: kb.borderRadiusRibbon,
       child: DecoratedBox(
-        decoration: BoxDecoration(color: kb.subtle),
+        decoration: BoxDecoration(color: kb.well),
         child: visible.length == 1
             ? cell(0, ratio)
             : Column(
@@ -112,10 +112,8 @@ class CaptureImageThumbnail extends StatelessWidget {
   Widget build(BuildContext context) {
     final kb = context.kb;
     final placeholder = ColoredBox(
-      color: kb.subtle,
-      child: Center(
-        child: Icon(LucideIcons.image, size: 18, color: kb.fgFaint),
-      ),
+      color: kb.well,
+      child: Center(child: Icon(LucideIcons.image, size: 18, color: kb.ink3)),
     );
     return FutureBuilder<Uint8List>(
       future: bytes,
@@ -195,8 +193,8 @@ class _CaptureImageViewerState extends State<CaptureImageViewer> {
       insetPadding: const EdgeInsets.all(24),
       clipBehavior: Clip.antiAlias,
       shape: RoundedRectangleBorder(
-        borderRadius: kb.borderRadiusDialog,
-        side: BorderSide(color: kb.lineStrong.withValues(alpha: 0.25)),
+        borderRadius: kb.borderRadiusHeroPanel,
+        side: BorderSide(color: kb.rimFlat, width: 0.5),
       ),
       child: SizedBox.expand(
         child: FutureBuilder<Size>(
@@ -312,7 +310,7 @@ class _CaptureImageViewerState extends State<CaptureImageViewer> {
                     Text(
                       '${(zoom() * 100).round()}%',
                       semanticsLabel: '缩放比例 ${(zoom() * 100).round()}%',
-                      style: kb.monoTextStyle(
+                      style: kb.tabularTextStyle(
                         fontSize: 12,
                         color: kb.codeMuted,
                       ),

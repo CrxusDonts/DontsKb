@@ -604,11 +604,14 @@ class _HtmlEditorDialogState extends State<HtmlEditorDialog> {
       onDragExited: (_) => setState(() => dragging = false),
       onDragDone: _drop,
       child: Container(
-        padding: const EdgeInsets.all(8),
+        padding: const EdgeInsets.all(10),
         decoration: BoxDecoration(
-          color: dragging ? kb.tint : kb.paper,
-          border: Border.all(color: dragging ? kb.primary : kb.line),
-          borderRadius: kb.borderRadiusCard,
+          color: dragging ? kb.accentSoft : kb.well.withValues(alpha: 0.55),
+          border: Border.all(
+            color: dragging ? kb.amber : kb.hairline,
+            width: dragging ? 1.0 : 0.5,
+          ),
+          borderRadius: kb.borderRadiusTile,
         ),
         child: TextField(
           controller: source,
@@ -631,8 +634,8 @@ class _HtmlEditorDialogState extends State<HtmlEditorDialog> {
     );
     final preview = Container(
       decoration: BoxDecoration(
-        border: Border.all(color: kb.line),
-        borderRadius: kb.borderRadiusCard,
+        border: Border.all(color: kb.hairline, width: 0.5),
+        borderRadius: kb.borderRadiusTile,
       ),
       child: previewSource == null
           ? Center(
@@ -750,7 +753,7 @@ class _HtmlEditorDialogState extends State<HtmlEditorDialog> {
         child: PopScope<Map<String, dynamic>>(
           canPop: !locked,
           child: Dialog.fullscreen(
-            backgroundColor: kb.paper,
+            backgroundColor: kb.canvas,
             child: SafeArea(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -759,8 +762,10 @@ class _HtmlEditorDialogState extends State<HtmlEditorDialog> {
                     height: 48,
                     padding: const EdgeInsets.symmetric(horizontal: 12),
                     decoration: BoxDecoration(
-                      color: kb.surface,
-                      border: Border(bottom: BorderSide(color: kb.line)),
+                      color: kb.readingSurfaceSolid,
+                      border: Border(
+                        bottom: BorderSide(color: kb.hairline, width: 0.5),
+                      ),
                     ),
                     child: Row(
                       children: [
@@ -802,8 +807,10 @@ class _HtmlEditorDialogState extends State<HtmlEditorDialog> {
                       vertical: 10,
                     ),
                     decoration: BoxDecoration(
-                      color: kb.surface,
-                      border: Border(top: BorderSide(color: kb.line)),
+                      color: kb.readingSurfaceSolid,
+                      border: Border(
+                        top: BorderSide(color: kb.hairline, width: 0.5),
+                      ),
                     ),
                     child: Wrap(
                       spacing: 8,

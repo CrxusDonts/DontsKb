@@ -137,8 +137,7 @@ class _AndroidShareInboxState extends State<AndroidShareInbox>
         if (mounted) {
           final snackContext = widget.navigatorKey?.currentContext ?? context;
           if (snackContext.mounted) {
-            ScaffoldMessenger.maybeOf(snackContext)
-                ?.showSnackBar(const SnackBar(content: Text('已保存到收集箱。')));
+            showKbToast(snackContext, '已保存到收集箱。', tone: KbStatusTone.success);
           }
         }
         _scheduleRefresh();
@@ -318,34 +317,36 @@ class _AndroidShareDialogState extends State<_AndroidShareDialog> {
       child: PopScope(
         canPop: !_busy,
         child: Dialog(
-          backgroundColor: kb.surface,
-          shape: RoundedRectangleBorder(borderRadius: kb.borderRadiusDialog),
-          clipBehavior: Clip.antiAlias,
+          backgroundColor: Colors.transparent,
+          surfaceTintColor: Colors.transparent,
+          elevation: 0,
           child: ConstrainedBox(
             constraints: BoxConstraints(
               maxWidth: (viewport.width - 32).clamp(280.0, 460.0),
               maxHeight: (viewport.height * 0.8).clamp(320.0, 560.0),
             ),
-            child: Padding(
-              padding: const EdgeInsets.all(20),
+            child: KbGlassPanel.reading(
+              radius: kb.radiusHeroPanel,
+              shadows: kb.shadowOverlay,
+              padding: const EdgeInsets.all(22),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: <Widget>[
                   Text(
                     '收集分享内容',
-                    style: kb.serifTextStyle(
-                      fontSize: 17,
-                      fontWeight: FontWeight.w600,
-                      color: kb.fg,
+                    style: kb.uiTextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.w700,
+                      color: kb.ink,
                     ),
                   ),
                   const SizedBox(height: 4),
                   Text(
                     '保存到当前知识库：${widget.origin}',
-                    style: kb.uiTextStyle(fontSize: 12.5, color: kb.fgMuted),
+                    style: kb.uiTextStyle(fontSize: 12.5, color: kb.ink2),
                   ),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 14),
                   Flexible(
                     child: SingleChildScrollView(
                       child: Column(
@@ -355,38 +356,44 @@ class _AndroidShareDialogState extends State<_AndroidShareDialog> {
                             Text(
                               widget.share.title,
                               style: kb.uiTextStyle(
-                                fontSize: 14,
+                                fontSize: 14.5,
                                 fontWeight: FontWeight.w600,
-                                color: kb.fg,
+                                color: kb.ink,
                               ),
                             ),
                             const SizedBox(height: 8),
                           ],
                           if (widget.share.text.isNotEmpty)
                             Container(
-                              padding: const EdgeInsets.all(12),
+                              padding: const EdgeInsets.all(14),
                               decoration: BoxDecoration(
-                                color: kb.sidebar,
-                                borderRadius: kb.borderRadiusCard,
-                                border: Border.all(color: kb.line),
+                                color: kb.well.withValues(alpha: 0.65),
+                                borderRadius: kb.borderRadiusTile,
+                                border: Border.all(
+                                  color: kb.hairline,
+                                  width: 0.5,
+                                ),
                               ),
                               child: SelectableText(
                                 widget.share.text,
                                 style: kb.uiTextStyle(
-                                  fontSize: 13,
+                                  fontSize: 13.5,
                                   height: 1.55,
-                                  color: kb.fg,
+                                  color: kb.ink,
                                 ),
                               ),
                             ),
                           if (widget.share.files.isNotEmpty) ...<Widget>[
                             const SizedBox(height: 8),
                             Container(
-                              padding: const EdgeInsets.all(10),
+                              padding: const EdgeInsets.all(12),
                               decoration: BoxDecoration(
-                                color: kb.panel,
-                                borderRadius: kb.borderRadiusControl,
-                                border: Border.all(color: kb.line),
+                                color: kb.well.withValues(alpha: 0.55),
+                                borderRadius: kb.borderRadiusTile,
+                                border: Border.all(
+                                  color: kb.hairline,
+                                  width: 0.5,
+                                ),
                               ),
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -401,8 +408,8 @@ class _AndroidShareDialogState extends State<_AndroidShareDialog> {
                                         maxLines: 1,
                                         overflow: TextOverflow.ellipsis,
                                         style: kb.uiTextStyle(
-                                          fontSize: 12,
-                                          color: kb.fgMuted,
+                                          fontSize: 12.5,
+                                          color: kb.ink2,
                                         ),
                                       ),
                                     ),
@@ -414,16 +421,16 @@ class _AndroidShareDialogState extends State<_AndroidShareDialog> {
                       ),
                     ),
                   ),
-                  const SizedBox(height: 10),
+                  const SizedBox(height: 12),
                   Text(
                     '内容已保留在本机，确认后提交。',
-                    style: kb.uiTextStyle(fontSize: 12.5, color: kb.fgMuted),
+                    style: kb.uiTextStyle(fontSize: 12.5, color: kb.ink2),
                   ),
                   if (_error case final error?) ...<Widget>[
                     const SizedBox(height: 10),
                     KbBanner(tone: KbStatusTone.danger, message: error),
                   ],
-                  const SizedBox(height: 14),
+                  const SizedBox(height: 16),
                   Row(
                     mainAxisAlignment: MainAxisAlignment.end,
                     children: <Widget>[

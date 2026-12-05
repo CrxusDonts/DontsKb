@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
 import '../../app/responsive_layout.dart';
+import '../../app/workspace_navigation.dart';
 import '../../app/workspace_shell.dart';
 import '../../data/api_client.dart';
 import '../../platform/window_chrome.dart';
@@ -122,18 +123,19 @@ class _AllDocumentsViewState extends State<AllDocumentsView> {
         child: AnimatedContainer(
           duration: KbMotion.fastOf(context),
           curve: KbMotion.curve,
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
           decoration: BoxDecoration(
-            color: active ? kb.primary : kb.surface,
-            borderRadius: kb.borderRadiusMenuItem,
-            boxShadow: kb.shadowCard,
+            color: active ? kb.segmentThumb : kb.well,
+            borderRadius: kb.borderRadiusFull,
+            border: active ? Border.all(color: kb.rimFlat, width: 0.5) : null,
+            boxShadow: active ? kb.shadowSegment : const <BoxShadow>[],
           ),
           child: Text(
             label,
             style: kb.uiTextStyle(
-              fontSize: 12,
-              fontWeight: active ? FontWeight.w500 : FontWeight.w400,
-              color: active ? kb.onPrimary : kb.fgMuted,
+              fontSize: 12.5,
+              fontWeight: active ? FontWeight.w600 : FontWeight.w500,
+              color: active ? kb.ink : kb.ink2,
             ),
           ),
         ),
@@ -143,49 +145,40 @@ class _AllDocumentsViewState extends State<AllDocumentsView> {
 
   Widget _skeletonList(KbTokens kb) => KbSkeleton(
     enabled: true,
-    child: Container(
-      decoration: BoxDecoration(
-        color: kb.surface,
-        borderRadius: kb.borderRadiusCard,
-        boxShadow: kb.shadowCard,
-      ),
+    child: KbGlassPanel(
+      radius: kb.radiusPanel,
       child: Column(
         children: [
           for (var i = 0; i < 5; i++)
             Container(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
               decoration: i < 4
                   ? BoxDecoration(
                       border: Border(
-                        bottom: BorderSide(
-                          color: kb.line.withValues(alpha: 0.55),
-                        ),
+                        bottom: BorderSide(color: kb.hairline, width: 0.5),
                       ),
                     )
                   : null,
               child: Row(
                 children: [
-                  Icon(LucideIcons.fileText, size: 15, color: kb.fgMuted),
+                  Icon(LucideIcons.fileText, size: 17, color: kb.ink2),
                   const SizedBox(width: 12),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text('文档标题占位文本', style: kb.uiTextStyle(fontSize: 13)),
+                        Text('文档标题占位文本', style: kb.uiTextStyle(fontSize: 14)),
                         const SizedBox(height: 4),
                         Text(
                           '个人空间 / 路径占位',
-                          style: kb.uiTextStyle(
-                            fontSize: 12,
-                            color: kb.fgMuted,
-                          ),
+                          style: kb.uiTextStyle(fontSize: 12.5, color: kb.ink2),
                         ),
                       ],
                     ),
                   ),
                   Text(
                     '2026-01-01',
-                    style: kb.uiTextStyle(fontSize: 12, color: kb.fgFaint),
+                    style: kb.tabularTextStyle(fontSize: 12, color: kb.ink3),
                   ),
                 ],
               ),
@@ -254,6 +247,8 @@ class _AllDocumentsViewState extends State<AllDocumentsView> {
     });
 
     final compact = isCompactViewport(context);
+    final bottomClearance =
+        WorkspaceMobileNavScope.maybeOf(context)?.bottomClearance ?? 0;
 
     Widget row(Map<String, dynamic> item, {required bool showBottomBorder}) {
       final id = item['id'] as String;
@@ -263,89 +258,110 @@ class _AllDocumentsViewState extends State<AllDocumentsView> {
           ?.toLocal();
       final isSelected = selected.contains(id);
 
-      return Material(
-        color: isSelected ? kb.subtle : kb.surface,
-        child: InkWell(
-          hoverColor: kb.hover,
-          splashFactory: NoSplash.splashFactory,
-          onTap: () => widget.onOpenDocument(id),
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-            decoration: BoxDecoration(
-              border: showBottomBorder
-                  ? Border(
-                      bottom: BorderSide(
-                        color: kb.line.withValues(alpha: 0.55),
-                      ),
-                    )
-                  : null,
-            ),
-            child: Row(
-              children: [
-                if (!compact) ...[
-                  Semantics(
-                    label: '选择$displayTitle',
-                    checked: isSelected,
-                    child: ShadCheckbox(
-                      key: ValueKey('all-docs-check-$id'),
-                      value: isSelected,
-                      onChanged: (checked) => setState(() {
-                        if (checked) {
-                          selected.add(id);
-                        } else {
-                          selected.remove(id);
-                        }
-                      }),
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                ],
-                Icon(LucideIcons.fileText, size: 15, color: kb.fgMuted),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        displayTitle,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: kb.uiTextStyle(
-                          fontWeight: FontWeight.w500,
-                          fontSize: 13,
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Material(
+            color: isSelected ? kb.well : Colors.transparent,
+            child: InkWell(
+              hoverColor: kb.hover,
+              splashFactory: NoSplash.splashFactory,
+              onTap: () => widget.onOpenDocument(id),
+              child: Padding(
+                padding: EdgeInsets.symmetric(
+                  horizontal: compact ? 16 : 14,
+                  vertical: compact ? 13 : 11,
+                ),
+                child: Row(
+                  children: [
+                    if (!compact) ...[
+                      Semantics(
+                        label: '选择$displayTitle',
+                        checked: isSelected,
+                        child: ShadCheckbox(
+                          key: ValueKey('all-docs-check-$id'),
+                          value: isSelected,
+                          onChanged: (checked) => setState(() {
+                            if (checked) {
+                              selected.add(id);
+                            } else {
+                              selected.remove(id);
+                            }
+                          }),
                         ),
                       ),
-                      const SizedBox(height: 2),
-                      Text(
-                        path(id),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: kb.uiTextStyle(fontSize: 12, color: kb.fgMuted),
-                      ),
+                      const SizedBox(width: 10),
                     ],
-                  ),
+                    SizedBox(
+                      width: 28,
+                      child: Align(
+                        alignment: Alignment.centerLeft,
+                        child: Icon(
+                          LucideIcons.fileText,
+                          size: 17,
+                          color: isSelected ? kb.amber : kb.ink2,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            displayTitle,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: kb.uiTextStyle(
+                              fontWeight: FontWeight.w500,
+                              fontSize: compact ? 15 : 14,
+                              color: kb.ink,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            path(id),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: kb.uiTextStyle(
+                              fontSize: 12.5,
+                              color: kb.ink2,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    if (date != null) ...[
+                      Text(
+                        '${date.year}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}',
+                        style: kb.tabularTextStyle(
+                          fontSize: 12,
+                          color: kb.ink3,
+                        ),
+                      ),
+                      if (!compact && widget.onPeekDocument != null)
+                        const SizedBox(width: 6),
+                    ],
+                    if (!compact && widget.onPeekDocument != null)
+                      DocumentIconButton(
+                        tooltip: '预览 $displayTitle',
+                        icon: LucideIcons.eye,
+                        size: 28,
+                        iconSize: 15,
+                        onPressed: () => widget.onPeekDocument!(id),
+                      ),
+                  ],
                 ),
-                const SizedBox(width: 8),
-                if (date != null) ...[
-                  Text(
-                    '${date.year}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}',
-                    style: kb.uiTextStyle(fontSize: 12, color: kb.fgFaint),
-                  ),
-                  if (!compact && widget.onPeekDocument != null)
-                    const SizedBox(width: 6),
-                ],
-                if (!compact && widget.onPeekDocument != null)
-                  DocumentIconButton(
-                    tooltip: '预览 $displayTitle',
-                    icon: LucideIcons.eye,
-                    size: 28,
-                    iconSize: 15,
-                    onPressed: () => widget.onPeekDocument!(id),
-                  ),
-              ],
+              ),
             ),
           ),
-        ),
+          if (showBottomBorder)
+            Padding(
+              padding: EdgeInsets.only(left: compact ? 60 : 14),
+              child: Divider(height: 0.5, thickness: 0.5, color: kb.hairline),
+            ),
+        ],
       );
     }
 
@@ -359,13 +375,13 @@ class _AllDocumentsViewState extends State<AllDocumentsView> {
       final docPath = path(id);
 
       return Material(
-        color: isSelected ? kb.subtle : kb.surface,
+        color: isSelected ? kb.well : Colors.transparent,
         child: InkWell(
           hoverColor: kb.hover,
           splashFactory: NoSplash.splashFactory,
           onTap: () => widget.onOpenDocument(id),
           child: Padding(
-            padding: const EdgeInsets.all(14),
+            padding: const EdgeInsets.all(16),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
@@ -390,7 +406,11 @@ class _AllDocumentsViewState extends State<AllDocumentsView> {
                       ),
                       const SizedBox(width: 8),
                     ],
-                    Icon(LucideIcons.fileText, size: 15, color: kb.fgMuted),
+                    Icon(
+                      LucideIcons.fileText,
+                      size: 16,
+                      color: isSelected ? kb.amber : kb.ink2,
+                    ),
                     const Spacer(),
                     if (!compact && widget.onPeekDocument != null)
                       DocumentIconButton(
@@ -402,15 +422,16 @@ class _AllDocumentsViewState extends State<AllDocumentsView> {
                       ),
                   ],
                 ),
-                const SizedBox(height: 10),
+                const SizedBox(height: 12),
                 Text(
                   displayTitle,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: kb.uiTextStyle(
                     fontWeight: FontWeight.w600,
-                    fontSize: 14,
+                    fontSize: 15,
                     height: 1.35,
+                    color: kb.ink,
                   ),
                 ),
                 if (docPath.isNotEmpty) ...[
@@ -419,14 +440,14 @@ class _AllDocumentsViewState extends State<AllDocumentsView> {
                     docPath,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: kb.uiTextStyle(fontSize: 12, color: kb.fgMuted),
+                    style: kb.uiTextStyle(fontSize: 12.5, color: kb.ink2),
                   ),
                 ],
                 if (date != null) ...[
                   const SizedBox(height: 10),
                   Text(
                     '${date.year}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}',
-                    style: kb.uiTextStyle(fontSize: 11.5, color: kb.fgFaint),
+                    style: kb.tabularTextStyle(fontSize: 11.5, color: kb.ink3),
                   ),
                 ],
               ],
@@ -435,6 +456,31 @@ class _AllDocumentsViewState extends State<AllDocumentsView> {
         ),
       );
     }
+
+    Widget filterInput() => ShadInput(
+      key: const ValueKey('all-docs-filter'),
+      controller: filter,
+      onChanged: (_) => setState(() {}),
+      placeholder: const Text('按标题或路径筛选…'),
+      decoration: ShadDecoration(
+        color: kb.glass,
+        shadows: kb.shadowGlass,
+        border: ShadBorder.all(
+          radius: kb.borderRadiusFull,
+          color: kb.rimFlat,
+          width: 0.5,
+        ),
+        focusedBorder: ShadBorder.all(
+          radius: kb.borderRadiusFull,
+          color: kb.amber,
+          width: 1,
+        ),
+      ),
+      leading: Padding(
+        padding: const EdgeInsets.only(right: 4),
+        child: Icon(LucideIcons.search, size: 14, color: kb.ink3),
+      ),
+    );
 
     final sidebarCollapsed = WorkspaceSidebarChromeScope.isCollapsedOf(context);
     final drawer = WorkspaceMobileDrawerScope.maybeOf(context);
@@ -445,25 +491,19 @@ class _AllDocumentsViewState extends State<AllDocumentsView> {
       child: Column(
         children: [
           if (compactDrawerAvailable)
-            DecoratedBox(
-              decoration: BoxDecoration(
-                border: Border(bottom: BorderSide(color: kb.line)),
-              ),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-                child: Row(
-                  children: [
-                    const WorkspaceMobileDrawerButton(),
-                    Text(
-                      '全部文档',
-                      style: kb.serifTextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w600,
-                        color: kb.fg,
-                      ),
-                    ),
-                  ],
-                ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 10, 16, 2),
+              child: Row(
+                children: [
+                  const WorkspaceMobileDrawerButton(size: 44),
+                  const Spacer(),
+                  ShadButton(
+                    size: ShadButtonSize.sm,
+                    onPressed: widget.onCreate,
+                    leading: const Icon(LucideIcons.plus, size: 15),
+                    child: const Text('新建页面'),
+                  ),
+                ],
               ),
             )
           else
@@ -482,78 +522,55 @@ class _AllDocumentsViewState extends State<AllDocumentsView> {
                   child: Padding(
                     padding: EdgeInsets.fromLTRB(
                       compact ? 16 : 28,
-                      compact ? 14 : 22,
+                      compact ? 8 : 20,
                       compact ? 16 : 28,
-                      48,
+                      48 + bottomClearance,
                     ),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Row(
+                          crossAxisAlignment: CrossAxisAlignment.end,
                           children: [
                             Expanded(
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  if (!compactDrawerAvailable) ...[
-                                    Text(
-                                      '全部文档',
-                                      style: kb.serifTextStyle(
-                                        fontSize: 28,
-                                        fontWeight: FontWeight.w600,
-                                        height: 1.25,
-                                      ),
+                                  Text(
+                                    '全部文档',
+                                    style: kb.uiTextStyle(
+                                      fontSize: compact ? 32 : 28,
+                                      fontWeight: FontWeight.w700,
+                                      letterSpacing: compact ? -0.6 : -0.4,
+                                      height: 1.15,
+                                      color: kb.ink,
                                     ),
-                                    const SizedBox(height: 4),
-                                  ],
+                                  ),
+                                  const SizedBox(height: 6),
                                   Text(
                                     '共 ${items.length} 篇文档',
-                                    style: kb.uiTextStyle(
-                                      color: kb.fgMuted,
-                                      fontSize: 13,
+                                    style: kb.tabularTextStyle(
+                                      color: kb.ink2,
+                                      fontSize: 13.5,
                                     ),
                                   ),
                                 ],
                               ),
                             ),
-                            ShadButton(
-                              size: compact
-                                  ? ShadButtonSize.sm
-                                  : ShadButtonSize.regular,
-                              onPressed: widget.onCreate,
-                              leading: const Icon(LucideIcons.plus, size: 15),
-                              child: const Text('新建页面'),
-                            ),
+                            if (!compactDrawerAvailable)
+                              ShadButton(
+                                size: compact
+                                    ? ShadButtonSize.sm
+                                    : ShadButtonSize.regular,
+                                onPressed: widget.onCreate,
+                                leading: const Icon(LucideIcons.plus, size: 15),
+                                child: const Text('新建页面'),
+                              ),
                           ],
                         ),
                         SizedBox(height: compact ? 14 : 20),
                         if (compact) ...[
-                          ShadInput(
-                            key: const ValueKey('all-docs-filter'),
-                            controller: filter,
-                            onChanged: (_) => setState(() {}),
-                            placeholder: const Text('按标题或路径筛选…'),
-                            decoration: ShadDecoration(
-                              color: kb.surface,
-                              shadows: kb.shadowCard,
-                              border: ShadBorder.all(
-                                radius: kb.borderRadiusControl,
-                                width: 0,
-                              ),
-                              focusedBorder: ShadBorder.all(
-                                radius: kb.borderRadiusControl,
-                                width: 0,
-                              ),
-                            ),
-                            leading: Padding(
-                              padding: const EdgeInsets.only(right: 4),
-                              child: Icon(
-                                LucideIcons.search,
-                                size: 14,
-                                color: kb.fgFaint,
-                              ),
-                            ),
-                          ),
+                          filterInput(),
                           const SizedBox(height: 10),
                         ],
                         Wrap(
@@ -562,35 +579,7 @@ class _AllDocumentsViewState extends State<AllDocumentsView> {
                           crossAxisAlignment: WrapCrossAlignment.center,
                           children: [
                             if (!compact)
-                              SizedBox(
-                                width: 260,
-                                child: ShadInput(
-                                  key: const ValueKey('all-docs-filter'),
-                                  controller: filter,
-                                  onChanged: (_) => setState(() {}),
-                                  placeholder: const Text('按标题或路径筛选…'),
-                                  decoration: ShadDecoration(
-                                    color: kb.surface,
-                                    shadows: kb.shadowCard,
-                                    border: ShadBorder.all(
-                                      radius: kb.borderRadiusControl,
-                                      width: 0,
-                                    ),
-                                    focusedBorder: ShadBorder.all(
-                                      radius: kb.borderRadiusControl,
-                                      width: 0,
-                                    ),
-                                  ),
-                                  leading: Padding(
-                                    padding: const EdgeInsets.only(right: 4),
-                                    child: Icon(
-                                      LucideIcons.search,
-                                      size: 14,
-                                      color: kb.fgFaint,
-                                    ),
-                                  ),
-                                ),
-                              ),
+                              SizedBox(width: 260, child: filterInput()),
                             DocumentSegmentedToggle<bool>(
                               value: byTitle,
                               options: const [
@@ -609,7 +598,7 @@ class _AllDocumentsViewState extends State<AllDocumentsView> {
                                   active: !grid,
                                   tooltip: '列表视图',
                                 ),
-                                const SizedBox(width: 2),
+                                const SizedBox(width: 4),
                                 DocumentIconButton(
                                   onPressed: () => setState(() => grid = true),
                                   icon: LucideIcons.layoutGrid,
@@ -654,24 +643,21 @@ class _AllDocumentsViewState extends State<AllDocumentsView> {
                         if (selected.isNotEmpty)
                           Padding(
                             padding: const EdgeInsets.only(top: 14),
-                            child: Container(
+                            child: KbGlassCapsule(
+                              material: KbGlassMaterial.chrome,
                               padding: const EdgeInsets.symmetric(
-                                horizontal: 12,
+                                horizontal: 14,
                                 vertical: 6,
-                              ),
-                              decoration: BoxDecoration(
-                                color: kb.surface,
-                                borderRadius: kb.borderRadiusCard,
-                                boxShadow: kb.shadowCard,
                               ),
                               child: Row(
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
                                   Text(
                                     '已选择 ${selected.length} 篇',
-                                    style: kb.uiTextStyle(
-                                      color: kb.fgMuted,
+                                    style: kb.tabularTextStyle(
+                                      color: kb.ink2,
                                       fontSize: 12.5,
+                                      fontWeight: FontWeight.w500,
                                     ),
                                   ),
                                   const SizedBox(width: 8),
@@ -692,7 +678,7 @@ class _AllDocumentsViewState extends State<AllDocumentsView> {
                               ),
                             ),
                           ),
-                        const SizedBox(height: 20),
+                        const SizedBox(height: 18),
                         if (loading)
                           _skeletonList(kb)
                         else if (error != null)
@@ -704,27 +690,20 @@ class _AllDocumentsViewState extends State<AllDocumentsView> {
                             child: Text('$error，点击重试'),
                           )
                         else if (items.isEmpty)
-                          Container(
-                            width: double.infinity,
-                            decoration: BoxDecoration(
-                              color: kb.surface,
-                              borderRadius: kb.borderRadiusCard,
-                              boxShadow: kb.shadowCard,
-                            ),
-                            child: const KbEmptyState(
-                              icon: LucideIcons.fileSearch,
-                              title: '没有符合当前筛选条件的文档',
-                              description: '尝试调整关键词或切换标签筛选。',
+                          KbGlassPanel(
+                            radius: kb.radiusPanel,
+                            child: const SizedBox(
+                              width: double.infinity,
+                              child: KbEmptyState(
+                                icon: LucideIcons.fileSearch,
+                                title: '没有符合当前筛选条件的文档',
+                                description: '尝试调整关键词或切换标签筛选。',
+                              ),
                             ),
                           )
                         else if (!grid)
-                          Container(
-                            clipBehavior: Clip.antiAlias,
-                            decoration: BoxDecoration(
-                              color: kb.surface,
-                              borderRadius: kb.borderRadiusCard,
-                              boxShadow: kb.shadowCard,
-                            ),
+                          KbGlassPanel(
+                            radius: kb.radiusPanel,
                             child: Column(
                               children: [
                                 for (var i = 0; i < items.length; i++)
@@ -750,13 +729,8 @@ class _AllDocumentsViewState extends State<AllDocumentsView> {
                                   for (final item in items)
                                     SizedBox(
                                       width: width,
-                                      child: Container(
-                                        clipBehavior: Clip.antiAlias,
-                                        decoration: BoxDecoration(
-                                          color: kb.surface,
-                                          borderRadius: kb.borderRadiusCard,
-                                          boxShadow: kb.shadowCard,
-                                        ),
+                                      child: KbGlassPanel(
+                                        radius: kb.radiusTile,
                                         child: gridCard(item),
                                       ),
                                     ),
@@ -775,7 +749,7 @@ class _AllDocumentsViewState extends State<AllDocumentsView> {
                                   ? '更新时间最多覆盖最近 100 篇；其余页面来自完整页面树。'
                                   : '标签结果最多显示最近 100 篇。',
                               style: kb.uiTextStyle(
-                                color: kb.fgFaint,
+                                color: kb.ink3,
                                 fontSize: 12,
                               ),
                             ),

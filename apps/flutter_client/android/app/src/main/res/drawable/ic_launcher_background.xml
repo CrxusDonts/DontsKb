@@ -5,19 +5,83 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
+    <!-- Native atmospheric canvas: cool sky mist upper-left fading into warm white -->
     <path android:pathData="M0,0h108v108h-108z">
         <aapt:attr name="android:fillColor">
             <gradient
-                android:endX="91.125"
-                android:endY="97.875"
-                android:startX="16.875"
-                android:startY="10.125"
+                android:endX="96"
+                android:endY="102"
+                android:startX="12"
+                android:startY="6"
                 android:type="linear">
                 <item
-                    android:color="#FFC4573A"
+                    android:color="#FFBFD2E0"
                     android:offset="0.0" />
                 <item
-                    android:color="#FF9E3E26"
+                    android:color="#FFDCE5EB"
+                    android:offset="0.38" />
+                <item
+                    android:color="#FFF6F6F4"
+                    android:offset="0.74" />
+                <item
+                    android:color="#FFE8E7E1"
+                    android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <!-- Local warm amber sunlight glow at upper-right -->
+    <path android:pathData="M0,0h108v108h-108z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:centerX="80"
+                android:centerY="28"
+                android:gradientRadius="48"
+                android:type="radial">
+                <item
+                    android:color="#C2F6D484"
+                    android:offset="0.0" />
+                <item
+                    android:color="#61F2C97A"
+                    android:offset="0.42" />
+                <item
+                    android:color="#14F2C97A"
+                    android:offset="0.76" />
+                <item
+                    android:color="#00F2C97A"
+                    android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <!-- Soft cream sun radiance + frosted glass top luminance -->
+    <path android:pathData="M0,0h108v108h-108z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:centerX="79"
+                android:centerY="27"
+                android:gradientRadius="18"
+                android:type="radial">
+                <item
+                    android:color="#A8FFFBF0"
+                    android:offset="0.0" />
+                <item
+                    android:color="#00FFFBF0"
+                    android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path android:pathData="M0,0h108v54h-108z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:endX="54"
+                android:endY="52"
+                android:startX="54"
+                android:startY="12"
+                android:type="linear">
+                <item
+                    android:color="#66FFFFFF"
+                    android:offset="0.0" />
+                <item
+                    android:color="#00FFFFFF"
                     android:offset="1.0" />
             </gradient>
         </aapt:attr>

@@ -2,6 +2,7 @@ import 'package:dio/dio.dart';
 import 'package:dontskb_client/data/api_client.dart';
 import 'package:dontskb_client/features/agent/agent_settings.dart';
 import 'package:dontskb_client/features/agent/agent_model_profiles.dart';
+import 'package:dontskb_client/ui/core/ui_core.dart';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -216,7 +217,10 @@ void main() {
       await modelSettings(tester, api);
       await press(tester, find.text('添加服务商'));
       await tester.enterText(field('服务商名称'), 'Google 服务');
-      await press(tester, find.byType(DropdownButton<String>));
+      await press(
+        tester,
+        find.byKey(const ValueKey('agent-provider-api-style')),
+      );
       await press(tester, find.text('Google Gemini').last);
       await tester.enterText(field('API Key'), 'fixture-only');
       await press(tester, find.text('通过 Cloudflare 出站代理'));
@@ -243,14 +247,13 @@ void main() {
             .onPressed,
         isNull,
       );
-      final dropdown = find.descendant(
-        of: find.byType(DropdownButtonFormField<String>),
-        matching: find.byType(DropdownButton<String>),
+      final dropdown = find.byKey(
+        const ValueKey('agent-model-archive-replacement'),
       );
       expect(
         tester
-            .widget<DropdownButton<String>>(dropdown)
-            .items!
+            .widget<KbSelect<String>>(dropdown)
+            .options
             .map((item) => item.value),
         ['fallback'],
       );

@@ -16,6 +16,7 @@ class WorkspaceActivityMetrics extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final kb = context.kb;
     final counts = summary.counts;
     final writing = [
       if (counts.editedPages case final count?) ('编辑页面', '$count', null),
@@ -38,7 +39,6 @@ class WorkspaceActivityMetrics extends StatelessWidget {
         _MetricGroup(
           title: 'Agent 用量',
           compact: compact,
-          isAgent: true,
           metrics: agent,
           notes: model != null && model.isNotEmpty ? '常用模型 $model' : '',
         ),
@@ -48,14 +48,16 @@ class WorkspaceActivityMetrics extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (summary.days != null) ...[
-          const SizedBox(height: 12),
-          Divider(color: context.kb.line, height: 1),
-          const SizedBox(height: 12),
+          const SizedBox(height: 10),
+          Divider(color: kb.hairline, height: 0.5, thickness: 0.5),
+          const SizedBox(height: 10),
         ],
         if (groups.length == 1)
           groups.single
         else if (compact) ...[
           groups.first,
+          const SizedBox(height: 10),
+          Divider(color: kb.hairline, height: 0.5, thickness: 0.5),
           const SizedBox(height: 10),
           groups.last,
         ] else
@@ -64,7 +66,7 @@ class WorkspaceActivityMetrics extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Expanded(child: groups.first),
-                VerticalDivider(color: context.kb.line, width: 36),
+                VerticalDivider(color: kb.hairline, width: 36, thickness: 0.5),
                 Expanded(child: groups.last),
               ],
             ),
@@ -91,13 +93,11 @@ class _MetricGroup extends StatelessWidget {
     required this.title,
     required this.compact,
     required this.metrics,
-    this.isAgent = false,
     this.notes = '',
   });
 
   final String title;
   final bool compact;
-  final bool isAgent;
   final List<(String label, String value, String? tooltip)> metrics;
   final String notes;
 
@@ -107,57 +107,36 @@ class _MetricGroup extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Row(
-          children: [
-            if (compact) ...[
-              DecoratedBox(
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: isAgent ? kb.accent : kb.fg,
-                ),
-                child: const SizedBox.square(dimension: 5),
-              ),
-              const SizedBox(width: 7),
-            ],
-            Expanded(
-              child: Text(
-                title,
-                style: kb.uiTextStyle(fontSize: 12, color: kb.fgMuted),
-              ),
-            ),
-          ],
+        Text(
+          title,
+          style: kb.uiTextStyle(
+            fontSize: 13,
+            fontWeight: FontWeight.w600,
+            height: 1.25,
+            color: kb.ink2,
+          ),
         ),
         if (metrics.isNotEmpty) ...[
           const SizedBox(height: 6),
-          Container(
-            decoration: compact
-                ? BoxDecoration(
-                    color: kb.paper,
-                    border: Border.all(color: kb.line),
-                    borderRadius: kb.borderRadiusControl,
-                  )
-                : null,
-            padding: compact ? const EdgeInsets.symmetric(vertical: 6) : null,
-            child: IntrinsicHeight(
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  for (final (index, (label, value, tooltip))
-                      in metrics.indexed) ...[
-                    if (compact && index != 0)
-                      VerticalDivider(color: kb.line, width: 1),
-                    Expanded(
-                      child: _ActivityMetric(
-                        label: label,
-                        value: value,
-                        tooltip: tooltip,
-                        compact: compact,
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-            ),
+          Row(
+            children: [
+              for (final (index, (label, value, tooltip)) in metrics.indexed)
+                Expanded(
+                  child: _ActivityStampMetric(
+                    label: label,
+                    value: value,
+                    tooltip: tooltip,
+                    alignment: compact && metrics.length >= 3
+                        ? (index == metrics.length - 1
+                              ? CrossAxisAlignment.end
+                              : index > 0
+                              ? CrossAxisAlignment.center
+                              : CrossAxisAlignment.start)
+                        : CrossAxisAlignment.start,
+                    compact: compact,
+                  ),
+                ),
+            ],
           ),
         ],
         if (notes.isNotEmpty)
@@ -165,7 +144,7 @@ class _MetricGroup extends StatelessWidget {
             padding: const EdgeInsets.only(top: 6),
             child: Text(
               notes,
-              style: kb.uiTextStyle(fontSize: 11, color: kb.fgMuted),
+              style: kb.uiTextStyle(fontSize: 12, color: kb.ink2),
             ),
           ),
       ],
@@ -173,50 +152,63 @@ class _MetricGroup extends StatelessWidget {
   }
 }
 
-class _ActivityMetric extends StatelessWidget {
-  const _ActivityMetric({
+class _ActivityStampMetric extends StatelessWidget {
+  const _ActivityStampMetric({
     required this.label,
     required this.value,
     required this.tooltip,
+    required this.alignment,
     required this.compact,
   });
 
   final String label;
   final String value;
   final String? tooltip;
+  final CrossAxisAlignment alignment;
   final bool compact;
 
   @override
   Widget build(BuildContext context) {
     final kb = context.kb;
-    final text = Text(
+    final textAlign = switch (alignment) {
+      CrossAxisAlignment.end => TextAlign.end,
+      CrossAxisAlignment.center => TextAlign.center,
+      _ => TextAlign.start,
+    };
+    final valueWidget = Text(
       value,
-      style: compact
-          ? kb.uiTextStyle(fontSize: 18, fontWeight: FontWeight.w600)
-          : kb.serifTextStyle(fontSize: 24),
+      textAlign: textAlign,
+      style: kb.tabularTextStyle(
+        fontSize: compact ? 17 : 20,
+        fontWeight: FontWeight.w600,
+        height: 1.2,
+        color: kb.ink,
+      ),
       maxLines: 1,
       overflow: TextOverflow.ellipsis,
     );
-    return Padding(
-      padding: EdgeInsets.symmetric(horizontal: compact ? 5 : 0),
-      child: Column(
-        crossAxisAlignment: compact
-            ? CrossAxisAlignment.center
-            : CrossAxisAlignment.start,
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          if (tooltip case final full?)
-            Tooltip(message: full, child: text)
-          else
-            text,
-          const SizedBox(height: 2),
-          Text(
-            label,
-            textAlign: compact ? TextAlign.center : TextAlign.start,
-            style: kb.uiTextStyle(fontSize: 11, color: kb.fgMuted),
+    return Column(
+      crossAxisAlignment: alignment,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          label,
+          textAlign: textAlign,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: kb.uiTextStyle(
+            fontSize: 12,
+            fontWeight: FontWeight.w400,
+            height: 1.25,
+            color: kb.ink2,
           ),
-        ],
-      ),
+        ),
+        const SizedBox(height: 2),
+        if (tooltip case final full?)
+          Tooltip(message: full, child: valueWidget)
+        else
+          valueWidget,
+      ],
     );
   }
 }

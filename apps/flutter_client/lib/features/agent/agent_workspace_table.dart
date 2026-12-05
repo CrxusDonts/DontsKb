@@ -72,8 +72,10 @@ class _AgentWorkspaceTableState extends State<AgentWorkspaceTable> {
               : const EdgeInsets.only(bottom: 8),
           decoration: widget.framed
               ? BoxDecoration(
-                  color: kb.panel,
-                  border: Border(bottom: BorderSide(color: kb.line)),
+                  color: kb.well.withValues(alpha: 0.35),
+                  border: Border(
+                    bottom: BorderSide(color: kb.hairline, width: 0.5),
+                  ),
                 )
               : null,
           child: Wrap(
@@ -90,7 +92,11 @@ class _AgentWorkspaceTableState extends State<AgentWorkspaceTable> {
                 ),
               Text(
                 summary,
-                style: kb.monoTextStyle(fontSize: 11.5, color: kb.fgMuted),
+                style: kb
+                    .monoTextStyle(fontSize: 11.5, color: kb.fgMuted)
+                    .copyWith(
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
               ),
             ],
           ),
@@ -110,8 +116,10 @@ class _AgentWorkspaceTableState extends State<AgentWorkspaceTable> {
                 : const EdgeInsets.only(top: 8),
             decoration: widget.framed
                 ? BoxDecoration(
-                    color: kb.panel,
-                    border: Border(top: BorderSide(color: kb.line)),
+                    color: kb.well.withValues(alpha: 0.35),
+                    border: Border(
+                      top: BorderSide(color: kb.hairline, width: 0.5),
+                    ),
                   )
                 : null,
             child: Text(
@@ -135,7 +143,7 @@ class _AgentWorkspaceTableState extends State<AgentWorkspaceTable> {
           child: Column(
             children: [
               ColoredBox(
-                color: kb.subtle,
+                color: kb.well,
                 child: _row(_table.headers, index: '#', heading: true),
               ),
               Expanded(
@@ -151,13 +159,13 @@ class _AgentWorkspaceTableState extends State<AgentWorkspaceTable> {
       ),
     );
     if (widget.framed) {
-      return ColoredBox(color: kb.surface, child: content);
+      return ColoredBox(color: kb.readingSurfaceSolid, child: content);
     }
     return Container(
       decoration: BoxDecoration(
-        color: kb.surface,
-        borderRadius: kb.borderRadiusCard,
-        border: Border.all(color: kb.line),
+        color: kb.readingSurfaceSolid,
+        borderRadius: kb.borderRadiusTile,
+        border: Border.all(color: kb.hairline, width: 0.5),
       ),
       clipBehavior: Clip.antiAlias,
       child: content,
@@ -194,8 +202,8 @@ class _AgentWorkspaceTableState extends State<AgentWorkspaceTable> {
       child: DecoratedBox(
         decoration: BoxDecoration(
           border: Border(
-            bottom: BorderSide(color: kb.line),
-            right: BorderSide(color: kb.line),
+            bottom: BorderSide(color: kb.hairline, width: 0.5),
+            right: BorderSide(color: kb.hairline, width: 0.5),
           ),
         ),
         child: Padding(
@@ -205,11 +213,13 @@ class _AgentWorkspaceTableState extends State<AgentWorkspaceTable> {
             child: SelectableText(
               label,
               maxLines: 1,
-              style: kb.uiTextStyle(
-                fontSize: 12.5,
-                fontWeight: heading ? FontWeight.w600 : FontWeight.w400,
-                color: heading ? kb.fg : kb.fgMuted,
-              ),
+              style: kb
+                  .uiTextStyle(
+                    fontSize: 12.5,
+                    fontWeight: heading ? FontWeight.w600 : FontWeight.w400,
+                    color: heading ? kb.fg : kb.fgMuted,
+                  )
+                  .copyWith(fontFeatures: const [FontFeature.tabularFigures()]),
             ),
           ),
         ),

@@ -101,7 +101,7 @@ class _AgentModelEditorState extends State<AgentModelEditor> {
     if (_busy || _closing) return;
     if (_dirty || _pending != null) {
       _closing = true;
-      final confirmed = await showDialog<bool>(
+      final confirmed = await showKbDialog<bool>(
         context: context,
         builder: (context) => ensureKbShadTheme(
           context,
@@ -348,17 +348,16 @@ class _AgentModelEditorState extends State<AgentModelEditor> {
                               _field('reasoningEffort', '推理强度'),
                             ],
                             const SizedBox(height: 10),
-                            DropdownButtonFormField<_Vision>(
+                            KbSelect<_Vision>(
                               key: ValueKey(_initial['baseRevision']),
-                              initialValue: _vision,
-                              decoration: const InputDecoration(
-                                labelText: '图片输入能力',
-                              ),
-                              items: <DropdownMenuItem<_Vision>>[
+                              label: '图片输入能力',
+                              value: _vision,
+                              enabled: !_locked,
+                              options: <KbSelectOption<_Vision>>[
                                 for (final option in _Vision.values)
-                                  DropdownMenuItem<_Vision>(
+                                  KbSelectOption<_Vision>(
                                     value: option,
-                                    child: Text(option.label),
+                                    label: option.label,
                                   ),
                               ],
                               onChanged: _locked
@@ -369,6 +368,7 @@ class _AgentModelEditorState extends State<AgentModelEditor> {
                                       }
                                     },
                             ),
+                            const SizedBox(height: 6),
                             _field('maxOutputTokens', '最大输出 token', hint: '自动'),
                             _field(
                               'contextWindowTokens',

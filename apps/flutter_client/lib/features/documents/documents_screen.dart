@@ -9,6 +9,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../app/responsive_layout.dart';
+import '../../app/workspace_navigation.dart';
 import '../../app/workspace_shell.dart';
 import '../../data/api_client.dart';
 import '../../platform/editor_view.dart';
@@ -121,6 +122,9 @@ class DocumentsScreenState extends State<DocumentsScreen> {
   bool _outlineOpen = false;
   final Object _sidebarSlotOwner = Object();
   WorkspaceSidebarSlotController? _sidebarSlot;
+  final Object _mobileNavOwner = Object();
+  WorkspaceMobileNavSlotController? _mobileNavSlot;
+  (bool, bool)? _lastMobileNavSignature;
   int _sidebarRevision = 0;
   late final DocumentTreeController _tree;
   late final _transfers = DocumentTransfers(
@@ -169,6 +173,7 @@ class DocumentsScreenState extends State<DocumentsScreen> {
       _moreMenuController.hide();
       setState(() => _focusMode = !_focusMode);
       _syncSidebarSlot();
+      _syncMobileNavSlot();
     }
   }
 
@@ -219,6 +224,30 @@ class DocumentsScreenState extends State<DocumentsScreen> {
       _sidebarSlot?.unbind('/documents', _sidebarSlotOwner);
       _sidebarSlot = slot;
     }
+    final mobileSlot = WorkspaceMobileNavScope.maybeOf(context)?.controller;
+    if (!identical(_mobileNavSlot, mobileSlot)) {
+      _mobileNavSlot?.unbind('/documents', _mobileNavOwner);
+      _mobileNavSlot = mobileSlot;
+      _lastMobileNavSignature = null;
+    }
+  }
+
+  void _syncMobileNavSlot() {
+    final mobileSlot = _mobileNavSlot;
+    if (mobileSlot == null) return;
+    final isHome = widget.documentId == null && !widget.showAllDocuments;
+    final overlayContent =
+        isHome || (widget.showAllDocuments && session == null);
+    final hideBottomNav = _focusMode && session != null;
+    final signature = (overlayContent, hideBottomNav);
+    if (_lastMobileNavSignature == signature) return;
+    _lastMobileNavSignature = signature;
+    mobileSlot.bind(
+      '/documents',
+      _mobileNavOwner,
+      overlayContent: overlayContent,
+      hideBottomNav: hideBottomNav,
+    );
   }
 
   @override
@@ -744,9 +773,10 @@ class DocumentsScreenState extends State<DocumentsScreen> {
               children: [
                 Text(
                   '正在载入文档标题与正文内容',
-                  style: kb.serifTextStyle(
+                  style: kb.uiTextStyle(
                     fontSize: 28,
                     fontWeight: FontWeight.w600,
+                    color: kb.ink,
                   ),
                 ),
                 const SizedBox(height: 24),
@@ -775,6 +805,7 @@ class DocumentsScreenState extends State<DocumentsScreen> {
   @override
   void dispose() {
     _sidebarSlot?.unbind('/documents', _sidebarSlotOwner);
+    _mobileNavSlot?.unbind('/documents', _mobileNavOwner);
     _favorite.dispose();
     _editor.dispose();
     _moreMenuController.dispose();
@@ -789,16 +820,17 @@ class DocumentsScreenState extends State<DocumentsScreen> {
     final visibleAncestors = ancestors.length > 2
         ? ancestors.sublist(ancestors.length - 2)
         : ancestors;
-    final kb = context.kb;
     final usesShellSidebar = _sidebarSlot != null;
     if (usesShellSidebar) {
       _syncSidebarSlot();
     }
+    _syncMobileNavSlot();
 
     final compact = isCompactViewport(context);
+    final outlineOpen = _outlineOpen && !_focusMode && s != null;
     final bodyColumn = ColoredBox(
       key: const ValueKey('writing-canvas'),
-      color: kb.paper,
+      color: Colors.transparent,
       child: Column(
         children: [
           if (error != null)
@@ -869,6 +901,7 @@ class DocumentsScreenState extends State<DocumentsScreen> {
               onToggleFocusMode: (value) {
                 setState(() => _focusMode = value);
                 _syncSidebarSlot();
+                _syncMobileNavSlot();
               },
               onToggleOutline: () =>
                   setState(() => _outlineOpen = !_outlineOpen),
@@ -935,45 +968,69 @@ class DocumentsScreenState extends State<DocumentsScreen> {
                 ],
               ),
             Expanded(
-              child: EditorView(
-                key: ObjectKey(s),
-                documentId: widget.documentId!,
-                title: s.current.title,
-                showTitle: true,
-                controller: editorController,
-                initialBlockId: widget.initialBlockId,
-                content: Map<String, dynamic>.from(
-                  s.current.content['editor'] as Map,
+              child: Padding(
+                padding: compact
+                    ? const EdgeInsets.fromLTRB(8, 2, 8, 8)
+                    : EdgeInsets.fromLTRB(
+                        _focusMode ? 16 : 4,
+                        2,
+                        outlineOpen ? 0 : (_focusMode ? 16 : 12),
+                        12,
+                      ),
+                // Approach A static non-blurred reading sheet (zero BackdropFilter
+                // or opacity/scale/clip animations over EditorView).
+                child: KbReadingSheet(
+                  solid: true,
+                  radius: compact
+                      ? context.kb.radiusTile
+                      : context.kb.radiusHeroPanel,
+                  child: EditorView(
+                    key: ObjectKey(s),
+                    documentId: widget.documentId!,
+                    title: s.current.title,
+                    showTitle: true,
+                    controller: editorController,
+                    initialBlockId: widget.initialBlockId,
+                    content: Map<String, dynamic>.from(
+                      s.current.content['editor'] as Map,
+                    ),
+                    onTitleChanged: (value) => s.change(title: value),
+                    onChanged: (value) => s.change(editor: value),
+                    onComposingChanged: _editor.compositionChanged,
+                    onOpenedBaseline: (baseline) => s.syncEditorBaseline(
+                      title: baseline.title,
+                      editor: baseline.content,
+                    ),
+                    onAvailabilityChanged: (available) {
+                      if (available &&
+                          session == s &&
+                          _focusCreatedDocument == s.id) {
+                        _focusCreatedDocument = null;
+                        unawaited(editorController.focusTitle());
+                      }
+                      if (mounted) setState(() {});
+                    },
+                    onSave: s.save,
+                    onAskAgent: widget.onAskAgentSelection == null
+                        ? null
+                        : (excerpt) =>
+                              widget.onAskAgentSelection!(s.id, excerpt),
+                    onAskAgentDiagram: widget.onAskAgentDiagram == null
+                        ? null
+                        : (id) => _askAgentDiagram(s, id),
+                    onInternalLink: (id, block) =>
+                        _navigate(id, blockId: block),
+                    onPeekInternalLink: _peekReference,
+                    referencePreviewApi: widget.api,
+                    onCopyBlockLink: (blockId) => _copyPageLink(
+                      s.id,
+                      blockId: blockId,
+                      linkedDocument: s,
+                    ),
+                    onOpenLink: (uri) =>
+                        launchUrl(uri, mode: LaunchMode.externalApplication),
+                  ),
                 ),
-                onTitleChanged: (value) => s.change(title: value),
-                onChanged: (value) => s.change(editor: value),
-                onComposingChanged: _editor.compositionChanged,
-                onOpenedBaseline: (baseline) => s.syncEditorBaseline(
-                  title: baseline.title,
-                  editor: baseline.content,
-                ),
-                onAvailabilityChanged: (available) {
-                  if (available &&
-                      session == s &&
-                      _focusCreatedDocument == s.id) {
-                    _focusCreatedDocument = null;
-                    unawaited(editorController.focusTitle());
-                  }
-                },
-                onSave: s.save,
-                onAskAgent: widget.onAskAgentSelection == null
-                    ? null
-                    : (excerpt) => widget.onAskAgentSelection!(s.id, excerpt),
-                onAskAgentDiagram: widget.onAskAgentDiagram == null
-                    ? null
-                    : (id) => _askAgentDiagram(s, id),
-                onInternalLink: (id, block) => _navigate(id, blockId: block),
-                onPeekInternalLink: _peekReference,
-                referencePreviewApi: widget.api,
-                onCopyBlockLink: (blockId) =>
-                    _copyPageLink(s.id, blockId: blockId, linkedDocument: s),
-                onOpenLink: (uri) =>
-                    launchUrl(uri, mode: LaunchMode.externalApplication),
               ),
             ),
           ],
@@ -981,7 +1038,6 @@ class DocumentsScreenState extends State<DocumentsScreen> {
       ),
     );
 
-    final outlineOpen = _outlineOpen && !_focusMode && s != null;
     final mainContent = WorkspaceContextPanelHost(
       key: const ValueKey('document-main'),
       open: outlineOpen,

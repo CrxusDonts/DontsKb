@@ -875,9 +875,9 @@ class BlogScreenState extends State<BlogScreen> {
                         Container(
                           padding: const EdgeInsets.all(10),
                           decoration: BoxDecoration(
-                            color: kb.paper,
-                            borderRadius: kb.borderRadiusControl,
-                            border: Border.all(color: kb.line),
+                            color: kb.well.withValues(alpha: 0.55),
+                            borderRadius: kb.borderRadiusRibbon,
+                            border: Border.all(color: kb.hairline, width: 0.5),
                           ),
                           child: snapshot.hasData
                               ? SelectableText(
@@ -941,13 +941,7 @@ class BlogScreenState extends State<BlogScreen> {
     final compact = isCompactViewport(context);
     return WindowDragArea(
       child: Container(
-        height: kMacTitlebarHeight,
-        decoration: BoxDecoration(
-          color: kb.paper,
-          border: Border(
-            bottom: BorderSide(color: kb.line.withValues(alpha: 0.7)),
-          ),
-        ),
+        height: compact ? 56 : kMacTitlebarHeight,
         padding: EdgeInsets.fromLTRB(
           compact || sidebarCollapsed ? 16 : 36,
           0,
@@ -977,9 +971,11 @@ class BlogScreenState extends State<BlogScreen> {
                 _sourceId == null ? '博客管理' : '发布到博客',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: kb.serifTextStyle(
-                  fontSize: 18,
-                  fontWeight: FontWeight.w600,
+                style: kb.uiTextStyle(
+                  fontSize: compact ? 30 : 18,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: compact ? -0.6 : -0.25,
+                  height: 1.08,
                   color: kb.fg,
                 ),
               ),
@@ -1008,10 +1004,7 @@ class BlogScreenState extends State<BlogScreen> {
     ];
     return Container(
       decoration: BoxDecoration(
-        color: kb.paper,
-        border: Border(
-          bottom: BorderSide(color: kb.line.withValues(alpha: 0.7)),
-        ),
+        border: Border(bottom: BorderSide(color: kb.hairline, width: 0.5)),
       ),
       padding: EdgeInsets.symmetric(horizontal: compact ? 16 : 36),
       child: Row(
@@ -1037,7 +1030,7 @@ class BlogScreenState extends State<BlogScreen> {
       tone: hasPending ? KbStatusTone.warning : KbStatusTone.danger,
       rounded: true,
       bordered: true,
-      borderRadius: kb.borderRadiusSurface,
+      borderRadius: kb.borderRadiusTile,
       margin: EdgeInsets.fromLTRB(compact ? 16 : 28, 12, compact ? 16 : 28, 0),
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       trailing: _publication.hasPending
@@ -1189,12 +1182,11 @@ class BlogScreenState extends State<BlogScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final kb = context.kb;
     final publishedSite = _publishedSitePath;
     return ensureKbShadTheme(
       context,
       child: ColoredBox(
-        color: kb.paper,
+        color: Colors.transparent,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
@@ -1318,7 +1310,7 @@ class _UnderlineTabState extends State<_UnderlineTab> {
             decoration: BoxDecoration(
               border: Border(
                 bottom: BorderSide(
-                  color: widget.selected ? kb.accent : Colors.transparent,
+                  color: widget.selected ? kb.amber : Colors.transparent,
                   width: 2,
                 ),
               ),

@@ -1,5 +1,5 @@
 import { readFile } from 'node:fs/promises';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, type Page, test } from '@playwright/test';
 
 const entry =
   process.env.DONTSKB_EDITOR_FIXTURE ?? new URL('../../flutter_client/assets/editor/index.html', import.meta.url).href;
@@ -72,7 +72,13 @@ test('language and highlighter preserve block identity and code, with undo', asy
   await expect(block).toHaveAttribute('data-blockid', blockId);
   await expect(block.locator('.hljs-keyword')).toHaveText('const');
   await expect(page.locator('script[src$="mermaid.js"]')).toHaveCount(0);
-  await block.getByLabel('代码语言').selectOption('python');
+  await expect(block.locator('select')).toHaveCount(0);
+  const languageTrigger = block.getByRole('combobox', { name: '代码语言' });
+  await languageTrigger.click();
+  const languageMenu = page.getByRole('listbox', { name: '代码语言' });
+  await expect(languageMenu).toBeVisible();
+  await languageMenu.getByRole('option', { name: 'Python', exact: true }).click();
+  await expect(languageMenu).toBeHidden();
   await page.evaluate(() => window.dontskbReceive({ type: 'snapshot', session: 'test', requestId: 3 }));
   const snapshot = await page.evaluate(() => JSON.parse(document.documentElement.dataset.lastMessage!));
   expect(snapshot.content.content[0].attrs).toMatchObject({
@@ -84,7 +90,8 @@ test('language and highlighter preserve block identity and code, with undo', asy
   expect(snapshot.content.content[0].content[0].text).toBe('const hello = 42;');
   await block.locator('code').click();
   await page.keyboard.press('ControlOrMeta+z');
-  await expect(block.getByLabel('代码语言')).toHaveValue('javascript');
+  await expect(languageTrigger).toHaveAttribute('data-value', 'javascript');
+  await expect(languageTrigger).toContainText('JavaScript');
 });
 
 test('long code can collapse, wrap, copy and expand without mutation', async ({ page }) => {
@@ -111,7 +118,7 @@ test('Mermaid uses an isolated image and readonly retains source toggle', async 
   await expect(block.locator('.native-mermaid-preview img')).toBeVisible({ timeout: 15000 });
   await expect(page.locator('script[src$="mermaid.js"]')).toHaveCount(1);
   expect(remote).toEqual([]);
-  await expect(block.getByLabel('代码语言')).toBeHidden();
+  await expect(block.getByRole('combobox', { name: '代码语言' })).toBeHidden();
   await block.getByRole('button', { name: '查看源码' }).click();
   await expect(block.locator('code')).toContainText('flowchart LR');
   await block.getByRole('button', { name: '查看图表' }).click();
@@ -171,6 +178,7 @@ test('dontskb-chart renders interactive SVG/table preview without mermaid or ext
   await expect(block).toHaveAttribute('data-blockid', blockId);
   await expect(block).toHaveAttribute('data-rich', 'true');
   await expect(block.locator('.rich-chart-svg')).toBeVisible();
+  await expect(block.locator('.rich-chart-bar').first()).toHaveCSS('fill', 'rgb(180, 121, 31)');
   await expect(block.getByRole('heading', { name: '月度留存对比' })).toBeVisible();
   await expect(page.locator('script[src$="mermaid.js"]')).toHaveCount(0);
   expect(remote).toEqual([]);
@@ -199,6 +207,22 @@ test('dontskb-tabs switches panels inside native editor without blocking pointer
   await expect(block.locator('.rich-tab-summary')).toHaveText('共享纯 DOM 渲染逻辑。');
   await block.getByRole('tab', { name: '验证视角' }).click();
   await expect(block.locator('.rich-tab-body')).toHaveText('通过 Playwright 端到端检验。');
+});
+
+test('dontskb-timeline suppresses ProseMirror ordered list markers and preserves dot inset', async ({ page }) => {
+  const payload = JSON.stringify({
+    title: '阶段里程碑',
+    items: [
+      { time: 'Phase 1', title: 'Web 与扩展落地', status: 'done' },
+      { time: 'Phase 2', title: 'Flutter 与内嵌编辑器', status: 'active' },
+    ],
+  });
+  await open(page, 'dontskb-timeline', payload, false);
+  const block = page.getByRole('group', { name: '代码块' });
+  const list = block.locator('.rich-timeline-list');
+  await expect(list).toBeVisible();
+  await expect(list).toHaveCSS('list-style-type', 'none');
+  await expect(block.locator('.rich-timeline-item').first()).toHaveCSS('padding-left', '22px');
 });
 
 test('mermaid-render.html rasterizes Chinese multiline flowchart to PNG without external requests', async ({

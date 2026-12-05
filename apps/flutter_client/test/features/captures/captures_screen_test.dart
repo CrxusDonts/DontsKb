@@ -17,7 +17,7 @@ import 'package:dontskb_client/features/captures/capture_card_tile.dart';
 import 'package:dontskb_client/features/captures/capture_quick_bar.dart';
 import 'package:dontskb_client/features/captures/capture_widgets.dart';
 import 'package:dontskb_client/features/captures/captures_screen.dart';
-import 'package:dontskb_client/ui/core/kb_tokens.dart';
+import 'package:dontskb_client/ui/core/ui_core.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 const _captureId = 'a0000000-0000-4000-8000-000000000002';
@@ -358,7 +358,7 @@ void main() {
     final api = FakeApi()..created = true;
     await mount(tester, api);
     await tester.enterText(find.widgetWithText(TextField, '搜索'), '关键字');
-    await tester.tap(find.byType(DropdownButton<String>).first);
+    await tester.tap(find.byKey(const ValueKey('capture-view-select')));
     await tester.pumpAndSettle();
     await tester.tap(find.text('随便看看').last);
     await tester.pumpAndSettle();
@@ -702,7 +702,7 @@ void main() {
     }
 
     Future<void> showView(String label) async {
-      await tester.tap(find.byType(DropdownButton<String>).first);
+      await tester.tap(find.byKey(const ValueKey('capture-view-select')));
       await tester.pumpAndSettle();
       await tester.tap(find.text(label).last);
       await tester.pumpAndSettle();
@@ -867,7 +867,7 @@ void main() {
         ..trashed = true
         ..loseDeleteReply = true;
       await mount(tester, api);
-      await tester.tap(find.byType(DropdownButton<String>).first);
+      await tester.tap(find.byKey(const ValueKey('capture-view-select')));
       await tester.pumpAndSettle();
       await tester.tap(find.text('回收站').last);
       await tester.pumpAndSettle();
@@ -2045,38 +2045,32 @@ void main() {
   });
 
   testWidgets(
-    'Scheme 2 composer and capture cards use borderless shadow surfaces',
+    'Native composer and capture cards use 26px frosted glass panels',
     (tester) async {
       final api = FakeApi()..created = true;
       await mount(tester, api);
 
-      final composerBox = tester.widget<AnimatedContainer>(
+      final composerPanel = tester.widget<KbGlassPanel>(
         find
             .descendant(
               of: find.byType(CaptureQuickBar),
-              matching: find.byType(AnimatedContainer),
+              matching: find.byType(KbGlassPanel),
             )
             .first,
       );
-      final composerDeco = composerBox.decoration! as BoxDecoration;
-      expect(composerDeco.color, KbTokens.light.surface);
-      expect(composerDeco.borderRadius, KbTokens.light.borderRadiusComposer);
-      expect(composerDeco.border, isNull);
-      expect(composerDeco.boxShadow, KbTokens.light.shadowComposer);
+      expect(composerPanel.radius, KbTokens.light.radiusPanel);
+      expect(composerPanel.material, KbGlassMaterial.glass);
 
-      final cardBox = tester.widget<AnimatedContainer>(
+      final cardPanel = tester.widget<KbGlassPanel>(
         find
             .descendant(
               of: find.byType(CaptureCardTile),
-              matching: find.byType(AnimatedContainer),
+              matching: find.byType(KbGlassPanel),
             )
             .first,
       );
-      final cardDeco = cardBox.decoration! as BoxDecoration;
-      expect(cardDeco.color, KbTokens.light.surface);
-      expect(cardDeco.borderRadius, KbTokens.light.borderRadiusCard);
-      expect(cardDeco.border, isNull);
-      expect(cardDeco.boxShadow, KbTokens.light.shadowCard);
+      expect(cardPanel.radius, KbTokens.light.radiusPanel);
+      expect(cardPanel.material, KbGlassMaterial.glass);
     },
   );
 }

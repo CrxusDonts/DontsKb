@@ -146,20 +146,20 @@ class _CaptureGrantSettingsState extends State<CaptureGrantSettings> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: <Widget>[
-                    DropdownButtonFormField<String>(
+                    KbSelect<String>(
                       key: const ValueKey('capture-conversation-selector'),
-                      initialValue: id,
-                      isExpanded: true,
-                      decoration: const InputDecoration(labelText: '授权会话'),
-                      hint: Text(_loadingConversations ? '正在读取会话…' : '选择会话'),
-                      items: <DropdownMenuItem<String>>[
+                      label: '授权会话',
+                      placeholder: _loadingConversations ? '正在读取会话…' : '选择会话',
+                      value: id,
+                      enabled:
+                          !_loadingConversations &&
+                          !_conversationError &&
+                          _conversations.isNotEmpty,
+                      options: <KbSelectOption<String>>[
                         for (final item in _conversations)
-                          DropdownMenuItem<String>(
+                          KbSelectOption<String>(
                             value: item['id'] as String,
-                            child: Text(
-                              '${item['title']}',
-                              overflow: TextOverflow.ellipsis,
-                            ),
+                            label: '${item['title']}',
                           ),
                       ],
                       onChanged:

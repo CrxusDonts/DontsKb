@@ -55,7 +55,7 @@ class _TimelineRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final kb = context.kb;
     final dotColor = switch (item.status) {
-      RichTimelineStatus.active => kb.accent,
+      RichTimelineStatus.active => kb.amber,
       RichTimelineStatus.done => kb.success,
       RichTimelineStatus.upcoming || null => kb.fgFaint,
     };
@@ -75,15 +75,18 @@ class _TimelineRow extends StatelessWidget {
                   decoration: BoxDecoration(
                     color: dotColor,
                     shape: BoxShape.circle,
-                    border: Border.all(color: kb.surface, width: 1.5),
+                    border: Border.all(
+                      color: kb.readingSurfaceSolid,
+                      width: 1.5,
+                    ),
                   ),
                 ),
                 if (!isLast)
                   Expanded(
                     child: Container(
-                      width: 1.5,
+                      width: 0.5,
                       margin: const EdgeInsets.symmetric(vertical: 3),
-                      color: kb.lineStrong,
+                      color: kb.hairline,
                     ),
                   ),
               ],
@@ -123,12 +126,12 @@ class _TimelineRow extends StatelessWidget {
                           if (item.tag != null)
                             Container(
                               padding: const EdgeInsets.symmetric(
-                                horizontal: 6,
+                                horizontal: 7,
                                 vertical: 1.5,
                               ),
                               decoration: BoxDecoration(
-                                color: kb.subtle,
-                                borderRadius: BorderRadius.circular(5),
+                                color: kb.well,
+                                borderRadius: kb.borderRadiusFull,
                               ),
                               child: Text(
                                 item.tag!,

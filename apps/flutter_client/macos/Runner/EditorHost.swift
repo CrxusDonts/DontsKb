@@ -150,9 +150,9 @@ private final class EditorContainerView: NSView {
 
   static func paperColor(dark: Bool) -> NSColor {
     if dark {
-      return NSColor(srgbRed: 0x19 / 255.0, green: 0x17 / 255.0, blue: 0x15 / 255.0, alpha: 1.0)
+      return NSColor(srgbRed: 0x15 / 255.0, green: 0x15 / 255.0, blue: 0x18 / 255.0, alpha: 1.0)
     }
-    return NSColor(srgbRed: 0xFA / 255.0, green: 0xF8 / 255.0, blue: 0xF5 / 255.0, alpha: 1.0)
+    return NSColor(srgbRed: 0xFB / 255.0, green: 0xFB / 255.0, blue: 0xFA / 255.0, alpha: 1.0)
   }
 
   init(dark: Bool) {

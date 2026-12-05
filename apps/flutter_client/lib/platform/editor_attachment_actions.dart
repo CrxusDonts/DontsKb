@@ -52,7 +52,7 @@ Future<void> showEditorHtmlPreview({
               : const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
           backgroundColor: kb.surface,
           shape: RoundedRectangleBorder(
-            borderRadius: kb.borderRadiusDialog,
+            borderRadius: kb.borderRadiusHeroPanel,
             side: BorderSide(color: kb.line),
           ),
           clipBehavior: Clip.antiAlias,
@@ -174,8 +174,7 @@ Future<void> downloadEditorAttachment(
     await XFile.fromData(bytes, name: name).saveTo(location.path);
   } on Exception {
     if (context.mounted) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('下载附件失败。')));
+      showKbToast(context, '下载附件失败。', tone: KbStatusTone.danger);
     }
   }
 }

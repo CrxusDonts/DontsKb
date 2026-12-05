@@ -62,13 +62,34 @@ class AgentDraftStart extends StatelessWidget {
         spacing: 8,
         children: [
           for (final item in suggestions)
-            ActionChip(
-              avatar: Icon(item.icon, size: 14, color: kb.fgMuted),
-              label: Text(item.label, style: kb.uiTextStyle(fontSize: 13)),
-              backgroundColor: kb.surface,
-              shape: const StadiumBorder(),
-              side: BorderSide(color: kb.line),
-              onPressed: item.select,
+            KbGlassCapsule(
+              material: KbGlassMaterial.glass,
+              enableBlur: false,
+              child: InkWell(
+                borderRadius: kb.borderRadiusFull,
+                onTap: item.select,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 8,
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      Icon(item.icon, size: 14, color: kb.ink2),
+                      const SizedBox(width: 7),
+                      Text(
+                        item.label,
+                        style: kb.uiTextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w500,
+                          color: kb.ink,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
             ),
         ],
       ),
@@ -85,9 +106,11 @@ class AgentDraftStart extends StatelessWidget {
                 header: true,
                 child: Text(
                   '新对话',
-                  style: kb.serifTextStyle(
+                  style: kb.uiTextStyle(
                     fontSize: 28,
-                    fontWeight: FontWeight.w600,
+                    fontWeight: FontWeight.w700,
+                    height: 1.2,
+                    color: kb.ink,
                   ),
                 ),
               ),

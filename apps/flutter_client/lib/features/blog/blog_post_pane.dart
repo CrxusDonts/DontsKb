@@ -173,10 +173,13 @@ class BlogPostPane extends StatelessWidget {
                         const SizedBox(height: 3),
                         Text(
                           metaParts.join(' · '),
-                          style: kb.uiTextStyle(
-                            fontSize: 11.5,
-                            color: kb.fgMuted,
-                          ),
+                          style: kb
+                              .uiTextStyle(fontSize: 11.5, color: kb.fgMuted)
+                              .copyWith(
+                                fontFeatures: const [
+                                  FontFeature.tabularFigures(),
+                                ],
+                              ),
                         ),
                       ],
                     ],
@@ -239,9 +242,11 @@ class BlogPostPane extends StatelessWidget {
       children: <Widget>[
         Expanded(
           child: SingleChildScrollView(
-            padding: EdgeInsets.symmetric(
-              horizontal: compact ? 16 : 36,
-              vertical: compact ? 18 : 28,
+            padding: EdgeInsets.fromLTRB(
+              compact ? 16 : 36,
+              compact ? 18 : 28,
+              compact ? 16 : 36,
+              compact ? 108 : 28,
             ),
             child: Center(
               child: ConstrainedBox(
@@ -251,11 +256,11 @@ class BlogPostPane extends StatelessWidget {
                   children: <Widget>[
                     Text(
                       '文章管理',
-                      style: kb.serifTextStyle(
+                      style: kb.uiTextStyle(
                         fontSize: 22,
-                        fontWeight: FontWeight.w600,
-                        height: 1.3,
-                        letterSpacing: -0.2,
+                        fontWeight: FontWeight.w700,
+                        height: 1.25,
+                        letterSpacing: -0.35,
                         color: kb.fg,
                       ),
                     ),
@@ -275,14 +280,15 @@ class BlogPostPane extends StatelessWidget {
                       Container(
                         margin: const EdgeInsets.only(bottom: 14),
                         padding: const EdgeInsets.symmetric(
-                          horizontal: 12,
+                          horizontal: 14,
                           vertical: 10,
                         ),
                         decoration: BoxDecoration(
                           color: kb.dangerTint,
-                          borderRadius: kb.borderRadiusSurface,
+                          borderRadius: kb.borderRadiusTile,
                           border: Border.all(
                             color: kb.danger.withValues(alpha: 0.28),
+                            width: 0.5,
                           ),
                         ),
                         child: Row(
@@ -326,17 +332,16 @@ class BlogPostPane extends StatelessWidget {
                         ),
                       )
                     else if (!catalog.loading && catalog.posts.isEmpty)
-                      Container(
-                        margin: const EdgeInsets.only(bottom: 14),
-                        decoration: BoxDecoration(
-                          color: kb.surface,
-                          borderRadius: kb.borderRadiusGroup,
-                          boxShadow: kb.shadowCard,
-                        ),
-                        child: const KbEmptyState(
-                          icon: LucideIcons.fileText,
-                          title: '没有符合当前条件的文章。',
-                          description: '调整筛选条件，或从知识库页面中进入博客发布。',
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 14),
+                        child: KbGlassPanel(
+                          radius: kb.radiusPanel,
+                          enableBlur: false,
+                          child: const KbEmptyState(
+                            icon: LucideIcons.fileText,
+                            title: '没有符合当前条件的文章。',
+                            description: '调整筛选条件，或从知识库页面中进入博客发布。',
+                          ),
                         ),
                       )
                     else
@@ -351,10 +356,13 @@ class BlogPostPane extends StatelessWidget {
                       children: <Widget>[
                         Text(
                           catalog.loading ? '正在读取文章…' : '共 ${catalog.total} 篇',
-                          style: kb.uiTextStyle(
-                            fontSize: 12,
-                            color: kb.fgMuted,
-                          ),
+                          style: kb
+                              .uiTextStyle(fontSize: 12, color: kb.fgMuted)
+                              .copyWith(
+                                fontFeatures: const [
+                                  FontFeature.tabularFigures(),
+                                ],
+                              ),
                         ),
                         const Spacer(),
                         ShadButton.outline(
@@ -369,10 +377,13 @@ class BlogPostPane extends StatelessWidget {
                           padding: const EdgeInsets.symmetric(horizontal: 10),
                           child: Text(
                             '${catalog.page}',
-                            style: kb.uiTextStyle(
-                              fontSize: 12,
-                              color: kb.fgMuted,
-                            ),
+                            style: kb
+                                .uiTextStyle(fontSize: 12, color: kb.fgMuted)
+                                .copyWith(
+                                  fontFeatures: const [
+                                    FontFeature.tabularFigures(),
+                                  ],
+                                ),
                           ),
                         ),
                         ShadButton.outline(

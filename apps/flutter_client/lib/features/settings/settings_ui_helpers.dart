@@ -22,7 +22,7 @@ String formatChineseDateTime(Object? raw) {
       '${two(local.hour)}:${two(local.minute)}';
 }
 
-/// Warm Editorial page section title + muted subtitle header.
+/// Native page section title + muted subtitle header.
 class SettingsSectionHeader extends StatelessWidget {
   const SettingsSectionHeader({
     super.key,
@@ -39,7 +39,7 @@ class SettingsSectionHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     final kb = context.kb;
     return Padding(
-      padding: const EdgeInsets.only(bottom: 20),
+      padding: const EdgeInsets.only(bottom: 14),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
@@ -49,11 +49,11 @@ class SettingsSectionHeader extends StatelessWidget {
               children: <Widget>[
                 Text(
                   title,
-                  style: kb.serifTextStyle(
+                  style: kb.uiTextStyle(
                     fontSize: 22,
-                    fontWeight: FontWeight.w600,
-                    height: 1.3,
-                    letterSpacing: -0.2,
+                    fontWeight: FontWeight.w700,
+                    height: 1.25,
+                    letterSpacing: -0.35,
                     color: kb.fg,
                   ),
                 ),
@@ -108,8 +108,8 @@ class SettingsNoticeBanner extends StatelessWidget {
       ),
       KbStatusTone.warning => (
         kb.warningTint,
-        kb.warning,
-        kb.warning.withValues(alpha: 0.2),
+        kb.accentFg,
+        kb.amber.withValues(alpha: 0.25),
         LucideIcons.triangleAlert,
       ),
       KbStatusTone.success => (
@@ -121,24 +121,24 @@ class SettingsNoticeBanner extends StatelessWidget {
       KbStatusTone.primary => (
         kb.accentSoft,
         kb.accentFg,
-        kb.accent.withValues(alpha: 0.2),
+        kb.amber.withValues(alpha: 0.25),
         LucideIcons.info,
       ),
       KbStatusTone.neutral => (
-        kb.subtle,
+        kb.well,
         kb.fgMuted,
-        kb.line.withValues(alpha: 0.7),
+        kb.hairline,
         LucideIcons.info,
       ),
     };
 
     return Container(
       margin: margin,
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
       decoration: BoxDecoration(
         color: bg,
-        borderRadius: kb.borderRadiusCard,
-        border: Border.all(color: border),
+        borderRadius: kb.borderRadiusTile,
+        border: Border.all(color: border, width: 0.5),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.center,

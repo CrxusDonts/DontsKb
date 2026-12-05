@@ -9,7 +9,7 @@ import 'rich_metrics_block.dart';
 import 'rich_tabs_block.dart';
 import 'rich_timeline_block.dart';
 
-/// Dispatches a `dontskb-*` v1 JSON block into its Warm Editorial Flutter widget,
+/// Dispatches a `dontskb-*` v1 JSON block into its Native Flutter widget,
 /// handling streaming states and invalid JSON source fallback gracefully.
 class RichBlockView extends StatelessWidget {
   const RichBlockView({
@@ -35,7 +35,7 @@ class RichBlockView extends StatelessWidget {
       RichBlockParsedTabs(:final data) => RichTabsBlock(data: data),
       RichBlockParseFailure() when streaming => Row(
         children: <Widget>[
-          KbSpinner(color: kb.accent),
+          KbSpinner(color: kb.amber),
           const SizedBox(width: 8),
           Expanded(
             child: Text(
@@ -53,8 +53,11 @@ class RichBlockView extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
             decoration: BoxDecoration(
               color: kb.warningTint,
-              borderRadius: kb.borderRadiusMenuItem,
-              border: Border.all(color: kb.warning.withValues(alpha: 0.3)),
+              borderRadius: kb.borderRadiusRibbon,
+              border: Border.all(
+                color: kb.warning.withValues(alpha: 0.3),
+                width: 0.5,
+              ),
             ),
             child: Text(
               '无法按${richBlockKindLabel(language)}渲染：$error。${richBlockFormatHint(language)}',

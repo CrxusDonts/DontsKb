@@ -184,8 +184,10 @@ class _WorkspaceExportDialogState extends State<WorkspaceExportDialog> {
         await writeNewArchive(File(path), bytes);
       }
       if (mounted && _canDeliver) {
-        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-          SnackBar(content: Text('已保存 ${effective.length} 个页面的 ZIP。')),
+        showKbToast(
+          context,
+          '已保存 ${effective.length} 个页面的 ZIP。',
+          tone: KbStatusTone.success,
         );
         Navigator.pop(context);
       }
@@ -362,7 +364,13 @@ class _WorkspaceExportDialogState extends State<WorkspaceExportDialog> {
                       liveRegion: true,
                       child: Text(
                         '已选择 ${_selected.length} 个页面，将导出 ${effective.length} 个页面',
-                        style: kb.uiTextStyle(fontSize: 12, color: kb.fgMuted),
+                        style: kb
+                            .uiTextStyle(fontSize: 12, color: kb.fgMuted)
+                            .copyWith(
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
+                            ),
                       ),
                     ),
                   ],
@@ -371,9 +379,9 @@ class _WorkspaceExportDialogState extends State<WorkspaceExportDialog> {
                 Expanded(
                   child: Container(
                     decoration: BoxDecoration(
-                      color: kb.paper,
-                      borderRadius: kb.borderRadiusCard,
-                      border: Border.all(color: kb.line.withValues(alpha: 0.7)),
+                      color: kb.well.withValues(alpha: 0.4),
+                      borderRadius: kb.borderRadiusTile,
+                      border: Border.all(color: kb.hairline, width: 0.5),
                     ),
                     clipBehavior: Clip.antiAlias,
                     child: switch ((_loading, _treeFailed, visible.isEmpty)) {
@@ -406,9 +414,9 @@ class _WorkspaceExportDialogState extends State<WorkspaceExportDialog> {
                       _ => ListView.separated(
                         itemCount: visible.length,
                         separatorBuilder: (_, _) => Divider(
-                          height: 1,
-                          thickness: 1,
-                          color: kb.line.withValues(alpha: 0.65),
+                          height: 0.5,
+                          thickness: 0.5,
+                          color: kb.hairline,
                         ),
                         itemBuilder: (context, index) =>
                             _buildPageRow(context, visible[index]),

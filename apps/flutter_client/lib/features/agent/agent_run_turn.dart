@@ -237,7 +237,7 @@ class AgentRunView extends StatelessWidget {
                 ),
                 const Spacer(),
               ] else if (isRunning || isStopping) ...<Widget>[
-                KbSpinner(color: kb.accent),
+                KbSpinner(color: kb.amber),
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
@@ -495,10 +495,16 @@ class AgentRunView extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         ExcludeSemantics(
-          child: CircleAvatar(
-            radius: 14,
-            backgroundColor: kb.fg,
-            child: Icon(LucideIcons.bot, color: kb.paper, size: 14),
+          child: Container(
+            width: 28,
+            height: 28,
+            decoration: BoxDecoration(
+              color: kb.well,
+              shape: BoxShape.circle,
+              border: Border.all(color: kb.rimFlat, width: 0.5),
+            ),
+            alignment: Alignment.center,
+            child: Icon(LucideIcons.bot, color: kb.ink2, size: 14),
           ),
         ),
         const SizedBox(width: 12),

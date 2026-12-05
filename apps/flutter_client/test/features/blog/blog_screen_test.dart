@@ -716,6 +716,6 @@ void main() {
     expect(api.saved!['baseRevision'], 1);
 
     final heading = tester.widget<Text>(find.text('发布资料').last);
-    expect(heading.style?.fontFamily, KbTokens.light.fontSerif);
+    expect(heading.style?.fontFamily, KbTokens.light.fontUi);
   });
 }

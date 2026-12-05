@@ -41,9 +41,8 @@ class CaptureSidebar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final kb = context.kb;
-    return ColoredBox(
-      color: kb.sidebar,
+    return Material(
+      color: Colors.transparent,
       child: CustomScrollView(
         key: const PageStorageKey('capture-sidebar-scroll'),
         slivers: [
@@ -129,14 +128,14 @@ class CaptureSidebar extends StatelessWidget {
   Widget _sectionLabel(BuildContext context, String value) {
     final kb = context.kb;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(8, 4, 8, 6),
+      padding: const EdgeInsets.fromLTRB(10, 6, 8, 6),
       child: Text(
         value,
         style: kb.uiTextStyle(
-          fontSize: 11.5,
-          fontWeight: FontWeight.w500,
+          fontSize: 12,
+          fontWeight: FontWeight.w600,
           letterSpacing: 0.2,
-          color: kb.fgFaint,
+          color: kb.ink3,
         ),
       ),
     );
@@ -171,20 +170,20 @@ class _SidebarRowState extends State<_SidebarRow> {
     final kb = context.kb;
     final enabled = widget.onTap != null;
     final bg = widget.selected
-        ? kb.subtle
+        ? kb.well
         : _hovered && enabled
         ? kb.hover
         : Colors.transparent;
     final fg = widget.selected
-        ? kb.fg
+        ? kb.ink
         : enabled
-        ? kb.fg
-        : kb.fgFaint;
+        ? kb.ink
+        : kb.ink3;
     final iconColor = widget.selected
-        ? kb.primary
+        ? kb.amber
         : enabled
-        ? kb.fgMuted
-        : kb.fgFaint;
+        ? kb.ink2
+        : kb.ink3;
 
     return Padding(
       padding: const EdgeInsets.only(bottom: 2),
@@ -202,23 +201,23 @@ class _SidebarRowState extends State<_SidebarRow> {
             child: AnimatedContainer(
               duration: KbMotion.fastOf(context),
               curve: KbMotion.curve,
-              height: 30,
-              padding: const EdgeInsets.symmetric(horizontal: 8),
+              height: 34,
+              padding: const EdgeInsets.symmetric(horizontal: 10),
               decoration: BoxDecoration(
                 color: bg,
-                borderRadius: kb.borderRadiusMenuItem,
+                borderRadius: kb.borderRadiusFull,
               ),
               child: Row(
                 children: [
-                  Icon(widget.icon, size: 14, color: iconColor),
-                  const SizedBox(width: 8),
+                  Icon(widget.icon, size: 15, color: iconColor),
+                  const SizedBox(width: 9),
                   Expanded(
                     child: Text(
                       widget.label,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: kb.uiTextStyle(
-                        fontSize: 13,
+                        fontSize: 13.5,
                         fontWeight: widget.selected
                             ? FontWeight.w600
                             : FontWeight.w400,
@@ -231,10 +230,10 @@ class _SidebarRowState extends State<_SidebarRow> {
                     const SizedBox(width: 6),
                     Text(
                       value > 999 ? '999+' : '$value',
-                      style: kb.uiTextStyle(
-                        fontSize: 11.5,
+                      style: kb.tabularTextStyle(
+                        fontSize: 12,
                         fontWeight: FontWeight.w500,
-                        color: widget.selected ? kb.tintFg : kb.fgFaint,
+                        color: widget.selected ? kb.ink : kb.ink3,
                       ),
                     ),
                   ],
@@ -274,11 +273,11 @@ class _KindPillState extends State<_KindPill> {
     final kb = context.kb;
     final enabled = widget.onTap != null;
     final bg = widget.selected
-        ? kb.surface
+        ? kb.segmentThumb
         : _hovered && enabled
         ? kb.hover
-        : kb.surface.withValues(alpha: 0.55);
-    final fg = widget.selected ? kb.fg : kb.fgMuted;
+        : kb.well;
+    final fg = widget.selected ? kb.ink : kb.ink2;
 
     return MouseRegion(
       cursor: enabled ? SystemMouseCursors.click : SystemMouseCursors.basic,
@@ -294,11 +293,14 @@ class _KindPillState extends State<_KindPill> {
           child: AnimatedContainer(
             duration: KbMotion.fastOf(context),
             curve: KbMotion.curve,
-            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
             decoration: BoxDecoration(
               color: bg,
-              borderRadius: kb.borderRadiusMenuItem,
-              boxShadow: widget.selected ? kb.shadowCard : null,
+              borderRadius: kb.borderRadiusFull,
+              border: widget.selected
+                  ? Border.all(color: kb.rimFlat, width: 0.5)
+                  : null,
+              boxShadow: widget.selected ? kb.shadowSegment : null,
             ),
             child: Row(
               mainAxisSize: MainAxisSize.min,
@@ -306,7 +308,7 @@ class _KindPillState extends State<_KindPill> {
                 Icon(
                   widget.icon,
                   size: 13,
-                  color: widget.selected ? kb.primary : kb.fgMuted,
+                  color: widget.selected ? kb.amber : kb.ink2,
                 ),
                 const SizedBox(width: 5),
                 Text(
@@ -314,8 +316,8 @@ class _KindPillState extends State<_KindPill> {
                   style: kb.uiTextStyle(
                     fontSize: 12,
                     fontWeight: widget.selected
-                        ? FontWeight.w500
-                        : FontWeight.w400,
+                        ? FontWeight.w600
+                        : FontWeight.w500,
                     height: 1.2,
                     color: fg,
                   ),
@@ -359,10 +361,10 @@ class _ClearTagButtonState extends State<_ClearTagButton> {
           height: 24,
           decoration: BoxDecoration(
             color: _hovered && enabled ? kb.hover : Colors.transparent,
-            borderRadius: kb.borderRadiusMenuItem,
+            borderRadius: kb.borderRadiusFull,
           ),
           alignment: Alignment.center,
-          child: Icon(LucideIcons.x, size: 13, color: kb.fgMuted),
+          child: Icon(LucideIcons.x, size: 13, color: kb.ink2),
         ),
       ),
     );

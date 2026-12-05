@@ -572,12 +572,22 @@ class ToolWorkspaceState extends State<ToolWorkspace> {
       size: ShadButtonSize.sm,
       enabled: onPressed != null,
       onPressed: onPressed,
-      backgroundColor: active ? kb.tint : null,
-      hoverBackgroundColor: active ? kb.tint : kb.hover,
-      foregroundColor: active ? kb.tintFg : kb.fg,
-      hoverForegroundColor: active ? kb.tintFg : kb.fg,
-      leading: Icon(icon, size: 14, color: active ? kb.tintFg : kb.fgMuted),
-      child: Text(label),
+      decoration: ShadDecoration(
+        border: ShadBorder.all(radius: kb.borderRadiusFull, width: 0),
+      ),
+      backgroundColor: active ? kb.well : Colors.transparent,
+      hoverBackgroundColor: active ? kb.well : kb.hover,
+      foregroundColor: kb.ink,
+      hoverForegroundColor: kb.ink,
+      leading: Icon(icon, size: 14, color: active ? kb.amber : kb.ink2),
+      child: Text(
+        label,
+        style: kb.uiTextStyle(
+          fontSize: 13,
+          fontWeight: active ? FontWeight.w600 : FontWeight.w500,
+          color: kb.ink,
+        ),
+      ),
     );
   }
 
@@ -607,6 +617,9 @@ class ToolWorkspaceState extends State<ToolWorkspace> {
         const SizedBox(width: 4),
         ShadButton.ghost(
           size: ShadButtonSize.sm,
+          decoration: ShadDecoration(
+            border: ShadBorder.all(radius: kb.borderRadiusFull, width: 0),
+          ),
           onPressed: () {
             if (mode == ToolMode.inbox) {
               captures.currentState?.openQuickCapture();
@@ -614,11 +627,11 @@ class ToolWorkspaceState extends State<ToolWorkspace> {
               navigate(const ToolLocation(mode: ToolMode.capture));
             }
           },
-          leading: Icon(LucideIcons.sparkles, size: 14, color: kb.fgMuted),
+          leading: Icon(LucideIcons.sparkles, size: 14, color: kb.ink2),
           child: const Text('快速收集'),
         ),
-        const SizedBox(width: 4),
-        ShadButton.outline(
+        const SizedBox(width: 6),
+        ShadButton(
           size: ShadButtonSize.sm,
           enabled: !creating,
           onPressed: creating ? null : _createDocument,
@@ -645,12 +658,11 @@ class ToolWorkspaceState extends State<ToolWorkspace> {
         : null;
     return WindowDragArea(
       child: Container(
-        height: kMacTitlebarHeight,
+        height: kMacTitlebarHeight + 4,
         decoration: BoxDecoration(
-          color: kb.sidebar,
-          border: Border(bottom: BorderSide(color: kb.line)),
+          border: Border(bottom: BorderSide(color: kb.hairline, width: 0.5)),
         ),
-        padding: const EdgeInsets.symmetric(horizontal: 12),
+        padding: const EdgeInsets.symmetric(horizontal: 14),
         child: compact
             ? SingleChildScrollView(
                 scrollDirection: Axis.horizontal,
@@ -695,7 +707,7 @@ class ToolWorkspaceState extends State<ToolWorkspace> {
       tone: KbStatusTone.danger,
       rounded: true,
       bordered: true,
-      borderRadius: kb.borderRadiusSurface,
+      borderRadius: kb.borderRadiusPanel,
       margin: const EdgeInsets.fromLTRB(16, 10, 16, 0),
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
       trailing: showRetry
@@ -710,7 +722,6 @@ class ToolWorkspaceState extends State<ToolWorkspace> {
 
   @override
   Widget build(BuildContext context) {
-    final kb = context.kb;
     final mode = location.mode;
 
     return ensureKbShadTheme(
@@ -720,55 +731,58 @@ class ToolWorkspaceState extends State<ToolWorkspace> {
         absorbing: _closeChecking || _closeLocked,
         child: ExcludeFocus(
           excluding: _closeChecking || _closeLocked,
-          child: ColoredBox(
-            color: kb.paper,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: <Widget>[
-                _buildTopbar(context, mode),
-                if (_pendingCapture != null &&
-                    _pendingCaptureOwner == _accountId)
-                  _buildPendingCaptureBanner(context),
-                if (error != null)
-                  _buildErrorBanner(
-                    context,
-                    showRetry: mode == ToolMode.search,
-                  ),
-                Expanded(
-                  child: switch (mode) {
-                    ToolMode.search => _searchView(context),
-                    ToolMode.editor =>
-                      location.documentId == null
-                          ? const KbEmptyState(
-                              icon: LucideIcons.fileText,
-                              title: '请选择文章',
-                            )
-                          : DocumentsScreen(
-                              key: documents,
-                              api: widget.api,
-                              documentId: location.documentId,
-                              initialBlockId: location.blockId,
-                              onOpenDocument: _openAccepted,
-                              onOpenDocumentBlock: (id, block) =>
-                                  _openAccepted(id, blockId: block),
-                              onOpenAgent: widget.onOpenDocumentAgent,
-                              authenticatedScope: widget.authenticatedScope,
-                            ),
-                    ToolMode.inbox || ToolMode.capture => CapturesScreen(
-                      key: captures,
-                      api: widget.api,
-                      onOpenDocument: (id) => navigate(
-                        ToolLocation(
-                          mode: ToolMode.editor,
-                          documentId: id,
-                          query: query.text,
-                        ),
-                      ),
-                      onOpenAgent: widget.onOpenCaptureAgent,
+          child: KbAtmosphereBackdrop(
+            variant: KbAtmosphereVariant.quiet,
+            child: Material(
+              color: Colors.transparent,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: <Widget>[
+                  _buildTopbar(context, mode),
+                  if (_pendingCapture != null &&
+                      _pendingCaptureOwner == _accountId)
+                    _buildPendingCaptureBanner(context),
+                  if (error != null)
+                    _buildErrorBanner(
+                      context,
+                      showRetry: mode == ToolMode.search,
                     ),
-                  },
-                ),
-              ],
+                  Expanded(
+                    child: switch (mode) {
+                      ToolMode.search => _searchView(context),
+                      ToolMode.editor =>
+                        location.documentId == null
+                            ? const KbEmptyState(
+                                icon: LucideIcons.fileText,
+                                title: '请选择文章',
+                              )
+                            : DocumentsScreen(
+                                key: documents,
+                                api: widget.api,
+                                documentId: location.documentId,
+                                initialBlockId: location.blockId,
+                                onOpenDocument: _openAccepted,
+                                onOpenDocumentBlock: (id, block) =>
+                                    _openAccepted(id, blockId: block),
+                                onOpenAgent: widget.onOpenDocumentAgent,
+                                authenticatedScope: widget.authenticatedScope,
+                              ),
+                      ToolMode.inbox || ToolMode.capture => CapturesScreen(
+                        key: captures,
+                        api: widget.api,
+                        onOpenDocument: (id) => navigate(
+                          ToolLocation(
+                            mode: ToolMode.editor,
+                            documentId: id,
+                            query: query.text,
+                          ),
+                        ),
+                        onOpenAgent: widget.onOpenCaptureAgent,
+                      ),
+                    },
+                  ),
+                ],
+              ),
             ),
           ),
         ),
@@ -794,7 +808,21 @@ class ToolWorkspaceState extends State<ToolWorkspace> {
               ShadInput(
                 key: const ValueKey('tool-search-input'),
                 controller: query,
-                leading: Icon(LucideIcons.search, size: 15, color: kb.fgFaint),
+                decoration: ShadDecoration(
+                  color: kb.glass,
+                  shadows: kb.shadowGlass,
+                  border: ShadBorder.all(
+                    radius: kb.borderRadiusFull,
+                    color: kb.rimFlat,
+                    width: 0.5,
+                  ),
+                  focusedBorder: ShadBorder.all(
+                    radius: kb.borderRadiusFull,
+                    color: kb.amber,
+                    width: 1,
+                  ),
+                ),
+                leading: Icon(LucideIcons.search, size: 15, color: kb.ink3),
                 placeholder: const Text('搜索文章'),
                 trailing: query.text.isEmpty
                     ? null
@@ -808,15 +836,11 @@ class ToolWorkspaceState extends State<ToolWorkspace> {
                             query.clear();
                             setState(() {});
                           },
-                          child: Icon(
-                            LucideIcons.x,
-                            size: 13,
-                            color: kb.fgMuted,
-                          ),
+                          child: Icon(LucideIcons.x, size: 13, color: kb.ink2),
                         ),
                       ),
               ),
-              const SizedBox(height: 14),
+              const SizedBox(height: 16),
               Expanded(
                 child: loading && visibleResults.isEmpty
                     ? SingleChildScrollView(
@@ -834,16 +858,22 @@ class ToolWorkspaceState extends State<ToolWorkspace> {
                         ),
                       )
                     : visibleResults.isEmpty
-                    ? KbEmptyState(
-                        icon: query.text.trim().isEmpty
-                            ? LucideIcons.fileText
-                            : LucideIcons.search,
-                        title: query.text.trim().isEmpty
-                            ? '还没有文章，写下第一个想法。'
-                            : '未找到匹配文章',
-                        description: query.text.trim().isEmpty
-                            ? '点击顶部“新建文章”即可开始记录。'
-                            : '尝试更换关键词，或新建一篇文章。',
+                    ? Align(
+                        alignment: Alignment.topCenter,
+                        child: KbGlassPanel(
+                          radius: kb.radiusPanel,
+                          child: KbEmptyState(
+                            icon: query.text.trim().isEmpty
+                                ? LucideIcons.fileText
+                                : LucideIcons.search,
+                            title: query.text.trim().isEmpty
+                                ? '还没有文章，写下第一个想法。'
+                                : '未找到匹配文章',
+                            description: query.text.trim().isEmpty
+                                ? '点击顶部“新建文章”即可开始记录。'
+                                : '尝试更换关键词，或新建一篇文章。',
+                          ),
+                        ),
                       )
                     : SingleChildScrollView(
                         child: SettingsGroup(
@@ -854,7 +884,7 @@ class ToolWorkspaceState extends State<ToolWorkspace> {
                                 leading: Icon(
                                   LucideIcons.fileText,
                                   size: 15,
-                                  color: kb.fgMuted,
+                                  color: kb.ink2,
                                 ),
                                 title: '${item['title'] ?? '未命名页面'}',
                                 description: item['snippet'] is String
@@ -897,7 +927,7 @@ class ToolWorkspaceState extends State<ToolWorkspace> {
                                           child: Icon(
                                             LucideIcons.externalLink,
                                             size: 14,
-                                            color: kb.fgMuted,
+                                            color: kb.ink2,
                                           ),
                                         ),
                                       ),

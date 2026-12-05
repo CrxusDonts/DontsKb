@@ -17,7 +17,7 @@ import 'capture_models.dart';
 import 'capture_repository.dart';
 import 'capture_widgets.dart';
 
-/// Reading-first Warm Editorial detail pane for a single capture card.
+/// Reading-first Native detail pane for a single capture card.
 ///
 /// Features a calm reading view by default with a smooth
 /// 180ms edit toggle for the title, `GptMarkdown` web reader inside
@@ -152,7 +152,6 @@ class _CaptureDetailPaneState extends State<CaptureDetailPane> {
 
   @override
   Widget build(BuildContext context) {
-    final kb = context.kb;
     final d = widget.card;
     final trashed = d['trashedAt'] != null;
     final pinned = d['pinned'] == true;
@@ -172,8 +171,8 @@ class _CaptureDetailPaneState extends State<CaptureDetailPane> {
 
     return ensureKbShadTheme(
       context,
-      child: ColoredBox(
-        color: kb.paper,
+      child: Material(
+        color: Colors.transparent,
         child: Column(
           children: [
             Expanded(
@@ -335,7 +334,7 @@ class _CaptureDetailPaneState extends State<CaptureDetailPane> {
                         fontSize: 16,
                         fontWeight: FontWeight.w600,
                         height: 1.45,
-                        color: kb.fg,
+                        color: kb.ink,
                       ),
                       readOnly: widget.busy,
                       maxLength: 300,
@@ -347,10 +346,10 @@ class _CaptureDetailPaneState extends State<CaptureDetailPane> {
                         hintText: display,
                         counterText: '',
                         filled: true,
-                        fillColor: kb.surface,
+                        fillColor: kb.well,
                         contentPadding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 9,
+                          horizontal: 12,
+                          vertical: 10,
                         ),
                       ),
                       onChanged: (_) => widget.onTitleChanged(),
@@ -359,13 +358,13 @@ class _CaptureDetailPaneState extends State<CaptureDetailPane> {
                     const SizedBox(height: 8),
                     Row(
                       children: [
-                        CaptureEditorialButton(
+                        CaptureActionButton(
                           label: '取消',
                           compact: true,
                           onPressed: widget.busy ? null : _cancelTitleEdit,
                         ),
                         const SizedBox(width: 6),
-                        CaptureEditorialButton(
+                        CaptureActionButton(
                           label: '保存标题',
                           busyLabel: '正在保存标题',
                           primary: true,
@@ -383,12 +382,12 @@ class _CaptureDetailPaneState extends State<CaptureDetailPane> {
                     Expanded(
                       child: SelectableText(
                         display,
-                        style: kb.serifTextStyle(
-                          fontSize: 19,
-                          fontWeight: FontWeight.w600,
-                          height: 1.4,
-                          letterSpacing: -0.15,
-                          color: kb.fg,
+                        style: kb.uiTextStyle(
+                          fontSize: 20,
+                          fontWeight: FontWeight.w700,
+                          height: 1.35,
+                          letterSpacing: -0.3,
+                          color: kb.ink,
                         ),
                       ),
                     ),
@@ -398,7 +397,7 @@ class _CaptureDetailPaneState extends State<CaptureDetailPane> {
                         icon: Icon(
                           LucideIcons.pencil,
                           size: 14,
-                          color: kb.fgMuted,
+                          color: kb.ink2,
                         ),
                         tooltip: '编辑标题',
                         visualDensity: VisualDensity.compact,
@@ -414,7 +413,7 @@ class _CaptureDetailPaneState extends State<CaptureDetailPane> {
         const SizedBox(height: 6),
         Text(
           metaParts.join(' · '),
-          style: kb.uiTextStyle(fontSize: 12, height: 1.4, color: kb.fgFaint),
+          style: kb.tabularTextStyle(fontSize: 12, height: 1.4, color: kb.ink3),
         ),
         if (widget.titleProblem case final problem?) ...[
           const SizedBox(height: 8),
@@ -424,7 +423,7 @@ class _CaptureDetailPaneState extends State<CaptureDetailPane> {
                 ? KbStatusTone.warning
                 : KbStatusTone.danger,
             trailing: !trashed
-                ? CaptureEditorialButton(
+                ? CaptureActionButton(
                     label: widget.titleConflict ? '读取最新版本' : '重试保存标题',
                     compact: true,
                     onPressed: widget.busy
@@ -461,17 +460,19 @@ class _CaptureDetailPaneState extends State<CaptureDetailPane> {
     final isQuote = card['kind'] == 'quote';
     final content = SelectableText(
       raw,
-      style: isQuote
-          ? kb.serifTextStyle(fontSize: 14.5, height: 1.85, color: kb.fg)
-          : kb.uiTextStyle(fontSize: 14, height: 1.8, color: kb.fg),
+      style: kb.uiTextStyle(
+        fontSize: isQuote ? 14.5 : 14,
+        height: isQuote ? 1.85 : 1.8,
+        color: kb.ink,
+      ),
     );
     if (!isQuote) return content;
     return Container(
-      padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
       decoration: BoxDecoration(
-        color: kb.subtle.withValues(alpha: 0.65),
-        borderRadius: kb.borderRadiusCard,
-        border: Border(left: BorderSide(color: kb.accent, width: 2.5)),
+        color: kb.well.withValues(alpha: 0.65),
+        borderRadius: kb.borderRadiusRibbon,
+        border: Border(left: BorderSide(color: kb.amber, width: 2.5)),
       ),
       child: content,
     );
@@ -482,9 +483,9 @@ class _CaptureDetailPaneState extends State<CaptureDetailPane> {
     return Container(
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
-        color: kb.surface,
-        borderRadius: kb.borderRadiusCard,
-        boxShadow: kb.shadowCard,
+        color: kb.well.withValues(alpha: 0.45),
+        borderRadius: kb.borderRadiusTile,
+        border: Border.all(color: kb.hairline, width: 0.5),
       ),
       child: SelectionArea(
         child: GptMarkdownTheme(
@@ -492,7 +493,7 @@ class _CaptureDetailPaneState extends State<CaptureDetailPane> {
           child: GptMarkdown(
             markdown,
             isStreaming: false,
-            style: kb.uiTextStyle(fontSize: 14, height: 1.8, color: kb.fg),
+            style: kb.uiTextStyle(fontSize: 14, height: 1.8, color: kb.ink),
             onLinkTap: (url, _) {
               if (captureHttpUri(url) case final uri?) {
                 widget.onOpenLink(uri);
@@ -502,21 +503,21 @@ class _CaptureDetailPaneState extends State<CaptureDetailPane> {
               margin: const EdgeInsets.symmetric(vertical: 6),
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
               decoration: BoxDecoration(
-                color: kb.subtle,
-                borderRadius: kb.borderRadiusMenuItem,
-                border: Border.all(color: kb.line),
+                color: kb.well,
+                borderRadius: kb.borderRadiusRibbon,
+                border: Border.all(color: kb.hairline, width: 0.5),
               ),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(LucideIcons.image, size: 13, color: kb.fgMuted),
+                  Icon(LucideIcons.image, size: 13, color: kb.ink2),
                   const SizedBox(width: 6),
                   Flexible(
                     child: Text(
                       imageUrl.isEmpty ? '图片' : imageUrl,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: kb.uiTextStyle(fontSize: 12, color: kb.fgMuted),
+                      style: kb.uiTextStyle(fontSize: 12, color: kb.ink2),
                     ),
                   ),
                 ],
@@ -526,7 +527,7 @@ class _CaptureDetailPaneState extends State<CaptureDetailPane> {
               margin: const EdgeInsets.symmetric(vertical: 8),
               decoration: BoxDecoration(
                 color: kb.codeBg,
-                borderRadius: kb.borderRadiusSurface,
+                borderRadius: kb.borderRadiusRibbon,
                 border: Border.all(color: kb.codeHead),
               ),
               clipBehavior: Clip.antiAlias,
@@ -608,11 +609,11 @@ class _CaptureDetailPaneState extends State<CaptureDetailPane> {
     final description = captureBookmarkDescription(card);
     return Container(
       key: const ValueKey('capture-bookmark'),
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: kb.surface,
-        borderRadius: kb.borderRadiusCard,
-        boxShadow: kb.shadowCard,
+        color: kb.well.withValues(alpha: 0.45),
+        borderRadius: kb.borderRadiusTile,
+        border: Border.all(color: kb.hairline, width: 0.5),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -647,7 +648,7 @@ class _CaptureDetailPaneState extends State<CaptureDetailPane> {
     );
   }
 
-  Widget _openOriginalLink(Uri source) => CaptureEditorialButton(
+  Widget _openOriginalLink(Uri source) => CaptureActionButton(
     label: '打开原链接',
     icon: LucideIcons.externalLink,
     compact: true,
@@ -670,22 +671,18 @@ class _CaptureDetailPaneState extends State<CaptureDetailPane> {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
       decoration: BoxDecoration(
-        color: kb.surface,
-        borderRadius: kb.borderRadiusCard,
-        boxShadow: kb.shadowCard,
+        color: kb.well.withValues(alpha: 0.45),
+        borderRadius: kb.borderRadiusTile,
+        border: Border.all(color: kb.hairline, width: 0.5),
       ),
       child: Row(
         children: [
-          Icon(LucideIcons.link2, size: 14, color: kb.fgFaint),
+          Icon(LucideIcons.link2, size: 14, color: kb.ink3),
           const SizedBox(width: 8),
           Expanded(
             child: SelectableText(
               rawSourceUrl ?? source.toString(),
-              style: kb.uiTextStyle(
-                fontSize: 12,
-                height: 1.4,
-                color: kb.fgMuted,
-              ),
+              style: kb.uiTextStyle(fontSize: 12, height: 1.4, color: kb.ink2),
             ),
           ),
           if (source != null) ...[
@@ -727,9 +724,9 @@ class _CaptureDetailPaneState extends State<CaptureDetailPane> {
 
     return Container(
       decoration: BoxDecoration(
-        color: kb.surface,
-        borderRadius: kb.borderRadiusCard,
-        boxShadow: kb.shadowCard,
+        color: kb.well.withValues(alpha: 0.45),
+        borderRadius: kb.borderRadiusTile,
+        border: Border.all(color: kb.hairline, width: 0.5),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -757,7 +754,7 @@ class _CaptureDetailPaneState extends State<CaptureDetailPane> {
                         ),
                       ),
                       if (!trashed && card['sourceUrl'] != null)
-                        CaptureEditorialButton(
+                        CaptureActionButton(
                           label: '重新抓取',
                           icon: LucideIcons.refreshCw,
                           compact: true,
@@ -817,11 +814,7 @@ class _CaptureDetailPaneState extends State<CaptureDetailPane> {
               ),
             ),
           if (showSnapshot && showEnrichment)
-            Divider(
-              height: 1,
-              thickness: 1,
-              color: kb.line.withValues(alpha: 0.7),
-            ),
+            Divider(height: 0.5, thickness: 0.5, color: kb.hairline),
           if (showEnrichment)
             Padding(
               padding: const EdgeInsets.all(14),
@@ -834,8 +827,8 @@ class _CaptureDetailPaneState extends State<CaptureDetailPane> {
                         LucideIcons.sparkles,
                         size: 14,
                         color: enrichment?['status'] == 'pending'
-                            ? kb.accent
-                            : kb.primary,
+                            ? kb.amber
+                            : kb.ink2,
                       ),
                       const SizedBox(width: 6),
                       Expanded(
@@ -855,7 +848,7 @@ class _CaptureDetailPaneState extends State<CaptureDetailPane> {
                         ),
                       ),
                       if (!trashed)
-                        CaptureEditorialButton(
+                        CaptureActionButton(
                           label: '生成摘要',
                           icon: LucideIcons.sparkles,
                           compact: true,
@@ -943,7 +936,7 @@ class _CaptureDetailPaneState extends State<CaptureDetailPane> {
                     labelText: '添加标签',
                     isDense: true,
                     filled: true,
-                    fillColor: kb.surface,
+                    fillColor: kb.well,
                   ),
                   onEditingComplete: () =>
                       widget.onAddTag(widget.tagController.text),
@@ -1036,11 +1029,11 @@ class _CaptureDetailPaneState extends State<CaptureDetailPane> {
         ],
         if (!trashed)
           Container(
-            padding: const EdgeInsets.fromLTRB(12, 8, 8, 8),
+            padding: const EdgeInsets.fromLTRB(14, 8, 8, 8),
             decoration: BoxDecoration(
-              color: kb.surface,
-              borderRadius: kb.borderRadiusCard,
-              boxShadow: kb.shadowCard,
+              color: kb.well.withValues(alpha: 0.5),
+              borderRadius: kb.borderRadiusTile,
+              border: Border.all(color: kb.hairline, width: 0.5),
             ),
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.end,
@@ -1063,7 +1056,11 @@ class _CaptureDetailPaneState extends State<CaptureDetailPane> {
                       controller: widget.entryController,
                       maxLines: null,
                       readOnly: widget.entrySaving,
-                      style: kb.uiTextStyle(fontSize: 13, height: 1.55),
+                      style: kb.uiTextStyle(
+                        fontSize: 13.5,
+                        height: 1.55,
+                        color: kb.ink,
+                      ),
                       decoration: InputDecoration(
                         labelText: '添加追记',
                         floatingLabelBehavior: FloatingLabelBehavior.never,
@@ -1079,7 +1076,7 @@ class _CaptureDetailPaneState extends State<CaptureDetailPane> {
                 ),
                 IconButton(
                   onPressed: widget.busy ? null : widget.onAddEntry,
-                  icon: Icon(LucideIcons.send, size: 15, color: kb.primary),
+                  icon: Icon(LucideIcons.send, size: 15, color: kb.amber),
                   tooltip: '保存追记',
                   visualDensity: VisualDensity.compact,
                   constraints: const BoxConstraints(
@@ -1116,16 +1113,16 @@ class _CaptureDetailPaneState extends State<CaptureDetailPane> {
                   width: 7,
                   height: 7,
                   decoration: BoxDecoration(
-                    color: kb.accent,
+                    color: kb.amber,
                     shape: BoxShape.circle,
                   ),
                 ),
                 if (!isLast)
                   Expanded(
                     child: Container(
-                      width: 1,
+                      width: 0.5,
                       margin: const EdgeInsets.symmetric(vertical: 4),
-                      color: kb.line,
+                      color: kb.hairline,
                     ),
                   ),
               ],
@@ -1136,11 +1133,11 @@ class _CaptureDetailPaneState extends State<CaptureDetailPane> {
             child: Padding(
               padding: EdgeInsets.only(bottom: isLast ? 0 : 12),
               child: Container(
-                padding: const EdgeInsets.fromLTRB(14, 10, 10, 10),
+                padding: const EdgeInsets.fromLTRB(14, 11, 10, 11),
                 decoration: BoxDecoration(
-                  color: kb.surface,
-                  borderRadius: kb.borderRadiusCard,
-                  boxShadow: kb.shadowCard,
+                  color: kb.well.withValues(alpha: 0.45),
+                  borderRadius: kb.borderRadiusTile,
+                  border: Border.all(color: kb.hairline, width: 0.5),
                 ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -1200,7 +1197,10 @@ class _CaptureDetailPaneState extends State<CaptureDetailPane> {
                       const SizedBox(height: 4),
                       Text(
                         timestamp,
-                        style: kb.uiTextStyle(fontSize: 11, color: kb.fgFaint),
+                        style: kb.tabularTextStyle(
+                          fontSize: 11,
+                          color: kb.ink3,
+                        ),
                       ),
                     ],
                   ],
@@ -1223,13 +1223,12 @@ class _CaptureDetailPaneState extends State<CaptureDetailPane> {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
       decoration: BoxDecoration(
-        color: kb.paper,
-        border: Border(top: BorderSide(color: kb.line.withValues(alpha: 0.7))),
+        border: Border(top: BorderSide(color: kb.hairline, width: 0.5)),
       ),
       child: trashed
           ? Row(
               children: [
-                CaptureEditorialButton(
+                CaptureActionButton(
                   label: '恢复',
                   icon: LucideIcons.rotateCcw,
                   onPressed: widget.busy
@@ -1237,7 +1236,7 @@ class _CaptureDetailPaneState extends State<CaptureDetailPane> {
                       : () => widget.onCardAction(CaptureCardAction.restore),
                 ),
                 const Spacer(),
-                CaptureEditorialButton(
+                CaptureActionButton(
                   label: '永久删除',
                   icon: LucideIcons.trash2,
                   danger: true,
@@ -1249,7 +1248,7 @@ class _CaptureDetailPaneState extends State<CaptureDetailPane> {
             )
           : Row(
               children: [
-                CaptureEditorialButton(
+                CaptureActionButton(
                   label: '用 Agent 整理',
                   icon: LucideIcons.sparkles,
                   primary: true,
@@ -1257,7 +1256,7 @@ class _CaptureDetailPaneState extends State<CaptureDetailPane> {
                   onPressed: widget.busy ? null : widget.onOpenAgent,
                 ),
                 const Spacer(),
-                CaptureEditorialButton(
+                CaptureActionButton(
                   label: '转为文章',
                   icon: LucideIcons.fileOutput,
                   compact: true,
@@ -1291,49 +1290,23 @@ class _CaptureDetailPaneState extends State<CaptureDetailPane> {
                     minimumSize: const Size(30, 30),
                     padding: EdgeInsets.zero,
                   ),
-                  color: kb.surface,
-                  surfaceTintColor: Colors.transparent,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: kb.borderRadiusCard,
-                    side: BorderSide(color: kb.lineStrong),
-                  ),
-                  icon: Icon(LucideIcons.ellipsis, size: 16, color: kb.fgMuted),
+                  icon: Icon(LucideIcons.ellipsis, size: 16, color: kb.ink2),
                   onSelected: widget.onCardAction,
-                  itemBuilder: (_) => [
-                    PopupMenuItem(
+                  itemBuilder: (menuContext) => [
+                    kbPopupMenuItem(
+                      menuContext,
                       value: CaptureCardAction.pin,
+                      icon: pinned ? LucideIcons.pinOff : LucideIcons.pin,
+                      label: pinned ? '取消置顶' : '置顶',
                       height: 34,
-                      child: Row(
-                        children: [
-                          Icon(
-                            pinned ? LucideIcons.pinOff : LucideIcons.pin,
-                            size: 14,
-                            color: kb.fgMuted,
-                          ),
-                          const SizedBox(width: 8),
-                          Text(
-                            pinned ? '取消置顶' : '置顶',
-                            style: kb.uiTextStyle(fontSize: 13),
-                          ),
-                        ],
-                      ),
                     ),
-                    PopupMenuItem(
+                    kbPopupMenuItem(
+                      menuContext,
                       value: CaptureCardAction.trash,
+                      icon: LucideIcons.trash2,
+                      label: '移到回收站',
+                      destructive: true,
                       height: 34,
-                      child: Row(
-                        children: [
-                          Icon(LucideIcons.trash2, size: 14, color: kb.danger),
-                          const SizedBox(width: 8),
-                          Text(
-                            '移到回收站',
-                            style: kb.uiTextStyle(
-                              fontSize: 13,
-                              color: kb.danger,
-                            ),
-                          ),
-                        ],
-                      ),
                     ),
                   ],
                 ),
@@ -1406,15 +1379,21 @@ class CaptureDetailHeader extends StatelessWidget {
     final compact = isCompactViewport(context);
     final sidebarCollapsed =
         !compact && WorkspaceSidebarChromeScope.isCollapsedOf(context);
+    final circleBtnStyle = IconButton.styleFrom(
+      backgroundColor: kb.glassChrome,
+      foregroundColor: kb.ink,
+      disabledForegroundColor: kb.ink3,
+      shape: CircleBorder(side: BorderSide(color: kb.rimFlat, width: 0.5)),
+      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      minimumSize: const Size(32, 32),
+      padding: EdgeInsets.zero,
+    );
     return WindowDragArea(
       child: Container(
-        height: kMacTitlebarHeight,
-        padding: const EdgeInsets.symmetric(horizontal: 12),
+        height: kMacTitlebarHeight + 4,
+        padding: const EdgeInsets.symmetric(horizontal: 14),
         decoration: BoxDecoration(
-          color: kb.paper,
-          border: Border(
-            bottom: BorderSide(color: kb.line.withValues(alpha: 0.7)),
-          ),
+          border: Border(bottom: BorderSide(color: kb.hairline, width: 0.5)),
         ),
         child: Row(
           children: [
@@ -1427,11 +1406,7 @@ class CaptureDetailHeader extends StatelessWidget {
                 size: ShadButtonSize.sm,
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                 onPressed: onClose,
-                leading: Icon(
-                  LucideIcons.arrowLeft,
-                  size: 14,
-                  color: kb.fgMuted,
-                ),
+                leading: Icon(LucideIcons.arrowLeft, size: 14, color: kb.ink2),
                 child: const Text('返回收集箱'),
               ),
               const SizedBox(width: 6),
@@ -1439,55 +1414,59 @@ class CaptureDetailHeader extends StatelessWidget {
             Expanded(
               child: Row(
                 children: [
-                  Icon(
-                    captureKindIcon(card['kind']),
-                    size: 14,
-                    color: kb.fgMuted,
-                  ),
+                  Icon(captureKindIcon(card['kind']), size: 15, color: kb.ink2),
                   const SizedBox(width: 6),
                   Flexible(
                     child: KbStatusPill(label: status.label, tone: status.tone),
                   ),
                   if (pinned && !trashed) ...[
                     const SizedBox(width: 6),
-                    Icon(LucideIcons.pin, size: 13, color: kb.primary),
+                    Icon(LucideIcons.pin, size: 13, color: kb.amber),
                   ],
                 ],
               ),
             ),
             IconButton(
               onPressed: onPrevious,
+              style: circleBtnStyle,
               icon: const Icon(LucideIcons.chevronLeft, size: 16),
               tooltip: compact ? '上一张卡片' : '上一张卡片 (K)',
               visualDensity: VisualDensity.compact,
-              constraints: const BoxConstraints(minWidth: 30, minHeight: 30),
+              constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
               padding: EdgeInsets.zero,
             ),
+            const SizedBox(width: 6),
             IconButton(
               onPressed: onNext,
+              style: circleBtnStyle,
               icon: const Icon(LucideIcons.chevronRight, size: 16),
               tooltip: compact ? '下一张卡片' : '下一张卡片 (J)',
               visualDensity: VisualDensity.compact,
-              constraints: const BoxConstraints(minWidth: 30, minHeight: 30),
+              constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
               padding: EdgeInsets.zero,
             ),
+            const SizedBox(width: 6),
             IconButton(
               onPressed: onCopyMarkdown,
+              style: circleBtnStyle,
               icon: const Icon(LucideIcons.copy, size: 15),
               tooltip: '复制 Markdown',
               visualDensity: VisualDensity.compact,
-              constraints: const BoxConstraints(minWidth: 30, minHeight: 30),
+              constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
               padding: EdgeInsets.zero,
             ),
-            if (!showBackButton)
+            if (!showBackButton) ...[
+              const SizedBox(width: 6),
               IconButton(
                 onPressed: onClose,
+                style: circleBtnStyle,
                 icon: const Icon(LucideIcons.x, size: 16),
                 tooltip: '关闭详情',
                 visualDensity: VisualDensity.compact,
-                constraints: const BoxConstraints(minWidth: 30, minHeight: 30),
+                constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
                 padding: EdgeInsets.zero,
               ),
+            ],
           ],
         ),
       ),

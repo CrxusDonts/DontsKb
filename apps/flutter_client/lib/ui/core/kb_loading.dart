@@ -3,8 +3,9 @@ import 'dart:math' as math;
 import 'package:flutter/widgets.dart';
 
 import 'kb_motion.dart';
+import 'kb_tokens.dart';
 
-/// Cuelark ring in logical pixels. Supply a label when the spinner stands alone.
+/// Native arc spinner in logical pixels. Supply a [label] when standing alone.
 class KbSpinner extends StatefulWidget {
   const KbSpinner({super.key, this.size = 16, this.color, this.label});
 
@@ -39,7 +40,7 @@ class _KbSpinnerState extends State<KbSpinner>
         widget.color ??
         DefaultTextStyle.of(context).style.color ??
         IconTheme.of(context).color ??
-        const Color(0xff808080);
+        KbTokens.of(context).ink2;
     final ring = SizedBox.square(
       dimension: widget.size,
       child: RotationTransition(

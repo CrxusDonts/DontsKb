@@ -129,95 +129,108 @@ class _AgentTaskProposalSummaryState extends State<AgentTaskProposalSummary> {
       _ => '操作提案',
     };
     if (ref != null) {
-      return Material(
-        color: kb.surface,
-        shape: RoundedRectangleBorder(
-          borderRadius: kb.borderRadiusCard,
-          side: BorderSide(color: kb.line),
+      return DecoratedBox(
+        decoration: BoxDecoration(
+          borderRadius: kb.borderRadiusTile,
+          boxShadow: kb.shadowGlass,
         ),
-        clipBehavior: Clip.antiAlias,
-        child: Row(
-          children: [
-            Expanded(
-              child: InkWell(
-                onTap: widget.onOpenArticle ?? widget.onTap,
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 14,
-                    vertical: 12,
-                  ),
-                  child: Row(
-                    children: [
-                      Icon(LucideIcons.fileText, size: 20, color: kb.accent),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            FutureBuilder<Map<String, dynamic>>(
-                              future: _detail,
-                              builder: (context, snapshot) {
-                                final confirmed = agentMap(
-                                  snapshot.data?['proposal'],
-                                );
-                                final verified =
-                                    confirmed['id'] == proposal['id'] &&
-                                    confirmed['digest'] == proposal['digest'] &&
-                                    agentWorkRefKey(
-                                          appliedArticleRef(confirmed) ?? {},
-                                        ) ==
-                                        agentWorkRefKey(ref);
-                                final title = verified
-                                    ? (snapshot.data?['afterTitle'])
-                                    : null;
-                                return Text(
-                                  widget.articleTitle ??
-                                      (title is String &&
-                                              title.trim().isNotEmpty
-                                          ? title
-                                          : summary),
-                                  maxLines: 2,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: kb.uiTextStyle(
-                                    fontSize: 14,
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                );
-                              },
-                            ),
-                            Text(
-                              '${kind == 'document_create' ? '已创建文章' : '已更新文章'} · v${ref['revision']}',
-                              style: kb.uiTextStyle(
-                                fontSize: 12,
-                                color: kb.fgMuted,
+        child: Material(
+          color: kb.glassSolid,
+          shape: RoundedRectangleBorder(
+            borderRadius: kb.borderRadiusTile,
+            side: BorderSide(color: kb.rimFlat, width: 0.5),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: Row(
+            children: [
+              Expanded(
+                child: InkWell(
+                  onTap: widget.onOpenArticle ?? widget.onTap,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 13,
+                    ),
+                    child: Row(
+                      children: [
+                        Icon(LucideIcons.fileText, size: 20, color: kb.amber),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              FutureBuilder<Map<String, dynamic>>(
+                                future: _detail,
+                                builder: (context, snapshot) {
+                                  final confirmed = agentMap(
+                                    snapshot.data?['proposal'],
+                                  );
+                                  final verified =
+                                      confirmed['id'] == proposal['id'] &&
+                                      confirmed['digest'] ==
+                                          proposal['digest'] &&
+                                      agentWorkRefKey(
+                                            appliedArticleRef(confirmed) ?? {},
+                                          ) ==
+                                          agentWorkRefKey(ref);
+                                  final title = verified
+                                      ? (snapshot.data?['afterTitle'])
+                                      : null;
+                                  return Text(
+                                    widget.articleTitle ??
+                                        (title is String &&
+                                                title.trim().isNotEmpty
+                                            ? title
+                                            : summary),
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: kb.uiTextStyle(
+                                      fontSize: 14.5,
+                                      fontWeight: FontWeight.w600,
+                                      color: kb.ink,
+                                    ),
+                                  );
+                                },
                               ),
-                            ),
-                          ],
+                              Text(
+                                '${kind == 'document_create' ? '已创建文章' : '已更新文章'} · v${ref['revision']}',
+                                style: kb.tabularTextStyle(
+                                  fontSize: 12,
+                                  color: kb.ink2,
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
               ),
-            ),
-            if (proposal['autoApproved'] == true)
-              const Padding(
-                padding: EdgeInsets.only(right: 4),
-                child: KbStatusPill(
-                  label: 'Bypass',
-                  tone: KbStatusTone.warning,
-                  padding: EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+              if (proposal['autoApproved'] == true)
+                const Padding(
+                  padding: EdgeInsets.only(right: 4),
+                  child: KbStatusPill(
+                    label: 'Bypass',
+                    tone: KbStatusTone.warning,
+                    padding: EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                  ),
                 ),
+              PopupMenuButton<String>(
+                tooltip: '文章操作',
+                icon: Icon(LucideIcons.ellipsis, size: 16, color: kb.ink2),
+                onSelected: (_) => widget.onTap(),
+                itemBuilder: (menuContext) => [
+                  kbPopupMenuItem<String>(
+                    menuContext,
+                    value: 'review',
+                    icon: LucideIcons.fileDiff,
+                    label: '查看本次变更',
+                  ),
+                ],
               ),
-            PopupMenuButton<String>(
-              tooltip: '文章操作',
-              icon: const Icon(LucideIcons.ellipsis, size: 16),
-              onSelected: (_) => widget.onTap(),
-              itemBuilder: (_) => [
-                const PopupMenuItem(value: 'review', child: Text('查看本次变更')),
-              ],
-            ),
-          ],
+            ],
+          ),
         ),
       );
     }
@@ -234,19 +247,21 @@ class _AgentTaskProposalSummaryState extends State<AgentTaskProposalSummary> {
       onEnter: (_) => setState(() => _hovered = true),
       onExit: (_) => setState(() => _hovered = false),
       child: Material(
-        color: kb.surface,
-        borderRadius: kb.borderRadiusCard,
+        color: Colors.transparent,
+        borderRadius: kb.borderRadiusTile,
         child: InkWell(
-          borderRadius: kb.borderRadiusCard,
+          borderRadius: kb.borderRadiusTile,
           onTap: widget.onTap,
           child: AnimatedContainer(
             duration: KbMotion.fastOf(context),
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
-              color: kb.surface,
-              borderRadius: kb.borderRadiusCard,
-              border: Border.all(color: kb.line),
-              boxShadow: _hovered ? kb.shadowSurface : kb.shadowCard,
+              color: _hovered
+                  ? Color.alphaBlend(kb.hover, kb.glassSolid)
+                  : kb.glassSolid,
+              borderRadius: kb.borderRadiusTile,
+              border: Border.all(color: kb.rimFlat, width: 0.5),
+              boxShadow: kb.shadowGlass,
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -254,21 +269,17 @@ class _AgentTaskProposalSummaryState extends State<AgentTaskProposalSummary> {
               children: <Widget>[
                 Row(
                   children: <Widget>[
-                    Container(
-                      width: 36,
-                      height: 36,
-                      decoration: BoxDecoration(
-                        color: pending ? kb.accentSoft : kb.subtle,
-                        borderRadius: kb.borderRadiusControl,
-                      ),
-                      alignment: Alignment.center,
-                      child: Icon(
-                        pending ? LucideIcons.shieldQuestion : icon,
-                        size: 16,
-                        color: pending ? kb.accent : kb.fgMuted,
+                    SizedBox(
+                      width: 28,
+                      child: Center(
+                        child: Icon(
+                          pending ? LucideIcons.shieldQuestion : icon,
+                          size: 19,
+                          color: pending ? kb.amber : kb.ink2,
+                        ),
                       ),
                     ),
-                    const SizedBox(width: 11),
+                    const SizedBox(width: 10),
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -338,8 +349,8 @@ class _AgentTaskProposalSummaryState extends State<AgentTaskProposalSummary> {
                                     vertical: 2,
                                   ),
                                   decoration: BoxDecoration(
-                                    color: kb.subtle,
-                                    borderRadius: BorderRadius.circular(6),
+                                    color: kb.well,
+                                    borderRadius: kb.borderRadiusFull,
                                   ),
                                   child: Text(
                                     'v$baseRevision',
@@ -395,8 +406,8 @@ class _AgentTaskProposalSummaryState extends State<AgentTaskProposalSummary> {
                       vertical: 6,
                     ),
                     decoration: BoxDecoration(
-                      color: kb.paper,
-                      borderRadius: kb.borderRadiusMenuItem,
+                      color: kb.well.withValues(alpha: 0.5),
+                      borderRadius: kb.borderRadiusRibbon,
                     ),
                     child: Text(
                       preview,

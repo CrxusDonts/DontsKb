@@ -2,6 +2,7 @@ import 'dart:io';
 
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
@@ -17,6 +18,139 @@ const workspacePrimarySections = [
   ('/captures', '收集箱', LucideIcons.inbox, 'nav-captures'),
   ('/agent', 'Agent', LucideIcons.sparkles, 'nav-agent'),
 ];
+
+/// Height of the Native floating mobile glass capsule tab bar (`DESIGN.md` §4).
+const double kWorkspaceMobileBottomNavHeight = 62.0;
+
+/// Recommended bottom scroll padding when content flows under the floating bar.
+const double kWorkspaceMobileBottomNavClearance = 100.0;
+
+/// Total non-overlapping height reserved when a compact route keeps pinned
+/// bottom controls (such as an Agent composer or WebView editor) above the bar.
+const double kWorkspaceMobileBottomBarSpace = 86.0;
+
+/// Configurable trailing detached 62px circle action on [WorkspaceMobileBottomNav]
+/// (e.g., `/captures` swaps the default Search circle for a Glow `+` action).
+@immutable
+class WorkspaceMobileTrailingAction {
+  const WorkspaceMobileTrailingAction({
+    this.key,
+    required this.icon,
+    required this.tooltip,
+    required this.onPressed,
+    this.glow = false,
+    this.semanticLabel,
+  });
+
+  final Key? key;
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback onPressed;
+  final bool glow;
+  final String? semanticLabel;
+}
+
+class _WorkspaceMobileNavSlotEntry {
+  const _WorkspaceMobileNavSlotEntry({
+    required this.owner,
+    this.trailingAction,
+    this.overlayContent = false,
+    this.hideBottomNav = false,
+  });
+
+  final Object owner;
+  final WorkspaceMobileTrailingAction? trailingAction;
+  final bool overlayContent;
+  final bool hideBottomNav;
+}
+
+/// Route-scoped controller allowing compact mobile screens to customize the
+/// detached trailing circle action or opt into scrolling content behind the
+/// floating 62px glass tab bar.
+class WorkspaceMobileNavSlotController extends ChangeNotifier {
+  final Map<String, _WorkspaceMobileNavSlotEntry> _entries =
+      <String, _WorkspaceMobileNavSlotEntry>{};
+  bool _pendingNotify = false;
+  bool _disposed = false;
+
+  WorkspaceMobileTrailingAction? trailingActionFor(String path) =>
+      _entries[path]?.trailingAction;
+
+  bool overlaysContentFor(String path) =>
+      _entries[path]?.overlayContent ?? false;
+
+  bool hidesBottomNavFor(String path) => _entries[path]?.hideBottomNav ?? false;
+
+  void bind(
+    String path,
+    Object owner, {
+    WorkspaceMobileTrailingAction? trailingAction,
+    bool overlayContent = false,
+    bool hideBottomNav = false,
+  }) {
+    if (_disposed) return;
+    _entries[path] = _WorkspaceMobileNavSlotEntry(
+      owner: owner,
+      trailingAction: trailingAction,
+      overlayContent: overlayContent,
+      hideBottomNav: hideBottomNav,
+    );
+    _scheduleNotify();
+  }
+
+  void unbind(String path, Object owner) {
+    if (_disposed) return;
+    final current = _entries[path];
+    if (current == null || !identical(current.owner, owner)) return;
+    _entries.remove(path);
+    _scheduleNotify();
+  }
+
+  void _scheduleNotify() {
+    if (_disposed) return;
+    final phase = SchedulerBinding.instance.schedulerPhase;
+    if (phase == SchedulerPhase.persistentCallbacks ||
+        phase == SchedulerPhase.midFrameMicrotasks) {
+      if (_pendingNotify) return;
+      _pendingNotify = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _pendingNotify = false;
+        if (!_disposed) notifyListeners();
+      });
+    } else {
+      notifyListeners();
+    }
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    _entries.clear();
+    super.dispose();
+  }
+}
+
+/// Exposes the enclosing [WorkspaceMobileNavSlotController] and current bottom
+/// floating nav clearance to child routes inside [DontsKbApp].
+class WorkspaceMobileNavScope extends InheritedWidget {
+  const WorkspaceMobileNavScope({
+    super.key,
+    required this.controller,
+    required this.bottomClearance,
+    required super.child,
+  });
+
+  final WorkspaceMobileNavSlotController controller;
+  final double bottomClearance;
+
+  static WorkspaceMobileNavScope? maybeOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<WorkspaceMobileNavScope>();
+
+  @override
+  bool updateShouldNotify(covariant WorkspaceMobileNavScope oldWidget) =>
+      controller != oldWidget.controller ||
+      bottomClearance != oldWidget.bottomClearance;
+}
 
 class WorkspaceSidebarHeader extends StatelessWidget {
   const WorkspaceSidebarHeader({
@@ -45,7 +179,7 @@ class WorkspaceSidebarHeader extends StatelessWidget {
         SizedBox(
           height: kMacTitlebarHeight,
           child: Padding(
-            padding: const EdgeInsets.only(left: 10, right: 8),
+            padding: const EdgeInsets.only(left: 12, right: 10),
             child: Row(
               children: <Widget>[
                 Expanded(
@@ -55,30 +189,18 @@ class WorkspaceSidebarHeader extends StatelessWidget {
                       child: Row(
                         children: <Widget>[
                           const MacTrafficLightSpacer(),
-                          Container(
-                            width: 22,
-                            height: 22,
-                            decoration: BoxDecoration(
-                              color: kb.accent,
-                              borderRadius: kb.borderRadiusMenuItem,
-                            ),
-                            child: Icon(
-                              LucideIcons.bookOpen,
-                              size: 13,
-                              color: kb.onPrimary,
-                            ),
-                          ),
+                          Icon(LucideIcons.bookOpen, size: 18, color: kb.amber),
                           const SizedBox(width: 8),
                           Expanded(
                             child: Text(
                               'DontsKb',
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: kb.serifTextStyle(
-                                fontSize: 15,
+                              style: kb.uiTextStyle(
+                                fontSize: 15.5,
                                 fontWeight: FontWeight.w700,
                                 height: 1.2,
-                                color: kb.fg,
+                                color: kb.ink,
                               ),
                             ),
                           ),
@@ -95,7 +217,7 @@ class WorkspaceSidebarHeader extends StatelessWidget {
                       ? '关闭导航栏'
                       : '折叠侧栏',
                   icon: LucideIcons.panelLeftClose,
-                  size: 28,
+                  size: 30,
                   iconSize: 15,
                   onPressed: () {
                     final drawer = WorkspaceMobileDrawerScope.maybeOf(context);
@@ -111,7 +233,7 @@ class WorkspaceSidebarHeader extends StatelessWidget {
           ),
         ),
         Padding(
-          padding: const EdgeInsets.fromLTRB(10, 2, 10, 0),
+          padding: const EdgeInsets.fromLTRB(10, 4, 10, 0),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: <Widget>[
@@ -145,10 +267,7 @@ class WorkspaceSidebarHeader extends StatelessWidget {
                 ),
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 8),
-                child: Container(
-                  height: 1,
-                  color: kb.line.withValues(alpha: 0.65),
-                ),
+                child: Container(height: 0.5, color: kb.hairline),
               ),
             ],
           ),
@@ -202,11 +321,11 @@ class _WorkspaceSidebarFooterState extends State<WorkspaceSidebarFooter> {
     final kb = context.kb;
     final (themeIcon, themeTooltip) = _themeButtonMeta();
     return Padding(
-      padding: const EdgeInsets.fromLTRB(10, 6, 10, 10),
+      padding: const EdgeInsets.fromLTRB(10, 6, 10, 12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
-          Container(height: 1, color: kb.line.withValues(alpha: 0.65)),
+          Container(height: 0.5, color: kb.hairline),
           const SizedBox(height: 6),
           WorkspaceNavItem(
             key: const ValueKey('nav-blog'),
@@ -228,23 +347,15 @@ class _WorkspaceSidebarFooterState extends State<WorkspaceSidebarFooter> {
               widget.onNavigate('/settings');
             },
           ),
-          const SizedBox(height: 2),
+          const SizedBox(height: 4),
           Row(
             children: <Widget>[
               Expanded(
                 child: ShadPopover(
                   controller: _accountPopover,
-                  padding: const EdgeInsets.all(4),
-                  decoration: ShadDecoration(
-                    color: kb.surface,
-                    shadows: kb.shadowOverlay,
-                    border: ShadBorder.all(
-                      radius: kb.borderRadiusCard,
-                      width: 0,
-                    ),
-                  ),
+                  padding: const EdgeInsets.all(6),
                   popover: (_) => SizedBox(
-                    width: 184,
+                    width: 188,
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -287,8 +398,12 @@ class _WorkspaceSidebarFooterState extends State<WorkspaceSidebarFooter> {
                             },
                           ),
                         Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 3),
-                          child: Divider(height: 1, color: kb.line),
+                          padding: const EdgeInsets.symmetric(vertical: 4),
+                          child: Divider(
+                            height: 0.5,
+                            thickness: 0.5,
+                            color: kb.hairline,
+                          ),
                         ),
                         _AccountPopoverOption(
                           icon: LucideIcons.logOut,
@@ -322,7 +437,7 @@ class _WorkspaceSidebarFooterState extends State<WorkspaceSidebarFooter> {
                   key: const ValueKey('sidebar-theme-toggle-button'),
                   tooltip: themeTooltip,
                   icon: themeIcon,
-                  size: 30,
+                  size: 32,
                   iconSize: 15,
                   onPressed: toggleTheme,
                 ),
@@ -332,7 +447,7 @@ class _WorkspaceSidebarFooterState extends State<WorkspaceSidebarFooter> {
                 key: const ValueKey('sidebar-quick-capture-button'),
                 tooltip: '快速收集',
                 icon: LucideIcons.plus,
-                size: 30,
+                size: 32,
                 iconSize: 15,
                 onPressed: () {
                   WorkspaceMobileDrawerScope.maybeOf(context)?.closeDrawer();
@@ -360,20 +475,13 @@ class _SidebarCountBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final kb = context.kb;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
-      decoration: BoxDecoration(
-        color: selected ? kb.surface : kb.subtle,
-        borderRadius: BorderRadius.circular(999),
-      ),
-      child: Text(
-        count > 99 ? '99+' : '$count',
-        style: kb.uiTextStyle(
-          fontSize: 11,
-          fontWeight: FontWeight.w500,
-          height: 1.15,
-          color: kb.fgMuted,
-        ),
+    return Text(
+      count > 99 ? '99+' : '$count',
+      style: kb.tabularTextStyle(
+        fontSize: 12,
+        fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
+        height: 1.15,
+        color: selected ? kb.ink : kb.ink2,
       ),
     );
   }
@@ -420,22 +528,19 @@ class _SidebarSearchButtonState extends State<_SidebarSearchButton> {
             child: AnimatedContainer(
               duration: KbMotion.fastOf(context),
               curve: KbMotion.curve,
-              height: 33,
-              padding: const EdgeInsets.symmetric(horizontal: 9),
+              height: 34,
+              padding: const EdgeInsets.symmetric(horizontal: 11),
               decoration: BoxDecoration(
-                color: _hovered
-                    ? Color.alphaBlend(kb.hover, kb.surface)
-                    : kb.surface,
-                borderRadius: kb.borderRadiusControl,
+                color: _hovered ? Color.alphaBlend(kb.hover, kb.well) : kb.well,
+                borderRadius: kb.borderRadiusFull,
                 border: _focused
-                    ? Border.all(color: kb.primary, width: 1.5)
+                    ? Border.all(color: kb.amber, width: 1.5)
                     : null,
-                boxShadow: _hovered ? kb.shadowSurface : kb.shadowCard,
               ),
               child: Row(
                 children: <Widget>[
-                  Icon(LucideIcons.search, size: 14, color: kb.fgMuted),
-                  const SizedBox(width: 7),
+                  Icon(LucideIcons.search, size: 14, color: kb.ink2),
+                  const SizedBox(width: 8),
                   Expanded(
                     child: Text(
                       '搜索或执行命令',
@@ -443,7 +548,7 @@ class _SidebarSearchButtonState extends State<_SidebarSearchButton> {
                       overflow: TextOverflow.ellipsis,
                       style: kb.uiTextStyle(
                         fontSize: 12.5,
-                        color: kb.fgMuted,
+                        color: kb.ink2,
                         height: 1.2,
                       ),
                     ),
@@ -508,26 +613,26 @@ class _AccountMenuTriggerState extends State<_AccountMenuTrigger> {
             child: AnimatedContainer(
               duration: KbMotion.fastOf(context),
               curve: KbMotion.curve,
-              height: 32,
-              padding: const EdgeInsets.symmetric(horizontal: 8),
+              height: 34,
+              padding: const EdgeInsets.symmetric(horizontal: 9),
               decoration: BoxDecoration(
                 color: _hovered ? kb.hover : Colors.transparent,
-                borderRadius: kb.borderRadiusMenuItem,
+                borderRadius: kb.borderRadiusFull,
                 border: _focused
-                    ? Border.all(color: kb.primary, width: 1.5)
+                    ? Border.all(color: kb.amber, width: 1.5)
                     : null,
               ),
               child: Row(
                 children: <Widget>[
                   Container(
-                    width: 20,
-                    height: 20,
+                    width: 22,
+                    height: 22,
                     decoration: BoxDecoration(
-                      color: kb.subtle,
-                      borderRadius: kb.borderRadiusMenuItem,
+                      color: kb.well,
+                      shape: BoxShape.circle,
                     ),
                     alignment: Alignment.center,
-                    child: Icon(LucideIcons.user, size: 12, color: kb.fg),
+                    child: Icon(LucideIcons.user, size: 12, color: kb.ink2),
                   ),
                   const SizedBox(width: 8),
                   Expanded(
@@ -538,11 +643,11 @@ class _AccountMenuTriggerState extends State<_AccountMenuTrigger> {
                       style: kb.uiTextStyle(
                         fontSize: 13,
                         fontWeight: FontWeight.w500,
-                        color: kb.fg,
+                        color: kb.ink,
                       ),
                     ),
                   ),
-                  Icon(LucideIcons.chevronsUpDown, size: 13, color: kb.fgFaint),
+                  Icon(LucideIcons.chevronsUpDown, size: 13, color: kb.ink3),
                 ],
               ),
             ),
@@ -553,6 +658,11 @@ class _AccountMenuTriggerState extends State<_AccountMenuTrigger> {
   }
 }
 
+/// Iconic Native floating mobile bottom bar (`DESIGN.md` §4):
+/// - Left: 62px floating frosted-glass capsule (`首页 / 收集箱 / Agent`) with
+///   inset `well` active pill and amber selected icon + 10px/w600 label.
+/// - Right (10px gap): detached 62px floating glass circle (Search by default,
+///   or custom [trailingAction] such as Glow `+` on `/captures`).
 class WorkspaceMobileBottomNav extends StatelessWidget {
   const WorkspaceMobileBottomNav({
     super.key,
@@ -561,6 +671,9 @@ class WorkspaceMobileBottomNav extends StatelessWidget {
     required this.onSearch,
     this.captureCount = 0,
     this.agentHasAttention = false,
+    this.trailingAction,
+    this.enableBlur = true,
+    this.showBottomScrim = false,
   });
 
   final String currentPath;
@@ -568,6 +681,9 @@ class WorkspaceMobileBottomNav extends StatelessWidget {
   final VoidCallback onSearch;
   final int captureCount;
   final bool agentHasAttention;
+  final WorkspaceMobileTrailingAction? trailingAction;
+  final bool enableBlur;
+  final bool showBottomScrim;
 
   static const _destinations = <(String, String, IconData, String)>[
     ('/documents', '首页', LucideIcons.house, 'mobile-nav-documents'),
@@ -578,111 +694,205 @@ class WorkspaceMobileBottomNav extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final kb = context.kb;
-    Widget buildTab({
-      required Key key,
-      required String label,
-      required IconData icon,
-      required bool selected,
-      required VoidCallback onTap,
-      bool showDot = false,
-    }) {
-      final fg = selected ? kb.fg : kb.fgMuted;
-      return Expanded(
-        child: Semantics(
-          button: true,
-          selected: selected,
-          label: label,
-          child: InkWell(
-            key: key,
-            splashFactory: NoSplash.splashFactory,
-            onTap: onTap,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 5),
-              child: AnimatedContainer(
-                duration: KbMotion.fastOf(context),
-                curve: KbMotion.curve,
-                decoration: BoxDecoration(
-                  color: selected
-                      ? kb.subtle.withValues(alpha: 0.78)
-                      : Colors.transparent,
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: <Widget>[
-                    Stack(
-                      clipBehavior: Clip.none,
+    final trailing = trailingAction;
+
+    final barRow = SafeArea(
+      top: false,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 390),
+            child: Row(
+              children: <Widget>[
+                Expanded(
+                  child: KbGlassCapsule(
+                    key: const ValueKey('mobile-nav-capsule'),
+                    material: KbGlassMaterial.chrome,
+                    height: kWorkspaceMobileBottomNavHeight,
+                    padding: const EdgeInsets.all(4),
+                    enableBlur: enableBlur,
+                    child: Row(
                       children: <Widget>[
-                        Icon(icon, size: 18, color: fg),
-                        if (showDot)
-                          Positioned(
-                            right: -4,
-                            top: -2,
-                            child: SizedBox.square(
-                              dimension: 6,
-                              child: DecoratedBox(
-                                decoration: BoxDecoration(
-                                  color: kb.accent,
-                                  shape: BoxShape.circle,
-                                ),
-                              ),
-                            ),
+                        for (final (route, label, icon, keyName)
+                            in _destinations)
+                          _FloatingMobileTab(
+                            key: ValueKey(keyName),
+                            label: label,
+                            icon: icon,
+                            selected: currentPath == route,
+                            showDot:
+                                (route == '/captures' && captureCount > 0) ||
+                                (route == '/agent' && agentHasAttention),
+                            onTap: () => onSelect(route),
                           ),
                       ],
                     ),
-                    const SizedBox(height: 2),
-                    Text(
-                      label,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: kb.uiTextStyle(
-                        fontSize: 10.5,
-                        fontWeight: selected
-                            ? FontWeight.w600
-                            : FontWeight.w400,
-                        color: fg,
-                      ),
-                    ),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                if (trailing != null)
+                  KbGlassCircleButton(
+                    key: trailing.key,
+                    tooltip: trailing.tooltip,
+                    semanticLabel: trailing.semanticLabel ?? trailing.tooltip,
+                    icon: trailing.icon,
+                    size: kWorkspaceMobileBottomNavHeight,
+                    iconSize: 24,
+                    glow: trailing.glow,
+                    enableBlur: enableBlur,
+                    onPressed: trailing.onPressed,
+                  )
+                else
+                  KbGlassCircleButton(
+                    key: const ValueKey('mobile-nav-search'),
+                    tooltip: '搜索',
+                    semanticLabel: '搜索',
+                    icon: LucideIcons.search,
+                    size: kWorkspaceMobileBottomNavHeight,
+                    iconSize: 22,
+                    enableBlur: enableBlur,
+                    onPressed: onSearch,
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+
+    if (!showBottomScrim) return barRow;
+
+    return Stack(
+      alignment: Alignment.bottomCenter,
+      children: <Widget>[
+        Positioned(
+          left: 0,
+          right: 0,
+          bottom: 0,
+          height: 112,
+          child: IgnorePointer(
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.bottomCenter,
+                  end: Alignment.topCenter,
+                  colors: <Color>[
+                    kb.canvas.withValues(alpha: 0.85),
+                    kb.canvas.withValues(alpha: 0.35),
+                    kb.canvas.withValues(alpha: 0),
                   ],
+                  stops: const <double>[0.0, 0.55, 1.0],
                 ),
               ),
             ),
           ),
         ),
-      );
-    }
+        barRow,
+      ],
+    );
+  }
+}
 
-    return DecoratedBox(
+class _FloatingMobileTab extends StatefulWidget {
+  const _FloatingMobileTab({
+    super.key,
+    required this.label,
+    required this.icon,
+    required this.selected,
+    required this.showDot,
+    required this.onTap,
+  });
+
+  final String label;
+  final IconData icon;
+  final bool selected;
+  final bool showDot;
+  final VoidCallback onTap;
+
+  @override
+  State<_FloatingMobileTab> createState() => _FloatingMobileTabState();
+}
+
+class _FloatingMobileTabState extends State<_FloatingMobileTab> {
+  bool _pressed = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final kb = context.kb;
+    final fg = widget.selected ? kb.amber : kb.ink;
+    final reduced = KbMotion.isReduced(context);
+
+    final pill = AnimatedContainer(
+      duration: KbMotion.tabOf(context),
+      curve: KbMotion.curve,
       decoration: BoxDecoration(
-        color: kb.surface,
-        border: Border(top: BorderSide(color: kb.line)),
+        color: widget.selected ? kb.well : Colors.transparent,
+        borderRadius: kb.borderRadiusFull,
       ),
-      child: SafeArea(
-        top: false,
-        child: SizedBox(
-          height: 56,
-          child: Row(
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: <Widget>[
+          Stack(
+            clipBehavior: Clip.none,
             children: <Widget>[
-              for (final (route, label, icon, keyName) in _destinations)
-                buildTab(
-                  key: ValueKey(keyName),
-                  label: label,
-                  icon: icon,
-                  selected: currentPath == route,
-                  showDot:
-                      (route == '/captures' && captureCount > 0) ||
-                      (route == '/agent' && agentHasAttention),
-                  onTap: () => onSelect(route),
+              Icon(widget.icon, size: 22, color: fg),
+              if (widget.showDot)
+                Positioned(
+                  right: -4,
+                  top: -2,
+                  child: SizedBox.square(
+                    dimension: 6,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: kb.amber,
+                        shape: BoxShape.circle,
+                      ),
+                    ),
+                  ),
                 ),
-              buildTab(
-                key: const ValueKey('mobile-nav-search'),
-                label: '搜索',
-                icon: LucideIcons.search,
-                selected: false,
-                onTap: onSearch,
-              ),
             ],
           ),
+          const SizedBox(height: 2),
+          Text(
+            widget.label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: kb.uiTextStyle(
+              fontSize: 10,
+              fontWeight: FontWeight.w600,
+              height: 1.2,
+              color: fg,
+            ),
+          ),
+        ],
+      ),
+    );
+
+    return Expanded(
+      child: Semantics(
+        button: true,
+        selected: widget.selected,
+        label: widget.label,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTapDown: (_) => setState(() => _pressed = true),
+          onTapUp: (_) => setState(() => _pressed = false),
+          onTapCancel: () => setState(() => _pressed = false),
+          onTap: widget.onTap,
+          child: reduced
+              ? pill
+              : AnimatedScale(
+                  scale: _pressed ? 0.97 : 1.0,
+                  duration: KbMotion.fastOf(context),
+                  curve: KbMotion.curve,
+                  child: AnimatedOpacity(
+                    opacity: _pressed ? 0.7 : 1.0,
+                    duration: KbMotion.fastOf(context),
+                    curve: KbMotion.curve,
+                    child: pill,
+                  ),
+                ),
         ),
       ),
     );
@@ -712,9 +922,9 @@ class _AccountPopoverOptionState extends State<_AccountPopoverOption> {
   @override
   Widget build(BuildContext context) {
     final kb = context.kb;
-    final fg = widget.destructive ? kb.danger : kb.fg;
-    final iconColor = widget.destructive ? kb.danger : kb.fgMuted;
-    final hoverBg = widget.destructive ? kb.dangerTint : kb.hover;
+    final fg = widget.destructive ? kb.danger : kb.ink;
+    final iconColor = widget.destructive ? kb.danger : kb.ink2;
+    final hoverBg = widget.destructive ? kb.dangerTint : kb.well;
     return MouseRegion(
       cursor: SystemMouseCursors.click,
       onEnter: (_) => setState(() => _hovered = true),
@@ -723,20 +933,20 @@ class _AccountPopoverOptionState extends State<_AccountPopoverOption> {
         behavior: HitTestBehavior.opaque,
         onTap: widget.onTap,
         child: Container(
-          constraints: const BoxConstraints(minHeight: 30),
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+          constraints: const BoxConstraints(minHeight: 34),
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
           decoration: BoxDecoration(
             color: _hovered ? hoverBg : Colors.transparent,
-            borderRadius: kb.borderRadiusMenuItem,
+            borderRadius: kb.borderRadiusRibbon,
           ),
           child: Row(
             children: <Widget>[
-              Icon(widget.icon, size: 14, color: iconColor),
-              const SizedBox(width: 8),
+              Icon(widget.icon, size: 15, color: iconColor),
+              const SizedBox(width: 9),
               Expanded(
                 child: Text(
                   widget.label,
-                  style: kb.uiTextStyle(fontSize: 13, color: fg),
+                  style: kb.uiTextStyle(fontSize: 13.5, color: fg),
                 ),
               ),
             ],

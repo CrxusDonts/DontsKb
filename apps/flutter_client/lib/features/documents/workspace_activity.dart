@@ -15,17 +15,26 @@ import 'workspace_activity_metrics.dart';
 
 typedef _ActivityResult = ({WorkspaceActivitySummary summary, String timeZone});
 
+typedef WorkspaceActivityStateSnapshot = ({
+  bool loading,
+  bool hasError,
+  WorkspaceActivityRange range,
+  WorkspaceActivitySummary? summary,
+});
+
 class WorkspaceActivity extends StatefulWidget {
   const WorkspaceActivity({
     super.key,
     required this.api,
     required this.authorized,
     required this.openItem,
+    this.onStateChanged,
   });
 
   final ApiClient api;
   final bool Function() authorized;
   final VoidCallback? Function(WorkspaceActivityItem item) openItem;
+  final ValueChanged<WorkspaceActivityStateSnapshot>? onStateChanged;
 
   @override
   State<WorkspaceActivity> createState() => _WorkspaceActivityState();
@@ -51,6 +60,24 @@ class _WorkspaceActivityState extends State<WorkspaceActivity>
       _startLoad();
       _scheduleMidnight();
     }
+  }
+
+  void _emitState({
+    required bool loading,
+    required bool hasError,
+    WorkspaceActivitySummary? summary,
+  }) {
+    final callback = widget.onStateChanged;
+    if (callback == null) return;
+    final snapshot = (
+      loading: loading,
+      hasError: hasError,
+      range: _range,
+      summary: summary,
+    );
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) widget.onStateChanged?.call(snapshot);
+    });
   }
 
   @override
@@ -86,6 +113,7 @@ class _WorkspaceActivityState extends State<WorkspaceActivity>
   }
 
   void _startLoad() {
+    _emitState(loading: true, hasError: false, summary: _latest?.summary);
     final loading = _load();
     // Two refreshes can replace a future before FutureBuilder subscribes.
     // The current future still delivers its result or error to the widget.
@@ -103,23 +131,31 @@ class _WorkspaceActivityState extends State<WorkspaceActivity>
     if (!mounted || request.isCancelled || !widget.authorized()) {
       throw const ApiException(message: '当前工作区不可用。');
     }
-    final raw = await api.get(
-      '/api/v1/workspace/activity',
-      query: {'range': range.query, 'timeZone': timeZone},
-      cancelToken: request,
-    );
-    final summary = WorkspaceActivitySummary.fromJson(raw);
-    final result = (summary: summary, timeZone: timeZone);
-    if (mounted && !request.isCancelled && widget.authorized()) {
-      final previous = _latest;
-      if (previous != null &&
-          (previous.timeZone != timeZone ||
-              previous.summary.to != summary.to)) {
-        setState(_resetWindow);
+    try {
+      final raw = await api.get(
+        '/api/v1/workspace/activity',
+        query: {'range': range.query, 'timeZone': timeZone},
+        cancelToken: request,
+      );
+      final summary = WorkspaceActivitySummary.fromJson(raw);
+      final result = (summary: summary, timeZone: timeZone);
+      if (mounted && !request.isCancelled && widget.authorized()) {
+        final previous = _latest;
+        if (previous != null &&
+            (previous.timeZone != timeZone ||
+                previous.summary.to != summary.to)) {
+          setState(_resetWindow);
+        }
+        _latest = result;
+        _emitState(loading: false, hasError: false, summary: summary);
       }
-      _latest = result;
+      return result;
+    } catch (_) {
+      if (mounted && !request.isCancelled && widget.authorized()) {
+        _emitState(loading: false, hasError: true, summary: _latest?.summary);
+      }
+      rethrow;
     }
-    return result;
   }
 
   void _changeRange(WorkspaceActivityRange range) {
@@ -145,45 +181,45 @@ class _WorkspaceActivityState extends State<WorkspaceActivity>
     return LayoutBuilder(
       builder: (context, constraints) {
         final compact = constraints.maxWidth < 640;
-        return Material(
-          color: kb.surface,
-          shape: RoundedRectangleBorder(
-            side: BorderSide(color: kb.line),
-            borderRadius: kb.borderRadiusCard,
-          ),
-          clipBehavior: Clip.antiAlias,
-          child: Padding(
-            padding: EdgeInsets.all(compact ? 13 : 20),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                _ActivityHeader(range: _range, onChange: _changeRange),
-                const SizedBox(height: 12),
-                if (widget.authorized())
-                  FutureBuilder<_ActivityResult>(
-                    future: _loading,
-                    builder: (context, snapshot) {
-                      if (!widget.authorized()) return const SizedBox.shrink();
-                      if (snapshot.connectionState != ConnectionState.done) {
-                        return const WorkspaceActivityLoading('正在加载工作区活动');
-                      }
-                      if (snapshot.hasError) {
-                        return WorkspaceActivityRetry(
-                          label: '暂时无法加载工作区活动',
-                          onRetry: _refresh,
-                        );
-                      }
-                      return _buildContent(
-                        context,
-                        snapshot.requireData,
-                        compact: compact,
+        return KbGlassPanel.clear(
+          radius: kb.radiusHeroPanel,
+          padding: EdgeInsets.all(compact ? 14 : 16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _ActivityHeader(
+                range: _range,
+                compact: compact,
+                onChange: _changeRange,
+              ),
+              SizedBox(height: compact ? 8 : 10),
+              if (widget.authorized())
+                FutureBuilder<_ActivityResult>(
+                  future: _loading,
+                  builder: (context, snapshot) {
+                    if (!widget.authorized()) return const SizedBox.shrink();
+                    if (snapshot.connectionState != ConnectionState.done) {
+                      return const WorkspaceActivityLoading('正在加载工作区活动');
+                    }
+                    if (snapshot.hasError) {
+                      return WorkspaceActivityRetry(
+                        label: '暂时无法加载工作区活动',
+                        onRetry: _refresh,
                       );
-                    },
-                  )
-                else
-                  const Text('重新登录后可查看工作区活动。'),
-              ],
-            ),
+                    }
+                    return _buildContent(
+                      context,
+                      snapshot.requireData,
+                      compact: compact,
+                    );
+                  },
+                )
+              else
+                Text(
+                  '重新登录后可查看工作区活动。',
+                  style: kb.uiTextStyle(fontSize: 13, color: kb.ink2),
+                ),
+            ],
           ),
         );
       },
@@ -272,7 +308,7 @@ class _WorkspaceActivityState extends State<WorkspaceActivity>
             padding: const EdgeInsets.only(top: 6, bottom: 2),
             child: Text(
               '该范围内暂无活动。',
-              style: kb.uiTextStyle(fontSize: 12, color: kb.fgMuted),
+              style: kb.uiTextStyle(fontSize: 12.5, color: kb.ink2),
             ),
           ),
         WorkspaceActivityMetrics(summary: summary, compact: compact),
@@ -282,9 +318,14 @@ class _WorkspaceActivityState extends State<WorkspaceActivity>
 }
 
 class _ActivityHeader extends StatelessWidget {
-  const _ActivityHeader({required this.range, required this.onChange});
+  const _ActivityHeader({
+    required this.range,
+    required this.compact,
+    required this.onChange,
+  });
 
   final WorkspaceActivityRange range;
+  final bool compact;
   final ValueChanged<WorkspaceActivityRange> onChange;
 
   @override
@@ -292,46 +333,26 @@ class _ActivityHeader extends StatelessWidget {
     final kb = context.kb;
     final title = Text(
       '工作区活动',
-      style: kb.serifTextStyle(fontSize: 17, fontWeight: FontWeight.w600),
+      style: kb.uiTextStyle(
+        fontSize: compact ? 15.5 : 17,
+        fontWeight: FontWeight.w600,
+        height: 1.25,
+        color: kb.ink,
+      ),
     );
-    final ranges = DecoratedBox(
-      decoration: BoxDecoration(
-        color: kb.subtle,
-        borderRadius: kb.borderRadiusControl,
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(2),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            for (final choice in WorkspaceActivityRange.values)
-              Semantics(
-                selected: choice == range,
-                child: TextButton(
-                  key: ValueKey('workspace-activity-range-${choice.query}'),
-                  style: TextButton.styleFrom(
-                    backgroundColor: choice == range ? kb.surface : null,
-                    foregroundColor: choice == range ? kb.fg : kb.fgMuted,
-                    minimumSize: const Size(42, 32),
-                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                    padding: const EdgeInsets.symmetric(horizontal: 7),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(6),
-                    ),
-                  ),
-                  onPressed: () => onChange(choice),
-                  child: Text(
-                    choice.label,
-                    style: kb.uiTextStyle(
-                      fontSize: 12,
-                      fontWeight: choice == range ? FontWeight.w600 : null,
-                    ),
-                  ),
-                ),
-              ),
-          ],
-        ),
-      ),
+    final ranges = KbSegmentedControl<WorkspaceActivityRange>(
+      value: range,
+      compact: true,
+      semanticLabel: '活动范围',
+      options: [
+        for (final choice in WorkspaceActivityRange.values)
+          KbSegmentedOption<WorkspaceActivityRange>(
+            key: ValueKey('workspace-activity-range-${choice.query}'),
+            value: choice,
+            label: choice.label,
+          ),
+      ],
+      onChanged: onChange,
     );
     return LayoutBuilder(
       builder: (context, constraints) {

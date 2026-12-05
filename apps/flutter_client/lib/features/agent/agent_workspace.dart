@@ -25,12 +25,12 @@ export 'agent_workspace_data.dart'
 export 'agent_workspace_selection.dart'
     show AgentWorkspaceSelection, AgentWorkspaceTab;
 
-/// Right-side Artifact & Diff split canvas (Scheme 2 Light Editorial Paper).
+/// Right-side Artifact & Diff split canvas (Native reading sheet).
 ///
 /// Features ONE crisp 44px single-row header (left: artifact filename + muted
 /// `vN` chip or compact multi-item pills; right: `预览 | 源码`, compact `文件`
 /// / `终端` switcher when multiple tabs exist, and concise action icons) over
-/// a calm `kb.paper` / `kb.surface` canvas.
+/// a calm `kb.readingSurface` / `kb.glassSolid` canvas.
 class AgentWorkspace extends StatefulWidget {
   const AgentWorkspace({
     super.key,
@@ -382,7 +382,9 @@ class _AgentWorkspaceState extends State<AgentWorkspace> {
     final active = projection.active;
 
     final content = Material(
-      color: kb.paper,
+      color: widget.onClose != null
+          ? Colors.transparent
+          : kb.readingSurfaceSolid,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
@@ -417,7 +419,7 @@ class _AgentWorkspaceState extends State<AgentWorkspace> {
             approvalMode: widget.controller.approvalMode,
             articleActionBusy: widget.articleActionBusy,
           ),
-          Divider(height: 1, thickness: 1, color: kb.line),
+          Divider(height: 0.5, thickness: 0.5, color: kb.hairline),
           if (error != null)
             KbBanner(
               message: error!,
@@ -502,6 +504,11 @@ class _AgentWorkspaceState extends State<AgentWorkspace> {
     if (widget.onClose != null) return content;
     final viewport = MediaQuery.sizeOf(context);
     return Dialog(
+      backgroundColor: kb.readingSurfaceSolid,
+      shape: RoundedRectangleBorder(
+        borderRadius: kb.borderRadiusHeroPanel,
+        side: BorderSide(color: kb.rimFlat, width: 0.5),
+      ),
       clipBehavior: Clip.antiAlias,
       child: ConstrainedBox(
         constraints: BoxConstraints(
@@ -562,7 +569,7 @@ class _AgentWorkspaceState extends State<AgentWorkspace> {
                   leading: Icon(
                     LucideIcons.fileDiff,
                     size: 16,
-                    color: context.kb.primary,
+                    color: context.kb.amber,
                   ),
                   title: '${p['summary'] ?? '提案'}',
                   description:

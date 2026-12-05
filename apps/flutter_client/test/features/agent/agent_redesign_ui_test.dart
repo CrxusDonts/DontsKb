@@ -2313,7 +2313,7 @@ void main() {
 
       const kb = KbTokens.light;
 
-      // The user bubble points toward its author.
+      // The user bubble uses Native soft well fill with 24px tile radius.
       final bubbleContainer = tester.widget<Container>(
         find
             .ancestor(
@@ -2323,17 +2323,9 @@ void main() {
             .first,
       );
       final bubbleDeco = bubbleContainer.decoration! as BoxDecoration;
-      expect(bubbleDeco.color, kb.subtle);
+      expect(bubbleDeco.color, kb.well);
       expect(bubbleDeco.border, isNull);
-      expect(
-        bubbleDeco.borderRadius,
-        const BorderRadiusDirectional.only(
-          topStart: Radius.circular(16),
-          topEnd: Radius.circular(6),
-          bottomStart: Radius.circular(16),
-          bottomEnd: Radius.circular(16),
-        ),
-      );
+      expect(bubbleDeco.borderRadius, kb.borderRadiusTile);
 
       // 2. Collapsed execution status and duration.
       expect(find.text('已生成回答 · 2 秒'), findsOneWidget);
@@ -2342,7 +2334,7 @@ void main() {
       expect(tester.widget<InkWell>(output).onTap, isNotNull);
       expect(find.text('任务文件（1）'), findsNothing);
 
-      // The prompt input keeps a visible outline at rest.
+      // The prompt input keeps a visible hairline outline on its reading surface.
       final composerCard = tester.widget<AnimatedContainer>(
         find.descendant(
           of: find.byType(AgentComposerCard),
@@ -2351,12 +2343,12 @@ void main() {
                 w is AnimatedContainer &&
                 w.decoration is BoxDecoration &&
                 (w.decoration! as BoxDecoration).borderRadius ==
-                    BorderRadius.circular(kb.radiusComposer),
+                    BorderRadius.circular(kb.radiusHeroPanel),
           ),
         ),
       );
       final composerDeco = composerCard.decoration! as BoxDecoration;
-      expect(composerDeco.color, kb.surface);
+      expect(composerDeco.color, kb.readingSurface);
       expect(composerDeco.border, isA<Border>());
       expect(composerDeco.boxShadow, isNotEmpty);
 

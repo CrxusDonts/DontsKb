@@ -330,16 +330,14 @@ class _DelegatedTaskCardState extends State<_DelegatedTaskCard> {
     final thirdLine = _resolveThirdLine(task);
 
     final borderColor = widget.selected
-        ? (isFailed ? kb.danger.withValues(alpha: 0.75) : kb.primary)
-        : _hovered
-        ? kb.lineStrong
-        : kb.line;
-    final borderWidth = widget.selected ? 1.5 : 1.0;
+        ? (isFailed ? kb.danger.withValues(alpha: 0.75) : kb.amber)
+        : kb.rimFlat;
+    final borderWidth = widget.selected ? 1.2 : 0.5;
     final backgroundColor = widget.selected
-        ? kb.surface
+        ? kb.glassSolid
         : _hovered
-        ? Color.alphaBlend(kb.hover, kb.surface)
-        : kb.surface;
+        ? Color.alphaBlend(kb.hover, kb.glassSolid)
+        : kb.glassSolid;
 
     final showStop = isRunning && widget.onCancel != null;
     final showRetry = (isFailed || isCancelled) && widget.onRetry != null;
@@ -353,140 +351,154 @@ class _DelegatedTaskCardState extends State<_DelegatedTaskCard> {
             : MouseCursor.defer,
         onEnter: (_) => setState(() => _hovered = true),
         onExit: (_) => setState(() => _hovered = false),
-        child: Material(
-          color: backgroundColor,
-          shape: RoundedRectangleBorder(
-            borderRadius: kb.borderRadiusCard,
-            side: BorderSide(color: borderColor, width: borderWidth),
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            borderRadius: kb.borderRadiusTile,
+            boxShadow: kb.shadowGlass,
           ),
-          clipBehavior: Clip.antiAlias,
-          child: InkWell(
-            onTap: widget.onSelect,
-            hoverColor: Colors.transparent,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.center,
-                    children: [
-                      Expanded(
-                        child: Wrap(
-                          spacing: 6,
-                          runSpacing: 4,
-                          crossAxisAlignment: WrapCrossAlignment.center,
-                          children: [
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 6,
-                                vertical: 2,
-                              ),
-                              decoration: BoxDecoration(
-                                color: kb.subtle,
-                                borderRadius: BorderRadius.circular(6),
-                                border: Border.all(color: kb.line),
-                              ),
-                              child: Text(
-                                role,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: kb.uiTextStyle(
-                                  fontSize: 11.5,
-                                  fontWeight: FontWeight.w500,
-                                  height: 1.2,
-                                  color: kb.fg,
-                                ),
-                              ),
-                            ),
-                            Semantics(
-                              liveRegion: true,
-                              child: KbStatusPill(
-                                label: statusMeta.label,
-                                tone: statusMeta.tone,
-                                showDot: statusMeta.showDot,
-                                breathing: statusMeta.breathing,
-                                icon: statusMeta.icon,
+          child: Material(
+            color: backgroundColor,
+            shape: RoundedRectangleBorder(
+              borderRadius: kb.borderRadiusTile,
+              side: BorderSide(color: borderColor, width: borderWidth),
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              onTap: widget.onSelect,
+              hoverColor: Colors.transparent,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 12,
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.center,
+                      children: [
+                        Expanded(
+                          child: Wrap(
+                            spacing: 6,
+                            runSpacing: 4,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: [
+                              Container(
                                 padding: const EdgeInsets.symmetric(
-                                  horizontal: 7,
-                                  vertical: 2.5,
+                                  horizontal: 9,
+                                  vertical: 3,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: kb.well,
+                                  borderRadius: kb.borderRadiusFull,
+                                ),
+                                child: Text(
+                                  role,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: kb.uiTextStyle(
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.w500,
+                                    height: 1.2,
+                                    color: kb.ink,
+                                  ),
                                 ),
                               ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      if (metrics.isNotEmpty || showStop || showRetry) ...[
-                        const SizedBox(width: 8),
-                        Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            if (metrics.isNotEmpty)
-                              Text(
-                                metrics,
-                                style: kb.monoTextStyle(
-                                  fontSize: 11.5,
-                                  color: isFailed ? kb.danger : kb.fgMuted,
+                              Semantics(
+                                liveRegion: true,
+                                child: KbStatusPill(
+                                  label: statusMeta.label,
+                                  tone: statusMeta.tone,
+                                  showDot: statusMeta.showDot,
+                                  breathing: statusMeta.breathing,
+                                  icon: statusMeta.icon,
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 7,
+                                    vertical: 2.5,
+                                  ),
                                 ),
-                              ),
-                            if (showStop) ...[
-                              if (metrics.isNotEmpty) const SizedBox(width: 8),
-                              _CardQuickAction(
-                                key: ValueKey('agent-delegated-stop-$id'),
-                                label: widget.cancelling ? '停止中' : '单停',
-                                color: kb.fgMuted,
-                                busy: widget.cancelling,
-                                onTap: widget.cancelling
-                                    ? null
-                                    : widget.onCancel,
-                              ),
-                            ] else if (showRetry) ...[
-                              if (metrics.isNotEmpty) const SizedBox(width: 8),
-                              _CardQuickAction(
-                                key: ValueKey('agent-delegated-retry-$id'),
-                                label: '重试',
-                                color: isFailed ? kb.danger : kb.fg,
-                                onTap: widget.onRetry,
                               ),
                             ],
-                          ],
+                          ),
                         ),
+                        if (metrics.isNotEmpty || showStop || showRetry) ...[
+                          const SizedBox(width: 8),
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              if (metrics.isNotEmpty)
+                                Text(
+                                  metrics,
+                                  style: kb.monoTextStyle(
+                                    fontSize: 11.5,
+                                    color: isFailed ? kb.danger : kb.fgMuted,
+                                  ),
+                                ),
+                              if (showStop) ...[
+                                if (metrics.isNotEmpty)
+                                  const SizedBox(width: 8),
+                                _CardQuickAction(
+                                  key: ValueKey('agent-delegated-stop-$id'),
+                                  label: widget.cancelling ? '停止中' : '单停',
+                                  color: kb.fgMuted,
+                                  busy: widget.cancelling,
+                                  onTap: widget.cancelling
+                                      ? null
+                                      : widget.onCancel,
+                                ),
+                              ] else if (showRetry) ...[
+                                if (metrics.isNotEmpty)
+                                  const SizedBox(width: 8),
+                                _CardQuickAction(
+                                  key: ValueKey('agent-delegated-retry-$id'),
+                                  label: '重试',
+                                  color: isFailed ? kb.danger : kb.fg,
+                                  onTap: widget.onRetry,
+                                ),
+                              ],
+                            ],
+                          ),
+                        ],
                       ],
-                    ],
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    goal,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: kb.uiTextStyle(
-                      fontSize: 13.5,
-                      fontWeight: FontWeight.w600,
-                      height: 1.38,
-                      color: kb.fg,
                     ),
-                  ),
-                  if (thirdLine != null) ...[
-                    const SizedBox(height: 3),
+                    const SizedBox(height: 6),
                     Text(
-                      thirdLine.text,
+                      goal,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: thirdLine.mono
-                          ? kb.monoTextStyle(
-                              fontSize: 11.5,
-                              height: 1.35,
-                              color: thirdLine.danger ? kb.danger : kb.fgMuted,
-                            )
-                          : kb.uiTextStyle(
-                              fontSize: 12,
-                              height: 1.38,
-                              color: thirdLine.danger ? kb.danger : kb.fgMuted,
-                            ),
+                      style: kb.uiTextStyle(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w600,
+                        height: 1.38,
+                        color: kb.fg,
+                      ),
                     ),
+                    if (thirdLine != null) ...[
+                      const SizedBox(height: 3),
+                      Text(
+                        thirdLine.text,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: thirdLine.mono
+                            ? kb.monoTextStyle(
+                                fontSize: 11.5,
+                                height: 1.35,
+                                color: thirdLine.danger
+                                    ? kb.danger
+                                    : kb.fgMuted,
+                              )
+                            : kb.uiTextStyle(
+                                fontSize: 12,
+                                height: 1.38,
+                                color: thirdLine.danger
+                                    ? kb.danger
+                                    : kb.fgMuted,
+                              ),
+                      ),
+                    ],
                   ],
-                ],
+                ),
               ),
             ),
           ),
@@ -548,7 +560,7 @@ class _CardQuickAction extends StatelessWidget {
     return Material(
       color: Colors.transparent,
       child: InkWell(
-        borderRadius: BorderRadius.circular(6),
+        borderRadius: kb.borderRadiusFull,
         onTap: onTap,
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),

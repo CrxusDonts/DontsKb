@@ -161,23 +161,23 @@ class _ExecutionRailFrame extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final kb = context.kb;
-    final railColor = kb.line.withValues(alpha: 0.9);
+    final railColor = kb.hairline;
     return Stack(
       children: <Widget>[
         if (!isFirst)
           Positioned(
-            left: 7.25,
+            left: 7.75,
             top: 0,
             height: 14,
-            width: 1.5,
+            width: 0.5,
             child: ColoredBox(color: railColor),
           ),
         if (!isLast)
           Positioned(
-            left: 7.25,
+            left: 7.75,
             top: 14,
             bottom: 0,
-            width: 1.5,
+            width: 0.5,
             child: ColoredBox(color: railColor),
           ),
         Positioned(
@@ -198,7 +198,7 @@ Widget _toolStatusMarker(KbTokens kb, Object? status, {required bool failed}) {
   if (status == 'running') {
     return Tooltip(
       message: label,
-      child: SizedBox.square(dimension: 12, child: KbSpinner(color: kb.accent)),
+      child: SizedBox.square(dimension: 12, child: KbSpinner(color: kb.amber)),
     );
   }
   if (failed) {
@@ -376,10 +376,7 @@ class _AgentExecutionBatchStepState extends State<AgentExecutionBatchStep> {
               padding: const EdgeInsets.only(left: 10),
               decoration: BoxDecoration(
                 border: Border(
-                  left: BorderSide(
-                    color: kb.line.withValues(alpha: 0.75),
-                    width: 1,
-                  ),
+                  left: BorderSide(color: kb.hairline, width: 0.5),
                 ),
               ),
               child: Column(
@@ -532,11 +529,12 @@ class _AgentExecutionStepState extends State<AgentExecutionStep> {
           if (_open)
             Container(
               margin: const EdgeInsets.only(top: 4, bottom: 6),
-              padding: const EdgeInsets.all(10),
+              padding: const EdgeInsets.all(14),
               decoration: BoxDecoration(
-                color: kb.surface,
-                borderRadius: BorderRadius.circular(8),
-                border: Border.all(color: kb.line),
+                color: kb.readingSurfaceSolid,
+                borderRadius: kb.borderRadiusTile,
+                border: Border.all(color: kb.rimFlat, width: 0.5),
+                boxShadow: kb.shadowGlass,
               ),
               child: _ExecutionDetail(
                 key: detailKey,
@@ -717,13 +715,15 @@ class _AgentExecutionStepState extends State<AgentExecutionStep> {
         if (_open)
           Container(
             margin: const EdgeInsets.only(top: 4, bottom: 6),
-            padding: const EdgeInsets.all(10),
+            padding: const EdgeInsets.all(14),
             decoration: BoxDecoration(
-              color: kb.surface,
-              borderRadius: BorderRadius.circular(8),
+              color: kb.readingSurfaceSolid,
+              borderRadius: kb.borderRadiusTile,
               border: Border.all(
-                color: failed ? kb.danger.withValues(alpha: .35) : kb.line,
+                color: failed ? kb.danger.withValues(alpha: .35) : kb.rimFlat,
+                width: 0.5,
               ),
+              boxShadow: kb.shadowGlass,
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,

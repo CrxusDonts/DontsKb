@@ -234,7 +234,7 @@ class _RichMermaidBlockState extends State<RichMermaidBlock> {
   }
 
   void _openFullscreen(MermaidRenderResult diagram) {
-    showDialog<void>(
+    showKbDialog<void>(
       context: context,
       builder: (dialogContext) => _MermaidZoomDialog(diagram: diagram),
     );
@@ -243,9 +243,8 @@ class _RichMermaidBlockState extends State<RichMermaidBlock> {
   @override
   Widget build(BuildContext context) {
     final kb = context.kb;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
     if (widget.streaming) {
-      return _buildStatus(context, text: '正在生成 Mermaid 图表…', accent: kb.accent);
+      return _buildStatus(context, text: '正在生成 Mermaid 图表…', accent: kb.amber);
     }
     if (_loading && _diagram == null) {
       return _buildStatus(
@@ -260,9 +259,9 @@ class _RichMermaidBlockState extends State<RichMermaidBlock> {
         onTap: () => _openFullscreen(diagram),
         child: Container(
           decoration: BoxDecoration(
-            color: isDark ? kb.panel : kb.surface,
-            borderRadius: kb.borderRadiusControl,
-            border: Border.all(color: kb.line),
+            color: kb.readingSurfaceSolid,
+            borderRadius: kb.borderRadiusTile,
+            border: Border.all(color: kb.hairline, width: 0.5),
           ),
           padding: const EdgeInsets.all(10),
           child: Column(
@@ -330,9 +329,9 @@ class _RichMermaidBlockState extends State<RichMermaidBlock> {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       decoration: BoxDecoration(
-        color: kb.panel,
-        borderRadius: kb.borderRadiusControl,
-        border: Border.all(color: kb.line),
+        color: kb.well.withValues(alpha: 0.6),
+        borderRadius: kb.borderRadiusRibbon,
+        border: Border.all(color: kb.hairline, width: 0.5),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -362,13 +361,12 @@ class _MermaidZoomDialog extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final kb = context.kb;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
     return Dialog(
-      backgroundColor: isDark ? kb.panel : kb.surface,
+      backgroundColor: kb.readingSurfaceSolid,
       insetPadding: const EdgeInsets.all(16),
       shape: RoundedRectangleBorder(
-        borderRadius: kb.borderRadiusSurface,
-        side: BorderSide(color: kb.lineStrong),
+        borderRadius: kb.borderRadiusHeroPanel,
+        side: BorderSide(color: kb.rimFlat, width: 0.5),
       ),
       child: SizedBox(
         width: double.infinity,
@@ -377,7 +375,7 @@ class _MermaidZoomDialog extends StatelessWidget {
           children: <Widget>[
             Positioned.fill(
               child: ClipRRect(
-                borderRadius: kb.borderRadiusSurface,
+                borderRadius: kb.borderRadiusHeroPanel,
                 child: InteractiveViewer(
                   minScale: 0.5,
                   maxScale: 6.0,
@@ -396,16 +394,15 @@ class _MermaidZoomDialog extends StatelessWidget {
               ),
             ),
             Positioned(
-              top: 10,
-              right: 10,
-              child: Material(
-                color: kb.surface.withValues(alpha: 0.9),
-                borderRadius: BorderRadius.circular(999),
-                child: IconButton(
-                  tooltip: '关闭',
-                  icon: Icon(LucideIcons.x, size: 18, color: kb.fg),
-                  onPressed: () => Navigator.of(context).pop(),
-                ),
+              top: 12,
+              right: 12,
+              child: KbGlassCircleButton(
+                tooltip: '关闭',
+                icon: LucideIcons.x,
+                size: 38,
+                iconSize: 18,
+                enableBlur: false,
+                onPressed: () => Navigator.of(context).pop(),
               ),
             ),
           ],

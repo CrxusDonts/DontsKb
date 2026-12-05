@@ -37,7 +37,9 @@ test('protected image controls persist presentation and alt with undo, and zoom 
   await open(page);
   await expect(page.locator('.native-asset-image img')).toBeVisible();
   await page.getByLabel('图片宽度百分比').fill('55'); await page.getByLabel('图片宽度百分比').press('Tab');
-  await page.getByLabel('图片对齐').selectOption('center');
+  await expect(page.locator('.native-asset-controls select')).toHaveCount(0);
+  await page.getByRole('combobox', { name: '图片对齐' }).click();
+  await page.getByRole('listbox', { name: '图片对齐' }).getByRole('option', { name: '居中', exact: true }).click();
   await page.getByLabel('图片块高度').fill('320'); await page.getByLabel('图片块高度').press('Tab');
   await page.getByLabel('图片替代文字').fill('示意图'); await page.getByLabel('图片替代文字').press('Tab');
   expect(await snapshot(page)).toMatchObject({ blockId: 'image1', assetId, widthPercent: 55, alignment: 'center', blockHeight: 320, alt: '示意图' });
@@ -131,7 +133,9 @@ test('replacing an image preserves block identity and presentation across acknow
   await open(page);
   await page.getByLabel('图片宽度百分比').fill('65');
   await page.getByLabel('图片宽度百分比').press('Tab');
-  await page.getByLabel('图片对齐').selectOption('center');
+  await expect(page.locator('.native-asset-controls select')).toHaveCount(0);
+  await page.getByRole('combobox', { name: '图片对齐' }).click();
+  await page.getByRole('listbox', { name: '图片对齐' }).getByRole('option', { name: '居中', exact: true }).click();
   await page.getByLabel('图片块高度').fill('300');
   await page.getByLabel('图片块高度').press('Tab');
   await page.getByLabel('图片替代文字').fill('已有替代文字');
@@ -217,7 +221,8 @@ test('deleting an image cancels replacement and rejects late upload replies', as
 
 test('right alignment anchors resizing to the right and freezing cancels a gesture', async ({ page }) => {
   await open(page);
-  await page.getByLabel('图片对齐').selectOption('right');
+  await page.getByRole('combobox', { name: '图片对齐' }).click();
+  await page.getByRole('listbox', { name: '图片对齐' }).getByRole('option', { name: '右对齐', exact: true }).click();
   await expect(page.getByRole('button', { name: '拖动图片右边调整宽度' })).toHaveCount(0);
   const figure = page.locator('.native-asset-image');
   const frame = figure.locator('.native-asset-image-frame');

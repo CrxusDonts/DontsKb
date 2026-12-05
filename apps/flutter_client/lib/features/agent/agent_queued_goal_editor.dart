@@ -27,7 +27,7 @@ Future<void> showAgentQueuedGoalEditor(
       (pending == null && !controller.canEditGoal(task))) {
     return;
   }
-  await showDialog<void>(
+  await showKbDialog<void>(
     context: context,
     builder: (_) => AgentQueuedGoalEditor(
       goal: pending?.instruction ?? '${task['goal'] ?? ''}',
@@ -88,6 +88,11 @@ class _AgentQueuedGoalEditorState extends State<AgentQueuedGoalEditor> {
 
   @override
   Widget build(BuildContext context) {
+    final kb = context.kb;
+    final multilineBorder = OutlineInputBorder(
+      borderRadius: kb.borderRadiusTile,
+      borderSide: BorderSide(color: kb.hairline, width: 0.5),
+    );
     return ensureKbShadTheme(
       context,
       child: PopScope(
@@ -110,7 +115,14 @@ class _AgentQueuedGoalEditorState extends State<AgentQueuedGoalEditor> {
                   inputFormatters: <TextInputFormatter>[
                     LengthLimitingTextInputFormatter(agentGoalLimit),
                   ],
-                  decoration: const InputDecoration(labelText: '新的排队目标'),
+                  decoration: InputDecoration(
+                    labelText: '新的排队目标',
+                    border: multilineBorder,
+                    enabledBorder: multilineBorder,
+                    focusedBorder: multilineBorder.copyWith(
+                      borderSide: BorderSide(color: kb.amber, width: 1.5),
+                    ),
+                  ),
                   onChanged: (_) => setState(() {}),
                 ),
                 if (_frozen)

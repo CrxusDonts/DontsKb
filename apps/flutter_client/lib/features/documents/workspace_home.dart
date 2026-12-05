@@ -1,7 +1,10 @@
+import 'dart:math' as math;
+
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
+import '../../app/workspace_navigation.dart';
 import '../../app/workspace_shell.dart';
 import '../../data/api_client.dart';
 import '../../platform/window_chrome.dart';
@@ -54,6 +57,14 @@ class _WorkspaceHomeState extends State<WorkspaceHome> {
   late final Object? _owner = widget.authenticatedScope?.call();
   Future<List<Map>>? _navigation;
   Future<_CapturePreviews>? _captures;
+  List<Map>? _recentPages;
+  int? _captureTotal;
+  WorkspaceActivityStateSnapshot _activityState = (
+    loading: true,
+    hasError: false,
+    range: WorkspaceActivityRange.month,
+    summary: null,
+  );
   int _activityRefreshGeneration = 0;
 
   bool _authorized() =>
@@ -71,7 +82,11 @@ class _WorkspaceHomeState extends State<WorkspaceHome> {
 
   Future<List<Map>> _loadNavigation() async {
     final data = await widget.api.get('/api/v1/navigation') as Map;
-    return (data['recent'] as List).cast<Map>().take(8).toList();
+    final items = (data['recent'] as List).cast<Map>().take(8).toList();
+    if (mounted && _authorized()) {
+      setState(() => _recentPages = items);
+    }
+    return items;
   }
 
   Future<_CapturePreviews> _loadCaptures() async {
@@ -81,6 +96,7 @@ class _WorkspaceHomeState extends State<WorkspaceHome> {
     ]);
     final count = (result[1] as Map)['total'] as int;
     if (mounted && _authorized()) {
+      setState(() => _captureTotal = count);
       widget.onCaptureCountChanged?.call(count);
     }
     return (
@@ -129,54 +145,34 @@ class _WorkspaceHomeState extends State<WorkspaceHome> {
     return '${date.month} 月 ${date.day} 日';
   }
 
+  IconData _captureKindGlyph(Object? kind) => switch (kind) {
+    'link' => LucideIcons.link2,
+    'quote' => LucideIcons.quote,
+    'image' => LucideIcons.image,
+    'note' => LucideIcons.stickyNote,
+    _ => LucideIcons.inbox,
+  };
+
   @override
   Widget build(BuildContext context) {
-    final kb = context.kb;
     final now = DateTime.now();
     final sidebarCollapsed = WorkspaceSidebarChromeScope.isCollapsedOf(context);
     final drawer = WorkspaceMobileDrawerScope.maybeOf(context);
     final compactDrawerAvailable =
         drawer != null && drawer.isCompact && drawer.hasDrawer;
+    final bottomClearance =
+        WorkspaceMobileNavScope.maybeOf(context)?.bottomClearance ?? 0.0;
+
     return ensureKbShadTheme(
       context,
       child: Column(
         children: [
           if (compactDrawerAvailable)
-            DecoratedBox(
-              decoration: BoxDecoration(
-                border: Border(bottom: BorderSide(color: kb.line)),
-              ),
-              child: SizedBox(
-                height: kMacTitlebarHeight,
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 10),
-                  child: Row(
-                    children: [
-                      const WorkspaceMobileDrawerButton(),
-                      Icon(LucideIcons.bookOpen, size: 16, color: kb.accent),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          'DontsKb',
-                          style: kb.serifTextStyle(
-                            fontSize: 15,
-                            fontWeight: FontWeight.w700,
-                            height: 1.2,
-                            color: kb.fg,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            )
+            _buildMobileTopBar(context, drawer)
           else
             WindowDragArea(
               child: SizedBox(
-                height: sidebarCollapsed
-                    ? kMacTitlebarHeight
-                    : kMacTitlebarHeight / 2,
+                height: sidebarCollapsed ? kMacTitlebarHeight : 6,
               ),
             ),
           Expanded(
@@ -186,39 +182,46 @@ class _WorkspaceHomeState extends State<WorkspaceHome> {
                 physics: const AlwaysScrollableScrollPhysics(),
                 child: Center(
                   child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 1120),
+                    constraints: const BoxConstraints(maxWidth: 1024),
                     child: LayoutBuilder(
                       builder: (context, constraints) {
                         final compact = constraints.maxWidth < 690;
                         final previews = [
-                          _recentSection(now),
+                          _recentSection(now, compact: compact),
                           if (widget.onOpenCaptures != null)
-                            _capturesSection(now),
+                            _capturesSection(now, compact: compact),
                         ];
                         return Padding(
                           padding: EdgeInsets.fromLTRB(
-                            compact ? 15 : 28,
-                            compact ? 13 : 18,
-                            compact ? 15 : 28,
-                            44,
+                            compact ? 20 : 28,
+                            compact ? 10 : 10,
+                            compact ? 20 : 28,
+                            math.max(44.0, bottomClearance + 20.0),
                           ),
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
-                              _buildHeader(context, now, compact: compact),
-                              SizedBox(height: compact ? 15 : 20),
+                              _buildHeroBlock(context, now, compact: compact),
+                              const SizedBox(height: 12),
                               WorkspaceActivity(
                                 key: ValueKey(_activityRefreshGeneration),
                                 api: widget.api,
                                 authorized: _authorized,
                                 openItem: _openActivityItem,
+                                onStateChanged: (next) {
+                                  if (mounted) {
+                                    setState(() => _activityState = next);
+                                  }
+                                },
                               ),
+                              const SizedBox(height: 12),
+                              _buildQuickActions(context, compact: compact),
                               if (_authorized()) ...[
-                                SizedBox(height: compact ? 14 : 20),
+                                SizedBox(height: compact ? 20 : 24),
                                 if (compact || previews.length == 1)
                                   for (final (index, section)
                                       in previews.indexed) ...[
-                                    if (index > 0) const SizedBox(height: 16),
+                                    if (index > 0) const SizedBox(height: 18),
                                     section,
                                   ]
                                 else
@@ -247,7 +250,70 @@ class _WorkspaceHomeState extends State<WorkspaceHome> {
     );
   }
 
-  Widget _buildHeader(
+  Widget _buildMobileTopBar(
+    BuildContext context,
+    WorkspaceMobileDrawerScope drawer,
+  ) {
+    final kb = context.kb;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 8, 20, 4),
+      child: Row(
+        children: [
+          Semantics(
+            button: true,
+            label: '打开导航栏',
+            child: Tooltip(
+              message: '打开导航栏',
+              child: GestureDetector(
+                key: const ValueKey('mobile-drawer-open-button'),
+                behavior: HitTestBehavior.opaque,
+                onTap: drawer.openDrawer,
+                child: KbGlassCapsule(
+                  height: 44,
+                  padding: const EdgeInsets.symmetric(horizontal: 14),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(LucideIcons.bookOpen, size: 15, color: kb.amber),
+                      const SizedBox(width: 8),
+                      Text(
+                        'DontsKb',
+                        style: kb.uiTextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w600,
+                          height: 1.2,
+                          color: kb.ink,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+          const Spacer(),
+          if (widget.onQuickCapture != null)
+            KbGlassCircleButton(
+              tooltip: '随手记',
+              icon: LucideIcons.penLine,
+              size: 44,
+              iconSize: 19,
+              onPressed: widget.onQuickCapture,
+            )
+          else if (widget.onSearch != null)
+            KbGlassCircleButton(
+              tooltip: '搜索',
+              icon: LucideIcons.search,
+              size: 44,
+              iconSize: 19,
+              onPressed: widget.onSearch,
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildHeroBlock(
     BuildContext context,
     DateTime now, {
     required bool compact,
@@ -260,310 +326,594 @@ class _WorkspaceHomeState extends State<WorkspaceHome> {
         : '晚上好';
     final weekday = ['一', '二', '三', '四', '五', '六', '日'][now.weekday - 1];
     final username = widget.username;
-    final heading = Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Flexible(
-          child: Text(
-            username == null || username.isEmpty
-                ? greeting
-                : '$greeting，$username',
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: kb.serifTextStyle(
-              fontSize: compact ? 23 : 27,
-              height: 1.2,
-              fontWeight: FontWeight.w600,
-            ),
+    final eyebrowTitle = username == null || username.isEmpty
+        ? greeting
+        : '$greeting，$username';
+    final dateText = '${activityDateLabel(now)} · 星期$weekday';
+
+    final summary = _activityState.summary;
+    final loadingActivity = _activityState.loading && summary == null;
+    final activeDays = summary?.activeDays;
+    final editedPages = summary?.counts.editedPages;
+    final newCaptures = summary?.counts.newCaptures;
+    final rangeLabel = _activityState.range.label;
+
+    final String statement;
+    if (loadingActivity) {
+      statement = '正在整理你的写作节奏…';
+    } else if (_activityState.hasError && summary == null) {
+      statement = '随时继续落笔与整理';
+    } else if (editedPages != null || newCaptures != null) {
+      final parts = <String>[
+        if (editedPages != null && editedPages > 0) '编辑 $editedPages 篇',
+        if (newCaptures != null && newCaptures > 0) '收集 $newCaptures 条',
+      ];
+      statement = parts.isEmpty
+          ? '准备好写下新的想法'
+          : '近 $rangeLabel${parts.join('，')}';
+    } else if (_recentPages != null && _recentPages!.isNotEmpty) {
+      statement = '近期更新 ${_recentPages!.length} 篇，随时继续落笔';
+    } else {
+      statement = '安静写作、随时收集';
+    }
+
+    final latestTitle = _recentPages != null && _recentPages!.isNotEmpty
+        ? ((_recentPages!.first['title'] as String?)?.trim().isNotEmpty == true
+              ? _recentPages!.first['title'] as String
+              : '无标题')
+        : null;
+    final String note;
+    if (_captureTotal != null && _captureTotal! > 0) {
+      note = '收集箱有 $_captureTotal 条待整理';
+    } else if (latestTitle != null) {
+      note = '上次编辑：$latestTitle';
+    } else {
+      note = '让知识在安静与秩序中自然沉淀';
+    }
+
+    Widget? figureWidget;
+    if (loadingActivity) {
+      figureWidget = KbSkeleton(
+        enabled: true,
+        child: Container(
+          margin: const EdgeInsets.symmetric(vertical: 4),
+          width: 112,
+          height: compact ? 58 : 62,
+          decoration: BoxDecoration(
+            color: kb.well,
+            borderRadius: kb.borderRadiusTile,
           ),
         ),
-        const SizedBox(width: 9),
-        Flexible(
-          child: Text(
-            '${activityDateLabel(now)} · 星期$weekday',
-            textAlign: compact ? TextAlign.end : TextAlign.start,
-            style: kb.uiTextStyle(fontSize: 11, color: kb.fgMuted),
-          ),
-        ),
-      ],
-    );
-    final create = ShadButton(
-      size: compact ? ShadButtonSize.sm : ShadButtonSize.regular,
-      onPressed: widget.onCreate,
-      leading: const Icon(LucideIcons.plus, size: 15),
-      child: const Text('新建页面'),
-    );
-    final capture = widget.onQuickCapture == null
-        ? null
-        : ShadButton.secondary(
-            size: compact ? ShadButtonSize.sm : ShadButtonSize.regular,
-            onPressed: widget.onQuickCapture,
-            leading: const Icon(LucideIcons.penLine, size: 14),
-            child: const Text('随手记'),
-          );
-    final actionHeight = compact ? 30.0 : 34.0;
-    final import = SizedBox(
-      height: actionHeight,
-      width: actionHeight,
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: kb.surface,
-          border: Border.all(color: kb.line.withValues(alpha: 0.7)),
-          borderRadius: kb.borderRadiusControl,
-          boxShadow: kb.shadowCard,
-        ),
-        child: PopupMenuButton<bool>(
-          tooltip: '导入',
-          padding: EdgeInsets.zero,
-          iconSize: 15,
-          constraints: const BoxConstraints(minWidth: 140),
-          icon: Icon(LucideIcons.upload, size: 15, color: kb.fg),
-          onSelected: (html) {
-            if (!_authorized()) return;
-            if (html) {
-              widget.onImportHtml?.call();
-            } else {
-              widget.onImport();
-            }
-          },
-          itemBuilder: (_) => [
-            const PopupMenuItem(value: false, child: Text('导入 Markdown')),
-            if (widget.onImportHtml != null)
-              const PopupMenuItem(value: true, child: Text('导入 HTML')),
-          ],
-        ),
-      ),
-    );
-    if (compact && MediaQuery.textScalerOf(context).scale(13) <= 17) {
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          heading,
-          const SizedBox(height: 8),
-          Row(
-            children: [
-              Expanded(child: create),
-              if (capture != null) ...[
-                const SizedBox(width: 8),
-                Expanded(child: capture),
-              ],
-              const SizedBox(width: 8),
-              import,
-            ],
-          ),
-        ],
+      );
+    } else if (activeDays != null) {
+      figureWidget = KbFigure(
+        size: KbFigureSize.hero,
+        compact: compact,
+        digitSize: compact ? 60 : 64,
+        unitSize: compact ? 24 : 26,
+        value: '$activeDays',
+        unit: '天',
+      );
+    } else if (!_activityState.hasError && _recentPages != null) {
+      figureWidget = KbFigure(
+        size: KbFigureSize.hero,
+        compact: compact,
+        digitSize: compact ? 60 : 64,
+        unitSize: compact ? 24 : 26,
+        value: '${_recentPages!.length}',
+        unit: '篇',
       );
     }
-    return Wrap(
-      spacing: 8,
-      runSpacing: 8,
-      alignment: WrapAlignment.spaceBetween,
-      crossAxisAlignment: WrapCrossAlignment.center,
-      children: [
-        heading,
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: [create, ?capture, import],
-        ),
-      ],
-    );
-  }
 
-  Widget _recentSection(DateTime now) => FutureBuilder<List<Map>>(
-    future: _navigation,
-    builder: (context, snapshot) => _HomePreviewSection(
-      title: '继续写作',
-      link: '全部页面',
-      onOpenList: widget.onShowAllDocuments,
-      children: [
-        if (snapshot.connectionState != ConnectionState.done)
-          const _HomePreviewStatus('正在加载最近的页面…', loading: true)
-        else if (snapshot.hasError)
-          _HomePreviewStatus(
-            '最近的页面暂时无法加载',
-            onRetry: () => setState(() => _navigation = _loadNavigation()),
-          )
-        else if (snapshot.requireData.isEmpty)
-          const _HomePreviewStatus('还没有最近访问的页面'),
-        for (final page in snapshot.data ?? const <Map>[])
-          _HomePreviewRow(
-            title: (page['title'] as String?)?.trim().isNotEmpty == true
-                ? page['title'] as String
-                : '无标题',
-            meta: _relative(page['visitedAt'] ?? page['updatedAt'], now),
-            onTap: () {
-              if (_authorized()) widget.onOpenDocument(page['id'] as String);
-            },
-          ),
-      ],
-    ),
-  );
-
-  Widget _capturesSection(DateTime now) => FutureBuilder<_CapturePreviews>(
-    future: _captures,
-    builder: (context, snapshot) => _HomePreviewSection(
-      title: '待整理收集',
-      link: '进入收集箱',
-      onOpenList: widget.onOpenCaptures,
-      count: snapshot.data?.count,
-      children: [
-        if (snapshot.connectionState != ConnectionState.done)
-          const _HomePreviewStatus('正在加载收集…', loading: true)
-        else if (snapshot.hasError)
-          _HomePreviewStatus(
-            '收集暂时无法加载',
-            onRetry: () => setState(() => _captures = _loadCaptures()),
-          )
-        else if (snapshot.requireData.items.isEmpty)
-          const _HomePreviewStatus('暂无收集卡片'),
-        for (final capture in snapshot.data?.items ?? const <Map>[])
-          _HomePreviewRow(
-            title:
-                (capture['displayTitle'] as String?)?.trim().isNotEmpty == true
-                ? capture['displayTitle'] as String
-                : (capture['rawText'] as String?)?.trim().isNotEmpty == true
-                ? capture['rawText'] as String
-                : '未命名收集',
-            meta: [
-              _relative(capture['createdAt'], now),
-              capture['sourceHostname'] as String? ?? '收集',
-            ].where((part) => part.isNotEmpty).join(' · '),
-            onTap: () {
-              if (!_authorized()) return;
-              final id = capture['id'];
-              final open = widget.onOpenCapture;
-              if (id is String && open != null) {
-                open(id);
-              } else {
-                widget.onOpenCaptures?.call();
-              }
-            },
-          ),
-      ],
-    ),
-  );
-}
-
-class _HomePreviewSection extends StatelessWidget {
-  const _HomePreviewSection({
-    required this.title,
-    required this.link,
-    required this.children,
-    this.onOpenList,
-    this.count,
-  });
-
-  final String title;
-  final String link;
-  final VoidCallback? onOpenList;
-  final int? count;
-  final List<Widget> children;
-
-  @override
-  Widget build(BuildContext context) {
-    final kb = context.kb;
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Row(
+          crossAxisAlignment: CrossAxisAlignment.baseline,
+          textBaseline: TextBaseline.alphabetic,
           children: [
-            Flexible(
+            Expanded(
               child: Text(
-                title,
-                style: kb.serifTextStyle(
-                  fontSize: 16,
+                eyebrowTitle,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: kb.uiTextStyle(
+                  fontSize: compact ? 16 : 17,
                   fontWeight: FontWeight.w600,
+                  height: 1.3,
+                  color: kb.ink2,
                 ),
               ),
             ),
-            if ((count ?? 0) > 0) ...[
-              const SizedBox(width: 7),
-              KbStatusPill(label: '$count', tone: KbStatusTone.neutral),
-            ],
-            const Spacer(),
-            if (onOpenList != null)
-              TextButton.icon(
-                iconAlignment: IconAlignment.end,
-                icon: const Icon(LucideIcons.chevronRight, size: 13),
-                style: TextButton.styleFrom(
-                  foregroundColor: kb.fgMuted,
-                  padding: const EdgeInsets.symmetric(horizontal: 6),
-                ),
-                onPressed: onOpenList,
-                label: Text(
-                  link,
-                  style: kb.uiTextStyle(fontSize: 11, color: kb.fgMuted),
-                ),
+            const SizedBox(width: 10),
+            Text(
+              dateText,
+              style: kb.tabularTextStyle(
+                fontSize: compact ? 12.5 : 14,
+                color: kb.ink2,
               ),
+            ),
           ],
         ),
-        for (final (index, child) in children.indexed) ...[
-          if (index > 0) const SizedBox(height: 7),
-          child,
-        ],
+        if (figureWidget != null) ...[const SizedBox(height: 2), figureWidget],
+        SizedBox(height: compact ? 4 : 6),
+        Text(
+          statement,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: kb.uiTextStyle(
+            fontSize: compact ? 18 : 20,
+            fontWeight: FontWeight.w600,
+            height: 1.3,
+            color: kb.ink,
+          ),
+        ),
+        const SizedBox(height: 2),
+        Text(
+          note,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: kb.uiTextStyle(
+            fontSize: compact ? 13.5 : 15,
+            fontWeight: FontWeight.w400,
+            height: 1.35,
+            color: kb.ink2,
+          ),
+        ),
       ],
     );
   }
+
+  Widget _buildQuickActions(BuildContext context, {required bool compact}) {
+    final tiles = <Widget>[
+      _QuickActionTile(
+        icon: LucideIcons.filePlus2,
+        label: '新建页面',
+        amber: true,
+        compact: compact,
+        onTap: widget.onCreate,
+      ),
+      if (widget.onQuickCapture != null)
+        _QuickActionTile(
+          icon: LucideIcons.penLine,
+          label: '随手记',
+          compact: compact,
+          onTap: widget.onQuickCapture!,
+        ),
+      _ImportQuickActionTile(
+        compact: compact,
+        hasHtml: widget.onImportHtml != null,
+        onImportMarkdown: () {
+          if (_authorized()) widget.onImport();
+        },
+        onImportHtml: () {
+          if (_authorized()) widget.onImportHtml?.call();
+        },
+      ),
+      if (widget.onShowAllDocuments != null)
+        _QuickActionTile(
+          icon: LucideIcons.files,
+          label: '全部页面',
+          compact: compact,
+          onTap: widget.onShowAllDocuments!,
+        )
+      else if (widget.onSearch != null)
+        _QuickActionTile(
+          icon: LucideIcons.search,
+          label: '搜索知识',
+          compact: compact,
+          onTap: widget.onSearch!,
+        )
+      else if (widget.onOpenCaptures != null)
+        _QuickActionTile(
+          icon: LucideIcons.inbox,
+          label: '收集箱',
+          compact: compact,
+          onTap: widget.onOpenCaptures!,
+        ),
+    ];
+
+    final gap = compact ? 10.0 : 12.0;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        if (constraints.maxWidth < 310 && tiles.length > 2) {
+          return Column(
+            children: [
+              Row(
+                children: [
+                  Expanded(child: tiles[0]),
+                  SizedBox(width: gap),
+                  Expanded(child: tiles[1]),
+                ],
+              ),
+              SizedBox(height: gap),
+              Row(
+                children: [
+                  for (var i = 2; i < tiles.length; i++) ...[
+                    if (i > 2) SizedBox(width: gap),
+                    Expanded(child: tiles[i]),
+                  ],
+                ],
+              ),
+            ],
+          );
+        }
+        return Semantics(
+          container: true,
+          label: '快捷操作',
+          child: Row(
+            children: [
+              for (var i = 0; i < tiles.length; i++) ...[
+                if (i > 0) SizedBox(width: gap),
+                Expanded(child: tiles[i]),
+              ],
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _recentSection(DateTime now, {required bool compact}) =>
+      FutureBuilder<List<Map>>(
+        future: _navigation,
+        builder: (context, snapshot) {
+          final headerLink = widget.onShowAllDocuments == null
+              ? null
+              : _SectionLink(label: '全部页面', onTap: widget.onShowAllDocuments!);
+
+          if (snapshot.connectionState != ConnectionState.done) {
+            return KbListPanel(
+              title: '继续写作',
+              trailing: headerLink,
+              showDividers: false,
+              children: [const _HomePreviewStatus('正在加载最近的页面…', loading: true)],
+            );
+          }
+          if (snapshot.hasError) {
+            return KbListPanel(
+              title: '继续写作',
+              trailing: headerLink,
+              showDividers: false,
+              children: [
+                _HomePreviewStatus(
+                  '最近的页面暂时无法加载',
+                  onRetry: () =>
+                      setState(() => _navigation = _loadNavigation()),
+                ),
+              ],
+            );
+          }
+          final pages = snapshot.requireData;
+          if (pages.isEmpty) {
+            return KbListPanel(
+              title: '继续写作',
+              trailing: headerLink,
+              showDividers: false,
+              children: const [_HomePreviewStatus('还没有最近访问的页面')],
+            );
+          }
+          return KbListPanel(
+            title: '继续写作',
+            trailing: headerLink,
+            children: [
+              for (final (index, page) in pages.indexed)
+                KbListRow(
+                  icon: LucideIcons.fileText,
+                  title: (page['title'] as String?)?.trim().isNotEmpty == true
+                      ? page['title'] as String
+                      : '无标题',
+                  subtitle: index == 0 ? '最近编辑' : null,
+                  trailingText: _relative(
+                    page['visitedAt'] ?? page['updatedAt'],
+                    now,
+                  ),
+                  isCurrent: index == 0,
+                  dense: !compact,
+                  showChevron: true,
+                  onTap: () {
+                    if (_authorized()) {
+                      widget.onOpenDocument(page['id'] as String);
+                    }
+                  },
+                ),
+            ],
+          );
+        },
+      );
+
+  Widget _capturesSection(DateTime now, {required bool compact}) =>
+      FutureBuilder<_CapturePreviews>(
+        future: _captures,
+        builder: (context, snapshot) {
+          final kb = context.kb;
+          final count = snapshot.data?.count;
+          final trailing = Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if ((count ?? 0) > 0) ...[
+                Text(
+                  '$count 条',
+                  style: kb.tabularTextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w500,
+                    color: kb.ink2,
+                  ),
+                ),
+                const SizedBox(width: 8),
+              ],
+              if (widget.onOpenCaptures != null)
+                _SectionLink(label: '进入收集箱', onTap: widget.onOpenCaptures!),
+            ],
+          );
+
+          if (snapshot.connectionState != ConnectionState.done) {
+            return KbListPanel(
+              title: '待整理收集',
+              trailing: trailing,
+              showDividers: false,
+              children: const [_HomePreviewStatus('正在加载收集…', loading: true)],
+            );
+          }
+          if (snapshot.hasError) {
+            return KbListPanel(
+              title: '待整理收集',
+              trailing: trailing,
+              showDividers: false,
+              children: [
+                _HomePreviewStatus(
+                  '收集暂时无法加载',
+                  onRetry: () => setState(() => _captures = _loadCaptures()),
+                ),
+              ],
+            );
+          }
+          final items = snapshot.requireData.items;
+          if (items.isEmpty) {
+            return KbListPanel(
+              title: '待整理收集',
+              trailing: trailing,
+              showDividers: false,
+              children: const [_HomePreviewStatus('暂无收集卡片')],
+            );
+          }
+          return KbListPanel(
+            title: '待整理收集',
+            trailing: trailing,
+            children: [
+              for (final capture in items)
+                KbListRow(
+                  icon: _captureKindGlyph(capture['kind']),
+                  title:
+                      (capture['displayTitle'] as String?)?.trim().isNotEmpty ==
+                          true
+                      ? capture['displayTitle'] as String
+                      : (capture['rawText'] as String?)?.trim().isNotEmpty ==
+                            true
+                      ? capture['rawText'] as String
+                      : '未命名收集',
+                  subtitle: capture['sourceHostname'] as String? ?? '收集',
+                  trailingText: _relative(capture['createdAt'], now),
+                  dense: !compact,
+                  showChevron: true,
+                  onTap: () {
+                    if (!_authorized()) return;
+                    final id = capture['id'];
+                    final open = widget.onOpenCapture;
+                    if (id is String && open != null) {
+                      open(id);
+                    } else {
+                      widget.onOpenCaptures?.call();
+                    }
+                  },
+                ),
+            ],
+          );
+        },
+      );
 }
 
-class _HomePreviewRow extends StatelessWidget {
-  const _HomePreviewRow({
-    required this.title,
-    required this.meta,
-    required this.onTap,
-  });
+class _SectionLink extends StatefulWidget {
+  const _SectionLink({required this.label, required this.onTap});
 
-  final String title;
-  final String meta;
+  final String label;
   final VoidCallback onTap;
 
   @override
+  State<_SectionLink> createState() => _SectionLinkState();
+}
+
+class _SectionLinkState extends State<_SectionLink> {
+  bool _hovered = false;
+
+  @override
   Widget build(BuildContext context) {
     final kb = context.kb;
-    return Material(
-      color: kb.surface,
-      clipBehavior: Clip.antiAlias,
-      shape: RoundedRectangleBorder(
-        side: BorderSide(color: kb.line),
-        borderRadius: kb.borderRadiusCard,
-      ),
-      child: InkWell(
-        onTap: onTap,
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      onEnter: (_) => setState(() => _hovered = true),
+      onExit: (_) => setState(() => _hovered = false),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: widget.onTap,
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 10),
+          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
           child: Row(
+            mainAxisSize: MainAxisSize.min,
             children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      title,
-                      style: kb.uiTextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w500,
-                      ),
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    if (meta.isNotEmpty) ...[
-                      const SizedBox(height: 4),
-                      Text(
-                        meta,
-                        style: kb.uiTextStyle(fontSize: 11, color: kb.fgMuted),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ],
-                  ],
+              Text(
+                widget.label,
+                style: kb.uiTextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w500,
+                  color: _hovered ? kb.ink : kb.ink2,
                 ),
               ),
-              const SizedBox(width: 8),
-              Icon(LucideIcons.chevronRight, size: 14, color: kb.fgMuted),
+              const SizedBox(width: 2),
+              Icon(LucideIcons.chevronRight, size: 13.5, color: kb.ink3),
             ],
           ),
+        ),
+      ),
+    );
+  }
+}
+
+class _QuickActionTile extends StatefulWidget {
+  const _QuickActionTile({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+    this.amber = false,
+    this.compact = false,
+  });
+
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+  final bool amber;
+  final bool compact;
+
+  @override
+  State<_QuickActionTile> createState() => _QuickActionTileState();
+}
+
+class _QuickActionTileState extends State<_QuickActionTile> {
+  bool _hovered = false;
+  bool _pressed = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final kb = context.kb;
+    final reduced = KbMotion.isReduced(context);
+    final duration = KbMotion.fastOf(context);
+    final tile = KbGlassPanel(
+      radius: kb.radiusTile,
+      height: widget.compact ? 68 : 76,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: _hovered ? kb.hover : Colors.transparent,
+          borderRadius: kb.borderRadiusTile,
+        ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(
+                widget.icon,
+                size: 21,
+                color: widget.amber ? kb.amber : kb.ink2,
+              ),
+              const SizedBox(height: 6),
+              Text(
+                widget.label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: kb.uiTextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w500,
+                  height: 1.2,
+                  color: kb.ink,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+
+    return Semantics(
+      button: true,
+      label: widget.label,
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        onEnter: (_) => setState(() => _hovered = true),
+        onExit: (_) => setState(() {
+          _hovered = false;
+          _pressed = false;
+        }),
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTapDown: (_) => setState(() => _pressed = true),
+          onTapUp: (_) => setState(() => _pressed = false),
+          onTapCancel: () => setState(() => _pressed = false),
+          onTap: widget.onTap,
+          child: reduced
+              ? tile
+              : AnimatedScale(
+                  scale: _pressed ? 0.97 : 1.0,
+                  duration: duration,
+                  curve: KbMotion.curve,
+                  child: AnimatedOpacity(
+                    opacity: _pressed ? 0.7 : 1.0,
+                    duration: duration,
+                    curve: KbMotion.curve,
+                    child: tile,
+                  ),
+                ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ImportQuickActionTile extends StatelessWidget {
+  const _ImportQuickActionTile({
+    required this.compact,
+    required this.hasHtml,
+    required this.onImportMarkdown,
+    required this.onImportHtml,
+  });
+
+  final bool compact;
+  final bool hasHtml;
+  final VoidCallback onImportMarkdown;
+  final VoidCallback onImportHtml;
+
+  @override
+  Widget build(BuildContext context) {
+    final kb = context.kb;
+    return PopupMenuButton<bool>(
+      tooltip: '导入',
+      padding: EdgeInsets.zero,
+      onSelected: (html) => html ? onImportHtml() : onImportMarkdown(),
+      itemBuilder: (menuContext) => [
+        kbPopupMenuItem<bool>(
+          menuContext,
+          value: false,
+          icon: LucideIcons.fileUp,
+          label: '导入 Markdown',
+        ),
+        if (hasHtml)
+          kbPopupMenuItem<bool>(
+            menuContext,
+            value: true,
+            icon: LucideIcons.code,
+            label: '导入 HTML',
+          ),
+      ],
+      child: KbGlassPanel(
+        radius: kb.radiusTile,
+        height: compact ? 68 : 76,
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(LucideIcons.upload, size: 21, color: kb.ink2),
+            const SizedBox(height: 6),
+            Text(
+              '导入',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: kb.uiTextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w500,
+                height: 1.2,
+                color: kb.ink,
+              ),
+            ),
+          ],
         ),
       ),
     );
@@ -581,18 +931,18 @@ class _HomePreviewStatus extends StatelessWidget {
   Widget build(BuildContext context) {
     final kb = context.kb;
     return Padding(
-      padding: const EdgeInsets.only(top: 6),
+      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
       child: Wrap(
         crossAxisAlignment: WrapCrossAlignment.center,
-        spacing: 6,
+        spacing: 8,
         children: [
           if (loading)
             KbLoadingStatus(
               label,
-              style: kb.uiTextStyle(fontSize: 12, color: kb.fgMuted),
+              style: kb.uiTextStyle(fontSize: 13, color: kb.ink2),
             )
           else
-            Text(label, style: kb.uiTextStyle(fontSize: 12, color: kb.fgMuted)),
+            Text(label, style: kb.uiTextStyle(fontSize: 13, color: kb.ink2)),
           if (onRetry != null)
             TextButton(onPressed: onRetry, child: const Text('重试')),
         ],

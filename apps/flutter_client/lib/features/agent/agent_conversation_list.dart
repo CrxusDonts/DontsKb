@@ -51,33 +51,47 @@ class _AgentConversationHistoryState extends State<_AgentConversationHistory> {
   @override
   Widget build(BuildContext context) {
     final kb = context.kb;
-    return Scaffold(
-      backgroundColor: kb.sidebar,
-      appBar: AppBar(
-        backgroundColor: kb.sidebar,
-        foregroundColor: kb.fg,
-        leading: const BackButton(),
-        title: Text('会话历史', style: kb.uiTextStyle(fontSize: 17)),
-      ),
-      body: SafeArea(
-        top: false,
-        child: ListenableBuilder(
-          listenable: widget.controller,
-          builder: (context, _) => AgentConversationList(
-            conversations: widget.controller.conversations,
-            loading: widget.controller.loadingConversations,
-            selectedId: widget.controller.id,
-            searchController: _search,
-            expandedGroups: const {},
-            collapsedSearchGroups: _collapsedGroups,
-            fullHistory: true,
-            onCreateConversation: () => _select(null),
-            onSelectConversation: _select,
-            onLocateAttention: _select,
-            onSearchChanged: (_) => setState(_collapsedGroups.clear),
-            onToggleGroup: (label) => setState(() {
-              if (!_collapsedGroups.remove(label)) _collapsedGroups.add(label);
-            }),
+    return KbAtmosphereBackdrop(
+      variant: KbAtmosphereVariant.quiet,
+      child: Scaffold(
+        backgroundColor: Colors.transparent,
+        appBar: AppBar(
+          backgroundColor: Colors.transparent,
+          surfaceTintColor: Colors.transparent,
+          elevation: 0,
+          foregroundColor: kb.ink,
+          leading: const BackButton(),
+          title: Text(
+            '会话历史',
+            style: kb.uiTextStyle(
+              fontSize: 17,
+              fontWeight: FontWeight.w600,
+              color: kb.ink,
+            ),
+          ),
+        ),
+        body: SafeArea(
+          top: false,
+          child: ListenableBuilder(
+            listenable: widget.controller,
+            builder: (context, _) => AgentConversationList(
+              conversations: widget.controller.conversations,
+              loading: widget.controller.loadingConversations,
+              selectedId: widget.controller.id,
+              searchController: _search,
+              expandedGroups: const {},
+              collapsedSearchGroups: _collapsedGroups,
+              fullHistory: true,
+              onCreateConversation: () => _select(null),
+              onSelectConversation: _select,
+              onLocateAttention: _select,
+              onSearchChanged: (_) => setState(_collapsedGroups.clear),
+              onToggleGroup: (label) => setState(() {
+                if (!_collapsedGroups.remove(label)) {
+                  _collapsedGroups.add(label);
+                }
+              }),
+            ),
           ),
         ),
       ),
@@ -85,7 +99,7 @@ class _AgentConversationHistoryState extends State<_AgentConversationHistory> {
   }
 }
 
-/// Warm Editorial conversation sidebar supporting local calendar date groups,
+/// Native conversation sidebar supporting local calendar date groups,
 /// compact search, entity-card "新对话" action, and optional [header]/[footer]
 /// slots for mounting inside the unified workspace shell.
 class AgentConversationList extends StatelessWidget {
@@ -148,7 +162,7 @@ class AgentConversationList extends StatelessWidget {
     final groups = groupAgentConversations(entries, DateTime.now());
 
     return ColoredBox(
-      color: kb.sidebar,
+      color: Colors.transparent,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
@@ -161,9 +175,10 @@ class AgentConversationList extends StatelessWidget {
                 TextButton.icon(
                   style: TextButton.styleFrom(
                     alignment: Alignment.centerLeft,
-                    foregroundColor: kb.fg,
+                    foregroundColor: kb.ink,
+                    shape: const StadiumBorder(),
                   ),
-                  icon: const Icon(LucideIcons.squarePen, size: 15),
+                  icon: Icon(LucideIcons.squarePen, size: 15, color: kb.ink2),
                   onPressed: () {
                     WorkspaceMobileDrawerScope.maybeOf(context)?.closeDrawer();
                     onCreateConversation();
@@ -175,16 +190,22 @@ class AgentConversationList extends StatelessWidget {
                     key: const ValueKey('agent-sidebar-schedules'),
                     style: TextButton.styleFrom(
                       alignment: Alignment.centerLeft,
-                      foregroundColor: schedulesSelected
-                          ? kb.accentFg
-                          : kb.fgMuted,
+                      backgroundColor: schedulesSelected
+                          ? kb.well
+                          : Colors.transparent,
+                      foregroundColor: schedulesSelected ? kb.ink : kb.ink2,
+                      shape: const StadiumBorder(),
                     ),
                     onPressed: () {
                       WorkspaceMobileDrawerScope.maybeOf(context)
                           ?.closeDrawer();
                       onSchedules!();
                     },
-                    icon: const Icon(LucideIcons.calendarClock, size: 16),
+                    icon: Icon(
+                      LucideIcons.calendarClock,
+                      size: 16,
+                      color: schedulesSelected ? kb.amber : kb.ink2,
+                    ),
                     label: const Text('定时任务'),
                   ),
                 if (conversations.isNotEmpty || searching) ...<Widget>[
@@ -387,7 +408,7 @@ class _DateGroupHeaderState extends State<_DateGroupHeader> {
                   ),
                   Text(
                     '${widget.count}',
-                    style: kb.uiTextStyle(fontSize: 11, color: kb.fgFaint),
+                    style: kb.tabularTextStyle(fontSize: 11, color: kb.ink3),
                   ),
                 ],
               ),
@@ -502,6 +523,9 @@ class _ConversationTileState extends State<_ConversationTile> {
       return KbBreathingDot(color: kb.fgMuted, size: 6.5);
     }
 
+    final tileRadius = showDisambiguationList
+        ? kb.borderRadiusTile
+        : kb.borderRadiusFull;
     return Padding(
       padding: const EdgeInsets.only(bottom: 2),
       child: MouseRegion(
@@ -511,25 +535,25 @@ class _ConversationTileState extends State<_ConversationTile> {
         child: Container(
           decoration: BoxDecoration(
             color: selected
-                ? kb.subtle
+                ? kb.well
                 : _hovered
                 ? kb.hover
                 : Colors.transparent,
-            borderRadius: kb.borderRadiusControl,
+            borderRadius: tileRadius,
           ),
           child: Material(
             color: Colors.transparent,
-            borderRadius: kb.borderRadiusControl,
+            borderRadius: tileRadius,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: <Widget>[
                 InkWell(
-                  borderRadius: kb.borderRadiusControl,
+                  borderRadius: tileRadius,
                   onTap: widget.onSelect,
                   child: Padding(
                     padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 7.5,
+                      horizontal: 12,
+                      vertical: 8,
                     ),
                     child: Row(
                       children: <Widget>[
@@ -543,7 +567,7 @@ class _ConversationTileState extends State<_ConversationTile> {
                               fontWeight: selected
                                   ? FontWeight.w600
                                   : FontWeight.w400,
-                              color: selected ? kb.fg : kb.fgMuted,
+                              color: selected ? kb.ink : kb.ink2,
                             ),
                           ),
                         ),
@@ -560,7 +584,7 @@ class _ConversationTileState extends State<_ConversationTile> {
                     Padding(
                       padding: const EdgeInsets.fromLTRB(8, 0, 8, 4),
                       child: InkWell(
-                        borderRadius: kb.borderRadiusMenuItem,
+                        borderRadius: kb.borderRadiusRibbon,
                         onTap: () => widget.onLocateAttention(target),
                         child: Container(
                           padding: const EdgeInsets.symmetric(
@@ -570,8 +594,8 @@ class _ConversationTileState extends State<_ConversationTile> {
                           decoration: BoxDecoration(
                             color: target['kind'] == 'approval'
                                 ? kb.accentSoft
-                                : kb.paper,
-                            borderRadius: kb.borderRadiusMenuItem,
+                                : kb.glassSolid,
+                            borderRadius: kb.borderRadiusRibbon,
                           ),
                           child: Row(
                             children: <Widget>[

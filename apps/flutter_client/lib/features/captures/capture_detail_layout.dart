@@ -70,28 +70,30 @@ class _CaptureDetailLayoutState extends State<CaptureDetailLayout>
 
   @override
   Widget build(BuildContext context) {
+    final kb = context.kb;
     final open = widget.detail != null;
     final detail = widget.detail ?? _closingDetail;
     final coverInbox = widget.narrow && open;
     final inbox = _interactive(enabled: !coverInbox, child: widget.inbox);
-    final extent = widget.detailWidth + (widget.narrow ? 0 : 1);
+    final extent = widget.detailWidth + (widget.narrow ? 0 : 12);
     final surface = detail == null
         ? null
         : _interactive(
             enabled: open,
-            child: Container(
-              decoration: BoxDecoration(
-                color: context.kb.paper,
-                border: widget.narrow
-                    ? null
-                    : Border(
-                        left: BorderSide(
-                          color: context.kb.line.withValues(alpha: 0.75),
-                        ),
-                      ),
-              ),
-              child: detail,
-            ),
+            child: widget.narrow
+                ? KbGlassPanel.reading(
+                    radius: 0,
+                    shadows: const <BoxShadow>[],
+                    child: detail,
+                  )
+                : Padding(
+                    padding: const EdgeInsets.fromLTRB(4, 12, 12, 12),
+                    child: KbGlassPanel.reading(
+                      radius: kb.radiusPanel,
+                      shadows: kb.shadowGlass,
+                      child: detail,
+                    ),
+                  ),
           );
     return AnimatedBuilder(
       animation: _reveal,

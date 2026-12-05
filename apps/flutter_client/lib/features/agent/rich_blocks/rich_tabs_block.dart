@@ -50,9 +50,8 @@ class _RichTabsBlockState extends State<RichTabsBlock> {
         Container(
           padding: const EdgeInsets.all(3),
           decoration: BoxDecoration(
-            color: kb.sidebar,
-            borderRadius: kb.borderRadiusControl,
-            border: Border.all(color: kb.line),
+            color: kb.well,
+            borderRadius: kb.borderRadiusFull,
           ),
           child: Wrap(
             spacing: 4,
@@ -78,9 +77,9 @@ class _RichTabsBlockState extends State<RichTabsBlock> {
                   : 0,
             ),
             decoration: BoxDecoration(
-              color: kb.panel,
-              borderRadius: kb.borderRadiusMenuItem,
-              border: Border.all(color: kb.line),
+              color: kb.well.withValues(alpha: 0.5),
+              borderRadius: kb.borderRadiusRibbon,
+              border: Border.all(color: kb.hairline, width: 0.5),
             ),
             child: Text(
               current.summary!,
@@ -107,7 +106,7 @@ class _RichTabsBlockState extends State<RichTabsBlock> {
                             width: 5,
                             height: 5,
                             decoration: BoxDecoration(
-                              color: kb.accent,
+                              color: kb.amber,
                               shape: BoxShape.circle,
                             ),
                           ),
@@ -161,11 +160,11 @@ class _TabPill extends StatelessWidget {
       behavior: HitTestBehavior.opaque,
       onTap: onTap,
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 5),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
         decoration: BoxDecoration(
-          color: selected ? kb.surface : Colors.transparent,
-          borderRadius: BorderRadius.circular(7),
-          boxShadow: selected ? kb.shadowCard : null,
+          color: selected ? kb.segmentThumb : Colors.transparent,
+          borderRadius: kb.borderRadiusFull,
+          boxShadow: selected ? kb.shadowSegment : null,
         ),
         child: Text(
           label,

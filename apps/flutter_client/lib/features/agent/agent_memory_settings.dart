@@ -72,17 +72,19 @@ class AgentMemorySettings extends AgentSettingsSection {
                   PopupMenuButton<String>(
                     tooltip: '更多记忆操作',
                     enabled: canToggle,
-                    color: kb.surface,
                     icon: Icon(
                       LucideIcons.ellipsis,
                       size: 16,
                       color: kb.fgMuted,
                     ),
                     onSelected: (_) => _clearMemories(context),
-                    itemBuilder: (_) => const <PopupMenuEntry<String>>[
-                      PopupMenuItem<String>(
+                    itemBuilder: (menuContext) => <PopupMenuEntry<String>>[
+                      kbPopupMenuItem<String>(
+                        menuContext,
                         value: 'clear',
-                        child: Text('清空全部'),
+                        icon: LucideIcons.trash2,
+                        label: '清空全部',
+                        destructive: true,
                       ),
                     ],
                   ),
@@ -183,6 +185,18 @@ class AgentMemorySettings extends AgentSettingsSection {
           decoration: InputDecoration(
             labelText: '纠正内容',
             helperText: '请勿保存密码或密钥等敏感信息。',
+            border: OutlineInputBorder(
+              borderRadius: kb.borderRadiusTile,
+              borderSide: BorderSide(color: kb.hairline, width: 0.5),
+            ),
+            enabledBorder: OutlineInputBorder(
+              borderRadius: kb.borderRadiusTile,
+              borderSide: BorderSide(color: kb.hairline, width: 0.5),
+            ),
+            focusedBorder: OutlineInputBorder(
+              borderRadius: kb.borderRadiusTile,
+              borderSide: BorderSide(color: kb.amber, width: 1.2),
+            ),
           ),
           onChanged: (_) => update(() {
             if (_canChangeMemory) _memoryError = null;

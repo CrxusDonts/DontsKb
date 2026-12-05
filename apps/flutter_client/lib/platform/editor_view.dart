@@ -16,7 +16,13 @@ import '../data/session.dart';
 import '../features/agent/agent_excerpt.dart';
 import '../features/documents/document_reference.dart';
 import '../ui/core/ui_core.dart'
-    show KbMotion, KbSkeleton, KbTokensBuildContext;
+    show
+        KbMotion,
+        KbSkeleton,
+        KbStatusTone,
+        KbTokensBuildContext,
+        showKbDialog,
+        showKbToast;
 import 'drawio_dialog.dart';
 import 'editor_asset_transfers.dart';
 import 'editor_attachment_actions.dart';
@@ -531,9 +537,11 @@ class _EditorViewState extends State<EditorView> {
     if (decoded['session'] != _session) return;
     switch (decoded['type']) {
       case 'opened':
-        _opened = true;
+        setState(() {
+          _opened = true;
+          _opening = false;
+        });
         widget.controller?.isOpen = true;
-        _opening = false;
         final openedContent = decoded['content'];
         final rawOpenedTitle = decoded['title'];
         if (openedContent is Map<String, dynamic>) {
@@ -634,9 +642,11 @@ class _EditorViewState extends State<EditorView> {
           );
         }
       case 'agentExcerptTooLong':
-        ScaffoldMessenger.maybeOf(
+        showKbToast(
           context,
-        )?.showSnackBar(const SnackBar(content: Text('选区过长，请缩小范围再询问 Agent。')));
+          '选区过长，请缩小范围再询问 Agent。',
+          tone: KbStatusTone.warning,
+        );
       case 'askAgentDiagram':
         final id = decoded['blockId'];
         if (_opened &&
@@ -693,8 +703,7 @@ class _EditorViewState extends State<EditorView> {
       case 'blockTargetMissing':
         final block = decoded['blockId'];
         if (_opened && block is String && block == _linkedBlock) {
-          ScaffoldMessenger.maybeOf(context)
-              ?.showSnackBar(const SnackBar(content: Text('目标块已不存在')));
+          showKbToast(context, '目标块已不存在', tone: KbStatusTone.warning);
         }
       case 'searchDocuments':
         unawaited(_findDocuments(decoded));
@@ -726,8 +735,7 @@ class _EditorViewState extends State<EditorView> {
       case 'htmlError':
         final message = decoded['message'];
         if (message is String && message.length <= 200) {
-          ScaffoldMessenger.maybeOf(context)
-              ?.showSnackBar(SnackBar(content: Text(message)));
+          showKbToast(context, message, tone: KbStatusTone.danger);
         }
       case 'editDiagram':
         unawaited(_editDiagram(decoded));
@@ -950,8 +958,7 @@ class _EditorViewState extends State<EditorView> {
       } on FormatException {
         await cancel();
         if (mounted) {
-          ScaffoldMessenger.maybeOf(context)
-              ?.showSnackBar(const SnackBar(content: Text('无法读取拖入的 HTML 文件。')));
+          showKbToast(context, '无法读取拖入的 HTML 文件。', tone: KbStatusTone.danger);
         }
         return;
       }
@@ -961,7 +968,7 @@ class _EditorViewState extends State<EditorView> {
     _modalInFlight = true;
     _syncOperationState();
     try {
-      await showDialog<Map<String, dynamic>>(
+      await showKbDialog<Map<String, dynamic>>(
         context: context,
         barrierDismissible: false,
         builder: (_) => HtmlEditorDialog(
@@ -1026,8 +1033,7 @@ class _EditorViewState extends State<EditorView> {
 
   void _assetNotice(String message) {
     if (mounted) {
-      ScaffoldMessenger.maybeOf(context)
-          ?.showSnackBar(SnackBar(content: Text(message)));
+      showKbToast(context, message, tone: KbStatusTone.warning);
     }
   }
 
@@ -1057,7 +1063,7 @@ class _EditorViewState extends State<EditorView> {
     _modalInFlight = true;
     _syncOperationState();
     try {
-      final result = await showDialog<DiagramAssets>(
+      final result = await showKbDialog<DiagramAssets>(
         context: context,
         barrierDismissible: false,
         builder: (_) =>
@@ -1090,8 +1096,10 @@ class _EditorViewState extends State<EditorView> {
           'requestId': request,
         }, reportFailure: false);
         if (mounted) {
-          ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-            const SnackBar(content: Text('图表写入正文未确认，请检查原图或重新打开图表。')),
+          showKbToast(
+            context,
+            '图表写入正文未确认，请检查原图或重新打开图表。',
+            tone: KbStatusTone.warning,
           );
         }
       }
@@ -1208,7 +1216,7 @@ class _EditorViewState extends State<EditorView> {
       fit: StackFit.expand,
       children: [
         ColoredBox(
-          color: kb.paper,
+          color: kb.readingSurfaceSolid,
           child: buildEmbeddedWebView(
             viewType: 'dontskb/editor',
             creationParams: <String, Object>{
@@ -1227,7 +1235,7 @@ class _EditorViewState extends State<EditorView> {
                   ? const Duration(milliseconds: 180)
                   : Duration.zero,
               child: ColoredBox(
-                color: kb.paper,
+                color: kb.readingSurfaceSolid,
                 child: Padding(
                   padding: const EdgeInsets.fromLTRB(20, 22, 20, 16),
                   child: KbSkeleton(
@@ -1241,8 +1249,8 @@ class _EditorViewState extends State<EditorView> {
                             height: 20,
                             width: 220,
                             decoration: BoxDecoration(
-                              color: kb.line,
-                              borderRadius: kb.borderRadiusMenuItem,
+                              color: kb.hairline,
+                              borderRadius: kb.borderRadiusRibbon,
                             ),
                           ),
                           const SizedBox(height: 16),
@@ -1255,8 +1263,8 @@ class _EditorViewState extends State<EditorView> {
                               height: 12,
                               width: width,
                               decoration: BoxDecoration(
-                                color: kb.subtle,
-                                borderRadius: kb.borderRadiusMenuItem,
+                                color: kb.well,
+                                borderRadius: kb.borderRadiusRibbon,
                               ),
                             ),
                             const SizedBox(height: 9),
@@ -1266,8 +1274,8 @@ class _EditorViewState extends State<EditorView> {
                             height: 120,
                             width: double.infinity,
                             decoration: BoxDecoration(
-                              color: kb.subtle,
-                              borderRadius: kb.borderRadiusCard,
+                              color: kb.well,
+                              borderRadius: kb.borderRadiusTile,
                             ),
                           ),
                         ],

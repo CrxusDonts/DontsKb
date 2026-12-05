@@ -53,7 +53,7 @@ AgentCalloutAlert? parseCalloutAlert(String rawText) {
   return AgentCalloutAlert(kind: kind, body: body);
 }
 
-/// Warm Editorial callout card aligned with Web `MarkdownBlockquote` and Document
+/// Native callout card aligned with Web `MarkdownBlockquote` and Document
 /// `callout` blocks.
 class AgentCalloutCard extends StatelessWidget {
   const AgentCalloutCard({super.key, required this.kind, this.body, this.child})
@@ -77,16 +77,16 @@ class AgentCalloutCard extends StatelessWidget {
       AgentCalloutKind.tip => (
         '建议',
         LucideIcons.sparkles,
-        kb.accent,
-        kb.accentSoft.withValues(alpha: 0.72),
-        kb.accent.withValues(alpha: 0.3),
+        kb.amber,
+        kb.accentSoft,
+        kb.amber.withValues(alpha: 0.28),
       ),
       AgentCalloutKind.note => (
         '说明',
         LucideIcons.info,
         kb.fgMuted,
-        kb.panel,
-        kb.lineStrong,
+        kb.well.withValues(alpha: 0.65),
+        kb.hairline,
       ),
     };
     final bodyStyle = kb.uiTextStyle(
@@ -100,14 +100,14 @@ class AgentCalloutCard extends StatelessWidget {
       margin: const EdgeInsets.symmetric(vertical: 8),
       decoration: BoxDecoration(
         color: bgColor,
-        borderRadius: kb.borderRadiusCard,
-        border: Border.all(color: borderColor),
+        borderRadius: kb.borderRadiusTile,
+        border: Border.all(color: borderColor, width: 0.5),
       ),
       clipBehavior: Clip.antiAlias,
       child: Container(
         padding: const EdgeInsets.fromLTRB(12, 10, 14, 12),
         decoration: BoxDecoration(
-          border: Border(left: BorderSide(color: accentColor, width: 3)),
+          border: Border(left: BorderSide(color: accentColor, width: 2.5)),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -142,13 +142,13 @@ class AgentCalloutCard extends StatelessWidget {
   }
 }
 
-/// Warm Editorial fenced-code and structured visual block widget matching Web's
+/// Native fenced-code and structured visual block widget matching Web's
 /// `MarkdownCodeBlock`:
 /// - `dontskb-chart` / `dontskb-metrics` / `dontskb-timeline` / `dontskb-tabs`
 ///   render interactive native views with `视图 / 源码` toggle and streaming fallback.
-/// - Prose blocks (`markdown`, `md`, `text`, `txt`, empty, etc.) use crisp paper
+/// - Prose blocks (`markdown`, `md`, `text`, `txt`, empty, etc.) use calm reading
 ///   surfaces and soft-wrap by default.
-/// - Programming code blocks use recessed parchment surfaces with horizontal scroll
+/// - Programming code blocks use deep obsidian surfaces with horizontal scroll
 ///   by default and an interactive `自动换行` toggle.
 class AgentRichCodeBlock extends StatefulWidget {
   const AgentRichCodeBlock({
@@ -231,16 +231,19 @@ class _AgentRichCodeBlockState extends State<AgentRichCodeBlock> {
         : (_isProse ? LucideIcons.fileText : LucideIcons.code2);
 
     final containerColor = (_isVisualBlock || _isProse)
-        ? kb.surface
-        : kb.sidebar;
-    final headerColor = (_isVisualBlock || _isProse) ? kb.sidebar : kb.subtle;
+        ? kb.readingSurfaceSolid
+        : kb.well.withValues(alpha: 0.45);
+    final headerColor = (_isVisualBlock || _isProse)
+        ? kb.well.withValues(alpha: 0.55)
+        : kb.well.withValues(alpha: 0.8);
 
     return Container(
       margin: const EdgeInsets.symmetric(vertical: 10),
       decoration: BoxDecoration(
         color: containerColor,
-        borderRadius: kb.borderRadiusCard,
-        border: Border.all(color: kb.lineStrong.withValues(alpha: 0.78)),
+        borderRadius: kb.borderRadiusTile,
+        border: Border.all(color: kb.rimFlat, width: 0.5),
+        boxShadow: kb.shadowGlass,
       ),
       clipBehavior: Clip.antiAlias,
       child: Column(
@@ -248,10 +251,12 @@ class _AgentRichCodeBlockState extends State<AgentRichCodeBlock> {
         mainAxisSize: MainAxisSize.min,
         children: <Widget>[
           Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
             decoration: BoxDecoration(
               color: headerColor,
-              border: Border(bottom: BorderSide(color: kb.line)),
+              border: Border(
+                bottom: BorderSide(color: kb.hairline, width: 0.5),
+              ),
             ),
             child: Row(
               children: <Widget>[
@@ -352,18 +357,15 @@ class _HeaderActionButton extends StatelessWidget {
     final kb = context.kb;
     final bg = success
         ? kb.successTint
-        : (active ? kb.subtle : Colors.transparent);
+        : (active ? kb.well : Colors.transparent);
     final fg = success ? kb.success : (active ? kb.fg : kb.fgMuted);
 
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: onTap,
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3.5),
-        decoration: BoxDecoration(
-          color: bg,
-          borderRadius: BorderRadius.circular(6),
-        ),
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3.5),
+        decoration: BoxDecoration(color: bg, borderRadius: kb.borderRadiusFull),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: <Widget>[

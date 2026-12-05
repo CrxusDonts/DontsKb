@@ -9,11 +9,11 @@ class MainFlutterWindow: NSWindow, NSWindowDelegate {
   private var quickCaptureHotKey: QuickCaptureHotKey?
   private var windowChannel: FlutterMethodChannel?
 
-  private static let warmEditorialPaperColor = NSColor(name: nil) { appearance in
+  private static let nativeCanvasColor = NSColor(name: nil) { appearance in
     if appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua {
-      return NSColor(srgbRed: 0x19 / 255.0, green: 0x17 / 255.0, blue: 0x15 / 255.0, alpha: 1.0)
+      return NSColor(srgbRed: 0x0B / 255.0, green: 0x0B / 255.0, blue: 0x0D / 255.0, alpha: 1.0)
     }
-    return NSColor(srgbRed: 0xFA / 255.0, green: 0xF8 / 255.0, blue: 0xF5 / 255.0, alpha: 1.0)
+    return NSColor(srgbRed: 0xF6 / 255.0, green: 0xF6 / 255.0, blue: 0xF4 / 255.0, alpha: 1.0)
   }
 
   override func awakeFromNib() {
@@ -22,7 +22,7 @@ class MainFlutterWindow: NSWindow, NSWindowDelegate {
     titleVisibility = .hidden
     titlebarSeparatorStyle = .none
     isMovableByWindowBackground = false
-    let paperColor = Self.warmEditorialPaperColor
+    let paperColor = Self.nativeCanvasColor
     backgroundColor = paperColor
 
     let flutterViewController = FlutterViewController()

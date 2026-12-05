@@ -104,6 +104,16 @@ class DocumentTransfers {
     }
 
     String? parentId;
+    var selectedDestination = '';
+    final destinationOptions = <KbSelectOption<String>>[
+      const KbSelectOption<String>(value: '', label: '根目录'),
+      for (final item in tree)
+        if (item is Map && item['id'] is String)
+          KbSelectOption<String>(
+            value: item['id'] as String,
+            label: destinationTitle(item),
+          ),
+    ];
     final choice = await showKbDialog<bool>(
       context: context,
       builder: (context) => DocumentDialogFrame(
@@ -111,23 +121,20 @@ class DocumentTransfers {
         width: 460,
         body: Padding(
           padding: const EdgeInsets.all(20),
-          child: DropdownButtonFormField<String>(
-            initialValue: '',
-            decoration: const InputDecoration(labelText: '保存位置'),
-            items: [
-              const DropdownMenuItem(value: '', child: Text('根目录')),
-              for (final item in tree)
-                if (item is Map && item['id'] is String)
-                  DropdownMenuItem(
-                    value: item['id'] as String,
-                    child: Text(
-                      destinationTitle(item),
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-            ],
-            onChanged: (value) =>
-                parentId = value?.isEmpty == true ? null : value,
+          child: StatefulBuilder(
+            builder: (context, setDialogState) => KbSelect<String>(
+              key: const ValueKey('html-import-destination'),
+              label: '保存位置',
+              value: selectedDestination,
+              options: destinationOptions,
+              onChanged: (value) {
+                final next = value ?? '';
+                setDialogState(() {
+                  selectedDestination = next;
+                  parentId = next.isEmpty ? null : next;
+                });
+              },
+            ),
           ),
         ),
         actions: [

@@ -362,9 +362,10 @@ class AgentWorkspaceAssetPreview extends StatelessWidget {
       padding: const EdgeInsets.all(14),
       child: Container(
         decoration: BoxDecoration(
-          color: kb.surface,
-          borderRadius: kb.borderRadiusCard,
-          boxShadow: kb.shadowCard,
+          color: kb.readingSurfaceSolid,
+          borderRadius: kb.borderRadiusTile,
+          border: Border.all(color: kb.hairline, width: 0.5),
+          boxShadow: kb.shadowGlass,
         ),
         clipBehavior: Clip.antiAlias,
         child: inner,
@@ -489,8 +490,8 @@ class AgentWorkspaceAssetPreview extends StatelessWidget {
                 child: Container(
                   width: double.infinity,
                   decoration: BoxDecoration(
-                    color: kb.subtle,
-                    borderRadius: kb.borderRadiusControl,
+                    color: kb.well,
+                    borderRadius: kb.borderRadiusTile,
                   ),
                 ),
               )

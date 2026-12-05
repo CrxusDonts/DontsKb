@@ -59,7 +59,7 @@ void main() {
       expect(find.text('评审记录'), findsNothing);
 
       final greeting = tester.widget<Text>(find.text('有什么可以帮你？'));
-      expect(greeting.style?.fontFamily, KbTokens.defaultFontSerif);
+      expect(greeting.style?.fontFamily, KbTokens.defaultFontUi);
       final headingNode = tester.getSemantics(
         find.bySemanticsLabel('有什么可以帮你？'),
       );

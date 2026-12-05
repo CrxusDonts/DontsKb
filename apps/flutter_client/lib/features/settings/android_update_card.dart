@@ -176,7 +176,11 @@ class _AndroidUpdateCardState extends State<AndroidUpdateCard> {
                 const SizedBox(height: 8),
                 Text(
                   '安装包 ${(available.size / 1048576).toStringAsFixed(1)} MB',
-                  style: kb.uiTextStyle(fontSize: 12, color: kb.fgMuted),
+                  style: kb
+                      .uiTextStyle(fontSize: 12, color: kb.fgMuted)
+                      .copyWith(
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
                 ),
                 const SizedBox(height: 4),
                 Text(
@@ -191,11 +195,23 @@ class _AndroidUpdateCardState extends State<AndroidUpdateCard> {
               if (status?.phase == 'downloading') ...<Widget>[
                 const SizedBox(height: 10),
                 if (progressValue != null) ...[
-                  LinearProgressIndicator(value: progressValue, minHeight: 4),
+                  ClipRRect(
+                    borderRadius: kb.borderRadiusFull,
+                    child: LinearProgressIndicator(
+                      value: progressValue,
+                      minHeight: 4,
+                      color: kb.amber,
+                      backgroundColor: kb.well,
+                    ),
+                  ),
                   const SizedBox(height: 4),
                   Text(
                     '正在下载… ${(progressValue * 100).floor()}%',
-                    style: kb.uiTextStyle(fontSize: 12, color: kb.fgMuted),
+                    style: kb
+                        .uiTextStyle(fontSize: 12, color: kb.fgMuted)
+                        .copyWith(
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
                   ),
                 ] else
                   const KbLoadingStatus('正在下载…'),

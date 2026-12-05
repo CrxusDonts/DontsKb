@@ -18,9 +18,9 @@ import 'rich_blocks/rich_blocks.dart';
 export '../../app/workspace_theme.dart' show ensureKbShadTheme;
 export 'agent_citations.dart';
 
-/// Shows an adaptive modal surface: a drag-handled rounded bottom sheet with
-/// SafeArea & keyboard inset padding on compact/mobile viewports, or a Warm
-/// Editorial dialog on desktop viewports.
+/// Shows an adaptive Native modal surface: a 28px top-rounded reading sheet
+/// with SafeArea & keyboard inset padding on compact/mobile viewports, or a
+/// 28px WebView-safe dialog on desktop viewports.
 Future<T?> showAgentAdaptiveSheet<T>({
   required BuildContext context,
   required WidgetBuilder builder,
@@ -35,18 +35,10 @@ Future<T?> showAgentAdaptiveSheet<T>({
 }) {
   final compact = isCompactViewport(context);
   if (compact) {
-    return showModalBottomSheet<T>(
+    return showKbBottomSheet<T>(
       context: context,
-      useRootNavigator: true,
-      isScrollControlled: true,
       isDismissible: barrierDismissible,
       enableDrag: barrierDismissible,
-      useSafeArea: true,
-      backgroundColor: context.kb.surface,
-      barrierColor: context.kb.scrim,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(18)),
-      ),
       builder: (sheetContext) {
         final kb = sheetContext.kb;
         final size = MediaQuery.sizeOf(sheetContext);
@@ -70,20 +62,10 @@ Future<T?> showAgentAdaptiveSheet<T>({
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: <Widget>[
-                    Center(
-                      child: Container(
-                        width: 36,
-                        height: 4,
-                        margin: const EdgeInsets.only(top: 10, bottom: 8),
-                        decoration: BoxDecoration(
-                          color: kb.lineStrong,
-                          borderRadius: BorderRadius.circular(999),
-                        ),
-                      ),
-                    ),
+                    const KbSheetGrabber(),
                     if (title != null || headerTrailing != null) ...<Widget>[
                       Padding(
-                        padding: const EdgeInsets.fromLTRB(16, 2, 12, 10),
+                        padding: const EdgeInsets.fromLTRB(18, 2, 12, 10),
                         child: Row(
                           children: <Widget>[
                             if (title != null)
@@ -93,9 +75,9 @@ Future<T?> showAgentAdaptiveSheet<T>({
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: kb.uiTextStyle(
-                                    fontSize: 15,
+                                    fontSize: 16,
                                     fontWeight: FontWeight.w600,
-                                    color: kb.fg,
+                                    color: kb.ink,
                                   ),
                                 ),
                               )
@@ -105,7 +87,7 @@ Future<T?> showAgentAdaptiveSheet<T>({
                           ],
                         ),
                       ),
-                      Divider(height: 1, thickness: 1, color: kb.line),
+                      Divider(height: 0.5, thickness: 0.5, color: kb.hairline),
                     ],
                     Flexible(
                       fit: FlexFit.loose,
@@ -135,7 +117,7 @@ Future<T?> showAgentAdaptiveSheet<T>({
       return ensureKbShadTheme(
         dialogContext,
         child: Dialog(
-          backgroundColor: kb.surface,
+          backgroundColor: kb.readingSurfaceSolid,
           surfaceTintColor: Colors.transparent,
           elevation: 0,
           insetPadding: const EdgeInsets.symmetric(
@@ -143,8 +125,8 @@ Future<T?> showAgentAdaptiveSheet<T>({
             vertical: 24,
           ),
           shape: RoundedRectangleBorder(
-            borderRadius: kb.borderRadiusDialog,
-            side: BorderSide(color: kb.line),
+            borderRadius: kb.borderRadiusHeroPanel,
+            side: BorderSide(color: kb.rimFlat, width: 0.5),
           ),
           child: ConstrainedBox(
             constraints: BoxConstraints(
@@ -157,7 +139,7 @@ Future<T?> showAgentAdaptiveSheet<T>({
               children: <Widget>[
                 if (title != null || headerTrailing != null) ...<Widget>[
                   Padding(
-                    padding: const EdgeInsets.fromLTRB(18, 14, 14, 12),
+                    padding: const EdgeInsets.fromLTRB(20, 16, 14, 12),
                     child: Row(
                       children: <Widget>[
                         if (title != null)
@@ -167,9 +149,9 @@ Future<T?> showAgentAdaptiveSheet<T>({
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: kb.uiTextStyle(
-                                fontSize: 15,
+                                fontSize: 16,
                                 fontWeight: FontWeight.w600,
-                                color: kb.fg,
+                                color: kb.ink,
                               ),
                             ),
                           )
@@ -179,7 +161,7 @@ Future<T?> showAgentAdaptiveSheet<T>({
                       ],
                     ),
                   ),
-                  Divider(height: 1, thickness: 1, color: kb.line),
+                  Divider(height: 0.5, thickness: 0.5, color: kb.hairline),
                 ],
                 Flexible(
                   fit: FlexFit.loose,
@@ -214,7 +196,7 @@ Future<bool> launchSafeExternalLink(
   }
 }
 
-/// Warm Editorial Markdown renderer powered by [GptMarkdown] with LaTeX,
+/// Native Markdown renderer powered by [GptMarkdown] with LaTeX,
 /// custom rich/code blocks (charts, metrics, timelines, tabs, prose soft-wrap,
 /// and copy button), GitHub-style alert callouts, and safe external links.
 class AgentMarkdownView extends StatelessWidget {
@@ -284,10 +266,10 @@ class AgentMarkdownView extends StatelessWidget {
         inlineCodeStyle: InlineCodeStyle(
           fontFamily: kb.fontMono,
           fontFamilyFallback: kb.fontMonoFallback,
-          color: kb.fg,
-          backgroundColor: kb.subtle,
+          color: kb.ink,
+          backgroundColor: kb.well,
           borderColor: Colors.transparent,
-          borderRadius: Radius.circular(kb.radiusMenuItem),
+          borderRadius: Radius.circular(kb.radiusRibbon),
         ),
         inlineLinkBuilder: hasMaterialLinks
             ? (details) {
@@ -373,7 +355,7 @@ class AgentMarkdownView extends StatelessWidget {
       children: <Widget>[
         markdown,
         const SizedBox(height: 6),
-        KbSpinner(color: kb.accent, label: '正在生成回答'),
+        KbSpinner(color: kb.amber, label: '正在生成回答'),
       ],
     );
   }
@@ -439,26 +421,28 @@ class _AgentMarkdownTable extends StatelessWidget {
     final compact = isCompactViewport(context);
     final cellStyle = textStyle.copyWith(
       fontSize: (textStyle.fontSize ?? 14) - 0.5,
+      fontFeatures: const <FontFeature>[FontFeature.tabularFigures()],
     );
     final headerStyle = cellStyle.copyWith(
       fontWeight: FontWeight.w600,
-      color: kb.fg,
+      color: kb.ink,
     );
     final inlineCodeStyle = InlineCodeStyle(
       fontFamily: kb.fontMono,
       fontFamilyFallback: kb.fontMonoFallback,
-      color: kb.fg,
-      backgroundColor: kb.subtle,
+      color: kb.ink,
+      backgroundColor: kb.well,
       borderColor: Colors.transparent,
-      borderRadius: Radius.circular(kb.radiusMenuItem),
+      borderRadius: Radius.circular(kb.radiusRibbon),
     );
 
     return Container(
       margin: const EdgeInsets.symmetric(vertical: 8),
       decoration: BoxDecoration(
-        color: kb.surface,
-        borderRadius: kb.borderRadiusCard,
-        border: Border.all(color: kb.line),
+        color: kb.readingSurfaceSolid,
+        borderRadius: kb.borderRadiusTile,
+        border: Border.all(color: kb.hairline, width: 0.5),
+        boxShadow: kb.shadowGlass,
       ),
       clipBehavior: Clip.antiAlias,
       child: Column(
@@ -466,21 +450,23 @@ class _AgentMarkdownTable extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
           Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
             decoration: BoxDecoration(
-              color: kb.subtle.withValues(alpha: 0.65),
-              border: Border(bottom: BorderSide(color: kb.line)),
+              color: kb.well.withValues(alpha: 0.65),
+              border: Border(
+                bottom: BorderSide(color: kb.hairline, width: 0.5),
+              ),
             ),
             child: Row(
               children: <Widget>[
-                Icon(LucideIcons.table2, size: 13, color: kb.fgMuted),
+                Icon(LucideIcons.table2, size: 13, color: kb.ink2),
                 const SizedBox(width: 6),
                 Text(
                   '表格',
                   style: kb.uiTextStyle(
-                    fontSize: 11.5,
-                    fontWeight: FontWeight.w500,
-                    color: kb.fgMuted,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: kb.ink2,
                   ),
                 ),
                 const Spacer(),
@@ -488,7 +474,7 @@ class _AgentMarkdownTable extends StatelessWidget {
                   message: '复制表格 Markdown',
                   child: InkWell(
                     key: const ValueKey('agent-markdown-table-copy'),
-                    borderRadius: kb.borderRadiusMenuItem,
+                    borderRadius: kb.borderRadiusFull,
                     onTap: () async {
                       final md = _toMarkdown(rows);
                       try {
@@ -519,13 +505,13 @@ class _AgentMarkdownTable extends StatelessWidget {
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: <Widget>[
-                          Icon(LucideIcons.copy, size: 12, color: kb.fgMuted),
+                          Icon(LucideIcons.copy, size: 12, color: kb.ink2),
                           const SizedBox(width: 4),
                           Text(
                             '复制',
                             style: kb.uiTextStyle(
                               fontSize: 11.5,
-                              color: kb.fgMuted,
+                              color: kb.ink2,
                             ),
                           ),
                         ],
@@ -543,18 +529,19 @@ class _AgentMarkdownTable extends StatelessWidget {
               defaultColumnWidth: const IntrinsicColumnWidth(),
               defaultVerticalAlignment: TableCellVerticalAlignment.middle,
               border: TableBorder(
-                horizontalInside: BorderSide(color: kb.line),
+                horizontalInside: BorderSide(color: kb.hairline, width: 0.5),
                 verticalInside: BorderSide(
-                  color: kb.line.withValues(alpha: 0.65),
+                  color: kb.hairline.withValues(alpha: 0.65),
+                  width: 0.5,
                 ),
               ),
               children: <TableRow>[
                 for (var r = 0; r < rows.length; r++)
                   TableRow(
                     decoration: rows[r].isHeader
-                        ? BoxDecoration(color: kb.subtle.withValues(alpha: 0.5))
+                        ? BoxDecoration(color: kb.well.withValues(alpha: 0.45))
                         : r.isEven
-                        ? BoxDecoration(color: kb.paper.withValues(alpha: 0.5))
+                        ? BoxDecoration(color: kb.well.withValues(alpha: 0.22))
                         : null,
                     children: List<Widget>.generate(colCount, (c) {
                       final field = c < rows[r].fields.length
@@ -598,7 +585,7 @@ class _AgentMarkdownTable extends StatelessWidget {
   }
 }
 
-/// Maps backend Agent task status strings to Warm Editorial copy and tones.
+/// Maps backend Agent task status strings to Native copy and tones.
 ({String label, KbStatusTone tone, bool showDot, bool breathing})
 agentTaskStatusMeta(Object? status) {
   return switch (status) {
@@ -610,7 +597,7 @@ agentTaskStatusMeta(Object? status) {
     ),
     'running' => (
       label: '执行中',
-      tone: KbStatusTone.success,
+      tone: KbStatusTone.primary,
       showDot: true,
       breathing: true,
     ),
@@ -653,7 +640,7 @@ agentTaskStatusMeta(Object? status) {
   };
 }
 
-/// Maps backend Agent proposal status strings to Warm Editorial copy and tones.
+/// Maps backend Agent proposal status strings to Native copy and tones.
 ({String label, KbStatusTone tone}) agentProposalStatusMeta(Object? status) {
   return switch (status) {
     'pending' => (label: '待确认', tone: KbStatusTone.warning),
@@ -668,7 +655,7 @@ agentTaskStatusMeta(Object? status) {
   };
 }
 
-/// Maps backend Agent delivery status codes to Warm Editorial copy and tones.
+/// Maps backend Agent delivery status codes to Native copy and tones.
 ({String label, KbStatusTone tone}) agentDeliveryStatusMeta(Object? status) {
   return switch (status) {
     'delivered' => (label: '已交付', tone: KbStatusTone.success),
@@ -766,7 +753,7 @@ String? agentKnownBlockerLabel(Object? code) {
   };
 }
 
-/// Quiet Warm Editorial skeleton block replacing jarring linear progress bars.
+/// Quiet Native skeleton block replacing jarring linear progress bars.
 class AgentLoadingPlaceholder extends StatelessWidget {
   const AgentLoadingPlaceholder({
     super.key,
@@ -793,8 +780,8 @@ class AgentLoadingPlaceholder extends StatelessWidget {
                 height: 12,
                 width: i == lines - 1 ? 140 : double.infinity,
                 decoration: BoxDecoration(
-                  color: kb.line,
-                  borderRadius: kb.borderRadiusMenuItem,
+                  color: kb.well,
+                  borderRadius: kb.borderRadiusRibbon,
                 ),
               ),
               if (i < lines - 1) const SizedBox(height: 8),
@@ -850,14 +837,14 @@ class _AgentMenuOptionState extends State<AgentMenuOption> {
           ),
           decoration: BoxDecoration(
             color: bg,
-            borderRadius: kb.borderRadiusMenuItem,
+            borderRadius: kb.borderRadiusRibbon,
           ),
           child: Row(
             children: <Widget>[
               SizedBox(
                 width: 18,
                 child: widget.selected
-                    ? Icon(LucideIcons.check, size: 14, color: kb.primary)
+                    ? Icon(LucideIcons.check, size: 14, color: kb.amber)
                     : null,
               ),
               Expanded(

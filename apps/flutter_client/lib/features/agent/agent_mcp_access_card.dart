@@ -174,9 +174,10 @@ class _AgentMcpAccessCardState extends State<AgentMcpAccessCard> {
         _request.isNotEmpty && ready && (!repository || validRepository);
     return DecoratedBox(
       decoration: BoxDecoration(
-        color: context.kb.surface,
-        border: Border.all(color: context.kb.line),
-        borderRadius: context.kb.borderRadiusCard,
+        color: context.kb.glassSolid,
+        border: Border.all(color: context.kb.rimFlat, width: 0.5),
+        borderRadius: context.kb.borderRadiusTile,
+        boxShadow: context.kb.shadowGlass,
       ),
       child: Padding(
         padding: const EdgeInsets.all(14),
@@ -195,26 +196,26 @@ class _AgentMcpAccessCardState extends State<AgentMcpAccessCard> {
                 _ => '此授权申请已失效。',
               }),
             if (pending && _request.isNotEmpty) ...[
-              if (_connections.isNotEmpty)
-                DropdownButtonFormField<String>(
+              if (_connections.isNotEmpty) ...[
+                const SizedBox(height: 10),
+                KbSelect<String>(
                   key: ValueKey(_selected),
-                  initialValue: _selected,
-                  decoration: const InputDecoration(labelText: '服务连接'),
-                  items: [
+                  label: '服务连接',
+                  value: _selected,
+                  enabled: !_busy && !_unknown,
+                  options: <KbSelectOption<String>>[
                     for (final row in _connections)
-                      DropdownMenuItem(
+                      KbSelectOption<String>(
                         value: row['id'] as String,
-                        child: Text(
-                          '${row['name']}',
-                          overflow: TextOverflow.ellipsis,
-                        ),
+                        label: '${row['name']}',
                       ),
                   ],
-                  isExpanded: true,
                   onChanged: _busy || _unknown
                       ? null
                       : (id) => setState(() => _selected = id),
                 ),
+                const SizedBox(height: 10),
+              ],
               if (connection == null || !ready)
                 Wrap(
                   spacing: 6,

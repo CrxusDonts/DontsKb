@@ -141,6 +141,7 @@ class _DocumentReferenceDialogState extends State<DocumentReferenceDialog> {
     final kb = context.kb;
     final document = _authorized ? _document : null;
     final updated = document?.updatedAt;
+    final preferSerif = EditorAppearance.of(context)?.serif ?? false;
 
     return ensureKbShadTheme(
       context,
@@ -149,177 +150,181 @@ class _DocumentReferenceDialogState extends State<DocumentReferenceDialog> {
         surfaceTintColor: Colors.transparent,
         elevation: 0,
         insetPadding: const EdgeInsets.all(20),
-        child: Container(
+        child: SizedBox(
           width: 820,
           height: 760,
-          clipBehavior: Clip.antiAlias,
-          decoration: BoxDecoration(
-            color: kb.surface,
-            borderRadius: kb.borderRadiusDialog,
-            boxShadow: kb.shadowOverlay,
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Container(
-                height: kMacTitlebarHeight,
-                padding: const EdgeInsets.fromLTRB(16, 0, 10, 0),
-                decoration: BoxDecoration(
-                  color: kb.paper,
-                  border: Border(
-                    bottom: BorderSide(color: kb.line.withValues(alpha: 0.65)),
+          child: KbGlassPanel.reading(
+            radius: kb.radiusHeroPanel,
+            shadows: kb.shadowOverlay,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Container(
+                  height: kMacTitlebarHeight,
+                  padding: const EdgeInsets.fromLTRB(18, 0, 12, 0),
+                  decoration: BoxDecoration(
+                    border: Border(
+                      bottom: BorderSide(color: kb.hairline, width: 0.5),
+                    ),
                   ),
-                ),
-                child: Row(
-                  children: [
-                    Icon(LucideIcons.fileText, size: 14, color: kb.fgMuted),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        _authorized ? _path : '个人空间',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: kb.uiTextStyle(
-                          fontSize: 12.5,
-                          color: kb.fgMuted,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    ShadButton.outline(
-                      size: ShadButtonSize.sm,
-                      enabled: _authorized && document != null,
-                      onPressed: _authorized && document != null
-                          ? () => Navigator.pop(context, _target)
-                          : null,
-                      child: const Text('在当前页打开'),
-                    ),
-                    const SizedBox(width: 6),
-                    DocumentIconButton(
-                      tooltip: '关闭预览',
-                      onPressed: () => Navigator.pop(context),
-                      icon: LucideIcons.x,
-                    ),
-                  ],
-                ),
-              ),
-              if (document != null) ...[
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(28, 20, 28, 12),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                  child: Row(
                     children: [
-                      Text(
-                        document.title,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: kb.serifTextStyle(
-                          fontSize: 24,
-                          fontWeight: FontWeight.w600,
-                          height: 1.25,
+                      Icon(LucideIcons.fileText, size: 15, color: kb.ink2),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          _authorized ? _path : '个人空间',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: kb.uiTextStyle(fontSize: 12.5, color: kb.ink2),
                         ),
                       ),
-                      const SizedBox(height: 8),
-                      Wrap(
-                        spacing: 8,
-                        runSpacing: 6,
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        children: [
-                          Text(
-                            [
-                              '$_characters 字',
-                              if (updated != null)
-                                '更新于 ${MaterialLocalizations.of(context).formatShortDate(updated)}',
-                            ].join(' · '),
-                            style: kb.uiTextStyle(
-                              fontSize: 12,
-                              color: kb.fgMuted,
-                            ),
-                          ),
-                          for (final tag in _tags)
-                            KbStatusPill(
-                              label: '#$tag',
-                              tone: KbStatusTone.neutral,
-                            ),
-                        ],
+                      const SizedBox(width: 8),
+                      ShadButton.outline(
+                        size: ShadButtonSize.sm,
+                        enabled: _authorized && document != null,
+                        onPressed: _authorized && document != null
+                            ? () => Navigator.pop(context, _target)
+                            : null,
+                        child: const Text('在当前页打开'),
+                      ),
+                      const SizedBox(width: 6),
+                      DocumentIconButton(
+                        tooltip: '关闭预览',
+                        onPressed: () => Navigator.pop(context),
+                        icon: LucideIcons.x,
                       ),
                     ],
                   ),
                 ),
-                Divider(
-                  height: 1,
-                  thickness: 1,
-                  color: kb.line.withValues(alpha: 0.65),
-                ),
-                Expanded(
-                  child: ColoredBox(
-                    color: kb.paper,
-                    child: EditorView(
-                      key: ValueKey(_target.documentId),
-                      documentId: _target.documentId,
-                      initialBlockId: _target.blockId,
-                      content: document.editor,
-                      showTitle: false,
-                      readOnly: true,
-                      onChanged: (_) {},
-                      onOpenLink: (uri) =>
-                          launchUrl(uri, mode: LaunchMode.externalApplication),
-                      onInternalLink: (id, block) =>
-                          unawaited(_load((documentId: id, blockId: block))),
-                    ),
-                  ),
-                ),
-              ] else
-                Expanded(
-                  child: switch ((_authorized, _failed)) {
-                    (false, _) => const KbEmptyState(
-                      icon: LucideIcons.lock,
-                      title: '当前会话已失效',
-                      description: '请重新登录后再查看页面预览。',
-                    ),
-                    (_, true) => KbEmptyState(
-                      icon: LucideIcons.fileWarning,
-                      title: _unavailable ? '文章已删除或无权访问' : '无法预览此页面',
-                      action: ShadButton.outline(
-                        size: ShadButtonSize.sm,
-                        onPressed: () => _load(_target),
-                        child: const Text('重试加载'),
-                      ),
-                    ),
-                    _ => KbSkeleton(
-                      enabled: true,
-                      child: Padding(
-                        padding: const EdgeInsets.all(28),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
+                if (document != null) ...[
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(28, 20, 28, 12),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          document.title,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: preferSerif
+                              ? kb.serifTextStyle(
+                                  fontSize: 24,
+                                  fontWeight: FontWeight.w600,
+                                  height: 1.25,
+                                  color: kb.ink,
+                                )
+                              : kb.uiTextStyle(
+                                  fontSize: 24,
+                                  fontWeight: FontWeight.w700,
+                                  letterSpacing: -0.4,
+                                  height: 1.25,
+                                  color: kb.ink,
+                                ),
+                        ),
+                        const SizedBox(height: 8),
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 6,
+                          crossAxisAlignment: WrapCrossAlignment.center,
                           children: [
                             Text(
-                              '正在加载页面预览标题',
-                              style: kb.serifTextStyle(
-                                fontSize: 24,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                            const SizedBox(height: 10),
-                            Text(
-                              '120 字 · 更新于今天',
-                              style: kb.uiTextStyle(
+                              [
+                                '$_characters 字',
+                                if (updated != null)
+                                  '更新于 ${MaterialLocalizations.of(context).formatShortDate(updated)}',
+                              ].join(' · '),
+                              style: kb.tabularTextStyle(
                                 fontSize: 12,
-                                color: kb.fgMuted,
+                                color: kb.ink2,
                               ),
                             ),
-                            const SizedBox(height: 24),
-                            Text(
-                              '正在加载页面预览… 正文内容占位文本，保持安静阅读节奏。',
-                              style: kb.uiTextStyle(fontSize: 15, height: 1.8),
-                            ),
+                            for (final tag in _tags)
+                              KbStatusPill(
+                                label: '#$tag',
+                                tone: KbStatusTone.neutral,
+                              ),
                           ],
                         ),
+                      ],
+                    ),
+                  ),
+                  Divider(height: 0.5, thickness: 0.5, color: kb.hairline),
+                  Expanded(
+                    child: ColoredBox(
+                      color: kb.readingSurfaceSolid,
+                      child: EditorView(
+                        key: ValueKey(_target.documentId),
+                        documentId: _target.documentId,
+                        initialBlockId: _target.blockId,
+                        content: document.editor,
+                        showTitle: false,
+                        readOnly: true,
+                        onChanged: (_) {},
+                        onOpenLink: (uri) => launchUrl(
+                          uri,
+                          mode: LaunchMode.externalApplication,
+                        ),
+                        onInternalLink: (id, block) =>
+                            unawaited(_load((documentId: id, blockId: block))),
                       ),
                     ),
-                  },
-                ),
-            ],
+                  ),
+                ] else
+                  Expanded(
+                    child: switch ((_authorized, _failed)) {
+                      (false, _) => const KbEmptyState(
+                        icon: LucideIcons.lock,
+                        title: '当前会话已失效',
+                        description: '请重新登录后再查看页面预览。',
+                      ),
+                      (_, true) => KbEmptyState(
+                        icon: LucideIcons.fileWarning,
+                        title: _unavailable ? '文章已删除或无权访问' : '无法预览此页面',
+                        action: ShadButton.outline(
+                          size: ShadButtonSize.sm,
+                          onPressed: () => _load(_target),
+                          child: const Text('重试加载'),
+                        ),
+                      ),
+                      _ => KbSkeleton(
+                        enabled: true,
+                        child: Padding(
+                          padding: const EdgeInsets.all(28),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                '正在加载页面预览标题',
+                                style: kb.uiTextStyle(
+                                  fontSize: 24,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                              const SizedBox(height: 10),
+                              Text(
+                                '120 字 · 更新于今天',
+                                style: kb.tabularTextStyle(
+                                  fontSize: 12,
+                                  color: kb.ink2,
+                                ),
+                              ),
+                              const SizedBox(height: 24),
+                              Text(
+                                '正在加载页面预览… 正文内容占位文本，保持安静阅读节奏。',
+                                style: kb.uiTextStyle(
+                                  fontSize: 15,
+                                  height: 1.8,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    },
+                  ),
+              ],
+            ),
           ),
         ),
       ),

@@ -44,11 +44,11 @@ class _AnswerFooterState extends State<AgentTaskAnswerFooter> {
             child: OutlinedButton(
               key: const ValueKey('agent-sources-toggle'),
               style: OutlinedButton.styleFrom(
-                backgroundColor: kb.surface,
-                foregroundColor: kb.fg,
+                backgroundColor: kb.glassSolid,
+                foregroundColor: kb.ink,
                 minimumSize: const Size(0, 32),
-                side: BorderSide(color: kb.line),
-                padding: const EdgeInsetsDirectional.fromSTEB(6, 0, 8, 0),
+                side: BorderSide(color: kb.rimFlat, width: 0.5),
+                padding: const EdgeInsetsDirectional.fromSTEB(6, 0, 10, 0),
                 shape: const StadiumBorder(),
               ),
               onPressed: () {
@@ -91,97 +91,109 @@ class _AnswerFooterState extends State<AgentTaskAnswerFooter> {
           if (expanded)
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 6),
-              child: Material(
-                color: kb.surface,
-                shape: RoundedRectangleBorder(
-                  borderRadius: kb.borderRadiusCard,
-                  side: BorderSide(color: kb.line),
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  borderRadius: kb.borderRadiusTile,
+                  boxShadow: kb.shadowGlass,
                 ),
-                clipBehavior: Clip.antiAlias,
-                child: Column(
-                  children: [
-                    for (final (i, source) in sources.indexed) ...[
-                      if (i > 0) Divider(height: 1, color: kb.line),
-                      Builder(
-                        builder: (context) {
-                          final material = agentMap(source['material']);
-                          final meta = describeAgentCitationSource(source);
-                          return ListTile(
-                            dense: true,
-                            leading: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: <Widget>[
-                                SizedBox(
-                                  width: 18,
-                                  child: Text(
-                                    '${i + 1}',
-                                    textAlign: TextAlign.center,
-                                    style: kb.monoTextStyle(
-                                      fontSize: 11,
-                                      fontWeight: FontWeight.w600,
-                                      color: kb.fgMuted,
+                child: Material(
+                  color: kb.glassSolid,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: kb.borderRadiusTile,
+                    side: BorderSide(color: kb.rimFlat, width: 0.5),
+                  ),
+                  clipBehavior: Clip.antiAlias,
+                  child: Column(
+                    children: [
+                      for (final (i, source) in sources.indexed) ...[
+                        if (i > 0)
+                          Divider(
+                            height: 0.5,
+                            thickness: 0.5,
+                            indent: 48,
+                            color: kb.hairline,
+                          ),
+                        Builder(
+                          builder: (context) {
+                            final material = agentMap(source['material']);
+                            final meta = describeAgentCitationSource(source);
+                            return ListTile(
+                              dense: true,
+                              leading: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: <Widget>[
+                                  SizedBox(
+                                    width: 18,
+                                    child: Text(
+                                      '${i + 1}',
+                                      textAlign: TextAlign.center,
+                                      style: kb.monoTextStyle(
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.w600,
+                                        color: kb.fgMuted,
+                                      ),
                                     ),
                                   ),
-                                ),
-                                const SizedBox(width: 4),
-                                _SourceMark(material: material),
-                              ],
-                            ),
-                            title: Text(
-                              meta.title,
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              style: kb.uiTextStyle(
-                                fontSize: 13.5,
-                                fontWeight: FontWeight.w500,
-                                color: kb.fg,
+                                  const SizedBox(width: 4),
+                                  _SourceMark(material: material),
+                                ],
                               ),
-                            ),
-                            subtitle:
-                                (meta.detail != null &&
-                                        meta.detail!.isNotEmpty) ||
-                                    (meta.excerpt != null &&
-                                        meta.excerpt!.isNotEmpty)
-                                ? Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      if (meta.detail case final detail?
-                                          when detail.isNotEmpty)
-                                        Text(
-                                          detail,
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: kb.monoTextStyle(
-                                            fontSize: 11,
-                                            color: kb.fgMuted,
+                              title: Text(
+                                meta.title,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: kb.uiTextStyle(
+                                  fontSize: 13.5,
+                                  fontWeight: FontWeight.w500,
+                                  color: kb.fg,
+                                ),
+                              ),
+                              subtitle:
+                                  (meta.detail != null &&
+                                          meta.detail!.isNotEmpty) ||
+                                      (meta.excerpt != null &&
+                                          meta.excerpt!.isNotEmpty)
+                                  ? Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        if (meta.detail case final detail?
+                                            when detail.isNotEmpty)
+                                          Text(
+                                            detail,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: kb.monoTextStyle(
+                                              fontSize: 11,
+                                              color: kb.fgMuted,
+                                            ),
                                           ),
-                                        ),
-                                      if (meta.excerpt case final excerpt?
-                                          when excerpt.isNotEmpty)
-                                        Text(
-                                          excerpt,
-                                          maxLines: 2,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: kb.uiTextStyle(
-                                            fontSize: 12,
-                                            color: kb.fgMuted,
+                                        if (meta.excerpt case final excerpt?
+                                            when excerpt.isNotEmpty)
+                                          Text(
+                                            excerpt,
+                                            maxLines: 2,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: kb.uiTextStyle(
+                                              fontSize: 12,
+                                              color: kb.fgMuted,
+                                            ),
                                           ),
-                                        ),
-                                    ],
-                                  )
-                                : null,
-                            trailing: Icon(
-                              LucideIcons.arrowUpRight,
-                              size: 14,
-                              color: kb.fgMuted,
-                            ),
-                            onTap: () => widget.onShowMaterial(source),
-                          );
-                        },
-                      ),
+                                      ],
+                                    )
+                                  : null,
+                              trailing: Icon(
+                                LucideIcons.arrowUpRight,
+                                size: 14,
+                                color: kb.fgMuted,
+                              ),
+                              onTap: () => widget.onShowMaterial(source),
+                            );
+                          },
+                        ),
+                      ],
                     ],
-                  ],
+                  ),
                 ),
               ),
             ),
@@ -212,11 +224,11 @@ class _SourceMark extends StatelessWidget {
       height: 20,
       alignment: Alignment.center,
       decoration: BoxDecoration(
-        color: kb.accentSoft,
-        borderRadius: BorderRadius.circular(5),
-        border: Border.all(color: kb.surface),
+        color: kb.well,
+        shape: BoxShape.circle,
+        border: Border.all(color: kb.glassSolid, width: 1),
       ),
-      child: Icon(icon, size: 12, color: kb.accentFg),
+      child: Icon(icon, size: 11, color: kb.ink2),
     );
   }
 }

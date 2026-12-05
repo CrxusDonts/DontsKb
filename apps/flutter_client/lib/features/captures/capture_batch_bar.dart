@@ -5,8 +5,8 @@ import 'package:shadcn_ui/shadcn_ui.dart';
 import 'package:dontskb_client/app/responsive_layout.dart';
 import 'package:dontskb_client/ui/core/ui_core.dart';
 
-/// Floating dark pill batch action bar (`kb.floatBg` / `kb.floatFg`), positioned
-/// 16px from the bottom with 140ms slide-up + fade transition. Supports 1–5
+/// Floating frosted-glass capsule batch action bar, positioned
+/// above the bottom edge with slide-up + fade transition. Supports 1–5
 /// selected cards -> Agent organize, plus batch archive/trash/restore.
 class CaptureBatchBar extends StatelessWidget {
   const CaptureBatchBar({
@@ -42,10 +42,10 @@ class CaptureBatchBar extends StatelessWidget {
     final barActions = <Widget>[
       Text(
         '已选 $selectedCount 张',
-        style: kb.uiTextStyle(
+        style: kb.tabularTextStyle(
           fontSize: 12.5,
           fontWeight: FontWeight.w600,
-          color: kb.floatFg,
+          color: kb.ink,
         ),
       ),
       if (!trashedView) ...[
@@ -84,16 +84,20 @@ class CaptureBatchBar extends StatelessWidget {
             onTap: onClear,
             child: Padding(
               padding: const EdgeInsets.all(5),
-              child: Icon(
-                LucideIcons.x,
-                size: 14,
-                color: kb.floatFg.withValues(alpha: 0.72),
-              ),
+              child: Icon(LucideIcons.x, size: 15, color: kb.ink2),
             ),
           ),
         ),
       ),
     ];
+
+    final actionsWrap = Wrap(
+      spacing: compact ? 6 : 8,
+      runSpacing: 6,
+      alignment: WrapAlignment.center,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: barActions,
+    );
 
     return IgnorePointer(
       ignoring: !visible,
@@ -107,31 +111,21 @@ class CaptureBatchBar extends StatelessWidget {
           opacity: visible ? 1 : 0,
           child: Material(
             color: Colors.transparent,
-            child: Container(
+            child: KeyedSubtree(
               key: const ValueKey('capture-batch-bar'),
-              padding: EdgeInsets.fromLTRB(
-                compact ? 12 : 14,
-                8,
-                compact ? 10 : 10,
-                8,
-              ),
-              decoration: BoxDecoration(
-                color: kb.floatBg,
-                borderRadius: compact
-                    ? kb.borderRadiusSurface
-                    : BorderRadius.circular(999),
-                border: Border.all(
-                  color: kb.lineStrong.withValues(alpha: 0.24),
-                ),
-                boxShadow: kb.shadowOverlay,
-              ),
-              child: Wrap(
-                spacing: compact ? 6 : 8,
-                runSpacing: 6,
-                alignment: WrapAlignment.center,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: barActions,
-              ),
+              child: compact
+                  ? KbGlassPanel.chrome(
+                      radius: kb.radiusPanel,
+                      shadows: kb.shadowOverlay,
+                      padding: const EdgeInsets.fromLTRB(14, 9, 12, 9),
+                      child: actionsWrap,
+                    )
+                  : KbGlassCapsule(
+                      material: KbGlassMaterial.chrome,
+                      shadows: kb.shadowOverlay,
+                      padding: const EdgeInsets.fromLTRB(16, 8, 12, 8),
+                      child: actionsWrap,
+                    ),
             ),
           ),
         ),
@@ -167,16 +161,14 @@ class _BatchPillActionState extends State<_BatchPillAction> {
     final kb = context.kb;
     final bg = widget.primary
         ? (!widget.enabled
-              ? kb.primary.withValues(alpha: 0.4)
+              ? kb.glow.withValues(alpha: 0.45)
               : _hovered
-              ? kb.primaryHover
-              : kb.primary)
-        : (_hovered && widget.enabled
-              ? kb.floatFg.withValues(alpha: 0.14)
-              : kb.floatFg.withValues(alpha: 0.08));
+              ? kb.glowHover
+              : kb.glow)
+        : (_hovered && widget.enabled ? kb.hover : kb.well);
     final fg = widget.primary
-        ? kb.onPrimary
-        : (widget.enabled ? kb.floatFg : kb.floatFg.withValues(alpha: 0.45));
+        ? (widget.enabled ? kb.onGlow : kb.onGlow.withValues(alpha: 0.5))
+        : (widget.enabled ? kb.ink : kb.ink3);
 
     return MouseRegion(
       cursor: widget.enabled
@@ -189,10 +181,10 @@ class _BatchPillActionState extends State<_BatchPillAction> {
         child: AnimatedContainer(
           duration: KbMotion.fastOf(context),
           curve: KbMotion.curve,
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+          padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
           decoration: BoxDecoration(
             color: bg,
-            borderRadius: BorderRadius.circular(999),
+            borderRadius: kb.borderRadiusFull,
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
@@ -203,7 +195,9 @@ class _BatchPillActionState extends State<_BatchPillAction> {
                 widget.label,
                 style: kb.uiTextStyle(
                   fontSize: 12,
-                  fontWeight: FontWeight.w500,
+                  fontWeight: widget.primary
+                      ? FontWeight.w600
+                      : FontWeight.w500,
                   height: 1.2,
                   color: fg,
                 ),

@@ -270,7 +270,7 @@ class _DrawioDialogState extends State<DrawioDialog> {
           if (!popped) unawaited(_close());
         },
         child: Dialog.fullscreen(
-          backgroundColor: kb.paper,
+          backgroundColor: kb.canvas,
           child: SafeArea(
             child: Column(
               children: [
@@ -278,14 +278,16 @@ class _DrawioDialogState extends State<DrawioDialog> {
                   child: Container(
                     height: kMacTitlebarHeight,
                     decoration: BoxDecoration(
-                      color: kb.surface,
-                      border: Border(bottom: BorderSide(color: kb.line)),
+                      color: kb.readingSurfaceSolid,
+                      border: Border(
+                        bottom: BorderSide(color: kb.hairline, width: 0.5),
+                      ),
                     ),
                     padding: const EdgeInsets.fromLTRB(12, 0, 14, 0),
                     child: Row(
                       children: [
                         const MacTrafficLightSpacer(),
-                        Icon(LucideIcons.workflow, size: 15, color: kb.primary),
+                        Icon(LucideIcons.workflow, size: 15, color: kb.amber),
                         const SizedBox(width: 8),
                         Text(
                           '图表编辑器',

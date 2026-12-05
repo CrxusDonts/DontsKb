@@ -118,16 +118,14 @@ class AgentExecutionDetailView extends StatelessWidget {
               alignment: Alignment.centerLeft,
               child: Container(
                 key: ValueKey('agent-tool-raw-name-$tool'),
-                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                 decoration: BoxDecoration(
-                  color: kb.subtle,
-                  borderRadius: BorderRadius.circular(4),
+                  color: kb.well,
+                  borderRadius: kb.borderRadiusFull,
                 ),
                 child: Text(
                   tool,
-                  style: kb
-                      .monoTextStyle(fontSize: 11, color: kb.fgMuted)
-                      .copyWith(fontFamily: 'CuelarkGeistMono'),
+                  style: kb.monoTextStyle(fontSize: 11, color: kb.ink2),
                 ),
               ),
             ),
@@ -189,9 +187,9 @@ class AgentExecutionDetailView extends StatelessWidget {
           Container(
             padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
-              color: kb.paper,
-              borderRadius: BorderRadius.circular(8),
-              border: Border.all(color: kb.line),
+              color: kb.well.withValues(alpha: 0.45),
+              borderRadius: kb.borderRadiusRibbon,
+              border: Border.all(color: kb.hairline, width: 0.5),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -463,17 +461,15 @@ void _openFullTextModal(
         child: Text(
           content,
           style: mono
-              ? kb
-                    .monoTextStyle(
-                      fontSize: 12,
-                      height: 1.55,
-                      color: error ? kb.danger : kb.fg,
-                    )
-                    .copyWith(fontFamily: 'CuelarkGeistMono')
+              ? kb.monoTextStyle(
+                  fontSize: 12,
+                  height: 1.55,
+                  color: error ? kb.danger : kb.ink,
+                )
               : kb.uiTextStyle(
                   fontSize: 13,
                   height: 1.6,
-                  color: error ? kb.danger : kb.fg,
+                  color: error ? kb.danger : kb.ink,
                 ),
         ),
       );
@@ -515,10 +511,11 @@ class _RawTraceBlock extends StatelessWidget {
         Container(
           padding: const EdgeInsets.all(12),
           decoration: BoxDecoration(
-            color: kb.paper,
-            borderRadius: BorderRadius.circular(8),
+            color: kb.well.withValues(alpha: 0.45),
+            borderRadius: kb.borderRadiusRibbon,
             border: Border.all(
-              color: error ? kb.danger.withValues(alpha: .3) : kb.line,
+              color: error ? kb.danger.withValues(alpha: .3) : kb.hairline,
+              width: 0.5,
             ),
           ),
           child: Column(
@@ -529,13 +526,11 @@ class _RawTraceBlock extends StatelessWidget {
                 value,
                 maxLines: truncated ? _inlineRawMaxLines : null,
                 overflow: truncated ? TextOverflow.ellipsis : null,
-                style: kb
-                    .monoTextStyle(
-                      fontSize: 12,
-                      height: 1.55,
-                      color: error ? kb.danger : kb.fg,
-                    )
-                    .copyWith(fontFamily: 'CuelarkGeistMono'),
+                style: kb.monoTextStyle(
+                  fontSize: 12,
+                  height: 1.55,
+                  color: error ? kb.danger : kb.ink,
+                ),
               ),
               if (truncated) ...[
                 const SizedBox(height: 6),
@@ -585,9 +580,12 @@ class _DetailSection extends StatelessWidget {
       padding: const EdgeInsets.symmetric(vertical: 5),
       child: Container(
         decoration: BoxDecoration(
-          color: code ? kb.codeBg : kb.panel,
-          borderRadius: kb.borderRadiusCard,
-          border: Border.all(color: code ? kb.codeHead : kb.line),
+          color: code ? kb.codeBg : kb.well.withValues(alpha: 0.4),
+          borderRadius: kb.borderRadiusRibbon,
+          border: Border.all(
+            color: code ? kb.codeHead : kb.hairline,
+            width: 0.5,
+          ),
         ),
         padding: const EdgeInsets.all(12),
         child: Column(
@@ -673,9 +671,9 @@ class _SearchEntry extends StatelessWidget {
       margin: const EdgeInsets.symmetric(vertical: 4),
       padding: const EdgeInsets.all(10),
       decoration: BoxDecoration(
-        color: kb.surface,
-        borderRadius: kb.borderRadiusCard,
-        border: Border.all(color: kb.line),
+        color: kb.glassSolid,
+        borderRadius: kb.borderRadiusTile,
+        border: Border.all(color: kb.hairline, width: 0.5),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,

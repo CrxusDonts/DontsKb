@@ -105,9 +105,11 @@ class BlogPostEditor extends StatelessWidget {
         children: <Widget>[
           Text(
             '发布资料',
-            style: kb.serifTextStyle(
-              fontSize: 20,
-              fontWeight: FontWeight.w600,
+            style: kb.uiTextStyle(
+              fontSize: 22,
+              fontWeight: FontWeight.w700,
+              height: 1.25,
+              letterSpacing: -0.35,
               color: kb.fg,
             ),
           ),
@@ -238,12 +240,12 @@ class BlogPostEditor extends StatelessWidget {
                       for (final tag in draft.tags)
                         Container(
                           padding: const EdgeInsets.symmetric(
-                            horizontal: 9,
+                            horizontal: 10,
                             vertical: 4,
                           ),
                           decoration: BoxDecoration(
-                            color: kb.subtle,
-                            borderRadius: kb.borderRadiusMenuItem,
+                            color: kb.well,
+                            borderRadius: kb.borderRadiusFull,
                           ),
                           child: Row(
                             mainAxisSize: MainAxisSize.min,

@@ -349,11 +349,11 @@ class _AgentSkillImportState extends State<AgentSkillImport> {
       child: Container(
         padding: const EdgeInsets.all(24),
         decoration: BoxDecoration(
-          color: _dragging ? kb.tint : kb.paper,
-          borderRadius: kb.borderRadiusGroup,
+          color: _dragging ? kb.accentSoft : kb.well.withValues(alpha: 0.45),
+          borderRadius: kb.borderRadiusTile,
           border: Border.all(
-            color: _dragging ? kb.primary : kb.lineStrong,
-            width: _dragging ? 1.5 : 1,
+            color: _dragging ? kb.amber : kb.hairline,
+            width: _dragging ? 1.5 : 0.5,
           ),
         ),
         child: Column(
@@ -361,7 +361,7 @@ class _AgentSkillImportState extends State<AgentSkillImport> {
             Icon(
               LucideIcons.upload,
               size: 20,
-              color: _dragging ? kb.primary : kb.fgMuted,
+              color: _dragging ? kb.amber : kb.fgMuted,
             ),
             const SizedBox(height: 8),
             Text(

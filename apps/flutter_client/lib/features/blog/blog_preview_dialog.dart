@@ -135,9 +135,10 @@ class _BlogPreviewDialogState extends State<BlogPreviewDialog> {
                     ),
                     decoration: BoxDecoration(
                       color: kb.warningTint,
-                      borderRadius: kb.borderRadiusSurface,
+                      borderRadius: kb.borderRadiusRibbon,
                       border: Border.all(
                         color: kb.warning.withValues(alpha: 0.3),
+                        width: 0.5,
                       ),
                     ),
                     child: Row(
@@ -193,12 +194,13 @@ class _BlogPreviewDialogState extends State<BlogPreviewDialog> {
                       ),
                     ),
                   ),
-                // Do not wrap AppKitView in Opacity/Transform animations.
+                // Do not wrap AppKitView in Opacity/Transform/BackdropFilter.
                 Expanded(
                   child: DecoratedBox(
                     decoration: BoxDecoration(
-                      color: kb.paper,
-                      border: Border.all(color: kb.line.withValues(alpha: 0.7)),
+                      color: kb.readingSurfaceSolid,
+                      border: Border.all(color: kb.hairline, width: 0.5),
+                      borderRadius: kb.borderRadiusRibbon,
                     ),
                     child: Padding(
                       padding: const EdgeInsets.all(1),

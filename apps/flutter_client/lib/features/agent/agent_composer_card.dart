@@ -14,8 +14,8 @@ import 'agent_page_reference.dart';
 import 'agent_quick_menu.dart';
 import 'agent_workflow.dart';
 
-/// Dual-mode Warm Editorial 20px-radius composer card (`hero` for centered
-/// empty state, `docked` for active conversation / panel).
+/// Dual-mode Native 28px-radius floating glass composer card (`hero` for
+/// centered empty state, `docked` for active conversation / panel).
 class AgentComposerCard extends StatefulWidget {
   const AgentComposerCard({
     super.key,
@@ -212,9 +212,9 @@ class _AgentComposerCardState extends State<AgentComposerCard> {
   Widget _buildCard(BuildContext context, {required bool draggingPage}) {
     final kb = context.kb;
     final activeDrag = _draggingFiles || draggingPage;
-    final surfaceColor = kb.surface;
-    final composerRadius = BorderRadius.circular(kb.radiusComposer);
-    final innerClipRadius = BorderRadius.circular(kb.radiusComposer - 1);
+    final surfaceColor = kb.readingSurface;
+    final composerRadius = kb.borderRadiusHeroPanel;
+    final innerClipRadius = BorderRadius.circular(kb.radiusHeroPanel - 1);
     return AnimatedContainer(
       duration: KbMotion.fastOf(context),
       curve: KbMotion.curve,
@@ -222,9 +222,18 @@ class _AgentComposerCardState extends State<AgentComposerCard> {
         color: surfaceColor,
         borderRadius: composerRadius,
         border: Border.all(
-          color: activeDrag || _focused ? kb.ring : kb.control,
+          color: activeDrag || _focused ? kb.amber : kb.rimFlat,
+          width: 0.5,
         ),
-        boxShadow: kb.shadowComposer,
+        boxShadow: activeDrag || _focused
+            ? <BoxShadow>[
+                ...kb.shadowGlass,
+                BoxShadow(
+                  color: kb.amber.withValues(alpha: 0.28),
+                  spreadRadius: 1,
+                ),
+              ]
+            : kb.shadowGlass,
       ),
       child: ClipRRect(
         borderRadius: innerClipRadius,
@@ -254,7 +263,7 @@ class _AgentComposerCardState extends State<AgentComposerCard> {
                   style: kb.uiTextStyle(
                     fontSize: 14,
                     height: 1.5,
-                    color: kb.fg,
+                    color: kb.ink,
                   ),
                   decoration: InputDecoration(
                     isDense: true,
@@ -266,14 +275,14 @@ class _AgentComposerCardState extends State<AgentComposerCard> {
                         : isCompactViewport(context)
                         ? '向 Agent 提问…'
                         : '向 Agent 提问…（@ 引用页面或收集，/ 选择技能）',
-                    hintStyle: kb.uiTextStyle(fontSize: 14, color: kb.fgFaint),
+                    hintStyle: kb.uiTextStyle(fontSize: 14, color: kb.ink3),
                     border: InputBorder.none,
                     enabledBorder: InputBorder.none,
                     focusedBorder: InputBorder.none,
                     contentPadding: EdgeInsets.fromLTRB(
-                      12,
-                      _hasChips ? 8 : 10,
-                      12,
+                      16,
+                      _hasChips ? 8 : 12,
+                      16,
                       6,
                     ),
                   ),
@@ -289,7 +298,7 @@ class _AgentComposerCardState extends State<AgentComposerCard> {
                 child: IgnorePointer(
                   child: DecoratedBox(
                     decoration: BoxDecoration(
-                      color: surfaceColor.withValues(alpha: 0.94),
+                      color: kb.readingSurfaceSolid.withValues(alpha: 0.94),
                       borderRadius: innerClipRadius,
                     ),
                     child: Center(
@@ -301,15 +310,15 @@ class _AgentComposerCardState extends State<AgentComposerCard> {
                             Icon(
                               LucideIcons.fileText,
                               size: 16,
-                              color: kb.primary,
+                              color: kb.amber,
                             ),
                             const SizedBox(width: 8),
                             Text(
                               '松开以引用页面',
                               style: kb.uiTextStyle(
                                 fontSize: 13.5,
-                                fontWeight: FontWeight.w500,
-                                color: kb.primary,
+                                fontWeight: FontWeight.w600,
+                                color: kb.ink,
                               ),
                             ),
                           ],
@@ -475,8 +484,10 @@ class _AgentComposerCardState extends State<AgentComposerCard> {
             style: TextButton.styleFrom(
               tapTargetSize: MaterialTapTargetSize.shrinkWrap,
               minimumSize: const Size(0, 28),
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
               visualDensity: VisualDensity.compact,
+              backgroundColor: kb.accentSoft,
+              shape: const StadiumBorder(),
             ),
             onPressed: composing ? null : widget.onSupplement,
             child: Text(
@@ -485,8 +496,8 @@ class _AgentComposerCardState extends State<AgentComposerCard> {
               overflow: TextOverflow.ellipsis,
               style: kb.uiTextStyle(
                 fontSize: 12,
-                fontWeight: FontWeight.w500,
-                color: kb.primary,
+                fontWeight: FontWeight.w600,
+                color: kb.accentFg,
               ),
             ),
           )
@@ -528,15 +539,20 @@ class _AgentComposerCardState extends State<AgentComposerCard> {
                 fixedSize: const Size(actionDim, actionDim),
                 minimumSize: const Size(actionDim, actionDim),
                 padding: EdgeInsets.zero,
-                backgroundColor: kb.primary,
-                foregroundColor: kb.onPrimary,
-                disabledBackgroundColor: kb.subtle,
-                disabledForegroundColor: kb.fgFaint,
-                shape: const CircleBorder(),
+                backgroundColor: kb.glow,
+                foregroundColor: kb.onGlow,
+                disabledBackgroundColor: kb.well,
+                disabledForegroundColor: kb.ink3,
+                shape: CircleBorder(
+                  side: BorderSide(color: kb.rimFlat, width: 0.5),
+                ),
               ),
               onPressed: enabled ? widget.onSend : null,
               icon: widget.preparingSend || (widget.busy && !enabled)
-                  ? const KbSpinner(label: '正在准备发送')
+                  ? KbSpinner(
+                      color: enabled ? kb.onGlow : kb.ink2,
+                      label: '正在准备发送',
+                    )
                   : const Icon(LucideIcons.arrowUp, size: 16),
             ),
           )
@@ -677,13 +693,13 @@ class _ComposerChip extends StatelessWidget {
         ? kb.accentFg
         : kb.fg;
 
+    final chipRadius = purpose != null
+        ? kb.borderRadiusRibbon
+        : kb.borderRadiusFull;
     Widget chip = Container(
-      constraints: const BoxConstraints(maxWidth: 220, minHeight: 26),
-      padding: EdgeInsets.fromLTRB(8, 3.5, onDeleted != null ? 4 : 8, 3.5),
-      decoration: BoxDecoration(
-        color: bg,
-        borderRadius: kb.borderRadiusMenuItem,
-      ),
+      constraints: const BoxConstraints(maxWidth: 220, minHeight: 28),
+      padding: EdgeInsets.fromLTRB(10, 4, onDeleted != null ? 5 : 10, 4),
+      decoration: BoxDecoration(color: bg, borderRadius: chipRadius),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: <Widget>[
@@ -691,7 +707,7 @@ class _ComposerChip extends StatelessWidget {
             leading!,
             const SizedBox(width: 5),
           ] else if (icon != null) ...<Widget>[
-            Icon(icon, size: 13, color: accent ? kb.accent : fg),
+            Icon(icon, size: 13, color: accent ? kb.amber : kb.ink2),
             const SizedBox(width: 5),
           ],
           Flexible(
@@ -702,7 +718,7 @@ class _ComposerChip extends StatelessWidget {
                 if (purpose != null)
                   Text(
                     purpose!,
-                    style: kb.uiTextStyle(fontSize: 10.5, color: kb.fgMuted),
+                    style: kb.uiTextStyle(fontSize: 10.5, color: kb.ink2),
                   ),
                 Text(
                   label,
@@ -723,7 +739,7 @@ class _ComposerChip extends StatelessWidget {
             Tooltip(
               message: deleteTooltip ?? '移除',
               child: InkWell(
-                borderRadius: BorderRadius.circular(4),
+                borderRadius: kb.borderRadiusFull,
                 onTap: onDeleted,
                 child: Padding(
                   padding: const EdgeInsets.all(3),
@@ -737,11 +753,7 @@ class _ComposerChip extends StatelessWidget {
     );
 
     if (onTap != null) {
-      chip = InkWell(
-        borderRadius: kb.borderRadiusMenuItem,
-        onTap: onTap,
-        child: chip,
-      );
+      chip = InkWell(borderRadius: chipRadius, onTap: onTap, child: chip);
     }
     if (tooltip != null) {
       chip = Tooltip(message: tooltip!, child: chip);

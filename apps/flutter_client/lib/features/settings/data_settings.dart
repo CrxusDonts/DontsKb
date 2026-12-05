@@ -346,8 +346,9 @@ class _ImportDialogState extends State<_ImportDialog> {
                     Container(
                       padding: const EdgeInsets.all(12),
                       decoration: BoxDecoration(
-                        color: kb.subtle,
-                        borderRadius: kb.borderRadiusCard,
+                        color: kb.well.withValues(alpha: 0.55),
+                        borderRadius: kb.borderRadiusTile,
+                        border: Border.all(color: kb.hairline, width: 0.5),
                       ),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -426,9 +427,10 @@ class _ImportDialogState extends State<_ImportDialog> {
                       padding: const EdgeInsets.all(10),
                       decoration: BoxDecoration(
                         color: kb.warningTint,
-                        borderRadius: kb.borderRadiusSurface,
+                        borderRadius: kb.borderRadiusRibbon,
                         border: Border.all(
-                          color: kb.warning.withValues(alpha: 0.3),
+                          color: kb.warning.withValues(alpha: 0.28),
+                          width: 0.5,
                         ),
                       ),
                       child: SelectableText(
@@ -544,8 +546,11 @@ class _ImportPreview extends StatelessWidget {
               padding: const EdgeInsets.all(10),
               decoration: BoxDecoration(
                 color: kb.warningTint,
-                borderRadius: kb.borderRadiusSurface,
-                border: Border.all(color: kb.warning.withValues(alpha: 0.28)),
+                borderRadius: kb.borderRadiusRibbon,
+                border: Border.all(
+                  color: kb.warning.withValues(alpha: 0.28),
+                  width: 0.5,
+                ),
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,

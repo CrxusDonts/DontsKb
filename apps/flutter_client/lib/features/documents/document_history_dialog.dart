@@ -129,27 +129,26 @@ class _DocumentHistoryDialogState extends State<DocumentHistoryDialog> {
                 ),
               ),
             ),
-            Container(
+            SizedBox(
               height: 200,
-              clipBehavior: Clip.antiAlias,
-              decoration: BoxDecoration(
-                color: kb.paper,
-                borderRadius: kb.borderRadiusCard,
-                border: Border.all(color: kb.line),
-              ),
-              child: EditorView(
-                key: ValueKey(
-                  'history-${widget.documentId}-$revision-$index-$suffix',
+              child: KbReadingSheet(
+                solid: true,
+                radius: kb.radiusTile,
+                showShadow: false,
+                child: EditorView(
+                  key: ValueKey(
+                    'history-${widget.documentId}-$revision-$index-$suffix',
+                  ),
+                  documentId:
+                      '${widget.documentId}:history:$revision:$index:$suffix',
+                  content: {
+                    'type': 'doc',
+                    'content': [node],
+                  },
+                  showTitle: false,
+                  readOnly: true,
+                  onChanged: (_) {},
                 ),
-                documentId:
-                    '${widget.documentId}:history:$revision:$index:$suffix',
-                content: {
-                  'type': 'doc',
-                  'content': [node],
-                },
-                showTitle: false,
-                readOnly: true,
-                onChanged: (_) {},
               ),
             ),
           ],
@@ -216,10 +215,10 @@ class _DocumentHistoryDialogState extends State<DocumentHistoryDialog> {
     Widget buildVersionList({required bool fullWidth}) => Container(
       width: fullWidth ? null : 256,
       decoration: BoxDecoration(
-        color: fullWidth ? kb.surface : kb.sidebar,
+        color: fullWidth ? Colors.transparent : kb.well.withValues(alpha: 0.45),
         border: fullWidth
             ? null
-            : Border(right: BorderSide(color: kb.line.withValues(alpha: 0.65))),
+            : Border(right: BorderSide(color: kb.hairline, width: 0.5)),
       ),
       child: ListView(
         padding: const EdgeInsets.all(10),
@@ -314,9 +313,7 @@ class _DocumentHistoryDialogState extends State<DocumentHistoryDialog> {
                   ),
                   decoration: BoxDecoration(
                     border: Border(
-                      bottom: BorderSide(
-                        color: kb.line.withValues(alpha: 0.65),
-                      ),
+                      bottom: BorderSide(color: kb.hairline, width: 0.5),
                     ),
                   ),
                   child: Wrap(
@@ -409,7 +406,7 @@ class _DocumentHistoryDialogState extends State<DocumentHistoryDialog> {
                                 ),
                                 decoration: BoxDecoration(
                                   color: kb.dangerTint,
-                                  borderRadius: kb.borderRadiusCard,
+                                  borderRadius: kb.borderRadiusRibbon,
                                   border: Border(
                                     left: BorderSide(
                                       color: kb.danger,
@@ -432,7 +429,7 @@ class _DocumentHistoryDialogState extends State<DocumentHistoryDialog> {
                                 ),
                                 decoration: BoxDecoration(
                                   color: kb.successTint,
-                                  borderRadius: kb.borderRadiusCard,
+                                  borderRadius: kb.borderRadiusRibbon,
                                   border: Border(
                                     left: BorderSide(
                                       color: kb.success,
@@ -497,9 +494,9 @@ class _DocumentHistoryDialogState extends State<DocumentHistoryDialog> {
                             Padding(
                               padding: const EdgeInsets.symmetric(vertical: 16),
                               child: Divider(
-                                height: 1,
-                                thickness: 1,
-                                color: kb.line,
+                                height: 0.5,
+                                thickness: 0.5,
+                                color: kb.hairline,
                               ),
                             ),
                             Text(
@@ -546,13 +543,10 @@ class _DocumentHistoryDialogState extends State<DocumentHistoryDialog> {
                         )
                       : Padding(
                           padding: const EdgeInsets.all(14),
-                          child: Container(
-                            clipBehavior: Clip.antiAlias,
-                            decoration: BoxDecoration(
-                              color: kb.paper,
-                              borderRadius: kb.borderRadiusCard,
-                              border: Border.all(color: kb.line),
-                            ),
+                          child: KbReadingSheet(
+                            solid: true,
+                            radius: kb.radiusTile,
+                            showShadow: false,
                             child: EditorView(
                               key: ValueKey(
                                 'history-${widget.documentId}-${target['revision']}',
@@ -598,9 +592,7 @@ class _DocumentHistoryDialogState extends State<DocumentHistoryDialog> {
                     ),
                     decoration: BoxDecoration(
                       border: Border(
-                        bottom: BorderSide(
-                          color: kb.line.withValues(alpha: 0.65),
-                        ),
+                        bottom: BorderSide(color: kb.hairline, width: 0.5),
                       ),
                     ),
                     child: Align(
@@ -686,37 +678,61 @@ class _VersionRowState extends State<_VersionRow> {
           child: AnimatedContainer(
             duration: KbMotion.fastOf(context),
             curve: KbMotion.curve,
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
             decoration: BoxDecoration(
               color: widget.selected
-                  ? kb.subtle
+                  ? kb.well
                   : (_hovered ? kb.hover : Colors.transparent),
-              borderRadius: kb.borderRadiusMenuItem,
+              borderRadius: kb.borderRadiusRibbon,
             ),
-            child: Column(
+            child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  widget.title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: kb.uiTextStyle(
-                    fontSize: 13,
-                    fontWeight: widget.selected
-                        ? FontWeight.w600
-                        : FontWeight.w500,
-                    color: kb.fg,
+                if (widget.selected) ...[
+                  Padding(
+                    padding: const EdgeInsets.only(top: 6),
+                    child: Container(
+                      width: 6,
+                      height: 6,
+                      decoration: BoxDecoration(
+                        color: kb.amber,
+                        shape: BoxShape.circle,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                ],
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        widget.title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: kb.uiTextStyle(
+                          fontSize: 13,
+                          fontWeight: widget.selected
+                              ? FontWeight.w600
+                              : FontWeight.w500,
+                          color: kb.ink,
+                        ),
+                      ),
+                      if (widget.savedAt.isNotEmpty) ...[
+                        const SizedBox(height: 3),
+                        Text(
+                          formatChineseDateTime(widget.savedAt),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: kb.tabularTextStyle(
+                            fontSize: 11.5,
+                            color: kb.ink2,
+                          ),
+                        ),
+                      ],
+                    ],
                   ),
                 ),
-                if (widget.savedAt.isNotEmpty) ...[
-                  const SizedBox(height: 3),
-                  Text(
-                    formatChineseDateTime(widget.savedAt),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: kb.uiTextStyle(fontSize: 11.5, color: kb.fgMuted),
-                  ),
-                ],
               ],
             ),
           ),

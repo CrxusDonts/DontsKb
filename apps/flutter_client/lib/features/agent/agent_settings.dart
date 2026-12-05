@@ -169,6 +169,11 @@ class _AgentSettingsState extends State<AgentSettings> {
     final viewport = MediaQuery.sizeOf(context);
     final compact = isCompactViewport(context);
     return Dialog(
+      backgroundColor: kb.readingSurfaceSolid,
+      shape: RoundedRectangleBorder(
+        borderRadius: kb.borderRadiusHeroPanel,
+        side: BorderSide(color: kb.rimFlat, width: 0.5),
+      ),
       insetPadding: compact
           ? const EdgeInsets.all(12)
           : const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
@@ -177,26 +182,25 @@ class _AgentSettingsState extends State<AgentSettings> {
         width: math.min(viewport.width - (compact ? 24 : 48), 840.0),
         height: math.min(viewport.height * 0.86, 660.0),
         child: ColoredBox(
-          color: kb.paper,
+          color: Colors.transparent,
           child: Column(
             children: <Widget>[
               Container(
-                height: 46,
-                color: kb.surface,
-                padding: const EdgeInsets.fromLTRB(16, 0, 8, 0),
+                height: 48,
+                padding: const EdgeInsets.fromLTRB(18, 0, 10, 0),
                 child: Row(
                   children: <Widget>[
                     Icon(
                       LucideIcons.slidersHorizontal,
                       size: 16,
-                      color: kb.primary,
+                      color: kb.amber,
                     ),
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
                         'Agent 设置',
                         style: kb.uiTextStyle(
-                          fontSize: 14,
+                          fontSize: 15,
                           fontWeight: FontWeight.w600,
                           color: kb.fg,
                         ),
@@ -210,14 +214,14 @@ class _AgentSettingsState extends State<AgentSettings> {
                   ],
                 ),
               ),
-              Divider(height: 1, color: kb.line),
+              Divider(height: 0.5, thickness: 0.5, color: kb.hairline),
               Expanded(
                 child: compact
                     ? Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: <Widget>[
                           Container(
-                            color: kb.sidebar,
+                            color: kb.well.withValues(alpha: 0.35),
                             padding: const EdgeInsets.symmetric(
                               horizontal: 12,
                               vertical: 8,
@@ -239,7 +243,11 @@ class _AgentSettingsState extends State<AgentSettings> {
                               ],
                             ),
                           ),
-                          Divider(height: 1, color: kb.line),
+                          Divider(
+                            height: 0.5,
+                            thickness: 0.5,
+                            color: kb.hairline,
+                          ),
                           Expanded(
                             child: ListView(
                               padding: const EdgeInsets.all(16),
@@ -251,17 +259,21 @@ class _AgentSettingsState extends State<AgentSettings> {
                     : Row(
                         children: <Widget>[
                           Container(
-                            width: 172,
-                            color: kb.sidebar,
+                            width: 176,
+                            color: kb.well.withValues(alpha: 0.35),
                             child: ListView(
-                              padding: const EdgeInsets.all(8),
+                              padding: const EdgeInsets.all(10),
                               children: <Widget>[
                                 for (final entry in widget.tabs)
                                   _navItem(kb, entry, selected: tab == entry),
                               ],
                             ),
                           ),
-                          VerticalDivider(width: 1, color: kb.line),
+                          VerticalDivider(
+                            width: 0.5,
+                            thickness: 0.5,
+                            color: kb.hairline,
+                          ),
                           Expanded(
                             child: ListView(
                               padding: const EdgeInsets.all(22),
@@ -293,25 +305,18 @@ class _AgentSettingsState extends State<AgentSettings> {
       AgentSettingsTab.capture => LucideIcons.inbox,
     };
     return Padding(
-      padding: const EdgeInsets.only(bottom: 2),
+      padding: const EdgeInsets.only(bottom: 3),
       child: Material(
-        color: selected ? kb.surface : Colors.transparent,
-        borderRadius: kb.borderRadiusCard,
+        color: selected ? kb.well : Colors.transparent,
+        borderRadius: kb.borderRadiusFull,
         child: InkWell(
-          borderRadius: kb.borderRadiusCard,
+          borderRadius: kb.borderRadiusFull,
           onTap: loading ? null : () => _select(entry),
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-            decoration: selected
-                ? BoxDecoration(
-                    borderRadius: kb.borderRadiusCard,
-                    border: Border.all(color: kb.line),
-                    boxShadow: kb.shadowCard,
-                  )
-                : null,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
             child: Row(
               children: <Widget>[
-                Icon(icon, size: 14, color: selected ? kb.primary : kb.fgMuted),
+                Icon(icon, size: 14, color: selected ? kb.amber : kb.fgMuted),
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(

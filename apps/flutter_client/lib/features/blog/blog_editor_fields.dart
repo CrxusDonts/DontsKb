@@ -108,8 +108,8 @@ class BlogStickyFooter extends StatelessWidget {
     final compactViewport = isCompactViewport(context);
     return Container(
       decoration: BoxDecoration(
-        color: kb.surface,
-        border: Border(top: BorderSide(color: kb.line.withValues(alpha: 0.7))),
+        color: kb.readingSurfaceSolid,
+        border: Border(top: BorderSide(color: kb.hairline, width: 0.5)),
       ),
       padding: EdgeInsets.symmetric(
         horizontal: compactViewport ? 16 : 28,
@@ -123,11 +123,11 @@ class BlogStickyFooter extends StatelessWidget {
               final status = Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  KbBreathingDot(color: kb.warning, size: 7),
+                  KbBreathingDot(color: kb.amber, size: 7),
                   const SizedBox(width: 7),
                   Text(
                     unsavedLabel,
-                    style: kb.uiTextStyle(fontSize: 12.5, color: kb.warning),
+                    style: kb.uiTextStyle(fontSize: 12.5, color: kb.amber),
                   ),
                 ],
               );

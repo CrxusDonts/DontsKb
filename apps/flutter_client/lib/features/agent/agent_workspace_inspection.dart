@@ -143,7 +143,7 @@ class AgentWorkspaceFiles extends StatelessWidget {
                   ],
                 ),
               ),
-              VerticalDivider(width: 1, thickness: 1, color: kb.line),
+              VerticalDivider(width: 0.5, thickness: 0.5, color: kb.hairline),
               Expanded(child: preview),
             ],
           );
@@ -237,15 +237,15 @@ Widget _sandboxStatusStrip(
     padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
     decoration: boxed
         ? BoxDecoration(
-            color: kb.surface,
-            borderRadius: kb.borderRadiusCard,
-            border: Border.all(color: kb.line),
+            color: kb.well.withValues(alpha: 0.45),
+            borderRadius: kb.borderRadiusTile,
+            border: Border.all(color: kb.hairline, width: 0.5),
           )
         : BoxDecoration(
-            color: kb.surface,
+            color: kb.well.withValues(alpha: 0.35),
             border: topBorder
-                ? Border(top: BorderSide(color: kb.line))
-                : Border(bottom: BorderSide(color: kb.line)),
+                ? Border(top: BorderSide(color: kb.hairline, width: 0.5))
+                : Border(bottom: BorderSide(color: kb.hairline, width: 0.5)),
           ),
     child: Row(
       children: <Widget>[
@@ -301,10 +301,10 @@ class _AgentWorkspaceItemPillState extends State<AgentWorkspaceItemPill> {
   Widget build(BuildContext context) {
     final kb = context.kb;
     final bg = widget.selected
-        ? kb.surface
+        ? kb.segmentThumb
         : _hovered
         ? kb.hover
-        : kb.subtle;
+        : kb.well;
     final fg = widget.selected ? kb.fg : kb.fgMuted;
 
     return Semantics(
@@ -319,11 +319,11 @@ class _AgentWorkspaceItemPillState extends State<AgentWorkspaceItemPill> {
           onTap: widget.onTap,
           child: Container(
             constraints: const BoxConstraints(maxWidth: 196),
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3.5),
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
             decoration: BoxDecoration(
               color: bg,
-              borderRadius: kb.borderRadiusMenuItem,
-              boxShadow: widget.selected ? kb.shadowCard : null,
+              borderRadius: kb.borderRadiusFull,
+              boxShadow: widget.selected ? kb.shadowSegment : null,
             ),
             child: Row(
               mainAxisSize: MainAxisSize.min,
@@ -331,7 +331,7 @@ class _AgentWorkspaceItemPillState extends State<AgentWorkspaceItemPill> {
                 Icon(
                   widget.icon,
                   size: 12.5,
-                  color: widget.selected ? kb.primary : kb.fgMuted,
+                  color: widget.selected ? kb.amber : kb.fgMuted,
                 ),
                 const SizedBox(width: 5),
                 Flexible(
@@ -415,7 +415,7 @@ class _TerminalCommandCardState extends State<_TerminalCommandCard> {
       margin: const EdgeInsets.only(bottom: 10),
       decoration: BoxDecoration(
         color: kb.codeBg,
-        borderRadius: kb.borderRadiusCard,
+        borderRadius: kb.borderRadiusTile,
       ),
       clipBehavior: Clip.antiAlias,
       child: Column(
@@ -448,7 +448,7 @@ class _TerminalCommandCardState extends State<_TerminalCommandCard> {
                   const SizedBox(width: 8),
                   Container(
                     padding: const EdgeInsets.symmetric(
-                      horizontal: 6,
+                      horizontal: 8,
                       vertical: 2,
                     ),
                     decoration: BoxDecoration(
@@ -457,7 +457,7 @@ class _TerminalCommandCardState extends State<_TerminalCommandCard> {
                           : failed
                           ? kb.danger.withValues(alpha: 0.2)
                           : kb.codeBg,
-                      borderRadius: BorderRadius.circular(5),
+                      borderRadius: kb.borderRadiusFull,
                     ),
                     child: Text(
                       exitText,

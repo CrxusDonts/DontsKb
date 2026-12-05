@@ -113,7 +113,7 @@ void main() {
     await tester.tap(find.text('导入 HTML'));
     await tester.pumpAndSettle();
     await tester.pumpAndSettle();
-    await tester.tap(find.byType(DropdownButton<String>));
+    await tester.tap(find.byKey(const ValueKey('html-import-destination')));
     await tester.pumpAndSettle();
     await tester.tap(find.text('父页面 / 子页面').last);
     await tester.pumpAndSettle();

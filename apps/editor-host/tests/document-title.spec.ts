@@ -89,7 +89,18 @@ test('integrated title wraps across multiple lines, matches editor width, and fo
   expect(await title.evaluate(el => getComputedStyle(el).fontFamily)).toMatch(/Songti|STSong|Serif|Georgia/i);
   expect(
     await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--kb-paper').trim()),
-  ).toBe('#141312');
+  ).toBe('#151518');
+  expect(
+    await page.evaluate(() =>
+      getComputedStyle(document.documentElement).getPropertyValue('--kb-reading-surface-solid').trim(),
+    ),
+  ).toBe('#151518');
+  expect(
+    await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--kb-amber').trim()),
+  ).toBe('#e9b45c');
+  expect(
+    await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--kb-glow').trim()),
+  ).toBe('#f3cb84');
 });
 
 test('pasting newlines into title normalizes them to spaces while preserving selection', async ({ page }) => {
@@ -292,19 +303,120 @@ test('freeze, resume, readOnly, showTitle, focusTitle and setTitle obey session 
   await expect(page.locator('.tiptap')).toBeFocused();
 });
 
-test('selection toolbar uses Warm Editorial kb-glass and tint active styling', async ({ page }) => {
-  await openFixture(page, { title: '样式检查', paragraphs: ['赤陶墨选区'] });
+test('selection toolbar uses Native frosted capsule chrome and amber active styling', async ({ page }) => {
+  await openFixture(page, { title: '样式检查', paragraphs: ['琥珀玻璃选区'] });
   const body = page.locator('.tiptap');
   await body.click();
   await body.press('ControlOrMeta+a');
   const toolbar = page.getByRole('group', { name: '文字格式', exact: true });
   await expect(toolbar).toBeVisible();
-  expect(await toolbar.evaluate(el => getComputedStyle(el).borderRadius)).toBe('12px');
+  await expect(toolbar).toHaveCSS('border-radius', '9999px');
   const bold = toolbar.getByRole('button', { name: '加粗' });
   await bold.click();
   await expect(bold).toHaveAttribute('aria-pressed', 'true');
-  expect(await bold.evaluate(el => getComputedStyle(el).height)).toBe('28px');
-  expect(await bold.evaluate(el => getComputedStyle(el).borderRadius)).toBe('7px');
+  await expect(bold).toHaveCSS('height', '28px');
+  await expect(bold).toHaveCSS('border-radius', '9999px');
+  await expect(bold).toHaveCSS('color', 'rgb(180, 121, 31)');
+  await expect(bold).toHaveCSS('background-color', 'rgb(236, 236, 233)');
+
+  // Link popover primary CTA uses Glow fill with dark Ink text in both light & dark appearances.
+  await toolbar.getByRole('button', { name: '添加链接' }).click();
+  const applyLink = toolbar.getByRole('button', { name: '应用链接' });
+  await expect(applyLink).toBeVisible();
+  await expect(applyLink).toHaveCSS('background-color', 'rgb(242, 201, 122)');
+  await expect(applyLink).toHaveCSS('color', 'rgb(17, 17, 19)');
+  await expect(applyLink).toHaveCSS('border-radius', '9999px');
+
+  await page.evaluate(() => window.dontskbReceive({ type: 'appearance', theme: 'dark', serif: false, wide: false }));
+  await expect(applyLink).toHaveCSS('background-color', 'rgb(243, 203, 132)');
+  await expect(applyLink).toHaveCSS('color', 'rgb(17, 17, 19)');
+});
+
+test('Native reading typography, 24-26px block radii, and Glow CTA tokens hold across light and dark themes', async ({
+  page,
+}) => {
+  await openFixture(page, { title: 'Native 块级检查', paragraphs: ['第一段'] });
+  await page.evaluate(() => {
+    window.dontskbReceive({
+      type: 'open',
+      session: 'native-blocks',
+      readOnly: false,
+      title: 'Native 块级检查',
+      content: {
+        type: 'doc',
+        content: [
+          { type: 'heading', attrs: { blockId: 'h1', level: 1 }, content: [{ type: 'text', text: '系统字体标题' }] },
+          {
+            type: 'callout',
+            attrs: { blockId: 'co1', kind: 'tip' },
+            content: [{ type: 'paragraph', attrs: { blockId: 'p-co' }, content: [{ type: 'text', text: '提示内容' }] }],
+          },
+          {
+            type: 'codeBlock',
+            attrs: { blockId: 'cb1', language: 'ts' },
+            content: [{ type: 'text', text: 'const accent = "#b4791f";' }],
+          },
+          {
+            type: 'table',
+            attrs: { blockId: 't1' },
+            content: [
+              {
+                type: 'tableRow',
+                attrs: { blockId: 'tr1' },
+                content: [
+                  {
+                    type: 'tableHeader',
+                    attrs: { blockId: 'th1' },
+                    content: [
+                      { type: 'paragraph', attrs: { blockId: 'p-th' }, content: [{ type: 'text', text: '列' }] },
+                    ],
+                  },
+                ],
+              },
+              {
+                type: 'tableRow',
+                attrs: { blockId: 'tr2' },
+                content: [
+                  {
+                    type: 'tableCell',
+                    attrs: { blockId: 'td1' },
+                    content: [
+                      { type: 'paragraph', attrs: { blockId: 'p-td' }, content: [{ type: 'text', text: '值' }] },
+                    ],
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+    });
+    window.dontskbReceive({ type: 'appearance', theme: 'light', serif: false, wide: false });
+  });
+
+  // Headings default to system UI font (not serif) and opt into reading serif only when serif: true.
+  const heading = page.locator('.tiptap h1');
+  await expect(heading).toBeVisible();
+  expect(await heading.evaluate(el => getComputedStyle(el).fontFamily)).not.toMatch(/Songti|STSong|Georgia/i);
+  await page.evaluate(() => window.dontskbReceive({ type: 'appearance', theme: 'light', serif: true, wide: false }));
+  expect(await heading.evaluate(el => getComputedStyle(el).fontFamily)).toMatch(/Songti|STSong|Serif|Georgia/i);
+
+  // All embedded block containers obey Native 24px tile corners (zero 12-18px legacy cards).
+  await expect(page.locator('.tiptap aside[data-callout-kind]')).toHaveCSS('border-radius', '24px');
+  await expect(page.locator('.tiptap .native-code')).toHaveCSS('border-radius', '24px');
+  await expect(page.locator('.tiptap .tableWrapper')).toHaveCSS('border-radius', '24px');
+
+  // Sticky find-replace floating panel uses 26px panel radius and Glow primary Replace button with Ink text.
+  await page.evaluate(() => window.dontskbReceive({ type: 'openFindReplace', session: 'native-blocks' }));
+  const findPanel = page.locator('#find-replace');
+  await expect(findPanel).toBeVisible();
+  await expect(findPanel).toHaveCSS('border-radius', '26px');
+  await page.locator('#find-query').fill('提示');
+  const replaceCurrent = page.locator('#replace-current');
+  await expect(replaceCurrent).toBeEnabled();
+  await expect(replaceCurrent).toHaveCSS('border-radius', '9999px');
+  await expect(replaceCurrent).toHaveCSS('background-color', 'rgb(242, 201, 122)');
+  await expect(replaceCurrent).toHaveCSS('color', 'rgb(17, 17, 19)');
 });
 
 test('opening a document with missing blockIds repairs IDs and emits opened without spurious changed events', async ({

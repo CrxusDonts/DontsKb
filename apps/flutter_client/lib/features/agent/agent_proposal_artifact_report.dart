@@ -284,7 +284,7 @@ class _AgentProposalArtifactReportState
     return Container(
       decoration: BoxDecoration(
         color: kb.surface,
-        borderRadius: kb.borderRadiusCard,
+        borderRadius: kb.borderRadiusTile,
         border: Border.all(
           color: issues.isNotEmpty || !healthy
               ? kb.danger.withValues(alpha: 0.35)
@@ -334,7 +334,7 @@ class _AgentProposalArtifactReportState
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
               decoration: BoxDecoration(
                 color: kb.dangerTint,
-                borderRadius: kb.borderRadiusControl,
+                borderRadius: kb.borderRadiusRibbon,
               ),
               child: Text(
                 '${issue['path'] ?? ''}：${issue['message'] ?? ''}',
@@ -351,7 +351,7 @@ class _AgentProposalArtifactReportState
                 ),
                 decoration: BoxDecoration(
                   color: kb.warningTint,
-                  borderRadius: kb.borderRadiusControl,
+                  borderRadius: kb.borderRadiusRibbon,
                 ),
                 child: Text(
                   desc,
@@ -481,9 +481,9 @@ class _AgentProposalArtifactReportState
                 margin: const EdgeInsets.only(top: 8),
                 padding: const EdgeInsets.all(10),
                 decoration: BoxDecoration(
-                  color: kb.paper,
-                  borderRadius: kb.borderRadiusControl,
-                  border: Border.all(color: kb.line),
+                  color: kb.well.withValues(alpha: 0.45),
+                  borderRadius: kb.borderRadiusRibbon,
+                  border: Border.all(color: kb.hairline, width: 0.5),
                 ),
                 child: SingleChildScrollView(
                   child: SelectableText(
@@ -508,8 +508,8 @@ class _AgentProposalArtifactReportState
             child: Container(
               height: 140,
               decoration: BoxDecoration(
-                color: kb.subtle,
-                borderRadius: kb.borderRadiusControl,
+                color: kb.well,
+                borderRadius: kb.borderRadiusRibbon,
               ),
             ),
           ),
@@ -538,9 +538,9 @@ class _AgentProposalArtifactReportState
     }
     return Container(
       decoration: BoxDecoration(
-        color: kb.paper,
-        borderRadius: kb.borderRadiusControl,
-        border: Border.all(color: kb.line),
+        color: kb.readingSurfaceSolid,
+        borderRadius: kb.borderRadiusTile,
+        border: Border.all(color: kb.hairline, width: 0.5),
       ),
       clipBehavior: Clip.antiAlias,
       padding: const EdgeInsets.all(6),

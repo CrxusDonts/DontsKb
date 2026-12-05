@@ -376,15 +376,15 @@ class _BlogTagManagerState extends State<BlogTagManager>
         kb.success.withValues(alpha: 0.28),
         LucideIcons.circleCheck,
       ),
-      _ => (kb.subtle, kb.fgMuted, kb.line, LucideIcons.info),
+      _ => (kb.well, kb.fgMuted, kb.hairline, LucideIcons.info),
     };
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
       decoration: BoxDecoration(
         color: bg,
-        borderRadius: kb.borderRadiusSurface,
-        border: Border.all(color: border),
+        borderRadius: kb.borderRadiusTile,
+        border: Border.all(color: border, width: 0.5),
       ),
       child: Row(
         children: <Widget>[
@@ -423,9 +423,11 @@ class _BlogTagManagerState extends State<BlogTagManager>
     return ensureKbShadTheme(
       context,
       child: SingleChildScrollView(
-        padding: EdgeInsets.symmetric(
-          horizontal: compact ? 16 : 36,
-          vertical: compact ? 18 : 28,
+        padding: EdgeInsets.fromLTRB(
+          compact ? 16 : 36,
+          compact ? 18 : 28,
+          compact ? 16 : 36,
+          compact ? 108 : 28,
         ),
         child: Center(
           child: ConstrainedBox(
@@ -435,11 +437,11 @@ class _BlogTagManagerState extends State<BlogTagManager>
               children: <Widget>[
                 Text(
                   '标签管理',
-                  style: kb.serifTextStyle(
+                  style: kb.uiTextStyle(
                     fontSize: 22,
-                    fontWeight: FontWeight.w600,
-                    height: 1.3,
-                    letterSpacing: -0.2,
+                    fontWeight: FontWeight.w700,
+                    height: 1.25,
+                    letterSpacing: -0.35,
                     color: kb.fg,
                   ),
                 ),
@@ -530,17 +532,16 @@ class _BlogTagManagerState extends State<BlogTagManager>
                     ),
                   )
                 else if (tags.isEmpty && error == null)
-                  Container(
-                    margin: const EdgeInsets.only(bottom: 14),
-                    decoration: BoxDecoration(
-                      color: kb.surface,
-                      borderRadius: kb.borderRadiusGroup,
-                      boxShadow: kb.shadowCard,
-                    ),
-                    child: const KbEmptyState(
-                      icon: LucideIcons.tag,
-                      title: '暂无标签',
-                      description: '在文章发布资料中添加标签后，会显示在这里。',
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 14),
+                    child: KbGlassPanel(
+                      radius: kb.radiusPanel,
+                      enableBlur: false,
+                      child: const KbEmptyState(
+                        icon: LucideIcons.tag,
+                        title: '暂无标签',
+                        description: '在文章发布资料中添加标签后，会显示在这里。',
+                      ),
                     ),
                   )
                 else if (tags.isNotEmpty)
@@ -554,7 +555,7 @@ class _BlogTagManagerState extends State<BlogTagManager>
                             LucideIcons.hash,
                             size: 15,
                             color: selectedSlug == raw['slug']
-                                ? kb.primary
+                                ? kb.amber
                                 : kb.fgMuted,
                           ),
                           title: '#${raw['name']}',
@@ -574,30 +575,34 @@ class _BlogTagManagerState extends State<BlogTagManager>
                                     color: kb.fgMuted,
                                   ),
                                   onSelected: (value) => _open(raw, value),
-                                  itemBuilder: (_) => <PopupMenuEntry<String>>[
-                                    const PopupMenuItem(
-                                      value: 'inspect',
-                                      child: Text('关联文章'),
-                                    ),
-                                    const PopupMenuItem(
-                                      value: 'rename',
-                                      child: Text('重命名'),
-                                    ),
-                                    const PopupMenuItem(
-                                      value: 'merge',
-                                      child: Text('合并'),
-                                    ),
-                                    PopupMenuItem(
-                                      value: 'remove',
-                                      child: Text(
-                                        '移除',
-                                        style: kb.uiTextStyle(
-                                          fontSize: 13,
-                                          color: kb.danger,
+                                  itemBuilder: (menuContext) =>
+                                      <PopupMenuEntry<String>>[
+                                        kbPopupMenuItem<String>(
+                                          menuContext,
+                                          value: 'inspect',
+                                          icon: LucideIcons.fileText,
+                                          label: '关联文章',
                                         ),
-                                      ),
-                                    ),
-                                  ],
+                                        kbPopupMenuItem<String>(
+                                          menuContext,
+                                          value: 'rename',
+                                          icon: LucideIcons.pencil,
+                                          label: '重命名',
+                                        ),
+                                        kbPopupMenuItem<String>(
+                                          menuContext,
+                                          value: 'merge',
+                                          icon: LucideIcons.gitMerge,
+                                          label: '合并',
+                                        ),
+                                        kbPopupMenuItem<String>(
+                                          menuContext,
+                                          value: 'remove',
+                                          icon: LucideIcons.trash2,
+                                          label: '移除',
+                                          destructive: true,
+                                        ),
+                                      ],
                                 )
                               : Wrap(
                                   spacing: 2,
@@ -670,7 +675,13 @@ class _BlogTagManagerState extends State<BlogTagManager>
                     if (reading != _TagRead.catalog)
                       Text(
                         '共 $total 个标签',
-                        style: kb.uiTextStyle(fontSize: 12, color: kb.fgMuted),
+                        style: kb
+                            .uiTextStyle(fontSize: 12, color: kb.fgMuted)
+                            .copyWith(
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
+                            ),
                       ),
                     const Spacer(),
                     ShadButton.outline(
@@ -688,7 +699,13 @@ class _BlogTagManagerState extends State<BlogTagManager>
                       padding: const EdgeInsets.symmetric(horizontal: 10),
                       child: Text(
                         '$page',
-                        style: kb.uiTextStyle(fontSize: 12, color: kb.fgMuted),
+                        style: kb
+                            .uiTextStyle(fontSize: 12, color: kb.fgMuted)
+                            .copyWith(
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
+                            ),
                       ),
                     ),
                     ShadButton.outline(
@@ -839,10 +856,16 @@ class _BlogTagManagerState extends State<BlogTagManager>
                             if (postTotal != null)
                               Text(
                                 '共 $postTotal 篇',
-                                style: kb.uiTextStyle(
-                                  fontSize: 12,
-                                  color: kb.fgMuted,
-                                ),
+                                style: kb
+                                    .uiTextStyle(
+                                      fontSize: 12,
+                                      color: kb.fgMuted,
+                                    )
+                                    .copyWith(
+                                      fontFeatures: const [
+                                        FontFeature.tabularFigures(),
+                                      ],
+                                    ),
                               ),
                             Wrap(
                               spacing: 8,
@@ -862,10 +885,16 @@ class _BlogTagManagerState extends State<BlogTagManager>
                                 ),
                                 Text(
                                   '$postPage',
-                                  style: kb.uiTextStyle(
-                                    fontSize: 12,
-                                    color: kb.fgMuted,
-                                  ),
+                                  style: kb
+                                      .uiTextStyle(
+                                        fontSize: 12,
+                                        color: kb.fgMuted,
+                                      )
+                                      .copyWith(
+                                        fontFeatures: const [
+                                          FontFeature.tabularFigures(),
+                                        ],
+                                      ),
                                 ),
                                 ShadButton.outline(
                                   size: ShadButtonSize.sm,

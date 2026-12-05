@@ -70,11 +70,7 @@ class AgentModelSettings extends AgentSettingsSection {
           title: '默认模型',
           children: <Widget>[
             SettingsRow(
-              leading: Icon(
-                LucideIcons.cpu,
-                size: 16,
-                color: context.kb.primary,
-              ),
+              leading: Icon(LucideIcons.cpu, size: 16, color: context.kb.amber),
               title: defaultProfile == null
                   ? '尚未指定默认模型'
                   : '${defaultProfile['name']}',
@@ -342,13 +338,16 @@ class AgentModelSettings extends AgentSettingsSection {
                   ],
                   if (isDefault && choices.isNotEmpty) ...<Widget>[
                     const SizedBox(height: 12),
-                    DropdownButtonFormField<String>(
-                      decoration: const InputDecoration(labelText: '选择替代默认模型'),
-                      items: <DropdownMenuItem<String>>[
+                    KbSelect<String>(
+                      key: const ValueKey('agent-model-archive-replacement'),
+                      label: '选择替代默认模型',
+                      placeholder: '请选择替代模型',
+                      value: replacement?['id'] as String?,
+                      options: <KbSelectOption<String>>[
                         for (final item in choices)
-                          DropdownMenuItem<String>(
+                          KbSelectOption<String>(
                             value: item['id'] as String,
-                            child: Text('${item['name']}'),
+                            label: '${item['name']}',
                           ),
                       ],
                       onChanged: (value) => change(() {

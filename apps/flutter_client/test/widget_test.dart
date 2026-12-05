@@ -98,19 +98,11 @@ void main() {
 
       expect(store.token, 'fixture-token');
 
-      // Scheme 2: 1% terracotta brand square mark & borderless sidebar search trigger
-      final brandSquare = tester.widget<Container>(
-        find
-            .ancestor(
-              of: find.byIcon(LucideIcons.bookOpen).first,
-              matching: find.byType(Container),
-            )
-            .first,
+      // Native: bare amber brand glyph (no colored tile) & capsule well search trigger
+      final brandIcon = tester.widget<Icon>(
+        find.byIcon(LucideIcons.bookOpen).first,
       );
-      expect(
-        (brandSquare.decoration as BoxDecoration?)?.color,
-        KbTokens.light.accent,
-      );
+      expect(brandIcon.color, KbTokens.light.amber);
       final searchTrigger = tester.widget<AnimatedContainer>(
         find.descendant(
           of: find.byKey(const ValueKey('sidebar-search-button')),
@@ -118,9 +110,9 @@ void main() {
         ),
       );
       final searchDecoration = searchTrigger.decoration as BoxDecoration?;
-      expect(searchDecoration?.color, KbTokens.light.surface);
+      expect(searchDecoration?.color, KbTokens.light.well);
+      expect(searchDecoration?.borderRadius, KbTokens.light.borderRadiusFull);
       expect(searchDecoration?.border, isNull);
-      expect(searchDecoration?.boxShadow, isNotEmpty);
 
       final homeNav = find.widgetWithText(WorkspaceNavItem, '首页');
       final capturesNav = find.widgetWithText(WorkspaceNavItem, '收集箱');
@@ -212,9 +204,10 @@ void main() {
     expect(find.byType(CircularProgressIndicator), findsNothing);
   });
 
-  testWidgets('shows Warm Editorial reauth alert banner when session expires', (
+  testWidgets('shows Native reauth alert banner when session expires', (
     tester,
   ) async {
+    KbMotion.disableContinuousAnimations = true;
     final dio = Dio();
     dio.interceptors.add(
       InterceptorsWrapper(
@@ -688,9 +681,9 @@ void main() {
         findsOneWidget,
       );
 
-      // Brand wordmark uses Warm Editorial serif on /documents.
+      // Brand wordmark uses Native system UI font on /documents (no serif on UI chrome).
       final brandOnDocs = tester.widget<Text>(find.text('DontsKb'));
-      expect(brandOnDocs.style?.fontFamily, KbTokens.defaultFontSerif);
+      expect(brandOnDocs.style?.fontFamily, KbTokens.defaultFontUi);
 
       // Switch to /agent -> same outer sidebar frame/header/footer instances!
       await tester.tap(find.byKey(const ValueKey('nav-agent')));
@@ -710,16 +703,16 @@ void main() {
         same(footerElement),
       );
 
-      // Brand wordmark STILL uses serif on /agent (not overridden by AgentSurface).
+      // Brand wordmark STILL uses Native system UI font on /agent.
       final brandOnAgent = tester.widget<Text>(find.text('DontsKb'));
-      expect(brandOnAgent.style?.fontFamily, KbTokens.defaultFontSerif);
+      expect(brandOnAgent.style?.fontFamily, KbTokens.defaultFontUi);
 
-      // Calm de-duplicated desktop Agent landing page.
+      // Calm de-duplicated desktop Agent landing page (Native system UI font).
       final greetingFinder = find.text('有什么可以帮你？');
       expect(greetingFinder, findsOneWidget);
       expect(
         tester.widget<Text>(greetingFinder).style?.fontFamily,
-        KbTokens.defaultFontSerif,
+        KbTokens.defaultFontUi,
       );
       expect(find.text('Agent 首页'), findsNothing);
       expect(find.text('最近会话'), findsNothing);

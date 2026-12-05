@@ -71,25 +71,19 @@ class AgentHome extends StatelessWidget {
         );
 
     return Material(
-      color: kb.paper,
+      color: Colors.transparent,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
           WindowDragArea(
             child: Container(
-              height: kMacTitlebarHeight,
-              padding: const EdgeInsets.symmetric(horizontal: 14),
-              decoration: BoxDecoration(
-                color: kb.paper,
-                border: Border(
-                  bottom: BorderSide(color: kb.line.withValues(alpha: 0.55)),
-                ),
-              ),
+              height: kMacTitlebarHeight + 4,
+              padding: const EdgeInsets.symmetric(horizontal: 16),
               child: Row(
                 children: <Widget>[
                   if (sidebarCollapsed) ...const <Widget>[
                     MacTrafficLightSpacer(),
-                    SizedBox(width: 40),
+                    SizedBox(width: 48),
                   ],
                   Expanded(
                     child: Text(
@@ -97,25 +91,25 @@ class AgentHome extends StatelessWidget {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: kb.uiTextStyle(
-                        fontSize: 13.5,
-                        fontWeight: FontWeight.w500,
-                        color: kb.fg,
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                        color: kb.ink,
                       ),
                     ),
                   ),
-                  WorkspaceIconButton(
+                  KbGlassCircleButton(
                     tooltip: '定时任务',
                     icon: LucideIcons.calendarClock,
-                    size: 28,
-                    iconSize: 15,
+                    size: 36,
+                    iconSize: 16,
                     onPressed: onSchedules,
                   ),
-                  const SizedBox(width: 2),
-                  WorkspaceIconButton(
+                  const SizedBox(width: 8),
+                  KbGlassCircleButton(
                     tooltip: 'Agent 设置',
                     icon: LucideIcons.slidersHorizontal,
-                    size: 28,
-                    iconSize: 15,
+                    size: 36,
+                    iconSize: 16,
                     onPressed: onSettings,
                   ),
                 ],
@@ -150,38 +144,58 @@ class AgentHome extends StatelessWidget {
                             child: Text(
                               '有什么可以帮你？',
                               textAlign: TextAlign.center,
-                              style: kb.serifTextStyle(
-                                fontSize: 28,
-                                fontWeight: FontWeight.w600,
-                                height: 1.25,
-                                color: kb.fg,
+                              style: kb.uiTextStyle(
+                                fontSize: 30,
+                                fontWeight: FontWeight.w700,
+                                height: 1.2,
+                                color: kb.ink,
                               ),
                             ),
                           ),
-                          const SizedBox(height: 16),
+                          const SizedBox(height: 18),
                           pills,
                           if (composer != null) ...<Widget>[
                             const SizedBox(height: 16),
                             composer!,
                           ],
                           if (quickResume.isNotEmpty) ...<Widget>[
-                            const SizedBox(height: 8),
+                            const SizedBox(height: 14),
                             Padding(
                               padding: const EdgeInsets.symmetric(
                                 horizontal: 16,
                               ),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
-                                children: <Widget>[
-                                  for (final conversation in quickResume)
-                                    _QuickResumeRow(
-                                      conversation: conversation,
-                                      compact: false,
-                                      onOpen: () => onConversation(
-                                        conversation['id'] as String,
+                              child: KbGlassPanel(
+                                radius: kb.radiusPanel,
+                                padding: const EdgeInsets.symmetric(
+                                  vertical: 4,
+                                ),
+                                child: Column(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: <Widget>[
+                                    for (
+                                      var i = 0;
+                                      i < quickResume.length;
+                                      i++
+                                    ) ...<Widget>[
+                                      _QuickResumeRow(
+                                        conversation: quickResume[i],
+                                        compact: false,
+                                        onOpen: () => onConversation(
+                                          quickResume[i]['id'] as String,
+                                        ),
                                       ),
-                                    ),
-                                ],
+                                      if (i < quickResume.length - 1)
+                                        Divider(
+                                          height: 0.5,
+                                          thickness: 0.5,
+                                          indent: 40,
+                                          color: kb.hairline,
+                                        ),
+                                    ],
+                                  ],
+                                ),
                               ),
                             ),
                           ] else if (loading) ...<Widget>[
@@ -214,67 +228,65 @@ class AgentHome extends StatelessWidget {
         );
 
     return Material(
-      color: kb.paper,
+      color: Colors.transparent,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
           Container(
-            height: 52,
-            padding: const EdgeInsets.symmetric(horizontal: 10),
-            decoration: BoxDecoration(
-              color: kb.paper,
-              border: Border(
-                bottom: BorderSide(color: kb.line.withValues(alpha: 0.6)),
-              ),
-            ),
+            height: 54,
+            padding: const EdgeInsets.symmetric(horizontal: 14),
             child: LayoutBuilder(
               builder: (context, constraints) {
                 final narrow = constraints.maxWidth < 360;
                 return Row(
                   children: <Widget>[
                     const WorkspaceMobileDrawerButton(),
+                    const SizedBox(width: 6),
                     Expanded(
                       child: Text(
                         'Agent',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: kb.serifTextStyle(
+                        style: kb.uiTextStyle(
                           fontSize: 18,
-                          fontWeight: FontWeight.w600,
+                          fontWeight: FontWeight.w700,
                           height: 1.2,
-                          color: kb.fg,
+                          color: kb.ink,
                         ),
                       ),
                     ),
-                    WorkspaceIconButton(
+                    KbGlassCircleButton(
                       tooltip: '历史对话',
                       icon: LucideIcons.history,
-                      size: 44,
+                      size: 38,
                       iconSize: 17,
                       onPressed: onHistory,
                     ),
-                    WorkspaceIconButton(
+                    const SizedBox(width: 6),
+                    KbGlassCircleButton(
                       tooltip: '定时任务',
                       icon: LucideIcons.calendarClock,
-                      size: 44,
+                      size: 38,
                       iconSize: 17,
                       onPressed: onSchedules,
                     ),
-                    WorkspaceIconButton(
+                    const SizedBox(width: 6),
+                    KbGlassCircleButton(
                       tooltip: 'Agent 设置',
                       icon: LucideIcons.slidersHorizontal,
-                      size: 44,
+                      size: 38,
                       iconSize: 17,
                       onPressed: onSettings,
                     ),
-                    const SizedBox(width: 2),
+                    const SizedBox(width: 6),
                     if (narrow)
-                      WorkspaceIconButton(
+                      KbGlassCircleButton(
                         key: const ValueKey('agent-mobile-new-conversation'),
                         tooltip: '新对话',
                         icon: LucideIcons.plus,
-                        size: 44,
+                        size: 38,
                         iconSize: 17,
+                        iconColor: kb.amber,
                         onPressed: onNewConversation ?? () {},
                       )
                     else
@@ -289,87 +301,114 @@ class AgentHome extends StatelessWidget {
           ),
           Expanded(
             child: ListView(
-              padding: const EdgeInsets.fromLTRB(20, 24, 20, 16),
+              padding: const EdgeInsets.fromLTRB(16, 20, 16, 108),
               children: <Widget>[
-                Semantics(
-                  container: true,
-                  header: true,
-                  headingLevel: 1,
-                  child: Text(
-                    '随时提问或整理收集',
-                    style: kb.serifTextStyle(
-                      fontSize: 25,
-                      fontWeight: FontWeight.w600,
-                      height: 1.25,
-                      color: kb.fg,
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  '基于你的个人知识库与近期灵感，保持专注与秩序。',
-                  style: kb.uiTextStyle(
-                    fontSize: 13.5,
-                    height: 1.5,
-                    color: kb.fgMuted,
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      Semantics(
+                        container: true,
+                        header: true,
+                        headingLevel: 1,
+                        child: Text(
+                          '随时提问或整理收集',
+                          style: kb.uiTextStyle(
+                            fontSize: 28,
+                            fontWeight: FontWeight.w700,
+                            height: 1.2,
+                            color: kb.ink,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        '基于你的个人知识库与近期灵感，保持专注与秩序。',
+                        style: kb.uiTextStyle(
+                          fontSize: 14.5,
+                          height: 1.5,
+                          color: kb.ink2,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
                 const SizedBox(height: 18),
                 pills,
                 if (quickResume.isNotEmpty || loading) ...<Widget>[
                   const SizedBox(height: 24),
-                  Row(
-                    children: <Widget>[
-                      Semantics(
-                        container: true,
-                        header: true,
-                        headingLevel: 2,
-                        child: Text(
-                          '继续最近对话',
-                          style: kb.uiTextStyle(
-                            fontSize: 12.5,
-                            fontWeight: FontWeight.w500,
-                            color: kb.fgMuted,
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(14, 0, 10, 8),
+                    child: Row(
+                      children: <Widget>[
+                        Semantics(
+                          container: true,
+                          header: true,
+                          headingLevel: 2,
+                          child: Text(
+                            '继续最近对话',
+                            style: kb.uiTextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w600,
+                              color: kb.ink2,
+                            ),
                           ),
                         ),
-                      ),
-                      const Spacer(),
-                      TextButton(
-                        style: TextButton.styleFrom(
-                          foregroundColor: kb.fgMuted,
-                          padding: const EdgeInsets.symmetric(horizontal: 6),
-                          minimumSize: const Size(0, 28),
-                        ),
-                        onPressed: onHistory,
-                        child: Text(
-                          '全部',
-                          style: kb.uiTextStyle(
-                            fontSize: 12,
-                            color: kb.fgMuted,
+                        const Spacer(),
+                        TextButton(
+                          style: TextButton.styleFrom(
+                            foregroundColor: kb.ink2,
+                            padding: const EdgeInsets.symmetric(horizontal: 8),
+                            minimumSize: const Size(0, 28),
+                          ),
+                          onPressed: onHistory,
+                          child: Text(
+                            '全部',
+                            style: kb.uiTextStyle(fontSize: 13, color: kb.ink2),
                           ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
-                  Divider(height: 1, color: kb.line.withValues(alpha: 0.7)),
-                  if (quickResume.isEmpty && loading)
-                    const Padding(
-                      padding: EdgeInsets.symmetric(vertical: 14),
-                      child: KbLoadingStatus('正在读取最近会话'),
-                    )
-                  else
-                    for (final conversation in quickResume) ...<Widget>[
-                      _QuickResumeRow(
-                        conversation: conversation,
-                        compact: true,
-                        onOpen: () =>
-                            onConversation(conversation['id'] as String),
-                      ),
-                      Divider(
-                        height: 1,
-                        color: kb.line.withValues(alpha: 0.55),
-                      ),
-                    ],
+                  KbGlassPanel(
+                    radius: kb.radiusPanel,
+                    padding: const EdgeInsets.symmetric(vertical: 4),
+                    child: quickResume.isEmpty && loading
+                        ? const Padding(
+                            padding: EdgeInsets.symmetric(
+                              horizontal: 18,
+                              vertical: 16,
+                            ),
+                            child: KbLoadingStatus('正在读取最近会话'),
+                          )
+                        : Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: <Widget>[
+                              for (
+                                var i = 0;
+                                i < quickResume.length;
+                                i++
+                              ) ...<Widget>[
+                                _QuickResumeRow(
+                                  conversation: quickResume[i],
+                                  compact: true,
+                                  onOpen: () => onConversation(
+                                    quickResume[i]['id'] as String,
+                                  ),
+                                ),
+                                if (i < quickResume.length - 1)
+                                  Divider(
+                                    height: 0.5,
+                                    thickness: 0.5,
+                                    indent: 40,
+                                    color: kb.hairline,
+                                  ),
+                              ],
+                            ],
+                          ),
+                  ),
                 ],
               ],
             ),
@@ -393,28 +432,25 @@ class _MobileNewConversationPill extends StatelessWidget {
       label: '新对话',
       child: Tooltip(
         message: '新对话',
-        child: Material(
-          color: kb.surface,
-          shape: StadiumBorder(side: BorderSide(color: kb.lineStrong)),
-          clipBehavior: Clip.antiAlias,
+        child: KbGlassCapsule(
+          height: 38,
           child: InkWell(
+            borderRadius: kb.borderRadiusFull,
             onTap: onPressed,
-            child: Container(
-              constraints: const BoxConstraints(minHeight: 36),
-              padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
-              alignment: Alignment.center,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: <Widget>[
-                  Icon(LucideIcons.plus, size: 13.5, color: kb.fg),
+                  Icon(LucideIcons.plus, size: 14, color: kb.amber),
                   const SizedBox(width: 4),
                   Text(
                     '新对话',
                     style: kb.uiTextStyle(
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w500,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
                       height: 1.2,
-                      color: kb.fg,
+                      color: kb.ink,
                     ),
                   ),
                 ],
@@ -499,36 +535,33 @@ class _QuickResumeRowState extends State<_QuickResumeRow> {
             duration: KbMotion.fastOf(context),
             curve: KbMotion.curve,
             padding: EdgeInsets.symmetric(
-              horizontal: widget.compact ? 2 : 10,
-              vertical: widget.compact ? 12 : 8,
+              horizontal: 16,
+              vertical: widget.compact ? 14 : 11,
             ),
             decoration: BoxDecoration(
               color: !widget.compact && _hovered
                   ? kb.hover
                   : Colors.transparent,
-              borderRadius: kb.borderRadiusMenuItem,
             ),
             child: Row(
               children: <Widget>[
                 if (widget.compact) ...<Widget>[
                   SizedBox.square(
-                    dimension: 6.5,
+                    dimension: 7,
                     child: DecoratedBox(
                       decoration: BoxDecoration(
-                        color: hasAttention
-                            ? kb.accent
-                            : kb.fgFaint.withValues(alpha: 0.55),
+                        color: hasAttention ? kb.amber : kb.ink3,
                         shape: BoxShape.circle,
                       ),
                     ),
                   ),
-                  const SizedBox(width: 10),
+                  const SizedBox(width: 12),
                 ] else ...<Widget>[
                   if (hasAttention)
-                    KbBreathingDot(color: kb.accent, size: 6.5)
+                    KbBreathingDot(color: kb.amber, size: 7)
                   else
-                    Icon(LucideIcons.history, size: 14, color: kb.fgFaint),
-                  const SizedBox(width: 8),
+                    Icon(LucideIcons.history, size: 15, color: kb.ink2),
+                  const SizedBox(width: 10),
                 ],
                 Expanded(
                   child: Text(
@@ -536,11 +569,11 @@ class _QuickResumeRowState extends State<_QuickResumeRow> {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: kb.uiTextStyle(
-                      fontSize: widget.compact ? 14 : 13,
-                      fontWeight: widget.compact
-                          ? FontWeight.w400
+                      fontSize: widget.compact ? 15 : 13.5,
+                      fontWeight: hasAttention
+                          ? FontWeight.w600
                           : FontWeight.w400,
-                      color: widget.compact ? kb.fg : kb.fgMuted,
+                      color: kb.ink,
                     ),
                   ),
                 ),
@@ -557,8 +590,10 @@ class _QuickResumeRowState extends State<_QuickResumeRow> {
                 else if (displayDate != null)
                   Text(
                     displayDate,
-                    style: kb.uiTextStyle(fontSize: 12, color: kb.fgFaint),
+                    style: kb.tabularTextStyle(fontSize: 12.5, color: kb.ink2),
                   ),
+                const SizedBox(width: 6),
+                Icon(LucideIcons.chevronRight, size: 14, color: kb.ink3),
               ],
             ),
           ),

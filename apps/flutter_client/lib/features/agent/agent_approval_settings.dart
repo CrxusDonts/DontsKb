@@ -146,7 +146,7 @@ class AgentApprovalSettings extends AgentSettingsSection {
           padding: const EdgeInsets.only(top: 2),
           child: Row(
             children: <Widget>[
-              KbSpinner(color: kb.primary, label: '正在保存审批策略'),
+              KbSpinner(color: kb.amber, label: '正在保存审批策略'),
               const SizedBox(width: 8),
               Text(
                 '正在保存设置…',
@@ -175,12 +175,11 @@ class _SegmentedApprovalToggle extends StatelessWidget {
     final kb = context.kb;
     final isBypass = mode == 'bypass';
     return Container(
-      height: 34,
+      height: 36,
       padding: const EdgeInsets.all(3),
       decoration: BoxDecoration(
-        color: kb.subtle,
-        borderRadius: kb.borderRadiusControl,
-        border: Border.all(color: kb.line),
+        color: kb.well,
+        borderRadius: kb.borderRadiusFull,
       ),
       child: IntrinsicWidth(
         child: Stack(
@@ -197,9 +196,9 @@ class _SegmentedApprovalToggle extends StatelessWidget {
                   heightFactor: 1,
                   child: DecoratedBox(
                     decoration: BoxDecoration(
-                      color: kb.surface,
-                      borderRadius: BorderRadius.circular(6),
-                      boxShadow: kb.shadowCard,
+                      color: kb.segmentThumb,
+                      borderRadius: kb.borderRadiusFull,
+                      boxShadow: kb.shadowSegment,
                     ),
                   ),
                 ),
@@ -223,7 +222,7 @@ class _SegmentedApprovalToggle extends StatelessWidget {
                   child: _SegmentButton(
                     key: const ValueKey('approval-settings-bypass'),
                     icon: LucideIcons.zap,
-                    iconColor: kb.warning,
+                    iconColor: kb.amber,
                     label: 'Bypass 免审批',
                     selected: isBypass,
                     disabled: disabled,

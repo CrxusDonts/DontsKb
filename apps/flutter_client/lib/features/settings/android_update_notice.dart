@@ -3,10 +3,12 @@ import 'dart:async';
 // Shares Material's ScaffoldMessenger with the workspace routes.
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
+import 'package:shadcn_ui/shadcn_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../data/session.dart';
 import '../../platform/android_updater_bridge.dart';
+import '../../ui/core/ui_core.dart';
 
 /// Checks the public Android release when the app enters the foreground.
 class AndroidUpdateNotice extends StatefulWidget {
@@ -106,20 +108,20 @@ class _AndroidUpdateNoticeState extends State<AndroidUpdateNotice>
         return;
       }
       if (!notifiedVersions.contains(version)) {
-        final messenger = ScaffoldMessenger.maybeOf(context);
-        if (messenger == null) return;
-        messenger.showSnackBar(
-          SnackBar(
-            content: Text('发现新版本 $version'),
-            duration: const Duration(seconds: 8),
-            showCloseIcon: true,
-            action: SnackBarAction(
-              label: '查看更新',
-              onPressed: () {
-                if (_canShowNotice) widget.onOpenSettings(version);
-              },
-            ),
-          ),
+        if (ShadToaster.maybeOf(context) == null &&
+            ScaffoldMessenger.maybeOf(context) == null) {
+          return;
+        }
+        showKbToast(
+          context,
+          '发现新版本 $version',
+          tone: KbStatusTone.primary,
+          duration: const Duration(seconds: 8),
+          actionLabel: '查看更新',
+          showCloseIcon: true,
+          onAction: () {
+            if (_canShowNotice) widget.onOpenSettings(version);
+          },
         );
         notifiedVersions.add(version);
         await _saveNotifiedVersions(notifiedVersions);

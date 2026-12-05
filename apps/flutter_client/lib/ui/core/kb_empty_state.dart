@@ -2,8 +2,8 @@ import 'package:flutter/widgets.dart';
 
 import 'kb_tokens.dart';
 
-/// Quiet editorial empty state template with optional icon well, title,
-/// description, and primary/secondary actions.
+/// Quiet Native empty state with a bare glyph, system-UI title, description,
+/// and optional capsule actions.
 class KbEmptyState extends StatelessWidget {
   const KbEmptyState({
     super.key,
@@ -39,27 +39,17 @@ class KbEmptyState extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             children: <Widget>[
               if (iconWidget != null || icon != null) ...<Widget>[
-                Container(
-                  width: 42,
-                  height: 42,
-                  decoration: BoxDecoration(
-                    color: kb.surface,
-                    borderRadius: kb.borderRadiusCard,
-                    boxShadow: kb.shadowCard,
-                  ),
-                  alignment: Alignment.center,
-                  child: iconWidget ?? Icon(icon, size: 18, color: kb.fgMuted),
-                ),
+                iconWidget ?? Icon(icon, size: 28, color: kb.ink2),
                 const SizedBox(height: 14),
               ],
               Text(
                 title,
                 textAlign: TextAlign.center,
-                style: kb.serifTextStyle(
-                  fontSize: 16,
+                style: kb.uiTextStyle(
+                  fontSize: 17,
                   fontWeight: FontWeight.w600,
                   height: 1.35,
-                  color: kb.fg,
+                  color: kb.ink,
                 ),
               ),
               if (description != null) ...<Widget>[
@@ -68,14 +58,14 @@ class KbEmptyState extends StatelessWidget {
                   description!,
                   textAlign: TextAlign.center,
                   style: kb.uiTextStyle(
-                    fontSize: 12.5,
-                    height: 1.55,
-                    color: kb.fgMuted,
+                    fontSize: 14,
+                    height: 1.5,
+                    color: kb.ink2,
                   ),
                 ),
               ],
               if (action != null || secondaryAction != null) ...<Widget>[
-                const SizedBox(height: 16),
+                const SizedBox(height: 18),
                 Wrap(
                   spacing: 8,
                   runSpacing: 8,

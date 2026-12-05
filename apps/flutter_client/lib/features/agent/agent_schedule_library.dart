@@ -156,37 +156,31 @@ class _AgentScheduleLibraryState extends State<AgentScheduleLibrary>
         if (compact || sidebarCollapsed)
           WindowDragArea(
             child: Container(
-              height: kMacTitlebarHeight,
-              padding: const EdgeInsets.symmetric(horizontal: 10),
-              decoration: BoxDecoration(
-                color: kb.paper,
-                border: Border(
-                  bottom: BorderSide(color: kb.line.withValues(alpha: 0.6)),
-                ),
-              ),
+              height: kMacTitlebarHeight + 4,
+              padding: const EdgeInsets.symmetric(horizontal: 14),
               child: Row(
                 children: [
                   const WorkspaceMobileDrawerButton(),
                   if (sidebarCollapsed) ...const [
                     MacTrafficLightSpacer(),
-                    SizedBox(width: 40),
+                    SizedBox(width: 48),
                   ],
                   if (compact)
-                    WorkspaceIconButton(
+                    KbGlassCircleButton(
                       tooltip: '返回 Agent',
                       icon: LucideIcons.arrowLeft,
-                      size: 30,
-                      iconSize: 16,
+                      size: 38,
+                      iconSize: 17,
                       onPressed: () =>
                           widget.onNavigate(agentLocation(AgentView.home)),
                     ),
-                  const SizedBox(width: 4),
+                  const SizedBox(width: 8),
                   Text(
                     '定时任务',
                     style: kb.uiTextStyle(
-                      fontSize: 14,
+                      fontSize: 15,
                       fontWeight: FontWeight.w600,
-                      color: kb.fg,
+                      color: kb.ink,
                     ),
                   ),
                 ],
@@ -201,24 +195,33 @@ class _AgentScheduleLibraryState extends State<AgentScheduleLibrary>
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 18, 12, 8),
+                    padding: const EdgeInsets.fromLTRB(20, 18, 16, 10),
                     child: Row(
                       children: [
                         Expanded(
                           child: Text(
                             '定时任务',
-                            style: kb.serifTextStyle(
-                              fontSize: 24,
-                              fontWeight: FontWeight.w600,
+                            style: kb.uiTextStyle(
+                              fontSize: compact ? 34 : 28,
+                              fontWeight: FontWeight.w700,
+                              height: 1.18,
+                              color: kb.ink,
                             ),
                           ),
                         ),
-                        IconButton(
+                        KbGlassCircleButton(
                           tooltip: '刷新定时任务',
-                          icon: loading && !backgroundRefresh && rows.isNotEmpty
-                              ? const KbSpinner(label: '正在刷新定时任务')
-                              : const Icon(LucideIcons.refreshCw, size: 16),
+                          size: 38,
+                          iconSize: 16,
                           onPressed: loading ? null : _load,
+                          child:
+                              loading && !backgroundRefresh && rows.isNotEmpty
+                              ? const KbSpinner(label: '正在刷新定时任务')
+                              : Icon(
+                                  LucideIcons.refreshCw,
+                                  size: 16,
+                                  color: kb.ink,
+                                ),
                         ),
                       ],
                     ),
@@ -227,27 +230,27 @@ class _AgentScheduleLibraryState extends State<AgentScheduleLibrary>
                     padding: const EdgeInsets.symmetric(horizontal: 16),
                     child: Wrap(
                       spacing: 8,
+                      runSpacing: 8,
+                      crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
-                        SegmentedButton<bool>(
-                          showSelectedIcon: false,
-                          segments: const [
-                            ButtonSegment(
+                        KbSegmentedControl<bool>(
+                          value: runs,
+                          expand: compact,
+                          options: const [
+                            KbSegmentedOption(
                               value: false,
-                              label: Text('所有计划'),
-                              icon: Icon(LucideIcons.calendarClock, size: 16),
+                              label: '所有计划',
+                              icon: LucideIcons.calendarClock,
                             ),
-                            ButtonSegment(
+                            KbSegmentedOption(
                               value: true,
-                              label: Text('运行记录'),
-                              icon: Icon(LucideIcons.history, size: 16),
+                              label: '运行记录',
+                              icon: LucideIcons.history,
                             ),
                           ],
-                          selected: {runs},
-                          onSelectionChanged: (choice) => widget.onNavigate(
+                          onChanged: (next) => widget.onNavigate(
                             agentLocation(
-                              choice.single
-                                  ? AgentView.runs
-                                  : AgentView.schedules,
+                              next ? AgentView.runs : AgentView.schedules,
                             ),
                           ),
                         ),
@@ -282,10 +285,15 @@ class _AgentScheduleLibraryState extends State<AgentScheduleLibrary>
                           )
                         : ListView.separated(
                             key: PageStorageKey(widget.location),
-                            padding: const EdgeInsets.all(16),
+                            padding: EdgeInsets.fromLTRB(
+                              16,
+                              14,
+                              16,
+                              compact ? 108 : 20,
+                            ),
                             itemCount: rows.length,
                             separatorBuilder: (_, _) =>
-                                const SizedBox(height: 8),
+                                const SizedBox(height: 12),
                             itemBuilder: (context, index) {
                               final row = rows[index];
                               final cron = row['cron'] as String?;
@@ -293,106 +301,119 @@ class _AgentScheduleLibraryState extends State<AgentScheduleLibrary>
                                   row['type'] == 'cron' && cron != null
                                   ? ScheduleCron.parse(cron).describe(cron)
                                   : '单次执行';
-                              return Material(
-                                color: kb.surface,
-                                shape: RoundedRectangleBorder(
-                                  side: BorderSide(color: kb.line),
-                                  borderRadius: kb.borderRadiusCard,
-                                ),
-                                child: Padding(
-                                  padding: const EdgeInsets.all(14),
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        '${row['instruction']}',
-                                        style: kb.uiTextStyle(
-                                          fontSize: 15,
-                                          fontWeight: FontWeight.w600,
-                                        ),
+                              return KbGlassPanel(
+                                radius: kb.radiusPanel,
+                                padding: const EdgeInsets.all(16),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      '${row['instruction']}',
+                                      style: kb.uiTextStyle(
+                                        fontSize: 15,
+                                        fontWeight: FontWeight.w600,
+                                        color: kb.ink,
                                       ),
-                                      Text(
-                                        '${runs ? _runStatus(row['status']) : agentScheduleStatusLabel(row['status'] as String)} · ${runs ? _date(row['scheduledFor']) : '$occurrence · ${row['timeZone']}'}',
-                                        style: kb.uiTextStyle(
-                                          fontSize: 12,
-                                          color: kb.fgMuted,
-                                        ),
+                                    ),
+                                    const SizedBox(height: 4),
+                                    Text(
+                                      '${runs ? _runStatus(row['status']) : agentScheduleStatusLabel(row['status'] as String)} · ${runs ? _date(row['scheduledFor']) : '$occurrence · ${row['timeZone']}'}',
+                                      style: kb.tabularTextStyle(
+                                        fontSize: 12.5,
+                                        color: kb.ink2,
                                       ),
-                                      if (!runs && row['nextRunAt'] != null)
-                                        Text(
+                                    ),
+                                    if (!runs && row['nextRunAt'] != null)
+                                      Padding(
+                                        padding: const EdgeInsets.only(top: 2),
+                                        child: Text(
                                           '下次运行 ${_date(row['nextRunAt'])}',
-                                          style: kb.uiTextStyle(
-                                            fontSize: 12,
-                                            color: kb.fgMuted,
+                                          style: kb.tabularTextStyle(
+                                            fontSize: 12.5,
+                                            color: kb.ink2,
                                           ),
                                         ),
-                                      if (runs &&
-                                          row['resultSummary'] is String)
-                                        Text(
-                                          row['resultSummary'] as String,
-                                          style: kb.uiTextStyle(fontSize: 13),
-                                        ),
-                                      Wrap(
-                                        children: [
-                                          TextButton.icon(
-                                            icon: const Icon(
-                                              LucideIcons.messagesSquare,
-                                              size: 14,
-                                            ),
-                                            onPressed: () =>
-                                                _open(row, 'createdByTaskId'),
-                                            label: Text(
-                                              '${row['conversationTitle'] ?? '原对话'}',
-                                            ),
-                                          ),
-                                          if (runs)
-                                            TextButton(
-                                              onPressed: () =>
-                                                  _open(row, 'taskId'),
-                                              child: const Text('查看本次任务'),
-                                            )
-                                          else
-                                            TextButton(
-                                              onPressed: () =>
-                                                  widget.onNavigate(
-                                                    agentLocation(
-                                                      AgentView.runs,
-                                                      schedule:
-                                                          row['id'] as String,
-                                                    ),
-                                                  ),
-                                              child: const Text('查看运行记录'),
-                                            ),
-                                        ],
                                       ),
-                                    ],
-                                  ),
+                                    if (runs && row['resultSummary'] is String)
+                                      Padding(
+                                        padding: const EdgeInsets.only(top: 6),
+                                        child: Text(
+                                          row['resultSummary'] as String,
+                                          style: kb.uiTextStyle(
+                                            fontSize: 13.5,
+                                            color: kb.ink,
+                                          ),
+                                        ),
+                                      ),
+                                    const SizedBox(height: 6),
+                                    Wrap(
+                                      spacing: 4,
+                                      children: [
+                                        TextButton.icon(
+                                          icon: Icon(
+                                            LucideIcons.messagesSquare,
+                                            size: 14,
+                                            color: kb.ink2,
+                                          ),
+                                          onPressed: () =>
+                                              _open(row, 'createdByTaskId'),
+                                          label: Text(
+                                            '${row['conversationTitle'] ?? '原对话'}',
+                                          ),
+                                        ),
+                                        if (runs)
+                                          TextButton(
+                                            onPressed: () =>
+                                                _open(row, 'taskId'),
+                                            child: const Text('查看本次任务'),
+                                          )
+                                        else
+                                          TextButton(
+                                            onPressed: () => widget.onNavigate(
+                                              agentLocation(
+                                                AgentView.runs,
+                                                schedule: row['id'] as String,
+                                              ),
+                                            ),
+                                            child: const Text('查看运行记录'),
+                                          ),
+                                      ],
+                                    ),
+                                  ],
                                 ),
                               );
                             },
                           ),
                   ),
                   if (total > pageSize)
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        IconButton(
-                          tooltip: '上一页',
-                          onPressed: page > 1 && !loading
-                              ? () => _load(targetPage: page - 1)
-                              : null,
-                          icon: const Icon(LucideIcons.chevronLeft),
-                        ),
-                        Text('$page / ${(total / pageSize).ceil()}'),
-                        IconButton(
-                          tooltip: '下一页',
-                          onPressed: page * pageSize < total && !loading
-                              ? () => _load(targetPage: page + 1)
-                              : null,
-                          icon: const Icon(LucideIcons.chevronRight),
-                        ),
-                      ],
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 8),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          IconButton(
+                            tooltip: '上一页',
+                            onPressed: page > 1 && !loading
+                                ? () => _load(targetPage: page - 1)
+                                : null,
+                            icon: const Icon(LucideIcons.chevronLeft),
+                          ),
+                          Text(
+                            '$page / ${(total / pageSize).ceil()}',
+                            style: kb.tabularTextStyle(
+                              fontSize: 13,
+                              color: kb.ink2,
+                            ),
+                          ),
+                          IconButton(
+                            tooltip: '下一页',
+                            onPressed: page * pageSize < total && !loading
+                                ? () => _load(targetPage: page + 1)
+                                : null,
+                            icon: const Icon(LucideIcons.chevronRight),
+                          ),
+                        ],
+                      ),
                     ),
                 ],
               ),

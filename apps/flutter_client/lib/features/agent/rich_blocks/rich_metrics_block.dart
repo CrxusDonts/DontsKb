@@ -6,7 +6,7 @@ import 'package:shadcn_ui/shadcn_ui.dart';
 import '../../../ui/core/ui_core.dart';
 import 'rich_block_schema.dart';
 
-/// Responsive KPI grid renderer for `dontskb-metrics` using Warm Editorial
+/// Responsive KPI grid renderer for `dontskb-metrics` using Native
 /// tokens and tabular numerals.
 class RichMetricsBlock extends StatelessWidget {
   const RichMetricsBlock({super.key, required this.data});
@@ -96,11 +96,11 @@ class _MetricCard extends StatelessWidget {
     };
 
     return Container(
-      padding: const EdgeInsets.all(12),
+      padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: kb.panel,
-        borderRadius: kb.borderRadiusControl,
-        border: Border.all(color: kb.line),
+        color: kb.well.withValues(alpha: 0.55),
+        borderRadius: kb.borderRadiusTile,
+        border: Border.all(color: kb.hairline, width: 0.5),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -120,7 +120,7 @@ class _MetricCard extends StatelessWidget {
             style: kb
                 .uiTextStyle(
                   fontSize: 20,
-                  fontWeight: FontWeight.w600,
+                  fontWeight: FontWeight.w500,
                   height: 1.2,
                   color: kb.fg,
                 )
@@ -129,10 +129,10 @@ class _MetricCard extends StatelessWidget {
           if (item.delta != null) ...<Widget>[
             const SizedBox(height: 6),
             Container(
-              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2.5),
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2.5),
               decoration: BoxDecoration(
                 color: badgeBg,
-                borderRadius: BorderRadius.circular(999),
+                borderRadius: kb.borderRadiusFull,
               ),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
@@ -142,11 +142,15 @@ class _MetricCard extends StatelessWidget {
                   Flexible(
                     child: Text(
                       item.delta!,
-                      style: kb.uiTextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w500,
-                        color: badgeFg,
-                      ),
+                      style: kb
+                          .uiTextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w500,
+                            color: badgeFg,
+                          )
+                          .copyWith(
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
                     ),
                   ),
                 ],

@@ -4,6 +4,7 @@ import 'package:shadcn_ui/shadcn_ui.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../data/api_client.dart';
+import '../../ui/core/ui_core.dart';
 import 'agent_model_profiles.dart';
 import 'agent_ui_kit.dart';
 
@@ -142,17 +143,19 @@ class _AgentModelProviderEditorState extends State<AgentModelProviderEditor> {
                   maxLength: 80,
                   decoration: const InputDecoration(labelText: '服务商名称'),
                 ),
-                DropdownButtonFormField<String>(
-                  initialValue: style,
-                  decoration: const InputDecoration(labelText: 'API 协议'),
-                  items: const [
-                    DropdownMenuItem(
+                KbSelect<String>(
+                  key: const ValueKey('agent-provider-api-style'),
+                  label: 'API 协议',
+                  value: style,
+                  enabled: editable,
+                  options: const <KbSelectOption<String>>[
+                    KbSelectOption<String>(
                       value: 'responses',
-                      child: Text('OpenAI Responses'),
+                      label: 'OpenAI Responses',
                     ),
-                    DropdownMenuItem(
+                    KbSelectOption<String>(
                       value: 'gemini',
-                      child: Text('Google Gemini'),
+                      label: 'Google Gemini',
                     ),
                   ],
                   onChanged: editable
@@ -173,6 +176,7 @@ class _AgentModelProviderEditorState extends State<AgentModelProviderEditor> {
                         }
                       : null,
                 ),
+                const SizedBox(height: 12),
                 TextField(
                   controller: endpoint,
                   enabled: editable,

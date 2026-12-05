@@ -112,13 +112,10 @@ class _DocumentConflictDialogState extends State<DocumentConflictDialog> {
         ),
         const SizedBox(height: 8),
         Expanded(
-          child: Container(
-            clipBehavior: Clip.antiAlias,
-            decoration: BoxDecoration(
-              color: kb.paper,
-              borderRadius: kb.borderRadiusCard,
-              border: Border.all(color: kb.line.withValues(alpha: 0.65)),
-            ),
+          child: KbReadingSheet(
+            solid: true,
+            radius: kb.radiusTile,
+            showShadow: false,
             child: EditorView(
               key: ObjectKey(snapshot),
               documentId: '${widget.session.id}:conflict:$scope',
@@ -147,7 +144,7 @@ class _DocumentConflictDialogState extends State<DocumentConflictDialog> {
       padding: const EdgeInsets.fromLTRB(12, 8, 12, 9),
       decoration: BoxDecoration(
         color: bg,
-        borderRadius: kb.borderRadiusCard,
+        borderRadius: kb.borderRadiusRibbon,
         border: Border(left: BorderSide(color: accent, width: 3)),
       ),
       child: Column(
@@ -205,7 +202,7 @@ class _DocumentConflictDialogState extends State<DocumentConflictDialog> {
           ),
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 12),
-            child: Divider(height: 1, thickness: 1, color: kb.line),
+            child: Divider(height: 0.5, thickness: 0.5, color: kb.hairline),
           ),
         ],
         if (changes.isEmpty && server.title == local.title)
@@ -261,7 +258,7 @@ class _DocumentConflictDialogState extends State<DocumentConflictDialog> {
         if (assets.added.isNotEmpty || assets.removed.isNotEmpty) ...[
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 12),
-            child: Divider(height: 1, thickness: 1, color: kb.line),
+            child: Divider(height: 0.5, thickness: 0.5, color: kb.hairline),
           ),
           Text(
             '附件引用',
@@ -289,12 +286,9 @@ class _DocumentConflictDialogState extends State<DocumentConflictDialog> {
       builder: (context, constraints) {
         final localPreview = _preview('local', '当前窗口的修改', local);
         final serverPreview = server == null
-            ? Container(
-                decoration: BoxDecoration(
-                  color: kb.paper,
-                  borderRadius: kb.borderRadiusCard,
-                  border: Border.all(color: kb.line.withValues(alpha: 0.65)),
-                ),
+            ? KbGlassPanel.reading(
+                radius: kb.radiusTile,
+                shadows: const <BoxShadow>[],
                 child: KbEmptyState(
                   icon: LucideIcons.cloudOff,
                   title: '服务器版本暂不可用',

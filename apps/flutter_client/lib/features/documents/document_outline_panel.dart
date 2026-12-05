@@ -2,7 +2,6 @@
 import 'package:flutter/material.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
-import '../../app/responsive_layout.dart';
 import '../../platform/window_chrome.dart';
 import '../../ui/core/ui_core.dart';
 import 'document_outline.dart';
@@ -25,24 +24,23 @@ class DocumentOutlinePanel extends StatelessWidget {
     final kb = context.kb;
     return ensureKbShadTheme(
       context,
-      child: ColoredBox(
-        color: kb.paper,
+      child: Material(
+        color: Colors.transparent,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             WindowDragArea(
               child: Container(
                 height: kMacTitlebarHeight,
-                padding: const EdgeInsets.fromLTRB(12, 0, 12, 0),
+                padding: const EdgeInsets.fromLTRB(16, 0, 10, 0),
                 decoration: BoxDecoration(
-                  color: kb.paper,
                   border: Border(
-                    bottom: BorderSide(color: kb.line.withValues(alpha: 0.55)),
+                    bottom: BorderSide(color: kb.hairline, width: 0.5),
                   ),
                 ),
                 child: Row(
                   children: [
-                    Icon(LucideIcons.listTree, size: 15, color: kb.fgMuted),
+                    Icon(LucideIcons.listTree, size: 15, color: kb.ink2),
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
@@ -50,6 +48,7 @@ class DocumentOutlinePanel extends StatelessWidget {
                         style: kb.uiTextStyle(
                           fontWeight: FontWeight.w600,
                           fontSize: 13.5,
+                          color: kb.ink,
                         ),
                       ),
                     ),
@@ -62,101 +61,84 @@ class DocumentOutlinePanel extends StatelessWidget {
                 ),
               ),
             ),
-            Expanded(
-              child: Padding(
-                padding: EdgeInsets.fromLTRB(
-                  isCompactViewport(context) ? 16 : 4,
-                  14,
-                  16,
-                  16,
-                ),
-                child: Container(
-                  clipBehavior: Clip.antiAlias,
-                  decoration: BoxDecoration(
-                    color: kb.surface,
-                    borderRadius: kb.borderRadiusCard,
-                    boxShadow: kb.shadowCard,
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
+              child: Row(
+                children: [
+                  Text(
+                    '目录',
+                    style: kb.uiTextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w600,
+                      color: kb.ink2,
+                    ),
                   ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(16, 14, 16, 10),
-                        child: Row(
-                          children: [
-                            Text(
-                              '目录',
-                              style: kb.uiTextStyle(
-                                fontSize: 12.5,
-                                fontWeight: FontWeight.w600,
-                                color: kb.fg,
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            KbStatusPill(
-                              label: '${entries.length}',
-                              tone: KbStatusTone.neutral,
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 6,
-                                vertical: 1.5,
-                              ),
-                            ),
-                          ],
-                        ),
+                  const SizedBox(width: 8),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 7,
+                      vertical: 2,
+                    ),
+                    decoration: BoxDecoration(
+                      color: kb.well,
+                      borderRadius: kb.borderRadiusFull,
+                    ),
+                    child: Text(
+                      '${entries.length}',
+                      style: kb.tabularTextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                        color: kb.ink2,
                       ),
-                      Expanded(
-                        child: entries.isEmpty
-                            ? const KbEmptyState(
-                                icon: LucideIcons.heading,
-                                title: '暂无目录',
-                                description: '添加标题后将在这里显示目录。',
-                                padding: EdgeInsets.all(20),
-                              )
-                            : ListView.builder(
-                                padding: const EdgeInsets.fromLTRB(8, 0, 8, 14),
-                                itemCount: entries.length,
-                                itemBuilder: (context, index) {
-                                  final entry = entries[index];
-                                  return Material(
-                                    color: Colors.transparent,
-                                    child: InkWell(
-                                      borderRadius: kb.borderRadiusMenuItem,
-                                      hoverColor: kb.hover,
-                                      splashFactory: NoSplash.splashFactory,
-                                      onTap: () => onOpen(entry.blockId),
-                                      child: Padding(
-                                        padding: EdgeInsets.fromLTRB(
-                                          10 +
-                                              (entry.level - 1).clamp(0, 3) *
-                                                  14.0,
-                                          7,
-                                          10,
-                                          7,
-                                        ),
-                                        child: Text(
-                                          entry.title,
-                                          maxLines: 2,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: kb.uiTextStyle(
-                                            fontSize: 13,
-                                            fontWeight: entry.level == 1
-                                                ? FontWeight.w500
-                                                : FontWeight.w400,
-                                            color: entry.level == 1
-                                                ? kb.fg
-                                                : kb.fgMuted,
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-                                  );
-                                },
-                              ),
-                      ),
-                    ],
+                    ),
                   ),
-                ),
+                ],
               ),
+            ),
+            Expanded(
+              child: entries.isEmpty
+                  ? const KbEmptyState(
+                      icon: LucideIcons.heading,
+                      title: '暂无目录',
+                      description: '添加标题后将在这里显示目录。',
+                      padding: EdgeInsets.all(20),
+                    )
+                  : ListView.builder(
+                      padding: const EdgeInsets.fromLTRB(8, 2, 8, 16),
+                      itemCount: entries.length,
+                      itemBuilder: (context, index) {
+                        final entry = entries[index];
+                        return Material(
+                          color: Colors.transparent,
+                          child: InkWell(
+                            borderRadius: kb.borderRadiusRibbon,
+                            hoverColor: kb.hover,
+                            splashFactory: NoSplash.splashFactory,
+                            onTap: () => onOpen(entry.blockId),
+                            child: Padding(
+                              padding: EdgeInsets.fromLTRB(
+                                10 + (entry.level - 1).clamp(0, 3) * 14.0,
+                                8,
+                                10,
+                                8,
+                              ),
+                              child: Text(
+                                entry.title,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: kb.uiTextStyle(
+                                  fontSize: 13.5,
+                                  fontWeight: entry.level == 1
+                                      ? FontWeight.w500
+                                      : FontWeight.w400,
+                                  color: entry.level == 1 ? kb.ink : kb.ink2,
+                                ),
+                              ),
+                            ),
+                          ),
+                        );
+                      },
+                    ),
             ),
           ],
         ),

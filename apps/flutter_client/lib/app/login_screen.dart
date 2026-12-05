@@ -21,7 +21,7 @@ class LoginScreen extends StatefulWidget {
   final VoidCallback? onSuccess;
 
   /// When `true`, renders cleanly inside a modal reauthentication dialog
-  /// without the outer shell gradient and titlebar drag chrome.
+  /// without the outer atmospheric backdrop and titlebar drag chrome.
   final bool embedded;
 
   @override
@@ -90,37 +90,28 @@ class _LoginScreenState extends State<LoginScreen> {
       children: <Widget>[
         Row(
           children: <Widget>[
-            Container(
-              width: 36,
-              height: 36,
-              decoration: BoxDecoration(
-                color: kb.accent,
-                borderRadius: kb.borderRadiusControl,
-              ),
-              alignment: Alignment.center,
-              child: Icon(LucideIcons.bookOpen, size: 18, color: kb.onPrimary),
-            ),
-            const SizedBox(width: 12),
+            Icon(LucideIcons.bookOpen, size: 22, color: kb.amber),
+            const SizedBox(width: 10),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: <Widget>[
                   Text(
                     'DontsKb',
-                    style: kb.serifTextStyle(
-                      fontSize: 17,
+                    style: kb.uiTextStyle(
+                      fontSize: 18,
                       fontWeight: FontWeight.w700,
-                      height: 1.25,
-                      color: kb.fg,
+                      height: 1.2,
+                      color: kb.ink,
                     ),
                   ),
                   const SizedBox(height: 1),
                   Text(
                     '个人知识工作区',
                     style: kb.uiTextStyle(
-                      fontSize: 12,
+                      fontSize: 12.5,
                       height: 1.35,
-                      color: kb.fgMuted,
+                      color: kb.ink2,
                     ),
                   ),
                 ],
@@ -130,10 +121,10 @@ class _LoginScreenState extends State<LoginScreen> {
         ),
         const SizedBox(height: 16),
         Container(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
           decoration: BoxDecoration(
-            color: kb.subtle,
-            borderRadius: kb.borderRadiusMenuItem,
+            color: kb.well,
+            borderRadius: kb.borderRadiusFull,
           ),
           child: Text(
             '连接 ${session.api.origin}',
@@ -142,52 +133,52 @@ class _LoginScreenState extends State<LoginScreen> {
             style: kb.monoTextStyle(
               fontSize: 11.5,
               height: 1.3,
-              color: kb.fgMuted,
+              color: kb.ink2,
             ),
           ),
         ),
-        const SizedBox(height: 20),
+        const SizedBox(height: 22),
         Text(
           '欢迎回来',
-          style: kb.serifTextStyle(
-            fontSize: 24,
-            fontWeight: FontWeight.w600,
-            height: 1.25,
-            color: kb.fg,
+          style: kb.uiTextStyle(
+            fontSize: 26,
+            fontWeight: FontWeight.w700,
+            height: 1.22,
+            color: kb.ink,
           ),
         ),
         const SizedBox(height: 6),
         Text(
           '继续阅读、写作，整理你的想法。',
-          style: kb.uiTextStyle(fontSize: 13, height: 1.5, color: kb.fgMuted),
+          style: kb.uiTextStyle(fontSize: 14, height: 1.5, color: kb.ink2),
         ),
         const SizedBox(height: 22),
         if (skeleton) ...<Widget>[
           _FieldLabel(kb: kb, text: '用户名'),
           const SizedBox(height: 6),
           Container(
-            height: 36,
+            height: 40,
             decoration: BoxDecoration(
-              color: kb.subtle,
-              borderRadius: kb.borderRadiusControl,
+              color: kb.well,
+              borderRadius: kb.borderRadiusFull,
             ),
           ),
           const SizedBox(height: 14),
           _FieldLabel(kb: kb, text: '密码'),
           const SizedBox(height: 6),
           Container(
-            height: 36,
-            decoration: BoxDecoration(
-              color: kb.subtle,
-              borderRadius: kb.borderRadiusControl,
-            ),
-          ),
-          const SizedBox(height: 20),
-          Container(
             height: 40,
             decoration: BoxDecoration(
-              color: kb.subtle,
-              borderRadius: kb.borderRadiusControl,
+              color: kb.well,
+              borderRadius: kb.borderRadiusFull,
+            ),
+          ),
+          const SizedBox(height: 22),
+          Container(
+            height: 46,
+            decoration: BoxDecoration(
+              color: kb.well,
+              borderRadius: kb.borderRadiusFull,
             ),
           ),
         ] else
@@ -237,7 +228,7 @@ class _LoginScreenState extends State<LoginScreen> {
                   trailing: WorkspaceIconButton(
                     tooltip: _showPassword ? '隐藏密码' : '显示密码',
                     icon: _showPassword ? LucideIcons.eyeOff : LucideIcons.eye,
-                    size: 24,
+                    size: 26,
                     iconSize: 15,
                     onPressed: busy
                         ? null
@@ -253,14 +244,15 @@ class _LoginScreenState extends State<LoginScreen> {
                     child: Container(
                       key: const ValueKey('login-error'),
                       padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 8,
+                        horizontal: 14,
+                        vertical: 10,
                       ),
                       decoration: BoxDecoration(
                         color: kb.dangerTint,
-                        borderRadius: kb.borderRadiusControl,
+                        borderRadius: kb.borderRadiusTile,
                         border: Border.all(
-                          color: kb.danger.withValues(alpha: 0.28),
+                          color: kb.danger.withValues(alpha: 0.25),
+                          width: 0.5,
                         ),
                       ),
                       child: Row(
@@ -270,7 +262,7 @@ class _LoginScreenState extends State<LoginScreen> {
                             padding: const EdgeInsets.only(top: 1),
                             child: Icon(
                               LucideIcons.circleAlert,
-                              size: 14,
+                              size: 15,
                               color: kb.danger,
                             ),
                           ),
@@ -279,7 +271,7 @@ class _LoginScreenState extends State<LoginScreen> {
                             child: Text(
                               error,
                               style: kb.uiTextStyle(
-                                fontSize: 12.5,
+                                fontSize: 13,
                                 height: 1.4,
                                 color: kb.danger,
                               ),
@@ -290,17 +282,22 @@ class _LoginScreenState extends State<LoginScreen> {
                     ),
                   ),
                 ],
-                const SizedBox(height: 20),
+                const SizedBox(height: 22),
                 ShadButton(
                   key: const ValueKey('login-submit'),
                   width: double.infinity,
-                  height: 40,
+                  height: 48,
                   enabled: !busy,
                   onPressed: busy ? null : _submit,
                   child: KbBusyLabel(
                     busy: busy,
                     label: '登录',
                     busyLabel: '正在登录',
+                    style: kb.uiTextStyle(
+                      fontSize: 15.5,
+                      fontWeight: FontWeight.w600,
+                      color: kb.onGlow,
+                    ),
                   ),
                 ),
               ],
@@ -318,11 +315,11 @@ class _LoginScreenState extends State<LoginScreen> {
       builder: (context, _) {
         final kb = context.kb;
         final restoring = session.restoring;
-
         final compact = isCompactViewport(context);
+
         if (widget.embedded) {
           return ColoredBox(
-            color: kb.surface,
+            color: kb.readingSurfaceSolid,
             child: SingleChildScrollView(
               padding: EdgeInsets.all(compact ? 20 : 28),
               child: restoring
@@ -337,14 +334,11 @@ class _LoginScreenState extends State<LoginScreen> {
         }
 
         final card = ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 376),
-          child: Container(
-            padding: EdgeInsets.all(compact ? 22 : 30),
-            decoration: BoxDecoration(
-              color: kb.surface,
-              borderRadius: kb.borderRadiusDialog,
-              boxShadow: kb.shadowOverlay,
-            ),
+          constraints: const BoxConstraints(maxWidth: 384),
+          child: KbGlassPanel(
+            material: KbGlassMaterial.glass,
+            radius: kb.radiusHeroPanel,
+            padding: EdgeInsets.all(compact ? 24 : 30),
             child: restoring
                 ? KbSkeleton(
                     key: const ValueKey('login-restoring-skeleton'),
@@ -355,39 +349,30 @@ class _LoginScreenState extends State<LoginScreen> {
           ),
         );
 
-        return Scaffold(
-          backgroundColor: kb.shellTo,
-          body: DecoratedBox(
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                colors: <Color>[kb.shellFrom, kb.shellTo],
-              ),
-            ),
-            child: Stack(
-              fit: StackFit.expand,
-              children: <Widget>[
-                SafeArea(
-                  child: Center(
-                    child: SingleChildScrollView(
-                      padding: EdgeInsets.symmetric(
-                        horizontal: compact ? 16 : 32,
-                        vertical: 24,
-                      ),
-                      child: card,
+        return KbAtmosphereScaffold(
+          variant: KbAtmosphereVariant.scenic,
+          body: Stack(
+            fit: StackFit.expand,
+            children: <Widget>[
+              SafeArea(
+                child: Center(
+                  child: SingleChildScrollView(
+                    padding: EdgeInsets.symmetric(
+                      horizontal: compact ? 20 : 32,
+                      vertical: 24,
                     ),
+                    child: card,
                   ),
                 ),
-                const Positioned(
-                  top: 0,
-                  left: 0,
-                  right: 0,
-                  height: kMacTitlebarHeight,
-                  child: WindowDragArea(child: SizedBox.expand()),
-                ),
-              ],
-            ),
+              ),
+              const Positioned(
+                top: 0,
+                left: 0,
+                right: 0,
+                height: kMacTitlebarHeight,
+                child: WindowDragArea(child: SizedBox.expand()),
+              ),
+            ],
           ),
         );
       },
@@ -412,13 +397,16 @@ class _FieldLabel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Text(
-      text,
-      style: kb.uiTextStyle(
-        fontSize: 12.5,
-        fontWeight: FontWeight.w500,
-        height: 1.3,
-        color: kb.fg,
+    return Padding(
+      padding: const EdgeInsets.only(left: 4),
+      child: Text(
+        text,
+        style: kb.uiTextStyle(
+          fontSize: 13,
+          fontWeight: FontWeight.w600,
+          height: 1.3,
+          color: kb.ink2,
+        ),
       ),
     );
   }

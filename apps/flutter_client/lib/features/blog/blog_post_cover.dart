@@ -155,11 +155,14 @@ class _BlogPostCoverState extends State<BlogPostCover> {
               height: widget.assetId == null ? 92 : 168,
               clipBehavior: Clip.antiAlias,
               decoration: BoxDecoration(
-                color: _dragging ? kb.tint : kb.subtle,
+                color: _dragging
+                    ? kb.accentSoft
+                    : kb.well.withValues(alpha: 0.45),
                 border: Border.all(
-                  color: _dragging || _focus.hasFocus ? kb.ring : kb.line,
+                  color: _dragging || _focus.hasFocus ? kb.amber : kb.hairline,
+                  width: _dragging || _focus.hasFocus ? 1.2 : 0.5,
                 ),
-                borderRadius: kb.borderRadiusSurface,
+                borderRadius: kb.borderRadiusTile,
               ),
               child: _previewBody(context),
             ),

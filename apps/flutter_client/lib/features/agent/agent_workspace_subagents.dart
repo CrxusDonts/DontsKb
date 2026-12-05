@@ -489,7 +489,7 @@ class _AgentWorkspaceSubagentsState extends State<AgentWorkspaceSubagents> {
         compact && isSucceeded && outputText.isNotEmpty;
 
     return ColoredBox(
-      color: kb.paper,
+      color: Colors.transparent,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -596,7 +596,7 @@ class _AgentWorkspaceSubagentsState extends State<AgentWorkspaceSubagents> {
                   ],
                   if (materials.isNotEmpty) ...[
                     const SizedBox(height: 18),
-                    Divider(height: 1, thickness: 1, color: kb.line),
+                    Divider(height: 0.5, thickness: 0.5, color: kb.hairline),
                     const SizedBox(height: 14),
                     _buildMaterialsSection(
                       context,
@@ -609,11 +609,11 @@ class _AgentWorkspaceSubagentsState extends State<AgentWorkspaceSubagents> {
             ),
           ),
           if (showCompactBottomBar) ...[
-            Divider(height: 1, thickness: 1, color: kb.line),
+            Divider(height: 0.5, thickness: 0.5, color: kb.hairline),
             SafeArea(
               top: false,
               child: Container(
-                color: kb.surface,
+                color: kb.readingSurfaceSolid,
                 padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
                 child: Row(
                   children: [
@@ -672,11 +672,13 @@ class _AgentWorkspaceSubagentsState extends State<AgentWorkspaceSubagents> {
           children: [
             if (!compact)
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 3,
+                ),
                 decoration: BoxDecoration(
-                  color: kb.subtle,
-                  borderRadius: BorderRadius.circular(6),
-                  border: Border.all(color: kb.line),
+                  color: kb.well,
+                  borderRadius: kb.borderRadiusFull,
                 ),
                 child: Text(
                   role,
@@ -785,9 +787,10 @@ class _AgentWorkspaceSubagentsState extends State<AgentWorkspaceSubagents> {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       decoration: BoxDecoration(
-        color: kb.surface,
-        borderRadius: kb.borderRadiusCard,
-        border: Border.all(color: kb.line),
+        color: kb.glassSolid,
+        borderRadius: kb.borderRadiusTile,
+        border: Border.all(color: kb.rimFlat, width: 0.5),
+        boxShadow: kb.shadowGlass,
       ),
       child: text,
     );
@@ -798,9 +801,9 @@ class _AgentWorkspaceSubagentsState extends State<AgentWorkspaceSubagents> {
     final chars = agentDelegatedFormatCount(contextText.characters.length);
     return Container(
       decoration: BoxDecoration(
-        color: kb.panel,
-        borderRadius: kb.borderRadiusControl,
-        border: Border.all(color: kb.line),
+        color: kb.well.withValues(alpha: 0.45),
+        borderRadius: kb.borderRadiusTile,
+        border: Border.all(color: kb.hairline, width: 0.5),
       ),
       clipBehavior: Clip.antiAlias,
       child: Column(
@@ -848,8 +851,8 @@ class _AgentWorkspaceSubagentsState extends State<AgentWorkspaceSubagents> {
           if (_contextExpanded)
             Container(
               decoration: BoxDecoration(
-                color: kb.surface,
-                border: Border(top: BorderSide(color: kb.line)),
+                color: kb.readingSurfaceSolid,
+                border: Border(top: BorderSide(color: kb.hairline, width: 0.5)),
               ),
               constraints: const BoxConstraints(maxHeight: 220),
               child: SingleChildScrollView(
@@ -896,10 +899,11 @@ class _AgentWorkspaceSubagentsState extends State<AgentWorkspaceSubagents> {
       key: const ValueKey('agent-subagent-diagnostic-banner'),
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: isFailed ? kb.dangerTint : kb.subtle,
-        borderRadius: kb.borderRadiusCard,
+        color: isFailed ? kb.dangerTint : kb.well.withValues(alpha: 0.65),
+        borderRadius: kb.borderRadiusTile,
         border: Border.all(
-          color: isFailed ? kb.danger.withValues(alpha: 0.28) : kb.lineStrong,
+          color: isFailed ? kb.danger.withValues(alpha: 0.28) : kb.hairline,
+          width: 0.5,
         ),
       ),
       child: Column(
@@ -974,8 +978,9 @@ class _AgentWorkspaceSubagentsState extends State<AgentWorkspaceSubagents> {
           if (hasTechDiag) ...[
             const SizedBox(height: 10),
             Divider(
-              height: 1,
-              color: isFailed ? kb.danger.withValues(alpha: 0.16) : kb.line,
+              height: 0.5,
+              thickness: 0.5,
+              color: isFailed ? kb.danger.withValues(alpha: 0.16) : kb.hairline,
             ),
             const SizedBox(height: 8),
             Semantics(
@@ -1025,9 +1030,9 @@ class _AgentWorkspaceSubagentsState extends State<AgentWorkspaceSubagents> {
               Container(
                 padding: const EdgeInsets.all(10),
                 decoration: BoxDecoration(
-                  color: kb.surface,
-                  borderRadius: kb.borderRadiusMenuItem,
-                  border: Border.all(color: kb.line),
+                  color: kb.readingSurfaceSolid,
+                  borderRadius: kb.borderRadiusRibbon,
+                  border: Border.all(color: kb.hairline, width: 0.5),
                 ),
                 child: Text(
                   errorDiagnostic.isNotEmpty
@@ -1059,16 +1064,16 @@ class _AgentWorkspaceSubagentsState extends State<AgentWorkspaceSubagents> {
     final header = collapsedCompactStyle
         ? Container(
             decoration: BoxDecoration(
-              color: kb.panel,
-              borderRadius: kb.borderRadiusControl,
-              border: Border.all(color: kb.line),
+              color: kb.well.withValues(alpha: 0.45),
+              borderRadius: kb.borderRadiusFull,
+              border: Border.all(color: kb.hairline, width: 0.5),
             ),
             child: Semantics(
               button: true,
               expanded: expanded,
               child: InkWell(
                 key: const ValueKey('agent-subagent-trace-toggle'),
-                borderRadius: kb.borderRadiusControl,
+                borderRadius: kb.borderRadiusFull,
                 onTap: () => setState(() => _traceManualExpanded = !expanded),
                 child: Padding(
                   padding: const EdgeInsets.symmetric(
@@ -1156,9 +1161,9 @@ class _AgentWorkspaceSubagentsState extends State<AgentWorkspaceSubagents> {
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
               decoration: BoxDecoration(
-                color: kb.panel,
-                borderRadius: kb.borderRadiusControl,
-                border: Border.all(color: kb.line),
+                color: kb.well.withValues(alpha: 0.45),
+                borderRadius: kb.borderRadiusRibbon,
+                border: Border.all(color: kb.hairline, width: 0.5),
               ),
               child: Text(
                 '暂无已记录的执行步骤。',
@@ -1171,7 +1176,7 @@ class _AgentWorkspaceSubagentsState extends State<AgentWorkspaceSubagents> {
               padding: const EdgeInsets.only(left: 12),
               decoration: BoxDecoration(
                 border: Border(
-                  left: BorderSide(color: kb.lineStrong, width: 1.5),
+                  left: BorderSide(color: kb.hairline, width: 0.5),
                 ),
               ),
               child: Column(
@@ -1342,9 +1347,9 @@ class _DelegatedStepCardState extends State<_DelegatedStepCard> {
       final hasBody = body.isNotEmpty && body != title;
       return Container(
         decoration: BoxDecoration(
-          color: kb.panel,
-          borderRadius: kb.borderRadiusControl,
-          border: Border.all(color: kb.line),
+          color: kb.well.withValues(alpha: 0.45),
+          borderRadius: kb.borderRadiusTile,
+          border: Border.all(color: kb.hairline, width: 0.5),
         ),
         clipBehavior: Clip.antiAlias,
         child: Column(
@@ -1356,13 +1361,13 @@ class _DelegatedStepCardState extends State<_DelegatedStepCard> {
                   : null,
               child: Padding(
                 padding: const EdgeInsets.symmetric(
-                  horizontal: 11,
-                  vertical: 8,
+                  horizontal: 12,
+                  vertical: 9,
                 ),
                 child: Row(
                   children: [
                     if (status == 'running') ...[
-                      KbSpinner(size: 12, color: kb.accent),
+                      KbSpinner(size: 12, color: kb.amber),
                       const SizedBox(width: 6),
                     ] else ...[
                       Icon(
@@ -1402,8 +1407,10 @@ class _DelegatedStepCardState extends State<_DelegatedStepCard> {
             if (_expanded && hasBody)
               Container(
                 decoration: BoxDecoration(
-                  color: kb.surface,
-                  border: Border(top: BorderSide(color: kb.line)),
+                  color: kb.readingSurfaceSolid,
+                  border: Border(
+                    top: BorderSide(color: kb.hairline, width: 0.5),
+                  ),
                 ),
                 padding: const EdgeInsets.all(10),
                 child: Text(
@@ -1423,9 +1430,12 @@ class _DelegatedStepCardState extends State<_DelegatedStepCard> {
     if (kind == 'error') {
       return Container(
         decoration: BoxDecoration(
-          color: kb.surface,
-          borderRadius: kb.borderRadiusControl,
-          border: Border.all(color: kb.danger.withValues(alpha: 0.4)),
+          color: kb.readingSurfaceSolid,
+          borderRadius: kb.borderRadiusTile,
+          border: Border.all(
+            color: kb.danger.withValues(alpha: 0.35),
+            width: 0.5,
+          ),
         ),
         padding: const EdgeInsets.all(11),
         child: Column(
@@ -1499,11 +1509,12 @@ class _DelegatedStepCardState extends State<_DelegatedStepCard> {
         matchedMaterial != null;
 
     return Material(
-      color: kb.surface,
+      color: kb.glassSolid,
       shape: RoundedRectangleBorder(
-        borderRadius: kb.borderRadiusControl,
+        borderRadius: kb.borderRadiusTile,
         side: BorderSide(
-          color: isFailed ? kb.danger.withValues(alpha: 0.4) : kb.line,
+          color: isFailed ? kb.danger.withValues(alpha: 0.35) : kb.rimFlat,
+          width: 0.5,
         ),
       ),
       clipBehavior: Clip.antiAlias,
@@ -1515,14 +1526,14 @@ class _DelegatedStepCardState extends State<_DelegatedStepCard> {
                 ? () => setState(() => _expanded = !_expanded)
                 : null,
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 9),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
               child: Row(
                 children: [
                   SizedBox.square(
                     dimension: 15,
                     child: Center(
                       child: isRunning
-                          ? KbSpinner(size: 12, color: kb.accent)
+                          ? KbSpinner(size: 12, color: kb.amber)
                           : isFailed
                           ? Icon(LucideIcons.x, size: 14, color: kb.danger)
                           : status == 'cancelled'
@@ -1591,11 +1602,8 @@ class _DelegatedStepCardState extends State<_DelegatedStepCard> {
           if (_expanded && hasDetails)
             Container(
               decoration: BoxDecoration(
-                color: Color.alphaBlend(
-                  kb.subtle.withValues(alpha: 0.35),
-                  kb.surface,
-                ),
-                border: Border(top: BorderSide(color: kb.line)),
+                color: kb.well.withValues(alpha: 0.35),
+                border: Border(top: BorderSide(color: kb.hairline, width: 0.5)),
               ),
               padding: const EdgeInsets.all(11),
               child: Column(
@@ -1623,7 +1631,7 @@ class _DelegatedStepCardState extends State<_DelegatedStepCard> {
                         leading: Icon(
                           LucideIcons.fileText,
                           size: 13,
-                          color: kb.primary,
+                          color: kb.amber,
                         ),
                         trailing: Icon(
                           LucideIcons.arrowUpRight,
@@ -1674,10 +1682,13 @@ class _FrozenMaterialChipState extends State<_FrozenMaterialChip> {
         onEnter: (_) => setState(() => _hovered = true),
         onExit: (_) => setState(() => _hovered = false),
         child: Material(
-          color: _hovered ? kb.hover : kb.surface,
+          color: _hovered ? kb.hover : kb.glassSolid,
           shape: RoundedRectangleBorder(
-            borderRadius: kb.borderRadiusControl,
-            side: BorderSide(color: _hovered ? kb.lineStrong : kb.line),
+            borderRadius: kb.borderRadiusFull,
+            side: BorderSide(
+              color: _hovered ? kb.hairline : kb.rimFlat,
+              width: 0.5,
+            ),
           ),
           clipBehavior: Clip.antiAlias,
           child: InkWell(

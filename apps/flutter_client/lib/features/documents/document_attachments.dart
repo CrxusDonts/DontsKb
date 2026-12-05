@@ -61,35 +61,39 @@ class DocumentAttachments {
                   description: '可上传不超过 6 MiB 的文档附件。',
                 )
               : ListView.separated(
-                  padding: const EdgeInsets.all(12),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 8,
+                  ),
                   itemCount: assets.length,
-                  separatorBuilder: (_, _) => const SizedBox(height: 6),
+                  separatorBuilder: (_, _) => Padding(
+                    padding: const EdgeInsets.only(left: 34),
+                    child: Divider(
+                      height: 0.5,
+                      thickness: 0.5,
+                      color: kb.hairline,
+                    ),
+                  ),
                   itemBuilder: (context, index) {
                     final asset = assets[index] as Map;
-                    return Container(
+                    return Padding(
                       padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
+                        horizontal: 8,
                         vertical: 8,
-                      ),
-                      decoration: BoxDecoration(
-                        color: kb.surface,
-                        borderRadius: kb.borderRadiusCard,
-                        boxShadow: kb.shadowCard,
                       ),
                       child: Row(
                         children: [
-                          Icon(
-                            LucideIcons.paperclip,
-                            size: 14,
-                            color: kb.fgMuted,
-                          ),
-                          const SizedBox(width: 8),
+                          Icon(LucideIcons.paperclip, size: 15, color: kb.ink2),
+                          const SizedBox(width: 10),
                           Expanded(
                             child: Text(
                               '${asset['fileName']}',
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: kb.uiTextStyle(fontSize: 13),
+                              style: kb.uiTextStyle(
+                                fontSize: 13.5,
+                                color: kb.ink,
+                              ),
                             ),
                           ),
                           DocumentIconButton(

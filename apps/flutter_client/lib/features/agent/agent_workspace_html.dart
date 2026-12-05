@@ -101,8 +101,10 @@ class _AgentWorkspaceHtmlState extends State<AgentWorkspaceHtml> {
                 : const EdgeInsets.only(bottom: 8),
             decoration: widget.framed
                 ? BoxDecoration(
-                    color: kb.panel,
-                    border: Border(bottom: BorderSide(color: kb.line)),
+                    color: kb.well.withValues(alpha: 0.35),
+                    border: Border(
+                      bottom: BorderSide(color: kb.hairline, width: 0.5),
+                    ),
                   )
                 : null,
             child: Wrap(
@@ -122,14 +124,20 @@ class _AgentWorkspaceHtmlState extends State<AgentWorkspaceHtml> {
                     if (isCompactViewport(context))
                       PopupMenuButton<bool>(
                         tooltip: '预览设置',
-                        icon: const Icon(LucideIcons.settings2, size: 16),
+                        icon: Icon(
+                          LucideIcons.settings2,
+                          size: 16,
+                          color: kb.ink2,
+                        ),
                         onSelected: (value) =>
                             setState(() => _allowExternal = value),
-                        itemBuilder: (_) => [
-                          CheckedPopupMenuItem(
+                        itemBuilder: (menuContext) => [
+                          kbPopupMenuItem<bool>(
+                            menuContext,
                             value: !_allowExternal,
-                            checked: _allowExternal,
-                            child: Text('加载外部资源（$_externalOriginCount 个来源）'),
+                            icon: LucideIcons.globe,
+                            label: '加载外部资源（$_externalOriginCount 个来源）',
+                            selected: _allowExternal,
                           ),
                         ],
                       )
@@ -182,8 +190,8 @@ class _AgentWorkspaceHtmlState extends State<AgentWorkspaceHtml> {
                               child: Container(
                                 width: double.infinity,
                                 decoration: BoxDecoration(
-                                  color: kb.subtle,
-                                  borderRadius: kb.borderRadiusControl,
+                                  color: kb.well,
+                                  borderRadius: kb.borderRadiusTile,
                                 ),
                               ),
                             ),

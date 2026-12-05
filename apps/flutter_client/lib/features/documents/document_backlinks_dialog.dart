@@ -45,71 +45,78 @@ Future<void> showDocumentBacklinksDialog({
                 description: '其他页面引用此文档后，会显示在这里。',
               )
             : ListView.separated(
-                padding: const EdgeInsets.all(12),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 8,
+                ),
                 itemCount: links.length,
-                separatorBuilder: (_, _) => const SizedBox(height: 6),
+                separatorBuilder: (_, _) => Padding(
+                  padding: const EdgeInsets.only(left: 34),
+                  child: Divider(
+                    height: 0.5,
+                    thickness: 0.5,
+                    color: kb.hairline,
+                  ),
+                ),
                 itemBuilder: (context, index) {
                   final item = links[index] as Map;
                   return Material(
-                    color: kb.surface,
-                    borderRadius: kb.borderRadiusCard,
-                    child: Container(
-                      decoration: BoxDecoration(
-                        borderRadius: kb.borderRadiusCard,
-                        boxShadow: kb.shadowCard,
-                      ),
-                      child: InkWell(
-                        borderRadius: kb.borderRadiusCard,
-                        hoverColor: kb.hover,
-                        splashFactory: NoSplash.splashFactory,
-                        onTap: () {
-                          Navigator.pop(context);
-                          onOpenDocument(item['sourceDocumentId'] as String);
-                        },
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 10,
-                          ),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Row(
-                                children: [
-                                  Icon(
-                                    LucideIcons.fileText,
-                                    size: 14,
-                                    color: kb.fgMuted,
-                                  ),
-                                  const SizedBox(width: 7),
-                                  Expanded(
-                                    child: Text(
-                                      '${item['sourceTitle'] ?? '无标题'}',
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: kb.uiTextStyle(
-                                        fontSize: 13,
-                                        fontWeight: FontWeight.w500,
-                                      ),
+                    color: Colors.transparent,
+                    child: InkWell(
+                      borderRadius: kb.borderRadiusRibbon,
+                      hoverColor: kb.hover,
+                      splashFactory: NoSplash.splashFactory,
+                      onTap: () {
+                        Navigator.pop(context);
+                        onOpenDocument(item['sourceDocumentId'] as String);
+                      },
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 10,
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                Icon(
+                                  LucideIcons.fileText,
+                                  size: 15,
+                                  color: kb.ink2,
+                                ),
+                                const SizedBox(width: 9),
+                                Expanded(
+                                  child: Text(
+                                    '${item['sourceTitle'] ?? '无标题'}',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: kb.uiTextStyle(
+                                      fontSize: 13.5,
+                                      fontWeight: FontWeight.w500,
+                                      color: kb.ink,
                                     ),
                                   ),
-                                ],
-                              ),
-                              if ('${item['sourceExcerpt'] ?? ''}'
-                                  .isNotEmpty) ...[
-                                const SizedBox(height: 4),
-                                Text(
+                                ),
+                              ],
+                            ),
+                            if ('${item['sourceExcerpt'] ?? ''}'
+                                .isNotEmpty) ...[
+                              const SizedBox(height: 4),
+                              Padding(
+                                padding: const EdgeInsets.only(left: 24),
+                                child: Text(
                                   '${item['sourceExcerpt']}',
                                   maxLines: 2,
                                   overflow: TextOverflow.ellipsis,
                                   style: kb.uiTextStyle(
-                                    fontSize: 12,
-                                    color: kb.fgMuted,
+                                    fontSize: 12.5,
+                                    color: kb.ink2,
                                   ),
                                 ),
-                              ],
+                              ),
                             ],
-                          ),
+                          ],
                         ),
                       ),
                     ),

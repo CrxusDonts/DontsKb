@@ -184,12 +184,9 @@ class _TrashSettingsState extends State<TrashSettings> {
           if (loading && items.isEmpty)
             _buildSkeleton()
           else if (items.isEmpty && error == null)
-            Container(
-              decoration: BoxDecoration(
-                color: kb.surface,
-                borderRadius: kb.borderRadiusGroup,
-                boxShadow: kb.shadowCard,
-              ),
+            KbGlassPanel(
+              radius: kb.radiusPanel,
+              enableBlur: false,
               child: KbEmptyState(
                 icon: LucideIcons.trash2,
                 title: '回收站为空',

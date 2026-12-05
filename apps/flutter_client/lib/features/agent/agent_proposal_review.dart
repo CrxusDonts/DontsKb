@@ -347,7 +347,7 @@ class _AgentProposalReviewState extends State<AgentProposalReview> {
     final diffStats = _cachedDiffStats;
 
     return ColoredBox(
-      color: kb.paper,
+      color: kb.readingSurfaceSolid,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
@@ -362,7 +362,7 @@ class _AgentProposalReviewState extends State<AgentProposalReview> {
               versionLabel: versionLabel,
               diffStats: edit ? null : diffStats,
             ),
-            Divider(height: 1, color: kb.line),
+            Divider(height: 0.5, thickness: 0.5, color: kb.hairline),
           ],
           if (_error case final message?)
             KbBanner(
@@ -400,7 +400,7 @@ class _AgentProposalReviewState extends State<AgentProposalReview> {
           ),
           if (detail != null && reports.isNotEmpty)
             _buildArtifactsTray(kb, reports: reports, proposalStatus: status),
-          Divider(height: 1, color: kb.line),
+          Divider(height: 0.5, thickness: 0.5, color: kb.hairline),
           _buildFooter(
             kb,
             proposal: proposal,
@@ -469,8 +469,8 @@ class _AgentProposalReviewState extends State<AgentProposalReview> {
                       vertical: 2,
                     ),
                     decoration: BoxDecoration(
-                      color: kb.subtle,
-                      borderRadius: BorderRadius.circular(6),
+                      color: kb.well,
+                      borderRadius: kb.borderRadiusFull,
                     ),
                     child: Text(
                       versionLabel,
@@ -520,8 +520,8 @@ class _AgentProposalReviewState extends State<AgentProposalReview> {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
       decoration: BoxDecoration(
-        color: kb.panel,
-        border: Border(bottom: BorderSide(color: kb.line)),
+        color: kb.well.withValues(alpha: 0.35),
+        border: Border(bottom: BorderSide(color: kb.hairline, width: 0.5)),
       ),
       child: Row(
         children: [
@@ -625,7 +625,7 @@ class _AgentProposalReviewState extends State<AgentProposalReview> {
               width: double.infinity,
               decoration: BoxDecoration(
                 color: kb.subtle,
-                borderRadius: kb.borderRadiusCard,
+                borderRadius: kb.borderRadiusTile,
               ),
             ),
           ],
@@ -655,8 +655,8 @@ class _AgentProposalReviewState extends State<AgentProposalReview> {
 
     return Container(
       decoration: BoxDecoration(
-        color: kb.panel,
-        border: Border(top: BorderSide(color: kb.line)),
+        color: kb.well.withValues(alpha: 0.35),
+        border: Border(top: BorderSide(color: kb.hairline, width: 0.5)),
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -812,7 +812,7 @@ class _AgentProposalReviewState extends State<AgentProposalReview> {
 
     if (applied && !pending && !unknown) {
       return Container(
-        color: kb.panel,
+        color: kb.readingSurfaceSolid,
         padding: const EdgeInsets.fromLTRB(14, 9, 14, 10),
         child: Row(
           children: <Widget>[
@@ -865,7 +865,7 @@ class _AgentProposalReviewState extends State<AgentProposalReview> {
     }
 
     return Container(
-      color: kb.panel,
+      color: kb.readingSurfaceSolid,
       padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -984,7 +984,7 @@ class _AgentProposalReviewState extends State<AgentProposalReview> {
                       leading: showPrimarySpinner
                           ? KbSpinner(
                               size: 13,
-                              color: canConfirm ? kb.onPrimary : kb.fgMuted,
+                              color: canConfirm ? kb.onGlow : kb.ink3,
                             )
                           : null,
                       child: Text(primaryLabel),
@@ -1167,9 +1167,9 @@ class _AgentProposalReviewState extends State<AgentProposalReview> {
           Container(
             padding: const EdgeInsets.all(10),
             decoration: BoxDecoration(
-              color: kb.paper,
-              borderRadius: kb.borderRadiusCard,
-              border: Border.all(color: kb.line),
+              color: kb.well.withValues(alpha: 0.45),
+              borderRadius: kb.borderRadiusTile,
+              border: Border.all(color: kb.hairline, width: 0.5),
             ),
             child: SelectableText(
               formattedArgs,
@@ -1220,9 +1220,10 @@ class _AgentProposalReviewState extends State<AgentProposalReview> {
             margin: const EdgeInsets.only(bottom: 10),
             padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
-              color: kb.paper,
-              borderRadius: kb.borderRadiusCard,
-              boxShadow: kb.shadowCard,
+              color: kb.glassSolid,
+              borderRadius: kb.borderRadiusTile,
+              border: Border.all(color: kb.rimFlat, width: 0.5),
+              boxShadow: kb.shadowGlass,
             ),
             child: SelectableText(
               '${detail['beforeTitle'] ?? ''} → ${detail['afterTitle'] ?? ''}',

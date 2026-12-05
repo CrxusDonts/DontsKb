@@ -466,20 +466,22 @@ class _AgentWorkspaceDividerState extends State<AgentWorkspaceDivider> {
                       ? 2
                       : _hovered
                       ? 1.5
-                      : 1,
+                      : 0.5,
                   color: pane.dragging
-                      ? kb.primary
+                      ? kb.amber
                       : _hovered
-                      ? kb.primary.withValues(alpha: 0.55)
-                      : kb.line,
+                      ? kb.amber.withValues(alpha: 0.55)
+                      : kb.hairline,
                 ),
                 if (_hovered || pane.dragging)
                   Container(
                     width: 4,
                     height: 28,
                     decoration: BoxDecoration(
-                      color: pane.dragging ? kb.primary : kb.lineStrong,
-                      borderRadius: BorderRadius.circular(999),
+                      color: pane.dragging
+                          ? kb.amber
+                          : kb.ink3.withValues(alpha: 0.45),
+                      borderRadius: kb.borderRadiusFull,
                     ),
                   ),
               ],

@@ -293,15 +293,17 @@ class _AgentMcpConnectionFormState extends State<AgentMcpConnectionForm> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 if (_created == null && _options.isNotEmpty) ...[
-                  DropdownButtonFormField<String>(
-                    initialValue: _profile,
-                    decoration: const InputDecoration(labelText: '服务'),
-                    items: [
+                  KbSelect<String>(
+                    key: const ValueKey('agent-mcp-service-select'),
+                    label: '服务',
+                    value: _profile,
+                    enabled: !disabled,
+                    options: <KbSelectOption<String>>[
                       for (final option in _options)
-                        DropdownMenuItem(
+                        KbSelectOption<String>(
                           value: option['profile'] as String,
-                          child: Text(
-                            agentMcpServiceLabel(option['profile'] as String),
+                          label: agentMcpServiceLabel(
+                            option['profile'] as String,
                           ),
                         ),
                     ],
@@ -313,37 +315,41 @@ class _AgentMcpConnectionFormState extends State<AgentMcpConnectionForm> {
                             _credential.clear();
                           }),
                   ),
+                  const SizedBox(height: 12),
                   if (_profile == 'custom') ...[
                     TextField(
                       controller: _name,
                       enabled: !disabled,
                       decoration: const InputDecoration(labelText: '连接名称'),
                     ),
+                    const SizedBox(height: 10),
                     TextField(
                       controller: _endpoint,
                       enabled: !disabled,
                       keyboardType: TextInputType.url,
                       decoration: const InputDecoration(labelText: 'MCP 服务地址'),
                     ),
+                    const SizedBox(height: 12),
                   ],
-                  DropdownButtonFormField<String>(
+                  KbSelect<String>(
                     key: ValueKey(_profile),
-                    initialValue: _mode,
-                    decoration: const InputDecoration(labelText: '认证方式'),
-                    items: [
+                    label: '认证方式',
+                    value: _mode,
+                    enabled: !disabled,
+                    options: <KbSelectOption<String>>[
                       if (_option?['oauthAvailable'] == true)
-                        const DropdownMenuItem(
+                        const KbSelectOption<String>(
                           value: 'oauth',
-                          child: Text('浏览器授权'),
+                          label: '浏览器授权',
                         ),
-                      const DropdownMenuItem(
+                      const KbSelectOption<String>(
                         value: 'bearer',
-                        child: Text('访问令牌'),
+                        label: '访问令牌',
                       ),
                       if (_profile != 'github')
-                        const DropdownMenuItem(
+                        const KbSelectOption<String>(
                           value: 'none',
-                          child: Text('无需凭据'),
+                          label: '无需凭据',
                         ),
                     ],
                     onChanged: disabled
@@ -353,6 +359,7 @@ class _AgentMcpConnectionFormState extends State<AgentMcpConnectionForm> {
                             _credential.clear();
                           }),
                   ),
+                  const SizedBox(height: 12),
                   if (_mode == 'bearer')
                     TextField(
                       controller: _credential,

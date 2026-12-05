@@ -117,7 +117,7 @@ void main() {
     await tester.tap(randomView.hitTestable());
     final reroll = find.byWidgetPredicate(
       (widget) =>
-          widget is CaptureEditorialButton &&
+          widget is CaptureActionButton &&
           widget.label == '换一批' &&
           widget.onPressed != null,
     );

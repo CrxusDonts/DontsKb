@@ -21,7 +21,6 @@ import '../features/agent/agent_excerpt.dart';
 import '../features/agent/agent_conversation_draft.dart';
 import '../features/agent/agent_location.dart';
 import '../features/agent/agent_screen.dart';
-import '../features/agent/agent_surface.dart';
 import '../features/agent/agent_workflow.dart';
 import '../features/blog/blog_screen.dart';
 import '../features/captures/android_share_inbox.dart';
@@ -85,6 +84,7 @@ class _DontsKbAppState extends State<DontsKbApp> {
       >(null);
   final _sidebarHidden = ValueNotifier(false);
   final _sidebarSlot = WorkspaceSidebarSlotController();
+  final _mobileNavSlot = WorkspaceMobileNavSlotController();
   final _captureCount = ValueNotifier<int>(0);
   final _agentHasAttention = ValueNotifier<bool>(false);
   final _themePreference = ValueNotifier<String>('system');
@@ -217,6 +217,7 @@ class _DontsKbAppState extends State<DontsKbApp> {
                   key: _captures,
                   api: widget.session.api,
                   authenticatedScope: _authenticatedAccount,
+                  onSearchWorkspace: _search,
                   agentOpen: () => _agentContext.value?.path == '/captures',
                   initialCaptureId: state.uri.queryParameters['id'],
                   onOpenDocument: (id) =>
@@ -271,29 +272,26 @@ class _DontsKbAppState extends State<DontsKbApp> {
             ),
             _workspaceRoute(
               path: '/agent',
-              builder: (context, state) => AgentSurface(
-                child: AgentScreen(
-                  key: ValueKey(widget.session.account?.id),
-                  location: readAgentLocation(state.uri),
-                  draftBook: _agentDrafts,
-                  onLocationChanged: (location) =>
-                      _router.go(agentLocationPath(location)),
-                  api: widget.session.api,
-                  authenticatedScope: _authenticatedAccount,
-                  onOpenSettings: _openAgentSettings,
-                  documentId: state.uri.queryParameters['document'],
-                  captureId: switch (state.uri.queryParametersAll['capture']) {
-                    [final single] => single,
-                    _ => null,
-                  },
-                  captureIds:
-                      state.uri.queryParametersAll['capture'] ?? const [],
-                  onReviewWorkflowDocument: _reviewWorkflowDocument,
-                  onOpenDocument: (id) =>
-                      _navigate(_location('/documents', {'id': id})),
-                  beforeDocumentWrite: (_) => _canLeave(),
-                  onAttentionChanged: _updateAgentAttention,
-                ),
+              builder: (context, state) => AgentScreen(
+                key: ValueKey(widget.session.account?.id),
+                location: readAgentLocation(state.uri),
+                draftBook: _agentDrafts,
+                onLocationChanged: (location) =>
+                    _router.go(agentLocationPath(location)),
+                api: widget.session.api,
+                authenticatedScope: _authenticatedAccount,
+                onOpenSettings: _openAgentSettings,
+                documentId: state.uri.queryParameters['document'],
+                captureId: switch (state.uri.queryParametersAll['capture']) {
+                  [final single] => single,
+                  _ => null,
+                },
+                captureIds: state.uri.queryParametersAll['capture'] ?? const [],
+                onReviewWorkflowDocument: _reviewWorkflowDocument,
+                onOpenDocument: (id) =>
+                    _navigate(_location('/documents', {'id': id})),
+                beforeDocumentWrite: (_) => _canLeave(),
+                onAttentionChanged: _updateAgentAttention,
               ),
             ),
           ],
@@ -379,8 +377,11 @@ class _DontsKbAppState extends State<DontsKbApp> {
         final kb = context.kb;
         final viewport = MediaQuery.sizeOf(context);
         return Dialog(
-          backgroundColor: kb.surface,
-          shape: RoundedRectangleBorder(borderRadius: kb.borderRadiusDialog),
+          backgroundColor: kb.readingSurfaceSolid,
+          shape: RoundedRectangleBorder(
+            borderRadius: kb.borderRadiusHeroPanel,
+            side: BorderSide(color: kb.rimFlat, width: 0.5),
+          ),
           clipBehavior: Clip.antiAlias,
           child: ConstrainedBox(
             constraints: BoxConstraints(
@@ -685,20 +686,14 @@ class _DontsKbAppState extends State<DontsKbApp> {
     return Builder(
       builder: (context) {
         final kb = context.kb;
-        return Scaffold(
-          backgroundColor: kb.paper,
+        return KbAtmosphereScaffold(
+          variant: KbAtmosphereVariant.quiet,
           body: SafeArea(
             child: Column(
               children: <Widget>[
                 Container(
                   height: kMacTitlebarHeight,
-                  padding: const EdgeInsets.symmetric(horizontal: 10),
-                  decoration: BoxDecoration(
-                    color: kb.paper,
-                    border: Border(
-                      bottom: BorderSide(color: kb.line.withValues(alpha: 0.6)),
-                    ),
-                  ),
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
                   child: Row(
                     children: <Widget>[
                       const WindowDragArea(
@@ -707,12 +702,14 @@ class _DontsKbAppState extends State<DontsKbApp> {
                           child: MacTrafficLightSpacer(),
                         ),
                       ),
-                      WorkspaceIconButton(
+                      KbGlassCircleButton(
                         tooltip: '返回工作区',
                         icon: LucideIcons.arrowLeft,
+                        size: 34,
+                        iconSize: 16,
                         onPressed: () => _navigate('/documents'),
                       ),
-                      const SizedBox(width: 8),
+                      const SizedBox(width: 10),
                       Expanded(
                         child: WindowDragArea(
                           child: Align(
@@ -722,9 +719,9 @@ class _DontsKbAppState extends State<DontsKbApp> {
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: kb.uiTextStyle(
-                                fontSize: 13,
+                                fontSize: 14,
                                 fontWeight: FontWeight.w600,
-                                color: kb.fg,
+                                color: kb.ink,
                               ),
                             ),
                           ),
@@ -810,13 +807,7 @@ class _DontsKbAppState extends State<DontsKbApp> {
     if (_preferences.status == AccountPreferencesStatus.failed) {
       final context = _navigator.currentContext;
       if (context != null && context.mounted) {
-        final sonner = ShadSonner.maybeOf(context);
-        if (sonner != null) {
-          sonner.show(const ShadToast(title: Text('主题尚未保存，可在设置中重试。')));
-        } else {
-          ScaffoldMessenger.maybeOf(context)
-              ?.showSnackBar(const SnackBar(content: Text('主题尚未保存，可在设置中重试。')));
-        }
+        showKbToast(context, '主题尚未保存，可在设置中重试。', tone: KbStatusTone.warning);
       }
     }
   }
@@ -930,8 +921,11 @@ class _DontsKbAppState extends State<DontsKbApp> {
         final kb = dialogContext.kb;
         final viewport = MediaQuery.sizeOf(dialogContext);
         return Dialog(
-          backgroundColor: kb.surface,
-          shape: RoundedRectangleBorder(borderRadius: kb.borderRadiusDialog),
+          backgroundColor: kb.readingSurfaceSolid,
+          shape: RoundedRectangleBorder(
+            borderRadius: kb.borderRadiusHeroPanel,
+            side: BorderSide(color: kb.rimFlat, width: 0.5),
+          ),
           clipBehavior: Clip.antiAlias,
           child: ConstrainedBox(
             constraints: BoxConstraints(
@@ -996,47 +990,45 @@ class _DontsKbAppState extends State<DontsKbApp> {
       if (isOpen) {
         final document = path == '/documents';
         final target = selection.id;
-        panel = AgentSurface(
-          child: AgentScreen(
-            key: ValueKey((path, target)),
-            api: widget.session.api,
-            draftBook: _agentDrafts,
-            authenticatedScope: _authenticatedAccount,
-            onOpenSettings: _openContextAgentSettings,
-            documentId: document ? target : null,
-            captureId: document || selection.captureIds.length != 1
-                ? null
-                : selection.captureIds.single,
-            captureIds: document ? const [] : selection.captureIds,
-            excerpt: selection.excerpt,
-            workflow: selection.workflow,
-            onReviewWorkflowDocument: _reviewWorkflowDocument,
-            onInsertAnswer: document
-                ? (markdown, mode, excerpt) async =>
-                      await _documents.currentState?.insertAgentAnswer(
-                        target,
-                        markdown,
-                        mode,
-                        excerpt,
-                      ) ??
-                      AgentInsertResult.unavailable
-                : null,
-            onClose: () => _agentContext.value = null,
-            onOpenDocument: (id) =>
-                _navigate(_location('/documents', {'id': id})),
-            beforeSend: document
-                ? () async =>
-                      await _documents.currentState?.prepareExternalWrite(
-                        target,
-                      ) ??
-                      false
-                : null,
-            beforeDocumentWrite: (id) async =>
-                await _documents.currentState?.prepareExternalWrite(id) ?? true,
-            onBusinessApplied: document
-                ? () => _documents.currentState?.refreshAfterAgent(target)
-                : () => _captures.currentState?.load(),
-          ),
+        panel = AgentScreen(
+          key: ValueKey((path, target)),
+          api: widget.session.api,
+          draftBook: _agentDrafts,
+          authenticatedScope: _authenticatedAccount,
+          onOpenSettings: _openContextAgentSettings,
+          documentId: document ? target : null,
+          captureId: document || selection.captureIds.length != 1
+              ? null
+              : selection.captureIds.single,
+          captureIds: document ? const [] : selection.captureIds,
+          excerpt: selection.excerpt,
+          workflow: selection.workflow,
+          onReviewWorkflowDocument: _reviewWorkflowDocument,
+          onInsertAnswer: document
+              ? (markdown, mode, excerpt) async =>
+                    await _documents.currentState?.insertAgentAnswer(
+                      target,
+                      markdown,
+                      mode,
+                      excerpt,
+                    ) ??
+                    AgentInsertResult.unavailable
+              : null,
+          onClose: () => _agentContext.value = null,
+          onOpenDocument: (id) =>
+              _navigate(_location('/documents', {'id': id})),
+          beforeSend: document
+              ? () async =>
+                    await _documents.currentState?.prepareExternalWrite(
+                      target,
+                    ) ??
+                    false
+              : null,
+          beforeDocumentWrite: (id) async =>
+              await _documents.currentState?.prepareExternalWrite(id) ?? true,
+          onBusinessApplied: document
+              ? () => _documents.currentState?.refreshAfterAgent(target)
+              : () => _captures.currentState?.load(),
         );
       }
 
@@ -1103,12 +1095,18 @@ class _DontsKbAppState extends State<DontsKbApp> {
         path == '/documents' &&
         (documentId == null || documentId.isEmpty) &&
         !showAllDocuments;
+    final editingDocument =
+        path == '/documents' && documentId != null && documentId.isNotEmpty;
+    final atmosphereVariant = homeActive
+        ? KbAtmosphereVariant.scenic
+        : KbAtmosphereVariant.quiet;
     final scaffold = Builder(
       builder: (context) {
         final compact = isCompactViewport(context);
-        final topInset = MediaQuery.paddingOf(context).top;
+        final mediaPadding = MediaQuery.paddingOf(context);
+        final topInset = mediaPadding.top;
+        final bottomInset = mediaPadding.bottom;
         final keyboardOpen = MediaQuery.viewInsetsOf(context).bottom > 120;
-        final showBottomNav = compact && !keyboardOpen;
 
         return PopScope(
           canPop: !_isMobile,
@@ -1117,103 +1115,147 @@ class _DontsKbAppState extends State<DontsKbApp> {
               unawaited(_handleBackNavigation(uri));
             }
           },
-          child: Scaffold(
-            body: SafeArea(
-              top: topInset > 0,
-              bottom: false,
-              child: _sessionGate(
-                WorkspaceSidebarSlotScope(
-                  controller: _sidebarSlot,
-                  child: ListenableBuilder(
-                    listenable: Listenable.merge([
-                      _sidebarHidden,
-                      _sidebarSlot.visibilityListenable,
-                    ]),
-                    child: _contextPanel(
-                      path,
-                      Column(
-                        children: <Widget>[
-                          Expanded(
-                            child: MediaQuery.removePadding(
-                              context: context,
-                              removeBottom: showBottomNav,
-                              child: KbViewTransition(
-                                destination: path,
-                                child: content,
-                              ),
-                            ),
-                          ),
-                          ClipRect(
-                            child: AnimatedSize(
-                              duration: KbMotion.fastOf(context),
-                              curve: KbMotion.curve,
-                              alignment: Alignment.topCenter,
-                              child: showBottomNav
-                                  ? ListenableBuilder(
-                                      listenable: Listenable.merge([
-                                        _captureCount,
-                                        _agentHasAttention,
-                                      ]),
-                                      builder: (context, _) =>
-                                          WorkspaceMobileBottomNav(
-                                            key: const ValueKey(
-                                              'mobile-bottom-nav',
-                                            ),
-                                            currentPath: path,
-                                            captureCount: _captureCount.value,
-                                            agentHasAttention:
-                                                _agentHasAttention.value,
-                                            onSelect: (target) =>
-                                                unawaited(_navigate(target)),
-                                            onSearch: _search,
-                                          ),
-                                    )
-                                  : const SizedBox(
-                                      width: double.infinity,
-                                      height: 0,
+          // Paint Native atmosphere behind SafeArea so mist & warm glow flow
+          // edge-to-edge under the Android status bar and floating bottom bar.
+          child: KbAtmosphereBackdrop(
+            variant: atmosphereVariant,
+            child: Scaffold(
+              backgroundColor: Colors.transparent,
+              body: SafeArea(
+                top: topInset > 0,
+                bottom: false,
+                child: _sessionGate(
+                  WorkspaceSidebarSlotScope(
+                    controller: _sidebarSlot,
+                    child: ListenableBuilder(
+                      listenable: Listenable.merge([
+                        _sidebarHidden,
+                        _sidebarSlot.visibilityListenable,
+                      ]),
+                      child: _contextPanel(
+                        path,
+                        ListenableBuilder(
+                          listenable: Listenable.merge([
+                            _mobileNavSlot,
+                            _captureCount,
+                            _agentHasAttention,
+                          ]),
+                          builder: (context, _) {
+                            final routeHidesNav = _mobileNavSlot
+                                .hidesBottomNavFor(path);
+                            final showBottomNav =
+                                compact && !keyboardOpen && !routeHidesNav;
+                            final overlayContent =
+                                _mobileNavSlot.overlaysContentFor(path) ||
+                                homeActive;
+                            final contentBottomInset =
+                                showBottomNav && !overlayContent
+                                ? kWorkspaceMobileBottomBarSpace + bottomInset
+                                : 0.0;
+                            return WorkspaceMobileNavScope(
+                              controller: _mobileNavSlot,
+                              bottomClearance: showBottomNav
+                                  ? kWorkspaceMobileBottomNavClearance +
+                                        bottomInset
+                                  : 0.0,
+                              child: Stack(
+                                fit: StackFit.expand,
+                                children: <Widget>[
+                                  Positioned(
+                                    top: 0,
+                                    left: 0,
+                                    right: 0,
+                                    bottom: contentBottomInset,
+                                    child: MediaQuery.removePadding(
+                                      context: context,
+                                      removeBottom:
+                                          showBottomNav && !overlayContent,
+                                      child: KbViewTransition(
+                                        destination: path,
+                                        child: content,
+                                      ),
                                     ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    builder: (context, panelContent) {
-                      final forceHidden = _sidebarSlot.isForceHiddenFor(path);
-                      return WorkspaceSidebarFrame(
-                        key: const ValueKey('workspace-sidebar-frame'),
-                        hidden: _sidebarHidden.value || forceHidden,
-                        onExpandSidebar: forceHidden ? null : _toggleSidebar,
-                        contentKey: const ValueKey('workspace-content'),
-                        sidebar: Column(
-                          children: <Widget>[
-                            ValueListenableBuilder<int>(
-                              valueListenable: _captureCount,
-                              builder: (context, captureCount, _) =>
-                                  _sidebarHeader(
-                                    path,
-                                    homeSelected: homeActive,
-                                    captureCount: captureCount,
                                   ),
-                            ),
-                            Expanded(
-                              child: ListenableBuilder(
-                                listenable: _sidebarSlot,
-                                builder: (context, _) =>
-                                    _sidebarSlot.buildFor(context, path),
+                                  Positioned(
+                                    left: 0,
+                                    right: 0,
+                                    bottom: 0,
+                                    child: ClipRect(
+                                      child: AnimatedSize(
+                                        duration: KbMotion.fastOf(context),
+                                        curve: KbMotion.curve,
+                                        alignment: Alignment.bottomCenter,
+                                        child: showBottomNav
+                                            ? WorkspaceMobileBottomNav(
+                                                key: const ValueKey(
+                                                  'mobile-bottom-nav',
+                                                ),
+                                                currentPath: path,
+                                                captureCount:
+                                                    _captureCount.value,
+                                                agentHasAttention:
+                                                    _agentHasAttention.value,
+                                                trailingAction: _mobileNavSlot
+                                                    .trailingActionFor(path),
+                                                // Never blur over active EditorView.
+                                                enableBlur: !editingDocument,
+                                                showBottomScrim: overlayContent,
+                                                onSelect: (target) => unawaited(
+                                                  _navigate(target),
+                                                ),
+                                                onSearch: _search,
+                                              )
+                                            : const SizedBox(
+                                                width: double.infinity,
+                                                height: 0,
+                                              ),
+                                      ),
+                                    ),
+                                  ),
+                                ],
                               ),
-                            ),
-                            ListenableBuilder(
-                              listenable: Listenable.merge([
-                                _themePreference,
-                                widget.session,
-                              ]),
-                              builder: (context, _) => _sidebarFooter(path),
-                            ),
-                          ],
+                            );
+                          },
                         ),
-                        content: panelContent!,
-                      );
-                    },
+                      ),
+                      builder: (context, panelContent) {
+                        final forceHidden = _sidebarSlot.isForceHiddenFor(path);
+                        return WorkspaceSidebarFrame(
+                          key: const ValueKey('workspace-sidebar-frame'),
+                          hidden: _sidebarHidden.value || forceHidden,
+                          onExpandSidebar: forceHidden ? null : _toggleSidebar,
+                          contentKey: const ValueKey('workspace-content'),
+                          sidebar: Column(
+                            children: <Widget>[
+                              ValueListenableBuilder<int>(
+                                valueListenable: _captureCount,
+                                builder: (context, captureCount, _) =>
+                                    _sidebarHeader(
+                                      path,
+                                      homeSelected: homeActive,
+                                      captureCount: captureCount,
+                                    ),
+                              ),
+                              Expanded(
+                                child: ListenableBuilder(
+                                  listenable: _sidebarSlot,
+                                  builder: (context, _) =>
+                                      _sidebarSlot.buildFor(context, path),
+                                ),
+                              ),
+                              ListenableBuilder(
+                                listenable: Listenable.merge([
+                                  _themePreference,
+                                  widget.session,
+                                ]),
+                                builder: (context, _) => _sidebarFooter(path),
+                              ),
+                            ],
+                          ),
+                          content: panelContent!,
+                        );
+                      },
+                    ),
                   ),
                 ),
               ),
@@ -1385,6 +1427,7 @@ class _DontsKbAppState extends State<DontsKbApp> {
     _agentContext.dispose();
     _sidebarHidden.dispose();
     _sidebarSlot.dispose();
+    _mobileNavSlot.dispose();
     _captureCount.dispose();
     _agentHasAttention.dispose();
     _themePreference.dispose();

@@ -36,7 +36,7 @@ class AgentWorkspaceArticleMenu extends StatelessWidget {
             ? controller.close
             : controller.open,
         leading: busy
-            ? KbSpinner(size: 12, color: kb.fgMuted)
+            ? KbSpinner(size: 12, color: kb.onGlow)
             : compact
             ? null
             : const Icon(LucideIcons.filePlus2, size: 13),
@@ -44,6 +44,7 @@ class AgentWorkspaceArticleMenu extends StatelessWidget {
       ),
       menuChildren: <Widget>[
         MenuItemButton(
+          leadingIcon: Icon(LucideIcons.filePlus2, size: 16, color: kb.ink2),
           onPressed: busy
               ? null
               : () => onSelect(AgentWorkspaceArticleAction.create),
@@ -63,6 +64,7 @@ class AgentWorkspaceArticleMenu extends StatelessWidget {
           ),
         ),
         MenuItemButton(
+          leadingIcon: Icon(LucideIcons.fileInput, size: 16, color: kb.ink2),
           onPressed: busy
               ? null
               : () => onSelect(AgentWorkspaceArticleAction.insert),
@@ -110,25 +112,30 @@ class AgentWorkspaceOutputMenu extends StatelessWidget {
       constraints: const BoxConstraints(minWidth: 26, minHeight: 26),
       iconSize: 15,
       icon: Icon(LucideIcons.ellipsis, size: 15, color: kb.fgMuted),
-      color: kb.surface,
       onSelected: (value) => switch (value) {
         _OutputAction.modify => onModify?.call(),
         _OutputAction.copy => onCopy(),
         _OutputAction.refresh => onRefresh(),
       },
-      itemBuilder: (_) => <PopupMenuEntry<_OutputAction>>[
+      itemBuilder: (menuContext) => <PopupMenuEntry<_OutputAction>>[
         if (onModify != null)
-          const PopupMenuItem<_OutputAction>(
+          kbPopupMenuItem<_OutputAction>(
+            menuContext,
             value: _OutputAction.modify,
-            child: Text('基于此版本继续修改'),
+            icon: LucideIcons.pencil,
+            label: '基于此版本继续修改',
           ),
-        PopupMenuItem<_OutputAction>(
+        kbPopupMenuItem<_OutputAction>(
+          menuContext,
           value: _OutputAction.copy,
-          child: Text(hasText ? '复制文本内容' : '复制工作区路径'),
+          icon: LucideIcons.copy,
+          label: hasText ? '复制文本内容' : '复制工作区路径',
         ),
-        const PopupMenuItem<_OutputAction>(
+        kbPopupMenuItem<_OutputAction>(
+          menuContext,
           value: _OutputAction.refresh,
-          child: Text('刷新内容'),
+          icon: LucideIcons.refreshCw,
+          label: '刷新内容',
         ),
       ],
     );
