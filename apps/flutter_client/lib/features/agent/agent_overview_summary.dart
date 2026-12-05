@@ -1,3 +1,4 @@
+import '../../ui/core/kb_formatters.dart';
 import 'agent_delegated_tasks.dart';
 import 'agent_protocol.dart';
 import 'agent_workspace_data.dart';
@@ -82,18 +83,8 @@ class AgentOverviewSubagentEntry {
 
 /// Formats active execution durations compactly for the Overview hub (`42.3s`,
 /// `216.3s`, `10m 5s`).
-String formatAgentOverviewDuration(int millis) {
-  if (millis <= 0) return '';
-  if (millis < 1000) return '${millis}ms';
-  final seconds = millis / 1000.0;
-  if (seconds < 600) {
-    return '${seconds.toStringAsFixed(1)}s';
-  }
-  final totalSeconds = seconds.round();
-  final minutes = totalSeconds ~/ 60;
-  final rem = totalSeconds % 60;
-  return rem == 0 ? '${minutes}m' : '${minutes}m ${rem}s';
-}
+String formatAgentOverviewDuration(int millis) =>
+    kbFormatCompactDuration(millis);
 
 /// Pure, zero-network cross-task aggregation model powering the top-right
 /// 「概览」 (Overview) hub.

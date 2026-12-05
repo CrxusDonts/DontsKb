@@ -4,15 +4,15 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
-import '../../app/responsive_layout.dart';
 import '../../ui/core/ui_core.dart';
 import 'agent_ask_answers.dart';
 import 'agent_ask_decision.dart';
 import 'agent_ask_receipt.dart';
 import 'agent_controller.dart';
 import 'agent_protocol.dart';
-import 'agent_timeline_read.dart';
 import 'agent_ui_kit.dart';
+import 'agent_user_input_chrome.dart';
+import 'agent_user_input_question.dart';
 
 /// Interactive progressive ASK Clarification Card (Linear / Claude benchmark):
 /// - Single sleek `kb.surface` card (`maxWidth: 600`) with zero nested box clutter.
@@ -181,6 +181,31 @@ class _AgentUserInputCardState extends State<AgentUserInputCard> {
     return KeyEventResult.ignored;
   }
 
+  Widget _buildQuestion(
+    Map<String, dynamic> question, {
+    required bool enabled,
+    required int index,
+    required int totalCount,
+    required bool showShortcuts,
+  }) {
+    final id = question['id'] as String;
+    return AgentUserInputQuestion(
+      question: question,
+      answers: _answers,
+      enabled: enabled,
+      index: index,
+      totalCount: totalCount,
+      showShortcuts: showShortcuts,
+      customController: _controllerFor(id),
+      customFocusNode: _focusNodeFor(id),
+      onToggleOption: (optionId) => _toggleOption(question, optionId),
+      onCustomChanged: (value) => setState(() {
+        _answers.setCustomText(id, value);
+        _validationError = null;
+      }),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return ensureKbShadTheme(context, child: Builder(builder: _buildBody));
@@ -225,7 +250,6 @@ class _AgentUserInputCardState extends State<AgentUserInputCard> {
     final contextText = input['context'] is String
         ? (input['context'] as String).trim()
         : '';
-
     final isApplied = status == 'applied';
 
     return Focus(
@@ -253,142 +277,25 @@ class _AgentUserInputCardState extends State<AgentUserInputCard> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               mainAxisSize: MainAxisSize.min,
               children: <Widget>[
-                Padding(
-                  padding: EdgeInsets.fromLTRB(
-                    18,
-                    14,
-                    18,
-                    isApplied && response.isNotEmpty ? 8 : 10,
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    mainAxisSize: MainAxisSize.min,
-                    children: <Widget>[
-                      Row(
-                        children: <Widget>[
-                          if (isApplied)
-                            Icon(
-                              LucideIcons.circleCheck,
-                              size: 13.5,
-                              color: kb.success,
-                            )
-                          else
-                            Icon(
-                              LucideIcons.messageCircleQuestionMark,
-                              size: 16,
-                              color: kb.fgMuted,
-                            ),
-                          const SizedBox(width: 7),
-                          Text(
-                            isApplied ? '已确认' : '需要你的确认',
-                            style: kb.uiTextStyle(
-                              fontSize: 11.5,
-                              fontWeight: FontWeight.w600,
-                              color: isApplied ? kb.success : kb.accentFg,
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Align(
-                              alignment: Alignment.centerRight,
-                              child: Wrap(
-                                alignment: WrapAlignment.end,
-                                spacing: 6,
-                                runSpacing: 4,
-                                crossAxisAlignment: WrapCrossAlignment.center,
-                                children: <Widget>[
-                                  if (interactive && multiQuestion) ...<Widget>[
-                                    Container(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 7,
-                                        vertical: 2,
-                                      ),
-                                      decoration: BoxDecoration(
-                                        color: kb.subtle,
-                                        borderRadius: kb.borderRadiusMenuItem,
-                                      ),
-                                      child: Text(
-                                        stepMode
-                                            ? '第 ${activeStep + 1} / ${questions.length} 题'
-                                            : '共 ${questions.length} 题',
-                                        style: kb.uiTextStyle(
-                                          fontSize: 11.5,
-                                          fontWeight: FontWeight.w500,
-                                          height: 1.2,
-                                          color: kb.fgMuted,
-                                        ),
-                                      ),
-                                    ),
-                                    InkWell(
-                                      key: const ValueKey(
-                                        'agent-ask-toggle-all',
-                                      ),
-                                      borderRadius: kb.borderRadiusMenuItem,
-                                      onTap: () {
-                                        if (!_showAll) {
-                                          const AgentTimelineRead().dispatch(
-                                            context,
-                                          );
-                                        }
-                                        setState(() {
-                                          _showAll = !_showAll;
-                                          _validationError = null;
-                                        });
-                                      },
-                                      child: Padding(
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 6,
-                                          vertical: 3,
-                                        ),
-                                        child: Text(
-                                          _showAll ? '逐题作答' : '展开全部',
-                                          style: kb.uiTextStyle(
-                                            fontSize: 11.5,
-                                            fontWeight: FontWeight.w500,
-                                            color: kb.accent,
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                  KbStatusPill(
-                                    label: statusLabel,
-                                    tone: status == 'pending'
-                                        ? KbStatusTone.primary
-                                        : statusTone,
-                                    showDot: false,
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 8),
-                      Text(
-                        titleText,
-                        style: kb.uiTextStyle(
-                          fontSize: 15,
-                          fontWeight: FontWeight.w600,
-                          height: 1.35,
-                          color: kb.fg,
-                        ),
-                      ),
-                      if (showSubtitle) ...<Widget>[
-                        const SizedBox(height: 3),
-                        Text(
-                          summaryText,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: kb.uiTextStyle(
-                            fontSize: 12.5,
-                            height: 1.45,
-                            color: kb.fgMuted,
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
+                AgentUserInputHeader(
+                  isApplied: isApplied,
+                  hasResponse: response.isNotEmpty,
+                  interactive: interactive,
+                  multiQuestion: multiQuestion,
+                  stepMode: stepMode,
+                  showAll: _showAll,
+                  activeStep: activeStep,
+                  questionCount: questions.length,
+                  status: status,
+                  statusLabel: statusLabel,
+                  statusTone: statusTone,
+                  titleText: titleText,
+                  summaryText: summaryText,
+                  showSubtitle: showSubtitle,
+                  onToggleShowAll: () => setState(() {
+                    _showAll = !_showAll;
+                    _validationError = null;
+                  }),
                 ),
                 Divider(height: 0.5, thickness: 0.5, color: kb.hairline),
                 Padding(
@@ -455,9 +362,17 @@ class _AgentUserInputCardState extends State<AgentUserInputCard> {
                       else if (interactive) ...<Widget>[
                         if (stepMode) ...<Widget>[
                           if (contextText.isNotEmpty) const SizedBox(height: 8),
-                          _stepDots(questions, activeStep),
+                          AgentUserInputStepDots(
+                            questions: questions,
+                            activeStep: activeStep,
+                            answers: _answers,
+                            onSelectStep: (step) => setState(() {
+                              _currentStep = step;
+                              _validationError = null;
+                            }),
+                          ),
                           const SizedBox(height: 10),
-                          _question(
+                          _buildQuestion(
                             questions[activeStep],
                             enabled: canEdit,
                             index: activeStep,
@@ -471,7 +386,7 @@ class _AgentUserInputCardState extends State<AgentUserInputCard> {
                               const SizedBox(height: 16)
                             else if (contextText.isNotEmpty)
                               const SizedBox(height: 10),
-                            _question(
+                            _buildQuestion(
                               question,
                               enabled: canEdit,
                               index: index,
@@ -493,11 +408,23 @@ class _AgentUserInputCardState extends State<AgentUserInputCard> {
                               ),
                             ),
                           ),
-                        _footer(
-                          questions,
+                        AgentUserInputFooter(
+                          questionCount: questions.length,
                           canEdit: canEdit,
                           stepMode: stepMode,
                           activeStep: activeStep,
+                          onSkip: () =>
+                              _decision.decide('respond', skipped: true),
+                          onCancelTask: () => _decision.decide('reject'),
+                          onPreviousStep: () => setState(() {
+                            _currentStep = activeStep - 1;
+                            _validationError = null;
+                          }),
+                          onNextStep: () => setState(() {
+                            _currentStep = activeStep + 1;
+                            _validationError = null;
+                          }),
+                          onSubmit: () => _submit(questions),
                         ),
                       ],
                       if (_decision.actionError case final error?)
@@ -544,548 +471,6 @@ class _AgentUserInputCardState extends State<AgentUserInputCard> {
                     ],
                   ),
                 ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _stepDots(List<Map<String, dynamic>> questions, int activeStep) {
-    final kb = context.kb;
-    return Row(
-      children: <Widget>[
-        for (var i = 0; i < questions.length; i++) ...<Widget>[
-          if (i > 0) const SizedBox(width: 6),
-          InkWell(
-            key: ValueKey('agent-ask-step-dot-$i'),
-            borderRadius: BorderRadius.circular(999),
-            onTap: () => setState(() {
-              _currentStep = i;
-              _validationError = null;
-            }),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 4),
-              child: AnimatedContainer(
-                duration: KbMotion.fastOf(context),
-                curve: KbMotion.curve,
-                height: 5,
-                width: i == activeStep ? 22 : 8,
-                decoration: BoxDecoration(
-                  color: i == activeStep
-                      ? kb.amber
-                      : _answers.isAnswered(questions[i])
-                      ? kb.success
-                      : kb.hairline,
-                  borderRadius: kb.borderRadiusFull,
-                ),
-              ),
-            ),
-          ),
-        ],
-      ],
-    );
-  }
-
-  Widget _footer(
-    List<Map<String, dynamic>> questions, {
-    required bool canEdit,
-    required bool stepMode,
-    required int activeStep,
-  }) {
-    final kb = context.kb;
-    final hasNext = stepMode && activeStep < questions.length - 1;
-    final hasPrev = stepMode && activeStep > 0;
-
-    return Container(
-      margin: const EdgeInsets.only(top: 14),
-      padding: const EdgeInsets.only(top: 12),
-      decoration: BoxDecoration(
-        border: Border(top: BorderSide(color: kb.hairline, width: 0.5)),
-      ),
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          final leftActions = <Widget>[
-            ShadButton.ghost(
-              size: ShadButtonSize.sm,
-              onPressed: canEdit
-                  ? () => _decision.decide('respond', skipped: true)
-                  : null,
-              child: Text(
-                '跳过，由助手决定',
-                style: kb.uiTextStyle(
-                  fontSize: 12.5,
-                  fontWeight: FontWeight.w500,
-                  color: kb.fgMuted,
-                ),
-              ),
-            ),
-            ShadButton.ghost(
-              size: ShadButtonSize.sm,
-              onPressed: canEdit ? () => _decision.decide('reject') : null,
-              child: Text(
-                '取消任务',
-                style: kb.uiTextStyle(
-                  fontSize: 12.5,
-                  fontWeight: FontWeight.w500,
-                  color: kb.fgMuted,
-                ),
-              ),
-            ),
-          ];
-          final rightActions = <Widget>[
-            if (hasPrev)
-              ShadButton.outline(
-                size: ShadButtonSize.sm,
-                onPressed: canEdit
-                    ? () => setState(() {
-                        _currentStep = activeStep - 1;
-                        _validationError = null;
-                      })
-                    : null,
-                child: const Text('上一题'),
-              ),
-            if (hasNext)
-              ShadButton(
-                size: ShadButtonSize.sm,
-                onPressed: canEdit
-                    ? () => setState(() {
-                        _currentStep = activeStep + 1;
-                        _validationError = null;
-                      })
-                    : null,
-                child: const Text('下一题 →'),
-              )
-            else
-              ShadButton(
-                size: ShadButtonSize.sm,
-                onPressed: canEdit ? () => _submit(questions) : null,
-                child: const Text('提交回复并继续'),
-              ),
-          ];
-
-          if (constraints.maxWidth < 430) {
-            return Wrap(
-              spacing: 8,
-              runSpacing: 6,
-              alignment: WrapAlignment.spaceBetween,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: <Widget>[...rightActions, ...leftActions],
-            );
-          }
-
-          return Row(
-            children: <Widget>[
-              Wrap(
-                spacing: 4,
-                runSpacing: 6,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: leftActions,
-              ),
-              const Spacer(),
-              Wrap(
-                spacing: 8,
-                runSpacing: 6,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: rightActions,
-              ),
-            ],
-          );
-        },
-      ),
-    );
-  }
-
-  Widget _question(
-    Map<String, dynamic> question, {
-    required bool enabled,
-    required int index,
-    required int totalCount,
-    required bool showShortcuts,
-  }) {
-    final kb = context.kb;
-    final id = question['id'] as String;
-    final multiple = question['selectionMode'] == 'multiple';
-    final requiredQuestion = question['required'] == true;
-    final options = agentList(question['options']);
-    final prompt = '${question['prompt']}';
-    final description = question['description'] is String
-        ? (question['description'] as String).trim()
-        : '';
-    final rawPlaceholder = (question['customInputPlaceholder'] as String?)
-        ?.trim();
-    final placeholder = rawPlaceholder != null && rawPlaceholder.isNotEmpty
-        ? rawPlaceholder
-        : '其他要求或补充说明…';
-    final metaParts = <String>[
-      if (multiple) '可多选',
-      if (!requiredQuestion) '选填',
-    ];
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: <Widget>[
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.baseline,
-          textBaseline: TextBaseline.alphabetic,
-          children: <Widget>[
-            Expanded(
-              child: Text.rich(
-                TextSpan(
-                  style: kb.uiTextStyle(
-                    fontSize: 13.5,
-                    fontWeight: FontWeight.w600,
-                    height: 1.45,
-                    color: kb.fg,
-                  ),
-                  children: <InlineSpan>[
-                    if (totalCount > 1) TextSpan(text: '${index + 1}. '),
-                    TextSpan(text: prompt),
-                    if (requiredQuestion)
-                      TextSpan(
-                        text: ' *',
-                        style: kb.uiTextStyle(
-                          fontSize: 13.5,
-                          fontWeight: FontWeight.w600,
-                          color: kb.primary,
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-            ),
-            if (metaParts.isNotEmpty) ...<Widget>[
-              const SizedBox(width: 8),
-              Text(
-                metaParts.join(' · '),
-                style: kb.uiTextStyle(fontSize: 11.5, color: kb.fgFaint),
-              ),
-            ],
-          ],
-        ),
-        if (description.isNotEmpty) ...<Widget>[
-          const SizedBox(height: 3),
-          Text(
-            description,
-            style: kb.uiTextStyle(
-              fontSize: 12,
-              height: 1.45,
-              color: kb.fgMuted,
-            ),
-          ),
-        ],
-        if (options.isNotEmpty) ...<Widget>[
-          const SizedBox(height: 10),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            mainAxisSize: MainAxisSize.min,
-            children: <Widget>[
-              for (final (optionIndex, option) in options.indexed) ...<Widget>[
-                if (optionIndex > 0)
-                  Divider(height: 0.5, thickness: 0.5, color: kb.hairline),
-                _OptionTile(
-                  option: option,
-                  checked: _answers.isSelected(id, option['id']),
-                  enabled: enabled,
-                  multiple: multiple,
-                  shortcutLabel:
-                      !isCompactViewport(context) &&
-                          showShortcuts &&
-                          optionIndex < 9
-                      ? '${optionIndex + 1}'
-                      : null,
-                  onTap: () => _toggleOption(question, option['id'] as String),
-                ),
-              ],
-              if (question['allowCustomInput'] == true) ...<Widget>[
-                Divider(height: 0.5, thickness: 0.5, color: kb.hairline),
-                _inlineCustomInputRow(
-                  questionId: id,
-                  placeholder: placeholder,
-                  enabled: enabled,
-                  hasOptions: true,
-                ),
-              ],
-            ],
-          ),
-        ] else if (question['allowCustomInput'] == true)
-          _inlineCustomInputRow(
-            questionId: id,
-            placeholder: placeholder,
-            enabled: enabled,
-            hasOptions: false,
-          ),
-      ],
-    );
-  }
-
-  Widget _inlineCustomInputRow({
-    required String questionId,
-    required String placeholder,
-    required bool enabled,
-    required bool hasOptions,
-  }) {
-    final kb = context.kb;
-    final controller = _controllerFor(questionId);
-    final focusNode = _focusNodeFor(questionId);
-    final active = focusNode.hasFocus || controller.text.trim().isNotEmpty;
-
-    final field = AnimatedSize(
-      duration: KbMotion.fastOf(context),
-      curve: KbMotion.curve,
-      alignment: Alignment.topCenter,
-      child: Row(
-        crossAxisAlignment: active || !hasOptions
-            ? CrossAxisAlignment.start
-            : CrossAxisAlignment.center,
-        children: <Widget>[
-          Padding(
-            padding: EdgeInsets.only(top: active || !hasOptions ? 6 : 0),
-            child: Icon(
-              active || !hasOptions ? LucideIcons.pencil : LucideIcons.plus,
-              size: 13.5,
-              color: focusNode.hasFocus ? kb.primary : kb.fgMuted,
-            ),
-          ),
-          const SizedBox(width: 9),
-          Expanded(
-            child: TextField(
-              key: ValueKey(questionId),
-              controller: controller,
-              focusNode: focusNode,
-              enabled: enabled,
-              maxLength: 1000,
-              minLines: hasOptions ? 1 : 2,
-              maxLines: active || !hasOptions ? 3 : 1,
-              style: kb.uiTextStyle(fontSize: 13, height: 1.45, color: kb.fg),
-              decoration: InputDecoration(
-                hintText: placeholder,
-                hintStyle: kb.uiTextStyle(
-                  fontSize: 12.5,
-                  color: active || !hasOptions ? kb.fgFaint : kb.fgMuted,
-                ),
-                counterText: '',
-                isDense: true,
-                filled: false,
-                border: InputBorder.none,
-                enabledBorder: InputBorder.none,
-                focusedBorder: InputBorder.none,
-                disabledBorder: InputBorder.none,
-                contentPadding: const EdgeInsets.symmetric(vertical: 6),
-              ),
-              onChanged: (value) => setState(() {
-                _answers.setCustomText(questionId, value);
-                _validationError = null;
-              }),
-            ),
-          ),
-        ],
-      ),
-    );
-
-    if (!hasOptions) {
-      return Padding(
-        padding: const EdgeInsets.only(top: 10),
-        child: AnimatedContainer(
-          duration: KbMotion.fastOf(context),
-          constraints: const BoxConstraints(minHeight: 56),
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-          decoration: BoxDecoration(
-            color: focusNode.hasFocus ? kb.readingSurfaceSolid : kb.well,
-            borderRadius: kb.borderRadiusTile,
-            border: Border.all(
-              color: focusNode.hasFocus ? kb.amber : kb.hairline,
-              width: focusNode.hasFocus ? 1.2 : 0.5,
-            ),
-            boxShadow: focusNode.hasFocus ? kb.shadowGlass : null,
-          ),
-          child: field,
-        ),
-      );
-    }
-
-    return AnimatedContainer(
-      duration: KbMotion.fastOf(context),
-      decoration: BoxDecoration(
-        color: focusNode.hasFocus
-            ? kb.subtle.withValues(alpha: 0.65)
-            : active
-            ? kb.subtle.withValues(alpha: 0.4)
-            : Colors.transparent,
-        borderRadius: kb.borderRadiusMenuItem,
-      ),
-      padding: EdgeInsets.symmetric(horizontal: 8, vertical: active ? 5 : 3),
-      child: field,
-    );
-  }
-}
-
-class _OptionTile extends StatefulWidget {
-  const _OptionTile({
-    required this.option,
-    required this.checked,
-    required this.enabled,
-    required this.multiple,
-    this.shortcutLabel,
-    required this.onTap,
-  });
-
-  final Map<String, dynamic> option;
-  final bool checked;
-  final bool enabled;
-  final bool multiple;
-  final String? shortcutLabel;
-  final VoidCallback onTap;
-
-  @override
-  State<_OptionTile> createState() => _OptionTileState();
-}
-
-class _OptionTileState extends State<_OptionTile> {
-  bool _hovered = false;
-
-  @override
-  Widget build(BuildContext context) {
-    final kb = context.kb;
-    final description = widget.option['description'] as String?;
-    final recommended = widget.option['recommended'] == true;
-    final bgColor = widget.checked
-        ? kb.subtle.withValues(alpha: 0.68)
-        : (_hovered && widget.enabled)
-        ? kb.hover
-        : Colors.transparent;
-
-    return MouseRegion(
-      cursor: widget.enabled
-          ? SystemMouseCursors.click
-          : SystemMouseCursors.basic,
-      onEnter: (_) => setState(() => _hovered = true),
-      onExit: (_) => setState(() => _hovered = false),
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          borderRadius: kb.borderRadiusMenuItem,
-          onTap: widget.enabled ? widget.onTap : null,
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 120),
-            curve: Curves.easeOut,
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
-            decoration: BoxDecoration(
-              color: bgColor,
-              borderRadius: kb.borderRadiusMenuItem,
-            ),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                Padding(
-                  padding: const EdgeInsets.only(top: 1.5),
-                  child: Container(
-                    width: 16,
-                    height: 16,
-                    decoration: BoxDecoration(
-                      shape: widget.multiple
-                          ? BoxShape.rectangle
-                          : BoxShape.circle,
-                      borderRadius: widget.multiple
-                          ? BorderRadius.circular(4)
-                          : null,
-                      color: widget.checked ? kb.primary : Colors.transparent,
-                      border: Border.all(
-                        color: widget.checked
-                            ? kb.primary
-                            : kb.fgFaint.withValues(alpha: 0.65),
-                        width: 1.25,
-                      ),
-                    ),
-                    alignment: Alignment.center,
-                    child: widget.checked
-                        ? Icon(LucideIcons.check, size: 10, color: kb.onPrimary)
-                        : null,
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: <Widget>[
-                      Wrap(
-                        spacing: 6,
-                        runSpacing: 4,
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        children: <Widget>[
-                          Text(
-                            '${widget.option['label']}',
-                            style: kb.uiTextStyle(
-                              fontSize: 13,
-                              fontWeight: widget.checked
-                                  ? FontWeight.w500
-                                  : FontWeight.w400,
-                              height: 1.35,
-                              color: kb.fg,
-                            ),
-                          ),
-                          if (recommended)
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 6,
-                                vertical: 1.5,
-                              ),
-                              decoration: BoxDecoration(
-                                color: kb.accentSoft,
-                                borderRadius: kb.borderRadiusFull,
-                              ),
-                              child: Text(
-                                '推荐',
-                                style: kb.uiTextStyle(
-                                  fontSize: 10.5,
-                                  fontWeight: FontWeight.w500,
-                                  height: 1.2,
-                                  color: kb.accentFg,
-                                ),
-                              ),
-                            ),
-                        ],
-                      ),
-                      if (description != null &&
-                          description.trim().isNotEmpty) ...<Widget>[
-                        const SizedBox(height: 2.5),
-                        Text(
-                          description,
-                          style: kb.uiTextStyle(
-                            fontSize: 12,
-                            height: 1.45,
-                            color: kb.fgMuted,
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-                if (widget.shortcutLabel case final shortcut?
-                    when widget.enabled) ...<Widget>[
-                  const SizedBox(width: 8),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 5.5,
-                      vertical: 2,
-                    ),
-                    decoration: BoxDecoration(
-                      color: widget.checked
-                          ? kb.surface.withValues(alpha: 0.85)
-                          : kb.subtle,
-                      borderRadius: BorderRadius.circular(5),
-                    ),
-                    child: Text(
-                      shortcut,
-                      style: kb.monoTextStyle(
-                        fontSize: 10.5,
-                        height: 1.15,
-                        color: kb.fgFaint,
-                      ),
-                    ),
-                  ),
-                ],
               ],
             ),
           ),

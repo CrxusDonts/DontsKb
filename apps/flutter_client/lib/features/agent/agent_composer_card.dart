@@ -6,14 +6,13 @@ import 'package:shadcn_ui/shadcn_ui.dart';
 
 import '../../app/responsive_layout.dart';
 import '../../ui/core/ui_core.dart';
-import 'agent_composer_context_menu.dart';
-import 'agent_composer_model.dart';
+import 'agent_composer_chip_tray.dart';
 import 'agent_composer_quick_results.dart';
+import 'agent_composer_toolbar.dart';
 import 'agent_excerpt.dart';
 import 'agent_input_uploads.dart';
 import 'agent_page_reference.dart';
 import 'agent_quick_menu.dart';
-import 'agent_slash_commands.dart';
 import 'agent_workflow.dart';
 
 /// Dual-mode Native 28px-radius floating glass composer card (`hero` for
@@ -268,9 +267,41 @@ class _AgentComposerCardState extends State<AgentComposerCard> {
               children: <Widget>[
                 ListenableBuilder(
                   listenable: widget.inputController,
-                  builder: (context, _) => _buildCompactCommandBar(context),
+                  builder: (context, _) => AgentComposerCompactCommandBar(
+                    text: widget.inputController.text,
+                    canCompact: widget.canCompact,
+                    compacting: widget.compacting,
+                    compactDisabledReason: widget.compactDisabledReason,
+                  ),
                 ),
-                if (_hasChips) _buildChipTray(context),
+                if (_hasChips)
+                  AgentComposerChipTray(
+                    uploads: widget.uploads,
+                    selectedDocuments: widget.selectedDocuments,
+                    selectedCaptures: widget.selectedCaptures,
+                    selectedSkills: widget.selectedSkills,
+                    documentId: widget.documentId,
+                    captureId: widget.captureId,
+                    attachedExcerpt: widget.attachedExcerpt,
+                    workflow: widget.workflow,
+                    targetRefLabel: widget.targetRefLabel,
+                    articleSourceLabel: widget.articleSourceLabel,
+                    articleTargetLabel: widget.articleTargetLabel,
+                    busy: widget.busy,
+                    preparingSend: widget.preparingSend,
+                    hasUnresolvedSubmission: widget.hasUnresolvedSubmission,
+                    canSend: widget.canSend,
+                    canRemoveContext: widget.canRemoveContext,
+                    onRemoveWorkflow: widget.onRemoveWorkflow,
+                    onRemoveExcerpt: widget.onRemoveExcerpt,
+                    onRemoveDocument: widget.onRemoveDocument,
+                    onOpenDocument: widget.onOpenDocument,
+                    onRemoveCapture: widget.onRemoveCapture,
+                    onRemoveSkill: widget.onRemoveSkill,
+                    onRemoveTargetRef: widget.onRemoveTargetRef,
+                    onRemoveArticleSource: widget.onRemoveArticleSource,
+                    onRemoveArticleTarget: widget.onRemoveArticleTarget,
+                  ),
                 if (widget.workflow == null && widget.canAttachContext)
                   AgentComposerQuickResults(
                     quick: widget.quickMenu,
@@ -316,8 +347,33 @@ class _AgentComposerCardState extends State<AgentComposerCard> {
                 ),
                 ListenableBuilder(
                   listenable: widget.inputController,
-                  builder: (context, _) =>
-                      _buildToolbar(context, composerWidth: composerWidth),
+                  builder: (context, _) => AgentComposerToolbar(
+                    value: widget.inputController.value,
+                    composerWidth: composerWidth,
+                    hasSendableContentWithoutText:
+                        widget.hasSendableContentWithoutText,
+                    onSupplement: widget.onSupplement,
+                    supplementLabel: widget.supplementLabel,
+                    canAttachContext: widget.canAttachContext,
+                    captureId: widget.captureId,
+                    busy: widget.busy,
+                    preparingSend: widget.preparingSend,
+                    hasUnresolvedSubmission: widget.hasUnresolvedSubmission,
+                    canSend: widget.canSend,
+                    sendLabel: widget.sendLabel,
+                    onSend: widget.onSend,
+                    activeRunningTask: widget.activeRunningTask,
+                    onStopRunningTask: widget.onStopRunningTask,
+                    stopLabel: widget.stopLabel,
+                    onPickFiles: widget.onPickFiles,
+                    onPasteImage: widget.onPasteImage,
+                    onOrganizeCapture: widget.onOrganizeCapture,
+                    onPickContext: widget.onPickContext,
+                    approvalControl: widget.approvalControl,
+                    modelControl: widget.modelControl,
+                    contextMeterControl: widget.contextMeterControl,
+                    compacting: widget.compacting,
+                  ),
                 ),
               ],
             ),
@@ -360,517 +416,5 @@ class _AgentComposerCardState extends State<AgentComposerCard> {
         ),
       ),
     );
-  }
-
-  Widget _buildChipTray(BuildContext context) {
-    final kb = context.kb;
-    final disableDelete =
-        widget.preparingSend ||
-        (widget.busy && !widget.canSend) ||
-        (widget.hasUnresolvedSubmission && !widget.canSend);
-
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(14, 10, 14, 0),
-      child: Wrap(
-        spacing: 6,
-        runSpacing: 6,
-        children: <Widget>[
-          if (widget.documentId != null && widget.workflow == null)
-            _ComposerChip(icon: LucideIcons.fileText, label: '当前文章'),
-          if (widget.captureId != null && widget.workflow == null)
-            _ComposerChip(icon: LucideIcons.inbox, label: '当前收集'),
-          if (widget.targetRefLabel case final targetLabel?)
-            _ComposerChip(
-              icon: LucideIcons.gitBranch,
-              label: targetLabel,
-              accent: true,
-              deleteTooltip: '移除修改目标',
-              onDeleted: disableDelete ? null : widget.onRemoveTargetRef,
-            ),
-          if (widget.articleSourceLabel case final sourceLabel?)
-            _ComposerChip(
-              icon: LucideIcons.fileOutput,
-              label: sourceLabel,
-              tooltip: sourceLabel,
-              deleteTooltip: '移除产物来源',
-              onDeleted: widget.canRemoveContext
-                  ? widget.onRemoveArticleSource
-                  : null,
-            ),
-          if (widget.articleTargetLabel case final articleTargetLabel?)
-            _ComposerChip(
-              icon: LucideIcons.filePlus2,
-              label: articleTargetLabel,
-              tooltip: articleTargetLabel,
-              accent: true,
-              deleteTooltip: '移除文章目标',
-              onDeleted: widget.canRemoveContext
-                  ? widget.onRemoveArticleTarget
-                  : null,
-            ),
-          if (widget.workflow case final workflow?)
-            _ComposerChip(
-              icon: LucideIcons.workflow,
-              label: workflow.label,
-              accent: true,
-              deleteTooltip: '移除专用流程',
-              onDeleted: disableDelete ? null : widget.onRemoveWorkflow,
-            ),
-          if (widget.attachedExcerpt case final excerpt?)
-            _ComposerChip(
-              icon: LucideIcons.quote,
-              label: '选区 · ${excerpt.text.replaceAll(RegExp(r'\s+'), ' ')}',
-              deleteTooltip: '移除选区',
-              onDeleted: disableDelete ? null : widget.onRemoveExcerpt,
-            ),
-          for (final entry in widget.selectedDocuments.entries)
-            _ComposerChip(
-              icon: LucideIcons.fileText,
-              label: entry.value,
-              purpose: '我附带的文章',
-              onTap: widget.onOpenDocument == null
-                  ? null
-                  : () => widget.onOpenDocument!(entry.key),
-              deleteTooltip: '移除页面：${entry.value}',
-              onDeleted: !widget.canRemoveContext
-                  ? null
-                  : () => widget.onRemoveDocument(entry.key),
-            ),
-          for (final entry in widget.selectedCaptures.entries)
-            _ComposerChip(
-              icon: LucideIcons.inbox,
-              label: entry.value,
-              deleteTooltip: '移除收集：${entry.value}',
-              onDeleted: !widget.canRemoveContext
-                  ? null
-                  : () => widget.onRemoveCapture(entry.key),
-            ),
-          for (final entry in widget.selectedSkills.entries)
-            _ComposerChip(
-              icon: LucideIcons.sparkles,
-              label: entry.value,
-              accent: true,
-              deleteTooltip: '移除技能：${entry.value}',
-              onDeleted: !widget.canRemoveContext
-                  ? null
-                  : () => widget.onRemoveSkill(entry.key),
-            ),
-          for (final attachment in widget.uploads.entries)
-            _ComposerChip(
-              leading: attachment.status == AgentUploadStatus.uploading
-                  ? KbSpinner(color: kb.primary, label: '正在上传附件')
-                  : Icon(
-                      attachment.status == AgentUploadStatus.failed
-                          ? LucideIcons.circleAlert
-                          : LucideIcons.paperclip,
-                      size: 13,
-                      color: attachment.status == AgentUploadStatus.failed
-                          ? kb.danger
-                          : kb.fgMuted,
-                    ),
-              label:
-                  '${attachment.filename}${attachment.status == AgentUploadStatus.uploading
-                      ? ' · 上传中'
-                      : attachment.status == AgentUploadStatus.failed
-                      ? ' · 上传失败'
-                      : ''}',
-              danger: attachment.status == AgentUploadStatus.failed,
-              tooltip: attachment.status == AgentUploadStatus.failed
-                  ? '上传失败：${attachment.error ?? ''}，点击重试'
-                  : attachment.filename,
-              onTap:
-                  attachment.status == AgentUploadStatus.failed &&
-                      !widget.hasUnresolvedSubmission &&
-                      !widget.busy
-                  ? () => widget.uploads.start(attachment.id)
-                  : null,
-              deleteTooltip: '移除附件：${attachment.filename}',
-              onDeleted: widget.busy || widget.hasUnresolvedSubmission
-                  ? null
-                  : () => widget.uploads.remove(attachment.id),
-            ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildCompactCommandBar(BuildContext context) {
-    final parsed = parseAgentSlashCommand(widget.inputController.text);
-    if (parsed == null) return const SizedBox.shrink();
-    final kb = context.kb;
-    final Widget leading;
-    final String message;
-    final Color textColor;
-    final String? trailingCounter;
-
-    if (widget.compacting) {
-      leading = KbSpinner(color: kb.amber, label: '正在压缩较早上下文');
-      message = '正在压缩较早上下文…';
-      textColor = kb.ink2;
-      trailingCounter = null;
-    } else if (!widget.canCompact) {
-      leading = Icon(LucideIcons.minimize2, size: 13.5, color: kb.ink3);
-      message = widget.compactDisabledReason ?? '当前暂不可压缩上下文';
-      textColor = kb.ink2;
-      trailingCounter = null;
-    } else if (parsed.isTooLong) {
-      leading = Icon(LucideIcons.circleAlert, size: 13.5, color: kb.danger);
-      message =
-          '保留重点最多 $agentCompactInstructionMaxCodePoints 字（当前 ${parsed.instructionCodePoints} / $agentCompactInstructionMaxCodePoints）';
-      textColor = kb.danger;
-      trailingCounter = null;
-    } else {
-      leading = Icon(LucideIcons.minimize2, size: 13.5, color: kb.amber);
-      message = '压缩上下文 · Enter 立即执行';
-      textColor = kb.ink2;
-      trailingCounter = parsed.instructionCodePoints > 0
-          ? '${parsed.instructionCodePoints} / $agentCompactInstructionMaxCodePoints'
-          : null;
-    }
-
-    return Container(
-      key: const ValueKey('agent-compact-command-bar'),
-      margin: const EdgeInsets.fromLTRB(12, 10, 12, 0),
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-      decoration: BoxDecoration(
-        color: parsed.isTooLong && widget.canCompact && !widget.compacting
-            ? kb.dangerTint
-            : kb.well.withValues(alpha: 0.65),
-        borderRadius: kb.borderRadiusRibbon,
-      ),
-      child: Row(
-        children: <Widget>[
-          leading,
-          const SizedBox(width: 7),
-          Expanded(
-            child: Text(
-              message,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: kb.uiTextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w500,
-                color: textColor,
-              ),
-            ),
-          ),
-          if (trailingCounter != null) ...<Widget>[
-            const SizedBox(width: 8),
-            Text(
-              trailingCounter,
-              style: kb.tabularTextStyle(fontSize: 11.5, color: kb.ink2),
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-
-  Widget _buildToolbar(BuildContext context, {required double composerWidth}) {
-    final kb = context.kb;
-    final compact = isCompactViewport(context);
-    const actionDim = 32.0;
-    final value = widget.inputController.value;
-    final hasText = value.text.trim().isNotEmpty;
-    final parsedCompact = parseAgentSlashCommand(value.text);
-    final isCompactCommand = parsedCompact != null;
-    final hasDraft = hasText || widget.hasSendableContentWithoutText;
-    final composing = value.composing.isValid && !value.composing.isCollapsed;
-    final enabled = isCompactCommand
-        ? !composing && !widget.compacting && !parsedCompact.isTooLong
-        : widget.canSend &&
-              !composing &&
-              (hasDraft || !widget.hasUnresolvedSubmission);
-    final showSupplement =
-        hasText && !isCompactCommand && widget.onSupplement != null;
-    final supplementButton = showSupplement
-        ? TextButton(
-            style: TextButton.styleFrom(
-              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-              minimumSize: const Size(0, 28),
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
-              visualDensity: VisualDensity.compact,
-              backgroundColor: kb.accentSoft,
-              shape: const StadiumBorder(),
-            ),
-            onPressed: composing ? null : widget.onSupplement,
-            child: Text(
-              widget.supplementLabel,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: kb.uiTextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w600,
-                color: kb.accentFg,
-              ),
-            ),
-          )
-        : null;
-    final showStop =
-        !hasDraft &&
-        widget.activeRunningTask &&
-        widget.onStopRunningTask != null;
-    final showSend = hasDraft || !widget.activeRunningTask;
-
-    final stopButton = showStop
-        ? SizedBox(
-            width: actionDim,
-            height: actionDim,
-            child: IconButton(
-              tooltip: widget.stopLabel,
-              style: IconButton.styleFrom(
-                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                fixedSize: const Size(actionDim, actionDim),
-                minimumSize: const Size(actionDim, actionDim),
-                padding: EdgeInsets.zero,
-                backgroundColor: kb.dangerTint,
-                foregroundColor: kb.danger,
-                shape: const CircleBorder(),
-              ),
-              onPressed: widget.onStopRunningTask,
-              icon: const Icon(LucideIcons.square, size: 13),
-            ),
-          )
-        : null;
-    final sendButton = showSend
-        ? SizedBox(
-            width: actionDim,
-            height: actionDim,
-            child: IconButton.filled(
-              tooltip: widget.sendLabel,
-              style: IconButton.styleFrom(
-                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                fixedSize: const Size(actionDim, actionDim),
-                minimumSize: const Size(actionDim, actionDim),
-                padding: EdgeInsets.zero,
-                backgroundColor: kb.glow,
-                foregroundColor: kb.onGlow,
-                disabledBackgroundColor: kb.well,
-                disabledForegroundColor: kb.ink3,
-                shape: CircleBorder(
-                  side: BorderSide(color: kb.rimFlat, width: 0.5),
-                ),
-              ),
-              onPressed: enabled ? widget.onSend : null,
-              icon:
-                  widget.preparingSend ||
-                      (widget.busy && !enabled) ||
-                      (isCompactCommand && widget.compacting)
-                  ? KbSpinner(
-                      color: enabled ? kb.onGlow : kb.ink2,
-                      label: isCompactCommand && widget.compacting
-                          ? '正在压缩上下文'
-                          : '正在准备发送',
-                    )
-                  : const Icon(LucideIcons.arrowUp, size: 16),
-            ),
-          )
-        : null;
-
-    final toolbarRow = AgentComposerLayoutScope(
-      composerWidth: composerWidth,
-      hasSupplementButton: !compact && supplementButton != null,
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          final ultraNarrow =
-              constraints.hasBoundedWidth && constraints.maxWidth < 220;
-          return Row(
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: <Widget>[
-              AgentComposerContextMenu(
-                enabled: widget.canAttachContext,
-                onOrganizeCapture: widget.captureId == null
-                    ? null
-                    : widget.onOrganizeCapture,
-                onPickFiles: widget.onPickFiles,
-                onPasteImage: widget.onPasteImage,
-                onPickContext: widget.onPickContext,
-              ),
-              const SizedBox(width: 4),
-              if (ultraNarrow)
-                Expanded(
-                  child: Align(
-                    alignment: Alignment.centerRight,
-                    child: SingleChildScrollView(
-                      scrollDirection: Axis.horizontal,
-                      reverse: true,
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.center,
-                        children: <Widget>[
-                          if (widget.approvalControl case final approval?) ...[
-                            approval,
-                            const SizedBox(width: 4),
-                          ],
-                          widget.modelControl,
-                          if (widget.contextMeterControl case final meter?) ...[
-                            const SizedBox(width: 4),
-                            meter,
-                          ],
-                        ],
-                      ),
-                    ),
-                  ),
-                )
-              else
-                Expanded(
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.end,
-                    crossAxisAlignment: CrossAxisAlignment.center,
-                    children: <Widget>[
-                      if (widget.approvalControl
-                          case final approval?) ...<Widget>[
-                        approval,
-                        const SizedBox(width: 4),
-                      ],
-                      Flexible(child: widget.modelControl),
-                      if (widget.contextMeterControl
-                          case final meter?) ...<Widget>[
-                        const SizedBox(width: 4),
-                        meter,
-                      ],
-                      if (!compact && supplementButton != null) ...<Widget>[
-                        const SizedBox(width: 4),
-                        supplementButton,
-                      ],
-                    ],
-                  ),
-                ),
-              if (stopButton != null || sendButton != null)
-                const SizedBox(width: 6),
-              ?stopButton,
-              if (stopButton != null && sendButton != null)
-                const SizedBox(width: 4),
-              ?sendButton,
-            ],
-          );
-        },
-      ),
-    );
-
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(8, 2, 8, 8),
-      child: compact && supplementButton != null
-          ? Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: <Widget>[
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 4),
-                  child: supplementButton,
-                ),
-                toolbarRow,
-              ],
-            )
-          : toolbarRow,
-    );
-  }
-}
-
-class _ComposerChip extends StatelessWidget {
-  const _ComposerChip({
-    this.icon,
-    this.leading,
-    this.purpose,
-    required this.label,
-    this.accent = false,
-    this.danger = false,
-    this.tooltip,
-    this.deleteTooltip,
-    this.onTap,
-    this.onDeleted,
-  });
-
-  final IconData? icon;
-  final Widget? leading;
-  final String label;
-  final String? purpose;
-  final bool accent;
-  final bool danger;
-  final String? tooltip;
-  final String? deleteTooltip;
-  final VoidCallback? onTap;
-  final VoidCallback? onDeleted;
-
-  @override
-  Widget build(BuildContext context) {
-    final kb = context.kb;
-    final bg = danger
-        ? kb.dangerTint
-        : accent
-        ? kb.accentSoft
-        : kb.subtle;
-    final fg = danger
-        ? kb.danger
-        : accent
-        ? kb.accentFg
-        : kb.fg;
-
-    final chipRadius = purpose != null
-        ? kb.borderRadiusRibbon
-        : kb.borderRadiusFull;
-    Widget chip = Container(
-      constraints: const BoxConstraints(maxWidth: 220, minHeight: 28),
-      padding: EdgeInsets.fromLTRB(10, 4, onDeleted != null ? 5 : 10, 4),
-      decoration: BoxDecoration(color: bg, borderRadius: chipRadius),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: <Widget>[
-          if (leading != null) ...<Widget>[
-            leading!,
-            const SizedBox(width: 5),
-          ] else if (icon != null) ...<Widget>[
-            Icon(icon, size: 13, color: accent ? kb.amber : kb.ink2),
-            const SizedBox(width: 5),
-          ],
-          Flexible(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                if (purpose != null)
-                  Text(
-                    purpose!,
-                    style: kb.uiTextStyle(fontSize: 10.5, color: kb.ink2),
-                  ),
-                Text(
-                  label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: kb.uiTextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w500,
-                    height: 1.2,
-                    color: fg,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          if (onDeleted != null) ...<Widget>[
-            const SizedBox(width: 3),
-            Tooltip(
-              message: deleteTooltip ?? '移除',
-              child: InkWell(
-                borderRadius: kb.borderRadiusFull,
-                onTap: onDeleted,
-                child: Padding(
-                  padding: const EdgeInsets.all(3),
-                  child: Icon(LucideIcons.x, size: 12, color: fg),
-                ),
-              ),
-            ),
-          ],
-        ],
-      ),
-    );
-
-    if (onTap != null) {
-      chip = InkWell(borderRadius: chipRadius, onTap: onTap, child: chip);
-    }
-    if (tooltip != null) {
-      chip = Tooltip(message: tooltip!, child: chip);
-    }
-    return chip;
   }
 }

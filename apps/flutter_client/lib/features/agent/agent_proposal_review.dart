@@ -1,4 +1,3 @@
-import 'dart:convert';
 import 'dart:typed_data';
 
 // Shares Flutter Material primitives with workspace screens.
@@ -7,19 +6,17 @@ import 'package:flutter/material.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
 import '../../data/asset_service.dart';
-import '../../platform/editor_view.dart';
 import '../../ui/core/ui_core.dart';
-import '../documents/document_block_diff_card.dart';
-import '../documents/document_content.dart';
 import '../documents/document_version_comparison.dart';
 import 'agent_controller.dart';
 import 'agent_proposal_artifact_report.dart';
+import 'agent_proposal_review_chrome.dart';
+import 'agent_proposal_review_footer.dart';
+import 'agent_proposal_review_helpers.dart';
+import 'agent_proposal_review_views.dart';
 import 'agent_protocol.dart';
-import 'agent_task_proposal_summary.dart';
 import 'agent_ui_kit.dart';
 import 'agent_workspace_cache.dart';
-
-enum _ReviewSection { preview, difference }
 
 /// Split-view Document Diff & Proposal Review canvas:
 /// - Embedded inside the workspace pane without a duplicate top header or
@@ -71,7 +68,7 @@ class _AgentProposalReviewState extends State<AgentProposalReview> {
   bool _verifyingAssets = false;
   bool _busy = false;
   bool _artifactsExpanded = false;
-  _ReviewSection _section = _ReviewSection.preview;
+  AgentProposalReviewSection _section = AgentProposalReviewSection.preview;
   late final _assets = AssetService(widget.controller.api);
   late final _cache = AgentAssetMemoryCache.forApi(widget.controller.api);
   final Map<String, Uint8List> _verifiedAssetBytes = {};
@@ -117,7 +114,7 @@ class _AgentProposalReviewState extends State<AgentProposalReview> {
       if (_previewFailed) {
         _previewAttempt++;
         _previewReady = _previewFailed = false;
-        _section = _ReviewSection.preview;
+        _section = AgentProposalReviewSection.preview;
       }
     });
     try {
@@ -143,13 +140,16 @@ class _AgentProposalReviewState extends State<AgentProposalReview> {
   void _updateComputedDiff(Map<String, dynamic> detail) {
     final proposal = agentMap(detail['proposal']);
     final isEdit = proposal['kind'] == 'document_edit';
-    final before = _editor(detail['beforeContent']);
-    final after = _editor(detail['afterContent']);
+    final before = extractProposalEditorDoc(detail['beforeContent']);
+    final after = extractProposalEditorDoc(detail['afterContent']);
     _cachedBlockChanges = before == null || after == null
         ? null
         : compareDocumentBlocks(before, after);
     _cachedDiffStats = isEdit && widget.diagramBlockId == null
-        ? _computeDetailDiffCounts(detail, cachedChanges: _cachedBlockChanges)
+        ? computeProposalDetailDiffCounts(
+            detail,
+            cachedChanges: _cachedBlockChanges,
+          )
         : null;
   }
 
@@ -167,7 +167,7 @@ class _AgentProposalReviewState extends State<AgentProposalReview> {
       _artifactFailures.clear();
       _verifiedAssetBytes.clear();
       if (!sameCandidate) {
-        _section = _ReviewSection.preview;
+        _section = AgentProposalReviewSection.preview;
         _previewReady = _previewFailed = false;
       }
       _artifactsExpanded = status == 'pending' && hasBlockingArtifact;
@@ -175,80 +175,23 @@ class _AgentProposalReviewState extends State<AgentProposalReview> {
       _verifyingAssets = false;
     });
     if (status != 'pending') return;
-    if (reports.any(
-      (report) =>
-          !const {'ready', 'bound'}.contains(report['status']) ||
-          report['sourceAssetId'] is! String ||
-          (report['sourceAssetId'] as String).isEmpty,
-    )) {
-      setState(() {
-        _error = '作品校验未通过，请检查下方附带作品后重新读取。';
-        _artifactsExpanded = true;
-      });
-      return;
-    }
-    final pages = {
-      for (final report in reports)
-        for (final page in agentList(report['pages'])) page['assetId'],
-    };
-    if (pages.any((id) => id is! String || id.isEmpty)) {
-      setState(() {
-        _error = '作品预览信息不完整，请重新读取提案。';
-        _artifactsExpanded = true;
-      });
-      return;
-    }
-    final candidate = widget.diagramBlockId == null
-        ? detail['afterContent']
-        : _diagramDocument(detail['afterContent'], widget.diagramBlockId!);
-    final ids = _assetIds([candidate, detail['artifacts']]).toList();
-    if (ids.isEmpty) {
-      if (_current && request == _request) {
-        setState(() {
-          _verifyingAssets = false;
-          _assetsReady = true;
-        });
-      }
-      return;
-    }
-    setState(() => _verifyingAssets = true);
-    try {
-      const batchSize = 4;
-      for (var i = 0; i < ids.length; i += batchSize) {
-        final batch = ids.sublist(i, (i + batchSize).clamp(0, ids.length));
-        await Future.wait(
-          batch.map((id) async {
-            if (!_current || request != _request) return;
-            var bytes = _cache.get(id);
-            if (bytes == null) {
-              bytes = await _assets.read(id);
-              if (bytes.isEmpty) throw StateError('附件为空');
-              _cache.put(id, bytes);
-            }
-            if (!_current || request != _request) return;
-            if (pages.contains(id)) {
-              await verifyArtifactPage(bytes);
-              _verifiedAssetBytes[id] = bytes;
-            }
-          }),
-        );
-        if (!_current || request != _request) return;
-      }
-      if (_current && request == _request) {
-        setState(() {
-          _verifyingAssets = false;
-          _assetsReady = true;
-        });
-      }
-    } catch (_) {
-      if (_current && request == _request) {
-        setState(() {
-          _verifyingAssets = false;
-          _error = '附件无法读取，请重新读取提案。';
-          if (reports.isNotEmpty) _artifactsExpanded = true;
-        });
-      }
-    }
+    final verification = await verifyProposalPendingAssets(
+      detail: detail,
+      reports: reports,
+      diagramBlockId: widget.diagramBlockId,
+      assets: _assets,
+      cache: _cache,
+      verifiedAssetBytes: _verifiedAssetBytes,
+      isActive: () => _current && request == _request,
+      onStartVerifying: () => setState(() => _verifyingAssets = true),
+    );
+    if (!_current || request != _request) return;
+    setState(() {
+      _verifyingAssets = false;
+      _assetsReady = verification.ready;
+      if (verification.error != null) _error = verification.error;
+      if (verification.expandArtifacts) _artifactsExpanded = true;
+    });
   }
 
   Future<void> _decide(String action, {bool retry = false}) async {
@@ -311,6 +254,47 @@ class _AgentProposalReviewState extends State<AgentProposalReview> {
     widget.onBusinessApplied?.call();
   }
 
+  void _handlePreviewAvailability(bool ready) {
+    if (_current) {
+      setState(() {
+        _previewReady = ready;
+        _previewFailed = !ready;
+      });
+    }
+  }
+
+  void _handleArtifactResourceFailure(int request, String key, bool failed) {
+    if (!_current || request != _request) return;
+    final alreadyFailed = _artifactFailures.contains(key);
+    if (alreadyFailed == failed && (!failed || _artifactsExpanded)) {
+      return;
+    }
+    setState(() {
+      if (failed) {
+        _artifactFailures.add(key);
+        _artifactsExpanded = true;
+      } else {
+        _artifactFailures.remove(key);
+      }
+    });
+  }
+
+  Widget _buildOriginalDiagram(Map<String, dynamic> detail, String blockId) {
+    final document = extractProposalDiagramDoc(
+      detail['beforeContent'],
+      blockId,
+    );
+    return document == null
+        ? const KbEmptyState(icon: LucideIcons.imageOff, title: '原图暂时无法读取')
+        : AgentProposalReadOnlyEditor(
+            proposalId: _id,
+            digest: _proposal['digest'],
+            previewAttempt: _previewAttempt,
+            document: document,
+            candidate: false,
+          );
+  }
+
   @override
   Widget build(BuildContext context) {
     return ensureKbShadTheme(context, child: Builder(builder: _buildBody));
@@ -330,8 +314,8 @@ class _AgentProposalReviewState extends State<AgentProposalReview> {
     final receipt = agentMap(proposal['receipt']);
     final diagram = widget.diagramBlockId;
     final native = diagram == null
-        ? _editor(detail?['afterContent'])
-        : _diagramDocument(detail?['afterContent'], diagram);
+        ? extractProposalEditorDoc(detail?['afterContent'])
+        : extractProposalDiagramDoc(detail?['afterContent'], diagram);
     final validPreview =
         (diagram == null && detail?['afterContent'] == null) ||
         (native != null && _previewReady);
@@ -345,6 +329,7 @@ class _AgentProposalReviewState extends State<AgentProposalReview> {
         ? 'v$baseRevision'
         : null;
     final diffStats = _cachedDiffStats;
+    final request = _request;
 
     return ColoredBox(
       color: kb.readingSurfaceSolid,
@@ -352,8 +337,7 @@ class _AgentProposalReviewState extends State<AgentProposalReview> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
           if (!widget.embedded) ...<Widget>[
-            _buildStandaloneHeader(
-              kb,
+            AgentProposalReviewStandaloneHeader(
               proposal: proposal,
               detail: detail,
               create: create,
@@ -361,6 +345,7 @@ class _AgentProposalReviewState extends State<AgentProposalReview> {
               mcpAction: mcpAction,
               versionLabel: versionLabel,
               diffStats: edit ? null : diffStats,
+              onClose: widget.onClose,
             ),
             Divider(height: 0.5, thickness: 0.5, color: kb.hairline),
           ],
@@ -378,33 +363,80 @@ class _AgentProposalReviewState extends State<AgentProposalReview> {
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
             ),
           if (edit && detail != null)
-            _buildInlineViewBar(kb, diagram: diagram, diffStats: diffStats),
+            AgentProposalReviewInlineViewBar(
+              section: _section,
+              diagram: diagram,
+              diffStats: diffStats,
+              onChanged: (next) => setState(() => _section = next),
+            ),
           Expanded(
             child: detail == null
-                ? _buildDetailPlaceholder(kb)
+                ? AgentProposalReviewDetailPlaceholder(
+                    reading: _reading,
+                    hasError: _error != null,
+                    busy: _busy,
+                    onRetry: _read,
+                  )
                 : mcpAction
-                ? _mcpAction(detail, receipt)
+                ? AgentProposalReviewMcpActionView(
+                    detail: detail,
+                    receipt: receipt,
+                  )
                 : edit
                 ? IndexedStack(
-                    index: _section == _ReviewSection.preview ? 0 : 1,
+                    index: _section == AgentProposalReviewSection.preview
+                        ? 0
+                        : 1,
                     children: [
-                      _preview(detail, native),
+                      AgentProposalReviewPreview(
+                        proposalId: _id,
+                        digest: proposal['digest'],
+                        previewAttempt: _previewAttempt,
+                        detail: detail,
+                        native: native,
+                        diagramBlockId: diagram,
+                        onAvailabilityChanged: _handlePreviewAvailability,
+                      ),
                       diagram != null
-                          ? _originalDiagram(detail, diagram)
-                          : _difference(detail),
+                          ? _buildOriginalDiagram(detail, diagram)
+                          : AgentProposalReviewDifferenceView(
+                              detail: detail,
+                              cachedBlockChanges: _cachedBlockChanges,
+                            ),
                     ],
                   )
                 : create
-                ? _preview(detail, native)
-                : _difference(detail),
+                ? AgentProposalReviewPreview(
+                    proposalId: _id,
+                    digest: proposal['digest'],
+                    previewAttempt: _previewAttempt,
+                    detail: detail,
+                    native: native,
+                    diagramBlockId: diagram,
+                    onAvailabilityChanged: _handlePreviewAvailability,
+                  )
+                : AgentProposalReviewDifferenceView(
+                    detail: detail,
+                    cachedBlockChanges: _cachedBlockChanges,
+                  ),
           ),
           if (detail != null && reports.isNotEmpty)
-            _buildArtifactsTray(kb, reports: reports, proposalStatus: status),
+            AgentProposalReviewArtifactsTray(
+              request: request,
+              reports: reports,
+              proposalStatus: status,
+              assets: _assets,
+              verifiedAssetBytes: _verifiedAssetBytes,
+              expanded: _artifactsExpanded,
+              hasArtifactFailures: _artifactFailures.isNotEmpty,
+              onToggleExpanded: () =>
+                  setState(() => _artifactsExpanded = !_artifactsExpanded),
+              onResourceFailure: (key, failed) =>
+                  _handleArtifactResourceFailure(request, key, failed),
+            ),
           Divider(height: 0.5, thickness: 0.5, color: kb.hairline),
-          _buildFooter(
-            kb,
+          AgentProposalReviewFooter(
             proposal: proposal,
-            detail: detail,
             status: status,
             statusMeta: statusMeta,
             pending: pending,
@@ -417,936 +449,24 @@ class _AgentProposalReviewState extends State<AgentProposalReview> {
             native: native,
             validPreview: validPreview,
             enabled: enabled,
+            current: _current,
+            reading: _reading,
+            busy: _busy,
+            verifyingAssets: _verifyingAssets,
+            assetsReady: _assetsReady,
+            previewReady: _previewReady,
+            previewFailed: _previewFailed,
+            verifyRequired: _verifyRequired,
+            hasArtifactFailures: _artifactFailures.isNotEmpty,
+            hasBeforeDocumentWrite: widget.beforeDocumentWrite != null,
+            onClose: widget.onClose,
+            onOpenDocument: widget.onOpenDocument,
+            onAdjust: widget.onAdjust,
+            onRead: _read,
+            onDecide: _decide,
           ),
         ],
       ),
     );
   }
-
-  Widget _buildStandaloneHeader(
-    KbTokens kb, {
-    required Map<String, dynamic> proposal,
-    required Map<String, dynamic>? detail,
-    required bool create,
-    required bool edit,
-    required bool mcpAction,
-    required String? versionLabel,
-    required ({int added, int removed})? diffStats,
-  }) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(14, 10, 10, 8),
-      child: Row(
-        children: <Widget>[
-          Icon(
-            create || edit ? LucideIcons.fileDiff : LucideIcons.shieldCheck,
-            size: 16,
-            color: kb.primary,
-          ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Row(
-              children: <Widget>[
-                Flexible(
-                  child: Text(
-                    mcpAction
-                        ? agentServiceActionTitle(detail) ??
-                              '${proposal['summary'] ?? '外部服务操作'}'
-                        : '${detail?['afterTitle'] ?? proposal['summary'] ?? '提案'}',
-                    style: kb.uiTextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w600,
-                      color: kb.fg,
-                    ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-                if (versionLabel != null) ...<Widget>[
-                  const SizedBox(width: 6),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 6,
-                      vertical: 2,
-                    ),
-                    decoration: BoxDecoration(
-                      color: kb.well,
-                      borderRadius: kb.borderRadiusFull,
-                    ),
-                    child: Text(
-                      versionLabel,
-                      style: kb.monoTextStyle(
-                        fontSize: 11,
-                        height: 1.2,
-                        color: kb.fgMuted,
-                      ),
-                    ),
-                  ),
-                ],
-                if (diffStats != null && diffStats.added > 0) ...<Widget>[
-                  const SizedBox(width: 6),
-                  KbDiffStatPill(
-                    label: '+${diffStats.added}',
-                    added: true,
-                    horizontalPadding: 5.5,
-                  ),
-                ],
-                if (diffStats != null && diffStats.removed > 0) ...<Widget>[
-                  const SizedBox(width: 4),
-                  KbDiffStatPill(
-                    label: '-${diffStats.removed}',
-                    added: false,
-                    horizontalPadding: 5.5,
-                  ),
-                ],
-              ],
-            ),
-          ),
-          const SizedBox(width: 8),
-          ShadButton.ghost(
-            size: ShadButtonSize.sm,
-            onPressed: widget.onClose,
-            child: const Text('关闭'),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildInlineViewBar(
-    KbTokens kb, {
-    required String? diagram,
-    required ({int added, int removed})? diffStats,
-  }) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-      decoration: BoxDecoration(
-        color: kb.well.withValues(alpha: 0.35),
-        border: Border(bottom: BorderSide(color: kb.hairline, width: 0.5)),
-      ),
-      child: Row(
-        children: [
-          KbSegmentedControl<_ReviewSection>(
-            value: _section,
-            compact: true,
-            selectedFontWeight: FontWeight.w600,
-            onChanged: (next) => setState(() => _section = next),
-            options: diagram != null
-                ? const [
-                    KbSegmentedOption(
-                      value: _ReviewSection.preview,
-                      label: '修改后',
-                    ),
-                    KbSegmentedOption(
-                      value: _ReviewSection.difference,
-                      label: '原图',
-                    ),
-                  ]
-                : const [
-                    KbSegmentedOption(
-                      value: _ReviewSection.preview,
-                      label: '全文预览',
-                    ),
-                    KbSegmentedOption(
-                      value: _ReviewSection.difference,
-                      label: '差异对比',
-                    ),
-                  ],
-          ),
-          const Spacer(),
-          if (diffStats != null && diffStats.added > 0)
-            KbDiffStatPill(
-              label: '+${diffStats.added}',
-              added: true,
-              horizontalPadding: 5.5,
-            ),
-          if (diffStats != null && diffStats.removed > 0) ...[
-            const SizedBox(width: 4),
-            KbDiffStatPill(
-              label: '-${diffStats.removed}',
-              added: false,
-              horizontalPadding: 5.5,
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-
-  Widget _buildDetailPlaceholder(KbTokens kb) {
-    if (!_reading) {
-      return Center(
-        child: KbEmptyState(
-          icon: LucideIcons.fileDiff,
-          title: '暂无提案内容',
-          action: _error != null
-              ? ShadButton.outline(
-                  size: ShadButtonSize.sm,
-                  onPressed: _busy ? null : _read,
-                  child: const Text('重新读取'),
-                )
-              : null,
-        ),
-      );
-    }
-    return Padding(
-      padding: const EdgeInsets.all(20),
-      child: KbSkeleton(
-        enabled: true,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Container(
-              height: 22,
-              width: 220,
-              decoration: BoxDecoration(
-                color: kb.line,
-                borderRadius: kb.borderRadiusMenuItem,
-              ),
-            ),
-            const SizedBox(height: 16),
-            for (final width in const [
-              double.infinity,
-              double.infinity,
-              210.0,
-            ]) ...[
-              Container(
-                height: 12,
-                width: width,
-                decoration: BoxDecoration(
-                  color: kb.subtle,
-                  borderRadius: kb.borderRadiusMenuItem,
-                ),
-              ),
-              const SizedBox(height: 9),
-            ],
-            const SizedBox(height: 10),
-            Container(
-              height: 120,
-              width: double.infinity,
-              decoration: BoxDecoration(
-                color: kb.subtle,
-                borderRadius: kb.borderRadiusTile,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildArtifactsTray(
-    KbTokens kb, {
-    required List<Map<String, dynamic>> reports,
-    required Object? proposalStatus,
-  }) {
-    final request = _request;
-    final hasBlocking =
-        reports.any(artifactReportHasBlockingAlert) ||
-        _artifactFailures.isNotEmpty;
-    final kindsSummary = {
-      for (final r in reports)
-        switch (r['kind']) {
-          'drawio' => 'Draw.io',
-          'mermaid' => 'Mermaid',
-          'html' => 'HTML 作品',
-          _ => '作品',
-        },
-    }.join(' · ');
-
-    return Container(
-      decoration: BoxDecoration(
-        color: kb.well.withValues(alpha: 0.35),
-        border: Border(top: BorderSide(color: kb.hairline, width: 0.5)),
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Semantics(
-            button: true,
-            expanded: _artifactsExpanded,
-            child: InkWell(
-              onTap: () =>
-                  setState(() => _artifactsExpanded = !_artifactsExpanded),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 14,
-                  vertical: 8,
-                ),
-                child: Row(
-                  children: [
-                    Icon(
-                      LucideIcons.layers,
-                      size: 13.5,
-                      color: hasBlocking ? kb.warning : kb.fgMuted,
-                    ),
-                    const SizedBox(width: 6),
-                    Text(
-                      '附带作品 (${reports.length})',
-                      style: kb.uiTextStyle(
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.w500,
-                        color: kb.fg,
-                      ),
-                    ),
-                    if (kindsSummary.isNotEmpty) ...[
-                      const SizedBox(width: 6),
-                      Expanded(
-                        child: Text(
-                          kindsSummary,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: kb.uiTextStyle(
-                            fontSize: 11.5,
-                            color: kb.fgFaint,
-                          ),
-                        ),
-                      ),
-                    ] else
-                      const Spacer(),
-                    KbStatusPill(
-                      label: hasBlocking
-                          ? '需处理'
-                          : proposalStatus == 'applied'
-                          ? '已附带'
-                          : '全部就绪',
-                      tone: hasBlocking
-                          ? KbStatusTone.warning
-                          : proposalStatus == 'applied'
-                          ? KbStatusTone.neutral
-                          : KbStatusTone.success,
-                      showDot: hasBlocking || proposalStatus == 'pending',
-                    ),
-                    const SizedBox(width: 6),
-                    Icon(
-                      _artifactsExpanded
-                          ? LucideIcons.chevronDown
-                          : LucideIcons.chevronUp,
-                      size: 14,
-                      color: kb.fgMuted,
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-          if (_artifactsExpanded)
-            ConstrainedBox(
-              constraints: const BoxConstraints(maxHeight: 300),
-              child: ListView.separated(
-                shrinkWrap: true,
-                padding: const EdgeInsets.fromLTRB(12, 2, 12, 10),
-                itemCount: reports.length,
-                separatorBuilder: (_, _) => const SizedBox(height: 10),
-                itemBuilder: (_, index) {
-                  final report = reports[index];
-                  return AgentProposalArtifactReport(
-                    key: ValueKey((
-                      request,
-                      report['artifactId'],
-                      report['artifactVersion'],
-                    )),
-                    report: report,
-                    assets: _assets,
-                    index: reports.length > 1 ? index + 1 : null,
-                    proposalStatus: proposalStatus,
-                    cachedPages: _verifiedAssetBytes,
-                    onResourceFailure: (key, failed) {
-                      if (!_current || request != _request) return;
-                      final alreadyFailed = _artifactFailures.contains(key);
-                      if (alreadyFailed == failed &&
-                          (!failed || _artifactsExpanded)) {
-                        return;
-                      }
-                      setState(() {
-                        if (failed) {
-                          _artifactFailures.add(key);
-                          _artifactsExpanded = true;
-                        } else {
-                          _artifactFailures.remove(key);
-                        }
-                      });
-                    },
-                  );
-                },
-              ),
-            ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildFooter(
-    KbTokens kb, {
-    required Map<String, dynamic> proposal,
-    required Map<String, dynamic>? detail,
-    required Object? status,
-    required ({String label, KbStatusTone tone}) statusMeta,
-    required bool pending,
-    required bool applied,
-    required bool unknown,
-    required Map<String, dynamic> receipt,
-    required bool create,
-    required bool edit,
-    required bool mcpAction,
-    required Map<String, dynamic>? native,
-    required bool validPreview,
-    required bool enabled,
-  }) {
-    final openDocumentButton =
-        receipt['targetId'] is String &&
-            widget.onOpenDocument != null &&
-            (edit || create)
-        ? ShadButton.outline(
-            size: ShadButtonSize.sm,
-            onPressed: !_current
-                ? null
-                : () {
-                    widget.onClose();
-                    widget.onOpenDocument!(receipt['targetId'] as String);
-                  },
-            leading: const Icon(LucideIcons.externalLink, size: 13),
-            child: const Text('打开文章'),
-          )
-        : null;
-
-    if (applied && !pending && !unknown) {
-      return Container(
-        color: kb.readingSurfaceSolid,
-        padding: const EdgeInsets.fromLTRB(14, 9, 14, 10),
-        child: Row(
-          children: <Widget>[
-            KbStatusPill(label: statusMeta.label, tone: statusMeta.tone),
-            if (receipt.isNotEmpty) ...<Widget>[
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  _humanReceiptLabel(receipt, create: create, mcp: mcpAction),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: kb.uiTextStyle(fontSize: 12, color: kb.fgMuted),
-                ),
-              ),
-            ] else
-              const Spacer(),
-            ?openDocumentButton,
-          ],
-        ),
-      );
-    }
-
-    final waitingPreview = native != null && !_previewReady && !_previewFailed;
-    final canConfirm =
-        enabled &&
-        !_verifyRequired &&
-        !_verifyingAssets &&
-        _assetsReady &&
-        _artifactFailures.isEmpty &&
-        validPreview &&
-        (!edit || widget.beforeDocumentWrite != null);
-
-    final String primaryLabel;
-    final bool showPrimarySpinner;
-    if (_busy) {
-      primaryLabel = create || edit ? '写入中…' : '执行中…';
-      showPrimarySpinner = true;
-    } else if (_reading) {
-      primaryLabel = '读取中…';
-      showPrimarySpinner = true;
-    } else if (_verifyingAssets) {
-      primaryLabel = '校验附件…';
-      showPrimarySpinner = true;
-    } else if (waitingPreview) {
-      primaryLabel = '准备预览…';
-      showPrimarySpinner = true;
-    } else {
-      primaryLabel = create || edit ? '确认写入文章' : '确认执行';
-      showPrimarySpinner = false;
-    }
-
-    return Container(
-      color: kb.readingSurfaceSolid,
-      padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: <Widget>[
-          if (!pending || receipt.isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 8),
-              child: Row(
-                children: <Widget>[
-                  KbStatusPill(
-                    label: statusMeta.label,
-                    tone: statusMeta.tone,
-                    showDot: pending,
-                  ),
-                  if (receipt.isNotEmpty) ...<Widget>[
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        _humanReceiptLabel(
-                          receipt,
-                          create: create,
-                          mcp: mcpAction,
-                        ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: kb.uiTextStyle(fontSize: 12, color: kb.fgMuted),
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-            ),
-          if (mcpAction && status == 'unknown')
-            Padding(
-              padding: const EdgeInsets.only(bottom: 6),
-              child: Text(
-                '请到外部服务核对结果。',
-                style: kb.uiTextStyle(fontSize: 12, color: kb.fgMuted),
-              ),
-            ),
-          if (pending && edit && widget.beforeDocumentWrite == null)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 6),
-              child: Text(
-                '请从支持文章编辑状态检查的入口确认。',
-                style: kb.uiTextStyle(fontSize: 12, color: kb.warning),
-              ),
-            ),
-          Wrap(
-            spacing: 8,
-            runSpacing: 6,
-            alignment: WrapAlignment.spaceBetween,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: <Widget>[
-              Wrap(
-                spacing: 6,
-                runSpacing: 6,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: <Widget>[
-                  if ((create || edit) &&
-                      widget.onAdjust != null &&
-                      (pending || status == 'conflicted'))
-                    ShadButton.outline(
-                      size: ShadButtonSize.sm,
-                      onPressed: enabled && !unknown && !_verifyRequired
-                          ? widget.onAdjust
-                          : null,
-                      child: Text(pending ? '让助手调整…' : '重新准备'),
-                    ),
-                  if (_previewFailed)
-                    ShadButton.outline(
-                      size: ShadButtonSize.sm,
-                      onPressed: _reading || _busy ? null : _read,
-                      child: const Text('重新读取'),
-                    ),
-                  ?openDocumentButton,
-                  if (unknown || status == 'unknown' || status == 'executing')
-                    ShadButton.outline(
-                      size: ShadButtonSize.sm,
-                      onPressed: enabled ? () => _decide('check') : null,
-                      child: const Text('核实结果'),
-                    ),
-                  if (pending && unknown && proposal['kind'] != 'mcp_action')
-                    ShadButton.outline(
-                      size: ShadButtonSize.sm,
-                      onPressed: enabled
-                          ? () => _decide('check', retry: true)
-                          : null,
-                      child: const Text('重试原操作'),
-                    ),
-                ],
-              ),
-              if (pending && !unknown)
-                Wrap(
-                  spacing: 6,
-                  runSpacing: 6,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: <Widget>[
-                    ShadButton.ghost(
-                      size: ShadButtonSize.sm,
-                      onPressed: enabled && !_verifyRequired
-                          ? () => _decide('reject')
-                          : null,
-                      child: Text(
-                        '放弃提案',
-                        style: kb.uiTextStyle(
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w500,
-                          color: kb.fgMuted,
-                        ),
-                      ),
-                    ),
-                    ShadButton(
-                      size: ShadButtonSize.sm,
-                      onPressed: canConfirm ? () => _decide('confirm') : null,
-                      leading: showPrimarySpinner
-                          ? KbSpinner(
-                              size: 13,
-                              color: canConfirm ? kb.onGlow : kb.ink3,
-                            )
-                          : null,
-                      child: Text(primaryLabel),
-                    ),
-                  ],
-                ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-
-  String _humanReceiptLabel(
-    Map<String, dynamic> receipt, {
-    required bool create,
-    required bool mcp,
-  }) {
-    if (mcp) return '已收到外部服务回执';
-    final action = receipt['action'];
-    final rev = receipt['revision'];
-    final prefix = action == 'document_create' || create ? '已新建文章' : '已写入文章';
-    return rev != null ? '$prefix · 第 $rev 版' : prefix;
-  }
-
-  Widget _preview(Map<String, dynamic> detail, Map<String, dynamic>? native) {
-    if (native != null) {
-      return _readOnlyPreview(native, candidate: true);
-    }
-    if (widget.diagramBlockId != null) {
-      return const KbEmptyState(
-        icon: LucideIcons.circleAlert,
-        title: '无法读取候选图表',
-        description: '请重新生成提案后再预览。',
-      );
-    }
-    return ListView(
-      padding: const EdgeInsets.all(14),
-      children: <Widget>[
-        if (detail['afterContent'] != null)
-          const KbBanner(
-            message: '完整正文无法显示，请重新生成提案后再确认。',
-            tone: KbStatusTone.warning,
-            margin: EdgeInsets.only(bottom: 8),
-            rounded: true,
-            padding: EdgeInsets.symmetric(horizontal: 12, vertical: 9),
-          ),
-        SelectableText('${detail['afterMarkdown'] ?? ''}'),
-        for (final warning in agentList(detail['warnings']))
-          if (warning['desc'] case final String message)
-            KbBanner(
-              message: message,
-              tone: KbStatusTone.warning,
-              margin: const EdgeInsets.only(top: 8),
-              rounded: true,
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
-            ),
-      ],
-    );
-  }
-
-  Widget _originalDiagram(Map<String, dynamic> detail, String blockId) {
-    final document = _diagramDocument(detail['beforeContent'], blockId);
-    return document == null
-        ? const KbEmptyState(icon: LucideIcons.imageOff, title: '原图暂时无法读取')
-        : _readOnlyPreview(document, candidate: false);
-  }
-
-  Widget _readOnlyPreview(
-    Map<String, dynamic> document, {
-    required bool candidate,
-  }) => EditorView(
-    key: ValueKey((_id, _proposal['digest'], _previewAttempt, candidate)),
-    documentId: '$_id:${_proposal['digest']}:${candidate ? 'after' : 'before'}',
-    content: document,
-    readOnly: true,
-    onChanged: (_) {},
-    onAvailabilityChanged: !candidate
-        ? null
-        : (ready) {
-            if (_current) {
-              setState(() {
-                _previewReady = ready;
-                _previewFailed = !ready;
-              });
-            }
-          },
-  );
-
-  Widget _mcpAction(Map<String, dynamic> detail, Map<String, dynamic> receipt) {
-    final kb = context.kb;
-    final result = agentMap(receipt['externalResult']);
-    final text = result['text'];
-    final structured = result['structuredContent'];
-    final mcpAction = detail['mcpAction'] is Map
-        ? agentMap(detail['mcpAction'])
-        : null;
-    final connectionName =
-        (mcpAction?['connectionName'] as String?)?.trim() ?? '';
-    final toolName = (mcpAction?['tool'] as String?)?.trim() ?? '';
-    final riskCode = (mcpAction?['risk'] as String?)?.trim() ?? '';
-    final structuredArgs = mcpAction?['arguments'];
-    final hasStructuredAction =
-        mcpAction != null &&
-        (connectionName.isNotEmpty ||
-            toolName.isNotEmpty ||
-            riskCode.isNotEmpty ||
-            (structuredArgs is Map && structuredArgs.isNotEmpty));
-
-    final ({String label, KbStatusTone tone})? riskBadge = switch (riskCode) {
-      'write' => (label: '写入操作', tone: KbStatusTone.warning),
-      'destructive' ||
-      'delete' ||
-      'high' => (label: '高风险操作', tone: KbStatusTone.danger),
-      'read' || 'low' => (label: '只读操作', tone: KbStatusTone.neutral),
-      '' => null,
-      _ => (label: riskCode, tone: KbStatusTone.warning),
-    };
-
-    String? formattedArgs;
-    if (hasStructuredAction) {
-      if (structuredArgs is Map && structuredArgs.isNotEmpty) {
-        formattedArgs = const JsonEncoder.withIndent('  ')
-            .convert(structuredArgs);
-      }
-    } else if (detail['afterMarkdown'] case final String rawArgs
-        when rawArgs.trim().isNotEmpty) {
-      formattedArgs = rawArgs;
-    }
-
-    final serviceLabel = hasStructuredAction
-        ? [
-            if (connectionName.isNotEmpty) connectionName,
-            if (toolName.isNotEmpty) toolName,
-          ].join(' · ')
-        : (detail['beforeTitle'] as String?);
-    final legacyRiskText = !hasStructuredAction
-        ? (detail['beforeMarkdown'] as String?)
-        : null;
-
-    return ListView(
-      padding: const EdgeInsets.all(14),
-      children: [
-        if (serviceLabel != null && serviceLabel.isNotEmpty)
-          Wrap(
-            spacing: 8,
-            runSpacing: 6,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              SelectableText(
-                '执行操作 · $serviceLabel',
-                style: kb.uiTextStyle(
-                  fontSize: 13.5,
-                  fontWeight: FontWeight.w600,
-                  color: kb.fg,
-                ),
-              ),
-              if (riskBadge != null)
-                KbStatusPill(label: riskBadge.label, tone: riskBadge.tone),
-            ],
-          ),
-        if (legacyRiskText != null && legacyRiskText.isNotEmpty) ...[
-          const SizedBox(height: 6),
-          Text(
-            legacyRiskText,
-            style: kb.uiTextStyle(fontSize: 12.5, color: kb.fgMuted),
-          ),
-        ],
-        if (formattedArgs != null) ...[
-          const SizedBox(height: 10),
-          Text(
-            '待批准的参数',
-            style: kb.uiTextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.w600,
-              color: kb.fgMuted,
-            ),
-          ),
-          const SizedBox(height: 6),
-          Container(
-            padding: const EdgeInsets.all(10),
-            decoration: BoxDecoration(
-              color: kb.well.withValues(alpha: 0.45),
-              borderRadius: kb.borderRadiusTile,
-              border: Border.all(color: kb.hairline, width: 0.5),
-            ),
-            child: SelectableText(
-              formattedArgs,
-              style: kb.monoTextStyle(fontSize: 12, height: 1.5, color: kb.fg),
-            ),
-          ),
-        ],
-        if (result.isNotEmpty) ...[
-          const SizedBox(height: 12),
-          Text(
-            '服务返回',
-            style: kb.uiTextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.w600,
-              color: kb.fgMuted,
-            ),
-          ),
-          const SizedBox(height: 6),
-          if (text is List)
-            for (final block in text.whereType<String>()) SelectableText(block),
-          if (structured != null)
-            SelectableText(
-              const JsonEncoder.withIndent('  ').convert(structured),
-            ),
-          for (final resource in agentList(result['resources']))
-            if (resource['uri'] case final String uri)
-              SelectableText(
-                '${resource['title'] ?? resource['name'] ?? ''} · $uri',
-              ),
-        ],
-      ],
-    );
-  }
-
-  Widget _difference(Map<String, dynamic> detail) {
-    final kb = context.kb;
-    final before = _editor(detail['beforeContent']);
-    final after = _editor(detail['afterContent']);
-    final changes = before == null || after == null
-        ? null
-        : _cachedBlockChanges;
-
-    return ListView(
-      padding: const EdgeInsets.all(14),
-      children: <Widget>[
-        if (detail['beforeTitle'] != detail['afterTitle'])
-          Container(
-            margin: const EdgeInsets.only(bottom: 10),
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              color: kb.glassSolid,
-              borderRadius: kb.borderRadiusTile,
-              border: Border.all(color: kb.rimFlat, width: 0.5),
-              boxShadow: kb.shadowGlass,
-            ),
-            child: SelectableText(
-              '${detail['beforeTitle'] ?? ''} → ${detail['afterTitle'] ?? ''}',
-              style: kb.uiTextStyle(
-                fontSize: 13.5,
-                fontWeight: FontWeight.w600,
-                color: kb.fg,
-              ),
-            ),
-          ),
-        if (changes == null) ...<Widget>[
-          DocumentDiffBlockLine(
-            marker: '-',
-            text: '${detail['beforeMarkdown'] ?? ''}',
-            bg: kb.dangerTint,
-            accent: kb.danger,
-            strike: true,
-          ),
-          const SizedBox(height: 8),
-          DocumentDiffBlockLine(
-            marker: '+',
-            text: '${detail['afterMarkdown'] ?? ''}',
-            bg: kb.successTint,
-            accent: kb.success,
-          ),
-        ] else if (changes.isEmpty)
-          const KbEmptyState(icon: LucideIcons.check, title: '正文没有变化')
-        else
-          for (final change in changes)
-            DocumentBlockDiffCard(
-              change: change,
-              badgeTone: change.kind.contains('删') || change.kind.contains('移除')
-                  ? KbStatusTone.danger
-                  : change.kind.contains('增')
-                  ? KbStatusTone.success
-                  : KbStatusTone.primary,
-            ),
-      ],
-    );
-  }
-}
-
-({int added, int removed})? _computeDetailDiffCounts(
-  Map<String, dynamic> detail, {
-  List<VersionBlockChange>? cachedChanges,
-}) {
-  final changes = cachedChanges;
-  if (changes != null) {
-    var added = 0;
-    var removed = 0;
-    for (final change in changes) {
-      if (change.after != null) added++;
-      if (change.before != null) removed++;
-    }
-    if (added > 0 || removed > 0) return (added: added, removed: removed);
-    return null;
-  }
-  final beforeText = (detail['beforeMarkdown'] as String? ?? '').trim();
-  final afterText = (detail['afterMarkdown'] as String? ?? '').trim();
-  if (beforeText == afterText) return null;
-  final beforeLines = beforeText.isEmpty
-      ? const <String>[]
-      : beforeText.split(RegExp(r'\r?\n'));
-  final afterLines = afterText.isEmpty
-      ? const <String>[]
-      : afterText.split(RegExp(r'\r?\n'));
-  final beforeSet = beforeLines.toSet();
-  final afterSet = afterLines.toSet();
-  final added = afterLines.where((line) => !beforeSet.contains(line)).length;
-  final removed = beforeLines.where((line) => !afterSet.contains(line)).length;
-  if (added == 0 && removed == 0) {
-    return (added: afterLines.length, removed: beforeLines.length);
-  }
-  return (added: added, removed: removed);
-}
-
-Map<String, dynamic>? _editor(Object? value) {
-  final editor = agentMap(agentMap(value)['editor']);
-  return editor['type'] == 'doc' ? editor : null;
-}
-
-Map<String, dynamic>? _diagramDocument(Object? value, String blockId) {
-  final document = extractEditorDoc(value);
-  if (document == null) return null;
-  Map<String, dynamic>? find(Map<String, dynamic> node) {
-    if (node['type'] == 'diagram' &&
-        agentMap(node['attrs'])['blockId'] == blockId) {
-      return node;
-    }
-    for (final child in agentList(node['content'])) {
-      if (find(child) case final match?) return match;
-    }
-    return null;
-  }
-
-  final block = find(document);
-  return block == null
-      ? null
-      : {
-          ...document,
-          'content': [block],
-        };
-}
-
-Set<String> _assetIds(Object? value) {
-  final ids = <String>{};
-  void visit(Object? node) {
-    if (node is List) {
-      node.forEach(visit);
-    } else if (node is Map) {
-      for (final MapEntry(:key, :value) in node.entries) {
-        if (key is String &&
-            (key == 'assetId' || key.endsWith('AssetId')) &&
-            value is String &&
-            value.isNotEmpty) {
-          ids.add(value);
-        } else {
-          visit(value);
-        }
-      }
-    }
-  }
-
-  visit(value);
-  return ids;
 }

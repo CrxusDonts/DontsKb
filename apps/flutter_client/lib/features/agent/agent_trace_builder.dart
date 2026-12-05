@@ -1,7 +1,6 @@
 import 'dart:math' as math;
 
-import 'package:flutter/widgets.dart' show Characters;
-
+import '../../ui/core/kb_formatters.dart';
 import 'agent_delegated_tasks.dart';
 import 'agent_execution_details.dart';
 import 'agent_protocol.dart';
@@ -136,18 +135,6 @@ const _executionFailureStatuses = <String>{
   'interrupted',
 };
 
-int? _parseEpochMs(Object? raw) {
-  if (raw is! String || raw.isEmpty) return null;
-  return DateTime.tryParse(raw)?.millisecondsSinceEpoch;
-}
-
-String _truncateChars(String raw, int limit) {
-  final trimmed = raw.trim().replaceAll(RegExp(r'\s+'), ' ');
-  final chars = Characters(trimmed);
-  if (chars.length <= limit) return trimmed;
-  return '${chars.take(limit)}…';
-}
-
 bool _taskHasAnswer(Map<String, dynamic> task) =>
     (task['currentText'] as String?)?.trim().isNotEmpty == true ||
     (task['answer'] as String?)?.trim().isNotEmpty == true ||
@@ -199,7 +186,7 @@ AgentTraceBuildResult buildAgentTraceSpans({
   if (filteredItems.isEmpty && effectiveDelegated.isEmpty) {
     return AgentTraceBuildResult(
       spans: const <AgentTraceSpan>[],
-      originMs: _parseEpochMs(task['createdAt']) ?? 0,
+      originMs: kbParseEpochMs(task['createdAt']) ?? 0,
       modelRequests: modelRequests,
       toolCalls: toolCalls,
       subagentCount: 0,
@@ -210,9 +197,9 @@ AgentTraceBuildResult buildAgentTraceSpans({
   }
 
   // Compute t0: earliest valid timestamp across task, execution items, and subagents.
-  int? earliestMs = _parseEpochMs(task['createdAt']);
+  int? earliestMs = kbParseEpochMs(task['createdAt']);
   void consider(Object? raw) {
-    final ms = _parseEpochMs(raw);
+    final ms = kbParseEpochMs(raw);
     if (ms == null) return;
     if (earliestMs == null || ms < earliestMs!) {
       earliestMs = ms;
@@ -253,7 +240,7 @@ AgentTraceBuildResult buildAgentTraceSpans({
           (
             index: index,
             item: item,
-            ms: _parseEpochMs(item['startedAt']) ?? t0,
+            ms: kbParseEpochMs(item['startedAt']) ?? t0,
           ),
       ]..sort(
         (a, b) =>
@@ -265,7 +252,7 @@ AgentTraceBuildResult buildAgentTraceSpans({
     final itemId = '${item['id'] ?? 'idx-$i'}';
     final rawKind = item['kind'];
     final status = item['status'];
-    final startedMs = _parseEpochMs(item['startedAt']) ?? t0;
+    final startedMs = kbParseEpochMs(item['startedAt']) ?? t0;
     final start = math.max(0.0, (startedMs - t0) / 1000.0);
 
     final double? end;
@@ -273,7 +260,7 @@ AgentTraceBuildResult buildAgentTraceSpans({
       end = null;
       anyRunning = true;
     } else {
-      final finishedMs = _parseEpochMs(item['finishedAt']);
+      final finishedMs = kbParseEpochMs(item['finishedAt']);
       if (finishedMs != null && finishedMs >= startedMs) {
         final rawEnd = (finishedMs - t0) / 1000.0;
         end = math.max(start + 0.05, rawEnd);
@@ -318,7 +305,7 @@ AgentTraceBuildResult buildAgentTraceSpans({
     final childId = '${child['id'] ?? ''}';
     if (childId.isEmpty) continue;
     final status = '${child['status'] ?? 'unknown'}';
-    final startedMs = _parseEpochMs(child['startedAt']) ?? t0;
+    final startedMs = kbParseEpochMs(child['startedAt']) ?? t0;
     final start = math.max(0.0, (startedMs - t0) / 1000.0);
 
     final double? end;
@@ -326,7 +313,7 @@ AgentTraceBuildResult buildAgentTraceSpans({
       end = null;
       anyRunning = true;
     } else {
-      final finishedMs = _parseEpochMs(child['finishedAt']);
+      final finishedMs = kbParseEpochMs(child['finishedAt']);
       if (finishedMs != null && finishedMs >= startedMs) {
         end = math.max(start + 0.1, (finishedMs - t0) / 1000.0);
       } else {
@@ -348,7 +335,7 @@ AgentTraceBuildResult buildAgentTraceSpans({
           : stepSpans.length + 1;
       final stepKindRaw = step['kind'];
       final stepStatus = step['status'];
-      final stepStartedMs = _parseEpochMs(step['startedAt']);
+      final stepStartedMs = kbParseEpochMs(step['startedAt']);
       final stepStart = stepStartedMs != null
           ? math.max(start, (stepStartedMs - t0) / 1000.0)
           : cursorSec;
@@ -358,7 +345,7 @@ AgentTraceBuildResult buildAgentTraceSpans({
         stepEnd = null;
         anyRunning = true;
       } else {
-        final stepFinishedMs = _parseEpochMs(step['finishedAt']);
+        final stepFinishedMs = kbParseEpochMs(step['finishedAt']);
         if (stepFinishedMs != null &&
             stepStartedMs != null &&
             stepFinishedMs >= stepStartedMs) {
@@ -498,7 +485,9 @@ AgentTraceBuildResult buildAgentTraceSpans({
   }
 
   final rawGoal = '${task['goal'] ?? ''}'.trim();
-  final rootName = rawGoal.isEmpty ? '主任务' : _truncateChars(rawGoal, 28);
+  final rootName = rawGoal.isEmpty
+      ? '主任务'
+      : kbTruncateChars(rawGoal, 28, collapseWhitespace: true);
 
   final rootSpan = AgentTraceSpan(
     id: 'task:$taskId',

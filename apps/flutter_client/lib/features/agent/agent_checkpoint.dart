@@ -13,9 +13,7 @@ String? formatAgentCheckpointTime(Object? raw) {
   if (raw is! String || raw.isEmpty) return null;
   final parsed = DateTime.tryParse(raw)?.toLocal();
   if (parsed == null) return null;
-  final h = parsed.hour.toString().padLeft(2, '0');
-  final m = parsed.minute.toString().padLeft(2, '0');
-  return '$h:$m';
+  return kbFormatTimeHm(parsed);
 }
 
 /// Restores a document revision against [baseRevision] via the documents API.
