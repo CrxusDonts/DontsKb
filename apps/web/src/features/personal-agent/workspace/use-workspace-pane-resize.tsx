@@ -1,4 +1,5 @@
 import { type PointerEvent, useEffect, useRef, useState } from 'react';
+import { clamp } from '../../../ui/format-utils';
 
 const preferenceKey = 'dontskb:agent-workspace-width:v1';
 const minWidth = 360;
@@ -7,19 +8,19 @@ const maxLimit = 780;
 function defaultWidthForViewport() {
   if (typeof window === 'undefined') return 480;
   const w = window.innerWidth;
-  if (w >= 1280) return Math.round(Math.max(480, Math.min(560, (w - 256) * 0.44)));
-  return Math.round(Math.max(380, Math.min(480, (w - 256) * 0.44)));
+  if (w >= 1280) return Math.round(clamp((w - 256) * 0.44, 480, 560));
+  return Math.round(clamp((w - 256) * 0.44, 380, 480));
 }
 
 function viewportLimit() {
   if (typeof window === 'undefined') return 640;
   const minConversation = window.innerWidth >= 1280 ? 380 : 360;
   const sidebarAllowance = 260;
-  return Math.max(minWidth, Math.min(maxLimit, window.innerWidth - sidebarAllowance - minConversation));
+  return clamp(window.innerWidth - sidebarAllowance - minConversation, minWidth, maxLimit);
 }
 
-function clamp(width: number, max: number) {
-  return Math.round(Math.max(minWidth, Math.min(max, width)));
+function clampWidth(width: number, max: number) {
+  return Math.round(clamp(width, minWidth, max));
 }
 
 function readWidth() {
@@ -38,7 +39,7 @@ export function useWorkspacePaneResize(enabled: boolean) {
   const [resizing, setResizing] = useState(false);
   const handleRef = useRef<HTMLDivElement>(null);
   const drag = useRef<{ pointerId: number; startX: number; startWidth: number; preference: number } | null>(null);
-  const width = clamp(preferredWidth, maxWidth);
+  const width = clampWidth(preferredWidth, maxWidth);
 
   const save = (value: number) => {
     setPreferredWidth(value);
@@ -79,7 +80,7 @@ export function useWorkspacePaneResize(enabled: boolean) {
     if (active === null || active.pointerId !== event.pointerId) return;
     drag.current = null;
     // Right pane widens as pointer moves left.
-    save(clamp(active.startWidth + (active.startX - event.clientX), maxWidth));
+    save(clampWidth(active.startWidth + (active.startX - event.clientX), maxWidth));
     setResizing(false);
     if (event.currentTarget.hasPointerCapture(event.pointerId)) {
       event.currentTarget.releasePointerCapture(event.pointerId);
@@ -115,7 +116,7 @@ export function useWorkspacePaneResize(enabled: boolean) {
       onPointerMove={event => {
         const active = drag.current;
         if (active !== null && active.pointerId === event.pointerId) {
-          setPreferredWidth(clamp(active.startWidth + (active.startX - event.clientX), maxWidth));
+          setPreferredWidth(clampWidth(active.startWidth + (active.startX - event.clientX), maxWidth));
         }
       }}
       onPointerUp={finish}
@@ -123,7 +124,7 @@ export function useWorkspacePaneResize(enabled: boolean) {
       onLostPointerCapture={cancel}
       onDoubleClick={() => {
         cancel();
-        save(clamp(defaultWidthForViewport(), maxWidth));
+        save(clampWidth(defaultWidthForViewport(), maxWidth));
       }}
       onKeyDown={event => {
         if (event.key === 'Escape') {
@@ -144,7 +145,7 @@ export function useWorkspacePaneResize(enabled: boolean) {
                   : null;
         if (next !== null) {
           event.preventDefault();
-          save(clamp(next, maxWidth));
+          save(clampWidth(next, maxWidth));
         }
       }}
     />

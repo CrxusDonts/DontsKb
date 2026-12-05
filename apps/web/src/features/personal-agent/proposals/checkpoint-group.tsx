@@ -3,6 +3,7 @@ import { cn } from '@dontskb/ui/kit/cn';
 import { DisclosureBody } from '@dontskb/ui/kit/disclosure-body';
 import { BookmarkIcon, ChevronDownIcon, EyeIcon } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { formatLocalTimeHm } from '../../../ui/format-utils';
 import { useReviewHost } from '../approval/review-host';
 import type { PersonalAgentApi } from '../personal-agent-api';
 import type { WorkRefSummary } from '../runtime/task-stream';
@@ -90,13 +91,6 @@ export function resolveCheckpointArticleTitle(
   return exactMatch?.title?.trim() || latestDocMatch?.title?.trim() || undefined;
 }
 
-function formatCheckpointTime(iso?: string | null): string | undefined {
-  if (!iso) return undefined;
-  const parsed = Date.parse(iso);
-  if (!Number.isFinite(parsed)) return undefined;
-  return new Date(parsed).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' });
-}
-
 export interface CheckpointGroupProps {
   proposals: readonly Proposal[];
   references?: readonly WorkRefSummary[] | undefined;
@@ -154,7 +148,7 @@ export function CheckpointGroup({
       }
     }
 
-    const times = proposals.map(p => formatCheckpointTime(p.updatedAt)).filter((t): t is string => Boolean(t));
+    const times = proposals.map(p => formatLocalTimeHm(p.updatedAt)).filter((t): t is string => Boolean(t));
     const firstTime = times[0];
     const lastTime = times.at(-1);
     const range = firstTime && lastTime ? (firstTime === lastTime ? firstTime : `${firstTime}–${lastTime}`) : firstTime;
@@ -204,7 +198,9 @@ export function CheckpointGroup({
           <span title={summaryLabel} className="min-w-0 flex-1 truncate font-medium text-kb-ink">
             {summaryLabel}
           </span>
-          {timeRange ? <span className="kb-tabular shrink-0 font-mono text-[11px] text-kb-ink-3">{timeRange}</span> : null}
+          {timeRange ? (
+            <span className="kb-tabular shrink-0 font-mono text-[11px] text-kb-ink-3">{timeRange}</span>
+          ) : null}
           <div className="flex shrink-0 items-center gap-0.5">
             <button
               ref={inspectLatestRef}

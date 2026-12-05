@@ -1,28 +1,17 @@
 'use client';
 
 import type * as React from 'react';
+import { formatCompactTokenCount as formatTokenCount } from '../../../ui/format-utils';
 import { HoverCard, HoverCardContent, HoverCardTrigger } from './hover-card';
 import { Popover, PopoverContent, PopoverTrigger } from './popover';
 import { cn } from './utils';
+
+export { formatCompactTokenCount as formatTokenCount } from '../../../ui/format-utils';
 
 export interface ContextMeterSlice {
   label: string;
   tokens: number;
   detail?: string | undefined;
-}
-
-export function formatTokenCount(n: number): string {
-  const safe = Number.isFinite(n) && n > 0 ? n : 0;
-  if (safe >= 1_000_000) {
-    const m = (safe / 1_000_000).toFixed(1);
-    return `${m.endsWith('.0') ? m.slice(0, -2) : m}M`;
-  }
-  if (safe >= 10_000) return `${Math.round(safe / 1_000)}k`;
-  if (safe >= 1_000) {
-    const k = (safe / 1_000).toFixed(1);
-    return `${k.endsWith('.0') ? k.slice(0, -2) : k}k`;
-  }
-  return String(Math.round(safe));
 }
 
 export function contextMeterColor(pct: number): string {

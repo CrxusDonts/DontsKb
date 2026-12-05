@@ -1,28 +1,11 @@
 import type { BackendComponents } from '@dontskb/api-client';
 import { Button } from '@dontskb/ui/kit/button';
 import { cn } from '@dontskb/ui/kit/cn';
-import { Bot, FileText, Inbox, Layers, Paperclip } from 'lucide-react';
-import {
-  type ComponentProps,
-  createContext,
-  memo,
-  type ReactNode,
-  useCallback,
-  useContext,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from 'react';
-import Markdown, { defaultUrlTransform } from 'react-markdown';
-import remarkGfm from 'remark-gfm';
-import { formatAssetSize } from '../../../ui/format-bytes';
-import { readableParagraphs } from '../../../ui/readable-paragraphs';
+import { Bot } from 'lucide-react';
+import { memo, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { AgentInsertMode } from '../../editor/selection/ask-agent-context';
-import { InlineCitation } from '../cuelark/inline-citation';
 import { Message, MessageActions, MessageAvatar, MessageContent } from '../cuelark/message';
-import { type SourceKind, Sources } from '../cuelark/sources';
-import { AgentInternalLink } from '../navigation';
+import { Sources } from '../cuelark/sources';
 import type { PersonalAgentApi } from '../personal-agent-api';
 import { articleReceipt, hasArticleReceipt, isArticleProposal } from '../proposals/document-receipt';
 import type { ActionOutcome } from '../runtime/operation-outcome';
@@ -33,233 +16,24 @@ import type { WorkspaceOutputSelection } from '../workspace/workspace-types';
 import { normalizeAgentCitationMarkdown } from './citation-markdown';
 import { ConversationForkMenu } from './conversation-fork-menu';
 import type { ExecutionApi } from './execution-item';
-import { MarkdownCodeBlock, MarkdownStreamingContext } from './markdown-code-block';
-import { MarkdownBlockquote, MarkdownTable } from './markdown-rich-elements';
+import { MarkdownStreamingContext } from './markdown-code-block';
 import { MaterialViewer } from './material-viewer';
 import { ClosedMessage, InterimMarkdown, mergeMessages } from './message-history';
 import { SentReferences } from './sent-references';
 import { AnswerReflowActions, CopyButton } from './task-answer-actions';
 import { QueuedTaskEditor, TaskBanner } from './task-banner';
 import { TaskFiles } from './task-files';
+import {
+  CitationContext,
+  collectCitedMaterialNumbers,
+  describeSource,
+  TaskAnswerMarkdown,
+} from './task-message-citations';
+import { TaskMessageAttachments, TaskMessageDeliveryLinks } from './task-message-deliveries';
 import { TaskProgress } from './task-progress';
 
-type Material = PersonalTask['materials'][number];
-const prefix = 'dontskb-material:';
-const GENERIC_SOURCE_TITLES = new Set(['网络搜索', '网页正文', '同站资料', '研究报告', '网页正文提取']);
-
-function stripVendorPrefix(title: string): string {
-  return title
-    .replace(/^Tavily\s*(?:搜索|网页|站点|研究)\s*·\s*/i, '')
-    .replace(/^Tavily\s+/i, '')
-    .trim();
-}
-
-function describeSource(material: Material): {
-  primary: string;
-  secondary?: string | undefined;
-  fullLabel: string;
-} {
-  const card = material.card ?? null;
-  const subtitle = card?.subtitle?.trim() || undefined;
-  const cleanedTitle = stripVendorPrefix(material.title) || material.title;
-  const revisionLabel = material.documentId && material.revision > 0 ? `修订 v${material.revision}` : undefined;
-  const isWeb = card?.kind === 'web_page' || card?.kind === 'web_search';
-  const isGenericTitle = GENERIC_SOURCE_TITLES.has(cleanedTitle);
-
-  let primary: string;
-  let secondary: string | undefined;
-
-  if (isWeb && subtitle) {
-    if (!isGenericTitle && cleanedTitle !== subtitle) {
-      primary = cleanedTitle;
-      secondary = subtitle;
-    } else {
-      primary = subtitle;
-      secondary = undefined;
-    }
-  } else {
-    primary = cleanedTitle;
-    if (revisionLabel) {
-      secondary =
-        subtitle && subtitle !== cleanedTitle && subtitle !== revisionLabel
-          ? `${revisionLabel} · ${subtitle}`
-          : revisionLabel;
-    } else if (subtitle && subtitle !== cleanedTitle) {
-      secondary = subtitle;
-    } else if (!card && material.characters > 0) {
-      secondary = `${material.characters.toLocaleString('zh-CN')} 字`;
-    }
-  }
-
-  const description = revisionLabel ? secondary : subtitle;
-  return {
-    primary,
-    secondary,
-    fullLabel: description && description !== material.title ? `${material.title} · ${description}` : material.title,
-  };
-}
-
-const CitationContext = createContext<{
-  numbers: Map<string, number>;
-  materials: Material[];
-  open: (id: string) => void;
-} | null>(null);
-function MaterialLink({ href, children }: ComponentProps<'a'>) {
-  const citations = useContext(CitationContext)!;
-  if (!href?.startsWith(prefix))
-    return (
-      <a href={href} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer">
-        {children}
-      </a>
-    );
-  const id = href.slice(prefix.length),
-    number = citations.numbers.get(id);
-  const material = number ? citations.materials.find(m => m.id === id) : undefined;
-  if (number && material) {
-    const { primary, secondary } = describeSource(material);
-    const kind: SourceKind =
-      material.card?.kind ?? (material.documentId ? 'document' : material.captureId ? 'capture' : 'text');
-    const excerpt = material.card?.summary?.trim() || undefined;
-    const url = material.card?.url?.trim() || undefined;
-    return (
-      <InlineCitation
-        index={number}
-        ariaLabel={`引用 ${number}：${material.title}`}
-        source={{
-          title: primary,
-          kind,
-          detail: secondary,
-          excerpt,
-          url,
-        }}
-        onSelect={() => citations.open(id)}
-      />
-    );
-  }
-  return <span>{children}（来源未核实）</span>;
-}
-function MaterialImage({ alt }: ComponentProps<'img'>) {
-  return <span>[图片：{alt || '未加载'}]</span>;
-}
 const NOOP = () => {};
-function transformMaterialUrl(url: string) {
-  return url.startsWith(prefix) ? url : defaultUrlTransform(url);
-}
-const markdownComponents = {
-  img: MaterialImage,
-  a: MaterialLink,
-  pre: MarkdownCodeBlock,
-  blockquote: MarkdownBlockquote,
-  table: MarkdownTable,
-};
-const taskRemarkPlugins: NonNullable<ComponentProps<typeof Markdown>['remarkPlugins']> = [
-  remarkGfm,
-  [readableParagraphs, { incremental: true }],
-];
 
-function stripFencedCodeBlocks(markdown: string): string {
-  const lines = markdown.split(/\r?\n/);
-  const kept: string[] = [];
-  let fenceChar = '';
-  let fenceLen = 0;
-  for (const line of lines) {
-    const match = /^[ \t]{0,3}(`{3,}|~{3,})/.exec(line);
-    if (!fenceChar) {
-      if (match) {
-        const marker = match[1]!;
-        if (marker[0] === '`' && line.slice(match[0].length).includes('`')) {
-          kept.push(line);
-        } else {
-          fenceChar = marker[0]!;
-          fenceLen = marker.length;
-        }
-      } else {
-        kept.push(line);
-      }
-    } else {
-      const closeMatch = /^[ \t]{0,3}(`{3,}|~{3,})[ \t]*$/.exec(line);
-      if (closeMatch && closeMatch[1]![0] === fenceChar && closeMatch[1]!.length >= fenceLen) {
-        fenceChar = '';
-        fenceLen = 0;
-      }
-    }
-  }
-  return kept.join('\n');
-}
-
-function stripInlineCodeSpans(text: string): string {
-  let out = '';
-  let i = 0;
-  while (i < text.length) {
-    if (text[i] === '`') {
-      let ticks = 1;
-      while (i + ticks < text.length && text[i + ticks] === '`') ticks++;
-      const closing = text.indexOf('`'.repeat(ticks), i + ticks);
-      if (closing >= 0) {
-        i = closing + ticks;
-        continue;
-      }
-      out += '`'.repeat(ticks);
-      i += ticks;
-      continue;
-    }
-    out += text[i];
-    i++;
-  }
-  return out;
-}
-
-function collectCitedMaterialNumbers(markdown: string, materialIds: ReadonlySet<string>): Map<string, number> {
-  const numbers = new Map<string, number>();
-  if (!markdown || materialIds.size === 0) return numbers;
-  const withoutFences = stripFencedCodeBlocks(markdown);
-  const definitions = new Map<string, string>();
-  const defPattern = /^[ \t]{0,3}\[([^\]]+)\]:[ \t]*<?(dontskb-material:[^\s>]+)>?/gm;
-  for (let match = defPattern.exec(withoutFences); match !== null; match = defPattern.exec(withoutFences)) {
-    const label = match[1]!.trim().replace(/\s+/g, ' ').toLowerCase();
-    const url = match[2]!;
-    if (!definitions.has(label)) definitions.set(label, url);
-  }
-  const prose = stripInlineCodeSpans(withoutFences.replace(defPattern, ''));
-  const tokenPattern = /\[((?:[^\]\\]|\\.)*)\](?:\(\s*<?(dontskb-material:[^\s)>]+)>?[^)]*\)|\[([^\]]*)\])?/g;
-  for (let match = tokenPattern.exec(prose); match !== null; match = tokenPattern.exec(prose)) {
-    const labelText = match[1] ?? '';
-    const inlineUrl = match[2];
-    const refLabel = match[3];
-    let url: string | undefined;
-    if (inlineUrl) {
-      url = inlineUrl;
-    } else if (refLabel !== undefined) {
-      const lookup = (refLabel.trim() || labelText.trim()).replace(/\s+/g, ' ').toLowerCase();
-      url = definitions.get(lookup);
-    } else if (definitions.size > 0) {
-      const nextChar = prose[tokenPattern.lastIndex];
-      if (nextChar !== '(' && nextChar !== '[' && nextChar !== ':') {
-        const lookup = labelText.trim().replace(/\s+/g, ' ').toLowerCase();
-        url = definitions.get(lookup);
-      }
-    }
-    if (!url?.startsWith(prefix)) continue;
-    const id = url.slice(prefix.length);
-    if (materialIds.has(id) && !numbers.has(id)) {
-      numbers.set(id, numbers.size + 1);
-    }
-  }
-  return numbers;
-}
-
-const TaskAnswerMarkdown = memo(function TaskAnswerMarkdown({ text }: { text: string }) {
-  return (
-    <Markdown
-      skipHtml
-      remarkPlugins={taskRemarkPlugins}
-      urlTransform={transformMaterialUrl}
-      components={markdownComponents}
-    >
-      {text}
-    </Markdown>
-  );
-});
 export const TaskMessage = memo(function TaskMessage({
   task,
   triggerMessage,
@@ -430,36 +204,12 @@ export const TaskMessage = memo(function TaskMessage({
       >
         {task.scheduleTrigger && <ScheduleRunEvent task={task} trigger={task.scheduleTrigger} />}
         {!task.scheduleTrigger && !triggerMessage && <span className="text-xs text-muted-foreground">任务目标</span>}
-        {(sourceRef || (task.inputAssets?.length ?? 0) > 0) && (
-          <div aria-label="消息关联材料" className="flex max-w-[80%] flex-wrap justify-end gap-1">
-            {sourceRef && sourceRefLabel && (
-              <button
-                type="button"
-                data-slot="source-ref-badge"
-                onClick={() => onOpenWorkRef?.(sourceRef.ref)}
-                className="inline-flex max-w-full cursor-pointer items-center gap-1.5 rounded-full border-0 bg-kb-well px-2.5 py-0.5 text-[11.5px] font-medium text-kb-ink-2 transition-colors hover:bg-kb-well/80 hover:text-kb-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kb-ring"
-              >
-                <Layers aria-hidden className="size-3 shrink-0" />
-                <span className="min-w-0 truncate">{sourceRefLabel}</span>
-                {task.reworkOfTaskId && (
-                  <span className="kb-glass-chrome shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-medium text-kb-ink-2">
-                    返工
-                  </span>
-                )}
-              </button>
-            )}
-            {(task.inputAssets ?? []).map(asset => (
-              <span
-                key={`input:${asset.assetId}`}
-                className="inline-flex max-w-full items-center gap-1 rounded-full bg-kb-well/85 px-2.5 py-0.5 text-[11.5px] text-kb-ink-2"
-              >
-                <Paperclip aria-hidden className="size-3 shrink-0" />
-                <span className="min-w-0 max-w-44 truncate">{asset.fileName}</span>
-                <span className="kb-tabular shrink-0 text-[11px] text-kb-ink-3">{formatAssetSize(asset.size)}</span>
-              </span>
-            ))}
-          </div>
-        )}
+        <TaskMessageAttachments
+          task={task}
+          sourceRef={sourceRef}
+          sourceRefLabel={sourceRefLabel}
+          onOpenWorkRef={onOpenWorkRef}
+        />
         {!task.scheduleTrigger && (!editing || task.status !== 'queued') && (
           <MessageContent className="whitespace-pre-wrap break-words [overflow-wrap:anywhere]">
             {triggerMessage?.content ?? task.goal}
@@ -571,55 +321,7 @@ export const TaskMessage = memo(function TaskMessage({
                 </div>
               ) : null}
               {articleProposals}
-              {openableNonOutputDeliveries.length > 0 && (
-                <section aria-label="已交付对象" className="flex w-full min-w-0 max-w-[580px] flex-wrap gap-1.5">
-                  {openableNonOutputDeliveries.map(item => {
-                    const ref = item.ref!;
-                    const isDraft = item.status === 'draft';
-                    const Icon = ref.refType === 'capture' ? Inbox : FileText;
-                    const href =
-                      ref.refType === 'document'
-                        ? `/documents/${encodeURIComponent(ref.documentId)}`
-                        : ref.refType === 'capture'
-                          ? `/captures/${encodeURIComponent(ref.captureId)}`
-                          : undefined;
-                    const pill = (
-                      <>
-                        <Icon aria-hidden className="size-3.5 shrink-0 text-kb-ink-2" />
-                        <span className="min-w-0 truncate font-medium text-kb-ink">{item.label}</span>
-                        <span
-                          className={cn(
-                            'shrink-0 rounded-full px-2 py-0.5 text-[10.5px] font-medium',
-                            isDraft ? 'bg-kb-warning-tint text-kb-warning' : 'bg-kb-accent-soft text-kb-accent-fg',
-                          )}
-                        >
-                          {isDraft ? '草稿' : '已交付'}
-                        </span>
-                      </>
-                    );
-                    return onOpenWorkRef ? (
-                      <button
-                        key={item.deliveryId}
-                        type="button"
-                        data-slot="delivery-ref-card"
-                        onClick={() => onOpenWorkRef(ref)}
-                        className="kb-glass-panel inline-flex min-w-0 max-w-full cursor-pointer items-center gap-2 rounded-[14px] px-3.5 py-2 text-xs transition-all hover:bg-kb-well/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kb-ring"
-                      >
-                        {pill}
-                      </button>
-                    ) : (
-                      <AgentInternalLink
-                        key={item.deliveryId}
-                        data-slot="delivery-ref-card"
-                        href={href}
-                        className="kb-glass-panel inline-flex min-w-0 max-w-full items-center gap-2 rounded-[14px] px-3.5 py-2 text-xs no-underline transition-all hover:bg-kb-well/60"
-                      >
-                        {pill}
-                      </AgentInternalLink>
-                    );
-                  })}
-                </section>
-              )}
+              <TaskMessageDeliveryLinks deliveries={openableNonOutputDeliveries} onOpenWorkRef={onOpenWorkRef} />
               <TaskFiles
                 key={task.id}
                 taskId={task.id}
@@ -645,14 +347,17 @@ export const TaskMessage = memo(function TaskMessage({
                         anchor={{ kind: 'task_answer', id: task.id, goalRevision: task.goalRevision }}
                       />
                     )}
-                    {text && !active && task.status === 'completed' && (onInsertToDocument || onCreatePageFromAnswer) && (
-                      <AnswerReflowActions
-                        markdown={text}
-                        canReplaceSelection={canReplaceSelection}
-                        onInsertToDocument={onInsertToDocument}
-                        onCreatePageFromAnswer={onCreatePageFromAnswer}
-                      />
-                    )}
+                    {text &&
+                      !active &&
+                      task.status === 'completed' &&
+                      (onInsertToDocument || onCreatePageFromAnswer) && (
+                        <AnswerReflowActions
+                          markdown={text}
+                          canReplaceSelection={canReplaceSelection}
+                          onInsertToDocument={onInsertToDocument}
+                          onCreatePageFromAnswer={onCreatePageFromAnswer}
+                        />
+                      )}
                   </MessageActions>
                   {ordered.length > 0 && (
                     <Sources

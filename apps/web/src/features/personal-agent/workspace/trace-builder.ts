@@ -1,3 +1,4 @@
+import { truncateCodePoints } from '../../../ui/format-utils';
 import type { TraceSpan } from '../cuelark/trace-waterfall';
 import {
   type AgentDelegatedTask,
@@ -42,8 +43,7 @@ function parseMs(iso?: string | null): number | null {
 function truncateGoal(text: string | null | undefined, maxChars = 28): string {
   const trimmed = text?.trim();
   if (!trimmed) return '主任务';
-  const chars = Array.from(trimmed);
-  return chars.length > maxChars ? `${chars.slice(0, maxChars).join('')}…` : trimmed;
+  return truncateCodePoints(trimmed, maxChars);
 }
 
 function buildStepSpans(

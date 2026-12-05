@@ -2,6 +2,11 @@ import type { BackendComponents } from '@dontskb/api-client';
 import { useEffect, useState } from 'react';
 import { TOOL_DISPLAY_LABELS } from './task-progress';
 
+export {
+  formatDelegatedDurationMs as formatDelegatedDuration,
+  formatStepDurationMs as formatStepDuration,
+} from '../../../ui/format-utils';
+
 export type AgentDelegatedTask = BackendComponents['schemas']['AgentDelegatedTask'];
 export type AgentDelegatedTaskDetail = BackendComponents['schemas']['AgentDelegatedTaskDetail'];
 export type AgentDelegatedTaskStep = BackendComponents['schemas']['AgentDelegatedTaskStep'];
@@ -69,26 +74,6 @@ export function delegatedErrorBannerTitle(
     default:
       return '子任务执行失败';
   }
-}
-
-export function formatDelegatedDuration(ms?: number | null, options?: { live?: boolean | undefined }): string | null {
-  if (ms == null || !Number.isFinite(ms) || ms < 0) return null;
-  if (options?.live) {
-    const seconds = Math.max(0, Math.floor(ms / 1000));
-    if (seconds < 600) return `${seconds}s`;
-    return `${Math.floor(seconds / 60)}m ${seconds % 60}s`;
-  }
-  if (ms < 100) return `${Math.round(ms)}ms`;
-  if (ms < 1000) return `${(ms / 1000).toFixed(1)}s`;
-  const seconds = Math.max(1, Math.round(ms / 1000));
-  if (seconds < 600) return `${seconds}s`;
-  return `${Math.floor(seconds / 60)}m ${seconds % 60}s`;
-}
-
-export function formatStepDuration(ms?: number | null): string | null {
-  if (ms == null || !Number.isFinite(ms) || ms < 0) return null;
-  if (ms < 100) return `${Math.round(ms)}ms`;
-  return `${(ms / 1000).toFixed(1)}s`;
 }
 
 export function useLiveElapsedMs(

@@ -13,6 +13,7 @@ import { Tooltip, TooltipProvider } from '@dontskb/ui/kit/tooltip';
 import { Link } from '@tanstack/react-router';
 import { Ellipsis } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
+import { formatRawJson } from '../../../ui/format-utils';
 import { Badge } from '../cuelark/badge';
 import { Confirmation } from '../cuelark/confirmation';
 import { ArtifactReports } from './artifact-reports';
@@ -87,7 +88,7 @@ function Parameters({ text, structured }: { text: string; structured?: Record<st
     <table aria-label="全部参数" className="w-full table-fixed bg-transparent text-left text-xs">
       <tbody>
         {Object.entries(values).map(([key, value]) => {
-          const content = typeof value === 'string' ? value : JSON.stringify(value, null, 2);
+          const content = typeof value === 'string' ? value : formatRawJson(value);
           return (
             <tr key={key} className="border-b-[0.5px] border-kb-hairline last:border-0">
               <th
@@ -268,7 +269,7 @@ export function ProposalCard({
                 <details className="kb-disclosure">
                   <summary>结构化结果</summary>
                   <pre className="max-h-48 overflow-auto whitespace-pre-wrap break-words">
-                    {JSON.stringify(proposal.receipt.externalResult.structuredContent, null, 2)}
+                    {formatRawJson(proposal.receipt.externalResult.structuredContent)}
                   </pre>
                 </details>
               )}
@@ -516,8 +517,8 @@ export function ProposalCard({
               <details className="kb-disclosure text-xs text-kb-fg-muted">
                 <summary className="cursor-pointer py-2">完整正文与格式属性</summary>
                 <div className="grid gap-4 md:grid-cols-2">
-                  <pre className="overflow-x-auto">{JSON.stringify(detail.beforeContent, null, 2)}</pre>
-                  <pre className="overflow-x-auto">{JSON.stringify(detail.afterContent, null, 2)}</pre>
+                  <pre className="overflow-x-auto">{formatRawJson(detail.beforeContent)}</pre>
+                  <pre className="overflow-x-auto">{formatRawJson(detail.afterContent)}</pre>
                 </div>
               </details>
             </>

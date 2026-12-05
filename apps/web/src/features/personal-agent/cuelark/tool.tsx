@@ -3,6 +3,7 @@
 import { Spinner } from '@dontskb/ui/kit/spinner';
 import { AlertTriangleIcon, CheckIcon, ChevronDownIcon, CircleDashedIcon, WrenchIcon } from 'lucide-react';
 import * as React from 'react';
+import { formatRawJson } from '../../../ui/format-utils';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from './collapsible';
 import { flash, pop } from './motion';
 import { cn } from './utils';
@@ -22,8 +23,6 @@ type ToolProps = Omit<React.ComponentProps<typeof Collapsible>, 'children'> & {
   duration?: number | undefined;
   icon?: React.ReactNode;
 };
-
-const print = (v: unknown) => (typeof v === 'string' ? v : JSON.stringify(v, null, 2));
 
 /**
  * One tool call, compact by default: the mono tool name, a live status, and timing. Expand
@@ -96,7 +95,7 @@ function Tool({
                 <section className="grid min-w-0 grid-cols-1 gap-1.5">
                   <h4 className="cue-label m-0">参数</h4>
                   <pre className="m-0 max-h-48 min-w-0 max-w-full overflow-auto rounded-kb-ribbon bg-kb-surface/85 p-3 font-mono text-[0.75rem] leading-[1.625] text-kb-ink">
-                    {print(input)}
+                    {formatRawJson(input)}
                   </pre>
                 </section>
               )}
@@ -111,7 +110,7 @@ function Tool({
                       status === 'error' && 'bg-kb-danger-tint/60 text-kb-danger',
                     )}
                   >
-                    {print(output)}
+                    {formatRawJson(output)}
                   </pre>
                 </section>
               )}

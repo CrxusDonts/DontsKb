@@ -1,4 +1,5 @@
 import type { BackendComponents } from '@dontskb/api-client';
+import { formatCompactDurationMs as formatCompactDuration } from '../../../ui/format-utils';
 import type { AgentDelegatedTask } from '../messages/delegated-task-meta';
 import type { PersonalTask } from '../runtime/task-stream';
 import { mergeWorkspaceOutputs } from '../runtime/workspace-outputs';
@@ -84,16 +85,7 @@ export interface BuildConversationOverviewParams {
   schedulesCount?: number | undefined;
 }
 
-export function formatCompactDuration(ms: number): string {
-  if (!Number.isFinite(ms) || ms <= 0) return '';
-  if (ms < 1000) return `${Math.round(ms)}ms`;
-  const seconds = ms / 1000;
-  if (seconds < 600) return `${seconds.toFixed(1)}s`;
-  const totalSeconds = Math.round(seconds);
-  const mins = Math.floor(totalSeconds / 60);
-  const rem = totalSeconds % 60;
-  return `${mins}m ${rem}s`;
-}
+export { formatCompactDurationMs as formatCompactDuration } from '../../../ui/format-utils';
 
 function matchCachedWorkspace(
   task: PersonalTask,
