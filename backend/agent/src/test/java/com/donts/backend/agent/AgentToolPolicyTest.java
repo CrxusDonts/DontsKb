@@ -60,7 +60,7 @@ class AgentToolPolicyTest {
   /**
    * 仅单轨个人助手保留的可信技能加载工具名。
    */
-  static final Set<String> SKILL = Set.of("load_skill_through_path");
+  static final Set<String> SKILL = Set.of("load_skill");
 
   @Test
   void enumCodesAreUniqueAndDescriptionsArePresentWithoutChangingWireNames() {
@@ -77,18 +77,7 @@ class AgentToolPolicyTest {
     expected.add("search_references");
     expected.add("manage_schedule");
     expected.addAll(Set.of("memory_save", "memory_correct", "memory_forget", "recall_episodes"));
-    expected.addAll(
-        List.of(
-            "read_file",
-            "write_file",
-            "edit_file",
-            "grep_files",
-            "glob_files",
-            "list_files",
-            "execute",
-            "publish_workspace_output",
-            "sync_materials_to_sandbox",
-            "inspect_sandbox_image"));
+    expected.addAll(List.of("read_file", "write_file", "edit_file", "execute", "publish_output"));
     assertThat(AgentTool.values())
         .extracting(AgentTool::getCode)
         .doesNotHaveDuplicates()

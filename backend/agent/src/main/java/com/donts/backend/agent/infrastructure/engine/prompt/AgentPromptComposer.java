@@ -1,10 +1,12 @@
 package com.donts.backend.agent.infrastructure.engine.prompt;
 
 import com.donts.backend.agent.application.capability.TaskToolCatalog;
+import com.donts.backend.agent.application.skill.dto.FrozenSkill;
 import com.donts.backend.agent.application.task.dto.CapabilitySnapshot;
 import com.donts.backend.agent.domain.task.model.ApprovalMode;
 import com.donts.backend.agent.infrastructure.engine.AgentTool;
 import java.util.EnumSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.StringJoiner;
@@ -35,6 +37,31 @@ public final class AgentPromptComposer {
     if (snapshot.approvalMode() == ApprovalMode.BYPASS) {
       sections.add(AgentPrompt.APPROVAL_BYPASS.text());
     }
+    String skillsSection = renderAvailableSkills(snapshot.skills());
+    if (skillsSection != null) {
+      sections.add(skillsSection);
+    }
     return sections.toString();
+  }
+
+  private static String renderAvailableSkills(List<FrozenSkill> skills) {
+    if (skills == null || skills.isEmpty()) {
+      return null;
+    }
+    StringBuilder builder = new StringBuilder();
+    builder.append("<available_skills>\n");
+    for (FrozenSkill skill : skills) {
+      if (skill == null || skill.name() == null || skill.name().isBlank()) {
+        continue;
+      }
+      String desc = skill.description() == null ? "" : skill.description().strip();
+      builder.append("- ").append(skill.name().strip());
+      if (!desc.isEmpty()) {
+        builder.append(": ").append(desc);
+      }
+      builder.append('\n');
+    }
+    builder.append("</available_skills>");
+    return builder.toString();
   }
 }

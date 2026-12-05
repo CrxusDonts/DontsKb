@@ -35,6 +35,9 @@ public class WorkspaceCheckpoints {
    */
   private static final String ARCHIVE_MEDIA_TYPE = "application/x-tar";
 
+  /** 命令前置检查点操作前缀（用于拒绝旧版命令前快照冒充完成后状态）。 */
+  private static final String BEFORE_OPERATION_PREFIX = "before:";
+
   /** 命令后置检查点操作前缀。 */
   private static final String AFTER_OPERATION_PREFIX = "after:";
 
@@ -286,24 +289,41 @@ public class WorkspaceCheckpoints {
         });
   }
 
-  private void requireCommandCheckpoint(RunLease lease, String callId, CheckpointView latest) {
-    CheckpointView after =
-        store
-            .operation(lease.ownerId(), lease.taskId(), AFTER_OPERATION_PREFIX + callId)
-            .orElseThrow(
-                () -> new SandboxFailure(SandboxFailureCode.WORKSPACE_CHECKPOINT_UNAVAILABLE));
-    if (!CheckpointState.SAVED.getCode().equals(after.state())
-        || !CheckpointState.SAVED.getCode().equals(latest.state())
-        || after.goalRevision() != lease.goalRevision()
-        || !after.expiresAt().isAfter(clock.instant())
+  private void requireCommandCheckpoint(
+      RunLease lease, SandboxCommand command, CheckpointView latest) {
+    if (!CheckpointState.SAVED.getCode().equals(latest.state())
+        || latest.goalRevision() != lease.goalRevision()
+        || latest.expiresAt() == null
         || !latest.expiresAt().isAfter(clock.instant())
-        || !Objects.equals(after.templateId(), latest.templateId())
-        || after.createdAt() == null
         || latest.createdAt() == null
-        || after.createdAt().isAfter(latest.createdAt())
-        || (after.createdAt().equals(latest.createdAt()) && !after.id().equals(latest.id()))) {
+        || (latest.operationId() != null
+            && latest.operationId().startsWith(BEFORE_OPERATION_PREFIX))) {
       throw new SandboxFailure(SandboxFailureCode.WORKSPACE_CHECKPOINT_UNAVAILABLE);
     }
+    Optional<CheckpointView> explicitAfter =
+        store.operation(lease.ownerId(), lease.taskId(), AFTER_OPERATION_PREFIX + command.callId());
+    if (explicitAfter.isPresent()) {
+      CheckpointView after = explicitAfter.get();
+      if (!CheckpointState.SAVED.getCode().equals(after.state())
+          || after.goalRevision() != lease.goalRevision()
+          || !after.expiresAt().isAfter(clock.instant())
+          || !Objects.equals(after.templateId(), latest.templateId())
+          || after.createdAt() == null
+          || after.createdAt().isAfter(latest.createdAt())
+          || (after.createdAt().equals(latest.createdAt()) && !after.id().equals(latest.id()))) {
+        throw new SandboxFailure(SandboxFailureCode.WORKSPACE_CHECKPOINT_UNAVAILABLE);
+      }
+      return;
+    }
+    // 回合级 Checkpoint 模型：无需逐命令 after:<callId>，只要存在命令完成时刻之后保存的检查点即可安全恢复。
+    if (command.finishedAt() != null && latest.createdAt().isBefore(command.finishedAt())) {
+      throw new SandboxFailure(SandboxFailureCode.WORKSPACE_CHECKPOINT_UNAVAILABLE);
+    }
+  }
+
+  private void requireCommandCheckpoint(RunLease lease, String callId, CheckpointView latest) {
+    SandboxCommand synthetic = SandboxCommand.builder().callId(callId).build();
+    requireCommandCheckpoint(lease, synthetic, latest);
   }
 
   private Optional<CheckpointView> recoverable(RunLease lease) {
@@ -321,7 +341,7 @@ public class WorkspaceCheckpoints {
         }
         requireCommandCheckpoint(
             lease,
-            command.callId(),
+            command,
             latest.orElseThrow(
                 () -> new SandboxFailure(SandboxFailureCode.WORKSPACE_CHECKPOINT_UNAVAILABLE)));
       }

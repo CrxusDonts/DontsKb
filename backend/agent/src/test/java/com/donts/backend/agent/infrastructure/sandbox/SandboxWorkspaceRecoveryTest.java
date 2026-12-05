@@ -39,6 +39,8 @@ class SandboxWorkspaceRecoveryTest {
     var first = f.remote(f.lease, "sandbox", f.sdk, f.currentBytes);
     first.exec(f.context, "generate", 30);
     assertThat(f.command.get().exitCode()).isZero();
+    // 模拟回合末统一增量 Checkpoint 保存生成的文件字节。
+    f.checkpoints.save(f.lease, "sandbox", "turn:1", first.checkpoint());
     var next = f.lease.toBuilder().runId("next-agent-run").fencing(2).build();
     var restored = f.checkpoints.restore(next).orElseThrow();
     assertThat(restored).hasSize(1);

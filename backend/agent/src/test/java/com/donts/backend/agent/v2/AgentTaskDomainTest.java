@@ -513,7 +513,7 @@ class AgentTaskDomainTest {
     assertThat(draftItem.statusEnum()).isEqualTo(DeliveryStatus.DRAFT);
     assertThat(draftItem.isDelivered()).isFalse();
     assertThat(draftItem.reason()).isEqualTo("output_unpublished");
-    assertThat(draftItem.nextAction()).isEqualTo("publish_workspace_output");
+    assertThat(draftItem.nextAction()).isEqualTo("publish_output");
 
     PublishedOutputEvidence wrongDelivery =
         new PublishedOutputEvidence("del-other", outputRef, OUTPUT_FILE);

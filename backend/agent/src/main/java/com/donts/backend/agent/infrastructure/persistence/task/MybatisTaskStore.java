@@ -326,4 +326,13 @@ public class MybatisTaskStore implements TaskStore {
       String ownerId, String taskId, long goalRevision, List<DeliveryRequirement> requirements) {
     deliveryStore().saveInitialDeliveries(ownerId, taskId, goalRevision, requirements);
   }
+
+  @Override
+  @Transactional
+  public void recordActivatedSkill(RunLease lease, String skillName) {
+    if (lease == null || skillName == null || skillName.isBlank()) {
+      return;
+    }
+    tasks.appendActivatedSkill(lease.ownerId(), lease.taskId(), skillName.strip());
+  }
 }

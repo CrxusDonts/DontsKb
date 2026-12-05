@@ -263,10 +263,8 @@ public final class ToolTracePreview {
                   FIELD_FILE_PATH_SNAKE,
                   FIELD_FILE_PATH_CAMEL,
                   FIELD_WORKSPACE_PATH);
-          case AgentToolNames.PUBLISH_WORKSPACE_OUTPUT, AgentToolNames.INSPECT_SANDBOX_IMAGE ->
+          case AgentToolNames.PUBLISH_OUTPUT ->
               firstText(input, FIELD_SANDBOX_PATH, FIELD_PATH, FIELD_WORKSPACE_PATH);
-          case AgentToolNames.LIST_FILES, AgentToolNames.GLOB_FILES, AgentToolNames.GREP_FILES ->
-              firstText(input, FIELD_PATH, FIELD_DIRECTORY, FIELD_DIR);
           default -> "";
         };
     String normalized = normalizeWorkspacePath(raw);
@@ -313,11 +311,8 @@ public final class ToolTracePreview {
                   FIELD_FILE_PATH_CAMEL,
                   FIELD_WORKSPACE_PATH));
       case AgentToolNames.EXECUTE -> firstText(input, FIELD_COMMAND, "cmd");
-      case AgentToolNames.LIST_FILES, AgentToolNames.GLOB_FILES, AgentToolNames.GREP_FILES ->
-          extractSearchFiles(input);
-      case AgentToolNames.PUBLISH_WORKSPACE_OUTPUT, AgentToolNames.INSPECT_SANDBOX_IMAGE ->
-          extractWorkspaceOutput(input);
-      case AgentToolNames.LOAD_SKILL_THROUGH_PATH -> extractSkillLoad(input);
+      case AgentToolNames.PUBLISH_OUTPUT -> extractWorkspaceOutput(input);
+      case AgentToolNames.LOAD_SKILL -> extractSkillLoad(input);
       case TAVILY_SEARCH, AgentToolNames.SEARCH_KNOWLEDGE -> firstText(input, FIELD_QUERY, FIELD_Q);
       case TAVILY_EXTRACT, TAVILY_CRAWL, TAVILY_RESEARCH, TAVILY_RESEARCH_RESULT ->
           extractTavily(input);

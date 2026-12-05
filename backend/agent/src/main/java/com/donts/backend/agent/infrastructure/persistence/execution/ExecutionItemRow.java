@@ -37,8 +37,7 @@ public record ExecutionItemRow(
           AgentToolNames.WRITE_FILE,
           AgentToolNames.EDIT_FILE,
           AgentToolNames.READ_FILE,
-          AgentToolNames.PUBLISH_WORKSPACE_OUTPUT,
-          AgentToolNames.INSPECT_SANDBOX_IMAGE);
+          AgentToolNames.PUBLISH_OUTPUT);
 
   /** 兼容历史轨迹时提取终端退出码的匹配模式。 */
   private static final Pattern EXIT_CODE_PATTERN =

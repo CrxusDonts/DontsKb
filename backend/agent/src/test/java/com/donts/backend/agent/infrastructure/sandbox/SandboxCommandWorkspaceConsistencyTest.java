@@ -32,73 +32,19 @@ import reactor.core.publisher.Mono;
 
 class SandboxCommandWorkspaceConsistencyTest {
   @Test
-  void completedLedgerIsPublishedOnlyAfterChangedWorkspaceBytesAreSaved() throws Exception {
+  void completedCommandRecordsLedgerWithoutPerCommandTarCheckpoint() throws Exception {
     var fixture = new Fixture();
     fixture.open();
     var result = fixture.remote.exec(fixture.context, "generate", 30);
     assertThat(result.stdout()).isEqualTo("generated");
-    assertThat(fixture.saved.keySet()).containsExactly("before:call", "after:call");
-    assertThat(fixture.saved.get("before:call")).isEqualTo("old");
-    assertThat(fixture.saved.get("after:call")).isEqualTo("new");
+    assertThat(fixture.saved).isEmpty();
     assertThat(fixture.current.get().exitCode()).isZero();
-    assertThat(fixture.publishedWorkspace.get()).isEqualTo("new");
-  }
-
-  @Test
-  void checkpointFailureBeforeDispatchDoesNotRunOrCreateUnknownCommand() throws Exception {
-    var fixture = new Fixture();
-    doThrow(new SandboxFailure("workspace_checkpoint_failed"))
-        .when(fixture.checkpoints)
-        .save(any(), any(), eq("before:call"), any());
-    fixture.open();
-    assertThatThrownBy(() -> fixture.remote.exec(fixture.context, "generate", 30))
-        .isInstanceOf(SandboxFailure.class);
-    verify(fixture.sdk, never()).exec(any(), any(), any());
-    assertThat(fixture.current).hasValue(null);
-    assertThatThrownBy(fixture.remote::throwIfFailed).isInstanceOf(SandboxFailure.class);
-  }
-
-  @Test
-  void lostPostSnapshotCannotPublishResultOrRepeatCommand() throws Exception {
-    var fixture = new Fixture();
-    doThrow(new SandboxFailure("workspace_checkpoint_failed"))
-        .when(fixture.checkpoints)
-        .save(any(), any(), eq("after:call"), any());
-    fixture.open();
-    assertThatThrownBy(() -> fixture.remote.exec(fixture.context, "generate", 30))
-        .isInstanceOf(SandboxFailure.class);
     assertThat(fixture.bytes).hasValue("new");
-    assertThat(fixture.current.get().exitCode()).isNull();
-    assertThat(fixture.current.get().state()).isEqualTo("dispatched");
-    assertThatThrownBy(() -> fixture.remote.exec(fixture.context, "generate", 30))
-        .isInstanceOf(SandboxFailure.class);
-    assertThatThrownBy(
-            () ->
-                fixture.commands.begin(
-                    fixture.lease, "next-run", "call", fixture.current.get().inputHash()))
-        .isInstanceOf(SandboxFailure.class);
-    verify(fixture.sdk, times(1)).exec(any(), any(), any());
+    verify(fixture.transfer, never()).snapshot();
   }
 
   @Test
-  void checkpointFailureStaysFatalWhenRecordingThatFailureIsUnavailable() throws Exception {
-    var fixture = new Fixture();
-    doThrow(new SandboxFailure("workspace_checkpoint_failed"))
-        .when(fixture.checkpoints)
-        .save(any(), any(), eq("after:call"), any());
-    doThrow(new IllegalStateException("bookkeeping unavailable"))
-        .when(fixture.runs)
-        .checkpointFailed(any(), any());
-    fixture.open();
-    assertThatThrownBy(() -> fixture.remote.exec(fixture.context, "generate", 30))
-        .isInstanceOf(RuntimeException.class);
-    assertThatThrownBy(fixture.remote::throwIfFailed).isInstanceOf(SandboxFailure.class);
-    assertThat(fixture.current.get().exitCode()).isNull();
-    verify(fixture.sdk, times(1)).exec(any(), any(), any());
-  }
-
-  @Test
-  void nonzeroExitAlsoSnapshotsItsFileChangesBeforePublishingFailure() throws Exception {
+  void nonzeroExitRecordsFailureLedgerWithoutPerCommandTarCheckpoint() throws Exception {
     var fixture = new Fixture();
     when(fixture.sdk.exec(any(), any(), any()))
         .thenAnswer(
@@ -109,27 +55,9 @@ class SandboxCommandWorkspaceConsistencyTest {
     fixture.open();
     assertThatThrownBy(() -> fixture.remote.exec(fixture.context, "generate", 30))
         .isInstanceOf(SandboxException.ExecException.class);
-    assertThat(fixture.saved.get("after:call")).isEqualTo("failed-but-changed");
+    assertThat(fixture.saved).isEmpty();
     assertThat(fixture.current.get().exitCode()).isEqualTo(7);
-  }
-
-  @Test
-  void stableFingerprintSkipsBeforeArchiveButAfterStillSnapshots() throws Exception {
-    var fixture = new Fixture();
-    when(fixture.transfer.fingerprint()).thenReturn("a".repeat(64));
-    when(fixture.checkpoints.saveBeforeWithFingerprint(
-            any(), any(), eq("before:call"), eq("a".repeat(64)), any()))
-        .thenAnswer(
-            c -> {
-              fixture.saved.put("before:call", "reused");
-              return null;
-            });
-    fixture.open();
-    assertThat(fixture.remote.exec(fixture.context, "generate", 30).stdout())
-        .isEqualTo("generated");
-    assertThat(fixture.saved.get("before:call")).isEqualTo("reused");
-    assertThat(fixture.saved.get("after:call")).isEqualTo("new");
-    verify(fixture.transfer, times(1)).snapshot();
+    verify(fixture.transfer, never()).snapshot();
   }
 
   @Test
@@ -418,22 +346,13 @@ class SandboxCommandWorkspaceConsistencyTest {
         .thenReturn(new WorkspaceSnapshotOutcome(fp, null));
 
     fixture.open();
-    RuntimeContext firstCtx = RuntimeContext.builder().put(FencedSandbox.COMMAND, "call-1").build();
-    fixture.remote.exec(firstCtx, "generate", 30);
-    clearInvocations(fixture.transfer);
+    fixture.remote.markSavedFingerprint(fp);
+    WorkspaceSnapshotOutcome outcome = fixture.remote.checkpointIfChanged(false);
 
-    RuntimeContext secondCtx =
-        RuntimeContext.builder().put(FencedSandbox.COMMAND, "call-2").build();
-    fixture.remote.exec(secondCtx, "ls -la", 30);
-
-    verify(fixture.transfer).snapshotIfChanged(fp, true);
+    assertThat(outcome.fingerprint()).isEqualTo(fp);
+    assertThat(outcome.archive()).isNull();
     verify(fixture.transfer).snapshotIfChanged(fp, false);
     verify(fixture.transfer, never()).snapshot();
-    verify(fixture.checkpoints)
-        .saveBeforeWithFingerprint(
-            eq(fixture.lease), eq("sandbox"), eq("before:call-2"), eq(fp), any());
-    verify(fixture.checkpoints)
-        .saveWithFingerprint(eq(fixture.lease), eq("sandbox"), eq("after:call-2"), eq(fp), any());
   }
 
   @Test

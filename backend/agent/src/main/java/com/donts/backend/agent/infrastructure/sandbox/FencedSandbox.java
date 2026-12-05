@@ -7,6 +7,7 @@ import com.donts.backend.agent.application.sandbox.dto.*;
 import com.donts.backend.agent.application.skill.dto.SkillMountTarget;
 import com.donts.backend.agent.application.task.dto.RunLease;
 import com.donts.backend.agent.domain.task.service.ContentDigests;
+import com.donts.backend.agent.infrastructure.engine.context.BoundedToolOutput;
 import com.donts.backend.agent.infrastructure.sandbox.shared.WorkspacePaths;
 import com.donts.backend.common.error.*;
 import com.donts.backend.common.json.JsonUtils;
@@ -24,7 +25,6 @@ import java.util.concurrent.CancellationException;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Consumer;
-import java.util.function.Supplier;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
@@ -99,9 +99,6 @@ public final class FencedSandbox implements ManagedSandbox {
   /** 命令后快照先于完成账本；恢复与投影结束后由产品装配绑定。 */
   private WorkspaceCheckpoints checkpoints;
 
-  /** 命令后自动工作区产物同步回调（零额外远端扫描）。 */
-  private Consumer<byte[]> afterArchiveListener;
-
   /** 命令执行完成后用于追加终端事件的可选回调。 */
   private Consumer<SandboxCommand> commandListener;
 
@@ -116,8 +113,41 @@ public final class FencedSandbox implements ManagedSandbox {
   }
 
   public void bindOutputSync(Consumer<byte[]> afterArchive, Consumer<SandboxCommand> onCommand) {
-    this.afterArchiveListener = afterArchive;
     this.commandListener = onCommand;
+  }
+
+  /**
+   * 受围栏 I/O 门控保护的可抛出受检异常操作。
+   *
+   * @param <T> 操作返回值类型
+   */
+  @FunctionalInterface
+  interface IoOperation<T> {
+    T run() throws Exception;
+  }
+
+  /**
+   * 在统一 {@code ioGate} 与租约授权校验保护下执行受控程序（如离线图表渲染），
+   * 避免并发破坏工作区操作并即时传播取消与致命异常。
+   *
+   * @param operation 受控执行动作
+   * @param <T> 返回值类型
+   * @return 操作结果
+   * @throws Exception 执行失败时抛出原始异常
+   */
+  <T> T runUnderIoGate(IoOperation<T> operation) throws Exception {
+    enterIo();
+    try {
+      authorize();
+      T result = operation.run();
+      authorize();
+      return result;
+    } catch (RuntimeException failure) {
+      recordFatal(failure);
+      throw failure;
+    } finally {
+      ioGate.unlock();
+    }
   }
 
   public FencedSandbox(
@@ -301,7 +331,6 @@ public final class FencedSandbox implements ManagedSandbox {
     Instant startedAt = Instant.now();
     SandboxCommand tracked = track(context, command, requested, startedAt);
     if (tracked != null && tracked.exitCode() != null) {
-      checkpoints.requireCommandCheckpoint(lease, tracked.callId());
       runs.execution(
           lease,
           run.id(),
@@ -397,15 +426,12 @@ public final class FencedSandbox implements ManagedSandbox {
     String hash =
         ContentDigests.sha256(
             JsonUtils.toJson(List.of(command, requested)).getBytes(StandardCharsets.UTF_8));
-    if (checkpoints == null) {
-      throw new SandboxFailure(SandboxFailureCode.WORKSPACE_CHECKPOINT_FAILED);
-    }
     String boundedCommand = boundedCommand(command);
-    Runnable before = () -> saveCheckpoint("before:" + call);
+    Runnable noopBefore = () -> {};
     SandboxCommand started =
-        commands.begin(lease, run.id(), call, hash, boundedCommand, startedAt, before);
+        commands.begin(lease, run.id(), call, hash, boundedCommand, startedAt, noopBefore);
     if (started == null) {
-      started = commands.begin(lease, run.id(), call, hash, before);
+      started = commands.begin(lease, run.id(), call, hash, noopBefore);
     }
     return started;
   }
@@ -430,16 +456,8 @@ public final class FencedSandbox implements ManagedSandbox {
             .durationMs(durationMs)
             .finishedAt(finishedAt)
             .build();
-    byte[] archive = saveCheckpoint("after:" + tracked.callId());
     commands.finish(lease, run.id(), received);
     notifyCommand(received);
-    if (archive != null && afterArchiveListener != null) {
-      try {
-        afterArchiveListener.accept(archive);
-      } catch (RuntimeException ignored) {
-        /* 产物自动采集失败不阻断已确认的命令结果。 */
-      }
-    }
   }
 
   private void notifyCommand(SandboxCommand command) {
@@ -466,69 +484,6 @@ public final class FencedSandbox implements ManagedSandbox {
     return command.substring(0, end);
   }
 
-  private byte[] saveCheckpoint(String operation) {
-    try {
-      boolean isBefore = operation.startsWith("before:");
-      String known = lastSavedFingerprint;
-      if (known != null && transfer instanceof WorkspaceFileChannel channel) {
-        WorkspaceSnapshotOutcome outcome = channel.snapshotIfChanged(known, isBefore);
-        if (outcome != null) {
-          if (outcome.archive() == null) {
-            CheckpointView saved = saveReusedCheckpoint(operation, isBefore, outcome.fingerprint());
-            if (saved != null) {
-              markSavedFingerprint(saved.contentFingerprint());
-            }
-            return null;
-          }
-          CheckpointView saved = checkpoints.save(lease, run.id(), operation, outcome.archive());
-          if (saved != null) {
-            markSavedFingerprint(saved.contentFingerprint());
-          }
-          return outcome.archive();
-        }
-      }
-      if (isBefore) {
-        String fingerprint = fingerprint();
-        if (fingerprint != null) {
-          CheckpointView saved = saveReusedCheckpoint(operation, true, fingerprint);
-          if (saved != null) {
-            markSavedFingerprint(saved.contentFingerprint());
-          }
-          return null;
-        }
-      }
-      byte[] archive = checkpoint();
-      CheckpointView saved = checkpoints.save(lease, run.id(), operation, archive);
-      if (saved != null) {
-        markSavedFingerprint(saved.contentFingerprint());
-      }
-      return archive;
-    } catch (BusinessException denied) {
-      if (Set.of(
-              ErrorCode.AGENT_LEASE_LOST,
-              ErrorCode.UNAUTHENTICATED,
-              ErrorCode.AGENT_BUDGET_EXHAUSTED)
-          .contains(denied.getCode())) {
-        throw denied;
-      }
-      log.warn(
-          "Workspace checkpoint failed: taskId={}, runId={}, operation={}, errorCode={}",
-          lease.taskId(),
-          run.id(),
-          operation,
-          denied.getCode().getCode());
-      throw checkpointFailure();
-    } catch (Exception failure) {
-      log.warn(
-          "Workspace checkpoint failed: taskId={}, runId={}, operation={}, cause={}",
-          lease.taskId(),
-          run.id(),
-          operation,
-          describeFailure(failure));
-      throw checkpointFailure();
-    }
-  }
-
   private static String describeFailure(Throwable failure) {
     if (failure instanceof SandboxFailure sandboxFailure) {
       return sandboxFailure.getCode();
@@ -546,39 +501,13 @@ public final class FencedSandbox implements ManagedSandbox {
     return root.getClass().getSimpleName();
   }
 
-  private String fingerprint() throws Exception {
-    authorize();
-    String value = null;
-    if (transfer instanceof WorkspaceFileChannel channel) {
-      try {
-        value = channel.fingerprint();
-      } catch (Exception unavailable) {
-        if (Thread.currentThread().isInterrupted()) {
-          throw new CancellationException();
-        }
-      }
-    }
-    authorize();
-    return value;
-  }
-
-  private SandboxFailure checkpointFailure() {
-    SandboxFailure failure = new SandboxFailure(SandboxFailureCode.WORKSPACE_CHECKPOINT_FAILED);
-    // 先锁存，再记失败事实；记账本身不可用也不能让工具错误被框架吞掉后继续。
-    recordFatal(failure);
-    runs.checkpointFailed(lease.ownerId(), run.id());
-    return failure;
-  }
-
   private ExecResult bounded(ExecResult result) {
-    String out = result.stdout() == null ? "" : result.stdout(),
-        err = result.stderr() == null ? "" : result.stderr();
-    boolean truncated = result.truncated() || out.length() > 16384 || err.length() > 16384;
-    return new ExecResult(
-        result.exitCode(),
-        out.substring(0, Math.min(out.length(), 16384)),
-        err.substring(0, Math.min(err.length(), 16384)),
-        truncated);
+    String out = result.stdout() == null ? "" : result.stdout();
+    String err = result.stderr() == null ? "" : result.stderr();
+    String boundedOut = BoundedToolOutput.commandOutput(out);
+    String boundedErr = BoundedToolOutput.commandOutput(err);
+    boolean truncated = result.truncated() || !boundedOut.equals(out) || !boundedErr.equals(err);
+    return new ExecResult(result.exitCode(), boundedOut, boundedErr, truncated);
   }
 
   @Override
@@ -653,23 +582,6 @@ public final class FencedSandbox implements ManagedSandbox {
     } finally {
       ioGate.unlock();
     }
-  }
-
-  private CheckpointView saveReusedCheckpoint(
-      String operation, boolean isBefore, String fingerprint) {
-    Supplier<byte[]> snapshotSupplier =
-        () -> {
-          try {
-            return checkpoint();
-          } catch (Exception failure) {
-            throw new IllegalStateException("Workspace checkpoint unavailable", failure);
-          }
-        };
-    return isBefore
-        ? checkpoints.saveBeforeWithFingerprint(
-            lease, run.id(), operation, fingerprint, snapshotSupplier)
-        : checkpoints.saveWithFingerprint(
-            lease, run.id(), operation, fingerprint, snapshotSupplier);
   }
 
   public WorkspaceSnapshotOutcome checkpointIfChanged(boolean stableDoubleScan) throws Exception {

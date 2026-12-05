@@ -256,7 +256,7 @@ public class TaskDelivery {
           && !item.isPendingApproval()) {
         missingLabels.add(
             item.kindEnum() == DeliveryKind.OUTPUT
-                ? item.label() + "（调用 " + AgentToolNames.PUBLISH_WORKSPACE_OUTPUT + " 发布）"
+                ? item.label() + "（调用 " + AgentToolNames.PUBLISH_OUTPUT + " 发布）"
                 : item.label());
       }
     }

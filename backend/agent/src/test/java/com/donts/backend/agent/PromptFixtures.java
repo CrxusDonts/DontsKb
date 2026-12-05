@@ -39,7 +39,7 @@ public final class PromptFixtures {
               "prepare_connection_action"));
     }
     if (!skills) {
-      names.remove("load_skill_through_path");
+      names.remove(AgentToolNames.LOAD_SKILL);
     }
     if (sandbox) {
       names.addAll(AgentToolNames.SANDBOX_NAMES);
@@ -88,6 +88,13 @@ public final class PromptFixtures {
       for (String name : artifacts.getToolNames()) {
         toolkit.registerAgentTool(artifacts.getTool(name));
       }
+    }
+    if (snapshot.toolNames().contains(AgentToolNames.LOAD_SKILL)) {
+      toolkit.registerTool(
+          new io.agentscope.core.tool.SchemaOnlyTool(
+              AgentToolNames.LOAD_SKILL,
+              "fixture skill loader",
+              Map.of("type", "object", "properties", Map.of())));
     }
     for (String name : Set.copyOf(toolkit.getToolNames())) {
       if (!snapshot.toolNames().contains(name)) {

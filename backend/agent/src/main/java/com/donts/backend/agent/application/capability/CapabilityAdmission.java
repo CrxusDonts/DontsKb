@@ -133,7 +133,7 @@ public class CapabilityAdmission implements TaskCapabilityAdmission {
       names.addAll(AgentToolNames.SANDBOX_NAMES);
     }
     if (!frozenSkills.isEmpty()) {
-      names.add(AgentToolNames.LOAD_SKILL_THROUGH_PATH);
+      names.add(AgentToolNames.LOAD_SKILL);
     }
     if (artifactKinds.isEmpty()) {
       names.removeAll(AgentToolNames.DOCUMENT_ARTIFACT_NAMES);

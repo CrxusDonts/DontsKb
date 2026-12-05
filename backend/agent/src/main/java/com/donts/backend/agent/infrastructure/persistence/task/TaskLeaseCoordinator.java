@@ -176,6 +176,7 @@ class TaskLeaseCoordinator {
         .capabilities(capabilities)
         .workflow(row.workflowSource())
         .deliveryRequirements(requirements)
+        .activatedSkills(row.parsedActivatedSkills())
         .build();
   }
 

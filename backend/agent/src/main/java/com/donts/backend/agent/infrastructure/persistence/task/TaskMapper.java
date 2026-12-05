@@ -41,7 +41,9 @@ public interface TaskMapper {
           + "t.in_flight_model_request::text AS in_flight_model_request,"
           + "t.workflow_input::text AS workflow_input,t.workflow_checkpoint::text AS workflow_checkpoint,"
           + "t.trigger_message_id,t.parent_task_id,t.source_ref_json::text AS source_ref_json,"
-          + "t.rework_of_task_id,t.queue_text_only,t.queue_disposition,t.created_at,t.updated_at,"
+          + "t.rework_of_task_id,t.queue_text_only,t.queue_disposition,"
+          + "COALESCE(t.activated_skills,'[]'::jsonb)::text AS activated_skills_json,"
+          + "t.created_at,t.updated_at,"
           + " s.id AS schedule_id,s.created_by_task_id AS schedule_creator_task_id,o.scheduled_for,"
           + " ep.snapshot::text AS execution_policy_json,"
           + " (CASE WHEN ep.task_id IS NOT NULL THEN jsonb_build_object("
@@ -350,4 +352,23 @@ public interface TaskMapper {
           + "receipt_operation_id=COALESCE(EXCLUDED.receipt_operation_id,agent_task_deliveries.receipt_operation_id),"
           + "updated_at=now()")
   void upsertDelivery(TaskDeliveryRow row);
+
+  /**
+   * 幂等追加已激活的技能名称到 {@code agent_tasks.activated_skills} JSONB 数组。
+   *
+   * @param owner 可信账号标识
+   * @param task 任务标识
+   * @param skillName 技能名称
+   * @return 实际追加的行数（已存在时为 0）
+   */
+  @Update(
+      "UPDATE agent_tasks"
+          + " SET activated_skills=COALESCE(activated_skills,'[]'::jsonb)||to_jsonb(#{skillName}::text),"
+          + " updated_at=now()"
+          + " WHERE owner_id=#{owner} AND id=#{task}"
+          + " AND NOT (COALESCE(activated_skills,'[]'::jsonb) @> to_jsonb(ARRAY[#{skillName}]::text[]))")
+  int appendActivatedSkill(
+      @Param("owner") String owner,
+      @Param("task") String task,
+      @Param("skillName") String skillName);
 }

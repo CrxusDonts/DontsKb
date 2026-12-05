@@ -16,29 +16,14 @@ public final class AgentToolNames {
   /** 远端工作区编辑工具。 */
   public static final String EDIT_FILE = "edit_file";
 
-  /** 远端工作区检索工具。 */
-  public static final String GREP_FILES = "grep_files";
-
-  /** 远端工作区路径匹配工具。 */
-  public static final String GLOB_FILES = "glob_files";
-
-  /** 远端工作区目录工具。 */
-  public static final String LIST_FILES = "list_files";
-
   /** 远端受控代码执行工具。 */
   public static final String EXECUTE = "execute";
 
   /** 加载 Agent Skill 工具。 */
-  public static final String LOAD_SKILL_THROUGH_PATH = "load_skill_through_path";
+  public static final String LOAD_SKILL = "load_skill";
 
   /** 主动将沙箱文件推送至右侧工作台产物视图。 */
-  public static final String PUBLISH_WORKSPACE_OUTPUT = "publish_workspace_output";
-
-  /** 将任务中途新读取的文章/收集材料及图片同步进沙箱 inputs/。 */
-  public static final String SYNC_MATERIALS_TO_SANDBOX = "sync_materials_to_sandbox";
-
-  /** 只读视觉检查沙箱工作区内的图片文件（不创建文档作品）。 */
-  public static final String INSPECT_SANDBOX_IMAGE = "inspect_sandbox_image";
+  public static final String PUBLISH_OUTPUT = "publish_output";
 
   /** 读取文章特殊块源码工具。 */
   public static final String READ_BLOCK_SOURCE = "read_block_source";
@@ -137,15 +122,13 @@ public final class AgentToolNames {
   public static final Set<String> MEMORY_NAMES =
       Set.of(MEMORY_SAVE, MEMORY_CORRECT, MEMORY_FORGET, RECALL_EPISODES);
 
-  /** 框架在远端文件系统上注册的七个工具。 */
+  /** 框架在远端文件系统上注册的四个核心工具（目录检索由 execute shell 命令替代）。 */
   public static final Set<String> SANDBOX_FILESYSTEM_NAMES =
-      Set.of(READ_FILE, WRITE_FILE, EDIT_FILE, GREP_FILES, GLOB_FILES, LIST_FILES, EXECUTE);
+      Set.of(READ_FILE, WRITE_FILE, EDIT_FILE, EXECUTE);
 
   /** 通用任务按需使用的受限远端工具目录。 */
   public static final Set<String> SANDBOX_NAMES =
-      union(
-          SANDBOX_FILESYSTEM_NAMES,
-          Set.of(PUBLISH_WORKSPACE_OUTPUT, SYNC_MATERIALS_TO_SANDBOX, INSPECT_SANDBOX_IMAGE));
+      union(SANDBOX_FILESYSTEM_NAMES, Set.of(PUBLISH_OUTPUT));
 
   /** 需产品审批或授权边界确认的正式写入工具。 */
   public static final Set<String> WRITES =

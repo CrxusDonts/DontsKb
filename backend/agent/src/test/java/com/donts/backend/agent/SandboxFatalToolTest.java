@@ -102,7 +102,7 @@ class SandboxFatalToolTest {
     var bridge = mock(E2bSessionBridge.class);
     when(bridge.open(fixture.lease)).thenReturn(session);
     var files = mock(WorkspaceFiles.class);
-    var workspaceTools = new WorkspaceSandboxTools(outputs, files, Schedulers.immediate(), null);
+    var workspaceTools = new WorkspaceSandboxTools(outputs, Schedulers.immediate());
     var execution =
         new SandboxExecution(
             bridge,
@@ -130,7 +130,7 @@ class SandboxFatalToolTest {
                             List.of(
                                 ToolUseBlock.builder()
                                     .id("fatal-call")
-                                    .name(shell ? "execute" : "publish_workspace_output")
+                                    .name(shell ? "execute" : "publish_output")
                                     .content(JsonUtils.toJson(arguments))
                                     .input(arguments)
                                     .build()))

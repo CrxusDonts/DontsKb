@@ -34,18 +34,6 @@ public enum AgentTool {
    */
   EDIT_FILE(AgentToolNames.EDIT_FILE, "修正沙箱文件"),
   /**
-   * 远端工作区检索。
-   */
-  GREP_FILES(AgentToolNames.GREP_FILES, "检索沙箱文件"),
-  /**
-   * 远端工作区路径匹配。
-   */
-  GLOB_FILES(AgentToolNames.GLOB_FILES, "查找沙箱路径"),
-  /**
-   * 远端工作区目录。
-   */
-  LIST_FILES(AgentToolNames.LIST_FILES, "列出沙箱文件"),
-  /**
    * 明确授权的远端代码执行。
    */
   EXECUTE(AgentToolNames.EXECUTE, "执行沙箱代码"),
@@ -159,19 +147,11 @@ public enum AgentTool {
   /**
    * 加载受信任的固定个人技能。
    */
-  LOAD_SKILL(AgentToolNames.LOAD_SKILL_THROUGH_PATH, "加载可信技能", AgentPrompt.AGENT_SKILLS),
+  LOAD_SKILL(AgentToolNames.LOAD_SKILL, "加载可信技能", AgentPrompt.AGENT_SKILLS),
   /**
    * 主动推送工作区文件至右侧工作台产物区。
    */
-  PUBLISH_WORKSPACE_OUTPUT(AgentToolNames.PUBLISH_WORKSPACE_OUTPUT, "发布工作区产物", AgentPrompt.SANDBOX),
-  /**
-   * 按需将新读取的文章和收集材料同步进沙箱 inputs/。
-   */
-  SYNC_MATERIALS_TO_SANDBOX(AgentToolNames.SYNC_MATERIALS_TO_SANDBOX, "同步阅读材料进沙箱"),
-  /**
-   * 只读视觉检查沙箱工作区内的图片文件，不创建文档作品。
-   */
-  INSPECT_SANDBOX_IMAGE(AgentToolNames.INSPECT_SANDBOX_IMAGE, "视觉检查沙箱图片"),
+  PUBLISH_OUTPUT(AgentToolNames.PUBLISH_OUTPUT, "发布工作区产物", AgentPrompt.SANDBOX),
   /**
    * 按服务端签发的短句柄统一只读打开或检索本会话中的工作对象。
    */

@@ -16,23 +16,26 @@ import reactor.core.publisher.Mono;
 class WorkspaceMutationCheckpointTest {
   @ParameterizedTest
   @ValueSource(strings = {"write_file", "edit_file"})
-  void fileSuccessIsCheckpointedAfterWritingBeforeTheToolResultCanBeSaved(String name) {
+  void writeAndEditSkipPerMutationHookBecauseCheckpointRunsAtTurnEnd(String name) {
     var workspace = new AtomicReference<>("old");
     var toolkit = tools(workspace);
-    List<String> checkpoints = new ArrayList<>();
-    SandboxToolBindings.bind(toolkit, call -> checkpoints.add(workspace.get()));
+    List<String> hooks = new ArrayList<>();
+    SandboxToolBindings.bind(toolkit, call -> hooks.add(workspace.get()));
     toolkit.getTool(name).callAsync(call(name)).block();
-    assertThat(checkpoints).containsExactly("new");
+    assertThat(workspace).hasValue("new");
+    assertThat(hooks).isEmpty();
   }
 
   @ParameterizedTest
   @ValueSource(strings = {"write_file", "edit_file"})
-  void checkpointFailureAfterAWriteCannotReturnASuccessfulToolResult(String name) {
+  void fatalStateAfterWriteStillPreventsReturningSuccessfulResult(String name) {
     var workspace = new AtomicReference<>("old");
     var toolkit = tools(workspace);
     SandboxToolBindings.bind(
         toolkit,
-        call -> {
+        ignored -> {},
+        ignored -> {},
+        () -> {
           throw new SandboxFailure("workspace_checkpoint_failed");
         });
     assertThatThrownBy(() -> toolkit.getTool(name).callAsync(call(name)).block())

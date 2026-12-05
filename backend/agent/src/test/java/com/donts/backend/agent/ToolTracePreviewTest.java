@@ -56,41 +56,23 @@ class ToolTracePreviewTest {
   }
 
   @Test
-  void extractsPatternAndPathForWorkspaceDiscoveryTools() {
+  void extractsWorkspaceOutputAndSkillLoadPreviews() {
     assertThat(
             ToolTracePreview.inputPreview(
-                "list_files", Map.of("path", "/home/user/workspace/outputs")))
-        .isEqualTo("outputs");
-    assertThat(ToolTracePreview.inputPreview("list_files", Map.of("path", "/home/user/workspace")))
-        .isEqualTo(".");
-    assertThat(
-            ToolTracePreview.inputPreview(
-                "glob_files",
-                Map.of("pattern", "**/*.png", "path", "/home/user/workspace/outputs")))
-        .isEqualTo("**/*.png · outputs");
-    assertThat(
-            ToolTracePreview.inputPreview(
-                "grep_files", Map.of("pattern", "def draw", "path", "/home/user/workspace")))
-        .isEqualTo("def draw");
-  }
-
-  @Test
-  void extractsWorkspaceOutputAndImageInspectionPreviews() {
-    assertThat(
-            ToolTracePreview.inputPreview(
-                "publish_workspace_output",
-                Map.of("sandboxPath", "/home/user/workspace/outputs/chart.png")))
+                "publish_output", Map.of("sandboxPath", "/home/user/workspace/outputs/chart.png")))
         .isEqualTo("outputs/chart.png");
     assertThat(
             ToolTracePreview.inputPreview(
-                "publish_workspace_output",
-                Map.of("sandboxPath", "outputs/chart.png", "title", "系统架构图")))
+                "publish_output", Map.of("sandboxPath", "outputs/chart.png", "title", "系统架构图")))
         .isEqualTo("系统架构图 · outputs/chart.png");
     assertThat(
             ToolTracePreview.inputPreview(
-                "inspect_sandbox_image",
-                Map.of("sandboxPath", "/home/user/workspace/outputs/arch.png")))
+                "read_file", Map.of("path", "/home/user/workspace/outputs/arch.png")))
         .isEqualTo("outputs/arch.png");
+    assertThat(
+            ToolTracePreview.inputPreview(
+                "load_skill", Map.of("name", "diagram-design", "path", "references/style.md")))
+        .isEqualTo("diagram-design · references/style.md");
   }
 
   @Test

@@ -1,6 +1,7 @@
 package com.donts.backend.agent.infrastructure.content.render;
 
 import com.donts.backend.agent.application.content.artifact.dto.*;
+import com.donts.backend.agent.application.content.artifact.port.ActiveRenderSession;
 import com.donts.backend.agent.application.content.artifact.port.ArtifactRenderer;
 import com.donts.backend.agent.application.task.dto.RunLease;
 import com.donts.backend.agent.infrastructure.sandbox.*;
@@ -136,7 +137,7 @@ public class E2bArtifactRenderer implements ArtifactRenderer {
    */
   private final Semaphore active = new Semaphore(2, true);
 
-  private static List<RenderedPage> decode(String output, int expected) {
+  private static RenderOutcome decodeOutcome(String output, int expected) {
     try {
       if (output == null || output.length() > MAX_OUTPUT_CHARS) {
         throw new IllegalArgumentException();
@@ -167,12 +168,34 @@ public class E2bArtifactRenderer implements ArtifactRenderer {
         }
         verified.add(new RenderedPage(name, bytes, checked.width(), checked.height()));
       }
-      return List.copyOf(verified);
+      return new RenderOutcome(
+          List.copyOf(verified),
+          Boolean.TRUE.equals(result.externalBlocked()),
+          formatDiagnosticErrors(result.errors()));
     } catch (ArtifactSourceException invalid) {
       throw invalid;
     } catch (RuntimeException invalid) {
       throw RenderLimits.failure(ArtifactIssueCode.RENDER_CONTENT_FAILED, "无法核实完整远端渲染结果。");
     }
+  }
+
+  private static List<String> formatDiagnosticErrors(List<RenderDiagnosticError> errors) {
+    if (errors == null || errors.isEmpty()) {
+      return List.of();
+    }
+    List<String> formatted = new ArrayList<>(errors.size());
+    for (RenderDiagnosticError item : errors) {
+      if (item == null) {
+        continue;
+      }
+      String msg = item.message() == null ? "" : item.message().strip();
+      String src = item.source() == null ? "" : item.source().strip();
+      if (msg.isEmpty() && src.isEmpty()) {
+        continue;
+      }
+      formatted.add(src.isEmpty() ? msg : (msg.isEmpty() ? src : src + ": " + msg));
+    }
+    return List.copyOf(formatted);
   }
 
   private static ArtifactSourceException remoteError(String remoteCode, RenderResult result) {
@@ -216,12 +239,74 @@ public class E2bArtifactRenderer implements ArtifactRenderer {
 
   @Override
   public List<RenderedPage> render(RunLease lease, ArtifactKind kind, ValidatedSource source) {
+    return renderOutcome(lease, kind, source, null).pages();
+  }
+
+  /**
+   * 复用活跃 E2B 沙箱会话（若健康）执行离线渲染；不可用时自动回落到一次性临时渲染实例。
+   *
+   * @param lease 当前运行租约
+   * @param kind 作品类型
+   * @param source 已校验源码
+   * @param activeSession 可选的活跃任务沙箱会话
+   * @return 完整渲染结果（含页面列表、外链拦截标记与受控错误列表）
+   */
+  public RenderOutcome render(
+      RunLease lease, ArtifactKind kind, ValidatedSource source, E2bRunSession activeSession) {
+    return renderOutcome(lease, kind, source, activeSession);
+  }
+
+  @Override
+  public RenderOutcome renderOutcome(
+      RunLease lease,
+      ArtifactKind kind,
+      ValidatedSource source,
+      ActiveRenderSession activeSession) {
     if (kind == ArtifactKind.IMAGE) {
       throw RenderLimits.failure(ArtifactIssueCode.RENDER_CONTENT_FAILED, "位图作品无需远端渲染。");
     }
+    byte[] inputBytes = encodeInput(kind, source);
+    int expectedPages = kind == ArtifactKind.DRAWIO ? source.pages().size() : 1;
     if (!active.tryAcquire()) {
       throw RenderLimits.failure(ArtifactIssueCode.TEMPORARY_BUSY, "远端渲染繁忙，请稍后核实原作品。");
     }
+    if (activeSession instanceof E2bRunSession warmSession && warmSession.isHealthy()) {
+      return renderOnActiveSession(warmSession, inputBytes, expectedPages);
+    }
+    return renderOnEphemeralSession(lease, inputBytes, expectedPages);
+  }
+
+  private byte[] encodeInput(ArtifactKind kind, ValidatedSource source) {
+    RenderInput request =
+        new RenderInput(
+            kind.getCode(),
+            source.source(),
+            kind == ArtifactKind.DRAWIO ? source.pages() : List.of(),
+            kind == ArtifactKind.HTML ? "HTML" : null);
+    String input = JsonUtils.toJson(request);
+    if (input.length() > MAX_INPUT_CHARS) {
+      throw RenderLimits.failure(ArtifactIssueCode.RENDER_CONTENT_FAILED, "渲染输入超过预算。");
+    }
+    return input.getBytes(StandardCharsets.UTF_8);
+  }
+
+  private RenderOutcome renderOnActiveSession(
+      E2bRunSession warmSession, byte[] inputBytes, int expectedPages) {
+    try {
+      byte[] output = warmSession.runProgram(PROGRAM, inputBytes);
+      return decodeOutcome(new String(output, StandardCharsets.UTF_8), expectedPages);
+    } catch (InterruptedException stopped) {
+      Thread.currentThread().interrupt();
+      throw new CancellationException("remote render cancelled");
+    } catch (Exception failure) {
+      throw mapRemoteFailure(failure);
+    } finally {
+      active.release();
+    }
+  }
+
+  private RenderOutcome renderOnEphemeralSession(
+      RunLease lease, byte[] inputBytes, int expectedPages) {
     E2bExecutionSession sandbox = null;
     RuntimeException primary = null;
     try {
@@ -238,38 +323,14 @@ public class E2bArtifactRenderer implements ArtifactRenderer {
               .build();
       sandbox = runtime.prepare(session);
       sandbox.start();
-      RenderInput request =
-          new RenderInput(
-              kind.getCode(),
-              source.source(),
-              kind == ArtifactKind.DRAWIO ? source.pages() : List.of(),
-              kind == ArtifactKind.HTML ? "HTML" : null);
-      String input = JsonUtils.toJson(request);
-      if (input.length() > MAX_INPUT_CHARS) {
-        throw RenderLimits.failure(ArtifactIssueCode.RENDER_CONTENT_FAILED, "渲染输入超过预算。");
-      }
-      byte[] output = sandbox.execute(PROGRAM, input.getBytes(StandardCharsets.UTF_8));
-      int expectedPages = kind == ArtifactKind.DRAWIO ? source.pages().size() : 1;
-      return decode(new String(output, StandardCharsets.UTF_8), expectedPages);
+      byte[] output = sandbox.execute(PROGRAM, inputBytes);
+      return decodeOutcome(new String(output, StandardCharsets.UTF_8), expectedPages);
     } catch (InterruptedException stopped) {
       Thread.currentThread().interrupt();
       primary = new CancellationException("remote render cancelled");
       throw primary;
     } catch (Exception failure) {
-      if (failure instanceof CancellationException cancelled) {
-        primary = cancelled;
-      } else if (failure instanceof ArtifactSourceException content) {
-        primary = content;
-      } else if (Thread.currentThread().isInterrupted()) {
-        primary = new CancellationException("remote program cancelled");
-      } else {
-        ArtifactIssueCode code =
-            failure instanceof SandboxException.ExecTimeoutException
-                    || failure instanceof InterruptedIOException
-                ? ArtifactIssueCode.RENDER_TIMEOUT
-                : ArtifactIssueCode.RENDERER_UNAVAILABLE;
-        primary = RenderLimits.failure(code, "远端程序执行结果未确认；保留原源码，核实后再试。");
-      }
+      primary = mapRemoteFailure(failure);
       throw primary;
     } finally {
       try {
@@ -287,6 +348,24 @@ public class E2bArtifactRenderer implements ArtifactRenderer {
         active.release();
       }
     }
+  }
+
+  private static RuntimeException mapRemoteFailure(Exception failure) {
+    if (failure instanceof CancellationException cancelled) {
+      return cancelled;
+    }
+    if (failure instanceof ArtifactSourceException content) {
+      return content;
+    }
+    if (Thread.currentThread().isInterrupted()) {
+      return new CancellationException("remote program cancelled");
+    }
+    ArtifactIssueCode code =
+        failure instanceof SandboxException.ExecTimeoutException
+                || failure instanceof InterruptedIOException
+            ? ArtifactIssueCode.RENDER_TIMEOUT
+            : ArtifactIssueCode.RENDERER_UNAVAILABLE;
+    return RenderLimits.failure(code, "远端程序执行结果未确认；保留原源码，核实后再试。");
   }
 
   /**

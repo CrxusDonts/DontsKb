@@ -1,10 +1,12 @@
 package com.donts.backend.agent.infrastructure.sandbox;
 
+import com.donts.backend.agent.application.content.artifact.port.ActiveRenderSession;
 import com.donts.backend.agent.application.sandbox.SandboxRuns;
 import com.donts.backend.agent.application.sandbox.dto.SandboxFailureCode;
 import com.donts.backend.agent.application.sandbox.dto.SandboxRun;
 import com.donts.backend.agent.application.task.dto.RunLease;
 import com.donts.backend.agent.infrastructure.sandbox.e2b.E2bExecutionSession;
+import com.donts.backend.agent.infrastructure.sandbox.shared.SandboxExecutionTemplate;
 import io.agentscope.harness.agent.sandbox.SandboxContext;
 import java.time.Duration;
 import java.util.concurrent.Executors;
@@ -15,7 +17,7 @@ import lombok.RequiredArgsConstructor;
  * 产品拥有生命周期，Harness仅借用远端执行环境。
  */
 @RequiredArgsConstructor
-public final class E2bRunSession implements AutoCloseable {
+public final class E2bRunSession implements AutoCloseable, ActiveRenderSession {
   /**
    * 不暴露秘密状态的执行适配。
    */
@@ -71,6 +73,31 @@ public final class E2bRunSession implements AutoCloseable {
 
   public SandboxContext context() {
     return SandboxContext.builder().externalSandbox(sandbox).build();
+  }
+
+  /**
+   * 判断该会话当前是否健康且仍归属本运行，可供离线渲染等预置程序直接复用。
+   *
+   * @return 健康且未分离时返回 true
+   */
+  @Override
+  public boolean isHealthy() {
+    return !detached && sandbox != null && execution != null && !sandbox.hasFatalFailure();
+  }
+
+  /**
+   * 在当前活跃沙箱会话的 {@link FencedSandbox} I/O 门控下运行服务端预置程序（如离线渲染器）。
+   *
+   * @param program 固定程序模板
+   * @param input 输入字节载荷
+   * @return 受有界上限保护的输出字节数组
+   * @throws Exception 授权失效或远端执行失败时抛出
+   */
+  public byte[] runProgram(SandboxExecutionTemplate program, byte[] input) throws Exception {
+    if (detached) {
+      throw new IllegalStateException("Sandbox session already detached");
+    }
+    return sandbox.runUnderIoGate(() -> execution.execute(program, input));
   }
 
   /** 若本次运行干净结束且符合热保持条件，释放本地网络句柄而不终止远端实例。 */

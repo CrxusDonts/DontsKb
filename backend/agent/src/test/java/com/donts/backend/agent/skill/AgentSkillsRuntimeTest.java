@@ -40,7 +40,7 @@ import com.donts.backend.agent.domain.task.model.ExecutionLimits;
 import com.donts.backend.agent.domain.task.service.ContentDigests;
 import com.donts.backend.agent.infrastructure.engine.HarnessFactory;
 import com.donts.backend.agent.infrastructure.engine.TaskExecutionMiddleware;
-import com.donts.backend.agent.infrastructure.engine.skill.UserSkillRepository;
+import com.donts.backend.agent.infrastructure.engine.skill.SkillToolHandler;
 import com.donts.backend.agent.infrastructure.persistence.skill.AgentSkillMapper;
 import com.donts.backend.agent.infrastructure.persistence.skill.AgentSkillRow;
 import com.donts.backend.agent.infrastructure.persistence.skill.MybatisAgentSkillStore;
@@ -65,7 +65,6 @@ import io.agentscope.core.state.InMemoryAgentStateStore;
 import io.agentscope.core.tool.SchemaOnlyTool;
 import io.agentscope.core.tool.Toolkit;
 import io.agentscope.harness.agent.HarnessAgent;
-import io.agentscope.harness.agent.skill.SkillResources;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.net.URI;
@@ -290,47 +289,9 @@ class AgentSkillsRuntimeTest {
     List<FrozenSkill> frozen =
         service.freezeForTask("alice", List.of("builtin:data-analysis-chart"));
 
-    // 1. UserSkillRepository 权限、零 R2 读 SKILL.md / list()、与沙箱目录后缀说明校验
-    List<String> accessed = new ArrayList<>();
-    UserSkillRepository nonSandboxRepo =
-        new UserSkillRepository(service, "alice", frozen, false, accessed::add);
-    UserSkillRepository sandboxRepo =
-        new UserSkillRepository(service, "alice", frozen, true, accessed::add);
-    RuntimeContext aliceCtx = RuntimeContext.builder().userId("alice").build();
-    RuntimeContext bobCtx = RuntimeContext.builder().userId("bob").build();
-
-    assertThat(nonSandboxRepo.getAllSkills(bobCtx)).isEmpty();
-    assertThat(nonSandboxRepo.getAllSkills(aliceCtx)).hasSize(4);
-
-    SkillResources nonSandboxRes = nonSandboxRepo.resourcesFor("data-analysis-chart", aliceCtx);
-    assertThat(nonSandboxRes.list()).containsExactly("SKILL.md", "references/chart-style.md");
-    assertThat(nonSandboxRes.read("SKILL.md").orElseThrow())
-        .doesNotContain("/home/user/workspace/skills/data-analysis-chart/");
-    assertThat(nonSandboxRes.read("references/chart-style.md").orElseThrow()).isNotBlank();
-
-    SkillResources sandboxRes = sandboxRepo.resourcesFor("release-notes", aliceCtx);
-    int readsBeforeCustom = bundles.readCalls.get();
-    assertThat(sandboxRes.list()).containsExactly("SKILL.md", "references/checklist.md");
-    assertThat(sandboxRes.read("SKILL.md").orElseThrow())
-        .contains("/home/user/workspace/skills/release-notes/")
-        .contains("不含 _dontskb-agent-skills-v1 后缀");
-    assertThat(sandboxRes.read("references/missing.md")).isEmpty();
-    assertThat(bundles.readCalls.get()).isEqualTo(readsBeforeCustom);
-
-    // 仅在真正读取附带文件时才读取 bundle 并直接解压目标条目
-    assertThat(sandboxRes.read("references/checklist.md")).contains("- [ ] 检查回滚步骤");
-    assertThat(bundles.readCalls.get()).isEqualTo(readsBeforeCustom + 1);
-    assertThat(accessed).contains("data-analysis-chart", "release-notes");
-    assertThat(custom.id()).isNotBlank();
-
-    // 2. 非沙箱 HarnessAgent 通过真实 HarnessSkillMiddleware 暴露 <available_skills> 与
-    // load_skill_through_path
-    String chartSkillId =
-        nonSandboxRepo.getAllSkills(aliceCtx).stream()
-            .filter(skill -> "data-analysis-chart".equals(skill.getName()))
-            .findFirst()
-            .orElseThrow()
-            .getSkillId();
+    // 1. 非沙箱 HarnessAgent 通过 AgentPromptComposer + SkillToolHandler 暴露 <available_skills> 与
+    // load_skill
+    RunLease lease = RunLease.builder().ownerId("alice").taskId("t-skill").build();
     AtomicInteger turn = new AtomicInteger();
     List<String> capturedSystemPrompts = new ArrayList<>();
     List<String> capturedToolResults = new ArrayList<>();
@@ -349,18 +310,18 @@ class AgentSkillsRuntimeTest {
               }
             }
             if (turn.getAndIncrement() == 0) {
-              assertThat(tools).extracting(ToolSchema::getName).contains("load_skill_through_path");
+              assertThat(tools).extracting(ToolSchema::getName).contains("load_skill");
               return Flux.just(
                   ChatResponse.builder()
                       .content(
                           List.of(
                               ToolUseBlock.builder()
                                   .id("call-skill-1")
-                                  .name("load_skill_through_path")
+                                  .name("load_skill")
                                   .input(
                                       Map.of(
-                                          "skillId",
-                                          chartSkillId,
+                                          "name",
+                                          "data-analysis-chart",
                                           "path",
                                           "references/chart-style.md"))
                                   .build()))
@@ -381,7 +342,6 @@ class AgentSkillsRuntimeTest {
     TaskBudgetStore budgets = mock(TaskBudgetStore.class);
     when(budgets.remaining(any())).thenReturn(new ExecutionBudgetRemaining(600_000, 128));
     ExecutionHistoryStore history = mock(ExecutionHistoryStore.class);
-    RunLease lease = RunLease.builder().ownerId("alice").taskId("t-skill").build();
     ExecutionPolicySnapshot policy =
         ExecutionPolicySnapshot.builder()
             .ownerId("alice")
@@ -406,14 +366,13 @@ class AgentSkillsRuntimeTest {
             Set.of(),
             null);
 
+    Toolkit nonSandboxToolkit = toolkitForSkills(snapshot);
+    nonSandboxToolkit.registerTool(
+        new SkillToolHandler(service, lease, frozen, false, null, null, Schedulers.immediate()));
+    RuntimeContext aliceCtx = RuntimeContext.builder().userId("alice").build();
     HarnessAgent nonSandboxAgent =
         HarnessFactory.agent(
-            mockModel,
-            new InMemoryAgentStateStore(),
-            toolkitForSkills(snapshot),
-            execution,
-            List.of(nonSandboxRepo),
-            snapshot);
+            mockModel, new InMemoryAgentStateStore(), nonSandboxToolkit, execution, snapshot);
     try {
       Msg reply =
           nonSandboxAgent
@@ -426,9 +385,11 @@ class AgentSkillsRuntimeTest {
                   assertThat(prompt)
                       .contains("<available_skills>")
                       .contains("data-analysis-chart")
-                      .contains("knowledge-synthesis"));
+                      .contains("knowledge-synthesis")
+                      .doesNotContain("_dontskb-agent-skills-v1"));
       assertThat(capturedToolResults)
           .anySatisfy(result -> assertThat(result).contains("配色").contains("图表"));
+      assertThat(custom.id()).isNotBlank();
     } finally {
       nonSandboxAgent.close();
     }
@@ -457,18 +418,7 @@ class AgentSkillsRuntimeTest {
             List.of(new AgentSkillFileInput("scripts/render.py", "print('render')")),
             true));
     List<FrozenSkill> frozen = service.freezeForTask("alice", List.of());
-    List<String> accessed = new ArrayList<>();
-    UserSkillRepository sandboxRepo =
-        new UserSkillRepository(service, "alice", frozen, true, accessed::add);
     RuntimeContext aliceCtx = RuntimeContext.builder().userId("alice").build();
-
-    String customSkillId =
-        sandboxRepo.getAllSkills(aliceCtx).stream()
-            .filter(skill -> "release-notes".equals(skill.getName()))
-            .findFirst()
-            .orElseThrow()
-            .getSkillId();
-    assertThat(UserSkillRepository.skillNameFromId(customSkillId)).contains("release-notes");
 
     int readsBefore = bundles.readCalls.get();
     AtomicInteger turn = new AtomicInteger();
@@ -491,8 +441,8 @@ class AgentSkillsRuntimeTest {
                           List.of(
                               ToolUseBlock.builder()
                                   .id("call-skill-md")
-                                  .name("load_skill_through_path")
-                                  .input(Map.of("skillId", customSkillId, "path", "SKILL.md"))
+                                  .name("load_skill")
+                                  .input(Map.of("name", "release-notes"))
                                   .build()))
                       .build());
             }
@@ -536,14 +486,12 @@ class AgentSkillsRuntimeTest {
             Set.of(),
             null);
 
+    Toolkit sandboxSkillToolkit = toolkitForSkills(snapshot);
+    sandboxSkillToolkit.registerTool(
+        new SkillToolHandler(service, lease, frozen, true, null, null, Schedulers.immediate()));
     HarnessAgent sandboxAgent =
         HarnessFactory.agent(
-            mockModel,
-            new InMemoryAgentStateStore(),
-            toolkitForSkills(snapshot),
-            execution,
-            List.of(sandboxRepo),
-            snapshot);
+            mockModel, new InMemoryAgentStateStore(), sandboxSkillToolkit, execution, snapshot);
     try {
       Msg reply =
           sandboxAgent
@@ -557,7 +505,7 @@ class AgentSkillsRuntimeTest {
                   assertThat(result)
                       .contains("# 发布说明编写规范")
                       .contains("按新增、修复、破坏性变更分组输出")
-                      .contains("/home/user/workspace/skills/release-notes/"));
+                      .contains("/home/user/workspace/skills/release-notes"));
       assertThat(bundles.readCalls.get()).isEqualTo(readsBefore);
     } finally {
       sandboxAgent.close();
@@ -613,15 +561,12 @@ class AgentSkillsRuntimeTest {
     List<FrozenSkill> frozen = service.freezeForTask("alice", List.of(pinnedCustom.id()));
     bundles.presignEnabled = true;
 
-    // 1. projectInitial 仅挂载 builtin + pinned + activated，排除 unaccessed-skill
-    Set<String> mounted = projector.projectInitial(lease, session, frozen, Set.of("lazy-skill"));
+    // 1. projectInitial 仅挂载 (pinned || activated) && hasFiles()，不再预挂未激活内置技能
+    Set<String> mounted =
+        projector.projectInitial(
+            lease, session, frozen, Set.of("lazy-skill", "data-analysis-chart"));
     assertThat(mounted)
-        .containsExactlyInAnyOrder(
-            "knowledge-synthesis",
-            "data-analysis-chart",
-            "technical-writing",
-            "pinned-skill",
-            "lazy-skill");
+        .containsExactlyInAnyOrder("data-analysis-chart", "pinned-skill", "lazy-skill");
 
     ArgumentCaptor<List<SkillMountTarget>> targetsCaptor = ArgumentCaptor.forClass(List.class);
     ArgumentCaptor<Set<String>> keepCaptor = ArgumentCaptor.forClass(Set.class);
@@ -661,9 +606,11 @@ class AgentSkillsRuntimeTest {
             });
 
     // 3. 超文件数预算（>1000）触发 PAYLOAD_TOO_LARGE
+    FrozenSkill pinnedWithFiles =
+        frozen.stream().filter(s -> s.id().equals(pinnedCustom.id())).findFirst().orElseThrow();
     List<FrozenSkill> overflow = new ArrayList<>();
     for (int i = 0; i < SandboxSkillProjector.MAX_PROJECTED_FILES + 1; i++) {
-      overflow.add(frozen.getFirst());
+      overflow.add(pinnedWithFiles);
     }
     assertError(
         () -> projector.projectInitial(lease, session, overflow, Set.of()),
@@ -1087,7 +1034,7 @@ class AgentSkillsRuntimeTest {
   private static Toolkit toolkitForSkills(CapabilitySnapshot snapshot) {
     Toolkit toolkit = new Toolkit();
     for (String name : snapshot.toolNames()) {
-      if (!"load_skill_through_path".equals(name)) {
+      if (!"load_skill".equals(name)) {
         toolkit.registerTool(
             new SchemaOnlyTool(name, "fixture", Map.of("type", "object", "properties", Map.of())));
       }

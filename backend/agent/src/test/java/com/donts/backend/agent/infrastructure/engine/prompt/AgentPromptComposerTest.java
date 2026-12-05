@@ -25,9 +25,9 @@ class AgentPromptComposerTest {
             "query_connection",
             "prepare_connection_action",
             "prepare_document_artifact",
-            "load_skill_through_path",
+            "load_skill",
             "skills/");
-    assertThat(prompt.codePointCount(0, prompt.length())).isLessThanOrEqualTo(900);
+    assertThat(prompt.codePointCount(0, prompt.length())).isLessThanOrEqualTo(950);
   }
 
   @Test
@@ -42,8 +42,7 @@ class AgentPromptComposerTest {
   void graphicsAndSkillsAreConditionalAndOrderingIsStable() {
     CapabilitySnapshot snapshot = snapshot(Set.of("drawio", "html", "mermaid"), true, true, true);
     String prompt = AgentPromptComposer.compose(snapshot);
-    assertThat(prompt)
-        .contains("## 文章中的作品", "## 可用技能（Agent Skills）", "load_skill_through_path", "## 公开联网");
+    assertThat(prompt).contains("## 文章中的作品", "## 可用技能（Agent Skills）", "load_skill", "## 公开联网");
     assertThat(prompt).doesNotContain("## 连接查询", "## 连接写入");
     assertThat(prompt.indexOf("## 执行环境")).isLessThan(prompt.indexOf("## 可用技能（Agent Skills）"));
     assertThat(prompt.codePointCount(0, prompt.length())).isLessThanOrEqualTo(1850);
@@ -60,16 +59,16 @@ class AgentPromptComposerTest {
     String prompt = AgentPromptComposer.compose(snapshot(Set.of(), true, false, false));
     assertThat(prompt)
         .containsSubsequence(
-            "## 执行环境", "edit_file", "write_file 只建新文件", "另存新路径", "验证", "publish_workspace_output")
-        .doesNotContain("## 可用技能（Agent Skills）", "load_skill_through_path");
+            "## 执行环境", "edit_file", "write_file 只建新文件", "另存新路径", "验证", "publish_output")
+        .doesNotContain("## 可用技能（Agent Skills）", "load_skill");
   }
 
   @Test
   void nonSandboxWithSkillsIncludesAgentSkillsSection() {
     String prompt = AgentPromptComposer.compose(snapshot(Set.of(), false, true, false));
     assertThat(prompt)
-        .contains("## 可用技能（Agent Skills）", "load_skill_through_path")
-        .doesNotContain("## 执行环境", "write_file", "edit_file");
+        .contains("## 可用技能（Agent Skills）", "load_skill", "<available_skills>")
+        .doesNotContain("## 执行环境", "write_file", "edit_file", "_dontskb-agent-skills-v1");
   }
 
   @Test
@@ -131,7 +130,7 @@ class AgentPromptComposerTest {
     var enabled =
         base.toBuilder().toolNames(names).askToolNames(AgentToolNames.approvalsFor(names)).build();
     assertThat(AgentPromptComposer.compose(enabled))
-        .contains("## 并行子任务", "delegate_tasks", "fullResultRef");
+        .contains("## 并行子任务", "delegate_tasks", "summary");
     assertThat(AgentPromptComposer.compose(base)).doesNotContain("## 并行子任务", "delegate_tasks");
   }
 

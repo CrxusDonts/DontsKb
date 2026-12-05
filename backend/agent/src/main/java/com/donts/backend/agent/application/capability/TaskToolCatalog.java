@@ -14,8 +14,7 @@ public final class TaskToolCatalog {
   public static final Set<String> NON_SANDBOX_TOOLS =
       AgentToolNames.union(
           AgentToolNames.STANDARD_NAMES,
-          AgentToolNames.union(
-              TavilyOperation.NAMES, Set.of(AgentToolNames.LOAD_SKILL_THROUGH_PATH)));
+          AgentToolNames.union(TavilyOperation.NAMES, Set.of(AgentToolNames.LOAD_SKILL)));
 
   /** 所有允许派发的固定工具。 */
   private static final Set<String> ALL_TOOLS =
@@ -57,7 +56,7 @@ public final class TaskToolCatalog {
         || !matchesCapability(
             names, AgentToolNames.DOCUMENT_ARTIFACT_NAMES, !snapshot.artifactKinds().isEmpty())
         || !matchesCapability(names, AgentToolNames.SANDBOX_NAMES, snapshot.sandboxEnabled())
-        || names.contains(AgentToolNames.LOAD_SKILL_THROUGH_PATH) != hasSkills) {
+        || names.contains(AgentToolNames.LOAD_SKILL) != hasSkills) {
       throw new IllegalStateException("Invalid task tool catalog");
     }
     return names;

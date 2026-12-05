@@ -213,4 +213,12 @@ public interface TaskStore {
    */
   void saveInitialDeliveries(
       String ownerId, String taskId, long goalRevision, List<DeliveryRequirement> requirements);
+
+  /**
+   * 幂等记录任务已激活的技能名称至 {@code agent_tasks.activated_skills}，供沙箱恢复或续跑自动重挂。
+   *
+   * @param lease 当前运行租约
+   * @param skillName 已激活技能名称
+   */
+  default void recordActivatedSkill(RunLease lease, String skillName) {}
 }

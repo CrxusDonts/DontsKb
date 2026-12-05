@@ -31,9 +31,14 @@ public class SandboxSkillProjector {
   private final AgentSkills skills;
 
   /**
-   * 沙箱打开时初始挂载内置、显式指定（pinned）以及打开前已通过工具访问过的技能，并清理残留过期技能目录。
+   * 沙箱打开时初始挂载显式指定（pinned）以及已激活（activated）且包含附带文件的技能，按需清理残留目录。
    *
+   * @param lease 当前运行租约
+   * @param session 已打开的沙箱会话
+   * @param frozen 准入时冻结的技能清单
+   * @param activatedSkillNames 持久化或本轮已激活的技能名称集合
    * @return 实际已挂载进沙箱的技能名称集合
+   * @throws Exception 远端挂载失败时抛出
    */
   public Set<String> projectInitial(
       RunLease lease,
@@ -41,19 +46,43 @@ public class SandboxSkillProjector {
       List<FrozenSkill> frozen,
       Set<String> activatedSkillNames)
       throws Exception {
+    return projectInitial(lease, session, frozen, activatedSkillNames, !session.isReused());
+  }
+
+  /**
+   * 沙箱打开时初始挂载显式指定（pinned）以及已激活（activated）且包含附带文件的技能。
+   * 未激活的内置技能不预挂载，热复用沙箱（{@code pruneStale == false}）不误删既有技能目录。
+   *
+   * @param lease 当前运行租约
+   * @param session 已打开的沙箱会话
+   * @param frozen 准入时冻结的技能清单
+   * @param activatedSkillNames 持久化或本轮已激活的技能名称集合
+   * @param pruneStale 是否清理不在本次集合内的残留目录（冷启为 true，热复用为 false）
+   * @return 实际已挂载进沙箱的技能名称集合
+   * @throws Exception 远端挂载失败时抛出
+   */
+  public Set<String> projectInitial(
+      RunLease lease,
+      E2bRunSession session,
+      List<FrozenSkill> frozen,
+      Set<String> activatedSkillNames,
+      boolean pruneStale)
+      throws Exception {
     List<FrozenSkill> selected = new ArrayList<>();
     if (frozen != null) {
       for (FrozenSkill item : frozen) {
         if (item != null
-            && (item.builtin()
-                || item.pinned()
+            && item.hasFiles()
+            && (item.pinned()
                 || (activatedSkillNames != null && activatedSkillNames.contains(item.name())))) {
           selected.add(item);
         }
       }
     }
     if (selected.isEmpty()) {
-      session.sandbox().mountSkills(List.of(), Set.of(), true);
+      if (pruneStale) {
+        session.sandbox().mountSkills(List.of(), Set.of(), true);
+      }
       return Set.of();
     }
     int fileCount = 0;
@@ -76,14 +105,14 @@ public class SandboxSkillProjector {
         keepNames.add(target.get().name());
       }
     }
-    session.sandbox().mountSkills(List.copyOf(targets), Set.copyOf(keepNames), true);
+    session.sandbox().mountSkills(List.copyOf(targets), Set.copyOf(keepNames), pruneStale);
     return Set.copyOf(keepNames);
   }
 
   /** 在已打开的活跃沙箱中按需补充挂载单个已激活技能（不清理已有技能）。 */
   public void mountSingle(RunLease lease, E2bRunSession session, FrozenSkill target)
       throws Exception {
-    if (target == null) {
+    if (target == null || !target.hasFiles()) {
       return;
     }
     List<String> filePaths = skills.listRuntimeFiles(lease.ownerId(), target);

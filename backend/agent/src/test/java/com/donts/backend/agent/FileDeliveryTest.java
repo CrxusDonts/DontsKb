@@ -263,7 +263,7 @@ class FileDeliveryTest {
     var run = run("请解释表格中各列的含义。\n\n用户引导：再另存为 sales.csv。");
     assertThat(delivery.assess(run, answer).verdict()).isEqualTo(DeliveryVerdict.BLOCKED);
     assertThat(delivery.assessProgress(run, null).retryInstruction())
-        .contains("sales.csv", "publish_workspace_output");
+        .contains("sales.csv", "publish_output");
   }
 
   @Test

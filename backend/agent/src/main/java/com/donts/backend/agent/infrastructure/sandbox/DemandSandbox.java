@@ -94,6 +94,9 @@ public final class DemandSandbox implements ManagedSandbox {
   /** 活跃沙箱会话产生新访问技能时的按需挂载回调。 */
   private volatile BiConsumer<E2bRunSession, String> skillActivation;
 
+  /** 新激活技能落库持久化回调（写入 agent_tasks.activated_skills）。 */
+  private volatile Consumer<String> skillPersistence;
+
   /**
    * 设置受产品围栏保护的原实例回收和检查点流程。
    *
@@ -113,22 +116,60 @@ public final class DemandSandbox implements ManagedSandbox {
   }
 
   /**
-   * 记录模型通过工具访问的技能；仅在已有活跃沙箱会话时在 I/O 门控下触发挂载回调，绝不隐式创建远端实例。
+   * 设置新激活技能的持久化回调，用于将技能名幂等写入任务记录。
    *
-   * @param skillName 被访问的技能名称
+   * @param handler 接收技能名称的持久化回调
    */
-  public void notifySkillAccessed(String skillName) {
-    if (skillName == null || skillName.isBlank()) {
+  public void configureSkillPersistence(Consumer<String> handler) {
+    skillPersistence = Objects.requireNonNull(handler);
+  }
+
+  /**
+   * 从任务持久化快照预灌已激活技能名称集合，确保沙箱冷启或重启时自动重挂。
+   *
+   * @param names 已激活技能名称集合
+   */
+  public void seedActivatedSkills(Set<String> names) {
+    if (names == null || names.isEmpty()) {
       return;
     }
-    activatedSkillNames.add(skillName);
+    for (String name : names) {
+      if (name != null && !name.isBlank()) {
+        activatedSkillNames.add(name.strip());
+      }
+    }
+  }
+
+  /**
+   * 记录并确保指定技能已在沙箱内就绪：
+   * 若沙箱尚未启动，仅记入 {@code activatedSkillNames} 并持久化而不强制唤醒沙箱；
+   * 若沙箱已处于健康打开状态，则在 I/O 门控下同步通过 R2 预签名 URL 挂载。
+   *
+   * @param skillName 冻结技能名称
+   * @return 沙箱内技能只读目录路径；名称为空时返回空
+   */
+  public Optional<String> ensureSkillMounted(String skillName) {
+    if (skillName == null || skillName.isBlank()) {
+      return Optional.empty();
+    }
+    String normalized = skillName.strip();
+    activatedSkillNames.add(normalized);
+    Consumer<String> persist = skillPersistence;
+    if (persist != null) {
+      try {
+        persist.accept(normalized);
+      } catch (RuntimeException ignored) {
+        /* 激活落库异常不阻断当前工具返回，内存集合仍保证本轮沙箱可用。 */
+      }
+    }
+    String sandboxDir = WorkspacePaths.ROOT + "/skills/" + normalized;
     BiConsumer<E2bRunSession, String> handler = skillActivation;
     if (handler == null) {
-      return;
+      return Optional.of(sandboxDir);
     }
     synchronized (stateLock) {
       if (closed || session == null || failure.get() != null) {
-        return;
+        return Optional.of(sandboxDir);
       }
     }
     enterIo();
@@ -136,16 +177,26 @@ public final class DemandSandbox implements ManagedSandbox {
       E2bRunSession current;
       synchronized (stateLock) {
         if (closed || session == null || failure.get() != null) {
-          return;
+          return Optional.of(sandboxDir);
         }
         current = session;
       }
-      handler.accept(current, skillName);
+      handler.accept(current, normalized);
     } catch (RuntimeException ignored) {
       /* 会话并发关闭或按需挂载失败时不阻断技能读取工具继续返回。 */
     } finally {
       ioGate.unlock();
     }
+    return Optional.of(sandboxDir);
+  }
+
+  /**
+   * 记录模型通过工具访问的技能；仅在已有活跃沙箱会话时在 I/O 门控下触发挂载回调，绝不隐式创建远端实例。
+   *
+   * @param skillName 被访问的技能名称
+   */
+  public void notifySkillAccessed(String skillName) {
+    ensureSkillMounted(skillName);
   }
 
   public E2bRunSession session() {
@@ -296,6 +347,20 @@ public final class DemandSandbox implements ManagedSandbox {
 
   public Optional<E2bRunSession> current() {
     return Optional.ofNullable(session);
+  }
+
+  /**
+   * 返回当前已打开且未发生致命故障的活跃沙箱会话，供渲染器等受控程序复用而不触发冷启。
+   *
+   * @return 健康活跃的沙箱会话；未启动或已故障时返回空
+   */
+  public Optional<E2bRunSession> activeHealthySession() {
+    synchronized (stateLock) {
+      if (closed || failure.get() != null || session == null) {
+        return Optional.empty();
+      }
+      return session.isHealthy() ? Optional.of(session) : Optional.empty();
+    }
   }
 
   /**

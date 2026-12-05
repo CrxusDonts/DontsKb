@@ -15,7 +15,6 @@ import com.donts.backend.agent.application.task.port.TaskBudgetStore;
 import com.donts.backend.agent.domain.task.model.AgentToolNames;
 import com.donts.backend.agent.infrastructure.engine.memory.PersonalMemoryContext;
 import com.donts.backend.agent.infrastructure.engine.model.SelectedTaskModel;
-import com.donts.backend.agent.infrastructure.engine.skill.UserSkillRepository;
 import com.donts.backend.agent.infrastructure.engine.trace.ExecutionMessages;
 import com.donts.backend.agent.infrastructure.engine.trace.ToolExecutionTrace;
 import io.agentscope.core.agent.Agent;
@@ -40,7 +39,6 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CancellationException;
 import java.util.function.BooleanSupplier;
-import java.util.function.Consumer;
 import java.util.function.Function;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.SynchronousSink;
@@ -81,8 +79,12 @@ public class TaskExecutionMiddleware implements MiddlewareBase {
   /** 可选防空转守卫，用于保护未经 ToolDispatcher 派发的原生工具。 */
   private final LoopProgressGuard loopGuard;
 
-  /** 技能读取工具派发前的可选按需激活通知（用于在并行执行沙箱命令前完成就绪挂载）。 */
-  private Consumer<String> skillActivation;
+  /** 需要触发回合级增量 Checkpoint 与 outputs/ 同步的沙箱写/执行工具集合。 */
+  private static final Set<String> SANDBOX_MUTATION_TOOLS =
+      Set.of(AgentToolNames.WRITE_FILE, AgentToolNames.EDIT_FILE, AgentToolNames.EXECUTE);
+
+  /** 沙箱写/执行工具批次完成后的单次增量 Checkpoint 与 outputs/ 同步回调（可选）。 */
+  private volatile Runnable sandboxBatchComplete;
 
   /**
    * 构造绑定当前运行输入、能力快照与统一防空转守卫的执行中间件。
@@ -122,9 +124,13 @@ public class TaskExecutionMiddleware implements MiddlewareBase {
     this.loopGuard = loopGuard;
   }
 
-  /** 注册技能访问激活回调，在 load_skill_through_path 实际执行前通知沙箱准备挂载。 */
-  void onSkillAccessed(Consumer<String> handler) {
-    skillActivation = handler;
+  /**
+   * 注册沙箱写/执行工具批次完成回调，用于在整批工具 {@code doOnComplete} 后统一执行 1 次增量 Checkpoint 与产物同步。
+   *
+   * @param handler 批次收口回调
+   */
+  public void onSandboxBatchComplete(Runnable handler) {
+    sandboxBatchComplete = handler;
   }
 
   ExecutionBudgetRemaining budget() {
@@ -275,10 +281,12 @@ public class TaskExecutionMiddleware implements MiddlewareBase {
                   tracedCalls.add(call);
                 }
               }
-              // 2. 预通知按需技能挂载，并为原生工具绑定执行轨迹观察者。
-              notifyPreDispatchSkillAccess(input.toolCalls());
+              // 2. 判定本批次是否包含沙箱写/执行工具，并为原生工具绑定执行轨迹观察者与批次收口 Checkpoint。
+              boolean hasSandboxMutation = containsSandboxMutation(input.toolCalls());
               if (tracedCalls.isEmpty()) {
-                return next.apply(input).publishOn(blocking, 1);
+                return next.apply(input)
+                    .publishOn(blocking, 1)
+                    .doOnComplete(() -> finishSandboxBatch(hasSandboxMutation));
               }
               ToolExecutionTrace trace =
                   new ToolExecutionTrace(history, lease, tracedCalls, loopGuard);
@@ -294,34 +302,32 @@ public class TaskExecutionMiddleware implements MiddlewareBase {
                                   Reason.RECOVERY_NO_PROGRESS, true));
                         }
                       })
+                  .doOnComplete(() -> finishSandboxBatch(hasSandboxMutation))
                   .doOnError(trace::failed)
                   .doOnCancel(trace::cancelled);
             })
         .subscribeOn(blocking);
   }
 
-  private void notifyPreDispatchSkillAccess(List<ToolUseBlock> toolCalls) {
-    Consumer<String> handler = skillActivation;
-    if (handler == null || toolCalls == null || toolCalls.isEmpty()) {
-      return;
+  private static boolean containsSandboxMutation(List<ToolUseBlock> toolCalls) {
+    if (toolCalls == null || toolCalls.isEmpty()) {
+      return false;
     }
     for (ToolUseBlock call : toolCalls) {
-      if (!AgentTool.LOAD_SKILL.getCode().equals(call.getName()) || call.getInput() == null) {
-        continue;
+      if (SANDBOX_MUTATION_TOOLS.contains(call.getName())) {
+        return true;
       }
-      Object rawSkillId = call.getInput().get("skillId");
-      if (!(rawSkillId instanceof String skillId) || skillId.isBlank()) {
-        continue;
-      }
-      UserSkillRepository.skillNameFromId(skillId)
-          .ifPresent(
-              skillName -> {
-                try {
-                  handler.accept(skillName);
-                } catch (RuntimeException ignored) {
-                  /* 预通知激活失败不阻断技能工具本身的调用。 */
-                }
-              });
+    }
+    return false;
+  }
+
+  private void finishSandboxBatch(boolean hasSandboxMutation) {
+    if (!hasSandboxMutation) {
+      return;
+    }
+    Runnable handler = sandboxBatchComplete;
+    if (handler != null) {
+      handler.run();
     }
   }
 }

@@ -9,14 +9,11 @@ import com.donts.backend.agent.infrastructure.engine.*;
 import com.donts.backend.agent.infrastructure.engine.prompt.AgentPrompt;
 import com.donts.backend.agent.infrastructure.engine.prompt.AgentPromptComposer;
 import com.donts.backend.agent.infrastructure.sandbox.FencedSandbox;
-import com.donts.backend.agent.infrastructure.sandbox.workspace.WorkspaceFiles;
 import com.donts.backend.common.json.JsonUtils;
 import io.agentscope.core.agent.RuntimeContext;
 import io.agentscope.core.event.AgentResultEvent;
 import io.agentscope.core.message.MsgRole;
 import io.agentscope.core.model.*;
-import io.agentscope.core.skill.AgentSkill;
-import io.agentscope.core.skill.repository.AgentSkillRepository;
 import io.agentscope.core.state.InMemoryAgentStateStore;
 import io.agentscope.core.tool.Toolkit;
 import io.agentscope.harness.agent.HarnessAgent;
@@ -158,14 +155,8 @@ class PromptSnapshotHarnessTest {
     Toolkit toolkit = PromptFixtures.businessToolkit(snapshot, fixture);
     FencedSandbox remote = mock(FencedSandbox.class);
     new com.donts.backend.agent.infrastructure.engine.sandbox.WorkspaceSandboxTools(
-            null, mock(WorkspaceFiles.class), Schedulers.immediate(), null)
+            null, Schedulers.immediate())
         .attach(toolkit, fixture.lease, null, () -> true, snapshot.toolNames());
-    AgentSkillRepository repository = mock(AgentSkillRepository.class);
-    when(repository.getAllSkills())
-        .thenReturn(
-            List.of(
-                new AgentSkill(
-                    "fixture", "fixture skill", "fixed instructions", Map.of(), "test")));
     AtomicInteger requests = new AtomicInteger();
     Model model =
         fixture.model(
@@ -183,8 +174,7 @@ class PromptSnapshotHarnessTest {
                     .contains("## 可用技能（Agent Skills）", "<available_skills>", "fixture skill");
               } else {
                 assertThat(prompt)
-                    .doesNotContain(
-                        "## 可用技能（Agent Skills）", "<available_skills>", "load_skill_through_path");
+                    .doesNotContain("## 可用技能（Agent Skills）", "<available_skills>", "load_skill");
               }
               return fixture.text();
             });
@@ -196,7 +186,6 @@ class PromptSnapshotHarnessTest {
             middleware(fixture, snapshot),
             remote,
             ignored -> {},
-            skills ? List.of(repository) : List.of(),
             snapshot)) {
       run(harness);
     }

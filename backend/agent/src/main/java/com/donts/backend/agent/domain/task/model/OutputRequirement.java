@@ -98,7 +98,7 @@ public record OutputRequirement(
           .required(required)
           .status(DeliveryStatus.DRAFT.getCode())
           .ref(draft.ref())
-          .nextAction(AgentToolNames.PUBLISH_WORKSPACE_OUTPUT)
+          .nextAction(AgentToolNames.PUBLISH_OUTPUT)
           .build();
     }
     return DeliveryItem.builder()
@@ -108,7 +108,7 @@ public record OutputRequirement(
         .required(required)
         .status(DeliveryStatus.INCOMPLETE.getCode())
         .reason(OUTPUT_MISSING)
-        .nextAction(AgentToolNames.PUBLISH_WORKSPACE_OUTPUT)
+        .nextAction(AgentToolNames.PUBLISH_OUTPUT)
         .build();
   }
 

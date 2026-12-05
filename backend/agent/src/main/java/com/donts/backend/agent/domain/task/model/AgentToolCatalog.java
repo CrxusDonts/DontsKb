@@ -115,9 +115,6 @@ public final class AgentToolCatalog {
     register(map, AgentToolNames.SEARCH_REFERENCES, "检索会话引用", ToolCategory.SEARCH, true);
     register(map, AgentToolNames.OPEN_REFERENCE, "打开引用对象", ToolCategory.READ, true);
     register(map, AgentToolNames.READ_FILE, "读取代码文件", ToolCategory.READ, true);
-    register(map, AgentToolNames.LIST_FILES, "查看工作区", ToolCategory.READ, true);
-    register(map, AgentToolNames.GLOB_FILES, "查找工作区文件", ToolCategory.SEARCH, true);
-    register(map, AgentToolNames.GREP_FILES, "检索工作区内容", ToolCategory.SEARCH, true);
     register(map, TAVILY_SEARCH, "搜索互联网", ToolCategory.SEARCH, true);
     register(map, TAVILY_EXTRACT, "提取网页", ToolCategory.READ, true);
     register(map, TAVILY_CRAWL, "爬取站点", ToolCategory.SEARCH, true);
@@ -132,9 +129,7 @@ public final class AgentToolCatalog {
     register(map, AgentToolNames.WRITE_FILE, "编写代码文件", ToolCategory.WRITE, false);
     register(map, AgentToolNames.EDIT_FILE, "修改代码文件", ToolCategory.WRITE, false);
     register(map, AgentToolNames.EXECUTE, "运行代码", ToolCategory.TERMINAL, false);
-    register(map, AgentToolNames.PUBLISH_WORKSPACE_OUTPUT, "发布工作区产物", ToolCategory.WRITE, false);
-    register(map, AgentToolNames.SYNC_MATERIALS_TO_SANDBOX, "同步材料到沙箱", ToolCategory.WRITE, false);
-    register(map, AgentToolNames.INSPECT_SANDBOX_IMAGE, "查看沙箱图片", ToolCategory.READ, false);
+    register(map, AgentToolNames.PUBLISH_OUTPUT, "发布工作区产物", ToolCategory.WRITE, false);
 
     // 3. 文档、作品与收集写入工具。
     register(map, AgentToolNames.PREPARE_DOCUMENT_ARTIFACT, "生成图表作品", ToolCategory.WRITE, false);
@@ -159,7 +154,7 @@ public final class AgentToolCatalog {
     register(map, AgentToolNames.MEMORY_FORGET, "忘记个人偏好", ToolCategory.MEMORY, false);
     register(map, AgentToolNames.RECALL_EPISODES, "回查以往任务", ToolCategory.MEMORY, false);
     register(map, AgentToolNames.ASK_USER, "向用户确认", ToolCategory.OTHER, false);
-    register(map, AgentToolNames.LOAD_SKILL_THROUGH_PATH, "加载技能", ToolCategory.OTHER, false);
+    register(map, AgentToolNames.LOAD_SKILL, "加载技能", ToolCategory.OTHER, false);
     register(map, PLAN_ENTER, "梳理任务目标", ToolCategory.OTHER, false);
     register(map, PLAN_WRITE, "更新工作计划", ToolCategory.OTHER, false);
     register(map, CONTEXT_COMPACTION, "自动压缩上下文", ToolCategory.COMPACTION, false);

@@ -123,7 +123,7 @@ class TaskReaderCapabilityTest {
   }
 
   @Test
-  void actingNotifiesSkillActivationBeforeDispatchWhenLoadingSkill() {
+  void actingRunsSingleSandboxBatchCompleteCallbackAfterSandboxWriteBatch() {
     var budgets = mock(TaskBudgetStore.class);
     var lease = RunLease.builder().ownerId("owner").taskId("task").build();
     var middleware =
@@ -132,27 +132,19 @@ class TaskReaderCapabilityTest {
             mock(ExecutionHistoryStore.class),
             lease,
             defaultPolicy(),
-            snapshotWith(Set.of("load_skill_through_path")),
+            snapshotWith(Set.of("edit_file", "write_file")),
             () -> true,
             Schedulers.immediate(),
             mock(PersonalMemoryStore.class),
             Set.of(),
             null);
     List<String> order = new ArrayList<>();
-    middleware.onSkillAccessed(skill -> order.add("activated:" + skill));
+    middleware.onSandboxBatchComplete(() -> order.add("checkpoint"));
     var input =
         new ActingInput(
             List.of(
-                ToolUseBlock.builder()
-                    .id("call-skill")
-                    .name("load_skill_through_path")
-                    .input(
-                        Map.of(
-                            "skillId",
-                            "diagram-design_dontskb-agent-skills-v1",
-                            "path",
-                            "SKILL.md"))
-                    .build()));
+                ToolUseBlock.builder().id("call-1").name("edit_file").input(Map.of()).build(),
+                ToolUseBlock.builder().id("call-2").name("write_file").input(Map.of()).build()));
     middleware
         .onActing(
             null,
@@ -163,6 +155,6 @@ class TaskReaderCapabilityTest {
               return Flux.empty();
             })
         .blockLast();
-    assertThat(order).containsExactly("activated:diagram-design", "dispatch");
+    assertThat(order).containsExactly("dispatch", "checkpoint");
   }
 }

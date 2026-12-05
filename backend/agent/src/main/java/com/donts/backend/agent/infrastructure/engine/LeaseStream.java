@@ -16,6 +16,7 @@ import com.donts.backend.agent.application.task.dto.RunLease;
 import com.donts.backend.agent.application.task.port.StreamSink;
 import com.donts.backend.agent.application.task.port.TaskBudgetStore;
 import com.donts.backend.agent.application.task.port.TaskFence;
+import com.donts.backend.agent.application.task.port.TaskStore;
 import com.donts.backend.agent.domain.task.model.AgentToolNames;
 import com.donts.backend.agent.infrastructure.engine.AgentScopeEngine.StreamResult;
 import com.donts.backend.agent.infrastructure.engine.approval.UserInputTools;
@@ -34,7 +35,7 @@ import com.donts.backend.agent.infrastructure.engine.observability.AgentTracer;
 import com.donts.backend.agent.infrastructure.engine.observability.LangfuseAgentMiddleware;
 import com.donts.backend.agent.infrastructure.engine.research.KnowledgeTools;
 import com.donts.backend.agent.infrastructure.engine.sandbox.SandboxExecution;
-import com.donts.backend.agent.infrastructure.engine.skill.UserSkillRepository;
+import com.donts.backend.agent.infrastructure.engine.skill.SkillToolHandler;
 import com.donts.backend.agent.infrastructure.engine.tavily.TavilyTools;
 import com.donts.backend.agent.infrastructure.sandbox.DemandSandbox;
 import io.agentscope.core.agent.RuntimeContext;
@@ -49,7 +50,6 @@ import io.agentscope.core.event.TextBlockDeltaEvent;
 import io.agentscope.core.event.ThinkingBlockDeltaEvent;
 import io.agentscope.core.event.ToolCallStartEvent;
 import io.agentscope.core.message.Msg;
-import io.agentscope.core.skill.repository.AgentSkillRepository;
 import io.agentscope.core.tool.Toolkit;
 import io.agentscope.harness.agent.HarnessAgent;
 import java.util.List;
@@ -152,6 +152,9 @@ public class LeaseStream {
   /** Langfuse OTel 追踪门面。 */
   private final AgentTracer tracer;
 
+  /** 可选任务持久化端口（用于 load_skill 记录 activated_skills）。 */
+  private final TaskStore taskStore;
+
   /** 桥接工具在并行工作线程中产生的首个待决策操作。 */
   private final AtomicReference<ToolOutcome.AwaitingDecision<?>> bridgedPending =
       new AtomicReference<>();
@@ -177,10 +180,6 @@ public class LeaseStream {
             personalMemory,
             dispatchedNames,
             toolDispatcher == null ? null : toolDispatcher.loopGuard());
-    if (session != null) {
-      execution.onSkillAccessed(session::notifySkillAccessed);
-    }
-    List<AgentSkillRepository> skillRepositories = skillRepositories(lease, snapshot, session);
     Toolkit toolkit =
         unifiedToolkit(lease, control, snapshot, session, bridgedPending, bridgedUnknown);
     if (snapshot.toolNames().contains(AgentToolNames.DELEGATE_TASKS)) {
@@ -216,11 +215,9 @@ public class LeaseStream {
           lease,
           session,
           control::keepRunning,
-          snapshot,
-          skillRepositories);
+          snapshot);
     }
-    return HarnessFactory.agent(
-        model, guarded, toolkit, execution, compaction, tracing, skillRepositories, snapshot);
+    return HarnessFactory.agent(model, guarded, toolkit, execution, compaction, tracing, snapshot);
   }
 
   StreamResult runPhase(HarnessAgent harness, List<Msg> messages, RuntimeContext context) {
@@ -304,24 +301,6 @@ public class LeaseStream {
     return new StreamResult(answer.get(), stopped, external.get(), modelCalled.get(), failure);
   }
 
-  private List<AgentSkillRepository> skillRepositories(
-      RunLease lease, CapabilitySnapshot snapshot, DemandSandbox session) {
-    if (snapshot.skills().isEmpty()) {
-      return List.of();
-    }
-    if (agentSkills == null) {
-      throw new IllegalStateException("AgentSkills unavailable for task with frozen skills");
-    }
-    Consumer<String> onSkillAccessed = session == null ? null : session::notifySkillAccessed;
-    return List.of(
-        new UserSkillRepository(
-            agentSkills,
-            lease.ownerId(),
-            snapshot.skills(),
-            snapshot.sandboxEnabled(),
-            onSkillAccessed));
-  }
-
   private Toolkit unifiedToolkit(
       RunLease lease,
       RunControl control,
@@ -347,6 +326,20 @@ public class LeaseStream {
       for (String name : source.getToolNames()) {
         toolkit.registerAgentTool(source.getTool(name));
       }
+    }
+    if (snapshot.toolNames().contains(AgentToolNames.LOAD_SKILL)) {
+      if (agentSkills == null) {
+        throw new IllegalStateException("AgentSkills unavailable for task with frozen skills");
+      }
+      toolkit.registerTool(
+          new SkillToolHandler(
+              agentSkills,
+              lease,
+              snapshot.skills(),
+              snapshot.sandboxEnabled(),
+              session,
+              taskStore,
+              agentBlockingScheduler));
     }
     if (snapshot.toolNames().contains(UserInputTools.ASK_USER)) {
       if (userInputTools == null) {

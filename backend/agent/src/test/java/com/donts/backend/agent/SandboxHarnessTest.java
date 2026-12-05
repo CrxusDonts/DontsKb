@@ -55,8 +55,7 @@ class SandboxHarnessTest {
     var lease = lease();
     var policy = CurrentEngineFixtures.policy(lease);
     var snapshot = PromptFixtures.snapshot(Set.of(), true, true, false);
-    for (String name :
-        List.of("execute", "write_file", "publish_workspace_output", "load_skill_through_path")) {
+    for (String name : List.of("execute", "write_file", "publish_output", "load_skill")) {
       var call = ToolUseBlock.builder().id(name).name(name).input(Map.of()).build();
       var input = new ActingInput(List.of(call));
       var plain =
@@ -133,18 +132,13 @@ class SandboxHarnessTest {
             execution,
             mock(FencedSandbox.class),
             ignored -> {},
-            List.of(),
             snapshot)) {
       assertThat(harness.getToolkit().getToolNames())
-          .contains(
-              "execute",
-              "read_file",
-              "write_file",
-              "edit_file",
+          .contains("execute", "read_file", "write_file", "edit_file")
+          .doesNotContain(
               "glob_files",
               "grep_files",
-              "list_files")
-          .doesNotContain(
+              "list_files",
               "deliver_artifact",
               "web_fetch",
               "web_search",
@@ -185,7 +179,6 @@ class SandboxHarnessTest {
               called.incrementAndGet();
               throw new IllegalStateException("checkpoint-before-execute");
             },
-            List.of(),
             snapshot)) {
       var tool =
           ToolUseBlock.builder()

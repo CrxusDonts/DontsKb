@@ -218,6 +218,33 @@ public class TaskRow {
   /** 排队撤回或转交后的持久化标记。 */
   private String queueDisposition;
 
+  /** 任务内已激活的技能名称列表 JSON。 */
+  private String activatedSkillsJson;
+
+  /**
+   * 解析本任务已激活并持久化的技能名称不可变集合。
+   *
+   * @return 已激活技能名称集合，未记录时返回空集合
+   */
+  public Set<String> parsedActivatedSkills() {
+    if (activatedSkillsJson == null
+        || activatedSkillsJson.isBlank()
+        || EMPTY_JSON_ARRAY.equals(activatedSkillsJson)) {
+      return Set.of();
+    }
+    String[] parsed = JsonUtils.fromJson(activatedSkillsJson, String[].class);
+    if (parsed == null || parsed.length == 0) {
+      return Set.of();
+    }
+    Set<String> names = new HashSet<>();
+    for (String item : parsed) {
+      if (item != null && !item.isBlank()) {
+        names.add(item.strip());
+      }
+    }
+    return Set.copyOf(names);
+  }
+
   public boolean canManageQueuedTask() {
     return TaskStatus.QUEUED.getCode().equals(status)
         && fence == 0
