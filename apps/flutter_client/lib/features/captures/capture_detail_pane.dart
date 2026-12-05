@@ -1,21 +1,20 @@
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
-import 'package:gpt_markdown/gpt_markdown.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
-import 'package:dontskb_client/app/responsive_layout.dart';
-import 'package:dontskb_client/app/workspace_shell.dart';
 import 'package:dontskb_client/app/workspace_theme.dart';
-import 'package:dontskb_client/platform/window_chrome.dart';
 import 'package:dontskb_client/ui/core/ui_core.dart';
 
 import 'capture_attachments.dart';
+import 'capture_detail_annotations.dart';
+import 'capture_detail_chrome.dart';
+import 'capture_detail_content.dart';
+import 'capture_detail_metadata.dart';
 import 'capture_images.dart';
-import 'capture_markdown.dart';
 import 'capture_models.dart';
 import 'capture_repository.dart';
-import 'capture_widgets.dart';
+
+export 'capture_detail_chrome.dart' show CaptureDetailHeader;
 
 /// Reading-first Native detail pane for a single capture card.
 ///
@@ -147,11 +146,6 @@ class _CaptureDetailPaneState extends State<CaptureDetailPane> {
     setState(() => _editingTitle = false);
   }
 
-  static bool _isComposing(TextEditingController controller) {
-    final range = controller.value.composing;
-    return range.isValid && !range.isCollapsed;
-  }
-
   @override
   Widget build(BuildContext context) {
     final d = widget.card;
@@ -168,7 +162,24 @@ class _CaptureDetailPaneState extends State<CaptureDetailPane> {
     final isLink = d['kind'] == 'link';
     final showOriginal = (isLink || hasReadable) && !widget.linkReader;
     final isBookmark = isLink && !hasReadable;
-    final titleSection = _titleSection(context, d, trashed: trashed);
+    final titleSection = CaptureDetailTitleSection(
+      card: d,
+      trashed: trashed,
+      busy: widget.busy,
+      showTitleEditor: _showTitleEditor,
+      titleController: widget.titleController,
+      titleFocus: widget.titleFocus,
+      titleProblem: widget.titleProblem,
+      titleConflict: widget.titleConflict,
+      titleSaved: widget.titleSaved,
+      titleSaving: widget.titleSaving,
+      onEnterTitleEdit: _enterTitleEdit,
+      onTitleChanged: widget.onTitleChanged,
+      onCommitTitle: widget.onCommitTitle,
+      onCancelTitleEdit: _cancelTitleEdit,
+      onSaveTitle: widget.onSaveTitle,
+      onReadLatestTitle: widget.onReadLatestTitle,
+    );
     final entries = (d['entries'] as List? ?? []).whereType<Map>().toList();
 
     return ensureKbShadTheme(
@@ -212,39 +223,56 @@ class _CaptureDetailPaneState extends State<CaptureDetailPane> {
                     const SizedBox(height: 14),
                   ],
                   if (isBookmark && !showOriginal) ...[
-                    _bookmark(context, titleSection, d, source, snapshotCover),
+                    CaptureDetailBookmark(
+                      title: titleSection,
+                      card: d,
+                      source: source,
+                      cover: snapshotCover,
+                      loadAsset: widget.loadAsset,
+                      peekAsset: widget.peekAsset,
+                      onRetryAsset: widget.onRetryAsset,
+                      onOpenLink: widget.onOpenLink,
+                    ),
                     const SizedBox(height: 16),
                   ] else if (hasReadable &&
                       !showOriginal &&
                       snapshot != null) ...[
-                    _markdownReader(
-                      context,
-                      snapshot['readableMarkdown'] as String,
+                    CaptureDetailMarkdownReader(
+                      markdown: snapshot['readableMarkdown'] as String,
+                      onOpenLink: widget.onOpenLink,
+                      onCopyCodeBlock: widget.onCopyCodeBlock,
                     ),
                     const SizedBox(height: 16),
                   ] else if ('${d['rawText'] ?? ''}'.trim().isNotEmpty) ...[
-                    _rawBody(context, d),
+                    CaptureDetailRawBody(card: d),
                     const SizedBox(height: 14),
                   ],
                   if (snapshot?['readableMarkdown'] case final String markdown
                       when showOriginal &&
                           !hasReadable &&
                           markdown.trim().isNotEmpty) ...[
-                    _sectionHeader(context, '抓取文本', LucideIcons.fileText),
+                    const CaptureDetailSectionHeader(
+                      title: '抓取文本',
+                      icon: LucideIcons.fileText,
+                    ),
                     const SizedBox(height: 8),
-                    _markdownReader(context, markdown),
+                    CaptureDetailMarkdownReader(
+                      markdown: markdown,
+                      onOpenLink: widget.onOpenLink,
+                      onCopyCodeBlock: widget.onCopyCodeBlock,
+                    ),
                     const SizedBox(height: 16),
                   ],
                   if ((!isBookmark || showOriginal) &&
                       (source != null || d['sourceUrl'] != null)) ...[
-                    _sourceBar(
-                      context,
-                      source,
-                      d['sourceUrl'] as String?,
+                    CaptureDetailSourceBar(
+                      source: source,
+                      rawSourceUrl: d['sourceUrl'] as String?,
                       showUrl:
                           showOriginal &&
                           (source == null ||
                               captureHttpUri(d['rawText']) != source),
+                      onOpenLink: widget.onOpenLink,
                     ),
                     const SizedBox(height: 16),
                   ],
@@ -275,1204 +303,56 @@ class _CaptureDetailPaneState extends State<CaptureDetailPane> {
                       enrichment != null ||
                       !trashed ||
                       d['sourceUrl'] != null) ...[
-                    _metadataCard(
-                      context,
-                      d,
+                    CaptureDetailMetadataCard(
+                      card: d,
                       trashed: trashed,
+                      busy: widget.busy,
+                      linkReader: widget.linkReader,
                       snapshot: snapshot,
                       snapshotCover: snapshotCover,
                       imageTitle: imageTitle,
                       enrichment: enrichment,
-                    ),
-                    const SizedBox(height: 20),
-                  ],
-                  _tagsSection(context, d, trashed: trashed),
-                  const SizedBox(height: 20),
-                  _entriesSection(context, entries, trashed: trashed),
-                ],
-              ),
-            ),
-            _bottomBar(
-              context,
-              trashed: trashed,
-              pinned: pinned,
-              archived: archived,
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _titleSection(
-    BuildContext context,
-    Map<String, dynamic> card, {
-    required bool trashed,
-  }) {
-    final kb = context.kb;
-    final display = captureDisplayTitle(card);
-    final created = captureFormatTimestamp(card['createdAt']);
-    final host = captureSourceHost(card);
-    final metaParts = [
-      captureKindLabel(card['kind']),
-      ?created,
-      if (host != null && host != display) host,
-    ];
-
-    return Column(
-      key: ValueKey('capture-detail-${card['id']}'),
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        AnimatedSize(
-          duration: KbMotion.expandOf(context),
-          curve: KbMotion.curve,
-          alignment: Alignment.topLeft,
-          child: _showTitleEditor
-              ? Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    TextField(
-                      controller: widget.titleController,
-                      focusNode: widget.titleFocus,
-                      style: kb.uiTextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w600,
-                        height: 1.45,
-                        color: kb.ink,
-                      ),
-                      readOnly: widget.busy,
-                      maxLength: 300,
-                      maxLengthEnforcement:
-                          MaxLengthEnforcement.truncateAfterCompositionEnds,
-                      decoration: InputDecoration(
-                        isDense: true,
-                        labelText: '卡片标题',
-                        hintText: display,
-                        counterText: '',
-                        filled: true,
-                        fillColor: kb.well,
-                        contentPadding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 10,
-                        ),
-                      ),
-                      onChanged: (_) => widget.onTitleChanged(),
-                      onEditingComplete: widget.onCommitTitle,
-                    ),
-                    const SizedBox(height: 8),
-                    Row(
-                      children: [
-                        CaptureActionButton(
-                          label: '取消',
-                          compact: true,
-                          onPressed: widget.busy ? null : _cancelTitleEdit,
-                        ),
-                        const SizedBox(width: 6),
-                        CaptureActionButton(
-                          label: '保存标题',
-                          busyLabel: '正在保存标题',
-                          primary: true,
-                          compact: true,
-                          busy: widget.titleSaving,
-                          onPressed: widget.busy ? null : widget.onCommitTitle,
-                        ),
-                      ],
-                    ),
-                  ],
-                )
-              : Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Expanded(
-                      child: SelectableText(
-                        display,
-                        style: kb.uiTextStyle(
-                          fontSize: 20,
-                          fontWeight: FontWeight.w700,
-                          height: 1.35,
-                          letterSpacing: -0.3,
-                          color: kb.ink,
-                        ),
-                      ),
-                    ),
-                    if (!trashed)
-                      IconButton(
-                        onPressed: widget.busy ? null : _enterTitleEdit,
-                        icon: Icon(
-                          LucideIcons.pencil,
-                          size: 14,
-                          color: kb.ink2,
-                        ),
-                        tooltip: '编辑标题',
-                        visualDensity: VisualDensity.compact,
-                        constraints: const BoxConstraints(
-                          minWidth: 28,
-                          minHeight: 28,
-                        ),
-                        padding: EdgeInsets.zero,
-                      ),
-                  ],
-                ),
-        ),
-        const SizedBox(height: 6),
-        Text(
-          metaParts.join(' · '),
-          style: kb.tabularTextStyle(fontSize: 12, height: 1.4, color: kb.ink3),
-        ),
-        if (widget.titleProblem case final problem?) ...[
-          const SizedBox(height: 8),
-          KbBanner(
-            message: problem,
-            tone: widget.titleConflict
-                ? KbStatusTone.warning
-                : KbStatusTone.danger,
-            trailing: !trashed
-                ? CaptureActionButton(
-                    label: widget.titleConflict ? '读取最新版本' : '重试保存标题',
-                    compact: true,
-                    onPressed: widget.busy
-                        ? null
-                        : widget.titleConflict
-                        ? widget.onReadLatestTitle
-                        : widget.onSaveTitle,
-                  )
-                : null,
-            rounded: true,
-            bordered: true,
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-          ),
-        ] else if (widget.titleSaved || widget.titleSaving) ...[
-          const SizedBox(height: 4),
-          Semantics(
-            liveRegion: true,
-            label: widget.titleSaved ? '标题已保存' : '正在保存标题',
-            child: Tooltip(
-              message: widget.titleSaved ? '标题已保存' : '正在保存标题…',
-              child: widget.titleSaved
-                  ? Icon(LucideIcons.check, size: 13, color: kb.success)
-                  : KbSpinner(color: kb.fgMuted),
-            ),
-          ),
-        ],
-      ],
-    );
-  }
-
-  Widget _rawBody(BuildContext context, Map<String, dynamic> card) {
-    final kb = context.kb;
-    final raw = '${card['rawText']}';
-    final isQuote = card['kind'] == 'quote';
-    final content = SelectableText(
-      raw,
-      style: kb.uiTextStyle(
-        fontSize: isQuote ? 14.5 : 14,
-        height: isQuote ? 1.85 : 1.8,
-        color: kb.ink,
-      ),
-    );
-    if (!isQuote) return content;
-    return Container(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-      decoration: BoxDecoration(
-        color: kb.well.withValues(alpha: 0.65),
-        borderRadius: kb.borderRadiusRibbon,
-        border: Border(left: BorderSide(color: kb.amber, width: 2.5)),
-      ),
-      child: content,
-    );
-  }
-
-  Widget _markdownReader(BuildContext context, String markdown) {
-    final kb = context.kb;
-    return Container(
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        color: kb.well.withValues(alpha: 0.45),
-        borderRadius: kb.borderRadiusTile,
-        border: Border.all(color: kb.hairline, width: 0.5),
-      ),
-      child: SelectionArea(
-        child: GptMarkdownTheme(
-          gptThemeData: kbGptMarkdownTheme(kb),
-          child: GptMarkdown(
-            markdown,
-            isStreaming: false,
-            style: kb.uiTextStyle(fontSize: 14, height: 1.8, color: kb.ink),
-            onLinkTap: (url, _) {
-              if (captureHttpUri(url) case final uri?) {
-                widget.onOpenLink(uri);
-              }
-            },
-            imageBuilder: (context, imageUrl, width, height) => Container(
-              margin: const EdgeInsets.symmetric(vertical: 6),
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-              decoration: BoxDecoration(
-                color: kb.well,
-                borderRadius: kb.borderRadiusRibbon,
-                border: Border.all(color: kb.hairline, width: 0.5),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(LucideIcons.image, size: 13, color: kb.ink2),
-                  const SizedBox(width: 6),
-                  Flexible(
-                    child: Text(
-                      imageUrl.isEmpty ? '图片' : imageUrl,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: kb.uiTextStyle(fontSize: 12, color: kb.ink2),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            codeBuilder: (context, name, code, closed) => Container(
-              margin: const EdgeInsets.symmetric(vertical: 8),
-              decoration: BoxDecoration(
-                color: kb.codeBg,
-                borderRadius: kb.borderRadiusRibbon,
-                border: Border.all(color: kb.codeHead),
-              ),
-              clipBehavior: Clip.antiAlias,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Container(
-                    color: kb.codeHead,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 6,
-                    ),
-                    child: Row(
-                      children: [
-                        Text(
-                          name.isEmpty ? 'text' : name,
-                          style: kb.monoTextStyle(
-                            fontSize: 11.5,
-                            color: kb.codeMuted,
-                          ),
-                        ),
-                        const Spacer(),
-                        MouseRegion(
-                          cursor: SystemMouseCursors.click,
-                          child: GestureDetector(
-                            onTap: () => widget.onCopyCodeBlock(code),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Icon(
-                                  LucideIcons.copy,
-                                  size: 12,
-                                  color: kb.codeMuted,
-                                ),
-                                const SizedBox(width: 4),
-                                Text(
-                                  '复制',
-                                  style: kb.uiTextStyle(
-                                    fontSize: 11.5,
-                                    color: kb.codeMuted,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    padding: const EdgeInsets.all(12),
-                    child: Text(
-                      code,
-                      style: kb.monoTextStyle(
-                        fontSize: 12.5,
-                        height: 1.55,
-                        color: kb.codeFg,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _bookmark(
-    BuildContext context,
-    Widget title,
-    Map<String, dynamic> card,
-    Uri? source,
-    CaptureImageAsset? cover,
-  ) {
-    final kb = context.kb;
-    final description = captureBookmarkDescription(card);
-    return Container(
-      key: const ValueKey('capture-bookmark'),
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: kb.well.withValues(alpha: 0.45),
-        borderRadius: kb.borderRadiusTile,
-        border: Border.all(color: kb.hairline, width: 0.5),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          title,
-          if (description != null) ...[
-            const SizedBox(height: 8),
-            SelectableText(
-              description,
-              style: kb.uiTextStyle(
-                fontSize: 14,
-                height: 1.6,
-                color: kb.fgMuted,
-              ),
-            ),
-          ],
-          if (cover != null) ...[
-            const SizedBox(height: 10),
-            CaptureAttachmentView(
-              asset: cover,
-              label: '${captureDisplayTitle(card)} · 网页封面',
-              loadAsset: widget.loadAsset,
-              peekAsset: widget.peekAsset,
-              onRetryAsset: widget.onRetryAsset,
-            ),
-          ],
-          if (source != null) ...[
-            const SizedBox(height: 10),
-            _openOriginalLink(source),
-          ],
-        ],
-      ),
-    );
-  }
-
-  Widget _openOriginalLink(Uri source) => CaptureActionButton(
-    label: '打开原链接',
-    icon: LucideIcons.externalLink,
-    compact: true,
-    onPressed: () => widget.onOpenLink(source),
-  );
-
-  Widget _sourceBar(
-    BuildContext context,
-    Uri? source,
-    String? rawSourceUrl, {
-    required bool showUrl,
-  }) {
-    if (!showUrl && source != null) {
-      return Align(
-        alignment: Alignment.centerLeft,
-        child: _openOriginalLink(source),
-      );
-    }
-    final kb = context.kb;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-      decoration: BoxDecoration(
-        color: kb.well.withValues(alpha: 0.45),
-        borderRadius: kb.borderRadiusTile,
-        border: Border.all(color: kb.hairline, width: 0.5),
-      ),
-      child: Row(
-        children: [
-          Icon(LucideIcons.link2, size: 14, color: kb.ink3),
-          const SizedBox(width: 8),
-          Expanded(
-            child: SelectableText(
-              rawSourceUrl ?? source.toString(),
-              style: kb.uiTextStyle(fontSize: 12, height: 1.4, color: kb.ink2),
-            ),
-          ),
-          if (source != null) ...[
-            const SizedBox(width: 8),
-            _openOriginalLink(source),
-          ],
-        ],
-      ),
-    );
-  }
-
-  Widget _metadataCard(
-    BuildContext context,
-    Map<String, dynamic> card, {
-    required bool trashed,
-    required Map? snapshot,
-    required CaptureImageAsset? snapshotCover,
-    required String imageTitle,
-    required Map? enrichment,
-  }) {
-    final kb = context.kb;
-    final showSnapshot =
-        snapshot != null || (!trashed && card['sourceUrl'] != null);
-    final showEnrichment = enrichment != null || !trashed;
-    final snapTitle = snapshot?['title'] as String?;
-    final snapDesc = snapshot?['description'] as String?;
-    final summary = captureEnrichmentSummary(card);
-    final basisLabel = switch (enrichment?['basis']) {
-      'page_text' => '网页正文',
-      'page_description' => '网页简介',
-      'user_content' => '收集内容',
-      'image' => '图片',
-      'web_lookup' => '联网资料',
-      _ => null,
-    };
-    final insufficientMaterial =
-        enrichment?['status'] == 'skipped' &&
-        enrichment?['errorCode'] == 'insufficient_material';
-
-    return Container(
-      decoration: BoxDecoration(
-        color: kb.well.withValues(alpha: 0.45),
-        borderRadius: kb.borderRadiusTile,
-        border: Border.all(color: kb.hairline, width: 0.5),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (showSnapshot)
-            Padding(
-              padding: const EdgeInsets.all(14),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Icon(LucideIcons.globe, size: 14, color: kb.fgMuted),
-                      const SizedBox(width: 6),
-                      Expanded(
-                        child: Text(
-                          snapshot != null
-                              ? '网页快照：${_captureBackendStatusLabel(snapshot['status'])}'
-                              : '网页快照',
-                          style: kb.uiTextStyle(
-                            fontSize: 12.5,
-                            fontWeight: FontWeight.w600,
-                            color: kb.fg,
-                          ),
-                        ),
-                      ),
-                      if (!trashed && card['sourceUrl'] != null)
-                        CaptureActionButton(
-                          label: '重新抓取',
-                          icon: LucideIcons.refreshCw,
-                          compact: true,
-                          onPressed: widget.busy
-                              ? null
-                              : widget.onRefreshSnapshot,
-                        ),
-                    ],
-                  ),
-                  if (!widget.linkReader && snapshotCover != null) ...[
-                    const SizedBox(height: 10),
-                    CaptureAttachmentView(
-                      asset: snapshotCover,
-                      label: '$imageTitle · 网页封面',
                       loadAsset: widget.loadAsset,
                       peekAsset: widget.peekAsset,
                       onRetryAsset: widget.onRetryAsset,
+                      onRefreshSnapshot: widget.onRefreshSnapshot,
+                      onReEnrich: widget.onReEnrich,
                     ),
+                    const SizedBox(height: 20),
                   ],
-                  if (!widget.linkReader &&
-                      snapTitle != null &&
-                      snapTitle.trim().isNotEmpty) ...[
-                    const SizedBox(height: 10),
-                    Text(
-                      '网页标题',
-                      style: kb.uiTextStyle(fontSize: 11.5, color: kb.fgFaint),
-                    ),
-                    const SizedBox(height: 3),
-                    SelectableText(
-                      snapTitle,
-                      style: kb.uiTextStyle(
-                        fontSize: 13.5,
-                        fontWeight: FontWeight.w500,
-                        height: 1.5,
-                        color: kb.fg,
-                      ),
-                    ),
-                  ],
-                  if (!widget.linkReader &&
-                      snapDesc != null &&
-                      snapDesc.trim().isNotEmpty) ...[
-                    const SizedBox(height: 10),
-                    Text(
-                      '网页描述',
-                      style: kb.uiTextStyle(fontSize: 11.5, color: kb.fgFaint),
-                    ),
-                    const SizedBox(height: 3),
-                    SelectableText(
-                      snapDesc,
-                      style: kb.uiTextStyle(
-                        fontSize: 13,
-                        height: 1.6,
-                        color: kb.fgMuted,
-                      ),
-                    ),
-                  ],
+                  CaptureDetailTagsSection(
+                    card: d,
+                    trashed: trashed,
+                    busy: widget.busy,
+                    tagController: widget.tagController,
+                    tagFocus: widget.tagFocus,
+                    tagSuggestions: widget.tagSuggestions,
+                    onAddTag: widget.onAddTag,
+                    onRemoveTag: widget.onRemoveTag,
+                  ),
+                  const SizedBox(height: 20),
+                  CaptureDetailEntriesSection(
+                    entries: entries,
+                    trashed: trashed,
+                    busy: widget.busy,
+                    entrySaving: widget.entrySaving,
+                    entryController: widget.entryController,
+                    onAddEntry: widget.onAddEntry,
+                    onEditEntry: widget.onEditEntry,
+                    onDeleteEntry: widget.onDeleteEntry,
+                  ),
                 ],
               ),
             ),
-          if (showSnapshot && showEnrichment)
-            Divider(height: 0.5, thickness: 0.5, color: kb.hairline),
-          if (showEnrichment)
-            Padding(
-              padding: const EdgeInsets.all(14),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Icon(
-                        LucideIcons.sparkles,
-                        size: 14,
-                        color: enrichment?['status'] == 'pending'
-                            ? kb.amber
-                            : kb.ink2,
-                      ),
-                      const SizedBox(width: 6),
-                      Expanded(
-                        child: Text(
-                          summary != null && basisLabel != null
-                              ? 'AI 摘要 · 依据$basisLabel'
-                              : enrichment == null
-                              ? '暂无 AI 摘要'
-                              : insufficientMaterial
-                              ? 'AI 摘要：可用材料不足'
-                              : 'AI 摘要：${_captureBackendStatusLabel(enrichment['status'])}',
-                          style: kb.uiTextStyle(
-                            fontSize: 12.5,
-                            fontWeight: FontWeight.w600,
-                            color: kb.fg,
-                          ),
-                        ),
-                      ),
-                      if (!trashed)
-                        CaptureActionButton(
-                          label: '生成摘要',
-                          icon: LucideIcons.sparkles,
-                          compact: true,
-                          onPressed: widget.busy ? null : widget.onReEnrich,
-                        ),
-                    ],
-                  ),
-                  if (summary != null) ...[
-                    const SizedBox(height: 8),
-                    SelectableText(
-                      summary,
-                      style: kb.uiTextStyle(
-                        fontSize: 13.5,
-                        height: 1.65,
-                        color: kb.fg,
-                      ),
-                    ),
-                  ],
-                  if (enrichment?['status'] == 'ready' &&
-                      enrichment?['imageCaption'] != null) ...[
-                    const SizedBox(height: 6),
-                    SelectableText(
-                      '${enrichment!['imageCaption']}',
-                      style: kb.uiTextStyle(
-                        fontSize: 12.5,
-                        height: 1.6,
-                        color: kb.fgMuted,
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-            ),
-        ],
-      ),
-    );
-  }
-
-  Widget _tagsSection(
-    BuildContext context,
-    Map<String, dynamic> card, {
-    required bool trashed,
-  }) {
-    final kb = context.kb;
-    final tags = (card['tags'] as List? ?? []).whereType<Map>().toList();
-    final assignedLower = {
-      for (final item in tags) (item['name'] as String).toLowerCase(),
-    };
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        _sectionHeader(context, '标签', LucideIcons.hash),
-        const SizedBox(height: 8),
-        if (tags.isNotEmpty) ...[
-          Wrap(
-            spacing: 6,
-            runSpacing: 6,
-            children: [
-              for (final t in tags)
-                CaptureTagChip(
-                  label: '${t['name']}',
-                  prefix: '',
-                  active: true,
-                  suggested: t['origin'] == 'ai',
-                  deleteTooltip: '移除标签 ${t['name']}',
-                  onDelete: trashed || widget.busy
-                      ? null
-                      : () => widget.onRemoveTag(t['name'] as String),
-                ),
-            ],
-          ),
-          const SizedBox(height: 10),
-        ],
-        if (!trashed) ...[
-          Row(
-            children: [
-              Expanded(
-                child: TextField(
-                  controller: widget.tagController,
-                  focusNode: widget.tagFocus,
-                  readOnly: widget.busy,
-                  style: kb.uiTextStyle(fontSize: 13),
-                  decoration: InputDecoration(
-                    labelText: '添加标签',
-                    isDense: true,
-                    filled: true,
-                    fillColor: kb.well,
-                  ),
-                  onEditingComplete: () =>
-                      widget.onAddTag(widget.tagController.text),
-                ),
-              ),
-              const SizedBox(width: 6),
-              IconButton(
-                onPressed: widget.busy
-                    ? null
-                    : () => widget.onAddTag(widget.tagController.text),
-                icon: Icon(LucideIcons.plus, size: 16, color: kb.fgMuted),
-                tooltip: '添加标签',
-                visualDensity: VisualDensity.compact,
-              ),
-            ],
-          ),
-          ListenableBuilder(
-            listenable: Listenable.merge([
-              widget.tagFocus,
-              widget.tagController,
-            ]),
-            builder: (context, _) {
-              if (!widget.tagFocus.hasFocus ||
-                  widget.busy ||
-                  _isComposing(widget.tagController)) {
-                return const SizedBox.shrink();
-              }
-              final query = widget.tagController.text
-                  .trim()
-                  .replaceFirst(RegExp(r'^#+'), '')
-                  .toLowerCase();
-              final matches = widget.tagSuggestions
-                  .map((item) => item.name)
-                  .where((name) {
-                    final key = name.toLowerCase();
-                    return !assignedLower.contains(key) && key.contains(query);
-                  })
-                  .take(8)
-                  .toList();
-              if (matches.isEmpty) return const SizedBox.shrink();
-              return Padding(
-                padding: const EdgeInsets.only(top: 14),
-                child: TextFieldTapRegion(
-                  child: Wrap(
-                    spacing: 6,
-                    runSpacing: 6,
-                    children: [
-                      for (final name in matches)
-                        CaptureTagChip(
-                          key: ValueKey('capture-tag-suggestion-$name'),
-                          label: name,
-                          onTap: () => widget.onAddTag(name),
-                        ),
-                    ],
-                  ),
-                ),
-              );
-            },
-          ),
-        ],
-      ],
-    );
-  }
-
-  Widget _entriesSection(
-    BuildContext context,
-    List<Map> entries, {
-    required bool trashed,
-  }) {
-    final kb = context.kb;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        _sectionHeader(
-          context,
-          '追记',
-          LucideIcons.messageSquareText,
-          trailing: entries.isNotEmpty ? '${entries.length}' : null,
-        ),
-        const SizedBox(height: 10),
-        if (entries.isNotEmpty) ...[
-          for (final (index, entry) in entries.indexed)
-            _timelineEntry(
-              context,
-              entry,
-              isLast: index == entries.length - 1,
+            CaptureDetailBottomBar(
               trashed: trashed,
+              pinned: pinned,
+              archived: archived,
+              busy: widget.busy,
+              onOpenAgent: widget.onOpenAgent,
+              onPromote: widget.onPromote,
+              onCardAction: widget.onCardAction,
             ),
-          const SizedBox(height: 10),
-        ],
-        if (!trashed)
-          Container(
-            padding: const EdgeInsets.fromLTRB(14, 8, 8, 8),
-            decoration: BoxDecoration(
-              color: kb.well.withValues(alpha: 0.5),
-              borderRadius: kb.borderRadiusTile,
-              border: Border.all(color: kb.hairline, width: 0.5),
-            ),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                Expanded(
-                  child: Focus(
-                    onKeyEvent: (_, event) {
-                      if (event is! KeyDownEvent ||
-                          event.logicalKey != LogicalKeyboardKey.enter ||
-                          HardwareKeyboard.instance.isShiftPressed) {
-                        return KeyEventResult.ignored;
-                      }
-                      if (_isComposing(widget.entryController)) {
-                        return KeyEventResult.ignored;
-                      }
-                      widget.onAddEntry();
-                      return KeyEventResult.handled;
-                    },
-                    child: TextField(
-                      controller: widget.entryController,
-                      maxLines: null,
-                      readOnly: widget.entrySaving,
-                      style: kb.uiTextStyle(
-                        fontSize: 13.5,
-                        height: 1.55,
-                        color: kb.ink,
-                      ),
-                      decoration: InputDecoration(
-                        labelText: '添加追记',
-                        floatingLabelBehavior: FloatingLabelBehavior.never,
-                        isDense: true,
-                        filled: false,
-                        border: InputBorder.none,
-                        enabledBorder: InputBorder.none,
-                        focusedBorder: InputBorder.none,
-                        contentPadding: const EdgeInsets.symmetric(vertical: 4),
-                      ),
-                    ),
-                  ),
-                ),
-                IconButton(
-                  onPressed: widget.busy ? null : widget.onAddEntry,
-                  icon: Icon(LucideIcons.send, size: 15, color: kb.amber),
-                  tooltip: '保存追记',
-                  visualDensity: VisualDensity.compact,
-                  constraints: const BoxConstraints(
-                    minWidth: 30,
-                    minHeight: 30,
-                  ),
-                  padding: EdgeInsets.zero,
-                ),
-              ],
-            ),
-          ),
-      ],
-    );
-  }
-
-  Widget _timelineEntry(
-    BuildContext context,
-    Map entry, {
-    required bool isLast,
-    required bool trashed,
-  }) {
-    final kb = context.kb;
-    final timestamp = captureFormatTimestamp(entry['createdAt']);
-    return IntrinsicHeight(
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          SizedBox(
-            width: 18,
-            child: Column(
-              children: [
-                const SizedBox(height: 6),
-                Container(
-                  width: 7,
-                  height: 7,
-                  decoration: BoxDecoration(
-                    color: kb.amber,
-                    shape: BoxShape.circle,
-                  ),
-                ),
-                if (!isLast)
-                  Expanded(
-                    child: Container(
-                      width: 0.5,
-                      margin: const EdgeInsets.symmetric(vertical: 4),
-                      color: kb.hairline,
-                    ),
-                  ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Padding(
-              padding: EdgeInsets.only(bottom: isLast ? 0 : 12),
-              child: Container(
-                padding: const EdgeInsets.fromLTRB(14, 11, 10, 11),
-                decoration: BoxDecoration(
-                  color: kb.well.withValues(alpha: 0.45),
-                  borderRadius: kb.borderRadiusTile,
-                  border: Border.all(color: kb.hairline, width: 0.5),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Expanded(
-                          child: SelectableText(
-                            '${entry['body'] ?? ''}',
-                            style: kb.uiTextStyle(
-                              fontSize: 13.5,
-                              height: 1.6,
-                              color: kb.fg,
-                            ),
-                          ),
-                        ),
-                        if (!trashed) ...[
-                          IconButton(
-                            icon: Icon(
-                              LucideIcons.pencil,
-                              size: 13,
-                              color: kb.fgMuted,
-                            ),
-                            tooltip: '编辑追记',
-                            onPressed: widget.busy
-                                ? null
-                                : () => widget.onEditEntry(entry),
-                            visualDensity: VisualDensity.compact,
-                            constraints: const BoxConstraints(
-                              minWidth: 26,
-                              minHeight: 26,
-                            ),
-                            padding: EdgeInsets.zero,
-                          ),
-                          IconButton(
-                            icon: Icon(
-                              LucideIcons.trash2,
-                              size: 13,
-                              color: kb.fgMuted,
-                            ),
-                            tooltip: '删除追记',
-                            onPressed: widget.busy
-                                ? null
-                                : () => widget.onDeleteEntry('${entry['id']}'),
-                            visualDensity: VisualDensity.compact,
-                            constraints: const BoxConstraints(
-                              minWidth: 26,
-                              minHeight: 26,
-                            ),
-                            padding: EdgeInsets.zero,
-                          ),
-                        ],
-                      ],
-                    ),
-                    if (timestamp != null) ...[
-                      const SizedBox(height: 4),
-                      Text(
-                        timestamp,
-                        style: kb.tabularTextStyle(
-                          fontSize: 11,
-                          color: kb.ink3,
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _bottomBar(
-    BuildContext context, {
-    required bool trashed,
-    required bool pinned,
-    required bool archived,
-  }) {
-    final kb = context.kb;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-      decoration: BoxDecoration(
-        border: Border(top: BorderSide(color: kb.hairline, width: 0.5)),
-      ),
-      child: trashed
-          ? Row(
-              children: [
-                CaptureActionButton(
-                  label: '恢复',
-                  icon: LucideIcons.rotateCcw,
-                  onPressed: widget.busy
-                      ? null
-                      : () => widget.onCardAction(CaptureCardAction.restore),
-                ),
-                const Spacer(),
-                CaptureActionButton(
-                  label: '永久删除',
-                  icon: LucideIcons.trash2,
-                  danger: true,
-                  onPressed: widget.busy
-                      ? null
-                      : () => widget.onCardAction(CaptureCardAction.delete),
-                ),
-              ],
-            )
-          : Row(
-              children: [
-                CaptureActionButton(
-                  label: '用 Agent 整理',
-                  icon: LucideIcons.sparkles,
-                  primary: true,
-                  compact: true,
-                  onPressed: widget.busy ? null : widget.onOpenAgent,
-                ),
-                const Spacer(),
-                CaptureActionButton(
-                  label: '转为文章',
-                  icon: LucideIcons.fileOutput,
-                  compact: true,
-                  onPressed: widget.busy ? null : widget.onPromote,
-                ),
-                const SizedBox(width: 4),
-                IconButton(
-                  onPressed: widget.busy
-                      ? null
-                      : () => widget.onCardAction(CaptureCardAction.archive),
-                  style: IconButton.styleFrom(
-                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                    minimumSize: const Size(30, 30),
-                    padding: EdgeInsets.zero,
-                  ),
-                  icon: Icon(
-                    archived ? LucideIcons.archiveRestore : LucideIcons.archive,
-                    size: 16,
-                    color: kb.fgMuted,
-                  ),
-                  tooltip: archived ? '取消归档' : '归档',
-                  visualDensity: VisualDensity.compact,
-                ),
-                PopupMenuButton<CaptureCardAction>(
-                  key: const ValueKey('capture-detail-more-actions'),
-                  tooltip: '更多操作',
-                  enabled: !widget.busy,
-                  padding: EdgeInsets.zero,
-                  style: IconButton.styleFrom(
-                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                    minimumSize: const Size(30, 30),
-                    padding: EdgeInsets.zero,
-                  ),
-                  icon: Icon(LucideIcons.ellipsis, size: 16, color: kb.ink2),
-                  onSelected: widget.onCardAction,
-                  itemBuilder: (menuContext) => [
-                    kbPopupMenuItem(
-                      menuContext,
-                      value: CaptureCardAction.pin,
-                      icon: pinned ? LucideIcons.pinOff : LucideIcons.pin,
-                      label: pinned ? '取消置顶' : '置顶',
-                      height: 34,
-                    ),
-                    kbPopupMenuItem(
-                      menuContext,
-                      value: CaptureCardAction.trash,
-                      icon: LucideIcons.trash2,
-                      label: '移到回收站',
-                      destructive: true,
-                      height: 34,
-                    ),
-                  ],
-                ),
-              ],
-            ),
-    );
-  }
-
-  Widget _sectionHeader(
-    BuildContext context,
-    String title,
-    IconData icon, {
-    String? trailing,
-  }) {
-    final kb = context.kb;
-    return Row(
-      children: [
-        Icon(icon, size: 13.5, color: kb.fgFaint),
-        const SizedBox(width: 6),
-        Text(
-          title,
-          style: kb.uiTextStyle(
-            fontSize: 12,
-            fontWeight: FontWeight.w600,
-            color: kb.fgMuted,
-          ),
-        ),
-        if (trailing != null) ...[
-          const SizedBox(width: 6),
-          Text(
-            trailing,
-            style: kb.uiTextStyle(fontSize: 11.5, color: kb.fgFaint),
-          ),
-        ],
-      ],
-    );
-  }
-}
-
-String _captureBackendStatusLabel(Object? raw) => switch (raw) {
-  'ready' => '已就绪',
-  'pending' => '处理中',
-  'failed' => '失败',
-  'skipped' => '已跳过',
-  _ => '未知',
-};
-
-class CaptureDetailHeader extends StatelessWidget {
-  const CaptureDetailHeader({
-    super.key,
-    required this.card,
-    required this.showBackButton,
-    required this.onClose,
-    required this.onPrevious,
-    required this.onNext,
-    required this.onCopyMarkdown,
-  });
-
-  final Map<String, dynamic> card;
-  final bool showBackButton;
-  final VoidCallback onClose;
-  final VoidCallback? onPrevious, onNext, onCopyMarkdown;
-
-  @override
-  Widget build(BuildContext context) {
-    final kb = context.kb;
-    final trashed = card['trashedAt'] != null;
-    final pinned = card['pinned'] == true;
-    final status = captureCardStateBadge(card);
-    final compact = isCompactViewport(context);
-    final sidebarCollapsed =
-        !compact && WorkspaceSidebarChromeScope.isCollapsedOf(context);
-    final circleBtnStyle = IconButton.styleFrom(
-      backgroundColor: kb.glassChrome,
-      foregroundColor: kb.ink,
-      disabledForegroundColor: kb.ink3,
-      shape: CircleBorder(side: BorderSide(color: kb.rimFlat, width: 0.5)),
-      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-      minimumSize: const Size(32, 32),
-      padding: EdgeInsets.zero,
-    );
-    return WindowDragArea(
-      child: Container(
-        height: kMacTitlebarHeight + 4,
-        padding: const EdgeInsets.symmetric(horizontal: 14),
-        decoration: BoxDecoration(
-          border: Border(bottom: BorderSide(color: kb.hairline, width: 0.5)),
-        ),
-        child: Row(
-          children: [
-            if (showBackButton && sidebarCollapsed) ...[
-              const MacTrafficLightSpacer(),
-              const SizedBox(width: 36),
-            ],
-            if (showBackButton) ...[
-              ShadButton.ghost(
-                size: ShadButtonSize.sm,
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                onPressed: onClose,
-                leading: Icon(LucideIcons.arrowLeft, size: 14, color: kb.ink2),
-                child: const Text('返回收集箱'),
-              ),
-              const SizedBox(width: 6),
-            ],
-            Expanded(
-              child: Row(
-                children: [
-                  Icon(captureKindIcon(card['kind']), size: 15, color: kb.ink2),
-                  const SizedBox(width: 6),
-                  Flexible(
-                    child: KbStatusPill(label: status.label, tone: status.tone),
-                  ),
-                  if (pinned && !trashed) ...[
-                    const SizedBox(width: 6),
-                    Icon(LucideIcons.pin, size: 13, color: kb.amber),
-                  ],
-                ],
-              ),
-            ),
-            IconButton(
-              onPressed: onPrevious,
-              style: circleBtnStyle,
-              icon: const Icon(LucideIcons.chevronLeft, size: 16),
-              tooltip: compact ? '上一张卡片' : '上一张卡片 (K)',
-              visualDensity: VisualDensity.compact,
-              constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
-              padding: EdgeInsets.zero,
-            ),
-            const SizedBox(width: 6),
-            IconButton(
-              onPressed: onNext,
-              style: circleBtnStyle,
-              icon: const Icon(LucideIcons.chevronRight, size: 16),
-              tooltip: compact ? '下一张卡片' : '下一张卡片 (J)',
-              visualDensity: VisualDensity.compact,
-              constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
-              padding: EdgeInsets.zero,
-            ),
-            const SizedBox(width: 6),
-            IconButton(
-              onPressed: onCopyMarkdown,
-              style: circleBtnStyle,
-              icon: const Icon(LucideIcons.copy, size: 15),
-              tooltip: '复制 Markdown',
-              visualDensity: VisualDensity.compact,
-              constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
-              padding: EdgeInsets.zero,
-            ),
-            if (!showBackButton) ...[
-              const SizedBox(width: 6),
-              IconButton(
-                onPressed: onClose,
-                style: circleBtnStyle,
-                icon: const Icon(LucideIcons.x, size: 16),
-                tooltip: '关闭详情',
-                visualDensity: VisualDensity.compact,
-                constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
-                padding: EdgeInsets.zero,
-              ),
-            ],
           ],
         ),
       ),

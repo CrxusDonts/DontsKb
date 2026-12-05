@@ -35,16 +35,6 @@ class BlogPostPane extends StatelessWidget {
     builder: (context, _) => _build(context),
   );
 
-  String? _formatPublishTime(Object? raw) {
-    if (raw is! String || raw.trim().isEmpty) return null;
-    final parsed = DateTime.tryParse(raw.trim());
-    if (parsed == null) return raw.trim();
-    final local = parsed.toLocal();
-    String two(int n) => n.toString().padLeft(2, '0');
-    return '${local.year}年${local.month}月${local.day}日 '
-        '${two(local.hour)}:${two(local.minute)}';
-  }
-
   Widget _postFilters(BuildContext context) {
     final kb = context.kb;
     return LayoutBuilder(
@@ -124,7 +114,9 @@ class BlogPostPane extends StatelessWidget {
       BlogPostStatus.withdrawn => KbStatusTone.warning,
       BlogPostStatus.unpublished || BlogPostStatus.all => KbStatusTone.neutral,
     };
-    final publishedTime = _formatPublishTime(item['publishedAt']);
+    final publishedTime = kbFormatChineseDateTimeOrNull(
+      kbNonEmptyString(item['publishedAt']),
+    );
     final tags = (item['metadata']['tags'] as List? ?? const [])
         .whereType<Map>()
         .map((tag) => '#${tag['name']}')

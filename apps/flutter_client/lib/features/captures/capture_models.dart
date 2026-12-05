@@ -87,8 +87,7 @@ bool captureHasReadableSnapshot(Map<String, dynamic> card) {
   final snapshot = card['snapshot'];
   return snapshot is Map &&
       snapshot['hasReadableContent'] == true &&
-      snapshot['readableMarkdown'] is String &&
-      (snapshot['readableMarkdown'] as String).trim().isNotEmpty;
+      kbNonEmptyString(snapshot['readableMarkdown']) != null;
 }
 
 const capturePollInterval = Duration(milliseconds: 2500);
@@ -134,20 +133,20 @@ String captureViewTitle(String view) => switch (view) {
 String? captureSourceHost(Map<String, dynamic> card) {
   final snapshot = card['snapshot'] as Map?;
   final source = captureHttpUri(card['sourceUrl']);
-  return [snapshot?['siteName'], card['sourceHostname'], source?.host]
-      .whereType<String>()
-      .map((value) => value.trim())
-      .where((value) => value.isNotEmpty)
-      .firstOrNull;
+  return [
+    snapshot?['siteName'],
+    card['sourceHostname'],
+    source?.host,
+  ].map(kbNonEmptyString).nonNulls.firstOrNull;
 }
 
 String? captureFormatTimestamp(Object? iso) {
-  if (iso is! String || iso.trim().isEmpty) return null;
-  final parsed = DateTime.tryParse(iso)?.toLocal();
+  final text = kbNonEmptyString(iso);
+  if (text == null) return null;
+  final parsed = DateTime.tryParse(text)?.toLocal();
   if (parsed == null) return null;
-  String two(int value) => value.toString().padLeft(2, '0');
   final now = DateTime.now();
-  final hhmm = '${two(parsed.hour)}:${two(parsed.minute)}';
+  final hhmm = kbFormatTimeHm(parsed);
   if (parsed.year == now.year &&
       parsed.month == now.month &&
       parsed.day == now.day) {
@@ -156,5 +155,10 @@ String? captureFormatTimestamp(Object? iso) {
   if (parsed.year == now.year) {
     return '${parsed.month}月${parsed.day}日 $hhmm';
   }
-  return '${parsed.year}-${two(parsed.month)}-${two(parsed.day)} $hhmm';
+  return '${kbFormatIsoDate(parsed)} $hhmm';
+}
+
+bool captureIsComposing(TextEditingController controller) {
+  final range = controller.value.composing;
+  return range.isValid && !range.isCollapsed;
 }
