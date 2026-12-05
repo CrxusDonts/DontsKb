@@ -104,7 +104,14 @@ public class ModelProfiles {
       throw new BusinessException(ErrorCode.DEPENDENCY_UNAVAILABLE);
     }
     ModelProviderRecord provider = requireProvider(owner, command.providerId());
-    ValidatedEffortOptions validatedEfforts = validateProviderOptions(provider, command);
+    boolean reasoningSummary = resolveCreateReasoningSummary(provider, command);
+    ValidatedEffortOptions validatedEfforts =
+        validateModelOptions(
+            provider.apiStyle(),
+            command.modelName().strip(),
+            reasoningSummary,
+            command.reasoningEffort(),
+            command.supportedEfforts());
     String profileId = UUID.randomUUID().toString();
     String versionId = UUID.randomUUID().toString();
     long revision = store.nextConfigurationRevision(owner);
@@ -117,7 +124,7 @@ public class ModelProfiles {
             .baseUrl(provider.baseUrl())
             .modelName(command.modelName().strip())
             .enabled(command.enabled())
-            .reasoningSummary(Boolean.TRUE.equals(command.reasoningSummary()))
+            .reasoningSummary(reasoningSummary)
             .providerVersionId(provider.currentVersionId())
             .apiStyle(provider.apiStyle())
             .useProxy(provider.useProxy())
@@ -513,6 +520,19 @@ public class ModelProfiles {
         }
       }
     }
+  }
+
+  private static boolean resolveCreateReasoningSummary(
+      ModelProviderRecord provider, ModelProfileCommand command) {
+    if (command.reasoningSummary() != null) {
+      return command.reasoningSummary();
+    }
+    if (!ModelReasoningEffortPolicy.API_STYLE_GEMINI.equals(provider.apiStyle())) {
+      return false;
+    }
+    String modelName = command.modelName().strip();
+    return ModelReasoningEffortPolicy.geminiThinkingMode(modelName)
+        != ModelReasoningEffortPolicy.GeminiThinkingMode.UNSUPPORTED;
   }
 
   private ValidatedEffortOptions validateProviderOptions(

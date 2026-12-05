@@ -43,7 +43,6 @@ import com.donts.backend.agent.infrastructure.engine.observability.AgentTracer;
 import com.donts.backend.agent.infrastructure.engine.observability.TraceRequest;
 import com.donts.backend.agent.infrastructure.engine.research.KnowledgeTools;
 import com.donts.backend.agent.infrastructure.engine.sandbox.SandboxExecution;
-import com.donts.backend.agent.infrastructure.engine.sandbox.SandboxLeaseWatch;
 import com.donts.backend.agent.infrastructure.engine.tavily.TavilyTools;
 import com.donts.backend.agent.infrastructure.engine.trace.ExecutionMessages;
 import com.donts.backend.agent.infrastructure.execution.task.AgentModelGate;
@@ -64,12 +63,15 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.concurrent.CancellationException;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
+import reactor.core.Disposable;
+import reactor.core.publisher.Mono;
 import reactor.core.scheduler.Scheduler;
 
 /**
@@ -195,10 +197,15 @@ public class AgentScopeEngine implements AgentEngine {
     if (!snapshot.sandboxEnabled()) {
       return executeLease(input, stream, control, deliveryCheck, null);
     }
-    // 2. 启用沙箱时挂载按需沙箱与看门狗，并在正常完成或等待决策时尝试热保持。
-    try (SandboxLeaseWatch watch = new SandboxLeaseWatch(control::keepRunning);
-        DemandSandbox session = sandboxExecution.demand(lease, snapshot)) {
+    // 2. 启用沙箱时挂载按需沙箱与响应取消订阅；正常结束、等待决策或模型超时且沙箱健康时尝试热保持。
+    if (!control.keepRunning()) {
+      throw new CancellationException();
+    }
+    try (DemandSandbox session = sandboxExecution.demand(lease, snapshot)) {
+      Disposable cancelSub =
+          control.cancelSignal().subscribe(ignored -> {}, error -> session.close(), session::close);
       boolean cleanEnd = false;
+      boolean modelTimeout = false;
       try {
         RunControl sandboxControl =
             new RunControl() {
@@ -215,28 +222,55 @@ public class AgentScopeEngine implements AgentEngine {
               public Instant deadline() {
                 return control.deadline();
               }
+
+              @Override
+              public Mono<Void> cancelSignal() {
+                return control.cancelSignal();
+              }
             };
         EngineRunResult result =
             executeLease(input, stream, sandboxControl, deliveryCheck, session);
         cleanEnd =
             result instanceof EngineRunResult.Completed
                 || result instanceof EngineRunResult.PausedForDecision;
+        modelTimeout =
+            result instanceof EngineRunResult.Failed failed
+                && TaskBlockerCode.MODEL_REQUEST_TIMEOUT.getCode().equals(failed.blockerCode());
         return result;
+      } catch (RuntimeException error) {
+        modelTimeout = isModelTimeout(error);
+        throw error;
       } finally {
+        cancelSub.dispose();
+        boolean finishOk = true;
         try {
           sandboxExecution.finish(lease, session);
         } catch (Exception stopped) {
-          cleanEnd = false;
+          finishOk = false;
           /* 失租、撤销或停止时不提交新检查点，远端仍由外层强制关闭。 */
         }
-        if (cleanEnd && control.keepRunning()) {
-          try {
-            session.parkIdle(lease, Duration.ofMinutes(5));
-          } catch (RuntimeException ignored) {
-            /* 热保持失败时由 try-with-resources 正常关闭远端实例。 */
+        if (finishOk && !session.hasFatalFailure() && control.keepRunning()) {
+          if (cleanEnd) {
+            tryParkIdle(session, lease, Duration.ofMinutes(5));
+          } else if (modelTimeout) {
+            tryParkIdle(session, lease, Duration.ofMinutes(3));
           }
         }
       }
+    }
+  }
+
+  private static boolean isModelTimeout(Throwable error) {
+    IncompleteModelOutputException incomplete = IncompleteModelOutputException.findIn(error);
+    return incomplete != null
+        && incomplete.getReason() == IncompleteModelOutputException.Reason.REQUEST_TIMEOUT;
+  }
+
+  private static void tryParkIdle(DemandSandbox session, RunLease lease, Duration idleTtl) {
+    try {
+      session.parkIdle(lease, idleTtl);
+    } catch (RuntimeException ignored) {
+      /* 热保持失败时由 try-with-resources 正常关闭远端实例。 */
     }
   }
 
@@ -317,6 +351,7 @@ public class AgentScopeEngine implements AgentEngine {
             snapshot.toolNames().contains(ResultReadTool.NAME));
     selected.setModelGate(modelGate);
     selected.setTracer(tracer);
+    selected.setKeepRunning(control::keepRunning);
 
     List<Msg> messages = initialInput(runInput, session);
     FencedAgentStateStore guarded = executionState(lease, session);

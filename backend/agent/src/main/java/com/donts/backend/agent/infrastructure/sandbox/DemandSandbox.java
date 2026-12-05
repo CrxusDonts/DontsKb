@@ -298,6 +298,19 @@ public final class DemandSandbox implements ManagedSandbox {
     return Optional.ofNullable(session);
   }
 
+  /**
+   * 判断按需沙箱自身是否已发生不可恢复的致命故障（启动失败或远端沙箱记录致命异常）。
+   *
+   * @return 发生致命沙箱故障时返回 true
+   */
+  public boolean hasFatalFailure() {
+    if (failure.get() != null) {
+      return true;
+    }
+    E2bRunSession current = session;
+    return current != null && current.sandbox().hasFatalFailure();
+  }
+
   @Override
   public void start() {}
 

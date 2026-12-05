@@ -71,7 +71,7 @@ public class AgentLeaseKeeper implements AutoCloseable {
                   }
                   nextRenewal.set(System.nanoTime() + TimeUnit.SECONDS.toNanos(8));
                 } else {
-                  budgets.remaining(lease);
+                  budgets.remainingReadOnly(lease);
                 }
                 consecutiveTransientFailures.set(0);
                 // 2. 仅首次失活时通知工作线程中断，避免重复回调。

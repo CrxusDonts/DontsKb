@@ -7,11 +7,12 @@ import com.donts.backend.agent.application.task.port.TaskBudgetStore;
 import com.donts.backend.agent.application.task.port.TaskStore;
 import com.donts.backend.agent.application.task.port.TaskStreamStore;
 import com.donts.backend.agent.domain.task.model.TaskBlockerCode;
-import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.identity.api.ExecutionIdentity;
 import java.time.Duration;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.locks.LockSupport;
 import lombok.RequiredArgsConstructor;
@@ -21,6 +22,8 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
 import org.springframework.context.SmartLifecycle;
 import org.springframework.stereotype.Component;
+import reactor.core.publisher.Mono;
+import reactor.core.publisher.Sinks;
 
 /**
  * 极简后台任务调度器；仅负责虚拟线程生命周期、并发槽位（最多 2 个）、租约心跳控制通道与领取派发，
@@ -55,6 +58,9 @@ public class AgentWorker implements SmartLifecycle {
 
   /** 正在持久收尾的线程仍占任务槽，但不再接收停止中断。 */
   private final Set<Thread> finishing = ConcurrentHashMap.newKeySet();
+
+  /** 活跃任务线程对应的纯内存取消回调，用于停机时无锁广播取消信号。 */
+  private final Map<Thread, Runnable> activeCancellations = new ConcurrentHashMap<>();
 
   /** 本进程提交后唤醒信号（无 Spring 注入时使用的本地默认信号）。 */
   private final TaskQueueSignal fallbackQueueSignal = new TaskQueueSignal();
@@ -119,8 +125,16 @@ public class AgentWorker implements SmartLifecycle {
 
   private void execute(RunLease lease) {
     AtomicReference<String> stopReason = new AtomicReference<>();
+    AtomicBoolean activeFlag = new AtomicBoolean(true);
+    Sinks.One<Void> cancelSink = Sinks.one();
     Thread taskThread = Thread.currentThread();
-    // 1. 启动独立于模型与工具线程的租约/撤销守护通道，失活时中断工作线程。
+    Runnable cancelExecution =
+        () -> {
+          activeFlag.set(false);
+          cancelSink.tryEmitEmpty();
+        };
+    activeCancellations.put(taskThread, cancelExecution);
+    // 1. 启动独立于模型与工具线程的租约/撤销守护通道，失活时先发出内存取消信号再中断工作线程。
     AgentLeaseKeeper keeper = resolvedLeaseKeeper();
     AutoCloseable controlHandle;
     try {
@@ -131,19 +145,37 @@ public class AgentWorker implements SmartLifecycle {
                   lease,
                   stopped -> {
                     stopReason.compareAndSet(null, stopped);
+                    cancelExecution.run();
                     taskThread.interrupt();
                   });
     } catch (RuntimeException error) {
       log.warn("Agent 控制通道启动失败，等待租约恢复");
+      activeCancellations.remove(taskThread);
       synchronized (this) {
         executions.remove(taskThread);
       }
       resolvedQueueSignal().afterCommitWake();
       return;
     }
-    // 2. 装配本次运行的有序流汇聚器与运行控制句柄，完整委托给应用层 TaskRunner。
+    // 2. 装配本次运行的有序流汇聚器与纯内存运行控制句柄（零 DB 查询与零行锁），完整委托给应用层 TaskRunner。
     BatchedStream stream = new BatchedStream(streams, lease);
-    RunControl runControl = () -> isActive(lease, stopReason);
+    RunControl runControl =
+        new RunControl() {
+          @Override
+          public boolean keepRunning() {
+            if (!running) {
+              stopReason.compareAndSet(null, TaskBlockerCode.EXECUTION_INTERRUPTED.getCode());
+              cancelExecution.run();
+              return false;
+            }
+            return activeFlag.get() && stopReason.get() == null;
+          }
+
+          @Override
+          public Mono<Void> cancelSignal() {
+            return cancelSink.asMono();
+          }
+        };
     try {
       taskRunner.run(
           lease,
@@ -155,6 +187,7 @@ public class AgentWorker implements SmartLifecycle {
           stopReason::get);
     } finally {
       // 3. 确保控制通道关闭、并发槽位释放，并唤醒轮询器领取后续任务。
+      activeCancellations.remove(taskThread);
       try {
         controlHandle.close();
       } catch (Exception error) {
@@ -179,40 +212,21 @@ public class AgentWorker implements SmartLifecycle {
     Thread.interrupted();
   }
 
-  private boolean isActive(RunLease lease, AtomicReference<String> reason) {
-    if (!running) {
-      reason.set(TaskBlockerCode.EXECUTION_INTERRUPTED.getCode());
-      return false;
-    }
-    if (!identity.isActive(
-        new ExecutionIdentity.SessionReference(lease.ownerId(), lease.sessionDigest()))) {
-      reason.set(TaskBlockerCode.SESSION_REVOKED.getCode());
-      return false;
-    }
-    boolean active;
-    if (resolvedLeaseKeeper() == null) {
-      active = tasks.heartbeat(lease);
-    } else {
-      try {
-        budgets.remaining(lease);
-        active = reason.get() == null;
-      } catch (BusinessException stopped) {
-        active = false;
-      }
-    }
-    if (!active) {
-      reason.compareAndSet(null, TaskBlockerCode.EXECUTION_STOPPED.getCode());
-    }
-    return active;
-  }
-
   @Override
   public synchronized void stop() {
     running = false;
     if (poller != null) {
       poller.interrupt();
     }
-    executions.stream().filter(thread -> !finishing.contains(thread)).forEach(Thread::interrupt);
+    for (Thread thread : executions) {
+      if (!finishing.contains(thread)) {
+        Runnable cancel = activeCancellations.get(thread);
+        if (cancel != null) {
+          cancel.run();
+        }
+        thread.interrupt();
+      }
+    }
   }
 
   @Override

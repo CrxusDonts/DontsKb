@@ -43,7 +43,13 @@ final class GeminiVisualFormatter extends GeminiChatFormatter {
       GenerateOptions options,
       GenerateOptions defaultOptions) {
     super.applyOptions(configBuilder, options, defaultOptions);
-    if (resolveThinkingBudget(options, defaultOptions) != null) {
+    Integer explicitBudget = resolveThinkingBudget(options, defaultOptions);
+    if (explicitBudget != null) {
+      if (reasoningSummary && explicitBudget > 0) {
+        ThinkingConfig explicitConfig =
+            ThinkingConfig.builder().thinkingBudget(explicitBudget).includeThoughts(true).build();
+        configBuilder.thinkingConfig(explicitConfig);
+      }
       return;
     }
     GeminiThinkingMode mode = ModelReasoningEffortPolicy.geminiThinkingMode(modelName);

@@ -262,7 +262,10 @@ class GeminiModelTransportTest {
           .contains("\"thinkingBudget\":0")
           .doesNotContain("includeThoughts")
           .doesNotContain("thinkingLevel");
-      assertThat(bodies.get(3)).contains("\"thinkingBudget\":4096").doesNotContain("thinkingLevel");
+      assertThat(bodies.get(3))
+          .contains("\"thinkingBudget\":4096")
+          .contains("\"includeThoughts\":true")
+          .doesNotContain("thinkingLevel");
     } finally {
       server.stop(0);
     }
@@ -500,18 +503,24 @@ class GeminiModelTransportTest {
                   model.stream(List.of(user()), List.of(), null).blockLast(Duration.ofSeconds(10)))
           .isInstanceOf(RuntimeException.class);
       assertThat(logs.list)
-          .singleElement()
-          .satisfies(
+          .hasSize(5)
+          .allSatisfy(
               event -> {
                 assertThat(event.getFormattedMessage())
-                    .contains(
-                        "task-id", "run-id", "request-id", "transport=gemini", "httpStatus=429")
                     .doesNotContain(
                         "private-provider-response",
                         "private-proxy-token",
                         "private-provider-token");
                 assertThat(event.getThrowableProxy()).isNull();
               });
+      assertThat(logs.list)
+          .filteredOn(event -> event.getFormattedMessage().contains("Agent 模型流异常"))
+          .hasSize(3)
+          .allSatisfy(
+              event ->
+                  assertThat(event.getFormattedMessage())
+                      .contains(
+                          "task-id", "run-id", "request-id", "transport=gemini", "httpStatus=429"));
     } finally {
       logger.detachAppender(logs);
       logs.stop();
@@ -624,6 +633,7 @@ class GeminiModelTransportTest {
     when(factory.createBound(eq(binding), any())).thenReturn(raw);
     var model = new SelectedTaskModel(selections, factory, lease);
     model.setModelGate(new AgentModelGate());
+    model.setTransientRetryBackoffs(List.of(Duration.ZERO, Duration.ZERO));
     return model;
   }
 

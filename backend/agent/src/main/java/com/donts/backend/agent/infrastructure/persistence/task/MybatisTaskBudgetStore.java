@@ -12,6 +12,7 @@ import com.donts.backend.agent.application.task.dto.TaskView;
 import com.donts.backend.agent.application.task.policy.port.ExecutionPolicyAccess;
 import com.donts.backend.agent.application.task.port.TaskBudgetStore;
 import com.donts.backend.agent.application.task.port.TaskFence;
+import com.donts.backend.agent.domain.task.model.TaskStatus;
 import com.donts.backend.agent.domain.task.service.UuidStrings;
 import com.donts.backend.agent.infrastructure.persistence.conversation.ConversationEvents;
 import com.donts.backend.asset.api.AssetApi;
@@ -70,6 +71,30 @@ public class MybatisTaskBudgetStore implements TaskBudgetStore {
   public ExecutionBudgetRemaining remaining(RunLease lease) {
     fence.assertActive(lease);
     return budgets.remaining(lease.ownerId(), lease.taskId());
+  }
+
+  @Override
+  @Transactional(readOnly = true)
+  public ExecutionBudgetRemaining remainingReadOnly(RunLease lease) {
+    if (lease == null) {
+      throw new BusinessException(ErrorCode.NOT_FOUND);
+    }
+    // 1. 纯只读核验运行状态、隔离令牌与目标修订，禁止获取会话或任务行锁。
+    String status =
+        tasks.fenceStatusReadOnly(
+            lease.ownerId(), lease.taskId(), lease.runId(), lease.fencing(), lease.goalRevision());
+    if (!TaskStatus.RUNNING.getCode().equals(status)) {
+      throw new BusinessException(ErrorCode.AGENT_LEASE_LOST);
+    }
+    // 2. 在同一只读事务中读取剩余预算；活跃时间耗尽时提前通知守护通道停机。
+    ExecutionBudgetRemaining remaining = budgets.remaining(lease.ownerId(), lease.taskId());
+    if (remaining == null) {
+      throw new BusinessException(ErrorCode.AGENT_LEASE_LOST);
+    }
+    if (remaining.activeMillis() <= 0) {
+      throw new BusinessException(ErrorCode.AGENT_BUDGET_EXHAUSTED);
+    }
+    return remaining;
   }
 
   @Override

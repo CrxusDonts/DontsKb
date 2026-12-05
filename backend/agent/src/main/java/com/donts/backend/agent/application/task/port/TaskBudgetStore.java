@@ -16,6 +16,16 @@ public interface TaskBudgetStore {
    */
   ExecutionBudgetRemaining remaining(RunLease lease);
 
+  /**
+   * 以纯只读查询核验租约活跃性并返回剩余预算（严禁悲观行锁），供后台守护通道高频轮询。
+   *
+   * @param lease 当前运行租约
+   * @return 剩余预算视图
+   */
+  default ExecutionBudgetRemaining remainingReadOnly(RunLease lease) {
+    return remaining(lease);
+  }
+
   /** 在租约围栏内检查当前预算能否预留完整的输出额度。 */
   boolean canReserveOutputTokens(RunLease lease, int maxOutput);
 

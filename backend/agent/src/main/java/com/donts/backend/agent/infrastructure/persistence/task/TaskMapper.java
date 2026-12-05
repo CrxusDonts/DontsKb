@@ -251,6 +251,21 @@ public interface TaskMapper {
       "SELECT t.status FROM agent_tasks t JOIN agent_runs r ON r.task_id=t.id WHERE r.id=#{run} AND t.fence=#{fence} AND r.fencing=#{fence} AND r.status='running' AND r.lease_until>clock_timestamp() FOR UPDATE OF r,t")
   String fenceStatus(String run, long fence);
 
+  /** 纯只读核验运行租约与目标修订是否仍活跃，绝不获取行锁。 */
+  @Options(useCache = false, flushCache = Options.FlushCachePolicy.TRUE)
+  @Select(
+      "SELECT t.status FROM agent_tasks t JOIN agent_runs r ON r.task_id=t.id"
+          + " WHERE r.id=#{run} AND t.id=#{task} AND t.owner_id=#{owner}"
+          + " AND t.fence=#{fence} AND r.fencing=#{fence}"
+          + " AND t.goal_revision=#{goalRevision}"
+          + " AND r.status='running' AND r.lease_until>clock_timestamp()")
+  String fenceStatusReadOnly(
+      @Param("owner") String owner,
+      @Param("task") String task,
+      @Param("run") String run,
+      @Param("fence") long fence,
+      @Param("goalRevision") long goalRevision);
+
   @Update(
       "UPDATE agent_runs SET lease_until=now()+interval '30 seconds',active_millis=LEAST(agent_budget_limit(agent_runs.task_id,'millis'),EXTRACT(EPOCH FROM (clock_timestamp()-started_at))*1000)::bigint,updated_at=now() WHERE id=#{run} AND status='running' AND lease_until>clock_timestamp() AND EXTRACT(EPOCH FROM(clock_timestamp()-started_at))*1000+(SELECT COALESCE(SUM(pr.active_millis),0) FROM agent_runs pr WHERE pr.task_id=agent_runs.task_id AND pr.budget_epoch=agent_runs.budget_epoch AND pr.id<>agent_runs.id)<agent_budget_limit(agent_runs.task_id,'millis')")
   int heartbeat(String run);

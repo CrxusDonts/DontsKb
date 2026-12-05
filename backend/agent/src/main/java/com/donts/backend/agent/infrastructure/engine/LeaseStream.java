@@ -53,7 +53,6 @@ import io.agentscope.core.message.Msg;
 import io.agentscope.core.skill.repository.AgentSkillRepository;
 import io.agentscope.core.tool.Toolkit;
 import io.agentscope.harness.agent.HarnessAgent;
-import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -253,16 +252,16 @@ public class LeaseStream {
           null);
     }
     context.put(TrustedAskResumption.class, TrustedAskResumption.from(nextInput));
+    if (!control.keepRunning()) {
+      throw new CancellationException();
+    }
     AtomicReference<String> answer = new AtomicReference<>();
     AtomicReference<EngineRunResult> stoppedSignal = new AtomicReference<>();
     AtomicBoolean external = new AtomicBoolean();
     AtomicBoolean modelCalled = new AtomicBoolean();
-    Mono<Object> cancellation =
-        Flux.interval(Duration.ofSeconds(1))
-            .publishOn(agentBlockingScheduler, 1)
-            .filter(ignored -> !control.keepRunning())
-            .next()
-            .flatMap(ignored -> Mono.error(new CancellationException()));
+    AtomicBoolean cancelledBySignal = new AtomicBoolean();
+    Mono<Void> cancelSignal =
+        control.cancelSignal().doOnSuccess(ignored -> cancelledBySignal.set(true));
     Consumer<Throwable> droppedErrorHandler =
         dropped -> {
           if (dropped instanceof CancellationException) {
@@ -282,7 +281,7 @@ public class LeaseStream {
               .streamEvents(nextInput, context)
               .subscribeOn(agentBlockingScheduler)
               .publishOn(agentBlockingScheduler, 1)
-              .takeUntilOther(cancellation)
+              .takeUntilOther(cancelSignal)
               .doOnNext(
                   event -> {
                     if (session != null) {
@@ -305,10 +304,13 @@ public class LeaseStream {
       }
       eventStream.blockLast(budgets.remaining(lease).phaseDeadline());
     } catch (RuntimeException error) {
-      if (!control.keepRunning()) {
+      if (cancelledBySignal.get() || !control.keepRunning()) {
         throw error;
       }
       failure = error;
+    }
+    if (cancelledBySignal.get() || !control.keepRunning()) {
+      throw new CancellationException();
     }
     EngineRunResult stopped =
         stoppedForToolOutcome(stoppedSignal.get(), bridgedPending.get(), bridgedUnknown.get());

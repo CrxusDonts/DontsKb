@@ -143,7 +143,7 @@ class AgentSchedulingTest {
     java.util.concurrent.atomic.AtomicInteger ticks =
         new java.util.concurrent.atomic.AtomicInteger();
     CountDownLatch fourthTick = new CountDownLatch(1);
-    when(budgets.remaining(lease))
+    when(budgets.remainingReadOnly(lease))
         .thenAnswer(
             inv -> {
               int n = ticks.incrementAndGet();
@@ -167,7 +167,7 @@ class AgentSchedulingTest {
 
     // 2. 明确失租（AGENT_LEASE_LOST）立即触发 execution_stopped，不等待宽限重试。
     TaskBudgetStore fatalBudgets = mock(TaskBudgetStore.class);
-    when(fatalBudgets.remaining(lease))
+    when(fatalBudgets.remainingReadOnly(lease))
         .thenThrow(
             new com.donts.backend.common.error.BusinessException(
                 com.donts.backend.common.error.ErrorCode.AGENT_LEASE_LOST));
@@ -188,7 +188,8 @@ class AgentSchedulingTest {
 
     // 3. 连续 3 次瞬时异常超过阈值（> 2）触发 execution_interrupted。
     TaskBudgetStore failingBudgets = mock(TaskBudgetStore.class);
-    when(failingBudgets.remaining(lease)).thenThrow(new RuntimeException("persistent db down"));
+    when(failingBudgets.remainingReadOnly(lease))
+        .thenThrow(new RuntimeException("persistent db down"));
     CountDownLatch thresholdStopped = new CountDownLatch(1);
     java.util.concurrent.atomic.AtomicReference<String> thresholdReason =
         new java.util.concurrent.atomic.AtomicReference<>();
