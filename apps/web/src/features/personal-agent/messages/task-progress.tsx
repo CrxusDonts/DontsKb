@@ -25,51 +25,27 @@ import { MessageHistory } from './message-history';
 import { deliveryStatusLabels } from './task-banner';
 
 export const TOOL_DISPLAY_LABELS: Record<string, string> = {
-  prepare_document_artifact: '生成图表作品',
-  revise_document_artifact: '修订图表作品',
-  inspect_document_artifact: '检查图表作品',
-  discard_document_artifact: '放弃图表作品',
-  read_block_source: '读取图表源码',
-  search_references: '检索会话引用',
-  open_reference: '打开引用对象',
-  read_execution_result: '读取执行结果',
-  execute: '运行代码',
-  read_file: '读取代码文件',
+  read_doc: '读取文章',
+  write_doc: '写入文章',
+  edit_doc: '修改文章',
+  render_diagram: '渲染图表',
+  read_file: '读取文件',
   write_file: '编写代码文件',
   edit_file: '修改代码文件',
-  list_files: '查看工作区',
-  glob_files: '查找工作区文件',
-  grep_files: '检索工作区内容',
-  sync_materials_to_sandbox: '同步材料到沙箱',
-  publish_workspace_output: '发布工作区产物',
-  inspect_sandbox_image: '查看沙箱图片',
-  tavily_search: '搜索互联网',
-  tavily_extract: '提取网页',
-  tavily_crawl: '爬取站点',
-  tavily_research: '发起网络研究',
-  tavily_research_result: '查询研究结果',
-  search_knowledge: '搜索知识库',
-  delegate_tasks: '分派子任务',
-  read_document: '读取材料',
-  read_document_blocks: '读取文章结构',
-  get_document_capabilities: '了解文章格式',
-  inspect_document_candidate: '检查文章候选',
-  revise_document_candidate: '修订文章候选',
-  discard_document_candidate: '放弃文章候选',
-  apply_document_candidate: '保存文章',
-  prepare_document_edit: '生成修改候选',
-  prepare_document_create: '生成文章候选',
-  read_capture: '读取收集条目',
-  list_connection_tools: '查看可用服务',
-  query_connection: '查询服务',
-  create_capture_note: '整理收集条目',
-  list_connection_actions: '检查可用服务操作',
-  prepare_connection_action: '准备服务操作提案',
-  plan_enter: '梳理任务目标',
-  plan_write: '更新工作计划',
-  load_skill_through_path: '加载技能',
+  execute: '运行代码',
+  publish_output: '发布产物',
+  search: '搜索知识库',
+  read_ref: '读取引用材料',
+  create_capture: '整理收集条目',
+  web_search: '搜索互联网',
+  web_fetch: '提取网页',
   ask_user: '向用户确认',
+  delegate_tasks: '分派子任务',
   manage_schedule: '管理定时计划',
+  load_skill: '加载技能',
+  memory: '个人记忆',
+  mcp_discover: '查看外部服务',
+  mcp_call: '调用外部服务',
   context_compaction: '自动压缩上下文',
 };
 
@@ -78,7 +54,8 @@ const tools = TOOL_DISPLAY_LABELS;
 export function toolDisplayLabel(name: string, displayLabel?: string | null): string {
   const custom = displayLabel?.trim();
   if (custom) return custom;
-  return TOOL_DISPLAY_LABELS[name] ?? name;
+  const normalized = name.startsWith('preparing:') ? name.slice('preparing:'.length) : name;
+  return TOOL_DISPLAY_LABELS[normalized] ?? name;
 }
 
 function label(action: string) {

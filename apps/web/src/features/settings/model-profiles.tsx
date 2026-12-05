@@ -399,16 +399,15 @@ export function ModelProfilesPanel({ api, scope = 'test' }: { api: ModelProfiles
                                     providerId: profile.providerId,
                                     modelName: profile.modelName,
                                     enabled: !profile.enabled,
-                                    reasoningSummary: provider.apiStyle === 'gemini' ? false : profile.reasoningSummary,
-                                    reasoningEffort:
-                                      provider.apiStyle === 'gemini' ? null : (profile.options.reasoningEffort ?? null),
+                                    reasoningSummary: profile.reasoningSummary,
+                                    reasoningEffort: profile.options.reasoningEffort ?? null,
                                     maxOutputTokens:
                                       profile.options.outputCapSource === 'model_default'
                                         ? null
                                         : profile.options.maxOutputTokens,
                                     contextWindowTokens: profile.options.contextWindowTokens ?? null,
                                     requestTimeoutSeconds: profile.options.requestTimeoutSeconds,
-                                    supportedEfforts: provider.apiStyle === 'gemini' ? [] : profile.supportedEfforts,
+                                    supportedEfforts: profile.supportedEfforts,
                                     supportsVision: profile.supportsVision ?? null,
                                   },
                                 })

@@ -114,7 +114,11 @@ class _AgentModelEditorState extends State<AgentModelEditor> {
   }
 
   void _populate() {
-    _initial = agentModelProfileBody(_profile);
+    final defaultSummary = _profile == null && _isGemini;
+    _initial = {
+      ...agentModelProfileBody(_profile),
+      if (_profile == null) 'reasoningSummary': defaultSummary,
+    };
     for (final entry in _fields.entries) {
       final value = _initial[entry.key];
       entry.value.text = value?.toString() ?? '';

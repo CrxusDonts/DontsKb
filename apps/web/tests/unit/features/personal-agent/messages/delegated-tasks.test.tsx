@@ -33,7 +33,7 @@ const runningChild: AgentDelegatedTask = {
   role: '知识调研',
   goal: '请先用 read_document 读取《架构演进笔记》全文并抽读参考文档',
   status: 'running',
-  currentActivity: 'read_document · 第 2/3 页',
+  currentActivity: 'read_doc · 第 2/3 页',
   iterationCount: 4,
   maxIterations: 12,
   toolCallCount: 3,
@@ -173,13 +173,11 @@ describe('delegated-task-meta sanitization & formatting helpers', () => {
   });
 
   it('maps internal tool identifiers to friendly Chinese labels in live activity', () => {
-    expect(formatDelegatedLiveActivity({ currentActivity: 'read_document · 第 2/3 页', toolCallCount: 3 })).toBe(
-      '读取材料 · 第 2/3 页',
+    expect(formatDelegatedLiveActivity({ currentActivity: 'read_doc · 第 2/3 页', toolCallCount: 3 })).toBe(
+      '读取文章 · 第 2/3 页',
     );
-    expect(formatDelegatedLiveActivity({ currentActivity: 'search_knowledge: Pi', toolCallCount: 1 })).toBe(
-      '搜索知识库：Pi',
-    );
-    expect(formatDelegatedLiveActivity({ currentActivity: 'tavily_search', toolCallCount: 1 })).toBe('搜索互联网');
+    expect(formatDelegatedLiveActivity({ currentActivity: 'search: Pi', toolCallCount: 1 })).toBe('搜索知识库：Pi');
+    expect(formatDelegatedLiveActivity({ currentActivity: 'web_search', toolCallCount: 1 })).toBe('搜索互联网');
     expect(formatDelegatedLiveActivity({ currentActivity: null, toolCallCount: 4 })).toBe('已调用 4 次工具…');
     expect(formatDelegatedLiveActivity({ currentActivity: '', toolCallCount: 0 })).toBe('正在执行…');
   });
@@ -409,7 +407,7 @@ describe('DelegatedTaskList two-state progressive quietness & grouped panel', ()
     expect(within(region).getByText('4/12 轮 ·')).toBeVisible();
     expect(within(region).getByText('34s')).toBeVisible();
     const shimmer = container.querySelector('[data-slot="text-shimmer"]');
-    expect(shimmer).toHaveTextContent('读取材料 · 第 2/3 页');
+    expect(shimmer).toHaveTextContent('读取文章 · 第 2/3 页');
     expect(shimmer?.textContent).not.toContain('↳');
 
     // Ticks live every second while running

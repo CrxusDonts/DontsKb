@@ -124,7 +124,7 @@ it('opens active processing details and lets the reader collapse them', () => {
   const activeWithStep: PersonalTask = {
     ...task,
     status: 'running',
-    currentAction: 'read_document',
+    currentAction: 'read_doc',
     activityEvents: [
       {
         schemaVersion: 2,
@@ -140,7 +140,7 @@ it('opens active processing details and lets the reader collapse them', () => {
             taskId: task.id,
             callId: 'call-1',
             kind: 'tool',
-            name: 'read_document',
+            name: 'read_doc',
             status: 'running',
             preview: '文章甲',
             outputPreview: '',
@@ -153,7 +153,7 @@ it('opens active processing details and lets the reader collapse them', () => {
     ],
   };
   const view = render(<TaskMessage {...props} task={activeWithStep} />);
-  const trigger = screen.getByText('读取材料', { selector: '[data-slot="chain-of-thought-trigger"] span' }).closest(
+  const trigger = screen.getByText('读取文章', { selector: '[data-slot="chain-of-thought-trigger"] span' }).closest(
     '[data-slot="chain-of-thought-trigger"]',
   )!;
   expect(trigger).toHaveAttribute('aria-expanded', 'true');
@@ -300,44 +300,29 @@ it('keeps completed reasoning available inline during the reply', () => {
   expect(screen.queryByText('思考过程')).not.toBeInTheDocument();
 });
 it.each([
-  ['prepare_document_create', '生成文章候选'],
-  ['read_capture', '读取收集条目'],
-  ['list_connection_tools', '查看可用服务'],
-  ['query_connection', '查询服务'],
-  ['inspect_sandbox_image', '查看沙箱图片'],
+  ['read_doc', '读取文章'],
+  ['write_doc', '写入文章'],
+  ['edit_doc', '修改文章'],
+  ['render_diagram', '渲染图表'],
+  ['read_file', '读取文件'],
+  ['write_file', '编写代码文件'],
+  ['edit_file', '修改代码文件'],
+  ['execute', '运行代码'],
+  ['publish_output', '发布产物'],
+  ['search', '搜索知识库'],
+  ['read_ref', '读取引用材料'],
+  ['create_capture', '整理收集条目'],
+  ['web_search', '搜索互联网'],
+  ['web_fetch', '提取网页'],
+  ['ask_user', '向用户确认'],
+  ['delegate_tasks', '分派子任务'],
+  ['manage_schedule', '管理定时计划'],
+  ['load_skill', '加载技能'],
+  ['memory', '个人记忆'],
+  ['mcp_discover', '查看外部服务'],
+  ['mcp_call', '调用外部服务'],
   ['unknown_tool', '工具操作'],
 ])('renders the execution label for %s', (currentAction, label) => {
-  render(<TaskMessage {...props} task={{ ...task, status: 'running', currentAction }} />);
-  fireEvent.click(within(screen.getByRole('group', { name: '执行步骤' })).getByText(label, { exact: true }));
-  expect(screen.getByText(label, { exact: true })).toBeVisible();
-});
-
-it.each([
-  ['tavily_search', '搜索互联网'],
-  ['tavily_extract', '提取网页'],
-  ['tavily_crawl', '爬取站点'],
-  ['tavily_research', '发起网络研究'],
-  ['tavily_research_result', '查询研究结果'],
-  ['open_reference', '打开引用对象'],
-])('shows the readable action for %s', (currentAction, label) => {
-  render(
-    <TaskMessage
-      {...props}
-      task={{ ...task, status: 'running', currentAction, materials: [], usedSources: [], answer: '' }}
-    />,
-  );
-  fireEvent.click(within(screen.getByRole('group', { name: '执行步骤' })).getByText(label, { exact: true }));
-  expect(screen.getByText(label, { exact: true })).toBeVisible();
-});
-
-it.each([
-  ['get_document_capabilities', '了解文章格式'],
-  ['read_document_blocks', '读取文章结构'],
-  ['prepare_document_create', '生成文章候选'],
-  ['prepare_document_edit', '生成修改候选'],
-  ['inspect_document_candidate', '检查文章候选'],
-  ['apply_document_candidate', '保存文章'],
-])('shows the real candidate action %s as %s', (currentAction, label) => {
   render(<TaskMessage {...props} task={{ ...task, status: 'running', answer: '', materials: [], currentAction }} />);
   fireEvent.click(within(screen.getByRole('group', { name: '执行步骤' })).getByText(label, { exact: true }));
   expect(screen.getByText(label, { exact: true })).toBeVisible();

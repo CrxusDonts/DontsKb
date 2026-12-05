@@ -187,7 +187,7 @@ List<Map<String, dynamic>> _sampleDelegatedTasks() => [
     'goal': '读取《架构演进笔记》全文并抽读参考文档',
     'role': '知识调研',
     'status': 'running',
-    'currentActivity': 'read_document · 第 2/3 页',
+    'currentActivity': 'read_doc · 第 2/3 页',
     'iterationCount': 4,
     'maxIterations': 12,
     'toolCallCount': 3,
@@ -508,8 +508,8 @@ void main() {
       expect(find.text('协议对照'), findsOneWidget);
       expect(find.text('内容审阅'), findsOneWidget);
       // Tool ID in live activity is humanized and raw goal/summary stay out of chat rows.
-      expect(find.text('阅读文章 · 第 2/3 页'), findsOneWidget);
-      expect(find.text('↳ read_document · 第 2/3 页'), findsNothing);
+      expect(find.text('读取文章 · 第 2/3 页'), findsOneWidget);
+      expect(find.text('↳ read_doc · 第 2/3 页'), findsNothing);
       expect(find.text('4/12 轮 · 34s'), findsOneWidget);
       expect(find.text('3 轮 · 180s'), findsOneWidget);
       expect(find.text('1 轮 · 26s'), findsOneWidget);
@@ -1098,18 +1098,18 @@ void main() {
     // 3. agentDelegatedLiveActivity
     expect(
       agentDelegatedLiveActivity({
-        'currentActivity': 'read_document · 第 2/3 页',
+        'currentActivity': 'read_doc · 第 2/3 页',
       }),
-      '阅读文章 · 第 2/3 页',
+      '读取文章 · 第 2/3 页',
     );
     expect(
       agentDelegatedLiveActivity({
-        'currentActivity': 'search_knowledge: Pi Agent',
+        'currentActivity': 'search: Pi Agent',
       }),
       '搜索知识库 · Pi Agent',
     );
     expect(
-      agentDelegatedLiveActivity({'currentActivity': 'tavily_search'}),
+      agentDelegatedLiveActivity({'currentActivity': 'web_search'}),
       '网页搜索',
     );
     expect(
@@ -1352,7 +1352,7 @@ void main() {
             'role': '补充检索',
             'goal': '检索补充证据',
             'status': 'running',
-            'currentActivity': 'search_knowledge · Pi',
+            'currentActivity': 'search · Pi',
             'iterationCount': 1,
             'maxIterations': 8,
             'durationMs': 5000,

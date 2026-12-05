@@ -10,6 +10,7 @@ import 'agent_checkpoint.dart';
 import 'agent_checkpoint_group.dart';
 import 'agent_controller.dart';
 import 'agent_delegated_tasks.dart';
+import 'agent_execution_details.dart';
 import 'agent_mcp_access_card.dart';
 import 'agent_protocol.dart';
 import 'agent_schedule_receipt.dart';
@@ -176,12 +177,15 @@ class AgentRunView extends StatelessWidget {
     final usedSources = agentList(task['usedSources']);
     final hasEarlierMessages =
         agentMap(task['messageHistory'])['nextCursor'] is String;
+    final rawAction = task['currentAction'];
     final currentAction =
         workflowProgress ??
-        (task['currentAction'] is String &&
-                (task['currentAction'] as String).isNotEmpty &&
-                task['currentAction'] != 'model'
-            ? '${task['currentAction']}'
+        (rawAction is String &&
+                rawAction.isNotEmpty &&
+                rawAction != 'model'
+            ? rawAction.startsWith('preparing:')
+                  ? '正在准备：${agentExecutionToolLabel(rawAction)}'
+                  : agentExecutionToolLabel(rawAction)
             : null);
 
     final isQueued = status == 'queued';

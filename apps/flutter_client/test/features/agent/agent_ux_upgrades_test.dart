@@ -590,14 +590,14 @@ void main() {
   group('Execution timeline batching & vertical rail', () {
     test('groups consecutive completed read-only tools and never merges active/failed/write/compaction/message items', () {
       final items = <Map<String, dynamic>>[
-        _toolItem('b-1', 'read_document_blocks', durationMillis: 100),
-        _toolItem('b-2', 'read_document_blocks', durationMillis: 150),
-        _toolItem('b-3', 'read_document_blocks', durationMillis: 250),
+        _toolItem('b-1', 'read_doc', durationMillis: 100),
+        _toolItem('b-2', 'read_doc', durationMillis: 150),
+        _toolItem('b-3', 'read_doc', durationMillis: 250),
         for (var i = 1; i <= 9; i++)
-          _toolItem('s-$i', 'read_block_source', durationMillis: 100),
+          _toolItem('s-$i', 'read_ref', durationMillis: 100),
         // Must NOT merge running / failed / write / compaction / message.
-        _toolItem('r-1', 'read_block_source', status: 'running'),
-        _toolItem('f-1', 'read_block_source', status: 'failed'),
+        _toolItem('r-1', 'read_ref', status: 'running'),
+        _toolItem('f-1', 'read_ref', status: 'failed'),
         _toolItem('w-1', 'write_file'),
         _toolItem('w-2', 'write_file'),
         _toolItem('e-1', 'execute'),
@@ -608,23 +608,23 @@ void main() {
         _toolItem('c-1', 'context_compaction', kind: 'compaction'),
         _toolItem('c-2', 'context_compaction', kind: 'compaction'),
         // Single read-only tool stays unbatched.
-        _toolItem('k-1', 'search_knowledge'),
+        _toolItem('k-1', 'search'),
       ];
 
       final grouped = groupAgentExecutionItems(items);
       expect(grouped, hasLength(14));
 
       expect(grouped[0], isA<AgentExecutionBatchEntry>());
-      final blocksBatch = grouped[0] as AgentExecutionBatchEntry;
-      expect(blocksBatch.toolName, 'read_document_blocks');
-      expect(blocksBatch.items, hasLength(3));
-      expect(blocksBatch.totalDurationMillis, 500);
+      final docsBatch = grouped[0] as AgentExecutionBatchEntry;
+      expect(docsBatch.toolName, 'read_doc');
+      expect(docsBatch.items, hasLength(3));
+      expect(docsBatch.totalDurationMillis, 500);
 
       expect(grouped[1], isA<AgentExecutionBatchEntry>());
-      final sourceBatch = grouped[1] as AgentExecutionBatchEntry;
-      expect(sourceBatch.toolName, 'read_block_source');
-      expect(sourceBatch.items, hasLength(9));
-      expect(sourceBatch.totalDurationMillis, 900);
+      final refsBatch = grouped[1] as AgentExecutionBatchEntry;
+      expect(refsBatch.toolName, 'read_ref');
+      expect(refsBatch.items, hasLength(9));
+      expect(refsBatch.totalDurationMillis, 900);
 
       for (var idx = 2; idx < grouped.length; idx++) {
         expect(grouped[idx], isA<AgentExecutionSingleEntry>());
@@ -632,7 +632,7 @@ void main() {
     });
 
     testWidgets(
-      'collapses 3x read_document_blocks + 9x read_block_source into 2 rail rows and expands item detail lazily with raw tool badge',
+      'collapses 3x read_doc + 9x read_ref into 2 rail rows and expands item detail lazily with raw tool badge',
       (tester) async {
         KbMotion.disableContinuousAnimations = true;
         addTearDown(() => KbMotion.disableContinuousAnimations = false);
@@ -641,14 +641,14 @@ void main() {
           for (var i = 1; i <= 3; i++)
             _toolItem(
               'blk-$i',
-              'read_document_blocks',
+              'read_doc',
               preview: '章节 $i',
               durationMillis: 100,
             ),
           for (var i = 1; i <= 9; i++)
             _toolItem(
               'src-$i',
-              'read_block_source',
+              'read_ref',
               preview: 'chart-$i.mmd',
               durationMillis: 100,
             ),
@@ -658,7 +658,7 @@ void main() {
           details: {
             'src-2': {
               'item': items[4],
-              'input': '{"blockId":"chart-2"}',
+              'input': '{"handle":"chart-2"}',
               'output': '{"source":"graph TD; A-->B"}',
               'inputTruncated': false,
               'outputTruncated': false,
@@ -686,15 +686,15 @@ void main() {
         await tester.pumpAndSettle();
 
         // Collapsed into exactly 2 compact batch rail rows with Chinese labels.
-        expect(find.text('读取文章结构 · 3 次'), findsOneWidget);
-        expect(find.text('读取图表源码 · 9 次'), findsOneWidget);
+        expect(find.text('读取文章 · 3 次'), findsOneWidget);
+        expect(find.text('读取引用材料 · 9 次'), findsOneWidget);
         // Raw tool names are NOT shouted on collapsed rows.
-        expect(find.text('read_document_blocks'), findsNothing);
-        expect(find.text('read_block_source'), findsNothing);
+        expect(find.text('read_doc'), findsNothing);
+        expect(find.text('read_ref'), findsNothing);
         expect(api.requestedDetails, isEmpty);
 
-        // Expand the 9x read_block_source batch row.
-        await tester.tap(find.text('读取图表源码 · 9 次'));
+        // Expand the 9x read_ref batch row.
+        await tester.tap(find.text('读取引用材料 · 9 次'));
         await tester.pumpAndSettle();
         expect(find.text('chart-2.mmd'), findsOneWidget);
         expect(api.requestedDetails, isEmpty);
@@ -708,10 +708,10 @@ void main() {
           '/api/v1/agent/tasks/task-1/execution-items/src-2',
         ]);
         expect(
-          find.byKey(const ValueKey('agent-tool-raw-name-read_block_source')),
+          find.byKey(const ValueKey('agent-tool-raw-name-read_ref')),
           findsOneWidget,
         );
-        expect(find.text('read_block_source'), findsOneWidget);
+        expect(find.text('read_ref'), findsOneWidget);
         expect(find.textContaining('graph TD; A-->B'), findsOneWidget);
       },
     );

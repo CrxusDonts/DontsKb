@@ -2050,7 +2050,7 @@ void main() {
         home: Scaffold(
           body: SingleChildScrollView(
             child: AgentExecutionDetailView(
-              tool: 'tavily_search',
+              tool: 'web_search',
               detail: {
                 'input': '{"query":"查询示例"}',
                 'output':

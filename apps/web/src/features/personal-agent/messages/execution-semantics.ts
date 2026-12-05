@@ -1,7 +1,6 @@
 import type { BackendComponents } from '@dontskb/api-client';
 import {
   Database,
-  Eye,
   FileCode2,
   FilePenLine,
   FileText,
@@ -24,7 +23,6 @@ export type ToolIconCategory =
   | 'file-text'
   | 'file-code'
   | 'terminal'
-  | 'eye'
   | 'image'
   | 'file-pen'
   | 'plug'
@@ -46,7 +44,6 @@ const TOOL_ICON_MAP: Record<ToolIconCategory, LucideIcon> = {
   'file-text': FileText,
   'file-code': FileCode2,
   terminal: Terminal,
-  eye: Eye,
   image: ImageIcon,
   'file-pen': FilePenLine,
   plug: Plug,
@@ -54,22 +51,9 @@ const TOOL_ICON_MAP: Record<ToolIconCategory, LucideIcon> = {
   sparkles: Sparkles,
 };
 
-const WORKSPACE_FILE_TOOLS = new Set([
-  'write_file',
-  'edit_file',
-  'read_file',
-  'publish_workspace_output',
-  'inspect_sandbox_image',
-]);
+const WORKSPACE_FILE_TOOLS = new Set(['read_file', 'write_file', 'edit_file', 'publish_output']);
 
-const SEARCH_WEB_TOOLS = new Set([
-  'tavily_search',
-  'search_knowledge',
-  'tavily_extract',
-  'tavily_crawl',
-  'tavily_research',
-  'tavily_research_result',
-]);
+const SEARCH_WEB_TOOLS = new Set(['search', 'web_search', 'web_fetch']);
 
 export function resolveToolIcon(toolName: string, serverCategory?: ServerExecutionCategory): ToolIconMeta {
   const normalized = toolName.startsWith('preparing:') ? toolName.slice('preparing:'.length) : toolName;
@@ -85,29 +69,23 @@ export function resolveToolIcon(toolName: string, serverCategory?: ServerExecuti
         category = 'plug';
         break;
       case 'search':
-        category =
-          normalized === 'web_search' ||
-          normalized === 'tavily_extract' ||
-          normalized === 'tavily_crawl' ||
-          normalized.startsWith('tavily_research')
-            ? 'globe'
-            : 'search';
+        category = normalized === 'web_search' || normalized === 'web_fetch' ? 'globe' : 'search';
         break;
       case 'read':
         category =
-          normalized === 'read_file' || normalized === 'list_files' || normalized === 'sync_materials_to_sandbox'
+          normalized === 'read_file'
             ? 'file-code'
-            : normalized === 'inspect_sandbox_image' ||
-                normalized === 'inspect_document_artifact' ||
-                normalized === 'inspect_document_candidate'
-              ? 'eye'
-              : 'file-text';
+            : normalized === 'web_fetch'
+              ? 'globe'
+              : normalized === 'render_diagram'
+                ? 'image'
+                : 'file-text';
         break;
       case 'write':
         category =
-          normalized === 'write_file' || normalized === 'edit_file' || normalized === 'publish_workspace_output'
+          normalized === 'write_file' || normalized === 'edit_file' || normalized === 'publish_output'
             ? 'file-code'
-            : normalized === 'prepare_document_artifact' || normalized === 'revise_document_artifact'
+            : normalized === 'render_diagram'
               ? 'image'
               : 'file-pen';
         break;
@@ -131,70 +109,35 @@ export function resolveToolIcon(toolName: string, serverCategory?: ServerExecuti
 
   let fallbackCategory: ToolIconCategory = 'wrench';
 
-  if (
-    normalized === 'tavily_search' ||
-    normalized === 'search_knowledge' ||
-    normalized === 'search_references' ||
-    normalized === 'grep_files' ||
-    normalized === 'glob_files'
-  ) {
+  if (normalized === 'search') {
     fallbackCategory = 'search';
-  } else if (
-    normalized === 'web_search' ||
-    normalized === 'tavily_extract' ||
-    normalized === 'tavily_crawl' ||
-    normalized.startsWith('tavily_research')
-  ) {
+  } else if (normalized === 'web_search' || normalized === 'web_fetch') {
     fallbackCategory = 'globe';
-  } else if (
-    normalized.startsWith('read_document') ||
-    normalized === 'open_reference' ||
-    normalized === 'read_execution_result' ||
-    normalized === 'get_document_capabilities' ||
-    normalized === 'read_capture' ||
-    normalized === 'read_block_source' ||
-    normalized === 'create_capture_note'
-  ) {
+  } else if (normalized === 'read_doc' || normalized === 'read_ref') {
     fallbackCategory = 'file-text';
   } else if (
+    normalized === 'read_file' ||
     normalized === 'write_file' ||
     normalized === 'edit_file' ||
-    normalized === 'read_file' ||
-    normalized === 'publish_workspace_output' ||
-    normalized === 'list_files' ||
-    normalized === 'sync_materials_to_sandbox'
+    normalized === 'publish_output'
   ) {
     fallbackCategory = 'file-code';
-  } else if (normalized === 'sql.query' || normalized === 'query_database') {
+  } else if (normalized === 'memory') {
     fallbackCategory = 'database';
-  } else if (normalized === 'load_skill_through_path') {
+  } else if (
+    normalized === 'load_skill' ||
+    normalized === 'delegate_tasks' ||
+    normalized === 'manage_schedule' ||
+    normalized === 'context_compaction'
+  ) {
     fallbackCategory = 'sparkles';
   } else if (normalized === 'execute') {
     fallbackCategory = 'terminal';
-  } else if (
-    normalized === 'inspect_sandbox_image' ||
-    normalized === 'inspect_document_artifact' ||
-    normalized === 'inspect_document_candidate'
-  ) {
-    fallbackCategory = 'eye';
-  } else if (normalized === 'prepare_document_artifact' || normalized === 'revise_document_artifact') {
+  } else if (normalized === 'render_diagram') {
     fallbackCategory = 'image';
-  } else if (
-    normalized === 'prepare_document_create' ||
-    normalized === 'prepare_document_edit' ||
-    normalized === 'revise_document_candidate' ||
-    normalized === 'apply_document_candidate' ||
-    normalized === 'plan_enter' ||
-    normalized === 'plan_write'
-  ) {
+  } else if (normalized === 'write_doc' || normalized === 'edit_doc' || normalized === 'create_capture') {
     fallbackCategory = 'file-pen';
-  } else if (
-    normalized === 'list_connection_tools' ||
-    normalized === 'query_connection' ||
-    normalized === 'list_connection_actions' ||
-    normalized === 'prepare_connection_action' ||
-    normalized.startsWith('mcp_')
-  ) {
+  } else if (normalized === 'mcp_discover' || normalized === 'mcp_call') {
     fallbackCategory = 'plug';
   } else if (normalized === 'ask_user') {
     fallbackCategory = 'question';
@@ -209,37 +152,8 @@ export function cleanPreview(text?: string): string {
   return trimmed.replace(/\s+/g, ' ');
 }
 
-const CAPABILITY_TOPIC_LABELS: Record<string, string> = {
-  media: '媒体与附件',
-  rich_blocks: '图表与思维导图',
-  'rich-blocks': '图表与思维导图',
-  structure: '正文结构',
-  markdown: 'Markdown 语法',
-  links: '双向引用',
-  tables: '表格格式',
-  code: '代码块',
-  all: '全部格式能力',
-  overview: '全部格式能力',
-};
-
-/**
- * Turns raw internal capability slugs (e.g. `get_document_capabilities` preview `"media"`)
- * into readable Chinese without altering real user queries, titles, or file paths.
- */
-export function formatHumanExecutionPreview(toolName: string, preview?: string): string {
-  const cleaned = cleanPreview(preview);
-  if (!cleaned) return '';
-  const normalizedTool = toolName.startsWith('preparing:') ? toolName.slice('preparing:'.length) : toolName;
-  if (normalizedTool === 'get_document_capabilities') {
-    const tokens = cleaned
-      .split(/[,，、/\s]+/)
-      .map(part => part.trim())
-      .filter(Boolean);
-    if (tokens.length > 0 && tokens.every(token => CAPABILITY_TOPIC_LABELS[token.toLowerCase()] !== undefined)) {
-      return [...new Set(tokens.map(token => CAPABILITY_TOPIC_LABELS[token.toLowerCase()]!))].join('、');
-    }
-  }
-  return cleaned;
+export function formatHumanExecutionPreview(_toolName: string, preview?: string): string {
+  return cleanPreview(preview);
 }
 
 export function normalizeWorkspacePath(raw: string): string {

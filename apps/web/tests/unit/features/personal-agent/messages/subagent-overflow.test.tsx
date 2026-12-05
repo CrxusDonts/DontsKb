@@ -178,7 +178,7 @@ describe('Horizontal overflow containment for long subagent roles, UUIDs, and gr
             role: '知识调研',
             goal: LONG_GOAL,
             status: 'running',
-            currentActivity: `read_document · https://example.com/${'a'.repeat(120)}`,
+            currentActivity: `read_doc · https://example.com/${'a'.repeat(120)}`,
             iterationCount: 2,
             maxIterations: 8,
             startedAt: new Date(Date.now() - 12_000).toISOString(),
@@ -200,7 +200,7 @@ describe('Horizontal overflow containment for long subagent roles, UUIDs, and gr
     // Running row uses Cuelark TextShimmer with mapped Chinese tool label and single-line truncate
     const shimmer = container.querySelector('[data-slot="text-shimmer"]');
     expect(shimmer).not.toBeNull();
-    expect(shimmer).toHaveTextContent(/^读取材料 · https:\/\/example\.com\//);
+    expect(shimmer).toHaveTextContent(/^读取文章 · https:\/\/example\.com\//);
     expect(shimmer).toHaveClass('min-w-0', 'max-w-full', 'truncate');
 
     // Timeout row shows bare Clock icon and readable error reason with truncate

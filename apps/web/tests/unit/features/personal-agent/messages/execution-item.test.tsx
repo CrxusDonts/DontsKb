@@ -16,7 +16,7 @@ it('distinguishes an approval waiting for a decision from an unknown write', () 
     taskId: 't',
     callId: 'call',
     kind: 'tool',
-    name: 'apply_document_candidate',
+    name: 'write_doc',
     status: 'waiting_confirmation',
     preview: '文章',
     outputPreview: '提案状态：等待用户确认',
@@ -36,7 +36,7 @@ it('opens failure parameters and output automatically and retries the read witho
     taskId: 't',
     callId: 'call',
     kind: 'tool',
-    name: 'prepare_document_create',
+    name: 'write_doc',
     status: 'needs_correction',
     preview: '文章',
     outputPreview: '缺少列定义',
@@ -58,14 +58,14 @@ it('opens failure parameters and output automatically and retries the read witho
       };
     },
   };
-  render(<ExecutionItemView item={item} label="生成文章候选" api={api} />);
-  expect(screen.getByRole('button', { name: /生成文章候选/ })).toHaveAttribute('aria-expanded', 'true');
+  render(<ExecutionItemView item={item} label="写入文章" api={api} />);
+  expect(screen.getByRole('button', { name: /写入文章/ })).toHaveAttribute('aria-expanded', 'true');
   fireEvent.click(await screen.findByRole('button', { name: /^重试$/ }));
   expect(await screen.findByRole('heading', { name: '参数' })).toBeVisible();
   expect(screen.getByRole('heading', { name: '错误' })).toBeVisible();
   expect(screen.getByText(/"path": "table.columns"/)).toBeVisible();
   expect(screen.getByText('table.columns', { selector: 'code' })).toBeVisible();
-  expect(document.querySelector('[data-slot="tool-raw-name"]')).toHaveTextContent('prepare_document_create');
+  expect(document.querySelector('[data-slot="tool-raw-name"]')).toHaveTextContent('write_doc');
   expect(screen.queryByRole('button', { name: '重新执行' })).toBeNull();
 });
 
@@ -75,7 +75,7 @@ it('shows a motion-aware indicator during a detail read and does not reuse old d
     taskId: 't',
     callId: 'c',
     kind: 'tool',
-    name: 'read_document',
+    name: 'read_doc',
     status: 'completed',
     preview: '',
     outputPreview: '',
@@ -289,7 +289,7 @@ it('renders edit_file before/after multiline code and search/extract readable vi
     taskId: 't',
     callId: 'c-search',
     kind: 'tool',
-    name: 'tavily_search',
+    name: 'web_search',
     status: 'completed',
     preview: 'PiAgent architecture',
     outputPreview: '',
@@ -329,30 +329,31 @@ it('renders edit_file before/after multiline code and search/extract readable vi
 });
 
 it.each([
-  ['tavily_search', 'search'],
-  ['search_knowledge', 'search'],
-  ['tavily_extract', 'globe'],
-  ['tavily_crawl', 'globe'],
-  ['tavily_research', 'globe'],
-  ['read_document', 'file-text'],
-  ['read_capture', 'file-text'],
-  ['read_block_source', 'file-text'],
+  ['read_doc', 'file-text'],
+  ['write_doc', 'file-pen'],
+  ['edit_doc', 'file-pen'],
+  ['render_diagram', 'image'],
+  ['read_file', 'file-code'],
   ['write_file', 'file-code'],
   ['edit_file', 'file-code'],
-  ['read_file', 'file-code'],
-  ['publish_workspace_output', 'file-code'],
-  ['load_skill_through_path', 'sparkles'],
   ['execute', 'terminal'],
-  ['inspect_sandbox_image', 'eye'],
-  ['inspect_document_artifact', 'eye'],
-  ['prepare_document_artifact', 'image'],
-  ['revise_document_artifact', 'image'],
-  ['prepare_document_create', 'file-pen'],
-  ['prepare_document_edit', 'file-pen'],
-  ['apply_document_candidate', 'file-pen'],
-  ['query_connection', 'plug'],
+  ['publish_output', 'file-code'],
+  ['search', 'search'],
+  ['read_ref', 'file-text'],
+  ['create_capture', 'file-pen'],
   ['web_search', 'globe'],
-  ['sql.query', 'database'],
+  ['web_fetch', 'globe'],
+  ['ask_user', 'question'],
+  ['delegate_tasks', 'sparkles'],
+  ['manage_schedule', 'sparkles'],
+  ['load_skill', 'sparkles'],
+  ['memory', 'database'],
+  ['mcp_discover', 'plug'],
+  ['mcp_call', 'plug'],
+  ['prepare_document_create', 'wrench'],
+  ['tavily_search', 'wrench'],
+  ['read_execution_result', 'wrench'],
+  ['load_skill_through_path', 'wrench'],
   ['custom_unknown_tool', 'wrench'],
 ] as const)('maps tool %s to semantic micro-icon category %s', (toolName, expectedCategory) => {
   const item: ExecutionItem = {
@@ -509,33 +510,41 @@ it('groupExecutionItems merges 2+ consecutive completed read-only tools and neve
     ...overrides,
   });
 
-  expect(BATCHABLE_READ_TOOLS.has('read_document_blocks')).toBe(true);
-  expect(BATCHABLE_READ_TOOLS.has('read_block_source')).toBe(true);
+  expect([...BATCHABLE_READ_TOOLS].sort()).toEqual([
+    'mcp_discover',
+    'read_doc',
+    'read_file',
+    'read_ref',
+    'search',
+    'web_fetch',
+    'web_search',
+  ]);
   expect(BATCHABLE_READ_TOOLS.has('edit_file')).toBe(false);
   expect(BATCHABLE_READ_TOOLS.has('execute')).toBe(false);
+  expect(BATCHABLE_READ_TOOLS.has('read_execution_result')).toBe(false);
 
   const items: ExecutionItem[] = [
-    make({ id: 'b1', name: 'read_document_blocks', durationMillis: 200 }),
-    make({ id: 'b2', name: 'read_document_blocks', durationMillis: 300 }),
-    make({ id: 'b3', name: 'read_document_blocks', durationMillis: 500 }),
+    make({ id: 'b1', name: 'read_doc', durationMillis: 200 }),
+    make({ id: 'b2', name: 'read_doc', durationMillis: 300 }),
+    make({ id: 'b3', name: 'read_doc', durationMillis: 500 }),
     ...Array.from({ length: 9 }, (_, i) =>
-      make({ id: `s${i + 1}`, name: 'read_block_source', preview: `block-${i + 1}`, durationMillis: 3600 }),
+      make({ id: `s${i + 1}`, name: 'read_ref', preview: `ref-${i + 1}`, durationMillis: 3600 }),
     ),
-    make({ id: 's-fail', name: 'read_block_source', status: 'failed', durationMillis: 100 }),
-    make({ id: 's-run', name: 'read_block_source', status: 'running', durationMillis: 0 }),
+    make({ id: 's-fail', name: 'read_ref', status: 'failed', durationMillis: 100 }),
+    make({ id: 's-run', name: 'read_ref', status: 'running', durationMillis: 0 }),
     make({ id: 'w1', name: 'edit_file', durationMillis: 250 }),
     make({ id: 'w2', name: 'edit_file', durationMillis: 250 }),
     make({ id: 'm1', kind: 'message', name: 'assistant', preview: '说明' }),
     make({ id: 'm2', kind: 'message', name: 'assistant', preview: '继续' }),
     make({ id: 'c1', kind: 'compaction', name: 'context_compaction', preview: '压缩' }),
     make({ id: 'c2', kind: 'compaction', name: 'context_compaction', preview: '压缩' }),
-    make({ id: 'r-single', name: 'read_document', durationMillis: 50 }),
+    make({ id: 'r-single', name: 'search', durationMillis: 50 }),
   ];
 
   const grouped = groupExecutionItems(items);
   expect(grouped.map(e => (e.kind === 'batch' ? `batch:${e.toolName}:${e.items.length}:${e.totalDurationMillis}` : `single:${e.item.id}`))).toEqual([
-    'batch:read_document_blocks:3:1000',
-    'batch:read_block_source:9:32400',
+    'batch:read_doc:3:1000',
+    'batch:read_ref:9:32400',
     'single:s-fail',
     'single:s-run',
     'single:w1',
@@ -548,13 +557,13 @@ it('groupExecutionItems merges 2+ consecutive completed read-only tools and neve
   ]);
 });
 
-it('ExecutionBatchView collapses 9 read_block_source calls into one row and lazily loads individual detail when expanded', async () => {
+it('ExecutionBatchView collapses 9 read_ref calls into one row and lazily loads individual detail when expanded', async () => {
   const items: ExecutionItem[] = Array.from({ length: 9 }, (_, i) => ({
     id: `src-${i + 1}`,
     taskId: 't-batch',
     callId: `call-${i + 1}`,
     kind: 'tool',
-    name: 'read_block_source',
+    name: 'read_ref',
     status: 'completed',
     preview: `mermaid-block-${i + 1}`,
     outputPreview: '',
@@ -564,7 +573,7 @@ it('ExecutionBatchView collapses 9 read_block_source calls into one row and lazi
   }));
   const executionItem = vi.fn(async (_taskId: string, id: string) => ({
     item: items.find(entry => entry.id === id)!,
-    input: JSON.stringify({ blockId: id }),
+    input: JSON.stringify({ handle: id }),
     output: 'graph TD; A-->B;',
     inputTruncated: false,
     outputTruncated: false,
@@ -572,15 +581,15 @@ it('ExecutionBatchView collapses 9 read_block_source calls into one row and lazi
 
   render(
     <ExecutionBatchView
-      toolName="read_block_source"
-      label="读取图表源码"
+      toolName="read_ref"
+      label="读取引用材料"
       items={items}
       totalDurationMillis={32400}
       api={{ executionItems: async () => ({ items }), executionItem }}
     />,
   );
 
-  const batchTrigger = screen.getByRole('button', { name: /读取图表源码 · 9 次/ });
+  const batchTrigger = screen.getByRole('button', { name: /读取引用材料 · 9 次/ });
   expect(batchTrigger).toHaveAttribute('aria-expanded', 'false');
   expect(batchTrigger).toHaveTextContent('32.4s');
   expect(executionItem).not.toHaveBeenCalled();
@@ -683,7 +692,7 @@ it('reuses React Query cached execution detail across remounts when sharing a Qu
     taskId: 't-cache',
     callId: 'c-cache',
     kind: 'tool',
-    name: 'read_document',
+    name: 'read_doc',
     status: 'completed',
     preview: '文档标题',
     outputPreview: '',

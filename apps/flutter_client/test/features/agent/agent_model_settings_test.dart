@@ -237,10 +237,11 @@ void main() {
       expect(summarySwitch, findsOneWidget);
       expect(tester.widget<ShadSwitch>(summarySwitch).enabled, isFalse);
 
-      // Typing a Gemini thinking model unlocks reasoningSummary, auto-preview, and preset Chips.
+      // Typing a Gemini thinking model unlocks reasoningSummary (defaulting to true), auto-preview, and preset Chips.
       await tester.enterText(field('模型标识'), 'gemini-3.1-pro');
       await tester.pumpAndSettle();
       expect(tester.widget<ShadSwitch>(summarySwitch).enabled, isTrue);
+      expect(tester.widget<ShadSwitch>(summarySwitch).value, isTrue);
       expect(find.text('自动识别：低 / 中 / 高'), findsOneWidget);
       expect(
         find.byKey(const ValueKey('agent-effort-preset-lmh')),
@@ -251,6 +252,7 @@ void main() {
       await tester.enterText(field('模型标识'), 'gemini-2.0-flash');
       await tester.pumpAndSettle();
       expect(tester.widget<ShadSwitch>(summarySwitch).enabled, isFalse);
+      expect(tester.widget<ShadSwitch>(summarySwitch).value, isFalse);
       expect(
         find.byKey(const ValueKey('agent-model-effort-preview')),
         findsOneWidget,

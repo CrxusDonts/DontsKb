@@ -650,10 +650,10 @@ it('disables reasoning controls on non-reasoning Gemini models and unlocks prese
     ),
   );
 
-  // Now test a Gemini thinking model (gemini-4-neon): auto-inferred efforts + reasoning summary + default effort unlocked!
+  // Now test a Gemini thinking model (gemini-4-neon): auto-inferred efforts + reasoning summary defaults to true + default effort unlocked!
   first.unmount();
   const createThinking = vi.fn().mockResolvedValue(a);
-  setup({
+  const second = setup({
     create: createThinking,
     listProviders: vi.fn().mockResolvedValue({ revision: 5, items: [{ ...provider, apiStyle: 'gemini' }] }),
   });
@@ -662,15 +662,16 @@ it('disables reasoning controls on non-reasoning Gemini models and unlocks prese
   fireEvent.change(screen.getByLabelText('模型标识'), { target: { value: 'gemini-4-neon' } });
   fireEvent.click(screen.getByText('高级设置'));
   expect(screen.getByText('自动识别：低 / 中 / 高')).toBeVisible();
-  expect(screen.getByRole('switch', { name: '显示推理摘要' })).toBeEnabled();
+  const summarySwitch = screen.getByRole('switch', { name: '显示推理摘要' });
+  expect(summarySwitch).toBeEnabled();
+  expect(summarySwitch).toBeChecked();
   // `无 / 低 / 中 / 高` is not offered on Gemini THINKING_LEVEL models
   const presets = screen.getByRole('group', { name: '思考强度预设' });
   expect(within(presets).getByRole('button', { name: '恢复自动' })).toBeVisible();
   expect(within(presets).getByRole('button', { name: '低 / 中 / 高' })).toBeVisible();
   expect(within(presets).queryByRole('button', { name: '无 / 低 / 中 / 高' })).not.toBeInTheDocument();
 
-  // Keep supportedEfforts auto ([]) while selecting default effort "高" and enabling reasoningSummary
-  fireEvent.click(screen.getByRole('switch', { name: '显示推理摘要' }));
+  // Keep supportedEfforts auto ([]) and default reasoningSummary=true while selecting default effort "高"
   fireEvent.click(screen.getByLabelText('默认思考强度'));
   fireEvent.click(await screen.findByRole('option', { name: '高（high）' }));
   fireEvent.click(screen.getByRole('button', { name: '保存配置' }));
@@ -682,6 +683,62 @@ it('disables reasoning controls on non-reasoning Gemini models and unlocks prese
         reasoningSummary: true,
         reasoningEffort: 'high',
         supportedEfforts: [],
+      }),
+    ),
+  );
+
+  // Verify quick pause/resume toggle preserves Gemini reasoningSummary, reasoningEffort, and supportedEfforts.
+  second.unmount();
+  const geminiProfile: Profile = {
+    ...b,
+    id: 'gem-1',
+    name: 'Gemini 4 Neon',
+    modelName: 'gemini-4-neon',
+    reasoningSummary: true,
+    options: { maxOutputTokens: 16384, requestTimeoutSeconds: 180, reasoningEffort: 'high' },
+    supportedEfforts: ['low', 'medium', 'high'],
+  };
+  const updateGemini = vi.fn().mockResolvedValue({ ...geminiProfile, enabled: false });
+  const third = setup({
+    list: vi.fn().mockResolvedValue({ ...catalog, items: [geminiProfile] }),
+    listProviders: vi.fn().mockResolvedValue({ revision: 5, items: [{ ...provider, apiStyle: 'gemini' }] }),
+    update: updateGemini,
+  });
+  const gemRow = (await screen.findByText('Gemini 4 Neon')).closest('[data-settings-row]') as HTMLElement;
+  fireEvent.click(within(gemRow).getByRole('button', { name: '暂停新任务' }));
+  await waitFor(() =>
+    expect(updateGemini).toHaveBeenCalledWith(
+      'gem-1',
+      expect.objectContaining({
+        enabled: false,
+        reasoningSummary: true,
+        reasoningEffort: 'high',
+        supportedEfforts: ['low', 'medium', 'high'],
+      }),
+    ),
+  );
+
+  // Verify user can still explicitly turn reasoningSummary OFF when creating a new Gemini thinking profile.
+  third.unmount();
+  const createThinkingOff = vi.fn().mockResolvedValue(a);
+  setup({
+    create: createThinkingOff,
+    listProviders: vi.fn().mockResolvedValue({ revision: 5, items: [{ ...provider, apiStyle: 'gemini' }] }),
+  });
+  fireEvent.click(await screen.findByRole('button', { name: '添加模型' }));
+  fireEvent.change(screen.getByLabelText('名称'), { target: { value: 'Gemini Off' } });
+  fireEvent.change(screen.getByLabelText('模型标识'), { target: { value: 'gemini-4-neon' } });
+  fireEvent.click(screen.getByText('高级设置'));
+  const offSwitch = screen.getByRole('switch', { name: '显示推理摘要' });
+  expect(offSwitch).toBeChecked();
+  fireEvent.click(offSwitch);
+  expect(offSwitch).not.toBeChecked();
+  fireEvent.click(screen.getByRole('button', { name: '保存配置' }));
+  await waitFor(() =>
+    expect(createThinkingOff).toHaveBeenCalledWith(
+      expect.objectContaining({
+        modelName: 'gemini-4-neon',
+        reasoningSummary: false,
       }),
     ),
   );

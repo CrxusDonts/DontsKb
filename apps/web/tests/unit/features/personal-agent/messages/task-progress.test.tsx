@@ -1,6 +1,10 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
-import { TaskProgress } from '../../../../../src/features/personal-agent/messages/task-progress';
+import {
+  TaskProgress,
+  TOOL_DISPLAY_LABELS,
+  toolDisplayLabel,
+} from '../../../../../src/features/personal-agent/messages/task-progress';
 import type { PersonalTask } from '../../../../../src/features/personal-agent/runtime/task-stream';
 
 function getTrigger(text: string) {
@@ -22,7 +26,7 @@ it('refreshes expanded execution history when the same inactive task receives it
           taskId: 't',
           callId: 'call',
           kind: 'tool' as const,
-          name: 'apply_document_candidate',
+          name: 'write_doc',
           status: applied ? ('completed' as const) : ('waiting_confirmation' as const),
           preview: '文章',
           outputPreview: applied ? '提案状态：已应用' : '提案状态：等待用户确认',
@@ -44,8 +48,8 @@ it('refreshes expanded execution history when the same inactive task receives it
   const view = render(<TaskProgress task={pending} hasText api={api} />);
   expect(getTrigger('等待你确认操作')).toHaveAttribute('aria-expanded', 'false');
   fireEvent.click(getTrigger('等待你确认操作'));
-  const call = await screen.findByRole('button', { name: /保存文章/ });
-  expect(call).toHaveAccessibleDescription('保存文章 · 待确认');
+  const call = await screen.findByRole('button', { name: /写入文章/ });
+  expect(call).toHaveAccessibleDescription('写入文章 · 待确认');
   applied = true;
   view.rerender(
     <TaskProgress
@@ -54,7 +58,7 @@ it('refreshes expanded execution history when the same inactive task receives it
       api={api}
     />,
   );
-  await waitFor(() => expect(call).toHaveAccessibleDescription('保存文章 · 已返回'));
+  await waitFor(() => expect(call).toHaveAccessibleDescription('写入文章 · 已返回'));
   expect(screen.queryByText('待确认', { exact: true })).not.toBeInTheDocument();
   expect(screen.queryByText('已返回', { exact: true })).not.toBeInTheDocument();
 });
@@ -121,20 +125,20 @@ it('shows tool preparation before dispatch without adding it to executed attempt
   const preparing = {
     ...task,
     toolCalls: 0,
-    currentAction: 'preparing:prepare_document_artifact',
+    currentAction: 'preparing:render_diagram',
     activityEvents: [
       {
         eventId: 'prepare',
         kind: 'activity',
-        payload: { task: { currentAction: 'preparing:prepare_document_artifact' } },
+        payload: { task: { currentAction: 'preparing:render_diagram' } },
       },
     ],
   } as PersonalTask;
   render(<TaskProgress task={preparing} hasText={false} />);
-  expect(screen.getByText('正在准备：生成图表作品')).toBeVisible();
+  expect(screen.getByText('正在准备：渲染图表')).toBeVisible();
   expect(screen.queryByText('尚无工具调用记录。')).not.toBeInTheDocument();
   expect(screen.queryByText(/工具调用.*次/)).not.toBeInTheDocument();
-  expect(screen.queryByText('prepare_document_artifact', { exact: true })).not.toBeInTheDocument();
+  expect(screen.queryByText('render_diagram', { exact: true })).not.toBeInTheDocument();
 });
 
 it('stays calm single-line shimmer during idle thinking without empty panel or duplicate footer buttons', () => {
@@ -150,30 +154,29 @@ it('stays calm single-line shimmer during idle thinking without empty panel or d
   expect(screen.queryByText(/0 个来源/)).not.toBeInTheDocument();
 });
 
-it('humanizes capability slugs and shows unified footer only once settled', async () => {
+it('shows readable step preview and unified footer only once settled', async () => {
   const onOpenTrace = vi.fn();
-  const capabilityItem = {
+  const readItem = {
     id: 'cap-1',
     taskId: 't',
     callId: 'c-cap',
     kind: 'tool' as const,
-    name: 'get_document_capabilities',
+    name: 'read_doc',
     status: 'completed' as const,
-    preview: 'media, rich_blocks',
+    preview: '架构演进笔记',
     outputPreview: '',
     startedAt: '2026-11-14T00:00:00Z',
     durationMillis: 300,
     revision: 1,
   };
   const api = {
-    executionItems: async () => ({ items: [capabilityItem] }),
+    executionItems: async () => ({ items: [readItem] }),
     executionItem: async () => {
       throw Error('unused');
     },
   };
   const view = render(<TaskProgress task={task} hasText={false} api={api} onOpenWorkspaceTrace={onOpenTrace} />);
-  expect(await screen.findByText('媒体与附件、图表与思维导图')).toBeVisible();
-  expect(screen.queryByText('media, rich_blocks')).not.toBeInTheDocument();
+  expect(await screen.findByText('架构演进笔记')).toBeVisible();
   // No footer button clutter while actively running
   expect(screen.queryByRole('button', { name: '过程与耗时' })).not.toBeInTheDocument();
 
@@ -200,7 +203,7 @@ it('stops the activity spinner when text streams or a task is blocked', () => {
 });
 
 it('keeps process records quiet and omits internal implementation explanations', () => {
-  const activityEvents = [{ eventId: '1', kind: 'activity', payload: { task: { currentAction: 'search_knowledge' } } }];
+  const activityEvents = [{ eventId: '1', kind: 'activity', payload: { task: { currentAction: 'search' } } }];
   render(<TaskProgress task={{ ...task, status: 'completed', activityEvents } as PersonalTask} hasText />);
   fireEvent.click(getTrigger('处理完成 · 7 分 18 秒'));
   expect(screen.queryByText(/调用记录不代表执行成功/)).not.toBeInTheDocument();
@@ -232,7 +235,7 @@ it('keeps narration and separate tool attempts in order with real error summarie
       taskId: 't',
       callId: 'call1',
       kind: 'tool',
-      name: 'prepare_document_create',
+      name: 'write_doc',
       status: 'needs_correction',
       preview: 'MySQL 架构',
       outputPreview: '表格缺少列定义',
@@ -244,7 +247,7 @@ it('keeps narration and separate tool attempts in order with real error summarie
       taskId: 't',
       callId: 'call2',
       kind: 'tool',
-      name: 'prepare_document_create',
+      name: 'write_doc',
       status: 'running',
       preview: '修正表格列定义',
       outputPreview: '',
@@ -258,11 +261,11 @@ it('keeps narration and separate tool attempts in order with real error summarie
     payload: { executionItem },
   }));
   render(<TaskProgress task={{ ...task, activityEvents } as unknown as PersonalTask} hasText={false} />);
-  const currentAction = getTrigger('生成文章候选');
+  const currentAction = getTrigger('写入文章');
   expect(currentAction).toHaveAttribute('aria-expanded', 'true');
   expect(screen.getByText('先读取资料，再生成文章。')).toBeVisible();
   expect(
-    within(screen.getByRole('list', { name: '执行时间线' })).getAllByRole('button', { name: /生成文章候选/ }),
+    within(screen.getByRole('list', { name: '执行时间线' })).getAllByRole('button', { name: /写入文章/ }),
   ).toHaveLength(2);
   expect(recordRow('tool1')).toHaveTextContent('需修正');
   expect(recordRow('tool1')).toHaveTextContent('表格缺少列定义');
@@ -289,7 +292,7 @@ it('restores chronological order when the newest-first page has equal timestamps
     ...base,
     id: 'tool',
     kind: 'tool' as const,
-    name: 'prepare_document_create',
+    name: 'write_doc',
     status: 'completed' as const,
     preview: '文章目标',
   };
@@ -307,7 +310,7 @@ it('restores chronological order when the newest-first page has equal timestamps
   );
   await screen.findByText('前置说明');
   const text = screen.getByRole('list', { name: '执行时间线' }).textContent!;
-  expect(text.indexOf('前置说明')).toBeLessThan(text.indexOf('生成文章候选'));
+  expect(text.indexOf('前置说明')).toBeLessThan(text.indexOf('写入文章'));
 });
 
 const historyItem = {
@@ -315,7 +318,7 @@ const historyItem = {
   taskId: 't',
   callId: 'c',
   kind: 'tool' as const,
-  name: 'read_document',
+  name: 'read_doc',
   status: 'completed' as const,
   preview: '已有步骤',
   outputPreview: '',
@@ -338,7 +341,7 @@ it('folds an output-limit pause and keeps late history out of the conversation',
     screen.getByRole('group', { name: '执行步骤' }).querySelector('[data-slot="chain-of-thought-trigger"]')!;
   expect(trigger()).toHaveAttribute('aria-expanded', 'false');
   await act(async () => finish({ items: [historyItem] }));
-  expect(screen.queryByRole('button', { name: /读取材料/ })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: /读取文章/ })).not.toBeInTheDocument();
   expect(api.executionItems).toHaveBeenCalledTimes(1);
 
   view.unmount();
@@ -346,7 +349,7 @@ it('folds an output-limit pause and keeps late history out of the conversation',
   expect(trigger()).toHaveAttribute('aria-expanded', 'false');
   expect(api.executionItems).toHaveBeenCalledTimes(1);
   fireEvent.click(trigger());
-  expect(await screen.findByRole('button', { name: /读取材料/ })).toBeVisible();
+  expect(await screen.findByRole('button', { name: /读取文章/ })).toBeVisible();
   history.rerender(<TaskProgress task={task} hasText api={api} />);
   history.rerender(<TaskProgress task={paused} hasText api={api} />);
   expect(trigger()).toHaveAttribute('aria-expanded', 'true');
@@ -375,11 +378,11 @@ it('opens each recorded call in the conversation and reveals a live failure on i
   expect(firstRow).toHaveTextContent('第一篇文章');
   expect(secondRow).toHaveTextContent('第二篇文章');
   expect(executionItem).not.toHaveBeenCalled();
-  fireEvent.click(within(firstRow!).getByRole('button', { name: /读取材料/ }));
+  fireEvent.click(within(firstRow!).getByRole('button', { name: /读取文章/ }));
   expect(await within(firstRow!).findByText('第一篇的公开返回')).toBeVisible();
   expect(within(firstRow!).getByRole('heading', { name: '参数' })).toBeVisible();
   expect(within(firstRow!).getByRole('heading', { name: '结果' })).toBeVisible();
-  expect(within(secondRow!).getByRole('button', { name: /读取材料/ })).toHaveAttribute('aria-expanded', 'false');
+  expect(within(secondRow!).getByRole('button', { name: /读取文章/ })).toHaveAttribute('aria-expanded', 'false');
   const failed = { ...second, status: 'failed', revision: 2, outputPreview: '读取第二篇失败' };
   view.rerender(
     <TaskProgress
@@ -394,7 +397,7 @@ it('opens each recorded call in the conversation and reveals a live failure on i
     />,
   );
   expect(await within(secondRow!).findByText('第二篇的真实错误')).toBeVisible();
-  expect(within(secondRow!).getByRole('button', { name: /读取材料/ })).toHaveAttribute('aria-expanded', 'true');
+  expect(within(secondRow!).getByRole('button', { name: /读取文章/ })).toHaveAttribute('aria-expanded', 'true');
   expect(within(firstRow!).getByText('第一篇的公开返回')).toBeVisible();
   expect(screen.queryByRole('dialog')).toBeNull();
   expect(document.querySelector('[data-slot="reasoning"]')).toBeNull();
@@ -418,7 +421,7 @@ it('separates first history failure from empty state and retries with a kit butt
   const retry = screen.getByRole('button', { name: '重试' });
   expect(retry).toHaveAttribute('data-slot', 'button');
   fireEvent.click(retry);
-  expect(await screen.findByRole('button', { name: /读取材料/ })).toBeVisible();
+  expect(await screen.findByRole('button', { name: /读取文章/ })).toBeVisible();
 });
 
 it('keeps loaded history after earlier page fails and retries that page', async () => {
@@ -441,8 +444,8 @@ it('keeps loaded history after earlier page fails and retries that page', async 
   expect(await screen.findByRole('alert')).toHaveTextContent('其余步骤未能加载');
   expect(recordRow('one')).toBeVisible();
   fireEvent.click(screen.getByRole('button', { name: '重试' }));
-  // Two consecutive completed read_document steps batch cleanly into one rail row and expand to show both in order
-  const batchTrigger = await screen.findByRole('button', { name: /读取材料 · 2 次/ });
+  // Two consecutive completed read_doc steps batch cleanly into one rail row and expand to show both in order
+  const batchTrigger = await screen.findByRole('button', { name: /读取文章 · 2 次/ });
   fireEvent.click(batchTrigger);
   await waitFor(() => expect(recordRow('older')).toBeVisible());
   expect(
@@ -579,13 +582,13 @@ it.each(['success', 'failure'] as const)(
     render(<TaskProgress task={{ ...task, status: 'completed' }} hasText api={api} />);
     const trigger = getTrigger('处理完成 · 7 分 18 秒');
     fireEvent.click(trigger);
-    fireEvent.click(await screen.findByRole('button', { name: /读取材料/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /读取文章/ }));
     expect(await screen.findByText('正在读取详情…')).toBeVisible();
     fireEvent.click(trigger);
     settle();
     await new Promise(resolve => setTimeout(resolve, 0));
     fireEvent.click(trigger);
-    fireEvent.click(await screen.findByRole('button', { name: /读取材料/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /读取文章/ }));
     expect(screen.queryByText('迟到详情')).not.toBeInTheDocument();
     expect(screen.queryByText('详情暂时无法加载。')).not.toBeInTheDocument();
     expect(await screen.findByText('正在读取详情…')).toBeVisible();
@@ -914,7 +917,7 @@ it('shows reads inline and preserves the open record through reply and completio
         taskId: 't',
         callId: `call-${index}`,
         kind: 'tool',
-        name: 'read_document',
+        name: 'read_doc',
         status,
         preview: `步骤 ${index}`,
         outputPreview: '',
@@ -928,19 +931,19 @@ it('shows reads inline and preserves the open record through reply and completio
   const runningTask = {
     ...task,
     status: 'running',
-    currentAction: 'read_document',
+    currentAction: 'read_doc',
     toolCalls: 4,
     activeMillis: 4000,
     activityEvents,
   } as unknown as PersonalTask;
 
   const view = render(<TaskProgress task={runningTask} hasText={false} />);
-  const runningTrigger = getTrigger('读取材料');
+  const runningTrigger = getTrigger('读取文章');
   expect(runningTrigger).toHaveAttribute('aria-expanded', 'true');
   const rail = screen.getByRole('list', { name: '执行时间线' });
   // Steps 1-3 are consecutive completed reads -> batched into 1 rail row; step 4 is still running -> separate row
   expect(rail.querySelectorAll('[data-slot="execution-batch"]')).toHaveLength(1);
-  expect(within(rail).getByRole('button', { name: /读取材料 · 3 次/ })).toBeVisible();
+  expect(within(rail).getByRole('button', { name: /读取文章 · 3 次/ })).toBeVisible();
   expect(recordRow('step-4')?.querySelector('[data-slot="execution-step"]')).toHaveAttribute('data-status', 'running');
   // Explicit user toggle preserves choice across subsequent updates
   fireEvent.click(runningTrigger);
@@ -970,7 +973,7 @@ it('shows reads inline and preserves the open record through reply and completio
   fireEvent.click(completedTrigger);
   expect(completedTrigger).toHaveAttribute('aria-expanded', 'true');
   expect(group).not.toHaveAttribute('data-completed-collapsed');
-  fireEvent.click(screen.getByRole('button', { name: /读取材料 · 4 次/ }));
+  fireEvent.click(screen.getByRole('button', { name: /读取文章 · 4 次/ }));
   expect(recordRow('step-1')).toBeVisible();
   expect(recordRow('step-4')).toBeVisible();
 });
@@ -1009,7 +1012,7 @@ it('renders interim closedMessages as calm Markdown without max-h-80 scrollbox e
   const toolOnlyTask = {
     ...task,
     status: 'running',
-    currentAction: 'read_document',
+    currentAction: 'read_doc',
     closedMessages: [{ id: 'msg-interim', text: '我将先查阅 **设计文档** 中的接口说明。' }],
     activityEvents: [
       {
@@ -1022,7 +1025,7 @@ it('renders interim closedMessages as calm Markdown without max-h-80 scrollbox e
             taskId: 't',
             callId: 'c-1',
             kind: 'tool',
-            name: 'read_document',
+            name: 'read_doc',
             status: 'running',
             preview: '设计文档',
             outputPreview: '',
@@ -1039,7 +1042,7 @@ it('renders interim closedMessages as calm Markdown without max-h-80 scrollbox e
   const historyRegion = screen.getByRole('region', { name: '消息历史' });
   expect(historyRegion.querySelector('.max-h-80')).toBeNull();
   expect(screen.getByText('设计文档', { selector: 'strong' })).toBeVisible();
-  expect(getTrigger('读取材料')).toBeVisible();
+  expect(getTrigger('读取文章')).toBeVisible();
 });
 
 it('shows the loaded calls inline and expands earlier pages in place on demand', async () => {
@@ -1047,7 +1050,7 @@ it('shows the loaded calls inline and expands earlier pages in place on demand',
     ...historyItem,
     id: String(index),
     startedAt: new Date(1_000 * index).toISOString(),
-    name: index % 3 === 0 ? 'execute' : index % 3 === 1 ? 'load_skill_through_path' : 'open_reference',
+    name: index % 3 === 0 ? 'execute' : index % 3 === 1 ? 'load_skill' : 'read_ref',
     preview: `详细步骤 ${index + 1}`,
   }));
   const executionItems = vi.fn(async (_id: string, cursor?: string) =>
@@ -1094,7 +1097,7 @@ it('finishes the requested earlier page when the live task completes while it is
   view.rerender(<TaskProgress task={{ ...task, status: 'completed' }} hasText api={api} />);
   expect(executionItems).toHaveBeenCalledTimes(2);
   await act(async () => finishEarlier({ items: [{ ...historyItem, id: 'older', preview: '同时读取的早期步骤' }] }));
-  const batchTrigger = await screen.findByRole('button', { name: /读取材料 · 2 次/ });
+  const batchTrigger = await screen.findByRole('button', { name: /读取文章 · 2 次/ });
   fireEvent.click(batchTrigger);
   await waitFor(() => expect(recordRow('older')).toBeVisible());
   expect(executionItems).toHaveBeenCalledTimes(3);
@@ -1185,7 +1188,7 @@ it('maps context_compaction and renders kind=compaction items as quiet collapsib
   expect(executionItem).toHaveBeenCalledTimes(1);
 });
 
-it('batches 3x read_document_blocks and 9x read_block_source into 2 ChainOfThoughtStep rows without merging writes, compactions, or failures', async () => {
+it('batches 3x read_doc and 9x read_ref into 2 ChainOfThoughtStep rows without merging writes, compactions, or failures', async () => {
   const makeItem = (id: string, name: string, overrides: Record<string, unknown> = {}) => ({
     id,
     taskId: 't',
@@ -1202,11 +1205,16 @@ it('batches 3x read_document_blocks and 9x read_block_source into 2 ChainOfThoug
   });
 
   const allItems = [
-    ...Array.from({ length: 3 }, (_, i) => makeItem(`blocks-${i + 1}`, 'read_document_blocks', { durationMillis: 200 })),
-    ...Array.from({ length: 9 }, (_, i) => makeItem(`src-${i + 1}`, 'read_block_source', { durationMillis: 3600 })),
+    ...Array.from({ length: 3 }, (_, i) => makeItem(`docs-${i + 1}`, 'read_doc', { durationMillis: 200 })),
+    ...Array.from({ length: 9 }, (_, i) => makeItem(`ref-${i + 1}`, 'read_ref', { durationMillis: 3600 })),
     makeItem('edit-1', 'edit_file', { preview: 'diagram.mmd', durationMillis: 300 }),
     makeItem('comp-1', 'context_compaction', { kind: 'compaction', preview: '压缩 4 轮', durationMillis: 500 }),
-    makeItem('src-fail', 'read_block_source', { status: 'failed', preview: 'broken-block', outputPreview: '找不到图表块', durationMillis: 120 }),
+    makeItem('ref-fail', 'read_ref', {
+      status: 'failed',
+      preview: 'broken-ref',
+      outputPreview: '找不到引用材料',
+      durationMillis: 120,
+    }),
   ];
 
   const executionItem = vi.fn(async (_taskId: string, id: string) => ({
@@ -1232,18 +1240,49 @@ it('batches 3x read_document_blocks and 9x read_block_source into 2 ChainOfThoug
   for (const step of topSteps) {
     expect(step).toHaveAttribute('data-slot', 'chain-of-thought-step');
   }
-  expect(within(timeline).getByRole('button', { name: /读取文章结构 · 3 次/ })).toBeVisible();
-  const sourceBatch = within(timeline).getByRole('button', { name: /读取图表源码 · 9 次/ });
-  expect(sourceBatch).toBeVisible();
-  expect(sourceBatch).toHaveTextContent('32.4s');
+  expect(within(timeline).getByRole('button', { name: /读取文章 · 3 次/ })).toBeVisible();
+  const refBatch = within(timeline).getByRole('button', { name: /读取引用材料 · 9 次/ });
+  expect(refBatch).toBeVisible();
+  expect(refBatch).toHaveTextContent('32.4s');
   expect(within(timeline).getByRole('button', { name: /修改代码文件/ })).toBeVisible();
   expect(within(timeline).getByRole('button', { name: /已自动压缩较早上下文/ })).toBeVisible();
-  expect(recordRow('src-fail')).toHaveAttribute('data-status', 'error');
+  expect(recordRow('ref-fail')).toHaveAttribute('data-status', 'error');
 
-  // Expand the 9x read_block_source batch and lazily load the 4th item's detail
-  fireEvent.click(sourceBatch);
-  const childTrigger = within(timeline).getByRole('button', { name: /read_block_source-src-4/ });
+  // Expand the 9x read_ref batch and lazily load the 4th item's detail
+  fireEvent.click(refBatch);
+  const childTrigger = within(timeline).getByRole('button', { name: /read_ref-ref-4/ });
   fireEvent.click(childTrigger);
-  expect(await within(timeline).findByText('detail-for-src-4')).toBeVisible();
-  expect(executionItem).toHaveBeenCalledWith('t', 'src-4', expect.any(AbortSignal));
+  expect(await within(timeline).findByText('detail-for-ref-4')).toBeVisible();
+  expect(executionItem).toHaveBeenCalledWith('t', 'ref-4', expect.any(AbortSignal));
+});
+
+it('covers exactly the 21 authoritative Harness v3 tool names plus context_compaction and prioritizes server displayLabel', () => {
+  const authoritative = [
+    'ask_user',
+    'context_compaction',
+    'create_capture',
+    'delegate_tasks',
+    'edit_doc',
+    'edit_file',
+    'execute',
+    'load_skill',
+    'manage_schedule',
+    'mcp_call',
+    'mcp_discover',
+    'memory',
+    'publish_output',
+    'read_doc',
+    'read_file',
+    'read_ref',
+    'render_diagram',
+    'search',
+    'web_fetch',
+    'web_search',
+    'write_doc',
+    'write_file',
+  ];
+  expect(Object.keys(TOOL_DISPLAY_LABELS).sort()).toEqual(authoritative);
+  expect(toolDisplayLabel('write_doc', '服务端权威标签')).toBe('服务端权威标签');
+  expect(toolDisplayLabel('preparing:render_diagram')).toBe('渲染图表');
+  expect(toolDisplayLabel('prepare_document_create')).toBe('prepare_document_create');
 });

@@ -28,11 +28,11 @@ it.each([
   ['model_stream_interrupted', '模型连接在回复完成前中断。已完成的工作已保留。'],
   ['model_output_limit', '模型已达到单次输出上限。你可以继续任务，也可以直接发送新问题。'],
   ['model_request_timeout', '等待模型响应超时，任务已暂停。'],
-  ['document_candidate_pending', '文章或作品尚未完成，当前结果已保留。'],
   ['budget_exhausted_before_dispatch', '本次处理已达到执行上限，这项操作尚未执行。'],
   ['payload_too_large', '生成内容已达到本次长度上限，当前结果已保留。'],
   ['session_revoked', '登录已失效，请重新登录后继续。'],
   ['scope_required', '材料可能超过当前模型的处理范围，请减少材料或更换模型后继续。'],
+  ['tavily_not_configured', '连接网页读取服务后，可以重新抓取并读取该网页。'],
   ['unrecognized_failure', '处理已暂停，请稍后继续。'],
 ])('shows a concrete reason for %s without redundant budget advice', (blocker, message) => {
   render(<TaskBanner {...props} status="blocked" blocker={blocker} />);
@@ -70,14 +70,13 @@ it('disables actions while busy and renders nothing for completed tasks', () => 
   expect(screen.queryByRole('status')).not.toBeInTheDocument();
 });
 
-it.each([
-  ['tavily_research_pending', 'Tavily 研究仍在运行'],
-  ['tavily_research_unknown', 'Tavily 研究提交结果未知'],
-  ['tavily_research_failed', 'Tavily 研究失败'],
-])('explains the remote research blocker %s', (blocker, message) => {
-  render(<TaskBanner {...props} status="blocked" blocker={blocker} />);
-  expect(screen.getByRole('status')).toHaveTextContent(message);
-});
+it.each(['tavily_research_pending', 'tavily_research_unknown', 'tavily_research_failed', 'document_candidate_pending'])(
+  'falls back to generic pause copy for removed legacy blocker %s',
+  blocker => {
+    render(<TaskBanner {...props} status="blocked" blocker={blocker} />);
+    expect(screen.getByRole('status')).toHaveTextContent('处理已暂停，请稍后继续。');
+  },
+);
 
 it('presents an explicit stop as a neutral stopped state instead of a blocker', () => {
   render(<TaskBanner {...props} status="blocked" blocker="execution_stopped" />);

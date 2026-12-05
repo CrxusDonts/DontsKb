@@ -52,27 +52,13 @@ export const executionStatusLabels: Record<ExecutionItem['status'], string> = {
 };
 
 export const BATCHABLE_READ_TOOLS = new Set([
-  'read_document_blocks',
-  'read_block_source',
-  'read_document',
-  'search_knowledge',
-  'read_capture',
-  'search_references',
-  'open_reference',
-  'read_execution_result',
+  'read_doc',
   'read_file',
-  'list_files',
-  'glob_files',
-  'grep_files',
-  'tavily_search',
-  'tavily_extract',
-  'tavily_crawl',
-  'list_connection_tools',
-  'list_connection_actions',
-  'query_connection',
-  'get_document_capabilities',
-  'inspect_document_artifact',
-  'inspect_document_candidate',
+  'search',
+  'read_ref',
+  'web_search',
+  'web_fetch',
+  'mcp_discover',
 ]);
 
 export type ExecutionTimelineEntry =

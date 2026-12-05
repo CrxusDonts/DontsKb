@@ -998,13 +998,13 @@ void main() {
         // Auto-inferred preview for gemini-2.5-flash.
         expect(find.text('自动识别：无 / 低 / 中 / 高'), findsOneWidget);
 
-        // Toggle reasoningSummary switch ON (unlocked for Gemini thinking models).
+        // reasoningSummary defaults to ON for new Gemini thinking-capable models.
         final summarySwitch = find.byKey(
           const ValueKey('agent-model-reasoning-summary-switch'),
         );
         await tester.ensureVisible(summarySwitch);
-        await tester.tap(summarySwitch);
-        await tester.pumpAndSettle();
+        expect(tester.widget<ShadSwitch>(summarySwitch).enabled, isTrue);
+        expect(tester.widget<ShadSwitch>(summarySwitch).value, isTrue);
 
         // Click preset `低 / 中 / 高` -> enters custom mode.
         await tester.ensureVisible(

@@ -80,15 +80,17 @@ export function ModelProfileEditor({
     return value && (value.profile?.id ?? null) === (profile?.id ?? null) ? value : null;
   });
   const savedBody = recovered?.body;
+  const initialProviderIdResolved = profile?.providerId ?? initialProviderId ?? providers[0]?.id ?? '';
+  const initialProviderStyle = providers.find(item => item.id === initialProviderIdResolved)?.apiStyle ?? 'responses';
+  const initialSummary = profile ? profile.reasoningSummary : initialProviderStyle === 'gemini';
   const [name, setName] = useState(savedBody?.name ?? profile?.name ?? '');
-  const [providerId, setProviderId] = useState(
-    savedBody?.providerId ?? profile?.providerId ?? initialProviderId ?? providers[0]?.id ?? '',
-  );
+  const [providerId, setProviderId] = useState(savedBody?.providerId ?? initialProviderIdResolved);
   const providerStyle = providers.find(item => item.id === providerId)?.apiStyle ?? 'responses';
   const isGemini = providerStyle === 'gemini';
   const [modelName, setModelName] = useState(savedBody?.modelName ?? profile?.modelName ?? '');
   const [enabled, setEnabled] = useState(savedBody?.enabled ?? profile?.enabled ?? true);
-  const [summary, setSummary] = useState(savedBody?.reasoningSummary ?? profile?.reasoningSummary ?? false);
+  const [summary, setSummary] = useState(savedBody?.reasoningSummary ?? initialSummary);
+  const summaryTouched = useRef(Boolean(profile || savedBody));
   const [effort, setEffort] = useState(savedBody?.reasoningEffort ?? profile?.options.reasoningEffort ?? '');
   const [customSupportedEfforts, setCustomSupportedEfforts] = useState<string[]>(() =>
     canonicalizeEfforts(savedBody?.supportedEfforts ?? profile?.supportedEfforts ?? []),
@@ -133,10 +135,10 @@ export function ModelProfileEditor({
   const id = useId();
   const dirty =
     name !== (profile?.name ?? '') ||
-    providerId !== (profile?.providerId ?? initialProviderId ?? providers[0]?.id ?? '') ||
+    providerId !== initialProviderIdResolved ||
     modelName !== (profile?.modelName ?? '') ||
     enabled !== (profile?.enabled ?? true) ||
-    summary !== (profile?.reasoningSummary ?? false) ||
+    summary !== initialSummary ||
     effort !== (profile?.options.reasoningEffort ?? '') ||
     maxTokens !== editableOutputCap(profile) ||
     contextWindow !== editableContextWindow(profile) ||
@@ -415,6 +417,9 @@ export function ModelProfileEditor({
                 edit();
                 setProviderId(value);
                 const nextStyle = providers.find(item => item.id === value)?.apiStyle ?? 'responses';
+                if (!summaryTouched.current) {
+                  setSummary(nextStyle === 'gemini');
+                }
                 syncEffortsForTarget(nextStyle, modelName, customSupportedEfforts);
               }}
             >
@@ -489,6 +494,7 @@ export function ModelProfileEditor({
                     disabled={inputDisabled || geminiUnsupported}
                     onCheckedChange={value => {
                       edit();
+                      summaryTouched.current = true;
                       setSummary(value);
                     }}
                   />

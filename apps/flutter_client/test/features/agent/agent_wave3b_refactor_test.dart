@@ -330,6 +330,71 @@ void main() {
       expect(agentExecutionFilePath(serverItem), 'work/report.md');
       expect(agentExecutionToolLabel('manage_schedule'), '管理定时计划');
 
+      // Authoritative 21 Harness v3 tools cover label + category + batchable sets cleanly.
+      const expectedTools = <String, String>{
+        'read_doc': 'read',
+        'write_doc': 'write',
+        'edit_doc': 'write',
+        'render_diagram': 'read',
+        'read_file': 'read',
+        'write_file': 'write',
+        'edit_file': 'write',
+        'execute': 'terminal',
+        'publish_output': 'write',
+        'search': 'search',
+        'read_ref': 'read',
+        'create_capture': 'write',
+        'web_search': 'search',
+        'web_fetch': 'read',
+        'ask_user': 'other',
+        'delegate_tasks': 'delegation',
+        'manage_schedule': 'schedule',
+        'load_skill': 'other',
+        'memory': 'memory',
+        'mcp_discover': 'mcp',
+        'mcp_call': 'mcp',
+      };
+      for (final entry in expectedTools.entries) {
+        expect(
+          agentExecutionToolLabel(entry.key),
+          isNot(entry.key),
+          reason: 'Missing Chinese label for ${entry.key}',
+        );
+        expect(
+          agentExecutionCategory({'kind': 'tool', 'name': entry.key}),
+          entry.value,
+          reason: 'Unexpected category for ${entry.key}',
+        );
+      }
+      expect(agentBatchableReadTools, {
+        'read_doc',
+        'read_file',
+        'search',
+        'read_ref',
+        'web_search',
+        'web_fetch',
+        'mcp_discover',
+      });
+      for (final legacy in const [
+        'prepare_document_create',
+        'tavily_search',
+        'read_execution_result',
+        'load_skill_through_path',
+        'get_document_capabilities',
+      ]) {
+        expect(agentExecutionToolLabel(legacy), legacy);
+        expect(agentExecutionCategory({'kind': 'tool', 'name': legacy}), 'other');
+        expect(agentBatchableReadTools.contains(legacy), isFalse);
+      }
+      expect(
+        agentExecutionFilePath({'name': 'publish_output', 'preview': 'outputs/chart.png'}),
+        'outputs/chart.png',
+      );
+      expect(
+        agentExecutionFilePath({'name': 'publish_workspace_output', 'preview': 'outputs/chart.png'}),
+        isNull,
+      );
+
       final grouped = groupAgentExecutionItems([
         serverItem,
         secondServerItem,
@@ -369,9 +434,7 @@ void main() {
         'budget_exhausted_before_dispatch',
         'agent_budget_exhausted',
         'payload_too_large',
-        'tavily_research_pending',
-        'tavily_research_unknown',
-        'tavily_research_failed',
+        'tavily_not_configured',
         'agent_model_unavailable',
         'diagram_preview_unavailable',
         'diagram_visual_review_failed',
@@ -380,6 +443,18 @@ void main() {
           agentKnownBlockerLabel(code),
           isNotNull,
           reason: 'Missing fallback blocker code: $code',
+        );
+      }
+      for (final removed in const [
+        'tavily_research_pending',
+        'tavily_research_unknown',
+        'tavily_research_failed',
+        'document_candidate_pending',
+      ]) {
+        expect(
+          agentKnownBlockerLabel(removed),
+          isNull,
+          reason: 'Removed legacy blocker code should not remain mapped: $removed',
         );
       }
     });

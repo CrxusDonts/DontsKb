@@ -13,12 +13,9 @@ import 'agent_ui_kit.dart';
 import 'agent_workspace_data.dart';
 
 const _searchTools = {
-  'search_knowledge',
-  'tavily_search',
-  'tavily_extract',
-  'tavily_crawl',
-  'tavily_research',
-  'tavily_research_result',
+  'search',
+  'web_search',
+  'web_fetch',
 };
 
 const _inlineRawMaxLines = 12;
@@ -57,6 +54,7 @@ class AgentExecutionDetailView extends StatelessWidget {
       return _buildCompactionBody(context, outputRaw);
     }
     final detailItem = agentMap(detail['item']);
+    final serverCategory = detailItem['category'] as String?;
     final serverExitCode =
         exitCode ??
         (detailItem['exitCode'] is num
@@ -76,12 +74,15 @@ class AgentExecutionDetailView extends StatelessWidget {
       'read_file' ||
       'write_file' ||
       'edit_file' => _file(input, output, outputRaw),
-      _ when _searchTools.contains(tool) => _search(
+      _ when serverCategory == 'terminal' => _terminal(
         input,
         output,
-        outputValue,
+        inputRaw,
         outputRaw,
+        serverExitCode: serverExitCode,
       ),
+      _ when _searchTools.contains(tool) || serverCategory == 'search' =>
+        _search(input, output, outputValue, outputRaw),
       _ => <Widget>[],
     };
     final diagnostics = _diagnostics(output['diagnostics'] ?? output['issues']);

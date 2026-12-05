@@ -16,27 +16,13 @@ import 'agent_workspace_data.dart';
 /// Read-only tools whose consecutive completed invocations collapse into a
 /// single vertical-rail batch row.
 const agentBatchableReadTools = <String>{
-  'read_document_blocks',
-  'read_block_source',
-  'read_document',
-  'search_knowledge',
-  'read_capture',
-  'search_references',
-  'open_reference',
-  'read_execution_result',
+  'read_doc',
   'read_file',
-  'list_files',
-  'glob_files',
-  'grep_files',
-  'tavily_search',
-  'tavily_extract',
-  'tavily_crawl',
-  'list_connection_tools',
-  'list_connection_actions',
-  'query_connection',
-  'get_document_capabilities',
-  'inspect_document_artifact',
-  'inspect_document_candidate',
+  'search',
+  'read_ref',
+  'web_search',
+  'web_fetch',
+  'mcp_discover',
 };
 
 /// One visual entry on the execution timeline rail: either a single item or a
@@ -141,42 +127,6 @@ String _cleanPreview(String? raw) {
     return '';
   }
   return trimmed.replaceAll(RegExp(r'\s+'), ' ');
-}
-
-const _capabilityTopicLabels = <String, String>{
-  'media': '媒体与附件',
-  'rich_blocks': '图表与思维导图',
-  'rich-blocks': '图表与思维导图',
-  'structure': '正文结构',
-  'markdown': 'Markdown 语法',
-  'links': '双向引用',
-  'tables': '表格格式',
-  'code': '代码块',
-  'all': '全部格式能力',
-  'overview': '全部格式能力',
-};
-
-String _humanizePreview(Object? toolName, String? raw) {
-  final cleaned = _cleanPreview(raw);
-  if (cleaned.isEmpty) return '';
-  final normalized = toolName is String && toolName.startsWith('preparing:')
-      ? toolName.substring('preparing:'.length)
-      : '$toolName';
-  if (normalized == 'get_document_capabilities') {
-    final tokens = cleaned
-        .split(RegExp(r'[,，、/\s]+'))
-        .map((part) => part.trim())
-        .where((part) => part.isNotEmpty)
-        .toList();
-    if (tokens.isNotEmpty &&
-        tokens.every((t) => _capabilityTopicLabels.containsKey(t.toLowerCase()))) {
-      return tokens
-          .map((t) => _capabilityTopicLabels[t.toLowerCase()]!)
-          .toSet()
-          .join('、');
-    }
-  }
-  return cleaned;
 }
 
 /// Shared vertical-rail framing for one timeline row (1.5px left rail line +
@@ -293,7 +243,7 @@ Widget _toolStatusMarker(KbTokens kb, Object? status, {required bool failed}) {
 }
 
 /// Collapsed batch row on the vertical rail for 2+ consecutive completed
-/// read-only calls of the same tool (e.g. `读取图表源码 · 9 次`).
+/// read-only calls of the same tool (e.g. `读取文章 · 9 次`).
 class AgentExecutionBatchStep extends StatefulWidget {
   const AgentExecutionBatchStep({
     super.key,
@@ -506,7 +456,7 @@ class _AgentExecutionStepState extends State<AgentExecutionStep> {
     final status = item['status'];
     final path = tool ? agentExecutionFilePath(item) : null;
     final preview = item['preview'] as String? ?? '';
-    final cleanPreview = _humanizePreview(item['name'], preview);
+    final cleanPreview = _cleanPreview(preview);
     final result = item['outputPreview'] as String? ?? '';
     final error = item['errorCode'] as String?;
 
@@ -978,52 +928,21 @@ String agentExecutionCategory(Map<String, dynamic> item) {
     'delegate_tasks' => 'delegation',
     'manage_schedule' => 'schedule',
     'context_compaction' => 'compaction',
-    'memory_save' ||
-    'memory_correct' ||
-    'memory_forget' ||
-    'recall_episodes' => 'memory',
-    'search_knowledge' ||
-    'search_references' ||
-    'glob_files' ||
-    'grep_files' ||
-    'web_search' ||
-    'tavily_search' ||
-    'tavily_crawl' ||
-    'tavily_research' => 'search',
-    'list_connection_tools' ||
-    'list_connection_actions' ||
-    'query_connection' ||
-    'prepare_connection_action' ||
-    'request_mcp_access' => 'mcp',
-    _ when normalized.startsWith('mcp_') => 'mcp',
+    'memory' => 'memory',
+    'search' || 'web_search' => 'search',
+    'mcp_discover' || 'mcp_call' => 'mcp',
+    'write_doc' ||
+    'edit_doc' ||
     'write_file' ||
     'edit_file' ||
-    'publish_workspace_output' ||
-    'sync_materials_to_sandbox' ||
-    'prepare_document_artifact' ||
-    'revise_document_artifact' ||
-    'discard_document_artifact' ||
-    'prepare_document_create' ||
-    'prepare_document_edit' ||
-    'revise_document_candidate' ||
-    'discard_document_candidate' ||
-    'apply_document_candidate' ||
-    'create_capture_note' => 'write',
-    'read_document_blocks' ||
-    'read_block_source' ||
-    'read_document' ||
-    'read_capture' ||
-    'open_reference' ||
-    'read_execution_result' ||
+    'publish_output' ||
+    'create_capture' => 'write',
+    'read_doc' ||
     'read_file' ||
-    'list_files' ||
-    'tavily_extract' ||
-    'tavily_research_result' ||
-    'get_document_capabilities' ||
-    'inspect_document_artifact' ||
-    'inspect_document_candidate' ||
-    'inspect_sandbox_image' => 'read',
-    _ => 'other',
+    'read_ref' ||
+    'web_fetch' ||
+    'render_diagram' => 'read',
+    'ask_user' || 'load_skill' || _ => 'other',
   };
 }
 
@@ -1045,53 +964,27 @@ String agentExecutionToolLabel(String toolName) {
       ? toolName.substring('preparing:'.length)
       : toolName;
   return switch (name) {
-    'search_references' => '检索会话引用',
-    'open_reference' => '打开引用对象',
-    'read_execution_result' => '读取历史结果',
-    'load_skill_through_path' => '加载技能说明',
+    'read_doc' => '读取文章',
+    'write_doc' => '写入文章',
+    'edit_doc' => '修改文章',
+    'render_diagram' => '渲染图表',
     'read_file' => '读取文件',
     'write_file' => '写入文件',
     'edit_file' => '修改文件',
-    'publish_workspace_output' => '输出产物',
-    'list_files' => '列出文件',
-    'grep_files' => '搜索文件内容',
-    'glob_files' => '查找文件',
-    'sync_materials_to_sandbox' => '同步参考材料',
     'execute' => '运行代码',
-    'search_knowledge' => '搜索知识库',
+    'publish_output' => '发布产物',
+    'search' => '搜索知识库',
+    'read_ref' => '读取引用材料',
+    'create_capture' => '整理收集条目',
+    'web_search' => '网页搜索',
+    'web_fetch' => '提取网页',
+    'ask_user' => '向你确认',
     'delegate_tasks' => '分派子任务',
     'manage_schedule' => '管理定时计划',
-    'memory_save' => '记住个人偏好',
-    'memory_correct' => '修正个人偏好',
-    'memory_forget' => '忘记个人偏好',
-    'recall_episodes' => '回查以往任务',
-    'read_document' => '阅读文章',
-    'read_document_blocks' => '读取文章结构',
-    'get_document_capabilities' => '检查文章结构',
-    'read_capture' => '读取收集卡片',
-    'read_block_source' => '读取图表源码',
-    'create_capture_note' => '准备收集笔记',
-    'web_search' || 'tavily_search' => '网页搜索',
-    'tavily_extract' => '提取网页内容',
-    'tavily_crawl' => '抓取网页',
-    'tavily_research' || 'tavily_research_result' => '深度调研',
-    'inspect_sandbox_image' ||
-    'inspect_document_artifact' ||
-    'inspect_document_candidate' => '检查预览效果',
-    'prepare_document_artifact' || 'revise_document_artifact' => '生成图表作品',
-    'discard_document_artifact' => '放弃图表草稿',
-    'prepare_document_create' => '起草新文章',
-    'prepare_document_edit' => '准备文章修改',
-    'revise_document_candidate' => '修订文章草稿',
-    'discard_document_candidate' => '放弃文章草稿',
-    'apply_document_candidate' => '应用文章修改',
-    'list_connection_tools' => '查看外部工具',
-    'query_connection' => '查询外部连接',
-    'list_connection_actions' => '查看外部操作',
-    'prepare_connection_action' => '准备外部操作',
-    'request_mcp_access' => '申请服务授权',
-    'plan_enter' || 'plan_write' => '规划步骤',
-    'ask_user' => '向你确认',
+    'load_skill' => '加载技能',
+    'memory' => '个人记忆',
+    'mcp_discover' => '查看外部服务',
+    'mcp_call' => '调用外部服务',
     'context_compaction' => '自动压缩上下文',
     _ => name.isEmpty ? '执行步骤' : name,
   };
@@ -1106,8 +999,7 @@ String? agentExecutionFilePath(Map<String, dynamic> item) {
     'read_file',
     'write_file',
     'edit_file',
-    'publish_workspace_output',
-    'inspect_sandbox_image',
+    'publish_output',
   };
   if (!tools.contains(item['name']) || item['preview'] is! String) return null;
   final preview = (item['preview'] as String).trim();
