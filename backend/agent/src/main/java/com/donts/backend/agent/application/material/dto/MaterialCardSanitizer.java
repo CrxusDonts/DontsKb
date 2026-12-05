@@ -2,6 +2,7 @@ package com.donts.backend.agent.application.material.dto;
 
 import java.net.URI;
 import java.util.Locale;
+import org.apache.commons.lang3.StringUtils;
 
 /**
  * 卡片契约边界的基础清洗与安全校验，确保反序列化与直接构造均满足公开约束。
@@ -25,10 +26,15 @@ final class MaterialCardSanitizer {
   /** 单张卡片最多保留的来源条目数。 */
   static final int MAX_ITEMS = 8;
 
+  /**
+   * 文本超长截断时使用的省略号标记。
+   */
+  private static final String ELLIPSIS = "…";
+
   private MaterialCardSanitizer() {}
 
   static String singleLine(String raw, int maxLength) {
-    if (raw == null || raw.isBlank() || maxLength <= 0) {
+    if (StringUtils.isBlank(raw) || maxLength <= 0) {
       return null;
     }
     StringBuilder clean = new StringBuilder();
@@ -50,7 +56,17 @@ final class MaterialCardSanitizer {
     if (normalized.isEmpty()) {
       return null;
     }
-    return truncate(normalized, maxLength);
+    if (normalized.length() <= maxLength) {
+      return normalized;
+    }
+    if (maxLength == 1) {
+      return ELLIPSIS;
+    }
+    int cut = maxLength - 1;
+    if (cut > 0 && Character.isHighSurrogate(normalized.charAt(cut - 1))) {
+      cut--;
+    }
+    return normalized.substring(0, cut).stripTrailing() + ELLIPSIS;
   }
 
   static String summary(String raw, int maxLength) {
@@ -62,7 +78,7 @@ final class MaterialCardSanitizer {
   }
 
   static String safeHttpUrl(String raw) {
-    if (raw == null || raw.isBlank()) {
+    if (StringUtils.isBlank(raw)) {
       return null;
     }
     String trimmed = raw.strip();
@@ -83,7 +99,7 @@ final class MaterialCardSanitizer {
         return null;
       }
       String host = uri.getHost();
-      if (host == null || host.isBlank()) {
+      if (StringUtils.isBlank(host)) {
         return null;
       }
       String lowerScheme = scheme.toLowerCase(Locale.ROOT);
@@ -94,20 +110,19 @@ final class MaterialCardSanitizer {
   }
 
   static String extractDomain(String safeUrl) {
-    if (safeUrl == null || safeUrl.isBlank()) {
+    if (StringUtils.isBlank(safeUrl)) {
       return null;
     }
     try {
       URI uri = URI.create(safeUrl);
       String host = uri.getHost();
-      if (host == null || host.isBlank()) {
+      if (StringUtils.isBlank(host)) {
         return null;
       }
-      String normalized = host.toLowerCase(Locale.ROOT);
-      while (normalized.endsWith(".")) {
-        normalized = normalized.substring(0, normalized.length() - 1);
-      }
-      return normalized.isEmpty() ? null : truncate(normalized, MAX_DOMAIN_LENGTH);
+      String normalized = StringUtils.stripEnd(host.toLowerCase(Locale.ROOT), ".");
+      return normalized.isEmpty()
+          ? null
+          : StringUtils.abbreviate(normalized, ELLIPSIS, MAX_DOMAIN_LENGTH);
     } catch (IllegalArgumentException ignored) {
       return null;
     }
@@ -118,19 +133,5 @@ final class MaterialCardSanitizer {
         || text.startsWith("[{\"")
         || (text.startsWith("{") && text.endsWith("}"))
         || (text.startsWith("[") && text.endsWith("]"));
-  }
-
-  private static String truncate(String value, int maxLength) {
-    if (value.length() <= maxLength) {
-      return value;
-    }
-    if (maxLength == 1) {
-      return "…";
-    }
-    int cut = maxLength - 1;
-    if (cut > 0 && Character.isHighSurrogate(value.charAt(cut - 1))) {
-      cut--;
-    }
-    return value.substring(0, cut).stripTrailing() + "…";
   }
 }

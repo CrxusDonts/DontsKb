@@ -12,6 +12,8 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.regex.Pattern;
+import org.apache.commons.lang3.StringUtils;
+import org.springframework.util.CollectionUtils;
 
 /**
  * 各类材料冻结源头统一构造 {@link MaterialCard} 的后端工厂，彻底消除前端协议猜测。
@@ -67,7 +69,7 @@ public final class MaterialCards {
       subtitle = "文章块源码";
     }
     String summary = plainTextSummary(source);
-    if (summary == null && source != null && !source.isBlank()) {
+    if (summary == null && StringUtils.isNotBlank(source)) {
       summary = "源码片段（" + source.length() + " 字符）";
     }
     return new MaterialCard(MaterialCardKind.DOCUMENT, subtitle, summary, null, List.of());
@@ -112,7 +114,7 @@ public final class MaterialCards {
   }
 
   private static String formatCaptureTags(CaptureAgentApi.Snapshot capture) {
-    if (capture == null || capture.tags() == null || capture.tags().isEmpty()) {
+    if (capture == null || CollectionUtils.isEmpty(capture.tags())) {
       return null;
     }
     List<String> formatted = new ArrayList<>();
@@ -166,7 +168,7 @@ public final class MaterialCards {
   }
 
   private static String captureEntrySummary(CaptureAgentApi.Snapshot capture) {
-    if (capture.entries() != null && !capture.entries().isEmpty()) {
+    if (!CollectionUtils.isEmpty(capture.entries())) {
       for (String entry : capture.entries()) {
         String clean = plainTextSummary(entry);
         if (clean != null) {
@@ -180,10 +182,11 @@ public final class MaterialCards {
   public static MaterialCard webSearch(
       String subtitle, String summary, String url, List<MaterialCardItem> items) {
     List<MaterialCardItem> normalized = normalizeItems(items);
-    String primaryUrl = firstNonBlank(safeHttpUrl(url), firstItemUrl(normalized));
-    String primaryDomain = firstNonBlank(extractDomain(primaryUrl), firstItemDomain(normalized));
+    String primaryUrl = StringUtils.firstNonBlank(safeHttpUrl(url), firstItemUrl(normalized));
+    String primaryDomain =
+        StringUtils.firstNonBlank(extractDomain(primaryUrl), firstItemDomain(normalized));
     String resolvedSubtitle = subtitle;
-    if (resolvedSubtitle == null || resolvedSubtitle.isBlank()) {
+    if (StringUtils.isBlank(resolvedSubtitle)) {
       if (!normalized.isEmpty()) {
         String countLabel = COUNT_PREFIX + normalized.size() + " 条来源";
         resolvedSubtitle =
@@ -192,7 +195,8 @@ public final class MaterialCards {
         resolvedSubtitle = MaterialCardKind.WEB_SEARCH.getDesc();
       }
     }
-    String resolvedSummary = firstNonBlank(plainTextSummary(summary), firstItemSummary(normalized));
+    String resolvedSummary =
+        StringUtils.firstNonBlank(plainTextSummary(summary), firstItemSummary(normalized));
     return new MaterialCard(
         MaterialCardKind.WEB_SEARCH, resolvedSubtitle, resolvedSummary, primaryUrl, normalized);
   }
@@ -200,10 +204,11 @@ public final class MaterialCards {
   public static MaterialCard webPage(
       String subtitle, String summary, String url, List<MaterialCardItem> items) {
     List<MaterialCardItem> normalized = normalizeItems(items);
-    String primaryUrl = firstNonBlank(safeHttpUrl(url), firstItemUrl(normalized));
-    String primaryDomain = firstNonBlank(extractDomain(primaryUrl), firstItemDomain(normalized));
+    String primaryUrl = StringUtils.firstNonBlank(safeHttpUrl(url), firstItemUrl(normalized));
+    String primaryDomain =
+        StringUtils.firstNonBlank(extractDomain(primaryUrl), firstItemDomain(normalized));
     String resolvedSubtitle = subtitle;
-    if (resolvedSubtitle == null || resolvedSubtitle.isBlank()) {
+    if (StringUtils.isBlank(resolvedSubtitle)) {
       if (normalized.size() > 1) {
         String countLabel = COUNT_PREFIX + normalized.size() + " 页";
         resolvedSubtitle =
@@ -214,7 +219,8 @@ public final class MaterialCards {
         resolvedSubtitle = MaterialCardKind.WEB_PAGE.getDesc();
       }
     }
-    String resolvedSummary = firstNonBlank(plainTextSummary(summary), firstItemSummary(normalized));
+    String resolvedSummary =
+        StringUtils.firstNonBlank(plainTextSummary(summary), firstItemSummary(normalized));
     return new MaterialCard(
         MaterialCardKind.WEB_PAGE, resolvedSubtitle, resolvedSummary, primaryUrl, normalized);
   }
@@ -244,7 +250,7 @@ public final class MaterialCards {
   }
 
   public static String plainTextSummary(String raw) {
-    if (raw == null || raw.isBlank()) {
+    if (StringUtils.isBlank(raw)) {
       return null;
     }
     String trimmed = raw.strip();
@@ -289,7 +295,7 @@ public final class MaterialCards {
   }
 
   public static String safeHttpUrl(String raw) {
-    if (raw == null || raw.isBlank()) {
+    if (StringUtils.isBlank(raw)) {
       return null;
     }
     String trimmed = raw.strip();
@@ -310,7 +316,7 @@ public final class MaterialCards {
         return null;
       }
       String host = uri.getHost();
-      if (host == null || host.isBlank()) {
+      if (StringUtils.isBlank(host)) {
         return null;
       }
       return scheme.toLowerCase(Locale.ROOT) + trimmed.substring(scheme.length());
@@ -326,13 +332,10 @@ public final class MaterialCards {
     }
     try {
       String host = URI.create(safe).getHost();
-      if (host == null || host.isBlank()) {
+      if (StringUtils.isBlank(host)) {
         return null;
       }
-      String normalized = host.toLowerCase(Locale.ROOT);
-      while (normalized.endsWith(".")) {
-        normalized = normalized.substring(0, normalized.length() - 1);
-      }
+      String normalized = StringUtils.stripEnd(host.toLowerCase(Locale.ROOT), ".");
       return normalized.isEmpty() ? null : normalized;
     } catch (IllegalArgumentException ignored) {
       return null;
@@ -348,7 +351,7 @@ public final class MaterialCards {
   }
 
   private static String structuredJsonSummary(String raw) {
-    if (raw == null || raw.isBlank()) {
+    if (StringUtils.isBlank(raw)) {
       return null;
     }
     String trimmed = raw.strip();
@@ -426,7 +429,7 @@ public final class MaterialCards {
   }
 
   private static List<MaterialCardItem> normalizeItems(List<MaterialCardItem> items) {
-    if (items == null || items.isEmpty()) {
+    if (CollectionUtils.isEmpty(items)) {
       return List.of();
     }
     return items.stream().filter(Objects::nonNull).limit(MAX_ITEMS).toList();
@@ -450,20 +453,16 @@ public final class MaterialCards {
 
   private static String firstItemSummary(List<MaterialCardItem> items) {
     for (MaterialCardItem item : items) {
-      if (item.snippet() != null && !item.snippet().isBlank()) {
+      if (StringUtils.isNotBlank(item.snippet())) {
         return item.snippet();
       }
     }
     for (MaterialCardItem item : items) {
-      if (item.title() != null && !item.title().isBlank()) {
+      if (StringUtils.isNotBlank(item.title())) {
         return item.title();
       }
     }
     return null;
-  }
-
-  private static String firstNonBlank(String primary, String fallback) {
-    return primary != null && !primary.isBlank() ? primary : fallback;
   }
 
   private static boolean looksLikeRawJson(String text) {
@@ -474,7 +473,7 @@ public final class MaterialCards {
   }
 
   private static String singleLine(String raw, int maxLength) {
-    if (raw == null || raw.isBlank() || maxLength <= 0) {
+    if (StringUtils.isBlank(raw) || maxLength <= 0) {
       return null;
     }
     StringBuilder clean = new StringBuilder();

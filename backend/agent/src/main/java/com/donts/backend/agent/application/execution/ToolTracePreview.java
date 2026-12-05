@@ -9,6 +9,8 @@ import java.util.Map;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 
 /** 从结构化工具入参与输出中提取单行、有界、脱敏的人类可读摘要，避免向执行时间线吐出截断 JSON。 */
 public final class ToolTracePreview {
@@ -69,12 +71,6 @@ public final class ToolTracePreview {
 
   /** 链接列表字段名 urls。 */
   private static final String FIELD_URLS = "urls";
-
-  /** 研究主题字段名 input。 */
-  private static final String FIELD_INPUT = "input";
-
-  /** 匹配模式字段名 pattern。 */
-  private static final String FIELD_PATTERN = "pattern";
 
   /** 作品类型字段名 kind。 */
   private static final String FIELD_KIND = "kind";
@@ -148,12 +144,6 @@ public final class ToolTracePreview {
   /** 返回摘要字段 summary。 */
   private static final String FIELD_SUMMARY = "summary";
 
-  /** 目录路径别名字段 directory。 */
-  private static final String FIELD_DIRECTORY = "directory";
-
-  /** 目录路径别名字段 dir。 */
-  private static final String FIELD_DIR = "dir";
-
   /** 退出码字段 exitCode。 */
   private static final String FIELD_EXIT_CODE_CAMEL = "exitCode";
 
@@ -198,14 +188,14 @@ public final class ToolTracePreview {
     if (!(rawInput instanceof Map<?, ?> input) || input.isEmpty()) {
       return "";
     }
-    String name = toolName == null ? "" : toolName;
+    String name = StringUtils.defaultString(toolName);
     String extracted = extractInput(name, input);
     return finalizePreview(extracted);
   }
 
   /** 从已脱敏的工具返回文本或结构化 JSON 提取单行诊断/结果摘要，避免吐出半截 JSON。 */
   public static String outputPreview(String output) {
-    if (output == null || output.isBlank()) {
+    if (StringUtils.isBlank(output)) {
       return "";
     }
     String trimmed = output.strip();
@@ -267,7 +257,7 @@ public final class ToolTracePreview {
    * @return 整数退出码，无法解析时为 null
    */
   public static Integer extractExitCode(String toolName, String output) {
-    if (!AgentToolNames.EXECUTE.equals(toolName) || output == null || output.isBlank()) {
+    if (!AgentToolNames.EXECUTE.equals(toolName) || StringUtils.isBlank(output)) {
       return null;
     }
     String trimmed = output.strip();
@@ -463,7 +453,7 @@ public final class ToolTracePreview {
   }
 
   private static Integer parseInteger(String raw) {
-    if (raw == null || raw.isBlank()) {
+    if (StringUtils.isBlank(raw)) {
       return null;
     }
     try {
@@ -474,7 +464,7 @@ public final class ToolTracePreview {
   }
 
   private static String normalizeWorkspacePath(String raw) {
-    if (raw == null || raw.isBlank()) {
+    if (StringUtils.isBlank(raw)) {
       return "";
     }
     String trimmed = raw.strip();
@@ -485,12 +475,12 @@ public final class ToolTracePreview {
       return ".";
     }
     if (trimmed.startsWith(WORKSPACE_PREFIX)) {
-      trimmed = trimmed.substring(WORKSPACE_PREFIX.length());
+      trimmed = Strings.CS.removeStart(trimmed, WORKSPACE_PREFIX);
     } else if (trimmed.startsWith(SHORT_WORKSPACE_PREFIX)) {
-      trimmed = trimmed.substring(SHORT_WORKSPACE_PREFIX.length());
+      trimmed = Strings.CS.removeStart(trimmed, SHORT_WORKSPACE_PREFIX);
     }
     if (trimmed.startsWith("./") && trimmed.length() > 2) {
-      trimmed = trimmed.substring(2);
+      trimmed = Strings.CS.removeStart(trimmed, "./");
     }
     return trimmed;
   }
@@ -534,7 +524,7 @@ public final class ToolTracePreview {
   }
 
   private static String finalizePreview(String raw) {
-    if (raw == null || raw.isBlank()) {
+    if (StringUtils.isBlank(raw)) {
       return "";
     }
     String scrubbed = TraceText.scrub(raw);

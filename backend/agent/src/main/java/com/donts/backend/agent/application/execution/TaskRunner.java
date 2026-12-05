@@ -16,13 +16,14 @@ import com.donts.backend.agent.domain.task.model.TaskBlockerCode;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.identity.api.ExecutionIdentity;
 import com.donts.backend.identity.api.ExecutionIdentity.SessionReference;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletionException;
 import java.util.function.Supplier;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.exception.ExceptionUtils;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
 
@@ -176,7 +177,7 @@ public class TaskRunner {
 
   private String classifyFailureCode(RunLease lease, Supplier<String> stopReason, Exception error) {
     String recorded = stopReason == null ? null : stopReason.get();
-    if (recorded != null && !recorded.isBlank()) {
+    if (StringUtils.isNotBlank(recorded)) {
       if (!TaskBlockerCode.EXECUTION_INTERRUPTED.getCode().equals(recorded)
           || isInterruptedFailure(error)) {
         return recorded;
@@ -250,28 +251,18 @@ public class TaskRunner {
   }
 
   private static boolean isInterruptedFailure(Throwable error) {
-    Throwable current = error;
-    for (int depth = 0; current != null && depth < 16; depth++) {
-      if (current instanceof InterruptedException || current instanceof CancellationException) {
-        return true;
-      }
-      if (current.getCause() == current) {
-        break;
-      }
-      current = current.getCause();
-    }
-    return false;
+    return ExceptionUtils.getThrowableList(error).stream()
+        .limit(16)
+        .anyMatch(
+            cause ->
+                cause instanceof InterruptedException || cause instanceof CancellationException);
   }
 
   private static List<String> causeTypes(Throwable error) {
-    List<String> types = new ArrayList<>();
-    for (Throwable cause = error; cause != null && types.size() < 8; cause = cause.getCause()) {
-      types.add(cause.getClass().getSimpleName());
-      if (cause.getCause() == cause) {
-        break;
-      }
-    }
-    return types;
+    return ExceptionUtils.getThrowableList(error).stream()
+        .limit(8)
+        .map(cause -> cause.getClass().getSimpleName())
+        .toList();
   }
 
   private static String safeDiagnostic(Exception error) {

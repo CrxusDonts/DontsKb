@@ -6,6 +6,7 @@ import com.donts.backend.agent.domain.task.service.ContentDigests;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
 import java.util.concurrent.ConcurrentHashMap;
+import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Component;
 
 /**
@@ -39,7 +40,7 @@ public class LoopProgressGuard {
       String inputHash,
       ToolFailureCategory category,
       String diagnostic) {
-    if (lease == null || toolName == null || toolName.isBlank() || category == null) {
+    if (lease == null || StringUtils.isBlank(toolName) || category == null) {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
     }
     // 1. 预算耗尽与权限拒绝属于立即不可恢复失败，直接按相同签名累加并交由上层收敛。
@@ -47,10 +48,10 @@ public class LoopProgressGuard {
     FailureSignature signature =
         new FailureSignature(
             toolName.strip(),
-            normalizeTarget(targetKey),
-            inputHash == null ? "" : inputHash.strip(),
+            StringUtils.defaultIfBlank(StringUtils.stripToNull(targetKey), "-"),
+            StringUtils.stripToEmpty(inputHash),
             category,
-            ContentDigests.sha256(diagnostic == null ? "" : diagnostic.strip()));
+            ContentDigests.sha256(StringUtils.stripToEmpty(diagnostic)));
     ConcurrentHashMap<FailureSignature, Integer> counters =
         runs.computeIfAbsent(runKey, ignored -> new ConcurrentHashMap<>());
     // 2. 原子递增连续相同失败签名计数，达到阈值时向调度器返回停止信号。
@@ -85,14 +86,10 @@ public class LoopProgressGuard {
    * @param goalRevision 目标修订号
    */
   public void clearRun(String taskId, long goalRevision) {
-    if (taskId == null || taskId.isBlank()) {
+    if (StringUtils.isBlank(taskId)) {
       return;
     }
     runs.remove(new RunKey(taskId, goalRevision));
-  }
-
-  private static String normalizeTarget(String targetKey) {
-    return targetKey == null || targetKey.isBlank() ? "-" : targetKey.strip();
   }
 
   /**

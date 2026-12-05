@@ -7,6 +7,7 @@ import com.donts.backend.agent.application.skill.port.SkillMarkdownParser;
 import com.donts.backend.agent.domain.task.service.ContentDigests;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
+import com.google.common.base.Utf8;
 import java.nio.ByteBuffer;
 import java.nio.charset.CharacterCodingException;
 import java.nio.charset.CharsetDecoder;
@@ -22,6 +23,8 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.regex.Pattern;
+import org.apache.commons.io.FilenameUtils;
+import org.apache.commons.lang3.StringUtils;
 
 /** 校验与规范化 Agent Skill 的 SKILL.md frontmatter 与附带文本/脚本文件。 */
 public final class SkillContentValidator {
@@ -124,7 +127,7 @@ public final class SkillContentValidator {
 
   /** 计算规范化技能包（SKILL.md 与全部附带文件）的 UTF-8 总字节数。 */
   public static long totalBytes(ParsedSkillDocument document) {
-    long total = document.skillMd().getBytes(StandardCharsets.UTF_8).length;
+    long total = Utf8.encodedLength(document.skillMd());
     for (AgentSkillFile file : document.files()) {
       total += file.size();
     }
@@ -142,7 +145,7 @@ public final class SkillContentValidator {
   public static ParsedSkillDocument validate(
       String skillMd, List<AgentSkillFileInput> rawFiles, SkillMarkdownParser parser) {
     // 1. 先检查正文非空、不含 NUL 字节及单文件体积硬上限。
-    if (skillMd == null || skillMd.isBlank() || skillMd.indexOf('\0') >= 0 || parser == null) {
+    if (StringUtils.isBlank(skillMd) || skillMd.indexOf('\0') >= 0 || parser == null) {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
     }
     byte[] skillMdBytes = skillMd.getBytes(StandardCharsets.UTF_8);
@@ -172,7 +175,7 @@ public final class SkillContentValidator {
 
   private static String requireValidDescription(Map<String, Object> metadata) {
     String description = extractString(metadata, "description");
-    if (description == null || description.isBlank()) {
+    if (StringUtils.isBlank(description)) {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
     }
     String cleanDescription = normalizeInlineWhitespace(description);
@@ -258,7 +261,7 @@ public final class SkillContentValidator {
 
   /** 判断附带文件相对路径是否符合安全路径、深度与扩展名白名单要求（按 NFC 规范化后校验）。 */
   public static boolean isAllowedRelativePath(String rawPath) {
-    if (rawPath == null || rawPath.isBlank()) {
+    if (StringUtils.isBlank(rawPath)) {
       return false;
     }
     String path = normalizeRelativePath(rawPath);
@@ -305,12 +308,14 @@ public final class SkillContentValidator {
   }
 
   private static boolean hasAllowedExtension(String fileName) {
-    int dot = fileName.lastIndexOf('.');
-    if (dot <= 0 || dot == fileName.length() - 1) {
+    if (fileName.startsWith(".")) {
       return false;
     }
-    String extension = fileName.substring(dot).toLowerCase(Locale.ROOT);
-    return ALLOWED_EXTENSIONS.contains(extension);
+    String ext = FilenameUtils.getExtension(fileName);
+    if (ext.isEmpty()) {
+      return false;
+    }
+    return ALLOWED_EXTENSIONS.contains("." + ext.toLowerCase(Locale.ROOT));
   }
 
   private static String extractString(Map<String, Object> metadata, String key) {

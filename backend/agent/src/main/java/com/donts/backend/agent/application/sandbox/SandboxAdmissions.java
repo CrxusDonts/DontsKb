@@ -9,6 +9,7 @@ import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
 import java.util.Collection;
 import lombok.RequiredArgsConstructor;
+import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
 
@@ -52,6 +53,6 @@ public class SandboxAdmissions implements SandboxTemplateResolver {
   @Override
   public String template(String owner, String taskId, ExecutionInputs options) {
     String template = availability.taskTemplate(owner, taskId);
-    return template == null || template.isBlank() ? null : template;
+    return StringUtils.isBlank(template) ? null : template;
   }
 }

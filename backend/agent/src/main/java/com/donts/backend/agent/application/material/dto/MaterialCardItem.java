@@ -1,5 +1,7 @@
 package com.donts.backend.agent.application.material.dto;
 
+import org.apache.commons.lang3.StringUtils;
+
 /**
  * 统一材料卡片内的单条结构化来源条目。
  *
@@ -13,7 +15,7 @@ public record MaterialCardItem(String title, String url, String domain, String s
     title = MaterialCardSanitizer.singleLine(title, MaterialCardSanitizer.MAX_ITEM_TITLE_LENGTH);
     url = MaterialCardSanitizer.safeHttpUrl(url);
     String resolvedDomain =
-        domain != null && !domain.isBlank() ? domain : MaterialCardSanitizer.extractDomain(url);
+        StringUtils.isNotBlank(domain) ? domain : MaterialCardSanitizer.extractDomain(url);
     domain =
         MaterialCardSanitizer.singleLine(resolvedDomain, MaterialCardSanitizer.MAX_DOMAIN_LENGTH);
     snippet = MaterialCardSanitizer.summary(snippet, MaterialCardSanitizer.MAX_SUMMARY_LENGTH);

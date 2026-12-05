@@ -16,6 +16,7 @@ import com.donts.backend.knowledge.api.KnowledgeApi;
 import com.donts.backend.knowledge.domain.content.editor.model.EditorNode;
 import com.donts.backend.knowledge.domain.content.editor.model.media.*;
 import com.donts.backend.knowledge.domain.content.editor.model.text.CodeBlockNode;
+import com.google.common.base.Utf8;
 import java.nio.*;
 import java.nio.charset.*;
 import java.util.*;
@@ -188,8 +189,7 @@ public class BlockSources {
             source,
             cursor);
     if (editableKind != null
-        && editableKind.exceedsTextSourceBudget(
-            source.getBytes(StandardCharsets.UTF_8).length, source.length())) {
+        && editableKind.exceedsTextSourceBudget(Utf8.encodedLength(source), source.length())) {
       editableKind = null;
     }
     String material =

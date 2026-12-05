@@ -2,8 +2,10 @@ package com.donts.backend.agent.application.content;
 
 import com.donts.backend.common.json.JsonUtils;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import org.apache.commons.lang3.StringUtils;
 
 /**
  * 同步校验受控富内容块（{@code dontskb-chart} / {@code dontskb-metrics} / {@code dontskb-timeline} /
@@ -77,10 +79,10 @@ final class RichBlockValidator {
    * @return 校验错误，合法或非受控语言时返回 null
    */
   static ValidationError validate(String language, String body) {
-    if (language == null || language.isBlank()) {
+    if (StringUtils.isBlank(language)) {
       return null;
     }
-    return switch (language.strip().toLowerCase(java.util.Locale.ROOT)) {
+    return switch (language.strip().toLowerCase(Locale.ROOT)) {
       case LANG_CHART -> validateChart(body);
       case LANG_METRICS -> validateMetrics(body);
       case LANG_TIMELINE -> validateTimeline(body);
@@ -229,7 +231,7 @@ final class RichBlockValidator {
   }
 
   private static ValidationError validateMindmap(String body) {
-    if (body == null || body.isBlank()) {
+    if (StringUtils.isBlank(body)) {
       return error(LANG_MINDMAP, "/", "dontskb-mindmap 内容不能为空。");
     }
     String[] lines = body.replace("\r\n", "\n").replace('\r', '\n').split("\n", -1);
@@ -300,7 +302,7 @@ final class RichBlockValidator {
   }
 
   private static Map<?, ?> parseJsonObject(String body, String kind) {
-    if (body == null || body.isBlank()) {
+    if (StringUtils.isBlank(body)) {
       return null;
     }
     try {

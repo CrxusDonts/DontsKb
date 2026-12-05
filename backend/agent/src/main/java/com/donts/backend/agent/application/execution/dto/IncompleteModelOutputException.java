@@ -1,6 +1,7 @@
 package com.donts.backend.agent.application.execution.dto;
 
 import lombok.Getter;
+import org.apache.commons.lang3.exception.ExceptionUtils;
 
 /** 模型流未完整结束，本次响应不可执行。 */
 @Getter
@@ -60,12 +61,12 @@ public final class IncompleteModelOutputException extends IllegalStateException 
   }
 
   public static IncompleteModelOutputException findIn(Throwable failure) {
-    for (int depth = 0; failure != null && depth < 8; depth++, failure = failure.getCause()) {
-      if (failure instanceof IncompleteModelOutputException incomplete) {
-        return incomplete;
-      }
-    }
-    return null;
+    return ExceptionUtils.getThrowableList(failure).stream()
+        .limit(8)
+        .filter(IncompleteModelOutputException.class::isInstance)
+        .map(IncompleteModelOutputException.class::cast)
+        .findFirst()
+        .orElse(null);
   }
 
   public IncompleteModelOutputException(Reason reason) {

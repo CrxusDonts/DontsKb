@@ -2,6 +2,7 @@ package com.donts.backend.agent.application.material.dto;
 
 import java.util.List;
 import java.util.Objects;
+import org.springframework.util.CollectionUtils;
 
 /**
  * 后端驱动、可扩展的统一材料卡片展示契约。
@@ -25,7 +26,7 @@ public record MaterialCard(
     summary = MaterialCardSanitizer.summary(summary, MaterialCardSanitizer.MAX_SUMMARY_LENGTH);
     url = MaterialCardSanitizer.safeHttpUrl(url);
     items =
-        items == null || items.isEmpty()
+        CollectionUtils.isEmpty(items)
             ? List.of()
             : items.stream()
                 .filter(Objects::nonNull)

@@ -4,6 +4,9 @@ import com.donts.backend.asset.api.placement.PlacementPaths;
 import java.text.Normalizer;
 import java.util.Locale;
 import java.util.Set;
+import org.apache.commons.io.FilenameUtils;
+import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.springframework.http.MediaType;
 
 /**
@@ -40,10 +43,7 @@ public final class WorkspaceInputNaming {
   /** 计算文档内嵌图片在沙箱 inputs/ 下的可读路径。 */
   public static String documentImageSandboxPath(
       String materialSandboxPath, String assetId, String rawFileName, Set<String> usedNames) {
-    String prefix =
-        materialSandboxPath.endsWith(".md")
-            ? materialSandboxPath.substring(0, materialSandboxPath.length() - 3)
-            : materialSandboxPath;
+    String prefix = Strings.CS.removeEnd(materialSandboxPath, ".md");
     String fileName = safeFileName(rawFileName, "image.png", shortId(assetId), usedNames);
     return prefix + "_assets/" + fileName;
   }
@@ -51,12 +51,8 @@ public final class WorkspaceInputNaming {
   /** 清洗文件名：保留安全扩展名，去除路径符、控制符与敏感前缀，避免重名冲突。 */
   public static String safeFileName(
       String rawName, String fallback, String shortId, Set<String> usedNames) {
-    String candidate = rawName == null || rawName.isBlank() ? fallback : rawName;
-    candidate = Normalizer.normalize(candidate, Normalizer.Form.NFC);
-    int slash = Math.max(candidate.lastIndexOf('/'), candidate.lastIndexOf('\\'));
-    if (slash >= 0) {
-      candidate = candidate.substring(slash + 1);
-    }
+    String candidate = StringUtils.defaultIfBlank(rawName, fallback);
+    candidate = FilenameUtils.getName(Normalizer.normalize(candidate, Normalizer.Form.NFC));
     String stem = candidate;
     String ext = "";
     int dot = candidate.lastIndexOf('.');
@@ -77,7 +73,7 @@ public final class WorkspaceInputNaming {
   }
 
   private static String sanitizeStem(String raw, String fallback, int maxLen) {
-    if (raw == null || raw.isBlank()) {
+    if (StringUtils.isBlank(raw)) {
       return fallback;
     }
     String normalized = Normalizer.normalize(raw, Normalizer.Form.NFC);
@@ -129,11 +125,11 @@ public final class WorkspaceInputNaming {
   }
 
   public static String shortId(String id) {
-    if (id == null || id.isBlank()) {
+    if (StringUtils.isBlank(id)) {
       return "00000000";
     }
     String compact = id.replace("-", "");
-    return compact.length() <= 8 ? compact : compact.substring(0, 8);
+    return StringUtils.truncate(compact, 8);
   }
 
   /** 根据文件名后缀推导展示与存储使用的安全媒体类型。 */
@@ -141,7 +137,7 @@ public final class WorkspaceInputNaming {
     if (fileName == null || !fileName.contains(".")) {
       return MediaType.APPLICATION_OCTET_STREAM_VALUE;
     }
-    String ext = fileName.substring(fileName.lastIndexOf('.') + 1).toLowerCase(Locale.ROOT);
+    String ext = FilenameUtils.getExtension(fileName).toLowerCase(Locale.ROOT);
     return switch (ext) {
       case "png" -> MediaType.IMAGE_PNG_VALUE;
       case "jpg", "jpeg" -> MediaType.IMAGE_JPEG_VALUE;

@@ -1,17 +1,13 @@
 package com.donts.backend.agent.application.skill;
 
-import com.donts.backend.agent.application.serviceconfig.dto.ToolServiceProvider;
-import com.donts.backend.agent.application.serviceconfig.port.ToolServiceConnection;
 import com.donts.backend.agent.application.serviceconfig.port.ToolServiceConnections;
 import com.donts.backend.agent.application.skill.dto.AgentSkillDetail;
 import com.donts.backend.agent.application.skill.dto.AgentSkillFile;
 import com.donts.backend.agent.application.skill.dto.AgentSkillFileSummary;
 import com.donts.backend.agent.application.skill.dto.AgentSkillSourceKind;
 import com.donts.backend.agent.application.skill.dto.AgentSkillSummary;
-import com.donts.backend.agent.application.skill.dto.AgentSkillUrlCandidate;
 import com.donts.backend.agent.application.skill.dto.AgentSkillUrlInspection;
 import com.donts.backend.agent.application.skill.dto.CreateAgentSkillCommand;
-import com.donts.backend.agent.application.skill.dto.DiscoveredArchiveSkill;
 import com.donts.backend.agent.application.skill.dto.FrozenSkill;
 import com.donts.backend.agent.application.skill.dto.ParsedSkillDocument;
 import com.donts.backend.agent.application.skill.dto.SkillMountTarget;
@@ -21,16 +17,11 @@ import com.donts.backend.agent.application.skill.port.AgentSkillStore;
 import com.donts.backend.agent.application.skill.port.SkillBundleStore;
 import com.donts.backend.agent.application.skill.port.SkillMarkdownParser;
 import com.donts.backend.agent.application.skill.port.SkillUrlFetcher;
-import com.donts.backend.agent.domain.task.service.ContentDigests;
-import com.donts.backend.asset.api.AssetApi;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
-import java.nio.charset.StandardCharsets;
 import java.time.Clock;
-import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
@@ -40,6 +31,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import lombok.extern.slf4j.Slf4j;
+import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
@@ -47,52 +39,71 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionOperations;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.util.CollectionUtils;
 
 /** 标准 Agent Skills 管理、导入与任务运行时冻结服务。 */
 @Slf4j
 @Service
 public class AgentSkills {
-  /** 单账号最多可创建的自定义技能数量。 */
+  /**
+   * 单账号最多可创建的自定义技能数量。
+   */
   public static final int MAX_USER_SKILLS = 50;
 
-  /** 单次任务最多可显式指定的技能数量。 */
+  /**
+   * 单次任务最多可显式指定的技能数量。
+   */
   public static final int MAX_TASK_PINNED_SKILLS = 5;
 
-  /** 技能 ID 最大长度。 */
+  /**
+   * 技能 ID 最大长度。
+   */
   private static final int MAX_SKILL_ID_LENGTH = 128;
 
-  /** 搜索关键字最大字符数。 */
+  /**
+   * 搜索关键字最大字符数。
+   */
   private static final int MAX_QUERY_CHARS = 200;
 
-  /** 沙箱直连拉取技能包的短时预签名有效窗口。 */
-  private static final Duration SANDBOX_PRESIGN_VALIDITY = Duration.ofSeconds(60);
-
-  /** 技能主文件名。 */
-  private static final String SKILL_MD = "SKILL.md";
-
-  /** 只读内置技能目录。 */
+  /**
+   * 只读内置技能目录。
+   */
   private final BuiltInSkillCatalog builtIns;
 
-  /** 用户技能与偏好持久化存储。 */
+  /**
+   * 用户技能与偏好持久化存储。
+   */
   private final AgentSkillStore store;
 
-  /** 受 SSRF 防护的公开链接抓取器。 */
-  private final SkillUrlFetcher urlFetcher;
-
-  /** 可信系统时钟。 */
+  /**
+   * 可信系统时钟。
+   */
   private final Clock clock;
 
-  /** 技能压缩包私有对象存储端口。 */
+  /**
+   * 技能压缩包私有对象存储端口。
+   */
   private final SkillBundleStore bundles;
 
-  /** 可选工具服务配置（用于解析已启用的出站代理）。 */
-  private final ToolServiceConnections toolServices;
-
-  /** 持久化写入事务边界（网络抓取、归档打包与对象存储 I/O 不占用数据库事务）。 */
+  /**
+   * 持久化写入事务边界（网络抓取、归档打包与对象存储 I/O 不占用数据库事务）。
+   */
   private final TransactionOperations transactions;
 
-  /** 技能 SKILL.md frontmatter 解析端口。 */
+  /**
+   * 技能 SKILL.md frontmatter 解析端口。
+   */
   private final SkillMarkdownParser markdownParser;
+
+  /**
+   * 远程技能 URL 抓取与候选解析协作者。
+   */
+  private final SkillUrlImporter urlImporter;
+
+  /**
+   * 任务运行期技能冻结与文件访问协作者。
+   */
+  private final SkillRuntimeAccess runtimeAccess;
 
   @Autowired
   public AgentSkills(
@@ -106,12 +117,15 @@ public class AgentSkills {
       SkillMarkdownParser markdownParser) {
     this.builtIns = builtIns;
     this.store = store;
-    this.urlFetcher = urlFetcher;
     this.clock = clock;
     this.bundles = Objects.requireNonNull(bundles, "SkillBundleStore is required");
-    this.toolServices = toolServicesProvider == null ? null : toolServicesProvider.getIfAvailable();
+    ToolServiceConnections toolServices =
+        toolServicesProvider == null ? null : toolServicesProvider.getIfAvailable();
     this.transactions = toTransactionOperations(transactionManagerProvider);
     this.markdownParser = Objects.requireNonNull(markdownParser, "SkillMarkdownParser is required");
+    this.urlImporter =
+        new SkillUrlImporter(builtIns, store, urlFetcher, toolServices, this.markdownParser);
+    this.runtimeAccess = new SkillRuntimeAccess(builtIns, store, this.bundles);
   }
 
   private static TransactionOperations toTransactionOperations(
@@ -178,6 +192,7 @@ public class AgentSkills {
 
   /** 乐观锁更新本人自定义技能；内置技能返回 400，修订号冲突返回 409 REVISION_CONFLICT。 */
   public AgentSkillDetail update(String ownerId, String id, UpdateAgentSkillCommand command) {
+    // 1. 校验输入、技能归属、正文合法性与名称唯一性，并在事务外打包上传新压缩包。
     if (command == null || command.baseRevision() < 1) {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
     }
@@ -194,65 +209,24 @@ public class AgentSkills {
     if (builtIns.isReservedName(parsed.name())) {
       throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
     }
-    if (!existing.name().equals(parsed.name())) {
-      Optional<StoredAgentSkill> duplicate = store.findByName(ownerId, parsed.name());
-      if (duplicate.isPresent() && !duplicate.get().id().equals(skillId)) {
-        throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
-      }
-    }
+    ensureUniqueRename(ownerId, skillId, existing.name(), parsed.name());
     byte[] zipBytes = SkillBundleArchive.pack(parsed.skillMd(), parsed.files());
     SkillBundleStore.StoredBundle newBundle = bundles.upload(ownerId, zipBytes);
     List<AgentSkillFileSummary> manifest =
         parsed.files().stream().map(AgentSkillFile::summary).toList();
+
+    // 2. 在账号锁保护的短事务内校验修订号并执行 CAS 更新；失败时回收新上传的未引用对象。
     UpdateOutcome outcome;
     try {
       outcome =
           transactions.execute(
-              status -> {
-                if (!store.lockOwner(ownerId)) {
-                  throw new BusinessException(ErrorCode.NOT_FOUND);
-                }
-                StoredAgentSkill current =
-                    store
-                        .findById(ownerId, skillId)
-                        .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
-                if (current.revision() != command.baseRevision()) {
-                  throw new BusinessException(ErrorCode.REVISION_CONFLICT);
-                }
-                if (!current.name().equals(parsed.name())) {
-                  Optional<StoredAgentSkill> duplicate = store.findByName(ownerId, parsed.name());
-                  if (duplicate.isPresent() && !duplicate.get().id().equals(skillId)) {
-                    throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
-                  }
-                }
-                Instant now = clock.instant();
-                boolean nextEnabled =
-                    command.enabled() == null ? current.enabled() : command.enabled();
-                StoredAgentSkill updated =
-                    current.toBuilder()
-                        .name(parsed.name())
-                        .description(parsed.description())
-                        .skillMd(parsed.skillMd())
-                        .fileManifest(manifest)
-                        .bundleAssetId(newBundle.assetId())
-                        .bundleSha256(newBundle.sha256())
-                        .bundleSize(newBundle.size())
-                        .enabled(nextEnabled)
-                        .revision(command.baseRevision() + 1)
-                        .updatedAt(now)
-                        .build();
-                if (!store.update(updated, command.baseRevision())) {
-                  if (store.findById(ownerId, skillId).isPresent()) {
-                    throw new BusinessException(ErrorCode.REVISION_CONFLICT);
-                  }
-                  throw new BusinessException(ErrorCode.NOT_FOUND);
-                }
-                return new UpdateOutcome(current.bundleAssetId(), updated.detail(parsed.files()));
-              });
+              status -> commitSkillUpdate(ownerId, skillId, command, parsed, manifest, newBundle));
     } catch (RuntimeException failed) {
       discardUnreferencedSafely(ownerId, newBundle.assetId());
       throw failed;
     }
+
+    // 3. 事务提交成功后异步语义清理已被替换的旧 bundle 资产。
     if (outcome.previousBundleAssetId() != null
         && !outcome.previousBundleAssetId().equals(newBundle.assetId())) {
       discardUnreferencedSafely(ownerId, outcome.previousBundleAssetId());
@@ -317,45 +291,7 @@ public class AgentSkills {
 
   /** 解析公开 HTTPS SKILL.md、.zip 或 GitHub 仓库中包含的可安装技能列表（不落库）。 */
   public AgentSkillUrlInspection inspectUrl(String ownerId, String url) {
-    SkillUrlFetcher.FetchedSkillSource fetched = fetchSkillSource(ownerId, url);
-    Set<String> installedNames = new LinkedHashSet<>();
-    for (AgentSkillSummary summary : store.listSummariesByOwner(ownerId)) {
-      installedNames.add(summary.name());
-    }
-    String sourceType;
-    List<DiscoveredArchiveSkill> discovered;
-    if (fetched instanceof SkillUrlFetcher.FetchedSkillSource.SingleFile single) {
-      sourceType = "direct_url";
-      ParsedSkillDocument parsed =
-          SkillContentValidator.validate(single.content(), List.of(), markdownParser);
-      discovered =
-          List.of(
-              new DiscoveredArchiveSkill("", parsed, 0, SkillContentValidator.totalBytes(parsed)));
-    } else if (fetched instanceof SkillUrlFetcher.FetchedSkillSource.Archive archive) {
-      sourceType = archive.sourceType();
-      discovered =
-          SkillArchiveReader.discoverSkillsFromZip(
-              archive.zipBytes(), archive.subpathFilter(), true, markdownParser);
-    } else {
-      throw new BusinessException(ErrorCode.INVALID_INPUT);
-    }
-    List<AgentSkillUrlCandidate> candidates = new ArrayList<>(discovered.size());
-    for (DiscoveredArchiveSkill item : discovered) {
-      ParsedSkillDocument doc = item.document();
-      AgentSkillUrlCandidate candidate =
-          AgentSkillUrlCandidate.builder()
-              .skillPath(item.skillPath())
-              .name(doc.name())
-              .description(doc.description())
-              .fileCount(doc.files().size())
-              .totalBytes(item.totalBytes())
-              .skippedFileCount(item.skippedFileCount())
-              .alreadyInstalled(installedNames.contains(doc.name()))
-              .conflictWithBuiltIn(builtIns.isReservedName(doc.name()))
-              .build();
-      candidates.add(candidate);
-    }
-    return new AgentSkillUrlInspection(sourceType, fetched.canonicalUrl(), candidates);
+    return urlImporter.inspectUrl(ownerId, url);
   }
 
   /** 从公开 HTTPS SKILL.md、.zip 或单技能 GitHub 仓库链接导入。 */
@@ -373,125 +309,20 @@ public class AgentSkills {
    */
   public AgentSkillDetail importUrl(String ownerId, String url, String skillPath) {
     // 先在事务外完成远程抓取与压缩包校验，仅在持久化阶段持账号锁开启短事务。
-    String requestedPath = normalizeOptionalSkillPath(skillPath);
-    SkillUrlFetcher.FetchedSkillSource fetched = fetchSkillSource(ownerId, url);
-    if (fetched instanceof SkillUrlFetcher.FetchedSkillSource.SingleFile single) {
-      if (requestedPath != null && !requestedPath.isEmpty()) {
-        throw new BusinessException(ErrorCode.INVALID_INPUT);
-      }
-      ParsedSkillDocument parsed =
-          SkillContentValidator.validate(single.content(), List.of(), markdownParser);
-      String sourceRef = truncateSourceRef(single.normalizedUrl());
-      return persistNewSkill(ownerId, parsed, AgentSkillSourceKind.URL, sourceRef, true);
-    }
-    if (fetched instanceof SkillUrlFetcher.FetchedSkillSource.Archive archive) {
-      DiscoveredArchiveSkill selected = selectArchiveSkillFromZip(archive, requestedPath);
-      String sourceRef = truncateSourceRef(buildArchiveSourceRef(archive, selected.skillPath()));
-      return persistNewSkill(
-          ownerId, selected.document(), AgentSkillSourceKind.URL, sourceRef, true);
-    }
-    throw new BusinessException(ErrorCode.INVALID_INPUT);
-  }
-
-  private SkillUrlFetcher.FetchedSkillSource fetchSkillSource(String ownerId, String url) {
-    SkillUrlFetcher.OutboundProxy proxy = resolveOutboundProxy(ownerId);
-    return proxy == null ? urlFetcher.fetchSource(url) : urlFetcher.fetchSource(url, proxy);
-  }
-
-  private SkillUrlFetcher.OutboundProxy resolveOutboundProxy(String ownerId) {
-    if (toolServices == null) {
-      return null;
-    }
-    Optional<ToolServiceConnection> connection =
-        toolServices.current(ownerId, ToolServiceProvider.OUTBOUND_PROXY);
-    if (connection.isEmpty()) {
-      return null;
-    }
-    ToolServiceConnection proxy = connection.get();
-    return new SkillUrlFetcher.OutboundProxy(proxy.endpointUrl(), proxy.apiKey());
-  }
-
-  private DiscoveredArchiveSkill selectArchiveSkillFromZip(
-      SkillUrlFetcher.FetchedSkillSource.Archive archive, String requestedPath) {
-    if (requestedPath != null) {
-      String baseFilter = archive.subpathFilter();
-      if (!baseFilter.isEmpty()
-          && !requestedPath.equals(baseFilter)
-          && !requestedPath.startsWith(baseFilter + "/")) {
-        throw new BusinessException(ErrorCode.NOT_FOUND);
-      }
-      List<DiscoveredArchiveSkill> matched =
-          SkillArchiveReader.discoverSkillsFromZip(
-              archive.zipBytes(), requestedPath, true, true, markdownParser);
-      return selectArchiveSkill(matched, requestedPath);
-    }
-    List<DiscoveredArchiveSkill> discovered =
-        SkillArchiveReader.discoverSkillsFromZip(
-            archive.zipBytes(), archive.subpathFilter(), true, markdownParser);
-    return selectArchiveSkill(discovered, null);
-  }
-
-  private static DiscoveredArchiveSkill selectArchiveSkill(
-      List<DiscoveredArchiveSkill> discovered, String requestedPath) {
-    if (requestedPath == null) {
-      if (discovered.size() != 1) {
-        throw new BusinessException(ErrorCode.INVALID_INPUT);
-      }
-      return discovered.getFirst();
-    }
-    for (DiscoveredArchiveSkill item : discovered) {
-      if (item.skillPath().equals(requestedPath)) {
-        return item;
-      }
-    }
-    throw new BusinessException(ErrorCode.NOT_FOUND);
-  }
-
-  private static String buildArchiveSourceRef(
-      SkillUrlFetcher.FetchedSkillSource.Archive archive, String selectedPath) {
-    if (archive.githubOwner() != null && archive.githubRepo() != null) {
-      String base = "https://github.com/" + archive.githubOwner() + "/" + archive.githubRepo();
-      String ref =
-          archive.githubRef() == null || archive.githubRef().isBlank()
-              ? "HEAD"
-              : archive.githubRef();
-      if (selectedPath == null || selectedPath.isEmpty()) {
-        return "HEAD".equals(ref) ? base : base + "/tree/" + ref;
-      }
-      return base + "/tree/" + ref + "/" + selectedPath;
-    }
-    return archive.canonicalUrl();
-  }
-
-  private static String normalizeOptionalSkillPath(String rawPath) {
-    if (rawPath == null) {
-      return null;
-    }
-    String trimmed = rawPath.strip();
-    while (trimmed.startsWith("/")) {
-      trimmed = trimmed.substring(1);
-    }
-    while (trimmed.endsWith("/")) {
-      trimmed = trimmed.substring(0, trimmed.length() - 1);
-    }
-    return trimmed;
-  }
-
-  private static String truncateSourceRef(String sourceRef) {
-    if (sourceRef == null) {
-      return null;
-    }
-    return sourceRef.length() > 512 ? sourceRef.substring(0, 512) : sourceRef;
+    SkillUrlImporter.PreparedUrlImport prepared =
+        urlImporter.prepareImport(ownerId, url, skillPath);
+    return persistNewSkill(
+        ownerId, prepared.document(), AgentSkillSourceKind.URL, prepared.sourceRef(), true);
   }
 
   /** 规范化并去重任务创建请求的 skillIds（最多 5 项）。 */
   public static List<String> normalizeTaskSkillIds(List<String> rawSkillIds) {
-    if (rawSkillIds == null || rawSkillIds.isEmpty()) {
+    if (CollectionUtils.isEmpty(rawSkillIds)) {
       return List.of();
     }
     Set<String> unique = new LinkedHashSet<>();
     for (String raw : rawSkillIds) {
-      if (raw == null || raw.isBlank()) {
+      if (StringUtils.isBlank(raw)) {
         throw new BusinessException(ErrorCode.INVALID_INPUT);
       }
       String trimmed = raw.strip();
@@ -510,188 +341,80 @@ public class AgentSkills {
    * 为任务准入冻结可用技能集合：合并当前账号所有已启用技能 + 本次显式指定技能（pinned=true，允许显式挂载已停用技能）。
    */
   public List<FrozenSkill> freezeForTask(String ownerId, List<String> requestedSkillIds) {
-    List<String> normalizedRequested = normalizeTaskSkillIds(requestedSkillIds);
-    Set<String> pinnedIds = new LinkedHashSet<>(normalizedRequested);
-    Map<String, Boolean> preferences = store.findPreferences(ownerId);
-    Map<String, FrozenSkill> merged = new LinkedHashMap<>();
-
-    // 1. 收集所有已启用内置技能
-    for (AgentSkillDetail builtIn : builtIns.all()) {
-      boolean enabled = preferences.getOrDefault(builtIn.id(), true);
-      boolean pinned = pinnedIds.contains(builtIn.id());
-      if (enabled || pinned) {
-        FrozenSkill frozen =
-            FrozenSkill.builder()
-                .id(builtIn.id())
-                .name(builtIn.name())
-                .description(builtIn.description())
-                .builtin(true)
-                .revision(builtIn.revision())
-                .hasFiles(!builtIn.files().isEmpty())
-                .pinned(pinned)
-                .build();
-        merged.put(builtIn.id(), frozen);
-      }
-    }
-
-    // 2. 收集所有已启用本人自定义技能
-    for (AgentSkillSummary summary : store.listSummariesByOwner(ownerId)) {
-      boolean pinned = pinnedIds.contains(summary.id());
-      if (summary.enabled() || pinned) {
-        FrozenSkill frozen =
-            FrozenSkill.builder()
-                .id(summary.id())
-                .name(summary.name())
-                .description(summary.description())
-                .builtin(false)
-                .revision(summary.revision())
-                .hasFiles(summary.fileCount() > 0)
-                .pinned(pinned)
-                .build();
-        merged.put(summary.id(), frozen);
-      }
-    }
-
-    // 3. 核验全部显式指定技能均存在且归属当前账号（防止跨账号引用或无效 ID）
-    for (String requestedId : normalizedRequested) {
-      if (!merged.containsKey(requestedId)) {
-        throw new BusinessException(ErrorCode.NOT_FOUND);
-      }
-    }
-    return List.copyOf(merged.values());
+    return runtimeAccess.freezeForTask(ownerId, requestedSkillIds);
   }
 
   /** 运行时按需读取单个技能文件；读取 SKILL.md 或缺席附带路径均不访问对象存储。 */
   public Optional<String> readRuntimeFile(String ownerId, FrozenSkill frozen, String relativePath) {
-    if (frozen == null || relativePath == null || relativePath.isBlank()) {
-      return Optional.empty();
-    }
-    if (isBuiltIn(frozen)) {
-      Optional<AgentSkillDetail> builtIn = builtIns.findById(frozen.id());
-      if (builtIn.isEmpty()) {
-        return Optional.empty();
-      }
-      if (SKILL_MD.equals(relativePath)) {
-        return Optional.of(builtIn.get().skillMd());
-      }
-      for (AgentSkillFile file : builtIn.get().files()) {
-        if (file.path().equals(relativePath)) {
-          return Optional.of(file.content());
-        }
-      }
-      return Optional.empty();
-    }
-    Optional<StoredAgentSkill> storedOpt = store.findById(ownerId, frozen.id());
-    if (storedOpt.isEmpty()) {
-      return Optional.empty();
-    }
-    StoredAgentSkill stored = storedOpt.get();
-    if (SKILL_MD.equals(relativePath)) {
-      return Optional.ofNullable(stored.skillMd());
-    }
-    boolean listed =
-        stored.fileManifest().stream().anyMatch(entry -> entry.path().equals(relativePath));
-    if (!listed) {
-      return Optional.empty();
-    }
-    byte[] zipBytes = bundles.read(ownerId, stored.bundleAssetId(), stored.bundleSha256());
-    return SkillBundleArchive.readAttachedFile(zipBytes, relativePath);
+    return runtimeAccess.readRuntimeFile(ownerId, frozen, relativePath);
   }
 
   /** 运行时列出冻结技能的文件路径清单（SKILL.md 在前），仅查询数据库清单，不读取对象存储。 */
   public List<String> listRuntimeFiles(String ownerId, FrozenSkill frozen) {
-    if (frozen == null) {
-      return List.of();
-    }
-    if (isBuiltIn(frozen)) {
-      Optional<AgentSkillDetail> builtIn = builtIns.findById(frozen.id());
-      if (builtIn.isEmpty()) {
-        return List.of();
-      }
-      List<String> paths = new ArrayList<>(1 + builtIn.get().files().size());
-      paths.add(SKILL_MD);
-      for (AgentSkillFile file : builtIn.get().files()) {
-        paths.add(file.path());
-      }
-      return List.copyOf(paths);
-    }
-    Optional<StoredAgentSkill> storedOpt = store.findById(ownerId, frozen.id());
-    if (storedOpt.isEmpty()) {
-      return List.of();
-    }
-    StoredAgentSkill stored = storedOpt.get();
-    List<String> paths = new ArrayList<>(1 + stored.fileManifest().size());
-    paths.add(SKILL_MD);
-    for (AgentSkillFileSummary entry : stored.fileManifest()) {
-      paths.add(entry.path());
-    }
-    return List.copyOf(paths);
+    return runtimeAccess.listRuntimeFiles(ownerId, frozen);
   }
 
   /** 运行时计算冻结技能总未压缩字节数（仅使用内存内置目录或数据库 skill_md + file_manifest）。 */
   public long runtimeByteSize(String ownerId, FrozenSkill frozen) {
-    if (frozen == null) {
-      return 0L;
-    }
-    if (isBuiltIn(frozen)) {
-      Optional<AgentSkillDetail> builtIn = builtIns.findById(frozen.id());
-      if (builtIn.isEmpty()) {
-        return 0L;
-      }
-      long total = builtIn.get().skillMd().getBytes(StandardCharsets.UTF_8).length;
-      for (AgentSkillFile file : builtIn.get().files()) {
-        total += file.size();
-      }
-      return total;
-    }
-    Optional<StoredAgentSkill> storedOpt = store.findById(ownerId, frozen.id());
-    if (storedOpt.isEmpty()) {
-      return 0L;
-    }
-    StoredAgentSkill stored = storedOpt.get();
-    long total =
-        stored.skillMd() == null ? 0L : stored.skillMd().getBytes(StandardCharsets.UTF_8).length;
-    for (AgentSkillFileSummary entry : stored.fileManifest()) {
-      total += entry.size();
-    }
-    return total;
+    return runtimeAccess.runtimeByteSize(ownerId, frozen);
   }
 
   /** 解析用于远端沙箱挂载的目标描述（沙箱联网时优先签发短时 R2 预签名 URL，否则内联缓存 ZIP 字节）。 */
   public Optional<SkillMountTarget> resolveSandboxMountTarget(
       String ownerId, FrozenSkill frozen, boolean allowInternet) {
-    if (frozen == null) {
-      return Optional.empty();
+    return runtimeAccess.resolveSandboxMountTarget(ownerId, frozen, allowInternet);
+  }
+
+  private UpdateOutcome commitSkillUpdate(
+      String ownerId,
+      String skillId,
+      UpdateAgentSkillCommand command,
+      ParsedSkillDocument parsed,
+      List<AgentSkillFileSummary> manifest,
+      SkillBundleStore.StoredBundle newBundle) {
+    if (!store.lockOwner(ownerId)) {
+      throw new BusinessException(ErrorCode.NOT_FOUND);
     }
-    if (isBuiltIn(frozen)) {
-      Optional<AgentSkillDetail> builtIn = builtIns.findById(frozen.id());
-      if (builtIn.isEmpty()) {
-        return Optional.empty();
+    StoredAgentSkill current =
+        store
+            .findById(ownerId, skillId)
+            .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
+    if (current.revision() != command.baseRevision()) {
+      throw new BusinessException(ErrorCode.REVISION_CONFLICT);
+    }
+    ensureUniqueRename(ownerId, skillId, current.name(), parsed.name());
+    Instant now = clock.instant();
+    boolean nextEnabled = command.enabled() == null ? current.enabled() : command.enabled();
+    StoredAgentSkill updated =
+        current.toBuilder()
+            .name(parsed.name())
+            .description(parsed.description())
+            .skillMd(parsed.skillMd())
+            .fileManifest(manifest)
+            .bundleAssetId(newBundle.assetId())
+            .bundleSha256(newBundle.sha256())
+            .bundleSize(newBundle.size())
+            .enabled(nextEnabled)
+            .revision(command.baseRevision() + 1)
+            .updatedAt(now)
+            .build();
+    if (!store.update(updated, command.baseRevision())) {
+      if (store.findById(ownerId, skillId).isPresent()) {
+        throw new BusinessException(ErrorCode.REVISION_CONFLICT);
       }
-      AgentSkillDetail detail = builtIn.get();
-      byte[] zipBytes = SkillBundleArchive.pack(detail.skillMd(), detail.files());
-      String sha256 = ContentDigests.sha256(zipBytes);
-      return Optional.of(new SkillMountTarget(detail.name(), sha256, null, zipBytes));
+      throw new BusinessException(ErrorCode.NOT_FOUND);
     }
-    Optional<StoredAgentSkill> storedOpt = store.findById(ownerId, frozen.id());
-    if (storedOpt.isEmpty()) {
-      return Optional.empty();
-    }
-    StoredAgentSkill stored = storedOpt.get();
-    if (allowInternet) {
-      Optional<AssetApi.PresignedDownload> presigned =
-          bundles.presignRead(ownerId, stored.bundleAssetId(), SANDBOX_PRESIGN_VALIDITY);
-      if (presigned.isPresent()) {
-        AssetApi.PresignedDownload download = presigned.get();
-        if (!stored.bundleSha256().equalsIgnoreCase(download.sha256())) {
-          throw new BusinessException(ErrorCode.INTERNAL_ERROR);
-        }
-        return Optional.of(
-            new SkillMountTarget(stored.name(), stored.bundleSha256(), download.url(), null));
+    return new UpdateOutcome(current.bundleAssetId(), updated.detail(parsed.files()));
+  }
+
+  private void ensureUniqueRename(
+      String ownerId, String skillId, String currentName, String targetName) {
+    if (!currentName.equals(targetName)) {
+      Optional<StoredAgentSkill> duplicate = store.findByName(ownerId, targetName);
+      if (duplicate.isPresent() && !duplicate.get().id().equals(skillId)) {
+        throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
       }
     }
-    byte[] zipBytes = bundles.read(ownerId, stored.bundleAssetId(), stored.bundleSha256());
-    return Optional.of(new SkillMountTarget(stored.name(), stored.bundleSha256(), null, zipBytes));
   }
 
   private AgentSkillDetail persistNewSkill(
@@ -764,12 +487,8 @@ public class AgentSkills {
     }
   }
 
-  private static boolean isBuiltIn(FrozenSkill frozen) {
-    return frozen.builtin() || BuiltInSkillCatalog.isBuiltInId(frozen.id());
-  }
-
   private static String normalizeSkillId(String raw) {
-    if (raw == null || raw.isBlank()) {
+    if (StringUtils.isBlank(raw)) {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
     }
     String trimmed = raw.strip();
@@ -780,7 +499,7 @@ public class AgentSkills {
   }
 
   private static String normalizeQuery(String query) {
-    if (query == null || query.isBlank()) {
+    if (StringUtils.isBlank(query)) {
       return null;
     }
     String stripped = query.strip();

@@ -29,15 +29,19 @@ import com.donts.backend.knowledge.domain.content.editor.model.EditorNode;
 import com.donts.backend.knowledge.domain.content.editor.model.media.DiagramNode;
 import com.donts.backend.knowledge.domain.content.editor.model.text.CodeBlockNode;
 import com.donts.backend.knowledge.domain.content.model.DocumentContent;
+import com.google.common.base.Utf8;
+import java.nio.CharBuffer;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Service;
+import org.springframework.util.CollectionUtils;
 
 /**
  * 知识文档、收集卡片与外部来源材料的冻结、附件卸载、分页读取与阅读证据回溯服务。
@@ -194,11 +198,11 @@ public class KnowledgeMaterials {
   }
 
   private static String buildCaptureBody(Snapshot capture, String text) {
-    String sourceUrl = stripToNull(capture.sourceUrl());
+    String sourceUrl = StringUtils.stripToNull(capture.sourceUrl());
     List<String> tags = nonBlankItems(capture.tags());
-    String summary = stripToNull(capture.summary());
-    String imageCaption = stripToNull(capture.imageCaption());
-    String readableMarkdown = stripToNull(capture.readableMarkdown());
+    String summary = StringUtils.stripToNull(capture.summary());
+    String imageCaption = StringUtils.stripToNull(capture.imageCaption());
+    String readableMarkdown = StringUtils.stripToNull(capture.readableMarkdown());
     List<String> entries = nonBlankItems(capture.entries());
 
     if (!hasEnrichedCaptureFields(
@@ -217,8 +221,8 @@ public class KnowledgeMaterials {
     }
     String separator = prefix.isEmpty() ? "" : "\n\n";
     String header = separator + SNAPSHOT_SECTION_HEADER;
-    int prefixBytes = prefix.getBytes(StandardCharsets.UTF_8).length;
-    int headerBytes = header.getBytes(StandardCharsets.UTF_8).length;
+    int prefixBytes = Utf8.encodedLength(prefix);
+    int headerBytes = Utf8.encodedLength(header);
     int remainingBytes = MAX_CAPTURE_MATERIAL_BYTES - prefixBytes - headerBytes;
     if (remainingBytes <= 64) {
       return prefix;
@@ -267,7 +271,7 @@ public class KnowledgeMaterials {
     if (imageCaption != null) {
       sections.add("## 图片说明与文字识别\n" + imageCaption);
     }
-    String rawText = stripToNull(text);
+    String rawText = StringUtils.stripToNull(text);
     if (rawText != null) {
       sections.add("## 原始内容\n" + rawText);
     }
@@ -278,20 +282,13 @@ public class KnowledgeMaterials {
     return sections;
   }
 
-  private static String stripToNull(String value) {
-    if (value == null || value.isBlank()) {
-      return null;
-    }
-    return value.strip();
-  }
-
   private static List<String> nonBlankItems(List<String> items) {
-    if (items == null || items.isEmpty()) {
+    if (CollectionUtils.isEmpty(items)) {
       return List.of();
     }
     List<String> cleaned = new ArrayList<>();
     for (String item : items) {
-      String stripped = stripToNull(item);
+      String stripped = StringUtils.stripToNull(item);
       if (stripped != null) {
         cleaned.add(stripped);
       }
@@ -303,12 +300,10 @@ public class KnowledgeMaterials {
     if (value == null || maxBytes <= 0) {
       return "";
     }
-    byte[] raw = value.getBytes(StandardCharsets.UTF_8);
-    if (raw.length <= maxBytes) {
+    if (Utf8.encodedLength(value) <= maxBytes) {
       return value;
     }
-    byte[] suffixBytes = suffix.getBytes(StandardCharsets.UTF_8);
-    int targetBytes = maxBytes - suffixBytes.length;
+    int targetBytes = maxBytes - Utf8.encodedLength(suffix);
     if (targetBytes <= 0) {
       return sliceUtf8ByCodePoints(value, maxBytes);
     }
@@ -321,7 +316,7 @@ public class KnowledgeMaterials {
     for (int offset = 0; offset < value.length(); ) {
       int cp = value.codePointAt(offset);
       int charCount = Character.charCount(cp);
-      int cpBytes = utf8Length(cp);
+      int cpBytes = Utf8.encodedLength(CharBuffer.wrap(value, offset, offset + charCount));
       if (used + cpBytes > maxBytes) {
         break;
       }
@@ -330,19 +325,6 @@ public class KnowledgeMaterials {
       offset += charCount;
     }
     return out.toString().stripTrailing();
-  }
-
-  private static int utf8Length(int cp) {
-    if (cp <= 0x7F) {
-      return 1;
-    }
-    if (cp <= 0x7FF) {
-      return 2;
-    }
-    if (cp <= 0xFFFF) {
-      return 3;
-    }
-    return 4;
   }
 
   private static MaterialContent frozenMaterial(

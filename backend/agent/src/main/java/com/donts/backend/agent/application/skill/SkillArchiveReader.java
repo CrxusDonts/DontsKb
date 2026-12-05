@@ -22,6 +22,8 @@ import java.util.Set;
 import org.apache.commons.compress.archivers.zip.ZipArchiveEntry;
 import org.apache.commons.compress.archivers.zip.ZipFile;
 import org.apache.commons.compress.utils.SeekableInMemoryByteChannel;
+import org.apache.commons.io.FilenameUtils;
+import org.apache.commons.lang3.StringUtils;
 
 /** 解析上传的单文件 .md 或 .zip 技能包以及远程 GitHub 仓库归档，防 Zip Slip 与 Zip Bomb。 */
 public final class SkillArchiveReader {
@@ -159,7 +161,7 @@ public final class SkillArchiveReader {
         throw new BusinessException(ErrorCode.PAYLOAD_TOO_LARGE);
       }
       String rawName = entry.getName();
-      if (rawName == null || rawName.isBlank() || isIgnoredArchiveEntry(rawName)) {
+      if (StringUtils.isBlank(rawName) || isIgnoredArchiveEntry(rawName)) {
         continue;
       }
       if (entry.isDirectory() || entry.isUnixSymlink()) {
@@ -355,16 +357,10 @@ public final class SkillArchiveReader {
   }
 
   private static String normalizeSubpathFilter(String rawFilter) {
-    if (rawFilter == null || rawFilter.isBlank()) {
+    if (StringUtils.isBlank(rawFilter)) {
       return "";
     }
-    String trimmed = rawFilter.strip();
-    while (trimmed.startsWith("/")) {
-      trimmed = trimmed.substring(1);
-    }
-    while (trimmed.endsWith("/")) {
-      trimmed = trimmed.substring(0, trimmed.length() - 1);
-    }
+    String trimmed = StringUtils.strip(rawFilter.strip(), "/");
     if (trimmed.isEmpty()) {
       return "";
     }
@@ -385,10 +381,8 @@ public final class SkillArchiveReader {
     if (normalized.startsWith("__MACOSX/") || normalized.contains("/__MACOSX/")) {
       return true;
     }
-    String trimmed =
-        normalized.endsWith("/") ? normalized.substring(0, normalized.length() - 1) : normalized;
-    int lastSlash = trimmed.lastIndexOf('/');
-    String base = lastSlash >= 0 ? trimmed.substring(lastSlash + 1) : trimmed;
+    String trimmed = StringUtils.stripEnd(normalized, "/");
+    String base = FilenameUtils.getName(trimmed);
     return ".DS_Store".equals(base) || base.startsWith("._");
   }
 
@@ -441,13 +435,10 @@ public final class SkillArchiveReader {
   }
 
   private static String sanitizeFilename(String rawFilename) {
-    if (rawFilename == null || rawFilename.isBlank()) {
+    if (StringUtils.isBlank(rawFilename)) {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
     }
-    String normalized = rawFilename.replace('\\', '/');
-    int slash = normalized.lastIndexOf('/');
-    String base = slash >= 0 ? normalized.substring(slash + 1) : normalized;
-    String stripped = base.strip();
+    String stripped = FilenameUtils.getName(StringUtils.remove(rawFilename, '\0')).strip();
     if (stripped.isEmpty()) {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
     }

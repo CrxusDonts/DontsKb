@@ -10,6 +10,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import org.apache.commons.lang3.StringUtils;
+import org.springframework.util.CollectionUtils;
 
 /**
  * 收集卡片后台 AI 理解的纯 Java 提示词组装与结构化输出解析校验器。
@@ -101,10 +103,10 @@ public final class CaptureEnrichmentParser {
     putText(card, "snapshotTitle", request.snapshotTitle());
     putText(card, "snapshotSiteName", request.snapshotSiteName());
     putText(card, "snapshotDescription", request.snapshotDescription());
-    if (!isBlank(request.rawText())) {
+    if (StringUtils.isNotBlank(request.rawText())) {
       card.put("rawText", truncateChars(request.rawText().strip(), MAX_RAW_TEXT_CHARS));
     }
-    if (!isBlank(request.snapshotMarkdown())) {
+    if (StringUtils.isNotBlank(request.snapshotMarkdown())) {
       card.put(
           "snapshotMarkdown",
           truncateChars(request.snapshotMarkdown().strip(), MAX_MARKDOWN_CHARS));
@@ -115,7 +117,7 @@ public final class CaptureEnrichmentParser {
     }
     List<String> tags =
         request.existingTagNames().stream()
-            .filter(name -> !isBlank(name))
+            .filter(StringUtils::isNotBlank)
             .map(String::strip)
             .limit(MAX_EXISTING_TAGS)
             .toList();
@@ -140,7 +142,7 @@ public final class CaptureEnrichmentParser {
   public EnrichmentResult parseAndValidate(
       String rawOutput, boolean includeImages, String modelName, SummaryBasis basis) {
     // 1. 过滤空白响应，按“整段直解 -> 代码块提取 -> 平衡花括号扫描”顺序提取 JSON 对象。
-    if (isBlank(rawOutput)) {
+    if (StringUtils.isBlank(rawOutput)) {
       return EnrichmentResult.failed(ERROR_EMPTY_MODEL_OUTPUT);
     }
     Map<?, ?> payload = parseJsonObject(rawOutput);
@@ -203,7 +205,7 @@ public final class CaptureEnrichmentParser {
     List<String> result = new ArrayList<>();
     int remaining = MAX_ENTRIES_CHARS;
     for (String entry : entries) {
-      if (isBlank(entry)) {
+      if (StringUtils.isBlank(entry)) {
         continue;
       }
       String text = entry.strip();
@@ -294,7 +296,7 @@ public final class CaptureEnrichmentParser {
   }
 
   private static Map<?, ?> tryParseMap(String json) {
-    if (isBlank(json) || !json.startsWith("{") || !json.endsWith("}")) {
+    if (StringUtils.isBlank(json) || !json.startsWith("{") || !json.endsWith("}")) {
       return null;
     }
     try {
@@ -306,7 +308,7 @@ public final class CaptureEnrichmentParser {
   }
 
   private static String normalizeText(String raw) {
-    if (isBlank(raw)) {
+    if (StringUtils.isBlank(raw)) {
       return null;
     }
     String stripped = stripUnsafeCodePoints(raw).strip();
@@ -317,7 +319,7 @@ public final class CaptureEnrichmentParser {
   }
 
   private static List<String> normalizeTags(List<?> rawTags) {
-    if (rawTags == null || rawTags.isEmpty()) {
+    if (CollectionUtils.isEmpty(rawTags)) {
       return List.of();
     }
     Map<String, String> deduped = new LinkedHashMap<>();
@@ -357,7 +359,7 @@ public final class CaptureEnrichmentParser {
   }
 
   private static void putText(Map<String, Object> card, String key, String value) {
-    if (!isBlank(value)) {
+    if (StringUtils.isNotBlank(value)) {
       card.put(key, value.strip());
     }
   }
@@ -368,9 +370,5 @@ public final class CaptureEnrichmentParser {
     }
     int endIndex = text.offsetByCodePoints(0, maxCodePoints);
     return text.substring(0, endIndex);
-  }
-
-  private static boolean isBlank(String value) {
-    return value == null || value.isBlank();
   }
 }
