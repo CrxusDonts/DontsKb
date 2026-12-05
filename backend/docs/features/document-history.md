@@ -1,20 +1,22 @@
 # 文档历史与检查点
 
-[文档导航](../README.md) · [公开契约](../contracts.md)
+[首页](../../../README.md) / [后端文档](../README.md) / 业务专题
 
-正文每次成功创建、保存、回收或恢复都在同一事务追加不可变历史。`GET /api/v1/documents/{id}/versions?limit=20&cursor=...`
-返回统一响应，data为 `{items,nextCursor}`；按真实修订倒序分页，limit为1..100，nextCursor是首个尚未返回的正整数修订，结束显式null。非法游标400。
+> [!NOTE]
+> 本文说明文档不可变版本历史、手工检查点标记及历史恢复的接口与事务规则。公开契约见 [OpenAPI](../../backend-app/src/main/resources/static/openapi.yaml) 与 [公开契约](../contracts.md)。
 
-列表项包含revision/title/savedAt/contentSchemaVersion；有手工检查点时额外包含checkpointedAt/summary。revision是实际历史标识，不生成虚构的版本UUID、actor、来源或原因。
-`GET /versions/{revision}` 返回原始标题与完整版本化正文，原生v4保留完整编辑器树。
+文档每次成功创建、保存、移入回收站或从回收站恢复时，都会在同一数据库事务内追加一条不可变历史快照。
 
-`POST /versions {baseRevision,summary?}`
-将当前已经保存的快照标记为手工检查点，返回201及Location。说明最多2000码点，省略为空。数据库先锁定归属活动文档并核对修订，再插入独立的knowledge_document_checkpoints；同修订重复请求返回首次标记，原说明不被覆盖。它不保存相同正文、不增加revision、不改写历史快照。旧修订409，其他账号或回收文档404。
+## 接口与契约
 
-`POST /versions/{revision}/restore {baseRevision}`
-将历史标题与正文提交为新的当前修订，继续执行资源批量校验、完整正文CAS、块/关系/资源投影和新历史。原快照永远不改写。资源移除不删除历史引用或存储字节。
+- **`GET /api/v1/documents/{id}/versions?limit=20&cursor=...`**：返回 `ApiResponse<{items, nextCursor}>`，按真实修订号倒序分页（`limit` 范围 `1..100`）。`nextCursor` 为下一个尚未返回的正整数修订号，尾页显式返回 `null`；非法游标返回 400。
+  - 列表项包含 `revision`、`title`、`savedAt`、`contentSchemaVersion`；存在手工检查点时附加 `checkpointedAt` 与 `summary`。`revision` 即真实历史标识，不伪造版本 UUID、actor 或变更原因。
+- **`GET /api/v1/documents/{id}/versions/{revision}`**：返回该历史修订的原始标题与完整版本化正文（原生 `schemaVersion=4` 编辑器树）。
+- **`POST /api/v1/documents/{id}/versions`**：请求体 `{baseRevision, summary?}`，将当前已保存修订标记为手工检查点，成功返回 201 与 `Location`。`summary` 最多 2000 码点，省略视为空。事务内先锁定归属活跃文档并核对修订，再写入 `knowledge_document_checkpoints`；同一修订重复标记幂等返回首次记录，不覆盖原有说明。该操作不重复保存正文、不推进 `revision`，也不改写历史快照。修订过期返回 409，外归属或回收站文档返回 404。
+- **`POST /api/v1/documents/{id}/versions/{revision}/restore`**：请求体 `{baseRevision}`，将指定历史修订的标题与正文提交为新的当前修订，完整执行资源批量归属校验、正文 CAS、块/链接/资源投影及新历史追加。原历史快照永不改写，正文移除资源也不会删除历史引用或存储字节。
 
-相关实现：[HistoryService](../../knowledge/src/main/java/com/donts/backend/knowledge/application/history/HistoryService.java)、[HistoryMapper](../../knowledge/src/main/java/com/donts/backend/knowledge/infrastructure/persistence/history/HistoryMapper.java)
-。Mockito场景见[HistoryFlowTest](../../knowledge/src/test/java/com/donts/backend/knowledge/history/HistoryFlowTest.java)
-，真实检查点、分页和权限见[KnowledgeWorkflowIT](../../backend-app/src/test/java/com/donts/backend/integration/KnowledgeWorkflowIT.java)
-。集成通过状态以当前报告为准。
+## 代码与验证入口
+
+- 核心实现：[HistoryService](../../knowledge/src/main/java/com/donts/backend/knowledge/application/history/HistoryService.java)、[HistoryMapper](../../knowledge/src/main/java/com/donts/backend/knowledge/infrastructure/persistence/history/HistoryMapper.java)。
+- 单元测试：[HistoryFlowTest](../../knowledge/src/test/java/com/donts/backend/knowledge/history/HistoryFlowTest.java)。
+- 集成验收：[KnowledgeWorkflowIT](../../backend-app/src/test/java/com/donts/backend/integration/KnowledgeWorkflowIT.java) 覆盖真实检查点、游标分页、历史恢复与跨账号权限隔离。

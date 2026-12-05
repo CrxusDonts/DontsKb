@@ -1,54 +1,92 @@
-# 文档导航
+# Java 后端文档中心
 
-[项目首页](../README.md) · [编码 Agent 约定](../AGENTS.md)
+[全仓首页](../../README.md) · [全仓文档中心](../../docs/README.md) · [后端首页](../README.md) · [后端 Agent 约定](../AGENTS.md)
 
-生产构建、缓存、定向清理与首次切换：[Java 前后端部署](production-deployment.md)。
+> [!IMPORTANT]
+> 后端采用 Maven 八模块、单应用部署（`common`、`identity`、`asset`、`knowledge`、`capture`、`blog`、`agent`、`backend-app`，基于 Java `25`、Spring Boot `4.1.2` 与 AgentScope Java `2.0.5`）。数据库以 [V1 初始 schema](../backend-app/src/main/resources/db/migration/V1__initial_schema.sql) 初始化全新空库，现行增量迁移已演进至 `V29__agent_context_compaction.sql`；首次初始化与迁移禁令见 [V1 数据库基线](operations.md#v1-数据库基线)。
 
-当前数据库仅以单个 [V1 初始 schema](../backend-app/src/main/resources/db/migration/V1__initial_schema.sql) 初始化全新空库，后续从 V2 起增量追加；首次初始化与运维边界见[操作说明](operations.md#v1-数据库基线)。历史计划、验收记录及功能专题中的旧 Vxx 是当时切片编号，已并入当前 V1，不代表可向旧链数据库直接升级。
+## 入门与工程约定
 
-当前为 Maven
-八模块、单应用部署：common、identity、asset、knowledge、capture、blog、agent、backend-app。导入导出归知识库，账号偏好归身份，全局搜索归应用编排，见[模块边界决策](decisions/0013-consolidate-business-modules.md)。旧数据和协议兼容不在范围内，实际功能见代码、契约与可执行测试，设计草案中的后续能力不代表已完成。
+| 主题 | 文档 | 说明 |
+| --- | --- | --- |
+| 环境与构建 | [开发指南](development.md) | JDK 25、Maven 命令、虚拟线程与连接池上限、本地开发栈与手工环境变量 |
+| 测试与验收 | [测试与可测性](testing.md) | 快速回归、ArchUnit 守卫、`-Pintegration`、Agent 与客户端全栈隔离验收矩阵 |
+| 编码规范 | [开发规范](coding-conventions.md) | 现行有效规范（Checkstyle / Spotless / ArchUnit 强制执行）：方法粒度、表达式、枚举、注释与并发 |
+| 依赖资料 | [依赖与官方资料](dependencies.md) | 实际使用依赖版本、官方文档入口、AgentScope/Gemini/MCP/E2B 适配边界 |
+| 协作流程 | [开发与交付说明](../CONTRIBUTING.md) | 日常验证、OpenAPI 同步、提交规范与文档维护原则 |
+| 运维与验收脚本 | [脚本导航](../scripts/README.md) | `dev.py`、`test_*.py`、`check_docs.py`、`refresh_model_context_windows.py` 与维护脚本 |
 
-| 任务                                            | 入口                                                                                                                 |
-|-------------------------------------------------|----------------------------------------------------------------------------------------------------------------------|
-| 环境、启动、调试与命令                          | [开发指南](development.md)                                                                                           |
-| Mockito 功能回归、Testcontainers 真实验收与隔离 | [测试说明](testing.md)                                                                                               |
-| 方法粒度、导入、排版、枚举、工具库与并发约定    | [开发规范（第一版草案）](coding-conventions.md)                                                                      |
-| 组件如何用、去哪里查                            | [依赖与官方资料](dependencies.md)                                                                                    |
-| 共用 DTO、统一 JSON 工具与依赖方向              | [ADR 0007](decisions/0007-common-json-and-dto.md)                                                                    |
-| 正文节点类型化、自身规则与JSON边界              | [ADR 0011](decisions/0011-content-node-objects.md)                                                                   |
-| 生命周期、引用关系、媒体响应与基础设施取舍      | [ADR 0008](decisions/0008-knowledge-lifecycle-and-infrastructure.md)                                                 |
-| 当前结构和下一轮架构问题                        | [架构状态](architecture.md)                                                                                          |
-| 后端命名、知识库首阶段模块与依赖建议            | [DontsBackend 知识库阶段方案](designs/backend-modules.md)                                                            |
-| 知识模块职责、DDD 对象与写入流程草案            | [知识模块预期形态](designs/knowledge-module.md)                                                                      |
-| 技术选择的理由与状态                            | [ADR 索引](decisions/README.md)                                                                                      |
-| HTTP、版本化正文、时间与错误规范                | [公开契约](contracts.md)                                                                                             |
-| 标题/正文投影字面子串搜索                       | [基础搜索](features/search.md)                                                                                       |
-| 不可变历史查询、CAS 恢复为新修订                | [文档历史与恢复](features/document-history.md)                                                                       |
-| 页面归属、父子关系与同级排序                    | [页面树](features/document-tree.md)                                                                                  |
-| 单篇软删除、导航提升与恢复                      | [回收站](features/trash.md)                                                                                          |
-| 私有标签、整集合替换与归属检索                  | [标签](features/tags.md)                                                                                             |
-| 私有附件、S3 存储与二进制下载                   | [附件](features/assets.md)                                                                                           |
-| 活动文档附件列表、绑定与解绑                    | [文档附件](features/document-attachments.md)                                                                         |
-| 原生Tiptap v4与版本化正文规则                   | [富文本正文](features/rich-content.md)                                                                               |
-| 原生正文图片/文件、归属与历史保护               | [正文资源](features/content-assets.md)                                                                               |
-| 有界读取、精确块、语义编辑计划与CLI             | [对外内容操作](features/content-operations.md)                                                                       |
-| Markdown预览、告警与导出                        | [Markdown交换](features/markdown.md)                                                                                 |
-| 设备挑战、浏览器明确决定与单设备撤销            | [设备授权](features/device-authorization.md)                                                                         |
-| 收集引擎 v2（卡片、快照、AI 理解、追记与转正） | [收集引擎 v2](features/captures.md)                                                                                   |
-| 私有草稿、不可变公开快照、媒体授权与撤回        | [发布](features/publishing.md)                                                                                       |
-| 多文件与ZIP预览、原子导入、原生往返导出         | [工作区交换](features/exchange.md)                                                                                   |
-| 通用个人 Agent 阶段1与后续边界                  | [Agent 运行边界](agent-runtime.md)                                                                                   |
-| Tavily Search、Extract、Crawl、异步Research | [联网工具](features/tavily.md) |
-| Agent系统提示词、模板参数与启动加载 | [提示词维护](features/agent-prompts.md) |
-| Agent原生语义与受控作品准备 | [实现与验收入口](features/agent-rich-content.md) |
-| 通用 E2B 代码、源码/结果版本、跨会话复用与个人技能 | [代码沙箱专题](features/agent-sandbox.md) |
-| Agent Java 包结构、执行编排与事务归属 | [工程结构设计提案](designs/agent-java-structure.md) |
-| JAR、镜像、资源与生产边界                       | [操作说明](operations.md)                                                                                            |
-| 开发协作与提交                                  | [贡献说明](../CONTRIBUTING.md)                                                                                       |
+## 架构、契约与决策记录
 
-## 专题与设置文档
+| 主题 | 文档 | 说明 |
+| --- | --- | --- |
+| 总体架构 | [架构现状](architecture.md) | 八模块依赖拓扑、ADR 0015 零豁免架构守卫、咨询锁、收集/博客/工作区活动与 Agent 边界 |
+| HTTP 与正文契约 | [HTTP 与正文契约](contracts.md) | `ApiResponse` 包装、全部 153 条 OpenAPI 路径索引、原生 Tiptap v4 与错误码总表 |
+| 机器可读契约 | [OpenAPI 3.1 规范](../backend-app/src/main/resources/static/openapi.yaml) | 唯一公开 HTTP 契约事实源（供 `@dontskb/api-client`、Flutter 与 CLI 生成与核对） |
+| Agent 后端运行 | [Agent 运行架构与实现](agent-runtime.md) | AgentScope `2.0.5` 接入、并发/租约/围栏、预算与超时分层、Bypass/Checkpoint、子 Agent、压缩、记忆、定时/分支与配置表 |
+| Agent 跨端协议 | [跨端 Agent 运行协议](../../docs/agent-runtime.md) | 产品交互行为、前端工作台接入与 SSE 消费规范（位于全仓 `docs/`） |
+| 技术决策 | [技术决策索引（ADR）](decisions/README.md) | `ADR 0001` 至 `ADR 0015` 状态索引与历史取舍 |
+| 已实施结构记录 | [Agent Java 工程结构](designs/agent-java-structure.md) | `agent` 模块解耦与契约重构的已实施设计记录 |
 
-- [模型服务设置](features/model-settings.md)：个人 Responses / Gemini 配置、加密主密钥、任务版本与恢复边界。
-- [工具服务设置](features/tool-service-settings.md)：Tavily / E2B 页面配置、凭据版本与任务绑定。
-- 其他历史验收与过程记录已从公开仓库清理，可执行的单元、集成与隔离验收入口见[测试说明](testing.md)。
+## 业务模块专题
+
+### 身份、会话、附件与跨模块检索（`identity` / `asset` / `backend-app`）
+
+| 主题 | 文档 | 说明 |
+| --- | --- | --- |
+| Redis 与会话 | [Redis、会话与登录限流](features/redis.md) | 单一 RedissonClient、Sa-Token 30 天滑动会话、OVERALL 限流与博客缓存 |
+| 设备授权 | [设备授权](features/device-authorization.md) | 匿名挑战、轮询兑换、浏览器决策与单设备撤销 |
+| 账号偏好 | [账号通用偏好](features/preferences.md) | 主题、字体与正文宽度的按账号读取与部分更新 |
+| 私有附件 | [私有附件：预签名直传与确认](features/assets.md) | 预签名条件直传、SHA-256 核验、私有下载与临时对象清理 |
+| 全局检索 | [知识与收集搜索](features/search.md) | 跨文档与收集的有界游标搜索与筛选条件 |
+
+### 知识库与工作区交换（`knowledge`）
+
+| 主题 | 文档 | 说明 |
+| --- | --- | --- |
+| 原生正文 | [原生富文本正文](features/rich-content.md) | Tiptap `schemaVersion=4` 节点模型、类型化属性与整篇预算 |
+| 正文资源 | [正文图片、文件与历史资源](features/content-assets.md) | 正文内私有资源归属校验与不可变历史保护 |
+| 对外内容操作 | [对外内容操作](features/content-operations.md) | 有界读取、精确原生块、语义编辑预览与 CAS/幂等提交 |
+| 历史与检查点 | [文档历史与检查点](features/document-history.md) | 不可变快照游标分页、手工检查点与 CAS 恢复 |
+| 页面树 | [页面树](features/document-tree.md) | 广度优先平铺树、环检测、同级重排与咨询锁 |
+| 收藏与最近访问 | [收藏与最近访问](features/navigation-state.md) | 独立导航状态、全量收藏与最近 20 篇访问 |
+| 回收站 | [回收站](features/trash.md) | 单篇软删除、直接子节点提升、`PageResult` 分页与恢复 |
+| 标签 | [标签与文档关联](features/tags.md) | 私有标签、`by-name` 精确查询与整集合替换 |
+| 手工附件 | [文档附件关联](features/document-attachments.md) | 活动文档手工附件列表、幂等绑定与解绑 |
+| Markdown 交换 | [Markdown 预览与导出](features/markdown.md) | CommonMark/GFM 适配、GitHub Alert 导入、告警与无副作用预览 |
+| 离线导入导出 | [离线导入与导出](features/exchange.md) | 多 Markdown/HTML/ZIP 预检、原子导入与原生往返导出 |
+
+### 收集箱与个人博客（`capture` / `blog`）
+
+| 主题 | 文档 | 说明 |
+| --- | --- | --- |
+| 收集箱 | [收集模块](features/captures.md) | 幂等卡片、扩展快照与安全抓取、私有封面、AI 理解、双源标签、追记与转正 |
+| 个人博客发布 | [独立博客发布](features/publishing.md) · [博客前端包](../blog/frontend/README.md) | 站点/草稿/冻结预览、不可变公开快照、独立媒体授权、公开路由与缓存 |
+
+### 个人 Agent 与外部工具（`agent`）
+
+| 主题 | 文档 | 说明 |
+| --- | --- | --- |
+| 模型服务设置 | [个人模型服务设置](features/model-settings.md) | Responses / Gemini 服务商与个人配置、AES-256-GCM 主密钥与任务版本冻结 |
+| 工具服务设置 | [工具服务设置](features/tool-service-settings.md) | Tavily / E2B / Outbound Proxy 账号配置、凭据版本与任务绑定 |
+| 提示词维护 | [Agent 的提示词与工具选择](features/agent-prompts.md) | 内置提示词资源、启动期校验与模板参数 |
+| 原生作品准备 | [Agent 原生语义与作品准备](features/agent-rich-content.md) | Mermaid / draw.io / HTML 作品准备、E2B 渲染校验与提案绑定 |
+| E2B 代码沙箱 | [E2B 代码执行与可复用作品](features/agent-sandbox.md) | 按需远端执行、标准 `SKILL.md` 技能、工作区检查点与发布产物 |
+| Tavily 联网工具 | [Tavily 联网工具](features/tavily.md) | Search / Extract / Crawl / 异步 Research 与出站代理边界 |
+
+## 构建、部署与运维
+
+| 主题 | 文档 | 说明 |
+| --- | --- | --- |
+| 生产构建与部署 | [Java 生产构建与部署](production-deployment.md) | Actions 触发、三阶段 Docker 构建与缓存、Cloudflare Workers 前端回源与 `ops/cf-proxy` |
+| 本地操作与维护 | [本地操作与维护边界](operations.md) | 开发栈操作、V1 数据库基线、S3 直传 CORS、停写式联合备份恢复与主密钥运维 |
+| 全仓生产运维 | [生产运维手册](../../docs/operations.md) | 跨端公网拓扑、认证生命周期与全仓运维总览 |
+
+<details>
+<summary>历史设计草案与分域契约参考（仅作背景，不作为现行实现依据）</summary>
+
+- [DontsBackend 命名与知识库首阶段模块方案](designs/backend-modules.md)：早期独立服务端阶段草案，已被 `ADR 0013`、`ADR 0015` 与现行八模块架构取代。
+- [知识模块预期形态](designs/knowledge-module.md)：早期知识库讨论草案，现行契约与能力见 [架构现状](architecture.md) 与 [HTTP 与正文契约](contracts.md)。
+- `backend/docs/contracts/{capture,device,exchange,publishing}-openapi.yaml`：历史分域 OpenAPI 片段，其路径均已收敛至唯一事实源 [openapi.yaml](../backend-app/src/main/resources/static/openapi.yaml)。
+
+</details>

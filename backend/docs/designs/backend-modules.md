@@ -1,11 +1,9 @@
 # DontsBackend 命名与知识库首阶段模块方案
 
-> 模块清单及错误类型工程归属已由 [ADR 0013](../decisions/0013-consolidate-business-modules.md)
-> 接续；本页保留原始取舍，当前结构见[架构](../architecture.md)。
+[首页](../../../README.md) / [后端文档](../README.md) / 设计记录
 
-状态：早期方案，部分内容已落地；当前模块、命名与完成范围以[架构现状](../architecture.md)
-为准。当前以 [ADR 0005](../decisions/0005-knowledge-first-fresh-start.md) 为准：新知识库优先，无旧数据或协议兼容要求，Agent
-延后。之前七模块同时作为首批目标的建议已调整，不为后续能力创建空工程。
+> [!WARNING]
+> **历史设计草案（已归档）**：本文为早期 `DontsKb-server` 独立后端阶段的模块草案，已被 [ADR 0013](../decisions/0013-consolidate-business-modules.md)、[ADR 0015](../decisions/0015-architecture-hardening-and-single-track-agent.md) 及现行 Maven 八模块架构取代，仅保留作历史参考。现行架构与模块边界以 [架构现状](../architecture.md) 为准。
 
 [架构入口](../architecture.md) · [组织原则](../decisions/0004-business-modules-pragmatic-ddd.md) · [知识模块草案](knowledge-module.md)
 

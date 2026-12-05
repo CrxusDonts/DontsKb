@@ -1,143 +1,129 @@
 # DontsKb Java 后端
 
-位于完整产品仓库的 `backend/`，基于 Java 和 Spring Boot 的个人应用后端，为知识管理、材料收集、内容发布和个人 Agent 提供统一的服务与数据能力。
+[全仓首页](../README.md) · [全仓文档](../docs/README.md) · [后端文档](docs/README.md) · [脚本导航](scripts/README.md) · [贡献说明](CONTRIBUTING.md)
 
-项目采用 Maven 多模块组织，按业务划分模块，以单个应用部署。知识库是首个核心应用，个人 Agent 作为独立业务模块接入。
+> DontsKb 的唯一业务后端，采用 Java 25、Spring Boot 4.1.2 与 Maven 八模块单体架构。它把知识库、收集箱、个人博客、私有附件和个人 Agent 统一跑在同一个服务进程里，对外暴露静态 OpenAPI 3.1 契约，以单个可执行 JAR 或容器镜像部署。
 
-[快速开始](#快速开始) · [项目结构](#项目结构) · [开发与测试](#开发与测试) · [文档](docs/README.md)
+## 核心能力
 
-## 主要功能
-
-- **知识库**：富文本正文、页面树、标签、收藏、最近访问与搜索，支持版本历史、检查点和回收站。
-- **材料收集**：收集箱、网页预览、材料整理与批量操作。
-- **内容发布**：将文档发布为公开快照，支持私有草稿与发布撤回。
-- **导入导出**：支持 Markdown、HTML 与 ZIP 工作区交换，导入前可预览。
-- **账号与附件**：账号认证、设备会话、账号偏好，以及基于 S3 的私有附件和预签名直传。
-- **个人 Agent**：基于 AgentScope Java 2 的会话、知识问答、研究、内容审批、MCP 连接与个人记忆。
-
-正文以版本化 Tiptap JSON 为权威格式，Markdown 用于导入导出。Agent 的可用性由账号模型与服务配置决定，本地配置与已验证范围见 [Agent 运行说明](docs/agent-runtime.md)。
+- 知识库与首页活动：正文以版本化 Tiptap JSON（`schemaVersion: 4`）持久化，支持页面树、双源标签、全文检索、反向链接、嵌入式 HTML 作品、图表块、不可变历史检查点与回收站，并为客户端首页按日汇总写作、收集和 Agent 活动。
+- 收集箱：支持幂等创建和浏览器扩展直传 DOM 主文快照（`clientSnapshot`），服务端负责安全抓取网页与缓存封面。卡片支持阅读、书签与快照视图切换、追加时间线笔记、双源标签、后台 AI 摘要/OCR 以及一键转为正式文章。
+- 个人博客：根据选定文档生成独立公开快照并由服务端渲染页面，涵盖主页、文章、标签、归档、站内搜索、RSS 与 sitemap，并支持 AI 辅助填写公开资料、嵌入式 HTML 自适应展示和随提交打包的静态资源。知识库后续修改不会自动覆盖线上内容。
+- 导入导出、账号与附件：支持 Markdown、HTML 和 ZIP 工作区预览导入与导出；账号由部署者本地初始化，签发 30 天滑动续期的 opaque Bearer 与设备会话；私有附件原字节不可变地存入 S3，支持预签名直传与归属校验。
+- 个人 Agent（AgentScope Java 2.0.5）：在设置中配置好模型服务后即可使用。主任务支持流式问答、通过 `delegate_tasks` 并发派生只读子 Agent 并按需查看轨迹、默认审批或 Bypass 免审批加改前检查点回滚；同时提供四层上下文压缩（L1 微压缩、L2 任务内摘要、手动会话压缩与内嵌模型窗口目录）、四层个人记忆与静默后台归并、远程 MCP 接入（含 GitHub OAuth 预设）、原会话定时任务、从任意消息另开对话、个人技能与按需 E2B 沙箱。
 
 ## 技术栈
 
-| 领域 | 技术 |
+| 领域 | 技术与版本 |
 | --- | --- |
-| 语言与框架 | Java 25、Spring Boot 4.1 |
-| 数据存储 | PostgreSQL、MyBatis-Plus、HikariCP、Flyway |
-| 会话与缓存 | Sa-Token、Redis、Redisson |
-| 对象存储 | S3 协议、AWS SDK v2；本地使用 SeaweedFS |
-| AI 与 Agent | AgentScope Java 2 |
-| JSON 与内容处理 | Jackson 3、CommonMark、jsoup |
-| 日志 | SLF4J、Logback |
-| 测试与质量检查 | JUnit、Mockito、Testcontainers、ArchUnit、Checkstyle、Spotless |
+| 语言与框架 | Java 25、Spring Boot 4.1.2、Maven `[3.9.16, 4)`（内置 `mvnw`） |
+| 数据存储与迁移 | PostgreSQL、MyBatis-Plus 3.5.18、HikariCP、Flyway（`V1` 至 `V29`） |
+| 会话与缓存 | Sa-Token 1.46.0、Redis、Redisson 4.8.0 |
+| 对象存储 | S3 协议、AWS SDK v2 2.57.4（本地开发使用 SeaweedFS） |
+| AI 与 Agent | AgentScope Java 2.0.5、Google GenAI 1.58.0、OpenAI Responses |
+| 内容与协议 | OpenAPI 3.1.0（153 条路径）、Jackson 3、CommonMark、jsoup |
+| 测试与质量门禁 | JUnit、Mockito、Testcontainers 2.0.5、ArchUnit 1.5.1、Checkstyle 13.5.0、Spotless 3.11.0 |
 
-依赖版本以 [pom.xml](pom.xml) 为准，使用方式与官方资料见[依赖指南](docs/dependencies.md)。
+完整依赖清单见 [pom.xml](pom.xml)，用法与边界见 [依赖指南](docs/dependencies.md)。
 
 ## 快速开始
 
-### 环境要求
+### 前置要求
 
-- JDK 25，确保 `JAVA_HOME` 指向该版本。
-- Python 3.10+。
-- Docker 与 Docker Compose，Docker 服务已启动。
+- JDK 25（确保 `JAVA_HOME` 指向 JDK 25）
+- Python 3.10+
+- Docker 与 Docker Compose（用于拉起本地 PostgreSQL、Redis 与 SeaweedFS）
 
-使用仓库自带的 Maven Wrapper，无需另行安装 Maven；依赖优先通过腾讯云镜像下载。
+### 构建与启动后端
 
-### 启动后端
-
-在产品仓库的 `backend/` 目录依次执行：
+在 `backend/` 目录依次执行：
 
 ```bash
-# 构建、运行快速检查并生成可执行 JAR
+# 运行快速检查并打包 backend-app/target/donts-backend.jar
 ./mvnw verify
 
-# 启动 PostgreSQL、Redis 和 S3 兼容存储
+# 启动本地 PostgreSQL、Redis 与 S3 兼容存储
 python3 scripts/dev.py up
 
-# 首次使用时创建账号，按提示输入密码
+# 首次使用创建账号（没有默认账号，密码至少 12 位）
 python3 scripts/dev.py init-user owner
 
-# 启动后端
+# 启动后端服务（默认监听 http://127.0.0.1:8080）
 python3 scripts/dev.py run
 ```
 
-没有默认账号或密码；`owner` 是示例用户名，可替换为自己的用户名。密码至少 12 个字符，已有账号无需再次初始化。
-
-启动后，服务地址为 `http://127.0.0.1:8080`。在另一个终端检查应用、数据库与 Redis 是否就绪：
+在另一个终端检查应用、数据库和 Redis 是否就绪：
 
 ```bash
 curl --fail http://127.0.0.1:8080/health/ready
 ```
 
-当前 [V1 初始 schema](backend-app/src/main/resources/db/migration/V1__initial_schema.sql) 仅支持全新空数据库；2026-11-22 经用户明确授权在旧 V1–V67 归并基础上清理 10 张零调用历史表与废弃列/约束，并将 V1–V13 归并为单一基线，后续变更从 V2 起增量追加。已应用旧链的开发库不能直接运行当前版本，也不会自动 repair、修改 Flyway history 或清库；新库与文章导入边界见[运维说明](docs/operations.md#新-v1-基线与文章迁入)。
-
-开发脚本自动生成本地中间件凭据，保存于 Git 忽略的 `.local/` 目录，重复启动保留已有配置与数据。手工配置、端口调整和 IDE 调试见[开发指南](docs/development.md)。
-
-按 `Ctrl+C` 停止后端；停止开发中间件并保留数据卷：
+停止开发中间件并保留数据卷：
 
 ```bash
 python3 scripts/dev.py down
 ```
 
-### 与客户端一起运行
+### 与 Web 客户端联调
 
-完成上述构建、中间件与账号初始化后，使用以下命令替代单独启动后端：
+完成上面的构建、中间件启动和账号初始化后，可以直接在产品仓库根目录运行 `corepack pnpm dev`，或在 `backend/` 目录运行：
 
 ```bash
 python3 scripts/workspace.py --client-root /absolute/path/to/DontsKb
 ```
 
-将路径替换为已安装依赖的产品仓库根目录，也可从产品根运行 `corepack pnpm dev`。该命令启动后端（8080）和 Web（5173）；博客 HTML 由 Java 模板渲染，浏览器资源与模板按同一提交打包；客户端环境要求见[测试与联调说明](docs/testing.md)。
+该入口同时启动 Java 后端（`8080`）和 Web 工作区（`5173`）。开发脚本自动生成的本地中间件凭据存放在 Git 忽略的 `.local/` 目录中，重复启动会保留已有配置与数据。
 
-## 项目结构
+## 八模块目录结构
 
 ```text
-.
-├── common/        # 共用错误、响应类型与 JSON 支持
-├── identity/      # 账号、设备会话与偏好
-├── asset/         # 私有附件与对象存储
-├── knowledge/     # 知识库、正文、历史及导入导出
-├── capture/       # 收集箱与材料整理
-├── blog/          # 博客发布、模板、公开快照与 frontend/ 浏览器资源
-├── agent/         # 个人 Agent、任务与工具集成
-├── backend-app/   # 应用启动、模块组装、全局搜索与数据库迁移
-├── scripts/       # 开发与验收入口；acceptance/agent 为内部场景包
-└── docs/          # 开发文档、公开契约与技术决策
+backend/
+├── common/        共用错误码、统一响应信封与 JSON 支持
+├── identity/      账号认证、设备授权、opaque 会话与个人偏好
+├── asset/         私有附件元数据、归属校验与 S3 对象存储
+├── knowledge/     知识库页面树、正文、修订历史、导入导出与活动投影
+├── capture/       收集箱、网页快照抓取、追记时间线与转正
+├── blog/          博客发布、Thymeleaf 模板、公开快照与 frontend/ 静态资源
+├── agent/         个人 Agent、子 Agent、记忆、压缩、MCP、定时任务与沙箱
+├── backend-app/   应用入口、全局检索、OpenAPI 静态契约与 Flyway 迁移
+├── deploy/        后端生产 Dockerfile、Compose 与环境变量示例
+├── scripts/       开发、验收、模型窗口刷新与运维脚本
+└── docs/          服务端开发指南、公开契约、专题与 ADR
 ```
 
-业务模块内按需采用 DDD 分层，层内按功能分包；模块通过公开 API 协作。结构与依赖边界见[架构说明](docs/architecture.md)。
+各业务模块内按需划分为应用、领域、基础设施和 HTTP 层，跨模块只通过公开 API 交互，模块边界由 ArchUnit 测试守护。
 
-## 开发与测试
+## 测试与容器镜像
 
 | 命令 | 用途 |
 | --- | --- |
-| `./mvnw test` | 快速功能回归、架构与协议测试，无需 Docker 或模型密钥 |
-| `./mvnw verify` | 快速测试、质量检查与 JAR 打包 |
-| `./mvnw verify -Pintegration` | 加跑 Testcontainers 集成测试、真实 JAR HTTP 与镜像启动验收，需要 Docker |
-| `python3 -m unittest discover -s scripts/tests` | 开发与验证脚本测试 |
-| `python3 scripts/check_docs.py` | 本地文档链接检查 |
+| `./mvnw test` | 快速单元回归、架构与协议测试，无需 Docker 或模型密钥 |
+| `./mvnw verify` | 快速测试、Checkstyle/Spotless 格式检查与可执行 JAR 打包 |
+| `./mvnw verify -Pintegration` | 运行 Testcontainers 集成测试、真实 JAR HTTP 与容器启动验收（需 Docker） |
+| `python3 -m unittest discover -s scripts/tests` | Python 开发与验收脚本单元测试 |
+| `python3 scripts/check_docs.py` | 后端文档相对路径链接检查 |
 
-脚本分类与入口见[脚本导航](scripts/README.md)。集成测试自行创建临时中间件，无需提前执行 `dev.py up`。测试选择、环境隔离与客户端验收见[测试说明](docs/testing.md)。
-
-构建产物为 `backend-app/target/donts-backend.jar`。本地构建容器镜像（从 `backend/` 执行，使用产品根上下文）：
+集成测试会自动创建临时中间件，不需要预先执行 `dev.py up`。可执行包产出在 `backend-app/target/donts-backend.jar`，在 `backend/` 目录使用产品根上下文即可构建本地容器镜像：
 
 ```bash
 docker build -f deploy/Dockerfile -t donts-backend:local ..
 ```
 
-镜像配置与运行方式见[运维说明](docs/operations.md)。
+## 核心约定与边界
 
-## 文档
+- 数据库基线：[V1 初始 schema](backend-app/src/main/resources/db/migration/V1__initial_schema.sql) 仅适用于全新空库，后续结构演进一律通过增量迁移追加（当前已到 `V29__agent_context_compaction.sql`）。不修改已应用基线，也不对旧链开发库做自动 repair 或清库，迁入步骤见 [运维说明](docs/operations.md#v1-数据库基线)。
+- 契约单一信源：公开 HTTP 接口以 [openapi.yaml](backend-app/src/main/resources/static/openapi.yaml) 为准，接口变更后要在仓库根目录同步更新 `@dontskb/api-client`。
+- 凭据与日志保护：模型服务与 MCP 密钥按账号加密存库；日志关闭框架底层 wire 与 header 输出，避免把密钥或会话令牌打入日志。
+
+## 相关文档
 
 | 文档 | 内容 |
 | --- | --- |
-| [开发指南](docs/development.md) | 环境、配置、启动与调试 |
-| [架构说明](docs/architecture.md) | 模块职责、分层与依赖边界 |
-| [公开契约](docs/contracts.md) / [OpenAPI](backend-app/src/main/resources/static/openapi.yaml) | HTTP 接口、统一响应与正文格式 |
-| [编码规范](docs/coding-conventions.md) | 命名、注释、封装、表达式与并发约定 |
-| [依赖指南](docs/dependencies.md) | 组件版本、用法与官方资料 |
-| [测试说明](docs/testing.md) | Mockito 回归、Testcontainers 与客户端验收 |
-| [Agent 运行说明](docs/agent-runtime.md) | 模型配置、功能开关与运行边界 |
-| [运维说明](docs/operations.md) | JAR、镜像、存储与部署配置 |
-| [技术决策](docs/decisions/README.md) | 已接受的架构与技术取舍 |
+| [开发指南](docs/development.md) | 环境准备、本地配置、端口调整与 IDE 调试 |
+| [架构说明](docs/architecture.md) | 八模块职责、分层方式与依赖边界 |
+| [公开契约](docs/contracts.md) / [OpenAPI](backend-app/src/main/resources/static/openapi.yaml) | HTTP 接口规范、统一响应信封与正文契约 |
+| [Agent 运行说明](docs/agent-runtime.md) | 任务循环、工具目录、压缩、子 Agent 与记忆实现 |
+| [测试说明](docs/testing.md) · [运维说明](docs/operations.md) | 测试矩阵、镜像运行、备份恢复与生产部署 |
+| [编码规范](docs/coding-conventions.md) · [技术决策](docs/decisions/README.md) | Java 编码约定与已接受的架构决策记录 |
 
-完整专题见[文档导航](docs/README.md)。参与开发前阅读[贡献说明](CONTRIBUTING.md)；编码 Agent 同时遵循 [AGENTS.md](AGENTS.md)。
+更多服务端专题见 [后端文档导航](docs/README.md)；编码 Agent 同时遵守 [backend/AGENTS.md](AGENTS.md)。

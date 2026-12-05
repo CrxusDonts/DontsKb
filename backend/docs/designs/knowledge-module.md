@@ -1,7 +1,9 @@
 # 知识模块预期形态
 
-状态：早期知识库讨论草案，基础写作、组织与可靠性已逐批实施。本文保留设计理由与后续候选，实际范围、正文契约和验证以[架构现状](../architecture.md)、[公开契约](../contracts.md)
-和专题文档为准。
+[首页](../../../README.md) / [后端文档](../README.md) / 设计记录
+
+> [!WARNING]
+> **历史设计草案（已归档）**：本文为早期知识库讨论草案，基础写作、页面组织、历史快照、附件与交换能力已按现行契约落地，本文仅保留作早期设计背景参考。现行结构、公开契约与验证入口以 [架构现状](../architecture.md)、[HTTP 与正文契约](../contracts.md) 及对应业务专题为准。
 
 [架构入口](../architecture.md) · [当前优先级](../decisions/0005-knowledge-first-fresh-start.md) · [模块方案](backend-modules.md) · [测试约定](../testing.md)
 

@@ -1,243 +1,186 @@
 # HTTP 与正文契约
 
-[文档导航](README.md)
+[首页](../../README.md) / [后端文档](README.md) / 架构与决策
 
-本页描述当前实现。机器可读契约为 [OpenAPI 3.1](../backend-app/src/main/resources/static/openapi.yaml)，运行时通过
-`GET /openapi.yaml` 公开；该文件手工维护，不由 Controller 自动生成，也没有 Swagger UI。接口从新系统起步，不兼容旧 DontsKb
-的数据或 API，见 [ADR 0005](decisions/0005-knowledge-first-fresh-start.md)。
+> [!NOTE]
+> 服务端 HTTP 公开契约以 [OpenAPI 3.1](../backend-app/src/main/resources/static/openapi.yaml) 为唯一事实源（共 153 条路径、182 个操作，运行时通过 `GET /openapi.yaml` 公开，无 Swagger UI）。`backend/docs/contracts/` 下的四个分域 `.yaml` 仅保留为历史拆分片段，不再作为独立契约源。
 
-## HTTP 入口
+## 响应包装与协议例外
 
-业务接口前缀为 `/api/v1`。所有业务 JSON 响应统一为 JSON `{ "code": "...", "desc": "...", "data": ... }`，保留原 HTTP
-状态语义。成功固定为 `code: "success"`、`desc: "成功"`；失败沿用业务错误码且 `data` 显式为 null。成功无数据也返回
-`data: null`，不省略字段。
+业务接口统一位于 `/api/v1`。所有业务 JSON Controller 显式返回 `ApiResponse<T>`，结构固定为 `{"code": "...", "desc": "...", "data": ...}`，并保留真实 HTTP 状态码：
 
-JSON Controller 显式返回 `ApiResponse<T>`，不返回 `ResponseEntity`、裸实体或框架分页对象，也不使用全局响应拦截器盲目包装。私有附件下载、发布媒体和工作区
-ZIP 导出通过 void HttpServletResponse 返回二进制，公开 feed/sitemap 可返回 XML；这些是明确的协议例外，不使用 ResponseEntity
-或 base64 JSON。错误仍按业务 JSON 返回。健康/Actuator 与静态 OpenAPI 文件不包装。
+- 成功固定为 `code: "success"`、`desc: "成功"`；无数据响应显式输出 `"data": null`。
+- 失败使用稳定业务错误码，`"data"` 显式为 `null`，不返回异常类名、SQL 或堆栈。
+- 禁止使用 `ResponseEntity`、裸实体/集合或全局隐式包装。
 
-| 方法与路径                                                | 成功状态  | 行为                                                                       |
-|-----------------------------------------------------------|-----------|----------------------------------------------------------------------------|
-| `POST /api/v1/auth/login`                                 | 200       | 用户名、密码登录，返回不透明 Bearer 凭据、到期时刻和用户                   |
-| `GET /api/v1/auth/me`                                     | 200       | 当前用户的 `id`、`username`                                                |
-| `POST /api/v1/auth/logout`                                | 200       | 撤销本次请求所持会话，`data: null`                                         |
-| `POST /api/v1/documents`                                  | 201       | 创建自己的文档与父位置，支持 operationId 幂等重试；`Location` 指向读取路径 |
-| `GET /api/v1/documents?limit=50`                          | 200       | 当前用户最近更新的文档摘要数组                                             |
-| `GET /api/v1/documents/{id}`                              | 200       | 读取自己的完整文档                                                         |
-| `PUT /api/v1/documents/{id}`                              | 200       | 按 `baseRevision` 保存整篇标题与正文                                       |
-| `POST /api/v1/documents/markdown/preview`                 | 200       | Markdown转原生v4正文及告警，仅批量读取归属资源元数据，不写文档             |
-| `GET /api/v1/documents/{id}/markdown`                     | 200       | 导出活动文档当前修订，JSON包含标题、Markdown与告警                         |
-| `GET /api/v1/search?q=...&scope=all&limit=20`             | 200       | 跨文档与收集的有界搜索，支持 `scope=documents`、`tag`、`rootDocumentId` 与游标分页 |
-| `GET /api/v1/documents/{id}/versions?limit=20&cursor=...` | 200       | data为items/nextCursor，真实修订倒序分页                                   |
-| `POST /api/v1/documents/{id}/versions`                    | 201       | 对当前修订建立独立手工检查点；不增加正文修订，返回 Location                |
-| `GET /api/v1/documents/{id}/versions/{revision}`          | 200       | 读取指定修订快照                                                           |
-| `POST /api/v1/documents/{id}/versions/{revision}/restore` | 200       | 按当前 `baseRevision` 将历史标题与正文恢复为新修订                         |
-| `GET /api/v1/document-tree`                               | 200       | 返回当前用户全部页面的平铺树数组                                           |
-| `PUT /api/v1/document-tree/{id}/position`                 | 200       | 移动或重排页面，返回完整平铺树                                             |
-| `POST /api/v1/documents/{id}/trash`                       | 200       | 按 baseRevision 软删除单篇，返回新修订文档                                 |
-| `GET /api/v1/trash?page=1&pageSize=20`                    | 200       | data为items/total/page/pageSize，准确回收站分页                            |
-| `POST /api/v1/trash/{id}/restore`                         | 200       | 从回收站恢复为根，返回新修订文档                                           |
-| `GET /api/v1/tags?limit=50`                               | 200       | 私有标签数组                                                               |
-| `POST /api/v1/tags`                                       | 201       | 创建标签，Location 指向标签资源                                            |
-| `GET /api/v1/tags/{id}`                                   | 200       | 读取自己的单个标签                                                         |
-| `PUT /api/v1/tags/{id}`                                   | 200       | 改名，返回标签                                                             |
-| `DELETE /api/v1/tags/{id}`                                | 200       | 删除标签并清关联，data 为 null                                             |
-| `GET /api/v1/documents/{id}/tags`                         | 200       | 活动文档的标签数组                                                         |
-| `PUT /api/v1/documents/{id}/tags`                         | 200       | 整集合替换，最多 20 个唯一标签                                             |
-| `GET /api/v1/tags/{id}/documents?limit=50`                | 200       | 标签下活动文档摘要                                                         |
-| `POST /api/v1/assets/uploads`                                     | 201       | JSON准备直传票据，返回稳定ID与Location                              |
-| `GET /api/v1/assets/{id}`                                 | 200       | 私有附件元数据                                                             |
-| `GET /api/v1/assets/{id}/content`                         | 200       | 私有原始字节，非 JSON 包装                                                 |
-| `GET /api/v1/documents/{id}/attachments`                  | 200       | 当前活动文档的附件元数据数组                                               |
-| `GET /api/v1/documents/{id}/content-assets`               | 200       | 当前正文引用资源的元数据数组，首现保序去重                                 |
-| `POST /api/v1/documents/{id}/attachments`                 | 200       | 绑定自己的已上传附件，重复绑定幂等                                         |
-| `DELETE /api/v1/documents/{id}/attachments/{assetId}`     | 200       | 只解绑，data 为 null                                                       |
-| `GET /health/ready`                                       | 200 / 503 | 应用、PostgreSQL 和 Redis 的就绪状态                                       |
-| `GET /health/liveness`                                    | 200 / 503 | 应用存活状态                                                               |
+以下五类接口为明确的协议例外，不套 `ApiResponse`：
 
-健康接口成功为 `{"status":"UP"}`，失败使用 Actuator 健康结构，不套用业务错误结构。健康详情不公开；`env`、`configprops`
-等敏感运维入口未暴露。readiness 不探测 S3 对象存储或模型；需用实际业务请求验证其可用性。
+1. **二进制下载与导出**：私有附件下载（`/api/v1/assets/{id}/content`）、博客预览/公开媒体、工作区 ZIP 导出通过 `void HttpServletResponse` 直接输出字节；出错时仍返回标准错误 JSON。
+2. **XML 订阅与站点地图**：公开博客 `feed.xml`、`sitemap.xml` 及分页 sitemap 返回 XML。
+3. **认证 SSE 事件流**：`GET /api/v1/agent/conversations/{id}/events` 输出 `text/event-stream`。
+4. **博客服务端渲染页面**：`/blog/{siteKey}` 与 `/blog-preview/**` 输出 HTML。
+5. **健康检查与静态 OpenAPI**：`/health/ready`、`/health/liveness` 返回 Actuator JSON（成功为 `{"status":"UP"}`，不公开 `show-details`），`/openapi.yaml` 返回静态文件。
+
+请求体上限方面：JSON 请求体由 `RequestBodyLimit` 统一限制为 `8 MiB`（同时校验声明长度与实际读取字节，防止分块传输绕过）；multipart 总请求上限 `8 MiB`，单文件附件直传上限 `6 MiB`，工作区导出 ZIP 上限 `20 MiB`。
+
+## 公开接口总览
+
+完整请求体、响应字段、枚举值与查询参数以 [openapi.yaml](../backend-app/src/main/resources/static/openapi.yaml) 为准。下表按业务域列出当前全部公开端点入口。
+
+### 健康、应用元数据与工作区活动
+
+| 方法与路径 | 成功状态 | 说明 |
+| --- | --- | --- |
+| `GET /health/ready` | 200 / 503 | 应用、PostgreSQL 与 Redis 就绪状态（不探测 S3 或模型） |
+| `GET /health/liveness` | 200 / 503 | 应用进程存活状态 |
+| `GET /api/v1/application` | 200 | 读取可信 Web 部署元数据（需鉴权，不暴露中间件配置） |
+| `GET /api/v1/workspace/activity` | 200 | 汇总登录账号在指定自然日范围内的写作、收集与 Agent 活动及 Token 小计 |
+| `GET /api/v1/workspace/activity/day` | 200 | 分页读取指定自然日有活动且当前可访问的页面、收集与会话明细 |
+
+### 认证、设备授权与账号偏好
+
+| 方法与路径 | 成功状态 | 说明 |
+| --- | --- | --- |
+| `POST /api/v1/auth/login` | 200 | 用户名与密码登录，返回不透明 Bearer 凭据、过期时刻与用户 |
+| `GET /api/v1/auth/me` | 200 | 读取当前用户 `id` 与 `username` |
+| `POST /api/v1/auth/logout` | 200 | 撤销当前请求所持会话，`data: null` |
+| `POST /api/v1/auth/device/authorize` | 201 | 匿名创建 10 分钟设备授权挑战 |
+| `POST /api/v1/auth/device/token` | 200 | 按 5 秒间隔轮询并一次性兑换设备会话 |
+| `POST /api/v1/auth/device/inspect` | 200 | 登录后核对设备名称与挑战状态 |
+| `POST /api/v1/auth/device/decision` | 200 | 登录后明确允许或拒绝设备授权 |
+| `GET /api/v1/auth/devices` | 200 | 分页列出当前账号已授权设备元数据 |
+| `POST /api/v1/auth/devices/{id}/revoke` | 200 | 撤销单个设备会话 |
+| `GET /api/v1/settings/preferences` | 200 | 读取账号主题、字体与正文宽度偏好（首次默认值不落库） |
+| `PATCH /api/v1/settings/preferences` | 200 | 部分更新账号偏好（省略保持，显式 `null` 拒绝） |
+
+### 知识文档、正文操作、组织与交换
+
+| 方法与路径 | 成功状态 | 说明 |
+| --- | --- | --- |
+| `GET /api/v1/documents` | 200 | 列出本人最近更新的活动文档摘要数组（`limit` 1~100，默认 50） |
+| `POST /api/v1/documents` | 201 | 创建文档并可选指定父节点、位置与幂等 `operationId` |
+| `GET /api/v1/documents/{id}` | 200 | 读取本人完整活动文档 |
+| `PUT /api/v1/documents/{id}` | 200 | 按 `baseRevision` 整篇替换保存标题与正文 |
+| `GET /api/v1/documents/{id}/content` | 200 | 同一修订上有界读取正文（默认 `text`/12,000，支持游标续读） |
+| `GET /api/v1/documents/{id}/blocks/{blockId}` | 200 | 精确读取单个完整原生块及直接父身份 |
+| `POST /api/v1/documents/{id}/edits/preview` | 200 | 语义编辑计划无写入预览，返回候选与 digest |
+| `POST /api/v1/documents/{id}/edits/commit` | 200 | 摘要校验、CAS 与持久幂等语义编辑提交 |
+| `POST /api/v1/documents/markdown/preview` | 200 | Markdown 转原生 v4 正文与告警（不写库、不访问外网） |
+| `GET /api/v1/documents/{id}/markdown` | 200 | 导出活动文档当前修订为 Markdown 与告警 |
+| `GET /api/v1/documents/{id}/versions` | 200 | 游标分页读取真实修订倒序历史摘要 |
+| `POST /api/v1/documents/{id}/versions` | 201 | 对当前已保存修订标记独立手工检查点（不增加正文修订） |
+| `GET /api/v1/documents/{id}/versions/{revision}` | 200 | 读取不可变历史快照 |
+| `POST /api/v1/documents/{id}/versions/{revision}/restore` | 200 | 按当前 `baseRevision` 将指定历史快照恢复为新修订 |
+| `GET /api/v1/document-tree` | 200 | 读取本人全部活动文档的广度优先平铺页面树（上限 10,000 篇） |
+| `PUT /api/v1/document-tree/{id}/position` | 200 | 移动页面并重排同级顺序，返回规范化平铺树 |
+| `GET /api/v1/navigation` | 200 | 读取全量收藏与最近 20 篇访问（仅活动文档） |
+| `PUT /api/v1/documents/{id}/favorite` | 200 | 更新收藏状态（不改正文修订或历史） |
+| `POST /api/v1/documents/{id}/visit` | 200 | 记录最近访问（不改正文修订或历史） |
+| `GET /api/v1/documents/{id}/backlinks` | 200 | 读取双端归属活动页面的入站引用 |
+| `GET /api/v1/documents/{id}/outbound-links` | 200 | 读取当前正文出站引用（不探测外部目标存在性） |
+| `POST /api/v1/documents/{id}/trash` | 200 | 按 `baseRevision` 软删除单篇文档 |
+| `GET /api/v1/trash` | 200 | 分页列出回收站（`PageResult`） |
+| `POST /api/v1/trash/{id}/restore` | 200 | 按 `baseRevision` 恢复为根文档 |
+| `GET /api/v1/tags` / `POST /api/v1/tags` | 200 / 201 | 列出或创建私有标签 |
+| `GET /api/v1/tags/by-name` | 200 | 按忽略大小写完整名称精确查询归属标签（无列表截断） |
+| `GET/PUT/DELETE /api/v1/tags/{id}` | 200 | 读取、改名或删除标签（删除级联清关联） |
+| `GET/PUT /api/v1/documents/{id}/tags` | 200 | 读取或整集合替换文档标签（上限 20 个唯一标签） |
+| `GET /api/v1/tags/{id}/documents` | 200 | 列出标签下的活动文档摘要 |
+| `GET /api/v1/search` | 200 | 跨文档与收集的有界游标搜索（`scope=all\|documents\|captures`） |
+| `POST /api/v1/exchange/imports/preview` | 200 | 多 Markdown/HTML 或单个 ZIP 离线导入预检 |
+| `POST /api/v1/exchange/imports/confirm` | 201 | 校验输入摘要后原子批量新建导入页面 |
+| `GET /api/v1/exchange/imports/{operationId}` | 200 | 断线后查询本人导入回执 |
+| `POST /api/v1/exchange/exports` | 200 | 导出所选活动页面及可选后代为含原生 JSON 与 Markdown 的 ZIP |
+
+### 私有附件与文档附件
+
+需设置 `backend.asset.enabled=true` 并完整配置 S3 后开放：
+
+| 方法与路径 | 成功状态 | 说明 |
+| --- | --- | --- |
+| `POST /api/v1/assets/uploads` | 201 | 准备短时预签名条件直传票据（10 分钟有效，每账号上限 20 张 pending） |
+| `GET /api/v1/assets/uploads/{id}` | 200 | 恢复本人未完成上传票据 |
+| `POST /api/v1/assets/uploads/{id}/complete` | 201 | 核验实际 S3 长度与 SHA-256 后原子发布附件元数据 |
+| `GET /api/v1/assets/{id}` | 200 | 读取私有附件元数据 |
+| `GET /api/v1/assets/{id}/content` | 200 | 下载私有原始字节（非 JSON 包装，`attachment` 下载头） |
+| `GET /api/v1/documents/{id}/content-assets` | 200 | 读取当前活动正文引用资源的元数据（首现保序去重） |
+| `GET/POST /api/v1/documents/{id}/attachments` | 200 | 列出或幂等绑定文档手工附件（上限 100 个） |
+| `DELETE /api/v1/documents/{id}/attachments/{assetId}` | 200 | 解绑手工附件（保留原始字节） |
+
+### 收集箱
+
+| 方法与路径 | 成功状态 | 说明 |
+| --- | --- | --- |
+| `POST /api/v1/captures` / `GET /api/v1/captures` | 201 / 200 | 幂等创建收集卡片（含扩展 `clientSnapshot`）；按视图游标分页或随机漫步 |
+| `GET /api/v1/captures/tags` / `GET /api/v1/captures/stats` | 200 | 列出未回收卡片标签计数与各视图统计 |
+| `GET/PATCH/DELETE /api/v1/captures/{id}` | 200 | 读取详情（含主文 Markdown 与全部追记）、局部更新或永久删除已回收卡片 |
+| `POST /api/v1/captures/{id}/tags` / `DELETE .../tags/{name}` | 200 | 添加用户标签（覆盖升级同名 `ai` 标签）或移除标签 |
+| `POST/PATCH/DELETE /api/v1/captures/{id}/entries*` | 201 / 200 | 新增、编辑或删除卡片轻追记 |
+| `POST /api/v1/captures/{id}/trash` / `restore` | 200 | 移入回收站或恢复卡片 |
+| `POST /api/v1/captures/{id}/refresh-snapshot` / `re-enrich` | 200 | 重新排队抓取安全网页快照与封面，或重跑 AI 理解（不改 `user` 标签） |
+| `POST /api/v1/captures/{id}/promote-document` | 201 | 一步将收集卡片转正为知识库 `schemaVersion=4` 页面 |
+
+### 博客发布管理与公开只读接口
+
+| 方法与路径 | 成功状态 | 说明 |
+| --- | --- | --- |
+| `GET/PUT /api/v1/publishing/site` | 200 | 读取或保存博客站点配置 |
+| `POST /api/v1/publishing/site/previews` / `withdrawals` | 200 | 预览或撤回站点公开状态 |
+| `GET /api/v1/publishing/sources/{id}` / `posts` | 200 | 查询源文章发布状态与博客文章列表 |
+| `POST /api/v1/publishing/metadata-suggestions` | 200 | 使用账号默认模型建议博客发布资料 |
+| `POST /api/v1/publishing/posts/drafts` | 200 | 保存博客文章草稿 |
+| `POST /api/v1/publishing/previews` / `GET .../previews/{id}` | 201 / 200 | 创建或读取冻结发布预览 |
+| `GET /api/v1/publishing/previews/{id}/media/{key}` | 200 | 读取预览冻结媒体（二进制） |
+| `POST /api/v1/publishing/publications` | 201 | 明确确认预览并生成独立不可变公开快照 |
+| `POST /api/v1/publishing/posts/{id}/withdrawals` | 200 | 撤回已发布文章 |
+| `GET /api/v1/publishing/tags` / `POST .../tags/changes` | 200 | 完整发布标签目录分页与原子 CAS 批量改名/合并/删除 |
+| `GET /api/v1/public/blog/{siteKey}/{site,posts,posts/{slug},tags,archive,search,feed}` | 200 | 匿名只读公开博客 JSON 接口 |
+| `GET /api/v1/public/blog/{siteKey}/{feed.xml,sitemap.xml,sitemap/{page}.xml}` | 200 | 匿名只读 RSS 与 Sitemap XML |
+| `GET /api/v1/public/blog/{siteKey}/media/{versionId}/{key}` | 200 | 仅放行当前公开版本清单中的独立媒体 key（二进制） |
+
+### 个人 Agent 接口
+
+Agent 所有接口位于 `/api/v1/agent`，模型协议仅支持无状态 `responses` 与原生 `gemini`，会话消息与任务统一通过 `/conversations/{id}/messages` 受理。
+
+| 能力分组 | 方法与路径 | 说明 |
+| --- | --- | --- |
+| 账号设置与模型目录 | `GET/PUT /approval-settings`、`GET/PUT /execution-settings`、`GET/PUT /service-settings/{provider}` | 默认审批模式、执行预算额度、工具服务（Tavily / E2B / Outbound Proxy）设置 |
+| 模型服务商与配置 | `GET/POST /model-providers`、`PUT /model-providers/{providerId}`、`POST .../archive`、`GET/POST /model-profiles`、`PUT /model-profiles/{profileId}`、`PUT /model-profiles/default`、`POST .../archive`、`GET/PUT /conversations/{conversation}/model` | 管理 `responses` / `gemini` 服务商、个人模型配置、默认选择与会话级切换 |
+| 会话与消息受理 | `GET/POST /conversations`、`PUT /conversations/{id}/title`、`PUT .../approval-mode`、`POST .../compactions`、`POST .../forks`、`GET .../snapshot`、`POST .../messages`、`GET .../references`、`GET .../events` | 会话目录（最近 50 个）、标题/审批模式切换、手动上下文压缩、分支对话、一致快照、统一消息/任务入口、历史引用检索与认证 SSE |
+| 任务执行、子任务与队列 | `GET /context-documents`、`GET /tasks/{id}/workspace`、`GET /tasks/{id}/execution-items`、`GET .../execution-items/{itemId}`、`GET /tasks/{id}/delegated/{childId}`、`POST .../delegated/{childId}/cancel`、`GET /tasks/{id}/messages`、`GET /tasks/{id}/materials/{materialId}`、`PATCH /tasks/{id}`、`POST /tasks/{id}/queue-action`、`POST /tasks/{id}/cancel` | 上下文文档候选、任务工作区、执行项时间线、派生子任务按需详情与单停、闭合消息/冻结材料读取、排队编辑/撤回/补入与取消 |
+| 审批、确认与回执 | `GET /proposals/{id}`、`POST /proposals/{id}/{confirm,authorize-mcp,reject,respond}`、`GET /operations/{operationId}` | 不可变提案详情、文章/收集确认、MCP 授权批准、拒绝、`ask_user` 用户回复与权威操作回执核实 |
+| 定时任务 | `GET /schedules`、`GET /schedules/runs`、`GET /conversations/{id}/schedules`、`POST /conversations/{id}/schedules/{scheduleId}/changes` | 跨会话计划与运行分页查询、会话内计划读取与 CAS 变更 |
+| 收集授权与个人记忆 | `GET/POST /conversations/{id}/capture-grants`、`DELETE /capture-grants/{id}`、`GET/DELETE /memories`、`PATCH/DELETE /memories/{id}`、`GET/PUT /memory-settings` | 会话收集授权、分层记忆管理与记忆回顾开关 |
+| MCP 连接与 OAuth | `GET /connection-options`、`GET/POST /connections`、`POST /connections/{id}/{probe,oauth/start}`、`DELETE /connections/{id}`、`GET /connections/{id}/grants`、`DELETE /connection-grants/{id}`、`GET /mcp/oauth/callback` | 远程 MCP 目录、探测、OAuth/PKCE 浏览器回调与资源授权管理 |
+| 个人技能与沙箱能力 | `GET/POST /skills`、`GET/PUT/DELETE /skills/{id}`、`PATCH /skills/{id}/enabled`、`POST /skills/{import,inspect-url,import-url}`、`GET /sandbox/capabilities` | 内置与自定义 `SKILL.md` / `.zip` / URL 导入管理，以及 E2B 沙箱就绪状态 |
 
 ## 身份与会话
 
-没有 HTTP 注册、刷新、改密或找回密码接口，也没有默认账号。账号通过本地维护命令初始化；用户名先去除首尾空白并转小写，再满足
-`[a-z][a-z0-9_.@-]{2,63}`，可使用含 `@` 的登录名；这只是用户名字符规则，不提供邮箱注册、验证或邮件能力。初始化密码至少 12 个 Java 字符且 UTF-8 长度最多 72 字节，已有账号不会被覆盖。摘要为 BCrypt，cost
-12；具体启动入口见[开发指南](development.md)。
+无 HTTP 注册、改密或令牌刷新接口，也没有默认账号；账号仅通过本地维护命令初始化。用户名去除首尾空白并转小写后须匹配 `[a-z][a-z0-9_.@-]{2,63}`；初始化密码至少 12 个 Java 字符且 UTF-8 长度不超过 72 字节，使用 BCrypt（cost 12）存储摘要。登录校验未知账号与错误密码统一返回 `401 invalid_credentials`。
 
-登录输入为 `{"username":"owner","password":"..."}`。登录密码只要求非空且 UTF-8 长度不超过 72 字节；未知账号和密码错误都返回
-`401 invalid_credentials`，不披露账号是否存在。未知输入字段拒绝。
+登录成功返回随机 64 字符不透明 Sa-Token Bearer 凭据（非 JWT），存储于 Redis（官方 Sa-Token Redisson DAO + Jackson 3）。初始有效期 30 天（`2,592,000` 秒）；在已认证请求剩余有效期不足 15 天时由服务端自动按 30 天滑动续期，并通过 `X-Session-Expires-At` 响应头返回新 UTC 过期时刻。私有请求仅接受 `Authorization: Bearer <token>`，不读取 Cookie 或请求体凭据，并附带 `Cache-Control: no-store`。
 
-成功响应例如：
+登录限流使用 Redisson `RRateLimiter` OVERALL 模式：每直接来源地址 60 次/60 秒（先检查）、每账号 10 次/60 秒（包含成功登录），空闲 5 分钟清理关联键；超限返回 `429 rate_limited` 与 `Retry-After: 60`。设备授权流程见 [设备授权](features/device-authorization.md)。
 
-```json
-{
-  "code": "success",
-  "desc": "成功",
-  "data": {
-    "id": "an-opaque-user-id",
-    "username": "owner"
-  }
-}
-```
+## 文档保存、页面树与并发控制
 
-上述为当前用户接口；登录成功结果的 `data` 包含 `token`、固定为 `Bearer` 的 `tokenType`、`expiresAt` 和 `user`。凭据由
-Sa-Token 生成，为随机 64 字符的不透明值，并非 JWT。初始有效期为 2,592,000 秒（30 天），会话存储在
-Redis；没有单独的续期接口，但在已认证请求的剩余有效期不足 15 天时由服务端自动按 30 天滑动续期，并通过 `X-Session-Expires-At` 响应头返回新的 UTC 过期时间。每次登录创建独立凭据，允许同时存在多个会话；注销撤销当前凭据。应用进程重启后，只要 Redis
-会话仍存在且未过期，凭据仍可使用。
+### 文档与修订 CAS
 
-私有业务请求通过 `Authorization: Bearer <token>` 提交身份，不从 Cookie 或请求体读取会话凭据。登录、设备授权挑战/轮询以及
-`/api/v1/public/blog/**` 的 GET/HEAD 是明确匿名入口；健康与静态文档不要求登录，`GET /application`
-仍需鉴权。用户与文档归属由服务器会话确定，不接受客户端提供 `ownerId`。对外传输使用 HTTPS；登录及受保护 API 响应设置
-`Cache-Control: no-store`。客户端不得将凭据放入 URL 或日志。
+创建请求接受 `title`、`content` 及可选 `operationId`、`parentId`、`position`；保存请求接受 `title`、`content` 与必填整数 `baseRevision`（整篇替换，非 PATCH）。标题去除首尾空白后上限 200 个 Unicode 码点，拒绝 ISO 控制字符。创建修订为 1，每次成功保存递增 1；过期或并发不匹配修订返回 `409 revision_conflict`（不附带服务端正文）。
 
-会话使用官方 Sa-Token Redisson DAO 与 Jackson3 插件，单一 RedissonClient 同时提供共享限流和健康探测。登录限流使用 Redisson
-RRateLimiter OVERALL：每个账号 10 次/60 秒、每个直接连接地址 60 次/60 秒尝试，包括成功登录；空闲 5
-分钟清理限流器相关键。地址配额先检查，地址已被拒绝时不继续消耗账号配额。该行为按 Redisson 的共享额度实现，不再使用旧 Lua
-固定窗口。超限返回 `429 rate_limited` 与 `Retry-After: 60`，该值不是精确剩余等待秒数。地址取 Servlet
-的直接远端地址，不解析客户端自报的转发头；反向代理部署应单独确认地址与代理信任配置。
+创建与保存均在同一 PostgreSQL 事务内同步写入正文、不可变历史快照、搜索纯文本、块/链接/资源投影及（创建时的）导航与幂等回执。提供 `operationId`（UUID）重试创建时，相同归一化输入返回首次创建的 201 快照，不同输入复用标识返回 `409 operation_conflict`。
 
-设备授权使用 `POST /api/v1/auth/device/authorize` 创建挑战，`POST /auth/device/token` 在请求体提交一次性 deviceCode
-轮询；浏览器登录后通过 inspect/decision 明确允许或拒绝。`GET /auth/devices` 分页读取自己的设备会话，
-`POST /auth/devices/{id}/revoke`
-只撤销指定设备；既有浏览器会话不受影响。挑战、轮询间隔、到期和一次性消费规则见[设备授权](features/device-authorization.md)。
+### 咨询锁与业务边界
 
-## 文档与保存
+- **跨模块咨询锁**：文档创建、页面树移动、回收站状态转换、标签集合替换、文档附件绑定与导入回执在事务内通过 `OwnerLockApi` 获取 `"knowledge"` 作用域事务级咨询锁（`pg_advisory_xact_lock`），不再锁 `identity_accounts` 行，避免阻塞跨模块外键并发写入。
+- **页面树**：`GET /api/v1/document-tree` 返回广度优先平铺数组（根节点 `parentId` 显式输出 `null`），单账号上限 10,000 篇活动文档，超过时查询与移动均返回 400。
+- **回收站**：列表返回 `PageResult`（`items/total/page/pageSize`，`page` 1~1,000,000，`pageSize` 1~100），总数与当页取自同一 `REPEATABLE_READ` 快照。软删除与恢复均要求 `baseRevision` CAS 并产生新历史修订。
+- **标签与附件**：标签按 `(owner_id, lower(name))` 大小写不敏感唯一（冲突返回 `409 tag_exists`），单篇文档上限 20 个标签；手工附件单篇上限 100 个，解绑不删除原始字节。
+- **附件直传**：预签名票据 10 分钟有效，每账号最多 20 张未过期 `pending` 票据（超限 429）；签名固定 `Content-Length`、`Content-Type` 与 `If-None-Match` 禁止覆写，S3 请求不携带业务 Bearer。下载统一输出 `application/octet-stream`、`Content-Disposition: attachment`、`Cache-Control: no-store` 与 `X-Content-Type-Options: nosniff`。
 
-创建请求包含 `title` 和 `content`，可选 `operationId`、`parentId`、`position`；保存包含 `title`、`content` 和 `baseRevision`
-，不接受创建专用字段。正文必需，标题缺省或 null 归一为 `""`，去除首尾空白后最多 200 个 Unicode 码点，禁止 ISO
-控制字符。保存是整篇替换，标题缺省同样会清空，并非 PATCH。
+## 原生正文 JSON v4
 
-完整文档响应 `data` 的字段为 `id`、`ownerId`、`title`、`content`、`revision`、`createdAt`、`updatedAt`；Controller 显式用
-`ApiResponse<Document>` 承载。列表 `data` 为摘要数组，项仅包含 `id`、`title`、`revision`、`updatedAt`。ID 是不透明字符串，当前生成
-UUID；调用方不根据 ID 推断权限。
-
-列表 `limit` 默认 50，范围 1–100；按 `updatedAt DESC, id ASC` 排序。返回空结果为 `data: []`。此文档列表只返回活动文档的前 N
-项，没有游标、页码或总数；回收站、收集和发布等分页接口使用 `PageResult` 的 `items / total / page / pageSize`
-，历史及全局搜索使用各自的游标页。
-
-创建修订为 1。每次成功保存都增加 1，即使提交内容没有变化；客户端必须提交自己读取的 `baseRevision`。应用先检查当前修订，数据库更新再次以归属、ID
-和修订号为条件，防止读取后的并发覆盖。过期或不匹配修订返回 `409 revision_conflict`，不携带服务端正文或当前修订；客户端重新读取后决定如何处理。
-`baseRevision` 必填，缺省或 null 为 400。
-
-创建/保存与对应历史快照、纯文本及块/链接/资源投影在同一 PostgreSQL 事务中完成，任一写入失败整体回滚。创建还在同一事务保存父位置与幂等回执：
-`operationId` 为可选完整 UUID，同账号相同标识和归一化输入重试返回首次创建的不可变文档快照，仍为 201；不同输入复用标识返回
-`409 operation_conflict`。省略标识不去重。客户端应先持久化 operationId 并在网络重试时复用，不能因超时生成新标识。
-
-创建的 `parentId` 缺省/null 为根，指定时须为自己的活动文档；`position` 缺省/null
-为目标同级末尾，提供时必须是合法非负插入位置。创建与同账号导航修改共享行锁；父节点、位置或树容量不合法时，正文、历史和回执均不提交。普通保存仍以正文
-CAS 保护，没有保存幂等键；超时后应读取当前状态核对。每个成功修订保存一个不可变快照，当前没有历史删除或保留期清理接口。无权限、不存在或已回收的文档都返回
-`404 not_found`。
-
-## 搜索
-
-统一使用 `GET /api/v1/search?q=...&scope=all|documents|captures&limit=20`（`q` 必填，先按 Java `String.strip()`
-去除首尾空白，余下为 1–200 个 Unicode 码点；拒绝剩余 ISO 控制字符、U+0000 与孤立 UTF-16 surrogate）。`limit` 默认 20，范围
-1–100，返回 `ApiResponse<{items,nextCursor}>`。详见[知识与收集搜索](features/search.md)。
-
-## 历史与恢复
-
-历史摘要 `data` 为 `{items,nextCursor}`，按真实 `revision DESC` 分页，`limit` 默认 20、范围 1–100。每项包含
-`revision,title,savedAt,contentSchemaVersion`，标记后额外包含 `checkpointedAt,summary`；不是裸数组。`nextCursor`
-为首个尚未返回的正整数修订字符串，结束时显式为 null；调用方原样提交后继续读取，非法游标为 400。按修订读取时，`data` 为
-`{documentId,revision,title,content,savedAt}`；路径 `revision` 必须是至少 1 的整数。不存在/他人/已回收文档或缺失快照均为
-404。
-
-`POST /documents/{id}/versions {baseRevision,summary?}` 标记当前已保存快照，成功 201 并提供 Location。summary strip 后最多
-2000 码点，省略为空说明；同修订重复标记返回首次结果，不覆盖原说明，不增加正文修订或修改历史正文。过期修订为 409。检查点由 V12
-独立表保存。
-
-恢复请求体为 `{ "baseRevision": 3 }`，字段必填、整数且至少为 1。该值表示已经读取的**当前文档**
-修订，不是目标历史修订。恢复复用普通文档保存，返回恢复后的完整 `Document`，例如当前第 3 版恢复第 1 版后产生第 4 版；原快照、文档
-ID、归属、创建时间不变。恢复当前版本也增加修订。标题、正文、纯文本投影和新增历史在同一事务中写入，失败回滚；CAS 冲突为
-409，不覆盖新内容。
-
-恢复继续重新校验资源归属/用途，当前及新历史的资源引用随正文共同提交。当前没有服务端差异比较、历史删除或清理接口；详见[文档历史与恢复](features/document-history.md)。
-
-## 页面树
-
-`GET /api/v1/document-tree` 的 `data` 是全部当前账号活动文档的平铺数组，每项为 `{id,title,parentId,position}`；根节点的
-`parentId` **显式输出 null**，`position` 是从 0 开始的同级连续位置。数组按广度优先输出，同级按位置升序。未组织的新文档自动作为末尾根节点，彼此按
-`createdAt ASC, id ASC` 排列；读取不额外写入导航数据。
-
-移动请求为 `{ "parentId": null, "position": 0 }`：`parentId` 为当前账号某文档 ID，缺省或 null 表示根；`position` 必填、整数且不小于
-0，表示移除当前节点后在目标同级中的插入位置。跨父可取 0 到目标已有子节点数，同父可取 0 到同级总数减 1；不自动截断越界位置。
-
-移动成功返回本次移动读取快照内的整棵规范化平铺数组，移动节点的后代继续跟随。自身或后代作为父节点、负数/越界位置返回
-400；目标文档或父节点不存在/属于其他账号均为 404。同一账号移动在数据库事务中通过账号行锁串行执行，完整导航保存失败则整体回滚；没有客户端树版本或
-409 乐观并发协议，后续操作在获得锁后的当前树上重新校验。文档创建、移动及生命周期/关系写入使用同一账号行 `FOR NO KEY UPDATE`
-锁串行协调，移动响应基于获得锁后读取的树快照。
-
-当前树入口最多支持每账号 10,000 篇活动文档；查询多取一条检测超额，超过时读取和移动均返回
-400，不能截断后组织页面。文档创建同样检查该上限，超额整体回滚；回收站恢复当前不以树上限拒绝恢复。无分页或独立目录；删除/恢复通过下节回收站接口完成。移动不改正文、正文修订、文档修改时间或历史。导航由增量迁移
-V2 独立存储，详见[页面树](features/document-tree.md)。
-
-## 回收站
-
-`POST /documents/{id}/trash` 与 `POST /trash/{id}/restore` 均要求 `{ "baseRevision": 当前修订 }`，必填、非 null、整数且至少为
-1。前者只接受活动文档，后者只接受已回收文档；不存在、他人或状态不符均为 404。合法状态下陈旧修订或数据库 CAS 失败为 409。
-
-每次成功转换都使 revision 加 1、更新 updatedAt 并追加历史，返回完整
-Document；标题、正文、创建时间和搜索文本不变。状态、导航和新快照在同一事务提交。软删除只针对单篇，清除目标与直接孩子的导航，直接孩子成为末尾隐式根、更深后代继续跟随；恢复目标作为根，不重新挂回原孩子。
-
-回收站列表 `data` 为 `{items,total,page,pageSize}`，items 为 `{id,title,revision,trashedAt}` 数组，按
-`trashedAt DESC, id ASC`；page 默认 1、范围 1–1000000，pageSize 默认 20、范围 1–100。总量和当前页来自同一 REPEATABLE_READ
-快照，空页仍返回准确 total。软删除保留标签与附件关联，正常文档/历史/标签/附件列表入口隐藏它，恢复后重新可见。V3 增加 nullable
-trashed_at 和索引，无永久删除或定时清理。详见[回收站](features/trash.md)。
-
-## 标签
-
-标签为 `{id,ownerId,name,createdAt}`，名称 strip 后为 1–50 个 Unicode 码点，拒绝剩余 ISO 控制字符、NUL 和孤立
-surrogate。同账号按 PostgreSQL lower(name) 大小写不敏感唯一，重复创建或改名为 `409 tag_exists`
-。改名保留标识与创建时间；删除标签只级联清除关联，不删除文档。
-
-文档标签替换体为 `{ "tagIds": ["标签ID"] }`，最多 20 个唯一标签。字段缺省/null、null/空白项、重复或超过上限为 400，`[]`
-清空。任一标签缺失或外归属整次为 404，不保存部分集合。文档必须活动且属于当前账号；SQL 继续限定 owner 和
-active，替换在账号锁事务内共同删除/插入，失败回滚。
-
-标签数组按 `lower(name), id`；普通标签列表 limit 默认 50、范围 1–100。按标签查文档只返回活动文档摘要，按
-`updatedAt DESC, id ASC`，同样默认 50、范围 1–100。无结果为空数组，没有分页。V4
-为标签和关联建立复合归属外键。详见[标签](features/tags.md)。
-
-## 私有附件与文档附件列表
-
-附件默认关闭，启用 `backend.asset.enabled=true` 并完整配置私有S3后开放。正常文件上传通过JSON准备票据、客户端原始PUT直达S3、后端确认三步完成：`POST /api/v1/assets/uploads` 返回201；`GET /api/v1/assets/uploads/{id}` 恢复本人票据；`POST /api/v1/assets/uploads/{id}/complete` 返回201附件元数据。准备输入为operationId/fileName/contentType/size/sha256，票据为asset/status/method/url/headers/expiresAt。completed时method/url显式null，不再提供上传能力。
-
-新文件0..6MiB，票据10分钟、每owner20张未过期pending；同操作不同输入409，超额429。SDK签名固定长度、类型和If-None-Match，禁止覆写；S3请求不携带业务Bearer。确认前assets不可见，HEAD和有界实际SHA核验后原子发布；完整规则见[附件](features/assets.md)。multipart请求仍限8MiB供导入，JSON限8MiB，导出ZIP独立20MiB。旧POST/assets代理上传已删除。
-
-元数据 `data` 为 `{id,fileName,contentType,size,sha256,createdAt}`，size 为字节数，sha256 为 64 位小写十六进制 SHA-256。不公开
-owner、状态、桶、对象键或访问 URL。文件名最多 255 个码点，不能全为空白，禁止路径分隔符、控制字符、NUL、孤立 surrogate
-和单独的 . / ..。媒体类型缺省为 application/octet-stream；提供时只能是无参数的 type/subtype，规范化为小写。
-
-下载始终为 application/octet-stream，附 Content-Disposition: attachment（UTF-8 名称）、Cache-Control:
-no-store、X-Content-Type-Options: nosniff，不按上传者媒体类型内联执行。先检查归属，再有界读取并校验长度与
-SHA-256，成功才输出字节；依赖访问失败为 503，已有元数据对应对象缺失/损坏为 500。错误继续为业务 JSON。当前使用有界内存缓冲，没有
-Range、ETag 条件缓存或预签名下载。
-
-每次上传使用新随机对象键，同名或相同内容也生成新附件；客户端不能指定键。S3 条件新建避免覆盖，SDK 单次尝试。远程 PUT
-在数据库事务外，元数据失败先复查是否已经提交，再补偿本次确认新建且未发布的对象；结果不明时可能留下孤立对象，不清理已有文件。V5
-保存元数据，字节不进入 PostgreSQL。
-
-文档附件列表与正文分开：POST 体 `{ "assetId": "已上传附件ID" }`，assetId 必填非空白且最多 36 个 UTF-16
-单元；文档和附件均须属于当前账号，文档须活动；GET 返回完整元数据数组，按绑定 createdAt、assetId 排序。每篇最多 100
-个唯一附件，重复绑定幂等成功，即使已经到上限；到上限再绑新附件为 400。DELETE 只解绑自己的有效附件，关联不存在也幂等
-200，不删除字节。缺失/他人附件、他人/已回收文档为 404。
-
-关系写入使用同一账号锁，SQL 继续校验 owner/active，V6
-以复合外键保护文档与附件归属。绑定/解绑不改正文修订、修改时间或历史；回收站保留关系，恢复后列表重新可见。通用附件下载只校验附件归属，不依赖文档是否活动。当前唯一原生编辑器协议支持图片、附件、HTML
-与图表资源节点，不再解释原型资源块。工作区交换会独立保留手工附件列表；发布模块仅通过当前公开快照清单授权媒体，不开放通用私有
-assetId。当前不提供附件永久删除或 GC。详见[私有附件](features/assets.md)
-与[文档附件列表](features/document-attachments.md)。
-
-## 当前正文 JSON v4
-
-正式客户端权威正文为 `{ "schemaVersion": 4, "editor": ... }`
-，editor直接使用当前Tiptap原生JSON；root字段已删除，即使值为null也拒绝。所有节点、marks与属性按实际编辑器白名单校验并保留显式null/默认值。v4最多64深、50000节点、1048576
-UTF-16文本及属性文字、100唯一资源；表格最多100×100且几何完整。正文不接受Markdown字符串或任意未知编辑器JSON。v4 的 marks 是带
-type/attrs 的对象，资源节点包括 assetImage、attachment、htmlEmbed、diagram；链接仍为原生 mark 或 internalLink 节点。原生树、属性与显式
-null/default 无需经旧版 root 转译，详情见[富文本正文](features/rich-content.md)。保存重新批量验证真实资源归属、filename/MIME/size
-声明及用途；HTML 仅接受 text/html 且最多 5 MiB，图表源为 text/plain、预览为 image/png。资源原始字节仍须经过私有附件鉴权。
-
-### 正文请求示例
+权威正文结构为 `{ "schemaVersion": 4, "editor": ... }`，`editor` 直接承载 Tiptap 原生 JSON；历史原型正文、未知版本与 `root` 字段均直接拒绝。整篇约束为深度 64、50,000 节点、1,048,576 UTF-16 单元、100 个唯一资源与最大 100x100 表格；资源节点（`assetImage`、`attachment`、`htmlEmbed`、`diagram`）在写入与历史恢复时批量校验归属与声明（HTML 上限 `5 MiB` 且仅限 `text/html`，图表源 `text/plain`、预览 `image/png`）。
 
 ```json
 {
@@ -270,102 +213,56 @@ null/default 无需经旧版 root 转译，详情见[富文本正文](features/r
 }
 ```
 
-原型版本1–3、未知版本、root字段与字符串marks均不再接受。创建、整篇保存、历史恢复、收集、Markdown与工作区交换只处理同一原生格式；历史功能保留，但不再包含旧格式解释器。V19在当前文档和历史快照上收紧数据库约束，原型数据会使迁移明确失败，不自动转换或删除。
+Markdown 预览（`POST /api/v1/documents/markdown/preview`）上限 262,144 UTF-16 单元，不落库也不请求外网；完整规则见 [原生富文本正文](features/rich-content.md) 与 [Markdown 交换](features/markdown.md)。
 
-### Markdown 交换
+## 数据表示与错误码
 
-`POST /documents/markdown/preview` 接受 `{markdown}`，必填非 null、允许空串，最多 262144 UTF-16 单元；返回
-`{content,warnings}`，content 为原生 v4。预览不写文档、附件或操作记录，不读取 S3 字节或请求远程地址；遇到私有资源 URI 时，按登录
-owner 一次批量读取真实元数据，缺失/他人 404，附件能力不可用 503。确认仍通过普通创建或带 baseRevision 的保存重新校验，预览不是写入授权。
+ID 为不透明字符串，修订与分页参数为整数，发生时刻统一为 ISO 8601 UTC 字符串（例如 `2026-11-07T00:00:00Z`），状态枚举使用 OpenAPI 声明的稳定小写字符串 `code`。文本拒绝 `U+0000` 与孤立 UTF-16 surrogate，JSON 严格拒绝未知字段与标量隐式转换。
 
-`GET /documents/{id}/markdown` 返回 `{documentId,title,revision,markdown,warnings}`，复用活动文档归属检查，不修改修订或历史。两者均套
-ApiResponse 并 no-store。CommonMark 及官方删除线、GFM 表格和任务扩展负责实际语法；不执行
-HTML、不下载图片，无法无损表示的布局、颜色、HTML/图表状态等保留可读投影并返回固定告警。Markdown 不保留 blockId，精确往返应使用工作区
-ZIP 的原生 JSON manifest。详细行为见[Markdown 交换](features/markdown.md)。
+当前 `common.error.ErrorCode` 定义的全部对外错误码如下：
 
-## 数据表示与错误
+| HTTP | code | 含义 |
+| --- | --- | --- |
+| 400 | `invalid_input` | 请求参数、JSON 结构、类型或正文不合法 |
+| 400 | `device_authorization_expired` | 设备授权挑战已过期 |
+| 400 | `device_authorization_consumed` | 设备授权挑战已兑换，须重新发起 |
+| 401 | `unauthenticated` | 缺少、过期或已撤销的会话 |
+| 401 | `invalid_credentials` | 用户名或密码错误 |
+| 403 | `device_authorization_denied` | 用户已拒绝该设备授权 |
+| 404 | `not_found` | 资源不存在、已回收或不属于当前账号 |
+| 405 | `method_not_allowed` | 接口不支持该 HTTP 方法，响应附带 `Allow` |
+| 409 | `revision_conflict` | 文档或配置修订不匹配，不能覆盖 |
+| 409 | `document_revision_conflict` | Agent 目标文章在受理或应用前已更新 |
+| 409 | `tag_exists` | 同账号已存在同名标签 |
+| 409 | `operation_conflict` | 同一 `operationId` 被用于不同输入或状态冲突 |
+| 409 | `preview_mismatch` | 提交计划与已预览摘要不一致，须重新预览 |
+| 409 | `device_authorization_decided` | 设备授权请求已有决定，不可覆盖 |
+| 409 | `account_exists` | 本地初始化账号已存在（非公开 HTTP 入口） |
+| 409 | `agent_document_draft_scope` | 文档草稿候选与受理选定的类型、目标或修订不符 |
+| 409 | `agent_vision_required` | 任务包含图片但所选模型不支持图像输入 |
+| 409 | `agent_budget_exhausted` | 当前任务或预算轮次额度已用尽 |
+| 409 | `agent_lease_lost` | 后台任务执行租约已失效或被接管 |
+| 409 | `scope_required` | 上下文可能超出模型窗口，须缩小读取范围 |
+| 409 | `agent_resync_required` | SSE 增量事件已超过 7 天保留期，须重拉快照 |
+| 410 | `agent_result_expired` | 折叠的大体积只读工具原始结果已过期 |
+| 413 | `payload_too_large` | JSON、multipart 请求或单文件超过对应上限 |
+| 415 | `unsupported_media_type` | 不支持的请求 `Content-Type` |
+| 428 | `authorization_pending` | 设备授权尚待浏览器确认 |
+| 429 | `slow_down` | 设备轮询间隔不足 |
+| 429 | `rate_limited` | 登录尝试或直传票据配额超限 |
+| 500 | `internal_error` | 其余未分类服务端错误 |
+| 502 | `publishing_suggestion_failed` | 模型未能生成合法的博客发布资料建议 |
+| 503 | `agent_model_unavailable` | 个人模型尚未配置或不可用 |
+| 503 | `dependency_unavailable` | 已识别的下游存储或依赖服务暂不可用 |
 
-ID 为字符串；修订与 `limit` 为整数，布尔值使用 JSON 布尔值，集合为空时为 `[]`。标题和正文文本拒绝 U+0000 与孤立 UTF-16
-surrogate，避免无效 Unicode 进入 PostgreSQL。发生时刻（如 `createdAt`、`updatedAt`、`savedAt`、`trashedAt`、`expiresAt`、
-`checkpointedAt`）通过统一 JsonUtils 配置输出 ISO 8601 UTC 字符串，例如 `2026-11-07T00:00:00Z`。收集、发布与设备状态等枚举使用各自
-OpenAPI 声明的稳定字符串 code，不依赖 Java 枚举名或中文说明。
+除明确匿名入口外，未登录访问 `/api/**` 下的任意未知路径也会先返回 `401 unauthenticated`，避免匿名探测端点存在性。
 
-未知 JSON 字段被拒绝。JSON 类型严格校验：不接受浮点数转整数、字符串转数字、数字或布尔值转字符串，也不接受基础整数类型的
-null。业务错误统一为以下结构，不包含异常类名、请求原文、SQL 或堆栈；`desc` 用于阅读，客户端按稳定 `code` 分支。
+## 衍生客户端同步
 
-```json
-{ "code": "revision_conflict", "desc": "文档已更新，请重新读取后保存", "data": null }
+修改 `backend/backend-app/src/main/resources/static/openapi.yaml` 后，在仓库根目录运行：
+
+```bash
+corepack pnpm --filter @dontskb/api-client backend:generate --source "$PWD/backend/backend-app/src/main/resources/static/openapi.yaml"
 ```
 
-| HTTP | code                     | 含义                                   |
-|------|--------------------------|----------------------------------------|
-| 400  | `invalid_input`          | 请求参数、JSON、类型或正文不合法       |
-| 401  | `unauthenticated`        | 缺少、过期或已撤销的会话               |
-| 401  | `invalid_credentials`    | 用户名或密码错误                       |
-| 404  | `not_found`              | 资源不存在或不可访问                   |
-| 405  | `method_not_allowed`     | 接口不支持该方法，附 `Allow`           |
-| 409  | `revision_conflict`      | 修订不匹配，不能覆盖                   |
-| 409  | `tag_exists`             | 同账号标签名称已存在                   |
-| 409  | `operation_conflict`     | 相同操作标识已用于不同输入             |
-| 428  | `authorization_pending`  | 设备授权尚待浏览器确认                 |
-| 429  | `slow_down`              | 设备轮询间隔不足                       |
-| 413  | `payload_too_large`      | JSON、multipart 请求或文件超过对应上限 |
-| 415  | `unsupported_media_type` | 不支持的请求格式                       |
-| 429  | `rate_limited`           | 登录尝试超限                           |
-| 503  | `dependency_unavailable` | 被识别为资源访问失败的依赖异常         |
-| 500  | `internal_error`         | 其余未处理错误                         |
-
-表中为常见业务码；设备拒绝、到期、已兑换及已决定状态另有明确编码，见 OpenAPI 与设备专题。`account_exists` 是本地初始化用例的
-409 业务编码，没有公开 HTTP 初始化接口。依赖故障尚未逐类映射为 503，其他底层异常可能返回 500。除明确匿名入口外，未登录请求
-`/api/**` 未知路径也先经过鉴权；有登录态后再由路由返回相应错误，不据匿名路径探测结果推断 API 是否存在。
-
-## 当前边界
-
-现有 Web
-已接入原生编辑器与本地草稿、认证/设备、知识导航与全局搜索、历史检查点、资源、收集整理、博客发布及工作区交换。后端的各项边界见下节与功能专题，实际验收以[测试说明](testing.md)
-和当次执行报告为准。Agent 协议见[运行说明](agent-runtime.md)；多人协作与附件自动 GC 延后；没有实现任意 Tiptap schema 或任意
-Markdown 扩展。OpenAPI 与正文约束继续随实现同步。
-
-## 原生工作区与跨业务接口
-
-完整机器契约见[OpenAPI](../backend-app/src/main/resources/static/openapi.yaml)，端点、字段和错误均需同步真实序列化。
-
-- `GET /navigation` 返回favorites/recent，`PUT /documents/{id}/favorite {favorite}`与`POST /documents/{id}/visit`
-  不改变正文revision或历史。
-- `GET/PATCH /settings/preferences` 读取/部分更新theme、documentFont、documentWidth；首次默认值不写库，省略保持、显式null拒绝。
-- `GET /tags/by-name?name=...` 精确忽略大小写查归属标签，无列表截断；用于并发创建同名冲突后真正取得ID。
-- `GET /documents/{id}/backlinks` 返回当前双端归属活动引用及真实源块/上下文；`GET /documents/{id}/outbound-links`
-  返回正文原有目标，不探测外部归属存在性。
-- `GET /search` 支持文档/收集、标签、子树、时间、实际块定位及跨业务keyset分页，见[搜索](features/search.md)。
-- 收集引擎 v2 接口位于 `/api/v1/captures/**`：支持幂等创建（含浏览器扩展 DOM 快照直传与附件尺寸解码）、`view` 视图游标分页/随机漫步、局部即时更新、`user`/`ai` 双源标签、flomo 式时间线轻追记、回收/恢复/永久删除、安全网页快照与封面转存刷新（`/refresh-snapshot`）、异步 AI 理解重跑（`/re-enrich`）及一步转正 `schemaVersion=4` 页面（`/promote-document`），完整契约见[收集引擎 v2](features/captures.md)与[收集接口片段](contracts/capture-openapi.yaml)。
-- 发布管理位于 `/publishing/**`：保存站点/文章草稿不公开；预览冻结来源与资料，
-  `POST /publishing/publications {previewId,operationId}` 明确确认后生成独立不可变快照，私人原文后续变更不自动同步。站点与文章均有带
-  CAS/幂等的 withdrawals；私有标签目录分页，tags/changes 对明确文章集合执行原子 CAS
-  改名、合并或删除。见[发布](features/publishing.md)。
-- 匿名 GET/HEAD 仅开放 `/public/blog/{siteKey}/**`：站点、文章、标签、归档、搜索与 JSON feed 使用统一响应；feed.xml 与 sitemap
-  使用 XML。媒体路径 `/media/{versionId}/{key}` 只授权当前公开快照清单的独立 key，不能用私有 assetId 替代；撤回文章、关闭站点或替换版本后旧媒体
-  404。
-- `/exchange/imports/preview` 对多 Markdown/HTML 或一个 ZIP 进行无写入预检；`/exchange/imports/confirm` 以相同文件、digest
-  与 operationId 确认。资源在事务外上传，页面、历史、投影、层级、标签、手工附件和完成回执同事务提交。上传中/失败不自动重跑，断线通过
-  `/exchange/imports/{operationId}` 核对；已上传私有对象可能保留。`POST /exchange/exports` 仅导出明确选页与可选后代，ZIP v2
-  manifest 保留完整原生
-  JSON、层级、标签、手工附件和资源，导入重建标识与内部链接，不覆盖同名页面。见[工作区交换](features/exchange.md)。
-
-## 对外内容操作
-
-已提供有界内容读取、精确原生块、语义计划预览与CAS/持久幂等提交，完整规则见[对外内容操作](features/content-operations.md)
-。同一接口供SDK、CLI和未来Agent使用，不恢复旧compile/changes协议。
-
-## Agent 统一任务契约
-
-Agent 公开接口以 [Agent 运行说明](agent-runtime.md) 与 [OpenAPI](../backend-app/src/main/resources/static/openapi.yaml) 为准。
-`POST /api/v1/agent/conversations/{id}/tasks` 不再接受已退役的 `kind` 字段（后端仅运行统一 `agent` 任务）；提交的页面和收集卡片可选，去重合计最多5个。
-
-任务快照统一返回固定 `kind: "agent"`，不再暴露 `requestedKind` 或 `rubric`；SSE 事件载荷不再暴露已退役的 `kind_resolved` 相关字段（`kind`、`reason`、`fallback`）。任务仍遵守原有提案确认与收集授权规则，不因历史类型清理而扩大权限。
-
-### Agent 模型绑定协议
-
-`GET /api/v1/agent/models` 的 `data` 列表项包含 `id`、`name`、`version`、`available` 与必填 `apiStyle`。
-`apiStyle` 是字符串枚举 `chat` / `responses`，来自服务端部署配置，不接受客户端按任务覆盖。
-切换协议会改变绑定版本指纹；缺省 chat 保留原有指纹。接口不返回密钥、base URL 或 SDK 内部对象。
-Responses 每次发送完整上下文并固定 store=false，无 previous_response_id 或托管工具，任务、审批与 SSE 事件语义保持一致。
+同步更新 `@dontskb/api-client` 中的 OpenAPI 镜像与生成的 TypeScript 类型声明，禁止手改生成文件。

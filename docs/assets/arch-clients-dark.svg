@@ -1,0 +1,314 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 540" width="1200" height="540" role="img" aria-label="DontsKb 多端客户端与写作链路架构：四类客户端外壳、跨端共享内核与防丢稿保存闭环">
+  <defs>
+    <clipPath id="ac-dark-frame">
+      <rect x="1" y="1" width="1198" height="538" rx="28" />
+    </clipPath>
+
+    <!-- Native Quiet Atmosphere Backdrop (Dark) -->
+    <linearGradient id="ac-dark-mist" x1="0" y1="0" x2="0" y2="330" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#141A20" stop-opacity="0.92" />
+      <stop offset="58%" stop-color="#101318" stop-opacity="0.45" />
+      <stop offset="100%" stop-color="#0B0B0D" stop-opacity="0" />
+    </linearGradient>
+    <radialGradient id="ac-dark-glow" cx="1080" cy="68" r="360" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#F3CB84" stop-opacity="0.18" />
+      <stop offset="48%" stop-color="#E9B45C" stop-opacity="0.06" />
+      <stop offset="100%" stop-color="#E9B45C" stop-opacity="0" />
+    </radialGradient>
+    <radialGradient id="ac-dark-loop-glow" cx="600" cy="468" r="460" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#E9B45C" stop-opacity="0.12" />
+      <stop offset="62%" stop-color="#E9B45C" stop-opacity="0.03" />
+      <stop offset="100%" stop-color="#E9B45C" stop-opacity="0" />
+    </radialGradient>
+
+    <!-- Frosted Glass & Rim Gradients (Dark, no drop shadows) -->
+    <linearGradient id="ac-dark-glass" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#2C2C30" stop-opacity="0.64" />
+      <stop offset="100%" stop-color="#202024" stop-opacity="0.58" />
+    </linearGradient>
+    <linearGradient id="ac-dark-glass-warm" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#2E2C28" stop-opacity="0.68" />
+      <stop offset="55%" stop-color="#252320" stop-opacity="0.64" />
+      <stop offset="100%" stop-color="#211F1C" stop-opacity="0.62" />
+    </linearGradient>
+    <linearGradient id="ac-dark-rim" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.20" />
+      <stop offset="45%" stop-color="#FFFFFF" stop-opacity="0.09" />
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.04" />
+    </linearGradient>
+    <linearGradient id="ac-dark-glow-pill" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#F7D698" />
+      <stop offset="100%" stop-color="#F3CB84" />
+    </linearGradient>
+  </defs>
+
+  <g clip-path="url(#ac-dark-frame)">
+    <!-- Canvas Atmosphere -->
+    <rect x="0" y="0" width="1200" height="540" fill="#0B0B0D" />
+    <rect x="0" y="0" width="1200" height="330" fill="url(#ac-dark-mist)" />
+    <rect x="0" y="0" width="1200" height="540" fill="url(#ac-dark-glow)" />
+    <rect x="0" y="340" width="1200" height="200" fill="url(#ac-dark-loop-glow)" />
+
+    <!-- Top Eyebrow Row -->
+    <text x="42" y="30" fill="#98989F" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', 'Noto Sans SC', system-ui, sans-serif" font-size="14" font-weight="600">多端客户端与写作链路架构</text>
+    <text x="1158" y="30" text-anchor="end" fill="#98989F" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', 'Noto Sans SC', system-ui, sans-serif" font-size="12.5">原生外壳 × 跨端共享内核 × 防丢稿保存闭环</text>
+
+    <!-- BAND 1 Section Eyebrow -->
+    <text x="42" y="53" fill="#98989F" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', 'Noto Sans SC', system-ui, sans-serif" font-size="11.5" font-weight="600">01 · 四类客户端外壳</text>
+    <text x="1158" y="53" text-anchor="end" fill="#98989F" fill-opacity="0.86" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', 'Noto Sans SC', system-ui, sans-serif" font-size="11">各自发挥平台原生优势，兼顾离线草稿、安全存储与系统级入口</text>
+
+    <!-- Connector Channel 1 -> 2 -->
+    <g fill="none" stroke="#5A5A62" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+      <!-- Web -> Shared Core -->
+      <path d="M175.5 149 V186" />
+      <path d="M171.5 181.5 L175.5 186 L179.5 181.5" />
+
+      <!-- Flutter macOS -> editor-host -->
+      <path d="M458.5 149 V186" />
+      <path d="M454.5 181.5 L458.5 186 L462.5 181.5" />
+
+      <!-- Flutter Android -> merges cleanly into Pigeon bridge toward editor-host -->
+      <path d="M741.5 149 V158 Q741.5 166 733.5 166 H466.5 Q458.5 166 458.5 174" />
+
+      <!-- Extension & CLI/SDK -> api-client & sdk -->
+      <path d="M1024.5 149 V186" />
+      <path d="M1020.5 181.5 L1024.5 186 L1028.5 181.5" />
+    </g>
+
+    <!-- Connector Channel 1 -> 2 Pills -->
+    <g>
+      <rect x="131.5" y="156" width="88" height="20" rx="10" fill="#141418" stroke="#303034" stroke-width="0.75" />
+      <text x="175.5" y="169.5" text-anchor="middle" fill="#98989F" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', 'Noto Sans SC', system-ui, sans-serif" font-size="10.5" font-weight="500">直连共享包</text>
+
+      <rect x="492" y="156" width="216" height="20" rx="10" fill="#141418" stroke="#303034" stroke-width="0.75" />
+      <text x="600" y="169.5" text-anchor="middle" fill="#98989F" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', 'Noto Sans SC', system-ui, sans-serif" font-size="10.5" font-weight="500">WKWebView / WebView · Pigeon 桥接</text>
+
+      <rect x="969.5" y="156" width="110" height="20" rx="10" fill="#141418" stroke="#303034" stroke-width="0.75" />
+      <text x="1024.5" y="169.5" text-anchor="middle" fill="#98989F" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', 'Noto Sans SC', system-ui, sans-serif" font-size="10.5" font-weight="500">SDK · 强类型直传</text>
+    </g>
+
+    <!-- ==================== BAND 1: FOUR CLIENT SHELLS (y=62..149) ==================== -->
+
+    <!-- Client 1: Web 工作区 (x=42..309, w=267) -->
+    <g>
+      <rect x="42" y="62" width="267" height="87" rx="20" fill="url(#ac-dark-glass)" />
+      <rect x="42.5" y="62.5" width="266" height="86" rx="19.5" fill="none" stroke="url(#ac-dark-rim)" stroke-width="1" />
+
+      <rect x="56" y="73" width="24" height="24" rx="7" fill="#2A2A2E" />
+      <g fill="none" stroke="#F5F5F7" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="61.5" y="78.5" width="13" height="13" rx="2.5" />
+        <line x1="61.5" y1="82.5" x2="74.5" y2="82.5" />
+      </g>
+      <text x="89" y="89.5" fill="#F5F5F7" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'PingFang SC', 'Noto Sans SC', system-ui, sans-serif" font-size="14" font-weight="600">Web 工作区</text>
+      <text x="295" y="89" text-anchor="end" fill="#98989F" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10">apps/web</text>
+
+      <text x="56" y="112" fill="#98989F" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', 'Noto Sans SC', system-ui, sans-serif" font-size="11.5">React 19 · 完整块级写作工作区</text>
+
+      <rect x="56" y="121" width="96" height="19" rx="9.5" fill="#2A2A2E" />
+      <text x="104" y="133.5" text-anchor="middle" fill="#98989F" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', 'Noto Sans SC', system-ui, sans-serif" font-size="10">Dexie 本地草稿</text>
+      <rect x="158" y="121" width="84" height="19" rx="9.5" fill="#2A2A2E" />
+      <text x="200" y="133.5" text-anchor="middle" fill="#98989F" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', 'Noto Sans SC', system-ui, sans-serif" font-size="10">边缘 / 自托管</text>
+    </g>
+
+    <!-- Client 2: Flutter macOS (x=325..592, w=267) -->
+    <g>
+      <rect x="325" y="62" width="267" height="87" rx="20" fill="url(#ac-dark-glass)" />
+      <rect x="325.5" y="62.5" width="266" height="86" rx="19.5" fill="none" stroke="url(#ac-dark-rim)" stroke-width="1" />
+
+      <rect x="339" y="73" width="24" height="24" rx="7" fill="#2A2A2E" />
+      <g fill="none" stroke="#F5F5F7" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="344.5" y="79" width="13" height="9.5" rx="2" />
+        <line x1="342.5" y1="91.5" x2="359.5" y2="91.5" />
+      </g>
+      <text x="372" y="89.5" fill="#F5F5F7" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'PingFang SC', 'Noto Sans SC', system-ui, sans-serif" font-size="14" font-weight="600">Flutter macOS</text>
+      <text x="578" y="89" text-anchor="end" fill="#98989F" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', system-ui, sans-serif" font-size="10">桌面端</text>
+
+      <text x="339" y="112" fill="#98989F" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', 'Noto Sans SC', system-ui, sans-serif" font-size="11.5">原生窗口 · WKWebView 嵌入宿主</text>
+
+      <rect x="339" y="121" width="82" height="19" rx="9.5" fill="#2A2A2E" />
+      <text x="380" y="133.5" text-anchor="middle" fill="#98989F" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', 'Noto Sans SC', system-ui, sans-serif" font-size="10">钥匙串存储</text>
+      <rect x="427" y="121" width="76" height="19" rx="9.5" fill="#2A2A2E" />
+      <text x="465" y="133.5" text-anchor="middle" fill="#98989F" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', 'Noto Sans SC', system-ui, sans-serif" font-size="10">应用内更新</text>
+    </g>
+
+    <!-- Client 3: Flutter Android (x=608..875, w=267) -->
+    <g>
+      <rect x="608" y="62" width="267" height="87" rx="20" fill="url(#ac-dark-glass)" />
+      <rect x="608.5" y="62.5" width="266" height="86" rx="19.5" fill="none" stroke="url(#ac-dark-rim)" stroke-width="1" />
+
+      <rect x="622" y="73" width="24" height="24" rx="7" fill="#2A2A2E" />
+      <g fill="none" stroke="#F5F5F7" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="627" y="78.5" width="14" height="13" rx="2.2" />
+        <line x1="634" y1="79" x2="634" y2="91" stroke-dasharray="2 2" />
+      </g>
+      <text x="655" y="89.5" fill="#F5F5F7" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'PingFang SC', 'Noto Sans SC', system-ui, sans-serif" font-size="14" font-weight="600">Flutter Android</text>
+      <text x="861" y="89" text-anchor="end" fill="#98989F" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', system-ui, sans-serif" font-size="10">移动端</text>
+
+      <text x="622" y="112" fill="#98989F" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', 'Noto Sans SC', system-ui, sans-serif" font-size="11.5">折叠屏适配 · Hybrid WebView</text>
+
+      <rect x="622" y="121" width="66" height="19" rx="9.5" fill="#2A2A2E" />
+      <text x="655" y="133.5" text-anchor="middle" fill="#98989F" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', 'Noto Sans SC', system-ui, sans-serif" font-size="10">Keystore</text>
+      <rect x="694" y="121" width="70" height="19" rx="9.5" fill="#2A2A2E" />
+      <text x="729" y="133.5" text-anchor="middle" fill="#98989F" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', 'Noto Sans SC', system-ui, sans-serif" font-size="10">系统分享</text>
+    </g>
+
+    <!-- Client 4: Chromium 扩展 & CLI / SDK (x=891..1158, w=267) -->
+    <g>
+      <rect x="891" y="62" width="267" height="87" rx="20" fill="url(#ac-dark-glass)" />
+      <rect x="891.5" y="62.5" width="266" height="86" rx="19.5" fill="none" stroke="url(#ac-dark-rim)" stroke-width="1" />
+
+      <rect x="905" y="73" width="24" height="24" rx="7" fill="#2A2A2E" />
+      <g fill="none" stroke="#F5F5F7" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M911.5 82 L915 85 L911.5 88" />
+        <line x1="917" y1="88.5" x2="922.5" y2="88.5" />
+      </g>
+      <text x="938" y="89.5" fill="#F5F5F7" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'PingFang SC', 'Noto Sans SC', system-ui, sans-serif" font-size="13.5" font-weight="600">Chromium 扩展 &amp; CLI / SDK</text>
+
+      <text x="905" y="112" fill="#98989F" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', 'Noto Sans SC', system-ui, sans-serif" font-size="11.5">设备授权 · 队列直传与脚本写入</text>
+
+      <rect x="905" y="121" width="86" height="19" rx="9.5" fill="#2A2A2E" />
+      <text x="948" y="133.5" text-anchor="middle" fill="#98989F" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', 'Noto Sans SC', system-ui, sans-serif" font-size="10">MV3 DOM 快照</text>
+      <rect x="997" y="121" width="84" height="19" rx="9.5" fill="#2A2A2E" />
+      <text x="1039" y="133.5" text-anchor="middle" fill="#98989F" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', 'Noto Sans SC', system-ui, sans-serif" font-size="10">外部 Agent CLI</text>
+    </g>
+
+    <!-- ==================== BAND 2: CROSS-PLATFORM SHARED CORE (y=188..348) ==================== -->
+    <g>
+      <rect x="42" y="188" width="1116" height="160" rx="24" fill="url(#ac-dark-glass)" />
+      <rect x="42.5" y="188.5" width="1115" height="159" rx="23.5" fill="none" stroke="url(#ac-dark-rim)" stroke-width="1" />
+
+      <!-- Band 2 Header -->
+      <text x="60" y="212" fill="#98989F" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif" font-size="12" font-weight="600">02</text>
+      <text x="82" y="212" fill="#F5F5F7" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'PingFang SC', 'Noto Sans SC', system-ui, sans-serif" font-size="14.5" font-weight="600">跨端共享内核</text>
+      <text x="1140" y="212" text-anchor="end" fill="#98989F" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', 'Noto Sans SC', system-ui, sans-serif" font-size="11.5">一套核心底座支撑全端 · 避免写三套编辑器、避免纯 Web 套壳</text>
+
+      <!-- Internal Dependency Arrow: editor-host -> editor -->
+      <g fill="none" stroke="#5A5A62" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M331 279 H321 M324.5 275.5 L320.5 279 L324.5 282.5" />
+      </g>
+
+      <!-- Core Card 1: @dontskb/editor (x=60..318, w=258) -->
+      <rect x="60" y="223" width="258" height="112" rx="16" fill="#18181C" stroke="#303034" stroke-width="0.75" />
+      <text x="74" y="246" fill="#F5F5F7" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" font-weight="600">@dontskb/editor</text>
+      <text x="304" y="246" text-anchor="end" fill="#98989F" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif" font-size="10">Tiptap 3</text>
+      <text x="74" y="268" fill="#F5F5F7" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', 'Noto Sans SC', system-ui, sans-serif" font-size="12" font-weight="500">版本化 Tiptap JSON 权威正文</text>
+      <text x="74" y="287" fill="#98989F" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', 'Noto Sans SC', system-ui, sans-serif" font-size="11">稳定 blockId · Markdown / HTML 交换</text>
+      <rect x="74" y="303" width="96" height="20" rx="10" fill="#2A2A2E" />
+      <text x="122" y="316.5" text-anchor="middle" fill="#98989F" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', 'Noto Sans SC', system-ui, sans-serif" font-size="10">Web 与宿主共用</text>
+      <rect x="176" y="303" width="112" height="20" rx="10" fill="#2A2A2E" />
+      <text x="232" y="316.5" text-anchor="middle" fill="#98989F" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', 'Noto Sans SC', system-ui, sans-serif" font-size="10">富块渲染复用至博客</text>
+
+      <!-- Core Card 2: @dontskb/editor-host (x=334..592, w=258) -->
+      <rect x="334" y="223" width="258" height="112" rx="16" fill="#18181C" stroke="#303034" stroke-width="0.75" />
+      <text x="348" y="246" fill="#F5F5F7" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" font-weight="600">@dontskb/editor-host</text>
+      <text x="578" y="246" text-anchor="end" fill="#98989F" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif" font-size="10">Pigeon</text>
+      <text x="348" y="268" fill="#F5F5F7" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', 'Noto Sans SC', system-ui, sans-serif" font-size="12" font-weight="500">Pigeon 桥接 + 按需懒加载特性包</text>
+      <!-- Lazy feature pack chips -->
+      <rect x="348" y="279" width="54" height="19" rx="9.5" fill="#2A2A2E" />
+      <text x="375" y="291.8" text-anchor="middle" fill="#98989F" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10">syntax</text>
+      <rect x="408" y="279" width="64" height="19" rx="9.5" fill="#2A2A2E" />
+      <text x="440" y="291.8" text-anchor="middle" fill="#98989F" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10">mermaid</text>
+      <rect x="478" y="279" width="54" height="19" rx="9.5" fill="#2A2A2E" />
+      <text x="505" y="291.8" text-anchor="middle" fill="#98989F" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10">drawio</text>
+
+      <rect x="348" y="303" width="92" height="20" rx="10" fill="#2A2A2E" />
+      <text x="394" y="316.5" text-anchor="middle" fill="#98989F" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10">html-preview</text>
+      <rect x="446" y="303" width="94" height="20" rx="10" fill="#2A2A2E" />
+      <text x="493" y="316.5" text-anchor="middle" fill="#98989F" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', 'Noto Sans SC', system-ui, sans-serif" font-size="10">启动首屏轻量化</text>
+
+      <!-- Core Card 3: @dontskb/ui (x=608..866, w=258) -->
+      <rect x="608" y="223" width="258" height="112" rx="16" fill="#18181C" stroke="#303034" stroke-width="0.75" />
+      <text x="622" y="246" fill="#F5F5F7" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" font-weight="600">@dontskb/ui</text>
+      <text x="852" y="246" text-anchor="end" fill="#98989F" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif" font-size="10">Native</text>
+      <text x="622" y="268" fill="#F5F5F7" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', 'Noto Sans SC', system-ui, sans-serif" font-size="12" font-weight="500">Native 液态玻璃跨端 Token</text>
+      <text x="622" y="287" fill="#98989F" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', 'Noto Sans SC', system-ui, sans-serif" font-size="11">统一视觉原语与明暗自适应代码块</text>
+      <rect x="622" y="303" width="110" height="20" rx="10" fill="#2A2A2E" />
+      <text x="677" y="316.5" text-anchor="middle" fill="#98989F" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', 'Noto Sans SC', system-ui, sans-serif" font-size="10">Web · 扩展 · 宿主</text>
+      <rect x="738" y="303" width="94" height="20" rx="10" fill="#2A2A2E" />
+      <text x="785" y="316.5" text-anchor="middle" fill="#98989F" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', 'Noto Sans SC', system-ui, sans-serif" font-size="10">不直调业务 API</text>
+
+      <!-- Core Card 4: @dontskb/api-client & @dontskb/sdk (x=882..1140, w=258) -->
+      <rect x="882" y="223" width="258" height="112" rx="16" fill="#18181C" stroke="#303034" stroke-width="0.75" />
+      <text x="896" y="246" fill="#F5F5F7" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.6" font-weight="600">@dontskb/api-client &amp; @dontskb/sdk</text>
+      <text x="896" y="268" fill="#F5F5F7" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', 'Noto Sans SC', system-ui, sans-serif" font-size="12" font-weight="500">OpenAPI 3.1 生成强类型契约</text>
+      <text x="896" y="287" fill="#98989F" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', 'Noto Sans SC', system-ui, sans-serif" font-size="11">30 天滑动续期 opaque Bearer 会话</text>
+      <rect x="896" y="303" width="92" height="20" rx="10" fill="#2A2A2E" />
+      <text x="942" y="316.5" text-anchor="middle" fill="#98989F" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', 'Noto Sans SC', system-ui, sans-serif" font-size="10">统一业务包络</text>
+      <rect x="994" y="303" width="102" height="20" rx="10" fill="#2A2A2E" />
+      <text x="1045" y="316.5" text-anchor="middle" fill="#98989F" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', 'Noto Sans SC', system-ui, sans-serif" font-size="10">可恢复写入队列</text>
+    </g>
+
+    <!-- Connector Channel 2 -> 3 (Warm Amber Transition, y=348..392) -->
+    <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M600 348 V388" stroke="#F3CB84" stroke-opacity="0.28" stroke-width="5" />
+      <path d="M600 348 V388" stroke="#E9B45C" stroke-width="1.6" />
+      <path d="M595.5 384 L600 388.5 L604.5 384" stroke="#E9B45C" stroke-width="1.6" />
+    </g>
+    <g>
+      <rect x="484" y="357" width="232" height="20" rx="10" fill="#211D16" stroke="#E9B45C" stroke-opacity="0.34" stroke-width="0.75" />
+      <text x="600" y="370.5" text-anchor="middle" fill="#E9B45C" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', 'Noto Sans SC', system-ui, sans-serif" font-size="10.5" font-weight="500">跨端编辑与写入均经防丢稿保存闭环</text>
+    </g>
+
+    <!-- ==================== BAND 3: ANTI-DATA-LOSS SAVE LOOP (y=392..522) ==================== -->
+    <g>
+      <rect x="42" y="392" width="1116" height="130" rx="24" fill="url(#ac-dark-glass-warm)" />
+      <rect x="42.5" y="392.5" width="1115" height="129" rx="23.5" fill="none" stroke="url(#ac-dark-rim)" stroke-width="1" />
+      <rect x="42.5" y="392.5" width="1115" height="129" rx="23.5" fill="none" stroke="#E9B45C" stroke-opacity="0.22" stroke-width="0.85" />
+
+      <!-- Band 3 Header with Primary Native Glow Capsule (Ink #111113 text) -->
+      <rect x="60" y="403" width="126" height="22" rx="11" fill="url(#ac-dark-glow-pill)" />
+      <text x="123" y="417.5" text-anchor="middle" fill="#111113" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', 'Noto Sans SC', system-ui, sans-serif" font-size="11" font-weight="600">03 · 防丢稿保存闭环</text>
+      <text x="198" y="418" fill="#F5F5F7" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', 'Noto Sans SC', system-ui, sans-serif" font-size="12" font-weight="500">本地先行落盘 · 修订号乐观锁 · 精准清理确认草稿</text>
+      <circle cx="920" cy="414" r="3.5" fill="#7CC4A0" />
+      <text x="1140" y="417.5" text-anchor="end" fill="#98989F" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', 'Noto Sans SC', system-ui, sans-serif" font-size="11">断网、切页或并发提交均不丢稿、不误覆盖</text>
+
+      <!-- Soft Flowing Amber Arrows between Steps -->
+      <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+        <!-- Arrow 1 -> 2 -->
+        <path d="M316 471 H331" stroke="#F3CB84" stroke-opacity="0.30" stroke-width="5.5" />
+        <path d="M316 471 H331 M326.5 466.5 L331.5 471 L326.5 475.5" stroke="#E9B45C" stroke-width="1.7" />
+        <!-- Arrow 2 -> 3 -->
+        <path d="M592 471 H607" stroke="#F3CB84" stroke-opacity="0.30" stroke-width="5.5" />
+        <path d="M592 471 H607 M602.5 466.5 L607.5 471 L602.5 475.5" stroke="#E9B45C" stroke-width="1.7" />
+        <!-- Arrow 3 -> 4 -->
+        <path d="M868 471 H883" stroke="#F3CB84" stroke-opacity="0.30" stroke-width="5.5" />
+        <path d="M868 471 H883 M878.5 466.5 L883.5 471 L878.5 475.5" stroke="#E9B45C" stroke-width="1.7" />
+      </g>
+
+      <!-- Step 1 (x=60..312, w=252) -->
+      <rect x="60" y="434" width="252" height="75" rx="15" fill="#18181C" stroke="#303034" stroke-width="0.75" />
+      <rect x="72" y="445" width="22" height="18" rx="9" fill="#E9B45C" fill-opacity="0.16" />
+      <text x="83" y="457.5" text-anchor="middle" fill="#E9B45C" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif" font-size="10.5" font-weight="600">1</text>
+      <text x="102" y="458" fill="#F5F5F7" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', 'Noto Sans SC', system-ui, sans-serif" font-size="12.5" font-weight="600">编辑先落本机草稿</text>
+      <text x="72" y="478" fill="#98989F" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', 'Noto Sans SC', system-ui, sans-serif" font-size="11">优先写入 IndexedDB / 本地存储</text>
+      <text x="72" y="496" fill="#98989F" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', 'Noto Sans SC', system-ui, sans-serif" font-size="10.5">刷新或离线亦可完整恢复编辑会话</text>
+
+      <!-- Step 2 (x=336..588, w=252) -->
+      <rect x="336" y="434" width="252" height="75" rx="15" fill="#18181C" stroke="#303034" stroke-width="0.75" />
+      <rect x="348" y="445" width="22" height="18" rx="9" fill="#E9B45C" fill-opacity="0.16" />
+      <text x="359" y="457.5" text-anchor="middle" fill="#E9B45C" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif" font-size="10.5" font-weight="600">2</text>
+      <text x="378" y="458" fill="#F5F5F7" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', 'Noto Sans SC', system-ui, sans-serif" font-size="12.5" font-weight="600">携带修订号异步提交</text>
+      <text x="348" y="478" fill="#98989F" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', 'Noto Sans SC', system-ui, sans-serif" font-size="11">附带最新 <tspan fill="#E9B45C" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-weight="600">baseRevision</tspan> 提交</text>
+      <text x="348" y="496" fill="#98989F" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', 'Noto Sans SC', system-ui, sans-serif" font-size="10.5">后台异步同步，不打断连续输入</text>
+
+      <!-- Step 3 (x=612..864, w=252) -->
+      <rect x="612" y="434" width="252" height="75" rx="15" fill="#18181C" stroke="#303034" stroke-width="0.75" />
+      <rect x="624" y="445" width="22" height="18" rx="9" fill="#E9B45C" fill-opacity="0.16" />
+      <text x="635" y="457.5" text-anchor="middle" fill="#E9B45C" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif" font-size="10.5" font-weight="600">3</text>
+      <text x="654" y="458" fill="#F5F5F7" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', 'Noto Sans SC', system-ui, sans-serif" font-size="12.5" font-weight="600">后端校验修订号防覆盖</text>
+      <text x="624" y="478" fill="#98989F" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', 'Noto Sans SC', system-ui, sans-serif" font-size="11">Java 后端核对版本，拒绝覆盖新改动</text>
+      <text x="624" y="496" fill="#98989F" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', 'Noto Sans SC', system-ui, sans-serif" font-size="10.5">正文、历史与搜索投影同事务落库</text>
+
+      <!-- Step 4 (x=888..1140, w=252) -->
+      <rect x="888" y="434" width="252" height="75" rx="15" fill="#18181C" stroke="#E9B45C" stroke-opacity="0.28" stroke-width="0.85" />
+      <rect x="900" y="445" width="22" height="18" rx="9" fill="#63B583" fill-opacity="0.18" />
+      <text x="911" y="457.5" text-anchor="middle" fill="#7CC4A0" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif" font-size="10.5" font-weight="600">4</text>
+      <text x="930" y="458" fill="#F5F5F7" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', 'Noto Sans SC', system-ui, sans-serif" font-size="12.5" font-weight="600">按修订精准清理草稿</text>
+      <text x="900" y="478" fill="#98989F" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', 'Noto Sans SC', system-ui, sans-serif" font-size="11">服务端确认后仅删对应修订草稿</text>
+      <text x="900" y="496" fill="#E9B45C" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', 'Noto Sans SC', system-ui, sans-serif" font-size="10.5" font-weight="500">未同步新修改原样保留，绝不丢稿</text>
+    </g>
+  </g>
+
+  <!-- Crisp 1px Outer Frame Border -->
+  <rect x="1" y="1" width="1198" height="538" rx="28" fill="none" stroke="#303034" stroke-width="1" />
+</svg>

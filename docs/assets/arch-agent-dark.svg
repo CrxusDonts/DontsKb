@@ -1,0 +1,296 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 560" width="1200" height="560" role="img" aria-label="DontsKb 个人 AI Agent 运行架构：会话触发与租约守护、AgentScope Java 2.0.5 推理循环与上下文治理、可控写入闭环与外部工具层">
+  <defs>
+    <clipPath id="ag-dark-frame">
+      <rect x="1" y="1" width="1198" height="558" rx="28" />
+    </clipPath>
+
+    <!-- Native Quiet Atmosphere Backdrop (Dark) -->
+    <linearGradient id="ag-dark-mist" x1="0" y1="0" x2="0" y2="330" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#141A20" stop-opacity="0.92" />
+      <stop offset="58%" stop-color="#101318" stop-opacity="0.46" />
+      <stop offset="100%" stop-color="#0B0B0D" stop-opacity="0" />
+    </linearGradient>
+    <radialGradient id="ag-dark-glow" cx="1075" cy="76" r="380" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#F3CB84" stop-opacity="0.18" />
+      <stop offset="48%" stop-color="#E9B45C" stop-opacity="0.06" />
+      <stop offset="100%" stop-color="#E9B45C" stop-opacity="0" />
+    </radialGradient>
+
+    <linearGradient id="ag-glass-dark" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#2C2C30" stop-opacity="0.64" />
+      <stop offset="100%" stop-color="#202024" stop-opacity="0.58" />
+    </linearGradient>
+    <linearGradient id="ag-glass-accent-dark" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#312E28" stop-opacity="0.68" />
+      <stop offset="100%" stop-color="#23211E" stop-opacity="0.60" />
+    </linearGradient>
+    <linearGradient id="ag-rim-dark" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.20" />
+      <stop offset="45%" stop-color="#FFFFFF" stop-opacity="0.09" />
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.04" />
+    </linearGradient>
+    <linearGradient id="ag-glow-btn-dark" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#F7D698" />
+      <stop offset="100%" stop-color="#F3CB84" />
+    </linearGradient>
+  </defs>
+
+  <g clip-path="url(#ag-dark-frame)">
+    <!-- Canvas + Atmosphere -->
+    <rect x="0" y="0" width="1200" height="560" fill="#0B0B0D" />
+    <rect x="0" y="0" width="1200" height="330" fill="url(#ag-dark-mist)" />
+    <rect x="0" y="0" width="1200" height="560" fill="url(#ag-dark-glow)" />
+
+    <!-- Top Eyebrow Row -->
+    <text x="36" y="34" fill="#F5F5F7" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'PingFang SC', 'Noto Sans SC', system-ui, sans-serif" font-size="14.5" font-weight="600">个人 AI Agent 运行架构</text>
+    <text x="208" y="34" fill="#98989F" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', 'Noto Sans SC', system-ui, sans-serif" font-size="12.5">·  AgentScope Java 2.0.5 推理循环与安全写入闭环</text>
+    <text x="1164" y="34" text-anchor="end" fill="#98989F" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', 'Noto Sans SC', system-ui, sans-serif" font-size="12">单轨入队 → 上下文治理与工具循环 → 提案确认 / 检查点回退</text>
+
+    <!-- ==================== INTER-COLUMN CONNECTORS ==================== -->
+    <!-- Left -> Center (Enqueue) -->
+    <g>
+      <text x="316" y="135" text-anchor="middle" fill="#98989F" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', system-ui, sans-serif" font-size="10.5" font-weight="500">入队</text>
+      <path d="M298 144 H332 M327.5 139.5 L332.5 144 L327.5 148.5" fill="none" stroke="#E9B45C" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
+    </g>
+    <!-- Center -> Left (SSE Return) -->
+    <g>
+      <text x="316" y="349" text-anchor="middle" fill="#98989F" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', system-ui, sans-serif" font-size="10.5" font-weight="500">SSE</text>
+      <path d="M334 358 H300 M304.5 353.5 L299.5 358 L304.5 362.5" fill="none" stroke="#98989F" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+    </g>
+    <!-- Center -> Right (Approval & Bypass) -->
+    <g>
+      <text x="844" y="164" text-anchor="middle" fill="#F3CB84" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', system-ui, sans-serif" font-size="10.5" font-weight="500">提案</text>
+      <path d="M826 173 H860 M855.5 168.5 L860.5 173 L855.5 177.5" fill="none" stroke="#E9B45C" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
+    </g>
+    <g>
+      <text x="844" y="324" text-anchor="middle" fill="#F3CB84" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', system-ui, sans-serif" font-size="10.5" font-weight="500">免审</text>
+      <path d="M826 333 H860 M855.5 328.5 L860.5 333 L855.5 337.5" fill="none" stroke="#E9B45C" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="3.5 3" />
+    </g>
+    <!-- Center <-> Bottom Tools Layer -->
+    <g>
+      <path d="M518 422 V450 M513.5 445.5 L518 450.5 L522.5 445.5" fill="none" stroke="#E9B45C" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+      <text x="508" y="440" text-anchor="end" fill="#98989F" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', system-ui, sans-serif" font-size="10.5">按权限调用工具</text>
+      <path d="M642 452 V424 M637.5 428.5 L642 423.5 L646.5 428.5" fill="none" stroke="#98989F" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+      <text x="652" y="440" fill="#98989F" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', system-ui, sans-serif" font-size="10.5">返回脱敏结果</text>
+    </g>
+
+    <!-- ==================== COL 1: 会话触发与实时观察 (x=36..296) ==================== -->
+    <g>
+      <rect x="36" y="54" width="260" height="366" rx="24" fill="url(#ag-glass-dark)" />
+      <rect x="36.5" y="54.5" width="259" height="365" rx="23.5" fill="none" stroke="url(#ag-rim-dark)" stroke-width="1" />
+
+      <text x="54" y="82" fill="#98989F" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif" font-size="12" font-weight="600">01</text>
+      <text x="76" y="82" fill="#F5F5F7" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'PingFang SC', system-ui, sans-serif" font-size="15" font-weight="600">会话触发与观察</text>
+
+      <!-- Card 1A: Unified Entry -->
+      <rect x="54" y="96" width="224" height="92" rx="16" fill="#18181C" stroke="#303034" stroke-width="0.75" />
+      <text x="68" y="118" fill="#F5F5F7" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', system-ui, sans-serif" font-size="12" font-weight="600">统一入口</text>
+      <rect x="172" y="104" width="94" height="19" rx="9.5" fill="#2A2A2E" />
+      <text x="219" y="117" text-anchor="middle" fill="#98989F" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="9.5">POST /messages</text>
+      <text x="68" y="139" fill="#98989F" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', system-ui, sans-serif" font-size="11">Web · Flutter 幂等提交与排队</text>
+      <text x="68" y="157" fill="#98989F" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', system-ui, sans-serif" font-size="11">任意消息另开分支（Fork）</text>
+      <text x="68" y="175" fill="#98989F" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', system-ui, sans-serif" font-size="11">原会话定时任务（单次 / Cron）</text>
+
+      <!-- Small internal downward connector 1A -> 1B -->
+      <path d="M166 190 V200 M162.5 196.5 L166 200.5 L169.5 196.5" fill="none" stroke="#4A4A50" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" />
+
+      <!-- Card 1B: Lease Guard -->
+      <rect x="54" y="204" width="224" height="92" rx="16" fill="#2A2A2E" fill-opacity="0.62" />
+      <text x="68" y="226" fill="#F5F5F7" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', system-ui, sans-serif" font-size="12" font-weight="600">权威落库与租约守护</text>
+      <text x="68" y="244" fill="#F3CB84" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10">AgentLeaseKeeper · 30s 租约</text>
+      <text x="68" y="264" fill="#98989F" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', system-ui, sans-serif" font-size="11">每 8s 续租并校验会话与预算</text>
+      <text x="68" y="282" fill="#98989F" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', system-ui, sans-serif" font-size="11">崩溃后自动回收租约并安全续跑</text>
+
+      <!-- Card 1C: Real-time SSE -->
+      <rect x="54" y="310" width="224" height="94" rx="16" fill="#18181C" stroke="#303034" stroke-width="0.75" />
+      <text x="68" y="332" fill="#F5F5F7" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', system-ui, sans-serif" font-size="12" font-weight="600">实时事件流</text>
+      <rect x="182" y="318" width="84" height="19" rx="9.5" fill="#2A2A2E" />
+      <text x="224" y="331" text-anchor="middle" fill="#98989F" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="9.5">GET /events</text>
+      <text x="68" y="353" fill="#98989F" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', system-ui, sans-serif" font-size="11">推送回答增量、思考摘要与进度</text>
+      <text x="68" y="371" fill="#98989F" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', system-ui, sans-serif" font-size="11">同步子代理步骤与产物预览</text>
+      <text x="68" y="389" fill="#98989F" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', system-ui, sans-serif" font-size="11">断线按单调 sequence 补拉快照</text>
+    </g>
+
+    <!-- ==================== COL 2: 推理循环与上下文治理 (x=336..824) ==================== -->
+    <g>
+      <rect x="336" y="54" width="488" height="366" rx="24" fill="url(#ag-glass-dark)" />
+      <rect x="336.5" y="54.5" width="487" height="365" rx="23.5" fill="none" stroke="url(#ag-rim-dark)" stroke-width="1" />
+
+      <text x="354" y="82" fill="#E9B45C" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif" font-size="12" font-weight="600">02</text>
+      <text x="376" y="82" fill="#F5F5F7" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'PingFang SC', system-ui, sans-serif" font-size="15" font-weight="600">推理循环与上下文治理</text>
+      <rect x="664" y="67" width="142" height="21" rx="10.5" fill="#2A2A2E" />
+      <text x="735" y="81" text-anchor="middle" fill="#98989F" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10">AgentScope Java 2.0.5</text>
+
+      <!-- Core Agent Loop Box -->
+      <rect x="354" y="96" width="452" height="82" rx="16" fill="#18181C" stroke="#303034" stroke-width="0.75" />
+
+      <!-- 4 Loop Steps -->
+      <rect x="366" y="108" width="82" height="36" rx="10" fill="#2A2A2E" />
+      <text x="407" y="130" text-anchor="middle" fill="#F5F5F7" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', system-ui, sans-serif" font-size="11.5" font-weight="600">组装上下文</text>
+
+      <path d="M452 126 H462 M458.5 122.5 L462.5 126 L458.5 129.5" fill="none" stroke="#4A4A50" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" />
+
+      <!-- Active Focal Step: Model Reasoning -->
+      <rect x="466" y="108" width="114" height="36" rx="10" fill="#E9B45C" fill-opacity="0.16" stroke="#E9B45C" stroke-opacity="0.55" stroke-width="1" />
+      <text x="523" y="123.5" text-anchor="middle" fill="#F5F5F7" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', system-ui, sans-serif" font-size="11.5" font-weight="600">模型推理</text>
+      <text x="523" y="137.5" text-anchor="middle" fill="#F3CB84" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="8.6">Responses / Gemini</text>
+
+      <path d="M584 126 H594 M590.5 122.5 L594.5 126 L590.5 129.5" fill="none" stroke="#E9B45C" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" />
+
+      <rect x="598" y="108" width="96" height="36" rx="10" fill="#2A2A2E" />
+      <text x="646" y="123.5" text-anchor="middle" fill="#F5F5F7" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', system-ui, sans-serif" font-size="11.5" font-weight="600">工具调度</text>
+      <text x="646" y="137.5" text-anchor="middle" fill="#98989F" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="8.6">ToolDispatcher</text>
+
+      <path d="M698 126 H708 M704.5 122.5 L708.5 126 L704.5 129.5" fill="none" stroke="#4A4A50" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" />
+
+      <rect x="712" y="108" width="82" height="36" rx="10" fill="#2A2A2E" />
+      <text x="753" y="130" text-anchor="middle" fill="#F5F5F7" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', system-ui, sans-serif" font-size="11.5" font-weight="600">结果回注</text>
+
+      <!-- Loop Return Track -->
+      <path d="M753 146 V161 Q753 167 746 167 H668" fill="none" stroke="#E9B45C" stroke-opacity="0.72" stroke-width="1.35" stroke-linecap="round" />
+      <path d="M492 167 H414 Q407 167 407 161 V148 M403.5 152 L407 147.5 L410.5 152" fill="none" stroke="#E9B45C" stroke-opacity="0.72" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" />
+      <text x="580" y="170" text-anchor="middle" fill="#F3CB84" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', system-ui, sans-serif" font-size="10">多轮迭代直至完成回答或挂起确认</text>
+
+      <!-- Middle Governance Row -->
+      <!-- Card 2A: Four-Layer Context Compaction -->
+      <rect x="354" y="190" width="219" height="120" rx="16" fill="#2A2A2E" fill-opacity="0.62" />
+      <text x="368" y="211" fill="#F5F5F7" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', system-ui, sans-serif" font-size="12" font-weight="600">四层上下文压缩</text>
+      <text x="559" y="211" text-anchor="end" fill="#F3CB84" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif" font-size="10.5" font-weight="600">80% 触发</text>
+      <!-- Mini ContextMeter Ribbon -->
+      <rect x="368" y="219" width="191" height="5" rx="2.5" fill="#3A3A40" />
+      <rect x="368" y="219" width="118" height="5" rx="2.5" fill="#E9B45C" />
+      <circle cx="486" cy="221.5" r="4.5" fill="#F5F5F7" stroke="#E9B45C" stroke-width="1.4" />
+      <text x="368" y="242" fill="#E5E5EA" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', system-ui, sans-serif" font-size="10.5">L1 微压缩：旧大结果转引用存根</text>
+      <text x="368" y="260" fill="#E5E5EA" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', system-ui, sans-serif" font-size="10.5">L2 任务内自动摘要写回断点</text>
+      <text x="368" y="278" fill="#E5E5EA" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', system-ui, sans-serif" font-size="10.5">L3 手动压缩 + 实时上下文表盘</text>
+      <text x="368" y="297" fill="#98989F" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', system-ui, sans-serif" font-size="10">按模型窗口目录自动推断上限</text>
+
+      <!-- Card 2B: Layered Memory -->
+      <rect x="587" y="190" width="219" height="120" rx="16" fill="#2A2A2E" fill-opacity="0.62" />
+      <text x="601" y="211" fill="#F5F5F7" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', system-ui, sans-serif" font-size="12" font-weight="600">分层记忆</text>
+      <text x="792" y="211" text-anchor="end" fill="#98989F" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', system-ui, sans-serif" font-size="10">静默窗口归并</text>
+      <!-- 4 Layer Mini Pills -->
+      <rect x="601" y="220" width="44" height="19" rx="9.5" fill="#18181C" stroke="#3A3A40" stroke-width="0.6" />
+      <text x="623" y="233" text-anchor="middle" fill="#E5E5EA" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', system-ui, sans-serif" font-size="9.8">工作</text>
+      <rect x="650" y="220" width="44" height="19" rx="9.5" fill="#18181C" stroke="#3A3A40" stroke-width="0.6" />
+      <text x="672" y="233" text-anchor="middle" fill="#E5E5EA" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', system-ui, sans-serif" font-size="9.8">情景</text>
+      <rect x="699" y="220" width="44" height="19" rx="9.5" fill="#18181C" stroke="#3A3A40" stroke-width="0.6" />
+      <text x="721" y="233" text-anchor="middle" fill="#E5E5EA" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', system-ui, sans-serif" font-size="9.8">语义</text>
+      <rect x="748" y="220" width="46" height="19" rx="9.5" fill="#18181C" stroke="#3A3A40" stroke-width="0.6" />
+      <text x="771" y="233" text-anchor="middle" fill="#E5E5EA" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', system-ui, sans-serif" font-size="9.8">程序性</text>
+
+      <text x="601" y="257" fill="#E5E5EA" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', system-ui, sans-serif" font-size="10.5">近期问答与跨会话历史按需召回</text>
+      <text x="601" y="276" fill="#E5E5EA" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', system-ui, sans-serif" font-size="10.5">后台停顿 30s 归并用户长期偏好</text>
+      <text x="601" y="295" fill="#98989F" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', system-ui, sans-serif" font-size="10">对话可随时更正遗忘 · 仅作数据注入</text>
+
+      <!-- Bottom Box inside Center Hub: Read-only Subagents -->
+      <rect x="354" y="322" width="452" height="82" rx="16" fill="#18181C" stroke="#303034" stroke-width="0.75" />
+      <text x="368" y="344" fill="#F5F5F7" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', system-ui, sans-serif" font-size="12" font-weight="600">只读子代理 (Subagents)</text>
+      <rect x="524" y="330" width="88" height="19" rx="9.5" fill="#2A2A2E" />
+      <text x="568" y="343" text-anchor="middle" fill="#98989F" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="9.2">delegate_tasks</text>
+      <text x="368" y="366" fill="#98989F" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', system-ui, sans-serif" font-size="11">并行检索知识库与收集箱，不越权修改正文</text>
+      <text x="368" y="386" fill="#98989F" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', system-ui, sans-serif" font-size="11">单层最多 3 路并行 · 详情按需拉取 · 支持单停</text>
+
+      <!-- Right Visual Subagent Lanes -->
+      <rect x="626" y="332" width="166" height="19" rx="9.5" fill="#2A2A2E" />
+      <circle cx="639" cy="341.5" r="3.2" fill="#E9B45C" />
+      <text x="649" y="345" fill="#F5F5F7" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', system-ui, sans-serif" font-size="10">子代理 1 · 检索文章</text>
+      <text x="782" y="345" text-anchor="end" fill="#98989F" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', system-ui, sans-serif" font-size="9.5">只读</text>
+
+      <rect x="626" y="355" width="166" height="19" rx="9.5" fill="#2A2A2E" />
+      <circle cx="639" cy="364.5" r="3.2" fill="#E9B45C" />
+      <text x="649" y="368" fill="#F5F5F7" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', system-ui, sans-serif" font-size="10">子代理 2 · 核对收集</text>
+      <text x="782" y="368" text-anchor="end" fill="#98989F" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', system-ui, sans-serif" font-size="9.5">可单停</text>
+
+      <rect x="626" y="378" width="166" height="18" rx="9" fill="#E9B45C" fill-opacity="0.16" />
+      <text x="709" y="390.5" text-anchor="middle" fill="#F3CB84" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', system-ui, sans-serif" font-size="9.8">超 4,000 字转引用防静默截断</text>
+    </g>
+
+    <!-- ==================== COL 3: 两条可控写入路径 (x=864..1164) ==================== -->
+    <g>
+      <rect x="864" y="54" width="300" height="366" rx="24" fill="url(#ag-glass-accent-dark)" />
+      <rect x="864.5" y="54.5" width="299" height="365" rx="23.5" fill="none" stroke="url(#ag-rim-dark)" stroke-width="1" />
+      <rect x="864.5" y="54.5" width="299" height="365" rx="23.5" fill="none" stroke="#E9B45C" stroke-opacity="0.22" stroke-width="0.9" />
+
+      <text x="882" y="82" fill="#E9B45C" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif" font-size="12" font-weight="600">03</text>
+      <text x="904" y="82" fill="#F5F5F7" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'PingFang SC', system-ui, sans-serif" font-size="15" font-weight="600">两条可控写入路径</text>
+
+      <!-- Card 3A: Default Approval Mode -->
+      <rect x="882" y="96" width="264" height="154" rx="16" fill="#18181C" stroke="#303034" stroke-width="0.75" />
+      <circle cx="898" cy="116" r="3.6" fill="#E9B45C" />
+      <text x="908" y="120" fill="#F5F5F7" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', system-ui, sans-serif" font-size="12.5" font-weight="600">默认审批模式</text>
+      <rect x="1084" y="106" width="48" height="18" rx="9" fill="#2A2A2E" />
+      <text x="1108" y="118.5" text-anchor="middle" fill="#98989F" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="9.5">default</text>
+
+      <!-- 3-step vertical track -->
+      <line x1="898" y1="138" x2="898" y2="186" stroke="#3A3A40" stroke-width="1.2" />
+      <circle cx="898" cy="138" r="2.8" fill="#E9B45C" />
+      <text x="910" y="142" fill="#F5F5F7" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', system-ui, sans-serif" font-size="11">生成不可变提案（全文差异与摘要）</text>
+      <circle cx="898" cy="162" r="2.8" fill="#4A4A50" />
+      <text x="910" y="166" fill="#98989F" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', system-ui, sans-serif" font-size="11">人工审阅正文改动、参数或提问</text>
+      <circle cx="898" cy="186" r="2.8" fill="#7CC4A0" />
+      <text x="910" y="190" fill="#7CC4A0" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', system-ui, sans-serif" font-size="11" font-weight="500">原子提交事务并返回权威回执</text>
+
+      <!-- Primary Glow CTA Pill (Ink #111113 text on Glow #F3CB84) -->
+      <rect x="896" y="208" width="236" height="28" rx="14" fill="url(#ag-glow-btn-dark)" />
+      <text x="1014" y="226" text-anchor="middle" fill="#111113" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', system-ui, sans-serif" font-size="11.5" font-weight="600">确认并写入 · 校验修订号与归属</text>
+
+      <!-- Card 3B: Bypass Mode + Checkpoint -->
+      <rect x="882" y="262" width="264" height="142" rx="16" fill="#18181C" stroke="#303034" stroke-width="0.75" />
+      <circle cx="898" cy="282" r="3.6" fill="#E9B45C" />
+      <text x="908" y="286" fill="#F5F5F7" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', system-ui, sans-serif" font-size="12.5" font-weight="600">免审批模式（Bypass）</text>
+      <rect x="1084" y="272" width="48" height="18" rx="9" fill="#E9B45C" fill-opacity="0.18" />
+      <text x="1108" y="284.5" text-anchor="middle" fill="#F3CB84" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="9.5">bypass</text>
+
+      <text x="896" y="309" fill="#F5F5F7" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', system-ui, sans-serif" font-size="11">已授权改稿与收集自动落盘并留回执</text>
+      <text x="896" y="328" fill="#98989F" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', system-ui, sans-serif" font-size="11">自动保存改前检查点（Checkpoint）</text>
+      <text x="896" y="347" fill="#98989F" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', system-ui, sans-serif" font-size="11">长文分段保存与超时续改，冲突即停</text>
+
+      <!-- Checkpoint & Safety Strip -->
+      <rect x="896" y="362" width="114" height="26" rx="13" fill="#2A2A2E" />
+      <text x="953" y="379" text-anchor="middle" fill="#E5E5EA" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', system-ui, sans-serif" font-size="10.5" font-weight="500">一键回退改前</text>
+      <rect x="1018" y="362" width="114" height="26" rx="13" fill="#E9B45C" fill-opacity="0.16" />
+      <text x="1075" y="379" text-anchor="middle" fill="#F3CB84" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', system-ui, sans-serif" font-size="10">提问与扩权仍暂停</text>
+    </g>
+
+    <!-- ==================== BOTTOM LAYER: 工具与外部能力层 (y=454..540) ==================== -->
+    <g>
+      <rect x="36" y="454" width="1128" height="86" rx="22" fill="url(#ag-glass-dark)" />
+      <rect x="36.5" y="454.5" width="1127" height="85" rx="21.5" fill="none" stroke="url(#ag-rim-dark)" stroke-width="1" />
+
+      <!-- Left Layer Header -->
+      <text x="54" y="485" fill="#98989F" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif" font-size="11.5" font-weight="600">04</text>
+      <text x="74" y="485" fill="#F5F5F7" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'PingFang SC', system-ui, sans-serif" font-size="14" font-weight="600">工具与外部能力</text>
+      <text x="54" y="507" fill="#98989F" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', system-ui, sans-serif" font-size="10.8">按账号配置与授权</text>
+      <text x="54" y="523" fill="#98989F" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', system-ui, sans-serif" font-size="10.8">冻结进本次任务快照</text>
+
+      <line x1="186" y1="468" x2="186" y2="526" stroke="#303034" stroke-width="0.8" />
+
+      <!-- Tile 1: Remote MCP -->
+      <rect x="200" y="466" width="228" height="62" rx="14" fill="#18181C" stroke="#303034" stroke-width="0.75" />
+      <text x="214" y="487" fill="#F5F5F7" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', system-ui, sans-serif" font-size="12" font-weight="600">远程 HTTP / GitHub MCP</text>
+      <text x="214" y="505" fill="#98989F" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', system-ui, sans-serif" font-size="10.5">OAuth / PKCE 接入与聊天内授权</text>
+      <text x="214" y="520" fill="#98989F" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', system-ui, sans-serif" font-size="10">按仓库或连接控权 · 外部写入留回执</text>
+
+      <!-- Tile 2: Tavily Web Search -->
+      <rect x="440" y="466" width="228" height="62" rx="14" fill="#18181C" stroke="#303034" stroke-width="0.75" />
+      <text x="454" y="487" fill="#F5F5F7" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', system-ui, sans-serif" font-size="12" font-weight="600">Tavily 联网检索</text>
+      <text x="454" y="505" fill="#98989F" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', system-ui, sans-serif" font-size="10.5">公开网页搜索、提取与主题研究</text>
+      <text x="454" y="520" fill="#98989F" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', system-ui, sans-serif" font-size="10">可选经出站代理转发 · 网页作非可信源</text>
+
+      <!-- Tile 3: E2B Sandbox -->
+      <rect x="680" y="466" width="228" height="62" rx="14" fill="#18181C" stroke="#303034" stroke-width="0.75" />
+      <text x="694" y="487" fill="#F5F5F7" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', system-ui, sans-serif" font-size="12" font-weight="600">E2B 代码与渲染沙箱</text>
+      <text x="694" y="505" fill="#98989F" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', system-ui, sans-serif" font-size="10.5">按需启动执行 · 同会话热保活 5 分钟</text>
+      <text x="694" y="520" fill="#98989F" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', system-ui, sans-serif" font-size="10">离线渲染 HTML 自检 · 自动采集产物</text>
+
+      <!-- Tile 4: Personal Skills -->
+      <rect x="920" y="466" width="228" height="62" rx="14" fill="#18181C" stroke="#303034" stroke-width="0.75" />
+      <text x="934" y="487" fill="#F5F5F7" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', system-ui, sans-serif" font-size="12" font-weight="600">个人技能（SKILL.md）</text>
+      <text x="934" y="505" fill="#98989F" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', system-ui, sans-serif" font-size="10.5">内置 + 自定义技能 · 输入 / 显式选用</text>
+      <text x="934" y="520" fill="#98989F" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', system-ui, sans-serif" font-size="10">支持 GitHub 仓库导入与沙箱按需懒挂载</text>
+    </g>
+  </g>
+
+  <rect x="1" y="1" width="1198" height="558" rx="28" fill="none" stroke="#303034" stroke-width="1" />
+</svg>

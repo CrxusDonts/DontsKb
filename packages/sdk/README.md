@@ -1,42 +1,61 @@
-# @dontskb/sdk
+# TypeScript SDK（`@dontskb/sdk`）
 
-`@dontskb/sdk` 提供浏览器可用的客户端。凭据为最长 12 小时的不透明 Bearer，没有 JWT、刷新凭据或 workspaceId。SDK 不认领旧 Nest 会话；CLI 与扩展使用独立存储。
+[项目首页](../../README.md) · [文档中心](../../docs/README.md) · [@dontskb/api-client](../api-client/README.md) · [CLI 说明](../../docs/cli.md)
 
-```ts
-import { createClient } from '@dontskb/sdk';
+> 面向浏览器和 Node.js（`>=22.22`）的 DontsKb 通用 SDK。它在 `@dontskb/api-client` 之上封装了设备授权、会话存储、知识库读写与块级编辑、收集箱、私有附件和工作区导入导出，供 CLI、浏览器扩展以及你自己的自动化脚本调用。
 
-const kb = createClient({ baseUrl: 'http://localhost:8080' });
-// 密码只通过请求体发送；也可使用下面的设备授权。
-await kb.auth.login({ username: 'alice', password });
-const document = await kb.documents.get(documentId);
-await kb.documents.save(document.id, {
-  baseRevision: document.revision,
-  title: document.title,
-  content: document.content,
-});
-```
+## 常用命令
 
-设备授权：
+在仓库根目录执行：
 
-```ts
-const grant = await kb.auth.device.start('我的 CLI');
-// 向用户显示 verificationUriComplete 和 userCode，绝不显示 deviceCode。
-const user = await kb.auth.device.awaitApproval(grant, { signal });
-```
-
-SDK 按五秒下限轮询，尊重 pending、slow_down、共享限流的 Retry-After。拒绝、过期、已消费会明确失败。事件驱动宿主可使用 pollOnce，并持久化自己的截止时间和下一次轮询时刻。退出会阻断迟到的授权结果；401 清除对应令牌，不向旧刷新接口重试。
-
-默认会话仅存于内存。需要重启后继续使用时，提供 `SessionStore`：独立命名空间、0600 文件或可信扩展存储、原子写入，以及跨进程/实例共享的排他锁。记录包含协议标识 java-opaque-v1、服务地址、opaque token、到期时间和真实 user，不包含密码。服务地址不匹配的会话不会被使用或覆盖。日志不得输出记录、token 或 deviceCode。
-
-已封装正文创建/get/save、文档树与移动、软删除/恢复、修订历史/检查点/恢复、Markdown 交换、关系、独立附件绑定、收集引擎 v2（幂等创建、支持扩展 `clientSnapshot` 直传、游标分页/随机漫步列表、局部更新与置顶/归档、用户/AI 标签、轻追记时间线、回收/恢复/永久删除、刷新快照、重跑 AI 理解、一键转正正式页面、标签计数与视图统计）、全局搜索、私有附件上传/下载、工作区导入导出。剩余公开能力（标签、导航、偏好、发布等）可使用 `kb.call(api => api...)`，参数与返回值由 Java 权威 OpenAPI 生成类型约束并统一解包。`kb.api` 为带 Bearer 的原始 typed client，二进制接口保留媒体协议。
-
-写请求不自动重试。创建正文与收集请冻结 operationId/clientOperationId 后重试；保存必须带最近真实 baseRevision。错误通过 SdkError 返回 status/code，不拼接正文、密码和凭据。私有字节只通过同源鉴权接口，省略 Cookie 并拒绝重定向。
-
-客户端已提供content.read/block与edits.preview/commit，支持有界读取、原生块、语义计划、候选摘要和持久幂等。CLI的prepare/preview/commit与媒体准备复用此协议；个人 Agent 由 Java 服务端模块负责，生产开关仍关闭，SDK 不嵌入运行时。旧compile/changes协议不兼容，不回退旧服务。
-
-```sh
+```bash
 corepack pnpm --filter @dontskb/sdk build
 corepack pnpm --filter @dontskb/sdk check
 corepack pnpm --filter @dontskb/sdk test
 corepack pnpm --filter @dontskb/sdk test:artifact
 ```
+
+## 基本用法与模块范围
+
+```ts
+import { createClient } from '@dontskb/sdk';
+
+const kb = createClient({ baseUrl: 'http://localhost:8080' });
+
+// 方式一：账号密码登录（密码只放请求体，不进 URL）
+await kb.auth.login({ username: 'owner', password });
+
+// 方式二：设备授权（只向用户展示 verificationUriComplete 和 userCode，不要输出 deviceCode）
+const grant = await kb.auth.device.start('我的脚本');
+const user = await kb.auth.device.awaitApproval(grant, { signal });
+
+// 读取并按最新修订号保存文档
+const doc = await kb.documents.get(documentId);
+await kb.documents.save(doc.id, {
+  baseRevision: doc.revision,
+  title: doc.title,
+  content: doc.content,
+});
+```
+
+SDK 提供的封装按领域划分：
+
+- `auth`：账号登录、设备授权（`start`、`pollOnce`、`awaitApproval`）与登出撤销。
+- `documents` / `content` / `edits`：文档增删改查、目录树、软删恢复、历史检查点与回滚、Markdown 交换、文档关系，以及有界阅读、单块读取和结构化编辑的预览提交。
+- `captures`：收集箱能力，涵盖幂等创建、接收浏览器扩展直传的 `clientSnapshot`、游标分页与随机漫步浏览、置顶归档、双源标签、追记时间线、刷新网页快照、重跑 AI 理解与一键转正。
+- `assets` / `exchange`：私有附件上传、元数据查询、原字节下载，以及工作区导入预览/确认和单页或子树 ZIP 导出。
+- 通用逃生舱：尚未单独封装的公开接口（例如标签、导航、账号偏好、博客发布和工作区活动）可以通过 `kb.call(api => ...)` 调用，享受完整的 OpenAPI 类型推导和响应解包；需要访问底层带鉴权客户端时使用 `kb.api`。
+
+## 核心约定与边界
+
+- 30 天滑动会话：后端签发 30 天滑动续期的 opaque Bearer，没有 JWT 或独立刷新接口；请求返回 `401` 时 SDK 会立刻清除本地令牌，不再尝试刷新。设备授权轮询遵守 5 秒下限及 `pending`/`slow_down`/`Retry-After`，退出操作会丢弃迟到的授权结果。
+- 持久化会话存储：默认会话只保存在内存中。如果需要跨重启保留，请传入自定义的 `SessionStore`，使用独立命名空间（记录含 `java-opaque-v1` 标识、服务 origin、opaque token、过期时间与用户信息，不存密码）、`0600` 文件权限或扩展受信任存储、原子写入和排他锁。origin 不一致的会话不会被复用或覆盖，日志中严禁打印令牌或 `deviceCode`。
+- 写请求与附件边界：所有写请求都不自动重试；创建正文、收集或导入在需要重试时应复用原 `operationId`/`clientOperationId`，正文保存必须携带最新 `baseRevision`。私有附件原字节只能通过同源鉴权接口获取，请求不带 Cookie 并拒绝重定向；异常通过 `SdkError` 返回 `status` 和 `code`，不拼接正文或凭据。
+- 个人 Agent 边界：个人 AI Agent 由 `backend/` Java 服务端统一运行并按账号模型配置开启，本 SDK 专注知识库和收集箱协议，不内嵌 Agent 运行时。
+
+## 相关文档
+
+- [CLI 完整说明](../../docs/cli.md)
+- [收集 API 契约](../../docs/captures-api.md)
+- [文档变更 API](../../docs/content-changes-api.md)
+- [附件 API](../../docs/assets-api.md)

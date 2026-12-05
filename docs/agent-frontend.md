@@ -1,10 +1,12 @@
 # Agent 工作区
 
-Web 是交互基准。两端的 Agent 沿用工作区主题的背景、边框、强调色和状态色，基础原语统一收口至 `@dontskb/ui/kit`（无 `gsap` 依赖，保留第三层级弱文字令牌与统一字号阶梯），`cuelark/` 仅承载 Agent 领域复合组件。会话阅读区以用户消息、执行记录和回答为主，产物按需打开；在 `/agent` 完整页禁止重复挂载右侧 `AgentPanel`，侧栏面板内的产物与文件卡片可直接跳转至完整页对应任务。Flutter 用原生控件呈现相同结构，桌面支持并排阅读，窄屏通过自适应 `BottomSheet`（`showAgentAdaptiveSheet`）与 `PopScope` 逐层返回承载详情。Web 的 Cuelark 源文件、固定版本、许可证和本地改动见[上游清单](../apps/web/src/features/personal-agent/cuelark/UPSTREAM.md)。
+[首页](../README.md) / [文档中心](README.md) / 个人 Agent
+
+Web 是交互基准。Web 与 Flutter 端的 Agent 均遵循 [Native 设计系统](design/design-system.md)（Native 液态玻璃，视觉母本见 [DESIGN.md](../DESIGN.md)），沿用工作区主题的背景、边框、强调色和状态色。Web 基础原语统一收口至 `@dontskb/ui/kit`（无 `gsap` 依赖，保留第三层级弱文字令牌与统一字号阶梯），`cuelark/` 仅承载 Agent 领域复合组件。会话阅读区以用户消息、执行记录和回答为主，产物按需打开；在 `/agent` 完整页禁止重复挂载右侧 `AgentPanel`，侧栏面板内的产物与文件卡片可直接跳转至完整页对应任务。Flutter 用原生控件呈现相同结构，桌面支持并排阅读，窄屏通过自适应 `BottomSheet`（`showAgentAdaptiveSheet`）与 `PopScope` 逐层返回承载详情。Web 的 Cuelark 源文件、固定版本、许可证和本地改动见[上游清单](../apps/web/src/features/personal-agent/cuelark/UPSTREAM.md)。
 
 | 操作 | 客户端行为与数据来源 |
 | --- | --- |
-| 回首页、新对话、打开历史 | 桌面端 Web 与 Flutter 共用唯一常驻外层左侧栏（顶部固定衬线 `DontsKb` 字标、搜索框与 `首页 → 收集箱 → Agent` 一级导航，底部固定 `博客管理`、`设置` 与账号/主题切换/快速收集行），切换模块时仅替换分隔线下的业务上下文与右侧主区，外框零重建、零闪烁；`Agent` 起始页取消重复大卡片，呈现安静居中起草态与至多 2 条轻恢复行。移动端（Android 与窄屏 Web）默认落地 `首页`，底部 4-Tab 统一与桌面同序为 `首页 → 收集箱 → Agent → 搜索`（软键盘弹起时自动隐藏），`博客管理` 与 `设置` 收纳于覆盖底栏的左上角 `☰` 抽屉，全站底部弹层统一通过根导航弹出覆盖底栏。首页和新对话入口共享未发送草稿，页面切换只改变阅读位置，已发送任务由 Java 继续执行。 |
+| 回首页、新对话、打开历史 | 桌面端 Web 与 Flutter 共用唯一常驻外层左侧栏（顶部固定衬线 `DontsKb` 字标、搜索框与 `首页 → 收集箱 → Agent` 一级导航，底部固定 `博客管理`、`设置` 与账号/主题切换/快速收集行），切换模块时仅替换分隔线下的业务上下文与右侧主区，外框零重建、零闪烁；`Agent` 起始页取消重复大卡片，呈现安静居中起草态与至多 2 条轻恢复行。移动端（Android 与窄屏 Web）默认落地 `首页`，底部采用 Native 悬浮 3-Tab 玻璃胶囊（`首页 / 收集箱 / Agent`，软键盘弹起时自动隐藏）加右侧独立 62px 圆形按钮（默认搜索，Flutter 收集箱页切换为快速收集 `+`），`博客管理` 与 `设置` 收纳于覆盖底栏的左上角 `☰` 抽屉，全站底部弹层统一通过根导航弹出覆盖底栏。首页和新对话入口共享未发送草稿，页面切换只改变阅读位置，已发送任务由 Java 继续执行。 |
 | 发送、切模型、选技能 | 输入区采用 Cuelark 紧凑风格（单行起跳自动增高、底部严格单行工具栏：无框 `+` 附件、轻态审批与模型选择、`ContextMeter` 上下文环与 `32px` 精巧发送/停止圆钮，触屏通过透明外扩热区保证易点且不膨胀排版）。任务、模型和排队状态由已有请求控制器维护；`回到最新` 改为绝对悬浮胶囊，贴底时零占位。发送中的用户消息在服务器确认后接续同一条记录。 |
 | 切换审批模式 | 输入区模型选择器左侧提供 `默认审批` / `Bypass 免审批` 切换胶囊（未建立会话前调整本次草稿初选，建立后直接调用会话切换接口并同步订阅 `approval_mode_changed` SSE；发送消息自动携带 `expectedApprovalMode`）。「设置 → Agent」提供账号级新对话默认审批策略（Web 复用 Cuelark 分段 `ToggleGroup`，Flutter 复刻对应分段控件，均带 `baseRevision` 乐观锁与 409 自动刷新）。 |
 | 阅读文章引用 | 用户消息分别展示发送快照里的附带文章与编辑目标、标题及版本。回答下的来源来自该次回答的证据。打开文章时按当前权限读取，历史消息仍保留当时的标题。 |
@@ -12,7 +14,7 @@ Web 是交互基准。两端的 Agent 沿用工作区主题的背景、边框、
 | 打开任务结果 | 有保存回执的文章可从回答中直接打开，从「文章操作」查看本次变更。在 `Bypass` 模式下自动完成的文章编辑（`autoApproved && baseRevision >= 1`）渲染为 Cuelark `Checkpoint`（Web `cuelark/checkpoint.tsx`，Flutter `agent_checkpoint.dart`），支持「查看变更」与一键「恢复改前」（调用 `POST /api/v1/documents/{id}/versions/{baseRevision}/restore` CAS 恢复；若文档后续已被修改则返回 409 冲突提示）；其他自动应用的新建文章、收集与服务操作卡片显示 `Bypass` 徽标，并在 SSE 到达时自动去重触发文档/收集视图刷新。单独交付的文件可直接预览。文章附带的任务文件或多份并列文件归在一个默认收起的入口，点开可逐份查看。文件到达时保持当前阅读位置。「文件」视图按工作区路径组织目录，选择文件即可预览，完整路径区分不同目录下的同名文件。 |
 | 查定时任务 | 定时任务目录跨会话展示计划和运行历史，单次执行定位到对应的会话及任务。会话回执使用同一份计划。 |
 | 查看与控制子任务 | 主对话以 2~3 行紧凑卡片呈现角色、状态/短错因、实时动作、轮次与耗时，支持行内「单停」与失败「重试」。点击卡片后在桌面右侧工作区 `子任务` Tab（Web `WorkspacePane`、Flutter `AgentWorkspacePane`）或窄屏抽屉/`⌘J` 面板二级页按需拉取完整背景、增量步骤轨迹（运行中仅随 `traceVersion` 按 `afterStep` 增补，未点开零请求）、温和失败诊断、完整 Markdown 产出与冻结材料直跳预览。详见[派生子 Agent 设计](designs/agent-subagents.md)。 |
-| 上下文压缩与占用表盘 | 「设置 → 模型服务」高级设置提供可选「上下文窗口（tokens）」输入（留空按模型族自动推断，显式填写需在 `8,192–4,000,000` 且大于最大输出）。全平台（Web 与 Flutter 桌面/移动）均将 Cuelark `ContextMeter` 环形表盘（Flutter 原生 `CustomPainter` 1:1 对齐，70% 琥珀警戒 / 90% 警示红）置于**输入框底部工具栏、紧邻模型选择器**（桌面向上弹 Popover、移动根导航弹 BottomSheet），诚实呈现真实模型窗口分母（`used / hardWindowTokens`，如 `1M`，副标题注明自动压缩阈值）、服务端实时推送的 `contextUsage` 占用与分项明细（系统与工具 / 压缩摘要 / 对话历史 / 工作集 / 当前任务）、超窗提示、会话用量统计与内置「压缩上下文」表单；任务内 L2 自动压缩在时间线呈现轻竖轨项，手动压缩在时间线插入默认折叠的暖纸细线 `compaction_summary` 分割条。详见[上下文压缩设计](designs/agent-context-compaction.md)。 |
+| 上下文压缩与占用表盘 | 「设置 → 模型服务」高级设置提供可选「上下文窗口（tokens）」输入（留空按模型族自动推断，显式填写需在 `8,192..4,000,000` 且大于最大输出）。全平台（Web 与 Flutter 桌面/移动）均将 Cuelark `ContextMeter` 环形表盘（Flutter 原生 `CustomPainter` 1:1 对齐，70% 琥珀警戒 / 90% 警示红）置于输入框底部工具栏、紧邻模型选择器（桌面向上弹 Popover、移动根导航弹 BottomSheet），呈现真实模型窗口分母（`used / hardWindowTokens`，如 `1M`，副标题注明自动压缩阈值）、服务端实时推送的 `contextUsage` 占用与分项明细（系统与工具 / 压缩摘要 / 对话历史 / 工作集 / 当前任务）、超窗提示、会话用量统计与内置「压缩上下文」表单；任务内 L2 自动压缩在时间线呈现轻竖轨项，手动压缩在时间线插入默认折叠的细线 `compaction_summary` 分割条。详见[上下文压缩设计](designs/agent-context-compaction.md)。 |
 
 定时任务首次入队时即记录来源。历史会话按已有运行账本识别定时事件。Web 与 Flutter 均按 API origin、账号和会话持久化未发送输入草稿（Flutter 通过防抖 `SharedPreferencesAsync` 落盘并在陪伴面板共享同一 `draftBook`），且两端站内链接均走 SPA/路由导航不中断在途 SSE。Flutter 流式输出通过每任务独立 `ValueNotifier` 与 ~28ms 帧合并、单调 `workspaceVersion` 与侧栏指纹隔离高频重建，并接入 `WidgetsBindingObserver`（切后台暂停 SSE、回前台重同步）与指数退避重连。首次发送后等待服务端受理的提交另行持久化，重启后可继续核对。
 

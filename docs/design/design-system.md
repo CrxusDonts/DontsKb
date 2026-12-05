@@ -62,10 +62,12 @@ Web 与浏览器扩展的单一事实源为 [theme.css](../../packages/ui/src/ki
 | `danger` / `danger-tint` | `#c2452d` / `rgb(194 69 45 / 0.11)` | `#e8745e` / `rgb(232 116 94 / 0.16)` | 失败/危险文字与 diff 删除浅底 |
 | `warning` / `warning-tint` | `#b4791f` / `rgb(242 201 122 / 0.22)` | `#e9b45c` / `rgb(233 180 92 / 0.16)` | 待确认/未保存（统一归入琥珀色族） |
 | `success` / `success-tint` | `#3f7d58` / `rgb(63 125 88 / 0.11)` | `#63b583` / `rgb(99 181 131 / 0.16)` | 成功/diff 新增文字与浅底 |
-| `code-bg` / `code-fg` / `code-head` / `code-muted` | `#161618` / `#efeff2` / `#202024` / `#98989f` | `#101012` / `#efeff2` / `#18181c` / `#8e8e96` | 深黑曜石代码块与沙箱终端 |
+| `code-bg` / `code-fg` / `code-head` / `code-muted` | `#f3f3f0` / `#18181b` / `#ecece8` / `#6e6e73` | `#111114` / `#f2f2f5` / `#1a1a1e` / `#98989f` | 明暗自适应原生代码块表面与工具栏（浅色暖灰凹面 / 暗色深黑曜石，配 `0.5px` `--kb-hairline` 描边） |
+| `code-keyword` / `code-string` / `code-number` | `#793fa0` / `#2b6b46` / `#9a5d10` | `#c8a4ed` / `#7cc4a0` / `#f3cb84` | 代码块语法高亮（关键词 / 字符串 / 数字，亮暗双主题满足 WCAG AA） |
+| `code-function` / `code-type` / `code-property` | `#215896` / `#6b3fa0` / `#a13426` | `#91bcf5` / `#d6c5f5` / `#f28b82` | 代码块语法高亮（函数 / 类型 / 属性；注释沿用 `code-muted` 斜体） |
 | `scroll-thumb` | `#9e9ea4` | `#5c5c64` | 细滚动条滑块 |
 
-> 语法高亮（`--kb-code-keyword/string/number/function/type/property`）、历史正文标记（`--kb-mark-blue/purple`）与图片手柄描边（`--kb-on-image-handle`）继续保留，确保既有文档内标记色无缝兼容。
+> 历史正文标记（`--kb-mark-blue/purple`）与图片手柄描边（`--kb-on-image-handle`）继续保留，确保既有文档内标记色无缝兼容。
 
 ### 圆角、模糊、阴影与动效
 
@@ -226,7 +228,7 @@ Web 使用 `@dontskb/ui/kit/spinner`，Flutter 使用 `KbSpinner`：轨道为当
 
 - **方案 A 静谧阅读纸面**：打开文章即可编辑；只读用于历史、回收站、恢复对比与受限会话。桌面写作区外包 `28px` `kb-reading-sheet`（Flutter 为静态无模糊 `KbReadingSheet(solid: true)`），保留 `680px / 900px` 宽窄偏好与账号可选衬线正文。`apps/editor-host/public/editor.css` 将 WebView 底色固定为 `--kb-reading-surface-solid`（`#fbfbfa` / `#151518`），与 Flutter 外框无缝衔接，且默认标题使用系统字、仅 `:root[data-font="serif"]` 切换衬线。
 - **悬浮玻璃编辑 Chrome**：选区工具条、表格工具条为全胶囊 `kb-glass-chrome` 浮条，链接卡片、斜杠命令菜单、内链候选、块菜单与查找替换条为 `24–26px` 磨砂玻璃面板；激活项采用 `well` 胶囊 + 琥珀图标，组合输入期间隐藏且 Escape 归还正文焦点。移动段落或媒体时以琥珀短描边提示，查找命中加深目标并保持可见留白。
-- **正文块与富媒体**：块外框、Callout、表格、折叠块、分栏、HTML 卡片、Draw.io、图表与深黑曜石代码块统一采用 `24px`（`--kb-radius-tile`）圆角与 `0.5px` `--kb-hairline` 分隔（零 12–16px 卡片），选中轮廓与拖拽落点使用 `2px` `--kb-amber`，图片缩放手柄为 `10px` 琥珀圆点配 `2px` 白描边；任务列表复选框保持高对比 Ink 多选态。Mermaid 在 Web `mermaid-preview.tsx` 与 `apps/editor-host/src/mermaid-entry.ts` 中通过 `createMermaidRenderer(...)` 注入 Native 明暗变量（不修改共享 `packages/editor/`），且 `editor-host` 监听 `data-theme` 实时重绘。图片查看器、HTML 编辑器、历史宽审阅与冲突恢复采用 `28px` `kb-reading-sheet` Dialog；差异以 `danger-tint`（删除线）与 `success-tint` 配合明确“新增 / 移除 / 修改 / 移动”语义标签呈现。
+- **正文块与富媒体**：块外框、Callout、表格、折叠块、分栏、HTML 卡片、Draw.io、图表与明暗自适应代码块统一采用 `24px`（`--kb-radius-tile`）圆角与 `0.5px` `--kb-hairline` 分隔（零 12–16px 卡片），选中轮廓与拖拽落点使用 `2px` `--kb-amber`，图片缩放手柄为 `10px` 琥珀圆点配 `2px` 白描边；任务列表复选框保持高对比 Ink 多选态。Mermaid 在 Web `mermaid-preview.tsx` 与 `apps/editor-host/src/mermaid-entry.ts` 中通过 `createMermaidRenderer(...)` 注入 Native 明暗变量（不修改共享 `packages/editor/`），且 `editor-host` 监听 `data-theme` 实时重绘。图片查看器、HTML 编辑器、历史宽审阅与冲突恢复采用 `28px` `kb-reading-sheet` Dialog；差异以 `danger-tint`（删除线）与 `success-tint` 配合明确“新增 / 移除 / 修改 / 移动”语义标签呈现。
 
 | 操作 | 入口 |
 | --- | --- |

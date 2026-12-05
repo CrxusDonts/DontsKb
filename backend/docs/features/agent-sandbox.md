@@ -1,119 +1,138 @@
-# E2B 代码执行与可复用作品
+# E2B 代码执行与个人技能
 
-Agent 根据任务需要调用远端文件与执行工具，首次实际使用才创建环境，同一任务后续步骤复用。用户只提交目标与材料，输入框没有执行模式开关。普通问答不创建沙箱；执行服务缺项只在实际调用时产生任务阻塞，不阻止普通问题提交。源码、环境说明、资源和结果作为固定版本保存到私有 S3；沙箱销毁后，从已发布版本重建工作区，无需重新生成原脚本。
+[首页](../../../README.md) / [后端文档](../README.md) / 业务专题
 
-本功能位于现有 Java 单体的 agent / asset 模块。业务服务器不运行 Node、浏览器、用户代码或渲染 Docker；Mermaid / draw.io 作为预置脚本模板，和 Python/Node 共用同一份 E2B 环境与执行入口。Web、原生壳复用同一 API；生产 Agent 入口和通用沙箱配置默认关闭。
+> [!NOTE]
+> 本文说明个人 Agent 按需调用 E2B 代码沙箱、工作区产物沉淀与标准 `SKILL.md` 技能加载的现行实现。公开 HTTP 契约以 [OpenAPI](../../backend-app/src/main/resources/static/openapi.yaml) 为准，Agent 总体执行与审批模型见 [Agent 运行边界](../agent-runtime.md)。
 
-## 使用流程
+Agent 根据任务需要调用远端文件与执行工具。只有首次实际使用沙箱工具时才创建 E2B 实例，同一任务后续步骤复用该实例；普通问答不创建沙箱，缺少执行配置也只在实际调用时产生任务阻塞，不影响普通消息提交。
 
-1. 新建任务，可沿材料菜单选择知识文章、收集卡片或已保存代码作品，也可在 Web Composer 通过 `+` 菜单或拖拽直接上传本地文件（单文件最多 6 MiB、每任务最多 5 个，直传私有资产）。服务端冻结已保存的正文、版本与 `inputAssetIds`（可与 `reuse` 并存），并将本地文件按安全可读文件名投影至只读 `inputs/files/`，文章内嵌 `assetImage` 同步提取至 `_assets/`；任务中途新读取的材料支持增量同步，模型也可显式调用 `sync_materials_to_sandbox` 刷新 `inputs/manifest.json`。
-2. Agent 默认在离线 E2B 工作区编写、运行及修正代码；账号在设置中显式开启「允许沙箱访问公网」（`allowInternet`）后仅放开出网（仍禁止公网入站与凭据透传），且图表/HTML 渲染始终强制离线。Python 环境 `/opt/dontskb-python`（清单 `/opt/dontskb-requirements.txt`）预装数据处理与办公文档依赖（numpy、pandas、matplotlib、seaborn、scipy、pillow、pymupdf、pypdf、pdfplumber、openpyxl、python-docx、python-pptx、cairocffi 等），镜像另预装 Playwright 1.62 + Headless Chromium（`NODE_PATH=/opt/dontskb-render/node_modules node`）、`fonts-noto-cjk`、`jq`、`poppler-utils`、`zip`/`unzip` 及可写 `/home/user/workspace/outputs`，`sandbox.md` 提示词直接告知模型可用环境以避免重复试探。沙箱命令默认超时 `60s`（`timeout` 参数最高 `180s`），SDK 超时（`ExecTimeoutException`）按可恢复的退出码 `124` / `failed` 落账，不锁定 `sandbox_command_unknown`。
-3. 命令检查点与任务收尾自动扫描 `outputs/` 及工作区脚本（单文件 ≤6 MiB、每任务 ≤32 个，按 `sha256` 去重入库私有 S3 资产）并推送 `workspace_output` / `sandbox_command` SSE 事件；模型也可调用 `publish_workspace_output` 主动发布文件到右侧工作台。用户可从工作台通过 `POST /api/v1/agent/tasks/{id}/promote-code-artifact` 一键固化为正式代码作品（缺环境文件时自动合成 `requirements.txt`）；正式代码作品链路仍保留 `prepare_code_artifact` 冻结清单、逐文件 `deliver_artifact` 与 `commit_code_artifact`，上传和命令退出成功都不代表已发布，只有产品回执代表已保存。
-4. 右侧任务工作台与作品卡统一展示工作区产物、正式版本、输入与终端日志，支持 HTML 隔离预览/源码切换、PNG/JPEG/WebP/GIF 与惰性 `<img>` SVG 预览、Markdown、CSV/TSV 有界表格、代码高亮及原字节下载。沙箱文件还可通过 `prepare_document_artifact(kind=image|html|..., sandboxPath=...)`、`prepare_document_create(format=markdown, markdownSandboxPath=...)` 与 `prepare_document_edit` 的 `insert_markdown_from_sandbox` 桥接至文章提案（正式写入仍须用户审批）。
-5. “再次使用”“继续修改”或作品选择器固定 `artifactId/version`，准备新的排队任务。草稿、网络未知重试均保留同一版本，不随另一设备的新版本自动变化。继续修改使用新版本，不覆盖旧字节。
-6. 用户可请 Agent 把可复用流程写成单文件 `SKILL.md`，在 Web 或 Flutter 的对应产物预览中选择「保存为技能」，查看名称、简介和原文后确认。客户端读取所选版本的私有附件，校验字节和指纹，再沿用 Markdown 技能导入。同名且原文和文件集合一致的重复导入视为已保存；其他重名需要更改名称。保存后的技能在 Agent 设置中管理，并由后续任务按准入加载。
+本能力位于 Java 单体的 `agent` 与 `asset` 模块。业务服务器不运行 Node、浏览器、用户代码或渲染 Docker；Mermaid、draw.io 与 HTML 视觉自检作为预置脚本运行在相同的 E2B 模板中。Web 与 Flutter 客户端共用同一套 HTTP 与 SSE 契约。生产环境不设功能总开关，是否可用由部署密钥、账号在设置中启用的 E2B 凭据与固定模板 ID，以及私有资产存储状态共同决定。
+
+## 工作流与产物桥接
+
+1. **提交材料与技能**：通过 `POST /api/v1/agent/conversations/{id}/messages` 发送任务时，可用 `contextRefs` / `targetRef` 传入文章或收集卡片，用 `executionInputs.inputAssetIds` 附带客户端直传的本地文件，并用 `skillIds` 指定最多 5 项优先挂载的技能。本地上传附件单文件不超过 6 MiB、最多 5 个，加上下文引用与目标合计不超过 16 个、总计 32 MiB。服务端冻结所选资产版本，经 `WorkspaceInputNaming` 清洗文件名后投影到只读目录 `inputs/files/`，同时把文章内嵌 `assetImage` 提取到 `_assets/`；任务中途读取的新材料会自动增量同步，模型也可调用 `sync_materials_to_sandbox` 刷新 `inputs/manifest.json`。
+2. **在 E2B 中执行代码**：Agent 默认在断网的 E2B 工作区编写、运行和调试代码。账号在「设置 / 连接与授权 / E2B」显式开启 `allowInternet` 后才会放开出网，但仍禁止公网入站，也不会透传业务凭据；图表与 HTML 视觉渲染则始终保持完全离线。镜像预装了 `/opt/dontskb-python`（依赖清单位于 `/opt/dontskb-requirements.txt`）与 Playwright `1.62.0`。命令默认超时 60 秒（`timeout` 参数最高 180 秒）；遇到 SDK 超时（`ExecTimeoutException`）时，后端按可恢复退出码 `124` / `failed` 记账，保留当前沙箱继续修复或加时重试，不会直接锁定为未知错误。
+3. **自动采集与版本化产物**：每次命令检查点与任务收尾时，后端自动扫描 `outputs/` 与工作区脚本（单文件 ≤ 6 MiB、每任务 ≤ 32 个），按 `sha256` 去重存入私有 S3 资产，并通过 SSE 推送 `workspace_output` 与 `sandbox_command` 事件。模型也可调用 `publish_workspace_output` 主动发布文件，或调用 `inspect_sandbox_image` 检查刚生成的图片。同一路径再次产出时，会按 `agent_workspace_output_versions` 递增版本号，避免覆盖旧版本字节。
+4. **预览与文章提案桥接**：客户端工作台聚合展示任务输入、自动采集与显式发布的产物、文件树与终端日志，支持 HTML 隔离预览/源码切换、光栅图与惰性 SVG 预览、Markdown、CSV/TSV 表格、代码高亮及原字节下载。沙箱文件可通过以下工具桥接为文章变更提案（仍须用户审批或遵循会话审批模式与 CAS，不绕过正文校验）：
+   - `prepare_document_artifact(kind=image|mermaid|drawio|html, sandboxPath=...)`：读取沙箱文件生成原生块；`image` 经 `ImageIO` 校验格式与像素后入库私有资产，`html` 在 E2B 可用时经离线 `render.cjs` 渲染 PNG 回传模型视觉自检；
+   - `prepare_document_create(format=markdown, markdownSandboxPath=...)` 与 `prepare_document_edit` 的 `insert_markdown_from_sandbox`：从沙箱 Markdown 构建文章候选稿。
+5. **标准技能沉淀**：用户可让 Agent 将可复用流程写成标准 `SKILL.md` 产物，再在客户端预览中确认导入为个人技能，或通过技能管理接口直接创建、上传压缩包或从 URL 导入。保存后的技能在 Agent 设置中管理，由后续任务按冻结目录准入加载。
 
 ## 正式 API
 
-均使用 opaque Bearer，业务 JSON 仍为 `{code, desc, data}`。权威定义见 [OpenAPI](../../backend-app/src/main/resources/static/openapi.yaml)，客户端按该文件生成类型，不手改生成文件。
+所有接口均使用 opaque Bearer 鉴权，业务 JSON 响应遵循 `{code, desc, data}`，详细字段定义见 [OpenAPI](../../backend-app/src/main/resources/static/openapi.yaml)。
 
 | 方法与路径（前缀 `/api/v1/agent`） | 行为 |
 | --- | --- |
-| `POST /conversations/{id}/tasks` | 可选 `executionInputs: {inputAssetIds?, reuse?}` 只携带材料（二者可并存），可选 `skillIds` 指定激活技能；Agent按需执行，旧sandbox开关字段严格拒绝 |
-| `GET /sandbox/capabilities` | 当前可用性、配置缺项、限额与 `internetEnabled`（是否开启沙箱出网），不返回凭据 |
-| `GET /tasks/{id}/workspace` | 本人任务工作区只读聚合：本地输入资产、工作区产物、文件树、沙箱状态与终端命令日志 |
-| `GET /skills` / `POST /skills` / `POST /skills/import-url` | 标准 Agent Skills 管理与远程导入（可选经已启用的 `outbound_proxy` 出站代理转发） |
+| `POST /conversations/{id}/messages` | 统一对话与任务入口；可选 `executionInputs`（`inputAssetIds`、`timeZone`）、`contextRefs`、`targetRef` 与 `skillIds`（最多 5 项） |
+| `GET /sandbox/capabilities` | 返回沙箱可用性、缺项列表、文件与槽位限额、当前生效执行预算及 `internetEnabled`，不返回任何凭据 |
+| `GET /tasks/{id}/workspace` | 返回本人任务工作区只读聚合：本地输入资产、工作区产物、文件树、沙箱状态与终端命令日志（`Cache-Control: no-store`） |
+| `GET /skills`、`POST /skills`、`GET/PUT/DELETE /skills/{id}`、`PATCH /skills/{id}/enabled` | 标准 `SKILL.md` 个人技能列表、查询、增删改与启停 |
+| `POST /skills/import`、`POST /skills/inspect-url`、`POST /skills/import-url` | 技能文件/压缩包导入与远端 URL 检查/导入（可选经已启用的 `outbound_proxy` 出站代理抓取） |
 
-文件读取沿既有私有 `GET /api/v1/assets/{id}/content`；工具服务设置接口（见[工具服务设置](tool-service-settings.md)）提供 `allowInternet`（仅 E2B 可开启，默认 `false`）与 `outbound_proxy`（技能 URL 抓取可选代理）配置。任务快照与工作区接口返回 `sandbox`（含 `idle` 状态、`idleUntil`、`allowInternet`）、`inputAssets` 与 `workspaceOutputs`；SSE 推送 `sandbox_state`、`workspace_checkpointed`、`workspace_output`、`sandbox_command`，沿现有 authenticated fetch、sequence 和快照重同步恢复，不把凭据放入 URL。
+产物与附件字节读取沿用既有私有接口 `GET /api/v1/assets/{id}/content`。E2B 凭据、固定模板 ID、`allowInternet` 与 `outbound_proxy` 在 [工具服务设置](tool-service-settings.md) 中配置。任务快照与工作区接口返回 `sandbox`（含 `idle` 状态、`idleUntil`、`allowInternet`）、`inputAssets` 与 `workspaceOutputs`；SSE 通过鉴权 `fetch` 推送 `sandbox_state`、`workspace_checkpointed`、`workspace_output` 与 `sandbox_command`，断线后按 sequence 与快照重同步恢复。
 
-`agent_sandbox_unavailable` 是执行前的 503 拒绝，用户可修改草稿或调整执行配置；不能将它误报为模型配置故障。派发前预算不足不会记为 unknown。真正派发后的未知创建或命令不自动重发；断线不等于取消。
+`agent_sandbox_unavailable` 为执行前 503 拒绝，不视为模型配置故障；派发前预算不足不记为 `unknown`。真正派发后响应丢失的创建或命令不自动重发，客户端断线也不等于取消任务。
 
 ## 权威状态与实际目录
 
-PG 保存授权、任务和预算 epoch、租约 fencing、沙箱创建操作、加密连接状态、命令结果、检查点、作品版本和技能操作。Redis 不保存权威作品或审批结果。AgentScope 2.0.5 负责模型循环、实际文件与执行工具和 Skills 运行时，产品决定完成、保存和授权。
+PostgreSQL 负责保存全部权威状态：账号授权、任务与预算轮次、租约 fencing、沙箱运行态与加密连接状态、命令账本、工作区检查点、产物版本以及个人技能元数据。Redis 不保存权威产物或审批结果。AgentScope Java `2.0.5` 负责模型循环、沙箱文件/执行协议与 Skills 运行时，而任务生命周期、授权校验、预算扣减与落库回执全部由产品控制面掌握。
 
 ```text
 agent/{ownerId}/
-├── conversations/{conversationId}/tasks/{taskId}/
-│   ├── inputs/{inputId}/content
-│   ├── outputs/{outputSlotId}/{relativePath}
-│   ├── runs/{agentRunId}/execution.json
-│   └── snapshots/{checkpointId}/workspace.tar
-└── artifacts/{artifactId}/versions/v{version}/
-    ├── source/{relativePath}
-    ├── environment/{relativePath}
-    ├── resources/{relativePath}
-    └── outputs/{relativePath}
+└── conversations/{conversationId}/tasks/{taskId}/
+    ├── inputs/{inputId}/content
+    ├── outputs/{outputSlotId}/{relativePath}
+    ├── runs/{agentRunId}/execution.json
+    └── snapshots/{checkpointId}/workspace.tar
 ```
 
-`inputs`、`outputs`（对应 `TaskFileArea.OUTPUTS`，保存任务工作区自动采集与显式发布的不可变产物）和正式作品均通过不可变 `assets` 与 `asset_placements` 保存。临时 `runs` / `snapshots` 通过独立 `asset_ephemeral_objects` 账本保存，默认七天过期，删除字节后保留审计。上传先原子预留受控目的地；不同 operation 指向同一键返回 409，不让 S3 相同内容触发随机 assetId 冲突。未知 PUT 和崩溃恢复均先核对实际字节摘要与大小，再标 stored；缺失对象不伪造上传成功。已完结请求退出 pending 部分索引，通用扫描只处理到期 RUNS 和合法相对路径，不反复遍历正常历史。SNAPSHOTS 由检查点用例在任务行锁下重验状态与活跃引用后领取 expiring，远端删除在事务外，30 秒领取到期可重试，每项失败不阻塞后续。没有对整个 agent 前缀设置过期，也不删除已发布源码或历史附件。
+- `inputs` 与 `outputs`（`TaskFileArea.INPUTS` / `OUTPUTS`）通过不可变 `assets` 与 `asset_placements` 保存，不设自动过期。
+- 临时 `runs` 与 `snapshots` 记录在独立的 `asset_ephemeral_objects` 账本中，默认 7 天过期，清理远端字节后保留审计记录。
+- 上传先原子预留受控目的地键，不同 `operationId` 指向同一键返回 409。未知 PUT 与崩溃恢复先核对实际对象摘要与大小再标为 `stored`，不伪造上传成功。
+- 通用清理仅扫描到期的 `runs` 与合法临时相对路径；`snapshots` 在任务行锁下重验活跃引用后领取 `expiring`，远端删除在事务外执行，30 秒租约到期可重试，单条失败不阻塞后续清理。
+- 执行日志归档（`execution.json`）每通道最多保留 4096 字符，不包含远端 token、业务 Bearer 或宿主环境。归档失败时以 PostgreSQL 命令账本为准。临时工作区检查点不是进程内存快照，超过保留期或临时字节缺失时返回 `workspace_checkpoint_unavailable`，不降级为静默重建。
 
-运行记录是有界执行事实快照，每通道最多 4096 字符，不包含远端 token、业务 Bearer 或主机环境。正常收尾写临时 S3；硬中断或归档失败时，PG 命令账本仍是权威事实，不能伪造 S3 归档成功。临时工作区不是持久作品，也不是进程内存快照；七天后或临时对象不可恢复时，可从已发布作品开始新任务。
+## 数据库演进
 
-## 执行与恢复边界
+核心沙箱与工作区表结构已随 [V1 初始 schema](../../backend-app/src/main/resources/db/migration/V1__initial_schema.sql) 落地，包括受控寻址与临时对象表、沙箱运行与单账号槽位索引（含 `idle` 状态、`idle_until`、`allow_internet`）、命令账本、检查点、个人技能表及 `agent_workspace_outputs`。后续增量迁移只追加不改写基线：
 
-- 实际使用执行环境前，每预算 epoch 12 次模型请求 / 32 次工具 / 300 秒；首次使用在围栏事务内激活为 30 / 80 / 600 秒，原用量继续累计。选择作品或附件不提前激活预算。跨失租 run 累计，仅显式 resume 开新预算 epoch。每 owner 最多一个占用中的沙箱，不扩大 Worker 总并发。
-- 每次工具调用和 I/O 重验原设备身份、任务归属、目标 revision、fencing、期限及技能撤销。固定模板和依赖不能由模型替换。授权输入和技能目录为 root 所有、用户可读且不可写；用户代码仅以 E2B 的普通用户运行。
-- E2B 创建请求按账号配置的 `allowInternet`（默认 `false`）受控决定出网策略，始终关闭公共入站流量（`network.allowPublicTraffic: false`）、启用 `secure: true`、禁用隐式重试/代理与重定向，并限定目的地为 `*.e2b.app`。`allowInternet=false` 时固定下发 `allow_internet_access: false` 与 `network.denyOut: ["0.0.0.0/0"]`；`allowInternet=true` 时仅下发 `allow_internet_access: true` 放开出网，不传递任何业务凭据。真实 REST 字段是 `allow_internet_access`，不是 JS SDK 的 camelCase 参数。`E2bArtifactRenderer` 渲染图表与 HTML 始终强制 `allowInternet=false` 离线隔离，不受账号开关影响。创建操作 metadata 仅包含本次随机标识，无账号、内容或秘密。
-- 同会话 `idle` 热保活与单槽位/回收：任务正常结束或等待审批暂停时，`AgentScopeEngine` 通过 `parkIdle` 将活动实例转入 `idle`（最长 5 分钟，且不超过原实例期限）。`idle` 仍占用 `agent_sandbox_owner_slot` 单账号唯一槽位；同账号同会话且 `templateId`、`credentialVersion`、`allowInternet` 一致（且剩余保活与实例期限均超过 30 秒）时直接复用远端实例免重建；跨会话或配置变化时先主动请求关闭驱逐原 `idle` 实例，再创建新实例；过期 `idle` 由 `recoverExpired` 回收器按 `IDLE_EXPIRED` 终止并释放槽位。
-- 可读输入投影与沙箱↔文章桥接：`WorkspaceInputNaming` 清洗本地文件名并投影至只读 `inputs/files/`（保留安全扩展名、重名消歧，拦截路径穿越及 `.env`/`.ssh`/`.aws`/`.npmrc`/`id_rsa`/`id_ed25519`/`agent-model.env` 等敏感名），文章内嵌 `assetImage` 提取至 `_assets/`；`WorkspaceOutputs` 自动采集与显式发布均受单文件 6 MiB、每任务 32 文件与敏感路径段拦截约束。`prepare_document_artifact` 支持 `ArtifactKind.IMAGE`（仅接受 `sandboxPath`，经 `ImageIO` 校验格式与像素后入库私有资产并生成原生 `assetImage` 块）及 `mermaid`/`drawio`/`html` 从 `sandboxPath` 读取；E2B 可用时 `kind=html` 由离线 `render.cjs` 渲染 PNG（宽 1280、高钳位 `[1, 3200]`、拦截一切外链并脱敏错误）回传模型视觉自检。`prepare_document_create(format=markdown, markdownSandboxPath=...)` 与 `prepare_document_edit` 的 `insert_markdown_from_sandbox` 仍必须走不可变提案与用户确认，不绕过审批或 CAS。
-- SDK `delete()` 是空实现，不能当作释放。产品控制面按原 remote ID 或创建 operation 核实、DELETE 并确认 GET 404；失败保留占用槽和清理租约。取消、撤销、失租、过期 `idle` 和 JVM 中断由持久回收器终止原实例，未知创建不会再次创建。
-- SDK 连接状态独立 AES-256-GCM 加密，owner / run 作为 AAD；明文 token 仅在当前 Java 会话内存。框架 checkpoint、业务快照、SSE 和日志不包含连接凭据。
-- 文件交付有清单、路径、SHA256、大小和归属检查。包最多 32 文件 / 32 MiB，单文件与 checkpoint tar 最多 6 MiB；相对路径最多 256 个 UTF-16 单元、8 段。拒绝符号链接、硬链接、设备、路径逃逸、秘密文件、归档炸弹及输入/技能回写。
-- 发布时重验 fencing、goalRevision、baseVersion。已发布版本不可覆盖，冲突保留真实失败事件，不生成回执；一个已发布作品不能掩盖同任务中另一作品的冲突。业务完成与框架执行结束分别判断。
-- 稳定源码优先正式交付。execute 前保存检查点；write_file、edit_file、load_code_artifact 成功后先保存修改后的工作区，再允许工具成功进入框架状态。必要检查点失败会阻塞当前执行，不生成“成功工具 + 旧工作区”状态。暂停收尾归档另为尽力保存。只有 S3 确认且当前 fence 有效，才标记可恢复。
-- 已有检查点时只恢复检查点，不再装载初始 reuse；有效空检查点也覆盖初始工作区。只读 inputs/skills 每次按当前授权投影，大批量投影经 `E2bWorkspaceFiles.projectReadOnlyBatch` 分块打包为确定性 ZIP（每块 ≤ 4 MiB、单次 ≤ 1,000 条目 / 32 MiB）交由远端只读脚本 `project_readonly_zip.py` 解压并按 root `0o555`/`0o444` 密封。开启 `allowInternet=true` 时，检查点恢复经 `WorkspaceCheckpoints.preparePresignedRestore` 签发 60 秒短时只读预签名 GET（`AssetMaintenanceApi.presignTemporaryRead`），远端 `restore_archive.py` 经一次性 JSON 规范直连拉取并核验精确字节数与 SHA-256 后解压，不占用业务服务器出口流量；`allowInternet=false` 或预签名不可用时平滑回退到服务端读取后经 `uploadFile` 写入。临时字节缺失明确返回 workspace_checkpoint_unavailable，不降级为重新生成或重新装载旧文件。
-- 正式 2.0.5 工具契约中，`SandboxToolBindings` 为 `execute` 注入默认 `timeout=60`（并在 schema 描述说明默认 60s / 上限 180s）、在返回 `ToolResultBlock` 前重检致命失败（`fatalCheck`）以保证框架先收口工具异常；E2B `ExecTimeoutException` 按退出码 `124` / `failed` 记录并抛回工具异常，保留原沙箱继续修复或加时重试，`runs.unknown` 与致命锁只用于响应真正丢失或失租场景；执行收尾遇到已致命沙箱时跳过无效 `pause:` 快照。普通可修正输入错误仍回到工具循环。
-- 个人与内置 Skill 用正式 `UserSkillRepository`（`RuntimeContextSkillRepository` + `LazyResourceCapable`），按可信 owner 和任务准入冻结快照 `FrozenSkill` 过滤；`getAllSkills(RuntimeContext)` 读取完整 `SKILL.md` 正文并附加沙箱目录提示传入框架 `AgentSkill.skillContent`，确保 `load_skill_through_path(..., "SKILL.md")` 返回完整技能指引而不访问 R2。`TaskExecutionMiddleware.onActing` 在分派 `load_skill_through_path` 前触发 `onSkillAccessed` -> `DemandSandbox.notifySkillAccessed` 预激活挂载，避免同批并发 `execute` 尚看不到 `/home/user/workspace/skills/<name>/`。自定义技能附带文件经 `SkillBundleArchive` 与 `AssetSkillBundleStore`（带 32 MiB / 64 条目有界进程内 LRU 缓存）以确定性 `bundle.zip` 存入私有 `assets`，PG 仅保存 `skill_md`、`file_manifest` 与资产引用（读取 `SKILL.md` 与 `list()` 不访问 R2）。`SandboxSkillProjector` 按需将技能投影至 `/home/user/workspace/skills/<name>/`（目录名严格为技能名 `<name>`，不含 `_dontskb-agent-skills-v1` 后缀），不依赖 SDK 对宿主 Path 的 MarketplaceStager，不扫描宿主目录、不开放 `skill_manage`：沙箱打开时（`projectInitial`）仅挂载内置、`pinned` 与打开前已访问技能（单次 ≤ 1,000 文件 / 24 MiB），任务中途访问其余冻结技能时由 `DemandSandbox.notifySkillAccessed` 触发增量 `mountSingle`。远端 `mount_skills.py` 通过一次性 JSON 规范与 `skills/.manifest.json`（`<name> -> sha256`）实现 `idle` 复用跳过与 `pruneStale=true` 过期目录清理，并在校验 SHA-256 与安全相对路径后以 root `0o555`/`0o444` 密封；`allowInternet=true` 时用户技能通过 60 秒短时只读预签名 GET（`AssetApi.presignRead`）由 E2B 直连拉取并核验 SHA-256（无后端出口流量），`allowInternet=false`（或内置技能 / 预签名不可用）时平滑回退为服务端内联 ZIP 写入 `/tmp` 解包。撤销重验包括缓存资源和后续执行，并关闭原远端运行。
+- [V2 迁移](../../backend-app/src/main/resources/db/migration/V2__agent_skill_r2_bundle.sql)：改造 `agent_skills`，将附带文件改为确定性 `bundle.zip` 存入私有 `assets`，表中仅存 `skill_md`、轻量 `file_manifest`（`jsonb`，≤ 256 KiB）与 `bundle_asset_id`/`bundle_sha256`/`bundle_size`（≤ 6 MiB）外键引用。
+- [V9 迁移](../../backend-app/src/main/resources/db/migration/V9__agent_workspace_output_versions.sql)：新增 `agent_workspace_output_versions` 不可变版本表及触发器，强制同产物递增版本、禁止改写既有版本字节。
 
-以下旧迁移编号均已并入当前 [V1 基线](../../backend-app/src/main/resources/db/migration/V1__initial_schema.sql)，仅记录切片来源：V40 受控寻址/临时对象、V41 授权/沙箱/作品/预算、V42 检查点/命令/清理租约、V43 个人技能、V44 查询及过期索引、V45 孤立临时上传的受控扫描索引、V46 唯一目的地与上传完结状态/部分索引、V47 检查点到期领取、读取索引、严格预算指标和 200 字符调用 ID（检查点操作带前缀最多 240）；V48移除逐任务开关约束，按真实使用激活预算。后续严格追加增量迁移，不改写已应用迁移：
+## 执行、网络与恢复边界
 
-- 原 V6 增量（已于 2026-11-22 并入 [V1 基线](../../backend-app/src/main/resources/db/migration/V1__initial_schema.sql)）：新增 `agent_tool_service_versions.allow_internet`（含 Tavily 禁用检查约束）、`agent_workspace_outputs` 表与查询索引；为 `agent_sandbox_runs` 增加 `conversation_id`、`idle_until`、`allow_internet` 列与 `idle` 状态，更新包含 `idle` 的 `agent_sandbox_owner_slot` 局部唯一索引、`agent_sandbox_cleanup` 索引并新增 `agent_sandbox_idle_lookup` 索引；在 `agent_events_kind_check` 新增 `workspace_output` 与 `sandbox_command`。
-- V2 增量（[V2 迁移](../../backend-app/src/main/resources/db/migration/V2__agent_skill_r2_bundle.sql)）：改造 `agent_skills` 表，移除内联 `files_json` 列及 `agent_skills_files_json_array` / `agent_skills_files_json_size` 约束，新增轻量 `file_manifest`（`jsonb`，≤ 256 KiB）、`bundle_asset_id`、`bundle_sha256`、`bundle_size`（∈ `(0, 6291456]`）与复合外键 `(bundle_asset_id, owner_id) -> public.assets(id, owner_id)` 及 `agent_skills_bundle_asset_idx` 索引。
+### 预算与并发
+
+- 任务执行预算统一由账号级执行设置（`GET/PUT /api/v1/agent/execution-settings`、`ExecutionPolicies`）管理，每轮预算开启时冻结一份策略快照（`ExecutionLimits`）：默认每预算轮次 `128` 次模型请求、`512` 次工具调用、`3,600,000 ms`（1 小时）主动执行时长与 `1,048,576` output tokens，受部署硬上限（默认 `512` 次请求、`2048` 次工具、4 小时、`4,194,304` tokens）裁切。
+- 跨失租 run 继续累计本轮用量，仅显式恢复（`resume`）开启新预算轮次。
+- 每个账号最多占用 1 个 E2B 沙箱槽位（含 `idle` 热保活实例），不扩大 Worker 总并发。通过 `delegate_tasks` 派生的只读子 Agent 运行在受限只读工具集上，不共享或直接操作 E2B 沙箱。
+
+### 出网策略与出站代理
+
+- 每次工具调用与文件 I/O 均重验原设备会话、任务归属、目标修订、fencing 租约、实例期限及技能撤销状态。固定模板与预装依赖不可由模型替换；`inputs/` 与 `skills/` 为 `root` 只读（`0555`/`0444`），用户代码以普通用户运行。
+- `E2bCreatePolicy` 严格限定控制面与运行面目标为 `api.e2b.app` 及 `*.e2b.app`，关闭公共入站（`network.allowPublicTraffic: false`）、启用 `secure: true`，底层 OkHttp 禁用系统代理、重定向与隐式重试。`allowInternet=false` 时下发 `allow_internet_access: false` 与 `network.denyOut: ["0.0.0.0/0"]`；`allowInternet=true` 时仅下发 `allow_internet_access: true` 放开出网。`E2bArtifactRenderer` 渲染图表与 HTML 始终强制 `allowInternet=false`。创建 metadata 仅写入本次随机操作标识。
+- 业务服务器访问 E2B 控制面与运行面时，若账号在设置中启用了 `outbound_proxy`，`E2bRuntime` 通过 `E2bProxyRelayInterceptor` 将已通过 `E2bCreatePolicy` 校验的 HTTPS 请求改写至代理的 `/proxy?url=...` 端点，附带 `X-Proxy-Authorization` 请求头并通过公网 DNS 校验拦截非公网目标。
+
+### 同会话 `idle` 热保活与实例回收
+
+- 任务正常结束或等待审批暂停时，执行引擎调用 `parkIdle` 将活动实例转入 `idle` 状态（最长保活 5 分钟，且不超过原实例期限）。`idle` 仍占用 `agent_sandbox_owner_slot` 唯一槽位。
+- 同账号同会话、且 `templateId`、`credentialVersion`、`allowInternet` 一致（且剩余保活与实例期限均超过 30 秒）时，直接复用远端实例免重建；跨会话或配置变更时先主动请求关闭驱逐原 `idle` 实例再建新实例；到期 `idle` 由回收器按 `idle_expired` 终止并释放槽位。
+- SDK 的 `delete()` 为空实现，不能视作释放。控制面按原远端 ID 或创建操作核实后发 `DELETE` 并确认 `GET 404`；失败保留占用槽位与清理租约，由持久回收器继续收敛。
+- SDK 连接状态使用独立 AES-256-GCM 加密（`owner` 与 `run` 作为 AAD），明文 token 仅驻留当前 Java 进程内存，不写入框架 checkpoint、任务快照、SSE 或日志。
+
+### 文件边界、检查点与按需技能投影
+
+- 沙箱输入投影 `WorkspaceInputNaming` 清洗本地文件名并拦截路径穿越及 `.env`、`.ssh`、`.aws`、`.npmrc`、`id_rsa`、`id_ed25519`、`agent-model.env` 等敏感名称。工作区产物与交付包限制为最多 32 文件、总计 32 MiB、单文件与 checkpoint tar 最多 6 MiB；相对路径最多 256 个 UTF-16 单元、8 段，拒绝符号链接、硬链接、设备节点、归档炸弹及输入/技能目录回写。
+- `execute` 执行前以及 `write_file`/`edit_file` 成功后必须完成工作区检查点落库，检查点失败会阻塞当前工具返回，避免出现“工具已成功但工作区仍是旧状态”。仅当临时对象已确认写入 S3 且当前 fence 有效时才标为可恢复。
+- `FencedSandbox` 维护最近持久化指纹 `lastSavedFingerprint`。存在历史指纹时优先运行远端条件脚本 `snapshot_if_changed.py`：未变化直接返回 `UNCHANGED:<sha256>`，同账号/任务/目标修订/同实例且无在途 `dispatched`/`unknown` 命令时，`WorkspaceCheckpoints.saveWithFingerprint` 复用已有物理临时对象创建逻辑检查点；发生变化则返回 `CHANGED:<sha256>` 并上传新 PAX tar。
+- 恢复时仅恢复最新有效检查点。大批量只读 `inputs/` 投影通过 `E2bWorkspaceFiles.projectReadOnlyBatch` 分块打包确定性 ZIP（每块 ≤ 4 MiB、单次 ≤ 1,000 条目 / 32 MiB）交由 `project_readonly_zip.py` 解压并按 `root` 密封。开启 `allowInternet=true` 时，检查点与用户技能包优先签发 60 秒只读预签名 GET 由 E2B 直连拉取并核验字节数与 SHA-256，避免占用业务服务器出口流量；离线模式或预签名不可用时自动回退为服务端内联传输。
+- `SandboxToolBindings` 为 `execute` 注入默认 `timeout=60`（上限 `180s`），并在返回 `ToolResultBlock` 前重检致命失败；执行收尾若沙箱已处于致命状态，跳过无效的 `pause:` 快照。
+- 个人与内置技能通过 `UserSkillRepository` 按可信 owner 和任务冻结快照 `FrozenSkill` 过滤。`getAllSkills` 直接提供完整 `SKILL.md` 正文与沙箱路径提示，因此模型调用 `load_skill_through_path(..., "SKILL.md")` 时不需要额外访问 R2。
+- 当 `TaskExecutionMiddleware.onActing` 分派技能读取工具前，会先通知 `DemandSandbox.notifySkillAccessed`：如果沙箱已经激活，则通过 `SandboxSkillProjector` 按需将对应技能增量挂载到 `/home/user/workspace/skills/<name>/`，避免并发 `execute` 找不到文件。自定义技能的附带文件由 `AssetSkillBundleStore`（带 32 MiB / 64 条目进程内 LRU 缓存）从私有 `assets` 读取，不扫描宿主机目录，也不向模型开放 `skill_manage`。远端 `mount_skills.py` 依据 `skills/.manifest.json` 跳过未变更技能并清理过期目录。
+
+### 按需激活与实例续期
+
+- `DemandSandbox` 实现 AgentScope `2.0.5` 的 Sandbox 与文件协议，构造、`start`、`getState` 及未使用时的 `close` 均不创建远端实例；首次实际 I/O 才触发围栏检查、投影与恢复，首次创建失败立即锁存，不隐式重试。框架内部消息总线使用独立内存文件系统，避免其默认轮询触发远端。
+- 新实例默认按任务剩余时长与 10 分钟上限创建；持有实例期间后台控制任务定时巡检，距实例期限不足 2 分钟且预算允许时调用 E2B timeout 续期接口并回查 `running` 与 `endAt`，通过 revision CAS 更新持久期限。
+- 续期核验返回 `sandbox_verification_unavailable` 且当前会话、目标修订与租约均有效且无在途/未知命令时，暂停新 I/O、对原实例做双轮指纹一致校验后保存恢复检查点，确认关闭原实例再从检查点重建新实例，已执行命令不重派。其他续期错误、业务截止或取消保留原致命错误，不自动恢复。
 
 ## 本地配置与模板
 
-已有私有 Agent 配置文件继续使用，不提交或覆盖。Java 通用沙箱需要：
+Java 通用沙箱运行依赖以下配置：
 
-- 在「设置 → 连接与授权 → E2B」保存Key、固定模板ID并启用；按需配置「允许沙箱访问公网」（默认关闭，仅放开出网）。
-- `BACKEND_AGENT_SANDBOX_STATE_MASTER_KEY`：独立、随机32字节Base64主密钥，保护执行状态。
-- `BACKEND_AGENT_CREDENTIAL_MASTER_KEY`：加密页面保存的服务凭据；已启用的私有S3、Java Agent及个人模型配置。
+- 在「设置 / 连接与授权 / E2B」保存 API Key、固定模板 ID 并启用，按需配置 `allowInternet`（默认关闭）。
+- 部署环境变量 `BACKEND_AGENT_SANDBOX_STATE_MASTER_KEY`：独立随机 32 字节 Base64 主密钥，用于加密沙箱连接状态。
+- 部署环境变量 `BACKEND_AGENT_CREDENTIAL_MASTER_KEY`：用于加密账号保存的工具与模型服务凭据；同时需要已启用的私有 S3 存储与账号模型配置。
 
-业务模板不从环境变量或`.local/e2b-sandbox.json`加载。模板构建器的本地输出仅供查阅，将其ID填入页面；不自动覆盖业务配置。详情见[工具服务设置](tool-service-settings.md)。状态主密钥仍仅由部署提供，启动器可读取现有受保护的状态Key文件。
+业务运行不从环境变量或 `.local/e2b-sandbox.json` 自动加载模板 ID，模板构建输出仅供查阅并手动填入页面设置。`BACKEND_AGENT_SANDBOX_STATE_MASTER_KEY` 需随部署秘密单独备份；密钥丢失会导致无法重连旧运行态，但不影响已保存到私有资产的产物与文件恢复。停写备份需停止整个应用与回收器，持久化产物参与常规 PG 与 S3 联合备份。
 
-唯一模板构建入口为 `scripts/build_e2b_sandbox.py`，包含 Python 依赖与只读渲染脚本 `scripts/e2b-renderer/render.cjs` / vendor。APT 预装 `python3-venv`、`fonts-noto-cjk`、`jq`、`poppler-utils`、`zip`、`unzip`；Python 独立环境（`/opt/dontskb-python`）固定版本安装 `numpy`、`pandas`、`matplotlib`、`pillow`、`pypdf`、`pdfplumber`、`openpyxl`、`python-docx`、`python-pptx`、`beautifulsoup4`、`lxml`、`markdown`、`tabulate`、`scipy`、`duckdb`、`seaborn`、`pyyaml`；镜像预建可写 `/home/user/workspace/outputs`（`1777`），`inputs` / `skills` 保持只读（`0555`）；`render.cjs` 新增离线 `html` 视觉渲染分支，构建报告 `report.json` 的 `programs` 为 `['diagram-render', 'html-render']`。构建工具使用独立本地 Python venv 中的 `e2b==2.63.0`，构建发生在 E2B，构建器不在业务服务器运行浏览器。`scripts/build_e2b_sandbox.py --env-file /absolute/private/file --activate-local` 只在没有旧选择文件时创建本地选择；保留旧模板与已有选择，不自动覆盖。Python/依赖版本和构建报告在本次私有证据目录中；只读父目录必须保留用户的遍历权限。
+唯一模板构建脚本为 `backend/scripts/build_e2b_sandbox.py`（基于 `mcr.microsoft.com/playwright:v1.62.0-noble`），在 E2B 云端构建，不在业务服务器本地运行浏览器：
 
-主密钥需随部署秘密单独备份；丢失后不能连接旧执行状态，但正式源码和结果仍通过资产恢复。停写备份须停止整个应用与回收器，正式作品参与现有 PG / S3 联合备份；临时对象可过期，不把它们冒充长期源码保证。
+- APT 预装：`python3-venv`、`fonts-noto-cjk`、`jq`、`poppler-utils`、`zip`、`unzip`。
+- Python 独立环境 `/opt/dontskb-python` 预装：`numpy`、`pandas`、`matplotlib`、`pillow`、`pypdf`、`pdfplumber`、`openpyxl`、`python-docx`、`python-pptx`、`beautifulsoup4`、`lxml`、`markdown`、`tabulate`、`scipy`、`duckdb`、`seaborn`、`pyyaml`。
+- 渲染目录 `/opt/dontskb-render`（只读）包含 `playwright@1.62.0`、`scripts/e2b-renderer/render.cjs` 及锁定哈希的 `vendor/`，构建报告 `report.json` 记录 `programs: ['diagram-render', 'html-render']`。
+- 目录权限：`/home/user/workspace` 与 `/home/user/workspace/outputs` 为 `1777`，`inputs` 与 `skills` 为 `0555`（root 所有）。
 
 ## 验证入口
 
 ```sh
-# 必须先构建当前 Java JAR；无模型/E2B Key：真实独立 PG/S3 业务测试及 HTTP/浏览器拒绝边界
-python3 scripts/test_agent_sandbox.py --client-root /absolute/path/DontsKb
-# 真实 E2B / PG / S3 / HTTP / SSE / 浏览器，模型传输明确为 deterministic fixture
-python3 scripts/test_agent_sandbox.py --client-root /absolute/path/DontsKb --real-e2b --env-file /absolute/private/agent-model.env
-# 真实模型单独启用；缺 provider 配置明确失败，不降级成合成模型
-python3 scripts/test_agent_sandbox.py --client-root /absolute/path/DontsKb --real-e2b --real-model --env-file /absolute/private/agent-model.env
-# 专用真实数据库切片；脚本自己创建本次 TEST_DATABASE_URL，绝不回退日常库
-python3 scripts/test_agent_sandbox.py --client-root /absolute/path/DontsKb --database-only --test-class SandboxPersistenceTest
+# 离线单测与架构/契约检查（无需 Docker 或外部凭据）
+./mvnw -q -pl agent -am -Dspotless.check.skip=true -Dtest='*Sandbox*Test,*Skill*Test,*Workspace*Test' test
+python3 -m unittest discover -s backend/scripts/tests -v
+
+# 隔离 PostgreSQL / S3 / Redis 验收（需先构建当前 JAR 与运行中的 Docker）
+python3 backend/scripts/test_agent_sandbox.py --client-root /absolute/path/DontsKb
+
+# 真实 E2B 远端验收（模型为确定性夹具）
+python3 backend/scripts/test_agent_sandbox.py --client-root /absolute/path/DontsKb --real-e2b --env-file /absolute/private/agent-model.env
+
+# 真实 E2B + 真实模型验收
+python3 backend/scripts/test_agent_sandbox.py --client-root /absolute/path/DontsKb --real-e2b --real-model --env-file /absolute/private/agent-model.env
+
+# 专用数据库持久化切片（脚本自动创建并清理临时 TEST_DATABASE_URL）
+python3 backend/scripts/test_agent_sandbox.py --client-root /absolute/path/DontsKb --database-only --test-class SandboxPersistenceTest
 ```
 
-浏览器窄屏不代表物理输入法、真机软键盘、原生壳或屏幕阅读器验收；真实模型和外部 MCP 也分别报告。
-
-当前通用工作台与沙箱文章桥演进的离线验证覆盖 Java 单元/HTTP 契约/架构/迁移基线/OpenAPI 测试、Python 模板与 `render.cjs` 离线单测（`python3 -m unittest discover -s backend/scripts/tests -v`）、以及前端 Vitest 与 Mock API Playwright 工作台 E2E（`apps/web/tests/e2e/redesign/agent-workspace.spec.ts`）。涉及独立 PostgreSQL/MinIO 容器的 Maven `-Pintegration` / `test_agent_sandbox.py` 集成测试，以及需 `TEST_REAL_E2B=true`（或 `--real-e2b`）的真实 E2B 远端验收依赖本地 Docker 守护进程与真实 E2B 凭据，未在无 Docker 环境下执行，需单独启动对应环境验收。
-
-`E2bRuntime` 创建/连接会话，`E2bExecutionSession` 执行服务端预置 `SandboxExecutionTemplate` 或供任务桥接借用 SDK，`E2bFiles` 统一原生字节传输；生命周期与控制面没有渲染专用实现。图表业务校验仍由 E2bArtifactRenderer 负责。
-
-## 按需执行实现
-
-`DemandSandbox` 实现正式2.0.5的Sandbox/文件协议，构造、start、getState及未使用时的close均不创建实例；首次实际I/O才通过SandboxExecution完成围栏检查、投影和恢复。首次创建失败锁存，不由工具重试二次创建。框架内部消息总线/异步登记使用每Harness独立的内存Filesystem，避免其默认收件箱轮询触发远端；产品任务、命令、审批和恢复仍由PG/S3权威保存，没有新增框架异步任务或子Agent。技能目录先冻结，实际启动绑定同一修订，期间变更或撤销拒绝而不偷偷加载新版。
-
-公开任务快照只在实际运行存在时携带安全sandbox状态，不再携带enabled授权位。Web草稿使用新协议的v2键，不转换或删除v1记录；未确认操作保留原operationId与选中的固定版本。
-
-### 实例续期与检查点复用
-
-任务主动执行额度与单个 E2B 实例期限分别记录。新实例默认按任务剩余时间和 10 分钟上限创建；持有实例期间独立控制任务定时检查，距实例期限不足 2 分钟且预算允许时，对原实例调用 E2B 官方 timeout 控制接口，再读取同一实例的 running 状态和 `endAt`。持久期限列与运行快照通过同一 revision CAS 更新，事务前后都重验原任务、设备和租约；响应丢失只核验原实例，不创建替代实例。SDK 的 connect 也可能延长实例，连接和管理员投影连接后均核实实际期限。旧记录没有任务期限时沿用原有期限，不能自动扩权。关闭和续期并发时，关闭重试冲突，迟到续期不能重开已关闭实例；远程命令若已派发但结果未知，仍按原命令账本核实，不因线程取消而重派。
-
-write/edit 后、命令 `before:`/`after:` 与收尾 `pause:` 保留独立逻辑检查点。`FencedSandbox` 维护最近已持久化指纹 `lastSavedFingerprint`；当其存在时，工作区通道优先执行单次远端条件脚本 `snapshot_if_changed.py`（`before:` 仍执行两轮扫描防并发写入）：若计算出的规范化 SHA-256 指纹命中则直接输出 `UNCHANGED:<sha256>` 且不生成或下载 tar；发生变化则输出 `CHANGED:<sha256>` 并原子产出 PAX tar 上传 R2。`WorkspaceCheckpoints.saveWithFingerprint` 在同账号、任务、目标修订、同实例（`sandboxRunId`）且其余命令均已终态完成（`succeeded`/`failed` 且 `exitCode != null`，排除当前正在落账的 `after:<callId>`）时直接复用已有物理临时对象创建独立逻辑检查点记录，不再重复回源下载 `readTemporary` 字节；若存在在途 `dispatched` 或 `unknown` 命令、指纹未命中、对象过期或跨实例，则拒绝复用并回退到完整快照上传。共享物理对象的活动引用和未到期检查点均会阻止提前清理。
-
-续期控制核验返回 `sandbox_verification_unavailable` 时，仅在当前设备、任务目标和租约仍有效，且没有在途或未知命令时，暂停新的沙箱 I/O 并为原实例保存恢复检查点。保存前扫描、实际归档解包和保存后扫描的文件内容指纹必须一致；不一致或无法读取时停止恢复。随后确认原实例关闭，再从该检查点启动新实例，框架始终使用同一沙箱门面，已执行的命令不重派。检查点只描述确定的文件，不保存后台进程；变化发生在观察区间之外时不会被宣称已经捕获。恢复检查点的操作标识包含原沙箱实例，允许同一任务中多次独立恢复。其他续期错误、业务截止与取消保留原始致命错误，不触发自动恢复。
+浏览器自动化与模拟接口测试不能替代物理中文输入法、真机软键盘或屏幕阅读器验收；真实 E2B、真实模型与外部 MCP 需在对应凭据环境下分别验证。

@@ -1,27 +1,34 @@
 # 工具服务设置
 
-统一「设置 → 连接与授权」提供 Tavily、E2B 与出站代理（`outbound_proxy`）配置。每个账号单独管理启用状态、API Key / 代理 Bearer 令牌、E2B 固定模板 ID 与出站代理 `endpointUrl`；模型在「模型服务」管理。没有业务环境变量、旧别名或本地模板文件回退，未配置的工具不暴露给 Agent。
+[首页](../../../README.md) / [后端文档](../README.md) / 业务专题
 
-## 保存和恢复
+> [!NOTE]
+> 本文说明个人账号级工具服务（Tavily、E2B 与出站代理 `outbound_proxy`）的凭据加密保存、版本冻结与任务绑定机制。模型服务配置见 [模型服务设置](model-settings.md)，数据库基线与迁移边界见 [本地操作与交付边界](../operations.md#v1-数据库基线)。
 
-GET/PUT `/api/v1/agent/service-settings/{provider}`，provider 为 `tavily`、`e2b` 或 `outbound_proxy`，使用 opaque Bearer 和统一 ApiResponse，响应 `Cache-Control: no-store`。只返回是否配置过 Key/令牌、revision、启用状态、模板、代理地址 `endpointUrl`、主密钥就绪和本地可用状态，不返回 Key/令牌/密文。`available=true` 仅说明配置完整且可解密，不表示真实供应商已连接或额度足够。
+「设置 / 连接与授权」统一管理账号的 Tavily、E2B 与出站代理（`outbound_proxy`）配置。每个账号独立维护启用状态、API Key 或代理 Bearer 令牌、E2B 固定模板 ID 与出站代理 `endpointUrl`。服务端不提供业务环境变量、旧别名或本地模板文件回退，未启用的工具服务不会暴露给 Agent。
 
-保存携带 UUID operationId 和 baseRevision。`apiKey=null` 保留现有 Key 或代理令牌；替换时填写新值，清除需 `clearCredential=true` 且关闭服务。启用必须有 Key/令牌；E2B 还要求有效模板 ID；`outbound_proxy` 启用时必须提供合法 `endpointUrl`（仅允许 HTTPS，测试回环模式下允许明确放行的回环 HTTP，禁止 userinfo/查询参数/片段与私网/本地字面量，规范化剥离末尾斜杠），且禁用 `templateId` 与 `allowInternet`；Tavily 与 E2B 不接受 `endpointUrl`。Key 上限4096字符，不接受空白或换行。模板只接受1–100字符的字母、数字、下划线、短横线。
+## 保存、幂等与校验
 
-同操作同输入精确重放原始回执；异输入返回 operation_conflict。修订冲突返回 revision_conflict，不覆盖当前配置。前端保留未提交输入，读取最新版后须单独确认保存；未知网络结果重试复用原请求。切换账号/origin 清除表单和晚到响应，Key 不进入浏览器持久存储或查询缓存。
+接口为 `GET/PUT /api/v1/agent/service-settings/{provider}`，其中 `provider` 为 `tavily`、`e2b` 或 `outbound_proxy`。调用要求 opaque Bearer 鉴权，响应遵循统一 `ApiResponse` 并附带 `Cache-Control: no-store`。
 
-## 凭据和执行
+- `GET` 仅返回是否已配置凭据、`revision`、启用状态、模板 ID、`allowInternet`（仅 E2B）、`endpointUrl`（仅 `outbound_proxy`）、主密钥就绪状态及本地可用状态，绝不返回明文 Key、令牌或密文。`available=true` 仅代表配置完整且本地可解密，不代表外部供应商在线或余额充足。
+- `PUT` 必须携带客户端 UUID `operationId` 与 `baseRevision`：
+  - `apiKey=null` 表示保留现有凭据；填入新字符串表示轮换；清空需同时传 `clearCredential=true` 并关闭启用状态；
+  - 启用服务时必须已存在有效凭据；E2B 启用还要求有效模板 ID（1–100 字符的字母、数字、下划线或短横线），并可选配置 `allowInternet`（默认 `false`）；
+  - `outbound_proxy` 启用时必须提供合法 `endpointUrl`（仅允许 HTTPS；显式测试回环模式允许本机回环 HTTP；禁止 `userinfo`、查询参数、片段及私网/本地字面量，并自动剥离末尾斜杠），禁止设置 `templateId` 与 `allowInternet`；Tavily 与 E2B 不接受 `endpointUrl`；
+  - Key / 令牌上限 4096 字符，禁止空白字符或换行。
+- 同账号同 `operationId` 且输入完全一致时原样重放历史回执，异输入返回 `operation_conflict`；修订过期返回 `revision_conflict`。前端在冲突时保留用户输入，拉取最新版后再由用户确认保存；切换账号或 origin 时清空表单与迟到响应，凭据不进入浏览器持久存储或查询缓存。
 
-当前 [V1 基线](../../backend-app/src/main/resources/db/migration/V1__initial_schema.sql) 包含配置头、不可变版本、幂等回执和任务服务版本绑定表（原 V67 切片）。Key 复用 AES-256-GCM，使用 `service:provider:version` 命名空间及可信 owner 作为 AAD；部署 `BACKEND_AGENT_CREDENTIAL_MASTER_KEY` 保护页面保存的业务凭据，与模型命名空间隔离。主密钥缺失不生成临时值，不允许保存新 Key，配置显示不可用。密文和主密钥须分开备份并保留旧版本。
+## 凭据加密与任务版本绑定
 
-任务受理事务锁住账号服务配置并冻结版本，E2B 模板也从该版本读取，避免轮换过程模板/Key错配。后续 Tavily 请求/研究轮询、E2B 实例创建、连接与续租使用任务的原始版本。新任务使用最新版本。停用服务阻止新派发/续租，原沙箱终止及结果核实仍使用其原始凭据版本；清除当前Key不会删掉旧版本，否则无法清理旧实例。模板变化不自动改写既有作品环境。
+- 配置头、不可变凭据版本、幂等回执与任务服务版本绑定表均已纳入 [V1 初始 schema](../../backend-app/src/main/resources/db/migration/V1__initial_schema.sql)（含 `agent_tool_service_versions.allow_internet` 与 Tavily 禁用该列的检查约束）。
+- 凭据使用 AES-256-GCM 加密持久化，采用 `service:provider:version` 命名空间与可信 `ownerId` 作为 AAD，由部署环境变量 `BACKEND_AGENT_CREDENTIAL_MASTER_KEY` 保护（与模型服务命名空间隔离）。主密钥缺失时不生成临时值、拒绝保存新凭据并将配置标记为不可用。密文与主密钥须分离备份，且保留历史加密版本。
+- 任务受理事务锁定账号服务配置并冻结对应版本，E2B 模板 ID 与 `allowInternet` 同样随该版本冻结，避免轮换期间出现模板与 Key 错配。任务运行中的 Tavily 请求/研究查询、E2B 实例创建/连接/续租始终绑定该原始版本；新任务则使用最新生效版本。
+- 停用服务只阻止新派发与续租，不影响既有远端沙箱的终止与核实；清除当前 Key 不会删除历史凭据版本，确保回收器仍可使用原凭据关闭遗留实例。若供应商侧已提前撤销旧 Key，原任务清理会如实报错，系统不会切换为新 Key 或其他账号凭据冒充释放成功。
+- E2B 控制面 Key 仅在后端请求内存短暂使用，不传入沙箱、模型上下文、工具结果或工作区。任意代码沙箱另需私有 S3 与独立的 `BACKEND_AGENT_SANDBOX_STATE_MASTER_KEY`。
 
-E2B 控制面 Key 仅后端请求内存使用，不传入沙箱、模型、工具结果或工作区。任意代码执行仍要求私有 S3 和独立的 `BACKEND_AGENT_SANDBOX_STATE_MASTER_KEY`；图表程序复用同一通用环境，业务服务器不运行浏览器。供应商轮换后旧 Key 在供应商侧被撤销时，原任务/清理可能失败，系统不会换用另一个账号或新 Key 冒充原绑定成功。
+## 模型边界与测试凭据
 
-## 模型入口和验收
-
-当前 V1 不提供部署模型默认值/来源（原 V66 切片），未选个人默认时返回 null。环境中的模型地址、名称、Key、推理参数不再提供模型。旧部署会话选择不再作为可派发配置；个人模型与历史回执保留。
-
-确定性测试无需供应商凭据。真实供应商验收只使用显式私有 `TEST_MODEL_BASE_URL`、`TEST_MODEL_API_KEY`、`TEST_MODEL_NAME`、`TEST_E2B_API_KEY`、`TEST_E2B_TEMPLATE_ID`、`TEST_TAVILY_API_KEY`；验收脚本为隔离账号通过正式设置接口保存，不传给普通Java启动。模板构建器同样使用显式测试Key，产出的模板ID填入页面。保存及合成传输测试不能替代真实 Tavily/E2B/模型验证。
-
-当前 V1 只面向全新空库，不再提供旧 V67 的升级执行路径。已应用旧链的库不能直接启动此版本；已有沙箱实例仍须由所属旧运行版本使用其原始凭据终止并核实，不能用新 Key 冒充原实例核实，也不自动抹掉租约或声称已关闭。原 V66/V67 编号仅用于历史背景，正式源码和历史回执的保存边界不变；新库与文章迁入见[运维说明](../operations.md#新-v1-基线与文章迁入)。
+- 当前不提供部署级默认模型回退，未配置个人默认模型时返回 `null`；环境变量中的模型地址、名称与密钥不再作为运行期模型来源。
+- 离线单测与确定性回归无需外部凭据。真实供应商验收通过显式私有测试环境变量 `TEST_MODEL_BASE_URL`、`TEST_MODEL_API_KEY`、`TEST_MODEL_NAME`、`TEST_E2B_API_KEY`、`TEST_E2B_TEMPLATE_ID`、`TEST_TAVILY_API_KEY` 驱动，由验收脚本为隔离测试账号调用正式设置接口保存，不注入普通 Java 启动流程。
+- [V1 初始 schema](../../backend-app/src/main/resources/db/migration/V1__initial_schema.sql) 仅面向全新空库初始化，后续变更自 `V2` 起增量追加；初始化与运维约束见 [本地操作与交付边界](../operations.md#v1-数据库基线)。

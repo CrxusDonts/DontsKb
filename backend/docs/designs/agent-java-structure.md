@@ -1,5 +1,10 @@
 # DontsKb Agent 的 Java 工程结构
 
+[首页](../../../README.md) / [后端文档](../README.md) / 设计记录
+
+> [!NOTE]
+> **已实施设计记录**：本文提出的单轨执行、`TaskRunner`、`RunLease`、`WorkRef`、`ToolDispatcher` 及按能力拆分存储端口的主体方案已落地，正文保留当时的提案背景与拆解过程。现行模块结构、并发租约与运行配置以 [架构现状](../architecture.md) 和 [Agent 运行架构与实现](../agent-runtime.md) 为准。
+
 2026-11-25 · 设计提案。以单一新契约替换现有 Agent 契约，Java、OpenAPI、Web、Flutter 和测试一起切换。
 
 希望维护者可以直接回答三个问题：加一个工具要改哪里？一次运行为什么被判为“完成”？接手一个失去租约的任务，谁有权写回结果？目前回答这些问题，都需要顺着框架、worker 和数据库实现来回找。

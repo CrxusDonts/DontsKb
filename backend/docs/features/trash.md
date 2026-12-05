@@ -1,51 +1,38 @@
 # 回收站
 
-[文档导航](../README.md) · [公开契约](../contracts.md)
+[首页](../../../README.md) / [后端文档](../README.md) / 业务专题
 
-回收站只软删除指定的一篇文档，不级联删除孩子，不提供永久删除。正文、搜索文本与所有历史快照保留。删除后正常文档读取、保存、搜索、页面树及历史入口均隐藏该文档；回收站入口只允许所属账号查询或恢复。
+> [!NOTE]
+> 本文说明知识文档单篇软删除、回收站分页查询与恢复的事务边界。公开契约见 [OpenAPI](../../backend-app/src/main/resources/static/openapi.yaml) 与 [公开契约](../contracts.md)。
+
+回收站只软删除指定的一篇文档，不级联删除子文档，也不提供永久删除。软删除保留原文、搜索投影文本和全部历史快照；删除后常规读取、保存、搜索、页面树及历史入口均隐藏该文档，仅归属账号可通过回收站入口查看或恢复。
 
 ## 接口
 
-接口均要求 Bearer 会话，成功 HTTP 200，使用统一 `{code:"success",desc:"成功",data:...}`；错误保留 HTTP 状态及稳定编码，
-`data:null`。
+全部接口要求 opaque Bearer 会话，成功返回 HTTP 200 与统一 `{code: "success", desc: "成功", data: ...}`；失败保留对应 HTTP 状态码与稳定错误码，`data` 为 `null`。
 
-| 接口                                | 输入                        | 成功 data                                |
-|-------------------------------------|-----------------------------|------------------------------------------|
-| `POST /api/v1/documents/{id}/trash` | `{ "baseRevision": 3 }`     | 删除后文档快照，修订变为 4               |
-| `GET /api/v1/trash`                 | `limit` 默认 50、范围 1–100 | `{id,title,revision,trashedAt}` 摘要数组 |
-| `POST /api/v1/trash/{id}/restore`   | `{ "baseRevision": 4 }`     | 恢复后的当前文档，修订变为 5             |
+| 接口 | 输入 | 成功 `data` |
+| --- | --- | --- |
+| `POST /api/v1/documents/{id}/trash` | `{ "baseRevision": 3 }` | 删除后文档快照，修订递增为 4 |
+| `GET /api/v1/trash` | `page`（默认 1，范围 1..1000000）、`pageSize`（默认 20，范围 1..100） | `PageResult`：`{ items, total, page, pageSize }`，每项为 `{ id, title, revision, trashedAt }` |
+| `POST /api/v1/trash/{id}/restore` | `{ "baseRevision": 4 }` | 恢复后的活跃文档，修订递增为 5 |
 
-`baseRevision` 必填、非 null、整数且至少为 1；未知 JSON
-字段和宽松类型转换拒绝。文档归属、时间均由服务端确定。删除请求只接受活跃文档，恢复请求只接受回收站文档；文档不存在、归属其他账号或状态不符统一
-404。合法状态下修订陈旧或并发写入抢先成功返回 409。
+- `baseRevision` 必填、非 `null`、整数且至少为 1；拒绝未知 JSON 字段与宽松类型转换。
+- 文档归属与 `trashedAt`（UTC ISO 8601 字符串）均由服务端生成，不接受客户端传入。
+- 删除接口只接受活跃文档，恢复接口只接受回收站文档；文档不存在、归属其他账号或状态不符统一返回 404。合法状态下修订过期或并发写入抢先成功返回 409。
+- 回收站分页列表按 `trashedAt` 倒序、同刻按 `id` 升序排列。总条数 `total` 与当前页 `items` 在同一 `REPEATABLE READ` 只读事务快照内读取；越界空页仍返回准确 `total`，恢复后前端重新查询分页。
 
-回收站按 `trashedAt` 倒序、同刻按 `id` 升序。删除时刻为 UTC ISO 8601 字符串，不接受客户端覆盖。列表有上限，不提供分页游标。
+## 导航、锁与事务
 
-## 导航与事务
-
-删除和恢复均锁定确切所属账号的数据库行，与该账号页面树移动串行；行锁兼容文档创建的外键检查。条件更新再次比较文档
-ID、owner、原状态和 `baseRevision`，并发普通保存不能被覆盖。
-
-每次成功删除或恢复使文档修订增加 1，更新 `updatedAt`
-并追加同一修订的历史快照。创建时刻、标题、正文和搜索文本保持原值。状态更新、导航处理和历史追加在同一事务；其中任一步失败均回滚，不报告部分成功。
-
-删除时清除目标文档和直接孩子的导航元数据。直接孩子成为新的根节点，按隐式根的 `createdAt,id`
-稳定顺序追加；更深后代继续跟随原直接孩子。此操作只改变导航，不修改孩子的正文修订或历史。
-
-恢复时仅清除目标文档导航，使其成为根；此前提升为根的孩子保持为根，不自动重新挂回。恢复不会倒退修订、改写旧历史或重建子树。
-
-当前 [V1 基线](../../backend-app/src/main/resources/db/migration/V1__initial_schema.sql) 包含文档表可空 `trashed_at` 和回收站部分索引（原 V3 切片）；软删除保留现有数据。
+- 删除与恢复在事务内先调用 `OwnerLockApi.lockOwner("knowledge", ownerId)` 获取账号级事务咨询锁（PostgreSQL `pg_advisory_xact_lock`）并校验账号存在性，与该账号的页面树移动、导入等写操作串行，避免跨模块锁定 `identity_accounts` 物理表或与外键检查争锁（见 [ADR 0015](../decisions/0015-architecture-hardening-and-single-track-agent.md)）。
+- 状态更新采用条件 SQL，再次核对文档 ID、owner、原状态与 `baseRevision`，阻止并发普通保存被覆盖。
+- 每次成功删除或恢复使文档修订加 1、更新 `updatedAt`，并沿用文档保存流程追加同一修订的不可变历史快照；创建时间、标题、正文与搜索文本保持原值。状态变更、导航清理与历史追加位于同一数据库事务，任一步失败整体回滚。
+- 删除时清除目标文档及直接子文档的导航元数据。直接子文档提升为新的根节点，按隐式根的 `createdAt, id` 稳定顺序排列，更深后代仍跟随各自父节点；该过程不改动子文档的正文修订或历史。
+- 恢复时仅清除目标文档自身导航，使其以根节点回到页面树；此前已提升为根的原直接子文档保持现状，不自动重新挂回，也不回退修订或改写历史。
+- 文档表可空 `trashed_at` 字段及回收站部分索引已包含在 [V1 初始 schema](../../backend-app/src/main/resources/db/migration/V1__initial_schema.sql) 中。
 
 ## 验证边界
 
-`TrashFlowTest` 使用 Mockito 隔离回收站存储和历史持久化，真实执行文档修订规则与完整状态转换；覆盖归属、状态拒绝、陈旧修订、存储
-CAS、锁顺序和失败传播。`TrashHttpTest` 验证共享 JSON 规则、路由与响应。
-
-这些快速测试不证明真实 PostgreSQL 事务或并发。真实软删除隔离、导航提升、恢复、历史回滚和 JAR HTTP 行为由隔离 integration
-验收统一执行。
-
-## 完整分页
-
-`GET /api/v1/trash?page=1&pageSize=20` 返回data `{items,total,page,pageSize}`
-，page为1..1000000、pageSize为1..100。按trashedAt倒序、id正序查询；准确总量和当前页在同一REPEATABLE
-READ快照内读取。空页仍给真实total。前端按total提供加载更多，恢复后重新查询，不能把首100条当完整列表。
+- `TrashFlowTest` 通过 Mockito 隔离回收站与历史仓储，真实执行文档修订推进与状态流转规则，覆盖归属校验、状态拒绝、陈旧修订、CAS 冲突、锁调用顺序与异常传播。
+- `TrashHttpTest` 覆盖统一 JSON 校验、路由映射与分页响应格式。
+- 真实 PostgreSQL 事务并发、导航提升、历史回滚、快照一致性分页与打包 JAR HTTP 链路在 `-Pintegration` 隔离集成测试中验证。

@@ -1,17 +1,44 @@
-# 博客浏览器资源
+# 博客浏览器资源（`@dontskb/blog`）
 
-博客 HTML 由 Java 服务根据已发布数据渲染；源码与 Java 模板同属 backend/blog，按同一提交和版本打包。此包只构建 CSS、浏览器脚本和图标，不生成站点或运行 Node 服务。
+[项目首页](../../../README.md) · [文档中心](../../../docs/README.md) · [个人博客](../../../docs/personal-blog.md) · [后端首页](../../README.md)
 
-从产品仓库根执行：
+> 公开个人博客和发布预览使用的前端静态资源包，与 Java 模板同在 `backend/blog/` 中按同一提交打包。博客页面 HTML 由 Java 服务直接根据发布快照渲染，本包只负责编译样式、浏览器交互脚本、原生离线预览壳与站点图标，不启动独立的 Node 服务。
 
-```sh
+## 常用命令
+
+在仓库根目录执行：
+
+```bash
+# 类型检查与单元测试
 corepack pnpm --filter @dontskb/blog check
 corepack pnpm --filter @dontskb/blog test
+
+# 构建公开博客与 Web 预览静态资源（默认输出到 dist-assets/）
 corepack pnpm --filter @dontskb/blog build
+
+# 构建 Flutter 客户端离线博客预览资源（输出到 apps/flutter_client/assets/blog-preview/）
+corepack pnpm --filter @dontskb/blog build:desktop-preview
 ```
 
-构建默认写入 `dist-assets`；可设置 `BLOG_BUILD_OUTPUT` 指向独立的构建目录。构建不会清空输出目录，打包时应使用新的空目录，以免包含旧资源。将整个输出目录（包含 `.vite/manifest.json`）打包到 Java classpath 的 `static/blog-assets`，从 `/blog-assets/` 提供服务。manifest 中的 `src/entries/blog.ts` 是通用模块，其 `css` 是页面样式；`src/entries/preview.ts` 仅供预览页面加载。资源及其动态依赖由 Vite 生成带哈希的文件名。
+## 两种构建产物
 
-预览页面由服务端提供可信父窗口来源列表，浏览器桥接校验父窗口、精确来源与 nonce 后才接收内容，不接收应用凭据。主题初始化在页面 head 中同步执行，以避免闪烁。
+| 脚本 | 输出路径与内容 | 使用方 |
+| --- | --- | --- |
+| `build` | 默认写入 `dist-assets/`（可用 `BLOG_BUILD_OUTPUT` 指定空目录），包含 `.vite/manifest.json`、带哈希的 `src/entries/blog.ts`、`src/entries/preview.ts` 与样式文件 | 打进 Java classpath 的 `static/blog-assets`，由服务端在 `/blog-assets/` 提供给公开博客和 Web 预览 |
+| `build:desktop-preview` | 写入 `apps/flutter_client/assets/blog-preview/`，产出 `preview.js`，并由 `scripts/build-desktop-preview-shell.mjs` 基于服务端 `templates/blog/preview.html` 生成移除 Thymeleaf 属性的内联 `index.html` | 打进 Flutter 客户端安装包，供 macOS 与 Android 离线预览发布效果 |
 
-Web 和 macOS 的发布预览复用公开页的站点简介与正文布局。正文预览使用发布快照中的标签、预计阅读时间和标题锚点，支持宽窗侧栏和窄窗抽屉。明确授权的附件在预览中显示文件名和大小，公开后才提供匿名下载链接。macOS 通过 Java 公开接口补充当前公开的站点名和首页文章，复用公开首页的排序与前六篇范围。已发布文章显示已认证记录中的首次公开日期，新文章首次确认后才有该日期。跨页跳转仍由公开站点提供。
+执行 `build` 时不会清空已有目录；正式打包请指向一个全新空目录，避免混入旧哈希文件。
+
+## 交互能力与安全边界
+
+- 独立视觉与防闪烁主题：公开博客维护独立的阅读排版和冰蓝书签 Native 风格站点图标（`public/favicon.svg`），不套用工作区的液态玻璃外观。主题初始化脚本在 `<head>` 中同步执行，避免打开页面时明暗闪烁。
+- 阅读与富媒体交互：内置代码高亮、Mermaid 图表、嵌入式 HTML 作品自适应、图片与大图的缩放拖拽查看器、折叠块、目录抽屉以及静态站内搜索弹窗。
+- 预览桥接安全：Web 预览页只接受服务端下发的可信父窗口来源；浏览器桥接会先核对父窗口、精确 origin 与一次性 nonce，确认无误后再接收正文数据，绝不接收应用凭据。
+- 跨端预览一致：Web 与 Flutter（macOS 和 Android）的发布预览复用公开页的站点简介、正文布局、标签、预计阅读时间和标题锚点，同时适配宽屏侧栏与窄屏抽屉。明确授权的附件在预览时只展示文件名与大小，正式公开后才生成匿名下载链接；已发布文章显示首次公开日期，跨页跳转仍由公开站点提供。
+
+## 相关文档
+
+- [个人博客专题说明](../../../docs/personal-blog.md)
+- [Flutter 客户端](../../../apps/flutter_client/README.md)
+- [@dontskb/editor](../../../packages/editor/README.md)
+- [后端运维与打包说明](../../docs/operations.md)

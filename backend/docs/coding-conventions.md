@@ -1,9 +1,22 @@
 # 开发规范
 
-[文档导航](README.md)
+[首页](../../README.md) / [后端文档](README.md) / 入门与工程约定
 
-状态：第一版草案，供审阅。用户明确的偏好是：避免细碎方法、避免源码中的全限定类名、避免密集堆叠代码、局部变量默认显式声明类型并少用
-`var`、自定义枚举包含 `code` 与 `desc`、字段都有注释、业务流程具有流程注释。下面将这些要求展开成可执行约定；其余新增细节为本版建议，待讨论调整。既有工具链与数据安全约束继续适用。
+> [!NOTE]
+> 本文为 `backend/` 现行有效的 Java 开发规范，由 Spotless、Checkstyle（[公共规则](../config/checkstyle.xml)、[Agent 专项规则](../config/checkstyle-agent.xml)）、ArchUnit（[ArchitectureTest](../backend-app/src/test/java/com/donts/backend/bootstrap/ArchitectureTest.java)、[DtoConstructionArchitectureTest](../backend-app/src/test/java/com/donts/backend/bootstrap/DtoConstructionArchitectureTest.java)、[AgentStoreNamingTest](../backend-app/src/test/java/com/donts/backend/bootstrap/AgentStoreNamingTest.java)）与 [ProductionExpressionStyleTest](../backend-app/src/test/java/com/donts/backend/bootstrap/ProductionExpressionStyleTest.java) 在 `validate` 与 `test` 阶段自动门禁，核心设计粒度、流程注释与业务语义由评审把关。
+
+## 速查目录
+
+1. [阅读顺序与方法拆分](#1-阅读顺序与方法拆分)
+2. [导入与类型引用](#2-导入与类型引用)
+3. [排版、表达式与控制流](#3-排版表达式与控制流)
+4. [枚举、业务编码与描述](#4-枚举业务编码与描述)
+5. [命名、对象与注释](#5-命名对象与注释)（含 [类型归属与嵌套类型](#51-类型归属与嵌套类型)、[字段必须有注释](#52-字段必须有注释)、[业务流程必须有流程注释](#53-业务流程必须有流程注释)、[长参数 DTO 与快照](#长参数-dto-与快照)、[Agent 模块命名词汇表](#agent-模块命名词汇表)）
+6. [设计模式的使用](#6-设计模式的使用)
+7. [基础库与工具方法](#7-基础库与工具方法)
+8. [SQL、异常与外部调用](#8-sql异常与外部调用)（含 [前后端数据边界](#81-前后端数据边界)、[共用 DTO 与统一 JSON](#82-共用-dto-与统一-json)、[统一业务响应](#83-统一业务响应)、[并发与虚拟线程](#84-并发与虚拟线程)）
+9. [日志、配置与验证](#9-日志配置与验证)（含 [AgentScope 扩展位置](#agentscope-扩展位置)、[按功能组织回归测试](#91-按功能组织回归测试并完成真实集成验收)）
+10. [评审时如何执行](#10-评审时如何执行)
 
 ## 1. 阅读顺序与方法拆分
 
@@ -121,7 +134,7 @@ for (TaskOption item : items) {
 
 本仓库自定义枚举统一包含 `code` 和 `desc`，即使 `desc` 暂时没有调用方，也作为枚举含义的一部分保留。不要以“没有使用”为由删除。第三方枚举不要求包装改造。
 
-| 项目       | 草案约定                                                                    |
+| 项目       | 现行约定                                                                    |
 |------------|-----------------------------------------------------------------------------|
 | 枚举常量名 | 大写下划线，表达含义，例如 `RUNNING`；名称是代码实现标识                    |
 | `code`     | 显式赋值、同一枚举内唯一、不可变；新增枚举默认建议使用有含义的小写字符串    |
@@ -177,7 +190,7 @@ Agent 固定工具的产品分组和审批规则由 `domain.task.model.AgentTool
 - 禁止使用 `ordinal()` 作为业务编码，也不直接依赖 `name()` 作为持久化或接口值。
 - 采用 `code` 作为对外值时，必须显式实现并验证 JSON、请求参数、数据库各自的转换。仅声明 `code` 字段不代表框架已经按它序列化或存储。
 - 确有转换入口时提供清楚的 `fromCode` 等方法或适配器，不为每个枚举预建用不到的查询 Map、工具类和转换器。
-- 草案默认：必填输入的空值或未知 `code` 明确报错，由边界转换为对应的参数错误；禁止静默返回第一个枚举值、成功状态或 `null`
+- 现行默认：必填输入的空值或未知 `code` 明确报错，由边界转换为对应的参数错误；禁止静默返回第一个枚举值、成功状态或 `null`
   。可选字段的缺失由字段契约单独处理。
 - 需要兼容未来未知值的读取场景，应专门定义兼容策略；不能凭空补一个 `UNKNOWN` 掩盖脏数据。
 - 新增或调整实际使用的枚举时，验证编码唯一、描述非空以及实际输入输出转换；枚举升级还需检查历史值兼容。
@@ -203,7 +216,7 @@ null，HTTP 状态按 `ErrorCode` 映射。不要把需要动态新增的用户�
 - TODO 说明缺少什么、为何暂留及后续处理条件；不要留下没有上下文的“待优化”。
 
 组织原则已确认：外层按业务领域拆 Maven 模块，模块内按需采用 DDD
-分层，层内按功能分包；具体模块清单仍见[架构状态](architecture.md)。`bootstrap` 测试包承载模块与架构约束。功能包内按真实职责进一步组织
+分层，层内按功能分包；现行八模块清单见[架构现状](architecture.md)。`bootstrap` 测试包承载模块与架构约束。功能包内按真实职责进一步组织
 model、repository、service 或 dto，禁止把领域模型、仓储与服务全平铺在同一功能包；接口和持久化也按功能分包。仅有实际职责时建立目录，不批量创建空的
 Controller/Service/Repository 或预设继承体系。
 
@@ -408,7 +421,7 @@ Java 类型或全局序列化配置猜测传输结果。
 - **验证可观察的并发行为。**
   按功能集中覆盖并发上限、失败、超时和迟到结果等实际边界，用可控阻塞或同步信号建立顺序，不依赖固定sleep。常规测试Mock外部依赖；涉及持久化任务或事务协作时，再执行对应真实集成验收。
 
-当前收集引擎的 `CaptureSnapshotRunner` 与 `CaptureEnrichmentRunner` 虚拟线程调度、数据库租约/短事务与无事务网络隔离见[收集引擎并发与隔离边界](features/captures.md#后台任务并发与隔离边界)
+当前收集模块的 `CaptureSnapshotRunner` 与 `CaptureEnrichmentRunner` 虚拟线程调度、数据库租约/短事务与无事务网络隔离见[收集模块并发与隔离边界](features/captures.md#后台任务并发与隔离边界)
 。Agent 后台调度、审批恢复和工具执行须遵守现有 AgentScope 适配、持久租约与预算边界，见[运行说明](agent-runtime.md)
 ；不能仅因虚拟线程创建成本低就放开并发或跨线程拆事务。JDK适用范围见[Java 25虚拟线程说明](https://docs.oracle.com/en/java/javase/25/core/virtual-threads.html)。
 

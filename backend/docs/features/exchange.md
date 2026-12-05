@@ -1,57 +1,41 @@
 # 离线导入与导出
 
-[文档导航](../README.md) · [公开契约片段](../contracts/exchange-openapi.yaml) · [原生正文](rich-content.md) · [Markdown](markdown.md)
+[首页](../../../README.md) / [后端文档](../README.md) / 业务专题
 
-导入导出归 `knowledge`，统一位于 `application/domain/infrastructure` 下的 `exchange` 功能包树（`application.exchange.{batch,markdown,workspace,dto,port}`、`domain.exchange`、`infrastructure.exchange.{archive,persistence}`）及
-`interfaces.http.exchange.WorkspaceExchangeController`，启用附件功能时注册入口。HTTP继续使用 `/api/v1/exchange/**`
-，操作状态、幂等回执和事务规则保持不变。所有接口要求登录，归属只取服务端账号。模块内的 KnowledgeExportService 在一致读事务中读取页面，KnowledgeImportService 在确认事务中批量创建页面。导出先用 AssetApi.requireOwned 批量确认全部附件归属，再读取原始字节。
+> [!NOTE]
+> 本文说明知识库多文件与 ZIP 预览、原子导入及原生往返导出的契约与一致性边界。公开 HTTP 定义见 [OpenAPI](../../backend-app/src/main/resources/static/openapi.yaml)，原生正文见 [富文本正文](rich-content.md)，Markdown 转换见 [Markdown 交换](markdown.md)。
+
+导入导出功能归属 `knowledge` 模块，统一组织在 `exchange` 包树（`application.exchange.{batch,markdown,workspace,dto,port}`、`domain.exchange`、`infrastructure.exchange.{archive,persistence}`）与 `interfaces.http.exchange.WorkspaceExchangeController` 下，仅在开启附件功能时注册 HTTP 入口。全部接口位于 `/api/v1/exchange/**`，要求 opaque Bearer 会话，归属由服务端可信身份确定。`KnowledgeExportService` 在一致只读事务内读取文档快照，`KnowledgeImportService` 在确认事务内批量落库；导出先经 `AssetApi.requireOwned` 批量校验全部附件归属后再读取原始字节。
 
 ## 预览、确认与不确定结果
 
-- `POST /api/v1/exchange/imports/preview`：multipart `files`，接受多份 Markdown/HTML，或一份 ZIP。返回
-  `digest/documents/assetCount/warnings`。documents 包含可检查的完整正文、标题、父页面与同级位置。此步骤不写页面、附件或操作记录，不读远程
-  URL。
-- `POST /imports/confirm`：重新提交相同 files、preview.digest、客户端新建 operationId(UUID)。成功201，data
-  为操作收据；摘要变化409。每次导入都新建页面、blockId及资源，不覆盖同名页面。预览随机标识只是检查用标识，最终标识以收据为准。
-- `GET /imports/{operationId}`：读取
-  uploading/failed/completed、已确认上传资源ID、整批新页面和告警。跨账号或缺失404。上传中或失败操作不可自动再次执行，相同已完成操作返回原收据；相同ID不同输入409。
+- `POST /api/v1/exchange/imports/preview`：以 multipart `files` 提交多份 Markdown/HTML 或单个 ZIP，返回 `digest`、`documents`、`assetCount` 与 `warnings`。`documents` 包含完整正文、标题、父页面与同级位置。预览不写入页面、附件或操作记录，也不访问远程 URL。
+- `POST /api/v1/exchange/imports/confirm`：重新提交相同的 `files`、`preview.digest` 与客户端新建的 UUID `operationId`，成功返回 201 与操作收据；摘要不一致返回 409。每次导入均创建新页面、`blockId` 与新资源，不覆盖同名页面；预览阶段生成的临时 ID 仅用于检视，最终 ID 以收据为准。
+- `GET /api/v1/exchange/imports/{operationId}`：查询 `uploading`/`failed`/`completed` 状态、已确认上传的资产 ID、新建页面列表及告警；缺失或跨账号返回 404。进行中或已失败的操作不可自动重跑；已完成操作同输入幂等返回原收据，同 ID 异输入返回 409。
 
-确认先完整验证语法、父链、标签、路径、资源元数据/用途与预算，短事务预留操作，随后在数据库事务外上传本次文件；最后正文、修订1、不可变历史、块/链接/资源投影、树、标签、手工附件列表和完成收据在同一事务提交。第二页或后续手工附件绑定失败时，前面的页面、历史、投影和关联也全部回滚。普通标签创建与导入同名查找/创建使用相同owner行锁。
+确认阶段先完成语法、父链、标签、路径、资源元数据与预算校验，在短事务内预留操作记录，随后于数据库事务外上传全部文件；最终将新建文档（修订 1）、不可变历史、块/链接/资源投影、页面树导航、标签、手工附件列表与完成收据放入同一事务原子提交。任意后续页面或手工附件绑定失败时整批回滚。
 
-资源上传与数据库不组成分布式事务。上传或最终提交失败会记录 failed 及已确认上传ID，已经上传的私有文件保留，不擅自删除或自动重试。进程中断可能保留
-uploading；连接断开时先GET核对结果，不生成新操作重复导入。操作收据不保存文件原始字节。
+账号级写操作（含导入确认、页面树调整、标签同名查找/创建及操作状态持久化）统一通过 `OwnerLockApi.lockOwner("knowledge", ownerId)` 获取事务级咨询锁（PostgreSQL `pg_advisory_xact_lock`）并核验账号存在性，不跨模块锁定 `identity_accounts` 物理表（见 [ADR 0015](../decisions/0015-architecture-hardening-and-single-track-agent.md)）。
 
-领域状态由 `ImportState(code, desc)` 表达，`ImportOperation`
-自身负责开始、进度、失败和完成转换。仅上传中允许推进，终态不可继续；只有完成状态能携带新页面，已确认上传清单只能保留或增加。HTTP
-与数据库 JSON 通过 `ImportReceipt` 显式转换，继续使用原有小写状态码，领域不依赖 JSON 框架。事务服务只协调账号锁、知识批量导入和回执的原子写入。
+对象存储上传与数据库不构成分布式事务。上传或提交失败时记录 `failed` 与已上传资产 ID，已落盘的私有文件予以保留，不自动删除或静默重试；若进程中断遗留 `uploading` 状态，客户端断线恢复时先 `GET` 核对结果，避免换用新 `operationId` 重复导入。操作收据不保存文件原始字节。
 
-## 文件、链接与无损归档
+领域状态由 `ImportState(code, desc)` 与 `ImportOperation` 控制：仅 `uploading` 允许推进，终态不可逆转，仅 `completed` 携带新建页面清单。HTTP 与数据库 JSON 通过 `ImportReceipt` 显式转换小写状态码。
 
-普通 Markdown ZIP 根据目录生成父页面，按相对路径稳定排序；本地页面链接映射本批新ID，本地附件只上传被引用的文件。找不到的本地引用整批拒绝，页内
-fragment 不冒充原生块地址，并返回告警。外部图片仍使用 Markdown 转换的文字降级/告警，不下载外链。系统辅助文件跳过、未引用附件不上传并告警。
+## 文件格式、链接映射与无损归档
 
-HTML 通过 jsoup 1.24.1 解析标题与检查外部资源，原始 UTF-8 字节完整保存为私有 `text/html` 附件及原生
-htmlEmbed。预览不运行脚本或获取URL，externalResources 默认false；不以不完整的HTML→Markdown转换替换原稿。
+- **Markdown ZIP**：按目录层级生成父页面并依相对路径稳定排序；本地页面链接映射到本批新文档 ID，本地附件仅上传被引用的文件。找不到目标的本地引用整批拒绝，页内 fragment 不冒充原生块锚点并给出告警；外部图片按 Markdown 降级规则转为文字并告警，不抓取外链；系统辅助文件跳过，未引用附件不上传并告警。
+- **HTML 文件**：经 `jsoup 1.24.1` 解析标题并检查外部资源声明，原始 UTF-8 字节保存为私有 `text/html` 附件与原生 `htmlEmbed` 节点。预览不执行脚本或发起网络请求，`externalResources` 默认为 `false`。
+- **导出（`POST /api/v1/exchange/exports`）**：提交 `{documentIds, includeDescendants}`（须显式非空选择并指定布尔值 `includeDescendants`），返回 ZIP 二进制流。树、正文与标签在 `REPEATABLE READ` 事务内读取；所选集合外的父页面收敛为根，后代仅在 `includeDescendants=true` 时纳入。导出只包含服务端已保存快照，不含历史修订、本地草稿、凭据或未引用附件。
+- **原生 ZIP 归档结构**：包含 `manifest.json`（`formatVersion: 2`）、`README.md`、`warnings.json`、`documents/<id>.md` 与 `assets/<id>/<filename>`。`manifest.json` 完整保存版本化原生 JSON、层级、标签与每篇文档的 `attachmentIds` 手工附件列表，使表格合并格、分栏、颜色、图表、HTML 作品与资源声明在往返中不因 Markdown 投影而丢失。导入原生归档时仅接受 `formatVersion: 2`（拒绝其他或未知格式版本），校验全部资源长度与 SHA-256，重新分配文档、块与资源 ID，并映射独立 `internalLink` 节点与行内链接（含 `?block=` 块定位）；未入选的内部目标去除链接并保留文本与其余样式，同时给出告警；手工附件按新资源 ID 在同一事务内批量绑定且不额外推进修订。
 
-`POST /api/v1/exchange/exports {documentIds,includeDescendants}` 输出ZIP二进制，要求显式非空选择，includeDescendants必须提供。树、正文与标签在
-REPEATABLE_READ 中读取；所选集合外父页面转为根，后代只在明确选择时包含。只导出服务器已保存快照，不包含历史、本地草稿、凭据或未引用文件。
+## 容量边界与依赖
 
-ZIP v2 包含 manifest.json、README.md、warnings.json、documents/<id>.md、assets/<id>/<filename>。manifest
-保存完整版本化原生JSON、层级/标签与每篇attachmentIds手工附件列表，表格、分栏、颜色、图表、HTML与资源声明不会因可读Markdown投影而丢失。Markdown中资源及所选页面链接变为归档相对路径（URI
-path独立识别目标，块query在可读Markdown中去除并告警，原生JSON仍完整保留）；未选内部目标不扩大选择，返回告警。导入manifest
-v2时校验全部资源长度/SHA256，重新生成文档/块/资源标识并映射独立internalLink节点及文字link mark（包括?block=
-块地址）；未选目标仅去掉链接、保留文字和其他样式并告警；手工附件从本次新资源映射后与正文在同一事务恢复；不在批次内的原生内部页面链接保留label并告警。正文与手工附件资源跨页面汇总去重，只查询一次完整元数据并各读一次字节。手工附件绑定复用内部批量用例，完整owner/活动/容量预检后一次查询唯一资源集合，不逐个调用get，绑定不额外增加正文修订。首版不读取旧系统manifest
-v1，未知版本明确拒绝。
+- 导入原始文件合计 ≤ 6 MiB，multipart 请求 ≤ 8 MiB；导出原始总量与最终 ZIP ≤ 20 MiB；ZIP 解压累计 ≤ 64 MiB；单份 Markdown/HTML 源码 ≤ 8 MiB，单个 HTML 嵌入 ≤ 5 MiB；Markdown 转换同时受 262,144 UTF-16 码元输入上限与原生 v4 正文预算约束。
+- 单批最多 100 篇新页面（含目录页）、100 个引用资源、300 个 ZIP 条目（含目录）；导出含后代超过 100 篇直接拒绝，不静默截断。
+- ZIP 使用 Apache Commons Compress `1.28.0` 基于中央目录读取并校验 CRC 与长度，拒绝加密条目、符号链接、重复路径、非法路径及解压炸弹；路径统一 NFC 归一化，禁止绝对路径、反斜杠、盘符与 `..` 片段，全程不解压到本地磁盘。
+- Markdown 使用 CommonMark `0.32.0` 及官方 GFM/任务列表扩展，HTML 使用 `jsoup 1.24.1` 纯字符串解析（[1.24.1 发布说明](https://jsoup.org/news/release-1.24.1)），不调用网络 API。
+- JSON 接口沿用统一 `ApiResponse`；导出 ZIP 为二进制例外响应，附 `Content-Disposition: attachment`、`Cache-Control: no-store` 与 `X-Content-Type-Options: nosniff`。
 
-## 边界与依赖
+## 验证入口
 
-- 导入原始文件累计不超过6MiB，multipart请求不超过8MiB；导出原始总量/最终ZIP仍不超过20MiB；ZIP展开累计64MiB；每份Markdown/HTML源码最多8MiB，HTML嵌入仍最多5MiB。Markdown转换同时服从262144
-  UTF-16输入限制，原生正文使用其独立v4预算。
-- 最多100新页面（包含目录页）、100实际引用资源、300 ZIP条目（含目录）；导出包含后代超过100时拒绝，不静默截断。
-- ZIP使用Apache Commons Compress 1.28.0中央目录读取，检查CRC/长度，拒绝加密、符号链接、重复、不安全路径及解压超限。路径采用NFC，拒绝绝对路径、反斜杠、驱动器与dot片段；从不解压到本机目录。
-- Markdown只使用CommonMark
-  0.32.0及官方GFM/task扩展修改AST与渲染，不手写语法转义器。HTML只调用jsoup字符串解析，不使用网络连接API。jsoup版本依据[官方1.24.1发布说明](https://jsoup.org/news/release-1.24.1)。
-- JSON成功与失败沿用ApiResponse。ZIP为明确二进制例外，附件下载、no-store/nosniff；错误仍为业务JSON。未开启附件功能时不注册交换HTTP入口。
-
-集中测试覆盖规划、摘要、原生资源/块重映射、HTML不取网、恶意ZIP与UTF-8、幂等及上传失败、知识批量预检/复用标签/有界导出。WorkspaceExchangeIT
-使用专用真实数据库/S3/JAR验证原生ZIP闭环和注入手工附件绑定中途数据库失败后的全事务回滚。
+单元测试覆盖导入规划、摘要校验、原生资源与块 ID 重映射、HTML 离线解析、恶意 ZIP 防护、幂等重放与上传失败回滚；`WorkspaceExchangeIT` 在独立 PostgreSQL / SeaweedFS 与打包 JAR 环境中验证原生 ZIP 归档（`formatVersion: 2`）往返闭环以及手工附件绑定失败时的整事务回滚。

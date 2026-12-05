@@ -1,14 +1,16 @@
 # CLI 使用指南
 
-逐项设计取舍见[CLI 与 Agent 工具契约审计](designs/agent-tool-contract-audit.md)。
+[首页](../README.md) / [文档中心](README.md) / 多端与设计系统
 
-`dontskb` 是面向外部 Agent 与脚本的 Java 后端公开 API 客户端。它提供设备授权、检索、原生内容读取、局部编辑、卡片整理和资源传输；不嵌入模型，也不提供内部 Agent 运行入口。
+逐项命令与工具设计取舍见[CLI 与 Agent 工具契约审计](designs/agent-tool-contract-audit.md)。
+
+`dontskb`（当前版本 `0.6.0`）是面向外部 Agent 与脚本的命令行客户端，直接调用 Java 后端公开 API。它覆盖设备授权、检索与原生内容读取、局部编辑、收集卡片整理、导入导出和附件传输，并随包附带 5 项内置 Agent Skills 与自更新命令；它本身不嵌入大模型，也不封装内置 Agent 会话。
 
 用 `dontskb --help` 查看命令组，`dontskb captures --help` 浏览卡片操作，`dontskb captures patch --help` 查看这一个操作的参数。帮助中的 `…` 表示该选项可重复传入。
 
 ## 下载已发布版本
 
-从本仓 [Releases](https://github.com/CrxusDonts/DontsKb/releases) 下载 `vX.Y.Z` 的安装脚本或二进制。安装脚本通过 GitHub CLI 查找版本号最高的正式 CLI Release。设定 `DONTKSB_VERSION=vX.Y.Z` 可安装指定版本。
+从本仓 [Releases](https://github.com/CrxusDonts/DontsKb/releases) 下载 `vX.Y.Z` 的安装脚本或二进制，也可直接使用仓库内的安装脚本 [scripts/install-cli.sh](../scripts/install-cli.sh)。脚本默认安装到 `~/.local/bin`（可通过 `DONTKSB_INSTALL_DIR` 覆盖），通过 GitHub CLI 查询版本号最高的正式 CLI Release；设定 `DONTKSB_VERSION=vX.Y.Z` 可安装指定版本，传入 `--local-release <dir>` 可配合指定版本从本地目录安装。
 
 ## 检查与安装更新
 
@@ -43,13 +45,13 @@ dontskb auth logout
 dontskb config list
 ```
 
-Java 协议配置与会话保存于独立 `java-v1` 目录。默认配置根为 `$XDG_CONFIG_HOME/dontskb`，未设置时为 `~/.config/dontskb`；`--config-dir <dir>` 可隔离全部配置，`--profile <name>` 选择账号配置。设备确认码十分钟有效，长设备凭据不进入授权 URL。会话使用有限期 opaque Bearer，不执行自动刷新；过期后重新授权。私有资源字节通过同一认证服务器读取，不把应用凭据交给对象存储。
+Java 协议配置与会话保存于独立 `java-v1` 目录。默认配置根为 `$XDG_CONFIG_HOME/dontskb`，未设置时为 `~/.config/dontskb`；`--config-dir <dir>` 可隔离全部配置，`--profile <name>` 选择账号配置。设备确认码 10 分钟有效，长设备凭据不进入授权 URL。设备会话使用 30 天有效期的 opaque Bearer，不引入独立刷新凭据；活跃调用期间，当剩余有效期低于 15 天时，服务端自动滑动续期至 30 天并在响应头返回 `X-Session-Expires-At`，CLI 静默同步本地过期时间。超过 30 天未活跃或会话被撤销后重新运行 `auth login` 授权。私有资源字节通过同一认证服务器读取，不把应用凭据交给对象存储。
 
 全局支持 `--server <origin>`、`--timeout <秒>`、`--format json`、`--version`、`--help`。结果统一输出一个 JSON envelope；进度与错误走 stderr。配置和会话文件采用原子写入与私有权限，凭据不进入结果或 prepared 文件。
 
 ## 在外部 Agent 中启用 Skills
 
-随包的 Skills 指导外部 Agent 根据用户意图调用 CLI。安装后，选自己使用的 Agent 运行一次，例如：
+CLI `0.6.0` 随包内置 5 项标准 Agent Skills（源码位于 `apps/cli/skills/`），指导外部 Agent 按用户意图调用对应命令。安装后按使用的 Agent 运行一次：
 
 ```bash
 dontskb skills install --agent codex

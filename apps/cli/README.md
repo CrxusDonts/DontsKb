@@ -1,32 +1,67 @@
-# DontsKb CLI
+# 命令行工具（`@dontskb/cli`）
 
-`dontskb` 使用 `@dontskb/sdk` 访问后端 API。Node >=22.22。配置与 0600 opaque 会话位于 `~/.config/dontskb/java-v1/`，指定 `--config-dir` 时则位于该目录下的 `java-v1/`。旧 config.json、JWT/刷新凭据与变更日志不会被自动读取、发送或迁移。
+[项目首页](../../README.md) · [文档中心](../../docs/README.md) · [CLI 完整说明](../../docs/cli.md)
 
-```sh
-corepack pnpm --filter @dontskb/sdk build
-corepack pnpm --filter @dontskb/cli build
-node apps/cli/dist/cli.js auth login --server http://localhost:8080 --no-browser
-node apps/cli/dist/cli.js auth status
-node apps/cli/dist/cli.js docs tree
-node apps/cli/dist/cli.js --help
+> `dontskb` 命令行工具（当前版本 `0.6.0`，需 Node.js `>=22.22`），基于 `@dontskb/sdk` 访问 DontsKb Java 后端。你可以用它在终端或外部脚本里读写知识库、按块校验编辑、操作收集箱、导入导出工作区，还可以把随包附带的 5 项 Agent Skills 安装给本地编程代理使用。本工具专注内容读写与自动化，不封装服务端个人 Agent 会话接口。
+
+## 安装与自更新
+
+macOS 与 Linux（`arm64` / `x64`）可直接运行仓库安装脚本拉取预构建包（依赖 `gh` 与 `tar`，默认装到 `~/.local/bin`）：
+
+```bash
+sh scripts/install-cli.sh
+
+# 需要指定安装目录或版本时
+DONTKSB_INSTALL_DIR="$HOME/.local/bin" DONTKSB_VERSION=v0.6.0 sh scripts/install-cli.sh
 ```
 
-登录只显示人类确认码和浏览器地址，不输出 deviceCode 或 Bearer。浏览器批准后会话最长12小时；到期/撤销后重新授权，没有 refresh。`auth logout` 清本地并撤销当前设备，其他设备与浏览器不受影响。SIGINT 结束等待时退出130且不会安装迟到凭据。
+已安装的发布版支持直接检查和自更新：
 
-基本命令覆盖：正文列表/树/原生读取与CAS保存、创建Markdown或原生正文、移动、软删除/恢复、历史分页/读取/检查点/恢复、Markdown导出、标签CRUD/绑定、关系、导航收藏/访问、账号偏好、附件元数据/上传/私有字节下载/绑定，收集引擎 v2（幂等创建、游标分页与随机漫步查询、局部 patch 与快捷 pin/archive、用户/AI 标签、轻追记时间线、回收/恢复/永久删除、刷新快照、重跑 AI 理解、一步转正正式页面、标签计数与视图统计），以及工作区导入/导出。参数以 `--help` 与 `captures --help` 为准。
+```bash
+dontskb update --check
+dontskb update
+```
 
-正文保存 `docs save <id> --base-revision <n> --file <content.json>` 的文件是完整版本化 DocumentContent（原生编辑器为 `{schemaVersion:4,editor:...}`），保留原 blockId 和 marks。`docs read` 返回有界 text、markdown 或 outline 视图及转换告警，通过 `nextCursor` 续读；`docs get` 读取完整原生 JSON，`docs export` 导出完整 Markdown。创建/收集失败需重试时复用首次 operationId；写入不自动重试。`--text-file -`、`--entry-file -`、`--body-file -`、`--markdown-file -` 与 JSON `--file -` 支持标准输入。
+## 常用开发命令
 
-`captures promote <id> [--title <title> --parent-id <id> --position <n> --operation-id <uuid>]` 一步将收集卡片沉淀为正式 schemaVersion=4 页面；可用 `--operation-id` 保障幂等重试。
+在仓库根目录执行：
 
-工作区交换：`exchange preview --file workspace.zip` 返回真实摘要和告警；核对后 `exchange confirm --file workspace.zip --digest <digest> --operation-id <uuid>`。来源文件变化会被服务端拒绝；中断后先 `exchange operation <operationId>` 核实状态。当前CLI入口接受单个Markdown或ZIP；多文件可先打包ZIP，SDK接受多文件。`exchange export --document-id <id> --include-descendants --out workspace.zip` 保存真实ZIP。下载与导出使用 wx，不覆盖既有本地文件。
-
-已提供docs read有界正文、blocks get、changes prepare/preview/commit、media prepare与schema edits。prepared绑定服务器和账号，提交复用CAS与持久回执，结果未知时保留原文件重试。具体命令与限制见[CLI说明](../../docs/cli.md)。Agent仍延后，旧compile协议不兼容。
-
-```sh
+```bash
+corepack pnpm --filter @dontskb/sdk build
+corepack pnpm --filter @dontskb/cli build
 corepack pnpm --filter @dontskb/cli check
 corepack pnpm --filter @dontskb/cli test
 corepack pnpm --filter @dontskb/cli test:process
 ```
 
-进程测试以专用临时目录和受控 HTTP 服务验证实际产物、设备授权、字节和协议，不能替代后端真实验收。
+## 快速上手与命令概览
+
+构建后可通过 `node apps/cli/dist/cli.js`（或已安装的 `dontskb`）运行：
+
+```bash
+dontskb auth login --server http://localhost:8080 --no-browser
+dontskb auth status
+dontskb docs tree
+dontskb captures --help
+dontskb skills list
+dontskb --help
+```
+
+- 知识库读写与结构化编辑：`docs` 与 `blocks`、`changes`、`media`、`schema` 命令组覆盖目录树、有界分页阅读、带修订号保存、块级准备/预览/提交、历史检查点恢复、回收站、标签、关系与私有附件上传下载。
+- 收集箱：`captures` 支持幂等创建、游标分页和随机漫步浏览、置顶与归档、用户和 AI 双源标签、追记时间线、刷新网页快照、重跑 AI 理解，以及用 `captures promote` 一键转为正式文章。
+- 工作区导入与导出：导入时先用 `exchange preview` 核对摘要与告警，再用 `exchange confirm --digest <digest> --operation-id <uuid>` 确认提交，中断后可通过 `exchange operation <operationId>` 查回结果；`exchange export` 用于导出单页或整棵子树 ZIP。
+- 内置 5 项 Agent Skills：随包提供 `dontskb-capture`、`dontskb-documents`、`dontskb-inbox`、`dontskb-research` 与 `dontskb-transfer`。用 `dontskb skills show <name>` 查看说明，用 `dontskb skills install --agent codex|claude|pi`（或 `--dir <path>`）将其软链到对应编程代理的 Skills 目录。
+
+## 核心约定与边界
+
+- 会话存储与安全：配置与 `0600` 权限 opaque 会话默认保存在 `~/.config/dontskb/java-v1/`（指定 `--config-dir` 时落在其下 `java-v1/`）。设备授权只输出确认码与浏览器链接，绝不打印 `deviceCode` 或 Bearer。会话为 30 天滑动续期，无独立刷新接口；`auth logout` 仅撤销当前设备，等待批准时按 `Ctrl+C`（`SIGINT`）以退出码 `130` 终止且不会落盘迟到凭据。
+- 正文契约与幂等重试：`docs save` 要求提交完整的 `{ schemaVersion: 4, editor: ... }` 文档并带上最新 `baseRevision`，同时保留原有 `blockId` 和 marks。写操作不会自动重试；创建文档、收集或导入失败后需要重试时，应复用首次的 `operationId`。
+- 标准输入与文件保护：`--text-file -`、`--entry-file -`、`--body-file -`、`--markdown-file -` 与 `--file -` 均支持管道输入；下载和导出均以独占方式创建文件，不覆盖本地已有文件。
+- 测试边界：`test:process` 在临时目录和受控 HTTP fixture 下校验真实打包产物与命令行协议，不替代真实 Java 后端联调验收。
+
+## 相关文档
+
+- [CLI 完整说明](../../docs/cli.md)
+- [文档变更 API](../../docs/content-changes-api.md)
+- [@dontskb/sdk](../../packages/sdk/README.md)
+- [测试与环境说明](../../docs/testing-and-environments.md)

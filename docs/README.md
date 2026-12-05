@@ -1,45 +1,92 @@
-# 文档导航
+# 文档中心
 
-[返回项目首页](../README.md) · [客户端与后端边界](client-backend-boundary.md)
+[返回项目首页](../README.md) · [后端文档中心](../backend/docs/README.md) · [编码代理协作指南](../AGENTS.md)
 
-这里是仓库知识的入口。按任务进入对应专题；需要判断产品范围或体验取舍时阅读[产品与工程共识](product.md)，无需为每次修改通读文档。
+> [!NOTE]
+> 这里汇总 DontsKb 全仓的专题文档。核实系统行为时，以当前代码和公开 OpenAPI 契约为最高依据，其次查阅下方专题与可执行测试；改动功能时同步更新对应文档。
 
-## 如何解释仓库知识
-
-当前行为依次以代码与公开契约、下方“当前产品与工程”专题、可执行测试为依据。专题文档描述已经交付的行为，内容变化时应与代码一起更新。
-
-## 当前产品与工程
+## 产品与使用
 
 | 文档 | 适合查阅的内容 |
 | --- | --- |
-| [产品与工程共识](product.md) | 产品定位、体验原则、核心对象、范围和取舍顺序 |
-| [个人博客](personal-blog.md) | 独立 Pure 风格站点、手动发布、媒体授权与可选部署 |
-| [使用指南](user-guide.md) | 打开即编辑、命令面板、收集箱、Agent、设置、发布与登录会话 |
-| [收藏、搜索筛选与版本对比](navigation-and-history.md) | 常用页面入口、组合搜索及恢复影响预览 |
-| [导入与回收站](imports-and-trash.md) | 批量导入、资源映射、页面子树删除与恢复 |
-| [收集卡片](capture-cards.md) | 多端收集、瀑布流与阅读灯箱、安全快照、AI 理解、轻追记与一步转正 |
-| [内置助手](internal-agent.md) | 模型与搜索设置、历史上下文、提案确认、Langfuse Cloud 和当前边界 |
-| [DontsTool 知识库插件](tool-plugin.md) | 紧凑文章编辑、收集箱、快速收集与 WKWebView bridge |
-| [Flutter macOS 客户端](../apps/flutter_client/README.md) | 原生 macOS 桌面客户端、编辑器宿主、钥匙串与构建打包 |
-| [Android 客户端](android.md) | 折叠屏布局、系统分享、本地草稿、Keystore 与签名 APK |
-| [开发指南](development.md) | Java 联调、协议生成、客户端验证与工作树边界 |
-| [架构与数据模型](architecture.md) | 唯一 Java 后端、客户端包职责、保存与资源边界 |
-| [测试与环境说明](testing-and-environments.md) | 按影响范围选择测试、数据库与浏览器隔离 |
-| [Git 提交规范](commit-convention.md) | 中文提交格式、类型、scope、拆分原则与本地 hook |
-| [生产运维手册](operations.md) | 显式 Java 上游、停写联合备份与空目标恢复 |
-| [内容定义与分层校验](content-contracts.md) | 共享节点规则、局部校验、结构化错误与投影边界 |
-| [媒体操作与生命周期](media-operations.md) | 图片/图表替换、净变更摘要、孤立资源保护 |
-| [文档变更 API](content-changes-api.md) | 按块读取、预览、原子提交与幂等重试 |
-| [收集卡片 API](captures-api.md) | Java 收集引擎 v2：卡片、视图分页、快照、AI 理解、追记、转正与回收站 |
-| [附件 API](assets-api.md) | 上传申请、完成校验、私有读取与错误响应 |
-| [浏览器扩展](../apps/browser-extension/README.md) | Chromium 开发者模式安装、设备授权、选区收集与队列 |
-| [Node.js SDK](../packages/sdk/README.md) | 认证会话、可恢复变更和附件流程 |
-| [Native 设计系统](design/design-system.md) | 液态玻璃（方案 A）全端视觉规范、明暗 token、`@dontskb/ui/kit/*`、Flutter 原语与开发画廊（视觉母本见 [DESIGN.md](../DESIGN.md)） |
-| [Agent 运行协议](agent-runtime.md) | Java 问答、研究、文章/收集审批、受控 MCP 与记忆，权威任务、SSE、预算与恢复；旧 Pi 路径永久关闭 |
-| [CLI 使用指南](cli.md) | 外部 Agent 命令行客户端：设备授权、读取、原子变更、图片/图表/附件与渲染器 |
-| [编码代理协作指南](../AGENTS.md) | 实现边界、验证与交付约定 |
+| [产品与工程共识](product.md) | 产品定位、体验原则、核心数据对象与取舍顺序 |
+| [使用指南](user-guide.md) | 日常操作说明：导航、首页活动、编辑、收集箱、助手、博客与登录 |
+| [收集箱](capture-cards.md) | 多端录入、网页正文快照、后台 AI 摘要、时间线追记与一键转文章 |
+| [收藏、搜索筛选与版本对比](navigation-and-history.md) | 收藏与最近访问、组合筛选搜索，以及历史差异对比与恢复 |
+| [导入与回收站](imports-and-trash.md) | Markdown / HTML / ZIP 预览导入、工作区导出，以及软删除和恢复 |
+| [个人博客](personal-blog.md) | 独立博客站点、AI 拟定发布资料、封面与预览确认、HTML 作品内嵌 |
+
+## 多端与设计系统
+
+| 文档 | 适合查阅的内容 |
+| --- | --- |
+| [Native 设计系统](design/design-system.md) | Native 液态玻璃全端 Token、`@dontskb/ui/kit/*`、Flutter 原语与画廊（母本见 [DESIGN.md](../DESIGN.md)） |
+| [Web 工作区](../apps/web/README.md) | React 与 Tiptap 工作区的本地启动、目录入口和验证方式 |
+| [Flutter 原生客户端](../apps/flutter_client/README.md) | macOS 与 Android 统一原生端、内嵌编辑器、钥匙串和签名打包 |
+| [Android 客户端](android.md) | 悬浮底栏与折叠屏适配、系统分享队列、应用内更新和签名 APK |
+| [内嵌编辑器宿主](../apps/editor-host/README.md) | 供 Flutter macOS 和 Android 嵌入的 Tiptap WebView 宿主与构建产物 |
+| [浏览器扩展](../apps/browser-extension/README.md) | Chromium MV3 扩展安装、设备授权、DOM 快照直传和本地队列 |
+| [CLI 使用指南](cli.md) · [包说明](../apps/cli/README.md) | `dontskb` 命令行用法：设备授权、读写文章、局部修改、内置 Skills 与自更新 |
+| [公共 UI 组件库](../packages/ui/README.md) | `@dontskb/ui/kit/*` 基础组件与 Native `theme.css` 变量定义 |
+| [编辑器核心包](../packages/editor/README.md) | `@dontskb/editor` 节点模型、结构校验、Markdown/HTML 转换与富块渲染 |
+| [API 客户端生成包](../packages/api-client/README.md) | Java OpenAPI 镜像、类型生成命令与统一响应处理 |
+| [Node.js SDK](../packages/sdk/README.md) | 浏览器与 Node 可用的 API 客户端、认证会话和可恢复写入 |
+| [DontsTool 知识库插件](tool-plugin.md) | `/tool` 紧凑编辑窗口、收集箱视图与 WKWebView 原生桥接协议 |
+
+## 架构与公开契约
+
+| 文档 | 适合查阅的内容 |
+| --- | --- |
+| [架构与数据模型](architecture.md) | Java 八模块单体、各端包职责、首页活动口径与本机草稿边界 |
+| [客户端与后端边界](client-backend-boundary.md) | 单仓前后端分工、OpenAPI 单一信源、部署入口和 CLI 协议边界 |
+| [内容定义与分层校验](content-contracts.md) | 编辑器模型版本 10、传输封装 `schemaVersion=4`、HTML 与受控可视化块 |
+| [文档变更 API](content-changes-api.md) | 有界读取、按块定位、语义编辑预览与幂等提交 |
+| [收集卡片 API](captures-api.md) | 收集箱公开端点、快照与 AI 理解状态、跨模块接口 |
+| [附件 API](assets-api.md) | 预签名直传票据、完成核验、私有字节下载与错误语义 |
+| [媒体操作与生命周期](media-operations.md) | 图片、图表与 HTML 替换流程、不可变字节和历史引用保护 |
+
+## 个人 Agent
+
+| 文档 | 适合查阅的内容 |
+| --- | --- |
+| [内置写作助手概览](internal-agent.md) | 个人 Agent 能力边界、设置入口与专题阅读指引 |
+| [Agent 运行协议](agent-runtime.md) | 统一消息入口、默认审批与 Bypass、定时任务、分支、SSE 流与沙箱 |
+| [Agent 工作区交互](agent-frontend.md) | Web 与 Flutter 跨端交互、Cuelark 组件、上下文表盘和超时护栏 |
+| [派生子 Agent 设计](designs/agent-subagents.md) | 单层并行只读子任务、轻摘要推送与按需拉取轨迹详情 |
+| [上下文压缩设计](designs/agent-context-compaction.md) | L1 微压缩、L2 任务内自动摘要、模型窗口目录与手动会话压缩 |
+| [分层记忆设计](designs/agent-layered-memory.md) | 工作/情景/语义/程序性四层记忆，以及对话停顿后的后台偏好归并 |
+| [远程 MCP 连接设计](designs/agent-mcp-connections.md) | GitHub 官方远程 MCP、自定义 HTTPS MCP、OAuth 与聊天内资源授权 |
+| [对话中的执行过程](designs/agent-execution-panel.md) | 执行记录折叠、思考摘要、游标分页和失败诊断交互 |
+| [CLI 与 Agent 工具契约审计](designs/agent-tool-contract-audit.md) | 外部 CLI 命令与内置工具的逐项参数、边界和恢复策略 |
+
+## 开发、测试与运维
+
+| 文档 | 适合查阅的内容 |
+| --- | --- |
+| [开发指南](development.md) | 全栈本地启动、Flutter 与编辑器宿主构建、样式边界、OpenAPI 生成与发版日志 |
+| [测试与环境说明](testing-and-environments.md) | 确定性单测、隔离 Java 联调、Agent 专项矩阵与真机验收边界 |
+| [生产运维手册](operations.md) | Cloudflare Workers 前端、Java 部署、出站代理、认证续期与联合备份恢复 |
+| [Git 提交规范](commit-convention.md) | 中文 Conventional Commits 规则、类型、scope 与本地 hook |
+| [编码代理协作指南](../AGENTS.md) | 仓库工程底线、数据安全规则与验证交付约定 |
+
+## Java 后端常用入口
+
+完整的服务端专题索引见 [后端文档中心](../backend/docs/README.md)，日常最常查阅的 5 个入口如下：
+
+- [后端开发指南](../backend/docs/development.md)：JDK 25、Maven 构建、本地中间件与环境变量。
+- [后端架构状态](../backend/docs/architecture.md)：Maven 八模块划分、DDD 分包与 ArchUnit 规则。
+- [HTTP 与正文公开契约](../backend/docs/contracts.md)：响应包络、错误码、认证方式与业务端点。
+- [Java 生产构建与部署](../backend/docs/production-deployment.md)：服务器镜像构建、缓存复用与空库 V1 初始化。
+- [后端 Agent 引擎说明](../backend/docs/agent-runtime.md)：AgentScope Java 2.0.5 接入、事务租约和超时预算。
 
 ## 历史参考
 
-- [内置助手架构审查](internal-agent-architecture-review.md)：早期 Node/Pi 阶段的状态归属、历史存储与连接绑定审查记录（已退役，仅作历史背景）。
-- [旧版公共组件说明](components.md) · [旧版工作区表面](ui-surfaces.md)：已被[Native 设计系统](design/design-system.md)取代。
+<details>
+<summary>已退役阶段的设计记录与旧视觉规范（仅作历史背景，不作为当前实现依据）</summary>
+
+- [旧版公共组件说明](components.md)：早期 BeUI 与 Tauri 阶段文档，已被 [Native 设计系统](design/design-system.md) 取代。
+- [旧版工作区表面](ui-surfaces.md)：早期轻磨砂表面规范，已被 [Native 设计系统](design/design-system.md) 取代。
+- [内置助手架构审查](internal-agent-architecture-review.md)：2026-09-09 Node/Pi 阶段状态与存储审查记录。
+- [Agent 与 CLI 早期路线图](agent-cli-roadmap.md)：Node/Pi 阶段规划文档，现行实现见 [CLI 使用指南](cli.md) 与 [Agent 运行协议](agent-runtime.md)。
+
+</details>

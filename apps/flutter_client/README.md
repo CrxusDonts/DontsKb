@@ -1,116 +1,76 @@
-# DontsKb Flutter 客户端（macOS / Android）
+# Flutter 客户端（macOS / Android）
 
-统一原生客户端，支持 macOS 桌面端与 Android 手机/折叠屏，将知识库、收集箱、博客管理与 Agent 接入当前 Java API。界面遵循 Native 设计系统（液态玻璃 · 方案 A），采用 `shadcn_ui`、`skeletonizer`、`multi_split_view` 与 `flutter_animate` 构建桌面分栏、移动单栏底部导航与滑出抽屉；正文使用随应用打包的 Tiptap（位于 `apps/editor-host`，macOS 使用 `WKWebView`、Android 使用 Hybrid Composition `WebView`），Agent 工作区采用与 Web Cuelark 组件对应的原生消息、输入、执行记录和产物面板。回答由 `gpt_markdown` 流式渲染，代码产物在 Dart 侧使用 `val_highlight` 着色；超过 120,000 个 UTF-16 码元或 20,000 个 token 的源码保留纯文本预览。HTTP 会话在各自安全存储命名空间下保存（macOS 钥匙串 / Android Keystore 隔离命名空间）；未保存正文只存在当前会话内存里。
+[项目首页](../../README.md) · [文档中心](../../docs/README.md) · [Android 客户端](../../docs/android.md) · [设计系统](../../docs/design/design-system.md)
 
-正文中的 HTML 块滚到视口附近时会自动预览。图中的按钮可直接操作，块顶栏可放大、编辑或查看源码。预览沿用保存的块宽、高和对齐。附件通过当前编辑会话读取，滚离后释放运行中的沙箱。登录失效时预览会关闭，重新登录原账号即可恢复图表并继续编辑当前草稿。需要外部静态资源时，预览使用块本身的资源设置。
+> DontsKb 的统一原生客户端（`dontskb_client`），一套代码同时覆盖 macOS 桌面端和 Android 手机与折叠屏。它直接接入同仓 Java 后端，提供与 Web 对齐的写作、首页活动、收集箱、博客管理与个人 Agent 体验。
 
-博客发布预览使用服务端生成的作品快照。macOS 和 Android 在当前预览的内存中为每个作品分配独立地址。离线沙箱支持 SVG、内联脚本和样式，以及通过 `data:` 随作品嵌入的资源，并隔离文章页面、登录会话和原生剪贴板桥。
+## 常用命令
 
-## 本地开发
+开发依赖 `.flutter-version` 固定的 Flutter `3.50.1`（Dart `>=3.14.0`）、仓库固定的 Node/Corepack pnpm，以及对应平台工具链（macOS 需 Xcode；Android 需 JDK 17 与 Android SDK 36，`minSdk 29`）。
 
-开发使用 `.flutter-version` 固定的 Flutter 3.50.1、仓库固定的 Node/Corepack pnpm，以及对应目标平台工具链（macOS 需 Xcode；Android 需 JDK 17 与 Android SDK 36，详见 [Android 客户端文档](../../docs/android.md)）。先在仓库根目录打包编辑器和博客发布预览，再进入本目录。
-
-```sh
+```bash
+# 1. 在仓库根目录预先构建内嵌编辑器与博客离线预览资源
 corepack pnpm install --frozen-lockfile
 corepack pnpm --filter @dontskb/editor-host build
 corepack pnpm --filter @dontskb/blog build:desktop-preview
+
+# 2. 进入本目录拉取依赖并启动
 cd apps/flutter_client
 flutter pub get
-# 运行 macOS 或 Android
 flutter run -d macos
 flutter run -d android
-```
 
-生产构建时通过 `--dart-define=DONTSKB_API_ORIGIN=https://kb.example.com` 指定 HTTPS Java origin。隔离 Debug 联调可在运行命令后加 `--dart-define=DONTSKB_API_ORIGIN=http://127.0.0.1:8080`。Release 要求 HTTPS。公共接口以 [Java OpenAPI](../../backend/backend-app/src/main/resources/static/openapi.yaml) 为准。Dart 生成器目前有 [探针记录的契约和生成问题](tool/openapi_probe/README.md)，当前由 Dio 适配器校验响应并按功能解析数据。
-
-更新平台桥后重新生成再格式化。
-
-```sh
-dart run pigeon --input pigeons/editor.dart
-dart format lib/platform/editor_messages.g.dart pigeons/editor.dart
-```
-
-## 验证
-
-```sh
+# 3. 格式化、静态分析与测试
 dart format --output=none --set-exit-if-changed lib test integration_test pigeons
 flutter analyze --no-pub
 flutter test --no-pub test
 flutter test --no-pub integration_test/editor_test.dart -d macos
+
+# 4. 平台构建与 Android 原生单测
 flutter build macos --release --no-pub
-# Android 原生单元测试与 arm64 APK 编译（更多见 docs/android.md）
 ./android/gradlew -p android :app:testDebugUnitTest
 flutter build apk --debug --target-platform android-arm64
 ```
 
-如需验证官方 Draw.io 画布在真实 macOS WKWebView 中可打开，可联网运行下列用例。该用例只载入一个空白画布。[Draw.io 嵌入协议](https://www.drawio.com/docs/reference/embed-mode/)
+修改原生桥接口后，在 `apps/flutter_client` 重新生成 Pigeon 绑定：
 
-```sh
-flutter test --no-pub integration_test/editor_test.dart -d macos \
-  --dart-define=DONTS_TEST_DRAWIO_LIVE=true
+```bash
+dart run pigeon --input pigeons/editor.dart
+dart format lib/platform/editor_messages.g.dart pigeons/editor.dart
 ```
 
-在仓库根目录运行以下命令，验证编辑器查找替换、表格、选区和 Agent 回答插入等操作。
+## 联调、全栈验收与发布
 
-```sh
-corepack pnpm --filter @dontskb/editor-host build
-corepack pnpm --filter @dontskb/editor-host exec playwright install chromium webkit
-corepack pnpm --filter @dontskb/editor-host test
-corepack pnpm --filter @dontskb/editor-host test --browser=webkit
-```
+- 指定后端地址：发布构建需传入 `--dart-define=DONTSKB_API_ORIGIN=https://kb.example.com`（Release 强制 HTTPS）；本地隔离 Debug 联调可指向 `http://127.0.0.1:8080`。
+- 真实 Java 全栈验收：构建好 `backend/backend-app/target/donts-backend.jar` 并启动 Docker 后，运行下方脚本即可。脚本会为本轮测试拉起临时的 PostgreSQL、Redis、S3、隔离账号和合成模型服务，结束后只清理本轮创建的资源：
 
-真实 Java 集成需要已构建的 JAR 和 Docker。脚本为本轮测试创建带标识的临时 PostgreSQL、Redis、S3、隔离账号和合成模型服务，结束后仅清理本轮资源。Keychain 使用测试替身。测试验证应用协议和真实 WKWebView 桥接，物理中文输入法和 VoiceOver 需要人工实机验证。
-
-```sh
+```bash
+cd apps/flutter_client
 python3 scripts/test_java_workspace.py \
   --jar ../../backend/backend-app/target/donts-backend.jar \
   --flutter "$(command -v flutter)"
 ```
 
-可加 `--blog` 单独验收博客发布和撤回。用例从 macOS 的「博客管理」发布临时站点，再从知识库文档的「更多操作 → 发布到博客」打开文章表单。隔离账号通过 Java 调用本地模拟模型填写公开资料，测试调整网址和附件下载权限，将本地图片拖入封面区，保存并预览。确认发布后对照公开封面的原始字节，再返回源文档。随后从管理列表打开同一篇文章，并匿名读取公开页面、图片和授权下载。重开预览后核对站点名、首次发布日期和首页最近文章。将测试文章的源文档移到回收站后，从「已发布」筛选直接撤回，再到「已撤回」核对文章与匿名资源响应。
+如需单独验证某一模块，可附加 `--blog`、`--capture-inbox`、`--document-export`、`--workspace-search`、`--agent-input`、`--agent-task-updates`、`--agent-first-send`、`--agent-rename` 或 `--cross-client` 等参数（完整选项见 `--help`）。如需联网验证真实 WKWebView 中的官方 Draw.io 画布，可在 `integration_test/editor_test.dart` 后加 `--dart-define=DONTS_TEST_DRAWIO_LIVE=true`。
+- macOS 签名与自动更新：完成 release 构建后可用 `scripts/sign_macos.sh` 签发 DMG 试用包。推送 `flutter-macos-vX.Y.Z` 标签会触发 [macOS 发布工作流](../../.github/workflows/build-flutter-macos.yml)，自动完成公证并更新 `macos-updates` 分支上的 `appcast.xml`；正式版通过 Sparkle 检查更新，安装退出前仍会检查未保存正文。
 
-可加 `--capture-inbox` 单独验收收集箱卡片、「随便看看」和展开收集。用例在列表核对最新追记、筛选后换一批，再从行内展开收集，验证自定义标题、原文和首条追记。
+## 原生架构与主要能力
 
-可用 `flutter test -d macos integration_test/capture_link_modes_test.dart` 从 macOS 侧栏进入收集箱，用合成数据核对文章阅读、目录书签、失败链接和原始快照切换。
+- 界面与设计系统：遵循 Native 液态玻璃设计系统，基于 `shadcn_ui`、`multi_split_view`、`skeletonizer` 与 `flutter_animate` 实现桌面多栏、移动悬浮底栏和侧边抽屉。`lib/ui/core/kb_tokens.dart` 与 Web 侧 `theme.css` 保持 1:1 明暗色板映射。
+- 内嵌块编辑器与首页活动：正文复用随应用打包的 `apps/editor-host`（macOS 跑在 `WKWebView`，Android 跑在 Hybrid Composition `WebView`），支持 HTML 块进入视口自动预览、Draw.io、Mermaid 和明暗自适应代码块；首页同步提供 Workspace Activity 活动热图与按日明细。
+- 收集箱与系统分享：完整支持收集卡片的阅读、书签与快照视图，支持追记和一键转正；Android 端额外接入系统分享收件箱与签名覆盖升级。
+- Cuelark 个人 Agent：回答由 `gpt_markdown` 流式渲染，代码产物在 Dart 侧由 `val_highlight` 着色（超过 120,000 个 UTF-16 码元或 20,000 个 token 时退回纯文本以保流畅）。能力与 Web 对齐，涵盖派生子 Agent 分栏、默认审批与 Bypass 免审批及检查点回滚、分层记忆、上下文压缩表盘、远程 MCP、定时任务、对话分支和产物预览。
+- 离线博客预览：复用 `@dontskb/blog` 构建出的静态资源，在内存中为每个嵌入式 HTML 作品分配独立沙箱地址，与文章主页面、登录会话和原生剪贴板桥完全隔离。
 
-可加 `--document-export` 单独验收文章菜单「导出此页」。用例在真实 macOS 客户端修改标题、勾选子页面并保存 ZIP。文件选择器使用测试替身指定隔离路径，脚本检查 ZIP 内的最新标题、页面层级、Markdown、Tiptap 正文和私有附件原始字节。
+## 开发约定与边界
 
-可加 `--workspace-search` 单独验收全局搜索。用例从正文命中结果进入只读预览，核对上级路径和目标块，再打开完整文章。随后在搜索中用新关键词创建顶层页面，从隔离 Java 回读标题。
+- 凭据与草稿存储：30 天滑动续期的 opaque Bearer 分别存于 macOS Keychain 和 Android Keystore 的独立命名空间。未保存正文留在当前会话内存中，不跨重启静默覆盖服务器修订。
+- API 适配层：接口契约以 [Java OpenAPI](../../backend/backend-app/src/main/resources/static/openapi.yaml) 为准。由于 Dart OpenAPI 生成器仍存在 [探针记录的契约与生成问题](tool/openapi_probe/README.md)，客户端目前由 Dio 适配层统一校验响应并解析数据。
+- 真机验收边界：自动化集成测试用测试替身模拟 Keychain，重点覆盖协议与真实 WebView 桥接；物理中文输入法与 VoiceOver 仍需在真机人工核验。
 
-可加 `--agent-input` 验收 Agent 确认、长期记忆与工作台产物。用例从 macOS 会话完成答复、跳过和取消，重开会话查看已提交的答复，并在设置中启用、添加和清空记忆。产物用例在隔离数据库中准备私有附件和执行记录，核对 Markdown、SVG、HTML、TSV 与 TypeScript 预览，并从执行记录打开私有源文件和 TypeScript 产物。用例还会通过任务消息定位 Markdown，将两种文章指令填进同一会话并手动发送给合成模型，再从工作台审阅收集卡片生成的提案、确认创建并回读文章。
+## 相关文档
 
-可加 `--agent-task-updates` 单独验收 Agent 任务更新。合成模型保持第一个任务运行，方便在输入区上方编辑、移除和补充排队任务，并从输入框发送一次性补充。用例从隔离 Java 回读任务 ID、目标、修订和队列处理结果，并核对保留的独立任务启动后回到会话时间线。合成模型继续分块输出长 Markdown，验收贴底和手动阅读时的位置稳定性。
-
-可加 `--agent-first-send` 单独延迟首次发送的创建、快照和消息请求，核对输入框位置、焦点和下一条草稿。在本目录运行 `flutter test -d macos integration_test/agent_progress_test.dart`，可从原生 Agent 入口验证合成的 27 步任务，包括过程摘要、早期记录分页及重试、翻页时保持阅读位置、窄窗口下查看命令详情，以及待确认和失败后的继续操作。
-
-macOS 和 Android 可在 Agent 对话中用自然语言安排单次或重复任务。创建任务的消息下会显示执行周期、时区和下次执行时间。回执的「编辑」可以改指令、日期或周期，「更多操作」可以暂停、恢复或取消。新发送的任务会携带设备时区，重试发件箱中的待发送消息会沿用原时区。用 `flutter test -d macos integration_test/agent_schedule_native_test.dart` 可在原生客户端验证设备时区和回执编辑。将设备参数改为 Android 模拟器 ID 即可运行相同用例。
-
-可加 `--agent-rename` 验收 Web 和 macOS 先后为同一个隔离会话改名。macOS 从对话标题旁打开重命名，检查取消、空白和长度限制、保存失败重试、列表搜索同步、离开后重新打开，以及首次发送后为新对话改名。
-
-macOS 和 Android 的 Agent 消息菜单提供「从这里另开对话」。新对话带入截至所选消息的文字，原对话的输入草稿会在返回时恢复。运行 `flutter test -d macos integration_test/agent_conversation_fork_test.dart`，可用合成 API 响应验证失败重试、切换、在新会话继续发送和恢复原草稿。Android 模拟器可运行同一用例。
-
-可加 `--cross-client` 启动 Web 和 macOS，由两个客户端先后编辑同一篇文章。安装仓库依赖和 Chromium 后，从本目录执行下列命令。
-
-```sh
-corepack pnpm --filter @dontskb/web exec playwright install chromium
-python3 scripts/test_java_workspace.py \
-  --jar ../../backend/backend-app/target/donts-backend.jar \
-  --flutter "$(command -v flutter)" --cross-client
-```
-
-跨端用例验证修订冲突、差异对比、另存副本和使用服务器版本。Web 上传并替换私有图片，macOS 核对图片字节，Web 重新打开后核对正文格式、图片布局和原块标识。运行器另外创建一个隔离账号，用来验证该账号无法读取这两份附件。Web 通过 Vite 连接同一隔离 Java 后端，浏览器登录测试关闭 trace、HAR 和截图。
-
-## 本地签名试用包
-
-完成 release 构建后，从此目录用可用 Developer ID Application 身份签名现有构建产物，并创建一个新的 DMG 路径。脚本校验应用签名、DMG 签名和镜像校验和。
-
-```sh
-scripts/sign_macos.sh "build/macos/Build/Products/Release/DontsKb Flutter.app" \
-  ../../.local/flutter-macos/DontsKb-Flutter-preview.dmg 'Developer ID Application'
-```
-
-## macOS 正式版更新
-
-正式版由 Sparkle 在启动后按其调度周期自动检查更新。「设置 → 通用 → 应用更新」和 macOS 的「DontsKb → 检查更新…」也可手动检查。发现新版时由用户确认下载和安装，安装导致的退出仍经过未保存正文检查。0.2.14 及更早的 Flutter macOS 正式版需要先从 Release 安装一次带更新源的版本。
-
-正式标签 `flutter-macos-vX.Y.Z` 由 [macOS 发布工作流](../../.github/workflows/build-flutter-macos.yml) 构建并公证。工作流使用 `SparkleRelease.xcconfig` 的 HTTPS 更新源与 Ed25519 公钥，使用仓库 Secret `DONTSKB_SPARKLE_PRIVATE_KEY` 签署 ZIP 与 appcast。校验 GitHub Release 资产后，才将签名 appcast 发布到 `macos-updates` 分支的 `appcast.xml`。发布时递增 `pubspec.yaml` 中的 macOS 构建号。试用包默认不接入正式更新源。
+- [Android 客户端开发与发布](../../docs/android.md)
+- [原生编辑器宿主](../editor-host/README.md)
+- [博客浏览器资源](../../backend/blog/frontend/README.md)
+- [测试与环境说明](../../docs/testing-and-environments.md)

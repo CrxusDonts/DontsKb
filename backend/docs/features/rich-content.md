@@ -1,58 +1,41 @@
 # 原生富文本正文
 
-[文档导航](../README.md) · [公开契约](../contracts.md)
+[首页](../../../README.md) / [后端文档](../README.md) / 业务专题
 
-当前唯一正文协议是 `{schemaVersion:4,editor:...}`。原型 v1–v3 和 root 字段已删除；即使 root 显式为 null
-也拒绝。DocumentContent 仅校验当前版本并提供正文行为，不执行历史格式分派。
+> [!NOTE]
+> 本文说明知识库唯一权威正文协议（`schemaVersion=4` 原生 Tiptap 节点对象树）、全篇预算、资源投影与链接安全规则。架构决策见 [ADR 0011](../decisions/0011-content-node-objects.md) 与 [ADR 0012](../decisions/0012-native-content-only.md)，公开契约见 [公开契约](../contracts.md)。
 
-## 版本4原生编辑器
+当前唯一支持的正文协议为 `{schemaVersion: 4, editor: ...}`，拒绝其他版本号以及已移除的 `root` 字段（即使显式为 `null`）。`DocumentContent` 构造参数为 `(int schemaVersion, EditorNode editor)`，仅接受版本 4 并执行全套原生正文校验。
 
-正式客户端的正文语义匹配现有 Tiptap schema10，公开版本号为本系统v4。`editor` 直接保存原生
-`{type,attrs,text,content,marks:[{type,attrs}]}`；不把链接mark转换成节点，不重命名attachment，不剥除null/default属性。`root`
-不属于协议，不能提供。DocumentContent 的构造参数为 `(int schemaVersion, EditorNode editor)`，仅接受版本4。
+## 版本 4 原生编辑器对象模型
 
-领域 `editor/model` 按 text、list、table、layout、media 功能分包，`EditorNode` 是公共行为接口，`type()`返回具有稳定code与中文desc的
-`EditorNodeType`；28种具体节点使用不可变 record 和类型化属性值。`HeadingNode`保证标题与行内子结构，`TableNode`
-保证表格覆盖及列宽，媒体节点声明局部资源用途并提供文本投影。节点不存放`Map<String,Object>`，也没有按字符串取属性的领域入口。
+正文结构对齐前端 Tiptap 编辑器（`schemaVersion=4`），`editor` 直接保存原生 `{type, attrs, text, content, marks: [{type, attrs}]}`：不将链接 mark 拆成节点、不重命名 `attachment`、不剥离 `attrs` 中的 `null` 或默认值。
 
-`FieldValue<T>`保留属性键的缺省与显式null，整数属性使用Integer/Long，集合在构造时复制。`TiptapNodes`
-是公开协议构造及属性投影边界，负责原生字符串code与节点枚举的转换、未知键拒绝及精确类型转换，不能代替节点执行结构规则。领域与适配器内部的节点类型比较使用枚举，只有JSON协议输出
-`getCode()`；不能把枚举常量名写入JSON。普通收集业务直接构造具体节点；Markdown与ZIP重映射作为格式适配可使用该边界。EditorMark继续使用经过严格校验的mark属性；本次节点重构没有建立多态mark体系。
+- **类型化节点对象**：领域 `editor/model` 按 `text`、`list`、`table`、`layout`、`media` 分包。`EditorNode` 为公共行为接口，`type()` 返回带稳定 `code` 与中文 `desc` 的 `EditorNodeType`；28 种具体节点均为不可变 record 与类型化属性对象（例如 `HeadingNode` 保证标题与行内子结构，`TableNode` 保证表格矩形覆盖与列宽，媒体节点声明资源用途与文本投影），领域内不存放通用 `Map<String, Object>`。
+- **属性与协议边界**：`FieldValue<T>` 精确区分属性键缺失与显式 `null`。`TiptapNodes` 作为公开协议构造与属性投影边界，负责字符串 `code` 与枚举互转、未知键拦截与精确类型校验；领域与适配器内部全部以枚举比较，仅 JSON 序列化输出 `getCode()`。
+- **JSON 适配**：HTTP 与 JSONB 共享唯一不可变 `JsonUtils`；`ContentJsonModule` 通过 Jackson 模块机制注册原生序列化/反序列化器。解码先执行有界后序形状检查再构造具体节点，拒绝未知字段、错误标量及超深树，领域层不依赖 Jackson 或 HTTP 框架。
+- **全篇规则**：`EditorContent` 负责全篇预算、`blockId` 全局唯一、资源总数上限与分栏嵌套限制；局部结构、文本投影与资源提取委派给各具体节点。
 
-`EditorContent`仅检查全篇预算、blockId唯一、资源总量和分栏祖先约束，文本与资源投影委派节点。`DocumentContent`
-不再保留原型树、LegacyContent或版本分派，资源与文本投影只处理原生节点。
+## 支持节点、样式与容量预算
 
-HTTP与JSONB仍使用唯一不可变`JsonUtils`配置；`ContentJsonModule`
-通过Jackson官方模块发现机制注册原生协议serializer/deserializer，不创建另一套mapper。解码先用有界后序遍历检查协议形状，再构造具体节点，拒绝未知字段、错误标量/集合和超深树。领域不依赖Jackson、HTTP或编辑器框架。attrs内部显式null、默认值与空集合保持；节点顶层可选字段为null时沿用原有NON_NULL策略省略，不新增缺省与顶层null的区分。
+- **块与内联**：完整支持段落、标题、引用、无序/有序列表、代码块、分隔线、嵌套任务列表、表格及合并单元格、`callout`、`details`、分栏、内部链接、图片、附件、HTML 作品与图表。所有可寻址节点（含表格行/格、分栏与折叠内部节点）具备全篇唯一 `blockId`。行内 marks 支持 `bold`、`italic`、`strike`、`underline`、`code`、`link`、`highlight` 与 `textColor`（颜色按固定调色板校验，`code` 不与其他 mark 共存）。`details` 保持 `summary + content` 结构且不持久化展开状态；分栏仅允许 2 或 3 列、比例在 `15..85` 且总和为 `100`，禁止嵌套分栏。
+- **表格与媒体声明**：表格上限 `100×100`，完整保留 `colspan`/`rowspan`、`colwidth` 与对齐属性，拒绝覆盖重叠、缺格、越界跨度与列宽不一致。资源节点保留 `filename`/`mimeType`/`size`：图片附带 `alt`，HTML 作品附带 `title`/`caption`/`height`/`externalResources`，图表附带成对且互异的 `sourceAssetId` 与 `previewAssetId`。正文仅持有私有附件引用，不内联可执行 HTML 或签名 URL。
+- **全篇预算**：深度 `0..64`、最多 `50,000` 个节点、`1,048,576` 个 UTF-16 文字码元（含 `text` 与 `alt`/`filename`/`title`/`caption`/`label`/`language`，不含资源或块 ID）、最多 `100` 个唯一资源；HTTP 请求 JSON 上限 `8 MiB`。所有文本与属性拒绝 `NUL` 与孤立 surrogate，校验使用显式有界栈，表格占用矩阵先检 `100×100` 再分配。
 
-完整支持段落/标题/引用/列表/代码/分隔线、嵌套任务、表格及合并格、callout、details、分栏、内部链接、图片、附件、HTML作品与图表。所有可寻址角色（包括表格行格、分栏与折叠内部节点）都有全篇唯一blockId。行内样式包括bold、italic、strike、underline、code、link、highlight和textColor；颜色按编辑器固定调色板校验。代码样式不能与其他mark共存。details保持summary+content结构，展开状态不持久化；分栏仅2/3列，比例15..85且总和100，不允许分栏嵌套。
+## 资源用途与文本投影
 
-表格最多100行、100列；colspan/rowspan、colwidth和align原样保留，拒绝覆盖重叠、缺格、越界跨度和列宽不一致。代码语言、文字对齐、图片/代码/图表/HTML的宽度对齐和块高度均保留。资源块声明filename/mimeType/size；图片还有alt，HTML有title/caption/height/externalResources，图表有sourceAssetId/previewAssetId且两者成对、不同。HTML仍是私有附件资源，正文不携带可执行HTML或授权URL。
-
-v4预算单独为根深度0至64、50000节点、1048576个UTF16文字单元与100个唯一资源，能够容纳100×100每格带段落和文字的真实表格。文字预算包含text及alt/filename/title/caption/label/language，不包含资源或块身份。请求JSON预算8MiB由HTTP层另行约束。text及文字属性拒绝NUL/孤立surrogate。校验采用显式有界栈，表格占用图先限定100×100再分配。
-
-`nativeAssetReferences()`
-保留每次引用的assetId、来源blockId、用途与声明元数据。用途为image、attachment、html_embed、diagram_source、diagram_preview；应用保存入口调用一次 `AssetApi.requireOwned` 批量校验归属，然后校验每个引用声明的filename/MIME/size与不可变资源元数据一致。图片沿安全图片白名单，HTML必须text/html且不超过5MiB，图表源必须text/plain、预览必须image/png。没有S3读取进入数据库事务。
-`assetReferences()`继续生成首现ID去重列表，图片和图表预览映射image=true，因此现有当前/历史资源FK投影继续保护所有用途。
-
-v4文本投影包含内部链接label、图片alt（为空回退filename）、附件filename、HTML的title/caption/filename和图表title；表格格间tab、块间换行，不索引资源ID、对象地址或MIME。此投影不替代原生树；Markdown是另行适配的交换格式。
-
-[NativeEditorFlowTest](../../knowledge/src/test/java/com/donts/backend/knowledge/editor/NativeEditorFlowTest.java)
-覆盖完整原生fixture逐字段JSON与null往返、结构/属性/mark错误、表格几何、预算与资源用途；fixture由现有编辑器真实ProseMirror
-schema校验并经toJSON生成。原编辑器只新增契约fixture与测试，没有修改渲染或节点行为。当前 [V1 基线](../../backend-app/src/main/resources/db/migration/V1__initial_schema.sql) 的当前文档与历史快照约束只接受原生协议。原 V19 对原型数据拒绝并回滚的行为属于历史迁移背景；当前 V1 只用于空库，不提供原型数据的自动转换、删除或旧链升级。实际HTTP、JSONB、历史和修订冲突证据由集成验收单独提供。
-
-## 对象模型重构的回归证据
-
-[ContentNodeObjectsTest](../../knowledge/src/test/java/com/donts/backend/knowledge/editor/ContentNodeObjectsTest.java)
-固定协议产生具体对象、节点独立拒绝错误子结构及严格输入；[NodeBehaviorGroupsTest](../../knowledge/src/test/java/com/donts/backend/knowledge/editor/NodeBehaviorGroupsTest.java)
-覆盖直接构造、表格和资源行为；[ContentBoundaryTest](../../knowledge/src/test/java/com/donts/backend/knowledge/content/ContentBoundaryTest.java)
-覆盖整篇预算、资源和链接安全；[NativeContentContractTest](../../knowledge/src/test/java/com/donts/backend/knowledge/content/NativeContentContractTest.java)
-验证原型/未知版本及root字段被拒绝，并验证原生JSON往返。原有完整fixture、资源用途与Markdown/交换测试继续保留。测试定义不等于本次执行通过，结果以实际命令输出为准。
+- `nativeAssetReferences()` 保留每处引用的 `assetId`、来源 `blockId`、用途（`image`、`attachment`、`html_embed`、`diagram_source`、`diagram_preview`）及声明元数据。应用保存入口调用一次 `AssetApi.requireOwned` 批量核验归属，再比对声明元数据与不可变附件记录是否一致（图片走安全图片白名单，HTML 须为 `text/html` 且 ≤ 5 MiB，图表源码须为 `text/plain`、预览须为 `image/png`），数据库事务内不读取 S3 字节。
+- `assetReferences()` 生成按首次出现顺序去重的资源 ID 列表，并将图片与图表预览标为 `image=true`，供当前与历史资源引用外键表统一保护。
+- 文本投影纳入内部链接 `label`、图片 `alt`（空时回退 `filename`）、附件 `filename`、HTML 的 `title`/`caption`/`filename` 及图表 `title`，表格格间以 Tab 分隔、块间换行，不索引资源 ID、对象键或 MIME。
+- [V1 初始 schema](../../backend-app/src/main/resources/db/migration/V1__initial_schema.sql) 对文档表与历史快照表的数据库约束均强制仅接受 `schemaVersion=4` 原生正文。
 
 ## 链接安全
 
-`ContentLinkRules.isSafeHref` 承载原型类型删除后仍有价值的链接安全规则。接受合法 HTTP(S)、mailto
-和受限的内部文档路径；拒绝脚本、data/file、协议相对路径、带凭据地址、原始空白/控制符、NUL及孤立surrogate。原生link
-mark另校验内部block查询参数并保留安全目标。链接校验不请求网络，Markdown降级不能放宽权威正文规则。
+`ContentLinkRules.isSafeHref` 统一校验链接安全：仅放行合法 `http`/`https`、`mailto` 与受限内部文档路径；拒绝脚本协议、`data`/`file`、协议相对路径、带凭据 URL、原始空白/控制符、`NUL` 与孤立 surrogate。原生 `link` mark 额外校验内部 `block` 查询参数；校验全程不发起网络请求。
 
-协议收敛依据见 [ADR 0012](../decisions/0012-native-content-only.md)，此前文档与验收记录中的旧格式说明仅为历史背景。
+## 回归测试入口
+
+- [NativeEditorFlowTest](../../knowledge/src/test/java/com/donts/backend/knowledge/editor/NativeEditorFlowTest.java)：完整原生 fixture 逐字段往返、结构/属性/mark 异常、表格几何、预算与资源用途校验。
+- [ContentNodeObjectsTest](../../knowledge/src/test/java/com/donts/backend/knowledge/editor/ContentNodeObjectsTest.java) & [NodeBehaviorGroupsTest](../../knowledge/src/test/java/com/donts/backend/knowledge/editor/NodeBehaviorGroupsTest.java)：具体节点对象构造、局部结构拒绝与表格/资源行为。
+- [ContentBoundaryTest](../../knowledge/src/test/java/com/donts/backend/knowledge/content/ContentBoundaryTest.java) & [NativeContentContractTest](../../knowledge/src/test/java/com/donts/backend/knowledge/content/NativeContentContractTest.java)：全篇预算、链接安全、非 4 版本及 `root` 字段拒绝。
+- 真实 HTTP、JSONB、历史快照与修订冲突在 `-Pintegration` 集成测试（如 `RichContentIT`）中验证。

@@ -1,91 +1,80 @@
-# 测试与环境
+# 测试与环境说明
 
-[文档导航](README.md) · [开发指南](development.md) · [清理边界](client-backend-boundary.md)
+[首页](../README.md) / [文档中心](README.md) / 开发、测试与运维
+
+所有测试、类型检查、格式化与隔离验收均在本地或专用隔离环境执行；GitHub Actions 只保留构建、代码签名与生产部署流水线，不在云端跑 PR/Push 测试。修改代码后按实际影响范围选择验证层级，报告真实执行命令与覆盖边界。
 
 ## 默认确定性检查
 
-Node >=22.22，使用 package.json 固定的 corepack pnpm。单包先跑受影响测试和类型；跨包使用：
+客户端检查要求 Node >= 22.22 与仓库固定的 `corepack pnpm`：
 
 ```sh
 corepack pnpm install --frozen-lockfile
-corepack pnpm test
-corepack pnpm check
-corepack pnpm build
-corepack pnpm test:artifact:built
-corepack pnpm test:tooling
-corepack pnpm verify
+corepack pnpm test:changed        # 受影响包单测
+corepack pnpm check:changed       # 受影响包类型检查
+corepack pnpm check:docs          # 仓库相对路径文档断链检查
+corepack pnpm test:tooling        # 依赖方向、feature 边界与工具链测试
+corepack pnpm verify              # 全量确定性聚合检查（含 lint/format/check/build/tooling）
 ```
 
-`verify` 包含格式、弃用扫描及 `test:tooling`，其中生产 Caddy 测试会构建临时镜像、启动容器并回收本轮资源，完整执行需要 Docker。任务明确禁止 Docker 时，不运行该聚合入口；分别执行允许的检查，并报告未覆盖项，不把部分矩阵写成 `verify` 通过。
+- `test` 与 `check` 禁用 Turbo 测试缓存，构建依赖允许缓存；默认单测不依赖模型密钥或数据库。
+- Web Vitest 分为 `logic`（纯 TS）与 `components`（jsdom）两套项目；焦点、选区与输入事件顺序需通过真实浏览器校验。
+- `test:tooling` 同时校验平台层到应用层、共享包到应用的依赖方向，以及 `apps/web/feature-boundaries.json` 跨 feature 入口。
+- `verify` 中的 Caddy 代理测试会构建并回收本次临时 Docker 容器。若当前环境禁用 Docker，应分别运行无需 Docker 的子命令并在报告中写明未覆盖项，不将部分通过标为 `verify` 通过。
 
-test/check 禁用 Turbo 测试缓存，依赖构建可缓存。默认客户端单测不需要模型密钥或数据库；SDK/CLI/扩展仅使用 Java 协议。旧 Node API 的单元/HTTP/Drizzle/数据库/备份测试随实现退役，不将删除后的测试计为通过。
+## 真实 Java 与全栈隔离验收
 
-Web Vitest 的 logic 项目运行纯 TS，components 项目使用 jsdom；浏览器事件顺序另需真实浏览器。编辑器测试显式声明 Node 类型依赖，不依赖已删除后端的传递类型。
-
-`test:tooling` 同时检查平台到应用、共享包到应用的依赖方向，以及 `apps/web/feature-boundaries.json` 的跨 feature 入口。未解析的相对模块会使入口检查失败；浏览器运行时构造的 `/src/...` URL 仍需对应 fixture 测试。
-
-所有测试、类型检查、格式化与集成验收均在本地或专用验收环境执行；GitHub Actions 仅保留发布构建、代码签名与生产部署流水线（不再自动在云端触发 PR/Push 测试）。Flutter macOS 与 Android（Debug APK）检查可在需要时在本地分别执行。本地 Web 检查通过不能代替原生工作流或真实端到端验收。
-
-## 真实 Java 验收
-
-backend/ 后端须已有 verify 构建的 JAR，且 Docker 正常。客户端入口委托后端正式脚本：
+后端 `backend/` 需先通过 `./mvnw verify` 产出可执行 JAR 且本机 Docker 可用。所有隔离验收脚本均会自建本次独占的 PostgreSQL、Redis、SeaweedFS S3 与随机测试账号，显式注入 `TEST_DATABASE_URL`，绝不读取或回退至日常或生产库，结束时仅回收本次自建资源。
 
 ```sh
-corepack pnpm test:e2e       # 同 test:integration：test_client.py
-corepack pnpm test:agent     # test_agent.py
+corepack pnpm test:e2e                                           # 等价于 test:integration，执行 backend/scripts/test_client.py
+corepack pnpm test:agent                                         # 执行 backend/scripts/test_agent.py
+python3 backend/scripts/test_blog.py --client-root "$PWD" --caddy # 隔离博客发布、预览、撤回与 Caddy 代理验收
 ```
 
-默认后端根为 `backend/`，需要覆盖时设置 `DONTS_BACKEND_ROOT`。脚本自建本轮 PostgreSQL/Redis/S3、随机账号和冻结 JAR，数据库测试只使用显式 TEST_DATABASE_URL，不回退日常或生产连接。只回收自身临时进程/容器，证据保留在服务端 .local/client-tests 与 .local/agent-tests；不碰已有数据库、附件、用户账号或预览服务。
+证据与截图保存在被 Git 忽略的 `backend/.local/{client-tests,agent-tests,blog-tests}/<run-id>/`。
 
-博客专项可从客户端根执行 `python3 backend/scripts/test_blog.py --client-root "$PWD" --caddy`。该入口创建专用中间件，验证发布、预览和撤回，并停止本轮 Vite 后用真实 Caddy 和 Java 核验同一 URL；截图位于服务端 `.local/blog-tests/<run-id>/screenshots`。浏览器测试驱动临时运行 Node，没有博客 Node HTTP 服务。
+## 专项与跨端验收矩阵
 
-Agent 的模型/MCP 合成端点仅证明传输、工具循环、审批与回执，不证明真实供应商质量。--skip-jdbc 仅在已经验证且没有改后端代码的 JAR 上重跑 HTTP/浏览器时显式使用，并在报告中写明没有重跑 JUnit。
+下表汇总常用的深度专项命令（默认在仓库根目录执行，需提前构建当前源码对应的 `backend/backend-app/target/donts-backend.jar`）：
 
-后端 `test_agent.py --scenario experience` 串行运行完整功能、历史和模型设置三个公开场景；第一场执行质量/JDBC并冻结JAR，后两场复用该构建。此汇总禁止跳过数据库或浏览器。流式性能另用 `agent_performance_acceptance.py --mode legacy|batched` 在独立数据库测量，不能用压测替代功能验收。
+| 验证目标 | 命令入口 | 隔离方式与覆盖要点 |
+| --- | --- | --- |
+| Agent 综合体验（功能 + 历史 + 模型设置） | `python3 backend/scripts/test_agent.py --client-root "$PWD" --scenario experience` | 串行跑完三个公开场景，禁止跳过 JDBC 或浏览器 |
+| 派生子 Agent（Web） | `python3 backend/scripts/test_agent.py --client-root "$PWD" --scenario delegation` | 双账号隔离、并行阅读、父任务汇总、取消与分栏详情 |
+| 派生子 Agent（macOS 原生） | `python3 apps/flutter_client/scripts/test_java_workspace.py --agent-delegation --jar backend/backend-app/target/donts-backend.jar --flutter "$(command -v flutter)"` | macOS 原生界面发起分工并重进会话核对 |
+| 排队与引导交互 | `python3 backend/scripts/test_agent.py --client-root "$PWD" --scenario queue` | 真实 HTTP + 桌面/移动 Chromium 验证队列编辑与补充 |
+| 输出截断与检查点续作 | `python3 backend/scripts/test_agent.py --client-root "$PWD" --scenario gemini-stream` | 本机模拟 Gemini 断流与截断、检查点复用、自动改策；原生端另跑 `flutter test -d macos integration_test/agent_progress_test.dart` |
+| 分层记忆与后台归并 | `python3 backend/scripts/test_agent.py --scenario memory --skip-browser` 与 `--scenario memory-consolidation --skip-browser` | 偏好写入、跨会话召回、静默窗口归并、更正/忘记与重启恢复 |
+| 首页活动跨端（Workspace Activity） | `python3 apps/flutter_client/scripts/test_java_workspace.py --workspace-activity --jar backend/backend-app/target/donts-backend.jar --flutter "$(command -v flutter)"` | 同一隔离 Java 服务下校验 Web 与 macOS 首页热图、范围切换与按日明细 |
+| 跨端会话重命名 | `python3 apps/flutter_client/scripts/test_java_workspace.py --agent-rename --jar backend/backend-app/target/donts-backend.jar --flutter "$(command -v flutter)"` | Chromium 首条发消息改名 → macOS 再次改名 → 回到 Web 核对 |
+| 真实图文 / 收集整理 / 改图工作流 | `python3 backend/scripts/test_agent_sandbox.py --client-root "$PWD" --scenario document-workflows --real-model --model-supports-vision --real-e2b --env-file "$DONTS_AGENT_ACCEPTANCE_ENV_FILE" --runs 3` | 可传 `--workflow-case note\|link\|mermaid\|drawio\|chat`；需私有配置与真实图像模型、E2B 模板及 `TEST_TAVILY_API_KEY` |
+| 真实图文端到端（MySQL 场景） | `python3 backend/scripts/test_agent_sandbox.py --client-root "$PWD" --real-e2b --real-model --model-supports-vision --env-file <私有配置> --scenario mysql --runs 3` | 真实模型 + 真实 E2B，分别报告业务成功与远端清理状态 |
+| GitHub 官方 MCP 真实写入 | `TEST_GITHUB_MCP_REPOSITORY=... TEST_GITHUB_MCP_TOKEN=... python3 backend/scripts/test_agent.py --scenario github-mcp --skip-browser` | 仅针对显式指定的测试仓库创建、读回并关闭唯一标记 Issue |
+| 流式微批性能对照 | `python3 backend/scripts/agent_performance_acceptance.py --mode legacy\|batched --output <新目录>` | 独立数据库测量微批 WAL 与提交延迟，不替代功能验收 |
 
-真实图文任务通过后端 `test_agent_sandbox.py --real-e2b --real-model --model-supports-vision --env-file <私有配置> --scenario mysql --runs 3` 运行。图片能力声明必须先核实；入口为本次专用账号创建个人模型配置，不修改日常账号或凭据。模型与渲染服务均真实，原始请求不补人工结构参数、不手动继续，失败逐次保留；浏览器必须等正文图片与工具详情实际加载，业务成功和远端清理核实分开报告；手机浏览器不等于真机或物理输入法。
+使用 `--skip-jdbc` 仅限于后端代码未变且已验证过同一 JAR 的重跑场景，并在验收说明中注明未重跑 JUnit。
 
-收集箱整理与文章改图使用同一隔离运行器。先为当前源码构建 Java JAR，在私有验收配置中提供已验证的图像模型、E2B 渲染模板和 `TEST_TAVILY_API_KEY`，再从仓库根目录运行：
+## 纯 UI 夹具、凭据安全与真机边界
+
+纯 UI 布局与交互夹具位于 `apps/web/tests/e2e/`，拦截 `/api/**` 请求、不依赖后端或真实账号。启动本地 Web 后可运行：
 
 ```sh
-python3 backend/scripts/test_agent_sandbox.py --client-root "$PWD" \
-  --scenario document-workflows --real-model --model-supports-vision --real-e2b \
-  --env-file "$DONTS_AGENT_ACCEPTANCE_ENV_FILE" --runs 3
+corepack pnpm test:e2e:fixtures                                                 # 默认 http://localhost:5173，支持 E2E_BASE_URL / E2E_BROWSER 覆盖
+E2E_LAYOUT_FIXTURE=true corepack pnpm --filter @dontskb/web exec playwright test # 运行布局夹具（含 agent 27 步分页等）
 ```
 
-可重复指定 `--workflow-case`，只运行 `note`、`link`、`mermaid`、`drawio` 或 `chat` 中相关用例。链接和 Mermaid 使用 `--runs` 的轮数，其余各一次。同一运行目录的 `document-workflows-report.json` 对比真实提案、正式回执和保存内容，`screenshots/` 留存浏览器审阅与最终文章。第二轮链接模拟丢失确认响应，核对任务刷新后的状态及唯一写入。临时数据库、浏览器账号和 E2B 操作限定于本次运行。
+认证相关 E2E 遵循以下安全护栏：
 
-派生子 Agent 专项运行 `python3 backend/scripts/test_agent.py --scenario delegation`。它使用两个账号、专用数据库和可控模型响应，检查并行阅读、上下文隔离、父任务汇总及计费、取消和刷新后的 Web 任务详情。 macOS 原生专项运行 `python3 apps/flutter_client/scripts/test_java_workspace.py --agent-delegation --jar backend/backend-app/target/donts-backend.jar --flutter <Flutter可执行文件>`，从聊天界面发起分工，再重新进入原会话核对结果。
+- 禁用 Playwright `trace`、`video` 与自动失败截图；测试密码仅经环境变量 `DONTSKB_TEST_PASSWORD` 注入，在提交后立即清空密码框，不写入文件、日志或失败诊断快照。
+- 认证 spec 复用 `apps/web/tests/e2e/support/auth.ts`，把当前 origin 的 opaque 会话写进 `0600` 权限且被 Git 忽略的临时文件 `test-results/.auth/<随机标识>.json`，只存会话令牌而不存密码，避免测试凭据落盘泄露。
+- 套件固定单 worker 且不自动重试，避免触发测试后端同账号每分钟 10 次的登录限流。
 
-Agent 排队交互运行 `python3 backend/scripts/test_agent.py --scenario queue`。它通过真实 HTTP 检查编辑后补充、重复提交、过期点击与资料保留，再用 Chromium 桌面和手机视口验证输入框、队列与时间线。浏览器证据保存在当次报告的 `screenshots/`。
+> [!IMPORTANT]
+> 浏览器自动化、Web 窄屏截图与合成模型端点不能代替物理中文输入法合成、真实手机软键盘、折叠屏硬件、macOS/Android 原生壳、屏幕阅读器或真实大模型供应商质量验收。
 
-执行过程面板有 27 步分页回归。启动本地 Web 后，在仓库根目录运行 `E2E_LAYOUT_FIXTURE=true corepack pnpm --filter @dontskb/web exec playwright test tests/e2e/redesign/agent.spec.ts -g '27-step'`。它从 Agent 会话进入完整记录，检查分页失败后重试、阅读位置、命令详情和主回答。原生入口和测试命令见 [Flutter 客户端说明](../apps/flutter_client/README.md)。两端这些用例使用合成任务。
+## 镜像与容器检查
 
-会话改名的跨端验收运行 `python3 apps/flutter_client/scripts/test_java_workspace.py --agent-rename --jar backend/backend-app/target/donts-backend.jar --flutter <Flutter可执行文件>`。使用当前源码构建的 JAR，脚本启动独立的 Java 服务与数据库，并配置本机合成模型。Chromium 从空白对话发送首条消息并改名，macOS 从历史打开同一会话再次改名，最后回到 Chromium 刷新核对。
+客户端自托管回退镜像由 `apps/web/Dockerfile` 与 `compose.yaml` 定义（仅含 Web/Caddy）。`test:tooling` 通过本次专用临时镜像与容器验证非 root Caddy、静态资源权限、公开博客去凭据与 API 代理，结束即清理自身容器。本地校验根 Compose 需显式传入 `JAVA_API_UPSTREAM` 并使用 `--env-file /dev/null` 避免加载无关 `.env`。
 
-单次输出截断验收运行 `python3 backend/scripts/test_agent.py --scenario gemini-stream`。本机模拟 Gemini，Java、隔离数据库和 Chromium 走实际入口，覆盖同一响应的多工具截断、无终态断流、检查点复用、仅一次自动改策、先问新问题再继续。额度对照仅改变出站 `maxOutputTokens`。写法对照固定同一模型、出站额度、目标和 AgentScope 工具目录，改变写法指令。合成端点返回确定的工具参数，在本机重放整写、局部编辑和短脚本，用 13 份输入生成三个文件。Chromium 离线校验各写法的文件内容。记录调用次数、总参数字节与单次最大参数字节。真实模型是否会自主选对写法、E2B 发布和实际费用需要另外验收。另用 Flutter 运行 `flutter test -d macos integration_test/agent_progress_test.dart`，在原生界面核对两类暂停、确认、继续和新问题，HTTP 为合成数据。
-
-工作区首页的跨端验收使用下面的命令。运行器创建专用 PostgreSQL、Redis、对象存储和测试账号，为同一账号准备今天、两周前和两个月前的文档、当天收集和一次使用本地合成模型的 Agent 任务。Chromium 和 macOS 从正常首页读取同一 Java 服务。
-
-```sh
-python3 apps/flutter_client/scripts/test_java_workspace.py --workspace-activity \
-  --jar backend/backend-app/target/donts-backend.jar --flutter "$(command -v flutter)"
-```
-
-使用 `apps/flutter_client/.flutter-version` 指定的 Flutter 可执行文件。Web 桌面与窄屏截图保存在 `backend/.local/workspace-activity-tests/<run-id>/`。
-
-## 浏览器与原生边界
-
-现有纯 UI fixture 测试保留在 apps/web/tests/e2e；旧 JWT/Node 服务 fixture 与旧 Agent fixture 已退役。启动本地 Web 后，可运行 corepack pnpm test:e2e:fixtures，默认地址 http://localhost:5173；E2E_BASE_URL 可覆盖，E2E_BROWSER 选择 chromium/webkit/all。fixture 不替代真实 Java 验收。认证 trace/HAR 保持关闭；失败时的文本诊断快照同样可能包含输入字段值，凭据必须在生成诊断前清空，不能只依赖超时后才执行的清理逻辑。
-
-`redesign` 工作树的 Web 使用 5174，Agent 开发预览的 Vite 启动方式、测试进程的 `E2E_LAYOUT_FIXTURE` 及认证前提见[开发指南](development.md#已运行后端与-redesign-工作树)。现有测试后端的同账号登录限额为每分钟 10 次。认证 spec 统一调用 `tests/e2e/support/auth.ts`：每次 Playwright 运行使用独立的 `test-results/.auth/<随机标识>.json`（权限 0600、Git 忽略），只保存当前 origin 的 opaque 会话，不保存密码；各 spec 复用并校验会话，只有过期或 HTTP 401 才重新登录，其他后端故障直接报告。当前套件固定单 worker，无 retries。认证 spec 禁用 trace、video、自动截图；登录提交与密码框清空在同一次浏览器任务中完成，失败诊断前不保留输入值。认证安全回归故意拦截登录失败、限流、断网与悬挂请求，检查诊断和 `test-results` 文件不含测试密码，并单独模拟会话失效验证重登。
-
-截图和浏览器自动化不能证明物理中文输入法、真实手机软键盘、折叠硬件、原生壳或屏幕阅读器可用。旧 Node Android 联调脚本已退役，Java 真机流程需单独验收；不能将移除旧脚本描述为真机通过。
-
-## 镜像和交付检查
-
-客户端 Dockerfile 不包含 apps/api。工具测试用本次专用临时镜像/容器验证非 root Caddy、静态资源权限、Java 公开博客与业务 API 代理边界；只删除自己的资源。根 Compose 需显式 JAVA_API_UPSTREAM，--env-file /dev/null 可避免加载旧 .env。生产切换、公开发行和实际备份/恢复分别需要授权。
-
-当前版本清理测试覆盖：编辑器仅接受版本 10；旧文档 drafts 表不再读取，当前 sessions 可恢复；收集旧库与旧格式行保留，未来版本拒绝覆盖。旧缓存迁移测试随路径退役，当前未决操作恢复、账号隔离、附件恢复与明确拒绝后的事务保护继续验证。
-
-GitHub 官方 MCP 的真实仓库验收须显式选择仓库并提供测试凭据；用法及外部写入范围见[远程 MCP 连接](designs/agent-mcp-connections.md)。
+服务端详细单测、Testcontainers 与 Maven profile 说明见[后端测试说明](../backend/docs/testing.md)。
