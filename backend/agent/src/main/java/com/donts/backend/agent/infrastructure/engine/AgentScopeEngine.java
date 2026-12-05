@@ -21,7 +21,6 @@ import com.donts.backend.agent.application.task.port.AgentEngine;
 import com.donts.backend.agent.application.task.port.StreamSink;
 import com.donts.backend.agent.application.task.port.TaskBudgetStore;
 import com.donts.backend.agent.application.task.port.TaskFence;
-import com.donts.backend.agent.application.task.port.TaskStore;
 import com.donts.backend.agent.application.task.port.TaskStreamStore;
 import com.donts.backend.agent.domain.task.model.DeliveryVerdict;
 import com.donts.backend.agent.domain.task.model.TaskBlockerCode;
@@ -62,9 +61,9 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.CancellationException;
 import java.util.function.Function;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 import reactor.core.Disposable;
 import reactor.core.publisher.Mono;
@@ -76,6 +75,7 @@ import reactor.core.scheduler.Scheduler;
  */
 @Slf4j
 @Component
+@RequiredArgsConstructor
 public class AgentScopeEngine implements AgentEngine {
   /** 用户主动确认的个人记忆存储，每次模型请求实时读取。 */
   private final PersonalMemoryStore personalMemory;
@@ -166,140 +166,6 @@ public class AgentScopeEngine implements AgentEngine {
 
   /** Langfuse OpenTelemetry 追踪门面。 */
   private final AgentTracer tracer;
-
-  /** 可选任务持久化端口（用于 load_skill 记录已激活技能）。 */
-  private final ObjectProvider<TaskStore> taskStore;
-
-  public AgentScopeEngine(
-      PersonalMemoryStore personalMemory,
-      KnowledgeTools knowledgeTools,
-      McpTools mcpTools,
-      McpActionTools actionTools,
-      DocumentReadTools documentReads,
-      DocumentCandidates documentCandidates,
-      ArtifactTools artifactTools,
-      CaptureTools captureTools,
-      TavilyTools tavilyTools,
-      ApprovalResumption approvalResumption,
-      AgentStateStore agentStateStore,
-      TaskFence fence,
-      TaskBudgetStore budgets,
-      TaskStreamStore streams,
-      ExecutionHistoryStore history,
-      TaskMaterialStore materialStore,
-      Scheduler agentBlockingScheduler,
-      AgentModelFactory modelFactory,
-      SandboxExecution sandboxExecution,
-      TaskModelSelections modelSelections,
-      AgentModelGate modelGate,
-      AgentSkills agentSkills,
-      UserInputTools userInputTools,
-      ToolDispatcher toolDispatcher,
-      AgentScopeToolBridge toolBridge,
-      OutputInputMessages outputInputs,
-      DelegateTasksTool delegateTasks,
-      ObjectProvider<ApprovalService> approvalService,
-      ObjectProvider<ExternalActionStore> externalActions,
-      AgentTracer tracer) {
-    this(
-        personalMemory,
-        knowledgeTools,
-        mcpTools,
-        actionTools,
-        documentReads,
-        documentCandidates,
-        artifactTools,
-        captureTools,
-        tavilyTools,
-        approvalResumption,
-        agentStateStore,
-        fence,
-        budgets,
-        streams,
-        history,
-        materialStore,
-        agentBlockingScheduler,
-        modelFactory,
-        sandboxExecution,
-        modelSelections,
-        modelGate,
-        agentSkills,
-        userInputTools,
-        toolDispatcher,
-        toolBridge,
-        outputInputs,
-        delegateTasks,
-        approvalService,
-        externalActions,
-        tracer,
-        null);
-  }
-
-  @Autowired
-  public AgentScopeEngine(
-      PersonalMemoryStore personalMemory,
-      KnowledgeTools knowledgeTools,
-      McpTools mcpTools,
-      McpActionTools actionTools,
-      DocumentReadTools documentReads,
-      DocumentCandidates documentCandidates,
-      ArtifactTools artifactTools,
-      CaptureTools captureTools,
-      TavilyTools tavilyTools,
-      ApprovalResumption approvalResumption,
-      AgentStateStore agentStateStore,
-      TaskFence fence,
-      TaskBudgetStore budgets,
-      TaskStreamStore streams,
-      ExecutionHistoryStore history,
-      TaskMaterialStore materialStore,
-      Scheduler agentBlockingScheduler,
-      AgentModelFactory modelFactory,
-      SandboxExecution sandboxExecution,
-      TaskModelSelections modelSelections,
-      AgentModelGate modelGate,
-      AgentSkills agentSkills,
-      UserInputTools userInputTools,
-      ToolDispatcher toolDispatcher,
-      AgentScopeToolBridge toolBridge,
-      OutputInputMessages outputInputs,
-      DelegateTasksTool delegateTasks,
-      ObjectProvider<ApprovalService> approvalService,
-      ObjectProvider<ExternalActionStore> externalActions,
-      AgentTracer tracer,
-      ObjectProvider<TaskStore> taskStore) {
-    this.personalMemory = personalMemory;
-    this.knowledgeTools = knowledgeTools;
-    this.mcpTools = mcpTools;
-    this.actionTools = actionTools;
-    this.documentReads = documentReads;
-    this.documentCandidates = documentCandidates;
-    this.artifactTools = artifactTools;
-    this.captureTools = captureTools;
-    this.tavilyTools = tavilyTools;
-    this.approvalResumption = approvalResumption;
-    this.agentStateStore = agentStateStore;
-    this.fence = fence;
-    this.budgets = budgets;
-    this.streams = streams;
-    this.history = history;
-    this.materialStore = materialStore;
-    this.agentBlockingScheduler = agentBlockingScheduler;
-    this.modelFactory = modelFactory;
-    this.sandboxExecution = sandboxExecution;
-    this.modelSelections = modelSelections;
-    this.modelGate = modelGate;
-    this.agentSkills = agentSkills;
-    this.userInputTools = userInputTools;
-    this.toolDispatcher = toolDispatcher;
-    this.toolBridge = toolBridge;
-    this.outputInputs = outputInputs;
-    this.delegateTasks = delegateTasks;
-    this.approvalService = approvalService;
-    this.externalActions = externalActions;
-    this.tracer = tracer;
-    this.taskStore = taskStore;
-  }
 
   @Override
   public EngineRunResult execute(
@@ -501,8 +367,7 @@ public class AgentScopeEngine implements AgentEngine {
             toolBridge,
             delegateTasks,
             approvalHandler(),
-            tracer,
-            taskStore == null ? null : taskStore.getIfAvailable());
+            tracer);
     RuntimeContext context =
         RuntimeContext.builder().userId(lease.ownerId()).sessionId(lease.runId()).build();
     context.put(FrozenPreferenceScope.class, FrozenPreferenceScope.from(runInput.history()));

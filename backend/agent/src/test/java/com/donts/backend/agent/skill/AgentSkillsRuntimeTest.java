@@ -368,7 +368,7 @@ class AgentSkillsRuntimeTest {
 
     Toolkit nonSandboxToolkit = toolkitForSkills(snapshot);
     nonSandboxToolkit.registerTool(
-        new SkillToolHandler(service, lease, frozen, false, null, null, Schedulers.immediate()));
+        new SkillToolHandler(service, lease, frozen, false, null, Schedulers.immediate()));
     RuntimeContext aliceCtx = RuntimeContext.builder().userId("alice").build();
     HarnessAgent nonSandboxAgent =
         HarnessFactory.agent(
@@ -488,7 +488,7 @@ class AgentSkillsRuntimeTest {
 
     Toolkit sandboxSkillToolkit = toolkitForSkills(snapshot);
     sandboxSkillToolkit.registerTool(
-        new SkillToolHandler(service, lease, frozen, true, null, null, Schedulers.immediate()));
+        new SkillToolHandler(service, lease, frozen, true, null, Schedulers.immediate()));
     HarnessAgent sandboxAgent =
         HarnessFactory.agent(
             mockModel, new InMemoryAgentStateStore(), sandboxSkillToolkit, execution, snapshot);

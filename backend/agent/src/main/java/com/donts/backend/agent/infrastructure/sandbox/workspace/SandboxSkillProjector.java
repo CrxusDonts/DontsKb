@@ -128,12 +128,6 @@ public class SandboxSkillProjector {
     session.sandbox().mountSkills(List.of(resolved), Set.of(resolved.name()), false);
   }
 
-  /** 兼容入口：仅挂载内置与显式指定技能并清理过期目录。 */
-  public void project(RunLease lease, E2bRunSession session, List<FrozenSkill> frozen)
-      throws Exception {
-    projectInitial(lease, session, frozen, Set.of());
-  }
-
   private static void checkBudget(int fileCount, long totalBytes) {
     if (fileCount > MAX_PROJECTED_FILES || totalBytes > MAX_PROJECTED_BYTES) {
       throw new BusinessException(ErrorCode.PAYLOAD_TOO_LARGE);

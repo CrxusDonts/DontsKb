@@ -165,6 +165,8 @@ class WorkspaceRestoreOrderTest {
             null,
             null,
             null,
+            null,
+            null,
             null);
     var snapshot =
         com.donts.backend.agent.application.task.dto.CapabilitySnapshot.builder()
@@ -296,6 +298,8 @@ class WorkspaceRestoreOrderTest {
             null,
             null,
             null,
+            null,
+            null,
             null);
 
     var snapshot =
@@ -371,6 +375,8 @@ class WorkspaceRestoreOrderTest {
             mock(SandboxRuns.class),
             mock(SandboxSkillProjector.class),
             mock(SandboxRunArchives.class),
+            null,
+            null,
             null,
             null,
             null,

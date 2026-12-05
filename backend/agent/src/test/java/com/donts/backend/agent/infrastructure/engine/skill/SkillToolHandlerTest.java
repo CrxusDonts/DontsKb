@@ -5,6 +5,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -57,7 +58,6 @@ class SkillToolHandlerTest {
   void loadsSkillMdAndFileManifestWithoutSandboxInChatMode() {
     AgentSkills skills = mock(AgentSkills.class);
     DemandSandbox sandbox = mock(DemandSandbox.class);
-    TaskStore taskStore = mock(TaskStore.class);
     when(skills.readRuntimeFile("owner-1", DIAGRAM_SKILL, "SKILL.md"))
         .thenReturn(Optional.of("# Diagram Design\n使用清晰的层级与留白。"));
     when(skills.listRuntimeFiles("owner-1", DIAGRAM_SKILL))
@@ -65,13 +65,7 @@ class SkillToolHandlerTest {
 
     SkillToolHandler handler =
         new SkillToolHandler(
-            skills,
-            LEASE,
-            List.of(DIAGRAM_SKILL),
-            false,
-            sandbox,
-            taskStore,
-            Schedulers.immediate());
+            skills, LEASE, List.of(DIAGRAM_SKILL), false, sandbox, Schedulers.immediate());
 
     ToolResultBlock result =
         handler.callAsync(callParam("call-1", Map.of("name", "diagram-design"))).block();
@@ -91,44 +85,45 @@ class SkillToolHandlerTest {
   }
 
   @Test
-  void synchronouslyMountsViaR2AndPersistsActivatedSkillInSandboxMode() {
+  void synchronouslyMountsViaR2AndPersistsActivatedSkillOnceInSandboxMode() {
     AgentSkills skills = mock(AgentSkills.class);
-    DemandSandbox sandbox = mock(DemandSandbox.class);
     TaskStore taskStore = mock(TaskStore.class);
     when(skills.readRuntimeFile("owner-1", DIAGRAM_SKILL, "SKILL.md"))
         .thenReturn(Optional.of("# Diagram Design\n执行导出脚本。"));
     when(skills.listRuntimeFiles("owner-1", DIAGRAM_SKILL))
         .thenReturn(List.of("SKILL.md", "scripts/export_png.py"));
-    when(sandbox.ensureSkillMounted("diagram-design"))
-        .thenReturn(Optional.of("/home/user/workspace/skills/diagram-design"));
+
+    DemandSandbox sandbox =
+        new DemandSandbox(
+            () -> {
+              throw new AssertionError("load_skill must not force-open an inactive sandbox");
+            });
+    sandbox.configureSkillPersistence(name -> taskStore.recordActivatedSkill(LEASE, name));
 
     SkillToolHandler handler =
         new SkillToolHandler(
-            skills,
-            LEASE,
-            List.of(DIAGRAM_SKILL),
-            true,
-            sandbox,
-            taskStore,
-            Schedulers.immediate());
+            skills, LEASE, List.of(DIAGRAM_SKILL), true, sandbox, Schedulers.immediate());
 
-    ToolResultBlock result =
+    ToolResultBlock first =
         handler.callAsync(callParam("call-2", Map.of("name", "diagram-design"))).block();
+    ToolResultBlock second =
+        handler.callAsync(callParam("call-2b", Map.of("name", "diagram-design"))).block();
 
-    assertThat(result).isNotNull();
-    assertThat(result.getState()).isEqualTo(ToolResultState.SUCCESS);
-    String json = ((TextBlock) result.getOutput().getFirst()).getText();
+    assertThat(first).isNotNull();
+    assertThat(first.getState()).isEqualTo(ToolResultState.SUCCESS);
+    assertThat(second).isNotNull();
+    assertThat(second.getState()).isEqualTo(ToolResultState.SUCCESS);
+    String json = ((TextBlock) first.getOutput().getFirst()).getText();
     Map<?, ?> payload = JsonUtils.fromJson(json, Map.class);
     assertThat(payload.get("sandboxDir")).isEqualTo("/home/user/workspace/skills/diagram-design");
-    verify(sandbox).ensureSkillMounted("diagram-design");
-    verify(taskStore).recordActivatedSkill(LEASE, "diagram-design");
+    assertThat(sandbox.activatedSkillNames()).containsExactly("diagram-design");
+    verify(taskStore, times(1)).recordActivatedSkill(LEASE, "diagram-design");
   }
 
   @Test
   void loadsSubfileByRelativePathAndRejectsTraversal() {
     AgentSkills skills = mock(AgentSkills.class);
     DemandSandbox sandbox = mock(DemandSandbox.class);
-    TaskStore taskStore = mock(TaskStore.class);
     when(skills.readRuntimeFile("owner-1", DIAGRAM_SKILL, "references/palette.md"))
         .thenReturn(Optional.of("主色调 #2563EB"));
     when(skills.listRuntimeFiles("owner-1", DIAGRAM_SKILL))
@@ -136,13 +131,7 @@ class SkillToolHandlerTest {
 
     SkillToolHandler handler =
         new SkillToolHandler(
-            skills,
-            LEASE,
-            List.of(DIAGRAM_SKILL),
-            false,
-            sandbox,
-            taskStore,
-            Schedulers.immediate());
+            skills, LEASE, List.of(DIAGRAM_SKILL), false, sandbox, Schedulers.immediate());
 
     ToolResultBlock ok =
         handler

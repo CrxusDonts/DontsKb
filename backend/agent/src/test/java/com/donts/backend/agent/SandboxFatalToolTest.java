@@ -115,6 +115,8 @@ class SandboxFatalToolTest {
             null,
             workspaceTools,
             null,
+            null,
+            null,
             null);
     var requests = new AtomicInteger();
     var arguments =

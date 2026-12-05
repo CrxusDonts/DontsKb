@@ -16,7 +16,6 @@ import com.donts.backend.agent.application.task.dto.RunLease;
 import com.donts.backend.agent.application.task.port.StreamSink;
 import com.donts.backend.agent.application.task.port.TaskBudgetStore;
 import com.donts.backend.agent.application.task.port.TaskFence;
-import com.donts.backend.agent.application.task.port.TaskStore;
 import com.donts.backend.agent.domain.task.model.AgentToolNames;
 import com.donts.backend.agent.infrastructure.engine.AgentScopeEngine.StreamResult;
 import com.donts.backend.agent.infrastructure.engine.approval.UserInputTools;
@@ -151,9 +150,6 @@ public class LeaseStream {
 
   /** Langfuse OTel 追踪门面。 */
   private final AgentTracer tracer;
-
-  /** 可选任务持久化端口（用于 load_skill 记录 activated_skills）。 */
-  private final TaskStore taskStore;
 
   /** 桥接工具在并行工作线程中产生的首个待决策操作。 */
   private final AtomicReference<ToolOutcome.AwaitingDecision<?>> bridgedPending =
@@ -338,7 +334,6 @@ public class LeaseStream {
               snapshot.skills(),
               snapshot.sandboxEnabled(),
               session,
-              taskStore,
               agentBlockingScheduler));
     }
     if (snapshot.toolNames().contains(UserInputTools.ASK_USER)) {

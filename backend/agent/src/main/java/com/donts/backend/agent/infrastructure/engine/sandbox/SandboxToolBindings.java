@@ -128,7 +128,8 @@ public final class SandboxToolBindings {
   }
 
   public static void bind(Toolkit toolkit) {
-    bind(toolkit, BindingConfig.builder().build());
+    BindingConfig config = BindingConfig.builder().build();
+    bind(toolkit, config);
   }
 
   public static void bind(Toolkit toolkit, Consumer<ToolCallParam> beforeSandboxIo) {
@@ -474,7 +475,8 @@ public final class SandboxToolBindings {
             isExec ? BoundedToolOutput.commandOutput(originalText) : boundReadText(originalText);
         if (!bounded.equals(originalText)) {
           changed = true;
-          updated.add(TextBlock.builder().text(bounded).build());
+          TextBlock boundedBlock = TextBlock.builder().text(bounded).build();
+          updated.add(boundedBlock);
           continue;
         }
       }

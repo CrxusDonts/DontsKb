@@ -139,6 +139,8 @@ class SandboxEngineAdmissionTest {
             null,
             null,
             null,
+            null,
+            null,
             null);
     Set<String> frozenNames = new HashSet<>(UnifiedHarnessTest.EXPECTED);
     frozenNames.add(com.donts.backend.agent.domain.task.model.AgentToolNames.REQUEST_MCP_ACCESS);
@@ -253,6 +255,8 @@ class SandboxEngineAdmissionTest {
             mock(SandboxRuns.class),
             mock(SandboxSkillProjector.class),
             mock(SandboxRunArchives.class),
+            null,
+            null,
             null,
             null,
             null,

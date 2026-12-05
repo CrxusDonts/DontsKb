@@ -50,9 +50,9 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 import reactor.core.scheduler.Schedulers;
 
@@ -61,6 +61,7 @@ import reactor.core.scheduler.Schedulers;
  */
 @Slf4j
 @Component
+@RequiredArgsConstructor
 public class SandboxExecution {
   /** 受控正式SDK桥接。 */
   private final E2bSessionBridge bridge;
@@ -100,64 +101,6 @@ public class SandboxExecution {
 
   /** 当前会话模型视觉能力查询（用于 read_file 图片返回判定，测试可为空）。 */
   private final ObjectProvider<TaskModelSelections> modelSelections;
-
-  public SandboxExecution(
-      E2bSessionBridge bridge,
-      WorkspaceFiles workspace,
-      WorkspaceCheckpoints checkpoints,
-      SandboxRuns runs,
-      SandboxSkillProjector skillProjector,
-      SandboxRunArchives runArchives,
-      WorkspaceOutputs workspaceOutputs,
-      WorkspaceArchives archives,
-      WorkspaceSandboxTools workspaceTools,
-      TaskFence fence,
-      ExecutionHistoryStore history) {
-    this(
-        bridge,
-        workspace,
-        checkpoints,
-        runs,
-        skillProjector,
-        runArchives,
-        workspaceOutputs,
-        archives,
-        workspaceTools,
-        fence,
-        history,
-        null,
-        null);
-  }
-
-  @Autowired
-  public SandboxExecution(
-      E2bSessionBridge bridge,
-      WorkspaceFiles workspace,
-      WorkspaceCheckpoints checkpoints,
-      SandboxRuns runs,
-      SandboxSkillProjector skillProjector,
-      SandboxRunArchives runArchives,
-      WorkspaceOutputs workspaceOutputs,
-      WorkspaceArchives archives,
-      WorkspaceSandboxTools workspaceTools,
-      TaskFence fence,
-      ExecutionHistoryStore history,
-      ObjectProvider<TaskStore> taskStore,
-      ObjectProvider<TaskModelSelections> modelSelections) {
-    this.bridge = bridge;
-    this.workspace = workspace;
-    this.checkpoints = checkpoints;
-    this.runs = runs;
-    this.skillProjector = skillProjector;
-    this.runArchives = runArchives;
-    this.workspaceOutputs = workspaceOutputs;
-    this.archives = archives;
-    this.workspaceTools = workspaceTools;
-    this.fence = fence;
-    this.history = history;
-    this.taskStore = taskStore;
-    this.modelSelections = modelSelections;
-  }
 
   public DemandSandbox demand(RunLease lease, CapabilitySnapshot snapshot) {
     return demand(lease, snapshot, Set.of());

@@ -153,13 +153,14 @@ public final class DemandSandbox implements ManagedSandbox {
       return Optional.empty();
     }
     String normalized = skillName.strip();
-    activatedSkillNames.add(normalized);
-    Consumer<String> persist = skillPersistence;
-    if (persist != null) {
-      try {
-        persist.accept(normalized);
-      } catch (RuntimeException ignored) {
-        /* 激活落库异常不阻断当前工具返回，内存集合仍保证本轮沙箱可用。 */
+    if (activatedSkillNames.add(normalized)) {
+      Consumer<String> persist = skillPersistence;
+      if (persist != null) {
+        try {
+          persist.accept(normalized);
+        } catch (RuntimeException ignored) {
+          /* 激活落库异常不阻断当前工具返回，内存集合仍保证本轮沙箱可用。 */
+        }
       }
     }
     String sandboxDir = WorkspacePaths.ROOT + "/skills/" + normalized;

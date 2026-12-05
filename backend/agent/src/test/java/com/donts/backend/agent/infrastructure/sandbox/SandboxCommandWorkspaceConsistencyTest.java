@@ -192,6 +192,8 @@ class SandboxCommandWorkspaceConsistencyTest {
             null,
             null,
             null,
+            null,
+            null,
             null);
     var demand =
         execution.demand(
@@ -544,6 +546,8 @@ class SandboxCommandWorkspaceConsistencyTest {
               runs,
               mock(SandboxSkillProjector.class),
               mock(SandboxRunArchives.class),
+              null,
+              null,
               null,
               null,
               null,

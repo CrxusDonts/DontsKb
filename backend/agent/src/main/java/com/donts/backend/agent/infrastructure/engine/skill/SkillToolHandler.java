@@ -4,7 +4,6 @@ import com.donts.backend.agent.application.execution.tool.ToolSchemas;
 import com.donts.backend.agent.application.skill.AgentSkills;
 import com.donts.backend.agent.application.skill.dto.FrozenSkill;
 import com.donts.backend.agent.application.task.dto.RunLease;
-import com.donts.backend.agent.application.task.port.TaskStore;
 import com.donts.backend.agent.domain.task.model.AgentToolNames;
 import com.donts.backend.agent.infrastructure.engine.context.BoundedToolOutput;
 import com.donts.backend.agent.infrastructure.sandbox.DemandSandbox;
@@ -54,9 +53,6 @@ public final class SkillToolHandler extends ToolBase {
   /** 按需沙箱门面（非沙箱任务为空，绝不隐式唤醒）。 */
   private final DemandSandbox sandbox;
 
-  /** 任务存储端口（用于幂等持久化 activated_skills，测试可为空）。 */
-  private final TaskStore taskStore;
-
   /** 阻塞读库与挂载所用的有界调度器。 */
   private final Scheduler blocking;
 
@@ -66,7 +62,6 @@ public final class SkillToolHandler extends ToolBase {
       List<FrozenSkill> frozenSkills,
       boolean sandboxEnabled,
       DemandSandbox sandbox,
-      TaskStore taskStore,
       Scheduler blocking) {
     super(definition());
     this.skills = skills;
@@ -74,7 +69,6 @@ public final class SkillToolHandler extends ToolBase {
     this.frozenByName = indexFrozen(frozenSkills);
     this.sandboxEnabled = sandboxEnabled;
     this.sandbox = sandbox;
-    this.taskStore = taskStore;
     this.blocking = blocking;
   }
 
@@ -151,9 +145,6 @@ public final class SkillToolHandler extends ToolBase {
       String sandboxDir = SANDBOX_SKILL_PREFIX + target.name();
       if (sandbox != null) {
         sandboxDir = sandbox.ensureSkillMounted(target.name()).orElse(sandboxDir);
-      }
-      if (taskStore != null) {
-        taskStore.recordActivatedSkill(lease, target.name());
       }
       payload.put("sandboxDir", sandboxDir);
     }
