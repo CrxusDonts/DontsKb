@@ -83,7 +83,7 @@ Agent 不能跳过服务端直接改写你的知识库。凡是涉及正式文�
 遇到可以并行拆分的工作（例如同时核对两批文档再汇总差异），主 Agent 会通过 `delegate_tasks` 派生单层只读子 Agent，各自跑完后再由主 Agent 合并答复。完整交互和后端容错设计见[派生子 Agent 设计](designs/agent-subagents.md)。
 
 - **权限交集与配额**：单次分派最多 3 项并行，同一 `goalRevision` 累计最多 9 项（失败或取消后可以重派同一目标），不支持子 Agent 再嵌套派生。单个子任务最多跑 12 轮，超时动态取 300 至 600 秒并受父任务剩余预算限制。子任务只能在父任务权限交集内调用只读工具（`search_knowledge`、`read_document`、`read_capture`、`search_references`、`open_reference`、`read_execution_result`），不开放写入、外网、MCP 或代码沙箱。产出超过 4,000 字时自动存入执行结果引用（`fullResultRef`），避免静默截断。
-- **推轻摘要、按需拉详情**：为了不让主对话被子任务的细碎过程刷屏，主会话 SSE 只同步子任务的角色、状态、当前动作、轮次、耗时和单调 `traceVersion`。主对话只放一张 2 至 3 行的紧凑卡片；点开卡片后，桌面右侧工作区「子任务」Tab 或窄屏抽屉才会按需调用 `GET /api/v1/agent/tasks/{id}/delegated/{childId}?afterStep=` 拉取传入背景、增量步骤轨迹、关联冻结材料和完整正文。
+- **推轻摘要、按需拉详情**：为了不让主对话被子任务的细碎过程刷屏，主会话 SSE 只同步子任务的角色、状态、当前动作、轮次、耗时和单调 `traceVersion`。主对话中子任务严格位于助手回答正文之前，采用两态静谧呈现：全部完成时默认收起为单行无框静谧时间线（点击可展开）；存在运行中、超时、失败或取消项时自动展开为单一 Native 分组面板（行间 `0.5px` 分隔、裸状态图标、以人类可读 `role` 为主标题，不暴露原始 `goal` 提示词、未渲染 Markdown 或 UUID）。点击子任务行或右侧 `›` 后，桌面右侧工作区「子任务」Tab 或窄屏抽屉才会按需调用 `GET /api/v1/agent/tasks/{id}/delegated/{childId}?afterStep=` 拉取委派指令、传入背景、增量步骤轨迹、关联冻结材料和完整正文。
 - **运行中单停**：通过 `POST /api/v1/agent/tasks/{id}/delegated/{childId}/cancel` 可以单独停掉跑偏或卡住的子任务，不影响兄弟子任务和父任务继续汇总；停止父任务则会一起中止仍在运行的子任务。
 
 ## 四层上下文压缩与占用表盘
@@ -93,9 +93,9 @@ Agent 不能跳过服务端直接改写你的知识库。凡是涉及正式文�
 1. **真实模型窗口解析**：在「设置 → 模型服务 → 高级设置」中可以选填 `contextWindowTokens`（范围 `8,192..4,000,000`，显式填写时须大于最大输出 token）。留空时服务端先查内嵌模型目录 `context-windows.json`，查不到则按模型族推断或回落默认 `500,000`。主动压缩阈值统一设为有效输入窗口的 80%。
 2. **L1 零成本微压缩**：父任务自动把倒数第 4 次之前且超过 `8 KiB`（或内联结果总计超过 `96 KiB`）的 17 个只读或可恢复工具结果存起来，替换成带 `resultRef`、`byteLength` 和前 160 字 `preview` 的轻量存根。最近 4 次结果、错误输出、图片、文章结构基准以及提案、审批和回执永不折叠；模型真需要原文时再调用 `read_execution_result` 分页读回。
 3. **L2 任务内自动摘要压缩**：主任务每次请求模型前先估算断点上下文大小。接近 80% 阈值时，按不可拆散工具调用配对的原子轮次切分，在租约和父任务预算内把较早轮次压成结构化交接摘要并原地写回断点，同时在执行时间线插入一条 `context_compaction` 记录。如果推理还没吐出可见正文就遇到超窗错误，会自动做一次应急压缩再重试。
-4. **手动会话压缩**：会话空闲且有新的已结束对话时，可以在输入框上下文表盘里点压缩，调用 `POST /api/v1/agent/conversations/{id}/compactions`（可选填 500 字以内的保留重点）。服务端生成交接摘要后，在时间线插入默认折叠的 `system/compaction_summary` 分割条，后续新任务和另开分支都从这个锚点起算历史，页面里原有聊天记录和工作集句柄依然保留。
+4. **手动会话压缩（`/compact`）**：会话空闲且有新的已结束对话时，可在输入框发送 `/compact [保留重点]`（在 `/` 快捷菜单中 `命令 /compact` 置顶于 `技能` 之前，保留重点上限 500 个 Unicode 码点），调用 `POST /api/v1/agent/conversations/{id}/compactions`。服务端经 `ModelReasoningEffortPolicy` 自动将中高思考强度降档后生成交接摘要，在时间线插入默认折叠的 `system/compaction_summary` 分割条，后续新任务和另开分支都从这个锚点起算历史，页面里原有聊天记录和工作集句柄依然保留。
 
-在界面上，Web 和 Flutter 都把环形 `ContextMeter` 表盘放在输入框底栏、模型选择器旁边。表盘以真实模型硬窗口为分母，随快照和 SSE 实时刷新 `contextUsage`，点开就能看到各部分占比（系统与工具、压缩摘要、对话历史、工作集、当前任务）、会话累计用量和手动压缩表单。
+在界面上，Web 和 Flutter 都把环形 `ContextMeter` 表盘放在输入框底栏、模型选择器旁边。表盘以真实模型硬窗口为分母，随快照和 SSE 实时刷新 `contextUsage`，点开后呈现精简只读的左对齐单列遥测浮层（不内嵌表单或高饱和主按钮）：包含各部分占比（系统与工具、压缩摘要、对话历史、工作集、当前任务）、基于已结算 `agent_model_reservations` 跨 `responses` 与 `gemini` 协议聚合的真实 `promptCache` 缓存命中率区块、会话累计用量，以及底部静谧提示 `输入 /compact 压缩较早上下文 ›`（点击自动回填 `/compact ` 并聚焦输入框）。
 
 ## 分层记忆与标准 Agent Skills
 
@@ -150,7 +150,8 @@ Agent 不能跳过服务端直接改写你的知识库。凡是涉及正式文�
 
 ## 模型与工具服务设置
 
-- **模型服务商与模型档案**：在「设置 → 模型服务」添加 OpenAI Responses 或 Google Gemini 服务商（`/model-providers`），在服务商下维护多个独立模型档案（`/model-profiles`），可分别设置模型标识、显示名、图片能力、推理摘要开关（`reasoningSummary`，仅对支持模型启用）、最大输出 token（留空自动 16,384）和可选上下文窗口。账号默认模型只用于新会话；已有会话通过输入区选择模型（`/conversations/{id}/model`），按选择修订顺序提交，不改写正在运行任务的冻结绑定。
+- **模型服务商与模型档案**：在「设置 → 模型服务」添加 OpenAI Responses 或 Google Gemini 服务商（`/model-providers`），在服务商下维护多个独立模型档案（`/model-profiles`），可分别设置模型标识、显示名、图片能力、推理摘要开关（`reasoningSummary`，仅对支持模型启用）、默认思考强度与可选自定义档位、最大输出 token（留空自动 16,384）和可选上下文窗口。账号默认模型只用于新会话；已有会话通过输入区统一的「模型 + 思考强度」选择器切换模型（`/conversations/{id}/model`）和会话级思考强度（`PUT /api/v1/agent/conversations/{id}/reasoning-effort`，广播 `reasoning_effort_changed` SSE，传 `null` 恢复跟随模型默认，不改写正在运行任务的冻结绑定）。
+- **思考强度策略与 Gemini 原生适配**：服务端由 `ModelReasoningEffortPolicy` 执行三级解析（档案显式配置 → 已知推理模型族自动推断 → 非推理/未知模型返回空档位，零手工配置即可用），并原生适配 Google Gemini `ThinkingConfig`（Gemini 3+/4+ 使用 `thinkingLevel`，Gemini 2.5 系列映射为 `thinkingBudget` 整数预算）。输入区不新增独立强度胶囊，而是在模型按钮以 `模型 · 档位` 紧凑呈现，并在模型弹层底部固定 `思考强度` 分段控件一站式切换（非推理模型自动隐藏）。
 - **工具服务与出站代理**：在「设置 → 连接与授权」配置 Tavily（联网搜索与网页提取）、E2B（API Key、模板和默认关闭的「允许沙箱访问公网」开关 `allowInternet`），以及账号级出站代理（`outbound_proxy`，通过自托管 [ops/cf-proxy](../ops/cf-proxy/src/index.ts) 中继受控外部请求；Gemini 服务商可单独启用代理，Responses 与 R2/S3 走直连）。所有 API Key 在服务端加密保存且不回显，修改端点或协议时需重新输入密钥。
 - **执行额度**：通过 `/execution-settings` 在部署上限内调整后续预算轮次的主动执行时长、模型请求数、工具调用数和输出 token 预留上限，默认值与服务端护栏见[后端 Agent 运行实现](../backend/docs/agent-runtime.md)。
 - **服务端可观测性（可选）**：部署环境配置 Langfuse Cloud（`LANGFUSE_BASE_URL` / `LANGFUSE_PUBLIC_KEY` / `LANGFUSE_SECRET_KEY`）后，后端通过独立受管 OpenTelemetry SDK 异步直连 OTLP v4 上报主/子 Agent、工具调用、上下文压缩及后台模型调用的完整追踪与互斥 Token 分桶；未配置或导出异常时静默降级，不阻断对话与任务执行。
@@ -172,7 +173,7 @@ Agent 不能跳过服务端直接改写你的知识库。凡是涉及正式文�
 | 记忆与收集授权 | `GET/DELETE /memories`、`PATCH/DELETE /memories/{id}`、`GET/PUT /memory-settings`、`GET/POST /conversations/{id}/capture-grants`、`DELETE /capture-grants/{id}` | 个人长期记忆管理与开关、会话级临时收集授权 |
 | 技能管理 | `GET/POST /skills`、`GET/PUT/DELETE /skills/{id}`、`PATCH /skills/{id}/enabled`、`POST /skills/import`、`POST /skills/inspect-url`、`POST /skills/import-url` | 内置与自定义 `SKILL.md` 管理、启停、本地包导入与远程 URL/GitHub 预览导入 |
 | MCP 连接与授权 | `GET /connection-options`、`GET/POST /connections`、`POST /connections/{id}/probe`、`POST /connections/{id}/oauth/start`、`GET /mcp/oauth/callback`、`DELETE /connections/{id}`、`GET /connections/{id}/grants`、`DELETE /connection-grants/{id}` | 远程 MCP 目录、连通探测、OAuth 授权与资源授权撤销 |
-| 模型、服务与额度 | `GET/POST /model-providers`、`PUT /model-providers/{providerId}`、`POST /model-providers/{providerId}/archive`、`GET/POST /model-profiles`、`PUT /model-profiles/{profileId}`、`PUT /model-profiles/default`、`POST /model-profiles/{profileId}/archive`、`GET/PUT /conversations/{conversation}/model`、`GET/PUT /service-settings/{provider}`、`GET/PUT /execution-settings`、`GET /sandbox/capabilities` | 服务商与模型档案、会话模型选择、Tavily/E2B/出站代理设置、执行额度与沙箱就绪状态 |
+| 模型、服务与额度 | `GET/POST /model-providers`、`PUT /model-providers/{providerId}`、`POST /model-providers/{providerId}/archive`、`GET/POST /model-profiles`、`PUT /model-profiles/{profileId}`、`PUT /model-profiles/default`、`POST /model-profiles/{profileId}/archive`、`GET/PUT /conversations/{conversation}/model`、`PUT /conversations/{id}/reasoning-effort`、`GET/PUT /service-settings/{provider}`、`GET/PUT /execution-settings`、`GET /sandbox/capabilities` | 服务商与模型档案、会话模型与思考强度覆盖、Tavily/E2B/出站代理设置、执行额度与沙箱就绪状态 |
 | 事件流 | `GET /conversations/{id}/events?after=…` | authenticated fetch SSE 增量订阅 |
 
 ### SSE 增量协议（`schemaVersion: 2`）
@@ -180,7 +181,7 @@ Agent 不能跳过服务端直接改写你的知识库。凡是涉及正式文�
 客户端先调用 `GET /conversations/{id}/snapshot` 拿到一致快照和基准 `sequence`，再通过 authenticated fetch 订阅 `GET /conversations/{id}/events?after=<sequence>`。鉴权凭据只放在请求头，不放进 URL。
 
 - **事件白名单**：
-  - 核心会话事件（12 类）：`message`、`schedule_changed`、`approval_mode_changed`、`delivery`、`task`、`activity`、`message_delta`、`thinking_delta`、`message_closed`、`approval`、`result`、`error`。其中 `message`、`schedule_changed` 与 `approval_mode_changed` 允许 `taskId` 为空。
+  - 核心会话事件（13 类）：`message`、`schedule_changed`、`approval_mode_changed`、`reasoning_effort_changed`、`delivery`、`task`、`activity`、`message_delta`、`thinking_delta`、`message_closed`、`approval`、`result`、`error`。其中 `message`、`schedule_changed`、`approval_mode_changed` 与 `reasoning_effort_changed` 允许 `taskId` 为空。
   - 沙箱工作区事件（4 类）：`sandbox_state`、`workspace_checkpointed`、`workspace_output`、`sandbox_command`。
 - **序列与重同步**：同一会话的所有事件共享单调递增 `sequence`。客户端按 `sequence` 去重；如果出现序列缺口、协议版本不是 `2`，或收到 `409`（游标超出 7 天增量保留窗口或指向未来序列），客户端会重新拉取完整快照再续连。Flutter 端遇到尚未认识的未来事件类型会直接跳过，避免触发反复重连。
 - **心跳与连接护栏**：服务端响应显式关闭代理缓冲（`Cache-Control: no-cache, no-transform`、`X-Accel-Buffering: no`），空闲建连时立即发出一帧心跳避免经过代理时首包卡住；随后每 15 秒发送保活并在 24 秒主动轮换连接。客户端配有 30 秒无数据看门狗和指数退避重连，遇到 `401/403/404` 立即停连。
