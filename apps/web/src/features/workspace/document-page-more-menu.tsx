@@ -185,7 +185,7 @@ export function DocumentPageMoreMenu({
         onClick={() => run(() => binding?.openFind(), true)}
       >
         <Search aria-hidden="true" />
-        查找与替换<Kbd className="ml-auto">⌘F</Kbd>
+        查找与替换<Kbd className="ml-auto hidden md:inline-flex">⌘F</Kbd>
       </Button>
       {!desktop && (
         <>
@@ -217,11 +217,15 @@ export function DocumentPageMoreMenu({
           </Button>
         </>
       )}
-      <div role="separator" className="my-1 h-px bg-kb-line" />
-      <Button variant="ghost" className={documentPageMenuItemClass} onClick={() => run(onShortcuts, true)}>
-        <Keyboard aria-hidden="true" />
-        键盘快捷键
-      </Button>
+      {desktop && (
+        <>
+          <div role="separator" className="my-1 h-px bg-kb-line" />
+          <Button variant="ghost" className={documentPageMenuItemClass} onClick={() => run(onShortcuts, true)}>
+            <Keyboard aria-hidden="true" />
+            键盘快捷键
+          </Button>
+        </>
+      )}
       <div role="separator" className="my-1 h-px bg-kb-line" />
       <div ref={trashContainer} className="grid gap-0.5" />
     </div>

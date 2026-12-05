@@ -1,5 +1,9 @@
 import { cn } from '@dontskb/ui/kit/cn';
 import { FileText, Inbox, Paperclip, Plus } from 'lucide-react';
+import {
+  ConversationCompactionPopover,
+  type ConversationCompactionPopoverProps,
+} from '../conversation/conversation-compaction-popover';
 import { Button } from '../cuelark/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '../cuelark/dropdown-menu';
 import { Tooltip, TooltipContent, TooltipTrigger } from '../cuelark/tooltip';
@@ -7,6 +11,13 @@ import { AgentInternalLink } from '../navigation';
 import { AgentApprovalControl, type ApprovalMode } from './agent-approval-control';
 import { resolveModelSettingsHref } from './agent-draft-storage';
 import { type AgentModelChoice, AgentModelControl } from './agent-model-control';
+
+export type ComposerCompactionControl = Omit<
+  ConversationCompactionPopoverProps,
+  'buttonSize' | 'popoverSide' | 'hidePercentOnNarrow'
+> & {
+  scopeKey: string;
+};
 
 export function ComposerToolbar({
   frozenInput,
@@ -25,6 +36,7 @@ export function ComposerToolbar({
   approvalControl,
   modelChoice,
   modelName,
+  compactionControl,
   onSelectLocalFiles,
   onOpenPicker,
   onSupplement,
@@ -52,13 +64,15 @@ export function ComposerToolbar({
     | undefined;
   modelChoice?: AgentModelChoice | undefined;
   modelName?: string | undefined;
+  compactionControl?: ComposerCompactionControl | undefined;
   onSelectLocalFiles: () => void;
   onOpenPicker: (kind: 'page' | 'capture') => void;
   onSupplement: () => void;
 }) {
+  const narrowCompact = running && hasSendTarget;
   return (
     <>
-      <div className="flex min-w-0 items-center gap-1">
+      <div className="flex shrink-0 items-center gap-1">
         <DropdownMenu>
           <Tooltip>
             <TooltipTrigger asChild>
@@ -67,7 +81,7 @@ export function ComposerToolbar({
                   size="icon-sm"
                   variant="ghost"
                   aria-label="添加附件"
-                  className="size-7 rounded-full border-0 bg-kb-subtle/80 text-kb-fg-muted hover:bg-kb-subtle hover:text-kb-fg"
+                  className="size-7 shrink-0 rounded-full border-0 bg-transparent text-muted-foreground hover:bg-muted hover:text-foreground"
                   disabled={frozenInput}
                 >
                   <Plus aria-hidden />
@@ -101,13 +115,14 @@ export function ComposerToolbar({
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
-      <div className="ml-auto flex min-w-0 max-w-full flex-wrap items-center justify-end gap-1.5 @max-[380px]:gap-1">
+      <div className="ml-auto flex min-w-0 flex-1 flex-nowrap items-center justify-end gap-1">
         {canSupplement && (
           <Button
             type="button"
             variant="ghost"
-            size="sm"
+            size="xs"
             aria-label="补充到当前任务"
+            className="h-7 shrink-0 px-2"
             disabled={sendDisabled}
             onClick={onSupplement}
           >
@@ -126,16 +141,11 @@ export function ComposerToolbar({
             disabled={frozenInput}
             busy={approvalControl.busy}
             error={approvalControl.error}
-            compact={running && hasSendTarget}
+            compact={narrowCompact}
           />
         )}
         {modelChoice ? (
-          <AgentModelControl
-            choice={modelChoice}
-            disabled={frozenInput}
-            align="end"
-            compact={running && hasSendTarget}
-          />
+          <AgentModelControl choice={modelChoice} disabled={frozenInput} align="end" compact={narrowCompact} />
         ) : (
           modelName && (
             <Tooltip>
@@ -145,8 +155,10 @@ export function ComposerToolbar({
                   aria-label="配置模型服务"
                   title="配置模型服务"
                   className={cn(
-                    'inline-flex h-7 max-w-36 items-center truncate rounded-full bg-kb-subtle/80 px-2.5 text-xs text-kb-fg-muted no-underline transition-colors hover:bg-kb-subtle hover:text-kb-fg',
-                    running && hasSendTarget && '@max-[420px]:max-w-20',
+                    "relative inline-flex h-7 min-w-0 shrink max-w-36 items-center truncate rounded-full bg-transparent px-2 text-xs text-muted-foreground no-underline transition-colors hover:bg-muted hover:text-foreground pointer-coarse:after:absolute pointer-coarse:after:-inset-1.5 pointer-coarse:after:content-['']",
+                    narrowCompact
+                      ? '@max-[420px]:max-w-[92px] @max-[360px]:max-w-[76px]'
+                      : '@max-[420px]:max-w-[120px] @max-[360px]:max-w-[100px]',
                   )}
                 >
                   {modelName}
@@ -155,6 +167,21 @@ export function ComposerToolbar({
               <TooltipContent>配置模型服务</TooltipContent>
             </Tooltip>
           )
+        )}
+        {compactionControl && (
+          <ConversationCompactionPopover
+            key={compactionControl.scopeKey}
+            tasks={compactionControl.tasks}
+            messages={compactionControl.messages}
+            hasSnapshot={compactionControl.hasSnapshot}
+            compacting={compactionControl.compacting}
+            contextUsage={compactionControl.contextUsage}
+            sessionUsage={compactionControl.sessionUsage}
+            onCompact={compactionControl.onCompact}
+            buttonSize="icon-sm"
+            popoverSide="top"
+            hidePercentOnNarrow={narrowCompact}
+          />
         )}
       </div>
     </>

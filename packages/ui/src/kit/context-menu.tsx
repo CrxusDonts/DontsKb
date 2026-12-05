@@ -6,11 +6,16 @@ export function ContextMenu(props: React.ComponentProps<typeof MenuPrimitive.Roo
   return <MenuPrimitive.Root data-slot="context-menu" {...props} />;
 }
 
-export function ContextMenuTrigger({ className, ...props }: React.ComponentProps<typeof MenuPrimitive.Trigger>) {
+export function ContextMenuTrigger({
+  className,
+  asChild,
+  ...props
+}: React.ComponentProps<typeof MenuPrimitive.Trigger>) {
   return (
     <MenuPrimitive.Trigger
       data-slot="context-menu-trigger"
-      className={cn('pointer-coarse:min-h-11', className)}
+      asChild={asChild}
+      className={cn(!asChild && 'pointer-coarse:min-h-11', className)}
       {...props}
     />
   );

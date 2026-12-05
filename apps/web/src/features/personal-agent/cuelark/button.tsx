@@ -7,7 +7,7 @@ import * as React from 'react';
 import { cuePing } from './motion';
 import { cn } from './utils';
 
-const buttonVariants = cva('relative overflow-hidden', {
+const buttonVariants = cva('relative overflow-hidden pointer-coarse:overflow-visible', {
   variants: {
     variant: {
       primary: '',
@@ -19,13 +19,14 @@ const buttonVariants = cva('relative overflow-hidden', {
       link: 'h-auto border-transparent bg-transparent px-0 text-foreground underline decoration-border underline-offset-4 hover:bg-transparent hover:decoration-foreground',
     },
     size: {
-      xs: "h-ctl-xs gap-1 rounded-md px-2 text-xs [&_svg:not([class*='size-'])]:size-3.5",
-      sm: "h-ctl-sm gap-1 rounded-md px-2.5 text-[0.8125rem] [&_svg:not([class*='size-'])]:size-3.5",
+      xs: "h-ctl-xs gap-1 rounded-md px-2 text-xs pointer-coarse:min-h-0 pointer-coarse:after:absolute pointer-coarse:after:-inset-1.5 pointer-coarse:after:content-[''] [&_svg:not([class*='size-'])]:size-3.5",
+      sm: "h-ctl-sm gap-1 rounded-md px-2.5 text-[0.8125rem] pointer-coarse:min-h-0 pointer-coarse:after:absolute pointer-coarse:after:-inset-1.5 pointer-coarse:after:content-[''] [&_svg:not([class*='size-'])]:size-3.5",
       md: 'h-ctl-md px-3',
       lg: 'h-ctl-lg gap-2 px-4',
-      icon: 'size-ctl-md px-0 pointer-coarse:min-w-11',
-      'icon-sm': 'size-ctl-sm rounded-md px-0 pointer-coarse:min-w-11',
-      'icon-lg': 'size-ctl-lg px-0 pointer-coarse:min-w-11',
+      icon: "size-ctl-md px-0 pointer-coarse:min-h-0 pointer-coarse:after:absolute pointer-coarse:after:-inset-1.5 pointer-coarse:after:content-['']",
+      'icon-sm':
+        "size-ctl-sm rounded-md px-0 pointer-coarse:min-h-0 pointer-coarse:after:absolute pointer-coarse:after:-inset-1.5 pointer-coarse:after:content-['']",
+      'icon-lg': 'size-ctl-lg px-0',
     },
     pill: {
       true: 'rounded-full',
@@ -100,7 +101,7 @@ function Button({
       className={cn(buttonVariants({ variant: resolvedVariant, size: resolvedSize, pill }), className)}
       onPointerDown={e => {
         onPointerDown?.(e);
-        if (ping && !e.defaultPrevented) cuePing(e.currentTarget, e);
+        if (ping && !e.defaultPrevented && e.pointerType !== 'touch') cuePing(e.currentTarget, e);
       }}
       onClick={e => {
         onClick?.(e);

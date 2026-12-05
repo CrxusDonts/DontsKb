@@ -72,8 +72,8 @@ export function AgentModelControl({
       pending={choice.pending}
       className={
         compact
-          ? 'max-w-32 shrink @max-[420px]:max-w-24 @max-[360px]:max-w-20'
-          : 'max-w-44 shrink @max-[420px]:max-w-28'
+          ? 'min-w-0 shrink max-w-28 @max-[420px]:max-w-[92px] @max-[360px]:max-w-[76px]'
+          : 'min-w-0 shrink max-w-44 @max-[420px]:max-w-[120px] @max-[360px]:max-w-[100px]'
       }
       onValueChange={id => void choice.onChoose(id)}
       notice={

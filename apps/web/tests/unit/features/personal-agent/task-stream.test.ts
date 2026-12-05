@@ -812,3 +812,60 @@ it('updates conversation.approvalMode and updatedAt on approval_mode_changed eve
   expect(next.conversation.updatedAt).toBe('2026-04-06T00:02:00Z');
   expect(next.sequence).toBe(3);
 });
+
+it('reconciles live contextUsage from active task latestInputTokens and ignores null contextUsage payloads', () => {
+  const initialUsage = {
+    usedTokens: 2_000,
+    meterMaxTokens: 1_000_000,
+    hardWindowTokens: 1_000_000,
+    triggerTokens: 160_000,
+    reservedOutputTokens: 8_000,
+    windowSource: 'inferred' as const,
+    estimationMode: 'estimated' as const,
+    modelName: 'gemini-3-pro',
+    historyTurns: 1,
+    historyOmitted: 0,
+    compactableTurns: 1,
+    canCompact: false,
+    compactDisabledReason: 'task_active',
+    breakdown: {
+      systemAndTools: 1_200,
+      compactionSummary: 0,
+      history: 500,
+      workingSet: 200,
+      currentTask: 100,
+    },
+    lastCompaction: null,
+  };
+  const base: TaskSnapshot = {
+    ...snapshot,
+    contextUsage: initialUsage,
+  };
+  const next = applyTaskEvent(base, {
+    ...event,
+    eventId: 'task-live-usage',
+    sequence: 3,
+    kind: 'task',
+    payload: {
+      contextUsage: null as never,
+      task: {
+        ...task,
+        status: 'running',
+        executionUsage: {
+          modelCharges: 2,
+          modelAttempts: 2,
+          toolCharges: 1,
+          toolAttempts: 1,
+          outputTokensUsed: 800,
+          outputTokensReserved: 0,
+          outputUsageUnknownAttempts: 0,
+          inputTokens: 10_000,
+          latestInputTokens: 6_400,
+        },
+      },
+    },
+  });
+  expect(next.contextUsage?.usedTokens).toBe(6_400);
+  expect(next.contextUsage?.estimationMode).toBe('exact');
+  expect(next.contextUsage?.breakdown.currentTask).toBe(4_500);
+});

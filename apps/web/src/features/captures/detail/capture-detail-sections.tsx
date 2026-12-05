@@ -15,6 +15,7 @@ import { Tooltip, TooltipProvider } from '@dontskb/ui/kit/tooltip';
 import { Check, ChevronDown, Hash, Pencil, RefreshCw, SendHorizontal, Sparkles, Trash2, X } from 'lucide-react';
 import { type KeyboardEvent, useRef, useState } from 'react';
 import { isImeComposing } from '@dontskb/editor/browser/ime';
+import { useMediaQuery } from '../../../ui/use-media-query';
 import type { CaptureDetail, CaptureEnrichment } from '../capture-api';
 import { formatCaptureShortTime } from '../listing/capture-copy';
 import type { TitleSaveStatus } from './use-capture-detail-mutations';
@@ -203,7 +204,7 @@ export function CaptureTagEditor({
                   setSuggestOpen(false);
                 }
               }}
-              className="h-6 w-28 rounded-full border-0 bg-kb-subtle/80 pr-2.5 pl-5.5 text-[11.5px] text-kb-fg placeholder:text-kb-fg-faint focus:bg-kb-surface focus:ring-2 focus:ring-kb-ring focus:outline-none"
+              className="h-6 w-28 rounded-full border-0 bg-kb-subtle/80 pr-2.5 pl-5.5 text-[11.5px] max-md:text-base text-kb-fg placeholder:text-kb-fg-faint focus:bg-kb-surface focus:ring-2 focus:ring-kb-ring focus:outline-none"
             />
             {suggestOpen && suggestions.length > 0 && (
               <div
@@ -443,7 +444,7 @@ export function CaptureEntryTimeline({
                           onCancelEditEntry();
                         }
                       }}
-                      className="text-[13px] leading-relaxed"
+                      className="text-[13px] max-md:text-base leading-relaxed"
                     />
                     <div className="flex items-center justify-end gap-1.5">
                       <Button size="sm" variant="ghost" onClick={onCancelEditEntry}>
@@ -487,6 +488,7 @@ export function CaptureEntryComposer({
   compact?: boolean;
 }) {
   const entryComposing = useRef(false);
+  const finePointer = useMediaQuery('(hover: hover) and (pointer: fine)', true);
 
   return (
     <div className="flex items-end gap-2 rounded-[14px] border-0 bg-kb-surface px-3.5 py-2.5 shadow-kb-card focus-within:shadow-kb-surface focus-within:ring-[3px] focus-within:ring-kb-ring">
@@ -495,7 +497,7 @@ export function CaptureEntryComposer({
         rows={compact ? 1 : 2}
         disabled={entryBusy}
         value={entryInput}
-        placeholder="写一条追记…（Enter 发送，Shift+Enter 换行）"
+        placeholder={finePointer ? '写一条追记…（Enter 发送，Shift+Enter 换行）' : '写一条追记…'}
         onCompositionStart={() => {
           entryComposing.current = true;
         }}
@@ -509,7 +511,7 @@ export function CaptureEntryComposer({
             onAddEntry();
           }
         }}
-        className="min-h-[36px] flex-1 resize-none border-0 bg-transparent p-0 text-[13px] leading-6 shadow-none focus-visible:bg-transparent focus-visible:ring-0"
+        className="min-h-[36px] flex-1 resize-none border-0 bg-transparent p-0 text-[13px] max-md:text-base leading-6 shadow-none focus-visible:bg-transparent focus-visible:ring-0"
       />
       <IconButton
         size="sm"

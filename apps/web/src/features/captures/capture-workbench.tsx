@@ -85,6 +85,7 @@ export function CaptureWorkbench({
   const client = useQueryClient();
   const router = useRouter({ warn: false });
   const filterController = useContext(CaptureFilterNavigationContext);
+  const desktop = useMediaQuery('(min-width: 768px)', true);
   const wideSplit = useWideSplitBreakpoint();
 
   const filterState = useMemo(() => filtersFromSearch({ ...rawFilters }), [rawFilters]);
@@ -375,6 +376,13 @@ export function CaptureWorkbench({
   );
 
   const views: CaptureView[] = ['all', 'pinned', 'random', 'archived', 'trashed'];
+  const mobileQuickViews: ReadonlyArray<{ view: CaptureView; label: string }> = [
+    { view: 'all', label: '全部' },
+    { view: 'pinned', label: '星标' },
+    { view: 'random', label: '随便看看' },
+    { view: 'archived', label: '归档' },
+    ...(filterState.view === 'trashed' ? [{ view: 'trashed' as const, label: '回收站' }] : []),
+  ];
   const kinds: CaptureKind[] = ['note', 'link', 'quote', 'image'];
   const useInlineSplitPane = Boolean(activeId && wideSplit && !compactFilters && !dialogExpanded);
   const useDialogDetail = Boolean(activeId && !useInlineSplitPane);
@@ -423,18 +431,21 @@ export function CaptureWorkbench({
       className="inbox-workspace flex min-h-0 w-full flex-1 overflow-hidden bg-kb-paper"
     >
       {/* 主内容流：未选中卡片时居中舒展，点选卡片后流畅让出右侧 440px 精读栏 */}
-      <div className="min-w-0 flex-1 overflow-y-auto px-4 pt-5 pb-14 sm:px-7">
+      <div className="min-w-0 flex-1 overflow-y-auto px-3.5 pt-3.5 pb-24 sm:px-7 sm:pt-5 md:pb-14">
         <div
-          className={`mx-auto flex w-full flex-col gap-4 transition-[max-width] duration-(--kb-dur-panel) ease-(--kb-ease-out) motion-reduce:transition-none ${
+          className={`mx-auto flex w-full flex-col gap-3.5 sm:gap-4 transition-[max-width] duration-(--kb-dur-panel) ease-(--kb-ease-out) motion-reduce:transition-none ${
             useInlineSplitPane ? 'max-w-none' : layout === 'list' ? 'max-w-[760px]' : 'max-w-[1080px]'
           }`}
         >
-          {/* 顶部单行轻捕捉框（回收站视图仅保留弹窗宿主） */}
-          <CaptureComposerHost quick={filterState.view !== 'trashed'} pendingText={pendingText} />
+          {/* 顶部单行轻捕捉框（移动端收敛到右下角悬浮 + 随手记 FAB，回收站视图仅保留弹窗宿主） */}
+          <CaptureComposerHost
+            quick={filterState.view !== 'trashed' && (compactFilters || desktop)}
+            pendingText={pendingText}
+          />
 
           <div className="flex flex-col gap-2.5">
             <div className="flex flex-wrap items-center justify-between gap-2.5">
-              <div className="relative min-w-[200px] flex-1">
+              <div className="relative min-w-0 flex-1">
                 <Search
                   size={14}
                   className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-kb-fg-faint"
@@ -458,7 +469,7 @@ export function CaptureWorkbench({
                       clearSearch();
                     }
                   }}
-                  className="h-[36px] rounded-kb-control border-0 bg-kb-surface pr-8 pl-8.5 text-[13px] shadow-kb-card focus-visible:bg-kb-surface"
+                  className="h-[36px] rounded-kb-control border-0 bg-kb-surface pr-8 pl-8.5 text-[13px] max-md:text-base shadow-kb-card focus-visible:bg-kb-surface"
                 />
                 {searchInput && (
                   <IconButton
@@ -479,18 +490,49 @@ export function CaptureWorkbench({
                   </Button>
                 )}
 
-                <Segmented
-                  aria-label="布局视图"
-                  size="sm"
-                  value={layout}
-                  onValueChange={handleLayoutChange}
-                  options={[
-                    { value: 'masonry', label: '瀑布流' },
-                    { value: 'list', label: '时间流' },
-                  ]}
-                />
+                <div className="hidden sm:inline-flex">
+                  <Segmented
+                    aria-label="布局视图"
+                    size="sm"
+                    value={layout}
+                    onValueChange={handleLayoutChange}
+                    options={[
+                      { value: 'masonry', label: '瀑布流' },
+                      { value: 'list', label: '时间流' },
+                    ]}
+                  />
+                </div>
               </div>
             </div>
+
+            {/* 移动端单行可横向滚动快速视图切换条 */}
+            {!compactFilters && (
+              <div
+                role="tablist"
+                aria-label="收集箱视图筛选"
+                className="flex items-center gap-1.5 overflow-x-auto pb-0.5 md:hidden [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+              >
+                {mobileQuickViews.map(({ view, label }) => {
+                  const active = filterState.view === view;
+                  return (
+                    <button
+                      key={view}
+                      type="button"
+                      role="tab"
+                      aria-selected={active}
+                      onClick={() => applyFilters({ view, ...(filters.q ? { q: filters.q } : {}) })}
+                      className={`relative h-7 shrink-0 cursor-pointer rounded-full border-0 px-3 text-xs transition-colors pointer-coarse:after:absolute pointer-coarse:after:-inset-1.5 pointer-coarse:after:content-[''] ${
+                        active
+                          ? 'bg-kb-primary font-medium text-kb-on-primary shadow-xs'
+                          : 'bg-kb-surface text-kb-fg-muted shadow-kb-card hover:text-kb-fg'
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
 
             {/* 紧凑内嵌模式（如扩展端侧工作台）：提供视图与类型快速切换条 */}
             {compactFilters && (
@@ -619,7 +661,7 @@ export function CaptureWorkbench({
           size="sm"
           aria-label="随手记"
           onClick={() => window.dispatchEvent(new Event('dontskb:capture-compose'))}
-          className="fixed right-4 bottom-[calc(70px+env(safe-area-inset-bottom))] z-10 h-11 gap-1.5 rounded-full bg-kb-primary px-4 text-[13.5px] font-medium text-kb-on-primary shadow-kb-overlay hover:bg-kb-primary-hover md:hidden"
+          className="fixed right-4 bottom-[calc(68px+max(env(safe-area-inset-bottom,0px),var(--mobile-safe-bottom,0px)))] z-10 h-11 gap-1.5 rounded-full bg-kb-primary px-4 text-[13.5px] font-medium text-kb-on-primary shadow-kb-overlay hover:bg-kb-primary-hover md:hidden [html[data-keyboard=open]_&]:hidden"
         >
           <Plus size={16} aria-hidden="true" />
           随手记

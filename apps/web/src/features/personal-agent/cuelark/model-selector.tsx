@@ -82,12 +82,12 @@ function ModelSelector({
           disabled={disabled}
           aria-busy={pending || undefined}
           className={cn(
-            'flex h-7 items-center gap-1.5 rounded-full px-2 text-xs text-muted-foreground outline-none transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 data-[state=open]:bg-muted data-[state=open]:text-foreground',
+            "relative flex h-7 min-w-0 items-center gap-1 rounded-full bg-transparent px-2 text-xs text-muted-foreground outline-none transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 data-[state=open]:bg-muted data-[state=open]:text-foreground pointer-coarse:after:absolute pointer-coarse:after:-inset-1.5 pointer-coarse:after:content-['']",
             className,
           )}
         >
           {pending ? <Spinner /> : current && <ProviderMark provider={current.name} compact />}
-          <span id={description} className="truncate font-medium">
+          <span id={description} className="min-w-0 truncate font-medium">
             {label}
           </span>
           {notice && !pending && (
@@ -95,7 +95,7 @@ function ModelSelector({
               切换失败
             </span>
           )}
-          <ChevronDownIcon className="size-3.5" />
+          <ChevronDownIcon className="size-3 shrink-0 opacity-60" />
         </button>
       </PopoverTrigger>
       {open && (

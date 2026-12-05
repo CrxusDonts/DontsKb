@@ -40,6 +40,10 @@
     padding-inline: calc(var(--mobile-safe-left, 0px) + var(--mobile-pane-left, 0px))
       calc(var(--mobile-safe-right, 0px) + var(--mobile-pane-right, 0px));
   }
+  /* AppShell owns its own bottom safe-area and keyboard insets; avoid stacking twice. */
+  html[data-platform="mobile"] body:has([data-app-shell]) {
+    padding-bottom: 0px;
+  }
   html[data-platform="mobile"]::before {
     content: "";
     position: fixed;

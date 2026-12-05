@@ -12,6 +12,7 @@ import { Tooltip, TooltipProvider } from '@dontskb/ui/kit/tooltip';
 import {
   Archive,
   ArchiveRestore,
+  ArrowLeft,
   Check,
   ChevronLeft,
   ChevronRight,
@@ -78,29 +79,48 @@ export function CaptureDetailHeader({
   onClose: () => void;
 }) {
   return (
-    <header className="flex h-12 shrink-0 items-center justify-between gap-2 border-b border-kb-line/70 bg-kb-paper px-3 sm:gap-3 sm:px-4">
-      <div className="flex min-w-0 items-center gap-1.5 sm:gap-2">
-        {detail && <Badge tone="neutral">{captureKindLabels[detail.kind]}</Badge>}
+    <header className="flex h-12 shrink-0 items-center justify-between gap-1.5 border-b border-kb-line/70 bg-kb-paper px-2.5 sm:gap-3 sm:px-4">
+      <div className="flex min-w-0 items-center gap-1 sm:gap-2">
+        <Button
+          size="sm"
+          variant="ghost"
+          aria-label="返回"
+          onClick={onClose}
+          className="h-8 shrink-0 gap-1 px-1.5 text-[13px] text-kb-fg md:hidden"
+        >
+          <ArrowLeft size={16} aria-hidden />
+          <span>返回</span>
+        </Button>
+        {detail && (
+          <Badge tone="neutral" className="hidden md:inline-flex">
+            {captureKindLabels[detail.kind]}
+          </Badge>
+        )}
         {items.length > 1 && onSelectId && (
-          <div className="flex shrink-0 items-center gap-0.5 text-kb-fg-muted">
-            <IconButton
-              size="sm"
-              label="上一张卡片 (K)"
-              disabled={!prevItem}
-              onClick={() => prevItem && onSelectId(prevItem.id)}
-              icon={<ChevronLeft size={16} aria-hidden />}
-            />
-            <span className="shrink-0 whitespace-nowrap px-1 font-kb-mono text-[11.5px] tabular-nums text-kb-fg-faint">
-              {currentIndex >= 0 ? `${currentIndex + 1} / ${items.length}` : ''}
+          <>
+            <span className="shrink-0 whitespace-nowrap font-kb-mono text-[11.5px] tabular-nums text-kb-fg-faint md:hidden">
+              {currentIndex >= 0 ? `${currentIndex + 1}/${items.length}` : ''}
             </span>
-            <IconButton
-              size="sm"
-              label="下一张卡片 (J)"
-              disabled={!nextItem}
-              onClick={() => nextItem && onSelectId(nextItem.id)}
-              icon={<ChevronRight size={16} aria-hidden />}
-            />
-          </div>
+            <div className="hidden shrink-0 items-center gap-0.5 text-kb-fg-muted md:flex">
+              <IconButton
+                size="sm"
+                label="上一张卡片 (K)"
+                disabled={!prevItem}
+                onClick={() => prevItem && onSelectId(prevItem.id)}
+                icon={<ChevronLeft size={16} aria-hidden />}
+              />
+              <span className="shrink-0 whitespace-nowrap px-1 font-kb-mono text-[11.5px] tabular-nums text-kb-fg-faint">
+                {currentIndex >= 0 ? `${currentIndex + 1} / ${items.length}` : ''}
+              </span>
+              <IconButton
+                size="sm"
+                label="下一张卡片 (J)"
+                disabled={!nextItem}
+                onClick={() => nextItem && onSelectId(nextItem.id)}
+                icon={<ChevronRight size={16} aria-hidden />}
+              />
+            </div>
+          </>
         )}
         {detail?.kind !== 'link' && detail?.sourceUrl && (
           <a
@@ -108,7 +128,7 @@ export function CaptureDetailHeader({
             target="_blank"
             rel="noopener noreferrer"
             referrerPolicy="no-referrer"
-            className="hidden min-w-0 items-center gap-1 rounded-kb-menu-item px-2 py-1 text-[12px] text-kb-fg-muted transition-colors hover:bg-kb-hover hover:text-kb-primary sm:inline-flex"
+            className="hidden min-w-0 items-center gap-1 rounded-kb-menu-item px-2 py-1 text-[12px] text-kb-fg-muted transition-colors hover:bg-kb-hover hover:text-kb-primary md:inline-flex"
           >
             <span className="max-w-[200px] truncate">{hostname || detail.sourceUrl}</span>
             <ExternalLink size={12} className="shrink-0" aria-hidden />
@@ -124,12 +144,13 @@ export function CaptureDetailHeader({
                 <Button
                   size="sm"
                   variant={detail.pinned ? 'secondary' : 'ghost'}
+                  aria-label={detail.pinned ? '已星标' : '星标'}
                   disabled={actionBusy}
                   onClick={onTogglePin}
-                  className={`shrink-0 whitespace-nowrap ${detail.pinned ? 'border-kb-primary/30 bg-kb-tint text-kb-primary' : ''}`}
+                  className={`shrink-0 whitespace-nowrap max-md:size-7 max-md:px-0 ${detail.pinned ? 'border-kb-primary/30 bg-kb-tint text-kb-primary' : ''}`}
                 >
                   <Star size={14} className={detail.pinned ? 'fill-current' : ''} aria-hidden />
-                  <span className="hidden sm:inline">{detail.pinned ? '已星标' : '星标'}</span>
+                  <span className="hidden md:inline">{detail.pinned ? '已星标' : '星标'}</span>
                 </Button>
               </Tooltip>
 
@@ -139,10 +160,10 @@ export function CaptureDetailHeader({
                   variant="ghost"
                   disabled={actionBusy}
                   onClick={onToggleArchive}
-                  className="shrink-0 whitespace-nowrap"
+                  className="hidden shrink-0 whitespace-nowrap md:inline-flex"
                 >
                   {detail.archived ? <ArchiveRestore size={14} aria-hidden /> : <Archive size={14} aria-hidden />}
-                  <span className="hidden sm:inline">{detail.archived ? '取消归档' : '归档'}</span>
+                  <span>{detail.archived ? '取消归档' : '归档'}</span>
                 </Button>
               </Tooltip>
 
@@ -155,21 +176,21 @@ export function CaptureDetailHeader({
                     aria-expanded={agentOpen}
                     aria-keyshortcuts="Meta+J Control+J"
                     onClick={onToggleAgent}
-                    className="shrink-0 whitespace-nowrap"
+                    className="shrink-0 whitespace-nowrap max-md:px-2"
                   >
                     <Sparkles size={14} aria-hidden />
-                    <span aria-hidden="true" className="hidden sm:inline">
+                    <span aria-hidden="true" className="hidden md:inline">
                       问问 Agent
                     </span>
-                    <span aria-hidden="true" className="sm:hidden">
+                    <span aria-hidden="true" className="md:hidden">
                       Agent
                     </span>
                     <Kbd
                       aria-hidden="true"
                       className={
                         agentOpen
-                          ? 'hidden border-kb-on-primary/20 bg-kb-on-primary/15 text-kb-on-primary sm:inline-flex'
-                          : 'hidden text-[10px] sm:inline-flex'
+                          ? 'hidden border-kb-on-primary/20 bg-kb-on-primary/15 text-kb-on-primary md:inline-flex'
+                          : 'hidden text-[10px] md:inline-flex'
                       }
                     >
                       ⌘J
@@ -186,7 +207,13 @@ export function CaptureDetailHeader({
                 <ArchiveRestore size={14} aria-hidden />
                 <span>恢复</span>
               </Button>
-              <Button size="sm" variant="danger" disabled={actionBusy} onClick={onOpenDeleteConfirm}>
+              <Button
+                size="sm"
+                variant="danger"
+                disabled={actionBusy}
+                onClick={onOpenDeleteConfirm}
+                className="hidden sm:inline-flex"
+              >
                 <Trash2 size={14} aria-hidden />
                 <span>永久删除</span>
               </Button>
@@ -199,6 +226,33 @@ export function CaptureDetailHeader({
                 <IconButton size="sm" label="更多操作" icon={<MoreHorizontal size={16} aria-hidden />} />
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">
+                {items.length > 1 && onSelectId && (
+                  <>
+                    <DropdownMenuItem
+                      disabled={!prevItem}
+                      onSelect={() => prevItem && onSelectId(prevItem.id)}
+                      className="md:hidden"
+                    >
+                      <ChevronLeft aria-hidden />
+                      <span>上一张卡片</span>
+                    </DropdownMenuItem>
+                    <DropdownMenuItem
+                      disabled={!nextItem}
+                      onSelect={() => nextItem && onSelectId(nextItem.id)}
+                      className="md:hidden"
+                    >
+                      <ChevronRight aria-hidden />
+                      <span>下一张卡片</span>
+                    </DropdownMenuItem>
+                    <DropdownMenuSeparator className="md:hidden" />
+                  </>
+                )}
+                {!trashed && (
+                  <DropdownMenuItem disabled={actionBusy} onSelect={onToggleArchive} className="md:hidden">
+                    {detail.archived ? <ArchiveRestore aria-hidden /> : <Archive aria-hidden />}
+                    <span>{detail.archived ? '取消归档' : '归档'}</span>
+                  </DropdownMenuItem>
+                )}
                 {!trashed && (
                   <DropdownMenuItem disabled={actionBusy} onSelect={onPromoteToDocument}>
                     <FilePlus2 aria-hidden />
@@ -244,7 +298,13 @@ export function CaptureDetailHeader({
           )}
 
           <Tooltip content="关闭 (Esc)">
-            <IconButton size="sm" label="关闭" onClick={onClose} icon={<X size={16} aria-hidden />} />
+            <IconButton
+              size="sm"
+              label="关闭"
+              onClick={onClose}
+              className="hidden md:inline-flex"
+              icon={<X size={16} aria-hidden />}
+            />
           </Tooltip>
         </TooltipProvider>
       </div>

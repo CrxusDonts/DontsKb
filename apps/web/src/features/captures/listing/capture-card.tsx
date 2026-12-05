@@ -1,6 +1,12 @@
 import { Spinner } from '@dontskb/ui/kit/spinner';
 import { Badge } from '@dontskb/ui/kit/badge';
 import { IconButton } from '@dontskb/ui/kit/button';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@dontskb/ui/kit/dropdown-menu';
 import { Tooltip, TooltipProvider } from '@dontskb/ui/kit/tooltip';
 import {
   Archive,
@@ -9,6 +15,7 @@ import {
   ExternalLink,
   Image as ImageIcon,
   MessageSquareText,
+  MoreHorizontal,
   Sparkles,
   Star,
   Trash2,
@@ -106,7 +113,7 @@ function CardTagList({
                 event.stopPropagation();
                 onRemoveTag(tag.name);
               }}
-              className="grid size-3.5 shrink-0 cursor-pointer appearance-none place-items-center rounded-xs border-0 bg-transparent p-0 text-kb-fg-faint opacity-70 hover:bg-kb-hover hover:text-kb-fg sm:opacity-0 sm:group-hover/tag:opacity-100 sm:focus-visible:opacity-100 pointer-coarse:opacity-100"
+              className="hidden size-3.5 shrink-0 cursor-pointer appearance-none place-items-center rounded-xs border-0 bg-transparent p-0 text-kb-fg-faint opacity-0 hover:bg-kb-hover hover:text-kb-fg sm:grid sm:group-hover/tag:opacity-100 sm:focus-visible:opacity-100"
             >
               <X size={10} aria-hidden />
             </button>
@@ -243,10 +250,10 @@ export const CaptureCardView = memo(function CaptureCardView({
         </span>
       )}
 
-      {/* 悬停轻动作栏：窄屏置于卡片底栏避免遮挡徽标与首行，桌面端悬停浮现并适配触屏 */}
+      {/* 轻动作栏：移动端右上角紧凑「星标 + ⋯」释放列表密度，桌面端悬停浮现完整操作 */}
       {actions && (
         <TooltipProvider delayDuration={300}>
-          <div className="pointer-events-none relative z-20 order-last flex items-center justify-end gap-0.5 border-t border-kb-line/70 bg-kb-surface px-2 py-1 transition-opacity duration-(--kb-dur-fast) sm:pointer-events-auto sm:order-none sm:absolute sm:top-2.5 sm:right-2.5 sm:rounded-kb-control sm:border-0 sm:bg-kb-surface/95 sm:px-1 sm:py-0.5 sm:shadow-kb-surface sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100 pointer-coarse:opacity-100 [&_button]:pointer-events-auto">
+          <div className="pointer-events-auto absolute top-2 right-2 z-20 flex items-center gap-0.5 rounded-kb-control bg-kb-surface/90 p-0.5 shadow-kb-card backdrop-blur-xs transition-opacity duration-(--kb-dur-fast) sm:top-2.5 sm:right-2.5 sm:bg-kb-surface/95 sm:px-1 sm:py-0.5 sm:shadow-kb-surface sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100">
             {!trashed ? (
               <>
                 {actions.onPinToggle && (
@@ -274,6 +281,7 @@ export const CaptureCardView = memo(function CaptureCardView({
                         event.stopPropagation();
                         actions.onArchiveToggle?.(capture);
                       }}
+                      className="hidden sm:inline-flex"
                       icon={
                         capture.archived ? <ArchiveRestore size={14} aria-hidden /> : <Archive size={14} aria-hidden />
                       }
@@ -290,10 +298,38 @@ export const CaptureCardView = memo(function CaptureCardView({
                         event.stopPropagation();
                         actions.onTrash?.(capture);
                       }}
-                      className="hover:text-kb-danger"
+                      className="hidden hover:text-kb-danger sm:inline-flex"
                       icon={<Trash2 size={14} aria-hidden />}
                     />
                   </Tooltip>
+                )}
+                {(actions.onArchiveToggle || actions.onTrash) && (
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <IconButton
+                        size="sm"
+                        label="卡片更多操作"
+                        disabled={actions.disabled}
+                        onClick={event => event.stopPropagation()}
+                        className="sm:hidden"
+                        icon={<MoreHorizontal size={14} aria-hidden />}
+                      />
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end" onClick={event => event.stopPropagation()}>
+                      {actions.onArchiveToggle && (
+                        <DropdownMenuItem onSelect={() => actions.onArchiveToggle?.(capture)}>
+                          {capture.archived ? <ArchiveRestore aria-hidden /> : <Archive aria-hidden />}
+                          <span>{capture.archived ? '取消归档' : '归档'}</span>
+                        </DropdownMenuItem>
+                      )}
+                      {actions.onTrash && (
+                        <DropdownMenuItem tone="danger" onSelect={() => actions.onTrash?.(capture)}>
+                          <Trash2 aria-hidden />
+                          <span>移入回收站</span>
+                        </DropdownMenuItem>
+                      )}
+                    </DropdownMenuContent>
+                  </DropdownMenu>
                 )}
               </>
             ) : (
@@ -308,6 +344,7 @@ export const CaptureCardView = memo(function CaptureCardView({
                         event.stopPropagation();
                         actions.onRestore?.(capture);
                       }}
+                      className="hidden sm:inline-flex"
                       icon={<ArchiveRestore size={14} aria-hidden />}
                     />
                   </Tooltip>
@@ -322,10 +359,38 @@ export const CaptureCardView = memo(function CaptureCardView({
                         event.stopPropagation();
                         actions.onDeletePermanently?.(capture);
                       }}
-                      className="hover:text-kb-danger"
+                      className="hidden hover:text-kb-danger sm:inline-flex"
                       icon={<Trash2 size={14} aria-hidden />}
                     />
                   </Tooltip>
+                )}
+                {(actions.onRestore || actions.onDeletePermanently) && (
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <IconButton
+                        size="sm"
+                        label="卡片更多操作"
+                        disabled={actions.disabled}
+                        onClick={event => event.stopPropagation()}
+                        className="sm:hidden"
+                        icon={<MoreHorizontal size={14} aria-hidden />}
+                      />
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end" onClick={event => event.stopPropagation()}>
+                      {actions.onRestore && (
+                        <DropdownMenuItem onSelect={() => actions.onRestore?.(capture)}>
+                          <ArchiveRestore aria-hidden />
+                          <span>恢复</span>
+                        </DropdownMenuItem>
+                      )}
+                      {actions.onDeletePermanently && (
+                        <DropdownMenuItem tone="danger" onSelect={() => actions.onDeletePermanently?.(capture)}>
+                          <Trash2 aria-hidden />
+                          <span>永久删除</span>
+                        </DropdownMenuItem>
+                      )}
+                    </DropdownMenuContent>
+                  </DropdownMenu>
                 )}
               </>
             )}
@@ -396,7 +461,9 @@ export const CaptureCardView = memo(function CaptureCardView({
           ) : null}
 
           <div className="flex flex-col gap-2 px-4 py-3.5">
-            <div className="flex items-center justify-between gap-2 text-[12px] text-kb-fg-muted">
+            <div
+              className={`flex items-center justify-between gap-2 text-[12px] text-kb-fg-muted ${!hasTopMedia && actions ? 'pr-16 sm:pr-0' : ''}`}
+            >
               <div className="flex min-w-0 items-center gap-2">
                 {showPinnedInline && <InlinePinnedBadge />}
                 {!capture.snapshot?.coverAssetId && (
@@ -468,7 +535,9 @@ export const CaptureCardView = memo(function CaptureCardView({
 
       {capture.kind === 'quote' && (
         <div className="pointer-events-none relative z-[1] flex flex-col gap-2 px-4 py-3.5">
-          <div className="flex items-center justify-between gap-2 text-[11.5px] text-kb-fg-muted">
+          <div
+            className={`flex items-center justify-between gap-2 text-[11.5px] text-kb-fg-muted ${actions ? 'pr-16 sm:pr-0' : ''}`}
+          >
             <div className="flex min-w-0 items-center gap-1.5">
               {showPinnedInline && <InlinePinnedBadge />}
               <span className="inline-flex min-w-0 items-center gap-1 truncate font-kb-mono">
@@ -500,7 +569,9 @@ export const CaptureCardView = memo(function CaptureCardView({
         <div className="pointer-events-none relative z-[1] flex flex-col">
           {capture.assets.length > 0 && <ImageGalleryMedia assets={capture.assets} title={title} />}
           <div className="flex flex-col gap-2 px-4 py-3.5">
-            <div className="flex items-center justify-between gap-2 text-[11.5px] text-kb-fg-muted">
+            <div
+              className={`flex items-center justify-between gap-2 text-[11.5px] text-kb-fg-muted ${!hasTopMedia && actions ? 'pr-16 sm:pr-0' : ''}`}
+            >
               <span className="inline-flex min-w-0 items-center gap-1.5 font-kb-mono">
                 {showPinnedInline && <InlinePinnedBadge />}
                 <span>{captureKindLabels.note} · 随手记</span>

@@ -212,14 +212,125 @@ function withCurrentAction(task: PersonalTask, currentAction: string): PersonalT
   return rest;
 }
 
+const ACTIVE_TASK_STATUSES = new Set(['queued', 'running', 'stopping', 'waiting_confirmation']);
+const ACTIVE_TASK_COMPACT_DISABLED_REASON = '当前有任务运行、排队或等待确认，完成后可压缩上下文';
+
+function resolveTaskExactInputTokens(task: BackendComponents['schemas']['AgentTask'] | undefined): number | null {
+  const usage = task?.executionUsage;
+  if (!usage) return null;
+  if (
+    typeof usage.latestInputTokens === 'number' &&
+    Number.isFinite(usage.latestInputTokens) &&
+    usage.latestInputTokens > 0
+  ) {
+    return Math.round(usage.latestInputTokens);
+  }
+  if (
+    usage.modelAttempts === 1 &&
+    typeof usage.inputTokens === 'number' &&
+    Number.isFinite(usage.inputTokens) &&
+    usage.inputTokens > 0
+  ) {
+    return Math.round(usage.inputTokens);
+  }
+  return null;
+}
+
+function reconcileExactBreakdown(
+  exactTokens: number,
+  breakdown: BackendComponents['schemas']['AgentConversationContextBreakdown'],
+): BackendComponents['schemas']['AgentConversationContextBreakdown'] {
+  const raw = [
+    Math.max(0, breakdown.systemAndTools),
+    Math.max(0, breakdown.compactionSummary),
+    Math.max(0, breakdown.history),
+    Math.max(0, breakdown.workingSet),
+  ] as const;
+  const baseSum = raw[0] + raw[1] + raw[2] + raw[3];
+  if (exactTokens >= baseSum) {
+    return {
+      systemAndTools: raw[0],
+      compactionSummary: raw[1],
+      history: raw[2],
+      workingSet: raw[3],
+      currentTask: exactTokens - baseSum,
+    };
+  }
+  if (baseSum <= 0 || exactTokens <= 0) {
+    return {
+      systemAndTools: 0,
+      compactionSummary: 0,
+      history: 0,
+      workingSet: 0,
+      currentTask: 0,
+    };
+  }
+  const scaled = raw.map(value => Math.floor((value * exactTokens) / baseSum));
+  let remainder = exactTokens - scaled.reduce((sum, value) => sum + value, 0);
+  for (let i = 0; i < scaled.length && remainder > 0; i++) {
+    if (raw[i]! > 0) {
+      scaled[i] = scaled[i]! + 1;
+      remainder -= 1;
+    }
+  }
+  return {
+    systemAndTools: scaled[0]!,
+    compactionSummary: scaled[1]!,
+    history: scaled[2]!,
+    workingSet: scaled[3]!,
+    currentTask: 0,
+  };
+}
+
+function deriveLiveContextUsage(
+  previousUsage: BackendComponents['schemas']['AgentConversationContextUsage'] | null | undefined,
+  eventUsage: BackendComponents['schemas']['AgentConversationContextUsage'] | null | undefined,
+  currentTask: PersonalTask | undefined,
+  updatedTask: BackendComponents['schemas']['AgentTask'] | undefined,
+  nextTasks: readonly PersonalTask[],
+): { contextUsage?: BackendComponents['schemas']['AgentConversationContextUsage'] } {
+  if (eventUsage != null) {
+    return { contextUsage: eventUsage };
+  }
+  if (previousUsage == null || updatedTask === undefined) {
+    return {};
+  }
+  const hasActiveTask = nextTasks.some(task => !task.queueDisposition && ACTIVE_TASK_STATUSES.has(task.status));
+  const nextExact = resolveTaskExactInputTokens(updatedTask);
+  const prevExact = resolveTaskExactInputTokens(currentTask);
+  const exactChanged = nextExact !== null && (nextExact !== prevExact || nextExact !== previousUsage.usedTokens);
+  const activeTaskUpdate = !updatedTask.queueDisposition && ACTIVE_TASK_STATUSES.has(updatedTask.status);
+  const shouldUpdateExact = nextExact !== null && (activeTaskUpdate || exactChanged);
+  const shouldDisableCompact = hasActiveTask && previousUsage.canCompact;
+  if (!shouldUpdateExact && !shouldDisableCompact) {
+    return {};
+  }
+  const nextUsage: BackendComponents['schemas']['AgentConversationContextUsage'] = {
+    ...previousUsage,
+    ...(shouldUpdateExact
+      ? {
+          usedTokens: nextExact,
+          estimationMode: 'exact' as const,
+          breakdown: reconcileExactBreakdown(nextExact, previousUsage.breakdown),
+        }
+      : {}),
+    ...(hasActiveTask
+      ? {
+          canCompact: false,
+          compactDisabledReason: ACTIVE_TASK_COMPACT_DISABLED_REASON,
+        }
+      : {}),
+  };
+  return { contextUsage: nextUsage };
+}
+
 export function applyTaskEvent(snapshot: TaskSnapshot, event: TaskEvent): TaskSnapshot {
   if (event.conversationId !== snapshot.conversation.id) throw new TaskResyncRequired();
   if (event.sequence <= snapshot.sequence) return snapshot;
   if (event.sequence !== snapshot.sequence + 1) throw new TaskResyncRequired();
   requireMessageIdentity(event);
 
-  const contextUsagePatch =
-    event.payload.contextUsage !== undefined ? { contextUsage: event.payload.contextUsage } : {};
+  const contextUsagePatch = event.payload.contextUsage != null ? { contextUsage: event.payload.contextUsage } : {};
 
   if (event.kind === 'schedule_changed') {
     return {
@@ -264,13 +375,20 @@ export function applyTaskEvent(snapshot: TaskSnapshot, event: TaskEvent): TaskSn
       const next = mergeTaskUpdate(current, update, { ...event, taskId: update.id });
       tasks = current ? tasks.map(task => (task.id === update.id ? next : task)) : [...tasks, next];
     }
+    const messageUsagePatch = deriveLiveContextUsage(
+      snapshot.contextUsage,
+      event.payload.contextUsage,
+      update ? snapshot.tasks.find(task => task.id === update.id) : undefined,
+      update,
+      tasks,
+    );
     return {
       ...snapshot,
       conversation: { ...snapshot.conversation, sequence: event.sequence },
       messages,
       tasks,
       references,
-      ...contextUsagePatch,
+      ...messageUsagePatch,
       sequence: event.sequence,
     };
   }
@@ -357,13 +475,20 @@ export function applyTaskEvent(snapshot: TaskSnapshot, event: TaskEvent): TaskSn
         : task,
     );
   } else throw new TaskResyncRequired();
+  const resolvedContextUsagePatch = deriveLiveContextUsage(
+    snapshot.contextUsage,
+    event.payload.contextUsage,
+    current,
+    update,
+    tasks,
+  );
   return {
     ...snapshot,
     conversation: { ...snapshot.conversation, sequence: event.sequence },
     messages,
     tasks,
     references,
-    ...contextUsagePatch,
+    ...resolvedContextUsagePatch,
     sequence: event.sequence,
   };
 }
@@ -445,7 +570,7 @@ export function retainActivity(fresh: TaskSnapshot, previous: TaskSnapshot | nul
     if (merged !== task) changed = true;
     return merged;
   });
-  const keepContextUsage = fresh.contextUsage === undefined && previous.contextUsage !== undefined;
+  const keepContextUsage = fresh.contextUsage == null && previous.contextUsage != null;
   if (!changed && !keepContextUsage) return fresh;
   return {
     ...fresh,

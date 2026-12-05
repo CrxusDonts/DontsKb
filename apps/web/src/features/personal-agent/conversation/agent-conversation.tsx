@@ -672,6 +672,19 @@ function AgentConversationContent({
         busy: agent.approvalModeBusy,
         error: agent.approvalModeError,
       }}
+      compactionControl={
+        agent.conversationId
+          ? {
+              scopeKey: JSON.stringify([agent.approvalScope, agent.conversationId]),
+              tasks,
+              messages: agent.snapshot?.messages ?? [],
+              hasSnapshot: Boolean(agent.snapshot),
+              compacting: Boolean(agent.compacting),
+              contextUsage: agent.snapshot?.contextUsage,
+              onCompact: agent.compactConversation,
+            }
+          : undefined
+      }
       starter={
         starter?.conversationId === activeConversationKey && (!starter.scope || starter.scope === composerScope)
           ? starter
@@ -703,7 +716,7 @@ function AgentConversationContent({
   return (
     <div
       className={cn(
-        'cuelark-agent @container relative flex min-h-0 min-w-0 flex-1 flex-col text-kb-fg [html[data-platform=mobile]_&]:pb-[max(var(--mobile-safe-bottom,0px),var(--mobile-keyboard-overlap,0px))] [&_svg]:shrink-0 [&_svg]:size-4',
+        'cuelark-agent @container relative flex min-h-0 min-w-0 flex-1 flex-col text-kb-fg [html[data-platform=mobile]_&]:pb-[var(--mobile-keyboard-overlap,0px)] [html[data-platform=mobile][data-keyboard=open]_&]:pb-[max(var(--mobile-safe-bottom,0px),var(--mobile-keyboard-overlap,0px))] [&_svg]:shrink-0 [&_svg]:size-4',
         layout === 'page' ? 'bg-kb-paper' : 'bg-kb-panel',
         landing && 'overflow-y-auto pb-8 pt-[clamp(1rem,10vh,6rem)]',
       )}

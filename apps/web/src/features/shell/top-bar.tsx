@@ -23,7 +23,7 @@ export function TopBar({
       data-scrolled={scrolled ? 'true' : 'false'}
       data-seamless-top={seamlessAtTop ? 'true' : undefined}
       className={cn(
-        'group/topbar workspace-topbar flex h-[46px] min-w-0 shrink-0 items-center gap-2.5 border-b px-5 py-0 text-kb-fg transition-[background-color,border-color,backdrop-filter] duration-200 ease-(--kb-ease-out) motion-reduce:transition-none',
+        'group/topbar workspace-topbar flex h-[46px] min-w-0 shrink-0 items-center gap-1.5 border-b px-2.5 py-0 text-kb-fg transition-[background-color,border-color,backdrop-filter] duration-200 ease-(--kb-ease-out) motion-reduce:transition-none sm:gap-2.5 sm:px-5',
         blendAtTop
           ? 'border-transparent bg-transparent'
           : seamlessAtTop

@@ -39,6 +39,42 @@ export function useCachedCaptureTotal(): number | undefined {
   );
 }
 
+export function useCachedAgentHasAttention(): boolean {
+  const queryClient = useContext(QueryClientContext);
+  return useSyncExternalStore(
+    onStoreChange => {
+      if (!queryClient) return () => {};
+      return queryClient.getQueryCache().subscribe(event => {
+        const key = event.query.queryKey;
+        if (key[0] === 'personal-agent' && key[1] === 'conversations') {
+          onStoreChange();
+        }
+      });
+    },
+    () => {
+      if (!queryClient) return false;
+      const queries = queryClient
+        .getQueryCache()
+        .findAll({ queryKey: ['personal-agent', 'conversations'] });
+      return queries.some(query => {
+        const data = query.state.data;
+        return (
+          Array.isArray(data) &&
+          data.some(
+            item =>
+              typeof item === 'object' &&
+              item !== null &&
+              'attention' in item &&
+              Array.isArray((item as { attention?: unknown }).attention) &&
+              ((item as { attention: unknown[] }).attention.length > 0),
+          )
+        );
+      });
+    },
+    () => false,
+  );
+}
+
 export function AreaNav({
   active,
   homeActive = active === 'knowledge',

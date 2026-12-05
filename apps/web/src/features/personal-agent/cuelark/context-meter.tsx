@@ -13,8 +13,15 @@ export interface ContextMeterSlice {
 
 export function formatTokenCount(n: number): string {
   const safe = Number.isFinite(n) && n > 0 ? n : 0;
-  if (safe >= 1_000_000) return `${(safe / 1_000_000).toFixed(1)}M`;
-  if (safe >= 1_000) return `${Math.round(safe / 1_000)}k`;
+  if (safe >= 1_000_000) {
+    const m = (safe / 1_000_000).toFixed(1);
+    return `${m.endsWith('.0') ? m.slice(0, -2) : m}M`;
+  }
+  if (safe >= 10_000) return `${Math.round(safe / 1_000)}k`;
+  if (safe >= 1_000) {
+    const k = (safe / 1_000).toFixed(1);
+    return `${k.endsWith('.0') ? k.slice(0, -2) : k}k`;
+  }
   return String(Math.round(safe));
 }
 
@@ -72,6 +79,7 @@ export interface ContextMeterProps {
   ariaLabel?: string | undefined;
   triggerTitle?: string | undefined;
   compact?: boolean | undefined;
+  hidePercentOnNarrow?: boolean | undefined;
   className?: string | undefined;
   contentClassName?: string | undefined;
   contentProps?: Omit<React.ComponentProps<typeof PopoverContent>, 'children' | 'className'> | undefined;
@@ -97,6 +105,7 @@ export function ContextMeter({
   ariaLabel,
   triggerTitle,
   compact = false,
+  hidePercentOnNarrow = false,
   className,
   contentClassName,
   contentProps,
@@ -119,13 +128,15 @@ export function ContextMeter({
       aria-expanded={interactive && open !== undefined ? open : undefined}
       title={triggerTitle ?? resolvedAriaLabel}
       className={cn(
-        'inline-flex cursor-pointer items-center gap-1.5 rounded-full border-0 bg-transparent text-xs text-muted-foreground outline-none transition-colors duration-150 ease-cue hover:bg-muted/70 hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 pointer-coarse:min-h-11',
-        compact ? 'h-7 px-2' : 'h-8 px-2.5',
+        "relative inline-flex shrink-0 cursor-pointer items-center rounded-full border-0 bg-transparent text-xs text-muted-foreground outline-none transition-colors duration-150 ease-cue hover:bg-muted/70 hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 pointer-coarse:after:absolute pointer-coarse:after:-inset-1.5 pointer-coarse:after:content-['']",
+        compact ? 'h-7 gap-1 px-1.5' : 'h-8 gap-1.5 px-2.5',
         className,
       )}
     >
       <ContextMeterRing pct={pct} color={color} />
-      <span className="font-mono text-xs tabular-nums">{pctRounded}%</span>
+      <span className={cn('font-mono text-xs tabular-nums', hidePercentOnNarrow && '@max-[380px]:hidden')}>
+        {pctRounded}%
+      </span>
     </button>
   );
 
@@ -190,7 +201,11 @@ export function ContextMeter({
       {...(onOpenChange ? { onOpenChange } : {})}
     >
       <PopoverTrigger asChild>{trigger}</PopoverTrigger>
-      <PopoverContent align="end" className={cn('w-80 p-3.5 text-xs', contentClassName)} {...contentProps}>
+      <PopoverContent
+        align="end"
+        className={cn('w-80 max-w-[calc(100vw-1.5rem)] p-3.5 text-xs', contentClassName)}
+        {...contentProps}
+      >
         {panelBody}
       </PopoverContent>
     </Popover>

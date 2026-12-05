@@ -487,7 +487,7 @@ export function BlogSettings({ initialTab, viewKey }: { initialTab?: ManagementT
                           variant="ghost"
                           size="sm"
                           className={cn(
-                            'h-8.5 gap-2 rounded-full border-0 px-3.5 text-[12.5px] transition-all pointer-coarse:min-h-11',
+                            'h-8.5 gap-1.5 rounded-full border-0 px-3 text-[12.5px] transition-all sm:gap-2 sm:px-3.5',
                             isActive
                               ? 'bg-kb-surface font-semibold text-kb-fg shadow-kb-card hover:bg-kb-surface'
                               : isDone
@@ -616,7 +616,7 @@ export function BlogSettings({ initialTab, viewKey }: { initialTab?: ManagementT
                   {preview.warnings.map((warning, index) => (
                     <InlineNotice key={`${preview.id}-${index}`}>{warning.message}</InlineNotice>
                   ))}
-                  <div className="overflow-hidden rounded-[16px] border-0 bg-kb-surface shadow-kb-card">
+                  <div className="overflow-hidden rounded-[16px] border-0 bg-kb-surface shadow-kb-card [&_iframe]:block [&_iframe]:rounded-none [&_iframe]:border-0">
                     <div className="flex items-center gap-2 border-0 border-b border-solid border-kb-line/70 bg-kb-subtle/60 px-4 py-2">
                       <span className="flex shrink-0 items-center gap-1" aria-hidden="true">
                         <span className="size-2 rounded-full bg-kb-control" />
@@ -657,7 +657,7 @@ export function BlogSettings({ initialTab, viewKey }: { initialTab?: ManagementT
         </div>
 
         <div
-          className="sticky bottom-0 z-20 mt-auto border-0 border-t border-solid border-kb-line/70 bg-kb-surface/95 px-6 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom,0px))] backdrop-blur-xs max-sm:px-4"
+          className="sticky bottom-0 z-20 mt-auto border-0 border-t border-solid border-kb-line/70 bg-kb-surface/95 px-4 py-2.5 backdrop-blur-xs sm:px-6 sm:py-3"
           data-blog-settings-actions
         >
           <div className="mx-auto w-full max-w-[980px] min-w-0">
@@ -686,7 +686,7 @@ export function BlogSettings({ initialTab, viewKey }: { initialTab?: ManagementT
               </div>
             )}
             {tab === 'site' && (
-              <div className="flex flex-wrap items-center justify-end gap-3">
+              <div className="flex flex-nowrap items-center justify-end gap-2 sm:flex-wrap sm:gap-3">
                 {step === 'complete' ? (
                   <>
                     <span className="text-xs text-kb-fg-muted">站点公开版本已确认</span>
@@ -696,7 +696,7 @@ export function BlogSettings({ initialTab, viewKey }: { initialTab?: ManagementT
                   </>
                 ) : unknown && flow.pending ? (
                   <>
-                    <span className="text-xs text-kb-fg-muted">请先确认站点发布结果</span>
+                    <span className="hidden text-xs text-kb-fg-muted sm:inline">请先确认站点发布结果</span>
                     <Button
                       aria-label={busy ? '正在确认站点发布…' : undefined}
                       variant="primary"
@@ -709,8 +709,12 @@ export function BlogSettings({ initialTab, viewKey }: { initialTab?: ManagementT
                   </>
                 ) : (
                   <>
-                    {dirty && <span className="mr-auto text-[12px] font-medium text-kb-warning">有未保存的修改</span>}
-                    <div className="flex flex-wrap items-center gap-2">
+                    {dirty && (
+                      <span className="mr-auto hidden text-[12px] font-medium text-kb-warning sm:inline">
+                        有未保存的修改
+                      </span>
+                    )}
+                    <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
                       {step === 'about' && (
                         <Button variant="ghost" disabled={busy} onClick={() => moveTo('basic')}>
                           上一步
@@ -738,20 +742,27 @@ export function BlogSettings({ initialTab, viewKey }: { initialTab?: ManagementT
                         </Button>
                       )}
                       {step !== 'preview' && (
-                        <Button variant="ghost" disabled={busy || unknown} onClick={reload}>
+                        <Button
+                          variant="ghost"
+                          aria-label="重新读取"
+                          className="max-sm:px-2"
+                          disabled={busy || unknown}
+                          onClick={reload}
+                        >
                           <RefreshCw size={15} aria-hidden="true" />
-                          重新读取
+                          <span className="hidden sm:inline">重新读取</span>
                         </Button>
                       )}
                     </div>
                     {step === 'basic' ? (
-                      <Button variant="primary" disabled={!loaded || busy || unknown} onClick={next}>
+                      <Button variant="primary" className="shrink-0" disabled={!loaded || busy || unknown} onClick={next}>
                         下一步
                       </Button>
                     ) : step === 'about' ? (
                       <Button
                         aria-label={busy && busyLabel === '正在保存草稿并生成预览…' ? busyLabel : undefined}
                         variant="primary"
+                        className="shrink-0"
                         busy={busy && busyLabel === '正在保存草稿并生成预览…'}
                         disabled={!loaded || busy || unknown}
                         onClick={prepare}
@@ -762,6 +773,7 @@ export function BlogSettings({ initialTab, viewKey }: { initialTab?: ManagementT
                       <Button
                         aria-label={busy ? '正在确认站点发布…' : undefined}
                         variant="primary"
+                        className="shrink-0"
                         aria-busy={busy}
                         disabled={busy || !previewReady || unknown}
                         onClick={confirm}
@@ -770,7 +782,7 @@ export function BlogSettings({ initialTab, viewKey }: { initialTab?: ManagementT
                       </Button>
                     )}
                     {step !== 'preview' && (
-                      <p className="m-0 w-full text-xs leading-5 text-kb-fg-muted">
+                      <p className="m-0 hidden w-full text-xs leading-5 text-kb-fg-muted sm:block">
                         {dirty ? '' : revision > 0 ? '资料已保存为草稿，博客尚未更新' : '填写资料后可保存草稿'}
                       </p>
                     )}

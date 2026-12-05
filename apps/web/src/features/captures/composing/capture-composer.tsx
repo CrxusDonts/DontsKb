@@ -506,7 +506,7 @@ function OwnedCaptureComposer({
               收集内容
             </label>
             <Textarea
-              className="min-h-40 resize-y rounded-[14px] border-0 bg-kb-paper/80 px-4 py-3 text-[15px] leading-7 shadow-none focus-visible:bg-kb-surface focus-visible:ring-[3px] focus-visible:ring-kb-ring"
+              className="min-h-40 resize-y rounded-[14px] border-0 bg-kb-paper/80 px-4 py-3 text-[15px] max-md:text-base leading-7 shadow-none focus-visible:bg-kb-surface focus-visible:ring-[3px] focus-visible:ring-kb-ring"
               id="capture-input"
               ref={input}
               readOnly={locked}
@@ -539,7 +539,7 @@ function OwnedCaptureComposer({
                 <label>
                   自定义标题
                   <Input
-                    className="text-base sm:text-sm"
+                    className="text-sm max-md:text-base"
                     readOnly={locked}
                     value={draft.title}
                     onChange={event => edit({ title: event.target.value })}
@@ -548,7 +548,7 @@ function OwnedCaptureComposer({
                 <label>
                   首条追记
                   <Textarea
-                    className="resize-y text-base leading-6 sm:text-sm"
+                    className="resize-y text-sm max-md:text-base leading-6"
                     readOnly={locked}
                     rows={2}
                     value={draft.entry}
@@ -581,7 +581,7 @@ function OwnedCaptureComposer({
                   )}
                   <div className="flex items-center gap-2">
                     <Input
-                      className="text-base sm:text-sm"
+                      className="text-sm max-md:text-base"
                       readOnly={locked}
                       value={tagInput}
                       placeholder="输入标签后按回车添加…"

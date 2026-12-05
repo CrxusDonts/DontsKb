@@ -1,10 +1,16 @@
 import { Badge } from '@dontskb/ui/kit/badge';
 import { Button, IconButton } from '@dontskb/ui/kit/button';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@dontskb/ui/kit/dialog';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@dontskb/ui/kit/dropdown-menu';
 import { Input } from '@dontskb/ui/kit/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@dontskb/ui/kit/select';
 import { Tooltip, TooltipProvider } from '@dontskb/ui/kit/tooltip';
-import { Hash, Merge, Pencil, RefreshCw, Search, Tag, Trash2, X } from 'lucide-react';
+import { Hash, Merge, MoreHorizontal, Pencil, RefreshCw, Search, Tag, Trash2, X } from 'lucide-react';
 import { type KeyboardEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useBackendClient } from '../../app/providers';
 import { EmptyState } from '../../ui/empty-state';
@@ -333,7 +339,7 @@ export function BlogTagManager({
                     {value.names.length > 1 && <Badge tone="warning">存在不同名称，可重命名统一</Badge>}
                   </div>
                 </div>
-                <div className="flex flex-wrap items-center gap-1">
+                <div className="flex items-center gap-1">
                   <Button
                     variant="ghost"
                     size="sm"
@@ -343,37 +349,69 @@ export function BlogTagManager({
                   >
                     {value.count} 篇文章
                   </Button>
-                  <Tooltip content="重命名标签">
-                    <IconButton
-                      variant="ghost"
-                      size="sm"
-                      label={`重命名 ${value.tag.name}`}
-                      icon={<Pencil size={14} aria-hidden="true" />}
-                      disabled={blocked || (busy && !action)}
-                      onClick={() => start('rename', value.tag.slug)}
-                    />
-                  </Tooltip>
-                  <Tooltip content="合并标签">
-                    <IconButton
-                      variant="ghost"
-                      size="sm"
-                      label={`合并 ${value.tag.name}`}
-                      icon={<Merge size={14} aria-hidden="true" />}
-                      disabled={blocked || (busy && !action)}
-                      onClick={() => start('merge', value.tag.slug)}
-                    />
-                  </Tooltip>
-                  <Tooltip content="移除标签">
-                    <IconButton
-                      variant="ghost"
-                      size="sm"
-                      className="text-kb-fg-muted hover:bg-kb-danger-tint hover:text-kb-danger"
-                      label={`移除 ${value.tag.name}`}
-                      icon={<Trash2 size={14} aria-hidden="true" />}
-                      disabled={blocked || (busy && !action)}
-                      onClick={() => start('remove', value.tag.slug)}
-                    />
-                  </Tooltip>
+                  <div className="hidden items-center gap-1 sm:inline-flex">
+                    <Tooltip content="重命名标签">
+                      <IconButton
+                        variant="ghost"
+                        size="sm"
+                        label={`重命名 ${value.tag.name}`}
+                        icon={<Pencil size={14} aria-hidden="true" />}
+                        disabled={blocked || (busy && !action)}
+                        onClick={() => start('rename', value.tag.slug)}
+                      />
+                    </Tooltip>
+                    <Tooltip content="合并标签">
+                      <IconButton
+                        variant="ghost"
+                        size="sm"
+                        label={`合并 ${value.tag.name}`}
+                        icon={<Merge size={14} aria-hidden="true" />}
+                        disabled={blocked || (busy && !action)}
+                        onClick={() => start('merge', value.tag.slug)}
+                      />
+                    </Tooltip>
+                    <Tooltip content="移除标签">
+                      <IconButton
+                        variant="ghost"
+                        size="sm"
+                        className="text-kb-fg-muted hover:bg-kb-danger-tint hover:text-kb-danger"
+                        label={`移除 ${value.tag.name}`}
+                        icon={<Trash2 size={14} aria-hidden="true" />}
+                        disabled={blocked || (busy && !action)}
+                        onClick={() => start('remove', value.tag.slug)}
+                      />
+                    </Tooltip>
+                  </div>
+                  <div className="sm:hidden">
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild>
+                        <IconButton
+                          variant="ghost"
+                          size="sm"
+                          label={`更多操作 ${value.tag.name}`}
+                          icon={<MoreHorizontal size={15} aria-hidden="true" />}
+                          disabled={blocked || (busy && !action)}
+                        />
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="end">
+                        <DropdownMenuItem onSelect={() => start('rename', value.tag.slug)}>
+                          <Pencil size={14} aria-hidden="true" />
+                          重命名标签
+                        </DropdownMenuItem>
+                        <DropdownMenuItem onSelect={() => start('merge', value.tag.slug)}>
+                          <Merge size={14} aria-hidden="true" />
+                          合并标签
+                        </DropdownMenuItem>
+                        <DropdownMenuItem
+                          className="text-kb-danger focus:text-kb-danger"
+                          onSelect={() => start('remove', value.tag.slug)}
+                        >
+                          <Trash2 size={14} aria-hidden="true" />
+                          移除标签
+                        </DropdownMenuItem>
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  </div>
                 </div>
               </li>
             ))}

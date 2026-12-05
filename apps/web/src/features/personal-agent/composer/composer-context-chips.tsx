@@ -135,7 +135,7 @@ export function ComposerContextArea({
   return (
     <>
       {(workflow || hasQuickAttach) && (
-        <div className="flex flex-wrap items-center gap-1.5 px-3.5 pt-2.5 pb-0.5 text-xs text-kb-fg-muted">
+        <div className="flex flex-wrap items-center gap-1.5 px-2 pt-1 pb-0.5 text-xs text-kb-fg-muted">
           {workflow && (
             <>
               <span className="inline-flex items-center gap-1.5 font-medium text-kb-fg">
@@ -183,7 +183,7 @@ export function ComposerContextArea({
         </div>
       )}
       {hasAttachedContext && (
-        <div aria-label="已附加上下文" className="flex flex-wrap gap-1.5 px-3.5 pt-2.5 pb-0.5">
+        <div aria-label="已附加上下文" className="flex flex-wrap gap-1.5 px-2 pt-1 pb-0.5">
           {outputContext && (
             <span className="inline-flex h-7 max-w-full items-center gap-1.5 rounded-kb-menu-item bg-kb-subtle pl-2 pr-1 text-xs text-kb-fg">
               <Layers aria-hidden className="size-3.5 shrink-0 text-kb-fg-muted" />

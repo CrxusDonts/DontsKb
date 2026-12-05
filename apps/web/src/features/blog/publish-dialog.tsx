@@ -330,7 +330,7 @@ export function PublishAction({
               </div>
               {!terminal && (
                 <nav className="border-t border-kb-line py-2" aria-label="发布步骤">
-                  <ol className="m-0 flex list-none justify-between gap-3 p-0">
+                  <ol className="m-0 flex list-none justify-between gap-1 p-0 sm:gap-3">
                     {publishSteps.map((item, index) => {
                       const selected = step === item.value;
                       const completed = publishSteps.findIndex(value => value.value === step) > index;
@@ -338,7 +338,8 @@ export function PublishAction({
                         <li key={item.value} className="min-w-0">
                           <Button
                             variant="ghost"
-                            className="group min-h-8 justify-start gap-2 rounded-kb-control px-1 text-xs text-kb-fg-muted aria-[current=step]:font-semibold aria-[current=step]:text-kb-primary forced-colors:aria-[current=step]:outline"
+                            size="sm"
+                            className="group h-8 max-w-full justify-start gap-1 rounded-kb-control px-1 text-[11.5px] text-kb-fg-muted aria-[current=step]:font-semibold aria-[current=step]:text-kb-primary forced-colors:aria-[current=step]:outline sm:gap-2 sm:text-xs"
                             aria-current={selected ? 'step' : undefined}
                             disabled={
                               busy ||
@@ -352,12 +353,12 @@ export function PublishAction({
                             }}
                           >
                             <span
-                              className="grid size-5 shrink-0 place-items-center rounded-full border border-kb-line bg-kb-subtle text-[11px] group-aria-[current=step]:border-kb-primary group-aria-[current=step]:bg-kb-primary group-aria-[current=step]:text-kb-on-primary"
+                              className="grid size-4.5 shrink-0 place-items-center rounded-full border border-kb-line bg-kb-subtle text-[10.5px] group-aria-[current=step]:border-kb-primary group-aria-[current=step]:bg-kb-primary group-aria-[current=step]:text-kb-on-primary sm:size-5 sm:text-[11px]"
                               aria-hidden="true"
                             >
-                              {completed ? <CheckIcon size={12} /> : index + 1}
+                              {completed ? <CheckIcon size={11} /> : index + 1}
                             </span>
-                            {item.label}
+                            <span className="truncate">{item.label}</span>
                           </Button>
                         </li>
                       );
@@ -774,17 +775,17 @@ function PublishTags({
           {tags.map(tag => (
             <li
               key={tag.slug}
-              className="flex min-w-0 items-center rounded-full border-0 bg-kb-subtle pl-2.5 text-xs text-kb-fg-muted"
+              className="flex min-w-0 items-center gap-1 rounded-full border-0 bg-kb-subtle py-0.5 pr-1 pl-2.5 text-xs text-kb-fg-muted"
             >
               <span className="min-w-0 break-words">{tag.name}</span>
               <Button
                 variant="ghost"
                 size="sm"
-                className="min-h-7 w-7 shrink-0 rounded-full px-0 py-0 text-kb-fg-faint hover:bg-kb-hover hover:text-kb-fg pointer-coarse:min-h-11 pointer-coarse:w-11"
+                className="relative h-5 w-5 shrink-0 rounded-full px-0 py-0 text-kb-fg-faint hover:bg-kb-hover hover:text-kb-fg pointer-coarse:after:absolute pointer-coarse:after:-inset-1.5 pointer-coarse:after:content-['']"
                 aria-label={`移除标签 ${tag.name}`}
                 onClick={() => onChange(tags.filter(value => value.slug !== tag.slug))}
               >
-                <XIcon size={14} aria-hidden="true" />
+                <XIcon size={12} aria-hidden="true" />
               </Button>
             </li>
           ))}

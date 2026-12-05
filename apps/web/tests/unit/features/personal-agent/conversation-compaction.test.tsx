@@ -160,7 +160,10 @@ describe('ContextMeter', () => {
   it('formats token counts and applies normal, warning (>70%), and danger (>90%) ring colors', () => {
     expect(formatTokenCount(0)).toBe('0');
     expect(formatTokenCount(850)).toBe('850');
+    expect(formatTokenCount(2_800)).toBe('2.8k');
+    expect(formatTokenCount(4_500)).toBe('4.5k');
     expect(formatTokenCount(24_400)).toBe('24k');
+    expect(formatTokenCount(1_000_000)).toBe('1M');
     expect(formatTokenCount(1_250_000)).toBe('1.3M');
 
     const { rerender } = render(<ContextMeter used={24_000} max={100_000} />);
@@ -258,7 +261,7 @@ describe('ConversationCompactionPopover', () => {
     expect(screen.getByText('工作集')).toBeVisible();
     expect(screen.getByText('当前任务')).toBeVisible();
     expect(screen.getByText('已有 3 轮较早对话超出原文窗口，建议压缩保留要点')).toBeVisible();
-    expect(screen.getByText('上次压缩：涵盖 6 轮 · 释放约 5k tokens')).toBeVisible();
+    expect(screen.getByText('上次压缩：涵盖 6 轮 · 释放约 4.5k tokens')).toBeVisible();
     // Server-authoritative canCompact=false overrides local fallback (which would allow compacting)
     expect(screen.getByText('服务端限制：等待本轮摘要落盘')).toBeVisible();
     expect(screen.getByRole('button', { name: '压缩上下文' })).toBeDisabled();
@@ -284,10 +287,30 @@ describe('ConversationCompactionPopover', () => {
     );
     expect(screen.getByRole('button', { name: '上下文占用 92%' })).toHaveAttribute('data-tone', 'danger');
     expect(screen.getByText('估算')).toBeVisible();
-    expect(screen.getByText('自动压缩阈值 90k · 模型窗口 200k')).toBeVisible();
+    expect(screen.getByText('模型窗口 200k · 约 90k 自动压缩')).toBeVisible();
     expect(screen.getByRole('button', { name: '压缩上下文' })).toBeEnabled();
 
-    // Inferred window where hardWindowTokens === meterMaxTokens
+    // Honest 1M window where meterMaxTokens === hardWindowTokens and triggerTokens < hardWindowTokens
+    rerender(
+      <ConversationCompactionPopover
+        tasks={[makeTask()]}
+        messages={[]}
+        hasSnapshot
+        compacting={false}
+        contextUsage={makeContextUsage({
+          usedTokens: 2_800,
+          meterMaxTokens: 1_000_000,
+          hardWindowTokens: 1_000_000,
+          triggerTokens: 160_000,
+          windowSource: 'inferred',
+        })}
+        onCompact={vi.fn()}
+      />,
+    );
+    expect(screen.getByText('2.8k / 1M')).toBeVisible();
+    expect(screen.getByText('模型窗口 1M · 约 160k 自动压缩')).toBeVisible();
+
+    // Inferred window where triggerTokens equals hardWindowTokens
     rerender(
       <ConversationCompactionPopover
         tasks={[makeTask()]}
@@ -298,12 +321,13 @@ describe('ConversationCompactionPopover', () => {
           usedTokens: 10_000,
           meterMaxTokens: 128_000,
           hardWindowTokens: 128_000,
+          triggerTokens: 128_000,
           windowSource: 'inferred',
         })}
         onCompact={vi.fn()}
       />,
     );
-    expect(screen.getByText('自动推断窗口 128k')).toBeVisible();
+    expect(screen.getByText('模型窗口 128k')).toBeVisible();
   });
 
   it('guards IME composition, validates 500-char limit, shows spinner while compacting, handles error retry, and notifies on success', async () => {

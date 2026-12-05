@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { AgentComposer } from '../../../../src/features/personal-agent/composer/agent-composer';
+import type { PersonalTask } from '../../../../src/features/personal-agent/runtime/task-stream';
 
 beforeEach(() => localStorage.clear());
 it('does not send a composing Enter and keeps one durable operation across unknown response and remount', async () => {
@@ -386,4 +387,66 @@ it('does not automatically submit edits made while a capture task waits for read
   view.rerender(<AgentComposer {...props} available starter={starter} />);
   await waitFor(() => expect(screen.getByRole('button', { name: '发送' })).toBeEnabled());
   expect(send).not.toHaveBeenCalled();
+});
+
+it('mounts ContextMeter compaction popover in the composer bottom toolbar and forwards focus instruction', async () => {
+  const onCompact = vi.fn().mockResolvedValue({
+    id: 'comp-1',
+    conversationId: 'conv-1',
+    messageId: 'msg-comp-1',
+    compactedTurns: 2,
+    sourceChars: 4000,
+    summaryChars: 300,
+    instruction: '保留接口决策',
+    summary: '## 摘要',
+    createdAt: '2026-12-04T10:05:00Z',
+    sequence: 5,
+  });
+  const tasks = [
+    {
+      id: 'task-1',
+      status: 'completed',
+      modelRequests: 2,
+      toolCalls: 3,
+      activeMillis: 61000,
+      createdAt: '2026-12-04T10:00:00Z',
+      updatedAt: '2026-12-04T10:01:00Z',
+    },
+    {
+      id: 'task-2',
+      status: 'completed',
+      modelRequests: 1,
+      toolCalls: 2,
+      activeMillis: 2000,
+      createdAt: '2026-12-04T10:02:00Z',
+      updatedAt: '2026-12-04T10:03:00Z',
+    },
+  ] as unknown as PersonalTask[];
+  render(
+    <AgentComposer
+      scope="composer-context-meter"
+      running={false}
+      available
+      busy={false}
+      onSend={vi.fn()}
+      compactionControl={{
+        scopeKey: 'conv-1',
+        tasks,
+        messages: [],
+        hasSnapshot: true,
+        compacting: false,
+        onCompact,
+      }}
+    />,
+  );
+  const trigger = screen.getByRole('button', { name: /上下文占用/ });
+  expect(trigger).toBeEnabled();
+  fireEvent.click(trigger);
+  expect(screen.getByText('模型请求 3 次')).toBeVisible();
+  expect(screen.getByText('工具调用 5 次')).toBeVisible();
+  expect(screen.getByText('用时 01:03')).toBeVisible();
+  expect(screen.getByText('2 次任务')).toBeVisible();
+  fireEvent.change(screen.getByLabelText('保留重点（可选）'), { target: { value: '保留接口决策' } });
+  fireEvent.click(screen.getByRole('button', { name: '压缩上下文' }));
+  await waitFor(() => expect(onCompact).toHaveBeenCalledWith('保留接口决策'));
 });

@@ -12,7 +12,7 @@ import type { AgentModelChoice } from './agent-model-control';
 import { type Attachment, AttachmentPicker, type SearchAttachments } from './attachment-picker';
 import { ComposerContextArea, ComposerStatusNotices } from './composer-context-chips';
 import { ComposerQuickMenu } from './composer-quick-menu';
-import { ComposerToolbar } from './composer-toolbar';
+import { type ComposerCompactionControl, ComposerToolbar } from './composer-toolbar';
 import { ComposerDropOverlay } from './file-upload-bar';
 import { useComposerAttachments } from './use-composer-attachments';
 import { useComposerDraft } from './use-composer-draft';
@@ -42,6 +42,7 @@ export function AgentComposer({
   modelName,
   modelChoice,
   approvalControl,
+  compactionControl,
   selectionRevision,
   onStop,
   stopLabel = '停止',
@@ -86,6 +87,7 @@ export function AgentComposer({
         error?: string | null | undefined;
       }
     | undefined;
+  compactionControl?: ComposerCompactionControl | undefined;
   onStop?: (() => void) | undefined;
   stopLabel?: string | undefined;
   onSelectionTaskSubmitted?: ((operationId: string, documentId: string) => void) | undefined;
@@ -488,6 +490,7 @@ export function AgentComposer({
             approvalControl={approvalControl}
             modelChoice={modelChoice}
             modelName={modelName}
+            compactionControl={compactionControl}
             onSelectLocalFiles={() => fileInput.current?.click()}
             onOpenPicker={kind => setPicker(kind)}
             onSupplement={() => void send(true)}

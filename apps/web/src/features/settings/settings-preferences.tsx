@@ -28,14 +28,14 @@ function ThemeThumbnail({ mode }: { mode: ThemePreference }) {
     return (
       <div
         aria-hidden="true"
-        className="relative grid h-[74px] w-full grid-cols-[28%_1fr] overflow-hidden rounded-kb-control border border-solid border-[#EBE8E1] bg-[#FCFAF6] p-1.5"
+        className="relative grid h-12 w-full grid-cols-[28%_1fr] overflow-hidden rounded-kb-control border border-solid border-[#EBE8E1] bg-[#FCFAF6] p-1 sm:h-[74px] sm:p-1.5"
       >
-        <div className="flex flex-col gap-1 rounded-[5px] bg-[#F5F3EE] p-1.5">
+        <div className="flex flex-col gap-1 rounded-[5px] bg-[#F5F3EE] p-1 sm:p-1.5">
           <div className="h-1.5 w-4/5 rounded-full bg-[#C4573A]/40" />
           <div className="h-1 w-3/5 rounded-full bg-[#DDD8CE]" />
           <div className="h-1 w-4/5 rounded-full bg-[#EBE8E1]" />
         </div>
-        <div className="flex flex-col gap-1.5 px-2 py-1.5">
+        <div className="flex flex-col gap-1 px-1.5 py-1 sm:gap-1.5 sm:px-2 sm:py-1.5">
           <div className="h-2 w-1/2 rounded-full bg-[#1A1918]/85" />
           <div className="h-1 w-full rounded-full bg-[#DDD8CE]" />
           <div className="h-1 w-5/6 rounded-full bg-[#EBE8E1]" />
@@ -48,14 +48,14 @@ function ThemeThumbnail({ mode }: { mode: ThemePreference }) {
     return (
       <div
         aria-hidden="true"
-        className="relative grid h-[74px] w-full grid-cols-[28%_1fr] overflow-hidden rounded-kb-control border border-solid border-[#262421] bg-[#141312] p-1.5"
+        className="relative grid h-12 w-full grid-cols-[28%_1fr] overflow-hidden rounded-kb-control border border-solid border-[#262421] bg-[#141312] p-1 sm:h-[74px] sm:p-1.5"
       >
-        <div className="flex flex-col gap-1 rounded-[5px] bg-[#100F0E] p-1.5">
+        <div className="flex flex-col gap-1 rounded-[5px] bg-[#100F0E] p-1 sm:p-1.5">
           <div className="h-1.5 w-4/5 rounded-full bg-[#DF7358]/45" />
           <div className="h-1 w-3/5 rounded-full bg-[#36332E]" />
           <div className="h-1 w-4/5 rounded-full bg-[#262421]" />
         </div>
-        <div className="flex flex-col gap-1.5 px-2 py-1.5">
+        <div className="flex flex-col gap-1 px-1.5 py-1 sm:gap-1.5 sm:px-2 sm:py-1.5">
           <div className="h-2 w-1/2 rounded-full bg-[#F2EFEA]/85" />
           <div className="h-1 w-full rounded-full bg-[#36332E]" />
           <div className="h-1 w-5/6 rounded-full bg-[#262421]" />
@@ -67,14 +67,14 @@ function ThemeThumbnail({ mode }: { mode: ThemePreference }) {
   return (
     <div
       aria-hidden="true"
-      className="relative grid h-[74px] w-full grid-cols-2 overflow-hidden rounded-kb-control border border-solid border-kb-line"
+      className="relative grid h-12 w-full grid-cols-2 overflow-hidden rounded-kb-control border border-solid border-kb-line sm:h-[74px]"
     >
-      <div className="flex flex-col gap-1.5 bg-[#FCFAF6] p-2.5">
+      <div className="flex flex-col gap-1 bg-[#FCFAF6] p-1.5 sm:gap-1.5 sm:p-2.5">
         <div className="h-2 w-3/4 rounded-full bg-[#1A1918]/85" />
         <div className="h-1 w-full rounded-full bg-[#DDD8CE]" />
         <div className="mt-auto h-1.5 w-1/2 rounded-full bg-[#C4573A]" />
       </div>
-      <div className="flex flex-col gap-1.5 border-0 border-l border-solid border-[#36332E]/60 bg-[#141312] p-2.5">
+      <div className="flex flex-col gap-1 border-0 border-l border-solid border-[#36332E]/60 bg-[#141312] p-1.5 sm:gap-1.5 sm:p-2.5">
         <div className="h-2 w-3/4 rounded-full bg-[#F2EFEA]/85" />
         <div className="h-1 w-full rounded-full bg-[#36332E]" />
         <div className="mt-auto h-1.5 w-1/2 rounded-full bg-[#DF7358]" />
@@ -120,7 +120,7 @@ export function SettingsPreferences() {
           icon={<ThemeIcon size={15} />}
           description="跟随系统时将按当前设备的深浅色外观自动切换。"
         >
-          <div role="radiogroup" aria-label="主题" className="grid grid-cols-1 gap-3 p-4.5 @sm:grid-cols-3">
+          <div role="radiogroup" aria-label="主题" className="grid grid-cols-3 gap-2 p-3 sm:gap-3 sm:p-4.5">
             {THEME_OPTIONS.map((option, index) => {
               const selected = theme === option.value;
               const Icon = option.icon;
@@ -139,7 +139,7 @@ export function SettingsPreferences() {
                   onClick={() => setTheme(option.value)}
                   onKeyDown={event => handleThemeKeyDown(index, event)}
                   className={cn(
-                    'group flex min-h-11 cursor-pointer flex-col gap-2.5 rounded-[14px] border-0 p-2.5 text-left transition-all outline-none',
+                    'group flex min-h-11 min-w-0 cursor-pointer flex-col gap-1.5 rounded-[12px] border-0 p-2 text-left transition-all outline-none sm:gap-2.5 sm:rounded-[14px] sm:p-2.5',
                     'focus-visible:ring-[3px] focus-visible:ring-kb-ring disabled:cursor-not-allowed',
                     selected
                       ? 'bg-kb-surface shadow-kb-surface ring-2 ring-kb-primary'
@@ -147,26 +147,29 @@ export function SettingsPreferences() {
                   )}
                 >
                   <ThemeThumbnail mode={option.value} />
-                  <div className="flex items-center justify-between gap-2 px-0.5">
-                    <div className="flex min-w-0 items-center gap-1.5">
+                  <div className="flex items-center justify-between gap-1 px-0.5 sm:gap-2">
+                    <div className="flex min-w-0 items-center gap-1 sm:gap-1.5">
                       <Icon
-                        size={14}
+                        size={13}
                         aria-hidden="true"
-                        className={selected ? 'text-kb-primary' : 'text-kb-fg-muted'}
+                        className={cn('shrink-0', selected ? 'text-kb-primary' : 'text-kb-fg-muted')}
                       />
                       <span
-                        className={cn('text-[13px]', selected ? 'font-semibold text-kb-fg' : 'font-medium text-kb-fg')}
+                        className={cn(
+                          'truncate text-[12px] sm:text-[13px]',
+                          selected ? 'font-semibold text-kb-fg' : 'font-medium text-kb-fg',
+                        )}
                       >
                         {option.label}
                       </span>
-                      <span className="text-[11px] text-kb-fg-faint" aria-hidden="true">
+                      <span className="hidden text-[11px] text-kb-fg-faint sm:inline" aria-hidden="true">
                         · {option.caption}
                       </span>
                     </div>
                     <span
                       aria-hidden="true"
                       className={cn(
-                        'inline-flex size-4 shrink-0 items-center justify-center rounded-full border border-solid transition-colors',
+                        'inline-flex size-3.5 shrink-0 items-center justify-center rounded-full border border-solid transition-colors sm:size-4',
                         selected
                           ? 'border-kb-primary bg-kb-primary text-kb-on-primary'
                           : 'border-kb-control bg-transparent',

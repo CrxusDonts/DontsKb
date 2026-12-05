@@ -101,14 +101,11 @@ it('a new draft has no selected conversation and never redirects to a saved sele
   expect(navigate).not.toHaveBeenCalled();
 });
 
-it('sums real task usage in the unified ContextMeter popover and removes the separate Info trigger', () => {
+it('keeps the top header free of ContextMeter and separate Info trigger (mounted in composer instead)', () => {
   render(<AgentPage c="url-id" />);
   expect(screen.queryByRole('button', { name: '会话用量' })).not.toBeInTheDocument();
-  fireEvent.click(screen.getByRole('button', { name: /上下文占用/ }));
-  expect(screen.getByText('模型请求 3 次')).toBeVisible();
-  expect(screen.getByText('工具调用 5 次')).toBeVisible();
-  expect(screen.getByText('用时 01:03')).toBeVisible();
-  expect(screen.getByText('2 次任务')).toBeVisible();
+  expect(screen.queryByRole('button', { name: /上下文占用/ })).not.toBeInTheDocument();
+  expect(conversationProps.current?.agent).toBe(state);
 });
 
 it('hides the right-pane toggle completely for pure Q&A tasks and never shows 工作台', () => {
@@ -389,19 +386,8 @@ it('shows 子任务 · N pill and loads delegated task detail strictly on demand
   expect(conversationProps.current?.activeDelegatedTask).toEqual({ taskId: 'task-sub', childId: 'child-1' });
 });
 
-it('exposes conversation compaction popover in top bar and forwards optional focus instruction', async () => {
-  const compactConversation = vi.fn().mockResolvedValue({
-    id: 'comp-1',
-    conversationId: 'url-id',
-    messageId: 'msg-comp-1',
-    compactedTurns: 2,
-    sourceChars: 4000,
-    summaryChars: 300,
-    instruction: '保留接口决策',
-    summary: '## 摘要',
-    createdAt: '2026-12-04T10:05:00Z',
-    sequence: 5,
-  });
+it('passes compaction state through agent prop to AgentConversation without cluttering top bar', () => {
+  const compactConversation = vi.fn();
   state.compactConversation = compactConversation;
   state.snapshot.tasks = [
     {
@@ -415,15 +401,8 @@ it('exposes conversation compaction popover in top bar and forwards optional foc
     },
   ];
   render(<AgentPage c="url-id" />);
-  const trigger = screen.getByRole('button', { name: /上下文占用/ });
-  expect(trigger).toBeEnabled();
-  fireEvent.click(trigger);
-  fireEvent.change(screen.getByLabelText('保留重点（可选）'), { target: { value: '保留接口决策' } });
-  fireEvent.click(screen.getByRole('button', { name: '压缩上下文' }));
-  await act(async () => {
-    await Promise.resolve();
-  });
-  expect(compactConversation).toHaveBeenCalledWith('保留接口决策');
+  expect(screen.queryByRole('button', { name: /上下文占用/ })).not.toBeInTheDocument();
+  expect(conversationProps.current?.agent?.compactConversation).toBe(compactConversation);
 });
 
 it('renders calm home header and trims resume rows to 2 on desktop (prioritizing approvals) and 3 on mobile', () => {

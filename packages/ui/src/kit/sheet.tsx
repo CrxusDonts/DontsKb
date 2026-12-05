@@ -9,15 +9,29 @@ export function Sheet(props: React.ComponentProps<typeof SheetPrimitive.Root>) {
   return <SheetPrimitive.Root data-slot="sheet" {...props} />;
 }
 
-export function SheetTrigger({ className, ...props }: React.ComponentProps<typeof SheetPrimitive.Trigger>) {
+export function SheetTrigger({
+  className,
+  asChild,
+  ...props
+}: React.ComponentProps<typeof SheetPrimitive.Trigger>) {
   return (
-    <SheetPrimitive.Trigger data-slot="sheet-trigger" className={cn('pointer-coarse:min-h-11', className)} {...props} />
+    <SheetPrimitive.Trigger
+      data-slot="sheet-trigger"
+      asChild={asChild}
+      className={cn(!asChild && 'pointer-coarse:min-h-11', className)}
+      {...props}
+    />
   );
 }
 
-export function SheetClose({ className, ...props }: React.ComponentProps<typeof SheetPrimitive.Close>) {
+export function SheetClose({ className, asChild, ...props }: React.ComponentProps<typeof SheetPrimitive.Close>) {
   return (
-    <SheetPrimitive.Close data-slot="sheet-close" className={cn('pointer-coarse:min-h-11', className)} {...props} />
+    <SheetPrimitive.Close
+      data-slot="sheet-close"
+      asChild={asChild}
+      className={cn(!asChild && 'pointer-coarse:min-h-11', className)}
+      {...props}
+    />
   );
 }
 
@@ -31,8 +45,12 @@ export function SheetContent({
   className,
   children,
   side,
+  showCloseButton = true,
   ...props
-}: React.ComponentProps<typeof SheetPrimitive.Content> & { side: keyof typeof sides }) {
+}: React.ComponentProps<typeof SheetPrimitive.Content> & {
+  side: keyof typeof sides;
+  showCloseButton?: boolean;
+}) {
   return (
     <SheetPrimitive.Portal>
       <DialogOverlay data-slot="sheet-overlay" />
@@ -47,9 +65,11 @@ export function SheetContent({
         {...props}
       >
         {children}
-        <SheetClose asChild>
-          <IconButton label="关闭" icon={<X aria-hidden="true" />} className="absolute right-3 top-3" />
-        </SheetClose>
+        {showCloseButton && (
+          <SheetClose asChild>
+            <IconButton label="关闭" icon={<X aria-hidden="true" />} className="absolute right-3 top-3" />
+          </SheetClose>
+        )}
       </SheetPrimitive.Content>
     </SheetPrimitive.Portal>
   );

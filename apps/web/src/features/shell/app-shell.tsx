@@ -5,9 +5,11 @@ import { Sheet, SheetContent, SheetTitle } from '@dontskb/ui/kit/sheet';
 import { Tooltip, TooltipProvider } from '@dontskb/ui/kit/tooltip';
 import { Menu, PanelLeft } from 'lucide-react';
 import {
+  createContext,
   type KeyboardEvent,
   type ReactNode,
   type PointerEvent as ReactPointerEvent,
+  useContext,
   useEffect,
   useRef,
   useState,
@@ -27,9 +29,22 @@ import {
   type ShellLayoutAction,
 } from './shell-layout-state';
 
+const ShellSidebarButtonContext = createContext<ReactNode>(null);
+const ShellDrawerCloseContext = createContext<(() => void) | null>(null);
+
+export function useShellSidebarButton(): ReactNode {
+  return useContext(ShellSidebarButtonContext);
+}
+
+export function useShellDrawerClose(): (() => void) | null {
+  return useContext(ShellDrawerCloseContext);
+}
+
 export interface AppShellProps {
   sidebar: ReactNode;
+  sidebarHandlesDrawerClose?: boolean | undefined;
   topBar?: ReactNode;
+  inlineSidebarButton?: boolean | undefined;
   children: ReactNode;
   contentIdentity?: string | null;
   rightPanel?: ReactNode;
@@ -56,7 +71,9 @@ const widthTransition =
   'transition-[width,margin] duration-(--kb-dur-panel) ease-(--kb-ease-out) motion-reduce:transition-none';
 export function AppShell({
   sidebar,
+  sidebarHandlesDrawerClose = false,
   topBar,
+  inlineSidebarButton = false,
   children,
   contentIdentity = null,
   rightPanel,
@@ -210,9 +227,10 @@ export function AppShell({
         }
       `}</style>
       <div
+        data-app-shell=""
         data-focus-mode={focusMode ? 'true' : undefined}
         className={cn(
-          'bg-kb-paper flex h-dvh box-border overflow-hidden font-kb-ui text-[13px] text-kb-fg',
+          'bg-kb-paper flex h-dvh box-border overflow-hidden font-kb-ui text-[13px] text-kb-fg [html[data-platform=mobile]_&]:h-[calc(100dvh-var(--mobile-safe-top,0px))]',
           resizingPanel && 'select-none cursor-col-resize',
         )}
         inert={drawerOpen || panelModal}
@@ -234,22 +252,34 @@ export function AppShell({
         <div
           className={cn(
             'workspace-main bg-kb-paper relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-none',
-            !desktop && mobileNav != null && !focusMode && 'pb-[calc(58px+env(safe-area-inset-bottom))]',
+            !desktop &&
+              mobileNav != null &&
+              !focusMode &&
+              'pb-[calc(56px+max(env(safe-area-inset-bottom,0px),var(--mobile-safe-bottom,0px)))] [html[data-keyboard=open]_&]:pb-0',
           )}
         >
-          {(sidebarButton || topBar != null) && (
-            <div className="flex min-w-0 shrink-0 items-center bg-kb-paper">
-              {sidebarButton && <div className="shrink-0 pl-2">{sidebarButton}</div>}
+          {((!inlineSidebarButton && sidebarButton) || topBar != null) && (
+            <div
+              data-shell-header-row=""
+              className={cn(
+                'flex min-w-0 shrink-0 items-center bg-kb-paper transition-[background-color,border-color] duration-200 ease-(--kb-ease-out)',
+                'border-b border-kb-line/55 has-[[data-seamless-top=true][data-scrolled=false]]:border-transparent has-[[data-header-border=transparent]]:border-transparent',
+                '[&_[data-shell-top-bar]]:border-b-0 [&_[data-agent-header]]:border-b-0',
+              )}
+            >
+              {!inlineSidebarButton && sidebarButton && <div className="shrink-0 pl-2 sm:pl-2.5">{sidebarButton}</div>}
               <div className="min-w-0 flex-1">{topBar}</div>
             </div>
           )}
-          <main
-            ref={main}
-            className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-auto"
-            onScroll={onMainScroll ? event => onMainScroll(event.currentTarget.scrollTop) : undefined}
-          >
-            {children}
-          </main>
+          <ShellSidebarButtonContext.Provider value={inlineSidebarButton ? sidebarButton : null}>
+            <main
+              ref={main}
+              className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-auto"
+              onScroll={onMainScroll ? event => onMainScroll(event.currentTarget.scrollTop) : undefined}
+            >
+              {children}
+            </main>
+          </ShellSidebarButtonContext.Provider>
         </div>
         {inlinePanel && (
           <InlineSidePanel
@@ -302,7 +332,7 @@ export function AppShell({
           <div
             data-slot="mobile-nav"
             inert={navigationDisabled}
-            className="fixed inset-x-0 bottom-0 z-20 box-border flex h-[calc(58px+env(safe-area-inset-bottom))] items-center border-t border-kb-line/65 bg-kb-sidebar pb-[env(safe-area-inset-bottom)]"
+            className="fixed inset-x-0 bottom-0 z-20 box-border flex h-[calc(56px+max(env(safe-area-inset-bottom,0px),var(--mobile-safe-bottom,0px)))] items-center border-t border-kb-line/65 bg-kb-surface pb-[max(env(safe-area-inset-bottom,0px),var(--mobile-safe-bottom,0px))] [html[data-keyboard=open]_&]:hidden"
           >
             {mobileNav}
           </div>
@@ -314,6 +344,7 @@ export function AppShell({
           {(!reducedMotion || drawerOpen) && (
             <SheetContent
               side="left"
+              showCloseButton={!sidebarHandlesDrawerClose}
               onKeyDownCapture={event => dismissSheet(event, () => dispatch({ type: 'setDrawer', open: false }))}
               aria-describedby={undefined}
               className="bg-kb-sidebar gap-0 p-0"
@@ -328,12 +359,17 @@ export function AppShell({
               onCloseAutoFocus={event => restoreFocus(event, drawerTrigger)}
             >
               <SheetTitle className="sr-only">侧栏导航</SheetTitle>
-              <div
-                inert={navigationDisabled}
-                className="flex min-h-0 flex-1 flex-col pt-9 [@media(max-height:520px)]:flex-none"
-              >
-                {sidebar}
-              </div>
+              <ShellDrawerCloseContext.Provider value={() => dispatch({ type: 'setDrawer', open: false })}>
+                <div
+                  inert={navigationDisabled}
+                  className={cn(
+                    'flex min-h-0 flex-1 flex-col [@media(max-height:520px)]:flex-none',
+                    sidebarHandlesDrawerClose ? 'pt-[env(safe-area-inset-top)]' : 'pt-9',
+                  )}
+                >
+                  {sidebar}
+                </div>
+              </ShellDrawerCloseContext.Provider>
               {drawerOpen && overlays}
             </SheetContent>
           )}

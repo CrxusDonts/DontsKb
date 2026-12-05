@@ -8,17 +8,18 @@ import {
   Check,
   ChevronDown,
   ExternalLink,
+  History,
   Maximize2,
+  Pencil,
   Plus,
   X,
 } from 'lucide-react';
-import { lazy, type ReactNode, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
+import { lazy, type ReactNode, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { AgentConversationProps, ExternalStarterPayload } from './conversation/agent-conversation';
 import { AgentHistoryDialog } from './conversation/agent-history-dialog';
 import { AgentRenameDialog } from './conversation/agent-rename-dialog';
 import { AgentRouteLoading } from './conversation/agent-route-loading';
 import { type ConversationAttention, conversationAttention } from './conversation/conversation-attention';
-import { ConversationCompactionPopover } from './conversation/conversation-compaction-popover';
 import { Button } from './cuelark/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from './cuelark/dropdown-menu';
 import { Sheet, SheetContent, SheetTitle } from './cuelark/sheet';
@@ -58,14 +59,18 @@ export function AgentPanel({
   const [activeSubagent, setActiveSubagent] = useState<{ taskId: string; childId: string } | null>(null);
   const [panelStarter, setPanelStarter] = useState<ExternalStarterPayload | undefined>();
   const [openedMaterial, setOpenedMaterial] = useState<{ taskId: string; materialId: string } | null>(null);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [renameOpen, setRenameOpen] = useState(false);
+  const openingDialogRef = useRef(false);
+  const titleMenuTriggerRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     setActiveSubagent(null);
     setOpenedMaterial(null);
+    setRenameOpen(false);
   }, [agent.conversationId]);
 
   const tasks = agent.snapshot?.tasks ?? [];
-  const messages = agent.snapshot?.messages ?? [];
   const subagentParent = activeSubagent ? tasks.find(item => item.id === activeSubagent.taskId) : undefined;
   const subagentBatch = subagentParent?.delegatedTasks ?? [];
   const selectedSubagent = activeSubagent
@@ -170,7 +175,7 @@ export function AgentPanel({
               size="sm"
               variant="ghost"
               aria-label="返回对话"
-              className="h-8 gap-1 px-2 text-xs text-kb-fg pointer-coarse:min-h-11"
+              className="h-8 gap-1 px-2 text-xs text-kb-fg"
               onClick={() => setActiveSubagent(null)}
             >
               <ArrowLeft aria-hidden className="size-3.5" />
@@ -211,7 +216,7 @@ export function AgentPanel({
                       size="xs"
                       variant="ghost"
                       aria-label="切换同批子任务"
-                      className="h-7 gap-0.5 px-1.5 font-mono text-[11px] tabular-nums text-kb-fg-muted pointer-coarse:min-h-11"
+                      className="h-7 gap-0.5 px-1.5 font-mono text-[11px] tabular-nums text-kb-fg-muted"
                     >
                       {selectedSubagentIndex + 1} / {subagentBatch.length}
                       <ChevronDown aria-hidden className="size-3" />
@@ -237,7 +242,6 @@ export function AgentPanel({
                     size="icon-sm"
                     variant="ghost"
                     aria-label="在完整页打开"
-                    className="pointer-coarse:min-h-11 pointer-coarse:min-w-11"
                     onClick={() => openFullPage()}
                   >
                     <ExternalLink aria-hidden />
@@ -250,17 +254,55 @@ export function AgentPanel({
         ) : (
           <header className="flex h-[44px] shrink-0 items-center gap-0.5 border-b border-kb-line/70 bg-kb-panel px-2.5">
             <div className="flex min-w-0 flex-1 items-center">
-              <AgentHistoryDialog
-                trigger={
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
                   <Button
-                    aria-label={`${title}，会话历史`}
+                    ref={titleMenuTriggerRef}
+                    aria-label={`${title}，会话菜单`}
                     variant="ghost"
-                    className="h-7 min-w-0 shrink justify-start gap-1 rounded-kb-menu-item px-2 text-[13px] font-medium text-kb-fg hover:bg-kb-hover pointer-coarse:min-h-11"
+                    size="sm"
+                    className="h-7 min-w-0 max-w-full shrink justify-start gap-1 rounded-kb-menu-item px-2 text-[13px] font-medium text-kb-fg hover:bg-kb-hover"
                   >
                     <span className="truncate">{title}</span>
                     <ChevronDown className="size-3.5 shrink-0 text-kb-fg-muted" aria-hidden />
                   </Button>
-                }
+                </DropdownMenuTrigger>
+                <DropdownMenuContent
+                  align="start"
+                  className="w-44"
+                  onCloseAutoFocus={event => {
+                    if (openingDialogRef.current) {
+                      event.preventDefault();
+                      openingDialogRef.current = false;
+                    }
+                  }}
+                >
+                  <DropdownMenuItem
+                    onSelect={() => {
+                      openingDialogRef.current = true;
+                      setHistoryOpen(true);
+                    }}
+                  >
+                    <History aria-hidden />
+                    会话历史
+                  </DropdownMenuItem>
+                  {conversation && (
+                    <DropdownMenuItem
+                      onSelect={() => {
+                        openingDialogRef.current = true;
+                        setRenameOpen(true);
+                      }}
+                    >
+                      <Pencil aria-hidden />
+                      重命名对话
+                    </DropdownMenuItem>
+                  )}
+                </DropdownMenuContent>
+              </DropdownMenu>
+              <AgentHistoryDialog
+                open={historyOpen}
+                onOpenChange={setHistoryOpen}
+                returnFocusRef={titleMenuTriggerRef}
                 history={{
                   conversations: historyConversations,
                   selectedId: agent.conversationId,
@@ -277,24 +319,15 @@ export function AgentPanel({
               {conversation && (
                 <AgentRenameDialog
                   key={JSON.stringify([agent.approvalScope, conversation.id])}
+                  open={renameOpen}
+                  onOpenChange={setRenameOpen}
+                  hideTrigger
                   title={title}
                   onSave={newTitle => agent.renameConversation(conversation.id, newTitle)}
                 />
               )}
             </div>
             {headerAccessory}
-            {agent.conversationId && (
-              <ConversationCompactionPopover
-                key={JSON.stringify([agent.approvalScope, agent.conversationId])}
-                tasks={tasks}
-                messages={messages}
-                hasSnapshot={Boolean(agent.snapshot)}
-                compacting={Boolean(agent.compacting)}
-                contextUsage={agent.snapshot?.contextUsage}
-                onCompact={agent.compactConversation}
-                buttonSize="icon-sm"
-              />
-            )}
             <Tooltip>
               <TooltipTrigger asChild>
                 <Button

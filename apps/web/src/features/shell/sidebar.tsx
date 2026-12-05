@@ -3,9 +3,10 @@ import { cn } from '@dontskb/ui/kit/cn';
 import { Kbd } from '@dontskb/ui/kit/kbd';
 import { Tooltip, TooltipProvider } from '@dontskb/ui/kit/tooltip';
 import { useRouter } from '@tanstack/react-router';
-import { Globe, Monitor, Moon, PanelLeft, Plus, Search, Settings, Sun } from 'lucide-react';
+import { Globe, Monitor, Moon, PanelLeft, Plus, Search, Settings, Sun, X } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { type ThemePreference, useThemePreference } from '../../app/theme';
+import { useShellDrawerClose } from './app-shell';
 import { AreaNav, navigateFromLink, sidebarLinkClass } from './area-nav';
 import { preloadShellArea } from './preload-route';
 
@@ -31,7 +32,7 @@ function SidebarThemeToggle() {
         type="button"
         aria-label={`切换主题（当前：${label}）`}
         title={title}
-        className="size-7 shrink-0 rounded-kb-menu-item px-0 text-kb-fg-muted hover:bg-kb-hover hover:text-kb-fg pointer-coarse:min-h-11 pointer-coarse:min-w-11"
+        className="size-7 shrink-0 rounded-kb-menu-item px-0 text-kb-fg-muted hover:bg-kb-hover hover:text-kb-fg"
         onClick={cycleTheme}
       >
         <Icon size={15} aria-hidden="true" />
@@ -66,6 +67,7 @@ export function Sidebar({
   account,
 }: SidebarProps) {
   const router = useRouter({ warn: false });
+  const closeDrawer = useShellDrawerClose();
   const preloadDock = (area: ShellArea) => preloadShellArea(router, active, area, homeActive);
   return (
     <TooltipProvider>
@@ -95,16 +97,27 @@ export function Sidebar({
               DontsKb
             </span>
           </div>
-          {onToggleCollapsed && (
-            <Tooltip content="折叠侧栏" shortcut="⌘\\">
-              <IconButton
-                label="折叠侧栏"
-                size="sm"
-                className="text-kb-fg-muted hover:bg-kb-hover hover:text-kb-fg"
-                icon={<PanelLeft size={16} aria-hidden="true" />}
-                onClick={onToggleCollapsed}
-              />
-            </Tooltip>
+          {closeDrawer ? (
+            <IconButton
+              data-sidebar-drawer-close=""
+              label="关闭"
+              size="sm"
+              className="text-kb-fg-muted hover:bg-kb-hover hover:text-kb-fg"
+              icon={<X size={16} aria-hidden="true" />}
+              onClick={closeDrawer}
+            />
+          ) : (
+            onToggleCollapsed && (
+              <Tooltip content="折叠侧栏" shortcut="⌘\\">
+                <IconButton
+                  label="折叠侧栏"
+                  size="sm"
+                  className="text-kb-fg-muted hover:bg-kb-hover hover:text-kb-fg"
+                  icon={<PanelLeft size={16} aria-hidden="true" />}
+                  onClick={onToggleCollapsed}
+                />
+              </Tooltip>
+            )
           )}
         </div>
         <Button
@@ -119,13 +132,13 @@ export function Sidebar({
         >
           <Search size={14} className="shrink-0" aria-hidden="true" />
           <span className="truncate text-[12.5px]">搜索或执行命令</span>
-          <Kbd className="ml-auto border-0 bg-kb-subtle/85 text-kb-fg-faint">⌘K</Kbd>
+          <Kbd className="ml-auto hidden border-0 bg-kb-subtle/85 text-kb-fg-faint md:inline-flex">⌘K</Kbd>
         </Button>
         <AreaNav active={active} homeActive={homeActive} captureCount={captureCount} onNavigate={onNavigate} />
         {context != null && (
           <>
             <div role="separator" className="mx-1.5 my-2.5 h-px shrink-0 bg-kb-line/55" />
-            <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain pr-0.5 [@media(max-height:520px)]:h-44 [@media(max-height:520px)]:flex-none">
+            <div className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain pr-0.5 [@media(max-height:520px)]:h-44 [@media(max-height:520px)]:flex-none">
               {context}
             </div>
           </>
@@ -175,7 +188,7 @@ export function Sidebar({
                 type="button"
                 aria-label="快速收集"
                 title="快速收集"
-                className="size-7 shrink-0 rounded-kb-menu-item px-0 text-kb-fg-muted hover:bg-kb-hover hover:text-kb-fg pointer-coarse:min-h-11 pointer-coarse:min-w-11"
+                className="hidden size-7 shrink-0 rounded-kb-menu-item px-0 text-kb-fg-muted hover:bg-kb-hover hover:text-kb-fg md:inline-flex"
                 onMouseEnter={() => preloadDock('captures')}
                 onPointerDown={() => preloadDock('captures')}
                 onFocus={() => preloadDock('captures')}

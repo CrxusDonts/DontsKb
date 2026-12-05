@@ -62,9 +62,9 @@ function Input({ className, type = 'text', size = 'md', leading, trailing, ref, 
         ref={mergedRef}
         type={type}
         className={cn(
-          size === 'sm' && 'h-ctl-sm px-2.5 text-[0.8125rem]',
-          size === 'md' && 'h-ctl-md px-3 text-sm',
-          size === 'lg' && 'h-ctl-lg px-3.5 text-[0.9375rem]',
+          size === 'sm' && 'h-ctl-sm px-2.5 text-[0.8125rem] max-md:text-base',
+          size === 'md' && 'h-ctl-md px-3 text-sm max-md:text-base',
+          size === 'lg' && 'h-ctl-lg px-3.5 text-[0.9375rem] max-md:text-base',
           className,
         )}
         {...props}
@@ -89,7 +89,7 @@ function Input({ className, type = 'text', size = 'md', leading, trailing, ref, 
         ref={mergedRef}
         data-slot="input"
         type={type}
-        className="h-full w-full min-w-0 flex-1 bg-transparent outline-none placeholder:text-kb-fg-faint disabled:cursor-not-allowed"
+        className="h-full w-full min-w-0 flex-1 bg-transparent max-md:text-base outline-none placeholder:text-kb-fg-faint disabled:cursor-not-allowed"
         {...props}
       />
       {trailing != null && <InputAddon>{trailing}</InputAddon>}

@@ -323,70 +323,14 @@ export function BlockControls({ editor, documentId, isComposing }: BlockControls
   const [menuTarget, setMenuTarget] = useState<BlockTarget | null>(null);
   const [controlGutter, setControlGutter] = useState(minimumControlGutter);
   const mobile = useMediaQuery('(max-width: 767px)', false);
-  const [mobileTarget, setMobileTarget] = useState<HTMLElement | null>(null);
-  const mobileControls = useRef<HTMLDivElement>(null);
+  const coarsePointer = useMediaQuery('(pointer: coarse)', false);
+  const disableFloatingControls = mobile || coarsePointer;
 
   const closeMenu = useCallback(() => {
     if (menuOpen) editor.view.dispatch(editor.state.tr.setMeta('lockDragHandle', false));
     setMenuOpen(false);
     setMenuTarget(null);
   }, [editor, menuOpen]);
-
-  useEffect(() => {
-    if (!mobile) {
-      setMobileTarget(null);
-      return;
-    }
-    const content = editor.view.dom;
-    let frame = 0;
-    const show = () => {
-      cancelAnimationFrame(frame);
-      // ProseMirror finishes click selection after pointerup, including NodeViews.
-      frame = requestAnimationFrame(() => {
-        if (!editor.isEditable || isComposing()) return;
-        const target = currentBlockTarget(editor);
-        const node = target && editor.view.nodeDOM(target.pos);
-        if (!(node instanceof HTMLElement)) return;
-        targetRef.current = target;
-        setMobileTarget(node);
-      });
-    };
-    const dismiss = (event: Event) => {
-      if (event.target instanceof Element && event.target.closest('.block-controls, .block-menu')) return;
-      if (event.type === 'pointerdown' && content.contains(event.target as Node)) return;
-      cancelAnimationFrame(frame);
-      setMobileTarget(null);
-      closeMenu();
-    };
-    content.addEventListener('pointerup', show);
-    content.addEventListener('keydown', dismiss);
-    document.addEventListener('pointerdown', dismiss);
-    return () => {
-      cancelAnimationFrame(frame);
-      content.removeEventListener('pointerup', show);
-      content.removeEventListener('keydown', dismiss);
-      document.removeEventListener('pointerdown', dismiss);
-    };
-  }, [editor, mobile, isComposing, closeMenu]);
-
-  useLayoutEffect(() => {
-    const controls = mobileControls.current;
-    if (!mobile || !mobileTarget || !controls) return;
-    let active = true;
-    const cleanup = autoUpdate(mobileTarget, controls, () => {
-      void computePosition(mobileTarget, controls, {
-        strategy: 'fixed',
-        placement: 'top-end',
-        middleware: [offset(6), flip({ padding: 8 }), shift({ padding: 8 })],
-      }).then(({ x, y }) => {
-        if (active) Object.assign(controls.style, { left: `${x}px`, top: `${y}px`, visibility: 'visible' });
-      });
-    });
-    return () => {
-      active = false;
-      cleanup();
-    };
-  }, [mobile, mobileTarget]);
 
   const selectRange = () => {
     const target = currentTarget(editor, targetRef.current);
@@ -414,7 +358,6 @@ export function BlockControls({ editor, documentId, isComposing }: BlockControls
     editor.view.focus();
     setMessage(changed ? '' : '此位置无法执行该操作');
     targetRef.current = null;
-    if (mobile && changed) setMobileTarget(null);
   };
   const addBlock = () => runAction(() => editor.commands.insertSiblingBlock('after'));
   const diagram = menuTarget?.node;
@@ -492,11 +435,11 @@ export function BlockControls({ editor, documentId, isComposing }: BlockControls
 
   const controls = (
     <div
-      className={`block-controls relative flex gap-px ${mobile ? 'rounded-kb-control border-0 bg-kb-surface p-1 shadow-kb-overlay' : 'pr-1 [translate:calc(-1*var(--block-control-gutter,12px))_0]'}`}
+      className="block-controls relative flex gap-px pr-1 [translate:calc(-1*var(--block-control-gutter,12px))_0]"
       style={{ '--block-control-gutter': `${controlGutter}px` } as React.CSSProperties}
     >
       <button
-        className="block-control-button block-add md:max-[1180px]:hidden inline-grid size-6 max-md:size-11 cursor-pointer place-items-center rounded-kb-menu-item border-0 bg-transparent text-kb-fg-faint transition-[color,background-color,transform] duration-(--kb-dur-fast) hover:bg-kb-hover hover:text-kb-fg motion-safe:active:scale-95 pointer-coarse:size-11"
+        className="block-control-button block-add md:max-[1180px]:hidden inline-grid size-6 cursor-pointer place-items-center rounded-kb-menu-item border-0 bg-transparent text-kb-fg-faint transition-[color,background-color,transform] duration-(--kb-dur-fast) hover:bg-kb-hover hover:text-kb-fg motion-safe:active:scale-95"
         type="button"
         aria-label="添加块"
         title="在下方添加块"
@@ -506,14 +449,12 @@ export function BlockControls({ editor, documentId, isComposing }: BlockControls
       </button>
       <button
         ref={gripRef}
-        className="block-control-button block-grip cursor-grab [[data-dragging=true]_&]:cursor-grabbing max-[719px]:size-11 inline-grid size-6 place-items-center rounded-kb-menu-item border-0 bg-transparent text-kb-fg-faint transition-[color,background-color,transform] duration-(--kb-dur-fast) hover:bg-kb-hover hover:text-kb-fg aria-expanded:bg-kb-subtle aria-expanded:text-kb-fg motion-safe:active:scale-95 pointer-coarse:size-11"
+        className="block-control-button block-grip cursor-grab [[data-dragging=true]_&]:cursor-grabbing inline-grid size-6 place-items-center rounded-kb-menu-item border-0 bg-transparent text-kb-fg-faint transition-[color,background-color,transform] duration-(--kb-dur-fast) hover:bg-kb-hover hover:text-kb-fg aria-expanded:bg-kb-subtle aria-expanded:text-kb-fg motion-safe:active:scale-95"
         type="button"
         aria-label="块操作"
         title="块操作；拖动可移动块"
         aria-haspopup="menu"
         aria-expanded={menuOpen}
-        draggable={mobile || undefined}
-        onDragStart={mobile ? event => startDrag(event.nativeEvent) : undefined}
         onClick={toggleMenu}
       >
         <GripVertical aria-hidden size={18} />
@@ -564,21 +505,8 @@ export function BlockControls({ editor, documentId, isComposing }: BlockControls
         : null}
     </div>
   );
-  return mobile ? (
-    mobileTarget &&
-      createPortal(
-        <div
-          ref={mobileControls}
-          role="group"
-          aria-label="当前块操作"
-          className="fixed z-25"
-          style={{ visibility: 'hidden' }}
-        >
-          {controls}
-        </div>,
-        document.body,
-      )
-  ) : (
+  if (disableFloatingControls) return null;
+  return (
     <DragHandle
       editor={editor}
       className="block-drag-handle z-25"

@@ -30,10 +30,8 @@ import { AgentSchedulePage } from './agent-schedule-page';
 import type { ExternalReviewHost } from './approval/review-host';
 import type { ExternalStarterPayload } from './conversation/agent-conversation';
 import { AgentHistory } from './conversation/agent-history';
-import { AgentHistoryDialog } from './conversation/agent-history-dialog';
 import { AgentRenameDialog } from './conversation/agent-rename-dialog';
 import { AgentRouteLoading } from './conversation/agent-route-loading';
-import { ConversationCompactionPopover } from './conversation/conversation-compaction-popover';
 import { type ConversationAttention, conversationAttention } from './conversation/conversation-attention';
 import type { AgentSearch } from './conversation/conversation-location';
 import { Button } from './cuelark/button';
@@ -564,33 +562,40 @@ function ConversationPage({ c, view, task, proposal, captureId, docId }: AgentSe
   return (
     <WorkspaceContent
       contentLayout="agent"
-      sidebarContext={
+      sidebarContext={closeSidebar => (
         <div className="flex min-h-0 flex-1 flex-col">
-          <AgentHistory {...history} />
+          <AgentHistory
+            {...history}
+            expandAll={!desktopViewport}
+            onSelect={id => {
+              closeSidebar();
+              history.onSelect(id);
+            }}
+            onCreate={() => {
+              closeSidebar();
+              history.onCreate();
+            }}
+            onSchedules={() => {
+              closeSidebar();
+              history.onSchedules();
+            }}
+            onLocate={(id, target) => {
+              closeSidebar();
+              history.onLocate(id, target);
+            }}
+          />
         </div>
-      }
+      )}
       pageTopBar={
         <TooltipProvider>
           <header
+            data-agent-header=""
+            data-header-border={isEmptyConversation ? 'transparent' : 'visible'}
             className={cn(
-              'cuelark-agent flex h-[46px] shrink-0 items-center gap-2 border-b bg-kb-paper px-4 transition-colors duration-(--kb-dur-fast)',
+              'cuelark-agent flex h-[46px] shrink-0 items-center gap-1.5 border-b bg-kb-paper px-2.5 transition-colors duration-(--kb-dur-fast) sm:gap-2 sm:px-4',
               isEmptyConversation ? 'border-transparent' : 'border-kb-line/70',
             )}
           >
-            <AgentHistoryDialog
-              history={history}
-              trigger={
-                <Button
-                  size={home ? 'sm' : 'icon'}
-                  variant="ghost"
-                  aria-label="会话历史"
-                  className="min-h-11 min-w-11 md:hidden"
-                >
-                  <History aria-hidden />
-                  {home && '历史'}
-                </Button>
-              }
-            />
             <div className="flex min-w-0 flex-1 items-center gap-1">
               <h1
                 className={cn(
@@ -639,7 +644,7 @@ function ConversationPage({ c, view, task, proposal, captureId, docId }: AgentSe
                           }
                         }}
                         className={cn(
-                          'inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-full border-0 px-2.5 text-xs transition-all duration-(--kb-dur-fast) focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-kb-ring pointer-coarse:min-h-11',
+                          "relative inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-full border-0 px-2.5 text-xs transition-all duration-(--kb-dur-fast) focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-kb-ring pointer-coarse:after:absolute pointer-coarse:after:-inset-1.5 pointer-coarse:after:content-['']",
                           workspaceOpen
                             ? 'bg-kb-subtle font-medium text-kb-fg shadow-kb-card'
                             : 'bg-kb-surface text-kb-fg-muted shadow-kb-card hover:bg-kb-subtle/70 hover:text-kb-fg',
@@ -667,7 +672,7 @@ function ConversationPage({ c, view, task, proposal, captureId, docId }: AgentSe
               })()}
             {home && (
               <>
-                <Button size="sm" variant="ghost" className="pointer-coarse:min-h-11" onClick={history.onSchedules}>
+                <Button size="sm" variant="ghost" onClick={history.onSchedules}>
                   <CalendarClock aria-hidden />
                   定时任务
                 </Button>
@@ -677,7 +682,7 @@ function ConversationPage({ c, view, task, proposal, captureId, docId }: AgentSe
                       size="icon"
                       variant="ghost"
                       aria-label="Agent 设置"
-                      className="text-kb-fg-muted hover:text-kb-fg pointer-coarse:min-h-11 pointer-coarse:min-w-11"
+                      className="text-kb-fg-muted hover:text-kb-fg"
                       onClick={() =>
                         void navigate({
                           to: '/settings',
@@ -691,18 +696,6 @@ function ConversationPage({ c, view, task, proposal, captureId, docId }: AgentSe
                   <TooltipContent>Agent 设置</TooltipContent>
                 </Tooltip>
               </>
-            )}
-            {c && (
-              <ConversationCompactionPopover
-                key={JSON.stringify([agent.approvalScope, c])}
-                tasks={tasks}
-                messages={messages}
-                hasSnapshot={Boolean(agent.snapshot)}
-                compacting={Boolean(agent.compacting)}
-                contextUsage={agent.snapshot?.contextUsage}
-                onCompact={agent.compactConversation}
-                buttonSize="icon"
-              />
             )}
           </header>
         </TooltipProvider>

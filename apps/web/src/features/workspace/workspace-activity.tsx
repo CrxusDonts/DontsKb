@@ -5,7 +5,7 @@ import { Dialog, DialogTrigger } from '@dontskb/ui/kit/dialog';
 import { Skeleton } from '@dontskb/ui/kit/skeleton';
 import { useQuery } from '@tanstack/react-query';
 import { ArrowRight, ChevronLeft, ChevronRight } from 'lucide-react';
-import { type CSSProperties, type KeyboardEvent, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { type CSSProperties, type KeyboardEvent, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useBackendClient } from '../../app/providers';
 import { queryKeys } from '../../app/query-keys';
 import { getPlatform } from '../../platform/runtime';
@@ -43,7 +43,7 @@ const fill = {
 };
 
 function useWideActivityCalendar() {
-  return useMediaQuery(breakpoint, true);
+  return useMediaQuery(breakpoint, false);
 }
 
 function windowDateLabel(date: string, currentYear: string) {
@@ -99,11 +99,11 @@ function ActivityMetrics({
       {available.length > 0 && (
         <dl className="m-0 grid auto-cols-fr grid-flow-col divide-x divide-kb-line rounded-lg border border-kb-line bg-kb-panel py-2 text-center lg:divide-none lg:rounded-none lg:border-0 lg:bg-transparent lg:py-0 lg:text-left">
           {available.map(([label, value, compact]) => (
-            <div key={label} className="flex min-w-0 flex-col-reverse gap-0.5 px-0.5 lg:gap-1.5 lg:px-0">
-              <dt className="text-[11px] text-kb-fg-muted">{label}</dt>
+            <div key={label} className="flex min-w-0 flex-col-reverse gap-0.5 px-1 lg:gap-1.5 lg:px-0">
+              <dt className="truncate text-[11px] text-kb-fg-muted">{label}</dt>
               <dd
                 title={countFormat.format(value)}
-                className="m-0 text-[20px] leading-tight font-semibold tabular-nums [overflow-wrap:anywhere] lg:font-kb-serif lg:text-[26px] lg:font-medium"
+                className="m-0 whitespace-nowrap text-[18px] leading-tight font-semibold tabular-nums sm:text-[20px] lg:font-kb-serif lg:text-[26px] lg:font-medium"
               >
                 {(compact ? tokenFormat : countFormat).format(value)}
               </dd>
@@ -339,7 +339,7 @@ export function WorkspaceActivity({
               variant="ghost"
               size="sm"
               aria-pressed={range === key}
-              className="h-6 rounded-kb-menu-item px-2 text-kb-fg-muted aria-pressed:bg-kb-surface aria-pressed:text-kb-fg aria-pressed:shadow-xs"
+              className="h-6 shrink-0 whitespace-nowrap rounded-kb-menu-item px-2 text-kb-fg-muted aria-pressed:bg-kb-surface aria-pressed:text-kb-fg aria-pressed:shadow-xs"
               onClick={() => setRange(key)}
             >
               {label}

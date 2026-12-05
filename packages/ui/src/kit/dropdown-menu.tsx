@@ -6,11 +6,16 @@ export function DropdownMenu(props: React.ComponentProps<typeof MenuPrimitive.Ro
   return <MenuPrimitive.Root data-slot="dropdown-menu" {...props} />;
 }
 
-export function DropdownMenuTrigger({ className, ...props }: React.ComponentProps<typeof MenuPrimitive.Trigger>) {
+export function DropdownMenuTrigger({
+  className,
+  asChild,
+  ...props
+}: React.ComponentProps<typeof MenuPrimitive.Trigger>) {
   return (
     <MenuPrimitive.Trigger
       data-slot="dropdown-menu-trigger"
-      className={cn('pointer-coarse:min-h-11', className)}
+      asChild={asChild}
+      className={cn(!asChild && 'pointer-coarse:min-h-11', className)}
       {...props}
     />
   );

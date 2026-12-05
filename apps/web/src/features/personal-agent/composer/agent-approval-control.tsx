@@ -40,10 +40,10 @@ export function AgentApprovalControl({
           aria-label={bypass ? '当前为 Bypass 免审批模式，点击切换' : '当前为默认审批模式，点击切换'}
           data-approval-mode={mode}
           className={cn(
-            'cuelark-agent h-7 shrink-0 gap-1 rounded-full px-2.5 @max-[380px]:px-1.5 text-xs font-medium transition-colors',
+            'cuelark-agent h-7 shrink-0 gap-1 rounded-full px-2 @max-[400px]:px-1.5 text-xs font-medium transition-colors',
             bypass
               ? 'border border-amber-500/40 bg-amber-500/12 text-amber-700 hover:bg-amber-500/20 dark:border-amber-400/35 dark:bg-amber-400/12 dark:text-amber-300 dark:hover:bg-amber-400/20'
-              : 'text-muted-foreground hover:bg-accent hover:text-foreground',
+              : 'text-muted-foreground hover:bg-muted hover:text-foreground',
           )}
         >
           {bypass ? (
@@ -55,14 +55,14 @@ export function AgentApprovalControl({
             <span className="truncate">{bypass ? 'Bypass' : '审批'}</span>
           ) : (
             <>
-              <span className="truncate @max-[380px]:hidden">{bypass ? 'Bypass 免审批' : '默认审批'}</span>
-              <span className="hidden truncate @max-[380px]:inline">{bypass ? 'Bypass' : '审批'}</span>
+              <span className="truncate @max-[400px]:hidden">{bypass ? 'Bypass 免审批' : '默认审批'}</span>
+              <span className="hidden truncate @max-[400px]:inline">{bypass ? 'Bypass' : '审批'}</span>
             </>
           )}
-          <ChevronDownIcon aria-hidden="true" className="size-3 opacity-60" />
+          <ChevronDownIcon aria-hidden="true" className="size-3 shrink-0 opacity-60" />
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="w-64">
+      <DropdownMenuContent align="end" className="w-64 max-w-[calc(100vw-1.5rem)]">
         <DropdownMenuLabel className="text-[11px] font-normal text-muted-foreground">
           本对话执行与写入审批策略
         </DropdownMenuLabel>

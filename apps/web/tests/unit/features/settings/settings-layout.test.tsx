@@ -36,7 +36,7 @@ it('marks the desktop category as current and delegates navigation', () => {
   expect(change).toHaveBeenCalledWith('设备与会话');
 });
 
-it('uses a kit select at 840px and keeps composing Escape and Enter from acting', async () => {
+it('uses a kit select at 767px and keeps composing Escape and Enter from acting', async () => {
   vi.stubGlobal(
     'matchMedia',
     vi.fn(() => ({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() })),

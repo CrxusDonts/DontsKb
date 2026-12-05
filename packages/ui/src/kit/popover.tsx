@@ -6,11 +6,16 @@ export function Popover(props: React.ComponentProps<typeof PopoverPrimitive.Root
   return <PopoverPrimitive.Root data-slot="popover" {...props} />;
 }
 
-export function PopoverTrigger({ className, ...props }: React.ComponentProps<typeof PopoverPrimitive.Trigger>) {
+export function PopoverTrigger({
+  className,
+  asChild,
+  ...props
+}: React.ComponentProps<typeof PopoverPrimitive.Trigger>) {
   return (
     <PopoverPrimitive.Trigger
       data-slot="popover-trigger"
-      className={cn('pointer-coarse:min-h-11', className)}
+      asChild={asChild}
+      className={cn(!asChild && 'pointer-coarse:min-h-11', className)}
       {...props}
     />
   );

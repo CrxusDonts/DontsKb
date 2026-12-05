@@ -25,7 +25,7 @@ interface SelectionToolbarProps {
   documentId?: string | undefined;
 }
 export const selectionButtonClass =
-  'h-7 min-w-7 rounded-kb-menu-item px-1.5 text-[12.5px] text-kb-float-fg/80 hover:bg-kb-float-fg/12 hover:text-kb-float-fg aria-pressed:bg-kb-float-fg/20 aria-pressed:text-kb-float-fg pointer-coarse:min-w-11';
+  'h-7 min-w-7 shrink-0 rounded-kb-menu-item px-1.5 text-[12.5px] text-kb-float-fg/80 hover:bg-kb-float-fg/12 hover:text-kb-float-fg aria-pressed:bg-kb-float-fg/20 aria-pressed:text-kb-float-fg';
 const toolbarDividerClass = 'mx-0.5 h-3.5 w-px shrink-0 bg-kb-float-fg/18';
 const paragraphTypes = [
   ['正文', 'paragraph'],
@@ -223,7 +223,7 @@ export function SelectionToolbar({ editor, isComposing }: SelectionToolbarProps)
         editor={editor}
         pluginKey={selectionToolbarPluginKey}
         {...(workspaceMain === null ? {} : { appendTo: workspaceMain })}
-        className="selection-toolbar fixed! z-[26] flex w-max max-w-[min(var(--selection-toolbar-available-width,calc(100vw-1rem)),calc(100vw-1rem))] flex-wrap items-center justify-center gap-0.5 rounded-kb-control border border-kb-line-strong/35 bg-kb-float-bg p-1 font-kb-ui text-kb-float-fg shadow-kb-overlay kb-content-enter transition-none"
+        className="selection-toolbar fixed! z-[26] flex w-max max-w-[min(var(--selection-toolbar-available-width,calc(100vw-1rem)),calc(100vw-1rem))] items-center gap-0.5 rounded-kb-control border border-kb-line-strong/35 bg-kb-float-bg p-1 font-kb-ui text-kb-float-fg shadow-kb-overlay kb-content-enter transition-none max-sm:max-w-[calc(100vw-1rem)] max-sm:flex-nowrap max-sm:justify-start max-sm:overflow-x-auto [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:flex-wrap sm:justify-center"
         role="toolbar"
         aria-label={editor.isEditable ? '文字格式' : '引用选区'}
         updateDelay={120}

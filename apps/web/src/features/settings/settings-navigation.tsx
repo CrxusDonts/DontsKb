@@ -49,7 +49,7 @@ export function SettingsNavigation({
   value: SettingsSection;
   onChange: (value: SettingsSection) => void;
 }) {
-  const compact = useMediaQuery('(max-width: 840px)', false);
+  const compact = useMediaQuery('(max-width: 767px)', false);
   const [filter, setFilter] = useState('');
   const composing = useRef(false);
   const categories = navigationCategories;
@@ -114,7 +114,7 @@ export function SettingsNavigation({
       variant="ghost"
       aria-current={value === label ? 'page' : undefined}
       className={cn(
-        'relative min-h-8.5 w-full justify-start gap-2.5 rounded-kb-control px-2.5 font-normal text-kb-fg-muted hover:bg-kb-hover hover:text-kb-fg pointer-coarse:min-h-11',
+        'relative min-h-8.5 w-full justify-start gap-2.5 rounded-kb-control px-2.5 font-normal text-kb-fg-muted hover:bg-kb-hover hover:text-kb-fg pointer-coarse:min-h-9',
         value === label && 'bg-kb-surface font-medium text-kb-fg shadow-kb-card hover:bg-kb-surface',
       )}
       onClick={() => onChange(label)}

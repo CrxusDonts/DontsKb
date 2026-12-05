@@ -26,6 +26,7 @@ export function AgentHistory({
   retry,
   scope,
   fullHistory = false,
+  expandAll = false,
 }: {
   conversations: Conversation[];
   selectedId: string | null;
@@ -41,6 +42,7 @@ export function AgentHistory({
   retry?: () => void;
   scope?: string;
   fullHistory?: boolean;
+  expandAll?: boolean;
 }) {
   const [query, setQuery] = useState('');
   const [searchGroups, setSearchGroups] = useState<Record<number, boolean>>({});
@@ -66,7 +68,7 @@ export function AgentHistory({
       setPreferences(previous => ({ ...previous, open: { ...previous.open, [selectedGroup]: true } }));
   }, [storageKey, selectedId, selectedGroup]);
   function toggleGroup(index: number) {
-    if (query || fullHistory) {
+    if (query || fullHistory || expandAll) {
       setSearchGroups(previous => ({ ...previous, [index]: !(previous[index] ?? true) }));
       return;
     }
@@ -141,7 +143,7 @@ export function AgentHistory({
                 setQuery('');
                 setSearchGroups({});
               }}
-              className="absolute right-1.5 top-1/2 inline-flex size-5 -translate-y-1/2 cursor-pointer items-center justify-center rounded-md border-0 bg-transparent text-kb-fg-faint transition-colors hover:bg-kb-subtle hover:text-kb-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kb-ring pointer-coarse:min-h-11 pointer-coarse:min-w-11"
+              className="absolute right-1.5 top-1/2 inline-flex size-5 -translate-y-1/2 cursor-pointer items-center justify-center rounded-md border-0 bg-transparent text-kb-fg-faint transition-colors hover:bg-kb-subtle hover:text-kb-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kb-ring pointer-coarse:after:absolute pointer-coarse:after:-inset-1.5 pointer-coarse:after:content-['']"
             >
               <X aria-hidden className="size-3" />
             </button>
@@ -150,7 +152,7 @@ export function AgentHistory({
       )}
       {groups.map((label, i) => {
         const entries = visible.filter(c => groupIndex(c) === i);
-        const expanded = query || fullHistory ? (searchGroups[i] ?? true) : !!preferences.open[i];
+        const expanded = query || fullHistory || expandAll ? (searchGroups[i] ?? true) : !!preferences.open[i];
         return entries.length ? (
           <Collapsible key={label} asChild open={expanded} onOpenChange={() => toggleGroup(i)}>
             <section aria-label={label}>

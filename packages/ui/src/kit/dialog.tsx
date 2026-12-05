@@ -8,19 +8,29 @@ export function Dialog(props: React.ComponentProps<typeof DialogPrimitive.Root>)
   return <DialogPrimitive.Root data-slot="dialog" {...props} />;
 }
 
-export function DialogTrigger({ className, ...props }: React.ComponentProps<typeof DialogPrimitive.Trigger>) {
+export function DialogTrigger({
+  className,
+  asChild,
+  ...props
+}: React.ComponentProps<typeof DialogPrimitive.Trigger>) {
   return (
     <DialogPrimitive.Trigger
       data-slot="dialog-trigger"
-      className={cn('pointer-coarse:min-h-11', className)}
+      asChild={asChild}
+      className={cn(!asChild && 'pointer-coarse:min-h-11', className)}
       {...props}
     />
   );
 }
 
-export function DialogClose({ className, ...props }: React.ComponentProps<typeof DialogPrimitive.Close>) {
+export function DialogClose({ className, asChild, ...props }: React.ComponentProps<typeof DialogPrimitive.Close>) {
   return (
-    <DialogPrimitive.Close data-slot="dialog-close" className={cn('pointer-coarse:min-h-11', className)} {...props} />
+    <DialogPrimitive.Close
+      data-slot="dialog-close"
+      asChild={asChild}
+      className={cn(!asChild && 'pointer-coarse:min-h-11', className)}
+      {...props}
+    />
   );
 }
 

@@ -54,13 +54,14 @@ function summarizeSessionUsage(tasks: readonly PersonalTask[]): ConversationSess
 function windowPolicySubtitle(usage: ConversationContextUsage): string {
   const hard = formatTokenCount(usage.hardWindowTokens);
   const trigger = formatTokenCount(usage.triggerTokens);
-  if (usage.windowSource === 'configured') {
-    return `已配窗口 ${hard} · 约 ${trigger} 自动压缩`;
-  }
-  if (usage.hardWindowTokens > usage.meterMaxTokens) {
-    return `自动压缩阈值 ${trigger} · 模型窗口 ${hard}`;
-  }
-  return `自动推断窗口 ${hard}`;
+  const hasTrigger = usage.triggerTokens > 0 && usage.triggerTokens < usage.hardWindowTokens;
+  const sourcePrefix =
+    usage.windowSource === 'configured'
+      ? `已配窗口 ${hard}`
+      : usage.windowSource === 'inferred'
+        ? `模型窗口 ${hard}`
+        : `默认窗口 ${hard}`;
+  return hasTrigger ? `${sourcePrefix} · 约 ${trigger} 自动压缩` : sourcePrefix;
 }
 
 function buildContextBreakdown(usage: ConversationContextUsage): ContextMeterSlice[] {
@@ -141,6 +142,8 @@ export interface ConversationCompactionPopoverProps {
     | ((instruction?: string | null) => Promise<BackendComponents['schemas']['AgentConversationCompaction']>)
     | undefined;
   buttonSize?: 'icon' | 'icon-sm';
+  popoverSide?: 'top' | 'bottom';
+  hidePercentOnNarrow?: boolean | undefined;
 }
 
 export function ConversationCompactionPopover({
@@ -152,6 +155,8 @@ export function ConversationCompactionPopover({
   sessionUsage: providedSessionUsage,
   onCompact,
   buttonSize = 'icon',
+  popoverSide = 'top',
+  hidePercentOnNarrow = false,
 }: ConversationCompactionPopoverProps) {
   const [open, setOpen] = useState(false);
   const [instruction, setInstruction] = useState('');
@@ -282,6 +287,7 @@ export function ConversationCompactionPopover({
       max={meterMaxTokens}
       breakdown={breakdown}
       compact={buttonSize === 'icon-sm'}
+      hidePercentOnNarrow={hidePercentOnNarrow}
       open={open}
       onOpenChange={next => {
         if (submittingRef.current || compacting) return;
@@ -299,7 +305,10 @@ export function ConversationCompactionPopover({
       subtitle={contextUsage ? windowPolicySubtitle(contextUsage) : undefined}
       notice={notice}
       footer={footer}
+      contentClassName="max-w-[calc(100vw-1.5rem)]"
       contentProps={{
+        side: popoverSide,
+        align: 'end',
         onEscapeKeyDown: event => {
           if (submittingRef.current || compacting || composingRef.current || isImeComposing(event)) {
             event.preventDefault();

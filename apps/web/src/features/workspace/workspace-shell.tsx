@@ -623,6 +623,7 @@ export function WorkspaceShell({
               contentIdentity={
                 contentLayout === 'pending' || documentLoading ? null : (currentDocumentId ?? contentLayout)
               }
+              inlineSidebarButton={contentLayout === 'settings'}
               navigationDisabled={navigationDisabled}
               mobileNav={
                 <MobileNav
@@ -635,6 +636,7 @@ export function WorkspaceShell({
               }
               overlays={overlays}
               sidebar={sidebar}
+              sidebarHandlesDrawerClose
               layout={layout}
               dispatch={dispatch}
               onMainScroll={
@@ -652,14 +654,14 @@ export function WorkspaceShell({
                   scrolled={topBarScrolled}
                   title={
                     documentLayout ? (
-                      <div className="flex min-w-0 items-center gap-1 text-kb-fg">
+                      <div className="flex min-w-0 items-center gap-0.5 text-kb-fg sm:gap-1">
                         <DocumentBreadcrumbs
                           api={api}
                           currentId={currentDocumentId}
                           workspaceId={accountScope}
                           onOpen={openFromPanel}
                         />
-                        <span className="truncate font-medium">{documentTitle || '未命名页面'}</span>
+                        <span className="min-w-0 flex-1 truncate font-medium">{documentTitle || '未命名页面'}</span>
                       </div>
                     ) : contentLayout === 'home' ? (
                       '首页'
@@ -930,7 +932,7 @@ export function WorkspaceShell({
                       ? 'workspace-all-docs-canvas mx-auto w-full min-w-0 max-w-[1280px]'
                       : contentLayout === 'collection'
                         ? 'collection-canvas mx-auto my-6 w-full min-w-0 max-w-[1440px] px-6 has-[.inbox-workspace]:my-0 has-[.inbox-workspace]:flex has-[.inbox-workspace]:max-w-none has-[.inbox-workspace]:flex-1 has-[.inbox-workspace]:flex-col has-[.inbox-workspace]:px-0 [&>.editor-slot:has(.inbox-workspace)]:flex [&>.editor-slot:has(.inbox-workspace)]:flex-1 [&>.editor-slot:has(.inbox-workspace)]:flex-col'
-                        : `writing-canvas box-border mx-auto mb-12 w-full min-w-0 px-5 md:px-10 pt-9 ${readingWidth === 'wide' ? 'max-w-none' : 'max-w-[680px]'}`
+                        : `writing-canvas box-border mx-auto mb-12 w-full min-w-0 px-5 md:px-10 pt-5 md:pt-9 ${readingWidth === 'wide' ? 'max-w-none' : 'max-w-[680px]'}`
                 }
                 data-reading-width={readingWidth}
                 data-reading-font={readingFont}

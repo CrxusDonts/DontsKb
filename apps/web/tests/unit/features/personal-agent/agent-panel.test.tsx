@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { expect, it, vi } from 'vitest';
 import { AgentPanel } from '../../../../src/features/personal-agent/agent-panel';
 import { useShellShortcuts } from '../../../../src/features/shell/use-shell-shortcuts';
@@ -75,10 +76,12 @@ it('expands with the same c and closes the panel', () => {
   expect(navigate).toHaveBeenCalledWith({ to: '/agent', search: { c: 'shared' } });
   expect(close).toHaveBeenCalledOnce();
 });
-it('switches from complete history and opens a local draft from the header button', async () => {
+it('switches from complete history via the title menu and opens a local draft from the header button', async () => {
+  const user = userEvent.setup();
   select.mockClear();
   render(<AgentPanel onClose={vi.fn()} />);
-  fireEvent.click(screen.getByRole('button', { name: '共享会话，会话历史' }));
+  await user.click(screen.getByRole('button', { name: '共享会话，会话菜单' }));
+  await user.click(await screen.findByRole('menuitem', { name: '会话历史' }));
   const history = await screen.findByRole('dialog', { name: '会话历史' });
   fireEvent.click(within(history).getByRole('button', { name: '最近会话' }));
   expect(select).toHaveBeenCalledWith('recent');
@@ -184,49 +187,19 @@ it('switches seamlessly into secondary subagent inspector view inside ⌘J panel
   expect(screen.getByTestId('panel-starter')).toHaveTextContent(/内容审阅/);
 });
 
-it('shows unified ContextMeter popover in the mini panel top bar and respects disabled/enabled compaction states', async () => {
+it('keeps mini panel top bar slim without ContextMeter (delegated to composer) and folds rename into title menu', async () => {
+  const user = userEvent.setup();
   snapshotRef.current = {
     conversation: { title: '共享会话' },
     messages: [],
     tasks: [],
   };
-  const view = render(<AgentPanel onClose={vi.fn()} />);
-  const emptyTrigger = screen.getByRole('button', { name: '上下文占用 0%' });
-  expect(emptyTrigger).toBeEnabled();
-  fireEvent.click(emptyTrigger);
-  expect(screen.getByRole('button', { name: '压缩上下文' })).toBeDisabled();
-  view.unmount();
-
-  compactConversation.mockReset().mockResolvedValue({
-    id: 'comp-p1',
-    conversationId: 'shared',
-    messageId: 'msg-comp-p1',
-    compactedTurns: 1,
-    sourceChars: 2000,
-    summaryChars: 200,
-    instruction: null,
-    summary: '## 面板压缩摘要',
-    createdAt: '2026-12-04T10:05:00Z',
-    sequence: 3,
-  });
-  snapshotRef.current = {
-    conversation: { title: '共享会话' },
-    messages: [],
-    tasks: [
-      {
-        id: 'task-done',
-        status: 'completed',
-        createdAt: '2026-12-04T10:00:00Z',
-        updatedAt: '2026-12-04T10:01:00Z',
-      },
-    ],
-  };
   render(<AgentPanel onClose={vi.fn()} />);
-  const trigger = screen.getByRole('button', { name: '上下文占用 0%' });
-  expect(trigger).toBeEnabled();
-  fireEvent.click(trigger);
-  fireEvent.click(screen.getByRole('button', { name: '压缩上下文' }));
-  await vi.waitFor(() => expect(compactConversation).toHaveBeenCalledWith(null));
+  expect(screen.queryByRole('button', { name: /上下文占用/ })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: '重命名对话' })).not.toBeInTheDocument();
+  await user.click(screen.getByRole('button', { name: '共享会话，会话菜单' }));
+  expect(await screen.findByRole('menuitem', { name: '重命名对话' })).toBeVisible();
+  expect(screen.getByRole('menuitem', { name: '会话历史' })).toBeVisible();
 });
 
 it('wires workspace output and file clicks in AgentPanel to full-page navigation with task context', () => {
@@ -272,8 +245,10 @@ it('injects live attention from active snapshot tasks into AgentHistoryDialog', 
       },
     ],
   };
+  const user = userEvent.setup();
   render(<AgentPanel onClose={vi.fn()} />);
-  fireEvent.click(screen.getByRole('button', { name: '共享会话，会话历史' }));
+  await user.click(screen.getByRole('button', { name: '共享会话，会话菜单' }));
+  await user.click(await screen.findByRole('menuitem', { name: '会话历史' }));
   const history = await screen.findByRole('dialog', { name: '会话历史' });
   const locateBtn = within(history).getByRole('button', { name: '1 项待你确认' });
   fireEvent.click(locateBtn);

@@ -195,11 +195,7 @@ const publishingRoute = createRoute({
 const workspaceRoute = createRoute({
   getParentRoute: () => workspaceLayoutRoute,
   path: '/',
-  beforeLoad: async args => {
-    await requireSession(args);
-    if (getPlatform().kind === 'mobile' && args.search.home !== 'knowledge' && !args.search.q)
-      throw redirect({ to: '/captures', replace: true });
-  },
+  beforeLoad: requireSession,
   validateSearch: (search: Record<string, unknown>) => ({
     ...(typeof search.q === 'string' && search.q.length > 0 ? { q: search.q } : {}),
     ...(search.home === 'knowledge' ? { home: 'knowledge' as const } : {}),

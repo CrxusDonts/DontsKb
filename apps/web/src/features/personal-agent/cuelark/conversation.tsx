@@ -44,8 +44,8 @@ function Conversation({
         >
           {children}
         </div>
-        {(hasMessages || !atBottom) && (
-          <div className="flex h-10 shrink-0 items-center justify-center pointer-coarse:h-13">
+        {!atBottom && (
+          <div className="pointer-events-none absolute right-3 bottom-2 z-10 flex justify-end">
             <ConversationScrollButton />
           </div>
         )}
@@ -84,7 +84,7 @@ function ConversationScrollButton() {
       ref={ref}
       type="button"
       onClick={scrollToBottom}
-      className="flex min-h-8 w-24 shrink-0 self-center pointer-coarse:min-h-11 items-center justify-center gap-1 rounded-full border border-border bg-background/90 text-xs font-medium shadow-raised backdrop-blur outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+      className="pointer-events-auto relative flex h-8 shrink-0 self-center items-center justify-center gap-1 rounded-full border border-border bg-background/90 px-3 text-xs font-medium shadow-raised backdrop-blur outline-none focus-visible:ring-3 focus-visible:ring-ring/50 pointer-coarse:after:absolute pointer-coarse:after:-inset-1.5 pointer-coarse:after:content-['']"
     >
       <ArrowDownIcon className="size-3.5" /> 回到最新
     </button>

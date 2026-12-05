@@ -3,18 +3,18 @@ import { fireEvent, render, screen, within } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import { MobileNav } from '../../../../src/features/shell/mobile-nav';
 
-it('shows four accessible targets in mobile order (收集箱 → Agent → 首页 → 搜索) with guarded navigation', () => {
+it('shows four accessible targets in mobile order (首页 → 收集箱 → Agent → 搜索) with guarded navigation', () => {
   const navigate = vi.fn(),
     search = vi.fn();
   render(<MobileNav active="captures" onNavigate={navigate} onSearch={search} />);
   const nav = screen.getByRole('navigation', { name: '主导航' });
   expect(
     Array.from(nav.children).map(node => node.textContent?.trim()),
-  ).toEqual(['收集箱', 'Agent', '首页', '搜索']);
+  ).toEqual(['首页', '收集箱', 'Agent', '搜索']);
   expect(within(nav).getAllByRole('link')).toHaveLength(3);
   expect(screen.getByRole('link', { name: '收集箱' })).toHaveAttribute('aria-current', 'page');
   fireEvent.click(screen.getByRole('link', { name: '首页' }));
-  expect(navigate).toHaveBeenCalledWith('/?home=knowledge');
+  expect(navigate).toHaveBeenCalledWith('/');
   fireEvent.click(screen.getByRole('button', { name: '搜索' }));
   expect(search).toHaveBeenCalledOnce();
 });
@@ -36,6 +36,27 @@ it('shows a subtle dot on 收集箱 when capture count is positive while preserv
     </QueryClientProvider>,
   );
   expect(screen.getByRole('link', { name: '收集箱' }).querySelector('[data-capture-dot]')).toBeNull();
+});
+
+it('shows a subtle attention dot on Agent when cached conversations require attention', () => {
+  const client = new QueryClient();
+  client.setQueryData(
+    ['personal-agent', 'conversations'],
+    [{ id: 'c1', title: '会话', attention: [{ kind: 'approval', status: 'pending' }] }],
+  );
+  const { rerender } = render(
+    <QueryClientProvider client={client}>
+      <MobileNav active="knowledge" onNavigate={vi.fn()} onSearch={vi.fn()} />
+    </QueryClientProvider>,
+  );
+  expect(screen.getByRole('link', { name: 'Agent' }).querySelector('[data-agent-attention-dot]')).toBeInTheDocument();
+
+  rerender(
+    <QueryClientProvider client={client}>
+      <MobileNav active="knowledge" agentHasAttention={false} onNavigate={vi.fn()} onSearch={vi.fn()} />
+    </QueryClientProvider>,
+  );
+  expect(screen.getByRole('link', { name: 'Agent' }).querySelector('[data-agent-attention-dot]')).toBeNull();
 });
 
 it('keeps Agent visible and marks search as current while open', () => {

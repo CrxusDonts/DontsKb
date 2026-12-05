@@ -1,14 +1,32 @@
+import { isImeComposing } from '@dontskb/editor/browser/ime';
+import { Pencil } from 'lucide-react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { Button } from '../cuelark/button';
 import { Dialog, DialogContent, DialogFooter, DialogTitle, DialogTrigger } from '../cuelark/dialog';
 import { Input } from '../cuelark/input';
-import { Tooltip, TooltipTrigger, TooltipContent } from '../cuelark/tooltip';
-import { Pencil } from 'lucide-react';
-import { useId, useRef, useState } from 'react';
-import { isImeComposing } from '@dontskb/editor/browser/ime';
+import { Tooltip, TooltipContent, TooltipTrigger } from '../cuelark/tooltip';
 
-export function AgentRenameDialog({ title, onSave }: { title: string; onSave: (title: string) => Promise<void> }) {
-  const [open, setOpen] = useState(false);
-  const [draft, setDraft] = useState(title);
+export function AgentRenameDialog({
+  title,
+  onSave,
+  open: controlledOpen,
+  onOpenChange: controlledOnOpenChange,
+  hideTrigger = false,
+}: {
+  title?: string | undefined;
+  onSave: (title: string) => Promise<void>;
+  open?: boolean | undefined;
+  onOpenChange?: ((open: boolean) => void) | undefined;
+  hideTrigger?: boolean | undefined;
+}) {
+  const safeTitle = title ?? '';
+  const [internalOpen, setInternalOpen] = useState(false);
+  const open = controlledOpen ?? internalOpen;
+  const setOpen = (next: boolean) => {
+    if (controlledOnOpenChange) controlledOnOpenChange(next);
+    else setInternalOpen(next);
+  };
+  const [draft, setDraft] = useState(safeTitle);
   const [saving, setSaving] = useState(false);
   const [failed, setFailed] = useState(false);
   const savingRef = useRef(false);
@@ -16,7 +34,14 @@ export function AgentRenameDialog({ title, onSave }: { title: string; onSave: (t
   const feedbackId = useId();
   const nextTitle = draft.trim();
   const tooLong = [...nextTitle].length > 80;
-  const canSave = !!nextTitle && !tooLong && (nextTitle !== title || failed);
+  const canSave = !!nextTitle && !tooLong && (nextTitle !== safeTitle || failed);
+
+  useEffect(() => {
+    if (open) {
+      setDraft(safeTitle);
+      setFailed(false);
+    }
+  }, [open, safeTitle]);
 
   async function save() {
     if (!canSave || savingRef.current) return;
@@ -40,22 +65,24 @@ export function AgentRenameDialog({ title, onSave }: { title: string; onSave: (t
       onOpenChange={next => {
         if (savingRef.current) return;
         if (next) {
-          setDraft(title);
+          setDraft(safeTitle);
           setFailed(false);
         }
         setOpen(next);
       }}
     >
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <DialogTrigger asChild>
-            <Button size="icon-sm" variant="ghost" aria-label="重命名对话">
-              <Pencil aria-hidden />
-            </Button>
-          </DialogTrigger>
-        </TooltipTrigger>
-        <TooltipContent side="bottom">重命名对话</TooltipContent>
-      </Tooltip>
+      {!hideTrigger && (
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <DialogTrigger asChild>
+              <Button size="icon-sm" variant="ghost" aria-label="重命名对话">
+                <Pencil aria-hidden />
+              </Button>
+            </DialogTrigger>
+          </TooltipTrigger>
+          <TooltipContent side="bottom">重命名对话</TooltipContent>
+        </Tooltip>
+      )}
       <DialogContent
         size="sm"
         showClose={false}

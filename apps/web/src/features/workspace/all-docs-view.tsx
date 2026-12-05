@@ -293,7 +293,7 @@ export function AllDocsView({
   const now = new Date();
 
   return (
-    <div className="mx-auto box-border w-full max-w-[1040px] px-6 pt-10 pb-12 font-kb-ui text-kb-fg">
+    <div className="mx-auto box-border w-full max-w-[1040px] px-4 pt-5 pb-12 font-kb-ui text-kb-fg sm:px-6 sm:pt-8">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2.5">
@@ -330,8 +330,8 @@ export function AllDocsView({
         </Button>
       </div>
 
-      <div className="mt-6 flex flex-wrap items-center gap-2.5">
-        <div className="relative min-w-[200px] flex-1">
+      <div className="mt-5 flex flex-wrap items-center gap-2.5 sm:mt-6">
+        <div className="relative min-w-0 flex-1 sm:min-w-[200px]">
           <Search
             size={14}
             aria-hidden="true"
@@ -359,7 +359,7 @@ export function AllDocsView({
         />
 
         <div
-          className="inline-flex items-center rounded-kb-control bg-kb-subtle/75 p-0.5"
+          className="hidden items-center rounded-kb-control bg-kb-subtle/75 p-0.5 sm:inline-flex"
           role="group"
           aria-label="视图模式"
         >
@@ -387,13 +387,17 @@ export function AllDocsView({
       </div>
 
       {workspaceTags.length > 0 && (
-        <div className="mt-4 flex flex-wrap items-center gap-1.5" role="group" aria-label="按标签筛选">
+        <div
+          className="mt-4 flex flex-nowrap items-center gap-1.5 overflow-x-auto pb-0.5 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:flex-wrap sm:overflow-visible sm:pb-0"
+          role="group"
+          aria-label="按标签筛选"
+        >
           <button
             type="button"
             aria-pressed={!normalizedActiveTag}
             onClick={() => onTagChange(undefined)}
             className={cn(
-              'h-7 cursor-pointer rounded-kb-menu-item border-0 px-2.5 text-xs transition-[background-color,color,box-shadow] duration-(--kb-dur-fast)',
+              'h-7 shrink-0 cursor-pointer rounded-kb-menu-item border-0 px-2.5 text-xs transition-[background-color,color,box-shadow] duration-(--kb-dur-fast)',
               !normalizedActiveTag
                 ? 'bg-kb-primary font-medium text-kb-on-primary shadow-xs'
                 : 'bg-kb-surface text-kb-fg-muted shadow-kb-card hover:text-kb-fg hover:shadow-kb-surface',
@@ -410,7 +414,7 @@ export function AllDocsView({
                 aria-pressed={selected}
                 onClick={() => onTagChange(selected ? undefined : tag.normalizedName)}
                 className={cn(
-                  'inline-flex h-7 cursor-pointer items-center gap-1 rounded-kb-menu-item border-0 px-2.5 text-xs transition-[background-color,color,box-shadow] duration-(--kb-dur-fast)',
+                  'inline-flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-kb-menu-item border-0 px-2.5 text-xs transition-[background-color,color,box-shadow] duration-(--kb-dur-fast)',
                   selected
                     ? 'bg-kb-primary font-medium text-kb-on-primary shadow-xs'
                     : 'bg-kb-surface text-kb-fg-muted shadow-kb-card hover:text-kb-fg hover:shadow-kb-surface',
@@ -521,7 +525,7 @@ export function AllDocsView({
                     type="button"
                     aria-label={`预览：${doc.title}`}
                     onClick={() => openPeek(doc.id)}
-                    className="shrink-0 text-kb-fg-muted opacity-75 hover:opacity-100"
+                    className="hidden shrink-0 text-kb-fg-muted opacity-75 hover:opacity-100 sm:inline-flex"
                   >
                     <Eye size={14} aria-hidden="true" />
                     预览
@@ -566,7 +570,7 @@ export function AllDocsView({
                       type="button"
                       aria-label={`预览：${doc.title}`}
                       onClick={() => openPeek(doc.id)}
-                      className="h-7 px-2 text-xs text-kb-fg-muted hover:text-kb-fg"
+                      className="hidden h-7 px-2 text-xs text-kb-fg-muted hover:text-kb-fg sm:inline-flex"
                     >
                       <Eye size={13} aria-hidden="true" />
                       预览

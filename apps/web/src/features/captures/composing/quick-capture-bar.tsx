@@ -371,8 +371,8 @@ export function QuickCaptureBar({
           }
           className={
             isExpanded
-              ? 'min-h-[72px] max-h-[160px] w-full resize-none rounded-none border-0 bg-transparent p-0 text-[14px] leading-[1.65] shadow-none focus-visible:bg-transparent focus-visible:ring-0'
-              : 'h-[24px] min-h-[24px] max-h-[24px] flex-1 resize-none overflow-hidden rounded-none border-0 bg-transparent p-0 text-[13.5px] leading-[24px] shadow-none focus-visible:bg-transparent focus-visible:ring-0'
+              ? 'min-h-[72px] max-h-[160px] w-full resize-none rounded-none border-0 bg-transparent p-0 text-[14px] max-md:text-base leading-[1.65] shadow-none focus-visible:bg-transparent focus-visible:ring-0'
+              : 'h-[24px] min-h-[24px] max-h-[24px] flex-1 resize-none overflow-hidden rounded-none border-0 bg-transparent p-0 text-[13.5px] max-md:text-base leading-[24px] shadow-none focus-visible:bg-transparent focus-visible:ring-0'
           }
           disabled={locked}
           value={draft?.rawText ?? ''}
@@ -412,7 +412,7 @@ export function QuickCaptureBar({
         />
 
         {!isExpanded && (
-          <Kbd className="shrink-0" aria-hidden="true">
+          <Kbd className="hidden shrink-0 md:inline-flex" aria-hidden="true">
             N
           </Kbd>
         )}
@@ -558,7 +558,7 @@ export function QuickCaptureBar({
                       onChange={event => setTagInput(event.target.value)}
                       placeholder="输入标签名…"
                       aria-label="输入标签名"
-                      className="h-8 text-xs"
+                      className="h-8 text-xs max-md:text-base"
                       onKeyDown={event => {
                         if (event.key === 'Enter' && (tagComposing.current || isImeComposing(event)))
                           event.preventDefault();

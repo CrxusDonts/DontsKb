@@ -56,7 +56,7 @@ export function CommandDialog({
             returnFocus.current.focus();
           }
         }}
-        className="top-[12vh] flex max-h-[calc(88dvh-1rem)] max-w-[680px] translate-y-0 flex-col gap-0 overflow-hidden border-kb-line/60 bg-kb-surface p-0 dark:border-kb-line-strong/70 [&>[data-slot=dialog-close]]:right-2 [&>[data-slot=dialog-close]]:top-[7px] pointer-coarse:[&>[data-slot=dialog-close]]:top-px"
+        className="top-[12vh] flex max-h-[calc(88dvh-1rem)] max-w-[680px] translate-y-0 flex-col gap-0 overflow-hidden border-kb-line/60 bg-kb-surface p-0 dark:border-kb-line-strong/70 [&>[data-slot=dialog-close]]:right-2 [&>[data-slot=dialog-close]]:top-[7px] max-sm:inset-x-0 max-sm:left-0 max-sm:top-0 max-sm:h-dvh max-sm:max-h-dvh max-sm:w-full max-sm:max-w-none max-sm:translate-x-0 max-sm:rounded-none max-sm:border-0 max-sm:pt-[env(safe-area-inset-top)] max-sm:[&>[data-slot=dialog-close]]:top-[calc(7px+env(safe-area-inset-top))]"
       >
         <DialogTitle className="sr-only p-0">{title}</DialogTitle>
         <Command label={title} className="min-h-0 rounded-none bg-transparent" {...commandProps}>
@@ -65,7 +65,7 @@ export function CommandDialog({
         {footer != null ? (
           <div
             data-slot="command-footer"
-            className="flex h-9 shrink-0 items-center gap-3 border-t border-kb-line bg-kb-sidebar px-4 text-[12px] text-kb-fg-muted"
+            className="hidden h-9 shrink-0 items-center gap-3 border-t border-kb-line bg-kb-sidebar px-4 text-[12px] text-kb-fg-muted sm:flex pointer-coarse:hidden"
           >
             {footer}
           </div>
@@ -79,13 +79,13 @@ export function CommandInput({ className, ...props }: React.ComponentProps<typeo
   return (
     <div
       data-slot="command-input-wrapper"
-      className="flex h-[46px] shrink-0 items-center gap-2 border-b border-kb-line px-4 pr-12 pointer-coarse:pr-14"
+      className="flex h-[46px] shrink-0 items-center gap-2 border-b border-kb-line px-4 pr-12"
     >
       <Search aria-hidden="true" className="size-4 shrink-0 text-kb-fg-muted" />
       <CommandPrimitive.Input
         data-slot="command-input"
         className={cn(
-          'h-full w-full min-w-0 border-0 bg-transparent p-0 text-[13px] text-kb-fg outline-none placeholder:text-kb-fg-muted disabled:cursor-not-allowed disabled:opacity-50 pointer-coarse:min-h-11',
+          'h-full w-full min-w-0 border-0 bg-transparent p-0 text-[13px] max-md:text-base text-kb-fg outline-none placeholder:text-kb-fg-muted disabled:cursor-not-allowed disabled:opacity-50',
           className,
         )}
         {...props}
@@ -103,7 +103,10 @@ export function CommandList({
     <CommandPrimitive.List
       data-slot="command-list"
       label={label}
-      className={cn('max-h-[360px] min-h-0 scroll-py-1 overflow-x-hidden overflow-y-auto', className)}
+      className={cn(
+        'max-h-[360px] min-h-0 flex-1 scroll-py-1 overflow-x-hidden overflow-y-auto max-sm:max-h-none',
+        className,
+      )}
       {...props}
     />
   );
@@ -156,7 +159,7 @@ export function CommandItem({
         {hint ? <span className="text-[11.5px] text-kb-fg-faint">{hint}</span> : null}
         <span className="flex items-center gap-2">{children}</span>
       </span>
-      {shortcut ? <Kbd className="ml-auto shrink-0">{shortcut}</Kbd> : null}
+      {shortcut ? <Kbd className="ml-auto hidden shrink-0 sm:inline-flex">{shortcut}</Kbd> : null}
     </CommandPrimitive.Item>
   );
 }

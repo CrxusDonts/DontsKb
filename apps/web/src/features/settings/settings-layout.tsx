@@ -114,7 +114,7 @@ export function SettingsRow({
   return (
     <div className="border-0 border-b border-solid border-kb-line/75 px-4.5 py-3.5 last:border-b-0">
       <div className={cn('flex flex-wrap justify-between gap-3', description ? 'items-start' : 'items-center')}>
-        <div className="min-w-[min(220px,100%)] flex-1">
+        <div className="min-w-0 flex-1">
           {htmlFor ? (
             <label
               htmlFor={htmlFor}

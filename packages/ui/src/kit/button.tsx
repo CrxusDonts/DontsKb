@@ -10,7 +10,6 @@ export const buttonVariants = cva(
     'transition-[color,background-color,border-color,box-shadow,transform] duration-(--kb-dur-fast) ease-(--kb-ease-out) select-none cursor-pointer active:scale-[0.985] motion-reduce:active:scale-100',
     'focus-visible:outline-hidden focus-visible:ring-[3px] focus-visible:ring-kb-ring',
     'disabled:pointer-events-none disabled:opacity-50',
-    'pointer-coarse:min-h-11',
     '[&_svg]:size-4 [&_svg]:shrink-0',
   ],
   {
@@ -23,8 +22,8 @@ export const buttonVariants = cva(
         danger: 'bg-kb-danger-tint text-kb-danger hover:bg-kb-danger-tint/80',
       },
       size: {
-        sm: 'h-7 px-2.5 text-[12px]',
-        md: 'h-8 px-3 text-[13px]',
+        sm: "relative h-7 px-2.5 text-[12px] pointer-coarse:after:absolute pointer-coarse:after:-inset-1.5 pointer-coarse:after:content-['']",
+        md: 'h-8 px-3 text-[13px] pointer-coarse:min-h-9',
         lg: 'h-10 px-4.5 text-[14px]',
       },
     },
@@ -83,10 +82,11 @@ export function IconButton({ label, icon, size = 'md', variant = 'ghost', classN
     <Button
       aria-label={label}
       variant={variant}
+      size={size}
       className={cn(
         variant === 'ghost' && 'text-kb-fg-muted hover:text-kb-fg',
         iconSizes[size],
-        'pointer-coarse:min-w-11',
+        "relative pointer-coarse:min-h-0 pointer-coarse:after:absolute pointer-coarse:after:-inset-1.5 pointer-coarse:after:content-['']",
         className,
       )}
       {...props}

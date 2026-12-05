@@ -362,32 +362,32 @@ test('phone Agent history can browse old conversations and keeps new chat local 
   const { creates, submissions } = await fixture(page, false, 32);
   await page.setViewportSize({ width: 390, height: 720 });
   await agentPage(page);
-  const open = page.getByRole('button', { name: '会话历史', exact: true });
-  const history = page.getByRole('dialog', { name: '会话历史' });
+  const open = page.getByRole('button', { name: '打开侧栏' });
+  const drawer = page.getByRole('dialog', { name: '侧栏导航' });
   await open.click();
-  const list = history.getByRole('navigation', { name: 'Agent 会话' });
+  const list = drawer.getByRole('navigation', { name: 'Agent 会话' });
   await expect(list).toBeVisible();
-  expect((await list.boundingBox())?.height).toBeGreaterThan(520);
+  expect((await list.boundingBox())?.height).toBeGreaterThan(220);
   await list.evaluate(element => {
     element.scrollTop = element.scrollHeight;
   });
   const older = list.getByRole('button', { name: '历史会话 31', exact: true });
   await expect(older).toBeInViewport();
   await older.click();
-  await expect(history).toHaveCount(0);
+  await expect(drawer).toHaveCount(0);
   await expect(page.getByRole('heading', { name: '历史会话 31' })).toBeVisible();
 
   await open.click();
-  await history.getByRole('button', { name: '新对话' }).click();
-  await expect(history).toHaveCount(0);
+  await drawer.getByRole('button', { name: '新对话' }).click();
+  await expect(drawer).toHaveCount(0);
   const input = page.getByRole('textbox', { name: '给 Agent 发送消息' });
   await input.fill('窄屏草稿');
   await open.click();
-  await history.getByRole('searchbox', { name: '搜索会话' }).fill('阅读笔记');
-  await history.getByRole('button', { name: '05-02 整理阅读笔记' }).click();
+  await drawer.getByRole('searchbox', { name: '搜索会话' }).fill('阅读笔记');
+  await drawer.getByRole('button', { name: '05-02 整理阅读笔记' }).click();
   await expect(page.getByRole('heading', { name: '05-02 整理阅读笔记' })).toBeVisible();
   await open.click();
-  await history.getByRole('button', { name: '新对话' }).click();
+  await drawer.getByRole('button', { name: '新对话' }).click();
   await expect(input).toHaveValue('窄屏草稿');
   expect(creates()).toBe(0);
   await input.press('Enter');
@@ -522,19 +522,22 @@ test('enables rename after the first send from a narrow Agent panel', async ({ p
   await expect(page.getByRole('heading', { name: /早上好|下午好|晚上好/ })).toBeVisible();
   await page.keyboard.press('Meta+j');
   const panel = page.getByRole('region', { name: 'Agent 面板' });
-  const rename = panel.getByRole('button', { name: '重命名对话' });
-  await expect(rename).toHaveCount(0);
+  const menuTrigger = panel.getByRole('button', { name: /会话菜单$/ });
+  await menuTrigger.click();
+  await expect(page.getByRole('menuitem', { name: '重命名对话' })).toHaveCount(0);
+  await page.keyboard.press('Escape');
   const composer = panel.getByRole('textbox', { name: '给 Agent 发送消息' });
   await composer.fill('刚创建的会话');
   await composer.press('Enter');
   await expect.poll(() => submissions.length).toBe(1);
-  await rename.click();
+  await menuTrigger.click();
+  await page.getByRole('menuitem', { name: '重命名对话' }).click();
   const dialog = page.getByRole('dialog', { name: '重命名对话' });
   const renamedTitle = '新的会话名称' + '很长的标题'.repeat(10);
   await dialog.getByRole('textbox', { name: '对话标题' }).fill(renamedTitle);
   await dialog.getByRole('button', { name: '保存' }).click();
   await expect(dialog).toHaveCount(0);
-  await expect(panel.getByRole('button', { name: `${renamedTitle}，会话历史` })).toBeVisible();
+  await expect(panel.getByRole('button', { name: `${renamedTitle}，会话菜单` })).toBeVisible();
   const expand = panel.getByRole('button', { name: '展开为完整页' });
   await expect(expand).toBeInViewport();
   await expect(panel.evaluate(element => element.scrollWidth === element.clientWidth)).resolves.toBe(true);
@@ -622,14 +625,16 @@ test('phone context Agent opens complete searchable history and returns to the s
   await page.keyboard.press('Meta+j');
   const panel = page.getByRole('region', { name: 'Agent 面板' });
   await expect(panel).toBeVisible();
-  const trigger = panel.getByRole('button', { name: /会话历史$/ });
+  const trigger = panel.getByRole('button', { name: /会话菜单$/ });
   const history = page.getByRole('dialog', { name: '会话历史' });
   await trigger.click();
+  await page.getByRole('menuitem', { name: '会话历史' }).click();
   await expect(history.getByRole('button', { name: '历史会话 31', exact: true })).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(history).toHaveCount(0);
   await expect(trigger).toBeFocused();
   await trigger.click();
+  await page.getByRole('menuitem', { name: '会话历史' }).click();
   await history.getByRole('searchbox', { name: '搜索会话' }).fill('历史会话 31');
   await history.getByRole('button', { name: '历史会话 31', exact: true }).click();
   await expect(history).toHaveCount(0);
@@ -3514,7 +3519,7 @@ for (const width of [1280, 390]) {
         anchor: { kind: 'task_answer', id: sourceTask.id, goalRevision: 1 },
       });
       expect(requests[1]).toEqual(requests[0]);
-      if (touch) await page.getByRole('button', { name: '会话历史' }).tap();
+      if (touch) await page.getByRole('button', { name: '打开侧栏' }).tap();
       await expect(
         page.getByRole('navigation', { name: 'Agent 会话' }).getByRole('button', { name: child.title }),
       ).toBeVisible();
@@ -3534,7 +3539,7 @@ test.describe('触屏首页', () => {
     const input = page.getByRole('textbox', { name: '给 Agent 发送消息' });
     await expect(input).toBeInViewport();
     await expect(input).not.toBeFocused();
-    await expect(page.getByRole('button', { name: '会话历史' })).toBeInViewport();
+    await expect(page.getByRole('button', { name: '打开侧栏' })).toBeInViewport();
     await expect(page.getByRole('button', { name: '定时任务', exact: true })).toBeInViewport();
     await input.tap();
     await input.fill('请整理本周讨论');
@@ -4316,10 +4321,10 @@ test.describe('Agent 上下文压缩（自动时间线与手动会话分割卡�
     await expect(compactionRow).toContainText('materialId=m-42');
     expect(detailCalls).toEqual([compactionItem.id]);
 
-    // 3. Trigger manual conversation compaction from the unified ContextMeter popover in top bar
-    const topbarTrigger = page.getByRole('button', { name: /上下文占用/ });
-    await expect(topbarTrigger).toBeEnabled();
-    await topbarTrigger.click();
+    // 3. Trigger manual conversation compaction from the unified ContextMeter popover in the composer toolbar
+    const contextMeterTrigger = page.getByRole('button', { name: /上下文占用/ });
+    await expect(contextMeterTrigger).toBeEnabled();
+    await contextMeterTrigger.click();
     await expect(page.getByText('上下文窗口')).toBeVisible();
     const focusInput = page.getByLabel('保留重点（可选）');
     await focusInput.fill('保留接口与架构决策');
@@ -4338,7 +4343,7 @@ test.describe('Agent 上下文压缩（自动时间线与手动会话分割卡�
     const dividerTrigger = divider.getByRole('button', { name: /已压缩较早上下文（涵盖 2 轮）/ });
     await expect(dividerTrigger).toHaveAttribute('aria-expanded', 'false');
     await expect(dividerTrigger).toContainText('查看摘要');
-    await topbarTrigger.click();
+    await contextMeterTrigger.click();
     await expect(page.getByRole('button', { name: '压缩上下文' })).toBeDisabled();
     await page.keyboard.press('Escape');
 
