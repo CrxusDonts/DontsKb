@@ -9,8 +9,6 @@ import com.donts.backend.agent.application.approval.dto.OperationReceipt;
 import com.donts.backend.agent.application.approval.dto.ProposalStatus;
 import com.donts.backend.agent.application.approval.dto.ProposalSummary;
 import com.donts.backend.agent.application.approval.port.ApprovalStore;
-import com.donts.backend.agent.application.content.artifact.port.DocumentArtifactStore;
-import com.donts.backend.agent.application.content.port.DocumentCandidateStore;
 import com.donts.backend.agent.application.execution.TaskDelivery;
 import com.donts.backend.agent.application.execution.dto.EngineRunResult;
 import com.donts.backend.agent.application.material.port.TaskMaterialStore;
@@ -47,15 +45,7 @@ class FileDeliveryTest {
   private final TavilyResearchStore research = mock(TavilyResearchStore.class);
   private final TaskFence fence = mock(TaskFence.class);
   private final TaskDelivery delivery =
-      new TaskDelivery(
-          tasks,
-          approvals,
-          outputs,
-          mock(DocumentCandidateStore.class),
-          mock(DocumentArtifactStore.class),
-          research,
-          mock(TaskMaterialStore.class),
-          fence);
+      new TaskDelivery(tasks, approvals, outputs, research, mock(TaskMaterialStore.class), fence);
   private final EngineRunResult.Completed answer = new EngineRunResult.Completed("已处理。", List.of());
 
   @BeforeEach

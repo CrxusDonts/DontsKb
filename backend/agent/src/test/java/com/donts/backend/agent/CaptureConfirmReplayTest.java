@@ -7,7 +7,6 @@ import static org.mockito.Mockito.*;
 import com.donts.backend.agent.application.approval.ProposalDecisions;
 import com.donts.backend.agent.application.approval.dto.CaptureNoteContent;
 import com.donts.backend.agent.application.capture.port.CaptureGrantStore;
-import com.donts.backend.agent.application.content.artifact.port.DocumentArtifactStore;
 import com.donts.backend.agent.application.mcp.port.ExternalActionStore;
 import com.donts.backend.agent.application.task.port.TaskFence;
 import com.donts.backend.agent.domain.task.service.ContentDigests;
@@ -109,7 +108,6 @@ class CaptureConfirmReplayTest {
             mock(KnowledgeEditApi.class),
             captures,
             mock(CaptureGrantStore.class),
-            mock(DocumentArtifactStore.class),
             identity,
             mock(TaskFence.class));
     var session = new SessionReference("owner", "session");

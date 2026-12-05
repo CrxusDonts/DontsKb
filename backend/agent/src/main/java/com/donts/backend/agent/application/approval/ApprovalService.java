@@ -9,6 +9,7 @@ import com.donts.backend.agent.application.approval.dto.EditProposalContent;
 import com.donts.backend.agent.application.approval.dto.McpAccessProposalContent;
 import com.donts.backend.agent.application.approval.dto.McpActionDetail;
 import com.donts.backend.agent.application.approval.dto.McpActionProposalContent;
+import com.donts.backend.agent.application.approval.dto.OperationReceipt;
 import com.donts.backend.agent.application.approval.dto.PrepareProposalCommand;
 import com.donts.backend.agent.application.approval.dto.PreparedProposalBody;
 import com.donts.backend.agent.application.approval.dto.ProposalContent;
@@ -41,6 +42,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.http.MediaType;
@@ -188,15 +190,42 @@ public class ApprovalService {
   }
 
   /**
-   * PG 提案与候选提交后再执行不可变附件上传，不把外部 I/O 放进 JDBC 事务。
+   * 事务外执行大体积提案正文附件卸载，不把外部对象存储 I/O 放进 JDBC 事务。
    *
    * @param lease 当前运行租约
    * @param proposal 已提交的提案摘要
    * @return 提案摘要
    */
-  public ProposalSummary offloadCandidate(RunLease lease, ProposalSummary proposal) {
+  public ProposalSummary offloadProposal(RunLease lease, ProposalSummary proposal) {
     fence.fenced(lease, () -> true);
     return offload(lease, proposal);
+  }
+
+  /**
+   * Bypass 模式下单事务创建自动批准的新建文档提案并立即落盘至知识库。
+   *
+   * @param lease 当前运行租约
+   * @param callId 工具调用标识
+   * @param content 新建文档提案内容
+   * @return 权威落盘回执
+   */
+  public OperationReceipt createAutoApprovedCreate(
+      RunLease lease, String callId, CreateProposalContent content) {
+    return decisions.createAutoApprovedCreate(lease, callId, content);
+  }
+
+  /**
+   * Bypass 模式下单事务创建自动批准的文档编辑提案并立即 CAS 落盘；基准修订漂移时返回空且零写入。
+   *
+   * @param lease 当前运行租约
+   * @param callId 工具调用标识
+   * @param documentId 目标文档标识
+   * @param content 文档编辑提案内容
+   * @return 权威落盘回执，基准修订已漂移时为空
+   */
+  public Optional<OperationReceipt> createAutoApprovedEdit(
+      RunLease lease, String callId, String documentId, EditProposalContent content) {
+    return decisions.createAutoApprovedEdit(lease, callId, documentId, content);
   }
 
   /**
@@ -392,6 +421,7 @@ public class ApprovalService {
             .afterContent(null)
             .changedBlockIds(List.of())
             .warnings(List.of())
+            .artifacts(List.of())
             .mcpAction(actionDetail)
             .build();
       }
@@ -407,6 +437,7 @@ public class ApprovalService {
             .afterContent(null)
             .changedBlockIds(List.of())
             .warnings(List.of())
+            .artifacts(List.of())
             .build();
       }
       case McpAccessProposalContent access ->
@@ -415,6 +446,7 @@ public class ApprovalService {
               .mcpAccess(access.access())
               .changedBlockIds(List.of())
               .warnings(List.of())
+              .artifacts(List.of())
               .build();
       case UserInputProposalContent ignored -> {
         UserInputDetail userInput = approvals.userInput(owner, id);
@@ -426,6 +458,7 @@ public class ApprovalService {
             .userInput(userInput)
             .changedBlockIds(List.of())
             .warnings(List.of())
+            .artifacts(List.of())
             .build();
       }
       case DocumentCreateContent createContent -> {
@@ -441,6 +474,7 @@ public class ApprovalService {
             .changedBlockIds(
                 create.content().editor().children().stream().map(n -> n.blockId()).toList())
             .warnings(List.of())
+            .artifacts(List.of())
             .build();
       }
       case DocumentEditContent editContent -> {
@@ -457,6 +491,7 @@ public class ApprovalService {
             .afterContent(prepared.candidate().content())
             .changedBlockIds(prepared.preview().changedBlockIds())
             .warnings(prepared.preview().warnings())
+            .artifacts(List.of())
             .build();
       }
     };

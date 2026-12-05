@@ -1,10 +1,7 @@
 package com.donts.backend.agent.infrastructure.engine.workflow;
 
-import com.donts.backend.agent.application.content.DocumentCandidates;
-import com.donts.backend.agent.application.content.dto.CandidateCommand;
-import com.donts.backend.agent.application.content.dto.CandidateMode;
-import com.donts.backend.agent.application.content.dto.CandidateState;
-import com.donts.backend.agent.application.content.dto.CandidateView;
+import com.donts.backend.agent.application.approval.dto.CreateProposalContent;
+import com.donts.backend.agent.application.content.DocumentAuthoringService;
 import com.donts.backend.agent.application.execution.port.ExecutionHistoryStore;
 import com.donts.backend.agent.application.execution.tool.ToolSchemas;
 import com.donts.backend.agent.application.material.KnowledgeMaterials;
@@ -24,21 +21,23 @@ import com.donts.backend.common.json.JsonUtils;
 import io.agentscope.core.message.Msg;
 import io.agentscope.core.message.MsgRole;
 import io.agentscope.core.model.ToolSchema;
+import java.nio.charset.StandardCharsets;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import java.util.function.BooleanSupplier;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
-/** 根据受理时冻结的收集材料准备文章候选。 */
+/** 根据受理时冻结的收集材料，经由 {@link DocumentAuthoringService} 编译生成文章新建提案。 */
 @Component
 @RequiredArgsConstructor
 public class CaptureArticleWorkflow implements DocumentWorkflow {
   /** 无法读取卡片或网页正文时的阻断原因。 */
   private static final String SOURCE_UNAVAILABLE = "capture_source_unavailable";
 
-  /** 草稿的交换格式。 */
+  /** 草稿的交换格式字段名。 */
   private static final String MARKDOWN = "markdown";
 
   /** 租约范围内已冻结的材料存储。 */
@@ -59,8 +58,8 @@ public class CaptureArticleWorkflow implements DocumentWorkflow {
   /** 结构化草稿生成。 */
   private final WorkflowModel model;
 
-  /** 候选编译和修复。 */
-  private final DocumentCandidates candidates;
+  /** 无状态文档直写与编译服务。 */
+  private final DocumentAuthoringService authoring;
 
   /** 草稿检查点。 */
   private final DocumentWorkflowProgress progress;
@@ -71,7 +70,7 @@ public class CaptureArticleWorkflow implements DocumentWorkflow {
   }
 
   @Override
-  public CandidateView prepare(
+  public WorkflowDraft prepare(
       RunInput input, DocumentWorkflowSource source, BooleanSupplier active) {
     RunLease lease = input.lease();
     progress.step(lease, "read_source");
@@ -90,17 +89,16 @@ public class CaptureArticleWorkflow implements DocumentWorkflow {
       request.put("web", web);
     }
     progress.step(lease, "draft");
-    // 2. 在修复预算上限内生成结构化草稿、附加来源段并编译为 READY 文档候选。
-    CandidateView last = null;
+    // 2. 在修复预算上限内生成结构化草稿、附加来源段并编译为强类型新建提案。
+    String lastError = null;
     ExecutionLimits limits = input.policy() == null ? null : input.policy().limits();
     int limit = limits == null ? 3 : limits.candidateRepairs() + 1;
     for (int attempt = 0; attempt < limit; attempt++) {
       String key = "capture_draft_" + attempt;
-      String call = "capture_candidate_" + attempt;
       Draft draft = progress.get(lease, key, Draft.class);
       if (draft == null) {
-        if (last != null) {
-          request.put("issues", last.issues());
+        if (lastError != null) {
+          request.put("issues", List.of(Map.of("message", lastError)));
         }
         Msg instruction =
             Msg.builder()
@@ -111,7 +109,8 @@ public class CaptureArticleWorkflow implements DocumentWorkflow {
             Msg.builder().role(MsgRole.USER).textContent(JsonUtils.toJson(request)).build();
         draft =
             model.generate(lease, List.of(instruction, userPrompt), schema(), Draft.class, active);
-        if (draft.title() == null
+        if (draft == null
+            || draft.title() == null
             || draft.title().isBlank()
             || draft.markdown() == null
             || draft.markdown().isBlank()) {
@@ -119,23 +118,18 @@ public class CaptureArticleWorkflow implements DocumentWorkflow {
         }
         progress.save(lease, "draft", key, draft);
       }
-      CandidateCommand command =
-          CandidateCommand.builder()
-              .mode(CandidateMode.CREATE)
-              .title(draft.title())
-              .format(MARKDOWN)
-              .body(draft.markdown() + "\n\n" + provenance)
-              .candidateId(last == null ? null : last.candidateId())
-              .expectedVersion(last == null ? null : last.candidateVersion())
-              .build();
-      last = candidates.prepare(lease, call, command, limits);
-      if (CandidateState.READY.getCode().equals(last.status())) {
-        return last;
-      }
-      if (!CandidateState.INVALID.getCode().equals(last.status())
-          || last.candidateId() == null
-          || last.repairAttemptsRemaining() <= 0) {
-        break;
+      try {
+        CreateProposalContent create =
+            authoring.compileCreateProposal(
+                lease, draft.title(), draft.markdown() + "\n\n" + provenance, null);
+        String proposalId =
+            UUID.nameUUIDFromBytes(
+                    (lease.taskId() + ":" + lease.goalRevision() + ":capture-article")
+                        .getBytes(StandardCharsets.UTF_8))
+                .toString();
+        return WorkflowDraft.forCreate(proposalId, create);
+      } catch (RuntimeException failed) {
+        lastError = failed.getMessage() == null ? "编译校验失败" : failed.getMessage();
       }
     }
     throw new WorkflowBlocked("document_candidate_pending");

@@ -34,15 +34,14 @@ public final class TaskToolCatalog {
    * @return 校验通过的工具名集合
    */
   public static Set<String> expected(CapabilitySnapshot snapshot) {
-    // 核心与修正工具必选，连接、作品由任务冻结的能力决定。
+    // 核心文档/检索工具必选，连接、图表渲染、技能与沙箱由任务冻结的能力决定。
     Set<String> names = snapshot.toolNames();
     Set<String> mandatory = new HashSet<>(AgentToolNames.CORE_NAMES);
-    mandatory.addAll(AgentToolNames.REFINEMENT_NAMES);
     mandatory.removeAll(AgentToolNames.MCP_READ_NAMES);
     mandatory.removeAll(AgentToolNames.MCP_ACTION_NAMES);
-    mandatory.removeAll(AgentToolNames.DOCUMENT_ARTIFACT_NAMES);
+    mandatory.removeAll(AgentToolNames.DIAGRAM_RENDER_NAMES);
 
-    // 沙箱、作品和技能与配置严格匹配，网络、记忆和连接能力须成组出现。
+    // 沙箱、图表渲染和技能与配置严格匹配，网络、记忆和连接能力须成组出现。
     boolean hasSkills = !snapshot.skills().isEmpty();
     if (!ALL_TOOLS.containsAll(names)
         || !names.containsAll(mandatory)
@@ -54,7 +53,7 @@ public final class TaskToolCatalog {
         || !connectionToolsValid(snapshot, names)
         || !ArtifactKind.CODES.containsAll(snapshot.artifactKinds())
         || !matchesCapability(
-            names, AgentToolNames.DOCUMENT_ARTIFACT_NAMES, !snapshot.artifactKinds().isEmpty())
+            names, AgentToolNames.DIAGRAM_RENDER_NAMES, !snapshot.artifactKinds().isEmpty())
         || !matchesCapability(names, AgentToolNames.SANDBOX_NAMES, snapshot.sandboxEnabled())
         || names.contains(AgentToolNames.LOAD_SKILL) != hasSkills) {
       throw new IllegalStateException("Invalid task tool catalog");

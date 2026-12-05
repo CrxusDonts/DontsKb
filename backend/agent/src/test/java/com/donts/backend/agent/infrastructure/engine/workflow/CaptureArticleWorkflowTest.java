@@ -4,9 +4,8 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
-import com.donts.backend.agent.application.content.DocumentCandidates;
-import com.donts.backend.agent.application.content.dto.CandidateCommand;
-import com.donts.backend.agent.application.content.dto.CandidateView;
+import com.donts.backend.agent.application.approval.dto.CreateProposalContent;
+import com.donts.backend.agent.application.content.DocumentAuthoringService;
 import com.donts.backend.agent.application.execution.port.ExecutionHistoryStore;
 import com.donts.backend.agent.application.material.KnowledgeMaterials;
 import com.donts.backend.agent.application.material.dto.MaterialContent;
@@ -37,12 +36,13 @@ class CaptureArticleWorkflowTest {
   final KnowledgeMaterials materials = mock(KnowledgeMaterials.class);
   final TavilyTools tavily = mock(TavilyTools.class);
   final WorkflowModel model = mock(WorkflowModel.class);
-  final DocumentCandidates candidates = mock(DocumentCandidates.class);
+  final DocumentAuthoringService authoring = mock(DocumentAuthoringService.class);
   final DocumentWorkflowProgress progress = mock(DocumentWorkflowProgress.class);
   final CaptureArticleWorkflow workflow =
       new CaptureArticleWorkflow(
-          materialStore, budgets, history, materials, tavily, model, candidates, progress);
-  final RunLease lease = RunLease.builder().ownerId("owner").build();
+          materialStore, budgets, history, materials, tavily, model, authoring, progress);
+  final RunLease lease =
+      RunLease.builder().ownerId("owner").taskId("task").goalRevision(1L).build();
   final RunInput runInput = RunInput.builder().lease(lease).goal("整理").build();
   final MaterialContent material = mock(MaterialContent.class);
 
@@ -62,14 +62,13 @@ class CaptureArticleWorkflowTest {
     when(materials.content("owner", material)).thenReturn(text);
     when(model.generate(eq(lease), anyList(), any(), eq(CaptureArticleWorkflow.Draft.class), any()))
         .thenReturn(new CaptureArticleWorkflow.Draft("标题", "文章正文"));
-    when(candidates.prepare(eq(lease), anyString(), any(), any()))
-        .thenReturn(
-            CandidateView.builder()
-                .status("ready")
-                .candidateId("candidate")
-                .issues(List.of())
-                .warnings(List.of())
-                .build());
+    when(authoring.compileCreateProposal(eq(lease), anyString(), anyString(), isNull()))
+        .thenAnswer(
+            inv ->
+                new CreateProposalContent(
+                    java.util.UUID.randomUUID().toString(),
+                    inv.getArgument(1),
+                    inv.getArgument(2)));
   }
 
   @Test
@@ -78,10 +77,11 @@ class CaptureArticleWorkflowTest {
     workflow.prepare(runInput, source("quote", "auto"), () -> true);
     workflow.prepare(runInput, source("link", "provided_text"), () -> true);
     verifyNoInteractions(tavily);
-    var commands = ArgumentCaptor.forClass(CandidateCommand.class);
-    verify(candidates, times(2)).prepare(eq(lease), anyString(), commands.capture(), any());
-    assertTrue(commands.getAllValues().get(0).body().toString().contains("摘录卡片"));
-    assertTrue(commands.getAllValues().get(1).body().toString().contains("正文由用户提供；未读取网页"));
+    var markdowns = ArgumentCaptor.forClass(String.class);
+    verify(authoring, times(2))
+        .compileCreateProposal(eq(lease), anyString(), markdowns.capture(), isNull());
+    assertTrue(markdowns.getAllValues().get(0).contains("摘录卡片"));
+    assertTrue(markdowns.getAllValues().get(1).contains("正文由用户提供；未读取网页"));
   }
 
   @Test
@@ -95,9 +95,9 @@ class CaptureArticleWorkflowTest {
     verify(tavily, times(1))
         .captureExtract(
             eq(lease), eq("https://example.com/article"), any(), eq(budgets), eq(history));
-    var command = ArgumentCaptor.forClass(CandidateCommand.class);
-    verify(candidates).prepare(eq(lease), anyString(), command.capture(), any());
-    assertTrue(command.getValue().body().toString().contains("读取受限"));
+    var markdown = ArgumentCaptor.forClass(String.class);
+    verify(authoring).compileCreateProposal(eq(lease), anyString(), markdown.capture(), isNull());
+    assertTrue(markdown.getValue().contains("读取受限"));
     ArgumentCaptor<List<Msg>> sent = ArgumentCaptor.captor();
     verify(model)
         .generate(eq(lease), sent.capture(), any(), eq(CaptureArticleWorkflow.Draft.class), any());
@@ -113,7 +113,7 @@ class CaptureArticleWorkflowTest {
   }
 
   @Test
-  void missingProviderAndFailedExtractNeverCreateCandidates() {
+  void missingProviderAndFailedExtractNeverCompileProposals() {
     setupDraft("说明");
     when(tavily.captureExtract(eq(lease), anyString(), any(), eq(budgets), eq(history)))
         .thenReturn(Optional.empty())
@@ -124,7 +124,7 @@ class CaptureArticleWorkflowTest {
     assertThrows(
         WorkflowBlocked.class,
         () -> workflow.prepare(runInput, source("link", "auto"), () -> true));
-    verifyNoInteractions(model, candidates);
+    verifyNoInteractions(model, authoring);
   }
 
   @Test
@@ -133,6 +133,6 @@ class CaptureArticleWorkflowTest {
     assertThrows(
         WorkflowBlocked.class,
         () -> workflow.prepare(runInput, source("note", "auto"), () -> true));
-    verifyNoInteractions(tavily, model, candidates);
+    verifyNoInteractions(tavily, model, authoring);
   }
 }

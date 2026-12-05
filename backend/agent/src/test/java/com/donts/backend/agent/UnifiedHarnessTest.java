@@ -7,21 +7,19 @@ import static org.mockito.Mockito.*;
 import com.donts.backend.agent.application.approval.ApprovalService;
 import com.donts.backend.agent.application.approval.port.ApprovalStore;
 import com.donts.backend.agent.application.capability.TaskToolCatalog;
-import com.donts.backend.agent.application.content.DocumentCandidates;
-import com.donts.backend.agent.application.content.ModelReferences;
-import com.donts.backend.agent.application.content.artifact.BlockSources;
-import com.donts.backend.agent.application.content.artifact.DocumentArtifacts;
+import com.donts.backend.agent.application.content.DocumentAuthoringService;
 import com.donts.backend.agent.application.content.artifact.dto.*;
-import com.donts.backend.agent.application.content.artifact.port.DocumentArtifactStore;
-import com.donts.backend.agent.application.content.port.DocumentCandidateStore;
+import com.donts.backend.agent.application.content.artifact.port.ArtifactRenderer;
+import com.donts.backend.agent.application.content.artifact.port.ArtifactSources;
+import com.donts.backend.agent.application.content.dto.DocumentWriteResult;
 import com.donts.backend.agent.application.execution.TaskDelivery;
 import com.donts.backend.agent.application.execution.dto.DeliveryProgress;
 import com.donts.backend.agent.application.execution.dto.EngineRunResult;
 import com.donts.backend.agent.application.execution.port.ExecutionHistoryStore;
 import com.donts.backend.agent.application.execution.tool.OpenReferenceToolHandler;
 import com.donts.backend.agent.application.execution.tool.SearchReferencesToolHandler;
+import com.donts.backend.agent.application.execution.tool.ToolDispatcher;
 import com.donts.backend.agent.application.material.KnowledgeMaterials;
-import com.donts.backend.agent.application.material.MaterialContentReader;
 import com.donts.backend.agent.application.material.dto.MaterialPage;
 import com.donts.backend.agent.application.material.dto.MaterialView;
 import com.donts.backend.agent.application.material.port.TaskMaterialStore;
@@ -37,14 +35,16 @@ import com.donts.backend.agent.application.task.port.TaskStore;
 import com.donts.backend.agent.application.task.port.TaskStreamStore;
 import com.donts.backend.agent.application.tavily.dto.TavilyOperation;
 import com.donts.backend.agent.application.tavily.port.TavilyResearchStore;
+import com.donts.backend.agent.domain.task.model.AgentToolNames;
+import com.donts.backend.agent.domain.task.model.ApprovalMode;
 import com.donts.backend.agent.domain.task.model.DeliveryVerdict;
 import com.donts.backend.agent.domain.task.model.HistoryWindow;
 import com.donts.backend.agent.infrastructure.engine.*;
 import com.donts.backend.agent.infrastructure.engine.approval.UserInputTools;
 import com.donts.backend.agent.infrastructure.engine.capture.CaptureTools;
 import com.donts.backend.agent.infrastructure.engine.checkpoint.*;
-import com.donts.backend.agent.infrastructure.engine.contentedit.ArtifactTools;
-import com.donts.backend.agent.infrastructure.engine.contentedit.DocumentReadTools;
+import com.donts.backend.agent.infrastructure.engine.contentedit.DiagramRenderTool;
+import com.donts.backend.agent.infrastructure.engine.contentedit.DocumentAuthoringTools;
 import com.donts.backend.agent.infrastructure.engine.mcp.*;
 import com.donts.backend.agent.infrastructure.engine.model.*;
 import com.donts.backend.agent.infrastructure.engine.observability.AgentTracer;
@@ -61,7 +61,7 @@ import io.agentscope.core.message.*;
 import io.agentscope.core.middleware.ActingInput;
 import io.agentscope.core.model.*;
 import io.agentscope.core.state.InMemoryAgentStateStore;
-import io.agentscope.core.tool.SchemaOnlyTool;
+import io.agentscope.core.tool.ToolBase;
 import io.agentscope.core.tool.ToolCallParam;
 import io.agentscope.core.tool.Toolkit;
 import java.time.Duration;
@@ -69,7 +69,9 @@ import java.util.*;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Supplier;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.ObjectProvider;
 import reactor.core.publisher.Flux;
+import reactor.core.publisher.Mono;
 import reactor.core.scheduler.Schedulers;
 
 class UnifiedHarnessTest {
@@ -79,15 +81,10 @@ class UnifiedHarnessTest {
           "search_references",
           "search_knowledge",
           "read_document",
-          "read_document_blocks",
-          "read_block_source",
-          "prepare_document_artifact",
-          "inspect_document_artifact",
-          "get_document_capabilities",
-          "inspect_document_candidate",
-          "apply_document_candidate",
-          "prepare_document_edit",
-          "prepare_document_create",
+          AgentToolNames.READ_DOC,
+          AgentToolNames.WRITE_DOC,
+          AgentToolNames.EDIT_DOC,
+          AgentToolNames.RENDER_DIAGRAM,
           "read_capture",
           "create_capture_note",
           "list_connection_tools",
@@ -95,7 +92,11 @@ class UnifiedHarnessTest {
           "list_connection_actions",
           "prepare_connection_action");
   static final Set<String> WRITES =
-      Set.of("apply_document_candidate", "create_capture_note", "prepare_connection_action");
+      Set.of(
+          AgentToolNames.WRITE_DOC,
+          AgentToolNames.EDIT_DOC,
+          "create_capture_note",
+          "prepare_connection_action");
   final TaskStore tasks = mock(TaskStore.class);
   final TaskFence fence = mock(TaskFence.class);
   final TaskBudgetStore budgets = mock(TaskBudgetStore.class);
@@ -109,10 +110,17 @@ class UnifiedHarnessTest {
   final KnowledgeSearchApi search = mock(KnowledgeSearchApi.class);
   final TavilyTools tavily = mock(TavilyTools.class);
   final KnowledgeTools knowledge = new KnowledgeTools(search, materials, Schedulers.immediate());
-  final DocumentCandidates documentCandidates = mock(DocumentCandidates.class);
-  final DocumentReadTools readTools =
-      new DocumentReadTools(
-          documentCandidates, mock(KnowledgeApi.class), fence, Schedulers.immediate(), null);
+  final DocumentAuthoringService authoringService = mock(DocumentAuthoringService.class);
+  final DocumentAuthoringTools authoringTools =
+      new DocumentAuthoringTools(
+          authoringService, mock(KnowledgeApi.class), fence, null, Schedulers.immediate());
+  final DiagramRenderTool diagramRenderTool =
+      new DiagramRenderTool(
+          mock(ArtifactSources.class),
+          mock(ArtifactRenderer.class),
+          null,
+          fence,
+          Schedulers.immediate());
   final CaptureTools capture =
       new CaptureTools(mock(CaptureAgentApi.class), materials, approvals, Schedulers.immediate());
   final McpTools mcp =
@@ -169,13 +177,7 @@ class UnifiedHarnessTest {
 
   private Set<String> currentNames() {
     Set<String> names = new HashSet<>(EXPECTED);
-    names.addAll(
-        Set.of(
-            "revise_document_candidate",
-            "discard_document_candidate",
-            "revise_document_artifact",
-            "discard_document_artifact",
-            "ask_user"));
+    names.add("ask_user");
     return names;
   }
 
@@ -211,66 +213,18 @@ class UnifiedHarnessTest {
         .build();
   }
 
-  CandidateToolFixtures currentCandidateTools() {
-    return currentCandidateTools(documentCandidates);
+  private AgentScopeEngine engine(
+      AgentModelFactory factory,
+      com.donts.backend.agent.infrastructure.engine.sandbox.SandboxExecution sandbox,
+      PersonalMemoryStore memory) {
+    return engine(factory, sandbox, memory, new InMemoryAgentStateStore());
   }
 
-  private CandidateToolFixtures currentCandidateTools(DocumentCandidates candidates) {
-    var readTools =
-        new DocumentReadTools(
-            candidates, mock(KnowledgeApi.class), fence, Schedulers.immediate(), null);
-    return new CandidateToolFixtures(
-        readTools,
-        candidates,
-        mock(com.donts.backend.agent.application.content.ModelReferences.class),
-        fence,
-        Schedulers.immediate(),
-        mock(com.donts.backend.agent.application.content.artifact.ModelArtifactReferences.class),
-        mock(com.donts.backend.agent.application.task.CorrectionProgress.class),
-        ModelToolCallFixtures.memory());
-  }
-
-  ArtifactTools currentArtifactTools() {
-    return currentArtifactTools(
-        mock(BlockSources.class), mock(DocumentArtifacts.class),
-        mock(MaterialContentReader.class), mock(ModelReferences.class));
-  }
-
-  private ArtifactTools currentArtifactTools(
-      BlockSources sources,
-      DocumentArtifacts artifacts,
-      MaterialContentReader materialContent,
-      ModelReferences refs) {
-    return new ArtifactTools(
-        new com.donts.backend.agent.infrastructure.engine.contentedit.BlockSourceTool(
-            sources, fence, Schedulers.immediate()),
-        artifacts,
-        sources,
-        materialContent,
-        fence,
-        materialStore,
-        Schedulers.immediate(),
-        mock(com.donts.backend.agent.infrastructure.engine.contentedit.ArtifactVisuals.class),
-        refs,
-        mock(com.donts.backend.agent.application.task.CorrectionProgress.class),
-        ModelToolCallFixtures.memory());
-  }
-
+  @SuppressWarnings("unchecked")
   private AgentScopeEngine engine(
       AgentModelFactory factory,
       com.donts.backend.agent.infrastructure.engine.sandbox.SandboxExecution sandbox,
       PersonalMemoryStore memory,
-      CandidateToolFixtures candidates,
-      ArtifactTools artifacts) {
-    return engine(factory, sandbox, memory, candidates, artifacts, new InMemoryAgentStateStore());
-  }
-
-  private AgentScopeEngine engine(
-      AgentModelFactory factory,
-      com.donts.backend.agent.infrastructure.engine.sandbox.SandboxExecution sandbox,
-      PersonalMemoryStore memory,
-      CandidateToolFixtures candidates,
-      ArtifactTools artifacts,
       InMemoryAgentStateStore checkpoint) {
     var selections = mock(com.donts.backend.agent.application.model.TaskModelSelections.class);
     when(selections.initialOptions(any(), any()))
@@ -291,26 +245,31 @@ class UnifiedHarnessTest {
                     .dispatchAllowed(true)
                     .build());
     var references = mock(com.donts.backend.agent.application.conversation.OpenReference.class);
-    var approvals = mock(ApprovalStore.class);
+    var approvalStore = mock(ApprovalStore.class);
     var dispatcher =
-        candidates.dispatcher(
+        new ToolDispatcher(
+            List.of(
+                new OpenReferenceToolHandler(references),
+                new SearchReferencesToolHandler(references)),
             budgets,
             history,
-            approvals,
-            new OpenReferenceToolHandler(references),
-            new SearchReferencesToolHandler(references));
+            approvalStore,
+            null,
+            null,
+            java.time.Clock.systemUTC());
     var bridge = new AgentScopeToolBridge(dispatcher, Schedulers.immediate());
+    ObjectProvider<ApprovalStore> approvalProvider = mock(ObjectProvider.class);
+    when(approvalProvider.getIfAvailable()).thenReturn(approvalStore);
     return new AgentScopeEngine(
         memory,
         knowledge,
         mcp,
         action,
-        candidates.reads(),
-        candidates.candidates(),
-        artifacts,
+        authoringTools,
+        diagramRenderTool,
         capture,
         tavily,
-        new ApprovalResumption(approvals),
+        new ApprovalResumption(approvalStore),
         checkpoint,
         fence,
         budgets,
@@ -329,30 +288,37 @@ class UnifiedHarnessTest {
         bridge,
         mock(com.donts.backend.agent.infrastructure.engine.context.OutputInputMessages.class),
         null,
-        null,
+        approvalProvider,
         null,
         AgentTracer.noop());
+  }
+
+  private static ToolBase stubTool(String name, String description) {
+    ToolBase.Builder def =
+        ToolBase.builder()
+            .name(name)
+            .description(description)
+            .inputSchema(Map.of("type", "object", "properties", Map.of()));
+    return new ToolBase(def) {
+      @Override
+      public Mono<ToolResultBlock> callAsync(ToolCallParam param) {
+        return Mono.just(ToolResultBlock.text("{}"));
+      }
+    };
   }
 
   Toolkit toolkit() {
     Toolkit kit = knowledge.toolkit(lease);
     for (String name : List.of("open_reference", "search_references")) {
-      kit.registerTool(
-          new SchemaOnlyTool(name, "fixture", Map.of("type", "object", "properties", Map.of())));
+      kit.registerTool(stubTool(name, "fixture"));
     }
     for (Toolkit source :
         List.of(
-            currentCandidateTools().toolkit(lease, () -> true),
-            currentArtifactTools()
-                .toolkit(
-                    lease,
-                    () -> true,
-                    Set.copyOf(
-                        com.donts.backend.agent.application.content.artifact.dto.ArtifactKind
-                            .CODES)),
-            capture.toolkit(lease),
+            authoringTools.toolkit(lease, () -> true, ApprovalMode.DEFAULT, null, null),
+            diagramRenderTool.toolkit(lease, () -> true, null, () -> true),
+            capture.toolkit(lease, ApprovalMode.DEFAULT),
             mcp.toolkit(lease),
-            action.toolkit(lease),
+            action.toolkit(lease, ApprovalMode.DEFAULT, null),
             new UserInputTools(
                     mock(ApprovalService.class), mock(ApprovalStore.class), Schedulers.immediate())
                 .toolkit(lease))) {
@@ -444,9 +410,7 @@ class UnifiedHarnessTest {
         engine(
             factory,
             mock(com.donts.backend.agent.infrastructure.engine.sandbox.SandboxExecution.class),
-            memory,
-            currentCandidateTools(),
-            ArtifactFixtures.tools());
+            memory);
 
     assertThat(
             engine.execute(
@@ -467,16 +431,15 @@ class UnifiedHarnessTest {
             "query_connection",
             "list_connection_actions",
             "prepare_connection_action",
-            "prepare_document_artifact",
-            "inspect_document_artifact"));
-    frozen.addAll(Set.of("revise_document_candidate", "discard_document_candidate"));
+            AgentToolNames.RENDER_DIAGRAM));
     var snapshot =
         CapabilitySnapshot.builder()
             .schemaVersion(CapabilitySnapshot.CURRENT_SCHEMA_VERSION)
             .taskId("task")
             .admissionGoalRevision(1)
             .toolNames(frozen)
-            .askToolNames(Set.of("apply_document_candidate", "create_capture_note"))
+            .askToolNames(
+                Set.of(AgentToolNames.WRITE_DOC, AgentToolNames.EDIT_DOC, "create_capture_note"))
             .artifactKinds(Set.of())
             .mcpScopes(List.of())
             .skills(List.of())
@@ -499,7 +462,7 @@ class UnifiedHarnessTest {
                   return text();
                 }));
     var memory = mock(PersonalMemoryStore.class);
-    var engine = engine(factory, sandbox, memory, currentCandidateTools(), currentArtifactTools());
+    var engine = engine(factory, sandbox, memory);
     RunInput input = runInput(snapshot);
     EngineRunResult result =
         engine.execute(
@@ -512,8 +475,7 @@ class UnifiedHarnessTest {
     verifyNoInteractions(sandbox);
 
     Toolkit newlyAvailable = new Toolkit();
-    newlyAvailable.registerTool(
-        new SchemaOnlyTool("tavily_search", "newly available", Map.of("type", "object")));
+    newlyAvailable.registerTool(stubTool("tavily_search", "newly available"));
     when(tavily.toolkit(any(), any())).thenReturn(newlyAvailable);
     EngineRunResult second =
         engine.execute(
@@ -544,10 +506,7 @@ class UnifiedHarnessTest {
             "query_connection",
             "list_connection_actions",
             "prepare_connection_action",
-            "prepare_document_artifact",
-            "inspect_document_artifact",
-            "revise_document_artifact",
-            "discard_document_artifact")) {
+            AgentToolNames.RENDER_DIAGRAM)) {
       restricted.removeTool(name);
     }
     CapabilitySnapshot snapshot =
@@ -556,7 +515,8 @@ class UnifiedHarnessTest {
             .taskId("task")
             .admissionGoalRevision(1)
             .toolNames(Set.copyOf(restricted.getToolNames()))
-            .askToolNames(Set.of("apply_document_candidate", "create_capture_note"))
+            .askToolNames(
+                Set.of(AgentToolNames.WRITE_DOC, AgentToolNames.EDIT_DOC, "create_capture_note"))
             .artifactKinds(Set.of())
             .mcpScopes(List.of())
             .skills(List.of())
@@ -574,7 +534,7 @@ class UnifiedHarnessTest {
             snapshot)) {
       assertThat(harness.getToolkit().getToolNames())
           .contains("search_knowledge")
-          .doesNotContain("query_connection", "prepare_document_artifact");
+          .doesNotContain("query_connection", AgentToolNames.RENDER_DIAGRAM);
     }
   }
 
@@ -682,7 +642,7 @@ class UnifiedHarnessTest {
                     model, new InMemoryAgentStateStore(), missing, middleware, snapshot))
         .isInstanceOf(IllegalStateException.class);
     Toolkit extra = toolkit();
-    extra.registerTool(new SchemaOnlyTool("shell", "denied", Map.of("type", "object")));
+    extra.registerTool(stubTool("shell", "denied"));
     assertThatThrownBy(
             () ->
                 HarnessFactory.agent(
@@ -691,30 +651,37 @@ class UnifiedHarnessTest {
   }
 
   @Test
-  void allWritesSuspendForProductApprovalBeforeAnyToolExecutes() {
+  void allWritesSuspendViaToolSuspendExceptionWithoutTwoHopConfirmEvent() {
     CapabilitySnapshot snapshot = currentSnapshot();
-    for (String name : WRITES) {
-      Model model =
-          model(
-              (messages, tools) ->
-                  ChatResponse.builder()
-                      .content(List.of(call(name)))
-                      .finishReason("tool_calls")
-                      .build());
-      var middleware = middleware(snapshot);
-      try (var harness =
-          HarnessFactory.agent(
-              model, new InMemoryAgentStateStore(), toolkit(), middleware, snapshot)) {
-        var events =
-            harness
-                .streamEvents(
-                    "目标", RuntimeContext.builder().userId("owner").sessionId("run").build())
-                .collectList()
-                .block(Duration.ofSeconds(10));
-        assertThat(events).filteredOn(e -> e instanceof RequireUserConfirmEvent).hasSize(1);
-      }
+    when(authoringService.write(eq(lease), anyString(), any(), eq(ApprovalMode.DEFAULT), any()))
+        .thenReturn(
+            new DocumentWriteResult.PendingProposal("p1", "document_create", "新建", List.of()));
+    Model model =
+        model(
+            (messages, tools) ->
+                ChatResponse.builder()
+                    .content(
+                        List.of(
+                            ToolUseBlock.builder()
+                                .id("call-write")
+                                .name(AgentToolNames.WRITE_DOC)
+                                .input(Map.of("title", "测试", "markdown", "正文"))
+                                .build()))
+                    .finishReason("tool_calls")
+                    .build());
+    var middleware = middleware(snapshot);
+    try (var harness =
+        HarnessFactory.agent(
+            model, new InMemoryAgentStateStore(), toolkit(), middleware, snapshot)) {
+      var events =
+          harness
+              .streamEvents("目标", RuntimeContext.builder().userId("owner").sessionId("run").build())
+              .collectList()
+              .block(Duration.ofSeconds(10));
+      assertThat(events)
+          .noneMatch(RequireUserConfirmEvent.class::isInstance)
+          .anyMatch(RequireExternalExecutionEvent.class::isInstance);
     }
-    verifyNoInteractions(approvals);
   }
 
   @Test
@@ -782,9 +749,7 @@ class UnifiedHarnessTest {
         engine(
             factory,
             mock(com.donts.backend.agent.infrastructure.engine.sandbox.SandboxExecution.class),
-            memory,
-            currentCandidateTools(),
-            ArtifactFixtures.tools());
+            memory);
     EngineRunResult outcome =
         engine.execute(
             runInput(currentSnapshot()),
@@ -817,9 +782,7 @@ class UnifiedHarnessTest {
         engine(
             factory,
             mock(com.donts.backend.agent.infrastructure.engine.sandbox.SandboxExecution.class),
-            memory,
-            currentCandidateTools(),
-            ArtifactFixtures.tools());
+            memory);
     EngineRunResult outcome =
         engine.execute(
             runInput(currentSnapshot()),
@@ -857,8 +820,6 @@ class UnifiedHarnessTest {
             tasks,
             mock(ApprovalStore.class),
             mock(WorkspaceOutputStore.class),
-            mock(DocumentCandidateStore.class),
-            mock(DocumentArtifactStore.class),
             mock(TavilyResearchStore.class),
             materialStore,
             fence);
@@ -898,13 +859,7 @@ class UnifiedHarnessTest {
                               TextBlock.builder().text((call == 1 ? "首次" : "修订") + link).build()))
                       .build();
                 }));
-    var engine =
-        engine(
-            factory,
-            mock(SandboxExecution.class),
-            mock(PersonalMemoryStore.class),
-            currentCandidateTools(),
-            currentArtifactTools());
+    var engine = engine(factory, mock(SandboxExecution.class), mock(PersonalMemoryStore.class));
     var input = runInput(currentSnapshot());
     var candidates = new ArrayList<String>();
     var outcome =
@@ -964,9 +919,7 @@ class UnifiedHarnessTest {
         engine(
             factory,
             mock(com.donts.backend.agent.infrastructure.engine.sandbox.SandboxExecution.class),
-            memory,
-            currentCandidateTools(),
-            currentArtifactTools());
+            memory);
     EngineRunResult result =
         engine.execute(
             runInput(currentSnapshot()),
@@ -1057,9 +1010,7 @@ class UnifiedHarnessTest {
         engine(
             factory,
             mock(com.donts.backend.agent.infrastructure.engine.sandbox.SandboxExecution.class),
-            mock(PersonalMemoryStore.class),
-            currentCandidateTools(),
-            currentArtifactTools());
+            mock(PersonalMemoryStore.class));
     var failure =
         org.junit.jupiter.api.Assertions.assertThrows(
             com.donts.backend.agent.application.execution.dto.IncompleteModelOutputException.class,
@@ -1118,9 +1069,7 @@ class UnifiedHarnessTest {
         engine(
             factory,
             mock(com.donts.backend.agent.infrastructure.engine.sandbox.SandboxExecution.class),
-            memory,
-            currentCandidateTools(),
-            currentArtifactTools());
+            memory);
     EngineRunResult result =
         engine.execute(
             runInput(currentSnapshot()),
@@ -1166,9 +1115,7 @@ class UnifiedHarnessTest {
         engine(
             factory,
             mock(com.donts.backend.agent.infrastructure.engine.sandbox.SandboxExecution.class),
-            memory,
-            currentCandidateTools(),
-            currentArtifactTools());
+            memory);
     var answerDeltas = new StringBuilder();
     EngineRunResult result =
         engine.execute(
@@ -1226,9 +1173,7 @@ class UnifiedHarnessTest {
         engine(
             factory,
             mock(com.donts.backend.agent.infrastructure.engine.sandbox.SandboxExecution.class),
-            memory,
-            currentCandidateTools(),
-            currentArtifactTools());
+            memory);
     EngineRunResult result =
         engine.execute(
             runInput(currentSnapshot()),

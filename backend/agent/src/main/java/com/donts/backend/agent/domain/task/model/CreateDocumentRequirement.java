@@ -110,7 +110,7 @@ public record CreateDocumentRequirement(
           .status(DeliveryStatus.DRAFT.getCode())
           .ref(ref)
           .reason(TaskBlockerCode.DOCUMENT_CANDIDATE_PENDING.getCode())
-          .nextAction(AgentToolNames.APPLY_DOCUMENT_CANDIDATE)
+          .nextAction(AgentToolNames.WRITE_DOC)
           .build();
     }
     return DeliveryItem.builder()
@@ -120,7 +120,7 @@ public record CreateDocumentRequirement(
         .required(required)
         .status(DeliveryStatus.INCOMPLETE.getCode())
         .reason(TaskBlockerCode.DOCUMENT_CANDIDATE_PENDING.getCode())
-        .nextAction(AgentToolNames.PREPARE_DOCUMENT_CREATE)
+        .nextAction(AgentToolNames.WRITE_DOC)
         .build();
   }
 }

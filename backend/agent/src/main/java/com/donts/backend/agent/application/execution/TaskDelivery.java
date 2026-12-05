@@ -6,12 +6,6 @@ import com.donts.backend.agent.application.approval.dto.ProposalKind;
 import com.donts.backend.agent.application.approval.dto.ProposalStatus;
 import com.donts.backend.agent.application.approval.dto.ProposalSummary;
 import com.donts.backend.agent.application.approval.port.ApprovalStore;
-import com.donts.backend.agent.application.content.artifact.dto.ArtifactState;
-import com.donts.backend.agent.application.content.artifact.dto.DocumentArtifact;
-import com.donts.backend.agent.application.content.artifact.port.DocumentArtifactStore;
-import com.donts.backend.agent.application.content.dto.CandidateState;
-import com.donts.backend.agent.application.content.dto.DocumentCandidate;
-import com.donts.backend.agent.application.content.port.DocumentCandidateStore;
 import com.donts.backend.agent.application.execution.dto.DeliveryProgress;
 import com.donts.backend.agent.application.execution.dto.EngineRunResult;
 import com.donts.backend.agent.application.material.port.TaskMaterialStore;
@@ -86,18 +80,6 @@ public class TaskDelivery {
   private static final Pattern MATERIAL_UUID =
       Pattern.compile("(?i)[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}");
 
-  /** 候选草稿态编码。 */
-  private static final String DRAFT_STATUS = "draft";
-
-  /** 未知提案状态编码。 */
-  private static final String UNKNOWN_STATUS = "unknown";
-
-  /** 新建文档候选目标占位键。 */
-  private static final String TARGET_NEW = "new";
-
-  /** 显式放弃提示后缀。 */
-  private static final String SUFFIX_DISCARD = " 显式放弃。";
-
   /** 任务与交付要求存储端口。 */
   private final TaskStore tasks;
 
@@ -107,19 +89,13 @@ public class TaskDelivery {
   /** 工作区产物存储端口。 */
   private final WorkspaceOutputStore workspaceOutputs;
 
-  /** 文档候选存储端口。 */
-  private final DocumentCandidateStore candidates;
-
-  /** 文档作品存储端口。 */
-  private final DocumentArtifactStore artifacts;
-
   /** 联网研究任务状态存储端口。 */
   private final TavilyResearchStore tavilyResearch;
 
   /** 冻结材料及跨任务阅读溯源端口。 */
   private final TaskMaterialStore materials;
 
-  /** 租约围栏端口（读取受目标修订约束的候选/作品/研究事实）。 */
+  /** 租约围栏端口（读取受目标修订约束的研究事实）。 */
   private final TaskFence fence;
 
   /**
@@ -231,11 +207,6 @@ public class TaskDelivery {
     if (facts.researchJob().isPresent()
         && isResearchInProgress(facts.researchJob().get().state())) {
       return "联网研究任务仍在进行中，请先调用 tavily_research_result 获取完整结果后再总结回答。";
-    }
-    // 3. 存在就绪或待修正的文档候选/作品时，给出明确补做指令引导模型提交审批或显式放弃。
-    String draftInstruction = buildDraftRetryInstruction(facts);
-    if (draftInstruction != null) {
-      return draftInstruction;
     }
     if (facts.nextEdit().isPresent()) {
       OperationReceipt receipt = facts.nextEdit().get().receipt();
@@ -427,25 +398,17 @@ public class TaskDelivery {
             .toList();
     List<WorkspaceOutputView> outputs =
         workspaceOutputs.list(lease.ownerId(), lease.taskId(), lease.goalRevision());
-    List<DocumentCandidate> goalCandidates;
-    List<DocumentArtifact> goalArtifacts;
     Optional<TavilyResearchJob> research;
     try {
-      goalCandidates = fence.fenced(lease, () -> candidates.list(lease));
-      goalArtifacts = fence.fenced(lease, () -> artifacts.list(lease));
       research = fence.fenced(lease, () -> tavilyResearch.find(lease));
     } catch (RuntimeException leaseLost) {
-      // 失租或只读收尾兜底：回退为空候选/作品列表，不影响已落库的提案与产物事实保留。
-      goalCandidates = List.of();
-      goalArtifacts = List.of();
       research = Optional.empty();
     }
     Set<String> readMaterialIds =
         materials.readMaterialIds(lease.ownerId(), lease.taskId(), lease.goalRevision());
     Optional<ProposalSummary> nextEdit =
         EditSegments.nextOpen(EditSegments.saved(goalProposals, lease.goalRevision()));
-    return new AuthoritativeFacts(
-        nextEdit, goalProposals, outputs, goalCandidates, goalArtifacts, research, readMaterialIds);
+    return new AuthoritativeFacts(nextEdit, goalProposals, outputs, research, readMaterialIds);
   }
 
   private RequirementBundle collectRequirementsAndEvidence(
@@ -470,10 +433,7 @@ public class TaskDelivery {
     // 2. 归集本目标修订下的正式提案与操作回执证据。
     collectProposalEvidence(lease, facts.proposals(), requirements, evidence);
 
-    // 3. 归集未提交审批的文档候选草稿证据，明确标示 DRAFT 而非伪造完成。
-    collectDraftCandidateEvidence(lease, facts.candidates(), requirements, evidence);
-
-    // 4. 校验候选答复中的材料引用是否全部具备阅读溯源记录，构造答复证据。
+    // 3. 校验候选答复中的材料引用是否全部具备阅读溯源记录，构造答复证据。
     Set<String> missing = ResearchPolicy.missingCitations(candidateAnswer, facts.readMaterialIds());
     if (candidateAnswer != null && !candidateAnswer.isBlank()) {
       evidence.add(new AnswerEvidence(null, candidateAnswer, missing.isEmpty()));
@@ -710,67 +670,6 @@ public class TaskDelivery {
     }
   }
 
-  private void collectDraftCandidateEvidence(
-      RunLease lease,
-      List<DocumentCandidate> goalCandidates,
-      List<DeliveryRequirement> requirements,
-      List<DeliveryEvidence> evidence) {
-    for (DocumentCandidate candidate : goalCandidates) {
-      if (candidate.state() == CandidateState.SUBMITTED
-          || candidate.state() == CandidateState.ABANDONED) {
-        continue;
-      }
-      if (TARGET_NEW.equals(candidate.targetKey())) {
-        DeliveryRequirement req = findOrAddCreateDraftRequirement(lease, candidate, requirements);
-        evidence.add(new PreparedDocumentEvidence(req.deliveryId(), null, DRAFT_STATUS));
-      } else {
-        DeliveryRequirement req = findOrAddEditDraftRequirement(lease, candidate, requirements);
-        evidence.add(
-            new PreparedEditEvidence(req.deliveryId(), null, DRAFT_STATUS, candidate.targetKey()));
-      }
-    }
-  }
-
-  private DeliveryRequirement findOrAddCreateDraftRequirement(
-      RunLease lease, DocumentCandidate candidate, List<DeliveryRequirement> requirements) {
-    for (DeliveryRequirement req : requirements) {
-      if (req instanceof CreateDocumentRequirement) {
-        return req;
-      }
-    }
-    DeliveryRequirement added =
-        new CreateDocumentRequirement(
-            deterministicId(lease, "candidate:" + candidate.id()),
-            lease.goalRevision(),
-            "新建知识文档候选",
-            true);
-    requirements.add(added);
-    return added;
-  }
-
-  private DeliveryRequirement findOrAddEditDraftRequirement(
-      RunLease lease, DocumentCandidate candidate, List<DeliveryRequirement> requirements) {
-    for (DeliveryRequirement req : requirements) {
-      if (req instanceof EditRequirement editReq
-          && editReq.documentId().equals(candidate.targetKey())) {
-        return editReq;
-      }
-    }
-    long baseRevision =
-        candidate.view() == null ? 0L : Math.max(0L, candidate.view().baseRevision());
-    DeliveryRequirement added =
-        EditRequirement.builder()
-            .deliveryId(deterministicId(lease, "candidate:" + candidate.id()))
-            .goalRevision(lease.goalRevision())
-            .label("修改知识文档候选")
-            .documentId(candidate.targetKey())
-            .baseRevision(baseRevision)
-            .required(true)
-            .build();
-    requirements.add(added);
-    return added;
-  }
-
   private static List<DeliveryItem> evaluateAll(
       List<DeliveryRequirement> requirements, List<DeliveryEvidence> evidence) {
     List<DeliveryItem> items = new ArrayList<>(requirements.size());
@@ -780,40 +679,6 @@ public class TaskDelivery {
     return List.copyOf(items);
   }
 
-  private static String buildDraftRetryInstruction(AuthoritativeFacts facts) {
-    boolean hasReadyCandidate =
-        facts.candidates().stream().anyMatch(c -> c.state() == CandidateState.READY);
-    if (hasReadyCandidate) {
-      return "已有处于 READY 状态的文档候选尚未提交正式审批，请立即调用 "
-          + AgentToolNames.APPLY_DOCUMENT_CANDIDATE
-          + " 提交确认，或调用 "
-          + AgentToolNames.DISCARD_DOCUMENT_CANDIDATE
-          + SUFFIX_DISCARD;
-    }
-    boolean hasInvalidCandidate =
-        facts.candidates().stream().anyMatch(c -> c.state() == CandidateState.INVALID);
-    if (hasInvalidCandidate) {
-      return "存在校验未通过的文档候选，请根据诊断调用 "
-          + AgentToolNames.REVISE_DOCUMENT_CANDIDATE
-          + " 修正后提交审批，或调用 "
-          + AgentToolNames.DISCARD_DOCUMENT_CANDIDATE
-          + SUFFIX_DISCARD;
-    }
-    boolean hasReadyArtifact =
-        facts.artifacts().stream().anyMatch(a -> a.state() == ArtifactState.READY);
-    if (hasReadyArtifact) {
-      return "已有处于 READY 状态的作品尚未绑定至文档审批提案，请将其写入文档候选并提交审批，或调用 "
-          + AgentToolNames.DISCARD_DOCUMENT_ARTIFACT
-          + SUFFIX_DISCARD;
-    }
-    boolean hasInvalidArtifact =
-        facts.artifacts().stream().anyMatch(a -> a.state() == ArtifactState.INVALID);
-    if (hasInvalidArtifact) {
-      return "存在待修正的作品草稿，请依据诊断调用 " + AgentToolNames.REVISE_DOCUMENT_ARTIFACT + " 修正或显式放弃。";
-    }
-    return null;
-  }
-
   private static String detectTrailingBlocker(AuthoritativeFacts facts, List<DeliveryItem> items) {
     if (facts.researchJob().isPresent()
         && facts.researchJob().get().state() != TavilyResearchState.COMPLETED) {
@@ -821,28 +686,6 @@ public class TaskDelivery {
       return state == TavilyResearchState.UNKNOWN
           ? TaskBlockerCode.EXTERNAL_OUTCOME_UNKNOWN.getCode()
           : TaskBlockerCode.RESEARCH_CHECK_FAILED.getCode();
-    }
-    boolean hasStoppedOrUnresolvedCandidate =
-        facts.candidates().stream()
-            .anyMatch(
-                c ->
-                    c.state() == CandidateState.STOPPED
-                        || c.state() == CandidateState.INVALID
-                        || c.state() == CandidateState.READY);
-    if (hasStoppedOrUnresolvedCandidate) {
-      return TaskBlockerCode.DOCUMENT_CANDIDATE_PENDING.getCode();
-    }
-    boolean hasUnresolvedArtifact =
-        facts.artifacts().stream()
-            .anyMatch(
-                a ->
-                    a.state() == ArtifactState.STOPPED
-                        || a.state() == ArtifactState.INVALID
-                        || a.state() == ArtifactState.UNAVAILABLE
-                        || a.state() == ArtifactState.PREPARING
-                        || a.state() == ArtifactState.READY);
-    if (hasUnresolvedArtifact) {
-      return TaskBlockerCode.DOCUMENT_CANDIDATE_PENDING.getCode();
     }
     return facts.nextEdit().isPresent() ? TaskBlockerCode.PARTIAL_DELIVERY.getCode() : null;
   }
@@ -884,8 +727,6 @@ public class TaskDelivery {
    * @param nextEdit 当前目标中尚有下一段的正式编辑回执
    * @param proposals 本目标修订下的审批及交互提案列表
    * @param outputs 本目标修订下已记录的工作区产物列表
-   * @param candidates 本目标修订下的文档候选列表
-   * @param artifacts 本目标修订下的受控作品列表
    * @param researchJob 本目标修订下的联网研究任务记录（可选）
    * @param readMaterialIds 具备阅读证据的全部材料标识集合（含跨任务溯源）
    */
@@ -893,8 +734,6 @@ public class TaskDelivery {
       Optional<ProposalSummary> nextEdit,
       List<ProposalSummary> proposals,
       List<WorkspaceOutputView> outputs,
-      List<DocumentCandidate> candidates,
-      List<DocumentArtifact> artifacts,
       Optional<TavilyResearchJob> researchJob,
       Set<String> readMaterialIds) {}
 

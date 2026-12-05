@@ -1,17 +1,18 @@
 package com.donts.backend.agent.infrastructure.engine.workflow;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import com.donts.backend.agent.application.approval.ApprovalService;
 import com.donts.backend.agent.application.approval.dto.AutoApplyDocumentResult;
+import com.donts.backend.agent.application.approval.dto.CreateProposalContent;
+import com.donts.backend.agent.application.approval.dto.PreparedProposalBody;
 import com.donts.backend.agent.application.approval.dto.ProposalKind;
 import com.donts.backend.agent.application.approval.dto.ProposalStatus;
 import com.donts.backend.agent.application.approval.dto.ProposalSummary;
-import com.donts.backend.agent.application.content.DocumentCandidates;
-import com.donts.backend.agent.application.content.dto.CandidateView;
-import com.donts.backend.agent.application.content.dto.PreparedWorkflowReview;
 import com.donts.backend.agent.application.execution.dto.EngineRunResult;
 import com.donts.backend.agent.application.sandbox.dto.ExecutionInputs;
 import com.donts.backend.agent.application.task.dto.CapabilitySnapshot;
@@ -31,7 +32,6 @@ import java.util.List;
 import java.util.Set;
 import java.util.function.Supplier;
 import org.junit.jupiter.api.Test;
-import org.springframework.beans.factory.ObjectProvider;
 
 class BypassWorkflowExecutorTest {
   @Test
@@ -49,11 +49,13 @@ class BypassWorkflowExecutorTest {
         };
     DocumentWorkflow workflow = mock(DocumentWorkflow.class);
     when(workflow.type()).thenReturn(DocumentWorkflowInput.ORGANIZE_CAPTURE);
-    CandidateView candidate = mock(CandidateView.class);
+    String opId = java.util.UUID.randomUUID().toString();
+    CreateProposalContent createContent = new CreateProposalContent(opId, "整理笔记", "正文");
+    DocumentWorkflow.WorkflowDraft draft =
+        DocumentWorkflow.WorkflowDraft.forCreate("prop-wf", createContent);
     DocumentWorkflowProgress progress = mock(DocumentWorkflowProgress.class);
-    when(progress.get(lease, "review_candidate", CandidateView.class)).thenReturn(candidate);
-    DocumentCandidates candidates = mock(DocumentCandidates.class);
-    PreparedWorkflowReview staged = mock(PreparedWorkflowReview.class);
+    when(progress.get(lease, "review_workflow_draft", DocumentWorkflow.WorkflowDraft.class))
+        .thenReturn(draft);
     DocumentWorkflowSource source =
         new DocumentWorkflowSource(
             DocumentWorkflowView.builder()
@@ -65,13 +67,13 @@ class BypassWorkflowExecutorTest {
             "note",
             null,
             "auto");
-    when(candidates.stageWorkflowReview(lease, source, candidate)).thenReturn(staged);
+    PreparedProposalBody staged = new PreparedProposalBody("prop-wf", "digest-wf", null);
     ProposalSummary summary =
         ProposalSummary.builder()
             .id("prop-wf")
             .taskId(lease.taskId())
             .kind(ProposalKind.DOCUMENT_CREATE.getCode())
-            .targetId("target-wf")
+            .targetId(opId)
             .baseRevision(0L)
             .goalRevision(1L)
             .summary("整理笔记")
@@ -79,22 +81,20 @@ class BypassWorkflowExecutorTest {
             .status(ProposalStatus.PENDING.getCode())
             .expiresAt(Instant.now().plusSeconds(300))
             .build();
-    when(candidates.publishWorkflowReview(lease, source, staged)).thenReturn(summary);
     ExecutionIdentity identity = mock(ExecutionIdentity.class);
     when(identity.isActive(new SessionReference("owner-1", "sess-1"))).thenReturn(true);
     ApprovalService approvalService = mock(ApprovalService.class);
-    @SuppressWarnings("unchecked")
-    ObjectProvider<ApprovalService> approvalProvider = mock(ObjectProvider.class);
-    when(approvalProvider.getIfAvailable()).thenReturn(approvalService);
+    when(approvalService.stageWorkflowBody(eq(lease), eq("prop-wf"), any())).thenReturn(staged);
+    when(approvalService.freezeWorkflow(eq(lease), eq(opId), any(), eq(staged)))
+        .thenReturn(summary);
 
     DocumentWorkflowExecutor executor =
         new DocumentWorkflowExecutor(
             List.of(workflow),
             progress,
-            candidates,
+            approvalService,
             directFence,
             identity,
-            approvalProvider,
             AgentTracer.noop());
 
     CapabilitySnapshot bypassCaps =

@@ -76,6 +76,26 @@ public final class ToolSchemas {
   }
 
   /**
+   * 构造允许额外动态属性的对象 Schema（如 edit_table 语义动作参数）。
+   *
+   * @param properties 已知属性 Schema 映射
+   * @param required 必填字段列表
+   * @return 开放属性对象 Schema
+   */
+  public static Map<String, Object> openObjectWithProperties(
+      Map<String, Object> properties, List<String> required) {
+    return Map.of(
+        PROP_TYPE,
+        TYPE_OBJECT,
+        PROP_PROPERTIES,
+        properties,
+        PROP_REQUIRED,
+        required,
+        PROP_ADDITIONAL_PROPERTIES,
+        true);
+  }
+
+  /**
    * 构造允许自由结构的通用对象 Schema（如原生块子树或动态扩展字段）。
    *
    * @return 开放对象 Schema

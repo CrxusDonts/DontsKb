@@ -1,8 +1,7 @@
 package com.donts.backend.agent.infrastructure.engine;
 
-import com.donts.backend.agent.application.approval.ApprovalService;
+import com.donts.backend.agent.application.approval.port.ApprovalStore;
 import com.donts.backend.agent.application.capability.TaskToolCatalog;
-import com.donts.backend.agent.application.content.DocumentCandidates;
 import com.donts.backend.agent.application.execution.dto.DeliveryProgress;
 import com.donts.backend.agent.application.execution.dto.EngineRunResult;
 import com.donts.backend.agent.application.execution.dto.IncompleteModelOutputException;
@@ -28,8 +27,8 @@ import com.donts.backend.agent.infrastructure.engine.approval.UserInputTools;
 import com.donts.backend.agent.infrastructure.engine.capture.CaptureTools;
 import com.donts.backend.agent.infrastructure.engine.checkpoint.ApprovalResumption;
 import com.donts.backend.agent.infrastructure.engine.checkpoint.FencedAgentStateStore;
-import com.donts.backend.agent.infrastructure.engine.contentedit.ArtifactTools;
-import com.donts.backend.agent.infrastructure.engine.contentedit.DocumentReadTools;
+import com.donts.backend.agent.infrastructure.engine.contentedit.DiagramRenderTool;
+import com.donts.backend.agent.infrastructure.engine.contentedit.DocumentAuthoringTools;
 import com.donts.backend.agent.infrastructure.engine.context.OutputInputMessages;
 import com.donts.backend.agent.infrastructure.engine.delegation.DelegateTasksTool;
 import com.donts.backend.agent.infrastructure.engine.mcp.McpActionTools;
@@ -89,14 +88,11 @@ public class AgentScopeEngine implements AgentEngine {
   /** 只能生成远程操作提案的工具适配。 */
   private final McpActionTools actionTools;
 
-  /** 文档正文读取和能力查询。 */
-  private final DocumentReadTools documentReads;
+  /** 无状态文档读写与局部编辑工具（read_doc / write_doc / edit_doc）。 */
+  private final DocumentAuthoringTools documentAuthoringTools;
 
-  /** 提供用于恢复 ASK 断点的系统校验决定。 */
-  private final DocumentCandidates documentCandidates;
-
-  /** 受控作品与源码工具。 */
-  private final ArtifactTools artifactTools;
+  /** E2B 离线图表与 HTML 渲染自检工具（render_diagram）。 */
+  private final DiagramRenderTool diagramRenderTool;
 
   /** 收集材料读取及新建条目提案工具。 */
   private final CaptureTools captureTools;
@@ -158,8 +154,8 @@ public class AgentScopeEngine implements AgentEngine {
   /** 按父运行权限与预算装配原生子 Agent。 */
   private final DelegateTasksTool delegateTasks;
 
-  /** Bypass 模式下自动应用文档提案的可选服务。 */
-  private final ObjectProvider<ApprovalService> approvalService;
+  /** 提案持久化查询端口（用于判定挂起工具调用是否等待用户确认）。 */
+  private final ObjectProvider<ApprovalStore> approvalStore;
 
   /** Bypass 模式下标记可自动入队的 MCP 操作的可选存储端口。 */
   private final ObjectProvider<ExternalActionStore> externalActions;
@@ -339,6 +335,8 @@ public class AgentScopeEngine implements AgentEngine {
 
     List<Msg> messages = initialInput(runInput, session);
     FencedAgentStateStore guarded = executionState(lease, session);
+    ExternalActionStore externalActionStore =
+        externalActions == null ? null : externalActions.getIfAvailable();
     LeaseStream execution =
         new LeaseStream(
             runInput,
@@ -350,9 +348,8 @@ public class AgentScopeEngine implements AgentEngine {
             knowledgeTools,
             mcpTools,
             actionTools,
-            documentReads,
-            documentCandidates,
-            artifactTools,
+            documentAuthoringTools,
+            diagramRenderTool,
             captureTools,
             tavilyTools,
             approvalResumption,
@@ -367,6 +364,7 @@ public class AgentScopeEngine implements AgentEngine {
             toolBridge,
             delegateTasks,
             approvalHandler(),
+            externalActionStore,
             tracer);
     RuntimeContext context =
         RuntimeContext.builder().userId(lease.ownerId()).sessionId(lease.runId()).build();
@@ -441,19 +439,12 @@ public class AgentScopeEngine implements AgentEngine {
   }
 
   private AgentApprovalEventHandler approvalHandler() {
-    return new AgentApprovalEventHandler(
-        documentCandidates,
-        actionTools,
-        captureTools,
-        toolDispatcher,
-        userInputTools,
-        approvalService,
-        externalActions);
+    ApprovalStore store = approvalStore == null ? null : approvalStore.getIfAvailable();
+    return new AgentApprovalEventHandler(store);
   }
 
   private ArrayList<Msg> initialInput(RunInput runInput, DemandSandbox session) {
-    return new AgentInitialInputAssembler(
-            agentStateStore, outputInputs, documentCandidates, materialStore)
+    return new AgentInitialInputAssembler(agentStateStore, outputInputs, materialStore)
         .assemble(runInput, session);
   }
 

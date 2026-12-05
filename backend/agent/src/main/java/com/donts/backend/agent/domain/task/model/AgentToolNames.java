@@ -25,20 +25,17 @@ public final class AgentToolNames {
   /** 主动将沙箱文件推送至右侧工作台产物视图。 */
   public static final String PUBLISH_OUTPUT = "publish_output";
 
-  /** 读取文章特殊块源码工具。 */
-  public static final String READ_BLOCK_SOURCE = "read_block_source";
+  /** 读取知识文档正文、大纲或单块工具。 */
+  public static final String READ_DOC = "read_doc";
 
-  /** 准备受控文档作品工具。 */
-  public static final String PREPARE_DOCUMENT_ARTIFACT = "prepare_document_artifact";
+  /** 一步创建知识文档工具。 */
+  public static final String WRITE_DOC = "write_doc";
 
-  /** 检查受控文档作品工具。 */
-  public static final String INSPECT_DOCUMENT_ARTIFACT = "inspect_document_artifact";
+  /** 局部编辑知识文档工具。 */
+  public static final String EDIT_DOC = "edit_doc";
 
-  /** 修正受控文档作品工具。 */
-  public static final String REVISE_DOCUMENT_ARTIFACT = "revise_document_artifact";
-
-  /** 放弃受控文档作品工具。 */
-  public static final String DISCARD_DOCUMENT_ARTIFACT = "discard_document_artifact";
+  /** 离线渲染 Mermaid / DrawIO / HTML 预览图并生成永久资产工具（仅 E2B 配置时挂载）。 */
+  public static final String RENDER_DIAGRAM = "render_diagram";
 
   /** 搜索知识库工具。 */
   public static final String SEARCH_KNOWLEDGE = "search_knowledge";
@@ -72,30 +69,6 @@ public final class AgentToolNames {
 
   /** 创建或管理原会话的定时任务。 */
   public static final String MANAGE_SCHEDULE = "manage_schedule";
-
-  /** 查询文章原生能力工具。 */
-  public static final String GET_DOCUMENT_CAPABILITIES = "get_document_capabilities";
-
-  /** 读取文章目录和原生块工具。 */
-  public static final String READ_DOCUMENT_BLOCKS = "read_document_blocks";
-
-  /** 准备新建文档候选工具。 */
-  public static final String PREPARE_DOCUMENT_CREATE = "prepare_document_create";
-
-  /** 修正文档候选工具。 */
-  public static final String REVISE_DOCUMENT_CANDIDATE = "revise_document_candidate";
-
-  /** 放弃文档候选工具。 */
-  public static final String DISCARD_DOCUMENT_CANDIDATE = "discard_document_candidate";
-
-  /** 准备修改文档候选工具。 */
-  public static final String PREPARE_DOCUMENT_EDIT = "prepare_document_edit";
-
-  /** 检查文档候选工具。 */
-  public static final String INSPECT_DOCUMENT_CANDIDATE = "inspect_document_candidate";
-
-  /** 提交文章候选审批工具。 */
-  public static final String APPLY_DOCUMENT_CANDIDATE = "apply_document_candidate";
 
   /** 向用户发起结构化确认或澄清工具。 */
   public static final String ASK_USER = "ask_user";
@@ -133,18 +106,16 @@ public final class AgentToolNames {
   /** 需产品审批或授权边界确认的正式写入工具。 */
   public static final Set<String> WRITES =
       Set.of(
-          APPLY_DOCUMENT_CANDIDATE,
-          CREATE_CAPTURE_NOTE,
-          PREPARE_CONNECTION_ACTION,
-          REQUEST_MCP_ACCESS);
+          WRITE_DOC, EDIT_DOC, CREATE_CAPTURE_NOTE, PREPARE_CONNECTION_ACTION, REQUEST_MCP_ACCESS);
 
   /** 通用任务的基础必需业务工具集合。 */
   public static final Set<String> CORE_NAMES =
       Set.of(
           OPEN_REFERENCE,
-          READ_BLOCK_SOURCE,
-          PREPARE_DOCUMENT_ARTIFACT,
-          INSPECT_DOCUMENT_ARTIFACT,
+          READ_DOC,
+          WRITE_DOC,
+          EDIT_DOC,
+          RENDER_DIAGRAM,
           SEARCH_KNOWLEDGE,
           READ_DOCUMENT,
           READ_CAPTURE,
@@ -152,13 +123,7 @@ public final class AgentToolNames {
           LIST_CONNECTION_TOOLS,
           QUERY_CONNECTION,
           LIST_CONNECTION_ACTIONS,
-          PREPARE_CONNECTION_ACTION,
-          GET_DOCUMENT_CAPABILITIES,
-          READ_DOCUMENT_BLOCKS,
-          PREPARE_DOCUMENT_CREATE,
-          PREPARE_DOCUMENT_EDIT,
-          INSPECT_DOCUMENT_CANDIDATE,
-          APPLY_DOCUMENT_CANDIDATE);
+          PREPARE_CONNECTION_ACTION);
 
   /** 只读连接查询工具名集合。 */
   public static final Set<String> MCP_READ_NAMES = Set.of(LIST_CONNECTION_TOOLS, QUERY_CONNECTION);
@@ -167,28 +132,13 @@ public final class AgentToolNames {
   public static final Set<String> MCP_ACTION_NAMES =
       Set.of(LIST_CONNECTION_ACTIONS, PREPARE_CONNECTION_ACTION);
 
-  /** 基础作品工具名集合。 */
-  public static final Set<String> DOCUMENT_ARTIFACT_BASE_NAMES =
-      Set.of(PREPARE_DOCUMENT_ARTIFACT, INSPECT_DOCUMENT_ARTIFACT);
+  /** 仅在配置 E2B 渲染环境时挂载的图表离线渲染工具集合。 */
+  public static final Set<String> DIAGRAM_RENDER_NAMES = Set.of(RENDER_DIAGRAM);
 
-  /** 修正与恢复相关的统一增强工具名集合。 */
-  public static final Set<String> REFINEMENT_NAMES =
-      Set.of(
-          REVISE_DOCUMENT_CANDIDATE,
-          REVISE_DOCUMENT_ARTIFACT,
-          DISCARD_DOCUMENT_CANDIDATE,
-          DISCARD_DOCUMENT_ARTIFACT);
-
-  /** 完整的作品候选工具组；未配置作品存储时整组省略。 */
-  public static final Set<String> DOCUMENT_ARTIFACT_NAMES =
-      union(
-          DOCUMENT_ARTIFACT_BASE_NAMES,
-          Set.of(REVISE_DOCUMENT_ARTIFACT, DISCARD_DOCUMENT_ARTIFACT));
-
-  /** 不依赖联网、技能或沙箱的当前产品工具目录，作品工具另按可用类型裁剪。 */
+  /** 不依赖联网、技能或沙箱的当前产品工具目录，图表渲染工具另按 E2B 可用性裁剪。 */
   public static final Set<String> STANDARD_NAMES =
       union(
-          union(CORE_NAMES, REFINEMENT_NAMES),
+          CORE_NAMES,
           union(
               MEMORY_NAMES,
               Set.of(

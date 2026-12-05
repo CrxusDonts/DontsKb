@@ -106,9 +106,8 @@ public final class AgentToolCatalog {
 
   private static Map<String, AgentToolMetadata> buildEntries() {
     Map<String, AgentToolMetadata> map = new LinkedHashMap<>();
-    // 1. 21 个可连续折叠的只读批处理工具。
-    register(map, AgentToolNames.READ_DOCUMENT_BLOCKS, "读取文章结构", ToolCategory.READ, true);
-    register(map, AgentToolNames.READ_BLOCK_SOURCE, "读取图表源码", ToolCategory.READ, true);
+    // 1. 可连续折叠的只读批处理工具。
+    register(map, AgentToolNames.READ_DOC, "读取文档", ToolCategory.READ, true);
     register(map, AgentToolNames.READ_DOCUMENT, "读取材料", ToolCategory.READ, true);
     register(map, AgentToolNames.SEARCH_KNOWLEDGE, "搜索知识库", ToolCategory.SEARCH, true);
     register(map, AgentToolNames.READ_CAPTURE, "读取收集条目", ToolCategory.READ, true);
@@ -121,9 +120,6 @@ public final class AgentToolCatalog {
     register(map, AgentToolNames.LIST_CONNECTION_TOOLS, "查看可用服务", ToolCategory.MCP, true);
     register(map, AgentToolNames.LIST_CONNECTION_ACTIONS, "检查可用服务操作", ToolCategory.MCP, true);
     register(map, AgentToolNames.QUERY_CONNECTION, "查询服务", ToolCategory.MCP, true);
-    register(map, AgentToolNames.GET_DOCUMENT_CAPABILITIES, "了解文章格式", ToolCategory.READ, true);
-    register(map, AgentToolNames.INSPECT_DOCUMENT_ARTIFACT, "检查图表作品", ToolCategory.READ, true);
-    register(map, AgentToolNames.INSPECT_DOCUMENT_CANDIDATE, "检查文章候选", ToolCategory.READ, true);
 
     // 2. 沙箱写入、终端执行与工作区产物工具。
     register(map, AgentToolNames.WRITE_FILE, "编写代码文件", ToolCategory.WRITE, false);
@@ -131,15 +127,10 @@ public final class AgentToolCatalog {
     register(map, AgentToolNames.EXECUTE, "运行代码", ToolCategory.TERMINAL, false);
     register(map, AgentToolNames.PUBLISH_OUTPUT, "发布工作区产物", ToolCategory.WRITE, false);
 
-    // 3. 文档、作品与收集写入工具。
-    register(map, AgentToolNames.PREPARE_DOCUMENT_ARTIFACT, "生成图表作品", ToolCategory.WRITE, false);
-    register(map, AgentToolNames.REVISE_DOCUMENT_ARTIFACT, "修订图表作品", ToolCategory.WRITE, false);
-    register(map, AgentToolNames.DISCARD_DOCUMENT_ARTIFACT, "放弃图表作品", ToolCategory.WRITE, false);
-    register(map, AgentToolNames.PREPARE_DOCUMENT_CREATE, "生成文章候选", ToolCategory.WRITE, false);
-    register(map, AgentToolNames.PREPARE_DOCUMENT_EDIT, "生成修改候选", ToolCategory.WRITE, false);
-    register(map, AgentToolNames.REVISE_DOCUMENT_CANDIDATE, "修订文章候选", ToolCategory.WRITE, false);
-    register(map, AgentToolNames.DISCARD_DOCUMENT_CANDIDATE, "放弃文章候选", ToolCategory.WRITE, false);
-    register(map, AgentToolNames.APPLY_DOCUMENT_CANDIDATE, "保存文章", ToolCategory.WRITE, false);
+    // 3. 文档直写、局部编辑、图表渲染与收集写入工具。
+    register(map, AgentToolNames.WRITE_DOC, "创建文档", ToolCategory.WRITE, false);
+    register(map, AgentToolNames.EDIT_DOC, "编辑文档", ToolCategory.WRITE, false);
+    register(map, AgentToolNames.RENDER_DIAGRAM, "渲染图表", ToolCategory.WRITE, false);
     register(map, AgentToolNames.CREATE_CAPTURE_NOTE, "整理收集条目", ToolCategory.WRITE, false);
 
     // 4. 外部连接操作、联网研究、子任务委派、定时任务、个人记忆、交互与压缩。

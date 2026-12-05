@@ -1,11 +1,11 @@
 package com.donts.backend.agent.application.approval.dto;
 
-import com.donts.backend.agent.application.content.artifact.dto.ArtifactReport;
 import com.donts.backend.knowledge.api.edit.MarkdownWarning;
 import com.donts.backend.knowledge.domain.content.model.DocumentContent;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonInclude.Include;
 import java.util.List;
+import java.util.Map;
 import lombok.Builder;
 
 /**
@@ -37,7 +37,7 @@ public record ProposalDetail(
     DocumentContent afterContent,
     List<String> changedBlockIds,
     List<MarkdownWarning> warnings,
-    List<ArtifactReport> artifacts,
+    List<Map<String, Object>> artifacts,
     UserInputDetail userInput,
     McpAccessDetail mcpAccess,
     McpActionDetail mcpAction) {}

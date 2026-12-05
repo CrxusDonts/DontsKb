@@ -117,7 +117,7 @@ public record EditRequirement(
         .status(DeliveryStatus.INCOMPLETE.getCode())
         .ref(targetDoc)
         .reason(TaskBlockerCode.EDIT_CHECK_FAILED.getCode())
-        .nextAction(AgentToolNames.APPLY_DOCUMENT_CANDIDATE)
+        .nextAction(AgentToolNames.EDIT_DOC)
         .build();
   }
 
@@ -168,7 +168,7 @@ public record EditRequirement(
         .status(DeliveryStatus.DRAFT.getCode())
         .ref(ref)
         .reason(TaskBlockerCode.DOCUMENT_CANDIDATE_PENDING.getCode())
-        .nextAction(AgentToolNames.APPLY_DOCUMENT_CANDIDATE)
+        .nextAction(AgentToolNames.EDIT_DOC)
         .build();
   }
 }

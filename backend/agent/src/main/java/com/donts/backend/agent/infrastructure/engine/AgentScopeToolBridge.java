@@ -15,7 +15,6 @@ import io.agentscope.core.message.TextBlock;
 import io.agentscope.core.message.ToolResultBlock;
 import io.agentscope.core.message.ToolResultState;
 import io.agentscope.core.message.ToolUseBlock;
-import io.agentscope.core.tool.SchemaOnlyTool;
 import io.agentscope.core.tool.ToolBase;
 import io.agentscope.core.tool.ToolCallParam;
 import io.agentscope.core.tool.ToolSuspendException;
@@ -70,10 +69,6 @@ public class AgentScopeToolBridge {
     List<ToolHandler<?, ?>> handlers = dispatcher.handlersFor(snapshot);
     for (ToolHandler<?, ?> handler : handlers) {
       Map<String, Object> schema = handler.schema(snapshot.sandboxEnabled()).jsonSchema();
-      if (snapshot.askToolNames().contains(handler.name())) {
-        toolkit.registerTool(new SchemaOnlyTool(handler.name(), handler.description(), schema));
-        continue;
-      }
       boolean readOnly = handler.accessMode() == ToolAccessMode.READ_ONLY;
       ToolBase.Builder definition =
           ToolBase.builder()
@@ -114,12 +109,7 @@ public class AgentScopeToolBridge {
       AtomicReference<ToolOutcome.AwaitingDecision<?>> pendingDecision,
       AtomicReference<ToolOutcome.OutcomeUnknown<?>> unknownOutcome) {
     ToolUseBlock call = param.getToolUseBlock();
-    // 1. 检查当前恢复上下文是否允许受信任回放，再交由统一调度器完成鉴权、解码、预算与执行。
-    TrustedAskResumption trusted =
-        param.getRuntimeContext() == null
-            ? null
-            : param.getRuntimeContext().get(TrustedAskResumption.class);
-    boolean trustedRecovery = trusted != null && trusted.consume(call);
+    // 1. 交由统一调度器完成鉴权、解码、预算与执行。
     ToolOutcome<?> outcome =
         dispatcher.dispatch(
             lease,
@@ -128,7 +118,7 @@ public class AgentScopeToolBridge {
             handler.name(),
             param.getInput(),
             control,
-            trustedRecovery,
+            false,
             sandboxFiles);
     // 2. 将封闭的 ToolOutcome 转换为框架可消费的 ToolResultBlock 或原生挂起异常。
     return toResultBlock(call, outcome, handler.unwrappedResult(), pendingDecision, unknownOutcome);

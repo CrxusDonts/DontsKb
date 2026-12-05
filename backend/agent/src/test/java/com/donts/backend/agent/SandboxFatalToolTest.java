@@ -172,6 +172,8 @@ class SandboxFatalToolTest {
     var currentCore = CurrentEngineFixtures.core(fixture.lease, false);
     when(knowledge.toolkit(fixture.lease)).thenReturn(currentCore);
     var capture = mock(com.donts.backend.agent.infrastructure.engine.capture.CaptureTools.class);
+    when(capture.toolkit(eq(fixture.lease), any()))
+        .thenReturn(new io.agentscope.core.tool.Toolkit());
     when(capture.toolkit(fixture.lease)).thenReturn(new io.agentscope.core.tool.Toolkit());
     var snapshot = CurrentEngineFixtures.snapshot(fixture.lease, true, false);
     RunInput input = fixture.runInput(snapshot);
@@ -181,9 +183,8 @@ class SandboxFatalToolTest {
             knowledge,
             CurrentEngineFixtures.mcp(fixture.lease),
             CurrentEngineFixtures.action(fixture.lease),
-            CurrentEngineFixtures.documentReads(fixture.lease),
-            CurrentEngineFixtures.documentCandidates(),
-            CurrentEngineFixtures.artifact(fixture.lease),
+            CurrentEngineFixtures.documentAuthoringTools(fixture.lease),
+            CurrentEngineFixtures.diagramRenderTool(fixture.lease),
             capture,
             fixture.tavily,
             new ApprovalResumption(mock(ApprovalStore.class)),

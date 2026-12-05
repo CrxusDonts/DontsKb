@@ -13,10 +13,12 @@ import com.donts.backend.agent.application.task.dto.ExecutionPolicySnapshot;
 import com.donts.backend.agent.application.task.dto.RunLease;
 import com.donts.backend.agent.application.task.port.TaskBudgetStore;
 import com.donts.backend.agent.domain.task.model.AgentToolNames;
+import com.donts.backend.agent.domain.task.service.ContentDigests;
 import com.donts.backend.agent.infrastructure.engine.memory.PersonalMemoryContext;
 import com.donts.backend.agent.infrastructure.engine.model.SelectedTaskModel;
 import com.donts.backend.agent.infrastructure.engine.trace.ExecutionMessages;
 import com.donts.backend.agent.infrastructure.engine.trace.ToolExecutionTrace;
+import com.donts.backend.common.json.JsonUtils;
 import io.agentscope.core.agent.Agent;
 import io.agentscope.core.agent.RuntimeContext;
 import io.agentscope.core.event.AgentEvent;
@@ -267,19 +269,16 @@ public class TaskExecutionMiddleware implements MiddlewareBase {
                   return Flux.error(new IllegalStateException("Missing current execution policy"));
                 }
                 boolean dispatched = dispatchedToolNames.contains(call.getName());
-                boolean ask = AgentToolNames.WRITES.contains(call.getName());
-                if (dispatched && !ask) {
+                if (dispatched) {
                   continue;
                 }
-                TrustedAskResumption trusted = ctx.get(TrustedAskResumption.class);
-                boolean isRecovery = trusted != null && trusted.consume(call);
-                if (!dispatched || isRecovery) {
-                  String hash = TrustedAskResumption.hash(call);
-                  budgets.reserveTool(lease, call.getName(), call.getId(), hash, ask, isRecovery);
-                }
-                if (!dispatched) {
-                  tracedCalls.add(call);
-                }
+                boolean ask = AgentToolNames.WRITES.contains(call.getName());
+                String hash =
+                    ContentDigests.sha256(
+                        JsonUtils.toCanonicalJson(
+                            call.getInput() == null ? java.util.Map.of() : call.getInput()));
+                budgets.reserveTool(lease, call.getName(), call.getId(), hash, ask, false);
+                tracedCalls.add(call);
               }
               // 2. 判定本批次是否包含沙箱写/执行工具，并为原生工具绑定执行轨迹观察者与批次收口 Checkpoint。
               boolean hasSandboxMutation = containsSandboxMutation(input.toolCalls());

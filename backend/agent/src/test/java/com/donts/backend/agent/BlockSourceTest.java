@@ -46,10 +46,7 @@ class BlockSourceTest {
     when(tasks.saveMaterial(any(), any())).thenAnswer(a -> a.getArgument(1));
     var reader =
         new BlockSources(
-            knowledge,
-            ArtifactFixtures.assets(assets),
-            tasks,
-            ArtifactFixtures.uploads(mock(AssetUploadApi.class)));
+            knowledge, providerOf(assets), tasks, providerOf(mock(AssetUploadApi.class)));
     var lease = RunLease.builder().ownerId("owner").build();
     var first = reader.read(lease, "document", "source", 7, null);
     assertThat(first.get("sourceMaterialId")).isNotNull();
@@ -64,5 +61,13 @@ class BlockSourceTest {
             () -> reader.read(lease, "document", "source", 8, (String) first.get("cursor")))
         .isInstanceOf(com.donts.backend.common.error.BusinessException.class);
     verifyNoInteractions(assets);
+  }
+
+  @SuppressWarnings("unchecked")
+  private static <T> org.springframework.beans.factory.ObjectProvider<T> providerOf(T instance) {
+    org.springframework.beans.factory.ObjectProvider<T> provider =
+        mock(org.springframework.beans.factory.ObjectProvider.class);
+    when(provider.getIfAvailable()).thenReturn(instance);
+    return provider;
   }
 }

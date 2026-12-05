@@ -101,13 +101,11 @@ class AgentWorkerReactorCancellationTest {
         var names = new java.util.HashSet<String>(AgentToolNames.CORE_NAMES);
         names.removeAll(
             java.util.Set.of(
-                "prepare_document_artifact",
-                "inspect_document_artifact",
+                AgentToolNames.RENDER_DIAGRAM,
                 "list_connection_tools",
                 "query_connection",
                 "list_connection_actions",
                 "prepare_connection_action"));
-        names.addAll(java.util.Set.of("revise_document_candidate", "discard_document_candidate"));
         var asks = new java.util.HashSet<String>(names);
         asks.retainAll(AgentToolNames.WRITES);
         var snapshot =
@@ -145,16 +143,15 @@ class AgentWorkerReactorCancellationTest {
         var knowledge =
             mock(com.donts.backend.agent.infrastructure.engine.research.KnowledgeTools.class);
         when(knowledge.toolkit(lease)).thenReturn(core);
-        var artifactTools =
-            mock(com.donts.backend.agent.infrastructure.engine.contentedit.ArtifactTools.class);
-        when(artifactTools.toolkit(eq(lease), any(), any()))
-            .thenReturn(new io.agentscope.core.tool.Toolkit());
         var capture =
             mock(com.donts.backend.agent.infrastructure.engine.capture.CaptureTools.class);
+        when(capture.toolkit(eq(lease), any())).thenReturn(new io.agentscope.core.tool.Toolkit());
         when(capture.toolkit(lease)).thenReturn(new io.agentscope.core.tool.Toolkit());
         var mcp = mock(com.donts.backend.agent.infrastructure.engine.mcp.McpTools.class);
         when(mcp.toolkit(lease)).thenReturn(new io.agentscope.core.tool.Toolkit());
         var action = mock(com.donts.backend.agent.infrastructure.engine.mcp.McpActionTools.class);
+        when(action.toolkit(eq(lease), any(), any()))
+            .thenReturn(new io.agentscope.core.tool.Toolkit());
         when(action.toolkit(lease)).thenReturn(new io.agentscope.core.tool.Toolkit());
         var selections = mock(com.donts.backend.agent.application.model.TaskModelSelections.class);
         var binding =
@@ -176,9 +173,8 @@ class AgentWorkerReactorCancellationTest {
                 knowledge,
                 mcp,
                 action,
-                CurrentEngineFixtures.documentReads(lease),
-                CurrentEngineFixtures.documentCandidates(),
-                artifactTools,
+                CurrentEngineFixtures.documentAuthoringTools(lease),
+                CurrentEngineFixtures.diagramRenderTool(lease),
                 capture,
                 fixture.tavily,
                 new ApprovalResumption(

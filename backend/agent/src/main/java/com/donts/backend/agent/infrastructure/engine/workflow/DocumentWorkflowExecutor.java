@@ -2,11 +2,10 @@ package com.donts.backend.agent.infrastructure.engine.workflow;
 
 import com.donts.backend.agent.application.approval.ApprovalService;
 import com.donts.backend.agent.application.approval.dto.AutoApplyDocumentResult;
+import com.donts.backend.agent.application.approval.dto.PreparedProposalBody;
+import com.donts.backend.agent.application.approval.dto.ProposalContent;
 import com.donts.backend.agent.application.approval.dto.ProposalKind;
 import com.donts.backend.agent.application.approval.dto.ProposalSummary;
-import com.donts.backend.agent.application.content.DocumentCandidates;
-import com.donts.backend.agent.application.content.dto.CandidateView;
-import com.donts.backend.agent.application.content.dto.PreparedWorkflowReview;
 import com.donts.backend.agent.application.execution.dto.EngineRunResult;
 import com.donts.backend.agent.application.execution.port.DocumentWorkflowRunner;
 import com.donts.backend.agent.application.execution.port.RunControl;
@@ -18,6 +17,7 @@ import com.donts.backend.agent.domain.task.model.ApprovalMode;
 import com.donts.backend.agent.domain.task.model.TaskBlockerCode;
 import com.donts.backend.agent.infrastructure.engine.observability.AgentTracer;
 import com.donts.backend.agent.infrastructure.engine.observability.TraceRequest;
+import com.donts.backend.agent.infrastructure.engine.workflow.DocumentWorkflow.WorkflowDraft;
 import com.donts.backend.agent.infrastructure.persistence.task.DocumentWorkflowProgress;
 import com.donts.backend.identity.api.ExecutionIdentity;
 import com.donts.backend.identity.api.ExecutionIdentity.SessionReference;
@@ -28,12 +28,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.function.BooleanSupplier;
 import lombok.RequiredArgsConstructor;
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
 
 /**
- * 固定文档工作流执行适配器；复用阶段断点恢复、大载荷事务外卸载与审阅提案发布，
- * 通过应用层端口 DocumentWorkflowRunner 向 TaskRunner 返回封闭的 EngineRunResult。
+ * 固定文档工作流执行适配器；直接经由 {@link ApprovalService#stageWorkflowBody} 与
+ * {@link ApprovalService#freezeWorkflow} 发布待审批或 Bypass 自动应用提案。
  */
 @Component
 @RequiredArgsConstructor
@@ -41,8 +40,8 @@ public class DocumentWorkflowExecutor implements DocumentWorkflowRunner {
   /** 准备发布审阅的状态编码。 */
   private static final String REVIEW = "prepare_review";
 
-  /** 复用已完成候选的检查点键名。 */
-  private static final String CANDIDATE = "review_candidate";
+  /** 复用已完成工作流草稿的检查点键名。 */
+  private static final String DRAFT_KEY = "review_workflow_draft";
 
   /** 各业务目标的内容准备器。 */
   private final List<DocumentWorkflow> workflows;
@@ -50,17 +49,14 @@ public class DocumentWorkflowExecutor implements DocumentWorkflowRunner {
   /** 恢复上一阶段的成功结果。 */
   private final DocumentWorkflowProgress progress;
 
-  /** 校验候选及冻结审批的入口。 */
-  private final DocumentCandidates candidates;
+  /** 不可变提案预编码、冻结与 Bypass 自动应用服务。 */
+  private final ApprovalService approvals;
 
   /** 保证发布审批提案受当前运行租约保护。 */
   private final TaskFence fence;
 
   /** 发布正式提案前复核发起设备会话仍处于激活状态。 */
   private final ExecutionIdentity identity;
-
-  /** Bypass 模式下直接自动应用文档提案。 */
-  private final ObjectProvider<ApprovalService> approvals;
 
   /** Langfuse OTel 追踪门面。 */
   private final AgentTracer tracer;
@@ -117,8 +113,10 @@ public class DocumentWorkflowExecutor implements DocumentWorkflowRunner {
   private EngineRunResult executeWorkflow(
       RunInput input, RunLease lease, DocumentWorkflowSource source, RunControl control) {
     try {
-      // 1. 准备或从检查点恢复 READY 文档候选，并在事务外完成大载荷卸载。
-      PreparedWorkflowReview staged = prepare(input, source, control::keepRunning);
+      // 1. 准备或从检查点恢复工作流提案草稿，并在事务外预编码卸载大载荷。
+      WorkflowDraft draft = prepareDraft(input, source, control::keepRunning);
+      ProposalContent content = draft.toProposalContent();
+      PreparedProposalBody body = approvals.stageWorkflowBody(lease, draft.proposalId(), content);
       // 2. 发布待审提案前再次核实发起会话未被撤销，避免为已失效会话写入挂起提案。
       SessionReference session = new SessionReference(lease.ownerId(), lease.sessionDigest());
       if (!identity.isActive(session)) {
@@ -126,16 +124,12 @@ public class DocumentWorkflowExecutor implements DocumentWorkflowRunner {
             TaskBlockerCode.SESSION_REVOKED.getCode(), "发起设备会话已撤销。", null);
       }
       // 3. 在租约围栏内正式发布提案；Bypass 模式自动应用并收口，默认模式返回 PausedForDecision。
-      DocumentWorkflowSource resolvedSource = source;
       ProposalSummary proposal =
           fence.fenced(
-              lease, () -> candidates.publishWorkflowReview(lease, resolvedSource, staged));
-      ApprovalService approvalService = approvals == null ? null : approvals.getIfAvailable();
-      if (approvalService != null
-          && input.capabilities() != null
+              lease, () -> approvals.freezeWorkflow(lease, draft.targetId(), content, body));
+      if (input.capabilities() != null
           && input.capabilities().approvalMode() == ApprovalMode.BYPASS) {
-        AutoApplyDocumentResult autoResult =
-            approvalService.tryAutoApplyDocument(lease, proposal.id());
+        AutoApplyDocumentResult autoResult = approvals.tryAutoApplyDocument(lease, proposal.id());
         if (autoResult == AutoApplyDocumentResult.APPLIED) {
           String answer =
               ProposalKind.DOCUMENT_CREATE.getCode().equals(proposal.kind()) ? "文章已创建。" : "图表已更新。";
@@ -151,26 +145,26 @@ public class DocumentWorkflowExecutor implements DocumentWorkflowRunner {
   }
 
   /**
-   * 按冻结工作流源执行或恢复候选准备与审阅载荷预备。
+   * 按冻结工作流源执行或恢复工作流提案准备。
    *
    * @param input 不可变运行输入
    * @param source 冻结文档工作流源
    * @param active 取消与活跃检查回调
-   * @return 预备完毕的审阅载荷
+   * @return 校验通过的工作流提案草稿
    */
-  public PreparedWorkflowReview prepare(
+  public WorkflowDraft prepareDraft(
       RunInput input, DocumentWorkflowSource source, BooleanSupplier active) {
     RunLease lease = input.lease();
-    CandidateView candidate = progress.get(lease, CANDIDATE, CandidateView.class);
-    if (candidate == null) {
+    WorkflowDraft draft = progress.get(lease, DRAFT_KEY, WorkflowDraft.class);
+    if (draft == null) {
       DocumentWorkflow workflow =
           workflows.stream()
               .filter(item -> item.type().equals(source.target().type()))
               .findFirst()
               .orElseThrow();
-      candidate = workflow.prepare(input, source, active);
-      progress.save(lease, REVIEW, CANDIDATE, candidate);
+      draft = workflow.prepare(input, source, active);
+      progress.save(lease, REVIEW, DRAFT_KEY, draft);
     }
-    return candidates.stageWorkflowReview(lease, source, candidate);
+    return draft;
   }
 }

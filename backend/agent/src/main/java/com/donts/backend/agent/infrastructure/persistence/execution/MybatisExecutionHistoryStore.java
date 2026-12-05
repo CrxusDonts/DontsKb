@@ -97,7 +97,8 @@ public class MybatisExecutionHistoryStore implements ExecutionHistoryStore {
     if (mapper.upsertExecution(lease, saved, summary, payload) == 1) {
       TaskMetaRow meta = requireTaskMeta(lease.ownerId(), lease.taskId());
       ExecutionItem published = item;
-      if (AgentToolNames.APPLY_DOCUMENT_CANDIDATE.equals(item.name())) {
+      if (AgentToolNames.WRITE_DOC.equals(item.name())
+          || AgentToolNames.EDIT_DOC.equals(item.name())) {
         ExecutionItemRow authoritative =
             mapper.executionItem(lease.ownerId(), lease.taskId(), item.id());
         if (authoritative != null) {

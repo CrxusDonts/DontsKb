@@ -261,35 +261,17 @@ public class MybatisTaskBudgetStore implements TaskBudgetStore {
         || !inputHash.matches(SHA256_REGEX)) {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
     }
-    // 2. 核对同调用标识是否已登记过审批提问；受信任恢复且已产出回执时免重复扣费。
-    boolean charge = true;
-    ToolAskRow previous = budgets.toolAsk(lease, callId);
-    if (previous != null
-        && (!previous.ownerId().equals(lease.ownerId())
-            || !previous.toolName().equals(toolName)
-            || !previous.inputHash().equals(inputHash))) {
-      throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
+    // 2. 扣减工具额度并记录本次工具尝试审计行。
+    if (budgets.reserveToolRun(lease.runId()) != 1) {
+      throw new BusinessException(ErrorCode.AGENT_BUDGET_EXHAUSTED);
     }
-    if (ask) {
-      if (previous == null) {
-        budgets.insertToolAsk(lease, callId, toolName, inputHash);
-      } else {
-        charge = !(trustedRecovery && budgets.resolvedAsk(lease, callId));
-      }
-    }
-    // 3. 扣减工具额度（如需）并记录本次工具尝试审计行。
-    if (charge) {
-      if (budgets.reserveToolRun(lease.runId()) != 1) {
-        throw new BusinessException(ErrorCode.AGENT_BUDGET_EXHAUSTED);
-      }
-      budgets.setActivity(lease.taskId(), toolName);
-      TaskRow saved = requireTask(lease.ownerId(), lease.taskId());
-      TaskView view = TaskRow.resolveView(saved, temporaryAssets, ownedAssets);
-      EventPayload payload = new EventPayload(view, null, null);
-      events.append(saved, ConversationEventKind.ACTIVITY, payload);
-    }
+    budgets.setActivity(lease.taskId(), toolName);
+    TaskRow saved = requireTask(lease.ownerId(), lease.taskId());
+    TaskView view = TaskRow.resolveView(saved, temporaryAssets, ownedAssets);
+    EventPayload payload = new EventPayload(view, null, null);
+    events.append(saved, ConversationEventKind.ACTIVITY, payload);
     budgets.insertToolAttempt(
-        lease, UUID.randomUUID().toString(), callId, toolName, inputHash, charge);
+        lease, UUID.randomUUID().toString(), callId, toolName, inputHash, true);
   }
 
   @Override

@@ -106,31 +106,28 @@ class ToolTracePreviewTest {
   void extractsDocumentAndConnectionToolPreviews() {
     assertThat(
             ToolTracePreview.inputPreview(
-                "prepare_document_create",
-                Map.of("title", "架构设计", "format", "markdown", "body", "# 正文\n" + "x".repeat(500))))
+                "write_doc", Map.of("title", "架构设计", "markdown", "# 正文\n" + "x".repeat(500))))
         .isEqualTo("架构设计");
     assertThat(
             ToolTracePreview.inputPreview(
-                "prepare_document_create",
+                "write_doc",
                 Map.of(
                     "title", "架构设计",
-                    "format", "markdown",
-                    "markdownSandboxPath", "/home/user/workspace/outputs/arch.md")))
+                    "sandboxPath", "/home/user/workspace/outputs/arch.md")))
         .isEqualTo("架构设计 · outputs/arch.md");
     assertThat(
             ToolTracePreview.inputPreview(
-                "prepare_document_artifact",
-                Map.of("kind", "image", "sandboxPath", "/home/user/workspace/outputs/arch.png")))
-        .isEqualTo("outputs/arch.png");
+                "render_diagram",
+                Map.of(
+                    "kind", "drawio", "sandboxPath", "/home/user/workspace/outputs/arch.drawio")))
+        .isEqualTo("outputs/arch.drawio");
     assertThat(
             ToolTracePreview.inputPreview(
-                "prepare_document_artifact",
-                Map.of("kind", "mermaid", "source", "flowchart TD\nA-->B")))
+                "render_diagram", Map.of("kind", "mermaid", "source", "flowchart TD\nA-->B")))
         .isEqualTo("mermaid");
     assertThat(
             ToolTracePreview.inputPreview(
-                "revise_document_candidate",
-                Map.of("candidateRef", "cand-1", "markdownSandboxPath", "outputs/v2.md")))
+                "edit_doc", Map.of("documentId", "doc-1", "sandboxPath", "outputs/v2.md")))
         .isEqualTo("outputs/v2.md");
     assertThat(
             ToolTracePreview.inputPreview(

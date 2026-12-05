@@ -3,8 +3,6 @@ package com.donts.backend.agent.infrastructure.engine;
 import com.donts.backend.agent.application.tavily.dto.TavilyOperation;
 import com.donts.backend.agent.domain.task.model.AgentToolNames;
 import com.donts.backend.agent.infrastructure.engine.capture.CaptureTools;
-import com.donts.backend.agent.infrastructure.engine.contentedit.ArtifactTool;
-import com.donts.backend.agent.infrastructure.engine.contentedit.DocumentTool;
 import com.donts.backend.agent.infrastructure.engine.mcp.McpActionTools;
 import com.donts.backend.agent.infrastructure.engine.mcp.McpTools;
 import com.donts.backend.agent.infrastructure.engine.prompt.AgentPrompt;
@@ -39,22 +37,21 @@ public enum AgentTool {
   EXECUTE(AgentToolNames.EXECUTE, "执行沙箱代码"),
 
   /**
-   * 受控源码读取。
+   * 读取知识文档。
    */
-  READ_BLOCK_SOURCE(ArtifactTool.SOURCE.getCode(), "读取实际块源码"),
+  READ_DOC(AgentToolNames.READ_DOC, "读取知识文档"),
   /**
-   * 作品准备。
+   * 一步新建知识文档。
    */
-  PREPARE_DOCUMENT_ARTIFACT(
-      ArtifactTool.PREPARE.getCode(), "准备受控作品", AgentPrompt.DOCUMENT_ARTIFACT),
+  WRITE_DOC(AgentToolNames.WRITE_DOC, "新建知识文档", AgentPrompt.DOCUMENT),
   /**
-   * 作品核对。
+   * 局部编辑知识文档。
    */
-  INSPECT_DOCUMENT_ARTIFACT(ArtifactTool.INSPECT.getCode(), "检查作品"),
-  /** 根据精确引用修正作品。 */
-  REVISE_DOCUMENT_ARTIFACT(AgentToolNames.REVISE_DOCUMENT_ARTIFACT, "修正作品"),
-  /** 显式放弃尚未绑定的作品。 */
-  DISCARD_DOCUMENT_ARTIFACT(AgentToolNames.DISCARD_DOCUMENT_ARTIFACT, "放弃作品"),
+  EDIT_DOC(AgentToolNames.EDIT_DOC, "编辑知识文档"),
+  /**
+   * 离线渲染图表并自检预览。
+   */
+  RENDER_DIAGRAM(AgentToolNames.RENDER_DIAGRAM, "渲染图表", AgentPrompt.DOCUMENT_ARTIFACT),
   /**
    * 搜索本人知识库。
    */
@@ -96,34 +93,6 @@ public enum AgentTool {
 
   /** 按独立任务分工的单层子 Agent。 */
   DELEGATE_TASKS(AgentToolNames.DELEGATE_TASKS, "委派并行子任务", AgentPrompt.DELEGATE_TASKS),
-  /**
-   * 查询当前文章内容规则。
-   */
-  DOCUMENT_CAPABILITIES(DocumentTool.CAPABILITIES.getCode(), "查询文章格式能力"),
-  /**
-   * 读取文章目录和原生块。
-   */
-  READ_DOCUMENT_BLOCKS(DocumentTool.READ.getCode(), "读取文章结构"),
-  /**
-   * 准备原生新建候选。
-   */
-  PREPARE_DOCUMENT_CREATE(DocumentTool.CREATE.getCode(), "准备新建文章候选"),
-  /** 根据精确引用修正文档候选。 */
-  REVISE_DOCUMENT_CANDIDATE(AgentToolNames.REVISE_DOCUMENT_CANDIDATE, "修正文档候选"),
-  /** 显式放弃尚未提交的候选。 */
-  DISCARD_DOCUMENT_CANDIDATE(AgentToolNames.DISCARD_DOCUMENT_CANDIDATE, "放弃文档候选"),
-  /**
-   * 准备原生修改候选；历史编辑任务沿用相同协议名。
-   */
-  PREPARE_DOCUMENT_EDIT(DocumentTool.EDIT.getCode(), "准备文章修改候选", AgentPrompt.DOCUMENT),
-  /**
-   * 检查已保存的候选。
-   */
-  INSPECT_DOCUMENT_CANDIDATE(DocumentTool.INSPECT.getCode(), "检查文章候选"),
-  /**
-   * 请求正式产品审批。
-   */
-  APPLY_DOCUMENT_CANDIDATE(DocumentTool.REQUEST.getCode(), "执行文章候选"),
   /**
    * Tavily有界搜索。
    */

@@ -1,12 +1,12 @@
 package com.donts.backend.agent.infrastructure.engine;
 
 import com.donts.backend.agent.application.capability.TaskToolCatalog;
-import com.donts.backend.agent.application.content.DocumentCandidates;
 import com.donts.backend.agent.application.execution.dto.EngineRunResult;
 import com.donts.backend.agent.application.execution.dto.ToolOutcome;
 import com.donts.backend.agent.application.execution.port.ExecutionHistoryStore;
 import com.donts.backend.agent.application.execution.port.RunControl;
 import com.donts.backend.agent.application.execution.tool.ToolDispatcher;
+import com.donts.backend.agent.application.mcp.port.ExternalActionStore;
 import com.donts.backend.agent.application.memory.port.PersonalMemoryStore;
 import com.donts.backend.agent.application.model.dto.ModelExecutionOptions;
 import com.donts.backend.agent.application.skill.AgentSkills;
@@ -23,8 +23,8 @@ import com.donts.backend.agent.infrastructure.engine.capture.CaptureTools;
 import com.donts.backend.agent.infrastructure.engine.checkpoint.ApprovalRequiredException;
 import com.donts.backend.agent.infrastructure.engine.checkpoint.ApprovalResumption;
 import com.donts.backend.agent.infrastructure.engine.checkpoint.FencedAgentStateStore;
-import com.donts.backend.agent.infrastructure.engine.contentedit.ArtifactTools;
-import com.donts.backend.agent.infrastructure.engine.contentedit.DocumentReadTools;
+import com.donts.backend.agent.infrastructure.engine.contentedit.DiagramRenderTool;
+import com.donts.backend.agent.infrastructure.engine.contentedit.DocumentAuthoringTools;
 import com.donts.backend.agent.infrastructure.engine.context.ContextCompactionMiddleware;
 import com.donts.backend.agent.infrastructure.engine.delegation.DelegateTasksTool;
 import com.donts.backend.agent.infrastructure.engine.mcp.McpActionTools;
@@ -41,10 +41,8 @@ import io.agentscope.core.agent.RuntimeContext;
 import io.agentscope.core.event.AgentEvent;
 import io.agentscope.core.event.AgentEventType;
 import io.agentscope.core.event.AgentResultEvent;
-import io.agentscope.core.event.AllToolsDeniedEvent;
 import io.agentscope.core.event.ModelCallStartEvent;
 import io.agentscope.core.event.RequireExternalExecutionEvent;
-import io.agentscope.core.event.RequireUserConfirmEvent;
 import io.agentscope.core.event.TextBlockDeltaEvent;
 import io.agentscope.core.event.ThinkingBlockDeltaEvent;
 import io.agentscope.core.event.ToolCallStartEvent;
@@ -52,7 +50,6 @@ import io.agentscope.core.message.Msg;
 import io.agentscope.core.tool.Toolkit;
 import io.agentscope.harness.agent.HarnessAgent;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -97,14 +94,11 @@ public class LeaseStream {
   /** 只能生成远程操作提案的工具适配。 */
   private final McpActionTools actionTools;
 
-  /** 文档正文读取和能力查询。 */
-  private final DocumentReadTools documentReads;
+  /** 无状态文档读写与局部编辑工具（read_doc / write_doc / edit_doc）。 */
+  private final DocumentAuthoringTools documentAuthoringTools;
 
-  /** 提供用于恢复 ASK 断点的系统校验决定。 */
-  private final DocumentCandidates documentCandidates;
-
-  /** 受控作品与源码工具。 */
-  private final ArtifactTools artifactTools;
+  /** E2B 离线图表与 HTML 渲染自检工具（render_diagram）。 */
+  private final DiagramRenderTool diagramRenderTool;
 
   /** 收集材料读取及新建条目提案工具。 */
   private final CaptureTools captureTools;
@@ -147,6 +141,9 @@ public class LeaseStream {
 
   /** 审批及外部执行事件处理器。 */
   private final AgentApprovalEventHandler approvalHandler;
+
+  /** Bypass 模式下标记可自动入队的 MCP 操作存储端口。 */
+  private final ExternalActionStore externalActions;
 
   /** Langfuse OTel 追踪门面。 */
   private final AgentTracer tracer;
@@ -220,10 +217,7 @@ public class LeaseStream {
     RunLease lease = input.lease();
     List<Msg> nextInput;
     try {
-      Map<String, String> systemDecisions = documentCandidates.systemDecisions(lease);
-      nextInput =
-          fence.fenced(
-              lease, () -> approvalResumption.input(lease, guarded, messages, systemDecisions));
+      nextInput = fence.fenced(lease, () -> approvalResumption.input(lease, guarded, messages));
     } catch (ApprovalRequiredException stillPending) {
       return new StreamResult(
           null,
@@ -232,7 +226,6 @@ public class LeaseStream {
           false,
           null);
     }
-    context.put(TrustedAskResumption.class, TrustedAskResumption.from(nextInput));
     if (!control.keepRunning()) {
       throw new CancellationException();
     }
@@ -306,18 +299,19 @@ public class LeaseStream {
       AtomicReference<ToolOutcome.OutcomeUnknown<?>> bridgedUnknown) {
     BooleanSupplier active = control::keepRunning;
     Toolkit toolkit = knowledgeTools.toolkit(lease);
-    Toolkit artifacts =
-        session == null
-            ? artifactTools.toolkit(lease, active, snapshot.artifactKinds())
-            : artifactTools.toolkit(lease, active, snapshot.artifactKinds(), session);
-    List<Toolkit> sources =
-        List.of(
-            documentReads.toolkit(lease, active),
-            artifacts,
-            captureTools.toolkit(lease),
-            mcpTools.toolkit(lease),
-            actionTools.toolkit(lease),
-            tavilyTools.toolkit(lease, active));
+    List<Toolkit> sources = new java.util.ArrayList<>();
+    if (documentAuthoringTools != null) {
+      sources.add(
+          documentAuthoringTools.toolkit(
+              lease, active, snapshot.approvalMode(), snapshot.documentDraft(), session));
+    }
+    if (diagramRenderTool != null && snapshot.toolNames().contains(AgentToolNames.RENDER_DIAGRAM)) {
+      sources.add(diagramRenderTool.toolkit(lease, active, session, () -> true));
+    }
+    sources.add(captureTools.toolkit(lease, snapshot.approvalMode()));
+    sources.add(mcpTools.toolkit(lease));
+    sources.add(actionTools.toolkit(lease, snapshot.approvalMode(), externalActions));
+    sources.add(tavilyTools.toolkit(lease, active));
     for (Toolkit source : sources) {
       for (String name : source.getToolNames()) {
         toolkit.registerAgentTool(source.getTool(name));
@@ -385,13 +379,8 @@ public class LeaseStream {
         throw new IllegalStateException("Provider result is not completed");
       }
       result.set(answer.getResult().getTextContent());
-    } else if (event instanceof RequireUserConfirmEvent pending) {
-      approvalHandler.prepareApproval(pending, runInput, control, paused, external);
     } else if (event instanceof RequireExternalExecutionEvent pending) {
       approvalHandler.handleExternalExecution(pending, lease, paused, external);
-    } else if (event instanceof AllToolsDeniedEvent denied
-        && approvalHandler.trustedValidationDenial(lease, denied)) {
-      // 可信系统校验拒绝的诊断已写回框架；允许原生循环继续修正，不能当作用户批准。
     } else if (event.getType() == AgentEventType.EXCEED_MAX_ITERS
         || event.getType() == AgentEventType.ALL_TOOLS_DENIED
         || event.getType() == AgentEventType.REQUIRE_USER_CONFIRM

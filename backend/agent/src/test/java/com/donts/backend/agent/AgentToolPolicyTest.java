@@ -36,15 +36,10 @@ class AgentToolPolicyTest {
           "query_connection",
           "list_connection_actions",
           "prepare_connection_action",
-          "get_document_capabilities",
-          "read_block_source",
-          "prepare_document_artifact",
-          "inspect_document_artifact",
-          "read_document_blocks",
-          "prepare_document_create",
-          "prepare_document_edit",
-          "inspect_document_candidate",
-          "apply_document_candidate");
+          "read_doc",
+          "write_doc",
+          "edit_doc",
+          "render_diagram");
 
   /**
    * 可选的 Tavily 工具名称，用于检查未启用时的权限。
@@ -67,10 +62,6 @@ class AgentToolPolicyTest {
     Set<String> expected = new HashSet<>(CORE);
     expected.addAll(TAVILY);
     expected.addAll(SKILL);
-    expected.add("revise_document_candidate");
-    expected.add("revise_document_artifact");
-    expected.add("discard_document_candidate");
-    expected.add("discard_document_artifact");
     expected.add("ask_user");
     expected.add("request_mcp_access");
     expected.add("delegate_tasks");
@@ -109,13 +100,7 @@ class AgentToolPolicyTest {
     allowed.addAll(TAVILY);
     allowed.addAll(SKILL);
     allowed.addAll(AgentToolNames.SANDBOX_NAMES);
-    allowed.addAll(
-        List.of(
-            "revise_document_candidate",
-            "revise_document_artifact",
-            "discard_document_candidate",
-            "discard_document_artifact",
-            "ask_user"));
+    allowed.add("ask_user");
     Set<String> asks = new HashSet<>(allowed);
     asks.retainAll(AgentToolNames.WRITES);
     CapabilitySnapshot snapshot =
@@ -203,10 +188,6 @@ class AgentToolPolicyTest {
     Set<String> v2 = new HashSet<>(CORE);
     v2.addAll(TAVILY);
     v2.addAll(SKILL);
-    v2.add("revise_document_candidate");
-    v2.add("revise_document_artifact");
-    v2.add("discard_document_candidate");
-    v2.add("discard_document_artifact");
     v2.add("ask_user");
     v2.add("request_mcp_access");
     v2.add("delegate_tasks");
@@ -220,7 +201,8 @@ class AgentToolPolicyTest {
         .containsExactlyInAnyOrderElementsOf(implemented);
     assertThat(AgentToolNames.WRITES)
         .containsExactlyInAnyOrder(
-            "apply_document_candidate",
+            "write_doc",
+            "edit_doc",
             "create_capture_note",
             "prepare_connection_action",
             "request_mcp_access");

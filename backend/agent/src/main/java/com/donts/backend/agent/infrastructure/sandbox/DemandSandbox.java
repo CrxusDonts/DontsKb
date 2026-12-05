@@ -1,5 +1,6 @@
 package com.donts.backend.agent.infrastructure.sandbox;
 
+import com.donts.backend.agent.application.content.artifact.port.ActiveRenderSession;
 import com.donts.backend.agent.application.sandbox.dto.ExecutionInputs;
 import com.donts.backend.agent.application.sandbox.dto.SandboxFailure;
 import com.donts.backend.agent.application.task.dto.RunLease;
@@ -362,6 +363,11 @@ public final class DemandSandbox implements ManagedSandbox {
       }
       return session.isHealthy() ? Optional.of(session) : Optional.empty();
     }
+  }
+
+  @Override
+  public ActiveRenderSession activeRenderSession() {
+    return activeHealthySession().orElse(null);
   }
 
   /**

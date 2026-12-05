@@ -9,12 +9,11 @@ import static org.mockito.Mockito.when;
 
 import com.donts.backend.agent.application.approval.ApprovalService;
 import com.donts.backend.agent.application.approval.dto.AutoApplyDocumentResult;
+import com.donts.backend.agent.application.approval.dto.CreateProposalContent;
+import com.donts.backend.agent.application.approval.dto.PreparedProposalBody;
 import com.donts.backend.agent.application.approval.dto.ProposalKind;
 import com.donts.backend.agent.application.approval.dto.ProposalStatus;
 import com.donts.backend.agent.application.approval.dto.ProposalSummary;
-import com.donts.backend.agent.application.content.DocumentCandidates;
-import com.donts.backend.agent.application.content.dto.CandidateView;
-import com.donts.backend.agent.application.content.dto.PreparedWorkflowReview;
 import com.donts.backend.agent.application.conversation.OpenReference;
 import com.donts.backend.agent.application.execution.dto.EngineRunResult;
 import com.donts.backend.agent.application.execution.port.ExecutionHistoryStore;
@@ -49,6 +48,7 @@ import com.donts.backend.agent.infrastructure.engine.model.ModelRequestObservati
 import com.donts.backend.agent.infrastructure.engine.model.ModelWindowSpec;
 import com.donts.backend.agent.infrastructure.engine.model.SelectedTaskModel;
 import com.donts.backend.agent.infrastructure.engine.research.KnowledgeTools;
+import com.donts.backend.agent.infrastructure.engine.workflow.DocumentWorkflow;
 import com.donts.backend.agent.infrastructure.engine.workflow.DocumentWorkflowExecutor;
 import com.donts.backend.agent.infrastructure.execution.task.AgentModelGate;
 import com.donts.backend.agent.infrastructure.persistence.task.DocumentWorkflowProgress;
@@ -85,7 +85,6 @@ import java.util.Map;
 import java.util.Set;
 import java.util.function.Supplier;
 import org.junit.jupiter.api.Test;
-import org.springframework.beans.factory.ObjectProvider;
 import reactor.core.publisher.Flux;
 import reactor.core.scheduler.Schedulers;
 
@@ -323,11 +322,13 @@ class AgentExecutionTracingIntegrationTest {
             @Override
             public void assertActive(RunLease l) {}
           };
-      CandidateView candidate = mock(CandidateView.class);
+      String opId = java.util.UUID.randomUUID().toString();
+      CreateProposalContent createContent = new CreateProposalContent(opId, "整理笔记", "正文");
+      DocumentWorkflow.WorkflowDraft draft =
+          new DocumentWorkflow.WorkflowDraft("prop-wf", opId, createContent, null);
       DocumentWorkflowProgress progress = mock(DocumentWorkflowProgress.class);
-      when(progress.get(lease, "review_candidate", CandidateView.class)).thenReturn(candidate);
-      DocumentCandidates candidates = mock(DocumentCandidates.class);
-      PreparedWorkflowReview staged = mock(PreparedWorkflowReview.class);
+      when(progress.get(lease, "review_workflow_draft", DocumentWorkflow.WorkflowDraft.class))
+          .thenReturn(draft);
       DocumentWorkflowSource source =
           new DocumentWorkflowSource(
               DocumentWorkflowView.builder()
@@ -339,13 +340,13 @@ class AgentExecutionTracingIntegrationTest {
               "note",
               null,
               "auto");
-      when(candidates.stageWorkflowReview(lease, source, candidate)).thenReturn(staged);
+      PreparedProposalBody staged = new PreparedProposalBody("prop-wf", "digest-wf", null);
       ProposalSummary summary =
           ProposalSummary.builder()
               .id("prop-wf")
               .taskId(lease.taskId())
               .kind(ProposalKind.DOCUMENT_CREATE.getCode())
-              .targetId("target-wf")
+              .targetId(opId)
               .baseRevision(0L)
               .goalRevision(1L)
               .summary("整理笔记")
@@ -353,19 +354,18 @@ class AgentExecutionTracingIntegrationTest {
               .status(ProposalStatus.PENDING.getCode())
               .expiresAt(Instant.now().plusSeconds(300))
               .build();
-      when(candidates.publishWorkflowReview(lease, source, staged)).thenReturn(summary);
       ExecutionIdentity identity = mock(ExecutionIdentity.class);
       when(identity.isActive(new SessionReference("owner-wf", "sess-wf"))).thenReturn(true);
       ApprovalService approvalService = mock(ApprovalService.class);
+      when(approvalService.stageWorkflowBody(eq(lease), eq("prop-wf"), any())).thenReturn(staged);
+      when(approvalService.freezeWorkflow(eq(lease), eq(opId), any(), eq(staged)))
+          .thenReturn(summary);
       when(approvalService.tryAutoApplyDocument(lease, "prop-wf"))
           .thenReturn(AutoApplyDocumentResult.APPLIED);
-      @SuppressWarnings("unchecked")
-      ObjectProvider<ApprovalService> approvalProvider = mock(ObjectProvider.class);
-      when(approvalProvider.getIfAvailable()).thenReturn(approvalService);
 
       DocumentWorkflowExecutor executor =
           new DocumentWorkflowExecutor(
-              List.of(), progress, candidates, directFence, identity, approvalProvider, tracer);
+              List.of(), progress, approvalService, directFence, identity, tracer);
 
       CapabilitySnapshot caps =
           CapabilitySnapshot.builder()

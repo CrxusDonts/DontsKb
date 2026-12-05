@@ -32,7 +32,6 @@ import com.donts.backend.agent.infrastructure.mcp.McpGateway;
 import com.donts.backend.common.json.JsonUtils;
 import io.agentscope.core.agent.RuntimeContext;
 import io.agentscope.core.event.AgentResultEvent;
-import io.agentscope.core.event.RequireUserConfirmEvent;
 import io.agentscope.core.message.*;
 import io.agentscope.core.model.*;
 import io.agentscope.core.state.InMemoryAgentStateStore;
@@ -162,15 +161,14 @@ class StructuredToolHarnessTest {
     Toolkit toolkit = tools.toolkit(lease);
     Map<String, Object> input = Map.of("connectionId", "c", "tool", "write", "args", args);
     List<?> events = run(toolkit, call(McpActionTools.PREPARE, input));
-    RequireUserConfirmEvent ask =
-        (RequireUserConfirmEvent)
+    io.agentscope.core.event.RequireExternalExecutionEvent ext =
+        (io.agentscope.core.event.RequireExternalExecutionEvent)
             events.stream()
-                .filter(RequireUserConfirmEvent.class::isInstance)
+                .filter(io.agentscope.core.event.RequireExternalExecutionEvent.class::isInstance)
                 .findFirst()
                 .orElseThrow();
-    ToolUseBlock frozen = ask.getToolCalls().getFirst();
+    ToolUseBlock frozen = ext.getToolCalls().getFirst();
     assertThat(frozen.getInput()).isEqualTo(input);
-    tools.prepare(lease, frozen);
     verify(gateway, times(1)).actionContent(connection, "write", args);
     verify(approvals, times(1)).prepareAction(lease, "call", content);
   }

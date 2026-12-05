@@ -4,7 +4,6 @@ import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
 import com.donts.backend.agent.application.capability.port.CapabilityStore;
-import com.donts.backend.agent.application.content.DocumentCandidates;
 import com.donts.backend.agent.application.execution.dto.DeliveryProgress;
 import com.donts.backend.agent.application.execution.tool.ToolDispatcher;
 import com.donts.backend.agent.application.task.dto.*;
@@ -13,9 +12,11 @@ import com.donts.backend.agent.domain.task.model.DeliveryVerdict;
 import com.donts.backend.agent.infrastructure.engine.*;
 import com.donts.backend.agent.infrastructure.engine.contentedit.*;
 import com.donts.backend.agent.infrastructure.engine.mcp.*;
+import io.agentscope.core.message.ToolResultBlock;
 import io.agentscope.core.tool.*;
 import java.util.*;
 import java.util.function.Function;
+import reactor.core.publisher.Mono;
 import reactor.core.scheduler.Schedulers;
 
 final class CurrentEngineFixtures {
@@ -25,17 +26,14 @@ final class CurrentEngineFixtures {
     Set<String> names = new HashSet<>(AgentToolNames.CORE_NAMES);
     names.removeAll(
         Set.of(
-            "prepare_document_artifact",
-            "inspect_document_artifact",
+            AgentToolNames.RENDER_DIAGRAM,
             "list_connection_tools",
             "query_connection",
             "list_connection_actions",
             "prepare_connection_action"));
-    names.addAll(Set.of("revise_document_candidate", "discard_document_candidate"));
     if (tavily) names.addAll(com.donts.backend.agent.application.tavily.dto.TavilyOperation.NAMES);
     if (sandbox) {
       names.addAll(AgentToolNames.SANDBOX_NAMES);
-      names.remove("load_skill_through_path");
     }
     Set<String> asks = new HashSet<>(names);
     asks.retainAll(AgentToolNames.WRITES);
@@ -128,27 +126,33 @@ final class CurrentEngineFixtures {
     Toolkit toolkit = new Toolkit();
     Set<String> names = new HashSet<>(snapshot.toolNames());
     names.removeAll(com.donts.backend.agent.application.tavily.dto.TavilyOperation.NAMES);
-    for (String name : names)
+    for (String name : names) {
+      ToolBase.Builder def =
+          ToolBase.builder()
+              .name(name)
+              .description("fixture")
+              .inputSchema(Map.of("type", "object", "properties", Map.of()));
       toolkit.registerTool(
-          new SchemaOnlyTool(name, "fixture", Map.of("type", "object", "properties", Map.of())));
+          new ToolBase(def) {
+            @Override
+            public Mono<ToolResultBlock> callAsync(ToolCallParam param) {
+              return Mono.just(ToolResultBlock.text("{}"));
+            }
+          });
+    }
     return toolkit;
   }
 
-  static DocumentReadTools documentReads(RunLease lease) {
-    var reads = mock(DocumentReadTools.class);
-    when(reads.toolkit(eq(lease), any())).thenReturn(new Toolkit());
-    return reads;
+  static DocumentAuthoringTools documentAuthoringTools(RunLease lease) {
+    var tools = mock(DocumentAuthoringTools.class);
+    when(tools.toolkit(eq(lease), any(), any(), any(), any())).thenReturn(new Toolkit());
+    return tools;
   }
 
-  static DocumentCandidates documentCandidates() {
-    return mock(DocumentCandidates.class);
-  }
-
-  static ArtifactTools artifact(RunLease lease) {
-    var artifact = mock(ArtifactTools.class);
-    when(artifact.toolkit(eq(lease), any(), any())).thenReturn(new Toolkit());
-    when(artifact.toolkit(eq(lease), any(), any(), any())).thenReturn(new Toolkit());
-    return artifact;
+  static DiagramRenderTool diagramRenderTool(RunLease lease) {
+    var tool = mock(DiagramRenderTool.class);
+    when(tool.toolkit(eq(lease), any(), any(), any())).thenReturn(new Toolkit());
+    return tool;
   }
 
   static McpTools mcp(RunLease lease) {
@@ -159,6 +163,7 @@ final class CurrentEngineFixtures {
 
   static McpActionTools action(RunLease lease) {
     var action = mock(McpActionTools.class);
+    when(action.toolkit(eq(lease), any(), any())).thenReturn(new Toolkit());
     when(action.toolkit(lease)).thenReturn(new Toolkit());
     return action;
   }

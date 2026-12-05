@@ -156,7 +156,7 @@ class SkillToolHandlerTest {
     Set<String> tools = new HashSet<>(AgentToolNames.STANDARD_NAMES);
     tools.removeAll(AgentToolNames.MCP_READ_NAMES);
     tools.removeAll(AgentToolNames.MCP_ACTION_NAMES);
-    tools.removeAll(AgentToolNames.DOCUMENT_ARTIFACT_NAMES);
+    tools.remove(AgentToolNames.RENDER_DIAGRAM);
     tools.remove(AgentToolNames.REQUEST_MCP_ACCESS);
     tools.add(AgentToolNames.LOAD_SKILL);
 

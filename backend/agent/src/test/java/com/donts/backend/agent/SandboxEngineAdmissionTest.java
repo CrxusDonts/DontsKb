@@ -8,6 +8,7 @@ import com.donts.backend.agent.application.execution.dto.DeliveryProgress;
 import com.donts.backend.agent.application.execution.dto.EngineRunResult;
 import com.donts.backend.agent.application.execution.tool.OpenReferenceToolHandler;
 import com.donts.backend.agent.application.execution.tool.SearchReferencesToolHandler;
+import com.donts.backend.agent.application.execution.tool.ToolDispatcher;
 import com.donts.backend.agent.application.memory.port.PersonalMemoryStore;
 import com.donts.backend.agent.application.sandbox.*;
 import com.donts.backend.agent.application.sandbox.dto.ExecutionInputs;
@@ -35,6 +36,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.beans.factory.ObjectProvider;
 import reactor.core.scheduler.Schedulers;
 
 class SandboxEngineAdmissionTest {
@@ -51,31 +53,35 @@ class SandboxEngineAdmissionTest {
     };
   }
 
+  @SuppressWarnings("unchecked")
   private static AgentScopeEngine createEngine(
       UnifiedHarnessTest fixture,
       PersonalMemoryStore memory,
       AgentModelFactory models,
-      SandboxExecution sandbox,
-      CandidateToolFixtures candidateTools,
-      com.donts.backend.agent.infrastructure.engine.contentedit.ArtifactTools artifactTools) {
+      SandboxExecution sandbox) {
     var references = mock(com.donts.backend.agent.application.conversation.OpenReference.class);
     var approvals = mock(ApprovalStore.class);
     var dispatcher =
-        candidateTools.dispatcher(
+        new ToolDispatcher(
+            List.of(
+                new OpenReferenceToolHandler(references),
+                new SearchReferencesToolHandler(references)),
             fixture.budgets,
             fixture.history,
             approvals,
-            new OpenReferenceToolHandler(references),
-            new SearchReferencesToolHandler(references));
+            null,
+            null,
+            java.time.Clock.systemUTC());
     var bridge = new AgentScopeToolBridge(dispatcher, Schedulers.immediate());
+    ObjectProvider<ApprovalStore> approvalProvider = mock(ObjectProvider.class);
+    when(approvalProvider.getIfAvailable()).thenReturn(approvals);
     return new AgentScopeEngine(
         memory,
         fixture.knowledge,
         fixture.mcp,
         fixture.action,
-        candidateTools.reads(),
-        candidateTools.candidates(),
-        artifactTools,
+        fixture.authoringTools,
+        fixture.diagramRenderTool,
         fixture.capture,
         fixture.tavily,
         new ApprovalResumption(approvals),
@@ -96,7 +102,7 @@ class SandboxEngineAdmissionTest {
         bridge,
         mock(com.donts.backend.agent.infrastructure.engine.context.OutputInputMessages.class),
         null,
-        null,
+        approvalProvider,
         null,
         AgentTracer.noop());
   }
@@ -143,15 +149,8 @@ class SandboxEngineAdmissionTest {
             null,
             null);
     Set<String> frozenNames = new HashSet<>(UnifiedHarnessTest.EXPECTED);
-    frozenNames.add(com.donts.backend.agent.domain.task.model.AgentToolNames.REQUEST_MCP_ACCESS);
+    frozenNames.add(AgentToolNames.REQUEST_MCP_ACCESS);
     frozenNames.addAll(AgentToolNames.SANDBOX_NAMES);
-    frozenNames.remove("load_skill_through_path");
-    frozenNames.addAll(
-        Set.of(
-            "revise_document_candidate",
-            "discard_document_candidate",
-            "revise_document_artifact",
-            "discard_document_artifact"));
     var modelCalls = new java.util.concurrent.atomic.AtomicInteger();
     var models = mock(AgentModelFactory.class);
     when(models.createBound(any(), any()))
@@ -206,22 +205,7 @@ class SandboxEngineAdmissionTest {
             .executionInputs(files.inputs(fixture.lease))
             .build();
     RunInput input = fixture.runInput(snapshot);
-    var references = mock(com.donts.backend.agent.application.content.ModelReferences.class);
-    var progress = mock(com.donts.backend.agent.application.task.CorrectionProgress.class);
-    var calls = ModelToolCallFixtures.memory();
-    var candidateTools =
-        new CandidateToolFixtures(
-            fixture.readTools,
-            fixture.documentCandidates,
-            references,
-            fixture.fence,
-            Schedulers.immediate(),
-            mock(
-                com.donts.backend.agent.application.content.artifact.ModelArtifactReferences.class),
-            progress,
-            calls);
-    var engine =
-        createEngine(fixture, memory, models, sandbox, candidateTools, ArtifactFixtures.tools());
+    var engine = createEngine(fixture, memory, models, sandbox);
     if (execute) {
       assertThatThrownBy(
               () ->
@@ -276,14 +260,8 @@ class SandboxEngineAdmissionTest {
                 }));
     var memory = mock(PersonalMemoryStore.class);
     Set<String> frozenNames = new HashSet<>(UnifiedHarnessTest.EXPECTED);
-    frozenNames.add(com.donts.backend.agent.domain.task.model.AgentToolNames.REQUEST_MCP_ACCESS);
+    frozenNames.add(AgentToolNames.REQUEST_MCP_ACCESS);
     frozenNames.addAll(AgentToolNames.SANDBOX_NAMES);
-    frozenNames.addAll(
-        Set.of(
-            "revise_document_candidate",
-            "discard_document_candidate",
-            "revise_document_artifact",
-            "discard_document_artifact"));
     var snapshot =
         CapabilitySnapshot.builder()
             .schemaVersion(CapabilitySnapshot.CURRENT_SCHEMA_VERSION)
@@ -303,27 +281,12 @@ class SandboxEngineAdmissionTest {
             .executionInputs(files.inputs(fixture.lease))
             .build();
     RunInput input = fixture.runInput(snapshot);
-    var references = mock(com.donts.backend.agent.application.content.ModelReferences.class);
-    var progress = mock(com.donts.backend.agent.application.task.CorrectionProgress.class);
-    var calls = ModelToolCallFixtures.memory();
-    var candidateTools =
-        new CandidateToolFixtures(
-            fixture.readTools,
-            fixture.documentCandidates,
-            references,
-            fixture.fence,
-            Schedulers.immediate(),
-            mock(
-                com.donts.backend.agent.application.content.artifact.ModelArtifactReferences.class),
-            progress,
-            calls);
-    var engine =
-        createEngine(fixture, memory, models, sandbox, candidateTools, ArtifactFixtures.tools());
+    var engine = createEngine(fixture, memory, models, sandbox);
     var checks = new java.util.concurrent.atomic.AtomicInteger();
     Function<String, DeliveryProgress> deliveryCheck =
         answer ->
             checks.getAndIncrement() == 0
-                ? new DeliveryProgress(DeliveryVerdict.NEEDS_WORK, "请提交候选批准。", null, false)
+                ? new DeliveryProgress(DeliveryVerdict.NEEDS_WORK, "请提交修改。", null, false)
                 : new DeliveryProgress(DeliveryVerdict.COMPLETE, null, null, false);
     EngineRunResult result = engine.execute(input, noopSink(), () -> true, deliveryCheck);
     assertThat(result).isInstanceOf(EngineRunResult.Completed.class);

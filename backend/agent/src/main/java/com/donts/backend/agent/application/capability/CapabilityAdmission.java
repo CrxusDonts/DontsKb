@@ -31,9 +31,6 @@ import org.springframework.stereotype.Component;
 @Component
 @RequiredArgsConstructor
 public class CapabilityAdmission implements TaskCapabilityAdmission {
-  /** 仅 HTML 结构预览可用的作品类型编码。 */
-  private static final String ARTIFACT_HTML = "html";
-
   /** 不可变快照与准入连接查询存储。 */
   private final CapabilityStore store;
 
@@ -113,10 +110,10 @@ public class CapabilityAdmission implements TaskCapabilityAdmission {
   }
 
   private Set<String> artifactKinds(boolean e2bAvailable) {
-    if (uploads.getIfAvailable() == null) {
+    if (!e2bAvailable || uploads.getIfAvailable() == null) {
       return Set.of();
     }
-    return e2bAvailable ? Set.copyOf(ArtifactKind.CODES) : Set.of(ARTIFACT_HTML);
+    return Set.copyOf(ArtifactKind.CODES);
   }
 
   private Set<String> admittedTools(
@@ -136,7 +133,7 @@ public class CapabilityAdmission implements TaskCapabilityAdmission {
       names.add(AgentToolNames.LOAD_SKILL);
     }
     if (artifactKinds.isEmpty()) {
-      names.removeAll(AgentToolNames.DOCUMENT_ARTIFACT_NAMES);
+      names.removeAll(AgentToolNames.DIAGRAM_RENDER_NAMES);
     }
     return names;
   }

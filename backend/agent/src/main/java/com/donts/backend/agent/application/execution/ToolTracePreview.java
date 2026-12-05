@@ -324,12 +324,11 @@ public final class ToolTracePreview {
   }
 
   private static boolean isDocumentTool(String name) {
-    return name.startsWith("prepare_document_")
-        || name.startsWith("revise_document_")
-        || name.startsWith("apply_document_")
-        || name.startsWith("read_document")
-        || name.startsWith("inspect_document_")
-        || name.startsWith("discard_document_");
+    return AgentToolNames.READ_DOC.equals(name)
+        || AgentToolNames.WRITE_DOC.equals(name)
+        || AgentToolNames.EDIT_DOC.equals(name)
+        || AgentToolNames.RENDER_DIAGRAM.equals(name)
+        || name.startsWith("read_document");
   }
 
   private static String extractSearchFiles(Map<?, ?> input) {

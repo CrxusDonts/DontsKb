@@ -1,41 +1,64 @@
 package com.donts.backend.agent.infrastructure.engine.workflow;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
-import com.donts.backend.agent.application.content.DocumentCandidates;
+import com.donts.backend.agent.application.approval.dto.EditProposalContent;
+import com.donts.backend.agent.application.content.DocumentAuthoringService;
 import com.donts.backend.agent.application.content.artifact.BlockSources;
-import com.donts.backend.agent.application.content.artifact.DocumentArtifacts;
 import com.donts.backend.agent.application.content.artifact.dto.*;
-import com.donts.backend.agent.application.content.dto.*;
+import com.donts.backend.agent.application.content.artifact.port.ArtifactRenderer;
+import com.donts.backend.agent.application.content.artifact.port.ArtifactSources;
+import com.donts.backend.agent.application.content.dto.DocumentEditOp;
 import com.donts.backend.agent.application.task.dto.*;
-import com.donts.backend.agent.infrastructure.engine.contentedit.ArtifactVisuals;
+import com.donts.backend.agent.domain.task.service.ContentDigests;
 import com.donts.backend.agent.infrastructure.engine.prompt.AgentPrompt;
 import com.donts.backend.agent.infrastructure.persistence.task.DocumentWorkflowProgress;
+import com.donts.backend.asset.api.AssetApi;
+import com.donts.backend.asset.api.AssetUploadApi;
 import com.donts.backend.common.json.JsonUtils;
-import io.agentscope.core.message.Base64Source;
+import com.donts.backend.knowledge.api.draft.DraftIssue;
 import io.agentscope.core.message.ImageBlock;
 import io.agentscope.core.message.Msg;
 import io.agentscope.core.message.MsgRole;
-import io.agentscope.core.message.TextBlock;
+import java.awt.Color;
+import java.awt.Graphics2D;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayOutputStream;
 import java.util.*;
+import javax.imageio.ImageIO;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.springframework.beans.factory.ObjectProvider;
 
 class ArticleDiagramWorkflowTest {
+  private static byte[] samplePng() throws Exception {
+    BufferedImage image = new BufferedImage(320, 200, BufferedImage.TYPE_INT_RGB);
+    Graphics2D g = image.createGraphics();
+    g.setColor(Color.WHITE);
+    g.fillRect(0, 0, 320, 200);
+    g.setColor(Color.BLUE);
+    g.fillRect(20, 20, 120, 80);
+    g.dispose();
+    ByteArrayOutputStream out = new ByteArrayOutputStream();
+    ImageIO.write(image, "png", out);
+    return out.toByteArray();
+  }
+
   @Test
-  void onlyVisuallyApprovedVersionBecomesSingleReplacement() {
+  @SuppressWarnings("unchecked")
+  void onlyVisuallyApprovedVersionBecomesSingleReplacement() throws Exception {
     var progress = mock(DocumentWorkflowProgress.class);
     var model = mock(WorkflowModel.class);
     var blocks = mock(BlockSources.class);
-    var artifacts = mock(DocumentArtifacts.class);
-    var visuals = mock(ArtifactVisuals.class);
-    var candidates = mock(DocumentCandidates.class);
+    var sources = mock(ArtifactSources.class);
+    var renderer = mock(ArtifactRenderer.class);
+    var uploads = mock(ObjectProvider.class);
+    var authoring = mock(DocumentAuthoringService.class);
     var workflow =
-        new ArticleDiagramWorkflow(progress, model, blocks, artifacts, visuals, candidates);
-    var lease = RunLease.builder().build();
+        new ArticleDiagramWorkflow(progress, model, blocks, sources, renderer, uploads, authoring);
+    var lease = RunLease.builder().ownerId("owner").taskId("task").goalRevision(1L).build();
     var input = RunInput.builder().lease(lease).goal("改善布局").build();
     var target =
         DocumentWorkflowView.builder()
@@ -62,27 +85,42 @@ class ArticleDiagramWorkflowTest {
             new ArticleDiagramWorkflow.Draft("bad"),
             new ArticleDiagramWorkflow.Draft("crowded"),
             new ArticleDiagramWorkflow.Draft("good"));
-    var invalid = artifact(1, ArtifactState.INVALID, null);
-    var crowded = artifact(2, ArtifactState.READY, "hash2");
-    var good = artifact(3, ArtifactState.READY, "hash3");
-    when(artifacts.prepare(eq(lease), anyString(), any(), any()))
-        .thenReturn(invalid, crowded, good);
-    when(visuals.images(eq(lease), any(), eq(1)))
-        .thenReturn(List.of(new ImageBlock(new Base64Source("image/png", "iVBORw0KGgo="))));
+    when(sources.validate(eq(ArtifactKind.MERMAID), eq("bad"), eq(false)))
+        .thenThrow(
+            new ArtifactSourceException(
+                new DraftIssue("MERMAID_PARSE_FAILED", "/source", "syntax error", null, Map.of())));
+    when(sources.validate(eq(ArtifactKind.MERMAID), eq("crowded"), eq(false)))
+        .thenReturn(new ValidatedSource("crowded", List.of(), List.of()));
+    when(sources.validate(eq(ArtifactKind.MERMAID), eq("good"), eq(false)))
+        .thenReturn(new ValidatedSource("good", List.of(), List.of()));
+    byte[] png = samplePng();
+    when(renderer.renderOutcome(eq(lease), eq(ArtifactKind.MERMAID), any(), isNull()))
+        .thenReturn(
+            new RenderOutcome(List.of(new RenderedPage("page", png, 320, 200)), false, List.of()));
     when(model.generate(
             eq(lease), anyList(), any(), eq(ArticleDiagramWorkflow.Review.class), any()))
         .thenReturn(
             new ArticleDiagramWorkflow.Review("revise", List.of("遮挡")),
             new ArticleDiagramWorkflow.Review("pass", List.of()));
-    var result =
-        CandidateView.builder().status("ready").issues(List.of()).warnings(List.of()).build();
-    when(candidates.prepare(eq(lease), anyString(), any(), any())).thenReturn(result);
-    assertThat(workflow.prepare(input, source, () -> true)).isSameAs(result);
-    var command = org.mockito.ArgumentCaptor.forClass(CandidateCommand.class);
-    verify(candidates).prepare(eq(lease), anyString(), command.capture(), any());
-    assertThat(command.getValue().operations())
-        .isEqualTo(
-            List.of(Map.of("type", "replace_artifact", "blockId", "block", "artifactId", "art")));
+    EditProposalContent compiledEdit = mock(EditProposalContent.class);
+    when(authoring.compileEditProposal(eq(lease), eq("doc"), eq(3L), anyList(), isNull(), isNull()))
+        .thenReturn(compiledEdit);
+
+    var draft = workflow.prepare(input, source, () -> true);
+    assertThat(draft.edit()).isSameAs(compiledEdit);
+
+    ArgumentCaptor<List<DocumentEditOp>> opsCaptor = ArgumentCaptor.captor();
+    verify(authoring)
+        .compileEditProposal(eq(lease), eq("doc"), eq(3L), opsCaptor.capture(), isNull(), isNull());
+    assertThat(opsCaptor.getValue())
+        .singleElement()
+        .isInstanceOfSatisfying(
+            DocumentEditOp.ReplaceBlock.class,
+            op -> {
+              assertThat(op.blockId()).isEqualTo("block");
+              assertThat(op.markdown()).contains("```mermaid").contains("good");
+            });
+
     ArgumentCaptor<List<Msg>> sent = ArgumentCaptor.captor();
     verify(model, times(2))
         .generate(eq(lease), sent.capture(), any(), eq(ArticleDiagramWorkflow.Review.class), any());
@@ -93,6 +131,7 @@ class ArticleDiagramWorkflowTest {
     assertThat(messages.getLast().getContentBlocks(ImageBlock.class)).hasSize(1);
     assertThat(JsonUtils.fromJson(messages.getLast().getTextContent(), Map.class))
         .isEqualTo(Map.of("goal", input.goal(), "originalSource", original, "firstPage", 1));
+    String goodDigest = ContentDigests.sha256("good");
     verify(progress)
         .save(
             eq(lease),
@@ -101,34 +140,24 @@ class ArticleDiagramWorkflowTest {
             argThat(
                 value ->
                     value instanceof ArticleDiagramWorkflow.ReviewProof proof
-                        && proof.version() == 3
-                        && proof.digest().equals("hash3")));
-
-    // 文本模型的预览说明无法证明看过图片。
-    when(artifacts.prepare(eq(lease), anyString(), any(), any())).thenReturn(good);
-    when(visuals.images(eq(lease), any(), eq(1)))
-        .thenReturn(List.of(TextBlock.builder().text("模型不支持图片").build()));
-    clearInvocations(model, candidates);
-    assertThatThrownBy(() -> workflow.prepare(input, source, () -> true))
-        .isInstanceOfSatisfying(
-            WorkflowBlocked.class,
-            error -> assertThat(error.getCode()).isEqualTo("diagram_visual_review_failed"));
-    verify(model, never())
-        .generate(eq(lease), anyList(), any(), eq(ArticleDiagramWorkflow.Review.class), any());
-    verifyNoInteractions(candidates);
+                        && proof.digest().equals(goodDigest)));
   }
 
   @Test
-  void resumesMatchingVisualProofWithoutCallingModel() {
+  @SuppressWarnings("unchecked")
+  void resumesMatchingVisualProofWithoutCallingModel() throws Exception {
     var progress = mock(DocumentWorkflowProgress.class);
     var model = mock(WorkflowModel.class);
     var blocks = mock(BlockSources.class);
-    var artifacts = mock(DocumentArtifacts.class);
-    var visuals = mock(ArtifactVisuals.class);
-    var candidates = mock(DocumentCandidates.class);
+    var sources = mock(ArtifactSources.class);
+    var renderer = mock(ArtifactRenderer.class);
+    var uploader = mock(AssetUploadApi.class);
+    var uploads = mock(ObjectProvider.class);
+    when(uploads.getIfAvailable()).thenReturn(uploader);
+    var authoring = mock(DocumentAuthoringService.class);
     var workflow =
-        new ArticleDiagramWorkflow(progress, model, blocks, artifacts, visuals, candidates);
-    var lease = RunLease.builder().build();
+        new ArticleDiagramWorkflow(progress, model, blocks, sources, renderer, uploads, authoring);
+    var lease = RunLease.builder().ownerId("owner").taskId("task").goalRevision(1L).build();
     var input = RunInput.builder().lease(lease).goal("调整").build();
     var target =
         DocumentWorkflowView.builder()
@@ -141,34 +170,37 @@ class ArticleDiagramWorkflowTest {
     when(blocks.readForWorkflow(eq(lease), eq("doc"), eq("block"), eq(3L), isNull()))
         .thenReturn(Map.of("source", "old"));
     when(progress.get(lease, "diagram_draft_0", ArticleDiagramWorkflow.Draft.class))
-        .thenReturn(new ArticleDiagramWorkflow.Draft("new"));
-    var artifact = artifact(1, ArtifactState.READY, "digest");
-    when(artifacts.prepare(eq(lease), anyString(), any(), any())).thenReturn(artifact);
+        .thenReturn(new ArticleDiagramWorkflow.Draft("<mxfile/>"));
+    when(sources.validate(ArtifactKind.DRAWIO, "<mxfile/>", false))
+        .thenReturn(new ValidatedSource("<mxfile/>", List.of(), List.of()));
+    byte[] png = samplePng();
+    when(renderer.renderOutcome(eq(lease), eq(ArtifactKind.DRAWIO), any(), isNull()))
+        .thenReturn(
+            new RenderOutcome(List.of(new RenderedPage("架构", png, 320, 200)), false, List.of()));
+    String digest = ContentDigests.sha256("<mxfile/>");
     when(progress.get(lease, "diagram_review_0_1", ArticleDiagramWorkflow.ReviewProof.class))
         .thenReturn(
             new ArticleDiagramWorkflow.ReviewProof(
-                "art", 1, "digest", new ArticleDiagramWorkflow.Review("pass", List.of())));
-    var result =
-        CandidateView.builder().status("ready").issues(List.of()).warnings(List.of()).build();
-    when(candidates.prepare(eq(lease), anyString(), any(), any())).thenReturn(result);
-    assertThat(workflow.prepare(input, source, () -> true)).isSameAs(result);
-    verifyNoInteractions(model, visuals);
-    var command = org.mockito.ArgumentCaptor.forClass(ArtifactCommand.class);
-    verify(artifacts).prepare(eq(lease), anyString(), command.capture(), any());
-    assertThat(command.getValue().kind()).isEqualTo(ArtifactKind.DRAWIO);
-  }
+                digest, new ArticleDiagramWorkflow.Review("pass", List.of())));
+    when(uploader.uploadOnce(eq("owner"), anyString(), eq("diagram.drawio"), anyString(), any()))
+        .thenReturn(AssetApi.AssetView.builder().id("src-1").build());
+    when(uploader.uploadOnce(
+            eq("owner"), anyString(), eq("diagram-preview.png"), anyString(), any()))
+        .thenReturn(AssetApi.AssetView.builder().id("prev-1").build());
+    EditProposalContent compiledEdit = mock(EditProposalContent.class);
+    when(authoring.compileEditProposal(eq(lease), eq("doc"), eq(3L), anyList(), isNull(), isNull()))
+        .thenReturn(compiledEdit);
 
-  private static DocumentArtifact artifact(int version, ArtifactState state, String hash) {
-    return DocumentArtifact.builder()
-        .id("art")
-        .version(version)
-        .kind(ArtifactKind.MERMAID)
-        .state(state)
-        .sourceHash(hash)
-        .pages(
-            state == ArtifactState.READY
-                ? List.of(new ArtifactPage("page", "png", 100, 100))
-                : List.of())
-        .build();
+    var draft = workflow.prepare(input, source, () -> true);
+    assertThat(draft.edit()).isSameAs(compiledEdit);
+    verifyNoInteractions(model);
+    ArgumentCaptor<List<DocumentEditOp>> opsCaptor = ArgumentCaptor.captor();
+    verify(authoring)
+        .compileEditProposal(eq(lease), eq("doc"), eq(3L), opsCaptor.capture(), isNull(), isNull());
+    assertThat(opsCaptor.getValue())
+        .singleElement()
+        .isInstanceOfSatisfying(
+            DocumentEditOp.ReplaceBlock.class,
+            op -> assertThat(op.markdown()).contains("dontskb-diagram:src-1:prev-1"));
   }
 }

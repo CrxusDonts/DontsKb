@@ -7,8 +7,6 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import com.donts.backend.agent.application.approval.port.ApprovalStore;
-import com.donts.backend.agent.application.content.artifact.port.DocumentArtifactStore;
-import com.donts.backend.agent.application.content.port.DocumentCandidateStore;
 import com.donts.backend.agent.application.execution.TaskDelivery;
 import com.donts.backend.agent.application.execution.dto.EngineRunResult;
 import com.donts.backend.agent.application.material.port.TaskMaterialStore;
@@ -574,8 +572,6 @@ class AgentTaskDomainTest {
     TaskStore taskStore = mock(TaskStore.class);
     ApprovalStore approvalStore = mock(ApprovalStore.class);
     WorkspaceOutputStore outputStore = mock(WorkspaceOutputStore.class);
-    DocumentCandidateStore candidateStore = mock(DocumentCandidateStore.class);
-    DocumentArtifactStore artifactStore = mock(DocumentArtifactStore.class);
     TavilyResearchStore researchStore = mock(TavilyResearchStore.class);
     TaskMaterialStore materialStore = mock(TaskMaterialStore.class);
     TaskFence fence = mock(TaskFence.class);
@@ -609,22 +605,13 @@ class AgentTaskDomainTest {
 
     when(approvalStore.listForTask(OWNER_ID, TASK_ID)).thenReturn(List.of());
     when(outputStore.list(OWNER_ID, TASK_ID, 1L)).thenReturn(List.of(publishedView));
-    when(candidateStore.list(lease)).thenReturn(List.of());
-    when(artifactStore.list(lease)).thenReturn(List.of());
     when(researchStore.find(lease)).thenReturn(Optional.empty());
     when(materialStore.readMaterialIds(OWNER_ID, TASK_ID, 1L)).thenReturn(Set.of());
     when(fence.fenced(any(), any())).thenAnswer(inv -> ((Supplier<?>) inv.getArgument(1)).get());
 
     TaskDelivery delivery =
         new TaskDelivery(
-            taskStore,
-            approvalStore,
-            outputStore,
-            candidateStore,
-            artifactStore,
-            researchStore,
-            materialStore,
-            fence);
+            taskStore, approvalStore, outputStore, researchStore, materialStore, fence);
     RunInput input =
         RunInput.builder()
             .lease(lease)

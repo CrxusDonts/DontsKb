@@ -1,24 +1,50 @@
 package com.donts.backend.agent.infrastructure.engine.workflow;
 
-import com.donts.backend.agent.application.content.DocumentCandidates;
+import com.donts.backend.agent.application.approval.dto.EditProposalContent;
+import com.donts.backend.agent.application.content.DocumentAuthoringService;
 import com.donts.backend.agent.application.content.artifact.BlockSources;
-import com.donts.backend.agent.application.content.artifact.DocumentArtifacts;
-import com.donts.backend.agent.application.content.artifact.dto.*;
-import com.donts.backend.agent.application.content.dto.*;
-import com.donts.backend.agent.application.task.dto.*;
-import com.donts.backend.agent.domain.task.model.ExecutionLimits;
-import com.donts.backend.agent.infrastructure.engine.contentedit.ArtifactVisuals;
+import com.donts.backend.agent.application.content.artifact.dto.ArtifactIssueCode;
+import com.donts.backend.agent.application.content.artifact.dto.ArtifactKind;
+import com.donts.backend.agent.application.content.artifact.dto.ArtifactSourceException;
+import com.donts.backend.agent.application.content.artifact.dto.RenderOutcome;
+import com.donts.backend.agent.application.content.artifact.dto.RenderedPage;
+import com.donts.backend.agent.application.content.artifact.dto.ValidatedSource;
+import com.donts.backend.agent.application.content.artifact.port.ArtifactRenderer;
+import com.donts.backend.agent.application.content.artifact.port.ArtifactSources;
+import com.donts.backend.agent.application.content.dto.DocumentEditOp;
+import com.donts.backend.agent.application.task.dto.DocumentWorkflowSource;
+import com.donts.backend.agent.application.task.dto.DocumentWorkflowView;
+import com.donts.backend.agent.application.task.dto.RunInput;
+import com.donts.backend.agent.application.task.dto.RunLease;
+import com.donts.backend.agent.domain.task.service.ContentDigests;
+import com.donts.backend.agent.infrastructure.engine.context.ImageDownscaler;
 import com.donts.backend.agent.infrastructure.engine.prompt.AgentPrompt;
 import com.donts.backend.agent.infrastructure.persistence.task.DocumentWorkflowProgress;
+import com.donts.backend.asset.api.AssetApi;
+import com.donts.backend.asset.api.AssetUploadApi;
 import com.donts.backend.common.json.JsonUtils;
-import io.agentscope.core.message.*;
+import io.agentscope.core.message.Base64Source;
+import io.agentscope.core.message.ContentBlock;
+import io.agentscope.core.message.ImageBlock;
+import io.agentscope.core.message.Msg;
+import io.agentscope.core.message.MsgRole;
+import io.agentscope.core.message.TextBlock;
 import io.agentscope.core.model.ToolSchema;
-import java.util.*;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.Base64;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.UUID;
 import java.util.function.BooleanSupplier;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
 
-/** 以真实渲染和视觉检查准备单个文章图块的替换。 */
+/** 以真实离线渲染、{@link ImageDownscaler} 视觉检查与 {@link DocumentAuthoringService} 准备单个文章图块的替换提案。 */
 @Component
 @RequiredArgsConstructor
 class ArticleDiagramWorkflow implements DocumentWorkflow {
@@ -58,39 +84,46 @@ class ArticleDiagramWorkflow implements DocumentWorkflow {
   /** 按文章修订读取原图。 */
   private final BlockSources blocks;
 
-  /** 校验和渲染完整作品。 */
-  private final DocumentArtifacts artifacts;
+  /** 图源语法校验器。 */
+  private final ArtifactSources sources;
 
-  /** 读取归属校验后的真实图片。 */
-  private final ArtifactVisuals visuals;
+  /** E2B 固定离线渲染器。 */
+  private final ArtifactRenderer renderer;
 
-  /** 准备原文修订候选。 */
-  private final DocumentCandidates candidates;
+  /** 私有附件幂等上传入口（DrawIO 永久资产上传）。 */
+  private final ObjectProvider<AssetUploadApi> uploads;
 
-  /** 完整图源。
-   * @param source 图源
+  /** 无状态文档编辑提案编译器。 */
+  private final DocumentAuthoringService authoring;
+
+  /**
+   * 完整图源。
+   *
+   * @param source 图表源码文本
    */
   record Draft(String source) {}
 
-  /** 模型的视觉判定。
-   * @param verdict 判定
-   * @param issues 问题
+  /**
+   * 模型的视觉判定。
+   *
+   * @param verdict 判定结论（pass / revise）
+   * @param issues 发现的视觉或结构问题列表
    */
   record Review(String verdict, List<String> issues) {}
 
-  /** 将视觉判定绑定到确切作品版本。
-   * @param artifactId 作品身份
-   * @param version 作品版本
-   * @param digest 图源摘要
-   * @param review 视觉判定
+  /**
+   * 将视觉判定绑定到确切图源摘要。
+   *
+   * @param digest 图源内容的 SHA-256 摘要
+   * @param review 对应的视觉判定结果
    */
-  record ReviewProof(String artifactId, int version, String digest, Review review) {}
+  record ReviewProof(String digest, Review review) {}
 
   /**
    * 模型读取原图时所需的局部文章上下文。
    *
-   * @param source 完整的原图源码
-   * @param articleContext 文章标题与相邻文字
+   * @param source 原图源码文本
+   * @param articleContext 原图所在文章的局部上下文
    */
   private record OriginalDiagram(String source, String articleContext) {}
 
@@ -138,7 +171,7 @@ class ArticleDiagramWorkflow implements DocumentWorkflow {
   }
 
   @Override
-  public CandidateView prepare(
+  public WorkflowDraft prepare(
       RunInput input, DocumentWorkflowSource source, BooleanSupplier active) {
     RunLease lease = input.lease();
     DocumentWorkflowView target = source.target();
@@ -150,57 +183,108 @@ class ArticleDiagramWorkflow implements DocumentWorkflow {
         };
     progress.step(lease, "read_source");
     OriginalDiagram original = readSource(lease, target);
-    DocumentArtifact previous = null;
     List<?> feedback = List.of();
     int limit = input.policy() == null ? 3 : input.policy().limits().candidateRepairs() + 1;
     for (int attempt = 0; attempt < limit; attempt++) {
       Draft draft = draft(input, source, original, feedback, attempt, active);
-      DocumentArtifact artifact = render(input, kind, draft, previous, attempt);
-      if (artifact.state() == ArtifactState.INVALID) {
-        feedback = artifact.issues();
-        previous = artifact;
+      ValidatedSource validated;
+      RenderOutcome rendered;
+      try {
+        validated = sources.validate(kind, draft.source(), false);
+        progress.step(lease, "render");
+        rendered = renderWithRetry(lease, kind, validated);
+      } catch (ArtifactSourceException invalid) {
+        ArtifactIssueCode code =
+            ArtifactIssueCode.findByCode(invalid.getIssue().code()).orElse(null);
+        if (code != null && code.isEnvironment()) {
+          throw new WorkflowBlocked(PREVIEW_FAILURE);
+        }
+        feedback = List.of(invalid.getIssue());
         continue;
       }
-      if (artifact.state() != ArtifactState.READY
-          || artifact.pages().isEmpty()
-          || artifact.sourceHash() == null) {
+      if (rendered.pages().isEmpty()) {
         throw new WorkflowBlocked(PREVIEW_FAILURE);
       }
-      List<String> reviewFeedback = review(input, original.source(), artifact, attempt, active);
+      String digest = ContentDigests.sha256(validated.source());
+      List<String> reviewFeedback =
+          review(input, original.source(), digest, rendered.pages(), attempt, active);
       if (reviewFeedback != null) {
         feedback = reviewFeedback;
-        previous = artifact;
         continue;
       }
-      CandidateCommand candidate =
-          CandidateCommand.builder()
-              .mode(CandidateMode.EDIT)
-              .documentId(target.documentId())
-              .baseRevision(target.baseRevision())
-              .format("native")
-              .operations(
-                  List.of(
-                      Map.of(
-                          TYPE,
-                          "replace_artifact",
-                          "blockId",
-                          target.blockId(),
-                          "artifactId",
-                          artifact.id())))
-              .build();
+      String replacementMarkdown =
+          buildReplacementMarkdown(lease, kind, validated, rendered.pages());
       progress.step(lease, "prepare_review");
-      CandidateView result =
-          candidates.prepare(
-              lease,
-              "diagram_candidate",
-              candidate,
-              input.policy() == null ? null : input.policy().limits());
-      if (!"ready".equals(result.status())) {
+      try {
+        EditProposalContent edit =
+            authoring.compileEditProposal(
+                lease,
+                target.documentId(),
+                target.baseRevision(),
+                List.of(
+                    new DocumentEditOp.ReplaceBlock(target.blockId(), replacementMarkdown, null)),
+                null,
+                null);
+        String proposalId =
+            UUID.nameUUIDFromBytes(
+                    (lease.taskId()
+                            + ":"
+                            + lease.goalRevision()
+                            + ":replace-diagram:"
+                            + target.blockId())
+                        .getBytes(StandardCharsets.UTF_8))
+                .toString();
+        return WorkflowDraft.forEdit(proposalId, target.documentId(), edit);
+      } catch (RuntimeException failed) {
         throw new WorkflowBlocked(PREVIEW_FAILURE);
       }
-      return result;
     }
     throw new WorkflowBlocked(REVIEW_FAILURE);
+  }
+
+  private RenderOutcome renderWithRetry(
+      RunLease lease, ArtifactKind kind, ValidatedSource validated) {
+    try {
+      return renderer.renderOutcome(lease, kind, validated, null);
+    } catch (ArtifactSourceException failed) {
+      ArtifactIssueCode code = ArtifactIssueCode.findByCode(failed.getIssue().code()).orElse(null);
+      if (code != null && code.isEnvironment()) {
+        return renderer.renderOutcome(lease, kind, validated, null);
+      }
+      throw failed;
+    }
+  }
+
+  private String buildReplacementMarkdown(
+      RunLease lease, ArtifactKind kind, ValidatedSource validated, List<RenderedPage> pages) {
+    if (kind == ArtifactKind.MERMAID) {
+      return "```mermaid\n" + validated.source() + "\n```";
+    }
+    AssetUploadApi uploader = uploads == null ? null : uploads.getIfAvailable();
+    if (uploader == null) {
+      throw new WorkflowBlocked(PREVIEW_FAILURE);
+    }
+    String seed =
+        lease.taskId()
+            + ":"
+            + lease.goalRevision()
+            + ":"
+            + ContentDigests.sha256(validated.source());
+    AssetApi.AssetView sourceAsset =
+        uploader.uploadOnce(
+            lease.ownerId(),
+            UUID.nameUUIDFromBytes((seed + ":src").getBytes(StandardCharsets.UTF_8)).toString(),
+            "diagram.drawio",
+            MediaType.TEXT_PLAIN_VALUE,
+            validated.source().getBytes(StandardCharsets.UTF_8));
+    AssetApi.AssetView previewAsset =
+        uploader.uploadOnce(
+            lease.ownerId(),
+            UUID.nameUUIDFromBytes((seed + ":prev").getBytes(StandardCharsets.UTF_8)).toString(),
+            "diagram-preview.png",
+            MediaType.IMAGE_PNG_VALUE,
+            pages.getFirst().png());
+    return "![图表](dontskb-diagram:" + sourceAsset.id() + ":" + previewAsset.id() + ")";
   }
 
   private Draft draft(
@@ -238,43 +322,19 @@ class ArticleDiagramWorkflow implements DocumentWorkflow {
     return draft;
   }
 
-  private DocumentArtifact render(
-      RunInput input, ArtifactKind kind, Draft draft, DocumentArtifact previous, int attempt) {
-    RunLease lease = input.lease();
-    ArtifactCommand command =
-        ArtifactCommand.builder()
-            .kind(kind)
-            .source(draft.source())
-            .artifactId(previous == null ? null : previous.id())
-            .expectedVersion(previous == null ? null : previous.version())
-            .build();
-    progress.step(lease, "render");
-    String call = "diagram_render_" + attempt;
-    ExecutionLimits limits = input.policy() == null ? null : input.policy().limits();
-    DocumentArtifact result = artifacts.prepare(lease, call, command, limits);
-    if (result.state() == ArtifactState.UNAVAILABLE) {
-      ArtifactCommand retry =
-          command.toBuilder().artifactId(result.id()).expectedVersion(result.version()).build();
-      result = artifacts.prepare(lease, call + "_retry_" + lease.fencing(), retry, limits);
-    }
-    return result;
-  }
-
   private List<String> review(
       RunInput input,
       String original,
-      DocumentArtifact artifact,
+      String digest,
+      List<RenderedPage> pages,
       int attempt,
       BooleanSupplier active) {
     RunLease lease = input.lease();
-    for (int page = 1; page <= artifact.pages().size(); page += 4) {
+    for (int page = 1; page <= pages.size(); page += 4) {
       String key = "diagram_review_" + attempt + "_" + page;
       ReviewProof proof = progress.get(lease, key, ReviewProof.class);
-      if (proof == null
-          || !artifact.id().equals(proof.artifactId())
-          || artifact.version() != proof.version()
-          || !artifact.sourceHash().equals(proof.digest())) {
-        proof = reviewPage(input, original, artifact, page, active);
+      if (proof == null || !digest.equals(proof.digest())) {
+        proof = reviewPage(input, original, digest, pages, page, active);
         progress.save(lease, REVIEW_STEP, key, proof);
       }
       if (!PASS.equals(proof.review().verdict())) {
@@ -287,20 +347,23 @@ class ArticleDiagramWorkflow implements DocumentWorkflow {
   private ReviewProof reviewPage(
       RunInput input,
       String original,
-      DocumentArtifact artifact,
-      int page,
+      String digest,
+      List<RenderedPage> pages,
+      int firstPage,
       BooleanSupplier active) {
     RunLease lease = input.lease();
     progress.step(lease, REVIEW_STEP);
-    List<ContentBlock> images =
-        visuals.images(lease, ArtifactReport.of(artifact), page).stream()
-            .filter(ImageBlock.class::isInstance)
-            .toList();
-    if (images.size() != Math.min(4, artifact.pages().size() - page + 1)) {
-      throw new WorkflowBlocked(REVIEW_FAILURE);
+    int end = Math.min(pages.size(), firstPage - 1 + 4);
+    List<ContentBlock> images = new ArrayList<>();
+    for (int i = firstPage - 1; i < end; i++) {
+      ImageDownscaler.ScaledImage scaled =
+          ImageDownscaler.downscale(pages.get(i).png(), MediaType.IMAGE_PNG_VALUE);
+      Base64Source base64 =
+          new Base64Source(scaled.mediaType(), Base64.getEncoder().encodeToString(scaled.bytes()));
+      images.add(new ImageBlock(base64));
     }
     Map<String, Object> request =
-        Map.of("goal", input.goal(), "originalSource", original, "firstPage", page);
+        Map.of("goal", input.goal(), "originalSource", original, "firstPage", firstPage);
     List<ContentBlock> content = new ArrayList<>();
     TextBlock evidence = TextBlock.builder().text(JsonUtils.toJson(request)).build();
     content.add(evidence);
@@ -318,7 +381,7 @@ class ArticleDiagramWorkflow implements DocumentWorkflow {
         || !(PASS.equals(review.verdict()) || "revise".equals(review.verdict()))) {
       throw new WorkflowBlocked(REVIEW_FAILURE);
     }
-    return new ReviewProof(artifact.id(), artifact.version(), artifact.sourceHash(), review);
+    return new ReviewProof(digest, review);
   }
 
   private OriginalDiagram readSource(RunLease lease, DocumentWorkflowView target) {

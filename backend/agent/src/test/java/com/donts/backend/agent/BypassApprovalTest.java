@@ -11,7 +11,6 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import com.donts.backend.agent.application.approval.ApprovalService;
 import com.donts.backend.agent.application.approval.ProposalDecisions;
 import com.donts.backend.agent.application.approval.dto.AutoApplyDocumentResult;
 import com.donts.backend.agent.application.approval.dto.CaptureNoteContent;
@@ -25,25 +24,16 @@ import com.donts.backend.agent.application.approval.dto.ProposalStatus;
 import com.donts.backend.agent.application.approval.dto.ProposalSummary;
 import com.donts.backend.agent.application.approval.port.ApprovalStore;
 import com.donts.backend.agent.application.capture.port.CaptureGrantStore;
-import com.donts.backend.agent.application.content.artifact.port.DocumentArtifactStore;
 import com.donts.backend.agent.application.conversation.dto.ConversationEventKind;
 import com.donts.backend.agent.application.execution.dto.EngineRunResult;
 import com.donts.backend.agent.application.execution.dto.ExecutionItem;
 import com.donts.backend.agent.application.execution.dto.ExecutionItemDetail;
-import com.donts.backend.agent.application.execution.dto.ToolOutcome;
-import com.donts.backend.agent.application.execution.port.RunControl;
-import com.donts.backend.agent.application.execution.tool.ToolDispatcher;
 import com.donts.backend.agent.application.mcp.port.ExternalActionStore;
-import com.donts.backend.agent.application.sandbox.dto.ExecutionInputs;
 import com.donts.backend.agent.application.task.dto.CapabilitySnapshot;
-import com.donts.backend.agent.application.task.dto.RunInput;
 import com.donts.backend.agent.application.task.dto.RunLease;
 import com.donts.backend.agent.application.task.port.TaskFence;
 import com.donts.backend.agent.domain.task.model.ApprovalMode;
 import com.donts.backend.agent.infrastructure.engine.AgentScopeEngine;
-import com.donts.backend.agent.infrastructure.engine.capture.CaptureTools;
-import com.donts.backend.agent.infrastructure.engine.contentedit.DocumentTool;
-import com.donts.backend.agent.infrastructure.engine.mcp.McpActionTools;
 import com.donts.backend.agent.infrastructure.engine.prompt.AgentPrompt;
 import com.donts.backend.agent.infrastructure.engine.prompt.AgentPromptComposer;
 import com.donts.backend.agent.infrastructure.persistence.execution.ExecutionItemRow;
@@ -62,7 +52,6 @@ import com.donts.backend.knowledge.api.KnowledgeEditApi.PreparedEdit;
 import com.donts.backend.knowledge.api.edit.ContentEditPlan;
 import com.donts.backend.knowledge.api.edit.ContentEditPreview;
 import io.agentscope.core.event.RequireExternalExecutionEvent;
-import io.agentscope.core.event.RequireUserConfirmEvent;
 import io.agentscope.core.message.ToolUseBlock;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Method;
@@ -76,7 +65,6 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
 import org.junit.jupiter.api.Test;
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.test.util.ReflectionTestUtils;
 
 class BypassApprovalTest {
@@ -118,7 +106,6 @@ class BypassApprovalTest {
     var edits = mock(KnowledgeEditApi.class);
     var captures = mock(CaptureAgentApi.class);
     var captureGrants = mock(CaptureGrantStore.class);
-    var artifacts = mock(DocumentArtifactStore.class);
     var identity = mock(ExecutionIdentity.class);
     when(identity.isActive(new SessionReference("owner-1", "sess-1"))).thenReturn(true);
 
@@ -130,7 +117,6 @@ class BypassApprovalTest {
             edits,
             captures,
             captureGrants,
-            artifacts,
             identity,
             directFence());
 
@@ -149,7 +135,6 @@ class BypassApprovalTest {
 
     assertThat(decisions.autoApplyDocument(LEASE, "prop-create"))
         .isEqualTo(AutoApplyDocumentResult.APPLIED);
-    verify(artifacts).bind("owner-1", "prop-create");
     verify(approvals).markAutoApplied(eq("prop-create"), any(OperationReceipt.class));
     verify(approvals).appendTaskEvent("owner-1", "task-1", ConversationEventKind.RESULT);
 
@@ -201,7 +186,6 @@ class BypassApprovalTest {
     var edits = mock(KnowledgeEditApi.class);
     var captures = mock(CaptureAgentApi.class);
     var captureGrants = mock(CaptureGrantStore.class);
-    var artifacts = mock(DocumentArtifactStore.class);
     var identity = mock(ExecutionIdentity.class);
 
     ProposalDecisions decisions =
@@ -212,7 +196,6 @@ class BypassApprovalTest {
             edits,
             captures,
             captureGrants,
-            artifacts,
             identity,
             directFence());
 
@@ -287,8 +270,7 @@ class BypassApprovalTest {
   }
 
   @Test
-  void engineBypassResetsExternalPhasesMarksMcpKeepsAskAndStopsOnConflict() throws Exception {
-    // 1. advanceExternalPhases 在每次模型调用后清零，避免多轮 Bypass 写入误触发上限
+  void engineSuspendHandlerPausesOnPendingProposalForWriteAndAskUser() throws Exception {
     Method advance =
         AgentScopeEngine.class.getDeclaredMethod(
             "advanceExternalPhases",
@@ -312,134 +294,22 @@ class BypassApprovalTest {
       assertThat(phases).isEqualTo(1);
     }
 
-    // 2. prepareApproval 在 Bypass 下保留 ask_user / request_mcp_access 暂停，标记 mcp_action，遇文档冲突即失败
+    ApprovalStore approvalStore = mock(ApprovalStore.class);
+    @SuppressWarnings("unchecked")
+    org.springframework.beans.factory.ObjectProvider<ApprovalStore> approvalProvider =
+        mock(org.springframework.beans.factory.ObjectProvider.class);
+    when(approvalProvider.getIfAvailable()).thenReturn(approvalStore);
     AgentScopeEngine engine = mock(AgentScopeEngine.class, CALLS_REAL_METHODS);
-    McpActionTools actionTools = mock(McpActionTools.class);
-    CaptureTools captureTools = mock(CaptureTools.class);
-    ToolDispatcher dispatcher = mock(ToolDispatcher.class);
-    ApprovalService approvalService = mock(ApprovalService.class);
-    ExternalActionStore externalActions = mock(ExternalActionStore.class);
-    ReflectionTestUtils.setField(engine, "actionTools", actionTools);
-    ReflectionTestUtils.setField(engine, "captureTools", captureTools);
-    ReflectionTestUtils.setField(engine, "toolDispatcher", dispatcher);
-    @SuppressWarnings("unchecked")
-    ObjectProvider<ApprovalService> approvalProvider = mock(ObjectProvider.class);
-    when(approvalProvider.getIfAvailable()).thenReturn(approvalService);
-    @SuppressWarnings("unchecked")
-    ObjectProvider<ExternalActionStore> actionProvider = mock(ObjectProvider.class);
-    when(actionProvider.getIfAvailable()).thenReturn(externalActions);
-    ReflectionTestUtils.setField(engine, "approvalService", approvalProvider);
-    ReflectionTestUtils.setField(engine, "externalActions", actionProvider);
-
-    CapabilitySnapshot bypassCaps =
-        CapabilitySnapshot.builder()
-            .schemaVersion(CapabilitySnapshot.CURRENT_SCHEMA_VERSION)
-            .taskId(LEASE.taskId())
-            .admissionGoalRevision(LEASE.goalRevision())
-            .toolNames(
-                Set.of(
-                    DocumentTool.REQUEST.getCode(),
-                    McpActionTools.PREPARE,
-                    McpActionTools.REQUEST_ACCESS))
-            .askToolNames(
-                Set.of(
-                    DocumentTool.REQUEST.getCode(),
-                    McpActionTools.PREPARE,
-                    McpActionTools.REQUEST_ACCESS))
-            .artifactKinds(Set.of())
-            .mcpScopes(List.of())
-            .skills(List.of())
-            .sandboxEnabled(false)
-            .executionInputs(ExecutionInputs.empty())
-            .approvalMode(ApprovalMode.BYPASS)
-            .build();
-    RunInput bypassInput =
-        RunInput.builder().lease(LEASE).goal("多步写作").capabilities(bypassCaps).build();
-    RunControl control = () -> true;
+    ReflectionTestUtils.setField(engine, "approvalStore", approvalProvider);
     Object handler = ReflectionTestUtils.invokeMethod(engine, "approvalHandler");
 
-    // 2a. prepare_connection_action 标记 autoApproved 且暂停交由 MybatisTaskStore.finish() 入队
-    ToolUseBlock mcpPrepareCall =
-        ToolUseBlock.builder().id("c-mcp").name(McpActionTools.PREPARE).input(Map.of()).build();
-    ProposalSummary mcpSummary = proposalSummary("p-mcp", ProposalKind.MCP_ACTION.getCode(), 0L);
-    when(actionTools.prepare(LEASE, mcpPrepareCall)).thenReturn(mcpSummary);
-    AtomicReference<EngineRunResult> stopped = new AtomicReference<>();
-    AtomicBoolean external = new AtomicBoolean();
-    ReflectionTestUtils.invokeMethod(
-        handler,
-        "prepareApproval",
-        new RequireUserConfirmEvent("agent", List.of(mcpPrepareCall)),
-        bypassInput,
-        control,
-        stopped,
-        external);
-    verify(externalActions).markAutoApproved(LEASE, "p-mcp");
-    assertThat(stopped.get()).isInstanceOf(EngineRunResult.PausedForDecision.class);
-
-    // 2b. request_mcp_access 仍暂停，不调用 markAutoApproved
-    ToolUseBlock mcpAccessCall =
-        ToolUseBlock.builder()
-            .id("c-acc")
-            .name(McpActionTools.REQUEST_ACCESS)
-            .input(Map.of())
-            .build();
-    ProposalSummary accSummary = proposalSummary("p-acc", ProposalKind.MCP_ACCESS.getCode(), 0L);
-    when(actionTools.requestAccess(LEASE, mcpAccessCall)).thenReturn(accSummary);
-    AtomicReference<EngineRunResult> accStopped = new AtomicReference<>();
-    ReflectionTestUtils.invokeMethod(
-        handler,
-        "prepareApproval",
-        new RequireUserConfirmEvent("agent", List.of(mcpAccessCall)),
-        bypassInput,
-        control,
-        accStopped,
-        new AtomicBoolean());
-    verify(externalActions, never()).markAutoApproved(LEASE, "p-acc");
-    assertThat(accStopped.get()).isInstanceOf(EngineRunResult.PausedForDecision.class);
-
-    // 2c. 文档写入在 Bypass 下遇 CONFLICTED 直接产生 Failed("revision_conflict") 并阻断后续 tool call
-    ToolUseBlock docCall =
-        ToolUseBlock.builder()
-            .id("c-doc")
-            .name(DocumentTool.REQUEST.getCode())
-            .input(Map.of())
-            .build();
-    ToolUseBlock tailCall =
-        ToolUseBlock.builder().id("c-tail").name(CaptureTools.CREATE).input(Map.of()).build();
-    when(dispatcher.dispatch(
-            LEASE, bypassCaps, "c-doc", DocumentTool.REQUEST.getCode(), Map.of(), control, false))
-        .thenReturn(
-            new ToolOutcome.AwaitingDecision<>(
-                "c-doc", "p-doc", ProposalKind.DOCUMENT_EDIT.getCode(), "修改"));
-    when(approvalService.tryAutoApplyDocument(LEASE, "p-doc"))
-        .thenReturn(AutoApplyDocumentResult.CONFLICTED);
-    AtomicReference<EngineRunResult> docStopped = new AtomicReference<>();
-    ReflectionTestUtils.invokeMethod(
-        handler,
-        "prepareApproval",
-        new RequireUserConfirmEvent("agent", List.of(docCall, tailCall)),
-        bypassInput,
-        control,
-        docStopped,
-        new AtomicBoolean());
-    assertThat(docStopped.get()).isInstanceOf(EngineRunResult.Failed.class);
-    assertThat(((EngineRunResult.Failed) docStopped.get()).blockerCode())
-        .isEqualTo("revision_conflict");
-    verify(captureTools, never()).prepareForDecision(any(), any(), any());
-
-    // 2d. ask_user 即使在 Bypass 下仍暂停
-    com.donts.backend.agent.infrastructure.engine.approval.UserInputTools userInputTools =
-        mock(com.donts.backend.agent.infrastructure.engine.approval.UserInputTools.class);
-    ReflectionTestUtils.setField(engine, "userInputTools", userInputTools);
-    Object handlerWithUserInput = ReflectionTestUtils.invokeMethod(engine, "approvalHandler");
     ToolUseBlock askCall =
         ToolUseBlock.builder().id("c-ask").name("ask_user").input(Map.of()).build();
-    when(userInputTools.needsUserResponse(LEASE, askCall)).thenReturn(true);
-    when(userInputTools.findProposal(LEASE, "c-ask"))
+    when(approvalStore.byCall(LEASE.ownerId(), LEASE.taskId(), LEASE.goalRevision(), "c-ask"))
         .thenReturn(Optional.of(proposalSummary("p-ask", ProposalKind.USER_INPUT.getCode(), 0L)));
     AtomicReference<EngineRunResult> askStopped = new AtomicReference<>();
     ReflectionTestUtils.invokeMethod(
-        handlerWithUserInput,
+        handler,
         "handleExternalExecution",
         new RequireExternalExecutionEvent("agent", List.of(askCall)),
         LEASE,

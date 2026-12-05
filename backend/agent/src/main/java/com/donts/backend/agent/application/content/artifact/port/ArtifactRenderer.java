@@ -31,4 +31,9 @@ public interface ArtifactRenderer {
   default boolean supportsHtmlRender(RunLease lease) {
     return false;
   }
+
+  /** 当前账号/任务是否已配置 E2B 渲染环境（未配置时 Mermaid 软降级，内联 drawio/html 明确提示）。 */
+  default boolean isConfigured(RunLease lease) {
+    return supportsHtmlRender(lease);
+  }
 }

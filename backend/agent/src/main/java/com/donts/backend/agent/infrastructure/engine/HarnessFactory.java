@@ -258,25 +258,13 @@ public final class HarnessFactory {
     return agent;
   }
 
-  /** 将已核验的快照翻译成 SDK 权限，保留产品审批与沙箱规则标识。 */
-  private static PermissionContextState permissions(CapabilitySnapshot snapshot) {
+  /** 将已核验的快照翻译成 SDK 权限：所有冻结工具统一放行 ALLOW，需要人工审批的动作在工具内落库后抛 ToolSuspendException 挂起。 */
+  static PermissionContextState permissions(CapabilitySnapshot snapshot) {
     Builder permissions = PermissionContextState.builder().mode(PermissionMode.DONT_ASK);
+    String ruleId = snapshot.sandboxEnabled() ? "server-task-sandbox-v1" : "server-owner-tools-v3";
     for (String name : snapshot.toolNames()) {
-      boolean requiresApproval = snapshot.askToolNames().contains(name);
-      String ruleId;
-      if (snapshot.sandboxEnabled()) {
-        ruleId = "server-task-sandbox-v1";
-      } else {
-        ruleId = requiresApproval ? "immutable-product-proposal-v1" : "server-owner-tools-v2";
-      }
-      PermissionBehavior behavior =
-          requiresApproval ? PermissionBehavior.ASK : PermissionBehavior.ALLOW;
-      PermissionRule rule = new PermissionRule(name, null, behavior, ruleId);
-      if (requiresApproval) {
-        permissions.addAskRule(name, rule);
-      } else {
-        permissions.addAllowRule(name, rule);
-      }
+      PermissionRule rule = new PermissionRule(name, null, PermissionBehavior.ALLOW, ruleId);
+      permissions.addAllowRule(name, rule);
     }
     return permissions.build();
   }

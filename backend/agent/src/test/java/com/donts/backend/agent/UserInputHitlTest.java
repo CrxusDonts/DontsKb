@@ -20,12 +20,9 @@ import com.donts.backend.agent.application.approval.dto.UserInputQuestion;
 import com.donts.backend.agent.application.approval.dto.UserInputResponse;
 import com.donts.backend.agent.application.approval.port.ApprovalStore;
 import com.donts.backend.agent.application.capture.port.CaptureGrantStore;
-import com.donts.backend.agent.application.content.DocumentCandidates;
-import com.donts.backend.agent.application.content.ModelReferences;
-import com.donts.backend.agent.application.content.artifact.BlockSources;
-import com.donts.backend.agent.application.content.artifact.DocumentArtifacts;
-import com.donts.backend.agent.application.content.artifact.ModelArtifactReferences;
-import com.donts.backend.agent.application.content.artifact.port.DocumentArtifactStore;
+import com.donts.backend.agent.application.content.DocumentAuthoringService;
+import com.donts.backend.agent.application.content.artifact.port.ArtifactRenderer;
+import com.donts.backend.agent.application.content.artifact.port.ArtifactSources;
 import com.donts.backend.agent.application.conversation.dto.ConversationEventKind;
 import com.donts.backend.agent.application.execution.dto.EngineRunResult;
 import com.donts.backend.agent.application.execution.dto.ExecutionItem;
@@ -35,8 +32,8 @@ import com.donts.backend.agent.application.execution.dto.ExecutionItemStatus;
 import com.donts.backend.agent.application.execution.port.ExecutionHistoryStore;
 import com.donts.backend.agent.application.execution.tool.OpenReferenceToolHandler;
 import com.donts.backend.agent.application.execution.tool.SearchReferencesToolHandler;
+import com.donts.backend.agent.application.execution.tool.ToolDispatcher;
 import com.donts.backend.agent.application.material.KnowledgeMaterials;
-import com.donts.backend.agent.application.material.MaterialContentReader;
 import com.donts.backend.agent.application.material.port.TaskMaterialStore;
 import com.donts.backend.agent.application.mcp.port.ExternalActionStore;
 import com.donts.backend.agent.application.mcp.port.McpConnectionStore;
@@ -45,7 +42,6 @@ import com.donts.backend.agent.application.model.TaskModelSelections;
 import com.donts.backend.agent.application.model.dto.ModelExecutionOptions;
 import com.donts.backend.agent.application.model.dto.ModelRequestBinding;
 import com.donts.backend.agent.application.model.dto.ModelView;
-import com.donts.backend.agent.application.task.CorrectionProgress;
 import com.donts.backend.agent.application.task.dto.*;
 import com.donts.backend.agent.application.task.port.StreamSink;
 import com.donts.backend.agent.application.task.port.TaskBudgetStore;
@@ -58,10 +54,8 @@ import com.donts.backend.agent.infrastructure.engine.AgentScopeToolBridge;
 import com.donts.backend.agent.infrastructure.engine.approval.UserInputTools;
 import com.donts.backend.agent.infrastructure.engine.capture.CaptureTools;
 import com.donts.backend.agent.infrastructure.engine.checkpoint.ApprovalResumption;
-import com.donts.backend.agent.infrastructure.engine.contentedit.ArtifactTools;
-import com.donts.backend.agent.infrastructure.engine.contentedit.ArtifactVisuals;
-import com.donts.backend.agent.infrastructure.engine.contentedit.BlockSourceTool;
-import com.donts.backend.agent.infrastructure.engine.contentedit.DocumentReadTools;
+import com.donts.backend.agent.infrastructure.engine.contentedit.DiagramRenderTool;
+import com.donts.backend.agent.infrastructure.engine.contentedit.DocumentAuthoringTools;
 import com.donts.backend.agent.infrastructure.engine.mcp.McpActionTools;
 import com.donts.backend.agent.infrastructure.engine.mcp.McpTools;
 import com.donts.backend.agent.infrastructure.engine.model.AgentModelFactory;
@@ -262,9 +256,6 @@ class UserInputHitlTest {
                       row.getResponse()));
             });
 
-    DocumentCandidates docCandidates = mock(DocumentCandidates.class);
-    when(docCandidates.systemDecisions(any())).thenReturn(Map.of());
-
     ApprovalService approvalService =
         new ApprovalService(approvalStore, mock(), mock(), mock(), mock(), fence, mock());
     UserInputTools userInputTools =
@@ -420,42 +411,22 @@ class UserInputHitlTest {
                     .dispatchAllowed(true)
                     .build());
 
-    CandidateToolFixtures candidates =
-        new CandidateToolFixtures(
-            new DocumentReadTools(
-                docCandidates, mock(KnowledgeApi.class), fence, Schedulers.immediate(), null),
-            docCandidates,
-            mock(ModelReferences.class),
-            fence,
-            Schedulers.immediate(),
-            mock(ModelArtifactReferences.class),
-            mock(CorrectionProgress.class),
-            ModelToolCallFixtures.memory());
-    BlockSources blockSources = mock(BlockSources.class);
-    DocumentArtifacts docArtifacts = mock(DocumentArtifacts.class);
-    ArtifactTools artifacts =
-        new ArtifactTools(
-            new BlockSourceTool(blockSources, fence, Schedulers.immediate()),
-            docArtifacts,
-            blockSources,
-            mock(MaterialContentReader.class),
-            fence,
-            materialStore,
-            Schedulers.immediate(),
-            mock(ArtifactVisuals.class),
-            mock(ModelReferences.class),
-            mock(CorrectionProgress.class),
-            ModelToolCallFixtures.memory());
-
     var references = mock(com.donts.backend.agent.application.conversation.OpenReference.class);
     var dispatcher =
-        candidates.dispatcher(
+        new ToolDispatcher(
+            List.of(
+                new OpenReferenceToolHandler(references),
+                new SearchReferencesToolHandler(references)),
             budgets,
             history,
             approvalStore,
-            new OpenReferenceToolHandler(references),
-            new SearchReferencesToolHandler(references));
+            null,
+            null,
+            java.time.Clock.systemUTC());
     var bridge = new AgentScopeToolBridge(dispatcher, Schedulers.immediate());
+    @SuppressWarnings("unchecked")
+    ObjectProvider<ApprovalStore> approvalProvider = mock(ObjectProvider.class);
+    when(approvalProvider.getIfAvailable()).thenReturn(approvalStore);
 
     AgentScopeEngine engine =
         new AgentScopeEngine(
@@ -480,9 +451,18 @@ class UserInputHitlTest {
                     com.donts.backend.agent.application.mcp.McpBusinessAccess.class),
                 org.mockito.Mockito.mock(
                     com.donts.backend.agent.application.mcp.McpAccessRequests.class)),
-            candidates.reads(),
-            candidates.candidates(),
-            artifacts,
+            new DocumentAuthoringTools(
+                mock(DocumentAuthoringService.class),
+                mock(KnowledgeApi.class),
+                fence,
+                null,
+                Schedulers.immediate()),
+            new DiagramRenderTool(
+                mock(ArtifactSources.class),
+                mock(ArtifactRenderer.class),
+                null,
+                fence,
+                Schedulers.immediate()),
             new CaptureTools(
                 mock(CaptureAgentApi.class), materials, approvalService, Schedulers.immediate()),
             tavily,
@@ -504,7 +484,7 @@ class UserInputHitlTest {
             bridge,
             mock(com.donts.backend.agent.infrastructure.engine.context.OutputInputMessages.class),
             null,
-            null,
+            approvalProvider,
             null,
             AgentTracer.noop());
 
@@ -608,7 +588,6 @@ class UserInputHitlTest {
             mock(KnowledgeEditApi.class),
             mock(CaptureAgentApi.class),
             mock(CaptureGrantStore.class),
-            mock(DocumentArtifactStore.class),
             identity,
             fence);
 

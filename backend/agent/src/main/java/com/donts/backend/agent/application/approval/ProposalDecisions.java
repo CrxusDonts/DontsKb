@@ -11,6 +11,7 @@ import com.donts.backend.agent.application.approval.dto.LockedProposalContext;
 import com.donts.backend.agent.application.approval.dto.McpAccessProposalContent;
 import com.donts.backend.agent.application.approval.dto.McpActionProposalContent;
 import com.donts.backend.agent.application.approval.dto.OperationReceipt;
+import com.donts.backend.agent.application.approval.dto.PrepareProposalCommand;
 import com.donts.backend.agent.application.approval.dto.ProposalContent;
 import com.donts.backend.agent.application.approval.dto.ProposalKind;
 import com.donts.backend.agent.application.approval.dto.ProposalStatus;
@@ -22,7 +23,6 @@ import com.donts.backend.agent.application.approval.dto.UserInputProtocol;
 import com.donts.backend.agent.application.approval.dto.UserInputResponse;
 import com.donts.backend.agent.application.approval.port.ApprovalStore;
 import com.donts.backend.agent.application.capture.port.CaptureGrantStore;
-import com.donts.backend.agent.application.content.artifact.port.DocumentArtifactStore;
 import com.donts.backend.agent.application.conversation.dto.ConversationEventKind;
 import com.donts.backend.agent.application.mcp.port.ExternalActionStore;
 import com.donts.backend.agent.application.task.dto.RunLease;
@@ -94,9 +94,6 @@ public class ProposalDecisions {
 
   /** 设备会话级收集自动授权存储端口。 */
   private final CaptureGrantStore captureGrants;
-
-  /** 提案与文章作品同事务绑定存储端口。 */
-  private final DocumentArtifactStore documentArtifacts;
 
   /** 可信设备会话与撤销状态核验入口。 */
   private final ExecutionIdentity identity;
@@ -308,6 +305,91 @@ public class ProposalDecisions {
   }
 
   /**
+   * Bypass 模式下单事务创建自动批准的新建文档提案并立即调用 KnowledgeApi 落盘。
+   *
+   * @param lease 当前运行租约
+   * @param callId 工具调用标识
+   * @param content 新建文档提案内容
+   * @return 权威落盘回执
+   */
+  @Transactional
+  public OperationReceipt createAutoApprovedCreate(
+      RunLease lease, String callId, CreateProposalContent content) {
+    return fence.fenced(
+        lease,
+        () -> {
+          if (!identity.isActive(new SessionReference(lease.ownerId(), lease.sessionDigest()))) {
+            throw new BusinessException(ErrorCode.UNAUTHENTICATED);
+          }
+          content.content();
+          PrepareProposalCommand command =
+              PrepareProposalCommand.builder()
+                  .lease(lease)
+                  .callId(callId)
+                  .targetId(content.operationId())
+                  .baseRevision(0L)
+                  .summary("新建页面：" + content.title())
+                  .content(new DocumentCreateContent(content))
+                  .build();
+          ProposalSummary proposal = approvals.prepare(command);
+          if (ProposalStatus.APPLIED.getCode().equals(proposal.status())
+              && proposal.receipt() != null) {
+            return proposal.receipt();
+          }
+          OperationReceipt receipt =
+              applyDocumentCreateWrite(lease.ownerId(), proposal.id(), content);
+          approvals.markAutoApplied(proposal.id(), receipt);
+          approvals.appendTaskEvent(lease.ownerId(), lease.taskId(), ConversationEventKind.RESULT);
+          return receipt;
+        });
+  }
+
+  /**
+   * Bypass 模式下单事务校验修订、创建自动批准的文档编辑提案并立即调用 KnowledgeEditApi 落盘；
+   * 基准修订已漂移时零写入并返回空。
+   *
+   * @param lease 当前运行租约
+   * @param callId 工具调用标识
+   * @param documentId 目标文档标识
+   * @param content 文档编辑提案内容
+   * @return 权威落盘回执，基准修订漂移时返回空
+   */
+  @Transactional
+  public Optional<OperationReceipt> createAutoApprovedEdit(
+      RunLease lease, String callId, String documentId, EditProposalContent content) {
+    return fence.fenced(
+        lease,
+        () -> {
+          if (!identity.isActive(new SessionReference(lease.ownerId(), lease.sessionDigest()))) {
+            throw new BusinessException(ErrorCode.UNAUTHENTICATED);
+          }
+          if (!edits.currentRevision(lease.ownerId(), documentId, content.plan().baseRevision())) {
+            return Optional.empty();
+          }
+          String summary = "修改文章：" + content.prepared().before().title();
+          PrepareProposalCommand command =
+              PrepareProposalCommand.builder()
+                  .lease(lease)
+                  .callId(callId)
+                  .targetId(documentId)
+                  .baseRevision(content.plan().baseRevision())
+                  .summary(summary)
+                  .content(new DocumentEditContent(documentId, content))
+                  .build();
+          ProposalSummary proposal = approvals.prepare(command);
+          if (ProposalStatus.APPLIED.getCode().equals(proposal.status())
+              && proposal.receipt() != null) {
+            return Optional.of(proposal.receipt());
+          }
+          OperationReceipt receipt =
+              applyDocumentEditWrite(lease.ownerId(), proposal.id(), documentId, content);
+          approvals.markAutoApplied(proposal.id(), receipt);
+          approvals.appendTaskEvent(lease.ownerId(), lease.taskId(), ConversationEventKind.RESULT);
+          return Optional.of(receipt);
+        });
+  }
+
+  /**
    * 拒绝一条待审批提案，作废同任务其余待批提案并将任务置为受阻态。
    *
    * @param session 可信设备会话
@@ -477,7 +559,6 @@ public class ProposalDecisions {
     DocumentSnapshot saved =
         knowledge.createDocument(
             ownerId, create.operationId(), create.title(), create.content(), null, null);
-    documentArtifacts.bind(ownerId, proposalId);
     String resultHash =
         ContentDigests.sha256(
             JsonUtils.toCanonicalJson(Map.of("title", saved.title(), "content", saved.content())));
@@ -497,7 +578,6 @@ public class ProposalDecisions {
     CommitContentEdit command =
         new CommitContentEdit(edit.plan(), edit.prepared().preview().digest());
     EditReceipt saved = edits.commit(ownerId, documentId, command);
-    documentArtifacts.bind(ownerId, proposalId);
     return OperationReceipt.builder()
         .action(ProposalKind.DOCUMENT_EDIT.getCode())
         .targetId(saved.documentId())

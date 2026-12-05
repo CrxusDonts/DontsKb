@@ -1,7 +1,5 @@
 package com.donts.backend.agent.infrastructure.engine;
 
-import com.donts.backend.agent.application.content.DocumentCandidates;
-import com.donts.backend.agent.application.content.dto.EditCheckpoint;
 import com.donts.backend.agent.application.conversation.dto.DocumentDraftRequest;
 import com.donts.backend.agent.application.material.dto.MaterialView;
 import com.donts.backend.agent.application.material.port.TaskMaterialStore;
@@ -9,7 +7,6 @@ import com.donts.backend.agent.application.skill.dto.FrozenSkill;
 import com.donts.backend.agent.application.task.dto.CapabilitySnapshot;
 import com.donts.backend.agent.application.task.dto.RunInput;
 import com.donts.backend.agent.application.task.dto.RunLease;
-import com.donts.backend.agent.domain.task.model.AgentToolNames;
 import com.donts.backend.agent.domain.task.model.ConversationExchange;
 import com.donts.backend.agent.domain.task.model.DeliveryRequirement;
 import com.donts.backend.agent.domain.task.model.OutputRequirement;
@@ -37,9 +34,6 @@ class AgentInitialInputAssembler {
   /** 首轮由用户明确选定的产物资料。 */
   private final OutputInputMessages outputInputs;
 
-  /** 读取文档编辑检查点。 */
-  private final DocumentCandidates documentCandidates;
-
   /** 任务冻结材料清单读取端口。 */
   private final TaskMaterialStore materialStore;
 
@@ -59,18 +53,6 @@ class AgentInitialInputAssembler {
                   PromptContextData.render(AgentPrompt.PREVIOUS_OUTPUT, runInput.previousOutput()))
               .build();
       input.add(previousOutput);
-    }
-    EditCheckpoint editCheckpoint = null;
-    if (snapshot.toolNames().contains(AgentToolNames.PREPARE_DOCUMENT_EDIT)) {
-      editCheckpoint = documentCandidates.editCheckpoint(lease);
-      if (editCheckpoint != null && editCheckpoint.hasEdits()) {
-        Msg checkpointMessage =
-            Msg.builder()
-                .role(MsgRole.USER)
-                .textContent(PromptContextData.render(AgentPrompt.EDIT_CHECKPOINT, editCheckpoint))
-                .build();
-        input.add(checkpointMessage);
-      }
     }
     List<MaterialView> materials = materialStore.materialViews(lease);
     if (!materials.isEmpty()) {
@@ -103,7 +85,7 @@ class AgentInitialInputAssembler {
       input.add(pinned);
     }
     addRequestedFiles(input, runInput.deliveryRequirements());
-    addRequestedDraft(input, snapshot.documentDraft(), editCheckpoint);
+    addRequestedDraft(input, snapshot.documentDraft());
     Msg goal = Msg.builder().role(MsgRole.USER).textContent(runInput.goal()).build();
     input.add(goal);
     return input;
@@ -174,21 +156,18 @@ class AgentInitialInputAssembler {
     }
   }
 
-  private static void addRequestedDraft(
-      List<Msg> input, DocumentDraftRequest draft, EditCheckpoint checkpoint) {
+  private static void addRequestedDraft(List<Msg> input, DocumentDraftRequest draft) {
     if (draft == null) {
       return;
     }
     String instruction =
         DocumentDraftRequest.CREATE.equals(draft.kind())
-            ? "本轮需要新建文章草稿。用 prepare_document_create 构建候选稿，再用 apply_document_candidate 提交用户审阅。"
+            ? "本轮需要新建知识文章。直接调用 write_doc 创建文档。"
             : "本轮需要增补已选文章 "
                 + draft.documentId()
-                + " 的 r"
-                + (checkpoint == null
-                    ? draft.baseRevision()
-                    : checkpoint.resumeRevision(draft.documentId(), draft.baseRevision()))
-                + "。保留原正文，用 prepare_document_edit 准备插入操作，再用 apply_document_candidate 提交用户审阅。";
+                + "（基准修订 r"
+                + draft.baseRevision()
+                + "）。保留原正文，直接调用 edit_doc 的 insert_after / insert_before 插入内容。";
     Msg request = Msg.builder().role(MsgRole.USER).textContent(instruction).build();
     input.add(request);
   }

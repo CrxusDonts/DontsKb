@@ -15,10 +15,11 @@ import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
 import com.donts.backend.common.json.JsonUtils;
 import io.agentscope.core.message.ToolResultBlock;
+import io.agentscope.core.message.ToolResultState;
 import io.agentscope.core.message.ToolUseBlock;
-import io.agentscope.core.tool.SchemaOnlyTool;
 import io.agentscope.core.tool.ToolBase;
 import io.agentscope.core.tool.ToolCallParam;
+import io.agentscope.core.tool.ToolSuspendException;
 import io.agentscope.core.tool.Toolkit;
 import java.util.List;
 import java.util.Map;
@@ -90,6 +91,10 @@ public class CaptureTools {
   }
 
   public Toolkit toolkit(RunLease lease) {
+    return toolkit(lease, ApprovalMode.DEFAULT);
+  }
+
+  public Toolkit toolkit(RunLease lease, ApprovalMode approvalMode) {
     Toolkit toolkit = new Toolkit();
     ToolInputSchema<Map<String, Object>> schema =
         ToolInputSchema.object(
@@ -133,13 +138,54 @@ public class CaptureTools {
                 .subscribeOn(agentBlockingScheduler);
           }
         });
+    ToolBase.Builder createDefinition =
+        ToolBase.builder()
+            .name(CREATE)
+            .description("新建未发布纯文字收集条目。只能创建新条目，不能覆盖、归档、发布或添加附件。Bypass 或命中授权时直接写入，否则暂停供用户审阅。")
+            .readOnly(false)
+            .concurrencySafe(false)
+            .inputSchema(
+                ToolSchemas.object(
+                    Map.of(TITLE, ToolSchemas.string(), TEXT, ToolSchemas.string()),
+                    List.of(TEXT)));
     toolkit.registerTool(
-        new SchemaOnlyTool(
-            CREATE,
-            "新建未发布纯文字收集条目。只能创建新条目，不能覆盖、归档、发布或添加附件。沿用当前设备会话授权，无授权时暂停供用户审阅。收到正式回执才算已收集。",
-            ToolSchemas.object(
-                Map.of(TITLE, ToolSchemas.string(), TEXT, ToolSchemas.string()), List.of(TEXT))));
+        new ToolBase(createDefinition) {
+          @Override
+          public Mono<ToolResultBlock> callAsync(ToolCallParam p) {
+            return Mono.fromCallable(() -> invokeCreate(lease, p.getToolUseBlock(), approvalMode))
+                .subscribeOn(agentBlockingScheduler);
+          }
+        });
     return toolkit;
+  }
+
+  private ToolResultBlock invokeCreate(RunLease lease, ToolUseBlock call, ApprovalMode mode) {
+    Object title = call.getInput() == null ? null : call.getInput().get(TITLE);
+    if (title != null && !(title instanceof String)) {
+      return ToolResultBlock.error("invalid_argument: title 必须为字符串")
+          .withIdAndName(call.getId(), CREATE);
+    }
+    String text;
+    try {
+      text = text(call.getInput() == null ? Map.of() : call.getInput(), TEXT);
+    } catch (BusinessException invalid) {
+      return ToolResultBlock.error("invalid_argument: text 不能为空")
+          .withIdAndName(call.getId(), CREATE);
+    }
+    ProposalSummary proposal =
+        approvals.prepareCapture(lease, call.getId(), captures.validateNote((String) title, text));
+    boolean applied = approvals.tryAutoCapture(lease, proposal.id(), mode == ApprovalMode.BYPASS);
+    if (applied) {
+      ProposalSummary resolved = approvals.inspect(lease.ownerId(), proposal.id());
+      Map<String, Object> body =
+          resolved != null && resolved.receipt() != null
+              ? Map.of("status", "applied", "receipt", resolved.receipt())
+              : Map.of("status", "applied", "proposalId", proposal.id());
+      return ToolResultBlock.text(JsonUtils.toJson(body))
+          .withState(ToolResultState.SUCCESS)
+          .withIdAndName(call.getId(), CREATE);
+    }
+    throw new ToolSuspendException("awaiting_approval");
   }
 
   /** 准备收集提案并按审批模式尝试自动应用；Bypass 模式下自动应用（核验设备有效），否则需命中设备收集授权。 */

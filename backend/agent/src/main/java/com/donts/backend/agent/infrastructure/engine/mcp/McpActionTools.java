@@ -7,19 +7,21 @@ import com.donts.backend.agent.application.mcp.McpAccessRequests;
 import com.donts.backend.agent.application.mcp.McpBusinessAccess;
 import com.donts.backend.agent.application.mcp.dto.McpActionContent;
 import com.donts.backend.agent.application.mcp.dto.McpConnectionData;
+import com.donts.backend.agent.application.mcp.port.ExternalActionStore;
 import com.donts.backend.agent.application.mcp.port.McpConnectionStore;
 import com.donts.backend.agent.application.task.dto.RunLease;
 import com.donts.backend.agent.application.task.port.TaskFence;
 import com.donts.backend.agent.domain.task.model.AgentToolNames;
+import com.donts.backend.agent.domain.task.model.ApprovalMode;
 import com.donts.backend.agent.infrastructure.mcp.McpGateway;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
 import com.donts.backend.common.json.JsonUtils;
 import io.agentscope.core.message.ToolResultBlock;
 import io.agentscope.core.message.ToolUseBlock;
-import io.agentscope.core.tool.SchemaOnlyTool;
 import io.agentscope.core.tool.ToolBase;
 import io.agentscope.core.tool.ToolCallParam;
+import io.agentscope.core.tool.ToolSuspendException;
 import io.agentscope.core.tool.Toolkit;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
@@ -105,6 +107,11 @@ public class McpActionTools {
   }
 
   public Toolkit toolkit(RunLease lease) {
+    return toolkit(lease, ApprovalMode.DEFAULT, null);
+  }
+
+  public Toolkit toolkit(
+      RunLease lease, ApprovalMode approvalMode, ExternalActionStore externalActions) {
     Toolkit kit = new Toolkit();
     ToolBase.Builder listDefinition =
         ToolBase.builder()
@@ -134,29 +141,63 @@ public class McpActionTools {
                 .subscribeOn(agentBlockingScheduler);
           }
         });
+    ToolBase.Builder prepareDefinition =
+        ToolBase.builder()
+            .name(PREPARE)
+            .description(
+                "按 list_connection_actions 的定义准备一次外部写入。用户批准完整参数后才执行。恢复时先读回执，结果未知请用户到外部服务核实，禁止重发。")
+            .readOnly(false)
+            .concurrencySafe(false)
+            .inputSchema(
+                ToolSchemas.object(
+                    Map.of(
+                        CONNECTION_ID,
+                        ToolSchemas.string(),
+                        TOOL,
+                        ToolSchemas.string(),
+                        ARGS,
+                        ToolSchemas.openObject()),
+                    List.of(CONNECTION_ID, TOOL, ARGS)));
     kit.registerTool(
-        new SchemaOnlyTool(
-            PREPARE,
-            "按 list_connection_actions 的定义准备一次外部写入。用户批准完整参数后才执行。恢复时先读回执，结果未知请用户到外部服务核实，禁止重发。",
-            ToolSchemas.object(
-                Map.of(
-                    CONNECTION_ID,
-                    ToolSchemas.string(),
-                    TOOL,
-                    ToolSchemas.string(),
-                    ARGS,
-                    ToolSchemas.openObject()),
-                List.of(CONNECTION_ID, TOOL, ARGS))));
+        new ToolBase(prepareDefinition) {
+          @Override
+          public Mono<ToolResultBlock> callAsync(ToolCallParam p) {
+            return Mono.<ToolResultBlock>fromCallable(
+                    () -> {
+                      ProposalSummary proposal = prepare(lease, p.getToolUseBlock());
+                      if (approvalMode == ApprovalMode.BYPASS && externalActions != null) {
+                        externalActions.markAutoApproved(lease, proposal.id());
+                      }
+                      throw new ToolSuspendException("awaiting_approval");
+                    })
+                .subscribeOn(agentBlockingScheduler);
+          }
+        });
+    ToolBase.Builder requestAccessDefinition =
+        ToolBase.builder()
+            .name(REQUEST_ACCESS)
+            .description("任务需要外部服务且缺少权限时，说明所需资源和用途，请用户选择连接。授权后重查工具目录，写入仍需单独审批。")
+            .readOnly(false)
+            .concurrencySafe(false)
+            .inputSchema(
+                ToolSchemas.object(
+                    Map.of(
+                        SERVICE, ToolSchemas.stringRange(1, 80),
+                        REASON, ToolSchemas.stringRange(1, 400),
+                        RESOURCE, ToolSchemas.stringMax(150)),
+                    List.of(SERVICE, REASON)));
     kit.registerTool(
-        new SchemaOnlyTool(
-            REQUEST_ACCESS,
-            "任务需要外部服务且缺少权限时，说明所需资源和用途，请用户选择连接。授权后重查工具目录，写入仍需单独审批。",
-            ToolSchemas.object(
-                Map.of(
-                    SERVICE, ToolSchemas.stringRange(1, 80),
-                    REASON, ToolSchemas.stringRange(1, 400),
-                    RESOURCE, ToolSchemas.stringMax(150)),
-                List.of(SERVICE, REASON))));
+        new ToolBase(requestAccessDefinition) {
+          @Override
+          public Mono<ToolResultBlock> callAsync(ToolCallParam p) {
+            return Mono.<ToolResultBlock>fromCallable(
+                    () -> {
+                      requestAccess(lease, p.getToolUseBlock());
+                      throw new ToolSuspendException("awaiting_approval");
+                    })
+                .subscribeOn(agentBlockingScheduler);
+          }
+        });
     return kit;
   }
 

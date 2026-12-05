@@ -89,9 +89,9 @@ class DocumentCreateProposalTest {
         .thenReturn(asset);
     var draft = new CreateProposalContent(UUID.randomUUID().toString(), "标题", "文".repeat(10000));
     var first = approvals.freezeCreate(lease, "call", draft);
-    approvals.offloadCandidate(lease, first);
+    approvals.offloadProposal(lease, first);
     var second = approvals.freezeCreate(lease, "call", draft);
-    approvals.offloadCandidate(lease, second);
+    approvals.offloadProposal(lease, second);
     assertThat(commandCaptor.getAllValues()).hasSize(2);
     CreateProposalContent firstContent =
         ((DocumentCreateContent) commandCaptor.getAllValues().get(0).content()).payload();

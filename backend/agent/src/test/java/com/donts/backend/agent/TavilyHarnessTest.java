@@ -139,17 +139,17 @@ class TavilyHarnessTest {
     McpTools mcp = CurrentEngineFixtures.mcp(lease);
     McpActionTools action = CurrentEngineFixtures.action(lease);
     CaptureTools capture = mock(CaptureTools.class);
+    when(capture.toolkit(any(), any())).thenReturn(new Toolkit());
     when(capture.toolkit(any())).thenReturn(new Toolkit());
     ApprovalResumption approval = mock(ApprovalResumption.class);
-    when(approval.input(any(), any(), any(), any())).thenAnswer(i -> i.getArgument(2));
+    when(approval.input(any(), any(), any())).thenAnswer(i -> i.getArgument(2));
     return new AgentScopeEngine(
         memory,
         knowledge,
         mcp,
         action,
-        CurrentEngineFixtures.documentReads(lease),
-        CurrentEngineFixtures.documentCandidates(),
-        CurrentEngineFixtures.artifact(lease),
+        CurrentEngineFixtures.documentAuthoringTools(lease),
+        CurrentEngineFixtures.diagramRenderTool(lease),
         capture,
         tavily,
         approval,

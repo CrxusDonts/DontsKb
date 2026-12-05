@@ -114,25 +114,22 @@ class PromptSnapshotHarnessTest {
               assertThat(tools)
                   .extracting(ToolSchema::getName)
                   .containsExactlyInAnyOrderElementsOf(snapshot.toolNames());
-              ToolSchema create =
+              ToolSchema writeDoc =
                   tools.stream()
-                      .filter(tool -> "prepare_document_create".equals(tool.getName()))
+                      .filter(tool -> "write_doc".equals(tool.getName()))
                       .findFirst()
                       .orElseThrow();
-              assertThat(create.getDescription() + JsonUtils.toJson(create.getParameters()))
-                  .contains("body")
-                  .doesNotContain("markdownSandboxPath");
-              ToolSchema prepare =
-                  tools.stream()
-                      .filter(tool -> "prepare_document_artifact".equals(tool.getName()))
-                      .findFirst()
-                      .orElseThrow();
-              assertThat(prepare.getDescription())
-                  .contains("sourceMaterialId", "edits", "新建或整份重写")
+              assertThat(writeDoc.getDescription() + JsonUtils.toJson(writeDoc.getParameters()))
+                  .contains("markdown")
                   .doesNotContain("sandboxPath");
-              assertThat(JsonUtils.toJson(prepare.getParameters()))
-                  .contains("html")
-                  .doesNotContain("mermaid", "drawio");
+              ToolSchema render =
+                  tools.stream()
+                      .filter(tool -> "render_diagram".equals(tool.getName()))
+                      .findFirst()
+                      .orElseThrow();
+              assertThat(JsonUtils.toJson(render.getParameters()))
+                  .contains("html", "mermaid", "drawio")
+                  .doesNotContain("sandboxPath");
               return fixture.text();
             });
     try (HarnessAgent harness =

@@ -7,8 +7,12 @@ import com.donts.backend.agent.application.skill.dto.FrozenSkill;
 import com.donts.backend.agent.application.task.dto.CapabilitySnapshot;
 import com.donts.backend.agent.application.tavily.dto.TavilyOperation;
 import com.donts.backend.agent.domain.task.model.AgentToolNames;
+import io.agentscope.core.message.ToolResultBlock;
+import io.agentscope.core.tool.ToolBase;
+import io.agentscope.core.tool.ToolCallParam;
 import io.agentscope.core.tool.Toolkit;
 import java.util.*;
+import reactor.core.publisher.Mono;
 
 /** 当前有效快照与正式业务工具夹具，不读取外部配置。 */
 public final class PromptFixtures {
@@ -22,12 +26,7 @@ public final class PromptFixtures {
     names.remove(AgentToolNames.DELEGATE_TASKS);
     names.remove(AgentToolNames.MANAGE_SCHEDULE);
     if (kinds.isEmpty()) {
-      names.removeAll(
-          Set.of(
-              "prepare_document_artifact",
-              "inspect_document_artifact",
-              "revise_document_artifact",
-              "discard_document_artifact"));
+      names.remove(AgentToolNames.RENDER_DIAGRAM);
     }
     if (!external) {
       names.removeAll(TavilyOperation.NAMES);
@@ -72,29 +71,27 @@ public final class PromptFixtures {
 
   static Toolkit businessToolkit(CapabilitySnapshot snapshot, UnifiedHarnessTest fixture) {
     Toolkit toolkit = fixture.toolkit();
-    if (!snapshot.artifactKinds().isEmpty()) {
-      for (String name :
-          Set.of(
-              "prepare_document_artifact",
-              "inspect_document_artifact",
-              "revise_document_artifact",
-              "discard_document_artifact")) {
-        toolkit.removeTool(name);
-      }
-      Toolkit artifacts =
-          fixture
-              .currentArtifactTools()
-              .toolkit(fixture.lease, () -> true, snapshot.artifactKinds());
-      for (String name : artifacts.getToolNames()) {
-        toolkit.registerAgentTool(artifacts.getTool(name));
+    if (!snapshot.artifactKinds().isEmpty()
+        && !toolkit.getToolNames().contains(AgentToolNames.RENDER_DIAGRAM)) {
+      Toolkit diagram =
+          fixture.diagramRenderTool.toolkit(fixture.lease, () -> true, null, () -> true);
+      for (String name : diagram.getToolNames()) {
+        toolkit.registerAgentTool(diagram.getTool(name));
       }
     }
     if (snapshot.toolNames().contains(AgentToolNames.LOAD_SKILL)) {
+      ToolBase.Builder def =
+          ToolBase.builder()
+              .name(AgentToolNames.LOAD_SKILL)
+              .description("fixture skill loader")
+              .inputSchema(Map.of("type", "object", "properties", Map.of()));
       toolkit.registerTool(
-          new io.agentscope.core.tool.SchemaOnlyTool(
-              AgentToolNames.LOAD_SKILL,
-              "fixture skill loader",
-              Map.of("type", "object", "properties", Map.of())));
+          new ToolBase(def) {
+            @Override
+            public Mono<ToolResultBlock> callAsync(ToolCallParam param) {
+              return Mono.just(ToolResultBlock.text("{}"));
+            }
+          });
     }
     for (String name : Set.copyOf(toolkit.getToolNames())) {
       if (!snapshot.toolNames().contains(name)) {

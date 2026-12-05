@@ -47,22 +47,6 @@ public interface TaskBudgetMapper {
       "UPDATE agent_runs SET model_requests=model_requests+1 WHERE id=#{run} AND (SELECT COALESCE(SUM(pr.model_requests),0) FROM agent_runs pr WHERE pr.task_id=agent_runs.task_id AND pr.budget_epoch=agent_runs.budget_epoch)<agent_budget_limit(agent_runs.task_id,'model') AND EXTRACT(EPOCH FROM(clock_timestamp()-started_at))*1000+(SELECT COALESCE(SUM(pr.active_millis),0) FROM agent_runs pr WHERE pr.task_id=agent_runs.task_id AND pr.budget_epoch=agent_runs.budget_epoch AND pr.id<>agent_runs.id)<agent_budget_limit(agent_runs.task_id,'millis')")
   int reserveModelRun(String run);
 
-  @Select(
-      "SELECT owner_id,tool_name,input_hash FROM agent_tool_asks WHERE task_id=#{lease.taskId} AND goal_revision=#{lease.goalRevision} AND call_id=#{call}")
-  ToolAskRow toolAsk(@Param("lease") RunLease lease, @Param("call") String call);
-
-  @Select(
-      "SELECT EXISTS(SELECT 1 FROM agent_proposals WHERE owner_id=#{lease.ownerId} AND task_id=#{lease.taskId} AND goal_revision=#{lease.goalRevision} AND call_id=#{call} AND status='applied' AND receipt IS NOT NULL)")
-  boolean resolvedAsk(@Param("lease") RunLease lease, @Param("call") String call);
-
-  @Insert(
-      "INSERT INTO agent_tool_asks(task_id,owner_id,goal_revision,call_id,tool_name,input_hash) VALUES(#{lease.taskId},#{lease.ownerId},#{lease.goalRevision},#{call},#{tool},#{hash})")
-  void insertToolAsk(
-      @Param("lease") RunLease lease,
-      @Param("call") String call,
-      @Param("tool") String tool,
-      @Param("hash") String hash);
-
   @Insert(
       "INSERT INTO agent_tool_attempts(id,task_id,owner_id,run_id,goal_revision,call_id,tool_name,input_hash,charged) VALUES(#{id},#{lease.taskId},#{lease.ownerId},#{lease.runId},#{lease.goalRevision},#{call},#{tool},#{hash},#{charged})")
   void insertToolAttempt(
