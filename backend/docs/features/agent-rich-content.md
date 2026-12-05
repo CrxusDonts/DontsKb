@@ -1,59 +1,39 @@
-# Agent 原生语义与作品准备
+# Agent 原生文档写作与图表渲染
 
 [首页](../../../README.md) / [后端文档](../README.md) / 业务专题
 
 > [!NOTE]
-> 本文说明 Agent 原生块级语义编辑工具、受控作品（Mermaid、draw.io、HTML、位图）准备与 E2B 离线渲染自检。总体执行边界见 [Agent 运行边界](../agent-runtime.md)，对外内容变更规范见 [对外内容操作](content-operations.md)。
+> 本文说明 Harness v3 的无状态单跳文档读写工具（`read_doc`、`write_doc`、`edit_doc`）、`render_diagram` 离线渲染自检与 E2B 通用渲染模板。总体执行边界见 [Agent 运行边界](../agent-runtime.md)，对外内容变更规范见 [对外内容操作](content-operations.md)。
 
-模型在写作协作中只能准备候选稿与受控作品；正式文章落库必须经过不可变提案、确认（或会话审批模式）、`baseRevision` 乐观锁、知识模块事务和正式回执。模型输出自然语言结束不代表文章已保存。生产环境默认开放，不设功能总开关，能力随账号模型与工具配置就绪。
+模型在写作协作中通过无状态应用服务 `DocumentAuthoringService` 编译并提交文档变更，不再维护独立草稿候选表或作品版本表：
 
-## 普通块语义
+- **Default 审批模式**：单跳编译并冻结不可变提案（`agent_proposals`），工具抛出 `ToolSuspendException("awaiting_approval")` 挂起任务，等待用户确认后再经 `baseRevision` 乐观锁与知识模块单事务落库；
+- **Bypass 免审批模式**：在当前可信会话与租约围栏内直接原子提交至知识库并记录 `auto_approved=true` 审计提案，同时保留 `knowledge_document_versions` 不可变改前历史快照以便随时恢复。模型仅输出自然语言结束不代表文章已保存。
 
-`get_document_capabilities(family)` 按需返回现行节点属性、28 类节点、8 类 marks、有效示例与语义动作；`family` 取值为 `summary`、`all`、`text`、`list`、`table`、`layout` 或 `media`。示例资源 ID 仅用于说明结构，不可直接充当当前账号资源。
+## 无状态文档读写原语
 
-| 操作 | 用途与边界 |
+| 工具 | 用途与边界 |
 | --- | --- |
-| `format_text` | 按精确文本与出现次数添加或移除 marks，保留其余样式，不跨硬换行或内部链接，避免与 `code` 样式冲突 |
-| `convert_block` | 段落与标题互转，保留原 `blockId` |
-| `wrap_blocks` / `unwrap_block` | 包装连续块或解除包装；折叠标题拆解时转为段落保留内容，不丢弃子块 |
-| `edit_list` | 调整列表类型、编号起点、勾选状态、增删项及缩进/提升；任务列表去除勾选状态时产生告警 |
-| `edit_columns` | 调整分栏比例与内容重排；减少列数时必须显式声明所有原有内容的去向 |
-| `edit_table` | 支持跨合并格的行列增删、矩形合并/拆分、表头、宽度、对齐与单元格内容；合并时拼接原生子块，不把代码、列表、marks 或资源降级为纯文本 |
+| `read_doc` | 按 `documentId` 读取文档标题、当前 `revision`、结构化块与 Markdown 正文；支持 `offset` UTF-8 字节分页（`BoundedToolOutput`）及按 `blockId` 聚焦读取 Mermaid / draw.io / HTML 等块源码，同时自动登记本轮阅读证据 |
+| `write_doc` | 新建文章或整体重写已有文章（`documentId` + `baseRevision`）；支持内联 `markdown` 或沙箱路径 `sandboxPath`，自动解析指向 `outputs/...` 相对路径的 Markdown 图片引用（有产物记录时零沙箱解析并校验归属与像素上限） |
+| `edit_doc` | 面向已读文章的精准局部编辑（绑定 `documentId` + `baseRevision`）；支持 `replace_text`（唯一匹配校验，重复或缺失直接返回 `ambiguous_match` / `target_not_found` 零副作用拒绝）、`replace_block`、`insert_after`、`insert_before`、`delete_blocks`、`append`、`prepend`，可从内联 `markdown`、结构化 `blocks` 或 `sandboxPath` 展开并编译为既有 `ContentEditOperation` 事务提交 |
 
-语义操作按数组顺序编译为既有的七类 `ContentEditOperation`，再交由正式编译器预览并冻结；确认落库时不重新执行模型语义。索引从 0 开始，单个编辑计划最多展开 100 条操作，任一步校验失败整体不写入正文。原生块操作同样保持可用。
+文档写作语法与受控可视化块（思维导图、图表、指标卡、时间线、标签页、draw.io、HTML）约定按需通过 `load_skill` 加载对应技能规范，不在静态系统提示词中长期常驻。所有编辑操作在单事务内经正式 `KnowledgeEditApi` / `EditorContent` 校验预算（深度 64、50,000 节点、100 资源）与 `baseRevision` CAS，任一步失败整体不写入正文。
 
-## 特殊作品工具
+## `render_diagram` 离线渲染与视觉自检
 
-- `read_block_source(documentId, blockId, expectedRevision, cursor?)`：读取本人文档中 Mermaid、draw.io、HTML 或允许的文本附件源码；游标绑定文章修订与源摘要，返回 `complete` / `truncated` 与冻结 `sourceMaterialId`，受任务材料条数与总字节预算约束，大源码不写入 SSE。
-- `prepare_document_artifact(kind, ...)`：当读取回执带有 `editableArtifactKind` 时，可传入 `sourceMaterialId` 与 `edits`（每批 1 至 32 项，每项含 `oldText` 和 `newText`）；所有片段在同一份原件上唯一匹配，空 `newText` 表示删除，任一片段缺失、重复、歧义或重叠时返回该项诊断，整批不产生作品。新建作品可传完整源码或沙箱路径 `sandboxPath`；`kind=image` 仅接受 `sandboxPath`，经 `ImageIO` 核验图片格式与像素上限后存入私有资产并生成原生 `assetImage` 块。
-- `revise_document_artifact(artifactRef, edits)`：基于确切版本继续修改已有作品；净结果与原文相同时返回 `no_change`。多批修改按版本串联，同一候选中不可独立替换同一块两次；HTML 省略 `externalResources` 时沿用原件配置。
-- `inspect_document_artifact(artifactRef, view?, cursor?)`：按需查看已保存作品的校验报告（`summary`）、渲染预览页（`preview`）或分页完整源码（`source`）。
+`DiagramRenderTool` 暴露统一的 `render_diagram(kind, source|sandboxPath, title?, externalResources?)`（仅账号配置 E2B 时挂载），覆盖 `mermaid`、`drawio` 与 `html` 三类作品；执行前先通过 `ActiveRenderSession` 优先复用当前任务已激活的热 E2B 沙箱，未激活时再按需冷启动：
 
-准备好的作品在原生候选中使用 `{type: "artifact", artifactRef: "...", attrs: {...}}` 插入；原块替换使用 `{type: "replace_artifact", blockId: "已读块", artifactRef: "..."}`，保留原 `blockId`、标题和排版属性。基于冻结源码生成的替换候选同时绑定原文章、原块与内容指纹：若用户已修改同一块，即使获取了更新的文章修订号也必须重读并重新生成；若仅有其他块变更，可在最新修订上继续提交。模型不能自行填写资产 ID 绕过当前任务的 `READY` 校验。
+- **Mermaid**：在离线 E2B 沙箱内通过固定版本 Mermaid（`11.17.2`）执行真实 `parse` 与渲染，返回诊断与经 `ImageDownscaler` 缩放的 PNG 供模型视觉自检，不额外上传永久资产（模型确认排版无误后直接将 Mermaid 代码块写入 `write_doc` / `edit_doc`）。
+- **draw.io**：先做有界 XML 与压缩页解析、引用与资源检查，再通过固定 Graph / `mxCodec`（`26.2.2`）导出每一页 PNG，并将原始 XML 与预览图幂等上传为不可变私有资产；遇到未知图形、缺失字体、外部依赖或超预算时直接失败，不静默退化。
+- **HTML**：源码上限 5 MiB，由 `jsoup`（`1.24.1`）校验完整 `html`/`body` 结构与外部资源声明（默认关闭外部资源，显式开启须传 `externalResources=true`）。在完全断网的 Headless Chromium 中以 `1280×800` 视口加载并按实际高度截图（高度钳位在 `[1, 3200]` 像素，加载与字体等待各 2000 ms、测量 5000 ms、稳定 300 ms），拦截一切外链并透传 `externalBlocked` 与最多 10 条脱敏的 `pageerror` / `console.error` 诊断，同时上传不可变 `text/html` 私有资产供文章块引用；Web 端沿用隔离 `iframe srcdoc` 展示。
 
-### 各类作品的校验与渲染边界
+## 审批落库、幂等与视觉自检边界
 
-- **Mermaid**：在离线 E2B 沙箱内通过固定版本 Mermaid（`11.17.2`）执行真实 `parse` 与渲染，保存原始源码与实际 PNG，正文保持原生 Mermaid 代码块。
-- **draw.io**：先做有界 XML 与压缩页解析、引用与资源检查，再通过固定 Graph / `mxCodec`（`26.2.2`）导出每一页 PNG；原始 XML 原样保存，正文引用首页预览，审批面展示全部页面。遇到未知图形、缺失字体、外部依赖或超预算时直接失败，不静默退化为矩形或丢页。
-- **HTML**：源码上限 5 MiB。服务端先用 `jsoup`（`1.24.1`）校验完整 `html`/`body` 结构与外部资源声明，默认关闭外部资源（显式开启须在审批前标示）。如果账号已启用 E2B，`E2bArtifactRenderer.supportsHtmlRender` 会自动开启离线视觉渲染：`/opt/dontskb-render/render.cjs` 在完全断网的 Headless Chromium 中以 `1280×800` 视口加载页面，并按内容实际高度截图（高度钳位在 `[1, 3200]` 像素，加载与字体等待各 2000 ms、测量 5000 ms、稳定 300 ms）。渲染器拦截一切外链并记录 `externalBlocked` 与最多 10 条脱敏的 `pageerror` / `console.error` 诊断，将 PNG 返回给模型自检；Web 端继续沿用隔离 `iframe srcdoc` 展示。
-
-## 账本、幂等与恢复
-
-作品版本表、调用摘要、别名重放、累计材料预算与提案绑定均已纳入 [V1 初始 schema](../../backend-app/src/main/resources/db/migration/V1__initial_schema.sql)。作品准备先在受租约 fencing 保护的事务内写入 `PREPARING`，再在事务外执行校验、渲染与幂等上传，最后复核当前设备会话与租约后切至 `READY`。
-
-源码与每页预览各自拥有稳定上传操作键。上传结果未知时保留原版本、稳定键与保守预算占用，后续环境异常也不回退可能已写入的字节计数。环境故障仅重试原始源码，`STOPPED` 状态禁止再修订；同调用传入不同输入返回冲突，修订推进使用版本 CAS。
-
-正式确认时，将作品标为 `BOUND`、执行文档 CAS 保存、更新当前与历史资源引用、落库操作回执与任务事件放在同一数据库事务中；修订冲突直接拒绝，不绑定作品也不改写 `baseRevision`。已绑定作品不可原地修改源码，后续整图调整需准备新作品。
-
-`AgentProposalDetail.artifacts` 仅暴露作品 ID/版本、私有源码 `assetId`/哈希、全部预览 PNG 元数据及限制信息，不内联源码字节或执行凭据。私有字节仍由统一鉴权客户端拉取，预览加载失败时禁止确认并允许重试。
-
-## 渲染后的模型视觉自检
-
-当前使用 AgentScope Java `2.0.5` 官方发布包的 `ImageBlock` / `Base64Source`、`ToolResultBlock` 与请求映射：
-
-- `prepare_document_artifact` 在渲染完成后返回校验报告与实际渲染 PNG；`inspect_document_artifact` 在 `view=preview` 时支持 `page`（从 1 开始），每次最多返回 4 页且合计不超过 8 MiB。
-- 图片字节由后端通过 `AssetApi` 按可信 owner 先核验元数据再读取，并复核 PNG 签名、尺寸与执行租约；模型收到原生图片块，不会接触 S3 地址、签名 URL 或应用 Bearer。执行时间线仅记录非文本标记，不持久化 Base64。
-- 超出单次页数或字节预算时需分批查看，读取失败不可视作自检通过。`READY` 仅说明机械渲染完成，模型仍需基于图片核对排版、留白、文字与连线，发现问题应基于原作品版本调用 `revise_document_artifact` 修正。
+- 所有文档提案、操作回执与任务事件均已纳入 2026-12-06 单文件 [V1 初始 schema](../../backend-app/src/main/resources/db/migration/V1__initial_schema.sql)（历史 `agent_document_candidates` 与 `agent_document_artifacts` 系列表已随 Harness v3 彻底下线）。
+- 确认审批或 Bypass 原子提交时，文档 `baseRevision` CAS 保存、当前与历史资源引用投影、操作回执与任务事件在同一 PostgreSQL 事务内完成；遇到 `revision_conflict` 直接拒绝且不改写 `baseRevision`。
+- `render_diagram` 返回的预览图使用 AgentScope Java `2.0.5` 原生 `ImageBlock` / `Base64Source`（单次最多内联 4 页，且全部经 `ImageDownscaler` 控制尺寸与体积，仅在当前会话模型支持视觉输入时附带图像块）；执行时间线仅记录非文本标记，不持久化 Base64。
+- 模型收到渲染 PNG 后应检查排版、留白、文字与连线，发现问题直接修改源码并重新调用 `render_diagram` 复检，确认无误后再经 `write_doc` / `edit_doc` 写入正文。
 - Web 原生正文已展示 Mermaid 图时，不再重复堆叠缩略图与冗余尺寸文案，保留附件可用性检查与失败重试；draw.io 保留多页预览入口；放大查看器跟随工作区明暗主题，不强制黑底。
 
 ## 通用沙箱执行模板
@@ -82,7 +62,7 @@ python3 -m venv .local/e2b-build-tools
   - 渲染 JSON 输入上限 `20 MiB`，输出协议上限 `30 MiB`，公共 HTTP 响应上限 `32 MiB`；
   - Mermaid 源码 ≤ `50,000` 字符 / `500` 条边；draw.io 源码 ≤ `2 MiB`、展开 XML ≤ `8 MiB`、最多 `10` 页 / `5,000` cell；HTML 源码 ≤ `5 MiB`；
   - 单张 PNG ≤ `4096×4096`、`16M` 像素、`10 MiB`，单作品全部预览页合计 ≤ `20 MiB`；
-  - 单任务累计生成作品材料 ≤ `50 MiB`，最多准备 `10` 次作品；模型内联参数 `64 KiB` 上限与展开后 `8 MiB` 正文准备预算各自独立校验。
+  - 沙箱源路径读取上限 `2 MiB`；单次内联视觉预览最多返回 `4` 页且统一经 `ImageDownscaler` 缩放；展开后 `8 MiB` 正文提交预算独立校验。
 
 ## 验证入口
 

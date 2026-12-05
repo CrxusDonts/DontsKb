@@ -11,12 +11,12 @@ Agent 根据任务需要调用远端文件与执行工具。只有首次实际�
 
 ## 工作流与产物桥接
 
-1. **提交材料与技能**：通过 `POST /api/v1/agent/conversations/{id}/messages` 发送任务时，可用 `contextRefs` / `targetRef` 传入文章或收集卡片，用 `executionInputs.inputAssetIds` 附带客户端直传的本地文件，并用 `skillIds` 指定最多 5 项优先挂载的技能。本地上传附件单文件不超过 6 MiB、最多 5 个，加上下文引用与目标合计不超过 16 个、总计 32 MiB。服务端冻结所选资产版本，经 `WorkspaceInputNaming` 清洗文件名后投影到只读目录 `inputs/files/`，同时把文章内嵌 `assetImage` 提取到 `_assets/`；任务中途读取的新材料会自动增量同步，模型也可调用 `sync_materials_to_sandbox` 刷新 `inputs/manifest.json`。
+1. **提交材料与技能**：通过 `POST /api/v1/agent/conversations/{id}/messages` 发送任务时，可用 `contextRefs` / `targetRef` 传入文章或收集卡片，用 `executionInputs.inputAssetIds` 附带客户端直传的本地文件，并用 `skillIds` 指定最多 5 项优先挂载的技能。本地上传附件单文件不超过 6 MiB、最多 5 个，加上下文引用与目标合计不超过 16 个、总计 32 MiB。服务端冻结所选资产版本，经 `WorkspaceInputNaming` 清洗文件名后投影到只读目录 `inputs/files/`，同时把文章内嵌 `assetImage` 提取到 `_assets/`；任务中途读取的新材料会在下次沙箱 I/O 前自动增量同步并刷新 `inputs/manifest.json`。
 2. **在 E2B 中执行代码**：Agent 默认在断网的 E2B 工作区编写、运行和调试代码。账号在「设置 / 连接与授权 / E2B」显式开启 `allowInternet` 后才会放开出网，但仍禁止公网入站，也不会透传业务凭据；图表与 HTML 视觉渲染则始终保持完全离线。镜像预装了 `/opt/dontskb-python`（依赖清单位于 `/opt/dontskb-requirements.txt`）与 Playwright `1.62.0`。命令默认超时 60 秒（`timeout` 参数最高 180 秒）；遇到 SDK 超时（`ExecTimeoutException`）时，后端按可恢复退出码 `124` / `failed` 记账，保留当前沙箱继续修复或加时重试，不会直接锁定为未知错误。
-3. **自动采集与版本化产物**：每次命令检查点与任务收尾时，后端自动扫描 `outputs/` 与工作区脚本（单文件 ≤ 6 MiB、每任务 ≤ 32 个），按 `sha256` 去重存入私有 S3 资产，并通过 SSE 推送 `workspace_output` 与 `sandbox_command` 事件。模型也可调用 `publish_workspace_output` 主动发布文件，或调用 `inspect_sandbox_image` 检查刚生成的图片。同一路径再次产出时，会按 `agent_workspace_output_versions` 递增版本号，避免覆盖旧版本字节。
-4. **预览与文章提案桥接**：客户端工作台聚合展示任务输入、自动采集与显式发布的产物、文件树与终端日志，支持 HTML 隔离预览/源码切换、光栅图与惰性 SVG 预览、Markdown、CSV/TSV 表格、代码高亮及原字节下载。沙箱文件可通过以下工具桥接为文章变更提案（仍须用户审批或遵循会话审批模式与 CAS，不绕过正文校验）：
-   - `prepare_document_artifact(kind=image|mermaid|drawio|html, sandboxPath=...)`：读取沙箱文件生成原生块；`image` 经 `ImageIO` 校验格式与像素后入库私有资产，`html` 在 E2B 可用时经离线 `render.cjs` 渲染 PNG 回传模型视觉自检；
-   - `prepare_document_create(format=markdown, markdownSandboxPath=...)` 与 `prepare_document_edit` 的 `insert_markdown_from_sandbox`：从沙箱 Markdown 构建文章候选稿。
+3. **自动采集与版本化产物**：每回合沙箱工具批量收尾与任务暂停/结束时，后端执行单次条件增量检查点，自动扫描 `outputs/` 与工作区脚本（单文件 ≤ 6 MiB、每任务 ≤ 32 个），按 `sha256` 去重存入私有 S3 资产，并通过 SSE 推送 `workspace_output` 与 `sandbox_command` 事件。模型也可调用 `publish_output` 主动将工作区文件发布到产物栏，或直接用 `read_file` 读取并经 `ImageDownscaler` 缩放检查刚生成的图片。同一路径再次产出时，会按 `agent_workspace_output_versions` 递增版本号，避免覆盖旧版本字节。
+4. **预览与文章写入桥接**：客户端工作台聚合展示任务输入、自动采集与显式发布的产物、文件树与终端日志，支持 HTML 隔离预览/源码切换、光栅图与惰性 SVG 预览、Markdown、CSV/TSV 表格、代码高亮及原字节下载。沙箱文件与图稿通过以下原语工具桥接至文档（仍须用户审批或遵循会话 Bypass 模式与 `baseRevision` CAS，不绕过正文校验）：
+   - `render_diagram(kind=mermaid|drawio|html, source|sandboxPath)`：优先复用活跃热沙箱执行离线 `render.cjs` 渲染，返回经 `ImageDownscaler` 缩放的 PNG 供视觉自检；DrawIO 与 HTML 同步上传不可变私有资产，Mermaid 仅渲染视觉自检不上传永久资产；
+   - `write_doc(sandboxPath=...)` 与 `edit_doc(sandboxPath=...)`：通过无状态 `DocumentAuthoringService` 直接从沙箱 Markdown 构建文档新建/重写或局部编辑操作；文章中指向 `outputs/...` 相对路径的 Markdown 图片引用还可直接按任务产物表零沙箱解析并校验归属，无需拉起新沙箱实例。
 5. **标准技能沉淀**：用户可让 Agent 将可复用流程写成标准 `SKILL.md` 产物，再在客户端预览中确认导入为个人技能，或通过技能管理接口直接创建、上传压缩包或从 URL 导入。保存后的技能在 Agent 设置中管理，由后续任务按冻结目录准入加载。
 
 ## 正式 API
@@ -37,7 +37,7 @@ Agent 根据任务需要调用远端文件与执行工具。只有首次实际�
 
 ## 权威状态与实际目录
 
-PostgreSQL 负责保存全部权威状态：账号授权、任务与预算轮次、租约 fencing、沙箱运行态与加密连接状态、命令账本、工作区检查点、产物版本以及个人技能元数据。Redis 不保存权威产物或审批结果。AgentScope Java `2.0.5` 负责模型循环、沙箱文件/执行协议与 Skills 运行时，而任务生命周期、授权校验、预算扣减与落库回执全部由产品控制面掌握。
+PostgreSQL 负责保存全部权威状态：账号授权、任务与预算轮次、租约 fencing、沙箱运行态与加密连接状态、命令账本、工作区检查点、产物版本以及个人技能元数据。Redis 不保存权威产物或审批结果。AgentScope Java `2.0.5` 负责模型循环与沙箱文件/执行协议，技能目录与按需激活由 `AgentSkills` / `SkillToolHandler` 托管，而任务生命周期、授权校验、预算扣减与落库回执全部由产品控制面掌握。
 
 ```text
 agent/{ownerId}/
@@ -89,7 +89,7 @@ agent/{ownerId}/
 - `FencedSandbox` 维护最近持久化指纹 `lastSavedFingerprint`。存在历史指纹时优先运行远端条件脚本 `snapshot_if_changed.py`：未变化直接返回 `UNCHANGED:<sha256>`，同账号/任务/目标修订/同实例且无在途 `dispatched`/`unknown` 命令时，`WorkspaceCheckpoints.saveWithFingerprint` 复用已有物理临时对象创建逻辑检查点；发生变化则返回 `CHANGED:<sha256>` 并上传新 PAX tar。
 - 恢复时仅恢复最新有效检查点。大批量只读 `inputs/` 投影通过 `E2bWorkspaceFiles.projectReadOnlyBatch` 分块打包确定性 ZIP（每块 ≤ 4 MiB、单次 ≤ 1,000 条目 / 32 MiB）交由 `project_readonly_zip.py` 解压并按 `root` 密封。开启 `allowInternet=true` 时，检查点与用户技能包优先签发 60 秒只读预签名 GET 由 E2B 直连拉取并核验字节数与 SHA-256，避免占用业务服务器出口流量；离线模式或预签名不可用时自动回退为服务端内联传输。
 - `SandboxToolBindings` 为 `execute` 注入默认 `timeout=60`（上限 `180s`），并在返回 `ToolResultBlock` 前重检致命失败；执行收尾若沙箱已处于致命状态，跳过无效的 `pause:` 快照。
-- 个人与内置技能通过 `UserSkillRepository` 按可信 owner 和任务冻结快照 `FrozenSkill` 过滤。`load_skill` 按需加载技能完整 `SKILL.md` 正文、附带文件列表与沙箱路径提示，并将已激活技能名持久化至 `agent_tasks.activated_skills`；首次激活 `SKILL.md` 时直接读取冻结快照，不需要额外访问 R2。
+- 个人与内置技能由 `AgentSkills` 与 `SkillToolHandler` 按可信 owner 和任务冻结快照 `FrozenSkill` 过滤提供。`load_skill` 按需加载技能完整 `SKILL.md` 正文、附带文件列表与沙箱路径提示，并将已激活技能名持久化至 `agent_tasks.activated_skills`；首次激活 `SKILL.md` 时直接读取冻结快照，不需要额外访问 R2。
 - 当 `TaskExecutionMiddleware.onActing` 分派技能读取工具前，会先通知 `DemandSandbox.notifySkillAccessed`：如果沙箱已经激活，则通过 `SandboxSkillProjector` 按需将对应技能增量挂载到 `/home/user/workspace/skills/<name>/`，避免并发 `execute` 找不到文件。自定义技能的附带文件由 `AssetSkillBundleStore`（带 32 MiB / 64 条目进程内 LRU 缓存）从私有 `assets` 读取，不扫描宿主机目录，也不向模型开放 `skill_manage`。远端 `mount_skills.py` 依据 `skills/.manifest.json` 跳过未变更技能并清理过期目录。
 
 ### 按需激活与实例续期
