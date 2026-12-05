@@ -1,6 +1,7 @@
 import 'package:uuid/uuid.dart';
 
 import '../../data/api_client.dart';
+import '../../ui/core/kb_formatters.dart' show kbNonEmptyString;
 
 class UnconfirmedServiceSave implements Exception {
   const UnconfirmedServiceSave();
@@ -94,15 +95,12 @@ class ToolServiceSession {
       'baseRevision': data!['revision'],
       'enabled': enabled,
       'apiKey': apiKey.isEmpty ? null : apiKey,
-      'templateId': provider == 'e2b' && templateId.trim().isNotEmpty
-          ? templateId.trim()
-          : null,
+      'templateId': provider == 'e2b' ? kbNonEmptyString(templateId) : null,
       'clearCredential': clearCredential,
       if (provider == 'e2b') 'allowInternet': allowInternet,
       if (provider == 'outbound_proxy')
-        'endpointUrl': endpointUrl.trim().isEmpty
-            ? null
-            : endpointUrl.trim().replaceFirst(RegExp(r'/+$'), ''),
+        'endpointUrl': kbNonEmptyString(endpointUrl)
+            ?.replaceFirst(RegExp(r'/+$'), ''),
     };
     try {
       final result = Map<String, dynamic>.from(

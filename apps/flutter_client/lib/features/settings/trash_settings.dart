@@ -130,8 +130,8 @@ class _TrashSettingsState extends State<TrashSettings> {
   String _itemTitle(Map<String, dynamic> item, {required bool isCaptures}) {
     for (final key
         in isCaptures ? ['title', 'displayTitle', 'rawText'] : ['title']) {
-      final text = item[key];
-      if (text is String && text.trim().isNotEmpty) return text.trim();
+      final text = kbNonEmptyString(item[key]);
+      if (text != null) return text;
     }
     return isCaptures ? '无标题卡片' : '无标题';
   }
