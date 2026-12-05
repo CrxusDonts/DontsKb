@@ -8,7 +8,7 @@ import com.donts.backend.identity.application.port.LoginThrottle;
 import com.donts.backend.identity.application.port.SessionGateway;
 import com.donts.backend.identity.domain.model.Account;
 import com.donts.backend.identity.domain.repository.AccountRepository;
-import java.nio.charset.StandardCharsets;
+import com.google.common.base.Utf8;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -16,6 +16,7 @@ import java.util.Locale;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import org.apache.commons.lang3.StringUtils;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -114,9 +115,7 @@ public class IdentityService implements IdentityApi {
     // 1. 归一化账号并执行共享限流，拒绝超长输入，避免异常摘要开销。
     String normalized = normalizeUsername(username);
     throttle.check(normalized, remoteAddress);
-    if (password == null
-        || password.isEmpty()
-        || password.getBytes(StandardCharsets.UTF_8).length > 72) {
+    if (StringUtils.isEmpty(password) || Utf8.encodedLength(password) > 72) {
       throw new BusinessException(ErrorCode.INVALID_CREDENTIALS);
     }
 
@@ -278,9 +277,7 @@ public class IdentityService implements IdentityApi {
   public UserView initialize(String username, String password) {
     // 本地维护入口只创建新账号，禁止覆盖已有摘要；数据库唯一约束处理并发初始化。
     String normalized = normalizeUsername(username);
-    if (password == null
-        || password.length() < 12
-        || password.getBytes(StandardCharsets.UTF_8).length > 72) {
+    if (password == null || password.length() < 12 || Utf8.encodedLength(password) > 72) {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
     }
     if (accounts.findByUsername(normalized).isPresent()) {

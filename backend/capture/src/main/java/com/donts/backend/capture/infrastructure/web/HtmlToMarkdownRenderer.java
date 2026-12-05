@@ -5,6 +5,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
+import org.apache.commons.lang3.StringUtils;
 import org.jsoup.nodes.Element;
 import org.jsoup.nodes.Node;
 import org.jsoup.nodes.TextNode;
@@ -60,7 +61,7 @@ final class HtmlToMarkdownRenderer {
   private boolean firstHeadingConsumed;
 
   private HtmlToMarkdownRenderer(String pageTitle) {
-    this.normalizedPageTitle = pageTitle == null ? "" : pageTitle.strip();
+    this.normalizedPageTitle = StringUtils.stripToEmpty(pageTitle);
   }
 
   static String render(Element container, String pageTitle) {
@@ -132,7 +133,7 @@ final class HtmlToMarkdownRenderer {
       return;
     }
     firstHeadingConsumed = true;
-    int level = Math.min(6, Math.max(1, tag.charAt(1) - '0'));
+    int level = Math.clamp(tag.charAt(1) - '0', 1, 6);
     appendBlock("#".repeat(level) + " " + text);
   }
 
@@ -364,10 +365,10 @@ final class HtmlToMarkdownRenderer {
   }
 
   private static String resolveHttpUrl(String raw) {
-    if (raw == null || raw.isBlank()) {
+    String clean = StringUtils.stripToNull(raw);
+    if (clean == null) {
       return null;
     }
-    String clean = raw.strip();
     String lower = clean.toLowerCase(Locale.ROOT);
     if (!lower.startsWith("http://") && !lower.startsWith("https://")) {
       return null;
@@ -422,7 +423,7 @@ final class HtmlToMarkdownRenderer {
   }
 
   private void appendBlock(String block) {
-    if (block == null || block.isBlank()) {
+    if (StringUtils.isBlank(block)) {
       return;
     }
     if (!out.isEmpty()) {
@@ -434,7 +435,8 @@ final class HtmlToMarkdownRenderer {
   private String finish() {
     String normalized = out.toString().replaceAll("\\n{3,}", "\n\n").strip();
     if (normalized.length() > CaptureValidation.MAX_READABLE_MARKDOWN_CHARS) {
-      return normalized.substring(0, CaptureValidation.MAX_READABLE_MARKDOWN_CHARS).stripTrailing();
+      return StringUtils.truncate(normalized, CaptureValidation.MAX_READABLE_MARKDOWN_CHARS)
+          .stripTrailing();
     }
     return normalized;
   }

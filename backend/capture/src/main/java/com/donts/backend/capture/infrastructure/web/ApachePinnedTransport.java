@@ -16,6 +16,7 @@ import java.util.Locale;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import org.apache.commons.lang3.StringUtils;
 import org.apache.hc.client5.http.classic.methods.HttpGet;
 import org.apache.hc.client5.http.config.RequestConfig;
 import org.apache.hc.client5.http.impl.classic.CloseableHttpClient;
@@ -72,7 +73,7 @@ public class ApachePinnedTransport implements WebTransport {
       request.setHeader(HttpHeaders.ACCEPT, spec.acceptHeader());
       request.setHeader(HttpHeaders.USER_AGENT, USER_AGENT);
       request.setHeader(HttpHeaders.ACCEPT_ENCODING, "identity");
-      if (spec.authorizationHeader() != null && !spec.authorizationHeader().isBlank()) {
+      if (StringUtils.isNotBlank(spec.authorizationHeader())) {
         request.setHeader(HttpHeaders.AUTHORIZATION, spec.authorizationHeader());
       }
 
@@ -195,8 +196,6 @@ public class ApachePinnedTransport implements WebTransport {
     if (contentType == null) {
       return "";
     }
-    int semicolon = contentType.indexOf(';');
-    String essence = semicolon >= 0 ? contentType.substring(0, semicolon) : contentType;
-    return essence.trim().toLowerCase(Locale.ROOT);
+    return StringUtils.substringBefore(contentType, ";").trim().toLowerCase(Locale.ROOT);
   }
 }

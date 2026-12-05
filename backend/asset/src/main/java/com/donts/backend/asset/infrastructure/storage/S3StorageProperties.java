@@ -4,6 +4,7 @@ import java.net.InetAddress;
 import java.net.URI;
 import lombok.Getter;
 import lombok.Setter;
+import org.apache.commons.lang3.StringUtils;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
 @Getter
@@ -49,8 +50,7 @@ public class S3StorageProperties {
     requireStorageConfiguration();
     URI parsed =
         parseEndpoint(
-            uploadEndpoint == null || uploadEndpoint.isBlank() ? endpoint : uploadEndpoint,
-            "backend.asset.upload-endpoint");
+            StringUtils.defaultIfBlank(uploadEndpoint, endpoint), "backend.asset.upload-endpoint");
     if ("http".equals(parsed.getScheme()) && !isLoopback(parsed.getHost())) {
       throw new IllegalStateException("附件浏览器上传端点必须使用 HTTPS，只有本机回环允许 HTTP");
     }
@@ -91,17 +91,10 @@ public class S3StorageProperties {
   }
 
   private void requireStorageConfiguration() {
-    if (endpoint == null
-        || endpoint.isBlank()
-        || region == null
-        || region.isBlank()
+    if (StringUtils.isAnyBlank(endpoint, region, accessKey, secretKey)
         || bucket == null
         || !bucket.matches("[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]")
-        || bucket.contains("..")
-        || accessKey == null
-        || accessKey.isBlank()
-        || secretKey == null
-        || secretKey.isBlank()) {
+        || bucket.contains("..")) {
       throw new IllegalStateException(
           "启用附件需完整配置 backend.asset 的 endpoint、region、bucket、access-key 和 secret-key");
     }

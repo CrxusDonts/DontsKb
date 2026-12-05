@@ -7,6 +7,7 @@ import com.donts.backend.capture.domain.model.Capture;
 import com.donts.backend.capture.domain.model.CaptureAsset;
 import com.donts.backend.capture.domain.model.CaptureEntry;
 import com.donts.backend.capture.domain.model.CaptureKind;
+import com.donts.backend.capture.domain.model.CaptureValidation;
 import com.donts.backend.capture.domain.model.CaptureWithEntries;
 import com.donts.backend.capture.domain.snapshot.model.CaptureSnapshot;
 import com.donts.backend.common.error.BusinessException;
@@ -43,6 +44,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Pattern;
 import lombok.RequiredArgsConstructor;
+import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
 
@@ -94,7 +96,7 @@ public class CaptureDocumentPromoter {
     Capture capture = detail.capture();
     String snapshotTitle = snapshot == null ? null : snapshot.title();
     String candidateTitle =
-        requestedTitle != null && !requestedTitle.isBlank()
+        StringUtils.isNotBlank(requestedTitle)
             ? requestedTitle
             : capture.displayTitle(snapshotTitle);
     String documentTitle = sanitizeDocumentTitle(candidateTitle);
@@ -174,10 +176,10 @@ public class CaptureDocumentPromoter {
     }
     if (snapshot != null) {
       StringBuilder meta = new StringBuilder();
-      if (snapshot.siteName() != null && !snapshot.siteName().isBlank()) {
+      if (StringUtils.isNotBlank(snapshot.siteName())) {
         meta.append(" · ").append(snapshot.siteName());
       }
-      if (snapshot.author() != null && !snapshot.author().isBlank()) {
+      if (StringUtils.isNotBlank(snapshot.author())) {
         meta.append(" · ").append(snapshot.author());
       }
       if (!meta.isEmpty()) {
@@ -232,9 +234,7 @@ public class CaptureDocumentPromoter {
       return;
     }
     if (!snapshot.hasReadableContent()) {
-      if (capture.kind() == CaptureKind.LINK
-          && snapshot.description() != null
-          && !snapshot.description().isBlank()) {
+      if (capture.kind() == CaptureKind.LINK && StringUtils.isNotBlank(snapshot.description())) {
         blocks.add(literalParagraph(snapshot.description()));
       }
       return;
@@ -280,7 +280,7 @@ public class CaptureDocumentPromoter {
 
   private static EditorNode assetBlock(AssetView asset, String altText) {
     String blockId = newBlockId();
-    String resolvedAlt = altText == null || altText.isBlank() ? asset.fileName() : altText;
+    String resolvedAlt = StringUtils.defaultIfBlank(altText, asset.fileName());
     if (EditorMediaTypes.SUPPORTED_IMAGE_MIME_TYPES.contains(asset.contentType())) {
       AssetImageAttributes attributes =
           new AssetImageAttributes(
@@ -323,7 +323,7 @@ public class CaptureDocumentPromoter {
   }
 
   private static String sanitizeDocumentTitle(String raw) {
-    if (raw == null || raw.isBlank()) {
+    if (StringUtils.isBlank(raw)) {
       return "收集材料";
     }
     StringBuilder cleaned = new StringBuilder();
@@ -340,10 +340,7 @@ public class CaptureDocumentPromoter {
     if (stripped.isEmpty() || !StandardCharsets.UTF_8.newEncoder().canEncode(stripped)) {
       return "收集材料";
     }
-    if (stripped.codePointCount(0, stripped.length()) > MAX_DOCUMENT_TITLE_CODE_POINTS) {
-      return stripped.substring(0, stripped.offsetByCodePoints(0, MAX_DOCUMENT_TITLE_CODE_POINTS));
-    }
-    return stripped;
+    return CaptureValidation.truncateCodePoints(stripped, MAX_DOCUMENT_TITLE_CODE_POINTS);
   }
 
   private static String newBlockId() {

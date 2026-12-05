@@ -20,6 +20,8 @@ import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
 import lombok.RequiredArgsConstructor;
+import org.springframework.web.util.UriComponents;
+import org.springframework.web.util.UriComponentsBuilder;
 
 /**
  * 原生正文的页面、块、资源和链接同时重映射；告警和已用资源在单次规划内累积。
@@ -150,9 +152,10 @@ final class NativeContentRemapper {
           warnings.add(ExchangeWarningCode.UNSELECTED_LINK_AS_TEXT.at(path));
         } else {
           String rewritten = "/documents/" + ids.get(target);
-          if (href.getRawQuery() != null && href.getRawQuery().startsWith("block=")) {
-            String originalBlock =
-                URLDecoder.decode(href.getRawQuery().substring(6), StandardCharsets.UTF_8);
+          UriComponents parsedHref = UriComponentsBuilder.fromUri(href).build();
+          String rawBlock = parsedHref.getQueryParams().getFirst("block");
+          if (rawBlock != null) {
+            String originalBlock = URLDecoder.decode(rawBlock, StandardCharsets.UTF_8);
             String newBlock = blocks.get(target).get(originalBlock);
             if (newBlock == null) {
               warnings.add(ExchangeWarningCode.FRAGMENT_NOT_PRESERVED.at(path));

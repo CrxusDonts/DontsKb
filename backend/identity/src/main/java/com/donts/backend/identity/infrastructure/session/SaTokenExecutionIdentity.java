@@ -1,6 +1,7 @@
 package com.donts.backend.identity.infrastructure.session;
 
 import cn.dev33.satoken.stp.StpUtil;
+import com.donts.backend.common.digest.DigestUtils;
 import com.donts.backend.identity.api.ExecutionIdentity;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
@@ -26,7 +27,7 @@ public class SaTokenExecutionIdentity implements ExecutionIdentity {
     return tokens.stream()
         .anyMatch(
             token -> {
-              String tokenDigest = SaTokenSessions.sha256(token);
+              String tokenDigest = DigestUtils.sha256Hex(token);
               if (!tokenDigest.equals(reference.digest())) {
                 return false;
               }

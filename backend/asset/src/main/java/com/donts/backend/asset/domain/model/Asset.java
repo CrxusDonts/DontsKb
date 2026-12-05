@@ -40,9 +40,6 @@ public record Asset(
   /**
    * 已持久化对象的有界读取预算；上传策略收紧不能令合法历史对象不可读。
    */
-  /**
-   * 已持久化对象的有界读取预算；上传策略收紧不能令合法历史对象不可读。
-   */
   public static final int MAX_STORED_BYTES = 20 * 1024 * 1024;
 
   /**

@@ -4,6 +4,7 @@ import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
 import com.donts.backend.common.validation.UuidValidator;
 import com.donts.backend.knowledge.domain.content.model.DocumentContent;
+import org.apache.commons.lang3.StringUtils;
 
 /**
  * 创建正文、父子关系及幂等回执的单次输入，归属只来自服务端认证。
@@ -17,7 +18,7 @@ import com.donts.backend.knowledge.domain.content.model.DocumentContent;
 public record CreateDocumentCommand(
     String title, DocumentContent content, String operationId, String parentId, Integer position) {
   public CreateDocumentCommand {
-    title = title == null ? "" : title.strip();
+    title = StringUtils.stripToEmpty(title);
     operationId = normalizedId(operationId);
     parentId = normalizedId(parentId);
     if (content == null || (position != null && position < 0)) {

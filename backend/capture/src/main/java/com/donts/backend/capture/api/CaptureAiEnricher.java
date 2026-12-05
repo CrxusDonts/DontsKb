@@ -9,6 +9,7 @@ import java.util.Objects;
 import lombok.Builder;
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;
+import org.apache.commons.lang3.StringUtils;
 
 /**
  * 收集箱后台 AI 理解扩展点（SPI）。
@@ -80,7 +81,7 @@ public interface CaptureAiEnricher {
    */
   record ImageSample(String mediaType, byte[] bytes, Integer width, Integer height) {
     public ImageSample {
-      if (mediaType == null || mediaType.isBlank() || bytes == null || bytes.length == 0) {
+      if (StringUtils.isBlank(mediaType) || bytes == null || bytes.length == 0) {
         throw new BusinessException(ErrorCode.INVALID_INPUT);
       }
       bytes = bytes.clone();
@@ -171,7 +172,7 @@ public interface CaptureAiEnricher {
 
     /** 标题、来源地址和站点名提供定位信息，独立的正文、追记和网页简介才是文字材料。 */
     public SummaryBasis textBasis() {
-      if (snapshotMarkdown != null && !snapshotMarkdown.isBlank()) {
+      if (StringUtils.isNotBlank(snapshotMarkdown)) {
         return SummaryBasis.PAGE_TEXT;
       }
       if (hasContentBeyondUrl(rawText)
@@ -185,7 +186,7 @@ public interface CaptureAiEnricher {
     }
 
     private static boolean hasContentBeyondUrl(String text) {
-      return text != null && !text.isBlank() && !CaptureValidation.safeSourceUrl(text.strip());
+      return StringUtils.isNotBlank(text) && !CaptureValidation.safeSourceUrl(text.strip());
     }
   }
 

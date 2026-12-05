@@ -5,6 +5,7 @@ import com.donts.backend.knowledge.api.content.TiptapAttributes;
 import com.donts.backend.knowledge.api.content.TiptapNodes;
 import com.donts.backend.knowledge.api.content.TiptapWireKeys;
 import com.donts.backend.knowledge.api.draft.CapabilityFamily;
+import com.donts.backend.knowledge.api.draft.DraftFormat;
 import com.donts.backend.knowledge.application.contentdraft.semantic.ColumnsEditAction;
 import com.donts.backend.knowledge.application.contentdraft.semantic.ListEditAction;
 import com.donts.backend.knowledge.application.contentdraft.semantic.SemanticOperationType;
@@ -70,6 +71,30 @@ public final class ContentCapabilities {
   private static final String EXAMPLE_PREVIEW_ASSET_ID = "33333333-3333-4333-8333-333333333333";
 
   private ContentCapabilities() {}
+
+  public static Map<String, Object> summary() {
+    List<Map<String, String>> nodes =
+        Arrays.stream(EditorNodeType.values())
+            .map(type -> Map.of(TiptapWireKeys.TYPE, type.getCode(), "description", type.getDesc()))
+            .toList();
+    return Map.of(
+        TiptapWireKeys.SCHEMA_VERSION,
+        4,
+        "formats",
+        List.of(DraftFormat.MARKDOWN.getCode(), DraftFormat.NATIVE.getCode()),
+        "nodes",
+        nodes,
+        TiptapWireKeys.MARKS,
+        EditorMarkType.codes(),
+        "limits",
+        Map.of("maxInlineBytes", 65536, "maxDepth", 64),
+        "rules",
+        List.of(
+            "所有容器必须满足原生父子结构；新块ID可省略，服务器稳定生成。",
+            "heading.level为1..6；columns仅2/3列，ratios每项15..85且总和100；不允许嵌套分栏。",
+            "表格行列不超过100；合并跨度必须覆盖合法网格；code mark与其他样式互斥。",
+            "资源必须实际归本人且元数据匹配；图表源和预览成对，图形生成能力另查工具目录。"));
+  }
 
   public static List<Map<String, Object>> details(String family) {
     CapabilityFamily requested =

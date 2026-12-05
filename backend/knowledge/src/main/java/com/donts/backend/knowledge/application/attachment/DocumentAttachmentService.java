@@ -12,9 +12,11 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.*;
 import lombok.RequiredArgsConstructor;
+import org.apache.commons.lang3.StringUtils;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.CollectionUtils;
 
 @Service
 @RequiredArgsConstructor
@@ -63,7 +65,7 @@ public class DocumentAttachmentService {
    */
   @Transactional
   public void bindBatch(String ownerId, Map<String, List<String>> requested) {
-    if (requested == null || requested.isEmpty() || requested.size() > 100) {
+    if (CollectionUtils.isEmpty(requested) || requested.size() > 100) {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
     }
     if (!attachments.lockOwner(ownerId)) {
@@ -111,7 +113,7 @@ public class DocumentAttachmentService {
       throw new BusinessException(ErrorCode.NOT_FOUND);
     }
     documents.requireActiveOwned(ownerId, documentId);
-    if (assetId == null || assetId.isBlank() || assetId.length() > 36) {
+    if (StringUtils.isBlank(assetId) || assetId.length() > 36) {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
     }
     AssetView asset = assets.get(ownerId, assetId);
@@ -139,7 +141,7 @@ public class DocumentAttachmentService {
       throw new BusinessException(ErrorCode.NOT_FOUND);
     }
     documents.requireActiveOwned(ownerId, documentId);
-    if (assetId == null || assetId.isBlank() || assetId.length() > 36) {
+    if (StringUtils.isBlank(assetId) || assetId.length() > 36) {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
     }
     assets.get(ownerId, assetId);

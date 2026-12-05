@@ -1,6 +1,8 @@
 package com.donts.backend.identity.application.device.dto;
 
 import java.net.URI;
+import java.util.Objects;
+import org.apache.commons.lang3.StringUtils;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
 /**
@@ -11,7 +13,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 @ConfigurationProperties("backend.identity")
 public record DeviceIdentityProperties(String appOrigin) {
   public DeviceIdentityProperties {
-    appOrigin = appOrigin == null ? "http://localhost:5173" : appOrigin;
+    appOrigin = Objects.requireNonNullElse(appOrigin, "http://localhost:5173");
     URI uri = URI.create(appOrigin);
     boolean localHttp =
         "http".equals(uri.getScheme())
@@ -28,8 +30,6 @@ public record DeviceIdentityProperties(String appOrigin) {
       throw new IllegalArgumentException(
           "backend.identity.app-origin must be a trusted HTTPS or loopback origin");
     }
-    if (appOrigin.endsWith("/")) {
-      appOrigin = appOrigin.substring(0, appOrigin.length() - 1);
-    }
+    appOrigin = StringUtils.removeEnd(appOrigin, "/");
   }
 }

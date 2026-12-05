@@ -34,6 +34,9 @@ import java.nio.charset.StandardCharsets;
 import java.util.Optional;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
+import org.apache.commons.lang3.StringUtils;
+import org.springframework.web.util.UriComponents;
+import org.springframework.web.util.UriComponentsBuilder;
 import org.w3c.dom.Element;
 import org.w3c.dom.Node;
 
@@ -154,16 +157,11 @@ final class BlogBlockRenderer {
       context.warnings().add(ProjectionWarning.PRIVATE_LINK_AS_TEXT);
       return null;
     }
-    String query = URI.create(href).getRawQuery();
-    if (query != null) {
-      for (String parameter : query.split("&")) {
-        if (parameter.startsWith("block=") && parameter.length() > 6) {
-          return link
-              + "#"
-              + BlogLayoutStyler.anchor(
-                  URLDecoder.decode(parameter.substring(6), StandardCharsets.UTF_8));
-        }
-      }
+    UriComponents components = UriComponentsBuilder.fromUri(URI.create(href)).build();
+    String rawBlock = components.getQueryParams().getFirst("block");
+    if (StringUtils.isNotEmpty(rawBlock)) {
+      String decodedBlock = URLDecoder.decode(rawBlock, StandardCharsets.UTF_8);
+      return link + "#" + BlogLayoutStyler.anchor(decodedBlock);
     }
     return link;
   }
@@ -404,7 +402,7 @@ final class BlogBlockRenderer {
       String alt = assetImage.attributes().alt().value();
       image(
           assetImage.attributes().assetId().value(),
-          alt != null && !alt.isEmpty() ? alt : name,
+          StringUtils.defaultIfEmpty(alt, name),
           figure,
           context);
     } else if (node instanceof HtmlEmbedNode embed) {

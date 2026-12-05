@@ -18,6 +18,7 @@ import org.apache.commons.compress.archivers.zip.ZipArchiveEntry;
 import org.apache.commons.compress.archivers.zip.ZipArchiveOutputStream;
 import org.apache.commons.compress.archivers.zip.ZipFile;
 import org.apache.commons.compress.utils.SeekableInMemoryByteChannel;
+import org.apache.commons.lang3.StringUtils;
 
 /**
  * 使用成熟中央目录读取器；业务层额外验证路径、CRC和压缩预算。
@@ -40,8 +41,8 @@ public final class ZipArchives {
           throw ExchangeLimits.tooLarge();
         }
         String name = entry.getName();
-        if (entry.isDirectory() && name.endsWith("/")) {
-          name = name.substring(0, name.length() - 1);
+        if (entry.isDirectory()) {
+          name = StringUtils.removeEnd(name, "/");
         }
         String path = ExchangeLimits.path(name);
         if (result.containsKey(path)

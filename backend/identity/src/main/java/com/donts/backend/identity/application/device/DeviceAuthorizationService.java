@@ -28,6 +28,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.*;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
@@ -96,7 +97,7 @@ public class DeviceAuthorizationService {
   @Transactional
   public DeviceGrant authorize(String displayName, String remoteAddress) {
     throttle.checkPerMinute(DeviceThrottleOperation.DEVICE_AUTHORIZE, remoteAddress, 10);
-    String name = displayName == null ? "" : displayName.strip();
+    String name = StringUtils.stripToEmpty(displayName);
     if (name.isEmpty()
         || name.codePointCount(0, name.length()) > 100
         || name.codePoints().anyMatch(Character::isISOControl)
@@ -113,8 +114,8 @@ public class DeviceAuthorizationService {
     String userCode = code.substring(0, 4) + "-" + code.substring(4);
     Instant now = clock.instant().truncatedTo(ChronoUnit.MICROS);
     String requestId = UUID.randomUUID().toString();
-    String deviceHash = digest(deviceCode);
-    String userHash = digest(code.toString());
+    String deviceHash = DigestUtils.sha256Hex(deviceCode);
+    String userHash = DigestUtils.sha256Hex(code.toString());
     DeviceAuthorization request =
         new DeviceAuthorization(
             requestId,
@@ -144,7 +145,7 @@ public class DeviceAuthorizationService {
   public DeviceInspection inspect(String ownerId, String userCode) {
     throttle.checkPerMinute(DeviceThrottleOperation.DEVICE_INSPECT, ownerId, 30);
     String normalizedCode = normalizeUserCode(userCode);
-    String userHash = digest(normalizedCode);
+    String userHash = DigestUtils.sha256Hex(normalizedCode);
     DeviceAuthorization request =
         store
             .findByUserHash(userHash)
@@ -163,7 +164,7 @@ public class DeviceAuthorizationService {
     DeviceDecisionAction action = DeviceDecisionAction.fromCode(decision);
     throttle.checkPerMinute(DeviceThrottleOperation.DEVICE_DECISION, ownerId, 20);
     String normalizedCode = normalizeUserCode(userCode);
-    String userHash = digest(normalizedCode);
+    String userHash = DigestUtils.sha256Hex(normalizedCode);
     DeviceAuthorization current =
         store
             .lockByUserHash(userHash)
@@ -179,7 +180,7 @@ public class DeviceAuthorizationService {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
     }
     throttle.checkPerMinute(DeviceThrottleOperation.DEVICE_TOKEN, remoteAddress, 60);
-    String deviceHash = digest(deviceCode);
+    String deviceHash = DigestUtils.sha256Hex(deviceCode);
     DeviceAuthorization current =
         store
             .lockByDeviceHash(deviceHash)
@@ -300,10 +301,6 @@ public class DeviceAuthorizationService {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
     }
     return code;
-  }
-
-  private String digest(String value) {
-    return DigestUtils.sha256Hex(value);
   }
 
   private void revokeUnconfirmed(String owner, String id) {

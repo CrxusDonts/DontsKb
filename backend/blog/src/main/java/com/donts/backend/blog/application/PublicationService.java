@@ -90,7 +90,7 @@ public class PublicationService {
               post.metadata(),
               preview.id(),
               preview.metadata().slug(),
-              post.publishedAt() == null ? now : post.publishedAt());
+              Objects.requireNonNullElse(post.publishedAt(), now));
       store.savePost(changed);
       receipt =
           PublicationReceipt.published(

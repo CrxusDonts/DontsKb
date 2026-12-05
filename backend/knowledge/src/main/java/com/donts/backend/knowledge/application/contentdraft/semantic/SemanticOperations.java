@@ -13,6 +13,7 @@ import com.donts.backend.knowledge.api.edit.*;
 import com.donts.backend.knowledge.domain.content.edit.EditableContent;
 import com.donts.backend.knowledge.domain.content.editor.model.*;
 import com.donts.backend.knowledge.domain.content.model.DocumentContent;
+import com.google.common.base.Utf8;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
 import java.util.function.BiFunction;
@@ -68,7 +69,7 @@ public final class SemanticOperations {
   public DraftOperations compile(Object input, int maxBytes) {
     if (!(input instanceof List<?> list)
         || list.size() > 100
-        || JsonUtils.toJson(input).getBytes(StandardCharsets.UTF_8).length > maxBytes) {
+        || Utf8.encodedLength(JsonUtils.toJson(input)) > maxBytes) {
       return problem(
           0, error(DraftIssueCode.INVALID_ARGUMENT, "", "最多100项操作，且不能超过当前准备字节预算。").issue());
     }
@@ -185,7 +186,7 @@ public final class SemanticOperations {
               value.blockId(),
               value.text(),
               value.replacement(),
-              value.expectedOccurrences() == null ? 1 : value.expectedOccurrences());
+              Objects.requireNonNullElse(value.expectedOccurrences(), 1));
       case ContentEditOperation.Move value ->
           tree.move(value.blockIds(), value.parentBlockId(), value.beforeBlockId());
       case ContentEditOperation.Delete value -> tree.delete(value.blockIds());

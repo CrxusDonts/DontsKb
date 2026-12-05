@@ -45,9 +45,11 @@ import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.CollectionUtils;
 
 /**
  * 收集卡片后台 AI 理解编排服务：通过可选 {@link CaptureAiEnricher} SPI 执行摘要、多模态图片说明与自动标签生成。
@@ -297,9 +299,7 @@ public class CaptureEnrichmentService implements CaptureEnrichmentWorkerPort {
     String boundedMarkdown = null;
     if (snapshot != null && snapshot.hasReadableContent()) {
       boundedMarkdown =
-          snapshot.readableMarkdown().length() > MAX_ENRICHMENT_MARKDOWN_CHARS
-              ? snapshot.readableMarkdown().substring(0, MAX_ENRICHMENT_MARKDOWN_CHARS)
-              : snapshot.readableMarkdown();
+          StringUtils.truncate(snapshot.readableMarkdown(), MAX_ENRICHMENT_MARKDOWN_CHARS);
     }
     List<String> entryTexts = detail.entries().stream().map(CaptureEntry::body).toList();
     return EnrichmentRequest.builder()
@@ -370,7 +370,7 @@ public class CaptureEnrichmentService implements CaptureEnrichmentWorkerPort {
   }
 
   private static List<String> sanitizeAiTags(List<String> rawTags) {
-    if (rawTags == null || rawTags.isEmpty()) {
+    if (CollectionUtils.isEmpty(rawTags)) {
       return List.of();
     }
     Map<String, String> deduped = new LinkedHashMap<>();
@@ -421,10 +421,7 @@ public class CaptureEnrichmentService implements CaptureEnrichmentWorkerPort {
   }
 
   private static String sanitizeErrorCode(String errorCode) {
-    if (errorCode == null || errorCode.isBlank()) {
-      return "enrichment_failed";
-    }
-    String trimmed = errorCode.strip();
-    return trimmed.length() <= 64 ? trimmed : trimmed.substring(0, 64);
+    String trimmed = StringUtils.stripToNull(errorCode);
+    return trimmed == null ? "enrichment_failed" : StringUtils.truncate(trimmed, 64);
   }
 }

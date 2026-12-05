@@ -1,7 +1,7 @@
 package com.donts.backend.blog.infrastructure.cache;
 
 import com.donts.backend.blog.application.cache.port.BlogPageCache;
-import java.nio.charset.StandardCharsets;
+import com.google.common.base.Utf8;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
@@ -38,7 +38,7 @@ public class RedisBlogPageCache implements BlogPageCache {
 
   @Override
   public void put(String key, String html) {
-    if (html.getBytes(StandardCharsets.UTF_8).length <= MAX_BYTES) {
+    if (Utf8.encodedLength(html) <= MAX_BYTES) {
       RMapCache<String, String> cache = map();
       cache.setMaxSize(20, EvictionMode.LRU);
       cache.put(key, html, 10, TimeUnit.MINUTES);

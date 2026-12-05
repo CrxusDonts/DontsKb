@@ -11,6 +11,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.*;
 import lombok.RequiredArgsConstructor;
+import org.apache.commons.io.FilenameUtils;
 import org.jsoup.Jsoup;
 import org.jsoup.nodes.Document;
 import org.jsoup.parser.Parser;
@@ -61,7 +62,7 @@ public class ImportPlanner {
   }
 
   public static String mime(String path) {
-    String extension = path.substring(path.lastIndexOf('.') + 1).toLowerCase(Locale.ROOT);
+    String extension = FilenameUtils.getExtension(path).toLowerCase(Locale.ROOT);
     return switch (extension) {
       case "png" -> "image/png";
       case "jpg", "jpeg" -> "image/jpeg";

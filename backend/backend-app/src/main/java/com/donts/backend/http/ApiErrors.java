@@ -8,6 +8,7 @@ import com.donts.backend.common.error.ErrorCode;
 import com.donts.backend.common.http.SecurityHttpHeaders;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.extern.slf4j.Slf4j;
+import org.apache.commons.lang3.exception.ExceptionUtils;
 import org.redisson.client.RedisException;
 import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.http.HttpHeaders;
@@ -46,13 +47,10 @@ public class ApiErrors {
 
   @ExceptionHandler(SaTokenException.class)
   ApiResponse<Void> saToken(SaTokenException error, HttpServletResponse response) {
-    Throwable cause = error;
-    while (cause != null) {
-      if (cause instanceof RedisException) {
-        log.warn("依赖访问失败，异常类别：{}", cause.getClass().getSimpleName());
-        return response(ErrorCode.DEPENDENCY_UNAVAILABLE, response);
-      }
-      cause = cause.getCause();
+    RedisException redis = ExceptionUtils.throwableOfType(error, RedisException.class);
+    if (redis != null) {
+      log.warn("依赖访问失败，异常类别：{}", redis.getClass().getSimpleName());
+      return response(ErrorCode.DEPENDENCY_UNAVAILABLE, response);
     }
     return response(ErrorCode.UNAUTHENTICATED, response);
   }

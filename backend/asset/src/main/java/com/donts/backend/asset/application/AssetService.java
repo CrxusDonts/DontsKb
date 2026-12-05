@@ -12,6 +12,7 @@ import java.time.Duration;
 import java.util.*;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Service;
@@ -124,11 +125,10 @@ public class AssetService implements AssetApi {
   private Map<String, AssetView> ownedMetadata(
       String ownerId, List<String> assetIds, boolean requireAll) {
     // 输入本身有界且只接受标识，元数据通过一次归属 SQL 获取，不访问原始对象。
-    if (ownerId == null
-        || ownerId.isBlank()
+    if (StringUtils.isBlank(ownerId)
         || assetIds == null
         || assetIds.size() > 100
-        || assetIds.stream().anyMatch(id -> id == null || id.isBlank() || id.length() > 36)) {
+        || assetIds.stream().anyMatch(id -> StringUtils.isBlank(id) || id.length() > 36)) {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
     }
     List<String> distinct = new ArrayList<>(new LinkedHashSet<>(assetIds));
@@ -154,7 +154,7 @@ public class AssetService implements AssetApi {
   @Override
   @Transactional(propagation = Propagation.NOT_SUPPORTED)
   public void discardUnreferenced(String ownerId, String assetId) {
-    if (ownerId == null || ownerId.isBlank() || assetId == null || assetId.isBlank()) {
+    if (StringUtils.isBlank(ownerId) || StringUtils.isBlank(assetId)) {
       return;
     }
     Optional<Asset> target = assets.findOwned(ownerId, assetId);

@@ -1,5 +1,6 @@
 package com.donts.backend.capture.infrastructure.web;
 
+import com.donts.backend.capture.domain.model.CaptureValidation;
 import com.donts.backend.capture.domain.snapshot.model.PublicWebTarget;
 import com.donts.backend.common.json.JsonUtils;
 import java.net.URI;
@@ -7,6 +8,7 @@ import java.util.List;
 import java.util.Map;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
+import org.apache.commons.lang3.StringUtils;
 import org.jsoup.nodes.Document;
 import org.jsoup.nodes.Element;
 
@@ -79,9 +81,10 @@ final class HtmlMetadataExtractor {
     String canonicalUrl =
         resolveSafePublicUrl(
             source,
-            firstNonBlank(
-                attrValue(document.selectFirst("link[rel=canonical]"), "href"),
-                metaContent(document, ATTR_PROPERTY, "og:url")));
+            StringUtils.stripToNull(
+                StringUtils.firstNonBlank(
+                    attrValue(document.selectFirst("link[rel=canonical]"), "href"),
+                    metaContent(document, ATTR_PROPERTY, "og:url"))));
     String coverImageUrl =
         resolveFirstSafePublicUrl(
             source,
@@ -104,7 +107,7 @@ final class HtmlMetadataExtractor {
   private static JsonLdMetadata extractJsonLd(Document document) {
     for (Element script : document.select("script[type=application/ld+json]")) {
       String raw = script.data();
-      if (raw == null || raw.isBlank()) {
+      if (StringUtils.isBlank(raw)) {
         continue;
       }
       try {
@@ -142,7 +145,9 @@ final class HtmlMetadataExtractor {
       }
     }
     String headline =
-        firstNonBlank(stringValue(map.get("headline")), stringValue(map.get(ATTR_NAME)));
+        StringUtils.stripToNull(
+            StringUtils.firstNonBlank(
+                stringValue(map.get("headline")), stringValue(map.get(ATTR_NAME))));
     String description = stringValue(map.get("description"));
     String author = extractPersonName(map.get("author"));
     String publisher = extractPersonName(map.get("publisher"));
@@ -152,7 +157,7 @@ final class HtmlMetadataExtractor {
 
   private static String extractPersonName(Object value) {
     if (value instanceof String str) {
-      return blankToNull(str);
+      return StringUtils.stripToNull(str);
     }
     if (value instanceof Map<?, ?> map) {
       return stringValue(map.get(ATTR_NAME));
@@ -165,10 +170,12 @@ final class HtmlMetadataExtractor {
 
   private static String extractImageUrl(Object value) {
     if (value instanceof String str) {
-      return blankToNull(str);
+      return StringUtils.stripToNull(str);
     }
     if (value instanceof Map<?, ?> map) {
-      return firstNonBlank(stringValue(map.get("url")), stringValue(map.get("contentUrl")));
+      return StringUtils.stripToNull(
+          StringUtils.firstNonBlank(
+              stringValue(map.get("url")), stringValue(map.get("contentUrl"))));
     }
     if (value instanceof List<?> list && !list.isEmpty()) {
       return extractImageUrl(list.getFirst());
@@ -177,7 +184,7 @@ final class HtmlMetadataExtractor {
   }
 
   private static String stringValue(Object value) {
-    return value instanceof String str ? blankToNull(str) : null;
+    return value instanceof String str ? StringUtils.stripToNull(str) : null;
   }
 
   private static String metaContent(Document document, String attrName, String attrValue) {
@@ -194,16 +201,16 @@ final class HtmlMetadataExtractor {
 
   private static String firstHeadingText(Document document) {
     Element heading = document.selectFirst("article h1, main h1, h1");
-    return heading == null ? null : blankToNull(heading.text());
+    return heading == null ? null : StringUtils.stripToNull(heading.text());
   }
 
   private static String firstRelAuthor(Document document) {
     Element author = document.selectFirst("[rel=author]");
-    return author == null ? null : blankToNull(author.text());
+    return author == null ? null : StringUtils.stripToNull(author.text());
   }
 
   private static String attrValue(Element element, String attr) {
-    return element == null ? null : blankToNull(element.attr(attr));
+    return element == null ? null : StringUtils.stripToNull(element.attr(attr));
   }
 
   private static String resolveFirstSafePublicUrl(URI base, String... candidates) {
@@ -217,7 +224,7 @@ final class HtmlMetadataExtractor {
   }
 
   private static String resolveSafePublicUrl(URI base, String candidate) {
-    String clean = blankToNull(candidate);
+    String clean = StringUtils.stripToNull(candidate);
     if (clean == null) {
       return null;
     }
@@ -233,31 +240,10 @@ final class HtmlMetadataExtractor {
     for (String candidate : candidates) {
       String normalized = normalizeSpaces(candidate);
       if (normalized != null) {
-        return truncateCodePoints(normalized, maxCodePoints);
+        return CaptureValidation.truncateCodePoints(normalized, maxCodePoints);
       }
     }
     return null;
-  }
-
-  private static String firstNonBlank(String... values) {
-    for (String value : values) {
-      if (value != null && !value.isBlank()) {
-        return value.strip();
-      }
-    }
-    return null;
-  }
-
-  private static String blankToNull(String value) {
-    return value == null || value.isBlank() ? null : value.strip();
-  }
-
-  private static String truncateCodePoints(String value, int maxCodePoints) {
-    if (value.codePointCount(0, value.length()) <= maxCodePoints) {
-      return value;
-    }
-    int end = value.offsetByCodePoints(0, maxCodePoints);
-    return value.substring(0, end);
   }
 
   /**

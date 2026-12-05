@@ -1,5 +1,7 @@
 package com.donts.backend.knowledge.infrastructure.content.markdown;
 
+import com.donts.backend.knowledge.infrastructure.content.markdown.MarkdownLineSyntax.LineIndent;
+import com.donts.backend.knowledge.infrastructure.content.markdown.MarkdownLineSyntax.QuotePrefix;
 import java.util.HashMap;
 import java.util.Map;
 import lombok.AccessLevel;
@@ -107,36 +109,6 @@ final class CjkEmphasisNormalizer {
         || (ch >= '{' && ch <= '~');
   }
 
-  private static int findLineEnd(String text, int start, int length) {
-    int index = start;
-    while (index < length) {
-      char ch = text.charAt(index);
-      if (ch == '\n' || ch == '\r') {
-        return index;
-      }
-      index++;
-    }
-    return length;
-  }
-
-  private static int skipLineBreak(String text, int lineEnd, int length) {
-    if (lineEnd >= length) {
-      return length;
-    }
-    if (text.charAt(lineEnd) == '\r' && lineEnd + 1 < length && text.charAt(lineEnd + 1) == '\n') {
-      return lineEnd + 2;
-    }
-    return lineEnd + 1;
-  }
-
-  private static int advanceSameChar(String text, int start, int limit, char expected) {
-    int index = start;
-    while (index < limit && text.charAt(index) == expected) {
-      index++;
-    }
-    return index;
-  }
-
   /**
    * 规范化结果，供导入计划在需要时开启哨兵清理。
    *
@@ -144,22 +116,6 @@ final class CjkEmphasisNormalizer {
    * @param insertedSentinel 是否至少插入过一处内部私有哨兵边界
    */
   record Result(String normalized, boolean insertedSentinel) {}
-
-  /**
-   * 单行引用前缀扫描结果。
-   *
-   * @param quoteDepth   当前行开头的引用嵌套层数
-   * @param contentStart 去除引用前缀后的正文起始偏移
-   */
-  private record QuotePrefix(int quoteDepth, int contentStart) {}
-
-  /**
-   * 单行缩进测量结果。
-   *
-   * @param columns       展开制表符后的前导列数
-   * @param firstNonSpace 首个非空白字符偏移量
-   */
-  private record LineIndent(int columns, int firstNonSpace) {}
 
   /**
    * 定界符两侧码点与 CommonMark 左右翼资格。
@@ -291,8 +247,8 @@ final class CjkEmphasisNormalizer {
     private void scan() {
       int pos = 0;
       while (pos < length) {
-        int lineEnd = findLineEnd(source, pos, length);
-        int nextLine = skipLineBreak(source, lineEnd, length);
+        int lineEnd = MarkdownLineSyntax.findLineEnd(source, pos, length);
+        int nextLine = MarkdownLineSyntax.skipLineBreak(source, lineEnd, length);
         pos = processLine(pos, lineEnd, nextLine);
       }
     }
@@ -307,13 +263,14 @@ final class CjkEmphasisNormalizer {
 
     private int processLine(int lineStart, int lineEnd, int nextLine) {
       // 1. 先剥离引用前缀，检查当前是否仍在围栏代码块内。
-      QuotePrefix prefix = scanQuotePrefix(lineStart, lineEnd);
+      QuotePrefix prefix = MarkdownLineSyntax.scanQuotePrefix(source, lineStart, lineEnd);
       if (fenceChar != 0) {
         if (prefix.quoteDepth() < fenceQuoteDepth) {
           fenceChar = 0;
           resetParagraphState();
         } else {
-          if (isClosingFence(prefix.contentStart(), lineEnd)) {
+          if (MarkdownLineSyntax.isClosingFence(
+              source, prefix.contentStart(), lineEnd, fenceChar, fenceLength, fenceIndent)) {
             fenceChar = 0;
             previousLineBlank = false;
           }
@@ -326,7 +283,7 @@ final class CjkEmphasisNormalizer {
         resetParagraphState();
       }
       previousQuoteDepth = prefix.quoteDepth();
-      LineIndent indent = measureIndent(prefix.contentStart(), lineEnd);
+      LineIndent indent = MarkdownLineSyntax.measureIndent(source, prefix.contentStart(), lineEnd);
       if (indent.firstNonSpace() >= lineEnd) {
         resetParagraphState();
         previousLineBlank = true;
@@ -344,7 +301,8 @@ final class CjkEmphasisNormalizer {
         inList = false;
         return nextLine;
       }
-      if (indent.columns() <= 3 && isThematicBreak(indent.firstNonSpace(), lineEnd)) {
+      if (indent.columns() <= 3
+          && MarkdownLineSyntax.isThematicBreak(source, indent.firstNonSpace(), lineEnd)) {
         resetParagraphState();
         previousLineBlank = false;
         inList = false;
@@ -357,24 +315,27 @@ final class CjkEmphasisNormalizer {
 
     private int scanContentLine(int quoteDepth, LineIndent indent, int lineEnd, int nextLine) {
       int inlineStart = indent.firstNonSpace();
-      boolean heading = indent.columns() <= 3 && isAtxHeading(inlineStart, lineEnd);
+      boolean heading =
+          indent.columns() <= 3 && MarkdownLineSyntax.isAtxHeading(source, inlineStart, lineEnd);
       if (heading) {
         resetParagraphState();
         previousLineBlank = false;
         inList = false;
-        int afterHashes = advanceSameChar(source, inlineStart, lineEnd, '#');
+        int afterHashes = MarkdownLineSyntax.advanceSameChar(source, inlineStart, lineEnd, '#');
         int afterLine = scanInline(afterHashes, lineEnd, false);
         resetParagraphState();
         return afterLine;
       }
 
       int listInlineStart =
-          (indent.columns() <= 3 || inList) ? matchListItemStart(inlineStart, lineEnd) : -1;
+          (indent.columns() <= 3 || inList)
+              ? MarkdownLineSyntax.matchListItemStart(source, inlineStart, lineEnd)
+              : -1;
       if (listInlineStart >= 0) {
         resetParagraphState();
         previousLineBlank = false;
         inList = true;
-        LineIndent afterMarker = measureIndent(listInlineStart, lineEnd);
+        LineIndent afterMarker = MarkdownLineSyntax.measureIndent(source, listInlineStart, lineEnd);
         int markerIndent =
             indent.columns() + (listInlineStart - inlineStart) + afterMarker.columns();
         if (tryStartFence(afterMarker.firstNonSpace(), lineEnd, quoteDepth, markerIndent)) {
@@ -401,12 +362,12 @@ final class CjkEmphasisNormalizer {
           continue;
         }
         if (ch == '`') {
-          int runEnd = advanceSameChar(source, index, currentLineEnd, '`');
+          int runEnd = MarkdownLineSyntax.advanceSameChar(source, index, currentLineEnd, '`');
           int closeEnd = findClosingBackticks(runEnd, runEnd - index);
           if (closeEnd > 0) {
             index = closeEnd;
             if (index > currentLineEnd) {
-              currentLineEnd = findLineEnd(source, index, length);
+              currentLineEnd = MarkdownLineSyntax.findLineEnd(source, index, length);
             }
           } else {
             index = runEnd;
@@ -414,7 +375,7 @@ final class CjkEmphasisNormalizer {
           continue;
         }
         if (ch == '*' || ch == '_') {
-          int runEnd = advanceSameChar(source, index, currentLineEnd, ch);
+          int runEnd = MarkdownLineSyntax.advanceSameChar(source, index, currentLineEnd, ch);
           if (runEnd - index >= 2) {
             handleDelimiterRun(ch, index, runEnd, lineInlineStart, currentLineEnd);
           }
@@ -427,7 +388,7 @@ final class CjkEmphasisNormalizer {
         }
         index++;
       }
-      return skipLineBreak(source, currentLineEnd, length);
+      return MarkdownLineSyntax.skipLineBreak(source, currentLineEnd, length);
     }
 
     private void handleDelimiterRun(
@@ -488,8 +449,8 @@ final class CjkEmphasisNormalizer {
       while (pos < length) {
         char ch = source.charAt(pos);
         if (ch == '\r' || ch == '\n') {
-          int nextLine = skipLineBreak(source, pos, length);
-          if (isParagraphBreakerLine(nextLine)) {
+          int nextLine = MarkdownLineSyntax.skipLineBreak(source, pos, length);
+          if (MarkdownLineSyntax.isParagraphBreakerLine(source, nextLine, length)) {
             unmatchedBacktickLimit.put(tickCount, nextLine);
             return -1;
           }
@@ -497,7 +458,7 @@ final class CjkEmphasisNormalizer {
           continue;
         }
         if (ch == '`') {
-          int runEnd = advanceSameChar(source, pos, length, '`');
+          int runEnd = MarkdownLineSyntax.advanceSameChar(source, pos, length, '`');
           if (runEnd - pos == tickCount) {
             return runEnd;
           }
@@ -510,178 +471,17 @@ final class CjkEmphasisNormalizer {
       return -1;
     }
 
-    private boolean isParagraphBreakerLine(int lineStart) {
-      if (lineStart >= length) {
-        return true;
-      }
-      int lineEnd = findLineEnd(source, lineStart, length);
-      QuotePrefix prefix = scanQuotePrefix(lineStart, lineEnd);
-      LineIndent indent = measureIndent(prefix.contentStart(), lineEnd);
-      if (indent.firstNonSpace() >= lineEnd) {
-        return true;
-      }
-      if (indent.columns() > 3) {
-        return false;
-      }
-      int pos = indent.firstNonSpace();
-      return isFenceOpener(pos, lineEnd)
-          || isAtxHeading(pos, lineEnd)
-          || isThematicBreak(pos, lineEnd);
-    }
-
-    private QuotePrefix scanQuotePrefix(int lineStart, int lineEnd) {
-      int pos = lineStart;
-      int depth = 0;
-      while (pos < lineEnd) {
-        int probe = pos;
-        int spaces = 0;
-        while (probe < lineEnd && spaces < 3 && source.charAt(probe) == ' ') {
-          probe++;
-          spaces++;
-        }
-        if (probe >= lineEnd || source.charAt(probe) != '>') {
-          break;
-        }
-        depth++;
-        pos = probe + 1;
-        if (pos < lineEnd && source.charAt(pos) == ' ') {
-          pos++;
-        }
-      }
-      return new QuotePrefix(depth, pos);
-    }
-
-    private LineIndent measureIndent(int start, int lineEnd) {
-      int pos = start;
-      int columns = 0;
-      while (pos < lineEnd) {
-        char ch = source.charAt(pos);
-        if (ch == ' ') {
-          columns++;
-          pos++;
-        } else if (ch == '\t') {
-          columns += 4 - (columns % 4);
-          pos++;
-        } else {
-          break;
-        }
-      }
-      return new LineIndent(columns, pos);
-    }
-
     private boolean tryStartFence(int pos, int lineEnd, int quoteDepth, int indentColumns) {
-      if (!isFenceOpener(pos, lineEnd)) {
+      if (!MarkdownLineSyntax.isFenceOpener(source, pos, lineEnd)) {
         return false;
       }
       char marker = source.charAt(pos);
-      int runEnd = advanceSameChar(source, pos, lineEnd, marker);
+      int runEnd = MarkdownLineSyntax.advanceSameChar(source, pos, lineEnd, marker);
       fenceChar = marker;
       fenceLength = runEnd - pos;
       fenceQuoteDepth = quoteDepth;
       fenceIndent = indentColumns;
       return true;
-    }
-
-    private boolean isFenceOpener(int pos, int lineEnd) {
-      if (pos >= lineEnd) {
-        return false;
-      }
-      char marker = source.charAt(pos);
-      if (marker != '`' && marker != '~') {
-        return false;
-      }
-      int runEnd = advanceSameChar(source, pos, lineEnd, marker);
-      if (runEnd - pos < 3) {
-        return false;
-      }
-      if (marker == '`') {
-        for (int i = runEnd; i < lineEnd; i++) {
-          if (source.charAt(i) == '`') {
-            return false;
-          }
-        }
-      }
-      return true;
-    }
-
-    private boolean isClosingFence(int contentStart, int lineEnd) {
-      LineIndent indent = measureIndent(contentStart, lineEnd);
-      if (indent.columns() > fenceIndent + 3 || indent.firstNonSpace() >= lineEnd) {
-        return false;
-      }
-      int pos = indent.firstNonSpace();
-      if (source.charAt(pos) != fenceChar) {
-        return false;
-      }
-      int runEnd = advanceSameChar(source, pos, lineEnd, fenceChar);
-      if (runEnd - pos < fenceLength) {
-        return false;
-      }
-      for (int i = runEnd; i < lineEnd; i++) {
-        char ch = source.charAt(i);
-        if (ch != ' ' && ch != '\t') {
-          return false;
-        }
-      }
-      return true;
-    }
-
-    private boolean isThematicBreak(int pos, int lineEnd) {
-      char marker = source.charAt(pos);
-      if (marker != '-' && marker != '*' && marker != '_') {
-        return false;
-      }
-      int count = 0;
-      for (int i = pos; i < lineEnd; i++) {
-        char ch = source.charAt(i);
-        if (ch == marker) {
-          count++;
-        } else if (ch != ' ' && ch != '\t') {
-          return false;
-        }
-      }
-      return count >= 3;
-    }
-
-    private boolean isAtxHeading(int pos, int lineEnd) {
-      if (source.charAt(pos) != '#') {
-        return false;
-      }
-      int runEnd = advanceSameChar(source, pos, lineEnd, '#');
-      int hashes = runEnd - pos;
-      if (hashes < 1 || hashes > 6) {
-        return false;
-      }
-      return runEnd == lineEnd || source.charAt(runEnd) == ' ' || source.charAt(runEnd) == '\t';
-    }
-
-    private int matchListItemStart(int pos, int lineEnd) {
-      char first = source.charAt(pos);
-      if (first == '-' || first == '*' || first == '+') {
-        int next = pos + 1;
-        if (next == lineEnd || source.charAt(next) == ' ' || source.charAt(next) == '\t') {
-          return next;
-        }
-        return -1;
-      }
-      int digitsEnd = pos;
-      while (digitsEnd < lineEnd
-          && digitsEnd - pos < 9
-          && Character.isDigit(source.charAt(digitsEnd))) {
-        digitsEnd++;
-      }
-      if (digitsEnd == pos || digitsEnd >= lineEnd) {
-        return -1;
-      }
-      char punctuation = source.charAt(digitsEnd);
-      if (punctuation != '.' && punctuation != ')') {
-        return -1;
-      }
-      int next = digitsEnd + 1;
-      if (next == lineEnd || source.charAt(next) == ' ' || source.charAt(next) == '\t') {
-        return next;
-      }
-      return -1;
     }
   }
 }

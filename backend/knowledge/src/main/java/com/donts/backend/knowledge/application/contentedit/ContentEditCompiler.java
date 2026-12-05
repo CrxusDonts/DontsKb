@@ -20,10 +20,12 @@ import com.donts.backend.knowledge.domain.content.editor.model.NodeRules;
 import com.donts.backend.knowledge.domain.content.editor.service.EditorContent;
 import com.donts.backend.knowledge.domain.content.model.DocumentContent;
 import com.donts.backend.knowledge.domain.document.model.Document;
+import com.google.common.base.Utf8;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
+import org.springframework.util.CollectionUtils;
 
 /**
  * 公开编辑意图的适配边界：动态属性立即转换为具体节点，领域只处理类型化树。
@@ -36,10 +38,6 @@ public class ContentEditCompiler {
    */
   private final MarkdownExchangeService markdown;
 
-  private static String sha256(String value) {
-    return DigestUtils.sha256Hex(value);
-  }
-
   public String requestHash(ContentEditPlan plan) {
     if (plan == null
         || plan.baseRevision() < 1
@@ -51,10 +49,10 @@ public class ContentEditCompiler {
     NodeRules.uuid(plan.operationId());
     validateBudget(plan);
     String encoded = JsonUtils.toCanonicalJson(plan);
-    if (encoded.getBytes(StandardCharsets.UTF_8).length > 8_388_608) {
+    if (Utf8.encodedLength(encoded) > 8_388_608) {
       throw new BusinessException(ErrorCode.PAYLOAD_TOO_LARGE);
     }
-    return sha256(encoded);
+    return DigestUtils.sha256Hex(encoded);
   }
 
   private void validateBudget(ContentEditPlan plan) {
@@ -110,7 +108,7 @@ public class ContentEditCompiler {
   }
 
   private void validateSelection(List<String> blockIds) {
-    if (blockIds == null || blockIds.isEmpty() || blockIds.size() > 100) {
+    if (CollectionUtils.isEmpty(blockIds) || blockIds.size() > 100) {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
     }
   }
@@ -150,8 +148,7 @@ public class ContentEditCompiler {
           tree.setContent(content.blockId(), content.content());
         }
         case ContentEditOperation.Attributes attributes -> {
-          if (attributes.attributes() == null
-              || attributes.attributes().isEmpty()
+          if (CollectionUtils.isEmpty(attributes.attributes())
               || attributes.attributes().containsKey(TiptapAttributes.BLOCK_ID)) {
             throw new BusinessException(ErrorCode.INVALID_INPUT);
           }
@@ -169,7 +166,7 @@ public class ContentEditCompiler {
                 text.blockId(),
                 text.text(),
                 text.replacement(),
-                text.expectedOccurrences() == null ? 1 : text.expectedOccurrences());
+                Objects.requireNonNullElse(text.expectedOccurrences(), 1));
         case ContentEditOperation.Move move ->
             tree.move(move.blockIds(), move.parentBlockId(), move.beforeBlockId());
         case ContentEditOperation.Delete delete -> tree.delete(delete.blockIds());
@@ -181,13 +178,14 @@ public class ContentEditCompiler {
     Document candidate =
         current.save(
             plan.baseRevision(),
-            plan.title() == null ? current.title() : plan.title(),
+            Objects.requireNonNullElse(plan.title(), current.title()),
             content,
             current.updatedAt());
     String resultHash =
-        sha256(JsonUtils.toCanonicalJson(Map.of("title", candidate.title(), "content", content)));
+        DigestUtils.sha256Hex(
+            JsonUtils.toCanonicalJson(Map.of("title", candidate.title(), "content", content)));
     String digest =
-        sha256(
+        DigestUtils.sha256Hex(
             "content-edit-v1\n"
                 + current.ownerId()
                 + "\n"

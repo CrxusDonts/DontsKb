@@ -6,6 +6,7 @@ import com.donts.backend.common.error.ErrorCode;
 import java.net.URI;
 import java.time.Duration;
 import lombok.RequiredArgsConstructor;
+import org.apache.commons.lang3.StringUtils;
 import software.amazon.awssdk.core.exception.SdkException;
 import software.amazon.awssdk.services.s3.model.GetObjectRequest;
 import software.amazon.awssdk.services.s3.presigner.S3Presigner;
@@ -29,7 +30,7 @@ public class S3PresignedReads implements PresignedReadStorage {
   @Override
   public URI presignGet(String objectKey, Duration validity) {
     // 1. 先校验对象键与短时有效窗口，在构造请求或访问签名器前拒绝无效输入。
-    if (objectKey == null || objectKey.isBlank()) {
+    if (StringUtils.isBlank(objectKey)) {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
     }
     PresignedReadStorage.requireValidity(validity);

@@ -9,6 +9,7 @@ import java.nio.channels.ClosedByInterruptException;
 import java.util.function.Consumer;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
+import org.apache.commons.lang3.exception.ExceptionUtils;
 
 /**
  * 收集后台任务与按需刷新编排共享的归属校验、中断识别及中断恢复释放模板。
@@ -44,14 +45,8 @@ public final class CaptureWorkerInterrupts {
     if (Thread.currentThread().isInterrupted()) {
       return true;
     }
-    Throwable cursor = error;
-    while (cursor != null) {
-      if (cursor instanceof InterruptedException || cursor instanceof ClosedByInterruptException) {
-        return true;
-      }
-      cursor = cursor.getCause();
-    }
-    return false;
+    return ExceptionUtils.indexOfType(error, InterruptedException.class) >= 0
+        || ExceptionUtils.indexOfType(error, ClosedByInterruptException.class) >= 0;
   }
 
   /**

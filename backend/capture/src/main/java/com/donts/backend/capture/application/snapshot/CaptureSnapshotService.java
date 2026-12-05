@@ -32,6 +32,7 @@ import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -167,8 +168,7 @@ public class CaptureSnapshotService implements CaptureSnapshotWorkerPort {
 
   private CaptureSnapshot executeJob(SnapshotJob job, String[] uploadedCoverAssetId) {
     if (job.origin() == SnapshotOrigin.EXTENSION
-        && job.readableMarkdown() != null
-        && !job.readableMarkdown().isBlank()) {
+        && StringUtils.isNotBlank(job.readableMarkdown())) {
       CoverResult cover = fetchAndStoreCover(job.ownerId(), job.coverImageUrl());
       uploadedCoverAssetId[0] = cover.assetId();
       Instant completedAt = clock.instant().truncatedTo(ChronoUnit.MICROS);
@@ -206,10 +206,10 @@ public class CaptureSnapshotService implements CaptureSnapshotWorkerPort {
         .ownerId(job.ownerId())
         .status(SnapshotStatus.READY)
         .origin(SnapshotOrigin.SERVER)
-        .title(firstNonBlank(extracted.title(), job.title()))
-        .description(firstNonBlank(extracted.description(), job.description()))
-        .siteName(firstNonBlank(extracted.siteName(), job.siteName()))
-        .author(firstNonBlank(extracted.author(), job.author()))
+        .title(StringUtils.defaultIfBlank(extracted.title(), job.title()))
+        .description(StringUtils.defaultIfBlank(extracted.description(), job.description()))
+        .siteName(StringUtils.defaultIfBlank(extracted.siteName(), job.siteName()))
+        .author(StringUtils.defaultIfBlank(extracted.author(), job.author()))
         .coverAssetId(cover.assetId())
         .coverWidth(cover.width())
         .coverHeight(cover.height())
@@ -247,7 +247,7 @@ public class CaptureSnapshotService implements CaptureSnapshotWorkerPort {
   }
 
   private CoverResult fetchAndStoreCover(String ownerId, String coverUrl) {
-    if (coverUrl == null || coverUrl.isBlank()) {
+    if (StringUtils.isBlank(coverUrl)) {
       return CoverResult.EMPTY;
     }
     AssetApi api = assets.getIfAvailable();
@@ -298,10 +298,6 @@ public class CaptureSnapshotService implements CaptureSnapshotWorkerPort {
     if (snapshots.complete(job, failed)) {
       workerSignal.signalEnrichment();
     }
-  }
-
-  private static String firstNonBlank(String primary, String fallback) {
-    return primary != null && !primary.isBlank() ? primary : fallback;
   }
 
   /**

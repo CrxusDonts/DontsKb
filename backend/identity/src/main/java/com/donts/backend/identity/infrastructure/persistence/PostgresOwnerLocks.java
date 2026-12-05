@@ -2,6 +2,7 @@ package com.donts.backend.identity.infrastructure.persistence;
 
 import com.donts.backend.identity.api.OwnerLockApi;
 import lombok.RequiredArgsConstructor;
+import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Repository;
 
 /**
@@ -17,7 +18,7 @@ public class PostgresOwnerLocks implements OwnerLockApi {
 
   @Override
   public boolean lockOwner(String scope, String ownerId) {
-    if (scope == null || scope.isBlank() || ownerId == null) {
+    if (StringUtils.isBlank(scope) || ownerId == null) {
       throw new IllegalArgumentException("scope与ownerId不能为空");
     }
     return mapper.lockOwner(scope, ownerId);

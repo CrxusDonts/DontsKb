@@ -19,6 +19,7 @@ import java.security.MessageDigest;
 import java.time.Instant;
 import java.util.*;
 import lombok.RequiredArgsConstructor;
+import org.apache.commons.lang3.StringUtils;
 import software.amazon.awssdk.core.ResponseInputStream;
 import software.amazon.awssdk.core.sync.RequestBody;
 import software.amazon.awssdk.services.s3.S3Client;
@@ -73,11 +74,6 @@ final class BackupArchive {
    * 编号对象文件名的固定后缀。
    */
   private static final String OBJECT_FILE_SUFFIX = ".bin";
-
-  /**
-   * 文件完整性摘要使用的算法名称。
-   */
-  private static final String SHA_256 = "SHA-256";
 
   /**
    * 新建私有归档文件的最小 POSIX 权限掩码。
@@ -249,7 +245,7 @@ final class BackupArchive {
             new DigestOutputStream(OutputStream.nullOutputStream(), digest)) {
       size = source.transferTo(verifier);
     }
-    return new BackupFileDigest(file, size, HexFormat.of().formatHex(digest.digest()));
+    return new BackupFileDigest(file, size, DigestUtils.hex(digest));
   }
 
   private static MessageDigest sha256() {
@@ -292,8 +288,7 @@ final class BackupArchive {
         objects.add(downloaded);
       }
       continuation = Boolean.TRUE.equals(page.isTruncated()) ? page.nextContinuationToken() : null;
-      if (Boolean.TRUE.equals(page.isTruncated())
-          && (continuation == null || continuation.isBlank())) {
+      if (Boolean.TRUE.equals(page.isTruncated()) && StringUtils.isBlank(continuation)) {
         throw MaintenanceFailureCode.OBJECT_LISTING_INCOMPLETE.exception();
       }
     } while (continuation != null);
@@ -345,7 +340,7 @@ final class BackupArchive {
         file,
         digest.size(),
         digest.sha256(),
-        response.contentType() == null ? DEFAULT_CONTENT_TYPE : response.contentType());
+        Objects.requireNonNullElse(response.contentType(), DEFAULT_CONTENT_TYPE));
   }
 
   void requireEmptyBucket() {
@@ -384,8 +379,7 @@ final class BackupArchive {
               new DigestOutputStream(OutputStream.nullOutputStream(), digest)) {
         copied = source.transferTo(verifier);
       }
-      if (copied != object.size()
-          || !HexFormat.of().formatHex(digest.digest()).equals(object.sha256())) {
+      if (copied != object.size() || !DigestUtils.hex(digest).equals(object.sha256())) {
         throw MaintenanceFailureCode.RESTORED_OBJECT_INTEGRITY.exception();
       }
     }

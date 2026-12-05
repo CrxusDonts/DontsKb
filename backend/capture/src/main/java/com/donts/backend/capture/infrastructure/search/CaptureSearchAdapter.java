@@ -17,6 +17,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import lombok.RequiredArgsConstructor;
+import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -50,7 +51,7 @@ public class CaptureSearchAdapter implements CaptureSearchApi {
   @Transactional(readOnly = true)
   public List<SearchHit> search(
       String ownerId, String q, Instant updatedAfter, SearchAfter after, int limit) {
-    if (ownerId == null || ownerId.isBlank() || limit < 1 || limit > MAX_LIMIT) {
+    if (StringUtils.isBlank(ownerId) || limit < 1 || limit > MAX_LIMIT) {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
     }
     String normalizedQuery = SearchQueryText.normalize(q);
@@ -87,13 +88,14 @@ public class CaptureSearchAdapter implements CaptureSearchApi {
   }
 
   private static String resolveDisplayTitle(CaptureSearchRow row) {
-    if (row.getTitle() != null && !row.getTitle().isBlank()) {
-      return truncate(row.getTitle().strip(), MAX_TITLE_CODE_POINTS);
+    if (StringUtils.isNotBlank(row.getTitle())) {
+      return CaptureValidation.truncateCodePoints(row.getTitle().strip(), MAX_TITLE_CODE_POINTS);
     }
-    if (row.getSnapshotTitle() != null && !row.getSnapshotTitle().isBlank()) {
-      return truncate(row.getSnapshotTitle().strip(), MAX_TITLE_CODE_POINTS);
+    if (StringUtils.isNotBlank(row.getSnapshotTitle())) {
+      return CaptureValidation.truncateCodePoints(
+          row.getSnapshotTitle().strip(), MAX_TITLE_CODE_POINTS);
     }
-    if (row.getRawText() != null && !row.getRawText().isBlank()) {
+    if (StringUtils.isNotBlank(row.getRawText())) {
       String firstLine =
           row.getRawText()
               .lines()
@@ -106,12 +108,12 @@ public class CaptureSearchAdapter implements CaptureSearchApi {
             Objects.equals(row.getKind(), CaptureKind.LINK.getCode())
                 ? safeUrlOrText(firstLine)
                 : firstLine;
-        return truncate(safe, MAX_TITLE_CODE_POINTS);
+        return CaptureValidation.truncateCodePoints(safe, MAX_TITLE_CODE_POINTS);
       }
     }
     String strippedUrl = stripQueryAndFragment(row.getSourceUrl());
     if (strippedUrl != null) {
-      return truncate(strippedUrl, MAX_TITLE_CODE_POINTS);
+      return CaptureValidation.truncateCodePoints(strippedUrl, MAX_TITLE_CODE_POINTS);
     }
     return Capture.UNTITLED_DISPLAY_TITLE;
   }
@@ -136,12 +138,12 @@ public class CaptureSearchAdapter implements CaptureSearchApi {
                   row.getSourceHostname());
         };
     String normalized = candidate == null ? "" : candidate.replaceAll("\\s+", " ").strip();
-    return truncate(normalized, MAX_SNIPPET_CODE_POINTS);
+    return CaptureValidation.truncateCodePoints(normalized, MAX_SNIPPET_CODE_POINTS);
   }
 
   private static String sanitizeRawCandidate(CaptureSearchRow row) {
     String raw = row.getRawText();
-    if (raw == null || raw.isBlank()) {
+    if (StringUtils.isBlank(raw)) {
       return null;
     }
     if (CaptureKind.LINK.getCode().equals(row.getKind())) {
@@ -163,7 +165,7 @@ public class CaptureSearchAdapter implements CaptureSearchApi {
   private static String firstMatching(String lowerQuery, String... candidates) {
     String firstNonBlank = null;
     for (String candidate : candidates) {
-      if (candidate == null || candidate.isBlank()) {
+      if (StringUtils.isBlank(candidate)) {
         continue;
       }
       if (firstNonBlank == null) {
@@ -177,7 +179,7 @@ public class CaptureSearchAdapter implements CaptureSearchApi {
   }
 
   private static String stripQueryAndFragment(String rawUrl) {
-    if (rawUrl == null || rawUrl.isBlank()) {
+    if (StringUtils.isBlank(rawUrl)) {
       return null;
     }
     try {
@@ -187,16 +189,5 @@ public class CaptureSearchAdapter implements CaptureSearchApi {
     } catch (URISyntaxException _) {
       return null;
     }
-  }
-
-  private static String truncate(String value, int maxCodePoints) {
-    if (value == null) {
-      return "";
-    }
-    if (value.codePointCount(0, value.length()) <= maxCodePoints) {
-      return value;
-    }
-    int end = value.offsetByCodePoints(0, maxCodePoints);
-    return value.substring(0, end);
   }
 }

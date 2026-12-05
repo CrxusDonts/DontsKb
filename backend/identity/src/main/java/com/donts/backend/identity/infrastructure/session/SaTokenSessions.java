@@ -9,6 +9,8 @@ import com.donts.backend.common.digest.DigestUtils;
 import com.donts.backend.identity.api.CurrentActor;
 import com.donts.backend.identity.api.ExecutionIdentity.SessionReference;
 import com.donts.backend.identity.application.port.SessionGateway;
+import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.exception.ExceptionUtils;
 import org.redisson.client.RedisException;
 import org.springframework.stereotype.Component;
 
@@ -34,17 +36,18 @@ public class SaTokenSessions implements SessionGateway, CurrentActor {
       return StpUtil.getLoginIdAsString();
     }
     String token = StpUtil.getTokenValue();
-    if (token != null && !token.isBlank()) {
+    if (StringUtils.isNotBlank(token)) {
       Object cached = storage.get(REQUEST_VERIFIED_ACTOR_KEY);
       if (cached instanceof VerifiedActor actor && token.equals(actor.token())) {
         return actor.userId();
       }
     }
     String userId = StpUtil.getLoginIdAsString();
-    String activeToken = token != null && !token.isBlank() ? token : StpUtil.getTokenValue();
-    if (activeToken != null && !activeToken.isBlank()) {
+    String activeToken = StringUtils.isNotBlank(token) ? token : StpUtil.getTokenValue();
+    if (StringUtils.isNotBlank(activeToken)) {
       storage.set(
-          REQUEST_VERIFIED_ACTOR_KEY, new VerifiedActor(activeToken, userId, sha256(activeToken)));
+          REQUEST_VERIFIED_ACTOR_KEY,
+          new VerifiedActor(activeToken, userId, DigestUtils.sha256Hex(activeToken)));
     }
     return userId;
   }
@@ -68,7 +71,7 @@ public class SaTokenSessions implements SessionGateway, CurrentActor {
   @Override
   public boolean renewCurrent(long timeoutSeconds) {
     String token = StpUtil.getTokenValue();
-    if (token == null || token.isBlank()) {
+    if (StringUtils.isBlank(token)) {
       return false;
     }
     try {
@@ -79,7 +82,7 @@ public class SaTokenSessions implements SessionGateway, CurrentActor {
       StpUtil.renewTimeout(timeoutSeconds);
       return true;
     } catch (SaTokenException staleOrTransient) {
-      RedisException redis = findRedisCause(staleOrTransient);
+      RedisException redis = ExceptionUtils.throwableOfType(staleOrTransient, RedisException.class);
       if (redis != null) {
         throw redis;
       }
@@ -89,17 +92,6 @@ public class SaTokenSessions implements SessionGateway, CurrentActor {
     }
   }
 
-  private static RedisException findRedisCause(Throwable error) {
-    Throwable cursor = error;
-    while (cursor != null) {
-      if (cursor instanceof RedisException redis) {
-        return redis;
-      }
-      cursor = cursor.getCause();
-    }
-    return null;
-  }
-
   @Override
   public String currentTokenDigest() {
     SaStorage storage = currentStorage();
@@ -107,14 +99,14 @@ public class SaTokenSessions implements SessionGateway, CurrentActor {
       return null;
     }
     String token = StpUtil.getTokenValue();
-    if (token == null || token.isBlank()) {
+    if (StringUtils.isBlank(token)) {
       return null;
     }
     Object cached = storage.get(REQUEST_VERIFIED_ACTOR_KEY);
     if (cached instanceof VerifiedActor actor && token.equals(actor.token())) {
       return actor.tokenDigest();
     }
-    return sha256(token);
+    return DigestUtils.sha256Hex(token);
   }
 
   @Override
@@ -145,11 +137,7 @@ public class SaTokenSessions implements SessionGateway, CurrentActor {
       }
     }
     String token = StpUtil.getTokenValue();
-    return new SessionReference(ownerId, sha256(token));
-  }
-
-  static String sha256(String value) {
-    return DigestUtils.sha256Hex(value);
+    return new SessionReference(ownerId, DigestUtils.sha256Hex(token));
   }
 
   private static SaStorage currentStorage() {

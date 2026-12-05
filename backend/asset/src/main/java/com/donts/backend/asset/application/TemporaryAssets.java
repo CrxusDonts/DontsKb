@@ -17,10 +17,12 @@ import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.*;
+import org.springframework.util.CollectionUtils;
 
 /** 临时字节事务外写入/删除，短事务只保存原操作及审计。 */
 @Service
@@ -68,11 +70,10 @@ public class TemporaryAssets implements AssetMaintenanceApi {
 
   @Override
   public Set<String> filterStoredTemporaryIds(String owner, Collection<String> temporaryIds) {
-    if (owner == null || owner.isBlank() || temporaryIds == null || temporaryIds.isEmpty()) {
+    if (StringUtils.isBlank(owner) || CollectionUtils.isEmpty(temporaryIds)) {
       return Set.of();
     }
-    List<String> ids =
-        temporaryIds.stream().filter(id -> id != null && !id.isBlank()).distinct().toList();
+    List<String> ids = temporaryIds.stream().filter(StringUtils::isNotBlank).distinct().toList();
     if (ids.isEmpty()) {
       return Set.of();
     }

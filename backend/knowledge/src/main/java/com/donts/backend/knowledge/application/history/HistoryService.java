@@ -11,6 +11,7 @@ import com.donts.backend.knowledge.domain.history.repository.DocumentVersionRepo
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
+import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -61,7 +62,7 @@ public class HistoryService {
   public HistoryEntry checkpoint(
       String ownerId, String documentId, long baseRevision, String summary) {
     documents.requireActiveOwned(ownerId, documentId);
-    String normalized = summary == null ? "" : summary.strip();
+    String normalized = StringUtils.stripToEmpty(summary);
     if (baseRevision < 1
         || normalized.codePointCount(0, normalized.length()) > 2000
         || normalized.indexOf(0) >= 0

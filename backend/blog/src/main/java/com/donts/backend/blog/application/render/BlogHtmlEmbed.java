@@ -13,6 +13,7 @@ import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 import lombok.experimental.Accessors;
+import org.apache.commons.lang3.StringUtils;
 import org.jsoup.Jsoup;
 import org.jsoup.nodes.Document;
 import org.w3c.dom.Element;
@@ -53,9 +54,7 @@ public final class BlogHtmlEmbed {
     } catch (CharacterCodingException invalid) {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
     }
-    if (source.startsWith("\uFEFF")) {
-      source = source.substring(1);
-    }
+    source = StringUtils.removeStart(source, "\uFEFF");
     if (source.isBlank() || source.indexOf(0) >= 0) {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
     }

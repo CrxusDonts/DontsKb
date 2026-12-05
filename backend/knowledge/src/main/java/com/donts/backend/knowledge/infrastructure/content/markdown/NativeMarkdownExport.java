@@ -144,8 +144,7 @@ final class NativeMarkdownExport {
     switch (node) {
       case DiagramNode diagram -> {
         loss(warnings);
-        label = diagram.attributes().title().value();
-        label = label == null ? "图表" : label;
+        label = Objects.requireNonNullElse(diagram.attributes().title().value(), "图表");
         id = diagram.attributes().sourceAssetId().value();
         if (id == null) {
           paragraph.appendChild(new Text(label));
@@ -154,24 +153,26 @@ final class NativeMarkdownExport {
       }
       case AssetImageNode assetImage -> {
         id = assetImage.attributes().assetId().value();
-        label = assetImage.attributes().alt().value();
-        label = label == null ? assetImage.attributes().filename().value() : label;
+        label =
+            Objects.requireNonNullElse(
+                assetImage.attributes().alt().value(), assetImage.attributes().filename().value());
       }
       case HtmlEmbedNode embed -> {
         loss(warnings);
         id = embed.attributes().assetId().value();
-        String caption = embed.attributes().caption().value();
+        String caption = Objects.requireNonNullElse(embed.attributes().caption().value(), "");
         label =
             embed.attributes().title().value()
                 + '\n'
-                + (caption == null ? "" : caption)
+                + caption
                 + '\n'
                 + embed.attributes().filename().value();
       }
       case AttachmentNode attachment -> {
         id = attachment.attributes().assetId().value();
-        label = attachment.attributes().alt().value();
-        label = label == null ? attachment.attributes().filename().value() : label;
+        label =
+            Objects.requireNonNullElse(
+                attachment.attributes().alt().value(), attachment.attributes().filename().value());
       }
       default -> throw new BusinessException(ErrorCode.INVALID_INPUT);
     }
@@ -416,8 +417,7 @@ final class NativeMarkdownExport {
   }
 
   private static Object value(EditorNode node, String field, Object fallback) {
-    Object value = attribute(node, field);
-    return value == null ? fallback : value;
+    return Objects.requireNonNullElse(attribute(node, field), fallback);
   }
 
   private static Object attribute(EditorNode node, String name) {

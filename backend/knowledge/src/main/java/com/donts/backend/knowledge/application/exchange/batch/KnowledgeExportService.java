@@ -19,10 +19,12 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
+import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.CollectionUtils;
 
 @Service
 @RequiredArgsConstructor
@@ -49,10 +51,9 @@ public class KnowledgeExportService {
 
   @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
   public List<ExportDocument> read(String owner, List<String> ids, boolean descendants) {
-    if (ids == null
-        || ids.isEmpty()
+    if (CollectionUtils.isEmpty(ids)
         || ids.size() > 100
-        || ids.stream().anyMatch(id -> id == null || id.isBlank())) {
+        || ids.stream().anyMatch(StringUtils::isBlank)) {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
     }
     // 1. 读取完整活动归属树，不在截断的集合上推断后代。

@@ -11,7 +11,9 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
+import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Repository;
+import org.springframework.util.CollectionUtils;
 
 @Repository
 @RequiredArgsConstructor
@@ -21,11 +23,10 @@ public class MybatisEphemeralObjects implements EphemeralObjects {
 
   @Override
   public Set<String> filterStoredIds(String owner, Collection<String> ids, Instant now) {
-    if (owner == null || owner.isBlank() || ids == null || ids.isEmpty()) {
+    if (StringUtils.isBlank(owner) || CollectionUtils.isEmpty(ids)) {
       return Set.of();
     }
-    List<String> distinct =
-        ids.stream().filter(id -> id != null && !id.isBlank()).distinct().toList();
+    List<String> distinct = ids.stream().filter(StringUtils::isNotBlank).distinct().toList();
     if (distinct.isEmpty()) {
       return Set.of();
     }

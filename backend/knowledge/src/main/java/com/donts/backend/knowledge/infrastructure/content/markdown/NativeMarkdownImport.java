@@ -11,8 +11,6 @@ import com.donts.backend.knowledge.api.edit.MarkdownWarning;
 import com.donts.backend.knowledge.api.edit.MarkdownWarningCode;
 import com.donts.backend.knowledge.application.exchange.dto.MarkdownImportPlan;
 import com.donts.backend.knowledge.application.exchange.dto.MarkdownImportResult;
-import com.donts.backend.knowledge.domain.content.editor.model.EditorMark;
-import com.donts.backend.knowledge.domain.content.editor.model.EditorMarkType;
 import com.donts.backend.knowledge.domain.content.editor.model.EditorMediaTypes;
 import com.donts.backend.knowledge.domain.content.editor.model.EditorNode;
 import com.donts.backend.knowledge.domain.content.editor.model.EditorNodeType;
@@ -23,18 +21,20 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
-import org.commonmark.ext.gfm.strikethrough.Strikethrough;
+import org.apache.commons.lang3.StringUtils;
 import org.commonmark.ext.gfm.tables.TableBlock;
 import org.commonmark.ext.gfm.tables.TableCell;
 import org.commonmark.ext.task.list.items.TaskListItemMarker;
 import org.commonmark.node.*;
 
 /**
- * CommonMark 到原生正文的有界导入：预检资源需求，确认时解析可信元数据。
+ * CommonMark 到原生正文的有界导入：预检资源需求，确认时解析可信元数据并转换块级结构。
  */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 final class NativeMarkdownImport {
-
+  /**
+   * GitHub Alert 语法标记（如 {@code [!NOTE]}）匹配模式。
+   */
   private static final Pattern ALERT_MARKER =
       Pattern.compile("^(?i)\\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)](.*)$", Pattern.DOTALL);
 
@@ -81,7 +81,9 @@ final class NativeMarkdownImport {
             case Paragraph paragraph ->
                 standaloneAsset(paragraph.getFirstChild())
                     ? resource(paragraph.getFirstChild(), context)
-                    : block(EditorNodeType.PARAGRAPH, inlines(paragraph, List.of(), context));
+                    : block(
+                        EditorNodeType.PARAGRAPH,
+                        NativeMarkdownInlineImport.inlines(paragraph, List.of(), context));
             case TableBlock table -> table(table, context);
             case BulletList list -> list(list, context);
             case OrderedList list -> list(list, context);
@@ -93,7 +95,7 @@ final class NativeMarkdownImport {
                   EditorNodeType.HEADING,
                   attributes,
                   null,
-                  inlines(heading, List.of(), context),
+                  NativeMarkdownInlineImport.inlines(heading, List.of(), context),
                   null);
             }
             case ThematicBreak rule -> block(EditorNodeType.HORIZONTAL_RULE, null);
@@ -129,35 +131,39 @@ final class NativeMarkdownImport {
                   : (first.children().size() == 1
                       || first.children().get(1).type() == EditorNodeType.HARD_BREAK);
           if (validSeparator) {
-            String kind = mapAlertKind(matcher.group(1));
-            String stripped = remainder.replaceFirst("^(?:[ \\t]*\\r?\\n|[ \\t]+)", "");
-            List<EditorNode> updatedInlines = new ArrayList<>();
-            int restIndex = 1;
-            if (!stripped.isEmpty()) {
-              updatedInlines.add(text(stripped, List.of()));
-            } else if (first.children().size() > 1
-                && first.children().get(1).type() == EditorNodeType.HARD_BREAK) {
-              restIndex = 2;
-            }
-            for (int i = restIndex; i < first.children().size(); i++) {
-              updatedInlines.add(first.children().get(i));
-            }
-            List<EditorNode> calloutChildren = new ArrayList<>();
-            if (!updatedInlines.isEmpty() || children.size() == 1) {
-              calloutChildren.add(block(EditorNodeType.PARAGRAPH, updatedInlines));
-            }
-            for (int i = 1; i < children.size(); i++) {
-              calloutChildren.add(children.get(i));
-            }
-            Map<String, Object> attributes = attrs();
-            attributes.put(TiptapAttributes.KIND, kind);
-            return TiptapNodes.node(
-                EditorNodeType.CALLOUT, attributes, null, calloutChildren, null);
+            return buildAlertCallout(matcher.group(1), remainder, first, children);
           }
         }
       }
     }
     return block(EditorNodeType.BLOCKQUOTE, children);
+  }
+
+  private static EditorNode buildAlertCallout(
+      String alertType, String remainder, EditorNode first, List<EditorNode> children) {
+    String kind = mapAlertKind(alertType);
+    String stripped = remainder.replaceFirst("^(?:[ \\t]*\\r?\\n|[ \\t]+)", "");
+    List<EditorNode> updatedInlines = new ArrayList<>();
+    int restIndex = 1;
+    if (!stripped.isEmpty()) {
+      updatedInlines.add(NativeMarkdownInlineImport.text(stripped, List.of()));
+    } else if (first.children().size() > 1
+        && first.children().get(1).type() == EditorNodeType.HARD_BREAK) {
+      restIndex = 2;
+    }
+    for (int i = restIndex; i < first.children().size(); i++) {
+      updatedInlines.add(first.children().get(i));
+    }
+    List<EditorNode> calloutChildren = new ArrayList<>();
+    if (!updatedInlines.isEmpty() || children.size() == 1) {
+      calloutChildren.add(block(EditorNodeType.PARAGRAPH, updatedInlines));
+    }
+    for (int i = 1; i < children.size(); i++) {
+      calloutChildren.add(children.get(i));
+    }
+    Map<String, Object> attributes = attrs();
+    attributes.put(TiptapAttributes.KIND, kind);
+    return TiptapNodes.node(EditorNodeType.CALLOUT, attributes, null, calloutChildren, null);
   }
 
   private static String mapAlertKind(String alertType) {
@@ -183,11 +189,7 @@ final class NativeMarkdownImport {
     attributes.put(TiptapAttributes.FILENAME, metadata.fileName());
     attributes.put(TiptapAttributes.MIME_TYPE, metadata.contentType());
     attributes.put(TiptapAttributes.SIZE, metadata.size());
-    StringBuilder label = new StringBuilder();
-    for (EditorNode inline : inlines(resource, List.of(), context)) {
-      label.append(inline.text() == null ? "\n" : inline.text());
-    }
-    attributes.put(TiptapAttributes.ALT, label.toString());
+    attributes.put(TiptapAttributes.ALT, NativeMarkdownInlineImport.plainText(resource, context));
     String title =
         resource instanceof Image imageNode ? imageNode.getTitle() : ((Link) resource).getTitle();
     if (title != null && !title.isEmpty()) {
@@ -219,7 +221,8 @@ final class NativeMarkdownImport {
                   : cell.getAlignment().name().toLowerCase(Locale.ROOT));
           EditorNodeType cellType =
               cell.isHeader() ? EditorNodeType.TABLE_HEADER : EditorNodeType.TABLE_CELL;
-          List<EditorNode> inlineContent = inlines(cell, List.of(), context);
+          List<EditorNode> inlineContent =
+              NativeMarkdownInlineImport.inlines(cell, List.of(), context);
           EditorNode paragraph = block(EditorNodeType.PARAGRAPH, inlineContent);
           EditorNode convertedCell =
               TiptapNodes.node(cellType, attributes, null, List.of(paragraph), null);
@@ -276,152 +279,39 @@ final class NativeMarkdownImport {
   }
 
   private static EditorNode codeBlock(Node code, String literal, String info, Context context) {
-    if (info != null && !info.isBlank() && !info.matches("[A-Za-z0-9_+#.-]{1,50}")) {
+    if (StringUtils.isNotBlank(info) && !info.matches("[A-Za-z0-9_+#.-]{1,50}")) {
       warning(context, MarkdownWarningCode.FENCE_INFO_AS_TEXT);
-      String originalSource = clean(source(code, context.source()), context);
-      EditorNode sourceText = text(originalSource, List.of());
+      String originalSource =
+          NativeMarkdownInlineImport.clean(source(code, context.source()), context);
+      EditorNode sourceText = NativeMarkdownInlineImport.text(originalSource, List.of());
       return block(EditorNodeType.PARAGRAPH, List.of(sourceText));
     }
     Map<String, Object> attributes = attrs();
-    attributes.put(TiptapAttributes.LANGUAGE, info == null || info.isBlank() ? null : info);
+    attributes.put(TiptapAttributes.LANGUAGE, StringUtils.isBlank(info) ? null : info);
     return TiptapNodes.node(
         EditorNodeType.CODE_BLOCK,
         attributes,
         null,
-        literal.isEmpty() ? null : List.of(text(literal, List.of())),
+        literal.isEmpty() ? null : List.of(NativeMarkdownInlineImport.text(literal, List.of())),
         null);
   }
 
   private static EditorNode literalBlock(Node node, Context context) {
     String literal =
         node instanceof HtmlBlock html
-            ? clean(html.getLiteral().stripTrailing(), context)
-            : clean(source(node, context.source()), context);
+            ? NativeMarkdownInlineImport.clean(html.getLiteral().stripTrailing(), context)
+            : NativeMarkdownInlineImport.clean(source(node, context.source()), context);
     if (node instanceof HtmlBlock) {
       warning(context, MarkdownWarningCode.HTML_AS_TEXT);
     }
     return literal.isEmpty()
         ? null
-        : block(EditorNodeType.PARAGRAPH, List.of(text(literal, List.of())));
-  }
-
-  private static List<EditorNode> inlines(
-      Node parent, List<EditorMark> inherited, Context context) {
-    List<EditorNode> result = new ArrayList<>();
-    for (Node node = parent.getFirstChild(); node != null; node = node.getNext()) {
-      switch (node) {
-        case Text literal -> {
-          String cleaned = clean(literal.getLiteral(), context);
-          if (!cleaned.isEmpty()) {
-            result.add(text(cleaned, inherited));
-          }
-        }
-        case SoftLineBreak lineBreak -> result.add(text("\n", inherited));
-        case HardLineBreak lineBreak ->
-            result.add(
-                TiptapNodes.node(
-                    EditorNodeType.HARD_BREAK,
-                    null,
-                    null,
-                    null,
-                    inherited.isEmpty() ? null : inherited));
-        case Code code -> {
-          if (!inherited.isEmpty()) {
-            loss(context.warnings());
-          }
-          if (!code.getLiteral().isEmpty()) {
-            result.add(
-                text(
-                    code.getLiteral(),
-                    List.of(new EditorMark(EditorMarkType.CODE.getCode(), null))));
-          }
-        }
-        case StrongEmphasis strong ->
-            result.addAll(styledInlines(strong, inherited, EditorMarkType.BOLD, context));
-        case Emphasis emphasis ->
-            result.addAll(styledInlines(emphasis, inherited, EditorMarkType.ITALIC, context));
-        case Strikethrough strike ->
-            result.addAll(styledInlines(strike, inherited, EditorMarkType.STRIKE, context));
-        case Link link -> {
-          if (link.getDestination().startsWith(ASSET_PREFIX)) {
-            String literal = inlineLiteral(link, context);
-            if (!literal.isEmpty()) {
-              result.add(text(literal, inherited));
-            }
-          } else {
-            result.addAll(linkedInlines(link, inherited, context));
-          }
-        }
-        default -> {
-          String literal = inlineLiteral(node, context);
-          if (!literal.isEmpty()) {
-            result.add(text(literal, inherited));
-          }
-        }
-      }
-    }
-    return mergeTextRuns(result);
-  }
-
-  private static List<EditorNode> styledInlines(
-      Node node, List<EditorMark> inherited, EditorMarkType type, Context context) {
-    List<EditorMark> marks = new ArrayList<>(inherited);
-    if (marks.stream().noneMatch(mark -> type.getCode().equals(mark.type()))) {
-      marks.add(new EditorMark(type.getCode(), null));
-    }
-    return inlines(node, marks, context);
-  }
-
-  private static List<EditorNode> linkedInlines(
-      Link link, List<EditorMark> inherited, Context context) {
-    List<EditorMark> marks = new ArrayList<>(inherited);
-    try {
-      Map<String, Object> attributes = new LinkedHashMap<>();
-      attributes.put(TiptapAttributes.HREF, clean(link.getDestination(), context));
-      attributes.put(TiptapAttributes.TITLE, clean(link.getTitle(), context));
-      marks.add(new EditorMark(EditorMarkType.LINK.getCode(), attributes));
-    } catch (BusinessException invalid) {
-      warning(context, MarkdownWarningCode.UNSAFE_LINK);
-    }
-    return inlines(link, marks, context);
-  }
-
-  private static String inlineLiteral(Node node, Context context) {
-    if ((node instanceof Image || node instanceof Link)
-        && destination(node).startsWith(ASSET_PREFIX)) {
-      warning(context, MarkdownWarningCode.ASSET_POSITION_AS_TEXT);
-    } else if (node instanceof Image) {
-      warning(context, MarkdownWarningCode.IMAGE_AS_TEXT);
-    } else if (node instanceof HtmlInline html) {
-      warning(context, MarkdownWarningCode.HTML_AS_TEXT);
-      return clean(html.getLiteral(), context);
-    }
-    return clean(source(node, context.source()), context);
-  }
-
-  private static List<EditorNode> mergeTextRuns(List<EditorNode> result) {
-    List<EditorNode> merged = new ArrayList<>();
-    for (EditorNode inline : result) {
-      if (!merged.isEmpty()
-          && inline.type().equals(EditorNodeType.TEXT)
-          && merged.getLast().type().equals(EditorNodeType.TEXT)
-          && Set.copyOf(inline.styles()).equals(Set.copyOf(merged.getLast().styles()))) {
-        EditorNode last = merged.removeLast();
-        merged.add(text(last.text() + inline.text(), inline.styles()));
-      } else {
-        merged.add(inline);
-      }
-    }
-    return merged;
+        : block(
+            EditorNodeType.PARAGRAPH, List.of(NativeMarkdownInlineImport.text(literal, List.of())));
   }
 
   private static EditorNode block(EditorNodeType type, List<EditorNode> children) {
     return TiptapNodes.node(type, attrs(), null, children, null);
-  }
-
-  private static EditorNode text(String literal, List<EditorMark> marks) {
-    return TiptapNodes.node(
-        EditorNodeType.TEXT, null, literal, null, marks.isEmpty() ? null : marks);
   }
 
   private static Map<String, Object> attrs() {
@@ -430,7 +320,7 @@ final class NativeMarkdownImport {
     return attrs;
   }
 
-  private static String destination(Node node) {
+  static String destination(Node node) {
     return switch (node) {
       case Image image -> image.getDestination();
       case Link link -> link.getDestination();
@@ -449,7 +339,7 @@ final class NativeMarkdownImport {
                 "asset:[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}");
   }
 
-  private static String source(Node node, String source) {
+  static String source(Node node, String source) {
     List<SourceSpan> spans = node.getSourceSpans();
     return spans.isEmpty()
         ? RENDERER.render(node).stripTrailing()
@@ -458,14 +348,7 @@ final class NativeMarkdownImport {
             spans.getLast().getInputIndex() + spans.getLast().getLength());
   }
 
-  private static String clean(String text, Context context) {
-    if (!context.insertedSentinel() || text == null || text.isEmpty()) {
-      return text;
-    }
-    return CjkEmphasisNormalizer.stripSentinels(text);
-  }
-
-  private static void warning(Context context, MarkdownWarningCode code) {
+  static void warning(Context context, MarkdownWarningCode code) {
     context.warnings().putIfAbsent(code.getCode(), code.toWarning());
   }
 
@@ -485,7 +368,7 @@ final class NativeMarkdownImport {
    * @param assets           可信元数据
    * @param warnings         固定去重告警
    */
-  private record Context(
+  record Context(
       String source,
       boolean insertedSentinel,
       Map<String, AssetView> assets,

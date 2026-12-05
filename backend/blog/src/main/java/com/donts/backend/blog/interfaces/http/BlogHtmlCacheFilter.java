@@ -10,6 +10,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.Optional;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
+import org.apache.commons.lang3.StringUtils;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
@@ -82,8 +83,7 @@ public class BlogHtmlCacheFilter extends OncePerRequestFilter {
     if (!request.getMethod().equals("GET")
         || request.getHeader("Authorization") != null
         || request.getHeader("Cookie") != null) return null;
-    String path = request.getServletPath();
-    if (path.endsWith("/")) path = path.substring(0, path.length() - 1);
+    String path = StringUtils.removeEnd(request.getServletPath(), "/");
     String[] parts = path.split("/", -1);
     if (parts.length < 3 || !parts[1].equals("blog") || !slug(parts[2])) return null;
     String site = parts[2];

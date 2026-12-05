@@ -14,8 +14,8 @@ import com.donts.backend.knowledge.domain.content.editor.model.EditorMarkType;
 import com.donts.backend.knowledge.domain.content.editor.model.EditorNode;
 import com.donts.backend.knowledge.domain.content.editor.model.text.InternalLinkNode;
 import com.donts.backend.knowledge.domain.content.model.DocumentContent;
+import com.google.common.base.Utf8;
 import java.io.StringWriter;
-import java.nio.charset.StandardCharsets;
 import java.util.*;
 import javax.xml.XMLConstants;
 import javax.xml.parsers.DocumentBuilderFactory;
@@ -90,8 +90,7 @@ public class BlogRenderer {
       BlogBlockRenderer.renderNode(content.editor(), root, context);
       String html = serialize(document, true);
       if (!inlineHtml.isEmpty()
-          && html.getBytes(StandardCharsets.UTF_8).length
-              > PublishingRules.MAX_EMBEDDED_PROJECTION_BYTES) {
+          && Utf8.encodedLength(html) > PublishingRules.MAX_EMBEDDED_PROJECTION_BYTES) {
         throw new BusinessException(ErrorCode.PAYLOAD_TOO_LARGE);
       }
       List<String> warningCodes =

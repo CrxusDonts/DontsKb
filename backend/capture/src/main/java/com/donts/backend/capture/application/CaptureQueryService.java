@@ -44,11 +44,6 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class CaptureQueryService {
   /**
-   * 绑定筛选条件与分页游标的摘要算法名。
-   */
-  private static final String SHA_256 = "SHA-256";
-
-  /**
    * 游标编码字符串最大允许长度，防畸形长参数。
    */
   private static final int MAX_CURSOR_LENGTH = 1024;

@@ -7,6 +7,7 @@ import com.donts.backend.knowledge.domain.reference.repository.DocumentReference
 import java.util.LinkedHashSet;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
+import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -41,9 +42,7 @@ public class KnowledgeReferences implements DocumentReferenceLookup {
   }
 
   private List<String> validated(List<String> ids, int maximum) {
-    if (ids == null
-        || ids.size() > maximum
-        || ids.stream().anyMatch(id -> id == null || id.isBlank())) {
+    if (ids == null || ids.size() > maximum || ids.stream().anyMatch(StringUtils::isBlank)) {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
     }
     return List.copyOf(new LinkedHashSet<>(ids));

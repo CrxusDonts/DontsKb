@@ -19,6 +19,8 @@ import java.net.URI;
 import java.nio.file.Path;
 import java.util.*;
 import lombok.RequiredArgsConstructor;
+import org.apache.commons.io.FilenameUtils;
+import org.apache.commons.lang3.StringUtils;
 import org.commonmark.Extension;
 import org.commonmark.ext.gfm.strikethrough.StrikethroughExtension;
 import org.commonmark.ext.gfm.tables.TablesExtension;
@@ -111,7 +113,7 @@ final class FileImportPlanner {
     }
     PlannedAsset asset = select(path, entries, selected, EditorMediaTypes.HTML_MIME_TYPE);
     Map<String, Object> attrs = assetAttributes(asset);
-    attrs.put(TiptapAttributes.TITLE, title.isBlank() ? "HTML" : title);
+    attrs.put(TiptapAttributes.TITLE, StringUtils.defaultIfBlank(title, "HTML"));
     attrs.put(TiptapAttributes.CAPTION, null);
     attrs.put(TiptapAttributes.HEIGHT, 560);
     attrs.put(TiptapAttributes.EXTERNAL_RESOURCES, false);
@@ -220,15 +222,11 @@ final class FileImportPlanner {
     if (selected.size() >= 100 || bytes.length > ExchangeLimits.INPUT_BYTES) {
       throw ExchangeLimits.tooLarge();
     }
-    String filename = path.substring(path.lastIndexOf('/') + 1);
-    ImportPlanner.validateMetadata(filename, mime == null ? ImportPlanner.mime(path) : mime);
+    String filename = FilenameUtils.getName(path);
+    String resolvedMime = Objects.requireNonNullElseGet(mime, () -> ImportPlanner.mime(path));
+    ImportPlanner.validateMetadata(filename, resolvedMime);
     PlannedAsset created =
-        new PlannedAsset(
-            UUID.randomUUID().toString(),
-            path,
-            filename,
-            mime == null ? ImportPlanner.mime(path) : mime,
-            bytes);
+        new PlannedAsset(UUID.randomUUID().toString(), path, filename, resolvedMime, bytes);
     selected.put(path, created);
     return created;
   }
@@ -265,14 +263,13 @@ final class FileImportPlanner {
   }
 
   private static String parent(String path) {
-    int slash = path.lastIndexOf('/');
-    return slash < 0 ? null : path.substring(0, slash);
+    String parent = FilenameUtils.getPathNoEndSeparator(path);
+    return parent.isEmpty() ? null : parent;
   }
 
   private static String title(String path) {
-    String name = path.substring(path.lastIndexOf('/') + 1);
-    int dot = name.lastIndexOf('.');
-    return ImportPlanner.boundedTitle(dot > 0 ? name.substring(0, dot) : name);
+    String baseName = FilenameUtils.getBaseName(path);
+    return ImportPlanner.boundedTitle(baseName.isEmpty() ? FilenameUtils.getName(path) : baseName);
   }
 
   private static boolean isPage(String path) {
@@ -357,7 +354,7 @@ final class FileImportPlanner {
     String markdown = ExchangeLimits.utf8(entries.get(path));
     Node ast = PARSER.parse(markdown);
     String heading = firstHeading(ast);
-    if (heading != null && !heading.isBlank()) {
+    if (StringUtils.isNotBlank(heading)) {
       title = ImportPlanner.boundedTitle(heading);
     }
     rewriteLinks(ast, path, entries, ids, selected, warnings);
