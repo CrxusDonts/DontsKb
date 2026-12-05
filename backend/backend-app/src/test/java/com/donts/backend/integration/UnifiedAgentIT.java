@@ -27,9 +27,6 @@ class UnifiedAgentIT extends BackendTestSupport {
   static final List<JsonNode> requests = new CopyOnWriteArrayList<>();
   static volatile CountDownLatch streamingGate = new CountDownLatch(0);
 
-  private static final java.util.regex.Pattern CANDIDATE_REF_PATTERN =
-      java.util.regex.Pattern.compile("\"candidateRef\"\\s*:\\s*\"([^\"]+)\"");
-
   @BeforeAll
   static void configureUnifiedAgent() throws Exception {
     model = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
@@ -89,14 +86,9 @@ class UnifiedAgentIT extends BackendTestSupport {
           boolean create = serialized.contains("统一新建页面");
           boolean capture = serialized.contains("统一收集审批恢复");
           int toolResults = 0;
-          String candidateRef = null;
           for (JsonNode item : payload.path("input")) {
             if ("function_call_output".equals(item.path("type").asString())) {
               toolResults++;
-              var matcher = CANDIDATE_REF_PATTERN.matcher(item.path("output").asString());
-              if (matcher.find()) {
-                candidateRef = matcher.group(1);
-              }
             }
           }
           var stream = new StringBuilder();
@@ -130,24 +122,16 @@ class UnifiedAgentIT extends BackendTestSupport {
                 stream,
                 "fc-capture",
                 "capture-call",
-                "create_capture_note",
+                "create_capture",
                 "{\"title\":\"待确认的收集\",\"text\":\"确认后才生效\"}");
             stream.append(completedResponse(List.of()));
           } else if (create && toolResults == 0) {
             appendFunctionCall(
                 stream,
-                "fc-prepare",
-                "prepare-create-call",
-                "prepare_document_create",
-                "{\"title\":\"提案新页面\",\"format\":\"markdown\",\"body\":\"第一段 **加粗格式**\\n\\n第二段\"}");
-            stream.append(completedResponse(List.of()));
-          } else if (create && toolResults == 1 && candidateRef != null) {
-            appendFunctionCall(
-                stream,
-                "fc-apply",
-                "apply-create-call",
-                "apply_document_candidate",
-                "{\"candidateRef\":\"" + candidateRef + "\"}");
+                "fc-write",
+                "write-create-call",
+                "write_doc",
+                "{\"title\":\"提案新页面\",\"markdown\":\"第一段 **加粗格式**\\n\\n第二段\"}");
             stream.append(completedResponse(List.of()));
           } else {
             if (thinking) {
@@ -1262,28 +1246,17 @@ class UnifiedAgentIT extends BackendTestSupport {
       }
       assertThat(names)
           .containsExactlyInAnyOrder(
-              "open_reference",
-              "search_references",
-              "search_knowledge",
-              "read_document",
-              "read_capture",
-              "create_capture_note",
-              "read_block_source",
-              "get_document_capabilities",
-              "read_document_blocks",
-              "prepare_document_create",
-              "prepare_document_edit",
-              "inspect_document_candidate",
-              "apply_document_candidate",
-              "revise_document_candidate",
-              "discard_document_candidate",
-              "prepare_document_artifact",
-              "inspect_document_artifact",
-              "revise_document_artifact",
-              "discard_document_artifact",
-              "read_execution_result",
+              "read_doc",
+              "write_doc",
+              "edit_doc",
+              "search",
+              "read_ref",
+              "create_capture",
               "ask_user",
-              "load_skill_through_path");
+              "delegate_tasks",
+              "manage_schedule",
+              "load_skill",
+              "memory");
     }
     try (var connection = database();
         var sql = connection.createStatement();

@@ -6,10 +6,14 @@ import static org.assertj.core.api.Assertions.tuple;
 
 import com.donts.backend.agent.application.approval.EditSegments;
 import com.donts.backend.agent.application.approval.dto.CreateProposalContent;
+import com.donts.backend.agent.application.approval.dto.DocumentCreateContent;
+import com.donts.backend.agent.application.approval.dto.EditProposalContent;
 import com.donts.backend.agent.application.approval.dto.EditSegment;
-import com.donts.backend.agent.application.content.ModelReferences;
-import com.donts.backend.agent.application.content.dto.CandidateCommand;
-import com.donts.backend.agent.application.content.dto.CandidateMode;
+import com.donts.backend.agent.application.content.DocumentAuthoringService;
+import com.donts.backend.agent.application.content.dto.DocumentEditCommand;
+import com.donts.backend.agent.application.content.dto.DocumentEditOp;
+import com.donts.backend.agent.application.content.dto.DocumentWriteCommand;
+import com.donts.backend.agent.application.content.dto.DocumentWriteResult;
 import com.donts.backend.agent.application.conversation.ConversationWorkingSet;
 import com.donts.backend.agent.application.conversation.dto.AgentEventView;
 import com.donts.backend.agent.application.conversation.dto.ConversationEventKind;
@@ -46,6 +50,7 @@ import com.donts.backend.agent.application.task.port.TaskBudgetStore;
 import com.donts.backend.agent.application.task.port.TaskFence;
 import com.donts.backend.agent.application.task.port.TaskStore;
 import com.donts.backend.agent.application.task.port.TaskStreamStore;
+import com.donts.backend.agent.domain.task.model.ApprovalMode;
 import com.donts.backend.agent.domain.task.model.DeliveryAssessment;
 import com.donts.backend.agent.domain.task.model.DeliveryItem;
 import com.donts.backend.agent.domain.task.model.DeliveryStatus;
@@ -105,7 +110,6 @@ class AgentPersistenceAcceptanceIT {
   @Autowired TaskStreamStore streams;
   @Autowired ExecutionHistoryStore history;
   @Autowired TaskMaterialStore taskMaterials;
-  @Autowired ModelReferences modelReferences;
   @Autowired TaskDelivery taskDelivery;
   @Autowired WorkspaceOutputStore workspaceOutputs;
   @Autowired com.donts.backend.agent.application.model.ModelProfiles modelProfiles;
@@ -122,12 +126,7 @@ class AgentPersistenceAcceptanceIT {
   @Autowired com.donts.backend.agent.application.material.KnowledgeMaterials materials;
   @Autowired com.donts.backend.knowledge.api.KnowledgeEditApi edits;
   @Autowired com.donts.backend.agent.application.approval.ApprovalService approvals;
-  @Autowired com.donts.backend.agent.application.content.DocumentCandidates documentCandidates;
-
-  @Autowired com.donts.backend.agent.application.content.port.DocumentCandidateStore candidateStore;
-
-  @Autowired
-  com.donts.backend.agent.application.content.artifact.port.DocumentArtifactStore artifactStore;
+  @Autowired DocumentAuthoringService authoring;
 
   String owner;
   SessionReference session;
@@ -653,100 +652,6 @@ class AgentPersistenceAcceptanceIT {
     return new PreferenceEvidence("周报", "周报", assertion, text);
   }
 
-  @Test
-  void abandonedArtifactDoesNotMaskLaterConfirmedBoundArtifact() {
-    liveSession();
-    String conversation = conversation();
-    var task = submit(conversation, UUID.randomUUID().toString(), "保存完成的作品");
-    var lease = tasks.claim().orElseThrow();
-    assertThat(lease.taskId()).isEqualTo(task.id());
-    var base =
-        com.donts.backend.agent.application.content.artifact.dto.DocumentArtifact.builder()
-            .id(UUID.randomUUID().toString())
-            .ownerId(owner)
-            .taskId(task.id())
-            .goalRevision(lease.goalRevision())
-            .version(1)
-            .callId("abandoned")
-            .inputHash("a".repeat(64))
-            .runId(lease.runId())
-            .fencing(lease.fencing())
-            .kind(com.donts.backend.agent.application.content.artifact.dto.ArtifactKind.HTML)
-            .state(
-                com.donts.backend.agent.application.content.artifact.dto.ArtifactState.UNAVAILABLE)
-            .build();
-    artifactStore.save(base);
-    assertThat(
-            taskDelivery
-                .assess(tasks.loadRunInput(lease), new EngineRunResult.Completed("说明", List.of()))
-                .verdict())
-        .isEqualTo(DeliveryVerdict.BLOCKED);
-    var abandoned =
-        base.toBuilder()
-            .state(com.donts.backend.agent.application.content.artifact.dto.ArtifactState.ABANDONED)
-            .abandonReason("无法继续")
-            .build();
-    artifactStore.save(abandoned);
-    var ready =
-        base.toBuilder()
-            .id(UUID.randomUUID().toString())
-            .callId("ready")
-            .inputHash("b".repeat(64))
-            .sourceHash("c".repeat(64))
-            .state(com.donts.backend.agent.application.content.artifact.dto.ArtifactState.READY)
-            .build();
-    artifactStore.save(ready);
-    var create =
-        new com.donts.backend.agent.application.approval.dto.CreateProposalContent(
-            UUID.randomUUID().toString(), "作品文章", "正式正文");
-    String candidateId = UUID.randomUUID().toString();
-    String digest = "d".repeat(64);
-    var view =
-        com.donts.backend.agent.application.content.dto.CandidateView.builder()
-            .status("ready")
-            .candidateId(candidateId)
-            .candidateVersion(1)
-            .digest(digest)
-            .issues(java.util.List.of())
-            .warnings(java.util.List.of())
-            .build();
-    var payload =
-        new com.donts.backend.agent.application.content.dto.CandidatePayload(
-            create.content(), create, null, java.util.List.of(ready));
-    candidateStore.save(
-        com.donts.backend.agent.application.content.dto.DocumentCandidate.builder()
-            .id(candidateId)
-            .ownerId(owner)
-            .taskId(task.id())
-            .goalRevision(lease.goalRevision())
-            .targetKey("new")
-            .version(1)
-            .state(com.donts.backend.agent.application.content.dto.CandidateState.READY)
-            .inputHash("e".repeat(64))
-            .payload(com.donts.backend.common.json.JsonUtils.toJson(payload))
-            .view(view)
-            .build());
-    var proposal =
-        documentCandidates.request(lease, "approve-artifact", candidateId, 1, digest).proposal();
-    assertThat(proposal).isNotNull();
-    assertThat(taskDelivery.assessProgress(tasks.loadRunInput(lease), null).verdict())
-        .isEqualTo(DeliveryVerdict.AWAITING_DECISION);
-    tasks.finish(lease, null, "approval_required");
-    var receipt =
-        approvals.confirm(session, proposal.id(), UUID.randomUUID().toString(), proposal.digest());
-    assertThat(receipt.status()).isEqualTo("applied");
-    assertThat(approvals.inspect(owner, proposal.id()).receipt()).isNotNull();
-    var resumed = tasks.claim().orElseThrow();
-    assertThat(artifactStore.find(resumed, ready.id()).orElseThrow().state())
-        .isEqualTo(com.donts.backend.agent.application.content.artifact.dto.ArtifactState.BOUND);
-    assertThat(
-            taskDelivery
-                .assess(
-                    tasks.loadRunInput(resumed), new EngineRunResult.Completed("已完成保存。", List.of()))
-                .verdict())
-        .isEqualTo(DeliveryVerdict.COMPLETE);
-  }
-
   TaskView submit(String conversation, String operation, String goal) {
     return tasks.enqueue(
         EnqueueTaskCommand.builder()
@@ -791,19 +696,11 @@ class AgentPersistenceAcceptanceIT {
                 .build());
     var lease = tasks.claim().orElseThrow();
     assertThat(lease.taskId()).isEqualTo(task.id());
-    var candidate =
-        documentCandidates.prepare(
-            lease,
-            "draft",
-            CandidateCommand.builder()
-                .mode(CandidateMode.CREATE)
-                .title("会议记录")
-                .format("markdown")
-                .body("周五核对记录。")
-                .build());
-    var staged = documentCandidates.stageWorkflowReview(lease, admission.source(), candidate);
+    var compiled = authoring.compileCreateProposal(lease, "会议记录", "周五核对记录。", null);
+    var content = new DocumentCreateContent(compiled);
+    var staged = approvals.stageWorkflowBody(lease, UUID.randomUUID().toString(), content);
     fence.fenced(
-        lease, () -> documentCandidates.publishWorkflowReview(lease, admission.source(), staged));
+        lease, () -> approvals.freezeWorkflow(lease, compiled.operationId(), content, staged));
     tasks.finish(lease, null, "approval_required");
     var waiting = conversations.snapshot(owner, conversation).tasks().getFirst();
     assertThat(waiting.status()).isEqualTo("waiting_confirmation");
@@ -812,9 +709,7 @@ class AgentPersistenceAcceptanceIT {
             () ->
                 fence.fenced(
                     lease,
-                    () ->
-                        documentCandidates.publishWorkflowReview(
-                            lease, admission.source(), staged)))
+                    () -> approvals.freezeWorkflow(lease, compiled.operationId(), content, staged)))
         .isInstanceOf(BusinessException.class);
     jdbc.update(
         "UPDATE agent_proposals SET expires_at=now() - interval '1 minute' WHERE id=?",
@@ -825,16 +720,14 @@ class AgentPersistenceAcceptanceIT {
     assertThat(expired.receipt()).isNull();
     tasks.resume(session, task.id(), UUID.randomUUID().toString(), task.goalRevision());
     var resumed = tasks.claim().orElseThrow();
-    var renewed = documentCandidates.stageWorkflowReview(resumed, admission.source(), candidate);
+    var renewed = approvals.stageWorkflowBody(resumed, UUID.randomUUID().toString(), content);
     fence.fenced(
-        resumed,
-        () -> documentCandidates.publishWorkflowReview(resumed, admission.source(), renewed));
+        resumed, () -> approvals.freezeWorkflow(resumed, compiled.operationId(), content, renewed));
     tasks.finish(resumed, null, "approval_required");
-    assertThat(renewed.body().id()).isNotEqualTo(initial.id());
-    assertThat(renewed.body().digest()).isEqualTo(initial.digest());
+    assertThat(renewed.id()).isNotEqualTo(initial.id());
+    assertThat(renewed.digest()).isEqualTo(initial.digest());
     var confirmed =
-        approvals.confirm(
-            session, renewed.body().id(), UUID.randomUUID().toString(), renewed.body().digest());
+        approvals.confirm(session, renewed.id(), UUID.randomUUID().toString(), renewed.digest());
     assertThat(confirmed.status()).isEqualTo("applied");
     var complete = conversations.snapshot(owner, conversation).tasks().getFirst();
     assertThat(complete.status()).isEqualTo("completed");
@@ -1489,7 +1382,7 @@ class AgentPersistenceAcceptanceIT {
             .taskId(task.id())
             .callId("approval-call")
             .kind("tool")
-            .name("apply_document_candidate")
+            .name("write_doc")
             .status("running")
             .preview("确认文章")
             .outputPreview("")
@@ -1575,7 +1468,7 @@ class AgentPersistenceAcceptanceIT {
               .taskId(admitted.id())
               .callId("call-" + n)
               .kind("tool")
-              .name("search_knowledge")
+              .name("search")
               .status("running")
               .preview("MySQL")
               .outputPreview("")
@@ -2110,17 +2003,12 @@ class AgentPersistenceAcceptanceIT {
     var lease = tasks.claim().orElseThrow();
     for (int n = 0; n < 512; n++)
       budgets.reserveTool(
-          lease,
-          "search_knowledge",
-          java.util.UUID.randomUUID().toString(),
-          "a".repeat(64),
-          false,
-          false);
+          lease, "search", java.util.UUID.randomUUID().toString(), "a".repeat(64), false, false);
     assertThatThrownBy(
             () ->
                 budgets.reserveTool(
                     lease,
-                    "read_document",
+                    "read_doc",
                     java.util.UUID.randomUUID().toString(),
                     "a".repeat(64),
                     false,
@@ -2502,40 +2390,22 @@ class AgentPersistenceAcceptanceIT {
                 .build());
     var lease = tasks.claim().orElseThrow();
     var command =
-        com.donts.backend.agent.application.content.dto.CandidateCommand.builder()
-            .mode(com.donts.backend.agent.application.content.dto.CandidateMode.EDIT)
+        DocumentEditCommand.builder()
             .documentId(doc.id())
-            .baseRevision((long) doc.revision())
+            .baseRevision(doc.revision())
             .title("提案标题")
-            .operations(java.util.List.of())
+            .operations(List.of(new DocumentEditOp.ReplaceText(null, "原始文字", "提案文字")))
             .build();
-    var candidate = documentCandidates.prepare(lease, "call-one", command);
-    var proposal =
-        documentCandidates
-            .request(
-                lease,
-                "ask-one",
-                candidate.candidateId(),
-                candidate.candidateVersion(),
-                candidate.digest())
-            .proposal();
+    var writeResult = authoring.edit(lease, "call-one", command, ApprovalMode.DEFAULT, null);
+    assertThat(writeResult).isInstanceOf(DocumentWriteResult.PendingProposal.class);
+    var pending = (DocumentWriteResult.PendingProposal) writeResult;
+    var proposal = approvals.inspect(owner, pending.proposalId());
     assertThat(knowledge.readSnapshot(owner, doc.id()).title()).isEqualTo("审批文章");
-    assertThat(documentCandidates.prepare(lease, "call-one", command).candidateId())
-        .isEqualTo(candidate.candidateId());
-    var duplicateRequest =
-        documentCandidates.request(
-            lease,
-            "ask-one",
-            candidate.candidateId(),
-            candidate.candidateVersion(),
-            candidate.digest());
-    assertThat(duplicateRequest.proposal()).isNull();
-    assertThat(duplicateRequest.diagnostic()).isNotNull();
-    assertThat(
-            documentCandidates
-                .inspect(lease, candidate.candidateId(), candidate.candidateVersion())
-                .proposalId())
-        .isEqualTo(proposal.id());
+    var replayResult = authoring.edit(lease, "call-one", command, ApprovalMode.DEFAULT, null);
+    assertThat(replayResult)
+        .isInstanceOfSatisfying(
+            DocumentWriteResult.PendingProposal.class,
+            same -> assertThat(same.proposalId()).isEqualTo(proposal.id()));
     tasks.finish(lease, null, "approval_required");
     assertThat(conversations.snapshot(owner, c).tasks().getFirst().status())
         .isEqualTo("waiting_confirmation");
@@ -2591,23 +2461,11 @@ class AgentPersistenceAcceptanceIT {
     assertThat(readProgress.lastSavedRevision()).isNull();
     tasks.resume(session, reading.taskId(), UUID.randomUUID().toString(), reading.goalRevision());
     var lease = tasks.claim().orElseThrow();
-    var firstCommand =
-        articleSegment(
-            doc.id(), doc.revision(), firstId, "第一段旧稿", "第一段定稿", new EditSegment(1, "第一节", "第二节"));
-    var first = documentCandidates.prepare(lease, "part-1", firstCommand);
+    var firstSegment = new EditSegment(1, "第一节", "第二节");
     var proposal =
-        documentCandidates
-            .request(
-                lease, "approve-1", first.candidateId(), first.candidateVersion(), first.digest())
-            .proposal();
+        freezeSegmentEdit(
+            lease, "approve-1", doc.id(), doc.revision(), firstId, "第一段旧稿", "第一段定稿", firstSegment);
     assertThat(EditSegments.saved(approvals.editProposals(lease), lease.goalRevision())).isEmpty();
-    assertThat(
-            documentCandidates
-                .prepare(lease, "pending-retry", firstCommand)
-                .issues()
-                .getFirst()
-                .code())
-        .isEqualTo("edit_awaiting_decision");
     tasks.finish(lease, null, "approval_required");
     var start = new CompletableFuture<Void>();
     java.util.function.Supplier<com.donts.backend.agent.application.approval.dto.OperationReceipt>
@@ -2622,7 +2480,7 @@ class AgentPersistenceAcceptanceIT {
     start.complete(null);
     var receipt = left.orTimeout(10, TimeUnit.SECONDS).join();
     assertThat(right.orTimeout(10, TimeUnit.SECONDS).join()).isEqualTo(receipt);
-    assertThat(receipt.segment()).isEqualTo(firstCommand.segment());
+    assertThat(receipt.segment()).isEqualTo(firstSegment);
     assertThat(receipt.revision()).isEqualTo(doc.revision() + 1);
 
     var running = tasks.claim().orElseThrow();
@@ -2638,41 +2496,37 @@ class AgentPersistenceAcceptanceIT {
         .isEqualTo(progress);
     tasks.resume(session, lease.taskId(), UUID.randomUUID().toString(), lease.goalRevision());
     var resumed = tasks.claim().orElseThrow();
-    assertThat(documentCandidates.editCheckpoint(resumed).saved().toString())
-        .contains("第一节", "第二节", receipt.operationId());
-    assertThat(
-            documentCandidates
-                .prepare(resumed, "replay-part-1", firstCommand)
-                .issues()
-                .getFirst()
-                .code())
-        .isEqualTo("edit_segment_conflict");
-    assertThat(documentCandidates.editCheckpoint(resumed).resumeRevision(doc.id(), doc.revision()))
-        .isEqualTo(receipt.revision());
-    var secondCommand =
-        articleSegment(
+    var staleCheck =
+        authoring.edit(
+            resumed,
+            "replay-part-1",
+            DocumentEditCommand.builder()
+                .documentId(doc.id())
+                .baseRevision(doc.revision())
+                .operations(List.of(new DocumentEditOp.ReplaceText(firstId, "第一段旧稿", "第一段定稿")))
+                .build(),
+            ApprovalMode.DEFAULT,
+            null);
+    assertThat(staleCheck)
+        .isInstanceOfSatisfying(
+            DocumentWriteResult.Rejected.class,
+            conflict -> {
+              assertThat(conflict.code()).isEqualTo("revision_conflict");
+              assertThat(conflict.currentRevision()).isEqualTo(receipt.revision());
+            });
+    tasks.finish(resumed, null, "model_request_timeout");
+    tasks.resume(session, lease.taskId(), UUID.randomUUID().toString(), lease.goalRevision());
+    var last = tasks.claim().orElseThrow();
+    var next =
+        freezeSegmentEdit(
+            last,
+            "approve-2",
             doc.id(),
             receipt.revision(),
             lastId,
             "第二段旧稿",
             "第二段定稿",
             new EditSegment(2, "第二节", null));
-    var second = documentCandidates.prepare(resumed, "part-2", secondCommand);
-    var ref =
-        modelReferences.issue(
-            resumed, "candidate", second.candidateId(), second.candidateVersion(), second.digest());
-    tasks.finish(resumed, null, "model_request_timeout");
-    tasks.resume(session, lease.taskId(), UUID.randomUUID().toString(), lease.goalRevision());
-    var last = tasks.claim().orElseThrow();
-    assertThat(documentCandidates.editCheckpoint(last).prepared().toString())
-        .contains(ref.ref(), "第二节");
-    assertThat(documentCandidates.prepare(last, "part-2-new-call", secondCommand))
-        .isEqualTo(second);
-    var next =
-        documentCandidates
-            .request(
-                last, "approve-2", second.candidateId(), second.candidateVersion(), second.digest())
-            .proposal();
     tasks.finish(last, null, "approval_required");
     var finalReceipt =
         approvals
@@ -2690,25 +2544,25 @@ class AgentPersistenceAcceptanceIT {
         .isEmpty();
   }
 
-  private CandidateCommand articleSegment(
-      String doc, long revision, String block, String before, String after, EditSegment segment) {
-    return CandidateCommand.builder()
-        .mode(CandidateMode.EDIT)
-        .documentId(doc)
-        .baseRevision(revision)
-        .segment(segment)
-        .operations(
-            List.of(
-                Map.of(
-                    "type",
-                    "replace_text",
-                    "blockId",
-                    block,
-                    "text",
-                    before,
-                    "replacement",
-                    after)))
-        .build();
+  private com.donts.backend.agent.application.approval.dto.ProposalSummary freezeSegmentEdit(
+      RunLease lease,
+      String callId,
+      String doc,
+      long revision,
+      String block,
+      String before,
+      String after,
+      EditSegment segment) {
+    var compiled =
+        authoring.compileEditProposal(
+            lease,
+            doc,
+            revision,
+            List.of(new DocumentEditOp.ReplaceText(block, before, after)),
+            null,
+            null);
+    var segmented = new EditProposalContent(compiled.plan(), compiled.prepared(), segment);
+    return fence.fenced(lease, () -> approvals.freezeEdit(lease, callId, doc, segmented));
   }
 
   @Test
@@ -2738,24 +2592,16 @@ class AgentPersistenceAcceptanceIT {
       }
       String label = "第" + i + "节";
       String next = i < 11 ? "第" + (i + 1) + "节" : null;
-      var command =
-          articleSegment(
+      var proposal =
+          freezeSegmentEdit(
+              lease,
+              "apply-" + i,
               doc.id(),
               revision,
               blocks.get(i - 1).blockId(),
               label + "旧稿",
               label + "定稿",
               new EditSegment(i, label, next));
-      var candidate = documentCandidates.prepare(lease, "edit-" + i, command);
-      var proposal =
-          documentCandidates
-              .request(
-                  lease,
-                  "apply-" + i,
-                  candidate.candidateId(),
-                  candidate.candidateVersion(),
-                  candidate.digest())
-              .proposal();
       tasks.finish(lease, null, "approval_required");
       var applied =
           approvals.confirm(
@@ -2803,23 +2649,16 @@ class AgentPersistenceAcceptanceIT {
             .build());
     var lease = tasks.claim().orElseThrow();
     var command =
-        com.donts.backend.agent.application.content.dto.CandidateCommand.builder()
-            .mode(com.donts.backend.agent.application.content.dto.CandidateMode.EDIT)
+        DocumentEditCommand.builder()
             .documentId(doc.id())
-            .baseRevision((long) doc.revision())
+            .baseRevision(doc.revision())
             .title("候选")
-            .operations(java.util.List.of())
+            .operations(List.of(new DocumentEditOp.ReplaceText(null, "正文", "候选正文")))
             .build();
-    var candidate = documentCandidates.prepare(lease, "conflict", command);
-    var proposal =
-        documentCandidates
-            .request(
-                lease,
-                "conflict-ask",
-                candidate.candidateId(),
-                candidate.candidateVersion(),
-                candidate.digest())
-            .proposal();
+    var conflictPending =
+        (DocumentWriteResult.PendingProposal)
+            authoring.edit(lease, "conflict", command, ApprovalMode.DEFAULT, null);
+    var proposal = approvals.inspect(owner, conflictPending.proposalId());
     tasks.finish(lease, null, "approval_required");
     knowledge.saveDocument(owner, doc.id(), doc.revision(), "别人已保存", doc.content());
     var conflict =
@@ -2837,26 +2676,17 @@ class AgentPersistenceAcceptanceIT {
             .goal("另一个修改")
             .build());
     var another = tasks.claim().orElseThrow();
-    var cancelCandidate =
-        documentCandidates.prepare(
-            another,
-            "cancel",
-            com.donts.backend.agent.application.content.dto.CandidateCommand.builder()
-                .mode(com.donts.backend.agent.application.content.dto.CandidateMode.EDIT)
-                .documentId(doc.id())
-                .baseRevision(2L)
-                .title("不应提交")
-                .operations(java.util.List.of())
-                .build());
-    var pending =
-        documentCandidates
-            .request(
-                another,
-                "cancel-ask",
-                cancelCandidate.candidateId(),
-                cancelCandidate.candidateVersion(),
-                cancelCandidate.digest())
-            .proposal();
+    var cancelCommand =
+        DocumentEditCommand.builder()
+            .documentId(doc.id())
+            .baseRevision(2L)
+            .title("不应提交")
+            .operations(List.of(new DocumentEditOp.ReplaceText(null, "正文", "不应提交正文")))
+            .build();
+    var cancelPending =
+        (DocumentWriteResult.PendingProposal)
+            authoring.edit(another, "cancel", cancelCommand, ApprovalMode.DEFAULT, null);
+    var pending = approvals.inspect(owner, cancelPending.proposalId());
     tasks.finish(another, null, "approval_required");
     tasks.cancel(owner, another.taskId());
     assertThat(approvals.inspect(owner, pending.id()).status()).isEqualTo("cancelled");
@@ -3100,25 +2930,15 @@ class AgentPersistenceAcceptanceIT {
     String c1 = conversation();
     submit(c1, UUID.randomUUID().toString(), "幂等重放新建文档");
     var lease1 = tasks.claim().orElseThrow();
-    var candidate1 =
-        documentCandidates.prepare(
-            lease1,
-            "create-replay",
-            CandidateCommand.builder()
-                .mode(CandidateMode.CREATE)
-                .title("重放去重文档")
-                .format("markdown")
-                .body("仅允许落库一次。")
-                .build());
-    var proposal1 =
-        documentCandidates
-            .request(
+    var write1 =
+        (DocumentWriteResult.PendingProposal)
+            authoring.write(
                 lease1,
-                "ask-replay",
-                candidate1.candidateId(),
-                candidate1.candidateVersion(),
-                candidate1.digest())
-            .proposal();
+                "create-replay",
+                DocumentWriteCommand.builder().title("重放去重文档").markdown("仅允许落库一次。").build(),
+                ApprovalMode.DEFAULT,
+                null);
+    var proposal1 = approvals.inspect(owner, write1.proposalId());
     tasks.finish(lease1, null, "approval_required");
 
     String sameOp = UUID.randomUUID().toString();
@@ -3137,25 +2957,15 @@ class AgentPersistenceAcceptanceIT {
     String c2 = conversation();
     submit(c2, UUID.randomUUID().toString(), "并发确认新建文档");
     var lease2 = tasks.claim().orElseThrow();
-    var candidate2 =
-        documentCandidates.prepare(
-            lease2,
-            "create-concurrent",
-            CandidateCommand.builder()
-                .mode(CandidateMode.CREATE)
-                .title("并发去重文档")
-                .format("markdown")
-                .body("并发确认同样仅落库一次。")
-                .build());
-    var proposal2 =
-        documentCandidates
-            .request(
+    var write2 =
+        (DocumentWriteResult.PendingProposal)
+            authoring.write(
                 lease2,
-                "ask-concurrent",
-                candidate2.candidateId(),
-                candidate2.candidateVersion(),
-                candidate2.digest())
-            .proposal();
+                "create-concurrent",
+                DocumentWriteCommand.builder().title("并发去重文档").markdown("并发确认同样仅落库一次。").build(),
+                ApprovalMode.DEFAULT,
+                null);
+    var proposal2 = approvals.inspect(owner, write2.proposalId());
     tasks.finish(lease2, null, "approval_required");
 
     CountDownLatch ready = new CountDownLatch(2);

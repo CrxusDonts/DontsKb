@@ -550,7 +550,7 @@ class AgentSkillsIT extends BackendTestSupport {
                 .statusCode())
         .isEqualTo(409);
 
-    // 核验数据库 agent_task_capabilities 已冻结 pinned 技能与 load_skill_through_path
+    // 核验数据库 agent_task_capabilities 已冻结 pinned 技能与 load_skill
     try (Connection conn = database();
         PreparedStatement ps =
             conn.prepareStatement(
@@ -561,7 +561,7 @@ class AgentSkillsIT extends BackendTestSupport {
         JsonNode snapshot = JSON.readTree(rs.getString(1));
         List<String> toolNames = new ArrayList<>();
         snapshot.get("toolNames").forEach(node -> toolNames.add(node.asString()));
-        assertThat(toolNames).contains("load_skill_through_path");
+        assertThat(toolNames).contains("load_skill");
 
         List<String> pinnedIds = new ArrayList<>();
         snapshot
@@ -576,7 +576,7 @@ class AgentSkillsIT extends BackendTestSupport {
       }
     }
 
-    // 5.5 真实 Worker 端到端执行该任务，核验非沙箱路径暴露 <available_skills>、pinned_skills 与 load_skill_through_path
+    // 5.5 真实 Worker 端到端执行该任务，核验非沙箱路径暴露 <available_skills>、pinned_skills 与 load_skill
     await()
         .atMost(Duration.ofSeconds(30))
         .untilAsserted(
@@ -597,7 +597,7 @@ class AgentSkillsIT extends BackendTestSupport {
     assertThat(modelRequests).isNotEmpty();
     String modelPayloadText = modelRequests.getFirst().toString();
     assertThat(modelPayloadText)
-        .contains("load_skill_through_path")
+        .contains("load_skill")
         .contains("<available_skills>")
         .contains("weekly-review")
         .contains("technical-writing");

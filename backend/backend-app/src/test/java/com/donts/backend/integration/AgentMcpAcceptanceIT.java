@@ -9,7 +9,10 @@ import com.donts.backend.agent.application.mcp.port.McpConnectionStore;
 import com.donts.backend.agent.application.task.dto.EnqueueTaskCommand;
 import com.donts.backend.agent.application.task.dto.RunLease;
 import com.donts.backend.agent.application.task.port.TaskStore;
-import com.donts.backend.agent.infrastructure.engine.mcp.McpTools;
+import com.donts.backend.agent.domain.task.model.AgentToolNames;
+import com.donts.backend.agent.domain.task.model.ApprovalMode;
+import com.donts.backend.agent.infrastructure.engine.mcp.McpCallToolHandler;
+import com.donts.backend.agent.infrastructure.engine.mcp.McpDiscoverToolHandler;
 import com.donts.backend.agent.infrastructure.mcp.McpGateway;
 import com.donts.backend.agent.infrastructure.persistence.mcp.McpOAuthPending;
 import com.donts.backend.agent.infrastructure.persistence.mcp.McpOAuthStates;
@@ -53,7 +56,8 @@ class AgentMcpAcceptanceIT {
   @Autowired com.donts.backend.agent.application.model.ModelProfiles modelProfiles;
   @Autowired McpConnectionStore connections;
   @Autowired McpOAuthStates oauthStates;
-  @Autowired McpTools tools;
+  @Autowired McpDiscoverToolHandler mcpDiscover;
+  @Autowired McpCallToolHandler mcpCall;
   @Autowired com.donts.backend.agent.application.mcp.McpBusinessAccess businessAccess;
   @Autowired IdentityApi identity;
   @Autowired org.springframework.jdbc.core.JdbcTemplate jdbc;
@@ -255,12 +259,16 @@ class AgentMcpAcceptanceIT {
     }
     McpBusinessFixtures.authorize(jdbc, owner, c.id(), "lookup");
     var lease = lease();
-    var toolkit = tools.toolkit(lease);
+    var toolkit = mcpDiscover.toolkit(lease);
     String directory =
         text(
             toolkit
-                .getTool(McpTools.LIST)
-                .callAsync(param("catalog", McpTools.LIST, Map.of("query", "lookup")))
+                .getTool(AgentToolNames.MCP_DISCOVER)
+                .callAsync(
+                    param(
+                        "catalog",
+                        AgentToolNames.MCP_DISCOVER,
+                        Map.of("query", "lookup", "kind", "read")))
                 .block(java.time.Duration.ofSeconds(10)));
     assertThat(directory)
         .contains("inputSchema", "required", "description", "lookup")
@@ -274,20 +282,35 @@ class AgentMcpAcceptanceIT {
     connections.probe(session, c.id());
     McpBusinessFixtures.authorize(jdbc, owner, c.id(), "lookup");
     var lease = lease();
-    var toolkit = tools.toolkit(lease);
-    var tool = toolkit.getTool(McpTools.QUERY);
+    var toolkit = mcpCall.toolkit(lease, ApprovalMode.DEFAULT, null);
+    var tool = toolkit.getTool(AgentToolNames.MCP_CALL);
     var input =
         Map.<String, Object>of(
-            "connectionId", c.id(), "tool", "lookup", "args", Map.of("q", "重放证据"));
-    var call = param("replay-call", McpTools.QUERY, input);
+            "mode",
+            "query",
+            "connectionId",
+            c.id(),
+            "toolName",
+            "lookup",
+            "arguments",
+            Map.of("q", "重放证据"));
+    var call = param("replay-call", AgentToolNames.MCP_CALL, input);
     String first = text(tool.callAsync(call).block(java.time.Duration.ofSeconds(20))),
         second = text(tool.callAsync(call).block(java.time.Duration.ofSeconds(20)));
     assertThat(second).isEqualTo(first);
     ToolCallParam changedInput =
         param(
             "replay-call",
-            McpTools.QUERY,
-            Map.of("connectionId", c.id(), "tool", "lookup", "args", Map.of("q", "改变参数")));
+            AgentToolNames.MCP_CALL,
+            Map.of(
+                "mode",
+                "query",
+                "connectionId",
+                c.id(),
+                "toolName",
+                "lookup",
+                "arguments",
+                Map.of("q", "改变参数")));
     Mono<ToolResultBlock> changedCall = tool.callAsync(changedInput);
     Duration timeout = Duration.ofSeconds(10);
     assertThatThrownBy(() -> changedCall.block(timeout)).isInstanceOf(BusinessException.class);
@@ -300,7 +323,7 @@ class AgentMcpAcceptanceIT {
     connections.probe(session, c.id());
     String grant = McpBusinessFixtures.authorize(jdbc, owner, c.id(), "lookup");
     var lease = lease();
-    var tool = tools.toolkit(lease).getTool(McpTools.QUERY);
+    var tool = mcpCall.toolkit(lease, ApprovalMode.DEFAULT, null).getTool(AgentToolNames.MCP_CALL);
     try (var client = HttpClient.newHttpClient()) {
       control(client, "arm");
       var future =
@@ -309,13 +332,15 @@ class AgentMcpAcceptanceIT {
                   tool.callAsync(
                           param(
                               "revoke-in-initialize",
-                              McpTools.QUERY,
+                              AgentToolNames.MCP_CALL,
                               Map.of(
+                                  "mode",
+                                  "query",
                                   "connectionId",
                                   c.id(),
-                                  "tool",
+                                  "toolName",
                                   "lookup",
-                                  "args",
+                                  "arguments",
                                   Map.of("q", "不可外发"))))
                       .block(java.time.Duration.ofSeconds(20)));
       try {

@@ -375,6 +375,29 @@ class ArchitectureTest {
           .resideInAPackage("io.agentscope..");
 
   /**
+   * 禁止在生产代码中新建通用基础工具类，统一复用 JDK 25、Spring、Apache Commons 或 Guava。
+   */
+  @ArchTest
+  static final ArchRule productionMustNotRedefineGenericUtilityClasses =
+      noClasses()
+          .should()
+          .haveSimpleName("StringUtils")
+          .orShould()
+          .haveSimpleName("CollectionUtils")
+          .orShould()
+          .haveSimpleName("DateUtils")
+          .orShould()
+          .haveSimpleName("FileUtils")
+          .orShould()
+          .haveSimpleName("IoUtils")
+          .orShould()
+          .haveSimpleName("NumberUtils")
+          .orShould()
+          .haveSimpleName("ArrayUtils")
+          .orShould()
+          .haveSimpleName("ObjectUtils");
+
+  /**
    * 业务模块的 MyBatis SQL 与静态 SQL 常量只能访问本模块物理表，彻底禁止跨模块 SQL 耦合。
    */
   @ArchTest

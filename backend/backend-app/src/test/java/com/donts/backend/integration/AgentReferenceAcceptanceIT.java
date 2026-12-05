@@ -5,9 +5,9 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.when;
 
-import com.donts.backend.agent.application.content.DocumentCandidates;
-import com.donts.backend.agent.application.content.dto.CandidateCommand;
-import com.donts.backend.agent.application.content.dto.CandidateMode;
+import com.donts.backend.agent.application.content.DocumentAuthoringService;
+import com.donts.backend.agent.application.content.dto.DocumentWriteCommand;
+import com.donts.backend.agent.application.content.dto.DocumentWriteResult;
 import com.donts.backend.agent.application.conversation.ConversationMessageService;
 import com.donts.backend.agent.application.conversation.OpenReference;
 import com.donts.backend.agent.application.conversation.dto.ConversationMessageAction;
@@ -23,6 +23,7 @@ import com.donts.backend.agent.application.sandbox.dto.WorkspaceOutputView;
 import com.donts.backend.agent.application.sandbox.port.WorkspaceOutputStore;
 import com.donts.backend.agent.application.task.dto.EnqueueTaskCommand;
 import com.donts.backend.agent.application.task.port.TaskStore;
+import com.donts.backend.agent.domain.task.model.ApprovalMode;
 import com.donts.backend.agent.domain.task.model.CaptureRef;
 import com.donts.backend.agent.domain.task.model.CreateDocumentRequirement;
 import com.donts.backend.agent.domain.task.model.DocumentRef;
@@ -90,7 +91,7 @@ class AgentReferenceAcceptanceIT {
   @Autowired TaskMaterialStore taskMaterials;
   @Autowired WorkspaceOutputStore outputs;
   @Autowired OutputInputMessages modelInputs;
-  @Autowired DocumentCandidates candidates;
+  @Autowired DocumentAuthoringService authoring;
   @Autowired JdbcTemplate jdbc;
   @MockitoSpyBean ExecutionIdentity executionIdentity;
   @MockitoBean AssetApi assets;
@@ -458,15 +459,17 @@ class AgentReferenceAcceptanceIT {
                 assertThat(draft.documentId()).isEqualTo(current.id());
                 assertThat(draft.baseRevision()).isEqualTo(current.revision());
               });
-      assertThatThrownBy(
-              () ->
-                  candidates.prepare(
-                      lease,
-                      id(),
-                      CandidateCommand.builder().mode(CandidateMode.CREATE).title("另起文章").build()))
+      var scopedCommand =
+          DocumentWriteCommand.builder()
+              .title("另起文章")
+              .markdown("不应允许新建")
+              .draftScope(new DocumentDraftRequest("insert", current.id(), current.revision()))
+              .build();
+      var rejected = authoring.write(lease, id(), scopedCommand, ApprovalMode.DEFAULT, null);
+      assertThat(rejected)
           .isInstanceOfSatisfying(
-              BusinessException.class,
-              error -> assertThat(error.getCode()).isEqualTo(ErrorCode.AGENT_DOCUMENT_DRAFT_SCOPE));
+              DocumentWriteResult.Rejected.class,
+              failure -> assertThat(failure.code()).isEqualTo("document_draft_scope"));
       assertThat(knowledge.readSnapshot(owner, current.id()).revision())
           .isEqualTo(current.revision());
     } finally {

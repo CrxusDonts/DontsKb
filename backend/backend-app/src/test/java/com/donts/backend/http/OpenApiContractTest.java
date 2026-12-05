@@ -440,9 +440,12 @@ class OpenApiContractTest {
           .containsExactlyInAnyOrder("kind", "subtitle", "summary", "url", "items");
       Map<?, ?> materialSchema = (Map<?, ?>) schemas.get("AgentMaterial");
       assertThat(((Map<?, ?>) materialSchema.get("properties")).containsKey("card")).isTrue();
+      assertThat(((Map<?, ?>) materialSchema.get("properties")).containsKey("sourceUrl")).isTrue();
       assertThat((List<?>) materialSchema.get("required"))
           .extracting(Object::toString)
-          .doesNotContain("card");
+          .doesNotContain("card", "sourceUrl");
+      Map<?, ?> workRefSchema = (Map<?, ?>) schemas.get("AgentWorkRefSummary");
+      assertThat(((Map<?, ?>) workRefSchema.get("properties")).containsKey("sourceUrl")).isTrue();
       Map<?, ?> pageSchema = (Map<?, ?>) schemas.get("AgentMaterialPage");
       assertThat(((Map<?, ?>) pageSchema.get("properties")).containsKey("card")).isTrue();
       assertThat((List<?>) pageSchema.get("required"))

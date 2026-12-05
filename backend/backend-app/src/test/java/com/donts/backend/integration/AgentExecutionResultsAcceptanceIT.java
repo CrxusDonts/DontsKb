@@ -158,13 +158,14 @@ class AgentExecutionResultsAcceptanceIT {
         inlineRef);
     assertThatThrownBy(() -> results.read(lease, inlineRef, 0, 1024))
         .isInstanceOf(RuntimeException.class);
-    realSdkProjectionAndReaderRecoverPersistedBytes(lease);
+    realSdkPreservesImmutablePrefixAndBoundedOutputTruncatesCleanly(lease);
     tasks.cancel(owner, task.id());
     assertThatThrownBy(() -> results.read(lease, remoteRef, 0, 1024))
         .isInstanceOf(RuntimeException.class);
   }
 
-  private void realSdkProjectionAndReaderRecoverPersistedBytes(RunLease lease) throws Exception {
+  private void realSdkPreservesImmutablePrefixAndBoundedOutputTruncatesCleanly(RunLease lease)
+      throws Exception {
     var captured = new java.util.concurrent.atomic.AtomicReference<String>();
     var server =
         com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1", 0), 0);
@@ -198,8 +199,6 @@ class AgentExecutionResultsAcceptanceIT {
         });
     server.start();
     try {
-      var properties =
-          new com.donts.backend.agent.infrastructure.engine.model.AgentModelProperties();
       var settings =
           org.mockito.Mockito.mock(com.donts.backend.agent.application.model.ModelVersions.class);
       var config =
@@ -237,19 +236,42 @@ class AgentExecutionResultsAcceptanceIT {
                   org.mockito.ArgumentMatchers.anyString(),
                   org.mockito.ArgumentMatchers.eq(false)))
           .thenReturn(binding);
-      var projection =
-          new com.donts.backend.agent.infrastructure.engine.context.ToolResultProjection(results);
       var model =
           new com.donts.backend.agent.infrastructure.engine.model.SelectedTaskModel(
               selections,
               new com.donts.backend.agent.infrastructure.engine.model.AgentModelFactory(
                   settings, null),
               lease,
-              projection,
-              true);
+              false);
       model.setModelGate(
           new com.donts.backend.agent.infrastructure.execution.task.AgentModelGate());
-      String original = "原文🙂".repeat(12000);
+
+      String original = "原文🙂".repeat(6000);
+      var firstSlice =
+          com.donts.backend.agent.infrastructure.engine.context.BoundedToolOutput.readText(
+              original, 0);
+      assertThat(firstSlice.truncated()).isTrue();
+      assertThat(firstSlice.text().getBytes(StandardCharsets.UTF_8).length)
+          .isLessThanOrEqualTo(
+              com.donts.backend.agent.infrastructure.engine.context.BoundedToolOutput
+                  .MAX_READ_BYTES);
+      assertThat(firstSlice.text()).doesNotContain("\uFFFD");
+      StringBuilder restored = new StringBuilder();
+      int offset = 0;
+      while (true) {
+        var slice =
+            com.donts.backend.agent.infrastructure.engine.context.BoundedToolOutput.readText(
+                original, offset);
+        restored.append(slice.text());
+        if (!slice.truncated()) {
+          break;
+        }
+        assertThat(slice.nextOffset()).isGreaterThan(offset);
+        offset = slice.nextOffset();
+      }
+      assertThat(restored.toString().getBytes(StandardCharsets.UTF_8))
+          .isEqualTo(original.getBytes(StandardCharsets.UTF_8));
+
       var messages = new ArrayList<io.agentscope.core.message.Msg>();
       for (int i = 0; i < 5; i++) {
         String id = "persisted-" + i;
@@ -259,8 +281,8 @@ class AgentExecutionResultsAcceptanceIT {
                 .content(
                     io.agentscope.core.message.ToolUseBlock.builder()
                         .id(id)
-                        .name("search_knowledge")
-                        .input(Map.of("q", "test"))
+                        .name("search")
+                        .input(Map.of("query", "test"))
                         .build())
                 .build());
         messages.add(
@@ -269,26 +291,30 @@ class AgentExecutionResultsAcceptanceIT {
                 .content(
                     io.agentscope.core.message.ToolResultBlock.builder()
                         .id(id)
-                        .name("search_knowledge")
+                        .name("search")
                         .state(io.agentscope.core.message.ToolResultState.SUCCESS)
                         .output(
-                            io.agentscope.core.message.TextBlock.builder().text(original).build())
+                            io.agentscope.core.message.TextBlock.builder()
+                                .text(firstSlice.text())
+                                .build())
                         .build())
                 .build());
       }
-      var reader =
+      var searchSchema =
           io.agentscope.core.model.ToolSchema.builder()
-              .name("read_execution_result")
-              .description("read")
+              .name("search")
+              .description("search")
               .build();
       model.stream(
-              messages, List.of(reader), io.agentscope.core.model.GenerateOptions.builder().build())
+              messages,
+              List.of(searchSchema),
+              io.agentscope.core.model.GenerateOptions.builder().build())
           .collectList()
           .block(java.time.Duration.ofSeconds(10));
       Map<?, ?> request =
           com.donts.backend.common.json.JsonUtils.fromJson(captured.get(), Map.class);
       var inputs = (List<?>) request.get("input");
-      var output =
+      var firstOutput =
           inputs.stream()
               .filter(
                   item ->
@@ -298,43 +324,7 @@ class AgentExecutionResultsAcceptanceIT {
               .map(item -> (Map<?, ?>) item)
               .findFirst()
               .orElseThrow();
-      var summary =
-          com.donts.backend.common.json.JsonUtils.fromJson(
-              String.valueOf(output.get("output")), Map.class);
-      String ref = String.valueOf(summary.get("resultRef"));
-      var toolkit =
-          new com.donts.backend.agent.infrastructure.engine.context.ResultReadTool(
-                  results, reactor.core.scheduler.Schedulers.immediate())
-              .toolkit(lease);
-      StringBuilder restored = new StringBuilder();
-      int offset = 0;
-      while (true) {
-        var input = Map.<String, Object>of("resultRef", ref, "offset", offset, "limitBytes", 16384);
-        var use =
-            io.agentscope.core.message.ToolUseBlock.builder()
-                .id("reader")
-                .name("read_execution_result")
-                .input(input)
-                .build();
-        var result =
-            toolkit
-                .getTool("read_execution_result")
-                .callAsync(
-                    io.agentscope.core.tool.ToolCallParam.builder()
-                        .toolUseBlock(use)
-                        .input(input)
-                        .build())
-                .block();
-        var page =
-            com.donts.backend.common.json.JsonUtils.fromJson(
-                ((io.agentscope.core.message.TextBlock) result.getOutput().getFirst()).getText(),
-                Map.class);
-        restored.append(page.get("content"));
-        if (Boolean.TRUE.equals(page.get("complete"))) break;
-        offset = ((Number) page.get("nextOffset")).intValue();
-      }
-      assertThat(restored.toString().getBytes(StandardCharsets.UTF_8))
-          .isEqualTo(original.getBytes(StandardCharsets.UTF_8));
+      assertThat(String.valueOf(firstOutput.get("output"))).isEqualTo(firstSlice.text());
       for (int i = 0; i < 5; i++) {
         String id = "persisted-" + i;
         assertThat(

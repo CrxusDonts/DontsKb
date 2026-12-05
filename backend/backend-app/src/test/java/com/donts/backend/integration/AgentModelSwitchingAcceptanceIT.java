@@ -725,13 +725,13 @@ class AgentModelSwitchingAcceptanceIT {
       var call =
           io.agentscope.core.message.ToolUseBlock.builder()
               .id("call-original")
-              .name("read_document")
+              .name("read_doc")
               .input(Map.of("id", "original-document"))
               .build();
       var result =
           io.agentscope.core.message.ToolResultBlock.builder()
               .id("call-original")
-              .name("read_document")
+              .name("read_doc")
               .output(
                   List.of(
                       io.agentscope.core.message.TextBlock.builder()

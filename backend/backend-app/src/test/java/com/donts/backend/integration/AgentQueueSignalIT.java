@@ -46,7 +46,12 @@ class AgentQueueSignalIT {
   @Autowired IdentityApi identity;
   @Autowired com.donts.backend.knowledge.api.KnowledgeApi knowledge;
   @Autowired com.donts.backend.agent.application.approval.ApprovalService approvals;
-  @Autowired com.donts.backend.agent.application.content.DocumentCandidates documentCandidates;
+  @Autowired com.donts.backend.agent.application.content.DocumentAuthoringService authoring;
+  @Autowired com.donts.backend.agent.application.task.port.TaskFence fence;
+
+  @Autowired
+  com.donts.backend.agent.application.conversation.ConversationDocumentReads documentReads;
+
   @Autowired com.donts.backend.agent.application.material.KnowledgeMaterials materials;
   @Autowired TaskQueueSignal signal;
   @Autowired PlatformTransactionManager transactionManager;
@@ -165,52 +170,54 @@ class AgentQueueSignalIT {
             knowledge.parseMarkdown("x".repeat(13000), java.util.List.of()).content(),
             null,
             null);
-    var wrapped =
-        org.mockito.Mockito.mock(
-            com.donts.backend.agent.application.material.KnowledgeMaterials.class);
+    var wrappedKnowledge =
+        org.mockito.Mockito.mock(com.donts.backend.knowledge.api.KnowledgeApi.class);
     var laterArrived = new java.util.concurrent.CountDownLatch(1);
     var readTools =
-        new com.donts.backend.agent.infrastructure.engine.research.KnowledgeTools(
-            org.mockito.Mockito.mock(com.donts.backend.knowledge.api.KnowledgeSearchApi.class),
-            wrapped,
+        new com.donts.backend.agent.infrastructure.engine.contentedit.DocumentAuthoringTools(
+            authoring,
+            wrappedKnowledge,
+            fence,
+            documentReads,
             reactor.core.scheduler.Schedulers.boundedElastic());
-    var readToolkit = readTools.toolkit(lease);
+    var readToolkit = readTools.readOnlyToolkit(lease, () -> true);
     boolean concurrent =
-        ((io.agentscope.core.tool.ToolBase) readToolkit.getTool("read_document"))
+        ((io.agentscope.core.tool.ToolBase)
+                readToolkit.getTool(
+                    com.donts.backend.agent.domain.task.model.AgentToolNames.READ_DOC))
             .isConcurrencySafe();
+    assertThat(concurrent).isTrue();
     org.mockito.Mockito.when(
-            wrapped.read(
-                org.mockito.ArgumentMatchers.eq(lease),
-                org.mockito.ArgumentMatchers.eq(pageDoc.id()),
-                org.mockito.ArgumentMatchers.anyInt()))
+            wrappedKnowledge.readSnapshot(
+                org.mockito.ArgumentMatchers.eq(owner),
+                org.mockito.ArgumentMatchers.eq(pageDoc.id())))
+        .thenAnswer(call -> knowledge.readSnapshot(owner, pageDoc.id()));
+    var renderCount = new java.util.concurrent.atomic.AtomicInteger();
+    org.mockito.Mockito.when(wrappedKnowledge.renderMarkdown(org.mockito.ArgumentMatchers.any()))
         .thenAnswer(
             call -> {
-              int offset = call.getArgument(2);
-              if (concurrent
-                  && offset == 0
-                  && !laterArrived.await(5, java.util.concurrent.TimeUnit.SECONDS)) {
+              int seq = renderCount.incrementAndGet();
+              if (seq == 1 && !laterArrived.await(5, java.util.concurrent.TimeUnit.SECONDS)) {
                 throw new IllegalStateException("later page did not arrive");
               }
               try {
-                return materials.read(lease, pageDoc.id(), offset);
+                return knowledge.renderMarkdown(call.getArgument(0));
               } finally {
-                if (offset == 12000) {
-                  laterArrived.countDown();
-                }
+                laterArrived.countDown();
               }
             });
     String id = pageDoc.id();
     var firstRead =
         io.agentscope.core.message.ToolUseBlock.builder()
             .id("page-0")
-            .name("read_document")
+            .name(com.donts.backend.agent.domain.task.model.AgentToolNames.READ_DOC)
             .input(java.util.Map.of("documentId", id, "offset", 0))
             .content("{\"documentId\":\"" + id + "\",\"offset\":0}")
             .build();
     var secondRead =
         io.agentscope.core.message.ToolUseBlock.builder()
             .id("page-1")
-            .name("read_document")
+            .name(com.donts.backend.agent.domain.task.model.AgentToolNames.READ_DOC)
             .input(java.util.Map.of("documentId", id, "offset", 12000))
             .content("{\"documentId\":\"" + id + "\",\"offset\":12000}")
             .build();
@@ -231,6 +238,7 @@ class AgentQueueSignalIT {
             result ->
                 assertThat(result.getState())
                     .isNotEqualTo(io.agentscope.core.message.ToolResultState.ERROR));
+    materials.read(lease, pageDoc.id(), 0);
     assertThat(taskMaterials.materialViews(lease)).hasSize(2);
     for (int i = 0; i < 17; i++) {
       var doc =
@@ -321,26 +329,31 @@ class AgentQueueSignalIT {
                 .build());
     assertThat(signal.await(Duration.ofSeconds(1))).isTrue();
     var editLease = tasks.claim().orElseThrow();
-    var candidate =
-        documentCandidates.prepare(
+    var editCommand =
+        com.donts.backend.agent.application.content.dto.DocumentEditCommand.builder()
+            .documentId(doc.id())
+            .baseRevision(doc.revision())
+            .title("new title")
+            .operations(
+                java.util.List.of(
+                    new com.donts.backend.agent.application.content.dto.DocumentEditOp.ReplaceText(
+                        null, "body", "updated body")))
+            .build();
+    var writeResult =
+        authoring.edit(
             editLease,
-            "queue-call",
-            com.donts.backend.agent.application.content.dto.CandidateCommand.builder()
-                .mode(com.donts.backend.agent.application.content.dto.CandidateMode.EDIT)
-                .documentId(doc.id())
-                .baseRevision((long) doc.revision())
-                .title("new title")
-                .operations(java.util.List.of())
-                .build());
-    var proposal =
-        documentCandidates
-            .request(
-                editLease,
-                "queue-ask",
-                candidate.candidateId(),
-                candidate.candidateVersion(),
-                candidate.digest())
-            .proposal();
+            "queue-edit",
+            editCommand,
+            com.donts.backend.agent.domain.task.model.ApprovalMode.DEFAULT,
+            null);
+    assertThat(writeResult)
+        .isInstanceOf(
+            com.donts.backend.agent.application.content.dto.DocumentWriteResult.PendingProposal
+                .class);
+    var pending =
+        (com.donts.backend.agent.application.content.dto.DocumentWriteResult.PendingProposal)
+            writeResult;
+    var proposal = approvals.inspect(owner, pending.proposalId());
     tasks.finish(editLease, null, "approval_required");
     assertThat(signal.await(Duration.ofMillis(20))).isFalse();
     tx.executeWithoutResult(

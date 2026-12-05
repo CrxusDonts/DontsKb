@@ -106,6 +106,8 @@ class SandboxRecoveryE2bTest {
             null,
             null,
             null,
+            null,
+            null,
             null);
     var snapshot =
         CapabilitySnapshot.builder()

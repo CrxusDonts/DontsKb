@@ -30,7 +30,6 @@ class AgentExecutionPolicyAcceptanceIT {
   @Autowired TaskBudgetStore budgets;
   @Autowired com.donts.backend.agent.application.model.ModelProfiles modelProfiles;
   @Autowired ExecutionPolicyStore policies;
-  @Autowired com.donts.backend.agent.application.task.CorrectionProgress progress;
   @Autowired com.donts.backend.agent.application.task.ExecutionPolicies settings;
   @Autowired IdentityApi identity;
   @Autowired JdbcTemplate jdbc;
@@ -156,7 +155,7 @@ class AgentExecutionPolicyAcceptanceIT {
   }
 
   @Test
-  void onlyTheSameResolvedProductAskCanReuseItsLogicalCharge() {
+  void toolReservationChargesBudgetRecordsAttemptsAndEnforcesFence() {
     String owner =
         identity
             .initialize(
@@ -177,53 +176,28 @@ class AgentExecutionPolicyAcceptanceIT {
                 .executionInputs(ExecutionInputs.empty())
                 .build());
     var lease = tasks.claim().orElseThrow();
-    budgets.reserveTool(lease, "apply_document_candidate", "call-1", "a".repeat(64), true, false);
+    budgets.reserveTool(lease, "write_doc", "call-1", "a".repeat(64), true, false);
     assertThatThrownBy(
-            () ->
-                budgets.reserveTool(lease, "create_capture", "call-1", "a".repeat(64), true, false))
+            () -> budgets.reserveTool(lease, "create_capture", "call-2", "not-sha256", true, false))
         .isInstanceOf(RuntimeException.class);
-    assertThatThrownBy(
-            () ->
-                budgets.reserveTool(
-                    lease, "apply_document_candidate", "call-1", "b".repeat(64), true, false))
-        .isInstanceOf(RuntimeException.class);
-    jdbc.update(
-        "INSERT INTO agent_proposals(id,task_id,owner_id,run_id,goal_revision,call_id,kind,target_id,base_revision,summary,digest,status,body,receipt) VALUES(?,?,?,?,?,'call-1','document_edit',?,1,'test',?,'applied','{}',CAST(? AS jsonb))",
-        UUID.randomUUID().toString(),
-        task.id(),
-        owner,
-        lease.runId(),
-        lease.goalRevision(),
-        UUID.randomUUID().toString(),
-        "a".repeat(64),
-        "{\"revision\":1,\"changedBlockIds\":[]}");
     jdbc.update("UPDATE agent_runs SET status='blocked' WHERE id=?", lease.runId());
     jdbc.update("UPDATE agent_tasks SET status='queued' WHERE id=?", task.id());
     var resumed = tasks.claim().orElseThrow();
-    budgets.reserveTool(resumed, "apply_document_candidate", "call-1", "a".repeat(64), true, true);
-    budgets.reserveTool(resumed, "apply_document_candidate", "call-1", "a".repeat(64), true, true);
+    budgets.reserveTool(resumed, "edit_doc", "call-2", "b".repeat(64), true, false);
+    budgets.reserveTool(resumed, "search", "read-1", "c".repeat(64), false, false);
     assertThat(
             jdbc.queryForObject(
                 "SELECT sum(tool_calls) FROM agent_runs WHERE task_id=?", Integer.class, task.id()))
-        .isEqualTo(1);
+        .isEqualTo(3);
     assertThat(
             jdbc.queryForObject(
                 "SELECT count(*) FROM agent_tool_attempts WHERE task_id=?",
                 Integer.class,
                 task.id()))
         .isEqualTo(3);
-    budgets.reserveTool(resumed, "apply_document_candidate", "call-1", "a".repeat(64), true, false);
-    budgets.reserveTool(resumed, "search_knowledge", "read-1", "c".repeat(64), false, false);
-    budgets.reserveTool(resumed, "search_knowledge", "read-1", "c".repeat(64), false, false);
-    assertThat(
-            jdbc.queryForObject(
-                "SELECT sum(tool_calls) FROM agent_runs WHERE task_id=?", Integer.class, task.id()))
-        .isEqualTo(4);
     tasks.cancel(owner, task.id());
     assertThatThrownBy(
-            () ->
-                budgets.reserveTool(
-                    resumed, "search_knowledge", "read-2", "c".repeat(64), false, false))
+            () -> budgets.reserveTool(resumed, "search", "read-2", "c".repeat(64), false, false))
         .isInstanceOf(RuntimeException.class);
     tasks.finish(resumed, null, "test");
   }
@@ -300,68 +274,6 @@ class AgentExecutionPolicyAcceptanceIT {
     } finally {
       workers.close();
     }
-  }
-
-  @Test
-  void correctionProgressSurvivesRunChangesAndResetsOnSourceOrDiagnosticChange() {
-    String owner =
-        identity
-            .initialize(
-                "progress-" + UUID.randomUUID().toString().substring(0, 12),
-                "isolated-progress-password-2026")
-            .id();
-    PersonalModelFixture.select(modelProviders, modelProfiles, owner);
-    var session = AgentPersistenceAcceptanceIT.activeSession(owner);
-    String conversation =
-        conversations.createConversation(session, UUID.randomUUID().toString(), null, null).id();
-    var task =
-        tasks.enqueue(
-            EnqueueTaskCommand.builder()
-                .session(session)
-                .conversationId(conversation)
-                .operationId(UUID.randomUUID().toString())
-                .goal("修正")
-                .executionInputs(ExecutionInputs.empty())
-                .build());
-    var first = tasks.claim().orElseThrow();
-    assertThat(
-            progress.observe(first, "document", "target", "a".repeat(64), "b".repeat(64), "call-1"))
-        .isFalse();
-    jdbc.update("UPDATE agent_runs SET status='blocked' WHERE id=?", first.runId());
-    jdbc.update("UPDATE agent_tasks SET status='queued' WHERE id=?", task.id());
-    var resumed = tasks.claim().orElseThrow();
-    assertThatThrownBy(
-            () ->
-                progress.observe(
-                    first, "document", "target", "a".repeat(64), "b".repeat(64), "call-1"))
-        .isInstanceOf(RuntimeException.class);
-    assertThat(
-            progress.observe(
-                resumed, "document", "target", "a".repeat(64), "b".repeat(64), "call-2"))
-        .isFalse();
-    assertThat(
-            progress.observe(
-                resumed, "document", "target", "a".repeat(64), "b".repeat(64), "call-2"))
-        .isFalse();
-    assertThatThrownBy(
-            () ->
-                progress.observe(
-                    resumed, "document", "target", "f".repeat(64), "b".repeat(64), "call-2"))
-        .isInstanceOf(RuntimeException.class);
-    assertThat(
-            progress.observe(
-                resumed, "document", "target", "a".repeat(64), "b".repeat(64), "call-3"))
-        .isTrue();
-    assertThat(
-            progress.observe(
-                resumed, "document", "target", "a".repeat(64), "c".repeat(64), "call-4"))
-        .isFalse();
-    assertThat(
-            progress.observe(
-                resumed, "document", "target", "d".repeat(64), "c".repeat(64), "call-5"))
-        .isFalse();
-    tasks.cancel(owner, task.id());
-    tasks.finish(resumed, null, "test");
   }
 
   @Test
@@ -475,7 +387,7 @@ class AgentExecutionPolicyAcceptanceIT {
     var lease = tasks.claim().orElseThrow();
     try {
       for (int i = 0; i < 81; i++)
-        budgets.reserveTool(lease, "search_knowledge", "call-" + i, "a".repeat(64), false, false);
+        budgets.reserveTool(lease, "search", "call-" + i, "a".repeat(64), false, false);
       assertThat(
               jdbc.queryForObject(
                   "SELECT tool_calls FROM agent_runs WHERE id=?", Integer.class, lease.runId()))
