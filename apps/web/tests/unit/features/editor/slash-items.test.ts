@@ -47,7 +47,7 @@ describe('slash command filtering', () => {
   });
 
   it('returns all commands for an empty query and no commands for an unknown query', () => {
-    expect(filterSlashItems('')).toHaveLength(25);
+    expect(filterSlashItems('')).toHaveLength(26);
     expect(filterSlashItems('definitely-missing')).toEqual([]);
   });
 });
@@ -58,4 +58,6 @@ it('finds Mermaid diagrams and rich block templates by keyword', () => {
   expect(filterSlashItems('时间线').map(item => item.id)).toContain('rich-timeline');
   expect(filterSlashItems('分栏视图').map(item => item.id)).toContain('rich-tabs');
   expect(filterSlashItems('数据图表').map(item => item.id)).toContain('rich-chart');
+  expect(filterSlashItems('思维导图').map(item => item.id)).toContain('rich-mindmap');
+  expect(filterSlashItems('swdt').map(item => item.id)).toContain('rich-mindmap');
 });

@@ -15,6 +15,7 @@ export type SlashItemId =
   | 'rich-metrics'
   | 'rich-timeline'
   | 'rich-tabs'
+  | 'rich-mindmap'
   | 'diagram'
   | 'columns-2'
   | 'columns-3'
@@ -212,6 +213,26 @@ export const slashItems: readonly SlashItem[] = [
     label: '分栏视图',
     description: '插入多标签分栏切换视图模板',
     keywords: ['tabs', 'panel', 'dontskb-tabs', 'flst', 'bq', '分栏视图', '选项卡'],
+    category: 'media',
+  },
+  {
+    id: 'rich-mindmap',
+    label: '思维导图',
+    description: '绘制文章大纲与行文思路，支持直接编辑与展开为正文骨架',
+    keywords: [
+      'mindmap',
+      'mind-map',
+      'mind',
+      'outline',
+      'dontskb-mindmap',
+      'swdt',
+      'nt',
+      'dg',
+      '思维导图',
+      '脑图',
+      '大纲',
+      '行文思路',
+    ],
     category: 'media',
   },
   {

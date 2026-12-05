@@ -237,6 +237,7 @@ class CandidateReadTest {
               "dontskb-metrics",
               "dontskb-timeline",
               "dontskb-tabs",
+              "dontskb-mindmap",
               "[!NOTE|TIP|WARNING]");
     }
     assertThat(data(call("get_document_capabilities", Map.of())).get("richMarkdown")).isNull();

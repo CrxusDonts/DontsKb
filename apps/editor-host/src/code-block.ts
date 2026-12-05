@@ -1,11 +1,20 @@
 import { renderRichBlockElement } from '@dontskb/editor/browser/rich-block-renderer';
-import { isDontskbRichBlockLanguage } from '@dontskb/editor/rich-blocks';
+import {
+  isDontskbRichBlockLanguage,
+  type MindMapBlockData,
+  type MindMapLayout,
+  mindMapToOutlineBlocks,
+  parseMindMapMarkdown,
+  serializeMindMapMarkdown,
+} from '@dontskb/editor/rich-blocks';
 import type { Editor } from '@tiptap/core';
 import CodeBlock from '@tiptap/extension-code-block';
+import { closeHistory } from '@tiptap/pm/history';
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model';
 import { NodeSelection, Plugin, PluginKey } from '@tiptap/pm/state';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import { copyEditorText } from './copy-text';
+import type { NativeMindMapInstance, NativeMindMapMountOptions } from './mindmap-entry';
 import { createNativeSelect, type NativeSelectOption } from './native-select';
 
 type SyntaxNode = { value?: string; children?: SyntaxNode[]; properties?: { className?: string[] } };
@@ -21,12 +30,14 @@ declare global {
   interface Window {
     dontskbCodeSyntax?: SyntaxApi;
     dontskbMermaidRender?: (source: string) => Promise<string>;
+    dontskbMindMapMount?: (container: HTMLElement, options: NativeMindMapMountOptions) => NativeMindMapInstance;
   }
 }
 const syntaxKey = new PluginKey('dontskbCodeSyntax');
 let syntaxLoading: Promise<SyntaxApi> | undefined;
 let mermaidLoading: Promise<(source: string) => Promise<string>> | undefined;
-function loadScript(name: 'syntax' | 'mermaid'): Promise<void> {
+let mindmapLoading: Promise<(container: HTMLElement, options: NativeMindMapMountOptions) => NativeMindMapInstance> | undefined;
+function loadScript(name: 'syntax' | 'mermaid' | 'mindmap'): Promise<void> {
   return new Promise((resolve, reject) => {
     const script = document.createElement('script');
     script.src = new URL(`${name}.js`, document.baseURI).href;
@@ -63,6 +74,19 @@ function mermaid(): Promise<(source: string) => Promise<string>> {
       throw error;
     });
   return mermaidLoading;
+}
+function mindmap(): Promise<(container: HTMLElement, options: NativeMindMapMountOptions) => NativeMindMapInstance> {
+  if (window.dontskbMindMapMount) return Promise.resolve(window.dontskbMindMapMount);
+  mindmapLoading ??= loadScript('mindmap')
+    .then(() => {
+      if (!window.dontskbMindMapMount) throw new Error('mindmap unavailable');
+      return window.dontskbMindMapMount;
+    })
+    .catch(error => {
+      mindmapLoading = undefined;
+      throw error;
+    });
+  return mindmapLoading;
 }
 function highlighted(doc: ProseMirrorNode): DecorationSet {
   const languageApi = window.dontskbCodeSyntax;
@@ -161,6 +185,8 @@ function makeCodeView(initial: ProseMirrorNode, editor: Editor, getPos: () => nu
   let renderGeneration = 0;
   let svgUrl: string | undefined;
   let renderTimer: ReturnType<typeof setTimeout> | undefined;
+  let mindMapInstance: NativeMindMapInstance | undefined;
+  let lastEmittedMindMapSource: string | undefined;
   const dom = document.createElement('div');
   dom.className = 'native-code';
   dom.setAttribute('role', 'group');
@@ -192,11 +218,13 @@ function makeCodeView(initial: ProseMirrorNode, editor: Editor, getPos: () => nu
   });
   const languageLabel = document.createElement('span');
   languageLabel.className = 'native-code-language';
+  const layoutToggle = button('向右大纲');
+  const expandOutline = button('展开为正文大纲');
   const viewToggle = button('查看图表');
   const wrapToggle = button('自动换行');
   const copy = button('复制代码');
   const collapse = button('收起代码');
-  toolbar.append(languageSelect.trigger, languageLabel, viewToggle, wrapToggle, copy, collapse);
+  toolbar.append(languageSelect.trigger, languageLabel, layoutToggle, expandOutline, viewToggle, wrapToggle, copy, collapse);
   const notice = document.createElement('div');
   notice.className = 'native-code-notice';
   notice.contentEditable = 'false';
@@ -219,18 +247,94 @@ function makeCodeView(initial: ProseMirrorNode, editor: Editor, getPos: () => nu
         .toLowerCase()
     );
   }
+  function commitMindMapSource(nextData: MindMapBlockData): void {
+    const position = getPos();
+    if (!editor.isEditable || typeof position !== 'number') return;
+    const current = editor.state.doc.nodeAt(position);
+    if (!current || current.type.name !== 'codeBlock' || current.attrs.blockId !== node.attrs.blockId) return;
+    const nextSource = serializeMindMapMarkdown(nextData);
+    if (nextSource === current.textContent) return;
+    lastEmittedMindMapSource = nextSource;
+    const tr = closeHistory(editor.state.tr).replaceWith(
+      position + 1,
+      position + current.nodeSize - 1,
+      editor.state.schema.text(nextSource),
+    );
+    editor.view.dispatch(tr);
+    editor.view.dispatch(closeHistory(editor.state.tr));
+  }
   function clearPreview(): void {
     renderGeneration++;
     clearTimeout(renderTimer);
     if (svgUrl) URL.revokeObjectURL(svgUrl);
     svgUrl = undefined;
+    mindMapInstance?.destroy();
+    mindMapInstance = undefined;
     preview.replaceChildren();
   }
   function renderPreview(): void {
-    clearPreview();
     const current = currentLanguage();
-    if (!previewMode || !isVisualLanguage(current)) return;
+    if (!previewMode || !isVisualLanguage(current)) {
+      clearPreview();
+      return;
+    }
     const source = node.textContent;
+    if (current === 'dontskb-mindmap') {
+      const parsed = parseMindMapMarkdown(source);
+      if (!parsed.ok) {
+        clearPreview();
+        const err = document.createElement('p');
+        err.className = 'diagram-status';
+        err.setAttribute('role', 'alert');
+        err.textContent = `思维导图格式暂无法渲染：${parsed.error}`;
+        preview.replaceChildren(err);
+        return;
+      }
+      if (mindMapInstance) {
+        mindMapInstance.setEditable(editor.isEditable);
+        mindMapInstance.updateData(parsed.data);
+        return;
+      }
+      clearPreview();
+      const version = renderGeneration;
+      preview.textContent = '正在加载思维导图…';
+      void mindmap()
+        .then(mount => {
+          if (destroyed || version !== renderGeneration || !previewMode || currentLanguage() !== 'dontskb-mindmap') {
+            return;
+          }
+          const latest = parseMindMapMarkdown(node.textContent);
+          if (!latest.ok) return;
+          const fixed =
+            typeof node.attrs.blockHeight === 'number' &&
+            Number.isInteger(node.attrs.blockHeight) &&
+            node.attrs.blockHeight >= 160 &&
+            node.attrs.blockHeight <= 1600;
+          mindMapInstance = mount(preview, {
+            data: latest.data,
+            editable: editor.isEditable,
+            fixedHeight: fixed,
+            onChange: nextData => commitMindMapSource(nextData),
+            onUndo: () => {
+              editor.commands.undo();
+            },
+            onRedo: () => {
+              editor.commands.redo();
+            },
+            onLayoutChange: nextLayout => {
+              const curr = parseMindMapMarkdown(node.textContent);
+              if (curr.ok) commitMindMapSource({ ...curr.data, layout: nextLayout });
+            },
+          });
+        })
+        .catch(() => {
+          if (!destroyed && version === renderGeneration) {
+            preview.textContent = '无法加载思维导图画布，请切换到源码查看。';
+          }
+        });
+      return;
+    }
+    clearPreview();
     if (isDontskbRichBlockLanguage(current)) {
       if (!source.trim()) {
         preview.textContent = '在源码中输入 JSON 数据，再切换到视图。';
@@ -306,8 +410,10 @@ function makeCodeView(initial: ProseMirrorNode, editor: Editor, getPos: () => nu
   function refresh(): void {
     const current = currentLanguage();
     const isMermaid = current === 'mermaid';
+    const isMindMap = current === 'dontskb-mindmap';
     const isRich = isDontskbRichBlockLanguage(current);
     const isVisual = isMermaid || isRich;
+    const parsedMindMap = isMindMap ? parseMindMapMarkdown(node.textContent) : null;
     if (typeof node.attrs.blockId === 'string') dom.dataset.blockid = node.attrs.blockId;
     else delete dom.dataset.blockid;
     dom.dataset.language = current;
@@ -321,11 +427,20 @@ function makeCodeView(initial: ProseMirrorNode, editor: Editor, getPos: () => nu
     const fixed = typeof height === 'number' && Number.isInteger(height) && height >= 160 && height <= 1600;
     dom.dataset.fixed = String(fixed);
     dom.style.height = fixed ? `${height}px` : '';
+    mindMapInstance?.setFixedHeight(fixed);
+    mindMapInstance?.setEditable(editor.isEditable);
     dom.style.marginLeft = node.attrs.alignment === 'center' || node.attrs.alignment === 'right' ? 'auto' : '';
     dom.style.marginRight = node.attrs.alignment === 'center' ? 'auto' : '';
     fillLanguages();
     languageSelect.setHidden(!editor.isEditable);
     languageLabel.hidden = editor.isEditable;
+    const showMindMapActions = isMindMap && editor.isEditable && previewMode && Boolean(parsedMindMap?.ok);
+    layoutToggle.hidden = !showMindMapActions;
+    if (parsedMindMap?.ok) {
+      layoutToggle.textContent = parsedMindMap.data.layout === 'both' ? '双向发散' : '向右大纲';
+      layoutToggle.setAttribute('aria-label', '切换思维导图布局');
+    }
+    expandOutline.hidden = !showMindMapActions;
     viewToggle.hidden = !isVisual;
     viewToggle.textContent = previewMode ? '查看源码' : isRich ? '查看视图' : '查看图表';
     viewToggle.setAttribute('aria-label', viewToggle.textContent);
@@ -339,8 +454,33 @@ function makeCodeView(initial: ProseMirrorNode, editor: Editor, getPos: () => nu
     collapse.setAttribute('aria-expanded', String(!collapsed));
     pre.hidden = (isVisual && previewMode) || (!isVisual && collapsed);
     preview.hidden = !(isVisual && previewMode);
-    footer.textContent = `${count} 行代码 · ${new TextEncoder().encode(node.textContent).length} 字节 · UTF-8`;
+    footer.textContent = isMindMap
+      ? `${count} 行大纲${parsedMindMap?.ok ? ` · ${parsedMindMap.data.nodeCount} 个节点` : ''}`
+      : `${count} 行代码 · ${new TextEncoder().encode(node.textContent).length} 字节 · UTF-8`;
   }
+  layoutToggle.addEventListener('click', () => {
+    const parsed = parseMindMapMarkdown(node.textContent);
+    if (!parsed.ok) return;
+    const nextLayout: MindMapLayout = parsed.data.layout === 'both' ? 'right' : 'both';
+    commitMindMapSource({ ...parsed.data, layout: nextLayout });
+  });
+  expandOutline.addEventListener('click', () => {
+    const position = getPos();
+    const parsed = parseMindMapMarkdown(node.textContent);
+    if (!editor.isEditable || typeof position !== 'number' || !parsed.ok) return;
+    const current = editor.state.doc.nodeAt(position);
+    if (!current || current.type.name !== 'codeBlock' || current.attrs.blockId !== node.attrs.blockId) return;
+    const outlineBlocks = mindMapToOutlineBlocks(parsed.data);
+    if (outlineBlocks.length === 0) {
+      notice.textContent = '先添加分支节点，再展开为正文大纲';
+      return;
+    }
+    const pmNodes = outlineBlocks.map(block => editor.state.schema.nodeFromJSON(block));
+    const tr = closeHistory(editor.state.tr).insert(position + current.nodeSize, pmNodes);
+    editor.view.dispatch(tr.scrollIntoView());
+    editor.view.dispatch(closeHistory(editor.state.tr));
+    notice.textContent = '已展开为正文大纲';
+  });
   viewToggle.addEventListener('click', () => {
     if (editor.view.composing) return;
     dom.dataset.viewInteracted = 'true';
@@ -403,8 +543,9 @@ function makeCodeView(initial: ProseMirrorNode, editor: Editor, getPos: () => nu
     const nextTheme = document.documentElement.dataset.theme ?? 'light';
     if (nextTheme === lastRenderedTheme) return;
     lastRenderedTheme = nextTheme;
-    if (!destroyed && previewMode && currentLanguage() === 'mermaid') {
-      renderPreview();
+    if (!destroyed && previewMode) {
+      if (currentLanguage() === 'mermaid') renderPreview();
+      else if (currentLanguage() === 'dontskb-mindmap') mindMapInstance?.refreshTheme();
     }
   });
   themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
@@ -429,15 +570,22 @@ function makeCodeView(initial: ProseMirrorNode, editor: Editor, getPos: () => nu
     update(next: ProseMirrorNode) {
       if (next.type !== node.type) return false;
       const languageChanged = next.attrs.language !== node.attrs.language;
-      const changed = next.textContent !== node.textContent || languageChanged;
+      const textChanged = next.textContent !== node.textContent;
+      const changed = textChanged || languageChanged;
+      const isSelfEmitted =
+        !languageChanged &&
+        currentLanguage() === 'dontskb-mindmap' &&
+        lastEmittedMindMapSource !== undefined &&
+        next.textContent === lastEmittedMindMapSource;
+      if (isSelfEmitted) lastEmittedMindMapSource = undefined;
       node = next;
       if (languageChanged) {
         const normalized = currentLanguage();
         previewMode = isVisualLanguage(normalized) && !!next.textContent.trim();
-        if (!previewMode) clearPreview();
+        clearPreview();
       }
       refresh();
-      if (changed && previewMode) renderPreview();
+      if (changed && previewMode && !isSelfEmitted) renderPreview();
       return true;
     },
     stopEvent(event: Event) {

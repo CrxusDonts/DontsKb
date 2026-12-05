@@ -4,5 +4,6 @@ export 'rich_block_schema.dart';
 export 'rich_block_view.dart';
 export 'rich_chart_block.dart';
 export 'rich_metrics_block.dart';
+export 'rich_mindmap_block.dart';
 export 'rich_tabs_block.dart';
 export 'rich_timeline_block.dart';

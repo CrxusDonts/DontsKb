@@ -87,10 +87,14 @@ Web 编辑器与 Flutter 内嵌编辑器共用斜杠菜单及插入事务。在�
 Web、内嵌编辑器和公开博客使用 `@dontskb/editor/rich-blocks` 解析可视化数据。Flutter Agent 保留原生渲染，并以[共享样例](../packages/editor/tests/fixtures/rich-blocks-v1.json)核对有效、无效输入。
 
 
-在不升级 Tiptap 正文 schema 版本或数据库表结构的前提下，复用 `codeBlock`（`language` 为 `dontskb-chart` / `dontskb-metrics` / `dontskb-timeline` / `dontskb-tabs`）承载 v1 严格 JSON 可视化负载：
-- `dontskb-chart`：`type` 为 `bar` / `horizontal-bar` / `line` / `pie`，可选 `title` / `subtitle` / `unit`，支持单系列 `data`（1–24 项）或多系列 `categories` + `series`（1–6 组，仅 `bar`/`line`）。
-- `dontskb-metrics`：可选 `title` / `subtitle` / `columns`（2/3/4）及 `items`（1–12 项，含 `label`、`value`、可选 `delta` / `trend` / `note`）。
-- `dontskb-timeline`：可选 `title` / `subtitle` 及 `items`（1–20 项，含 `title`、可选 `time` / `summary` / `tag` / `status`）。
-- `dontskb-tabs`：可选 `title` 及 `tabs`（1–8 项，含 `label`、可选 `summary` / `items` / `body`）。
+在不升级 Tiptap 正文 schema 版本或数据库表结构的前提下，复用 `codeBlock` 承载受控可视化块：
+- v1 严格 JSON 可视化负载（`dontskb-chart` / `dontskb-metrics` / `dontskb-timeline` / `dontskb-tabs`）：
+  - `dontskb-chart`：`type` 为 `bar` / `horizontal-bar` / `line` / `pie`，可选 `title` / `subtitle` / `unit`，支持单系列 `data`（1–24 项）或多系列 `categories` + `series`（1–6 组，仅 `bar`/`line`）。
+  - `dontskb-metrics`：可选 `title` / `subtitle` / `columns`（2/3/4）及 `items`（1–12 项，含 `label`、`value`、可选 `delta` / `trend` / `note`）。
+  - `dontskb-timeline`：可选 `title` / `subtitle` 及 `items`（1–20 项，含 `title`、可选 `time` / `summary` / `tag` / `status`）。
+  - `dontskb-tabs`：可选 `title` 及 `tabs`（1–8 项，含 `label`、可选 `summary` / `items` / `body`）。
+- 受控 Markdown 大纲负载（`dontskb-mindmap`）：
+  - 源码采用人眼可读的 Markdown 大纲（`#` 根节点、`##` 一级分支、两空格缩进 `-` 子节点，紧跟节点下用 `>` 记录简短备注；可选首行 frontmatter `---\nlayout: right|left|both\n---`，默认 `right` 省略）。单图上限 64 KiB、250 个节点、10 层深度；非流式模式下遇到无前缀普通非空行返回带行号的解析错误并保留源码可见，绝不静默丢字。
+  - Web 编辑器与 Flutter 内嵌编辑器按需懒加载 `mind-elixir` 提供画布直接编辑（键盘流、拖拽重排、移动端触控编辑条、节点备注、全屏编辑弹窗与「展开为正文大纲」原子事务），画布撤销统一收口到外层 ProseMirror 历史栈，Web 编辑器另支持基于数据模型的纯矢量 SVG 导出；公开博客按需以独立蓝灰体系只读渲染，Web 与 Flutter Agent 对话支持流式渐进渲染。
 
-Web 编辑器/只读正文、个人助手对话及公开博客（共用 DOM 渲染器 `packages/editor/src/browser/rich-block-renderer.ts`）均采用受控纯 React/DOM/SVG 渲染，不执行任意 HTML 或脚本；JSON 无效时保留可读源码与格式提示。Markdown 导入（Java `NativeMarkdownImport` 与 `@dontskb/editor`）同时识别块引用首段的 GitHub Alert 语法 `> [!NOTE]`、`> [!TIP]`、`> [!WARNING]`（以及 `[!IMPORTANT]` → `tip`、`[!CAUTION]` → `warning`）并转换为原生 `callout` 节点，普通引用保持不变；公开博客样式同步兼容 `aside[data-kind]`。
+Web 编辑器/只读正文、个人助手对话及公开博客（共用 DOM 渲染器 `packages/editor/src/browser/rich-block-renderer.ts` 与按需思维导图适配器 `packages/editor/src/browser/mindmap-adapter.ts`）均采用受控纯 React/DOM/SVG 渲染，不执行任意 HTML 或脚本；数据无效时保留可读源码与格式提示。Markdown 导入（Java `NativeMarkdownImport` 与 `@dontskb/editor`）同时识别块引用首段的 GitHub Alert 语法 `> [!NOTE]`、`> [!TIP]`、`> [!WARNING]`（以及 `[!IMPORTANT]` → `tip`、`[!CAUTION]` → `warning`）并转换为原生 `callout` 节点，普通引用保持不变；公开博客样式同步兼容 `aside[data-kind]`。

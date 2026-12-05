@@ -6,3 +6,5 @@
   - `dontskb-metrics`：`title?`, `subtitle?`, `columns?:2|3|4`, `items:[{label,value,delta?,trend?:"up"|"down"|"neutral",note?}]`
   - `dontskb-timeline`：`title?`, `subtitle?`, `items:[{time?,title,summary?,tag?,status?:"done"|"active"|"upcoming"}]`
   - `dontskb-tabs`：`title?`, `tabs:[{label,summary?,items?:[],body?}]`
+- 当梳理文章大纲、拆解行文思路或总结知识脉络更直观时，输出 `dontskb-mindmap` fenced Markdown 大纲块（聊天与文档均适用；禁止混入无前缀普通正文行）：
+  - 用 `# 根节点`、`## 一级分支`、两空格缩进 `- 子节点` 表示层级，紧跟节点下用 `> 简短备注` 写要点说明；可选首行 frontmatter `---\nlayout: right|both\n---`（默认向右大纲可省略）。

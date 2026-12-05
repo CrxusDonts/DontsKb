@@ -17,7 +17,7 @@ describe('SlashMenu', () => {
     await waitFor(() => expect(screen.getByText('基础排版')).toBeVisible());
     expect(screen.getByText('结构区块')).toBeVisible();
     expect(screen.getByText('媒体与图表')).toBeVisible();
-    expect(screen.getAllByRole('option')).toHaveLength(25);
+    expect(screen.getAllByRole('option')).toHaveLength(26);
     expect(screen.getByText('#')).toBeVisible();
     expect(screen.getByText('##')).toBeVisible();
     expect(screen.getByText('[]')).toBeVisible();

@@ -2,6 +2,8 @@ import {
   type ChartBlockData,
   type ChartBlockMultiData,
   type MetricsBlockData,
+  type MindMapBlockData,
+  type MindMapNode,
   parseRichBlock,
   richBlockKindLabel,
   type TabsBlockData,
@@ -636,6 +638,31 @@ function renderTabsBlock(data: TabsBlockData): HTMLElement {
   return body;
 }
 
+function renderMindMapFallbackNode(node: MindMapNode): HTMLLIElement {
+  const li = el('li');
+  li.append(el('span', undefined, node.text));
+  if (node.note) {
+    li.append(el('p', 'rich-tab-summary', node.note));
+  }
+  if (node.children.length > 0) {
+    const ul = el('ul', 'rich-tab-items');
+    for (const child of node.children) ul.append(renderMindMapFallbackNode(child));
+    li.append(ul);
+  }
+  return li;
+}
+
+function renderMindMapFallbackBlock(data: MindMapBlockData): HTMLElement {
+  const body = el('div', 'rich-block-body rich-mindmap-fallback');
+  body.append(buildHeader(richBlockKindLabel('dontskb-mindmap'), data.root.text, data.root.note));
+  if (data.root.children.length > 0) {
+    const ul = el('ul', 'rich-tab-items');
+    for (const child of data.root.children) ul.append(renderMindMapFallbackNode(child));
+    body.append(ul);
+  }
+  return body;
+}
+
 export function renderRichBlockElement(
   language: string,
   source: string,
@@ -661,5 +688,7 @@ export function renderRichBlockElement(
       return { ok: true, element: renderTimelineBlock(parsed.data) };
     case 'dontskb-tabs':
       return { ok: true, element: renderTabsBlock(parsed.data) };
+    case 'dontskb-mindmap':
+      return { ok: true, element: renderMindMapFallbackBlock(parsed.data) };
   }
 }

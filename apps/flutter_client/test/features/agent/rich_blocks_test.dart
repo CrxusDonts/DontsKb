@@ -621,5 +621,69 @@ void main() {
         expect(tester.takeException(), isNull);
       },
     );
+
+    testWidgets(
+      'renders native dontskb-mindmap with interactive notes, folding, streaming, and strict error fallback',
+      (tester) async {
+        const outline =
+            '# 技术复盘\n'
+            '## 背景\n'
+            '- 线上现象\n'
+            '  > 放监控截图与受影响接口\n'
+            '## 改进';
+
+        // Deterministic branch balancing parity with TS
+        expect(
+          [0, 1, 2].map((i) => mindMapBranchSide(RichMindMapLayout.both, i, 3)),
+          [RichMindMapSide.right, RichMindMapSide.right, RichMindMapSide.left],
+        );
+
+        // Streaming incomplete tail tolerates partial line
+        final streamingParsed = parseRichBlock(
+          'dontskb-mindmap',
+          '# 技术复盘\n## 背景\n- ',
+          streaming: true,
+        );
+        expect(streamingParsed, isA<RichBlockParsedMindMap>());
+        expect((streamingParsed as RichBlockParsedMindMap).data.nodeCount, 2);
+
+        // Non-streaming rejects unrecognized plain text with 1-based line number
+        final badParsed = parseRichBlock(
+          'dontskb-mindmap',
+          '# 技术复盘\n漏掉符号的普通行',
+        );
+        expect(badParsed, isA<RichBlockParseFailure>());
+        expect((badParsed as RichBlockParseFailure).error, contains('第 2 行'));
+
+        await tester.pumpWidget(
+          _wrapWithTheme(
+            const AgentRichCodeBlock(language: 'dontskb-mindmap', code: outline),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('思维导图'), findsOneWidget);
+        expect(find.text('技术复盘'), findsOneWidget);
+        expect(find.text('线上现象'), findsOneWidget);
+
+        // Tapping node with note opens bottom read-only note bar
+        await tester.tap(find.text('线上现象'));
+        await tester.pumpAndSettle();
+        expect(find.text('放监控截图与受影响接口'), findsOneWidget);
+
+        await tester.tap(find.byTooltip('关闭备注'));
+        await tester.pumpAndSettle();
+        expect(find.text('放监控截图与受影响接口'), findsNothing);
+
+        // Tapping fullscreen opens dialog
+        await tester.tap(find.byTooltip('全屏查看思维导图'));
+        await tester.pumpAndSettle();
+        expect(find.text('完成'), findsOneWidget);
+        await tester.tap(find.text('完成'));
+        await tester.pumpAndSettle();
+
+        expect(tester.takeException(), isNull);
+      },
+    );
   });
 }

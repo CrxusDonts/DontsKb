@@ -8,6 +8,7 @@ import { closeHistory } from '@tiptap/pm/history';
 import { NodeSelection } from '@tiptap/pm/state';
 import { NodeViewContent, type NodeViewProps, NodeViewWrapper, ReactNodeViewRenderer } from '@tiptap/react';
 import {
+  ArrowRightLeft,
   CornerDownLeft as ArrowElbowDownLeftIcon,
   ChevronRight as CaretRightIcon,
   Check as CheckIcon,
@@ -15,10 +16,21 @@ import {
   Copy as CopyIcon,
   Download as DownloadSimpleIcon,
   Workflow as GraphIcon,
+  ListTree,
+  Network,
 } from 'lucide-react';
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ImagePresentationFrame } from '../../assets/image-controls';
-import { isDontskbRichBlockLanguage, RichBlockView, richBlockKindLabel } from '../../rich-blocks';
+import {
+  isDontskbRichBlockLanguage,
+  type MindMapBlockData,
+  type MindMapLayout,
+  mindMapToOutlineBlocks,
+  parseMindMapMarkdown,
+  RichBlockView,
+  richBlockKindLabel,
+  serializeMindMapMarkdown,
+} from '../../rich-blocks';
 import { useEditorEditable } from '../editability-context';
 import { BlockOptionsMenu } from '../menus/block-options-menu';
 import { MermaidPreview } from './mermaid-preview';
@@ -45,6 +57,7 @@ export function CodeBlockNodeView({ node, updateAttributes, editor, getPos }: No
   const knownLanguage = syntaxLanguages.some(item => item.value === language);
   const isMermaid = language.toLowerCase() === 'mermaid';
   const isRichBlock = isDontskbRichBlockLanguage(language);
+  const isMindMap = language === 'dontskb-mindmap';
   const isVisualBlock = isMermaid || isRichBlock;
   const visualKindLabel = isMermaid ? 'Mermaid' : isRichBlock ? richBlockKindLabel(language) : '代码块';
   const [view, setView] = useState<'source' | 'diagram'>(() => (node.textContent.trim() ? 'diagram' : 'source'));
@@ -52,7 +65,81 @@ export function CodeBlockNodeView({ node, updateAttributes, editor, getPos }: No
   const [svgUrl, setSvgUrl] = useState<string | null>(null);
   const [sourceDrawer, setSourceDrawer] = useState(false);
   const [viewInteracted, setViewInteracted] = useState(false);
+  const [outlineNotice, setOutlineNotice] = useState<string | null>(null);
   const focusSource = useRef(false);
+  const blockRootRef = useRef<HTMLDivElement | null>(null);
+
+  const parsedMindMap = useMemo(
+    () => (isMindMap ? parseMindMapMarkdown(node.textContent) : null),
+    [isMindMap, node.textContent],
+  );
+
+  useEffect(() => {
+    if (!outlineNotice) return;
+    const timer = setTimeout(() => setOutlineNotice(null), 2500);
+    return () => clearTimeout(timer);
+  }, [outlineNotice]);
+
+  const commitMindMapSource = useCallback(
+    (nextData: MindMapBlockData) => {
+      const position = getPos();
+      if (!editor.isEditable || typeof position !== 'number') return;
+      const current = editor.state.doc.nodeAt(position);
+      if (!current || current.type.name !== 'codeBlock' || current.attrs.blockId !== node.attrs.blockId) return;
+      const nextSource = serializeMindMapMarkdown(nextData);
+      if (nextSource === current.textContent) return;
+      const tr = closeHistory(editor.state.tr).replaceWith(
+        position + 1,
+        position + current.nodeSize - 1,
+        editor.state.schema.text(nextSource),
+      );
+      editor.view.dispatch(tr);
+      editor.view.dispatch(closeHistory(editor.state.tr));
+    },
+    [editor, getPos, node.attrs.blockId],
+  );
+
+  const handleMindMapLayoutChange = useCallback(
+    (layout: MindMapLayout) => {
+      if (!parsedMindMap?.ok) return;
+      commitMindMapSource({ ...parsedMindMap.data, layout });
+    },
+    [parsedMindMap, commitMindMapSource],
+  );
+
+  const handleExpandMindMapToOutline = useCallback(() => {
+    const position = getPos();
+    if (!editor.isEditable || typeof position !== 'number' || !parsedMindMap?.ok) return;
+    const current = editor.state.doc.nodeAt(position);
+    if (!current || current.type.name !== 'codeBlock' || current.attrs.blockId !== node.attrs.blockId) return;
+    const outlineBlocks = mindMapToOutlineBlocks(parsedMindMap.data);
+    if (outlineBlocks.length === 0) {
+      setOutlineNotice('先添加分支节点，再展开为正文大纲');
+      return;
+    }
+    const pmNodes = outlineBlocks.map(block => editor.state.schema.nodeFromJSON(block));
+    const insertPos = position + current.nodeSize;
+    const tr = closeHistory(editor.state.tr).insert(insertPos, pmNodes);
+    editor.view.dispatch(tr.scrollIntoView());
+    editor.view.dispatch(closeHistory(editor.state.tr));
+    setOutlineNotice('已展开为正文大纲');
+  }, [editor, getPos, node.attrs.blockId, parsedMindMap]);
+
+  const handleExportMindMapSvg = useCallback(async () => {
+    if (!parsedMindMap?.ok) return;
+    const [{ renderMindMapToSvg }, { resolveWorkspaceMindMapTheme }] = await Promise.all([
+      import('@dontskb/editor/browser/mindmap-svg-export'),
+      import('@dontskb/editor/browser/mindmap-adapter'),
+    ]);
+    const { tokens } = resolveWorkspaceMindMapTheme(blockRootRef.current);
+    const svg = renderMindMapToSvg(parsedMindMap.data, tokens);
+    const url = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }));
+    const anchor = document.createElement('a');
+    anchor.href = url;
+    anchor.download = 'mindmap.svg';
+    anchor.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }, [parsedMindMap]);
 
   useLayoutEffect(() => {
     if (!focusSource.current || showDiagram || isCollapsed) return;
@@ -170,6 +257,7 @@ export function CodeBlockNodeView({ node, updateAttributes, editor, getPos }: No
         }}
       >
         <div
+          ref={blockRootRef}
           className={`code-block overflow-hidden rounded-kb-tile border-[0.5px] border-solid ${isVisualBlock ? 'mermaid-block border-kb-hairline bg-kb-reading-surface-solid text-kb-ink' : 'border-kb-hairline bg-kb-code-bg text-kb-code-fg'}`}
           data-view-interacted={viewInteracted || undefined}
           data-collapsed={isCollapsed}
@@ -177,13 +265,21 @@ export function CodeBlockNodeView({ node, updateAttributes, editor, getPos }: No
           data-language={language || undefined}
         >
           <div
-            className={`code-block-toolbar flex min-w-0 items-center justify-end gap-1 border-b-[0.5px] px-3 py-1.5 font-kb-ui text-[12px] [&_button]:h-7 [&_button]:rounded-full [&_button]:text-[12px] ${
+            className={`code-block-toolbar flex min-w-0 flex-wrap items-center justify-end gap-1 border-b-[0.5px] px-3 py-1.5 font-kb-ui text-[12px] [&_button]:h-7 [&_button]:rounded-full [&_button]:text-[12px] ${
               isVisualBlock
                 ? 'border-kb-hairline bg-kb-well/60 text-kb-ink-2'
                 : 'border-kb-hairline bg-kb-code-head text-kb-code-muted [&_.block-options-trigger]:text-kb-code-muted [&_.block-options-trigger:hover]:bg-kb-hover [&_.block-options-trigger:hover]:text-kb-code-fg'
             }`}
             contentEditable={false}
           >
+            {isMindMap && showDiagram ? (
+              <span className="mr-auto inline-flex min-w-0 items-center gap-1.5 rounded-full bg-kb-well px-2.5 py-0.5 text-[11.5px] font-medium text-kb-ink">
+                <Network size={13} aria-hidden="true" className="shrink-0 text-kb-amber" />
+                <span className="truncate">
+                  思维导图{parsedMindMap?.ok ? ` · ${parsedMindMap.data.nodeCount} 个节点` : ''}
+                </span>
+              </span>
+            ) : null}
             {editable && !showDiagram ? (
               <label>
                 <span className="sr-only">代码语言</span>
@@ -261,6 +357,32 @@ export function CodeBlockNodeView({ node, updateAttributes, editor, getPos }: No
                 />
               </div>
             ) : null}
+            {isMindMap && editable && showDiagram && parsedMindMap?.ok ? (
+              <>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  type="button"
+                  aria-label="切换思维导图布局"
+                  title="切换向右大纲或双向发散"
+                  className="hidden gap-1 px-2.5 text-kb-ink-2 hover:bg-kb-hover hover:text-kb-ink sm:inline-flex"
+                  onClick={() => handleMindMapLayoutChange(parsedMindMap.data.layout === 'both' ? 'right' : 'both')}
+                >
+                  <ArrowRightLeft size={13} aria-hidden="true" />
+                  <span>{parsedMindMap.data.layout === 'both' ? '双向发散' : '向右大纲'}</span>
+                </Button>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  type="button"
+                  className="gap-1 px-2.5 text-kb-ink"
+                  onClick={handleExpandMindMapToOutline}
+                >
+                  <ListTree size={13} aria-hidden="true" />
+                  <span>展开为正文大纲</span>
+                </Button>
+              </>
+            ) : null}
             {isMermaid && showDiagram ? (
               <Button
                 variant="ghost"
@@ -297,6 +419,20 @@ export function CodeBlockNodeView({ node, updateAttributes, editor, getPos }: No
                 >
                   <DownloadSimpleIcon size={15} aria-hidden="true" />
                   导出 SVG
+                </MenuItem>
+              ) : null}
+              {isMindMap && parsedMindMap?.ok ? (
+                <MenuItem onSelect={() => void handleExportMindMapSvg()}>
+                  <DownloadSimpleIcon size={16} aria-hidden="true" />
+                  导出 SVG
+                </MenuItem>
+              ) : null}
+              {isMindMap && editable && parsedMindMap?.ok ? (
+                <MenuItem
+                  onSelect={() => handleMindMapLayoutChange(parsedMindMap.data.layout === 'both' ? 'right' : 'both')}
+                >
+                  <ArrowRightLeft size={16} aria-hidden="true" />
+                  {parsedMindMap.data.layout === 'both' ? '切换为向右大纲' : '切换为双向发散'}
                 </MenuItem>
               ) : null}
               <MenuItem onSelect={() => void copyCode()}>
@@ -355,7 +491,7 @@ export function CodeBlockNodeView({ node, updateAttributes, editor, getPos }: No
                 <span>自动换行</span>
               </Button>
             ) : null}
-            {!showDiagram || isRichBlock ? (
+            {!showDiagram || (isRichBlock && !isMindMap) ? (
               <Button
                 variant="ghost"
                 size="sm"
@@ -382,6 +518,11 @@ export function CodeBlockNodeView({ node, updateAttributes, editor, getPos }: No
                 已复制
               </span>
             ) : null}
+            {outlineNotice ? (
+              <span className="text-[11.5px] font-medium text-kb-amber" role="status" aria-live="polite">
+                {outlineNotice}
+              </span>
+            ) : null}
           </div>
           {copyStatus === 'failed' ? (
             <p
@@ -404,7 +545,28 @@ export function CodeBlockNodeView({ node, updateAttributes, editor, getPos }: No
               {isMermaid ? (
                 <MermaidPreview source={node.textContent} active={showDiagram} onRendered={setSvgUrl} />
               ) : (
-                <RichBlockView language={language} source={node.textContent} />
+                <RichBlockView
+                  language={language}
+                  source={node.textContent}
+                  editable={isMindMap && editable}
+                  fillHeight={isMindMap && node.attrs.blockHeight != null}
+                  onMindMapChange={isMindMap && editable ? commitMindMapSource : undefined}
+                  onMindMapUndo={
+                    isMindMap && editable
+                      ? () => {
+                          editor.commands.undo();
+                        }
+                      : undefined
+                  }
+                  onMindMapRedo={
+                    isMindMap && editable
+                      ? () => {
+                          editor.commands.redo();
+                        }
+                      : undefined
+                  }
+                  onMindMapLayoutChange={isMindMap && editable ? handleMindMapLayoutChange : undefined}
+                />
               )}
             </div>
           ) : null}
@@ -434,7 +596,13 @@ export function CodeBlockNodeView({ node, updateAttributes, editor, getPos }: No
                       : '编辑源码'
                     : '返回视图预览'}
               </Button>
-              <span>{isMermaid ? `${lineCount} 行指令` : `${lineCount} 行 JSON`}</span>
+              <span>
+                {isMermaid
+                  ? `${lineCount} 行指令`
+                  : isMindMap
+                    ? `${lineCount} 行大纲`
+                    : `${lineCount} 行 JSON`}
+              </span>
             </div>
           ) : null}
           <pre
@@ -483,7 +651,16 @@ const CodeBlockWithNodeView = CodeBlockLowlight.configure({
   },
 
   addNodeView() {
-    return ReactNodeViewRenderer(CodeBlockNodeView);
+    return ReactNodeViewRenderer(CodeBlockNodeView, {
+      stopEvent: ({ event }) => {
+        const target = event.target;
+        if (!(target instanceof Element)) return false;
+        if (target.closest('[data-node-view-content]')) return false;
+        if (target.closest('.kb-mm-interactive')) return true;
+        if (target.closest('.code-block-toolbar, .mermaid-source-footer, .block-feedback')) return true;
+        return target.closest('button, input, textarea, select, a, [role="button"], [role="radio"], [role="menuitem"], [role="combobox"], [role="option"]') !== null;
+      },
+    });
   },
 });
 

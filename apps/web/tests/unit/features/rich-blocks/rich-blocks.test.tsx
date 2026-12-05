@@ -16,12 +16,14 @@ describe('rich-blocks schema & language helpers', () => {
       'dontskb-metrics',
       'dontskb-timeline',
       'dontskb-tabs',
+      'dontskb-mindmap',
     ]);
 
     expect(isDontskbRichBlockLanguage('dontskb-chart')).toBe(true);
     expect(isDontskbRichBlockLanguage(' DONTSKB-METRICS ')).toBe(true);
     expect(isDontskbRichBlockLanguage('dontskb-timeline')).toBe(true);
     expect(isDontskbRichBlockLanguage('dontskb-tabs')).toBe(true);
+    expect(isDontskbRichBlockLanguage('dontskb-mindmap')).toBe(true);
     expect(isDontskbRichBlockLanguage('mermaid')).toBe(false);
     expect(isDontskbRichBlockLanguage(null)).toBe(false);
     expect(isDontskbRichBlockLanguage(undefined)).toBe(false);
@@ -30,6 +32,7 @@ describe('rich-blocks schema & language helpers', () => {
     expect(richBlockKindLabel('dontskb-metrics')).toBe('指标卡');
     expect(richBlockKindLabel('dontskb-timeline')).toBe('时间线');
     expect(richBlockKindLabel('dontskb-tabs')).toBe('分栏视图');
+    expect(richBlockKindLabel('dontskb-mindmap')).toBe('思维导图');
     expect(richBlockKindLabel('unknown')).toBe('结构化视图');
   });
 

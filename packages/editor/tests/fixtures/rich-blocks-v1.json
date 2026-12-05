@@ -76,5 +76,29 @@
     "language": "dontskb-chart",
     "source": "{",
     "valid": false
+  },
+  {
+    "name": "mindmap-outline",
+    "language": "dontskb-mindmap",
+    "source": "# 文章主题\n## 背景\n- 现象\n  > 补充案例\n## 方案",
+    "valid": true
+  },
+  {
+    "name": "mindmap-both-layout",
+    "language": " DONTSKB-MINDMAP ",
+    "source": "---\nlayout: both\n---\n# 主题\n## 分支一\n## 分支二",
+    "valid": true
+  },
+  {
+    "name": "mindmap-unrecognized-plain-line",
+    "language": "dontskb-mindmap",
+    "source": "# 主题\n这里漏写了列表符号",
+    "valid": false
+  },
+  {
+    "name": "mindmap-empty",
+    "language": "dontskb-mindmap",
+    "source": "   \n  ",
+    "valid": false
   }
 ]

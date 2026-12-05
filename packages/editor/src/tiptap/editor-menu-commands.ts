@@ -149,7 +149,7 @@ export function menuTriggerAtSelection(editor: Editor): MenuTriggerMatch | null 
 }
 
 const RICH_BLOCK_TEMPLATES: Record<
-  'rich-chart' | 'rich-metrics' | 'rich-timeline' | 'rich-tabs',
+  'rich-chart' | 'rich-metrics' | 'rich-timeline' | 'rich-tabs' | 'rich-mindmap',
   { language: string; source: string }
 > = {
   'rich-chart': {
@@ -213,6 +213,20 @@ const RICH_BLOCK_TEMPLATES: Record<
       null,
       2,
     ),
+  },
+  'rich-mindmap': {
+    language: 'dontskb-mindmap',
+    source: [
+      '# 文章主题',
+      '## 开篇与问题',
+      '- 读者痛点',
+      '  > 用一个具体场景引出主题',
+      '## 核心展开',
+      '- 关键观点一',
+      '- 关键观点二',
+      '## 总结与行动',
+      '- 核心结论',
+    ].join('\n'),
   },
 };
 
@@ -290,6 +304,7 @@ export function runSlashCommand(
     case 'rich-metrics':
     case 'rich-timeline':
     case 'rich-tabs':
+    case 'rich-mindmap':
       return insertRichTemplate(editor, itemId, session);
   }
   const blockId = currentTextBlockId(editor);

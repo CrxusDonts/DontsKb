@@ -6,6 +6,7 @@ import '../../../ui/core/ui_core.dart';
 import 'rich_block_schema.dart';
 import 'rich_chart_block.dart';
 import 'rich_metrics_block.dart';
+import 'rich_mindmap_block.dart';
 import 'rich_tabs_block.dart';
 import 'rich_timeline_block.dart';
 
@@ -26,13 +27,14 @@ class RichBlockView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final kb = context.kb;
-    final parsed = parseRichBlock(language, source);
+    final parsed = parseRichBlock(language, source, streaming: streaming);
 
     return switch (parsed) {
       RichBlockParsedChart(:final data) => RichChartBlock(data: data),
       RichBlockParsedMetrics(:final data) => RichMetricsBlock(data: data),
       RichBlockParsedTimeline(:final data) => RichTimelineBlock(data: data),
       RichBlockParsedTabs(:final data) => RichTabsBlock(data: data),
+      RichBlockParsedMindMap(:final data) => RichMindMapBlock(data: data),
       RichBlockParseFailure() when streaming => Row(
         children: <Widget>[
           KbSpinner(color: kb.amber),

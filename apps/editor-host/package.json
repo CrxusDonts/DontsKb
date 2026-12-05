@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "vite build && DONTSKB_EDITOR_FEATURE=syntax vite build --config vite.optional.config.ts && DONTSKB_EDITOR_FEATURE=mermaid vite build --config vite.optional.config.ts && DONTSKB_EDITOR_FEATURE=drawio vite build --config vite.optional.config.ts && DONTSKB_EDITOR_FEATURE=html-preview vite build --config vite.optional.config.ts",
+    "build": "vite build && DONTSKB_EDITOR_FEATURE=syntax vite build --config vite.optional.config.ts && DONTSKB_EDITOR_FEATURE=mermaid vite build --config vite.optional.config.ts && DONTSKB_EDITOR_FEATURE=mindmap vite build --config vite.optional.config.ts && DONTSKB_EDITOR_FEATURE=drawio vite build --config vite.optional.config.ts && DONTSKB_EDITOR_FEATURE=html-preview vite build --config vite.optional.config.ts",
     "check": "tsc --noEmit",
     "test": "playwright test --workers=1 tests"
   },

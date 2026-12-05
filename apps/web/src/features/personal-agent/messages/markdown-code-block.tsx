@@ -1,7 +1,7 @@
 import { cn } from '@dontskb/ui/kit/cn';
 import { Segmented } from '@dontskb/ui/kit/segmented';
 import { Skeleton } from '@dontskb/ui/kit/skeleton';
-import { BarChart3, Check, Copy, Gauge, GitCommitHorizontal, LayoutGrid, Workflow, WrapText } from 'lucide-react';
+import { BarChart3, Check, Copy, Gauge, GitCommitHorizontal, LayoutGrid, Network, Workflow, WrapText } from 'lucide-react';
 import {
   type ComponentProps,
   createContext,
@@ -37,6 +37,8 @@ function richBlockIcon(language: string) {
       return GitCommitHorizontal;
     case 'dontskb-tabs':
       return LayoutGrid;
+    case 'dontskb-mindmap':
+      return Network;
     default:
       return LayoutGrid;
   }
@@ -244,7 +246,14 @@ export function MarkdownCodeBlock({ children }: ComponentProps<'pre'>) {
         previewLabel="视图"
         toggleAriaLabel={`${kindLabel}显示方式`}
         rawCode={rawCode}
-        renderPreview={() => <RichBlockView language={normalizedLanguage} source={rawCode} streaming={streaming} />}
+        renderPreview={() => (
+          <RichBlockView
+            language={normalizedLanguage}
+            source={rawCode}
+            streaming={streaming}
+            compact={normalizedLanguage === 'dontskb-mindmap'}
+          />
+        )}
       >
         {children}
       </InteractiveVisualCodeCard>

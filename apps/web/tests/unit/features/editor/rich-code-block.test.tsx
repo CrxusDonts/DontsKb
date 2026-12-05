@@ -139,4 +139,48 @@ describe('Rich visual code blocks in editor', () => {
     expect(firstNode?.attrs?.language).toBe('dontskb-timeline');
     expect(await screen.findByText('阶段推进计划')).toBeVisible();
   });
+
+  it('inserts mindmap template via slash command, switches layout, expands outline below, and undoes cleanly', async () => {
+    const content: EditorDocument = {
+      type: 'doc',
+      content: [{ type: 'paragraph', attrs: { blockId: 'p-mm' }, content: [{ type: 'text', text: '/' }] }],
+    };
+    editor = new Editor({
+      extensions: createEditorExtensions({ codeBlock: createCodeBlockNodeViewExtension() }),
+      content,
+    });
+    render(<EditorContent editor={editor} />);
+
+    let inserted = false;
+    act(() => {
+      editor!.commands.setTextSelection(2);
+      inserted = runSlashCommand(editor!, 'rich-mindmap', { from: 1, to: 2 }, vi.fn());
+    });
+    expect(inserted).toBe(true);
+    const firstNode = editor.getJSON().content?.[0];
+    expect(firstNode?.type).toBe('codeBlock');
+    expect(firstNode?.attrs?.language).toBe('dontskb-mindmap');
+    expect(firstNode?.attrs?.blockId).toBe('p-mm');
+
+    const expandButton = await screen.findByRole('button', { name: '展开为正文大纲' });
+    await userEvent.click(expandButton);
+
+    const blocksAfterExpand = editor.getJSON().content ?? [];
+    expect(blocksAfterExpand[0]?.type).toBe('codeBlock');
+    expect(blocksAfterExpand[1]?.type).toBe('heading');
+    expect(blocksAfterExpand[1]?.attrs?.level).toBe(2);
+    expect(blocksAfterExpand.some(b => b.type === 'heading' && b.attrs?.level === 1)).toBe(false);
+
+    act(() => {
+      editor!.commands.undo();
+    });
+    const blocksAfterUndo = editor.getJSON().content ?? [];
+    expect(blocksAfterUndo.some(b => b.type === 'heading')).toBe(false);
+    expect(blocksAfterUndo[0]?.attrs?.blockId).toBe('p-mm');
+
+    const layoutButton = screen.getByRole('button', { name: '切换思维导图布局' });
+    await userEvent.click(layoutButton);
+    expect(editor.state.doc.firstChild?.textContent).toContain('layout: both');
+    expect(editor.state.doc.firstChild?.attrs.blockId).toBe('p-mm');
+  });
 });

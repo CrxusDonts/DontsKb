@@ -64,6 +64,7 @@ test('ordinary documents do not load either optional engine', async ({ page }) =
   );
   await expect(page.locator('script[src$="syntax.js"]')).toHaveCount(0);
   await expect(page.locator('script[src$="mermaid.js"]')).toHaveCount(0);
+  await expect(page.locator('script[src$="mindmap.js"]')).toHaveCount(0);
 });
 
 test('language and highlighter preserve block identity and code, with undo', async ({ page }) => {
@@ -309,4 +310,55 @@ test('code blocks adapt surface, chrome, and syntax highlight colors between lig
   await expect(block.locator('.hljs-keyword').first()).toHaveCSS('color', 'rgb(200, 164, 237)');
   await expect(block.locator('.hljs-string').first()).toHaveCSS('color', 'rgb(124, 196, 160)');
   await expect(block.locator('.hljs-number').first()).toHaveCSS('color', 'rgb(243, 203, 132)');
+});
+
+test('dontskb-mindmap loads mindmap.js on demand, edits node note, switches layout, and expands outline with single undo', async ({
+  page,
+}) => {
+  const remote: string[] = [];
+  page.on('request', request => {
+    if (/^https?:/.test(request.url())) remote.push(request.url());
+  });
+  await open(page, 'dontskb-mindmap', '# 技术复盘\n## 背景\n- 线上现象\n  > 原备注\n## 改进');
+  const block = page.getByRole('group', { name: '代码块' });
+  await expect(page.locator('script[src$="mindmap.js"]')).toHaveCount(1);
+  await expect(block.locator('.kb-mm-host .me-root .me-tpc')).toContainText('技术复盘', { timeout: 10000 });
+  expect(remote).toEqual([]);
+
+  // Click a branch node, edit its note, and verify persistence in snapshot while keeping block identity
+  await block.locator('.kb-mm-host .me-tpc', { hasText: '线上现象' }).first().click();
+  const noteInput = block.getByRole('textbox', { name: '节点备注' });
+  await expect(noteInput).toHaveValue('原备注');
+  await noteInput.fill('补充最新监控截图');
+  await noteInput.blur();
+
+  await page.evaluate(() => window.dontskbReceive({ type: 'snapshot', session: 'test', requestId: 41 }));
+  const afterNote = await page.evaluate(() => JSON.parse(document.documentElement.dataset.lastMessage!));
+  expect(afterNote.content.content[0].attrs).toMatchObject({
+    blockId,
+    language: 'dontskb-mindmap',
+    widthPercent: 80,
+    alignment: 'center',
+  });
+  expect(afterNote.content.content[0].content[0].text).toContain('> 补充最新监控截图');
+
+  // Switch layout to both and confirm frontmatter serialization
+  await block.getByRole('button', { name: '切换思维导图布局' }).click();
+  await page.evaluate(() => window.dontskbReceive({ type: 'snapshot', session: 'test', requestId: 42 }));
+  const afterLayout = await page.evaluate(() => JSON.parse(document.documentElement.dataset.lastMessage!));
+  expect(afterLayout.content.content[0].content[0].text).toContain('layout: both');
+
+  // Expand outline below without deleting mindmap and undo in one step
+  await block.getByRole('button', { name: '展开为正文大纲' }).click();
+  await page.evaluate(() => window.dontskbReceive({ type: 'snapshot', session: 'test', requestId: 43 }));
+  const afterExpand = await page.evaluate(() => JSON.parse(document.documentElement.dataset.lastMessage!));
+  expect(afterExpand.content.content[0].type).toBe('codeBlock');
+  expect(afterExpand.content.content[1].type).toBe('heading');
+  expect(afterExpand.content.content[1].attrs.level).toBe(2);
+
+  await block.locator('.kb-mm-host').click({ position: { x: 12, y: 12 } });
+  await page.keyboard.press('ControlOrMeta+z');
+  await page.evaluate(() => window.dontskbReceive({ type: 'snapshot', session: 'test', requestId: 44 }));
+  const afterUndo = await page.evaluate(() => JSON.parse(document.documentElement.dataset.lastMessage!));
+  expect(afterUndo.content.content.some((node: { type: string }) => node.type === 'heading')).toBe(false);
 });

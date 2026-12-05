@@ -1,0 +1,127 @@
+/* Neutral, on-demand mind map styling driven exclusively by --kb-mm-* tokens.
+ * Loaded lazily with mindmap-adapter.ts; never imported into shared rich-blocks.css. */
+
+.kb-mm-host {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  min-height: 220px;
+  overflow: hidden;
+  background-color: var(--kb-mm-bg);
+  background-image: radial-gradient(color-mix(in srgb, var(--kb-mm-ink-muted) 18%, transparent) 1px, transparent 1px);
+  background-size: 18px 18px;
+  color: var(--kb-mm-ink);
+  font-family: var(--kb-mm-font);
+}
+
+.kb-mm-host .map-container {
+  width: 100%;
+  height: 100%;
+  background: transparent;
+  font-family: var(--kb-mm-font);
+  font-size: 14px;
+}
+
+.kb-mm-host[data-touch-scroll-pass='true'] .map-container {
+  touch-action: pan-y pinch-zoom;
+}
+
+.kb-mm-host .map-container .me-root .me-tpc {
+  background-color: var(--kb-mm-root-bg);
+  color: var(--kb-mm-ink);
+  border: 1px solid var(--kb-mm-root-border);
+  border-radius: 8px;
+  padding: 9px 18px;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.45;
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--kb-mm-ink) 5%, transparent);
+}
+
+.kb-mm-host .map-container .me-main > .me-wrapper > .me-parent > .me-tpc {
+  background-color: var(--kb-mm-surface);
+  color: var(--kb-mm-ink);
+  border: 0.75px solid var(--kb-mm-border);
+  border-radius: 8px;
+  padding: 7px 14px;
+  font-size: 13.5px;
+  font-weight: 500;
+  line-height: 1.45;
+}
+
+.kb-mm-host .map-container .me-children .me-parent > .me-tpc {
+  background-color: var(--kb-mm-surface);
+  color: var(--kb-mm-ink);
+  border: 0.5px solid var(--kb-mm-border);
+  border-radius: 8px;
+  padding: 5px 12px;
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.45;
+}
+
+.kb-mm-host .map-container .me-parent > .me-tpc:hover {
+  border-color: var(--kb-mm-root-border);
+}
+
+.kb-mm-host .map-container .selected {
+  outline: none;
+  border-color: var(--kb-mm-accent) !important;
+  background-color: var(--kb-mm-accent-soft) !important;
+  color: var(--kb-mm-ink) !important;
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--kb-mm-accent) 22%, transparent);
+}
+
+.kb-mm-host .map-container #input-box {
+  background-color: var(--kb-mm-surface);
+  color: var(--kb-mm-ink);
+  border: 1px solid var(--kb-mm-accent);
+  border-radius: 8px;
+  outline: none;
+  padding: 5px 10px;
+  font-family: var(--kb-mm-font);
+  font-size: 13.5px;
+  line-height: 1.45;
+  box-shadow: 0 4px 16px color-mix(in srgb, var(--kb-mm-ink) 12%, transparent);
+}
+
+.kb-mm-host .map-container .lines path,
+.kb-mm-host .map-container .subLines path {
+  stroke: var(--kb-mm-line) !important;
+  stroke-width: 1.35px !important;
+}
+
+.kb-mm-host .map-container .tags {
+  display: inline-flex;
+  align-items: center;
+  margin-left: 6px;
+  vertical-align: middle;
+}
+
+.kb-mm-host .map-container .tags span.kb-mm-note-badge {
+  background: var(--kb-mm-accent-soft);
+  color: var(--kb-mm-ink);
+  border: 0.5px solid color-mix(in srgb, var(--kb-mm-accent) 40%, transparent);
+  border-radius: 9999px;
+  margin: 0;
+  padding: 1px 6px;
+  font-size: 10.5px;
+  line-height: 1.3;
+  font-weight: 500;
+}
+
+.kb-mm-host .map-container .me-parent .me-tpc .show {
+  background: color-mix(in srgb, var(--kb-mm-accent) 32%, transparent);
+}
+
+.kb-mm-host .map-container .mind-elixir-ghost {
+  background-color: var(--kb-mm-surface);
+  border: 1px solid var(--kb-mm-accent);
+  color: var(--kb-mm-ink);
+  border-radius: 8px;
+  font-size: 13px;
+}
+
+.kb-mm-host .map-container .me-epd {
+  opacity: 0.72;
+}

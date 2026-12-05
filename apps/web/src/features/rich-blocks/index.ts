@@ -1,3 +1,4 @@
+export { MindMapBlock, type MindMapBlockProps } from './mindmap-block';
 export { RichBlockView, type RichBlockViewProps } from './rich-block-view';
 export {
   type ChartBlockData,
@@ -12,10 +13,16 @@ export {
   type MetricItem,
   type MetricsBlockData,
   type MetricTrend,
+  type MindMapBlockData,
+  type MindMapLayout,
+  type MindMapNode,
+  mindMapToOutlineBlocks,
   type ParsedRichBlock,
+  parseMindMapMarkdown,
   parseRichBlock,
   richBlockFormatHint,
   richBlockKindLabel,
+  serializeMindMapMarkdown,
   type TabItem,
   type TabsBlockData,
   type TimelineBlockData,

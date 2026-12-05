@@ -76,6 +76,7 @@ const definitions: Record<string, [string, LanguageFn]> = {
   'dontskb-metrics': ['指标卡', common.json!],
   'dontskb-timeline': ['时间线', common.json!],
   'dontskb-tabs': ['分栏视图', common.json!],
+  'dontskb-mindmap': ['思维导图', common.markdown!],
 };
 const aliases: Record<string, string[]> = {
   bash: ['sh', 'shell', 'zsh'],

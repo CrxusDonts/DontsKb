@@ -345,6 +345,8 @@ class _AgentRichCodeBlockState extends State<AgentRichCodeBlock> {
         : (_normalizedLang.isEmpty ? '纯文本' : widget.language.trim());
     final headerIcon = _isMermaid
         ? LucideIcons.gitBranch
+        : _normalizedLang == 'dontskb-mindmap'
+        ? LucideIcons.network
         : _isRichBlock
         ? LucideIcons.layoutGrid
         : (_isProse ? LucideIcons.fileText : LucideIcons.code2);
