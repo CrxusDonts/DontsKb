@@ -436,6 +436,219 @@ class MarkdownCodecFlowTest {
     }
   }
 
+  @Test
+  void parsesBoldWrappingFullwidthQuotesBetweenCjk() {
+    MarkdownImportResult imported = codec.parse("拿**“训练算力 GB200”**对比**“车载推理 Thor”**：");
+    assertThat(imported.warnings()).isEmpty();
+    List<EditorNode> paragraphs = imported.content().editor().children();
+    assertThat(paragraphs).hasSize(1);
+    EditorNode paragraph = paragraphs.getFirst();
+    assertThat(paragraph.type()).isEqualTo(EditorNodeType.PARAGRAPH);
+    assertThat(paragraph.children())
+        .extracting(EditorNode::text)
+        .containsExactly("拿", "“训练算力 GB200”", "对比", "“车载推理 Thor”", "：");
+    assertThat(paragraph.children())
+        .extracting(node -> node.styles().stream().map(EditorMark::type).toList())
+        .containsExactly(List.of(), List.of("bold"), List.of(), List.of("bold"), List.of());
+    assertNoLiteralStarsOrSentinels(imported.content().plainText());
+  }
+
+  @Test
+  void parsesBoldEndingWithFullwidthParenthesisBeforeCjk() {
+    MarkdownImportResult imported = codec.parse("秒的**动作块（Action Chunk）**写入");
+    assertThat(imported.warnings()).isEmpty();
+    List<EditorNode> paragraphs = imported.content().editor().children();
+    assertThat(paragraphs).hasSize(1);
+    EditorNode paragraph = paragraphs.getFirst();
+    assertThat(paragraph.children())
+        .extracting(EditorNode::text)
+        .containsExactly("秒的", "动作块（Action Chunk）", "写入");
+    assertThat(paragraph.children())
+        .extracting(node -> node.styles().stream().map(EditorMark::type).toList())
+        .containsExactly(List.of(), List.of("bold"), List.of());
+    assertNoLiteralStarsOrSentinels(imported.content().plainText());
+  }
+
+  @Test
+  void parsesBoldWithBookTitleAndCornerBrackets() {
+    MarkdownImportResult imported = codec.parse("读**《架构整洁之道》**和**「实战篇」**以及**【重点】**完");
+    assertThat(imported.warnings()).isEmpty();
+    EditorNode paragraph = imported.content().editor().children().getFirst();
+    assertThat(paragraph.children())
+        .extracting(EditorNode::text)
+        .containsExactly("读", "《架构整洁之道》", "和", "「实战篇」", "以及", "【重点】", "完");
+    assertThat(paragraph.children())
+        .extracting(node -> node.styles().stream().map(EditorMark::type).toList())
+        .containsExactly(
+            List.of(),
+            List.of("bold"),
+            List.of(),
+            List.of("bold"),
+            List.of(),
+            List.of("bold"),
+            List.of());
+    assertNoLiteralStarsOrSentinels(imported.content().plainText());
+
+    MarkdownImportResult moreBrackets =
+        codec.parse("拿**‘单引’**和**『双角』**以及**〈尖括〉**和**〔六角〕**及GPU**“GB200”**vs**“Thor”**完");
+    assertThat(moreBrackets.warnings()).isEmpty();
+    List<String> boldTexts =
+        moreBrackets.content().editor().children().getFirst().children().stream()
+            .filter(node -> node.styles().stream().anyMatch(mark -> "bold".equals(mark.type())))
+            .map(EditorNode::text)
+            .toList();
+    assertThat(boldTexts).containsExactly("‘单引’", "『双角』", "〈尖括〉", "〔六角〕", "“GB200”", "“Thor”");
+    assertNoLiteralStarsOrSentinels(moreBrackets.content().plainText());
+  }
+
+  @Test
+  void parsesBoldWithNestedLinksAndPreservesOutsidePunctuation() {
+    MarkdownImportResult linkInsideBoldQuotes = codec.parse("拿**“[链接](https://example.com)”**对");
+    assertThat(linkInsideBoldQuotes.warnings()).isEmpty();
+    EditorNode p1 = linkInsideBoldQuotes.content().editor().children().getFirst();
+    assertThat(p1.children())
+        .extracting(EditorNode::text)
+        .containsExactly("拿", "“", "链接", "”", "对");
+    assertThat(p1.children().get(2).styles())
+        .extracting(EditorMark::type)
+        .containsExactlyInAnyOrder("bold", "link");
+    assertNoLiteralStarsOrSentinels(linkInsideBoldQuotes.content().plainText());
+
+    MarkdownImportResult boldInsideLink = codec.parse("[拿**“链接”**对](https://example.com)");
+    assertThat(boldInsideLink.warnings()).isEmpty();
+    EditorNode p2 = boldInsideLink.content().editor().children().getFirst();
+    assertThat(p2.children()).extracting(EditorNode::text).containsExactly("拿", "“链接”", "对");
+    assertThat(p2.children().get(1).styles())
+        .extracting(EditorMark::type)
+        .containsExactlyInAnyOrder("bold", "link");
+
+    MarkdownImportResult linkDirectlyInBold = codec.parse("拿**[链接](https://example.com)**对");
+    assertThat(linkDirectlyInBold.warnings()).isEmpty();
+    EditorNode p3 = linkDirectlyInBold.content().editor().children().getFirst();
+    assertThat(p3.children()).extracting(EditorNode::text).containsExactly("拿", "链接", "对");
+    assertThat(p3.children().get(1).styles())
+        .extracting(EditorMark::type)
+        .containsExactlyInAnyOrder("bold", "link");
+
+    MarkdownImportResult outsidePunct = codec.parse("【标签】**标题**与**正文**（备注）及中文（**加粗**）和注意：**重点**");
+    assertThat(outsidePunct.warnings()).isEmpty();
+    List<String> outsideBold =
+        outsidePunct.content().editor().children().getFirst().children().stream()
+            .filter(node -> node.styles().stream().anyMatch(mark -> "bold".equals(mark.type())))
+            .map(EditorNode::text)
+            .toList();
+    assertThat(outsideBold).containsExactly("标题", "正文", "加粗", "重点");
+    assertNoLiteralStarsOrSentinels(outsidePunct.content().plainText());
+  }
+
+  @Test
+  void preservesFencedCodeInlineCodeAndEscapedStars() {
+    String input =
+        "```text\n拿**“A”**对\n```\n\n"
+            + "~~~text\n秒的**动作块（Action Chunk）**写入\n~~~\n\n"
+            + "行内 `拿**“A”**对` 与转义 拿\\**“A”\\**对";
+    MarkdownImportResult imported = codec.parse(input);
+    assertThat(imported.warnings()).isEmpty();
+    List<EditorNode> blocks = imported.content().editor().children();
+    assertThat(blocks).hasSize(3);
+    assertThat(blocks.get(0).type()).isEqualTo(EditorNodeType.CODE_BLOCK);
+    assertThat(blocks.get(0).children().getFirst().text()).isEqualTo("拿**“A”**对\n");
+    assertThat(blocks.get(1).type()).isEqualTo(EditorNodeType.CODE_BLOCK);
+    assertThat(blocks.get(1).children().getFirst().text()).isEqualTo("秒的**动作块（Action Chunk）**写入\n");
+    EditorNode paragraph = blocks.get(2);
+    assertThat(paragraph.type()).isEqualTo(EditorNodeType.PARAGRAPH);
+    assertThat(paragraph.children())
+        .extracting(EditorNode::text)
+        .containsExactly("行内 ", "拿**“A”**对", " 与转义 拿**“A”**对");
+    assertThat(paragraph.children())
+        .extracting(node -> node.styles().stream().map(EditorMark::type).toList())
+        .containsExactly(List.of(), List.of("code"), List.of());
+    assertNoSentinels(imported.content().plainText());
+  }
+
+  @Test
+  void roundTripExportContainsNoSentinelCharacters() {
+    String input =
+        "拿**“训练算力 GB200”**对比**“车载推理 Thor”**：\n\n"
+            + "秒的**动作块（Action Chunk）**写入\n\n"
+            + "读**《架构整洁之道》**和**「实战篇」**以及**【重点】**完";
+    MarkdownImportResult first = codec.parse(input);
+    MarkdownExportResult exported = codec.render(first.content());
+    assertThat(first.warnings()).isEmpty();
+    assertThat(exported.warnings()).isEmpty();
+    assertNoSentinels(exported.markdown());
+    assertNoSentinels(first.content().plainText());
+
+    MarkdownImportResult reopened = codec.parse(exported.markdown());
+    assertThat(reopened.warnings()).isEmpty();
+    assertThat(reopened.content().plainText()).isEqualTo(first.content().plainText());
+    assertThat(structure(reopened.content().editor()))
+        .isEqualTo(structure(first.content().editor()));
+    assertNoSentinels(reopened.content().plainText());
+  }
+
+  @Test
+  void cjkEmphasisHandlesDegradedLiteralsSupplementaryCharsCalloutsAndVariants() {
+    String degradedInput =
+        "拿**“训练算力 GB200”**对比 ![拿**“图”**对](https://example.invalid/a.png)"
+            + " [说明](https://example.com \"拿**“标题”**对\")\n\n"
+            + "```java highlight=1\n拿**“代码”**对\n```\n";
+    MarkdownImportResult degraded = codec.parse(degradedInput);
+    assertThat(degraded.warnings())
+        .extracting(MarkdownWarning::code)
+        .containsExactlyInAnyOrder("image_as_text", "fence_info_as_text");
+    assertThat(degraded.content().plainText())
+        .contains("![拿**“图”**对](https://example.invalid/a.png)", "拿**“代码”**对");
+    EditorMark link =
+        flattened(degraded.content().editor()).stream()
+            .flatMap(node -> node.styles().stream())
+            .filter(mark -> "link".equals(mark.type()))
+            .findFirst()
+            .orElseThrow();
+    assertThat(link.attrs().get("title")).isEqualTo("拿**“标题”**对");
+    assertNoSentinels(degraded.content().plainText());
+
+    MarkdownImportResult variants =
+        codec.parse(
+            "拿***“粗斜体”***和__“双下划线”__及拿**“含*斜体*文字”**对与𠀀**“扩展字”**𠀁\n\n"
+                + "拿**“未闭合\n\n"
+                + "> [!IMPORTANT] **“重要”**提示\n\n"
+                + "| 项 | 值 |\n| --- | --- |\n| 拿**“表”**对 | 秒的**动作块（B）**写 |");
+    assertThat(variants.warnings()).isEmpty();
+    List<EditorNode> blocks = variants.content().editor().children();
+    assertThat(blocks).hasSize(4);
+    assertThat(blocks.get(0).children().get(1).styles())
+        .extracting(EditorMark::type)
+        .containsExactlyInAnyOrder("bold", "italic");
+    assertThat(blocks.get(0).children().get(3).styles())
+        .extracting(EditorMark::type)
+        .containsExactly("bold");
+    assertThat(blocks.get(0).children())
+        .extracting(EditorNode::text)
+        .containsExactly(
+            "拿", "“粗斜体”", "和", "“双下划线”", "及拿", "“含", "斜体", "文字”", "对与𠀀", "“扩展字”", "𠀁");
+    assertThat(blocks.get(0).children().get(9).styles())
+        .extracting(EditorMark::type)
+        .containsExactly("bold");
+    assertThat(blocks.get(1).children()).extracting(EditorNode::text).containsExactly("拿**“未闭合");
+    assertThat(blocks.get(2).type()).isEqualTo(EditorNodeType.CALLOUT);
+    assertThat(blocks.get(2).children().getFirst().children())
+        .extracting(EditorNode::text)
+        .containsExactly("“重要”", "提示");
+    assertThat(blocks.get(3).type()).isEqualTo(EditorNodeType.TABLE);
+    assertNoSentinels(variants.content().plainText());
+    assertNoSentinels(codec.render(variants.content()).markdown());
+  }
+
+  private void assertNoLiteralStarsOrSentinels(String text) {
+    assertThat(text).doesNotContain("**");
+    assertNoSentinels(text);
+  }
+
+  private void assertNoSentinels(String text) {
+    assertThat(text).doesNotContain("\u200B", "\uE000", "\uE001", "\u200A");
+  }
+
   private String richMarkdown() {
     return "# 标题 **粗体** *斜体* ~~删除~~ [站点](https://example.com/path?q=1 \"链接标题\")\n\n"
         + "> 引用\n>\n> 3. 第一项\n>    - 嵌套 `code`\n> 4. 第二项\n\n"

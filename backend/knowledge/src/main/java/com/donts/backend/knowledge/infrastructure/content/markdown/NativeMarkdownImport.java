@@ -45,7 +45,8 @@ final class NativeMarkdownImport {
         || !StandardCharsets.UTF_8.newEncoder().canEncode(source)) {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
     }
-    Node parsed = PARSER.parse(source);
+    CjkEmphasisNormalizer.Result normalized = CjkEmphasisNormalizer.normalize(source);
+    Node parsed = PARSER.parse(normalized.normalized());
     ArrayDeque<Frame> pending = new ArrayDeque<>();
     pending.push(new Frame(parsed, 0));
     LinkedHashSet<String> ids = new LinkedHashSet<>();
@@ -66,7 +67,8 @@ final class NativeMarkdownImport {
         pending.push(new Frame(child, frame.depth() + 1));
       }
     }
-    return new Plan(parsed, source, List.copyOf(ids));
+    return new Plan(
+        parsed, normalized.normalized(), normalized.insertedSentinel(), List.copyOf(ids));
   }
 
   private static List<EditorNode> blocks(Node parent, Context context) {
@@ -276,7 +278,7 @@ final class NativeMarkdownImport {
   private static EditorNode codeBlock(Node code, String literal, String info, Context context) {
     if (info != null && !info.isBlank() && !info.matches("[A-Za-z0-9_+#.-]{1,50}")) {
       warning(context, MarkdownWarningCode.FENCE_INFO_AS_TEXT);
-      String originalSource = source(code, context.source());
+      String originalSource = clean(source(code, context.source()), context);
       EditorNode sourceText = text(originalSource, List.of());
       return block(EditorNodeType.PARAGRAPH, List.of(sourceText));
     }
@@ -293,8 +295,8 @@ final class NativeMarkdownImport {
   private static EditorNode literalBlock(Node node, Context context) {
     String literal =
         node instanceof HtmlBlock html
-            ? html.getLiteral().stripTrailing()
-            : source(node, context.source());
+            ? clean(html.getLiteral().stripTrailing(), context)
+            : clean(source(node, context.source()), context);
     if (node instanceof HtmlBlock) {
       warning(context, MarkdownWarningCode.HTML_AS_TEXT);
     }
@@ -309,8 +311,9 @@ final class NativeMarkdownImport {
     for (Node node = parent.getFirstChild(); node != null; node = node.getNext()) {
       switch (node) {
         case Text literal -> {
-          if (!literal.getLiteral().isEmpty()) {
-            result.add(text(literal.getLiteral(), inherited));
+          String cleaned = clean(literal.getLiteral(), context);
+          if (!cleaned.isEmpty()) {
+            result.add(text(cleaned, inherited));
           }
         }
         case SoftLineBreak lineBreak -> result.add(text("\n", inherited));
@@ -341,7 +344,10 @@ final class NativeMarkdownImport {
             result.addAll(styledInlines(strike, inherited, EditorMarkType.STRIKE, context));
         case Link link -> {
           if (link.getDestination().startsWith(ASSET_PREFIX)) {
-            result.add(text(inlineLiteral(link, context), inherited));
+            String literal = inlineLiteral(link, context);
+            if (!literal.isEmpty()) {
+              result.add(text(literal, inherited));
+            }
           } else {
             result.addAll(linkedInlines(link, inherited, context));
           }
@@ -371,8 +377,8 @@ final class NativeMarkdownImport {
     List<EditorMark> marks = new ArrayList<>(inherited);
     try {
       Map<String, Object> attributes = new LinkedHashMap<>();
-      attributes.put(TiptapAttributes.HREF, link.getDestination());
-      attributes.put(TiptapAttributes.TITLE, link.getTitle());
+      attributes.put(TiptapAttributes.HREF, clean(link.getDestination(), context));
+      attributes.put(TiptapAttributes.TITLE, clean(link.getTitle(), context));
       marks.add(new EditorMark(EditorMarkType.LINK.getCode(), attributes));
     } catch (BusinessException invalid) {
       warning(context, MarkdownWarningCode.UNSAFE_LINK);
@@ -388,9 +394,9 @@ final class NativeMarkdownImport {
       warning(context, MarkdownWarningCode.IMAGE_AS_TEXT);
     } else if (node instanceof HtmlInline html) {
       warning(context, MarkdownWarningCode.HTML_AS_TEXT);
-      return html.getLiteral();
+      return clean(html.getLiteral(), context);
     }
-    return source(node, context.source());
+    return clean(source(node, context.source()), context);
   }
 
   private static List<EditorNode> mergeTextRuns(List<EditorNode> result) {
@@ -452,6 +458,13 @@ final class NativeMarkdownImport {
             spans.getLast().getInputIndex() + spans.getLast().getLength());
   }
 
+  private static String clean(String text, Context context) {
+    if (!context.insertedSentinel() || text == null || text.isEmpty()) {
+      return text;
+    }
+    return CjkEmphasisNormalizer.stripSentinels(text);
+  }
+
   private static void warning(Context context, MarkdownWarningCode code) {
     context.warnings().putIfAbsent(code.getCode(), code.toWarning());
   }
@@ -467,28 +480,33 @@ final class NativeMarkdownImport {
   /**
    * 单次解析状态，所有元数据由应用归属查询后提供。
    *
-   * @param source   原文
-   * @param assets   可信元数据
-   * @param warnings 固定去重告警
+   * @param source           规范化后的解析原文
+   * @param insertedSentinel 预处理阶段是否插入过内部哨兵边界
+   * @param assets           可信元数据
+   * @param warnings         固定去重告警
    */
   private record Context(
-      String source, Map<String, AssetView> assets, Map<String, MarkdownWarning> warnings) {}
+      String source,
+      boolean insertedSentinel,
+      Map<String, AssetView> assets,
+      Map<String, MarkdownWarning> warnings) {}
 
   /**
    * 适配器私有AST计划，应用不依赖CommonMark节点。
    *
-   * @param parsed   经过预算限制的库AST
-   * @param source   原文
-   * @param assetIds 首现顺序资源需求
+   * @param parsed           经过预算限制的库AST
+   * @param source           规范化后的解析原文
+   * @param insertedSentinel 预处理阶段是否插入过内部哨兵边界
+   * @param assetIds         首现顺序资源需求
    */
-  private record Plan(Node parsed, String source, List<String> assetIds)
+  private record Plan(Node parsed, String source, boolean insertedSentinel, List<String> assetIds)
       implements MarkdownImportPlan {
     @Override
     public MarkdownImportResult resolve(Map<String, AssetView> assets) {
       if (!assets.keySet().containsAll(assetIds)) {
         throw new BusinessException(ErrorCode.NOT_FOUND);
       }
-      Context context = new Context(source, assets, new LinkedHashMap<>());
+      Context context = new Context(source, insertedSentinel, assets, new LinkedHashMap<>());
       List<EditorNode> blocks = blocks(parsed, context);
       if (blocks.isEmpty()) {
         blocks.add(block(EditorNodeType.PARAGRAPH, List.of()));
