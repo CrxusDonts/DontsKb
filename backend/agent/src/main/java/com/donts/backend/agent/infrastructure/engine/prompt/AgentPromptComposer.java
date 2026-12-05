@@ -8,8 +8,11 @@ import com.donts.backend.agent.infrastructure.engine.AgentTool;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.StringJoiner;
+import org.apache.commons.lang3.StringUtils;
+import org.springframework.util.CollectionUtils;
 
 /** 工具从受理目录贡献跨工具规则；枚举顺序使相同的目录始终生成相同的前缀。 */
 public final class AgentPromptComposer {
@@ -29,7 +32,7 @@ public final class AgentPromptComposer {
     for (AgentPrompt rule : guidance) {
       if (rule == AgentPrompt.SCHEDULE) {
         String zone = snapshot.executionInputs().timeZone();
-        sections.add(rule.render(Map.of("device_zone", zone == null ? "未知" : zone)));
+        sections.add(rule.render(Map.of("device_zone", Objects.requireNonNullElse(zone, "未知"))));
       } else {
         sections.add(rule.text());
       }
@@ -45,16 +48,16 @@ public final class AgentPromptComposer {
   }
 
   private static String renderAvailableSkills(List<FrozenSkill> skills) {
-    if (skills == null || skills.isEmpty()) {
+    if (CollectionUtils.isEmpty(skills)) {
       return null;
     }
     StringBuilder builder = new StringBuilder();
     builder.append("<available_skills>\n");
     for (FrozenSkill skill : skills) {
-      if (skill == null || skill.name() == null || skill.name().isBlank()) {
+      if (skill == null || StringUtils.isBlank(skill.name())) {
         continue;
       }
-      String desc = skill.description() == null ? "" : skill.description().strip();
+      String desc = StringUtils.stripToEmpty(skill.description());
       builder.append("- ").append(skill.name().strip());
       if (!desc.isEmpty()) {
         builder.append(": ").append(desc);

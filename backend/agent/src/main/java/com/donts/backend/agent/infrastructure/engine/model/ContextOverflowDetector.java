@@ -5,6 +5,8 @@ import com.openai.errors.OpenAIServiceException;
 import io.agentscope.core.model.ModelHttpException;
 import java.util.List;
 import java.util.Locale;
+import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.exception.ExceptionUtils;
 
 /**
  * 双端模型上下文超窗识别器。
@@ -51,16 +53,12 @@ public final class ContextOverflowDetector {
    * @return 命中 OpenAI Responses、Gemini 或内部超窗异常时返回 {@code true}
    */
   public static boolean isContextOverflow(Throwable error) {
-    Throwable cursor = error;
-    for (int depth = 0; cursor != null && depth < MAX_CAUSE_DEPTH; depth++) {
-      if (matchesSingle(cursor)) {
+    List<Throwable> chain = ExceptionUtils.getThrowableList(error);
+    int limit = Math.min(chain.size(), MAX_CAUSE_DEPTH);
+    for (int depth = 0; depth < limit; depth++) {
+      if (matchesSingle(chain.get(depth))) {
         return true;
       }
-      Throwable next = cursor.getCause();
-      if (next == cursor) {
-        break;
-      }
-      cursor = next;
     }
     return false;
   }
@@ -72,16 +70,12 @@ public final class ContextOverflowDetector {
    * @return 首个匹配的上下文超窗异常，不存在时返回 {@code null}
    */
   public static ContextWindowOverflowException findIn(Throwable error) {
-    Throwable cursor = error;
-    for (int depth = 0; cursor != null && depth < MAX_CAUSE_DEPTH; depth++) {
-      if (cursor instanceof ContextWindowOverflowException overflow) {
+    List<Throwable> chain = ExceptionUtils.getThrowableList(error);
+    int limit = Math.min(chain.size(), MAX_CAUSE_DEPTH);
+    for (int depth = 0; depth < limit; depth++) {
+      if (chain.get(depth) instanceof ContextWindowOverflowException overflow) {
         return overflow;
       }
-      Throwable next = cursor.getCause();
-      if (next == cursor) {
-        break;
-      }
-      cursor = next;
     }
     return null;
   }
@@ -129,8 +123,7 @@ public final class ContextOverflowDetector {
       return false;
     }
     String apiStatus = gemini.status();
-    if (apiStatus != null
-        && !apiStatus.isBlank()
+    if (StringUtils.isNotBlank(apiStatus)
         && !"INVALID_ARGUMENT".equalsIgnoreCase(apiStatus.strip())) {
       return false;
     }
@@ -152,7 +145,7 @@ public final class ContextOverflowDetector {
   }
 
   private static boolean matchesAnyPhrase(String raw, List<String> phrases) {
-    if (raw == null || raw.isBlank()) {
+    if (StringUtils.isBlank(raw)) {
       return false;
     }
     String lower = raw.toLowerCase(Locale.ROOT);

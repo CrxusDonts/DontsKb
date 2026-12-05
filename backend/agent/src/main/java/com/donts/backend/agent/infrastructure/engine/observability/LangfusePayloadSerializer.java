@@ -19,6 +19,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import org.apache.commons.lang3.StringUtils;
+import org.springframework.util.CollectionUtils;
 
 /**
  * 将 AgentScope 消息、工具定义与流式响应序列化为 Langfuse 可直接展示的完整 JSON 载荷。
@@ -86,7 +88,7 @@ public final class LangfusePayloadSerializer {
         }
       }
     }
-    if (tools == null || tools.isEmpty()) {
+    if (CollectionUtils.isEmpty(tools)) {
       return serializeJson(serializedMessages);
     }
     List<Map<String, Object>> serializedTools = new ArrayList<>();
@@ -114,16 +116,16 @@ public final class LangfusePayloadSerializer {
       String text, String thinking, List<ToolUseBlock> toolCalls, String finishReason) {
     Map<String, Object> output = new LinkedHashMap<>();
     output.put(FIELD_ROLE, ROLE_ASSISTANT);
-    if (text != null && !text.isEmpty()) {
+    if (StringUtils.isNotEmpty(text)) {
       output.put(FIELD_CONTENT, text);
     }
-    if (thinking != null && !thinking.isEmpty()) {
+    if (StringUtils.isNotEmpty(thinking)) {
       output.put(FIELD_THINKING, thinking);
     }
-    if (toolCalls != null && !toolCalls.isEmpty()) {
+    if (!CollectionUtils.isEmpty(toolCalls)) {
       output.put(FIELD_TOOL_CALLS, serializeToolUseBlocks(toolCalls));
     }
-    if (finishReason != null && !finishReason.isBlank()) {
+    if (StringUtils.isNotBlank(finishReason)) {
       output.put(FIELD_FINISH_REASON, finishReason);
     }
     return serializeJson(output);
@@ -167,10 +169,10 @@ public final class LangfusePayloadSerializer {
   public static String dataBlockPlaceholder(String mediaType, String source, long omittedBytes) {
     Map<String, Object> placeholder = new LinkedHashMap<>();
     placeholder.put(FIELD_TYPE, "binary_placeholder");
-    if (mediaType != null && !mediaType.isBlank()) {
+    if (StringUtils.isNotBlank(mediaType)) {
       placeholder.put(FIELD_MEDIA_TYPE, mediaType);
     }
-    if (source != null && !source.isBlank()) {
+    if (StringUtils.isNotBlank(source)) {
       placeholder.put(FIELD_SOURCE, source);
     }
     if (omittedBytes > 0) {
@@ -181,7 +183,7 @@ public final class LangfusePayloadSerializer {
 
   private static List<Map<String, Object>> serializeMessage(Msg message) {
     List<ContentBlock> blocks = message.getContent();
-    if (blocks == null || blocks.isEmpty()) {
+    if (CollectionUtils.isEmpty(blocks)) {
       return List.of(emptyMessageEntry(message.getRole()));
     }
     List<ToolResultBlock> toolResults = new ArrayList<>();
@@ -314,7 +316,7 @@ public final class LangfusePayloadSerializer {
   private static Map<String, Object> serializeBinaryBlock(String type, String name, Source source) {
     Map<String, Object> placeholder = new LinkedHashMap<>();
     placeholder.put(FIELD_TYPE, type + "_placeholder");
-    if (name != null && !name.isBlank()) {
+    if (StringUtils.isNotBlank(name)) {
       placeholder.put(FIELD_NAME, name);
     }
     if (source instanceof Base64Source base64) {
@@ -368,7 +370,7 @@ public final class LangfusePayloadSerializer {
   }
 
   private static void appendWithSeparator(StringBuilder buffer, String text) {
-    if (text == null || text.isEmpty()) {
+    if (StringUtils.isEmpty(text)) {
       return;
     }
     if (!buffer.isEmpty()) {

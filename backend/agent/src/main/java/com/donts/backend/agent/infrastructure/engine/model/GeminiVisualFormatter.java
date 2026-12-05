@@ -20,6 +20,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import lombok.RequiredArgsConstructor;
+import org.apache.commons.lang3.StringUtils;
 
 /** Gemini 工具结果保留结构化回执，图片作为同轮的原生图片输入发送，并原生适配 ThinkingConfig。 */
 @RequiredArgsConstructor
@@ -66,7 +67,7 @@ final class GeminiVisualFormatter extends GeminiChatFormatter {
   private static ThinkingConfig buildThinkingConfig(
       GeminiThinkingMode mode, String rawEffort, boolean includeSummary) {
     String effort =
-        rawEffort == null || rawEffort.isBlank()
+        StringUtils.isBlank(rawEffort)
             ? null
             : ModelReasoningEffortPolicy.normalizeEffort(rawEffort);
     if (mode == GeminiThinkingMode.THINKING_LEVEL) {

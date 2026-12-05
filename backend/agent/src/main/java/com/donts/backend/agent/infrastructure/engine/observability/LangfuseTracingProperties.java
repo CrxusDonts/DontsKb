@@ -8,6 +8,7 @@ import java.util.Base64;
 import java.util.Locale;
 import lombok.Getter;
 import lombok.Setter;
+import org.apache.commons.lang3.StringUtils;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
 /** Langfuse Cloud OpenTelemetry OTLP/HTTP 导出配置属性；所有密钥字段禁止明文打印。 */
@@ -66,7 +67,9 @@ public class LangfuseTracingProperties {
     if (Boolean.FALSE.equals(enabled)) {
       return false;
     }
-    return hasText(baseUrl) && hasText(publicKey) && hasText(secretKey);
+    return StringUtils.isNotBlank(baseUrl)
+        && StringUtils.isNotBlank(publicKey)
+        && StringUtils.isNotBlank(secretKey);
   }
 
   /**
@@ -76,7 +79,7 @@ public class LangfuseTracingProperties {
    * @return 规范化的 {@code .../api/public/otel/v1/traces} 端点地址
    */
   public String resolvedTracesEndpoint(boolean allowLoopbackHttp) {
-    if (!hasText(baseUrl)) {
+    if (StringUtils.isBlank(baseUrl)) {
       throw new IllegalArgumentException("Langfuse baseUrl must not be blank");
     }
     URI parsed = parseUri(baseUrl.strip());
@@ -103,7 +106,7 @@ public class LangfuseTracingProperties {
    * @return {@code Basic <base64(publicKey:secretKey)>}
    */
   public String basicAuthHeaderValue() {
-    String raw = safeTrim(publicKey) + ":" + safeTrim(secretKey);
+    String raw = StringUtils.stripToEmpty(publicKey) + ":" + StringUtils.stripToEmpty(secretKey);
     return "Basic " + Base64.getEncoder().encodeToString(raw.getBytes(StandardCharsets.UTF_8));
   }
 
@@ -113,7 +116,7 @@ public class LangfuseTracingProperties {
    * @return 非空环境标识或 null
    */
   public String effectiveEnvironment() {
-    return hasText(environment) ? environment.strip() : null;
+    return StringUtils.stripToNull(environment);
   }
 
   /**
@@ -127,16 +130,16 @@ public class LangfuseTracingProperties {
         + "enabled="
         + enabled
         + ", baseUrl='"
-        + safeTrim(baseUrl)
+        + StringUtils.stripToEmpty(baseUrl)
         + '\''
         + ", publicKey='"
-        + safeTrim(publicKey)
+        + StringUtils.stripToEmpty(publicKey)
         + '\''
         + ", secretKey='"
-        + (hasText(secretKey) ? "[redacted]" : "")
+        + (StringUtils.isNotBlank(secretKey) ? "[redacted]" : "")
         + '\''
         + ", environment='"
-        + safeTrim(environment)
+        + StringUtils.stripToEmpty(environment)
         + '\''
         + '}';
   }
@@ -175,10 +178,7 @@ public class LangfuseTracingProperties {
   }
 
   private static String normalizePath(String rawPath) {
-    String trimmed = rawPath == null ? "" : rawPath.strip();
-    while (trimmed.endsWith("/")) {
-      trimmed = trimmed.substring(0, trimmed.length() - 1);
-    }
+    String trimmed = StringUtils.stripEnd(StringUtils.stripToEmpty(rawPath), "/");
     if (trimmed.endsWith(OTLP_TRACES_PATH)) {
       return trimmed;
     }
@@ -186,13 +186,5 @@ public class LangfuseTracingProperties {
       return trimmed + "/v1/traces";
     }
     return trimmed + OTLP_TRACES_PATH;
-  }
-
-  private static boolean hasText(String value) {
-    return value != null && !value.isBlank();
-  }
-
-  private static String safeTrim(String value) {
-    return value == null ? "" : value.strip();
   }
 }

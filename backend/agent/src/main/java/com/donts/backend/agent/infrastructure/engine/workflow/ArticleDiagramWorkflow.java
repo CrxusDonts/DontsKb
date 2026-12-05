@@ -40,6 +40,7 @@ import java.util.Objects;
 import java.util.UUID;
 import java.util.function.BooleanSupplier;
 import lombok.RequiredArgsConstructor;
+import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
@@ -315,7 +316,7 @@ class ArticleDiagramWorkflow implements DocumentWorkflow {
             .build();
     Msg user = Msg.builder().role(MsgRole.USER).textContent(JsonUtils.toJson(request)).build();
     draft = model.generate(lease, List.of(instructions, user), DRAFT, Draft.class, active);
-    if (draft == null || draft.source() == null || draft.source().isBlank()) {
+    if (draft == null || StringUtils.isBlank(draft.source())) {
       throw new WorkflowBlocked(PREVIEW_FAILURE);
     }
     progress.save(lease, DRAFT_STEP, key, draft);

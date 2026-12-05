@@ -12,6 +12,7 @@ import com.donts.backend.agent.infrastructure.engine.observability.AgentTracer;
 import com.donts.backend.agent.infrastructure.serviceconfig.ToolServiceOutboundProxyResolver;
 import com.donts.backend.capture.api.CaptureAiEnricher;
 import java.time.Duration;
+import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
@@ -72,14 +73,14 @@ public class AgentCaptureAiEnricher implements CaptureAiEnricher {
   @Override
   public EnrichmentResult enrich(EnrichmentRequest request) {
     // 1. 校验可信归属与有效素材；无文本上下文且无图片样本时静默跳过，不触发模型或凭据访问。
-    if (request == null || isBlank(request.ownerId())) {
+    if (request == null || StringUtils.isBlank(request.ownerId())) {
       return EnrichmentResult.skipped();
     }
     boolean hasImages = !request.images().isEmpty();
     SummaryBasis textBasis = request.textBasis();
     boolean hasText = textBasis != null;
     ActiveLookup activeLookup = webLookup.resolve(request.ownerId()).orElse(null);
-    boolean canLookupSource = activeLookup != null && !isBlank(request.sourceUrl());
+    boolean canLookupSource = activeLookup != null && StringUtils.isNotBlank(request.sourceUrl());
     if (!hasImages && !hasText && !canLookupSource) {
       return EnrichmentResult.insufficientMaterial();
     }
@@ -124,9 +125,5 @@ public class AgentCaptureAiEnricher implements CaptureAiEnricher {
 
   Duration totalDeadline() {
     return CaptureModelRunner.TOTAL_DEADLINE;
-  }
-
-  private static boolean isBlank(String value) {
-    return value == null || value.isBlank();
   }
 }

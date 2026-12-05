@@ -1,48 +1,29 @@
 package com.donts.backend.agent.infrastructure.engine.model;
 
-import com.donts.backend.agent.application.execution.dto.IncompleteModelOutputException;
-import com.donts.backend.agent.application.execution.dto.IncompleteModelOutputException.Reason;
-import com.donts.backend.agent.application.model.ModelReasoningEffortPolicy;
 import com.donts.backend.agent.application.model.TaskModelSelections;
 import com.donts.backend.agent.application.model.dto.ModelExecutionOptions;
 import com.donts.backend.agent.application.model.dto.ModelProfileView;
 import com.donts.backend.agent.application.model.dto.ModelRequestBinding;
-import com.donts.backend.agent.application.model.dto.ModelTokenUsage;
 import com.donts.backend.agent.application.task.dto.RunLease;
 import com.donts.backend.agent.infrastructure.engine.ModelDeadlines;
+import com.donts.backend.agent.infrastructure.engine.model.TaskModelStreamGuard.FailureDiagnostics;
 import com.donts.backend.agent.infrastructure.engine.observability.AgentTracer;
-import com.donts.backend.agent.infrastructure.engine.observability.ModelCallTraceContext;
 import com.donts.backend.agent.infrastructure.execution.task.AgentModelGate;
 import com.donts.backend.agent.infrastructure.execution.task.ModelGateTimeoutException;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
 import com.donts.backend.common.json.JsonUtils;
-import com.google.genai.errors.ApiException;
-import com.google.genai.errors.GenAiIOException;
-import com.openai.errors.OpenAIIoException;
-import com.openai.errors.OpenAIServiceException;
-import io.agentscope.core.agent.accumulator.ToolCallsAccumulator;
-import io.agentscope.core.message.ContentBlock;
-import io.agentscope.core.message.DataBlock;
-import io.agentscope.core.message.ImageBlock;
 import io.agentscope.core.message.Msg;
-import io.agentscope.core.message.TextBlock;
-import io.agentscope.core.message.ThinkingBlock;
-import io.agentscope.core.message.ToolResultBlock;
-import io.agentscope.core.message.ToolUseBlock;
-import io.agentscope.core.model.*;
+import io.agentscope.core.model.ChatResponse;
+import io.agentscope.core.model.GenerateOptions;
+import io.agentscope.core.model.Model;
+import io.agentscope.core.model.ToolSchema;
 import io.agentscope.extensions.model.gemini.GeminiChatModel;
 import io.agentscope.extensions.model.openaiofficial.OpenAIResponsesChatModel;
 import io.agentscope.harness.agent.memory.compaction.TokenCounterUtil;
-import java.io.IOException;
-import java.net.SocketTimeoutException;
-import java.net.http.HttpTimeoutException;
 import java.time.Duration;
-import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -51,60 +32,112 @@ import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
-/** 每次订阅独立提交选择与预算绑定，网络流只使用该次不可变绑定。 */
+/**
+ * 每次订阅独立提交选择与预算绑定，网络流只使用该次不可变绑定。
+ */
 @Slf4j
-@RequiredArgsConstructor
 public class SelectedTaskModel implements Model {
-  /** 私有推理状态在会话账本中的类别。 */
-  private static final String PRIVATE_REASONING = "reasoning";
-
-  /** 沙箱文件工具使用的相对路径参数。 */
-  private static final String PATH = "path";
-
-  /** 共享模型并发门禁排队等待超时，缓解双任务与并行子任务突发竞争导致的误报超时。 */
+  /**
+   * 共享模型并发门禁排队等待超时，缓解双任务与并行子任务突发竞争导致的误报超时。
+   */
   public static final Duration MODEL_GATE_WAIT_TIMEOUT = Duration.ofSeconds(45);
 
-  /** 零输出瞬态故障默认指数退避时长（最多重试 2 次：2 秒、5 秒）。 */
+  /**
+   * 零输出瞬态故障默认指数退避时长（最多重试 2 次：2 秒、5 秒）。
+   */
   private static final List<Duration> DEFAULT_TRANSIENT_RETRY_BACKOFFS =
       List.of(Duration.ofSeconds(2), Duration.ofSeconds(5));
 
-  /** 允许在零输出前自动重试的瞬态 HTTP 状态码集合。 */
-  private static final Set<Integer> RETRYABLE_HTTP_STATUSES = Set.of(429, 502, 503, 524);
-
-  /** 请求选择和预算事务。 */
+  /**
+   * 请求选择和预算事务。
+   */
   private final TaskModelSelections selections;
 
-  /** 不可变绑定的模型构造入口。 */
+  /**
+   * 不可变绑定的模型构造入口。
+   */
   private final AgentModelFactory factory;
 
-  /** 当前运行租约。 */
+  /**
+   * 当前运行租约。
+   */
   private final RunLease lease;
 
-  /** 子模型仅计费，不改写父模型在途状态。 */
+  /**
+   * 子模型仅计费，不改写父模型在途状态。
+   */
   private final boolean delegated;
 
-  /** 应用共享的模型请求准入。 */
+  /**
+   * 历史消息净化、选项合并与响应观测协作者。
+   */
+  private final TaskModelRequestAssembler requestAssembler;
+
+  /**
+   * 应用共享的模型请求准入。
+   */
   private AgentModelGate modelGate;
 
-  /** 可选 Langfuse OTel 追踪门面，默认关闭态 no-op。 */
+  /**
+   * 可选 Langfuse OTel 追踪门面，默认关闭态 no-op。
+   */
   private AgentTracer tracer = AgentTracer.noop();
 
-  /** 主 Harness 挂载 ContextCompactionMiddleware 时置为 true，超窗抛出可恢复异常。 */
+  /**
+   * 主 Harness 挂载 ContextCompactionMiddleware 时置为 true，超窗抛出可恢复异常。
+   */
   private volatile boolean overflowRecoveryEnabled;
 
-  /** 是否专用于任务内 L2 上下文摘要压缩（自动对齐低推理强度并保留 Gemini 空值约束）。 */
+  /**
+   * 是否专用于任务内 L2 上下文摘要压缩（自动对齐低推理强度并保留 Gemini 空值约束）。
+   */
   private volatile boolean compaction;
 
-  /** 当前运行取消状态检查回调，供零输出瞬态重试确认任务未中止。 */
+  /**
+   * 当前运行取消状态检查回调，供零输出瞬态重试确认任务未中止。
+   */
   private volatile BooleanSupplier keepRunning = () -> true;
 
-  /** 零输出瞬态故障重试退避时长序列，默认 2 秒与 5 秒，测试可覆写以秒级验证。 */
+  /**
+   * 零输出瞬态故障重试退避时长序列，默认 2 秒与 5 秒，测试可覆写以秒级验证。
+   */
   private volatile List<Duration> transientRetryBackoffs = DEFAULT_TRANSIENT_RETRY_BACKOFFS;
+
+  /**
+   * 构造绑定当前运行租约的主任务模型入口。
+   *
+   * @param selections 请求选择和预算事务
+   * @param factory 不可变绑定的模型构造入口
+   * @param lease 当前运行租约
+   */
+  public SelectedTaskModel(
+      TaskModelSelections selections, AgentModelFactory factory, RunLease lease) {
+    this(selections, factory, lease, false);
+  }
+
+  /**
+   * 构造任务模型入口，支持显式标记子任务或派生模型模式。
+   *
+   * @param selections 请求选择和预算事务
+   * @param factory 不可变绑定的模型构造入口
+   * @param lease 当前运行租约
+   * @param delegated 为 true 时仅计费不改写父模型在途状态
+   */
+  public SelectedTaskModel(
+      TaskModelSelections selections,
+      AgentModelFactory factory,
+      RunLease lease,
+      boolean delegated) {
+    this.selections = selections;
+    this.factory = factory;
+    this.lease = lease;
+    this.delegated = delegated;
+    this.requestAssembler = new TaskModelRequestAssembler(selections, lease);
+  }
 
   public void setModelGate(AgentModelGate modelGate) {
     this.modelGate = modelGate;
@@ -137,7 +170,9 @@ public class SelectedTaskModel implements Model {
     this.tracer = tracer == null ? AgentTracer.noop() : tracer;
   }
 
-  /** 允许将上下文超窗映射为内部可恢复异常，供 ContextCompactionMiddleware 执行应急压缩重试。 */
+  /**
+   * 允许将上下文超窗映射为内部可恢复异常，供 ContextCompactionMiddleware 执行应急压缩重试。
+   */
   public void enableOverflowRecovery() {
     this.overflowRecoveryEnabled = true;
   }
@@ -161,11 +196,6 @@ public class SelectedTaskModel implements Model {
     ModelExecutionOptions options =
         selections.currentEffectiveOptions(lease).orElse(fallbackOptions);
     return new ModelWindowSpec(profile.modelName(), options, profile.effectiveSupportedEfforts());
-  }
-
-  public SelectedTaskModel(
-      TaskModelSelections selections, AgentModelFactory factory, RunLease lease) {
-    this(selections, factory, lease, false);
   }
 
   /**
@@ -204,10 +234,7 @@ public class SelectedTaskModel implements Model {
     Flux<ChatResponse> request =
         Flux.defer(
             () -> {
-              boolean images =
-                  messages.stream()
-                      .flatMap(message -> message.getContent().stream())
-                      .anyMatch(this::containsImage);
+              boolean images = requestAssembler.containsImage(messages);
               return executeWithTransientRetry(messages, tools, options, images, 0);
             });
     if (modelGate == null) {
@@ -318,36 +345,8 @@ public class SelectedTaskModel implements Model {
         || binding.remaining().activeMillis() <= delay.toMillis()) {
       return false;
     }
-    return isTransientZeroOutputError(rawError == null ? mappedError : rawError);
-  }
-
-  private static boolean isTransientZeroOutputError(Throwable error) {
-    if (error == null) {
-      return false;
-    }
-    boolean transientMatch = false;
-    Throwable cause = error;
-    for (int depth = 0; cause != null && depth < 16; depth++) {
-      if (cause instanceof CancellationException
-          || cause instanceof InterruptedException
-          || cause instanceof BusinessException
-          || cause instanceof ContextWindowOverflowException) {
-        return false;
-      }
-      Integer status = providerStatus(cause);
-      if ((status != null && RETRYABLE_HTTP_STATUSES.contains(status))
-          || cause instanceof SocketTimeoutException
-          || cause instanceof IOException
-          || cause instanceof GenAiIOException
-          || cause instanceof OpenAIIoException) {
-        transientMatch = true;
-      }
-      if (cause.getCause() == cause) {
-        break;
-      }
-      cause = cause.getCause();
-    }
-    return transientMatch;
+    return TaskModelStreamGuard.isTransientZeroOutputError(
+        rawError == null ? mappedError : rawError);
   }
 
   private Flux<ChatResponse> dispatch(
@@ -372,14 +371,11 @@ public class SelectedTaskModel implements Model {
     Model model = factory.createBound(binding, observation);
     Set<String> responseIds = new HashSet<>();
     Set<Object> reasoningItems = new HashSet<>();
-    List<Msg> safeHistory = safeHistory(messages, binding);
+    List<Msg> safeHistory = requestAssembler.safeHistory(messages, binding);
     int window =
         ModelContextWindows.hardWindow(
             model.getModelName(), binding.options(), model.getContextWindowSize());
-    if (window > 0
-        && safeHistory.stream()
-            .flatMap(message -> message.getContent().stream())
-            .allMatch(this::textEstimable)) {
+    if (window > 0 && requestAssembler.isTextEstimable(safeHistory)) {
       int schemaEstimate =
           tools == null ? 0 : (int) Math.ceil(JsonUtils.toJson(tools).length() / 2.5);
       if ((long) TokenCounterUtil.calculateToken(safeHistory) + schemaEstimate > window) {
@@ -389,13 +385,14 @@ public class SelectedTaskModel implements Model {
     ModelExecutionOptions selected = binding.options();
     Duration total = selected.requestDeadline(binding.remaining().activeMillis());
     Duration idle = selected.idleDeadline(binding.remaining().activeMillis());
-    GenerateOptions effective = requestOptions(options, binding, total);
+    GenerateOptions effective =
+        requestAssembler.requestOptions(options, binding, total, compaction);
     Flux<ChatResponse> provider =
         Flux.defer(() -> model.stream(safeHistory, tools, effective))
             .doOnNext(observation::acceptResponse);
     boolean gemini = model instanceof GeminiChatModel;
     if (gemini || model instanceof OpenAIResponsesChatModel) {
-      provider = requireProviderTerminal(provider, gemini);
+      provider = TaskModelStreamGuard.requireProviderTerminal(provider, gemini);
     }
     Flux<ChatResponse> observed =
         ModelDeadlines.enforce(provider, total, idle)
@@ -404,9 +401,12 @@ public class SelectedTaskModel implements Model {
                   rawFailure.compareAndSet(null, error);
                   recordStreamFailure(binding, error);
                 })
-            .onErrorMap(this::classifyTransportError)
-            .map(part -> tagReasoningSource(binding, part))
-            .doOnNext(part -> observe(binding, part, responseIds, reasoningItems, model))
+            .onErrorMap(TaskModelStreamGuard::classifyTransportError)
+            .map(part -> requestAssembler.tagReasoningSource(binding, part))
+            .doOnNext(
+                part ->
+                    requestAssembler.observeResponse(
+                        binding, part, responseIds, reasoningItems, model))
             .doOnComplete(observation::complete)
             .doOnError(observation::fail)
             .doOnCancel(observation::cancel);
@@ -414,133 +414,11 @@ public class SelectedTaskModel implements Model {
       return observed;
     }
     return tracer.traceModelStream(
-        buildTraceContext(binding, model, observation), safeHistory, tools, effective, observed);
-  }
-
-  private ModelCallTraceContext buildTraceContext(
-      ModelRequestBinding binding, Model model, ModelRequestObservation observation) {
-    String modelName = observation.rawRequestedModel();
-    if (modelName == null || modelName.isBlank()) {
-      modelName = model.getModelName();
-    }
-    if ((modelName == null || modelName.isBlank()) && binding.model() != null) {
-      modelName = binding.model().name();
-    }
-    String apiStyle =
-        observation.transport() != null
-            ? observation.transport()
-            : binding.model() == null ? null : binding.model().apiStyle();
-    Map<String, Object> metadata = new HashMap<>();
-    metadata.put("task_id", lease.taskId());
-    metadata.put("run_id", lease.runId());
-    metadata.put("delegated", delegated);
-    metadata.put("compaction", compaction);
-    return ModelCallTraceContext.builder()
-        .modelName(modelName)
-        .apiStyle(apiStyle)
-        .requestId(binding.requestId())
-        .responseModelSupplier(observation::rawResponseModel)
-        .usageSupplier(observation::tokenBreakdown)
-        .metadata(metadata)
-        .build();
-  }
-
-  private Flux<ChatResponse> requireProviderTerminal(Flux<ChatResponse> provider, boolean gemini) {
-    AtomicBoolean toolOutput = new AtomicBoolean();
-    AtomicBoolean completed = new AtomicBoolean();
-    ToolCallsAccumulator calls = new ToolCallsAccumulator();
-    return provider
-        .map(
-            part -> {
-              boolean hasContent = part.getContent() != null && !part.getContent().isEmpty();
-              if (completed.get() && (hasContent || part.getFinishReason() != null)) {
-                throw new IncompleteModelOutputException(Reason.PROVIDER_INCOMPLETE);
-              }
-              if (part.getContent() != null) {
-                for (ContentBlock block : part.getContent()) {
-                  if (block instanceof ToolUseBlock call) {
-                    toolOutput.set(true);
-                    calls.add(call);
-                  }
-                }
-              }
-              ChatResponse validated = part;
-              try {
-                if (gemini) {
-                  validated = StructuredModelOutput.geminiResponse(part, toolOutput.get());
-                } else {
-                  StructuredModelOutput.validateResponsesFinish(part, toolOutput.get());
-                }
-              } catch (IncompleteModelOutputException incomplete) {
-                if (incomplete.getReason() == Reason.MAX_TOKENS && toolOutput.get()) {
-                  identifyInterruptedTool(incomplete, calls.buildAllToolCalls());
-                }
-                throw incomplete;
-              }
-              if (part.getFinishReason() != null) {
-                completed.set(true);
-              }
-              return validated;
-            })
-        // AgentScope finalizes accumulated tool calls only after normal Flux completion.
-        // An EOF, even following complete argument JSON, cannot grant permission to dispatch.
-        .concatWith(
-            Mono.defer(
-                () ->
-                    completed.get()
-                        ? Mono.empty()
-                        : Mono.error(
-                            new IncompleteModelOutputException(
-                                Reason.MISSING_TERMINAL, toolOutput.get()))));
-  }
-
-  private static void identifyInterruptedTool(
-      IncompleteModelOutputException failure, List<ToolUseBlock> calls) {
-    if (calls.size() != 1) {
-      return;
-    }
-    ToolUseBlock call = calls.getFirst();
-    if (call.getName() == null || call.getName().isBlank()) {
-      return;
-    }
-    Map<String, Object> input = call.getInput();
-    String path =
-        !call.hasMalformedArguments() && input != null && input.get(PATH) instanceof String text
-            ? text
-            : null;
-    failure.identifyInterruptedTool(call.getName(), path);
-  }
-
-  private Throwable classifyTransportError(Throwable error) {
-    Reason reason = null;
-    Throwable cause = error;
-    for (int depth = 0; cause != null && depth < 16; depth++, cause = cause.getCause()) {
-      if (cause instanceof InterruptedException || cause instanceof CancellationException) {
-        return error;
-      }
-      Integer status = providerStatus(cause);
-      if (cause instanceof TimeoutException
-          || cause instanceof SocketTimeoutException
-          || cause instanceof HttpTimeoutException
-          || (status != null && (status == 408 || status == 504 || status == 524))) {
-        reason = Reason.REQUEST_TIMEOUT;
-      } else if (reason == null
-          && (cause instanceof IOException
-              || cause instanceof GenAiIOException
-              || cause instanceof OpenAIIoException)) {
-        reason = Reason.TRANSPORT_INTERRUPTED;
-      }
-    }
-    return reason == null ? error : new IncompleteModelOutputException(reason);
-  }
-
-  private static Integer providerStatus(Throwable error) {
-    return switch (error) {
-      case ApiException google -> google.code();
-      case OpenAIServiceException openai -> openai.statusCode();
-      case ModelHttpException model -> model.getStatusCode();
-      default -> null;
-    };
+        requestAssembler.buildTraceContext(binding, model, observation, delegated, compaction),
+        safeHistory,
+        tools,
+        effective,
+        observed);
   }
 
   private void recordStreamFailure(ModelRequestBinding binding, Throwable failure) {
@@ -549,19 +427,7 @@ public class SelectedTaskModel implements Model {
         || (!"gemini".equals(transport) && !"responses".equals(transport))) {
       return;
     }
-    Integer httpStatus = null;
-    IncompleteModelOutputException.Reason termination = null;
-    Throwable cause = failure;
-    for (int depth = 0; cause != null && depth < 8; depth++, cause = cause.getCause()) {
-      if (cause instanceof IncompleteModelOutputException incomplete) {
-        termination = incomplete.getReason();
-      } else if (httpStatus == null) {
-        httpStatus = providerStatus(cause);
-      }
-      if (cause.getCause() == cause) {
-        break;
-      }
-    }
+    FailureDiagnostics diagnostics = TaskModelStreamGuard.inspectFailure(failure);
     // SDK 异常正文可携带请求、响应或鉴权信息，只提取固定枚举和数字状态。
     log.warn(
         "Agent 模型流异常：taskId={}, runId={}, requestId={}, transport={}, cause={}, httpStatus={}, termination={}",
@@ -570,8 +436,8 @@ public class SelectedTaskModel implements Model {
         binding.requestId(),
         transport,
         failure.getClass().getSimpleName(),
-        httpStatus,
-        termination);
+        diagnostics.httpStatus(),
+        diagnostics.termination());
   }
 
   private Throwable classifyContextError(Throwable error) {
@@ -594,216 +460,6 @@ public class SelectedTaskModel implements Model {
       return new ContextWindowOverflowException(reason, cause);
     }
     return new BusinessException(ErrorCode.AGENT_SCOPE_REQUIRED);
-  }
-
-  private boolean textEstimable(ContentBlock block) {
-    if (block instanceof TextBlock
-        || block instanceof ThinkingBlock
-        || block instanceof ToolUseBlock) {
-      return true;
-    }
-    if (block instanceof ToolResultBlock result) {
-      return result.getOutput().stream().allMatch(this::textEstimable);
-    }
-    return false;
-  }
-
-  private List<Msg> safeHistory(List<Msg> messages, ModelRequestBinding binding) {
-    return messages.stream()
-        .map(message -> safeMessage(message, binding))
-        .filter(message -> !message.getContent().isEmpty())
-        .toList();
-  }
-
-  private Msg safeMessage(Msg message, ModelRequestBinding binding) {
-    List<ContentBlock> content = new ArrayList<>();
-    boolean changed = false;
-    for (ContentBlock block : message.getContent()) {
-      if (block instanceof ThinkingBlock thinking
-          && !(ModelStreamSupport.isReplayableThinking(thinking)
-              && (sameSource(binding, thinking)
-                  || selections.allowsPrivateContext(
-                      lease, binding, PRIVATE_REASONING, privateReasoning(thinking))))) {
-        changed = true;
-        continue;
-      }
-      ContentBlock safe = safeToolCall(binding, block);
-      changed |= safe != block;
-      content.add(safe);
-    }
-    return changed ? message.withContent(content) : message;
-  }
-
-  private ContentBlock safeToolCall(ModelRequestBinding binding, ContentBlock block) {
-    if (!(block instanceof ToolUseBlock tool) || !GeminiToolSignature.present(tool)) {
-      return block;
-    }
-    Map<String, String> signature = GeminiToolSignature.identity(tool);
-    if (signature != null
-        && selections.allowsPrivateContext(lease, binding, PRIVATE_REASONING, signature)) {
-      return tool;
-    }
-    return GeminiToolSignature.strip(tool);
-  }
-
-  private boolean containsImage(ContentBlock block) {
-    if (block instanceof ImageBlock || block instanceof DataBlock) {
-      return true;
-    }
-    return block instanceof ToolResultBlock result
-        && result.getOutput() != null
-        && result.getOutput().stream().anyMatch(this::containsImage);
-  }
-
-  private GenerateOptions requestOptions(
-      GenerateOptions original, ModelRequestBinding binding, Duration deadline) {
-    ExecutionConfig execution = ExecutionConfig.builder().maxAttempts(1).timeout(deadline).build();
-    int maxTokens =
-        original != null && original.getMaxTokens() != null && original.getMaxTokens() > 0
-            ? Math.min(binding.options().maxOutputTokens(), original.getMaxTokens())
-            : binding.options().maxOutputTokens();
-    String effectiveEffort =
-        effectiveReasoningEffort(binding.options().reasoningEffort(), original);
-    GenerateOptions.Builder options =
-        GenerateOptions.builder()
-            .maxTokens(maxTokens)
-            .reasoningEffort(effectiveEffort)
-            .executionConfig(execution);
-    if (original == null) {
-      return options.build();
-    }
-    Map<String, Object> body =
-        original.getAdditionalBodyParams() == null
-            ? new HashMap<>()
-            : new HashMap<>(original.getAdditionalBodyParams());
-    Object previous = body.get("previous_response_id");
-    if (previous != null
-        && !selections.allowsPrivateContext(lease, binding, "response", previous)) {
-      body.remove("previous_response_id");
-    }
-    body.remove("encrypted_content");
-    return options
-        .temperature(original.getTemperature())
-        .topP(original.getTopP())
-        .frequencyPenalty(original.getFrequencyPenalty())
-        .presencePenalty(original.getPresencePenalty())
-        .thinkingBudget(original.getThinkingBudget())
-        .toolChoice(original.getToolChoice())
-        .topK(original.getTopK())
-        .seed(original.getSeed())
-        .cacheControl(original.getCacheControl())
-        .parallelToolCalls(original.getParallelToolCalls())
-        .responseFormat(original.getResponseFormat())
-        .additionalBodyParams(body)
-        .build();
-  }
-
-  private String effectiveReasoningEffort(String boundEffort, GenerateOptions original) {
-    if (boundEffort == null) {
-      return null;
-    }
-    if (compaction) {
-      if (original != null && original.getReasoningEffort() != null) {
-        return original.getReasoningEffort();
-      }
-      List<String> supportedEfforts =
-          selections
-              .currentProfile(lease)
-              .map(ModelProfileView::effectiveSupportedEfforts)
-              .orElse(List.of());
-      return ModelReasoningEffortPolicy.compactionEffort(boundEffort, supportedEfforts);
-    }
-    return boundEffort;
-  }
-
-  private boolean sameSource(ModelRequestBinding binding, ThinkingBlock block) {
-    return binding.contextSource() != null
-        && block.getMetadata() != null
-        && binding.contextSource().equals(block.getMetadata().get("dontskb.private_source"));
-  }
-
-  private ChatResponse tagReasoningSource(ModelRequestBinding binding, ChatResponse part) {
-    if (binding.contextSource() == null || part.getContent() == null) {
-      return part;
-    }
-    List<ContentBlock> content =
-        part.getContent().stream()
-            .map(
-                block -> {
-                  if (!(block instanceof ThinkingBlock thinking)) {
-                    return block;
-                  }
-                  Map<String, Object> metadata =
-                      thinking.getMetadata() == null
-                          ? new HashMap<>()
-                          : new HashMap<>(thinking.getMetadata());
-                  metadata.put("dontskb.private_source", binding.contextSource());
-                  return (ContentBlock)
-                      ThinkingBlock.builder()
-                          .thinking(thinking.getThinking())
-                          .metadata(metadata)
-                          .build();
-                })
-            .toList();
-    return new ChatResponse(
-        part.getId(), content, part.getUsage(), part.getMetadata(), part.getFinishReason());
-  }
-
-  private Object privateReasoning(ThinkingBlock block) {
-    if (block.getMetadata() != null) {
-      Object encrypted = block.getMetadata().get(ModelStreamSupport.MD_REASONING_ENCRYPTED_CONTENT);
-      if (encrypted != null) {
-        return encrypted;
-      }
-    }
-    return block;
-  }
-
-  private void observe(
-      ModelRequestBinding binding,
-      ChatResponse part,
-      Set<String> responseIds,
-      Set<Object> reasoningItems,
-      Model model) {
-    if (!(model instanceof GeminiChatModel) && !(model instanceof OpenAIResponsesChatModel)) {
-      selections.settle(lease, binding.requestId(), toModelUsage(part.getUsage()));
-    }
-    if (part.getContent() != null) {
-      for (ContentBlock block : part.getContent()) {
-        if (block instanceof ToolUseBlock tool && GeminiToolSignature.present(tool)) {
-          Map<String, String> signature = GeminiToolSignature.identity(tool);
-          if (signature != null && reasoningItems.add(signature)) {
-            selections.rememberPrivateContext(lease, binding, PRIVATE_REASONING, signature);
-          }
-        }
-      }
-    }
-    if (part.getFinishReason() == null) {
-      return;
-    }
-    if (part.getId() != null && responseIds.add(part.getId())) {
-      selections.rememberPrivateContext(lease, binding, "response", part.getId());
-    }
-    if (part.getContent() == null) {
-      return;
-    }
-    for (ContentBlock block : part.getContent()) {
-      if (block instanceof ThinkingBlock thinking) {
-        Object value = privateReasoning(thinking);
-        if (reasoningItems.add(value)) {
-          selections.rememberPrivateContext(lease, binding, PRIVATE_REASONING, value);
-        }
-      }
-    }
-  }
-
-  /** 将 AgentScope 框架用量对象翻译为应用层与框架解耦的 ModelTokenUsage。 */
-  private static ModelTokenUsage toModelUsage(ChatUsage usage) {
-    if (usage == null) {
-      return null;
-    }
-    return new ModelTokenUsage(
-        usage.getInputTokens(), usage.getOutputTokens(), usage.getCachedTokens());
   }
 
   @Override

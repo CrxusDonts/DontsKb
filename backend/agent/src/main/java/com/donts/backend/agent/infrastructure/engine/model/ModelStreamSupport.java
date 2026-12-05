@@ -9,6 +9,7 @@ import io.agentscope.core.model.Model;
 import io.agentscope.core.model.ToolSchema;
 import java.util.ArrayList;
 import java.util.List;
+import org.springframework.util.CollectionUtils;
 import reactor.core.publisher.Flux;
 
 /** 模型流适配共享辅助：Gemini 响应包装与 OpenAI 私有加密推理块过滤。 */
@@ -64,7 +65,7 @@ public final class ModelStreamSupport {
 
   /** 剥离不可回放的思考块，避免跨请求/跨模型触发提供商校验错误。 */
   public static List<Msg> stripUnreplayableThinking(List<Msg> messages) {
-    if (messages == null || messages.isEmpty()) {
+    if (CollectionUtils.isEmpty(messages)) {
       return List.of();
     }
     List<Msg> filteredMessages = new ArrayList<>(messages.size());

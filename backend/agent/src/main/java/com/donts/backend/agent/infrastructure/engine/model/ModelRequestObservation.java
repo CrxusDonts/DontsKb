@@ -13,6 +13,7 @@ import com.google.genai.types.GenerateContentResponseUsageMetadata;
 import io.agentscope.core.model.ChatResponse;
 import java.io.IOException;
 import java.util.Arrays;
+import java.util.Objects;
 import java.util.Set;
 import java.util.function.Consumer;
 import java.util.stream.Collectors;
@@ -23,6 +24,7 @@ import okhttp3.Request;
 import okhttp3.RequestBody;
 import okhttp3.Response;
 import okio.Buffer;
+import org.apache.commons.lang3.StringUtils;
 
 /** 只保留请求关联、策略及终态计数。模型消息、鉴权和私有推理不进入诊断。 */
 @Slf4j
@@ -296,7 +298,7 @@ public final class ModelRequestObservation {
     if (TRANSPORT_RESPONSES.equals(transport)
         && responsesInputTokens != null
         && responsesOutputTokens != null) {
-      int cached = responsesCachedTokens == null ? 0 : responsesCachedTokens;
+      int cached = Objects.requireNonNullElse(responsesCachedTokens, 0);
       ModelTokenUsage candidate =
           new ModelTokenUsage(responsesInputTokens, responsesOutputTokens, cached);
       return candidate.isTrustworthy() ? candidate : null;
@@ -388,7 +390,7 @@ public final class ModelRequestObservation {
   }
 
   private static String fingerprint(String value) {
-    if (value == null || value.isBlank()) {
+    if (StringUtils.isBlank(value)) {
       return null;
     }
     return ContentDigests.sha256(value).substring(0, 24);
@@ -437,15 +439,18 @@ public final class ModelRequestObservation {
       Integer nonThinking = usage.candidatesTokenCount().orElse(null);
       Integer thinking = usage.thoughtsTokenCount().orElse(null);
       Integer cached = usage.cachedContentTokenCount().orElse(null);
-      int effectiveCached = cached == null ? 0 : cached;
+      int effectiveCached = Objects.requireNonNullElse(cached, 0);
       Integer total = usage.totalTokenCount().orElse(null);
       // Gemini 在未触发工具提示、未产生思考或未命中缓存时会省略对应字段，缺省按 0 参与核验；
       // 若提供方同时上报了 totalTokenCount，则仍须满足 allInput + output == totalTokenCount 才允许结算。
-      Integer allInput = input == null ? null : safeSum(input, toolInput == null ? 0 : toolInput);
+      Integer allInput =
+          input == null ? null : safeSum(input, Objects.requireNonNullElse(toolInput, 0));
       Integer output =
           nonThinking == null && thinking == null
               ? null
-              : safeSum(nonThinking == null ? 0 : nonThinking, thinking == null ? 0 : thinking);
+              : safeSum(
+                  Objects.requireNonNullElse(nonThinking, 0),
+                  Objects.requireNonNullElse(thinking, 0));
       boolean consistent =
           output != null
               && allInput != null

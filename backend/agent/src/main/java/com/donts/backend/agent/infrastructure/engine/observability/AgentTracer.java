@@ -1,31 +1,24 @@
 package com.donts.backend.agent.infrastructure.engine.observability;
 
-import io.agentscope.core.agent.accumulator.ToolCallsAccumulator;
-import io.agentscope.core.message.ContentBlock;
 import io.agentscope.core.message.Msg;
-import io.agentscope.core.message.TextBlock;
-import io.agentscope.core.message.ThinkingBlock;
-import io.agentscope.core.message.ToolUseBlock;
 import io.agentscope.core.model.ChatResponse;
-import io.agentscope.core.model.ChatUsage;
 import io.agentscope.core.model.GenerateOptions;
 import io.agentscope.core.model.Model;
 import io.agentscope.core.model.ToolSchema;
 import io.opentelemetry.api.OpenTelemetry;
 import io.opentelemetry.api.trace.Span;
 import io.opentelemetry.api.trace.SpanBuilder;
-import io.opentelemetry.api.trace.StatusCode;
 import io.opentelemetry.api.trace.Tracer;
 import io.opentelemetry.context.Context;
 import io.opentelemetry.context.ContextKey;
 import io.opentelemetry.instrumentation.reactor.v3_1.ContextPropagationOperator;
-import java.time.Instant;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
+import java.util.function.LongConsumer;
+import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 import reactor.core.publisher.Flux;
@@ -40,94 +33,91 @@ import reactor.util.context.ContextView;
  */
 @Component
 public class AgentTracer {
-  /** Instrumentation 范围名称。 */
+  /**
+   * Instrumentation 范围名称。
+   */
   private static final String INSTRUMENTATION_NAME = "com.donts.backend.agent";
 
-  /** 在当前 OTel Context 中保存并行工具调用 Span 映射的键，供子 Agent 精准挂接父工具。 */
+  /**
+   * 在当前 OTel Context 中保存并行工具调用 Span 映射的键，供子 Agent 精准挂接父工具。
+   */
   static final ContextKey<Map<String, Span>> ACTIVE_TOOL_SPANS =
       ContextKey.named("dontskb.langfuse.active_tool_spans");
 
-  /** 在当前 OTel Context 中保存工具真实耗时回调映射的键，避免并行批处理时延掩盖单工具真实耗时。 */
-  static final ContextKey<Map<String, java.util.function.LongConsumer>>
-      ACTIVE_TOOL_DURATION_RECORDERS =
-          ContextKey.named("dontskb.langfuse.active_tool_duration_recorders");
+  /**
+   * 在当前 OTel Context 中保存工具真实耗时回调映射的键，避免并行批处理时延掩盖单工具真实耗时。
+   */
+  static final ContextKey<Map<String, LongConsumer>> ACTIVE_TOOL_DURATION_RECORDERS =
+      ContextKey.named("dontskb.langfuse.active_tool_duration_recorders");
 
-  /** 单工具真实执行毫秒耗时 OTel 属性名。 */
+  /**
+   * 单工具真实执行毫秒耗时 OTel 属性名。
+   */
   public static final String ATTR_TOOL_ACTUAL_DURATION_MS = "dontskb.tool.actual_duration_ms";
 
-  /** Langfuse 观察类型属性键。 */
+  /**
+   * Langfuse 观察类型属性键。
+   */
   static final String ATTR_OBS_TYPE = "langfuse.observation.type";
 
-  /** Langfuse 观察输入属性键。 */
+  /**
+   * Langfuse 观察输入属性键。
+   */
   static final String ATTR_OBS_INPUT = "langfuse.observation.input";
 
-  /** Langfuse 观察输出属性键。 */
+  /**
+   * Langfuse 观察输出属性键。
+   */
   static final String ATTR_OBS_OUTPUT = "langfuse.observation.output";
 
-  /** Langfuse 观察级别属性键。 */
+  /**
+   * Langfuse 观察级别属性键。
+   */
   static final String ATTR_OBS_LEVEL = "langfuse.observation.level";
 
-  /** Langfuse 观察状态消息属性键。 */
+  /**
+   * Langfuse 观察状态消息属性键。
+   */
   static final String ATTR_OBS_STATUS_MSG = "langfuse.observation.status_message";
 
-  /** Langfuse 观察元数据键前缀。 */
+  /**
+   * Langfuse 观察元数据键前缀。
+   */
   static final String ATTR_OBS_META_PREFIX = "langfuse.observation.metadata.";
 
-  /** Langfuse 会话聚合键。 */
-  private static final String ATTR_SESSION_ID = "langfuse.session.id";
-
-  /** Langfuse 用户归属键。 */
-  private static final String ATTR_USER_ID = "langfuse.user.id";
-
-  /** Langfuse Trace 名称键。 */
-  private static final String ATTR_TRACE_NAME = "langfuse.trace.name";
-
-  /** Langfuse 环境标识键。 */
-  private static final String ATTR_ENVIRONMENT = "langfuse.environment";
-
-  /** Langfuse 模型名称键。 */
-  private static final String ATTR_MODEL_NAME = "langfuse.observation.model.name";
-
-  /** Langfuse 模型参数键。 */
-  private static final String ATTR_MODEL_PARAMS = "langfuse.observation.model.parameters";
-
-  /** Langfuse 首字时间键（TTFT）。 */
-  private static final String ATTR_COMPLETION_START = "langfuse.observation.completion_start_time";
-
-  /** OpenTelemetry GenAI 操作名键。 */
-  private static final String ATTR_GEN_AI_OP = "gen_ai.operation.name";
-
-  /** OpenTelemetry GenAI 提供商键。 */
-  private static final String ATTR_GEN_AI_PROVIDER = "gen_ai.provider.name";
-
-  /** OpenTelemetry GenAI 请求模型键。 */
-  private static final String ATTR_GEN_AI_REQ_MODEL = "gen_ai.request.model";
-
-  /** OpenTelemetry GenAI 响应模型键。 */
-  private static final String ATTR_GEN_AI_RESP_MODEL = "gen_ai.response.model";
-
-  /** OpenTelemetry GenAI 响应标识键。 */
-  private static final String ATTR_GEN_AI_RESP_ID = "gen_ai.response.id";
-
-  /** 正常完成日志级别。 */
+  /**
+   * 正常完成日志级别。
+   */
   public static final String LEVEL_DEFAULT = "DEFAULT";
 
-  /** 告警或取消日志级别。 */
+  /**
+   * 告警或取消日志级别。
+   */
   public static final String LEVEL_WARNING = "WARNING";
 
-  /** 失败日志级别。 */
+  /**
+   * 失败日志级别。
+   */
   public static final String LEVEL_ERROR = "ERROR";
 
-  /** 单例 no-op 追踪器。 */
+  /**
+   * 单例 no-op 追踪器。
+   */
   private static final AgentTracer NOOP = new AgentTracer(OpenTelemetry.noop(), false, null);
 
-  /** OTel Tracer 实例。 */
+  /**
+   * OTel Tracer 实例。
+   */
   private final Tracer tracer;
 
-  /** 追踪是否处于激活状态。 */
+  /**
+   * 追踪是否处于激活状态。
+   */
   private final boolean enabled;
 
-  /** 可选环境标识（写入 langfuse.environment）。 */
+  /**
+   * 可选环境标识（写入 langfuse.environment）。
+   */
   private final String environment;
 
   /**
@@ -212,10 +202,12 @@ public class AgentTracer {
       return Span.getInvalid();
     }
     Context parent = parentContext == null ? Context.current() : parentContext;
-    SpanBuilder builder = tracer.spanBuilder(nonBlankOrDefault(request.spanName(), "dontskb.span"));
+    String spanName =
+        Objects.requireNonNullElse(StringUtils.stripToNull(request.spanName()), "dontskb.span");
+    SpanBuilder builder = tracer.spanBuilder(spanName);
     builder.setParent(parent);
     Span span = builder.startSpan();
-    applyTraceRequest(span, request);
+    LangfuseSpanAttributes.applyTraceRequest(span, request, environment);
     return span;
   }
 
@@ -231,19 +223,7 @@ public class AgentTracer {
     if (!enabled || span == null || !span.getSpanContext().isValid()) {
       return;
     }
-    if (output != null) {
-      span.setAttribute(ATTR_OBS_OUTPUT, formatPayload(output));
-    }
-    String effectiveLevel = hasText(level) ? level : LEVEL_DEFAULT;
-    span.setAttribute(ATTR_OBS_LEVEL, effectiveLevel);
-    if (hasText(statusMessage)) {
-      span.setAttribute(ATTR_OBS_STATUS_MSG, statusMessage);
-    }
-    if (LEVEL_ERROR.equals(effectiveLevel)) {
-      span.setStatus(StatusCode.ERROR, hasText(statusMessage) ? statusMessage : "error");
-    } else {
-      span.setStatus(StatusCode.OK);
-    }
+    LangfuseSpanAttributes.applyFinish(span, output, level, statusMessage);
   }
 
   /**
@@ -332,70 +312,8 @@ public class AgentTracer {
     if (!enabled) {
       return rawStream;
     }
-    return Flux.deferContextual(
-        ctxView -> {
-          Context parent = resolveCurrentContext(ctxView);
-          String modelName =
-              context != null && hasText(context.modelName())
-                  ? context.modelName().strip()
-                  : "unknown";
-          Span span = startGenerationSpan(parent, modelName, context, messages, tools, options);
-          Context otelCtx = span.storeInContext(parent);
-          GenerationAccumulator accumulator = new GenerationAccumulator(span);
-          AtomicBoolean ended = new AtomicBoolean(false);
-          return withOtelContext(
-              rawStream
-                  .doOnNext(
-                      chunk -> {
-                        try {
-                          accumulator.accept(chunk);
-                        } catch (RuntimeException ignored) {
-                          /* 观测采样异常不阻断业务流。 */
-                        }
-                      })
-                  .doOnComplete(
-                      () -> {
-                        if (ended.compareAndSet(false, true)) {
-                          try {
-                            accumulator.complete(context);
-                            span.setStatus(StatusCode.OK);
-                            span.setAttribute(ATTR_OBS_LEVEL, LEVEL_DEFAULT);
-                          } catch (RuntimeException ignored) {
-                            /* 观测收口异常不阻断业务流。 */
-                          } finally {
-                            span.end();
-                          }
-                        }
-                      })
-                  .doOnError(
-                      error -> {
-                        if (ended.compareAndSet(false, true)) {
-                          try {
-                            accumulator.complete(context);
-                            SafeErrorRecorder.recordError(span, error);
-                          } catch (RuntimeException ignored) {
-                            /* 观测收口异常不覆盖业务错误。 */
-                          } finally {
-                            span.end();
-                          }
-                        }
-                      })
-                  .doOnCancel(
-                      () -> {
-                        if (ended.compareAndSet(false, true)) {
-                          try {
-                            accumulator.complete(context);
-                            span.setAttribute(ATTR_OBS_LEVEL, LEVEL_WARNING);
-                            span.setAttribute(ATTR_OBS_STATUS_MSG, "cancelled");
-                          } catch (RuntimeException ignored) {
-                            /* 观测收口异常不阻断取消信号。 */
-                          } finally {
-                            span.end();
-                          }
-                        }
-                      }),
-              otelCtx);
-        });
+    return LangfuseGenerationTracer.traceModelStream(
+        this, context, messages, tools, options, rawStream);
   }
 
   /**
@@ -455,12 +373,11 @@ public class AgentTracer {
   public static void recordToolActualDuration(Context otelContext, String callId, long durationMs) {
     long safeDuration = Math.max(0L, durationMs);
     Context current = otelContext == null ? Context.current() : otelContext;
-    Map<String, java.util.function.LongConsumer> recorders =
-        current.get(ACTIVE_TOOL_DURATION_RECORDERS);
+    Map<String, LongConsumer> recorders = current.get(ACTIVE_TOOL_DURATION_RECORDERS);
     Map<String, Span> toolSpans = current.get(ACTIVE_TOOL_SPANS);
-    if (hasText(callId)) {
+    if (StringUtils.isNotBlank(callId)) {
       if (recorders != null) {
-        java.util.function.LongConsumer recorder = recorders.get(callId);
+        LongConsumer recorder = recorders.get(callId);
         if (recorder != null) {
           recorder.accept(safeDuration);
           return;
@@ -517,7 +434,7 @@ public class AgentTracer {
    */
   public Context resolveDelegatedToolParent(ContextView ctxView, String toolCallId) {
     Context current = resolveCurrentContext(ctxView);
-    if (!enabled || !hasText(toolCallId)) {
+    if (!enabled || StringUtils.isBlank(toolCallId)) {
       return current;
     }
     Map<String, Span> toolSpans = current.get(ACTIVE_TOOL_SPANS);
@@ -597,257 +514,6 @@ public class AgentTracer {
   }
 
   void applyEnvironment(Span span) {
-    if (hasText(environment)) {
-      span.setAttribute(ATTR_ENVIRONMENT, environment);
-    }
-  }
-
-  private void applyTraceRequest(Span span, TraceRequest request) {
-    if (hasText(request.observationType())) {
-      span.setAttribute(ATTR_OBS_TYPE, request.observationType());
-    }
-    if (hasText(request.traceName())) {
-      span.setAttribute(ATTR_TRACE_NAME, request.traceName());
-    }
-    if (hasText(request.sessionId())) {
-      span.setAttribute(ATTR_SESSION_ID, request.sessionId());
-    }
-    if (hasText(request.userId())) {
-      span.setAttribute(ATTR_USER_ID, request.userId());
-    }
-    applyEnvironment(span);
-    if (request.input() != null) {
-      span.setAttribute(ATTR_OBS_INPUT, formatPayload(request.input()));
-    }
-    applyMetadata(span, request.metadata());
-  }
-
-  private Span startGenerationSpan(
-      Context parent,
-      String modelName,
-      ModelCallTraceContext context,
-      List<Msg> messages,
-      List<ToolSchema> tools,
-      GenerateOptions options) {
-    Span span = tracer.spanBuilder("chat " + modelName).setParent(parent).startSpan();
-    span.setAttribute(ATTR_OBS_TYPE, "generation");
-    span.setAttribute(ATTR_GEN_AI_OP, "chat");
-    span.setAttribute(ATTR_GEN_AI_REQ_MODEL, modelName);
-    span.setAttribute(ATTR_MODEL_NAME, modelName);
-    String providerName = normalizeProvider(context == null ? null : context.apiStyle());
-    if (providerName != null) {
-      span.setAttribute(ATTR_GEN_AI_PROVIDER, providerName);
-    }
-    applyEnvironment(span);
-    String parametersJson =
-        serializeModelParameters(options, context == null ? null : context.apiStyle());
-    if (parametersJson != null) {
-      span.setAttribute(ATTR_MODEL_PARAMS, parametersJson);
-    }
-    span.setAttribute(
-        ATTR_OBS_INPUT, LangfusePayloadSerializer.serializeModelInput(messages, tools));
-    if (context != null) {
-      if (hasText(context.requestId())) {
-        span.setAttribute(ATTR_OBS_META_PREFIX + "request_id", context.requestId());
-      }
-      applyMetadata(span, context.metadata());
-    }
-    return span;
-  }
-
-  private static void applyMetadata(Span span, Map<String, Object> metadata) {
-    if (metadata == null || metadata.isEmpty()) {
-      return;
-    }
-    for (Map.Entry<String, Object> entry : metadata.entrySet()) {
-      if (entry.getKey() == null || entry.getValue() == null) {
-        continue;
-      }
-      String key = ATTR_OBS_META_PREFIX + entry.getKey();
-      Object value = entry.getValue();
-      if (value instanceof Boolean boolVal) {
-        span.setAttribute(key, boolVal);
-      } else if (value instanceof Integer intVal) {
-        span.setAttribute(key, intVal.longValue());
-      } else if (value instanceof Long longVal) {
-        span.setAttribute(key, longVal);
-      } else if (value instanceof Double doubleVal) {
-        span.setAttribute(key, doubleVal);
-      } else {
-        span.setAttribute(key, String.valueOf(value));
-      }
-    }
-  }
-
-  private static String serializeModelParameters(GenerateOptions options, String apiStyle) {
-    Map<String, Object> params = new LinkedHashMap<>();
-    if (hasText(apiStyle)) {
-      params.put("api_style", apiStyle);
-    }
-    if (options != null) {
-      if (options.getMaxTokens() != null) {
-        params.put("max_tokens", options.getMaxTokens());
-      }
-      if (options.getTemperature() != null) {
-        params.put("temperature", options.getTemperature());
-      }
-      if (options.getTopP() != null) {
-        params.put("top_p", options.getTopP());
-      }
-      if (options.getTopK() != null) {
-        params.put("top_k", options.getTopK());
-      }
-      if (hasText(options.getReasoningEffort())) {
-        params.put("reasoning_effort", options.getReasoningEffort());
-      }
-      if (options.getThinkingBudget() != null) {
-        params.put("thinking_budget", options.getThinkingBudget());
-      }
-    }
-    return params.isEmpty() ? null : LangfusePayloadSerializer.serializeJson(params);
-  }
-
-  private static String normalizeProvider(String apiStyle) {
-    if (!hasText(apiStyle)) {
-      return null;
-    }
-    if ("gemini".equalsIgnoreCase(apiStyle)) {
-      return "google";
-    }
-    if ("responses".equalsIgnoreCase(apiStyle)) {
-      return "openai";
-    }
-    return apiStyle.strip().toLowerCase(java.util.Locale.ROOT);
-  }
-
-  private static String formatPayload(Object payload) {
-    if (payload instanceof String text) {
-      return text;
-    }
-    return LangfusePayloadSerializer.serializeJson(payload);
-  }
-
-  private static String nonBlankOrDefault(String value, String fallback) {
-    return hasText(value) ? value.strip() : fallback;
-  }
-
-  private static boolean hasText(String value) {
-    return value != null && !value.isBlank();
-  }
-
-  /** 累积单次模型流式分片中的正文、思考、工具调用、TTFT 与用量。 */
-  private static final class GenerationAccumulator {
-    /** 当前 Generation Span。 */
-    private final Span span;
-
-    /** 累积的助手正文文本。 */
-    private final StringBuilder text = new StringBuilder();
-
-    /** 累积的助手思考文本。 */
-    private final StringBuilder thinking = new StringBuilder();
-
-    /** 累积并拼装流式工具调用参数。 */
-    private final ToolCallsAccumulator toolCalls = new ToolCallsAccumulator();
-
-    /** 是否已记录首字时间（TTFT）。 */
-    private final AtomicBoolean firstTokenRecorded = new AtomicBoolean(false);
-
-    /** 最近一次观察到的结束原因。 */
-    private final AtomicReference<String> finishReason = new AtomicReference<>();
-
-    /** 最近一次观察到的上游响应 ID。 */
-    private final AtomicReference<String> responseId = new AtomicReference<>();
-
-    /** 最近一次观察到的框架用量。 */
-    private final AtomicReference<ChatUsage> lastUsage = new AtomicReference<>();
-
-    private GenerationAccumulator(Span span) {
-      this.span = span;
-    }
-
-    synchronized void accept(ChatResponse chunk) {
-      if (chunk == null) {
-        return;
-      }
-      if (hasText(chunk.getId())) {
-        responseId.set(chunk.getId());
-      }
-      if (hasText(chunk.getFinishReason())) {
-        finishReason.set(chunk.getFinishReason());
-      }
-      if (chunk.getUsage() != null) {
-        lastUsage.set(chunk.getUsage());
-      }
-      if (chunk.getContent() == null) {
-        return;
-      }
-      for (ContentBlock block : chunk.getContent()) {
-        if (block instanceof TextBlock textBlock && textBlock.getText() != null) {
-          if (!textBlock.getText().isEmpty()) {
-            markFirstToken();
-            text.append(textBlock.getText());
-          }
-        } else if (block instanceof ThinkingBlock thought && thought.getThinking() != null) {
-          if (!thought.getThinking().isEmpty()) {
-            markFirstToken();
-            thinking.append(thought.getThinking());
-          }
-        } else if (block instanceof ToolUseBlock call) {
-          markFirstToken();
-          toolCalls.add(call);
-        }
-      }
-    }
-
-    synchronized void complete(ModelCallTraceContext context) {
-      List<ToolUseBlock> calls = toolCalls.buildAllToolCalls();
-      if (!text.isEmpty()
-          || !thinking.isEmpty()
-          || !calls.isEmpty()
-          || finishReason.get() != null) {
-        span.setAttribute(
-            ATTR_OBS_OUTPUT,
-            LangfusePayloadSerializer.serializeModelOutput(
-                text.toString(), thinking.toString(), calls, finishReason.get()));
-      }
-      if (hasText(responseId.get())) {
-        span.setAttribute(ATTR_GEN_AI_RESP_ID, responseId.get());
-      }
-      if (context != null && context.responseModelSupplier() != null) {
-        try {
-          String responseModel = context.responseModelSupplier().get();
-          if (hasText(responseModel)) {
-            span.setAttribute(ATTR_GEN_AI_RESP_MODEL, responseModel);
-          }
-        } catch (RuntimeException ignored) {
-          /* 上游响应模型回调异常不影响其余用量与 Span 收口。 */
-        }
-      }
-      LangfuseUsageDetails usage = resolveUsage(context);
-      if (usage != null) {
-        usage.applyTo(span);
-      }
-    }
-
-    private LangfuseUsageDetails resolveUsage(ModelCallTraceContext context) {
-      if (context != null && context.usageSupplier() != null) {
-        try {
-          LangfuseUsageDetails fromWire =
-              LangfuseUsageDetails.fromBreakdown(context.usageSupplier().get());
-          if (fromWire != null) {
-            return fromWire;
-          }
-        } catch (RuntimeException ignored) {
-          /* 用量回调异常时回退框架 ChatUsage。 */
-        }
-      }
-      return LangfuseUsageDetails.fromChatUsage(lastUsage.get());
-    }
-
-    private void markFirstToken() {
-      if (firstTokenRecorded.compareAndSet(false, true)) {
-        span.setAttribute(ATTR_COMPLETION_START, Instant.now().toString());
-      }
-    }
+    LangfuseSpanAttributes.applyEnvironment(span, environment);
   }
 }

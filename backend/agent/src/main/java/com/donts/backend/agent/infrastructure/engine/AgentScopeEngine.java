@@ -61,6 +61,7 @@ import java.util.concurrent.CancellationException;
 import java.util.function.Function;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
 import reactor.core.Disposable;
@@ -419,7 +420,7 @@ public class AgentScopeEngine implements AgentEngine {
               streams.retryAnswer(lease);
             }
             String instruction = progress.retryInstruction();
-            if (instruction != null && !instruction.isBlank()) {
+            if (StringUtils.isNotBlank(instruction)) {
               Msg reminder =
                   Msg.builder().role(MsgRole.USER).textContent(instruction.strip()).build();
               messages = List.of(reminder);

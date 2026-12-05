@@ -25,9 +25,11 @@ import java.nio.charset.StandardCharsets;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 import java.util.function.BooleanSupplier;
 import lombok.RequiredArgsConstructor;
+import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Component;
 
 /** 根据受理时冻结的收集材料，经由 {@link DocumentAuthoringService} 编译生成文章新建提案。 */
@@ -110,10 +112,8 @@ public class CaptureArticleWorkflow implements DocumentWorkflow {
         draft =
             model.generate(lease, List.of(instruction, userPrompt), schema(), Draft.class, active);
         if (draft == null
-            || draft.title() == null
-            || draft.title().isBlank()
-            || draft.markdown() == null
-            || draft.markdown().isBlank()) {
+            || StringUtils.isBlank(draft.title())
+            || StringUtils.isBlank(draft.markdown())) {
           throw new WorkflowBlocked("model_output_incomplete");
         }
         progress.save(lease, "draft", key, draft);
@@ -129,7 +129,7 @@ public class CaptureArticleWorkflow implements DocumentWorkflow {
                 .toString();
         return WorkflowDraft.forCreate(proposalId, create);
       } catch (RuntimeException failed) {
-        lastError = failed.getMessage() == null ? "编译校验失败" : failed.getMessage();
+        lastError = Objects.requireNonNullElse(failed.getMessage(), "编译校验失败");
       }
     }
     throw new WorkflowBlocked("document_candidate_pending");
@@ -139,14 +139,14 @@ public class CaptureArticleWorkflow implements DocumentWorkflow {
       RunLease lease, DocumentWorkflowSource source, BooleanSupplier active, String original) {
     boolean provided = DocumentWorkflowInput.PROVIDED_TEXT.equals(source.sourceMode());
     if (!"link".equals(source.sourceKind()) || provided) {
-      if (original == null || original.isBlank()) {
+      if (StringUtils.isBlank(original)) {
         throw new WorkflowBlocked(SOURCE_UNAVAILABLE);
       }
       return null;
     }
     try {
       String url = source.sourceUrl();
-      if (url == null || url.isBlank()) {
+      if (StringUtils.isBlank(url)) {
         throw new WorkflowBlocked(SOURCE_UNAVAILABLE);
       }
       return tavily
@@ -190,9 +190,7 @@ public class CaptureArticleWorkflow implements DocumentWorkflow {
         + kind
         + "；"
         + scope
-        + (url == null || url.isBlank()
-            ? ""
-            : "\n\n原始来源：" + url.replace("\n", " ").replace("\r", " "))
+        + (StringUtils.isBlank(url) ? "" : "\n\n原始来源：" + url.replace("\n", " ").replace("\r", " "))
         + limitations;
   }
 

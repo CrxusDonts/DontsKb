@@ -41,6 +41,7 @@ import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
+import org.springframework.util.CollectionUtils;
 import reactor.core.publisher.Mono;
 import reactor.core.scheduler.Scheduler;
 
@@ -177,10 +178,10 @@ public class DiagramRenderTool {
     } catch (ArtifactSourceException failed) {
       DraftIssue issue = failed.getIssue();
       Map<String, Object> details = new LinkedHashMap<>();
-      if (issue.path() != null && !issue.path().isBlank()) {
+      if (StringUtils.isNotBlank(issue.path())) {
         details.put("path", issue.path());
       }
-      if (issue.expected() != null && !issue.expected().isEmpty()) {
+      if (!CollectionUtils.isEmpty(issue.expected())) {
         details.putAll(issue.expected());
       }
       return errorResult(callId, issue.code(), issue.message(), details);
@@ -313,8 +314,8 @@ public class DiagramRenderTool {
   private String resolveSource(Map<String, Object> input, SandboxFiles sandbox) {
     String source = optionalString(input, FIELD_SOURCE);
     String sandboxPath = optionalString(input, FIELD_SANDBOX_PATH);
-    boolean hasSource = source != null && !source.isBlank();
-    boolean hasPath = sandboxPath != null && !sandboxPath.isBlank();
+    boolean hasSource = StringUtils.isNotBlank(source);
+    boolean hasPath = StringUtils.isNotBlank(sandboxPath);
     if (hasSource == hasPath) {
       throw new IllegalArgumentException("source 与 sandboxPath 必须恰好提供一项。");
     }
@@ -350,7 +351,7 @@ public class DiagramRenderTool {
     body.put(FIELD_STATUS, "error");
     body.put("code", code);
     body.put("message", message);
-    if (details != null && !details.isEmpty()) {
+    if (!CollectionUtils.isEmpty(details)) {
       body.put("details", details);
     }
     return ToolResultBlock.text(JsonUtils.toJson(body))

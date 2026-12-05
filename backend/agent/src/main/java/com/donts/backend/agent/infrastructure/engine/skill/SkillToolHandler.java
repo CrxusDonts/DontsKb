@@ -17,6 +17,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import org.apache.commons.lang3.StringUtils;
+import org.springframework.util.CollectionUtils;
 import reactor.core.publisher.Mono;
 import reactor.core.scheduler.Scheduler;
 
@@ -91,7 +93,7 @@ public final class SkillToolHandler extends ToolBase {
     Map<String, FrozenSkill> index = new LinkedHashMap<>();
     if (frozenSkills != null) {
       for (FrozenSkill item : frozenSkills) {
-        if (item != null && item.name() != null && !item.name().isBlank()) {
+        if (item != null && StringUtils.isNotBlank(item.name())) {
           index.put(item.name().strip(), item);
         }
       }
@@ -155,12 +157,12 @@ public final class SkillToolHandler extends ToolBase {
 
   private List<String> listAttachedFiles(FrozenSkill target) {
     List<String> all = skills.listRuntimeFiles(lease.ownerId(), target);
-    if (all == null || all.isEmpty()) {
+    if (CollectionUtils.isEmpty(all)) {
       return List.of();
     }
     List<String> files = new ArrayList<>();
     for (String entry : all) {
-      if (entry != null && !entry.isBlank() && !MAIN_FILE.equals(entry)) {
+      if (StringUtils.isNotBlank(entry) && !MAIN_FILE.equals(entry)) {
         files.add(entry);
       }
     }

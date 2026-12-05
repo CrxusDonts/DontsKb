@@ -187,7 +187,7 @@ final class McpToolDiscovery {
   }
 
   private static String normalized(String value) {
-    return value == null ? "" : value.toLowerCase(Locale.ROOT).replace('_', ' ');
+    return StringUtils.defaultString(value).toLowerCase(Locale.ROOT).replace('_', ' ');
   }
 
   /**

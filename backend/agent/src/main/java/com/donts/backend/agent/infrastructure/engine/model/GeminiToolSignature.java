@@ -4,6 +4,7 @@ import io.agentscope.core.message.ToolUseBlock;
 import java.util.Base64;
 import java.util.HashMap;
 import java.util.Map;
+import org.apache.commons.lang3.StringUtils;
 
 /** SDK 在流中返回签名字节，会话恢复后同一签名以 Base64 字符串出现。 */
 final class GeminiToolSignature {
@@ -20,9 +21,7 @@ final class GeminiToolSignature {
         value instanceof byte[] bytes
             ? Base64.getEncoder().encodeToString(bytes)
             : value instanceof String encoded ? encoded : null;
-    return signature == null || signature.isBlank()
-        ? null
-        : Map.of("geminiThoughtSignature", signature);
+    return StringUtils.isBlank(signature) ? null : Map.of("geminiThoughtSignature", signature);
   }
 
   static ToolUseBlock strip(ToolUseBlock call) {

@@ -1,6 +1,6 @@
 package com.donts.backend.agent.infrastructure.engine.stream;
 
-import java.nio.charset.StandardCharsets;
+import com.google.common.base.Utf8;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
@@ -113,7 +113,7 @@ public final class StreamDeltaBuffer implements AutoCloseable {
 
   private void appendPoint(String nextKind, int point) {
     String fragment = new String(Character.toChars(point));
-    int size = fragment.getBytes(StandardCharsets.UTF_8).length;
+    int size = Utf8.encodedLength(fragment);
     if (bytes + size > MAX_BYTES) {
       flushLocked();
     }

@@ -21,11 +21,13 @@ import io.agentscope.core.model.Model;
 import io.agentscope.extensions.model.gemini.GeminiChatModel;
 import io.agentscope.extensions.model.openaiofficial.OpenAIResponsesChatModel;
 import io.opentelemetry.api.trace.Span;
+import io.opentelemetry.context.Context;
 import io.opentelemetry.context.Scope;
 import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.RejectedExecutionException;
 import lombok.RequiredArgsConstructor;
+import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Component;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
@@ -70,10 +72,7 @@ public class AgentPublishingMetadataSuggestions implements PublishingMetadataSug
             .build();
     Msg user = Msg.builder().role(MsgRole.USER).textContent(JsonUtils.toJson(article)).build();
     List<Msg> messages = List.of(system, user);
-    String modelName =
-        profile.modelName() != null && !profile.modelName().isBlank()
-            ? profile.modelName()
-            : model.getModelName();
+    String modelName = StringUtils.defaultIfBlank(profile.modelName(), model.getModelName());
     String apiStyle =
         model instanceof GeminiChatModel
             ? "gemini"
@@ -90,7 +89,7 @@ public class AgentPublishingMetadataSuggestions implements PublishingMetadataSug
             .build();
     Span rootSpan = tracer.startSpan(traceRequest);
     try (Scope ignored = rootSpan.makeCurrent()) {
-      io.opentelemetry.context.Context currentOtel = io.opentelemetry.context.Context.current();
+      Context currentOtel = Context.current();
       Mono<Suggestion> pipeline =
           Mono.usingWhen(
               gate.acquire(),

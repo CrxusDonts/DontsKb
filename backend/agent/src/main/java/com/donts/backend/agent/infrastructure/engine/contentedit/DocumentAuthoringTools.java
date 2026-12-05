@@ -28,6 +28,7 @@ import java.util.Map;
 import java.util.concurrent.CancellationException;
 import java.util.function.BooleanSupplier;
 import lombok.RequiredArgsConstructor;
+import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Component;
 import reactor.core.publisher.Mono;
 import reactor.core.scheduler.Scheduler;
@@ -355,7 +356,7 @@ public class DocumentAuthoringTools {
       }
       Map<String, Object> map = (Map<String, Object>) rawMap;
       String type = optionalString(map, FIELD_TYPE);
-      if (type == null || type.isBlank()) {
+      if (StringUtils.isBlank(type)) {
         throw new IllegalArgumentException("operations[" + i + "] 缺少 type。");
       }
       ops.add(
@@ -394,7 +395,7 @@ public class DocumentAuthoringTools {
   private static List<String> parseDeleteBlockIds(Map<String, Object> map) {
     List<String> ids = new ArrayList<>();
     String single = optionalString(map, FIELD_BLOCK_ID);
-    if (single != null && !single.isBlank()) {
+    if (StringUtils.isNotBlank(single)) {
       ids.add(single.strip());
     }
     if (map.get(FIELD_BLOCK_IDS) instanceof List<?> list) {

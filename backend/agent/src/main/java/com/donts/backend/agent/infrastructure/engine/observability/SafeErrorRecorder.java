@@ -8,7 +8,10 @@ import com.openai.errors.OpenAIServiceException;
 import io.agentscope.core.model.ModelHttpException;
 import io.opentelemetry.api.trace.Span;
 import io.opentelemetry.api.trace.StatusCode;
+import java.util.List;
 import java.util.regex.Pattern;
+import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.exception.ExceptionUtils;
 
 /**
  * 在 Span 上记录凭据安全的失败现场：保留异常类名、状态码与可读诊断信息，仅过滤 API Key、Bearer 等运行凭据。
@@ -60,7 +63,7 @@ public final class SafeErrorRecorder {
    * @return 过滤凭据后的文本
    */
   public static String scrubCredentialsOnly(String message) {
-    if (message == null || message.isEmpty()) {
+    if (StringUtils.isEmpty(message)) {
       return "";
     }
     String safe = HEADER_CREDENTIALS.matcher(message).replaceAll("$1" + REDACTED);
@@ -90,7 +93,7 @@ public final class SafeErrorRecorder {
 
   private static String buildSafeSummary(Throwable failure, String errorType) {
     String raw = failure.getMessage();
-    if (raw == null || raw.isBlank()) {
+    if (StringUtils.isBlank(raw)) {
       Throwable cause = failure.getCause();
       raw = cause == null ? null : cause.getMessage();
     }
@@ -99,11 +102,13 @@ public final class SafeErrorRecorder {
   }
 
   private static void attachStructuredDiagnostics(Span span, Throwable failure) {
-    Throwable current = failure;
     String errorCode = null;
     Integer httpStatus = null;
     String termination = null;
-    for (int depth = 0; current != null && depth < 8; depth++) {
+    List<Throwable> chain = ExceptionUtils.getThrowableList(failure);
+    int limit = Math.min(chain.size(), 8);
+    for (int depth = 0; depth < limit; depth++) {
+      Throwable current = chain.get(depth);
       if (errorCode == null && current instanceof BusinessException business) {
         errorCode = business.getCode().getCode();
       }
@@ -113,11 +118,6 @@ public final class SafeErrorRecorder {
       if (httpStatus == null) {
         httpStatus = extractHttpStatus(current);
       }
-      Throwable next = current.getCause();
-      if (next == current) {
-        break;
-      }
-      current = next;
     }
     if (errorCode != null) {
       span.setAttribute(ATTR_META_ERROR_CODE, errorCode);

@@ -82,7 +82,7 @@ final class DocumentReadHandler {
     String callId = param.getToolUseBlock().getId();
     Map<String, Object> input = param.getInput() == null ? Map.of() : param.getInput();
     String documentId = optionalString(input, FIELD_DOCUMENT_ID);
-    if (documentId == null || documentId.isBlank()) {
+    if (StringUtils.isBlank(documentId)) {
       return errorBlock(callId, CODE_INVALID_ARGUMENT, "documentId 不能为空。");
     }
     String effectiveMode =
@@ -159,7 +159,7 @@ final class DocumentReadHandler {
       int offset,
       Map<String, Object> payload) {
     String blockId = optionalString(input, FIELD_BLOCK_ID);
-    if (blockId == null || blockId.isBlank()) {
+    if (StringUtils.isBlank(blockId)) {
       return errorBlock(callId, CODE_INVALID_ARGUMENT, "mode=block 必须提供 blockId。");
     }
     EditorNode target =

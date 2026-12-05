@@ -31,6 +31,7 @@ import java.util.Map;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.ObjectProvider;
 import reactor.core.publisher.Mono;
 import reactor.core.scheduler.Schedulers;
@@ -284,7 +285,7 @@ final class CaptureWebLookup {
   }
 
   private static String boundedEvidence(String body) {
-    if (body == null || body.isBlank()) {
+    if (StringUtils.isBlank(body)) {
       return EMPTY_JSON_OBJECT;
     }
     String stripped = body.strip();
@@ -341,7 +342,7 @@ final class CaptureWebLookup {
   }
 
   private static List<?> sources(String json) {
-    if (json == null || json.isBlank()) {
+    if (StringUtils.isBlank(json)) {
       return List.of();
     }
     try {

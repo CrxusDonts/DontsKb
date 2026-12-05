@@ -42,6 +42,7 @@ import java.util.UUID;
 import java.util.concurrent.CancellationException;
 import java.util.function.BooleanSupplier;
 import java.util.function.Function;
+import org.springframework.util.CollectionUtils;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.SynchronousSink;
 import reactor.core.scheduler.Scheduler;
@@ -309,7 +310,7 @@ public class TaskExecutionMiddleware implements MiddlewareBase {
   }
 
   private static boolean containsSandboxMutation(List<ToolUseBlock> toolCalls) {
-    if (toolCalls == null || toolCalls.isEmpty()) {
+    if (CollectionUtils.isEmpty(toolCalls)) {
       return false;
     }
     for (ToolUseBlock call : toolCalls) {

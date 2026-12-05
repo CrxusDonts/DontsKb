@@ -24,6 +24,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import lombok.RequiredArgsConstructor;
+import org.apache.commons.lang3.StringUtils;
 
 /** 装配单次运行发给模型的初始消息上下文（历史回放、材料、技能、交付诉求与本轮目标）。 */
 @RequiredArgsConstructor
@@ -45,7 +46,7 @@ class AgentInitialInputAssembler {
       addInitialContext(input, runInput);
       input.addAll(outputInputs.load(lease, snapshot.inputOutputs()));
     }
-    if (runInput.previousOutput() != null && !runInput.previousOutput().isBlank()) {
+    if (StringUtils.isNotBlank(runInput.previousOutput())) {
       Msg previousOutput =
           Msg.builder()
               .role(MsgRole.USER)
@@ -119,7 +120,7 @@ class AgentInitialInputAssembler {
         Msg question = Msg.builder().role(MsgRole.USER).textContent(exchange.question()).build();
         input.add(question);
       }
-      if (exchange.answer() != null && !exchange.answer().isBlank()) {
+      if (StringUtils.isNotBlank(exchange.answer())) {
         Msg answer = Msg.builder().role(MsgRole.ASSISTANT).textContent(exchange.answer()).build();
         input.add(answer);
       }

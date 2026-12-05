@@ -5,6 +5,7 @@ import io.agentscope.core.model.ChatUsage;
 import io.opentelemetry.api.trace.Span;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Objects;
 
 /**
  * 将模型用量转换为 Langfuse 要求的互斥分桶（避免缓存命中与思考 Token 重复计费）及标准 GenAI 计数。
@@ -47,8 +48,8 @@ public final class LangfuseUsageDetails {
       int totalInput, int totalOutput, int cachedInput, int reasoningOutput) {
     this.totalInput = Math.max(0, totalInput);
     this.totalOutput = Math.max(0, totalOutput);
-    this.cachedInput = Math.min(this.totalInput, Math.max(0, cachedInput));
-    this.reasoningOutput = Math.min(this.totalOutput, Math.max(0, reasoningOutput));
+    this.cachedInput = Math.clamp(cachedInput, 0, this.totalInput);
+    this.reasoningOutput = Math.clamp(reasoningOutput, 0, this.totalOutput);
   }
 
   /**
@@ -81,13 +82,13 @@ public final class LangfuseUsageDetails {
     if (breakdown == null || (breakdown.totalInput() == null && breakdown.totalOutput() == null)) {
       return null;
     }
-    int input = breakdown.totalInput() == null ? 0 : breakdown.totalInput();
-    int output = breakdown.totalOutput() == null ? 0 : breakdown.totalOutput();
+    int input = Objects.requireNonNullElse(breakdown.totalInput(), 0);
+    int output = Objects.requireNonNullElse(breakdown.totalOutput(), 0);
     if (input <= 0 && output <= 0) {
       return null;
     }
-    int cached = breakdown.cachedInput() == null ? 0 : breakdown.cachedInput();
-    int reasoning = breakdown.reasoningOutput() == null ? 0 : breakdown.reasoningOutput();
+    int cached = Objects.requireNonNullElse(breakdown.cachedInput(), 0);
+    int reasoning = Objects.requireNonNullElse(breakdown.reasoningOutput(), 0);
     return new LangfuseUsageDetails(input, output, cached, reasoning);
   }
 

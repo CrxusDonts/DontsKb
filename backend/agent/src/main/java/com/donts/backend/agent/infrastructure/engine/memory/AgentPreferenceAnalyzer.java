@@ -29,6 +29,7 @@ import io.opentelemetry.context.Scope;
 import java.time.Duration;
 import java.util.*;
 import lombok.RequiredArgsConstructor;
+import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Component;
 import reactor.core.publisher.Flux;
 
@@ -60,8 +61,7 @@ public final class AgentPreferenceAnalyzer implements PreferenceAnalyzer {
       String evidenceText,
       List<PreferenceCandidate> active,
       List<PendingPreferenceCandidate> pending) {
-    if (evidenceText == null
-        || evidenceText.isBlank()
+    if (StringUtils.isBlank(evidenceText)
         || evidenceText.length() > 8192
         || active.size() > 50
         || pending.size() > 100) {
@@ -120,10 +120,7 @@ public final class AgentPreferenceAnalyzer implements PreferenceAnalyzer {
       if (remaining <= 0) {
         throw new PreferenceAnalysisException(Reason.MODEL_FAILED);
       }
-      String modelName =
-          model.getModelName() != null && !model.getModelName().isBlank()
-              ? model.getModelName()
-              : bound.name();
+      String modelName = StringUtils.defaultIfBlank(model.getModelName(), bound.name());
       ModelCallTraceContext traceContext =
           ModelCallTraceContext.builder()
               .modelName(modelName)
@@ -228,9 +225,7 @@ public final class AgentPreferenceAnalyzer implements PreferenceAnalyzer {
     }
 
     private boolean bounded(String value, int maximum) {
-      return value != null
-          && !value.isBlank()
-          && value.codePointCount(0, value.length()) <= maximum;
+      return StringUtils.isNotBlank(value) && value.codePointCount(0, value.length()) <= maximum;
     }
   }
 }

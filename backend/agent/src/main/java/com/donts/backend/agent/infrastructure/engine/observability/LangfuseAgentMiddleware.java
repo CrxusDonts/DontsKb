@@ -27,11 +27,14 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Function;
 import java.util.function.LongConsumer;
+import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.exception.ExceptionUtils;
+import org.springframework.util.CollectionUtils;
 import reactor.core.publisher.Flux;
 
 /**
@@ -64,7 +67,7 @@ public final class LangfuseAgentMiddleware implements MiddlewareBase {
 
   LangfuseAgentMiddleware(AgentTracer tracer, String agentName) {
     this.tracer = tracer;
-    this.agentName = agentName == null || agentName.isBlank() ? "agent" : agentName;
+    this.agentName = StringUtils.defaultIfBlank(agentName, "agent");
   }
 
   @Override
@@ -141,10 +144,7 @@ public final class LangfuseAgentMiddleware implements MiddlewareBase {
       RuntimeContext ctx,
       ActingInput input,
       Function<ActingInput, Flux<AgentEvent>> next) {
-    if (!tracer.isEnabled()
-        || input == null
-        || input.toolCalls() == null
-        || input.toolCalls().isEmpty()) {
+    if (!tracer.isEnabled() || input == null || CollectionUtils.isEmpty(input.toolCalls())) {
       return next.apply(input);
     }
     return Flux.deferContextual(
@@ -157,9 +157,8 @@ public final class LangfuseAgentMiddleware implements MiddlewareBase {
           Map<String, LongConsumer> durationRecorders = new LinkedHashMap<>();
           for (int index = 0; index < calls.size(); index++) {
             ToolUseBlock call = calls.get(index);
-            String toolName = call.getName() == null ? "unknown" : call.getName();
-            String callId =
-                call.getId() != null && !call.getId().isBlank() ? call.getId() : "call-" + index;
+            String toolName = Objects.requireNonNullElse(call.getName(), "unknown");
+            String callId = StringUtils.defaultIfBlank(call.getId(), "call-" + index);
             Span toolSpan = startToolSpan(parent, toolName, callId, call.getInput());
             ToolSpanHandle handle = new ToolSpanHandle(toolSpan);
             allHandles.add(handle);
@@ -332,7 +331,7 @@ public final class LangfuseAgentMiddleware implements MiddlewareBase {
       try {
         flushOutput();
         ensureActualDurationRecorded();
-        ToolResultState resolved = state == null ? ToolResultState.SUCCESS : state;
+        ToolResultState resolved = Objects.requireNonNullElse(state, ToolResultState.SUCCESS);
         switch (resolved) {
           case SUCCESS -> {
             span.setAttribute(AgentTracer.ATTR_OBS_LEVEL, AgentTracer.LEVEL_DEFAULT);
