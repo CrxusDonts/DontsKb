@@ -195,7 +195,8 @@ class AgentModelSettings extends AgentSettingsSection {
       if (profile['supportsVision'] == true) '支持图片',
       if (profile['reasoningSummary'] == true) '推理摘要',
       if (effort is String && effort.isNotEmpty) '推理 $effort',
-      if (contextWindow is int) '上下文 ${_formatContextWindow(contextWindow)}',
+      if (contextWindow is int)
+        '上下文 ${kbFormatContextWindowTokens(contextWindow)}',
     ].join(' · ');
 
     return SettingsRow(
@@ -412,10 +413,4 @@ class AgentModelSettings extends AgentSettingsSection {
     );
     if (active) await load();
   }
-}
-
-String _formatContextWindow(int tokens) {
-  if (tokens % 1000000 == 0) return '${tokens ~/ 1000000}M';
-  if (tokens % 1000 == 0) return '${tokens ~/ 1000}k';
-  return '$tokens';
 }
